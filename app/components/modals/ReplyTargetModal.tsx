@@ -14,7 +14,7 @@ const REPLY_SEARCH_RESULT_LIMIT = 100;
 
 export function ReplyTargetModal({ app }: { app: MailAppHook }) {
   const { selectedSender, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent } = app.state;
-  const { safeBack, openEmailModal, chooseReplyTarget, roomAccountEmail, roomLocalKey } = app.actions;
+  const { safeBack, openEmailModal, chooseReplyTarget, roomAccountEmail, roomDisplayName } = app.actions;
   const { allUniqueEmails, groupedEmails, contactDirectory, roomOfEmail, groupReplyPools } = app.computed;
   const account = selectedSender ? roomAccountEmail(selectedSender) : "";
 
@@ -33,7 +33,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
     [allUniqueEmails, account],
   );
   const contactOf = useMemo(() => new Map(contactDirectory.map(c => [c.room, c])), [contactDirectory]);
-  const roomLabel = (room: RoomKeyStr | undefined) => (room ? (contactOf.get(room)?.label || chatConfigs[room]?.customName || roomLocalKey(room)) : "");
+  const roomLabel = (room: RoomKeyStr | undefined) => (room ? (contactOf.get(room)?.label || roomDisplayName(room)) : "");
   const roomAddress = (room: RoomKeyStr | undefined) => (room ? contactOf.get(room)?.address || "" : "");
 
   const matchField = (e: Email, field: Exclude<ReplySearchTab, "all">): boolean => {

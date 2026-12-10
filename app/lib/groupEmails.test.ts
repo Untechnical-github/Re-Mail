@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { groupEmailsByOwnAddress, groupEmailsByRoom, mergeAccountGroups, applyFilterGroups, mailPartnerOf, roomPartner, normalizeAliasReceived } from "./groupEmails";
+import { groupEmailsByOwnAddress, groupEmailsByRoom, mergeAccountGroups, applyFilterGroups, mailPartnerOf, roomPartner, normalizeAliasReceived, participantsOf, autoGroupKey, autoGroupAddressesFromKey, isAutoGroupKey, autoGroupName, autoGroupParticipants, AUTO_GROUP_KEY_MAX } from "./groupEmails";
 import { Email } from "../types/email";
 import { buildOwnAddressBook } from "./ownAddresses";
 import { ChatConfig } from "../types/mail";
@@ -111,22 +111,26 @@ describe("groupEmailsByRoom", () => {
     expect(sent.labelIds).not.toContain("INBOX");
   });
 
-  it("通常グループ（アドレスベース）が受信・送信双方を集約する", () => {
-    const chatConfigs: Record<LocalKey, ChatConfig> = {
+  it("手動のグループは、参加者の組み合わせがメンバーと同じ受信・送信メールを集める（1対1のメールは入れない）", () => {
+    const chatConfigs = {
       [asLocalKey("group:1")]: {
         isGroup: true,
         groupMembers: ["田中太郎", "鈴木花子"],
         groupMemberAddresses: ["tanaka@example.com", "suzuki@example.com"],
-        groupMode: "normal",
+        // 以前の受信専用のモードが残っていても、通常のグループとして扱う
+        groupMode: "inbound_only",
       },
-    } as Record<LocalKey, ChatConfig>;
+    } as unknown as Record<LocalKey, ChatConfig>;
     const emails = [
       mkEmail({ id: "1", from: "田中太郎 <tanaka@example.com>", to: ME }),
       mkEmail({ id: "2", isMe: true, from: ME, to: "tanaka@example.com, suzuki@example.com", labelIds: ["SENT"] }),
       mkEmail({ id: "3", from: "全く関係ない人 <other@example.com>", to: ME }),
+      mkEmail({ id: "4", from: "田中太郎 <tanaka@example.com>", to: ME, cc: "鈴木花子 <suzuki@example.com>" }),
     ];
     const groups = groupEmailsByRoom(emails, ME, chatConfigs);
-    expect(groups[asLocalKey("group:1")].map(e => e.id).sort()).toEqual(["1", "2"]);
+    expect(groups[asLocalKey("group:1")].map(e => e.id).sort()).toEqual(["2", "4"]);
+    // 個人チャットへの振り分けはそのまま（グループのメールは差出人の個人チャットにも出る）
+    expect(groups[asLocalKey("田中太郎")].map(e => e.id).sort()).toEqual(["1", "2", "4"]);
     // 一斉送信メールはメンバー個別チャットにも反映される
     expect(groups[asLocalKey("田中太郎")].map(e => e.id)).toContain("2");
   });
@@ -346,7 +350,7 @@ describe("groupEmailsByRoom：Reply-To と送ったメールの入れ先", () =>
     expect(ids(groups[asLocalKey("田中太郎")])).toEqual(["s"]);
   });
 
-  it("グループの規則は変わらない（宛先の集合がメンバーと完全一致する送信メールだけがグループに入る）", () => {
+  it("To と Cc を合わせた集合がメンバーと同じ送信メールがグループに入る（並び順・To／Cc の違いでは分けない）", () => {
     const chatConfigs: Record<LocalKey, ChatConfig> = {
       [asLocalKey("group:1")]: { isGroup: true, groupMembers: ["田中", "鈴木"], groupMemberAddresses: ["tanaka@example.com", "suzuki@example.com"] },
     } as Record<LocalKey, ChatConfig>;
@@ -355,9 +359,9 @@ describe("groupEmailsByRoom：Reply-To と送ったメールの入れ先", () =>
       mkEmail({ id: "g", isMe: true, from: ME, to: "tanaka@example.com, suzuki@example.com", labelIds: ["SENT"] }),
       mkEmail({ id: "c", isMe: true, from: ME, to: "tanaka@example.com", cc: "suzuki@example.com", labelIds: ["SENT"] }),
     ], ME, chatConfigs);
-    expect(ids(groups[asLocalKey("group:1")])).toEqual(["1", "g"]);
+    expect(ids(groups[asLocalKey("group:1")])).toEqual(["c", "g"]);
     expect(ids(groups[asLocalKey("田中")])).toEqual(["1", "c", "g"]);
-    expect(ids(groups[asLocalKey("鈴木")])).toEqual(["g"]);
+    expect(ids(groups[asLocalKey("鈴木")])).toEqual(["c", "g"]);
   });
 });
 
@@ -431,5 +435,104 @@ describe("groupEmailsByOwnAddress", () => {
     ];
     const groups = groupEmailsByOwnAddress(emails, ME, book, cfgs);
     expect((groups[groupKey] || []).map(e => e.id)).toEqual(["1"]);
+  });
+});
+
+describe("グループの自動作成（参加者の組み合わせ）", () => {
+  const none = {} as Record<LocalKey, ChatConfig>;
+  const keysOfGroups = (g: Record<LocalKey, Email[]>) => Object.keys(g).filter(isAutoGroupKey).sort();
+  const at = (g: Record<LocalKey, Email[]>, k: string) => (g[asLocalKey(k)] || []).map(e => e.id);
+  const AB = autoGroupKey(["a@example.com", "b@example.com"]);
+
+  it("受け取ったメールは差出人＋To＋Cc、送ったメールは To＋Cc を参加者にする（自分は除く）", () => {
+    expect(participantsOf({ from: "A <a@example.com>", to: ME, cc: "B <B@example.com>" }, [ME], false)?.map(p => p.address)).toEqual(["a@example.com", "b@example.com"]);
+    expect(participantsOf({ from: ME, to: "b@example.com", cc: "a@example.com" }, [ME], true)?.map(p => p.address)).toEqual(["a@example.com", "b@example.com"]);
+  });
+
+  it("自分を除いて2人以上になったら、その組み合わせのグループを作る（1対1では作らない）", () => {
+    const g = groupEmailsByRoom([
+      mkEmail({ id: "1", from: "A <a@example.com>", to: `${ME}, b@example.com` }),
+      mkEmail({ id: "2", from: "C <c@example.com>", to: ME }),
+    ], ME, none);
+    expect(keysOfGroups(g)).toEqual([AB]);
+    expect(at(g, AB)).toEqual(["1"]);
+    // 個人チャット（差出人）にも出る
+    expect(at(g, "A")).toEqual(["1"]);
+  });
+
+  it("To・Cc の並び順や送った／送られたの違いでは別のグループにしない", () => {
+    const g = groupEmailsByRoom([
+      mkEmail({ id: "r", from: "A <a@example.com>", to: ME, cc: "b@example.com", date: "2026-01-01T00:00:00.000Z" }),
+      mkEmail({ id: "s", isMe: true, from: ME, to: "b@example.com, a@example.com", labelIds: ["SENT"], date: "2026-01-02T00:00:00.000Z" }),
+      mkEmail({ id: "t", isMe: true, from: ME, to: "a@example.com", cc: "b@example.com", labelIds: ["SENT"], date: "2026-01-03T00:00:00.000Z" }),
+    ], ME, none);
+    expect(keysOfGroups(g)).toEqual([AB]);
+    expect(at(g, AB)).toEqual(["t", "s", "r"]);
+  });
+
+  it("Bcc は参加者に数えない（To 1人＋Bcc 複数では作らない。To・Cc で作るときも Bcc の人は入れない）", () => {
+    const g = groupEmailsByRoom([
+      mkEmail({ id: "1", isMe: true, from: ME, to: "a@example.com", bcc: "b@example.com, c@example.com", labelIds: ["SENT"] }),
+      mkEmail({ id: "2", isMe: true, from: ME, to: "a@example.com, b@example.com", bcc: "c@example.com", labelIds: ["SENT"] }),
+    ], ME, none);
+    expect(keysOfGroups(g)).toEqual([AB]);
+    expect(at(g, AB)).toEqual(["2"]);
+  });
+
+  it("自分が Bcc で受け取った（To・Cc に自分がいない）メールは、To に複数人いてもグループにしない", () => {
+    expect(participantsOf({ from: "A <a@example.com>", to: "b@example.com, c@example.com" }, [ME], false)).toBeNull();
+    const g = groupEmailsByRoom([mkEmail({ id: "1", from: "A <a@example.com>", to: "b@example.com, c@example.com" })], ME, none);
+    expect(keysOfGroups(g)).toEqual([]);
+    expect(at(g, "A")).toEqual(["1"]);
+  });
+
+  it("同じ組み合わせの手動のグループがあれば、新しく作らずにそちらに出す", () => {
+    const configs = { [asLocalKey("group:1")]: { isGroup: true, groupMembers: ["A", "B"], groupMemberAddresses: ["b@example.com", "a@example.com"] } } as Record<LocalKey, ChatConfig>;
+    const g = groupEmailsByRoom([mkEmail({ id: "1", from: "A <a@example.com>", to: ME, cc: "b@example.com" })], ME, configs);
+    expect(keysOfGroups(g)).toEqual([]);
+    expect(at(g, "group:1")).toEqual(["1"]);
+  });
+
+  it("メール単位で判定する（スレッドの途中で Cc が増えたら、そのメールからグループにも出る）", () => {
+    const g = groupEmailsByRoom([
+      mkEmail({ id: "1", threadId: "t", from: "A <a@example.com>", to: ME }),
+      mkEmail({ id: "2", threadId: "t", from: "A <a@example.com>", to: ME, cc: "b@example.com" }),
+    ], ME, none);
+    expect(at(g, AB)).toEqual(["2"]);
+  });
+
+  it("人数の制限は付けない。キーが長くなるときは、並べ替えた参加者の集合のハッシュをキーにする", () => {
+    const many = Array.from({ length: 30 }, (_, i) => `member${i}@example.com`);
+    const key = autoGroupKey(many);
+    expect(key.length).toBeLessThanOrEqual(AUTO_GROUP_KEY_MAX);
+    expect(key).toBe(autoGroupKey([...many].reverse()));
+    expect(key).not.toBe(autoGroupKey(many.slice(1)));
+    expect(autoGroupAddressesFromKey(key)).toEqual([]);
+    expect(autoGroupAddressesFromKey(AB)).toEqual(["a@example.com", "b@example.com"]);
+    const g = groupEmailsByRoom([mkEmail({ id: "1", isMe: true, from: ME, to: many.join(", "), labelIds: ["SENT"] })], ME, none);
+    expect(at(g, key)).toEqual(["1"]);
+  });
+
+  it("グループの名前は参加者の名前を並べたもの（名前が無ければアドレスの @ の前）", () => {
+    const emails = [
+      mkEmail({ id: "1", from: "田中 <a@example.com>", to: ME, cc: "b@example.com" }),
+      mkEmail({ id: "2", isMe: true, from: ME, to: "a@example.com, 鈴木 <b@example.com>", labelIds: ["SENT"] }),
+    ];
+    const participants = autoGroupParticipants(emails, [ME]);
+    expect(participants).toEqual([{ address: "a@example.com", name: "田中" }, { address: "b@example.com", name: "鈴木" }]);
+    expect(autoGroupName(participants)).toBe("田中、鈴木");
+    expect(autoGroupName([{ address: "x@example.com", name: "" }])).toBe("x");
+  });
+
+  it("自動作成の単位は自分のアドレスごと（別の自分のアドレスに届いた同じ組み合わせは別のグループ）", () => {
+    const SALES = "sales@example.com";
+    const book = buildOwnAddressBook(ME, [{ sendAsEmail: SALES, canSend: true }], []);
+    const groups = groupEmailsByOwnAddress([
+      mkEmail({ id: "1", from: "A <a@example.com>", to: ME, cc: "b@example.com" }),
+      mkEmail({ id: "2", from: "A <a@example.com>", to: SALES, cc: "b@example.com" }),
+    ], ME, book, none);
+    const autoKeys = Object.keys(groups).filter(k => k.includes("auto:")).sort();
+    expect(autoKeys).toHaveLength(2);
+    expect(autoKeys.map(k => groups[k as LocalKey].map(e => e.id)).flat().sort()).toEqual(["1", "2"]);
   });
 });

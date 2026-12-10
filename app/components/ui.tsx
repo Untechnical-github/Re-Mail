@@ -515,10 +515,9 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
   const selectedSpansMultipleAccounts = isChat && isAnySelection && hasItems &&
     new Set(selectedIds.map((id: string) => app.actions.roomAccountEmail(id))).size > 1;
 
-  // グループチャットの表示モードによるアクションバー制限
+  // フィルターのグループは送信しないので「リプライ」は押せない（受信専用・送信専用のモードは廃止した）
   const selectedGroupConfig = !isChat ? (app.state.selectedSender ? app.state.chatConfigs[app.state.selectedSender] : undefined) : undefined;
-  const isInboundOnlyGroupBar = !!(selectedGroupConfig?.isGroup && selectedGroupConfig.groupMode === "inbound_only");
-  const isOutboundOnlyGroupBar = !!(selectedGroupConfig?.isGroup && selectedGroupConfig.groupMode === "outbound_only");
+  const isNoSendChatBar = !!(selectedGroupConfig?.isGroup && selectedGroupConfig.filterCriteria);
 
   return (
     <>
@@ -527,7 +526,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
           コピーしました
         </div>
       )}
-      <div className={`${containerClass} ${isOutboundOnlyGroupBar ? "opacity-30 pointer-events-none grayscale" : ""}`} onClick={(e) => e.stopPropagation()}>
+      <div className={containerClass} onClick={(e) => e.stopPropagation()}>
       {showBanner && (
         <div className="w-full text-center text-[10px] text-[#5865F2] font-bold py-0.5">
           {selectedIds.length}件選択中
@@ -578,7 +577,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
           onClick={() => {
             if (!isAnySelection || selectedIds.length !== 1) return;
             const id = selectedIds[0];
-            setRenameInput(app.state.chatConfigs[id as RoomKeyStr]?.customName || app.actions.roomLocalKey(id));
+            setRenameInput(app.actions.roomDisplayName(id));
             setModal({ type: "rename", targetMode: "chat", targets: [id] });
             window.history.pushState({ action: "modal" }, "", window.location.href);
           }}
@@ -606,14 +605,14 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
           </button>
           <button
             onClick={() => {
-              if (!selectedMsg || isInboundOnlyGroupBar) return;
+              if (!selectedMsg || isNoSendChatBar) return;
               // 返信元の画面で選んだときと同じく、送信先の置き換え（返信／全員に返信の選択）まで行う
               chooseReplyTarget(selectedMsg);
               // 送信スペースを開いたままにする（送信スペース以外を押すかスクロールするまでたたまない）
               setComposeActive(true);
               if (isAnySelection) safeBack();
             }}
-            className={`${btnBase} bg-[#1E1F22] text-gray-400 hover:bg-[#3f4147] hover:text-gray-200 ${(!selectedMsg || isInboundOnlyGroupBar) ? "opacity-30 pointer-events-none grayscale" : ""}`}
+            className={`${btnBase} bg-[#1E1F22] text-gray-400 hover:bg-[#3f4147] hover:text-gray-200 ${(!selectedMsg || isNoSendChatBar) ? "opacity-30 pointer-events-none grayscale" : ""}`}
           >
             {renderLabel("リプライ", <ReplyArrowIcon className="w-4 h-4" />)}
           </button>

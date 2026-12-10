@@ -339,7 +339,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
 
     if (action === "group") {
       if (editingId && existingKind === "group" && !accountChanged) {
-        app.actions.updateChatConfigByRoomKey(editingId, { customName: name, filterCriteria: criteria, filterIncludeExisting: includeExisting, groupMode: "inbound_only" });
+        app.actions.updateChatConfigByRoomKey(editingId, { customName: name, filterCriteria: criteria, filterIncludeExisting: includeExisting });
       } else {
         if (editingId) app.actions.deleteChatConfigByRoomKey(editingId);
         app.actions.createFilterGroup(name, criteria, includeExisting);

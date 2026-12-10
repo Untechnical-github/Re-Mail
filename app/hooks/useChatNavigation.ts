@@ -2,7 +2,7 @@
 // 送信元のアカウントを切り替える・モバイルの戻る。useMailApp.ts から分けた（動きは変えない）
 import type { MutableRefObject } from "react";
 import type { Session } from "next-auth";
-import type { ChatConfig, ModalState, SelectionMode, GroupMode } from "../types/mail";
+import type { ChatConfig, ModalState, SelectionMode } from "../types/mail";
 import type { Email } from "../types/email";
 import { isComposeBodyEmpty, withQuote } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
@@ -231,7 +231,7 @@ export function useChatNavigation({
   // accountEmail はこのグループ自身をどのアカウント名義で作るか（「作成」モーダルのアカウント選択UIから
   // 渡される。未指定時はメインアカウント）
   // ownAddress はグループの自分のアドレス（差出人）。未指定なら、既存のチャットから選んだメンバーがみな同じ自分のアドレスならそれ、違えば主アドレス
-  const createGroupChat = async (name: string, members: string[], memberAddresses: string[], mode: GroupMode, accountEmail?: string, ownAddress?: string) => {
+  const createGroupChat = async (name: string, members: string[], memberAddresses: string[], accountEmail?: string, ownAddress?: string) => {
     const myEmail = accountEmail || session?.user?.email || "";
     const memberOwns = new Set(members.map(m => { try { return decodeRoomKey(m).ownAddress; } catch { return ""; } }).filter(Boolean));
     const groupOwn = (ownAddress || (memberOwns.size === 1 ? [...memberOwns][0] : myEmail)).trim().toLowerCase();
@@ -245,7 +245,7 @@ export function useChatNavigation({
     const localMembers = members.map(m => decodeRoomKey(toMemberKey(m)).partnerKey);
 
     await updateChatConfig(groupRoomLocal, {
-      customName: name, isGroup: true, groupMembers: localMembers, groupMemberAddresses: memberAddresses, groupMode: mode,
+      customName: name, isGroup: true, groupMembers: localMembers, groupMemberAddresses: memberAddresses,
     }, myEmail);
 
     setSelectedSender(groupRoom);
@@ -261,14 +261,14 @@ export function useChatNavigation({
   };
 
   // フィルターツールで作成するグループ。宛先の集合ではなく条件（FilterCriteria）でメッセージを
-  // 動的に集約する。新着メールも条件に合えば自動的に含まれ続ける。常に受信専用チャットとして扱う
+  // 動的に集約する。新着メールも条件に合えば自動的に含まれ続ける。フィルターは条件で集めるビューなので送信しない
   const createFilterGroup = async (name: string, filterCriteria: FilterCriteria, includeExisting: boolean = true) => {
     // フィルターは必ずどれか1つのアカウントのもの。そのアカウントの名義で作る（そのアカウントだけでログインしても使えるように）
     const myEmail = filterCriteria.accountEmail || session?.user?.email || "";
     const groupRoomLocal = asLocalKey(`group:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
     const groupRoom = encodeRoomKey(myEmail, groupRoomLocal);
     await updateChatConfig(groupRoomLocal, {
-      customName: name, isGroup: true, filterCriteria, groupMode: "inbound_only",
+      customName: name, isGroup: true, filterCriteria,
       filterIncludeExisting: includeExisting, filterCreatedAt: new Date().toISOString(),
     }, myEmail);
     setSelectedSender(groupRoom);

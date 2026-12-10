@@ -123,7 +123,7 @@ export function useConfigs({
           let isGroupVal = undefined;
           let groupMembersVal = undefined;
           let groupMemberAddressesVal = undefined;
-          let groupModeVal = undefined;
+          let autoGroupVal = undefined;
           let filterCriteriaVal = undefined;
           let filterActionVal = undefined;
           let filterContinuousVal = undefined;
@@ -135,7 +135,8 @@ export function useConfigs({
             try {
               const parsed = JSON.parse(customNameVal);
               customNameVal = parsed.name; forceFetchVal = parsed.forceFetch; roomIdVal = parsed.roomId;
-              isGroupVal = parsed.isGroup; groupMembersVal = parsed.groupMembers; groupModeVal = parsed.groupMode;
+              // 受信専用・送信専用のモード（groupMode）は廃止したので読まない（通常のグループにする）
+              isGroupVal = parsed.isGroup; groupMembersVal = parsed.groupMembers; autoGroupVal = parsed.autoGroup === true ? true : undefined;
               // 非表示にまつわる値（groupHiddenMembers・filterHideOriginal、is_hidden などの列）は、非表示を廃止したので読まない（README §13.10）
               groupMemberAddressesVal = parsed.groupMemberAddresses;
               filterCriteriaVal = parsed.filterCriteria;
@@ -154,7 +155,7 @@ export function useConfigs({
           if (roomIdVal !== undefined) {
             formattedMessages[stateKey] = { isPinned: c.is_pinned === 1, forceFetch: forceFetchVal, roomId: roomIdVal };
           } else {
-            formatted[stateKey] = { customName: customNameVal, isPinned: c.is_pinned === 1, forceFetch: forceFetchVal, persistedIds: pinnedIdsVal, isGroup: isGroupVal, groupMembers: groupMembersVal, groupMemberAddresses: groupMemberAddressesVal, groupMode: groupModeVal, filterCriteria: filterCriteriaVal, filterAction: filterActionVal, filterContinuous: filterContinuousVal, filterDestination: filterDestinationVal, filterCreatedAt: filterCreatedAtVal, filterLastAppliedAt: filterLastAppliedAtVal, filterIncludeExisting: filterIncludeExistingVal };
+            formatted[stateKey] = { customName: customNameVal, isPinned: c.is_pinned === 1, forceFetch: forceFetchVal, persistedIds: pinnedIdsVal, isGroup: isGroupVal, groupMembers: groupMembersVal, groupMemberAddresses: groupMemberAddressesVal, autoGroup: autoGroupVal, filterCriteria: filterCriteriaVal, filterAction: filterActionVal, filterContinuous: filterContinuousVal, filterDestination: filterDestinationVal, filterCreatedAt: filterCreatedAtVal, filterLastAppliedAt: filterLastAppliedAtVal, filterIncludeExisting: filterIncludeExistingVal };
           }
         });
         setChatConfigs(formatted); setMessageConfigs(formattedMessages); setPersistedEmails([]);
@@ -248,7 +249,7 @@ export function useConfigs({
         updatedAt: Date.now(),
         // ピン留めはメールの中身を保存せず、Gmail のメッセージ ID だけを保存する（絶対ルール1）
         name: nextConfig.customName, forceFetch: nextConfig.forceFetch, ids: nextConfig.persistedIds ? capPinnedIds(nextConfig.persistedIds) : undefined,
-        isGroup: nextConfig.isGroup, groupMembers: nextConfig.groupMembers, groupMemberAddresses: nextConfig.groupMemberAddresses, groupMode: nextConfig.groupMode,
+        isGroup: nextConfig.isGroup, groupMembers: nextConfig.groupMembers, groupMemberAddresses: nextConfig.groupMemberAddresses, autoGroup: nextConfig.autoGroup,
         filterCriteria: nextConfig.filterCriteria,
         filterAction: nextConfig.filterAction, filterContinuous: nextConfig.filterContinuous, filterDestination: nextConfig.filterDestination,
         filterCreatedAt: nextConfig.filterCreatedAt, filterLastAppliedAt: nextConfig.filterLastAppliedAt,

@@ -49,7 +49,6 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
   const [selected, setSelected] = useState<string[]>(() => (modal?.targets as string[]) || []);
 
   const [groupName, setGroupName] = useState("");
-  const [groupMode, setGroupMode] = useState<"normal" | "inbound_only" | "outbound_only">("normal");
 
   const isValidEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
@@ -119,7 +118,6 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
       return;
     }
     setGroupName("");
-    setGroupMode("normal");
     setStep("group_setup");
   };
 
@@ -135,7 +133,7 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
     // （リロード直後などデータが揃っていないタイミングで送信済みメールとの照合に失敗しないようにするため）
     const memberAddresses = selected.map(resolveAddress);
     exitAfterAction();
-    createGroupChat(name, selected, memberAddresses, groupMode, account, fromAddress);
+    createGroupChat(name, selected, memberAddresses, account, fromAddress);
   };
 
   // 連携アカウントがある場合のみ表示する、新規の宛先/グループをどのアカウント名義で作るかの選択UI。
@@ -182,11 +180,6 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
   ) : null;
 
   if (step === "group_setup") {
-    const MODE_OPTIONS: { value: "normal" | "inbound_only" | "outbound_only"; label: string; desc: string }[] = [
-      { value: "normal", label: "通常", desc: "複数の宛先からのメールと、グループで送信したメールを表示します" },
-      { value: "inbound_only", label: "受信専用", desc: "送信・返信はできません。自分が送信したメールも表示されません" },
-      { value: "outbound_only", label: "送信専用", desc: "自分がグループで送信したメールのみ表示します。返信先は相手のメールからも選べます" },
-    ];
     return (
       <div className="flex flex-col max-h-[80vh]">
         <div className="p-4 border-b border-[#1E1F22] flex items-center gap-3">
@@ -208,26 +201,7 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
             />
           </div>
 
-          <div>
-            <label className="text-xs font-bold text-gray-400 mb-1.5 block">表示モード</label>
-            <div className="flex flex-col gap-1.5">
-              {MODE_OPTIONS.map(opt => (
-                <label key={opt.value} className="flex items-start gap-3 cursor-pointer hover:bg-[#2B2D31] p-2 rounded transition">
-                  <input
-                    type="radio"
-                    name="groupMode"
-                    checked={groupMode === opt.value}
-                    onChange={() => setGroupMode(opt.value)}
-                    className="accent-[#5865F2] w-4 h-4 mt-0.5 flex-shrink-0"
-                  />
-                  <span>
-                    <span className="block text-sm font-bold text-gray-200">{opt.label}</span>
-                    <span className="block text-xs text-gray-500">{opt.desc}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </div>
+          <div className="text-xs text-gray-500">メンバー全員とのやり取り（参加者の組み合わせが同じメール）を集めます。送るときは To／Cc／Bcc を変えられます。</div>
 
         </div>
 

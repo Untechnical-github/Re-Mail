@@ -9,6 +9,7 @@ import { clearDeviceData } from "../lib/deviceData";
 import type { ChatListTab } from "../lib/filterMatch";
 import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, splitLocalKey } from "../lib/roomKey";
 import { pendingMembers, aggregateGroupPagingState } from "../lib/groupPaging";
+import { isAutoGroupKey, autoGroupAddressesFromKey } from "../lib/groupEmails";
 import { applySyncResult, idsToFetchForLabelChanges, mergeEmails, type BoxFlags, type SyncResult } from "../lib/historySync";
 import { syncedSettingsKey, pickCommonSettings, type SyncedSettings } from "../lib/syncedSettings";
 import { logError, logWarn } from "../lib/safeLog";
@@ -277,6 +278,15 @@ export function useMailSync({
   // 「フィルターでチャットが消えた」判定を初回取得完了まで抑止するためのフラグ
   const hasLoadedOnceRef = useRef(false);
 
+  // グループのメンバー（Gmail を検索する語）。グループでなければ null。自動のグループ（auto:）は、設定がまだ無い（起動直後）ときも
+  // キーに並んでいるアドレスで探す（ハッシュのキーはメールを読んでから useRooms.ts が設定を重ねる）
+  const groupMembersOf = (room: RoomKeyStr, cfg: ChatConfig | undefined): LocalKey[] | null => {
+    if (cfg?.isGroup) return (cfg.groupMembers || []) as LocalKey[];
+    let partnerKey = "";
+    try { partnerKey = decodeRoomKey(room).partnerKey; } catch { return null; }
+    return isAutoGroupKey(partnerKey) ? autoGroupAddressesFromKey(partnerKey).map(a => asLocalKey(a)) : null;
+  };
+
   // eslint-disable-next-line react-hooks/immutability -- isInitialFilterRun は useMailApp.ts の useRef。effect の中で current を書き換えるだけ（useMailApp.ts にあったときと同じ）
   useEffect(() => {
     if (session && !initLoadDoneRef.current) {
@@ -335,12 +345,13 @@ export function useMailSync({
             // 「チャットを選択してください」画面に戻ってしまう不具合の原因だった）
             const restoredConfig = loadedConfigs[selectedSender];
             const { accountEmail: restoredAccountEmail, localKey: restoredLocalKey } = decodeRoomKey(selectedSender);
-            if (restoredConfig?.isGroup) {
+            const restoredMembersAll = groupMembersOf(selectedSender, restoredConfig);
+            if (restoredMembersAll) {
               // グループのルームキーはGmail検索語にならないため、メンバーごとに個別取得する。
               // 「追加読み込み」で使うメンバーごとのページングトークンもここで正しく初期化しておく
               // （しないと復元直後の「追加読み込み」が常に1ページ目を取り直すだけになる）
               groupMemberTokensRef.current = {};
-              const restoredMembers = (restoredConfig.groupMembers || []) as LocalKey[];
+              const restoredMembers = restoredMembersAll;
               await Promise.all(restoredMembers.map(async m => {
                 const result = await fetchChatCrossbox(asLocalKey(m), restoredAccountEmail, false, res.emails, true).catch(() => ({ nextToken: "END_ALL" }));
                 groupMemberTokensRef.current[m] = result.nextToken || "END_ALL";
@@ -459,13 +470,14 @@ export function useMailSync({
   const fetchCrossboxForRoom = async (room: RoomKeyStr, knownEmails = emailsRef.current) => {
     const cfg = chatConfigsRef.current[room];
     const { accountEmail, localKey } = decodeRoomKey(room);
-    if (cfg?.isGroup) {
+    const groupMembers = groupMembersOf(room, cfg);
+    if (groupMembers) {
       // グループの「追加読み込み」はメンバーごとに独立したページングトークンが必要なため、
       // ここでは共有の chatNextPageToken を汚さず（skipToken: true）、メンバーごとの
       // トークンを groupMemberTokensRef に記録する。全メンバー分そろってから、
       // 追加読み込みが可能かどうかを共有の chatNextPageToken に反映する
       groupMemberTokensRef.current = {};
-      const members = (cfg.groupMembers || []) as LocalKey[];
+      const members = groupMembers;
       await Promise.all(members.map(async m => {
         const result = await fetchChatCrossbox(asLocalKey(m), accountEmail, false, knownEmails, true).catch(() => ({ nextToken: "END_ALL" }));
         groupMemberTokensRef.current[m] = result.nextToken || "END_ALL";
@@ -484,7 +496,7 @@ export function useMailSync({
   const fetchGroupLoadMore = async (room: RoomKeyStr) => {
     const cfg = chatConfigsRef.current[room];
     const { accountEmail } = decodeRoomKey(room);
-    const members = (cfg?.groupMembers || []) as LocalKey[];
+    const members = groupMembersOf(room, cfg) || [];
     const pending = pendingMembers(members, groupMemberTokensRef.current);
 
     if (pending.length > 0) {

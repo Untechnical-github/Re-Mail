@@ -56,18 +56,16 @@ export default function Home() {
 
   const selectedGroupConfig = state.selectedSender ? state.chatConfigs[state.selectedSender] : undefined;
   const isFilterGroup = !!(selectedGroupConfig?.isGroup && selectedGroupConfig.filterCriteria);
-  // フィルターグループは常に受信専用チャットとして扱う（保存されているgroupModeの値によらない）
-  const isInboundOnlyGroup = !!(selectedGroupConfig?.isGroup && (selectedGroupConfig.groupMode === "inbound_only" || isFilterGroup));
-  const isOutboundOnlyGroup = !!(selectedGroupConfig?.isGroup && !isFilterGroup && selectedGroupConfig.groupMode === "outbound_only");
-  const isSendDisabled = isInboundOnlyGroup || isFilterGroup;
+  // フィルターは条件で集めるビューなので送信しない（受信専用・送信専用のモードは廃止した）
+  const isSendDisabled = isFilterGroup;
   // 本文に何か書いてあるか、返信欄にキャレットがあるときだけ、送信元・送信先・返信元・件名を出す（PC・スマホ共通）
   // 送信先の欄を開いている間・入力欄から開いた確認画面や選ぶ画面を出している間も、たたまない（選んでいる途中で消えないように）
   const composeModalOpen = !!state.composeDialog || ["select_recipients", "select_reply_target", "select_send_account"].includes(state.modal?.type || "");
   // 本文が空でも、添付・件名・返信元がある下書き（Gmail で作った添付だけの下書きなど）はたたまない（中身があるのに隠れて見えなくなるため）
   const hasDraftExtras = state.replyAttachments.length > 0 || !!state.replySubject.trim() || !!state.replyToMessage;
   const showComposeExtras = !state.composeBodyEmpty || hasDraftExtras || state.composeActive || composeModalOpen;
-  const isGroupChat = !!selectedGroupConfig?.isGroup;
-  const noRecipients = !isGroupChat && state.recipients.length === 0;
+  // グループでも個人チャットと同じく送信先（To／Cc／Bcc）を編集できる（初期値はメンバー全員の To）
+  const noRecipients = !isFilterGroup && state.recipients.length === 0;
   const subjectFindHighlight = state.findBarOpen && state.findBarSearchSubject ? state.findBarKeyword : "";
   const bodyFindHighlight = state.findBarOpen && state.findBarSearchBody ? state.findBarKeyword : "";
 
@@ -189,8 +187,6 @@ export default function Home() {
           collapseCompose={collapseCompose}
           selectedGroupConfig={selectedGroupConfig}
           isFilterGroup={isFilterGroup}
-          isInboundOnlyGroup={isInboundOnlyGroup}
-          isOutboundOnlyGroup={isOutboundOnlyGroup}
           subjectFindHighlight={subjectFindHighlight}
           bodyFindHighlight={bodyFindHighlight}
           composer={
@@ -202,10 +198,8 @@ export default function Home() {
               setRecipientsOpenRoom={setRecipientsOpenRoom}
               fullBarOpen={fullBarOpen}
               setFullBarOpen={setFullBarOpen}
-              isFilterGroup={isFilterGroup}
               isSendDisabled={isSendDisabled}
               showComposeExtras={showComposeExtras}
-              isGroupChat={isGroupChat}
               noRecipients={noRecipients}
               />
           }

@@ -1,11 +1,10 @@
-import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
 
 // リセット（ピン留め・名前変更を元に戻す）の項目選び
 export function ResetSelectModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const { chatConfigs, messageConfigs, selectedIds } = app.state;
+  const { messageConfigs, selectedIds } = app.state;
   const { safeBack, exitAfterAction } = app.actions;
   const { pinnedChats, pinnedMsgs, nameChangedChats } = app.computed;
   const scope = modal.resetScope || "all";
@@ -22,12 +21,12 @@ export function ResetSelectModal({ app, modal }: { app: MailAppHook; modal: NonN
   const renderChatRow = (category: string, c: string) => (
     <label key={key(category, "chat", c)} className="flex items-center gap-3 p-2 hover:bg-[#2B2D31] rounded cursor-pointer">
       <input type="checkbox" checked={selectedIds.includes(key(category, "chat", c))} onChange={() => app.actions.toggleSelection(key(category, "chat", c))} className="accent-[#5865F2]" />
-      <span className="text-sm truncate">{chatConfigs[c as RoomKeyStr]?.customName || app.actions.roomLocalKey(c)}</span>
+      <span className="text-sm truncate">{app.actions.roomDisplayName(c)}</span>
     </label>
   );
   const renderMsgRow = (category: string, m: Email) => {
     const roomId = messageConfigs[app.actions.messageConfigKey(m.id)]?.roomId;
-    const chatName = roomId ? (chatConfigs[roomId]?.customName || app.actions.roomLocalKey(roomId)) : "不明なチャット";
+    const chatName = roomId ? (app.actions.roomDisplayName(roomId)) : "不明なチャット";
     return (
       <label key={key(category, "msg", m.id)} className="flex items-center gap-3 p-2 hover:bg-[#2B2D31] rounded cursor-pointer">
         <input type="checkbox" checked={selectedIds.includes(key(category, "msg", m.id))} onChange={() => app.actions.toggleSelection(key(category, "msg", m.id))} className="accent-[#5865F2]" />

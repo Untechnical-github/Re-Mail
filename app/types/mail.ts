@@ -2,8 +2,6 @@ import type { FilterAction, FilterCriteria } from "../lib/filterMatch";
 import type { LocalKey, RoomKeyStr } from "../lib/roomKey";
 import type { Email } from "./email";
 
-export type GroupMode = "normal" | "inbound_only" | "outbound_only";
-
 export type ChatConfig = {
   customName?: string;
   isPinned?: boolean;
@@ -19,7 +17,9 @@ export type ChatConfig = {
   // groupMembers と同じ並び順でのメンバーの実メールアドレス。作成時に一度だけ確定させて保存する
   // （メンバー数分だけの固定サイズなので、送信のたびに増え続けるデータにはならない）
   groupMemberAddresses?: string[];
-  groupMode?: GroupMode;
+  // 自動で作ったグループ（ローカルキーが auto: のもの。groupEmails.ts の autoGroupKey）。名前変更・ピン留めで保存したときに付く。
+  // 以前の受信専用・送信専用のモード（groupMode）は廃止し、保存されていても読まない（すべて通常のグループとして扱う）
+  autoGroup?: boolean;
   // フィルターツールで作成したグループ用。存在する場合、このグループはアドレス集合ベースではなく
   // フィルター条件ベース（動的に再評価される）であることを示す
   filterCriteria?: FilterCriteria;

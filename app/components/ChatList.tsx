@@ -161,7 +161,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               const isDraft = state.draftChats.includes(sender) && allEmails.length === 0;
               // ピン留めしたチャットは、表示中の場所のメールが無くても出す（いちばん新しいメールを見出しにする）。
               // 手動で作ったばかりのメール0通のグループも出す（senderList と同じ決まり）
-              const isEmptyManualGroup = allEmails.length === 0 && !!config?.isGroup && !config.filterCriteria;
+              const isEmptyManualGroup = allEmails.length === 0 && !!config?.isGroup && !config.filterCriteria && !config.autoGroup;
               const latestEmail = visibleEmails[0] || (config?.isPinned ? allEmails.find((e) => actions.isAccountVisible(e.accountId)) : undefined);
               if (!latestEmail && !isDraft && !isEmptyManualGroup) return null;
 
@@ -268,7 +268,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                       <div className="flex justify-between items-baseline">
                         <div className="flex items-center gap-1 truncate pr-2">
                           {config?.isPinned && <PinIcon className="w-3 h-3 text-[#FEE75C] flex-shrink-0" />}
-                          <span className={`text-sm truncate ${hasUnread ? "font-bold text-white" : "font-semibold"}`}>{config?.customName || actions.roomLocalKey(sender)}</span>
+                          <span className={`text-sm truncate ${hasUnread ? "font-bold text-white" : "font-semibold"}`}>{actions.roomDisplayName(sender)}</span>
                           {/* 自分のアドレスが2つ以上あるアカウントでは、どの自分のアドレスのチャットかを小さく出す（フィルターはアカウント単位なので出さない） */}
                           {!config?.filterCriteria && actions.ownAddressesFor(actions.roomAccountEmail(sender)).length > 1 && (
                             <span title={actions.roomOwnAddress(sender)} className="text-[10px] text-gray-500 font-normal truncate min-w-0 max-w-[45%]">{actions.roomOwnAddress(sender)}</span>

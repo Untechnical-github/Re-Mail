@@ -4,10 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from "
 import type { Session } from "next-auth";
 import type { ChatConfig, MessageConfig } from "../types/mail";
 import type { Email } from "../types/email";
-import { groupEmailsByOwnAddress, mergeAccountGroups, applyFilterGroups, groupMemberAddresses, roomPartner, isOwnMail } from "../lib/groupEmails";
+import { groupEmailsByOwnAddress, mergeAccountGroups, applyFilterGroups, groupMemberAddresses, roomPartner, isOwnMail, isAutoGroupKey, autoGroupParticipants, autoGroupAddressesFromKey, autoGroupName, type Participant } from "../lib/groupEmails";
 import { type OwnAddressBook, assignOwnAddresses, ownAddressList, buildOwnAddressBook } from "../lib/ownAddresses";
 import { type LocalKey, type RoomKeyStr, encodeRoomKey, decodeRoomKey, keysOf } from "../lib/roomKey";
-import { parseAddressSet, sameAddressSet } from "../lib/mailAppHelpers";
 import { mailIdentity } from "../lib/historySync";
 
 export function useRooms({
@@ -76,6 +75,63 @@ export function useRooms({
     return applyFilterGroups(merged, chatConfigs, allUniqueEmails, myEmail, ownContextOf);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- bookOf は ownBooks から引くだけ（描画ごとに作り直されるため入れない）
   }, [allUniqueEmails, session, chatConfigs, linkedAccounts, ownBooks, ownContextOf]);
+
+  // 自動で作ったグループ（ローカルキーが auto:）の参加者。そのグループのメール（どれも同じ組み合わせ）から求める。
+  // メールから求められない（ハッシュのキーで、まだメールが無い）ときは、キーに並んでいるアドレス
+  const autoGroupInfo = useMemo(() => {
+    const map = new Map<RoomKeyStr, Participant[]>();
+    keysOf(groupedEmails).forEach(room => {
+      let d: ReturnType<typeof decodeRoomKey>;
+      try { d = decodeRoomKey(room); } catch { return; }
+      if (!isAutoGroupKey(d.partnerKey)) return;
+      const mine = ownAddressList(bookOf(d.accountEmail));
+      const fromMail = autoGroupParticipants(groupedEmails[room] || [], mine);
+      map.set(room, fromMail.length > 0 ? fromMail : autoGroupAddressesFromKey(d.partnerKey).map(address => ({ address, name: "" })));
+    });
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bookOf は ownBooks から引くだけ（描画ごとに作り直されるため入れない）
+  }, [groupedEmails, ownBooks]);
+
+  // 画面で使うチャットの設定：保存した設定に、自動のグループの分（グループとして扱うための値）を重ねたもの。
+  // 自動のグループは D1 に何も書かずに毎回メールから作る。名前変更・ピン留めをしたときだけ、この値ごと保存される（autoGroup の印つき）
+  const roomConfigs = useMemo(() => {
+    const out: Record<RoomKeyStr, ChatConfig> = { ...chatConfigs };
+    autoGroupInfo.forEach((participants, room) => {
+      const saved = chatConfigs[room];
+      if (saved?.isGroup) return;
+      const addresses = participants.map(p => p.address);
+      out[room] = { ...saved, isGroup: true, autoGroup: true, groupMembers: addresses as LocalKey[], groupMemberAddresses: addresses };
+    });
+    return out;
+  }, [chatConfigs, autoGroupInfo]);
+
+  // グループのメンバー（送信先の初期値。アドレスと名前）。フィルターのグループは空
+  const getGroupMembers = (room: RoomKeyStr): { address: string; name: string }[] => {
+    const cfg = roomConfigs[room];
+    if (!cfg?.isGroup || cfg.filterCriteria) return [];
+    const auto = autoGroupInfo.get(room);
+    if (auto && auto.length > 0) return auto;
+    // 手動のグループ：作成時に確定したアドレス（壊れたグループは空。送信先がありませんと伝えて送らない）
+    if (groupMemberAddresses(cfg).size === 0) return [];
+    const names = cfg.groupMembers || [];
+    return (cfg.groupMemberAddresses || []).map((address, i) => {
+      const name = String(names[i] || "");
+      return { address: address.trim().toLowerCase(), name: name.includes("@") ? "" : name };
+    });
+  };
+
+  // チャットの表示名：名前変更した名前、自動のグループは参加者の名前を並べたもの、ほかはローカルキーの相手の部分
+  const roomDisplayName = (room: string): string => {
+    const cfg = roomConfigs[room as RoomKeyStr];
+    if (cfg?.customName) return cfg.customName;
+    let partnerKey = "";
+    try { partnerKey = decodeRoomKey(room).partnerKey; } catch { return room; }
+    if (isAutoGroupKey(partnerKey)) {
+      const auto = autoGroupInfo.get(room as RoomKeyStr);
+      return autoGroupName(auto && auto.length > 0 ? auto : autoGroupAddressesFromKey(partnerKey).map(address => ({ address, name: "" })));
+    }
+    return partnerKey;
+  };
 
   // メール（アカウント＋ID）→ ルーム。連携アカウントどうしのメールは同じ ID で両方のアカウントに入ることがあるため、
   // 画面に出ているメールそのもののルームを引くときはこちらを使う
@@ -153,7 +209,7 @@ export function useRooms({
   // 現在のフィルターに関わらず常に最新のやり取り順（時系列順）で並べる
   const contactDirectory = useMemo(() => {
     return keysOf(groupedEmails)
-      .filter(room => (groupedEmails[room] || []).length > 0 && !chatConfigs[room]?.isGroup)
+      .filter(room => (groupedEmails[room] || []).length > 0 && !roomConfigs[room]?.isGroup)
       .map(room => {
         const decoded = decodeRoomKey(room);
         return {
@@ -170,39 +226,17 @@ export function useRooms({
       })
       .sort((a, b) => b.latestDate - a.latestDate);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupedEmails, chatConfigs, session]);
+  }, [groupedEmails, chatConfigs, roomConfigs, session]);
 
-  // グループチャットの「返信先を選択」用プール: 表示モードに関わらず、
-  // 自分がグループから送信したメール + メンバー全員からの受信メールを常に候補にする
-  // （送信専用モードでもスレッドには出てこない相手の発言を選んで返信できるようにするため）
+  // グループチャットの「返信元を選択」用プール：そのグループのメール（参加者の組み合わせがメンバーと同じもの）。
+  // 自動のグループも含む。ほかのチャットのメールは返信元の画面の検索から選べる
   const groupReplyPools = useMemo(() => {
     const pools: Record<string, Email[]> = {};
-    keysOf(chatConfigs).forEach(room => {
-      const cfg = chatConfigs[room];
-      if (!cfg?.isGroup) return;
-      const { accountEmail, ownAddress } = decodeRoomKey(room);
-      // グループは1つのアカウントから送信する前提のため、「自分」はこのグループ自身が属する
-      // アカウント（連携アカウントの場合はそちら）で判定する（メインアカウント固定だと、
-      // 連携アカウントのグループで送受信の判定が逆転してしまう）
-      const memberAddresses = groupMemberAddresses(cfg);
-      // このグループのアカウントのメールだけを候補にする（ほかのアカウントのメールを混ぜない）。自分はエイリアスも含む
-      const myEmail = session?.user?.email || "";
-      // グループの自分のアドレスのメールだけ（フィルターのグループはアカウント単位なので全アドレス）
-      const book = bookOf(accountEmail);
-      const mine = [accountEmail, ...ownAddressList(book).filter(a => a !== book.primary)];
-      const accountEmails = allUniqueEmails.filter(e => (e.accountId || myEmail) === accountEmail && (!!cfg.filterCriteria || ownAddressOfEmail(e) === ownAddress));
-      const sentViaGroup = accountEmails.filter((e) => isOwnMail(e, mine) && sameAddressSet(parseAddressSet(e.to || ""), memberAddresses));
-      const received = accountEmails.filter((e) => {
-        if (isOwnMail(e, mine)) return false;
-        const addrMatch = (e.from || "").match(/<([^>]+)>/);
-        const addr = (addrMatch ? addrMatch[1] : e.from || "").trim().toLowerCase();
-        return memberAddresses.has(addr);
-      });
-      pools[room] = [...sentViaGroup, ...received].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    keysOf(roomConfigs).forEach(room => {
+      if (roomConfigs[room]?.isGroup) pools[room] = groupedEmails[room] || [];
     });
     return pools;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allUniqueEmails, chatConfigs, groupedEmails, session, ownBooks, ownAddressOfEmail]);
+  }, [roomConfigs, groupedEmails]);
 
-  return { ownAddressOfEmail, ownContextOf, groupedEmails, groupedEmailsRef, emailRoomMap, roomOfEmail, resolveMessageAccountEmail, messageConfigKey, getRoomPartner, getRoomRecipient, getRoomAddress, contactDirectory, groupReplyPools };
+  return { roomConfigs, getGroupMembers, roomDisplayName, ownAddressOfEmail, ownContextOf, groupedEmails, groupedEmailsRef, emailRoomMap, roomOfEmail, resolveMessageAccountEmail, messageConfigKey, getRoomPartner, getRoomRecipient, getRoomAddress, contactDirectory, groupReplyPools };
 }

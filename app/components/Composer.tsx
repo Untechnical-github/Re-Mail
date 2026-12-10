@@ -10,7 +10,7 @@ const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.Compos
 
 // 入力欄（送信スペース：送信元・送信先・返信元・件名・添付・書式・本文・送信ボタン）。page.tsx から分けたもの（動きは同じ）。
 // 送信スペースの開閉の状態（送信先の欄・書式のバー）と、外を押したらたたむ処理は、チャットを移っても続くよう page.tsx に置いたまま
-export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRecipientsOpenRoom, fullBarOpen, setFullBarOpen, isFilterGroup, isSendDisabled, showComposeExtras, isGroupChat, noRecipients }: {
+export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRecipientsOpenRoom, fullBarOpen, setFullBarOpen, isSendDisabled, showComposeExtras, noRecipients }: {
   app: MailAppHook;
   composeRef: RefObject<HTMLDivElement | null>;
   selectedRoom: MailAppHook["state"]["selectedSender"];
@@ -18,10 +18,8 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
   setRecipientsOpenRoom: Dispatch<SetStateAction<string | null>>;
   fullBarOpen: boolean;
   setFullBarOpen: Dispatch<SetStateAction<boolean>>;
-  isFilterGroup: boolean;
   isSendDisabled: boolean;
   showComposeExtras: boolean;
-  isGroupChat: boolean;
   noRecipients: boolean;
 }) {
   const { auth, state, actions, computed, refs } = app;
@@ -37,7 +35,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                   className={`bg-[#383A40] rounded-lg p-3 border border-[#1E1F22] ${isSendDisabled ? "opacity-40 pointer-events-none grayscale" : ""}`}
                 >
                   {isSendDisabled && (
-                    <div className="text-[11px] text-gray-400 mb-2">{isFilterGroup ? "フィルターグループのため、送信・返信はできません" : "受信専用のグループチャットのため、送信・返信はできません"}</div>
+                    <div className="text-[11px] text-gray-400 mb-2">フィルターグループのため、送信・返信はできません</div>
                   )}
                   {/* 送信元：実際に使う From（元のメールが自分のエイリアス宛てなら、そのエイリアス）を、アカウントのアイコン・名前と一緒に出す（送り間違えを防ぐ）。
                       押すと送信元のアカウントを選ぶ画面を開く。ログインしているアカウントが1つでエイリアスも無ければ押せない */}
@@ -45,7 +43,8 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                     const from = computed.sendFrom!;
                     const me = auth.session?.user?.email || "";
                     const profile = from.account === me ? { name: auth.session?.user?.name || undefined, picture: auth.session?.user?.image || undefined } : state.linkedAccountProfiles[from.account];
-                    const canSwitch = ((state.linkedAccounts as string[]) || []).length > 0 || (state.sendAsByAccount[from.account] || []).length > 1;
+                    // グループでは送信元のアカウントを切り替えない（グループはアカウント・自分のアドレスごとのため）
+                    const canSwitch = !(selectedRoom && state.chatConfigs[selectedRoom]?.isGroup) && (((state.linkedAccounts as string[]) || []).length > 0 || (state.sendAsByAccount[from.account] || []).length > 1);
                     return (
                       <button
                         type="button"
@@ -77,12 +76,8 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                     </div>
                   )}
                   {/* 送信先：たたんでいるときは1行の要約。開くと1人ずつのチップ（押すと確認を挟んで外す）と「＋ 送信先を追加」 */}
-                  {showComposeExtras && (isGroupChat ? (
-                    <div className="flex items-center gap-2 bg-[#2B2D31] text-gray-300 p-2 rounded text-xs mb-2 border-l-4 border-[#5865F2]">
-                      <span className="text-gray-400 flex-shrink-0">送信先:</span>
-                      <span className="truncate flex-1">グループのメンバー全員に送ります</span>
-                    </div>
-                  ) : (
+                  {/* グループでも個人チャットと同じく To／Cc／Bcc を編集できる（初期値はメンバー全員の To。送った宛先の組み合わせでチャットに振り分ける） */}
+                  {showComposeExtras && (
                     <div className="bg-[#2B2D31] text-gray-300 rounded text-xs mb-2 border-l-4 border-[#5865F2]">
                       <button
                         type="button"
@@ -132,7 +127,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                         </div>
                       )}
                     </div>
-                  ))}
+                  )}
                   {showComposeExtras && (
                   <div className="flex items-center bg-[#2B2D31] text-gray-300 rounded text-xs mb-2 border-l-4 border-[#5865F2]">
                     {/* 欄を押すと返信元を選ぶ画面を開く */}
@@ -220,7 +215,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       loadImages={state.editorLoad.images}
                       allowRemoteImages={actions.alwaysLoadImagesFor(actions.roomAccountEmail(state.selectedSender!))}
                       disabled={isSendDisabled || !state.isDraftReady}
-                      placeholder={`Message to ${state.chatConfigs[state.selectedSender!]?.customName || actions.roomLocalKey(state.selectedSender!)}`}
+                      placeholder={`Message to ${actions.roomDisplayName(state.selectedSender!)}`}
                       bodyEmpty={state.composeBodyEmpty}
                       fullBarOpen={fullBarOpen && showComposeExtras}
                       apiRef={refs.editorApiRef}

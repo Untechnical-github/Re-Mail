@@ -11,14 +11,12 @@ import { sentRecipientCounts, receivedRole } from "../lib/composeRecipients";
 import { attachmentCacheKey } from "../lib/attachmentCache";
 
 // トーク画面（見出し・ページ内検索・ピン留め・メッセージ一覧。入力欄は composer として受け取って下に置く）。page.tsx から分けたもの（動きは同じ）
-export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupConfig, isFilterGroup, isInboundOnlyGroup, isOutboundOnlyGroup, subjectFindHighlight, bodyFindHighlight, composer }: {
+export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupConfig, isFilterGroup, subjectFindHighlight, bodyFindHighlight, composer }: {
   app: MailAppHook;
   lastMsgIdxRef: MutableRefObject<number>;
   collapseCompose: () => void;
   selectedGroupConfig: ChatConfig | undefined;
   isFilterGroup: boolean;
-  isInboundOnlyGroup: boolean;
-  isOutboundOnlyGroup: boolean;
   subjectFindHighlight: string;
   bodyFindHighlight: string;
   composer: ReactNode;
@@ -33,7 +31,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                   <button onClick={(e) => { e.stopPropagation(); actions.safeBack(); }} className="text-gray-400 hover:text-white font-bold p-1 text-lg transition active:scale-90">←</button>
                 )}
                 <div className="flex-1 min-w-0 flex items-baseline gap-2">
-                  <h2 className="font-bold text-base truncate text-white">{state.chatConfigs[state.selectedSender!]?.customName || actions.roomLocalKey(state.selectedSender!)}</h2>
+                  <h2 className="font-bold text-base truncate text-white">{actions.roomDisplayName(state.selectedSender!)}</h2>
                   {state.linkedAccounts.length > 0 && (() => {
                     const acct = actions.roomAccountEmail(state.selectedSender!);
                     const needsReauth = state.reauthNeededAccounts.includes(acct);
@@ -49,7 +47,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                   {selectedGroupConfig?.isGroup ? (
                     <span className="text-xs text-gray-500 truncate">
                       {isFilterGroup ? "フィルターグループ" : `グループ・${(selectedGroupConfig.groupMembers || []).length}人`}
-                      {isInboundOnlyGroup ? "・受信専用" : isOutboundOnlyGroup ? "・送信専用" : ""}
                     </span>
                   ) : (() => {
                     const firstPartner = (computed.groupedEmails[state.selectedSender!] || []).find((e) => !isMineEmail(e, actions.ownAddressesFor(actions.roomAccountEmail(state.selectedSender!))));
@@ -465,7 +462,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                   <button onClick={(e) => { e.stopPropagation(); actions.safeBack(); }} className="text-gray-400 hover:text-white font-bold p-1 text-lg transition active:scale-90">←</button>
                 )}
                 <div className="flex-1 min-w-0">
-                  <h2 className="font-bold text-base truncate text-white">{state.chatConfigs[state.selectedSender]?.customName || actions.roomLocalKey(state.selectedSender!)}</h2>
+                  <h2 className="font-bold text-base truncate text-white">{actions.roomDisplayName(state.selectedSender!)}</h2>
                 </div>
               </header>
               <div className="flex flex-1 items-center justify-center text-gray-500 text-sm cursor-default">

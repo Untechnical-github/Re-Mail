@@ -70,7 +70,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     keysOf(chatConfigs).forEach(room => {
       const cfg = chatConfigs[room];
       if (cfg?.isGroup && (groupedEmails[room] || []).length > 0) {
-        const label = cfg.customName || app.actions.roomLocalKey(room);
+        const label = app.actions.roomDisplayName(room);
         infos.push({
           room,
           label,
@@ -252,7 +252,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           </div>
         )}
         <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[11px] text-gray-500">
-          <span className="truncate max-w-[150px]">{info?.label || (room ? app.actions.roomLocalKey(room) : "")}</span>
+          <span className="truncate max-w-[150px]">{info?.label || (room ? app.actions.roomDisplayName(room) : "")}</span>
           {info?.address && <span className="truncate max-w-[150px]">{info.address}</span>}
           <span>{dateStr}</span>
           <span>{boxName}</span>

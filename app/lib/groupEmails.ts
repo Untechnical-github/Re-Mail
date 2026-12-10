@@ -14,20 +14,6 @@ import { LocalKey, RoomKeyStr, encodeRoomKey, decodeRoomKey, keysOf, localKeyFor
 import { splitAddressList, parseAddress } from "./mime";
 import { type OwnAddressBook, assignOwnAddresses, ownAddressList } from "./ownAddresses";
 
-function parseAddressSet(toHeader: string): Set<string> {
-  const set = new Set<string>();
-  (toHeader || "").split(",").forEach(part => {
-    const match = part.match(/<([^>]+)>/);
-    const addr = ((match ? match[1] : part) || "").trim().toLowerCase();
-    if (addr) set.add(addr);
-  });
-  return set;
-}
-
-function sameAddressSet(a: Set<string>, b: Set<string>): boolean {
-  return a.size > 0 && a.size === b.size && [...a].every(addr => b.has(addr));
-}
-
 // グループのメンバーの実メールアドレス集合。作成時に確定させて保存した値（groupMemberAddresses）だけを使う。
 // 保存が無い・メンバーの数と合わない（壊れた）グループは空にする（受信メールから推定した相手に送らない。送信は呼び出し側で止める）
 export function groupMemberAddresses(cfg: ChatConfig): Set<string> {
@@ -108,6 +94,83 @@ function sentRecipients(email: Pick<Email, "to" | "cc" | "bcc">): { addresses: S
   return { addresses, names, first };
 }
 
+// ---- グループの参加者（README §12.1 の 5・§13.8）----
+// 自動で作るグループのローカルキーの頭。手動のグループは group:、フィルターのグループは group: か filter:
+export const AUTO_GROUP_PREFIX = "auto:";
+// 参加者のアドレスを並べたキーがこれより長くなるときは、並べたものの代わりにハッシュをキーにする
+export const AUTO_GROUP_KEY_MAX = 200;
+// 1通から数える参加者の上限（壊れた・巨大なヘッダーで固まらないため。人数の制限ではなく、見る量の上限）
+const MAX_PARTICIPANT_ENTRIES = 1000;
+
+export function isAutoGroupKey(key: string): boolean {
+  return typeof key === "string" && key.startsWith(AUTO_GROUP_PREFIX);
+}
+
+// 32ビットの FNV-1a を種を変えて2回かけ、16桁の16進にする（同じ集合なら必ず同じ値。暗号用ではなく、キーを短くするためだけ）
+function fnv1a(text: string, seed: number): string {
+  let h = seed >>> 0;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, "0");
+}
+
+// 参加者（小文字のアドレス）の集合から、自動のグループのローカルキーを作る。並び順・重なりには左右されない
+export function autoGroupKey(addresses: string[]): string {
+  const sorted = [...new Set(addresses.map(a => a.trim().toLowerCase()).filter(Boolean))].sort();
+  const joined = sorted.join(",");
+  const plain = `${AUTO_GROUP_PREFIX}${joined}`;
+  if (plain.length <= AUTO_GROUP_KEY_MAX) return plain;
+  return `${AUTO_GROUP_PREFIX}#${fnv1a(joined, 0x811c9dc5)}${fnv1a(joined, 0x01000193)}`;
+}
+
+// キーに参加者のアドレスが並んでいれば、それを返す（ハッシュのキーは空。メールから求める）
+export function autoGroupAddressesFromKey(key: string): string[] {
+  if (!isAutoGroupKey(key)) return [];
+  const body = key.slice(AUTO_GROUP_PREFIX.length);
+  if (body.startsWith("#")) return [];
+  return body.split(",").filter(a => a.includes("@"));
+}
+
+export type Participant = { address: string; name: string };
+
+// 1通のメールの参加者（自分を除く。アドレスの順に並べる）。送ったメールは To＋Cc、受け取ったメールは差出人＋To＋Cc。
+// Bcc は数えない。受け取ったメールで To・Cc に自分（どの自分のアドレスでも）がいなければ、Bcc などで受け取ったものとして null
+export function participantsOf(email: Pick<Email, "from" | "to" | "cc">, myAddresses: string[], isOwn: boolean): Participant[] | null {
+  const me = new Set(myAddresses.filter(Boolean).map(a => a.trim().toLowerCase()));
+  const listed = [email.to, email.cc].flatMap(h => splitAddressList((h || "").slice(0, 200_000))).slice(0, MAX_PARTICIPANT_ENTRIES).map(parseAddress);
+  if (!isOwn && !listed.some(a => me.has(a.address.trim().toLowerCase()))) return null;
+  const entries = isOwn ? listed : [parseAddress(email.from || ""), ...listed];
+  const byAddress = new Map<string, Participant>();
+  for (const { name, address } of entries) {
+    const addr = address.trim().toLowerCase();
+    if (!addr || !addr.includes("@") || me.has(addr)) continue;
+    const prev = byAddress.get(addr);
+    if (!prev || (!prev.name && name)) byAddress.set(addr, { address: addr, name: (name || "").trim() });
+  }
+  return [...byAddress.values()].sort((a, b) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0));
+}
+
+// 自動のグループの名前：参加者の名前（無ければアドレスの @ の前）を並べる。あとから名前変更できる
+export function autoGroupName(participants: Participant[]): string {
+  return participants.map(p => p.name || p.address.split("@")[0]).join("、") || "グループ";
+}
+
+// 自動のグループの参加者を、そのグループのメール（どれも同じ組み合わせ）から求める。名前は表示名のあるものを優先する
+export function autoGroupParticipants(emails: Email[], myAddresses: string[]): Participant[] {
+  const names = new Map<string, string>();
+  let addresses: string[] = [];
+  for (const e of emails) {
+    const own = isOwnMail(e, myAddresses);
+    const list = participantsOf(e, myAddresses, own);
+    if (!list) continue;
+    if (addresses.length === 0) addresses = list.map(p => p.address);
+    list.forEach(p => { if (p.name && !names.get(p.address)) names.set(p.address, p.name); });
+  }
+  return addresses.map(address => ({ address, name: names.get(address) || "" }));
+}
+
 // 受け取ったメールの相手のアドレス → ルーム名。同じアドレスで表示名が複数あるときだけ入れる。
 // 設定のあるルーム名（chatConfigs にある名前）を優先し、無ければいちばん新しいメールの表示名にする
 // （どちらも同じなら今までと同じ名前のまま。アドレスだけのルーム名は表示名があればそちらに負ける）
@@ -174,7 +237,7 @@ export function groupEmailsByRoom(
 
   // 自分が送ったメールは、To / Cc / Bcc のどれかに相手のアドレス（またはルーム名）が入っている個人チャットすべてに入れる
   // （グループのメールを各メンバーのチャットに入れるのと同じ考え方）。グループのルームは対象外
-  const individualRooms = Object.keys(groups).filter(room => !chatConfigs[room as LocalKey]?.isGroup && !room.startsWith("group:"));
+  const individualRooms = Object.keys(groups).filter(room => !chatConfigs[room as LocalKey]?.isGroup && !room.startsWith("group:") && !isAutoGroupKey(room));
   tempSentEmails.forEach((email) => {
     // 実行中メモリ上でも送信済みメールからINBOXを強制剥奪する
     if (email.labelIds?.includes("INBOX")) {
@@ -229,53 +292,47 @@ export function groupEmailsByRoom(
     }
   });
 
-  // グループチャット: メンバーからの受信メールと、グループから送信したメールを集約する。
-  // 送信メールの判定はDBに何も永続化せず、その都度「宛先セットがメンバー全員と完全一致するか」
-  // だけで判定する（Gmail自身が持つToヘッダーの情報だけで完結するため、送信履歴が増えても
-  // D1の容量やロード時間を圧迫しない）。一斉送信は1通のメールなので、各メンバー個別チャットにも
-  // 同じメールを反映する。
+  // グループチャット（README §12.1 の 5）：参加者の組み合わせで集める。メールごとに「自分を除く参加者の集合」
+  // （送ったメールは To＋Cc、受け取ったメールは差出人＋To＋Cc。Bcc は数えない）を求め、
+  // - その集合とメンバーがちょうど同じ手動のグループ（作成時に確定した groupMemberAddresses）があれば、そのグループに入れる
+  // - 無ければ、参加者が2人以上のときだけ、その組み合わせの自動のグループ（キーは autoGroupKey）に入れる
+  // 自分が Bcc で受け取った（To・Cc に自分がいない）メールはどのグループにも入れない（全員に返信すると Bcc だったことが漏れるため）。
+  // D1 には何も書かず、毎回メールのヘッダーから判定する。個人チャットへの振り分け（上の 1〜4）はそのまま残す（両方に出る）
+  const manualBySet = new Map<string, string[]>();
   keysOf(chatConfigs).forEach(room => {
     const cfg = chatConfigs[room];
-    if (!cfg?.isGroup) return;
-    // フィルターツールで作成したグループは受信専用のため、このアカウント1件分の中だけで完結させず、
-    // 全アカウント分のメールをまたいで集約できるようにする（applyFilterGroups の責務）。
-    // ここでは何もしない（groups[room] を作らない）
-    if (cfg.filterCriteria) return;
-    const mode = cfg.groupMode || "normal";
-    const members = cfg.groupMembers || [];
-    const memberAddresses = groupMemberAddresses(cfg);
-
-    // このグループから送信されたメール = 宛先セットがメンバー全員と完全一致する送信済みメール
-    const sentViaGroup = emails.filter((e: Email) => isOwnMail(e, myAddresses) && sameAddressSet(parseAddressSet(e.to || ""), memberAddresses));
-
-    // 一斉送信したメールを各メンバーの個別チャットにも反映する
-    sentViaGroup.forEach((sentMsg: Email) => {
-      members.forEach((member: string) => {
-        if (!groups[member]) groups[member] = [];
-        if (!groups[member].some((e: Email) => e.id === sentMsg.id)) groups[member].push(sentMsg);
+    // フィルターのグループは条件で集める（applyFilterGroups の責務）。ここでは groups[room] を作らない
+    if (!cfg?.isGroup || cfg.filterCriteria) return;
+    // 手動のグループは、メールが無くても空のチャットとして出す（作ったばかりのグループをグループタブに出し続けるため）。
+    // 自動のグループは、その組み合わせのメールがあるときだけ
+    if (!groups[room] && !cfg.autoGroup) groups[room] = [];
+    const memberSet = [...groupMemberAddresses(cfg)].sort();
+    if (memberSet.length === 0) return;
+    const key = memberSet.join(",");
+    manualBySet.set(key, [...(manualBySet.get(key) || []), room]);
+  });
+  const pushOnce = (room: string, e: Email) => {
+    if (!groups[room]) groups[room] = [];
+    if (!groups[room].some(x => x.id === e.id)) groups[room].push(e);
+  };
+  emails.forEach((email) => {
+    if (email.senderRoom) return;
+    const own = isOwnMail(email, myAddresses);
+    const participants = participantsOf(email, myAddresses, own);
+    if (!participants || participants.length === 0) return;
+    const addresses = participants.map(p => p.address);
+    const shown = own ? email : asReceived(email);
+    const manualRooms = manualBySet.get(addresses.join(","));
+    if (manualRooms) {
+      manualRooms.forEach(room => {
+        pushOnce(room, shown);
+        // 手動のグループから送ったメールは、各メンバーの個人チャットにも出す（以前からの動き）。
+        // 自動のグループ（名前変更などで保存したもの）のメンバーはアドレスなので、個人チャットへの振り分け（上の 3）に任せる
+        if (own && !chatConfigs[room as LocalKey]?.autoGroup) (chatConfigs[room as LocalKey]?.groupMembers || []).forEach(member => pushOnce(member, email));
       });
-    });
-
-    if (mode === "outbound_only") {
-      groups[room] = sentViaGroup;
       return;
     }
-
-    const received = emails.filter((e: Email) => {
-      if (isOwnMail(e, myAddresses)) return false;
-      const addrMatch = (e.from || "").match(/<([^>]+)>/);
-      const addr = (addrMatch ? addrMatch[1] : e.from || "").trim().toLowerCase();
-      return memberAddresses.has(addr);
-    }).map(asReceived);
-
-    if (mode === "inbound_only") {
-      groups[room] = received;
-    } else {
-      const merged = [...received];
-      const mergedIds = new Set(merged.map((e: Email) => e.id));
-      sentViaGroup.forEach((e: Email) => { if (!mergedIds.has(e.id)) { merged.push(e); mergedIds.add(e.id); } });
-      groups[room] = merged;
-    }
+    if (participants.length >= 2) pushOnce(autoGroupKey(addresses), shown);
   });
 
   Object.keys(groups).forEach(sender => groups[sender].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));

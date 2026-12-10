@@ -19,7 +19,7 @@ import type { SetState } from "./mailAppTypes";
 type SendAsApi = ReturnType<typeof useSendAs>;
 
 export function useCompose({
-  session, selectedSender, selectedSenderRef, chatConfigs, groupedEmails, getRoomPartner, roomAccountEmail, resolveDirectRoom, openChat, ownAddressesFor,
+  session, selectedSender, selectedSenderRef, chatConfigs, groupedEmails, getRoomPartner, getGroupMembers, roomAccountEmail, resolveDirectRoom, openChat, ownAddressesFor,
   replyAttachments, setReplyAttachments, setAttachError, replyToMessage, setReplyToMessage, replyToMessageRef, recipients, setRecipients, recipientsBase, setRecipientsBase,
   replySubject, setReplySubject, setComposeDialog, currentCompose, loadCompose, insertedSignatureRef, editorLoad, carryDraftRef, addDraftChat, draftReadyRoom,
   sendAsByAccount, setSendAsByAccount, getSendAs, showInfoToast, showErrorToast, keepSignatureRef,
@@ -30,6 +30,8 @@ export function useCompose({
   chatConfigs: Record<RoomKeyStr, ChatConfig>;
   groupedEmails: Record<RoomKeyStr, Email[]>;
   getRoomPartner: (room: RoomKeyStr) => { name: string; address: string };
+  // グループのメンバー（送信先の初期値。useRooms.ts）
+  getGroupMembers: (room: RoomKeyStr) => { address: string; name: string }[];
   roomAccountEmail: (room: string) => string;
   resolveDirectRoom: (identifier: string, accountEmail?: string, ownAddress?: string) => { room: RoomKeyStr; existing: boolean } | null;
   // そのアカウントの自分のアドレスすべて（主アドレス・sendAs・受信専用アドレス。useSendAs.ts）
@@ -114,6 +116,9 @@ export function useCompose({
     return replyToMessage || (groupedEmails[room] || []).find(e => !isMineEmail(e, ownAddressesFor(accountEmail)) && !e.isMissing) || null;
   };
 
+  // 送信しないチャット（フィルターのグループ。条件で集めるビュー）
+  const isNoSendRoom = (room: RoomKeyStr): boolean => !!(chatConfigs[room]?.isGroup && chatConfigs[room]?.filterCriteria);
+
   // ---- 送信先（To / Cc / Bcc） ----
   // 開いている個別チャットの相手（To）。アドレスが分からない（形が正しくない）ときは null
   const partnerRecipient = (room: RoomKeyStr | null): ComposeRecipient | null => {
@@ -126,8 +131,12 @@ export function useCompose({
     return name ? { address: addr, name, role: "to" } : { address: addr, role: "to" };
   };
   const partnerAddressOf = (room: RoomKeyStr | null): string => partnerRecipient(room)?.address || "";
-  // 既定の送信先：開いているチャットの相手を To に1人
+  // 既定の送信先：開いているチャットの相手を To に1人。グループはメンバー全員を To に（フィルターのグループは送らないので空）
   const defaultRecipientsFor = (room: RoomKeyStr | null): ComposeRecipient[] => {
+    if (room && chatConfigs[room]?.isGroup) {
+      if (chatConfigs[room]?.filterCriteria) return [];
+      return normalizeRecipients(getGroupMembers(room).map(m => (m.name ? { address: m.address, name: m.name, role: "to" as const } : { address: m.address, role: "to" as const }))).recipients;
+    }
     const p = partnerRecipient(room);
     return p ? [p] : [];
   };
@@ -176,9 +185,10 @@ export function useCompose({
   // 送信先を変える（足す・外す）。今のチャットの相手が含まれなくなるなら、変える前に移るか確かめる（やめたら変えない）
   const applyRecipients = (next: ComposeRecipient[]) => {
     const room = selectedSender;
-    if (!room || chatConfigs[room]?.isGroup) return;
+    if (!room || isNoSendRoom(room)) return;
     const list = normalizeRecipients(next).recipients;
-    if (excludesPartner(list, partnerAddressOf(room))) { askMoveForRecipients(list); return; }
+    // グループは送った宛先の組み合わせで振り分けるので、相手が外れても移る確認は出さない
+    if (!chatConfigs[room]?.isGroup && excludesPartner(list, partnerAddressOf(room))) { askMoveForRecipients(list); return; }
     setRecipients(list);
   };
 
@@ -192,12 +202,12 @@ export function useCompose({
   // チップを押したとき：確認を挟んで外す。相手が外れて移ることになるときは、移る確認だけを出す
   const removeComposeRecipient = (address: string) => {
     const room = selectedSender;
-    if (!room || chatConfigs[room]?.isGroup) return;
+    if (!room || isNoSendRoom(room)) return;
     const key = address.trim().toLowerCase();
     const removed = effectiveRecipients.find(r => r.address.toLowerCase() === key);
     if (!removed) return;
     const next = effectiveRecipients.filter(r => r.address.toLowerCase() !== key);
-    if (excludesPartner(next, partnerAddressOf(room))) { askMoveForRecipients(next); return; }
+    if (!chatConfigs[room]?.isGroup && excludesPartner(next, partnerAddressOf(room))) { askMoveForRecipients(next); return; }
     setComposeDialog({
       kind: "confirm",
       message: `${displayRecipientName(removed)}を送信先から外しますか？`,
@@ -288,7 +298,7 @@ export function useCompose({
   };
 
   const getSendFrom = (room: RoomKeyStr | null): { account: string; address: string; displayName?: string; isAlias: boolean; cannotSendFrom?: string } | null => {
-    if (!room || chatConfigs[room]?.isGroup) return null;
+    if (!room || isNoSendRoom(room)) return null;
     const account = roomAccountEmail(room);
     const list = sendAsByAccount[account];
     // 差出人はチャットの自分のアドレスで固定（送れないアドレスなら主アドレス。replyCompose.ts の chatSendAs）
@@ -303,7 +313,7 @@ export function useCompose({
 
   // 署名：送信元（アカウント・エイリアス）の sendAs の署名を入力欄に入れる。送信元が変わったら署名の部分だけを入れ替える（純正と同じ）。
   // 署名を手で書き換えていたら、入れ替える前に確かめる。sendAs が読めるまでは何もしない（読めなければ送る前の確認で伝える）
-  const signatureRoom = selectedSender && !chatConfigs[selectedSender]?.isGroup ? selectedSender : null;
+  const signatureRoom = selectedSender && !isNoSendRoom(selectedSender) ? selectedSender : null;
   const desiredSignature: string | null | undefined = (() => {
     if (!selectedSender) return undefined;
     const account = roomAccountEmail(selectedSender);

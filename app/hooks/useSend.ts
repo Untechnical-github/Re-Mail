@@ -8,7 +8,6 @@ import { setCachedAttachment, attachmentCacheKey } from "../lib/attachmentCache"
 import { removeDraft } from "../lib/drafts";
 import { isComposeBodyEmpty, withSignature, withQuote, signatureOf, buildQuoteHtml, hasQuote } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
-import { groupMemberAddresses } from "../lib/groupEmails";
 import { type RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey } from "../lib/roomKey";
 import { makeMessageId, isRateLimitReason } from "../lib/sendVerify";
 import { excludesPartner, quoteGoesToOutsiders, type ComposeRecipient } from "../lib/composeRecipients";
@@ -42,7 +41,7 @@ export type OutgoingContent = {
 };
 export type PreparedOutgoing =
   | { ok: true; payload: SendApiPayload; bodyText: string; subject: string; threadId?: string; to: string; cc: string; bcc: string }
-  | { ok: false; kind: "groupNoAddress" | "noSendAs" | "noQuote" | "tooLong" | "tooLarge" };
+  | { ok: false; kind: "noSendChat" | "noSendAs" | "noQuote" | "tooLong" | "tooLarge" };
 type SendAsApi = ReturnType<typeof useSendAs>;
 type DraftsApi = ReturnType<typeof useDrafts>;
 
@@ -163,18 +162,14 @@ export function useSend({
   const prepareOutgoing = async (c: OutgoingContent, opts: { allowNoSendAs?: boolean; allowFallbackQuote?: boolean; noFetch?: boolean } = {}): Promise<PreparedOutgoing> => {
     const groupCfg = chatConfigsRef.current[c.room];
     const { accountEmail, ownAddress } = decodeRoomKey(c.room);
-    let to: string;
+    let to = "";
     let cc = "";
     let bcc = "";
-    if (groupCfg?.isGroup) {
-      // グループチャット: メンバー全員へ1通のメールとして一斉送信する
-      to = Array.from(groupMemberAddresses(groupCfg)).join(", ");
-      // メンバーのアドレスが保存されていない（壊れた）グループには送らない（宛先なしで送ったり、推測した相手に送ったりしない）
-      if (!to) return { ok: false, kind: "groupNoAddress" };
-    } else {
-      // 宛先は入力欄の送信先そのもの（返信元を選んだときに、純正 Gmail と同じ決まりで初期値を入れてある）
-      ({ to, cc, bcc } = headersOf(c.recipients));
-    }
+    // フィルターのグループは条件で集めるビューなので送らない
+    if (groupCfg?.isGroup && groupCfg.filterCriteria) return { ok: false, kind: "noSendChat" };
+    // 宛先は入力欄の送信先そのもの（個人チャットは相手、グループはメンバー全員を To にした初期値を入れてあり、To／Cc／Bcc を変えられる。
+    // 返信元を選んだときは、純正 Gmail と同じ決まりで初期値を入れてある）。送ったメールは宛先の組み合わせでチャットに振り分ける
+    ({ to, cc, bcc } = headersOf(c.recipients));
     // 送信元（エイリアス）と署名は Gmail の設定に従う。元のメールが自分のエイリアス宛てなら、そのエイリアスから返す
     const sendAsList = await getSendAs(accountEmail);
     // 読めなかったときは、純正と違う形（署名なし・既定の送信元）になる。送信なら送る前に確かめる（絶対ルール2）
@@ -316,15 +311,16 @@ export function useSend({
     const compose = currentCompose();
     if (isComposeBodyEmpty(compose.html)) return;
     const groupCfg = chatConfigs[selectedSender];
-    if (groupCfg?.isGroup && (groupCfg.groupMode === "inbound_only" || groupCfg.filterCriteria)) return; // 受信専用・フィルターグループは送信不可
+    if (groupCfg?.isGroup && groupCfg.filterCriteria) return; // フィルターのグループは送信しない
     // 送る直前にも送信先を確かめる（どこかで抜けていても、相手を含まない送信先のまま今のチャットから送らない）
     const sendRecipients = effectiveRecipients;
-    if (!groupCfg?.isGroup) {
+    {
       if (sendRecipients.length === 0) {
         showErrorToast("送信先がありません。「＋ 送信先を追加」から選んでください。本文は入力欄に残っています。");
         return;
       }
-      if (excludesPartner(sendRecipients, partnerAddressOf(selectedSender))) { askMoveForRecipients(sendRecipients); return; }
+      // 個人チャットでは、相手を含まない送信先のまま今のチャットから送らない（グループは送った宛先の組み合わせで振り分けるので確かめない）
+      if (!groupCfg?.isGroup && excludesPartner(sendRecipients, partnerAddressOf(selectedSender))) { askMoveForRecipients(sendRecipients); return; }
       // 引用が元のやり取りにいなかった人にだけ届くときは、送る前に確かめる（純正と違う結果になりうるため）
       if (replyToMessage && !opts.allowQuoteToOutsiders && quoteGoesToOutsiders(sendRecipients, replyToMessage, myAddressesFor(roomAccountEmail(selectedSender)))) {
         setComposeDialog({
@@ -353,7 +349,7 @@ export function useSend({
       };
       const prep = await prepareOutgoing(content, opts);
       if (!prep.ok) {
-        if (prep.kind === "groupNoAddress") showErrorToast("このグループはメンバーのアドレスが読めないため送信できません。グループを作り直してください。本文は入力欄に残っています。");
+        if (prep.kind === "noSendChat") showErrorToast("フィルターグループのため、送信できません。本文は入力欄に残っています。");
         else if (prep.kind === "noSendAs") setSendConfirm({
           message: "署名と送信元の設定を読み込めませんでした。純正 Gmail と違い、署名なし・既定のアドレスで送ることになります。このまま送りますか？",
           actionLabel: "このまま送る",
