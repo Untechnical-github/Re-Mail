@@ -131,6 +131,7 @@ export function useConfigs({
           let filterCreatedAtVal = undefined;
           let filterLastAppliedAtVal = undefined;
           let filterIncludeExistingVal = undefined;
+          let filterArchiveRoomVal = undefined;
           if (customNameVal && customNameVal.startsWith('{')) {
             try {
               const parsed = JSON.parse(customNameVal);
@@ -143,6 +144,8 @@ export function useConfigs({
               filterActionVal = parsed.filterAction; filterContinuousVal = parsed.filterContinuous; filterDestinationVal = parsed.filterDestination;
               filterCreatedAtVal = parsed.filterCreatedAt; filterLastAppliedAtVal = parsed.filterLastAppliedAt;
               filterIncludeExistingVal = parsed.filterIncludeExisting;
+              // チャットのアーカイブの継続ルールの対象（ローカルキー）。文字列のときだけ使う
+              filterArchiveRoomVal = typeof parsed.filterArchiveRoom === "string" && parsed.filterArchiveRoom ? parsed.filterArchiveRoom : undefined;
               // ピン留めは Gmail のメッセージ ID だけを保存している（中身は端末キャッシュと Gmail から埋める）
               pinnedIdsVal = readPinnedIds(parsed);
             } catch { /* 壊れた保存データは無視する */ }
@@ -155,7 +158,7 @@ export function useConfigs({
           if (roomIdVal !== undefined) {
             formattedMessages[stateKey] = { isPinned: c.is_pinned === 1, forceFetch: forceFetchVal, roomId: roomIdVal };
           } else {
-            formatted[stateKey] = { customName: customNameVal, isPinned: c.is_pinned === 1, forceFetch: forceFetchVal, persistedIds: pinnedIdsVal, isGroup: isGroupVal, groupMembers: groupMembersVal, groupMemberAddresses: groupMemberAddressesVal, autoGroup: autoGroupVal, filterCriteria: filterCriteriaVal, filterAction: filterActionVal, filterContinuous: filterContinuousVal, filterDestination: filterDestinationVal, filterCreatedAt: filterCreatedAtVal, filterLastAppliedAt: filterLastAppliedAtVal, filterIncludeExisting: filterIncludeExistingVal };
+            formatted[stateKey] = { customName: customNameVal, isPinned: c.is_pinned === 1, forceFetch: forceFetchVal, persistedIds: pinnedIdsVal, isGroup: isGroupVal, groupMembers: groupMembersVal, groupMemberAddresses: groupMemberAddressesVal, autoGroup: autoGroupVal, filterCriteria: filterCriteriaVal, filterAction: filterActionVal, filterContinuous: filterContinuousVal, filterDestination: filterDestinationVal, filterCreatedAt: filterCreatedAtVal, filterLastAppliedAt: filterLastAppliedAtVal, filterIncludeExisting: filterIncludeExistingVal, filterArchiveRoom: filterArchiveRoomVal };
           }
         });
         setChatConfigs(formatted); setMessageConfigs(formattedMessages); setPersistedEmails([]);
@@ -254,6 +257,7 @@ export function useConfigs({
         filterAction: nextConfig.filterAction, filterContinuous: nextConfig.filterContinuous, filterDestination: nextConfig.filterDestination,
         filterCreatedAt: nextConfig.filterCreatedAt, filterLastAppliedAt: nextConfig.filterLastAppliedAt,
         filterIncludeExisting: nextConfig.filterIncludeExisting,
+        filterArchiveRoom: nextConfig.filterArchiveRoom,
       });
     }
     await saveConfigRow({ chat_id: targetId, account_email: accountEmail, custom_name: nameToSave, is_pinned: nextConfig.isPinned });

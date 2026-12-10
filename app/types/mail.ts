@@ -32,6 +32,9 @@ export type ChatConfig = {
   filterAction?: FilterAction | "hide";
   // true = 継続（新着メールにも自動適用され続ける）。継続のフィルターのみこの行自体が永続化される
   filterContinuous?: boolean;
+  // チャットのアーカイブの継続ルール（filterAction "archive"・filterContinuous と一緒に使う）：対象のチャットのローカルキー
+  // （同じアカウント。自分のアドレス入り）。そのチャットに新しく届いた受信箱のメールを自動でアーカイブする（app/lib/chatArchive.ts）
+  filterArchiveRoom?: LocalKey;
   // move専用: 移動先のGmailラベル（INBOX/ARCHIVE/SPAM/TRASH）
   filterDestination?: string;
   // 継続フィルターの作成時刻（ISO）

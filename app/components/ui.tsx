@@ -505,6 +505,8 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
   );
 
   const showBanner = isAnySelection && hasItems;
+  // 選んだチャットがすべてアーカイブ済み（継続ルールがある）か
+  const allChatsArchived = isChat && isAnySelection && hasItems && selectedIds.every((id: string) => app.actions.isArchivedRoom(id as RoomKeyStr));
 
   // 既読・未読にする対象（チャットなら、そのチャットに表示されているメールすべて）。すべて既読なら「未読にする」になる
   const readTargets: Email[] = isAnySelection && hasItems ? app.actions.getActionableEmails(selectedIds, isChat ? "chat" : "msg") : [];
@@ -650,12 +652,11 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
         {renderLabel("移動", <FolderIcon className="w-4 h-4" />, true)}
       </button>
 
-      {/* アーカイブ（Gmail のアーカイブ。Re:Mail 独自の非表示は廃止した） */}
-      {!isChat && (
-        <button onClick={() => handleMenuBarClick(`${modePrefix}_archive`)} className={getBtnClass("archive")}>
-          {renderLabel("アーカイブ", <ArchiveIcon className="w-4 h-4" />, true)}
-        </button>
-      )}
+      {/* アーカイブ（Gmail のアーカイブ。Re:Mail 独自の非表示は廃止した）。メールはその1通だけ、チャットは今までのメールすべて＋これから届くメール。
+          選んだチャットがすべてアーカイブ済みなら「アーカイブ解除」 */}
+      <button onClick={() => handleMenuBarClick(`${modePrefix}_${allChatsArchived ? "unarchive" : "archive"}`)} className={getBtnClass("archive")}>
+        {renderLabel(allChatsArchived ? "アーカイブ解除" : "アーカイブ", <ArchiveIcon className="w-4 h-4" />, true)}
+      </button>
 
       {/* 削除 */}
       <button onClick={() => handleMenuBarClick(`${modePrefix}_delete`)} className={getBtnClass("delete", true)}>

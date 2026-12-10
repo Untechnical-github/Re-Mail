@@ -10,7 +10,7 @@ import { isShownEmail, shouldListChat, type VisibleBoxes } from "../lib/visibleB
 
 export function useChatList({
   session, groupedEmails, allUniqueEmails, chatConfigs, messageConfigs, isAccountVisible, isRoomVisible, roomVisibilityKey, checkAccounts,
-  visibleBoxes, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender,
+  visibleBoxes, revealedCrossPrompts, draftChats, archivedRooms, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender,
 }: {
   session: Session | null;
   groupedEmails: Record<RoomKeyStr, Email[]>;
@@ -24,6 +24,8 @@ export function useChatList({
   checkAccounts: Record<string, boolean>;
   // 表示中の場所（受信箱＋送信済みで固定。app/lib/visibleBoxes.ts）
   visibleBoxes: VisibleBoxes;
+  // アーカイブしているチャット → 継続ルールの行（app/lib/chatArchive.ts）。あとから送ったメールがあっても一覧に出さない
+  archivedRooms: Map<RoomKeyStr, RoomKeyStr>;
   revealedCrossPrompts: string[];
   draftChats: string[];
   hasLoadedOnceRef: MutableRefObject<boolean>;
@@ -56,6 +58,7 @@ export function useChatList({
         isManualGroup: !!config?.isGroup && !config.filterCriteria && !config.autoGroup,
         // 「作成」で作った未送信の下書きチャットは、送信するまで一覧に表示する
         isDraft: draftChats.includes(sender),
+        isArchivedChat: archivedRooms.has(sender),
       });
 
     }).sort((a: RoomKeyStr, b: RoomKeyStr): number => {
@@ -72,7 +75,7 @@ export function useChatList({
       const timeB = getLatestValidDate(b);
       return (isNaN(timeB) ? 0 : timeB) - (isNaN(timeA) ? 0 : timeA);
     });
-  }, [groupedEmails, chatConfigs, messageConfigs, visibleBoxes, checkAccounts, roomVisibilityKey, session, revealedCrossPrompts, draftChats]);
+  }, [groupedEmails, chatConfigs, messageConfigs, visibleBoxes, checkAccounts, roomVisibilityKey, session, revealedCrossPrompts, draftChats, archivedRooms]);
 
   // ピン留め一覧・リセット画面（すべてのチャット/メッセージから選ぶ）で使う
   const pinnedChats = keysOf(chatConfigs).filter(k => chatConfigs[k]?.isPinned);

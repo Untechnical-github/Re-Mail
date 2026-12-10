@@ -86,6 +86,18 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                   </>
                 )}
               </header>
+              {/* アーカイブしているチャット（検索などから開いたとき）。解除はここか、フィルターの一覧から */}
+              {actions.isArchivedRoom(state.selectedSender!) && (
+                <div className="flex items-center gap-2 px-4 py-1.5 text-[11px] text-gray-400 bg-[#2B2D31] border-b border-[#1E1F22] cursor-default" onClick={(e) => e.stopPropagation()}>
+                  <span className="flex-1 min-w-0 truncate">このチャットはアーカイブしています（新しく届くメールも自動でアーカイブします）</span>
+                  <button
+                    onClick={() => { actions.setModal({ type: "confirm_unarchive", targetMode: "chat", targets: [state.selectedSender!] }); window.history.pushState({ action: "modal" }, "", window.location.href); }}
+                    className="flex-shrink-0 font-bold text-[#5865F2] hover:text-white"
+                  >
+                    アーカイブを解除
+                  </button>
+                </div>
+              )}
 
               {state.findBarOpen && (
                 <div className="px-3 py-2 bg-[#2B2D31] border-b border-[#1E1F22] flex-shrink-0 cursor-default" onClick={(e) => e.stopPropagation()}>

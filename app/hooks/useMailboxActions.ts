@@ -5,7 +5,8 @@ import type { Session } from "next-auth";
 import type { ChatConfig, MessageConfig, ModalState, SelectionMode, ModalTargetMode } from "../types/mail";
 import type { Email } from "../types/email";
 import { messageMatchesFilter, isActionBoxRestricted, getFindBarBoxKey, type OwnMatchContext } from "../lib/filterMatch";
-import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, keysOf } from "../lib/roomKey";
+import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, encodeRoomKey, keysOf } from "../lib/roomKey";
+import { isChatArchiveRule, newArchiveTargets } from "../lib/chatArchive";
 import { capPinnedIds } from "../lib/pinnedIds";
 import { isShownEmail, type VisibleBoxes } from "../lib/visibleBoxes";
 import { logError, logWarn } from "../lib/safeLog";
@@ -379,11 +380,21 @@ export function useMailboxActions({
   useEffect(() => {
     keysOf(chatConfigsRef.current).forEach(stateKey => {
       const cfg = chatConfigsRef.current[stateKey];
-      if (!cfg?.filterAction || !cfg.filterContinuous || !cfg.filterCriteria) return;
+      if (!cfg?.filterAction || !cfg.filterContinuous) return;
       // 廃止した「非表示」の継続フィルターはどのメールにも効かせない（Gmail を変えない。README §13.11）
       if (cfg.filterAction === "hide") return;
       const { accountEmail, localKey } = decodeRoomKey(stateKey);
       const cutoff = new Date(cfg.filterLastAppliedAt || cfg.filterCreatedAt || 0).getTime();
+      // チャットのアーカイブの継続ルール：そのチャットに新しく届いた受信箱のメールをアーカイブする（対象はチャットへの分け方で決まる。
+      // 個人＝その相手、グループ＝参加者の組み合わせ、フィルター＝その条件。app/lib/chatArchive.ts）
+      if (isChatArchiveRule(cfg)) {
+        const targets = newArchiveTargets(groupedEmails[encodeRoomKey(accountEmail, cfg.filterArchiveRoom as LocalKey)] || [], cutoff);
+        if (targets.length === 0) return;
+        applyArchiveToIds(targets);
+        updateChatConfig(localKey, { filterLastAppliedAt: new Date().toISOString() }, accountEmail);
+        return;
+      }
+      if (!cfg.filterCriteria) return;
       const newMatches = allUniqueEmails.filter((e) => {
         // フィルターはアカウントごと。そのフィルターのアカウントのメールにだけ効かせる（ほかのアカウントのメールを動かさない）
         if ((e.accountId || session?.user?.email || "").toLowerCase() !== accountEmail.toLowerCase()) return false;
@@ -453,6 +464,8 @@ export function useMailboxActions({
       }
     } else if (act === "unpin") {
       setModal({ type: "confirm_unpin", targetMode: targetMode as ModalTargetMode, targets: [...selectedIds] });
+    } else if (act === "unarchive") {
+      setModal({ type: "confirm_unarchive", targetMode: "chat", targets: [...selectedIds] });
     } else if (act === "archive") {
       if (targetMode === "chat") {
         setModal({ type: "confirm_archive", targetMode: "chat", targets: [...selectedIds] });

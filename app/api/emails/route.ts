@@ -797,6 +797,30 @@ export async function GET(request: Request) {
     }
   }
 
+  // ID だけの一覧（idsOnly=1）：チャットのアーカイブ・解除で、そのチャットのメールを全部たどるのに使う（README §9.6）。
+  // 詳細は取らない（messages.list 1回だけ。fields で ID と次のページだけに絞る）。1回に取る数は 1〜500
+  if (searchParams.get("idsOnly") === "1") {
+    const q = searchParams.get("q") || "";
+    const pageToken = searchParams.get("pageToken") || "";
+    const max = Math.min(500, Math.max(1, parseInt(searchParams.get("maxResults") || "500", 10) || 500));
+    try {
+      const params = new URLSearchParams({ maxResults: String(max), q: q ? `${q} -in:drafts` : "-in:drafts", fields: "messages(id),nextPageToken" });
+      if (pageToken) params.set("pageToken", pageToken);
+      const listRes = await fetchWithRetry(`https://gmail.googleapis.com/gmail/v1/users/me/messages?${params.toString()}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+      if (listRes.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      if (!listRes.ok) {
+        logWarn("emails.listIds", { status: listRes.status });
+        return NextResponse.json({ error: "Failed to list messages" }, { status: listRes.status >= 500 ? 502 : listRes.status });
+      }
+      const data = await listRes.json() as { messages?: { id?: unknown }[]; nextPageToken?: unknown };
+      const ids = (data.messages || []).map(m => m.id).filter((id): id is string => typeof id === "string");
+      return NextResponse.json({ ids, nextPageToken: typeof data.nextPageToken === "string" ? data.nextPageToken : null });
+    } catch (e) {
+      logError("emails.listIds", {}, e);
+      return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+    }
+  }
+
   const maxResults = searchParams.get("maxResults") || "10";
   const q = searchParams.get("q") || "";
   const includeTrash = searchParams.get("includeTrash") === "true";

@@ -142,6 +142,7 @@ export function ConfirmDeleteGroupModal({ app, modal }: { app: MailAppHook; moda
 // メールのアーカイブの確認（Gmail の「アーカイブ」と同じ。その1通だけを動かし、チャットは一覧に残る）
 export function ConfirmArchiveModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
   const { executeConfirmedAction, safeBack } = app.actions;
+  if (modal.targetMode === "chat") return <ChatArchiveConfirm app={app} modal={modal} />;
   const targetEmails = getActionableEmails(app, modal.targets, modal.targetMode);
   const archivableCount = targetEmails.filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e))).length;
 
@@ -155,6 +156,47 @@ export function ConfirmArchiveModal({ app, modal }: { app: MailAppHook; modal: N
       <div className="flex justify-end gap-3">
         <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
         <button onClick={executeConfirmedAction} className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]">アーカイブする</button>
+      </div>
+    </div>
+  );
+}
+
+// チャットのアーカイブの確認：今までの受信メールをすべて Gmail でアーカイブし、これから届くメールも自動でアーカイブする（継続ルール）
+function ChatArchiveConfirm({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
+  const { safeBack, exitAfterAction, archiveChats, roomDisplayName } = app.actions;
+  const rooms = modal.targets as RoomKeyStr[];
+  return (
+    <div className="p-5">
+      <h2 className="text-lg font-bold text-white mb-2">チャットをアーカイブ</h2>
+      <p className="text-sm text-gray-300 mb-3 leading-relaxed">
+        {rooms.length === 1 ? `「${roomDisplayName(rooms[0])}」` : `選択した${rooms.length}件のチャット`}の受信箱のメールを、読み込んでいないものも含めてすべて Gmail でアーカイブします。これから届くメールも自動でアーカイブします。
+      </p>
+      <ul className="text-xs text-gray-400 mb-6 space-y-1 list-disc pl-5">
+        <li>チャットは一覧に出なくなります（検索から開けます。ピン留めしたチャットは出たままです）</li>
+        <li>迷惑メール・ゴミ箱のメールは動かしません</li>
+        <li>解除すると、自動のアーカイブをやめて、アーカイブ済みのメールをすべて受信箱に戻します（フィルターの一覧からも解除できます）</li>
+      </ul>
+      <div className="flex justify-end gap-3">
+        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
+        <button onClick={() => { exitAfterAction(); void archiveChats(rooms); }} className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]">アーカイブする</button>
+      </div>
+    </div>
+  );
+}
+
+// チャットのアーカイブの解除の確認：継続ルールを消し、アーカイブ済みのメールをすべて受信箱に戻す
+export function ConfirmUnarchiveModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
+  const { safeBack, exitAfterAction, unarchiveChats, roomDisplayName } = app.actions;
+  const rooms = modal.targets as RoomKeyStr[];
+  return (
+    <div className="p-5">
+      <h2 className="text-lg font-bold text-white mb-2">アーカイブを解除</h2>
+      <p className="text-sm text-gray-300 mb-6 leading-relaxed">
+        {rooms.length === 1 ? `「${roomDisplayName(rooms[0])}」` : `選択した${rooms.length}件のチャット`}の自動のアーカイブをやめ、アーカイブ済みのメールをすべて Gmail の受信箱に戻します（チャットのアーカイブの前に1通ずつアーカイブしていたメールも戻ります。迷惑メール・ゴミ箱のメールは動かしません）。
+      </p>
+      <div className="flex justify-end gap-3">
+        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
+        <button onClick={() => { exitAfterAction(); void unarchiveChats(rooms); }} className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]">解除する</button>
       </div>
     </div>
   );

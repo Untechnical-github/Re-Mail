@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { FilterCriteria, ConditionSet, TextField, TextRule, DateDirection, FindBarBoxKey, messageMatchesFilter, missingOwnAddresses, isEmptyFilterCriteria, getFindBarBoxKey, isActionBoxRestricted, getConditionSets } from "../../lib/filterMatch";
-import { keysOf, asLocalKey, type RoomKeyStr } from "../../lib/roomKey";
+import { keysOf, asLocalKey, encodeRoomKey, type RoomKeyStr } from "../../lib/roomKey";
+import { isChatArchiveRule } from "../../lib/chatArchive";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ChatConfig } from "../../types/mail";
 import { ModalTabs, accountTabLabel } from "./shared";
@@ -20,14 +21,16 @@ const FILTER_ACTIONS: [FilterToolAction, string][] = [
 ];
 const MOVE_DEST_LABELS: Record<string, string> = { INBOX: "受信箱", ARCHIVE: "アーカイブ", SPAM: "迷惑メール", TRASH: "ゴミ箱" };
 // legacy_hide は廃止した「非表示」の継続フィルター（どのメールにも効かない。消せるように一覧には出す）
-const FILTER_KIND_LABELS: Record<string, string> = { group: "グループ", archive: "アーカイブ", legacy_hide: "非表示（廃止したため動作しません）", pin: "ピン留め", move: "移動", delete: "削除", read: "既読", unread: "未読" };
+const FILTER_KIND_LABELS: Record<string, string> = { group: "グループ", archive: "アーカイブ", chat_archive: "チャットのアーカイブ・継続", legacy_hide: "非表示（廃止したため動作しません）", pin: "ピン留め", move: "移動", delete: "削除", read: "既読", unread: "未読" };
 const FILTER_ACTION_VERB: Record<string, string> = { archive: "アーカイブする", pin: "ピン留めする", move: "移動する", delete: "削除する", read: "既読にする", unread: "未読にする" };
 
 // chatConfigs の1行が「グループフィルター」か「アクションフィルター（継続のみ保存される）」かを判定する
-function filterKindOf(cfg: ChatConfig | undefined): FilterToolAction | "legacy_hide" | null {
+function filterKindOf(cfg: ChatConfig | undefined): FilterToolAction | "legacy_hide" | "chat_archive" | null {
   if (!cfg) return null;
   if (cfg.isGroup && cfg.filterCriteria) return "group";
   if (cfg.filterAction === "hide") return "legacy_hide";
+  // チャットのアーカイブの継続ルール（チャットのアクションバーの「アーカイブ」で作る。編集はできず、削除＝アーカイブの解除）
+  if (isChatArchiveRule(cfg)) return "chat_archive";
   if (cfg.filterAction) return cfg.filterAction;
   return null;
 }
@@ -197,7 +200,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     const cfg = chatConfigs[id];
     if (!cfg) return;
     const kind = filterKindOf(cfg);
-    if (!kind || kind === "legacy_hide") return;
+    if (!kind || kind === "legacy_hide" || kind === "chat_archive") return;
     setEditingId(id);
     setFilterName(cfg.customName || "");
     setAction(kind);
@@ -420,18 +423,26 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
                     <div key={id} className="flex items-center justify-between gap-2 bg-[#232428] rounded p-2.5">
                       {deleteConfirmId === id ? (
                         <>
-                          <span className="text-xs text-gray-300 flex-1">本当に削除しますか？</span>
-                          <button onClick={() => { app.actions.deleteChatConfigByRoomKey(id); setDeleteConfirmId(null); }} className="text-xs font-bold text-red-400 hover:text-red-300 px-2 flex-shrink-0">はい</button>
+                          <span className="text-xs text-gray-300 flex-1">{kind === "chat_archive" ? "アーカイブを解除し、アーカイブ済みのメールを受信箱に戻しますか？" : "本当に削除しますか？"}</span>
+                          <button
+                            onClick={() => {
+                              // チャットのアーカイブのルールを消すときは、アーカイブの解除（ルールを消して、アーカイブ済みのメールを受信箱に戻す）
+                              if (kind === "chat_archive" && cfg.filterArchiveRoom) void app.actions.unarchiveChats([encodeRoomKey(app.actions.roomAccountEmail(id), cfg.filterArchiveRoom)]);
+                              else app.actions.deleteChatConfigByRoomKey(id);
+                              setDeleteConfirmId(null);
+                            }}
+                            className="text-xs font-bold text-red-400 hover:text-red-300 px-2 flex-shrink-0"
+                          >はい</button>
                           <button onClick={() => setDeleteConfirmId(null)} className="text-xs font-bold text-gray-400 hover:text-white px-2 flex-shrink-0">いいえ</button>
                         </>
                       ) : (
                         <>
                           <div className="flex-1 min-w-0">
                             <div className="text-sm font-bold text-white truncate">{cfg.customName || app.actions.roomLocalKey(id)}</div>
-                            <div className="text-[11px] text-gray-500">{kind === "group" ? "グループ" : kind === "legacy_hide" ? FILTER_KIND_LABELS[kind] : `${FILTER_KIND_LABELS[kind!]}・継続`}</div>
+                            <div className="text-[11px] text-gray-500">{kind === "group" ? "グループ" : kind === "legacy_hide" || kind === "chat_archive" ? FILTER_KIND_LABELS[kind] : `${FILTER_KIND_LABELS[kind!]}・継続`}</div>
                           </div>
-                          {kind !== "legacy_hide" && <button onClick={() => openEdit(id)} className="text-xs font-bold text-[#5865F2] hover:text-white px-2 flex-shrink-0">編集</button>}
-                          <button onClick={() => setDeleteConfirmId(id)} className="text-xs font-bold text-red-400 hover:text-red-300 px-2 flex-shrink-0">削除</button>
+                          {kind !== "legacy_hide" && kind !== "chat_archive" && <button onClick={() => openEdit(id)} className="text-xs font-bold text-[#5865F2] hover:text-white px-2 flex-shrink-0">編集</button>}
+                          <button onClick={() => setDeleteConfirmId(id)} className="text-xs font-bold text-red-400 hover:text-red-300 px-2 flex-shrink-0">{kind === "chat_archive" ? "解除" : "削除"}</button>
                         </>
                       )}
                     </div>

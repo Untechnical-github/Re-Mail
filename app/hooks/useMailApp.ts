@@ -31,6 +31,8 @@ import { useLoadMore } from "./useLoadMore";
 import { useFindBar } from "./useFindBar";
 import { useRooms } from "./useRooms";
 import { useChatList } from "./useChatList";
+import { useChatArchive } from "./useChatArchive";
+import { archivedRoomsOf } from "../lib/chatArchive";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
@@ -678,10 +680,12 @@ export function useMailApp() {
     return isOwnAddressVisible(checkAccounts, checkOwnAddresses, d.accountEmail, d.ownAddress);
   };
   const roomVisibilityKey = JSON.stringify([checkOwnAddresses, Object.keys(ownBooks).map(a => [a, ownAddressesFor(a).length])]);
+  // アーカイブしているチャット（継続ルールのあるチャット）。一覧には出さない（app/lib/chatArchive.ts）
+  const archivedRooms = useMemo(() => archivedRoomsOf(roomConfigs), [roomConfigs]);
   // チャット一覧（並び・ピン留め／名前を変えたものの一覧・消えたチャットを閉じる）は useChatList.ts
   const { senderList, pinnedChats, pinnedMsgs, nameChangedChats } = useChatList({
     session, groupedEmails, allUniqueEmails, chatConfigs: roomConfigs, messageConfigs, isAccountVisible, isRoomVisible, roomVisibilityKey, checkAccounts,
-    visibleBoxes, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender,
+    visibleBoxes, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender, archivedRooms,
   });
 
   // アカウントを1つだけログアウトする・連携を外すは useAccounts.ts
@@ -770,6 +774,12 @@ export function useMailApp() {
     selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
   });
 
+  // チャットのアーカイブ／解除（Gmail のアーカイブ＋継続ルール）は useChatArchive.ts
+  const { isArchivedRoom, archiveChats, unarchiveChats } = useChatArchive({
+    session, chatConfigs: roomConfigs, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers, roomDisplayName,
+    updateChatConfig, deleteChatConfigByRoomKey, applyMoveToIds, showErrorToast, showInfoToast,
+  });
+
   // 検索バーと、検索結果・返信元へのジャンプは useFindBar.ts
   const {
     findBarMatches, goToNextFindMatch, goToPrevFindMatch, updateFindBarKeyword, setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, closeFindBar, openFindBar,
@@ -823,7 +833,7 @@ export function useMailApp() {
       openAttachmentModal, closeAttachmentModal,
       jumpToReplyTarget, createOrOpenChat, createGroupChat, createFilterGroup, deleteChatConfig, forwardMessageTo,
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, messageConfigKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount,
-      unlinkAccount, isAccountVisible, setSendConfirm, retryUnloaded,
+      unlinkAccount, isAccountVisible, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
       addComposeRecipients, removeComposeRecipient, chooseReplyTarget, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),
     },
