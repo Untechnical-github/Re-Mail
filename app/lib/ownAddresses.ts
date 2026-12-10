@@ -1,6 +1,6 @@
 // 自分のアドレス（アカウントごと）。Gmail の sendAs（主アドレス・エイリアス・プラスアドレス・Workspace の別名）と、
 // 手で登録した受信専用アドレス（Email Routing などで転送されてくる、sendAs に無いアドレス）をまとめて扱う。
-// チャットとチェックボックスは自分のアドレスごとに分け、設定とフィルターはアカウント単位のまま（README §7.7）。
+// チャットと一覧の上のタブは自分のアドレスごとに分け、設定とフィルターはアカウント単位のまま（README §7.7）。
 // sendAs の取得結果はメモリにだけ持ち、どこにも保存しない。比較はすべて小文字にそろえた完全一致
 import type { Email } from "../types/email";
 import { splitAddressList, parseAddress } from "./mime";
@@ -119,40 +119,4 @@ export function assignOwnAddresses<E extends ResolvableEmail & Pick<Email, "id" 
     out.set(e.id, addr);
   }
   return out;
-}
-
-// 自分のアドレスのチェックボックス（共通設定 ownAddresses）のキー。アカウントと自分のアドレスを空白でつなぐ
-// （同じアドレスがほかのアカウントの sendAs にもあることがあるので、アカウントも含める）
-export function ownAddressCheckKey(account: string, address: string): string {
-  return `${normalizeAddress(account)} ${normalizeAddress(address)}`;
-}
-
-// チャットを一覧に出すか。アカウントのチェックが外れていれば出さない。アドレスごとのチェックは、外したもの（false）だけ出さない
-export function isOwnAddressVisible(checkAccounts: Record<string, boolean>, checkOwn: Record<string, boolean>, account: string, address: string): boolean {
-  if (checkAccounts[account] === false) return false;
-  return checkOwn[ownAddressCheckKey(account, address)] !== false;
-}
-
-// アカウントのチェックボックスの見た目：全部オン / 全部オフ / 一部だけオン（中間）
-export function accountCheckState(checkAccounts: Record<string, boolean>, checkOwn: Record<string, boolean>, account: string, addresses: string[]): "on" | "off" | "mixed" {
-  const on = addresses.filter(a => isOwnAddressVisible(checkAccounts, checkOwn, account, a)).length;
-  if (on === 0) return "off";
-  return on === addresses.length ? "on" : "mixed";
-}
-
-// アカウントのチェックを押したとき：全部オンなら全部オフに、それ以外なら全部オンにする（アドレスごとの値をすべて書く）
-export function toggleAccountChecks(checkAccounts: Record<string, boolean>, checkOwn: Record<string, boolean>, account: string, addresses: string[]): { accounts: Record<string, boolean>; own: Record<string, boolean> } {
-  const turnOn = accountCheckState(checkAccounts, checkOwn, account, addresses) !== "on";
-  const own = { ...checkOwn };
-  for (const a of addresses) own[ownAddressCheckKey(account, a)] = turnOn;
-  return { accounts: { ...checkAccounts, [account]: turnOn }, own };
-}
-
-// アドレスのチェックを押したとき：ほかのアドレスは今見えているとおりの値を書き、アカウントは1つでもオンならオンにする
-export function toggleOwnAddressCheck(checkAccounts: Record<string, boolean>, checkOwn: Record<string, boolean>, account: string, addresses: string[], address: string, on: boolean): { accounts: Record<string, boolean>; own: Record<string, boolean> } {
-  const own = { ...checkOwn };
-  for (const a of addresses) own[ownAddressCheckKey(account, a)] = isOwnAddressVisible(checkAccounts, checkOwn, account, a);
-  own[ownAddressCheckKey(account, address)] = on;
-  const anyOn = addresses.some(a => own[ownAddressCheckKey(account, a)] !== false);
-  return { accounts: { ...checkAccounts, [account]: anyOn }, own };
 }

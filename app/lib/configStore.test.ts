@@ -83,10 +83,10 @@ describe("共通設定・アカウント設定の中身", () => {
     expect(await store.openGlobalSettings(null)).toEqual({});
   });
 
-  it("共通設定は決まった名前だけを保存し、alwaysLoadImages（今はアカウント設定）は共通設定に入れない", async () => {
+  it("共通設定は決まった名前だけを保存し、alwaysLoadImages（今はアカウント設定）・廃止した表示チェックボックス（accounts）は入れない", async () => {
     const fake = createFakeD1(); const db = fake as unknown as Db;
     const saved = await store.saveCommonSettings(db, U, [], { iconLabels: false, alwaysLoadImages: true, accounts: { "work@example.com": false }, extra: "x" }, 1000);
-    expect(saved).toEqual({ iconLabels: false, accounts: { "work@example.com": false }, updatedAt: 1000 });
+    expect(saved).toEqual({ iconLabels: false, updatedAt: 1000 });
     const rows = fake.dump("chat_configs");
     expect(rows).toHaveLength(1);
     expect(String(rows[0].custom_name)).toMatch(/^encv1:/);

@@ -14,17 +14,14 @@ export const SYNCED_SETTING_TYPES = {
   // 以前は共通設定だった宛先の表示（今はアカウント設定）。読むだけで、アカウント設定に写すのに使う（新しくは保存しない）
   showSentRecipients: "boolean",
   showReceivedRecipients: "boolean",
-  // アカウントごとの表示チェックボックス（キーはアカウントのアドレス。行ごと暗号化するので D1 に平文では残らない）
-  accounts: "accountMap",
-  // 自分のアドレスごとの表示チェックボックス（キーは「アカウント 自分のアドレス」。ownAddresses.ts の ownAddressCheckKey）。
-  // アドレスが2つ以上あるアカウントだけで使う。外したもの（false）だけが意味を持つ
-  ownAddresses: "ownAddressMap",
+  // アカウント・自分のアドレスの表示チェックボックス（accounts / ownAddresses）は廃止した（チャット一覧はアカウント＋自分のアドレスの
+  // タブで分ける。app/lib/accountTabs.ts）。D1 に残っている値は読まずに捨て、次に保存したときに消える
   // 最後に保存した時刻（ミリ秒）。アカウントごとの写しのうち、どれが一番新しいかを決めるのに使う
   updatedAt: "number",
 } as const;
 
 // 画面が持って保存する共通設定の名前（updatedAt は含めない）
-export const COMMON_SETTING_KEYS = ["iconLabels", "accounts", "ownAddresses"] as const;
+export const COMMON_SETTING_KEYS = ["iconLabels"] as const;
 
 // アカウント設定の一覧（アカウントごとに保存する）
 export const ACCOUNT_SETTING_TYPES = {
@@ -47,15 +44,8 @@ type AccountValueOf<T> = T extends "addressList" ? string[] : boolean;
 export type AccountSettings = { -readonly [K in keyof typeof ACCOUNT_SETTING_TYPES]?: AccountValueOf<(typeof ACCOUNT_SETTING_TYPES)[K]> };
 
 type SettingType = (typeof SYNCED_SETTING_TYPES)[keyof typeof SYNCED_SETTING_TYPES];
-type ValueOf<T extends SettingType> = T extends "boolean" ? boolean : T extends "accountMap" | "ownAddressMap" ? Record<string, boolean> : T extends "number" ? number : never;
+type ValueOf<T extends SettingType> = T extends "boolean" ? boolean : T extends "number" ? number : never;
 export type SyncedSettings = { -readonly [K in keyof typeof SYNCED_SETTING_TYPES]?: ValueOf<(typeof SYNCED_SETTING_TYPES)[K]> };
-
-// アカウントの表示チェックボックスに入れてよい件数とアドレスの長さの上限（壊れた・巨大な値を保存しない）
-const MAX_ACCOUNTS = 50;
-const MAX_ADDRESS_LENGTH = 320;
-const ADDRESS_RE = /^[^\s@]{1,64}@[^\s@]{1,255}$/;
-// 自分のアドレスのチェックボックスの件数の上限（アカウント50件 × アドレス数件を見込む）
-const MAX_OWN_ADDRESS_CHECKS = 500;
 
 // 決まった名前・型の値だけを残す（それ以外は捨てる）
 export function sanitizeSyncedSettings(value: unknown): SyncedSettings {
@@ -65,21 +55,6 @@ export function sanitizeSyncedSettings(value: unknown): SyncedSettings {
     const v = (value as Record<string, unknown>)[key];
     if (type === "boolean" && typeof v === "boolean") out[key] = v;
     if (type === "number" && typeof v === "number" && Number.isFinite(v) && v >= 0) out[key] = v;
-    if (type === "accountMap" && v && typeof v === "object" && !Array.isArray(v)) {
-      const map: Record<string, boolean> = {};
-      for (const [addr, on] of Object.entries(v as Record<string, unknown>).slice(0, MAX_ACCOUNTS)) {
-        if (typeof on === "boolean" && addr.length <= MAX_ADDRESS_LENGTH && ADDRESS_RE.test(addr)) map[addr] = on;
-      }
-      out[key] = map;
-    }
-    if (type === "ownAddressMap" && v && typeof v === "object" && !Array.isArray(v)) {
-      const map: Record<string, boolean> = {};
-      for (const [k, on] of Object.entries(v as Record<string, unknown>).slice(0, MAX_OWN_ADDRESS_CHECKS)) {
-        const parts = k.split(" ");
-        if (typeof on === "boolean" && parts.length === 2 && parts.every(p => p.length <= MAX_ADDRESS_LENGTH && ADDRESS_RE.test(p))) map[k] = on;
-      }
-      out[key] = map;
-    }
   }
   return out as SyncedSettings;
 }

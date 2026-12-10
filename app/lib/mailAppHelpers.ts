@@ -1,5 +1,6 @@
-// useMailApp.ts から分けた、React に依存しない小さな計算（一覧の取得・グループ・検索バー・端末の表示設定）
+// useMailApp.ts から分けた、React に依存しない小さな計算（一覧の取得・グループ・検索バー・画面の状態の復元）
 import type { Email } from "../types/email";
+import type { SelectionMode } from "../types/mail";
 
 // 同時実行数を制限しつつ配列の各要素に非同期処理を適用する。連携アカウント数が多い場合に
 // 全アカウントを一斉にPromise.allで叩くと、各アカウントのメール取得（内部でさらにメッセージ
@@ -43,29 +44,6 @@ export function reconcileFakeSentEmails(list: Email[]): Email[] {
   return supersededFakeIds.size === 0 ? list : list.filter(e => !supersededFakeIds.has(e.id));
 }
 
-// アカウント別の表示チェックボックス。未設定のアカウントはデフォルトで表示扱いにする
-// 自分のアドレスごとの表示チェックボックス（キーは「アカウント 自分のアドレス」。共通設定 ownAddresses と同じもの）
-export function getSavedOwnAddressChecks(): Record<string, boolean> | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const saved = localStorage.getItem("remail_own_address_settings");
-    const v: unknown = saved ? JSON.parse(saved) : null;
-    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, boolean>) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function getSavedAccountSettings(): Record<string, boolean> | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const saved = localStorage.getItem("remail_account_settings");
-    return saved ? JSON.parse(saved) : null;
-  } catch {
-    return null;
-  }
-}
-
 // グループチャットの「送信済みメール」判定用: DBには何も永続化せず、Toヘッダーの宛先セットが
 // メンバー全員と完全一致するかどうかだけで、その都度判定する（送信履歴が増えてもD1を圧迫しない）
 export function parseAddressSet(field: string): Set<string> {
@@ -94,4 +72,15 @@ export function countOccurrences(text: string, kwLower: string): number {
     pos = idx + kwLower.length;
   }
   return count;
+}
+
+// 選択モードの有効な値（SelectionMode と同じ。足し忘れ・消し忘れは型で分かる）
+const SELECTION_MODES: Record<SelectionMode, true> = {
+  none: true, chat_select: true, msg_select: true, chat_archive: true, chat_delete: true, msg_archive: true, msg_delete: true,
+  chat_pin: true, msg_pin: true, chat_move: true, msg_move: true,
+};
+// 端末に残した画面の状態（remail_ui_state）の選択モードを読む。消した値（以前の chat_reset など）・知らない値・"none" は null（復元しない）
+export function restorableSelectionMode(value: unknown): Exclude<SelectionMode, "none"> | null {
+  if (typeof value !== "string" || value === "none" || !Object.prototype.hasOwnProperty.call(SELECTION_MODES, value)) return null;
+  return value as Exclude<SelectionMode, "none">;
 }

@@ -54,7 +54,7 @@ export type MessageConfig = {
   roomId?: RoomKeyStr;
 };
 
-export type SelectionMode = "none" | "chat_select" | "msg_select" | "chat_archive" | "chat_delete" | "msg_archive" | "msg_delete" | "chat_pin" | "msg_pin" | "chat_reset" | "msg_reset" | "chat_move" | "msg_move";
+export type SelectionMode = "none" | "chat_select" | "msg_select" | "chat_archive" | "chat_delete" | "msg_archive" | "msg_delete" | "chat_pin" | "msg_pin" | "chat_move" | "msg_move";
 
 export type ModalState = {
   type: "confirm_delete" | "confirm_archive" | "confirm_unarchive" | "rename" | "confirm_pin" | "confirm_unpin" | "reset_select" | "categorized_action_select" | "select_reply_target" | "select_send_account" | "select_recipients" | "compose_new_chat" | "confirm_delete_group" | "search" | "account_menu" | "filter_tool" | "settings";

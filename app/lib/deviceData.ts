@@ -5,6 +5,7 @@ import { clearAttachmentCaches, removeAccountAttachmentCaches } from "./attachme
 import { clearPinnedCache, removePinnedCache } from "./pinnedCache";
 import { clearDrafts, removeAccountDrafts } from "./drafts";
 import { decodeRoomKey } from "./roomKey";
+import { ACCOUNT_TAB_STORAGE_KEY, isAccountTabOf } from "./accountTabs";
 
 // 個人の情報を含まない見た目の設定だけは、ログアウトしても残す
 const KEEP_ON_LOGOUT = new Set(["remail_use_icon_labels", "remail_chat_cache_limit"]);
@@ -40,17 +41,6 @@ export async function clearAccountDeviceData(account: string): Promise<void> {
     try { return typeof key === "string" && decodeRoomKey(key).accountEmail.toLowerCase() === target; } catch { return false; }
   };
   try {
-    const settings = JSON.parse(localStorage.getItem("remail_account_settings") || "null") as Record<string, boolean> | null;
-    if (settings && typeof settings === "object") {
-      Object.keys(settings).forEach(k => { if (k.toLowerCase() === target) delete settings[k]; });
-      localStorage.setItem("remail_account_settings", JSON.stringify(settings));
-    }
-    // 自分のアドレスごとのチェックボックス（キーは「アカウント 自分のアドレス」）
-    const ownChecks = JSON.parse(localStorage.getItem("remail_own_address_settings") || "null") as Record<string, boolean> | null;
-    if (ownChecks && typeof ownChecks === "object") {
-      Object.keys(ownChecks).forEach(k => { if (k.toLowerCase().startsWith(`${target} `)) delete ownChecks[k]; });
-      localStorage.setItem("remail_own_address_settings", JSON.stringify(ownChecks));
-    }
     const drafts = JSON.parse(localStorage.getItem("remail_draft_chats") || "null") as unknown[] | null;
     if (Array.isArray(drafts)) localStorage.setItem("remail_draft_chats", JSON.stringify(drafts.filter(k => !isTargetRoom(k))));
     const pending = JSON.parse(localStorage.getItem("remail_draft_pending_creates") || "null") as unknown[] | null;
@@ -59,8 +49,8 @@ export async function clearAccountDeviceData(account: string): Promise<void> {
       localStorage.removeItem("remail_selected_sender");
       localStorage.removeItem("remail_scroll_main");
     }
-    // チャット一覧のアカウントタブ（そのアカウントを選んでいたら「すべて」に戻す）
-    if ((localStorage.getItem("remail_active_account_tab") || "").toLowerCase() === target) localStorage.removeItem("remail_active_account_tab");
+    // チャット一覧のタブ（そのアカウントのタブを選んでいたら消し、残った先頭のタブに戻す）
+    if (isAccountTabOf(localStorage.getItem(ACCOUNT_TAB_STORAGE_KEY), target)) localStorage.removeItem(ACCOUNT_TAB_STORAGE_KEY);
     // 開いていた画面の状態（開いていたメール・選択など）は、そのアカウントのものかを見分けにくいので丸ごと消す
     localStorage.removeItem("remail_ui_state");
   } catch { /* 読めない・壊れた値は無視する */ }

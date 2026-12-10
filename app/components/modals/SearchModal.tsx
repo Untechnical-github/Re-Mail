@@ -15,7 +15,7 @@ type SearchSort = "newest" | "oldest" | "kana";
 // 既に読み込み済みのデータ(allUniqueEmails/groupedEmails)のみを対象にしたクライアント側検索で、
 // Gmailへの再取得は行わない。
 export function SearchModal({ app }: { app: MailAppHook }) {
-  const { modal, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, checkAccounts, linkedAccounts, linkedAccountProfiles, useIconLabels } = app.state;
+  const { modal, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, linkedAccounts, linkedAccountProfiles, useIconLabels } = app.state;
   const { setModal, safeBack, openChat, jumpToSearchResult } = app.actions;
   const { allUniqueEmails, groupedEmails, contactDirectory } = app.computed;
   const { session } = app.auth;
@@ -30,9 +30,9 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const [boxFilter, setBoxFilter] = useState<Record<BoxKey, boolean>>({
     inbox: checkInbox, archive: checkArchive, sent: checkSent, spam: checkSpam, trash: checkTrash,
   });
-  // タブごとに独立させず、検索モーダル内で共有するアカウント別チェックボックス（宛先名/アドレス/件名/本文いずれの
-  // 絞り込みにも同じ集合を使う）。開いた瞬間は現在のサイドバーの表示設定を初期値として引き継ぐ
-  const [accountFilter, setAccountFilter] = useState<Record<string, boolean>>(checkAccounts);
+  // タブごとに独立させず、検索モーダル内で共有するアカウント別の絞り込み（検索条件。宛先名/アドレス/件名/本文いずれの
+  // 絞り込みにも同じ集合を使う）。開くたびに全アカウント表示（空）から始める
+  const [accountFilter, setAccountFilter] = useState<Record<string, boolean>>({});
   const isAccountFilterVisible = (acct?: string) => accountFilter[acct || mainEmail] !== false;
   // すべてタブで各カテゴリー6件目以降を折りたたむかどうか（カテゴリーキーごと）
   const [expandedAllSections, setExpandedAllSections] = useState<Record<string, boolean>>({});
@@ -52,7 +52,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     setActiveTab("all");
     setSortOrder("newest");
     setExpandedAllSections({});
-    setAccountFilter(checkAccounts);
+    setAccountFilter({});
     searchedServerKeywordsRef.current.clear();
     const t = setTimeout(() => inputRef.current?.focus(), 50);
     return () => clearTimeout(t);

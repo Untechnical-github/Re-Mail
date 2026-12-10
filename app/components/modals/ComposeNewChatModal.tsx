@@ -4,7 +4,6 @@ import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
 import { ROLE_LABELS, ROLE_HINTS, originalParticipants, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
-import { ALL_ACCOUNTS_TAB } from "../../lib/accountTabs";
 
 // 「作成」モーダル: 過去にやり取りした宛先の選択・検索・新規アドレス追加を行い、チャットを作成/オープンする。
 // 入力欄の「＋ 送信先を追加」（select_recipients）でも同じ画面を使う。そのときは候補を送信元と同じアカウントの相手に絞り、
@@ -24,16 +23,19 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
   const linkedAccounts: string[] = app.state.linkedAccounts || [];
   // 新規の宛先・グループをどのアカウント名義で作るか（既存の宛先を選んだ場合はそのアカウントのまま開く
   // ため無視される）。連携アカウントが無ければ選択肢を出す意味がないので常にメインアカウントになる
-  // 新規作成では、チャット一覧で選んでいるアカウントタブのアカウントを初めに選んでおく（「すべて」ならメインアカウント）
-  const tabAccount = !isForward && !isRecipients && app.state.activeAccountTab !== ALL_ACCOUNTS_TAB ? app.state.activeAccountTab : "";
+  // 新規作成では、チャット一覧で選んでいるタブのアカウントを初めに選んでおく
+  const tabAccount = !isForward && !isRecipients ? app.state.activeTabAccount : "";
   const [account, setAccount] = useState(sendAccount || tabAccount || mainEmail);
+  // 選んでいるタブの自分のアドレス。差出人に使えるとき（確認済みの sendAs）だけ、そのアカウントの差出人の初期値にする
+  // （受信専用アドレスのタブでは使わず、Gmail の既定の差出人のまま）
+  const tabAddress = tabAccount ? (app.state.accountTabs.find(t => t.key === app.state.activeAccountTab)?.address || "") : "";
   // 新しいチャット・グループの差出人（自分のアドレス）。差出人に使えるアドレス（確認済みの sendAs）から選ぶ。既定は Gmail の既定（isDefault）。
   // チャットは自分のアドレスごとに分かれるので、選んだアドレスのチャットを開く・作る（README §7.7）
   const [fromChoice, setFromChoice] = useState<Record<string, string>>({});
   const sendable = app.state.sendAsByAccount[account] || [];
   const showFromPicker = !isForward && !isRecipients && sendable.length > 1;
   const fromAddress = showFromPicker
-    ? (fromChoice[account] || sendable.find(s => s.isDefault)?.sendAsEmail || account).toLowerCase()
+    ? (fromChoice[account] || (account === tabAccount ? sendable.find(s => s.sendAsEmail.toLowerCase() === tabAddress)?.sendAsEmail : undefined) || sendable.find(s => s.isDefault)?.sendAsEmail || account).toLowerCase()
     : account.toLowerCase();
   // 送信先を選ぶとき：選んだ人ごとの立場（既定は To）
   const [roles, setRoles] = useState<Record<string, RecipientRole>>({});

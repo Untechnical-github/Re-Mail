@@ -42,12 +42,12 @@ export type UseConfigsParams = {
   accountSettings: Record<string, AccountSettings>;
   setAccountSettings: SetState<Record<string, AccountSettings>>;
   setAccountSettingsLoaded: SetState<boolean>;
-  useIconLabels: boolean; checkAccounts: Record<string, boolean>; checkOwnAddresses: Record<string, boolean>;
-  setUseIconLabels: SetState<boolean>; setCheckAccounts: SetState<Record<string, boolean>>; setCheckOwnAddresses: SetState<Record<string, boolean>>;
+  useIconLabels: boolean;
+  setUseIconLabels: SetState<boolean>;
 };
 
 export function useConfigs({
-  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, setMessageConfigs, chatConfigsRef, messageConfigsRef, setPersistedEmails, hydratePinnedEmails, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, checkAccounts, checkOwnAddresses, setUseIconLabels, setCheckAccounts, setCheckOwnAddresses,
+  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, setMessageConfigs, chatConfigsRef, messageConfigsRef, setPersistedEmails, hydratePinnedEmails, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels,
 }: UseConfigsParams) {
   // 設定の保存は、失敗したら自動で送り直す（中身は app/lib/configSaveQueue.ts）。同じ行への保存は新しい値だけを送る。
   // 送り直してもだめなら、画面の表示はもう変わっているので、保存されていないこと（再読み込みで元に戻ること）を伝える（絶対ルール3）
@@ -190,13 +190,11 @@ export function useConfigs({
   // 共通設定（どのアカウントでログインしても同じ。名前と型は app/lib/syncedSettings.ts の COMMON_SETTING_KEYS）。
   // 新しい共通設定を足すときは、ここと下の applySyncedSettings にも足す。アカウントごとの設定は accountSettings に持つ
   const syncedSettings: SyncedSettings = useMemo(() => ({
-    iconLabels: useIconLabels, accounts: checkAccounts, ownAddresses: checkOwnAddresses,
-  }), [useIconLabels, checkAccounts, checkOwnAddresses]);
+    iconLabels: useIconLabels,
+  }), [useIconLabels]);
   // D1 から読んだ設定を画面に反映する（D1 に無い設定は、この端末の今の値のまま）
   const applySyncedSettings = (s: SyncedSettings) => {
     if (s.iconLabels !== undefined) setUseIconLabels(s.iconLabels);
-    if (s.accounts !== undefined) setCheckAccounts(s.accounts);
-    if (s.ownAddresses !== undefined) setCheckOwnAddresses(s.ownAddresses);
   };
   // D1 から読み終えるまでは保存しない（読む前のこの端末の値で、ほかの端末で変えた設定を上書きしないため）
   const [syncedSettingsReady, setSyncedSettingsReady] = useState(false);

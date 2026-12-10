@@ -17,12 +17,13 @@ describe("sanitizeSyncedSettings", () => {
     expect(sanitizeSyncedSettings({ inbox: false, archive: true, spam: true, trash: true, sent: false, iconLabels: true })).toEqual({ iconLabels: true });
   });
 
-  it("アカウントの表示チェックボックスは、アドレスの形のキーと真偽値だけを、上限の件数まで残す", () => {
-    const many = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`u${i}@example.com`, true]));
-    expect(Object.keys(sanitizeSyncedSettings({ accounts: many }).accounts || {})).toHaveLength(50);
-    expect(sanitizeSyncedSettings({ accounts: { "a@example.com": false, "not an address": true, "b@example.com": "no", [`${"x".repeat(400)}@example.com`]: true } }))
-      .toEqual({ accounts: { "a@example.com": false } });
-    expect(sanitizeSyncedSettings({ accounts: ["a@example.com"] })).toEqual({});
+  it("廃止したアカウント・自分のアドレスの表示チェックボックス（accounts / ownAddresses）は、D1 に残っていても読まずに捨てる", () => {
+    expect(sanitizeSyncedSettings({
+      iconLabels: true,
+      accounts: { "a@example.com": false },
+      ownAddresses: { "a@example.com sales@example.com": false },
+    })).toEqual({ iconLabels: true });
+    expect(sanitizeSyncedSettings({ accounts: ["a@example.com"], ownAddresses: "broken" })).toEqual({});
   });
 
   it("以前の共通設定にあった宛先の表示設定（送った・受け取ったメール）は、写すために真偽値だけを読む", () => {
@@ -33,8 +34,7 @@ describe("sanitizeSyncedSettings", () => {
 
 describe("syncedSettingsKey", () => {
   it("名前の順番が違っても同じ設定なら同じ値になり、値が違えば違う値になる", () => {
-    expect(syncedSettingsKey({ iconLabels: true, accounts: { "a@example.com": true, "b@example.com": false } }))
-      .toBe(syncedSettingsKey({ accounts: { "b@example.com": false, "a@example.com": true }, iconLabels: true }));
+    expect(syncedSettingsKey({ iconLabels: true, updatedAt: 1 })).toBe(syncedSettingsKey({ updatedAt: 1, iconLabels: true }));
     expect(syncedSettingsKey({ iconLabels: true })).not.toBe(syncedSettingsKey({ iconLabels: false }));
   });
 });
@@ -51,8 +51,8 @@ describe("共通設定とアカウント設定", () => {
   it("画面が持つ共通設定だけを取り出す（updatedAt は外す）", async () => {
     const { pickCommonSettings } = await import("./syncedSettings");
     // 宛先の表示は今はアカウント設定なので、共通設定としては保存しない
-    expect(pickCommonSettings({ iconLabels: false, showSentRecipients: true, showReceivedRecipients: false, updatedAt: 9, accounts: { "a@example.com": true } }))
-      .toEqual({ iconLabels: false, accounts: { "a@example.com": true } });
+    expect(pickCommonSettings({ iconLabels: false, showSentRecipients: true, showReceivedRecipients: false, updatedAt: 9 }))
+      .toEqual({ iconLabels: false });
   });
 
   it("アカウント設定は決まった名前の真偽値だけを残す", async () => {
@@ -86,10 +86,6 @@ describe("共通設定とアカウント設定", () => {
 });
 
 describe("自分のアドレスの設定", () => {
-  it("ownAddresses（チェックボックス）は「アカウント 自分のアドレス」の形のキーだけ残す", () => {
-    const s = sanitizeSyncedSettings({ ownAddresses: { "me@example.com sales@example.com": false, "broken": false, "me@example.com x y@example.com": true, "me@example.com info@example.org": "no" } });
-    expect(s.ownAddresses).toEqual({ "me@example.com sales@example.com": false });
-  });
   it("receiveOnlyAddresses は形の正しいアドレスだけ・小文字・重なりなし・上限まで", () => {
     const many = Array.from({ length: MAX_RECEIVE_ONLY_ADDRESSES + 3 }, (_, i) => `a${i}@example.org`);
     const s = sanitizeAccountSettings({ receiveOnlyAddresses: ["Info@Example.org", "info@example.org", "bad", 1, ...many] });

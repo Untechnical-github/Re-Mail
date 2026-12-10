@@ -9,7 +9,7 @@ import type { SetState } from "./mailAppTypes";
 import { isShownEmail, shouldListChat, type VisibleBoxes } from "../lib/visibleBoxes";
 
 export function useChatList({
-  session, groupedEmails, allUniqueEmails, chatConfigs, messageConfigs, isRoomVisible, roomVisibilityKey, checkAccounts,
+  session, groupedEmails, allUniqueEmails, chatConfigs, messageConfigs, isRoomVisible, roomVisibilityKey,
   visibleBoxes, revealedCrossPrompts, draftChats, archivedRooms, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender,
 }: {
   session: Session | null;
@@ -17,10 +17,9 @@ export function useChatList({
   allUniqueEmails: Email[];
   chatConfigs: Record<RoomKeyStr, ChatConfig>;
   messageConfigs: Record<RoomKeyStr, MessageConfig>;
-  // チャットを出すか（アカウントと自分のアドレスのチェックボックス）。roomVisibilityKey はその判定が変わったら変わる値
+  // チャットを出すか（一覧の上の「アカウント＋自分のアドレス」のタブ）。roomVisibilityKey はその判定が変わったら変わる値
   isRoomVisible: (room: RoomKeyStr) => boolean;
   roomVisibilityKey: string;
-  checkAccounts: Record<string, boolean>;
   // 表示中の場所（受信箱＋送信済みで固定。app/lib/visibleBoxes.ts）
   visibleBoxes: VisibleBoxes;
   // アーカイブしているチャット → 継続ルールの行（app/lib/chatArchive.ts）。あとから送ったメールがあっても一覧に出さない
@@ -32,8 +31,8 @@ export function useChatList({
   selectedSender: RoomKeyStr | null;
   setSelectedSender: SetState<RoomKeyStr | null>;
 }) {
-  // アカウントのタブ・チェックボックスで絞る前の一覧（チャットはどれも1つのアカウントのものなので、絞るのはチャット単位でよい）。
-  // 横スワイプで隣のアカウントタブの一覧を出すときにも使う
+  // 一覧の上のタブで絞る前の一覧（チャットはどれも1つのアカウント・自分のアドレスのものなので、絞るのはチャット単位でよい）。
+  // 横スワイプで隣のタブの一覧を出すときにも使う
   const allTabsSenderList = useMemo<RoomKeyStr[]>(() => {
 
     // 表示中の場所（受信箱＋送信済み）のメールと、読み込みボタンで読み込んだメールだけを見る（app/lib/visibleBoxes.ts）
@@ -76,11 +75,11 @@ export function useChatList({
     });
   }, [groupedEmails, chatConfigs, messageConfigs, visibleBoxes, session, revealedCrossPrompts, draftChats, archivedRooms]);
 
-  // 表示しないアカウント・自分のアドレスのチャットは、下書きだけのチャット・ピン留めしたチャットも出さない
+  // ほかのタブ（アカウント・自分のアドレス）のチャットは、下書きだけのチャット・ピン留めしたチャットも出さない
   const senderList = useMemo<RoomKeyStr[]>(
     () => allTabsSenderList.filter(isRoomVisible),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- isRoomVisible は毎回作り直される関数なので、判定が変わったら変わる roomVisibilityKey で見る
-    [allTabsSenderList, checkAccounts, roomVisibilityKey],
+    [allTabsSenderList, roomVisibilityKey],
   );
 
   // ピン留め一覧・リセット画面（すべてのチャット/メッセージから選ぶ）で使う

@@ -314,7 +314,7 @@ Re-Mail/
 ### 7.5 チャットの分け方（設計判断）
 - **チャットはアカウントごとに完全に分ける。** 同じ相手でも、アカウントが違えば別のチャットにする。仕事用と個人用の文脈が混ざったり、送信元を取り違えたり（＝ビジネス上の事故）するのを避けるため。
 - 画面で使うキー（roomKey）は「アカウントのアドレス ＋ `\u0000` ＋ ローカルキー」の複合キー。ローカルキーは、相手の表示名（無ければアドレス）、`group:xxxx`、`filter:xxxx`、メッセージ単位の設定なら Gmail のメッセージ ID。**主アドレス以外の自分のアドレスのチャットは、ローカルキーの前に「自分のアドレス（小文字）＋ `\u0001`」を付ける**（§7.7。roomKey は「アカウント＋自分のアドレス＋相手」になる）。組み立てと分解は必ず `roomKey.ts` を通す。型でも `LocalKey` と `RoomKeyStr` を分けている。**D1 の `chat_id` はローカルキー、画面の state は複合キー**、と使い分ける。
-- 一覧の上の**アカウント別チェックボックス**で、表示するアカウントを絞れる（共通設定）。
+- チャット一覧は上の**タブ**（アカウント＋自分のアドレス。§14.3）で分ける。全アカウントを合わせた一覧（以前の「すべて」タブ）と、アカウント別・自分のアドレス別の表示チェックボックスは廃止した。
 - **グループ・フィルター・フィルターグループもアカウントごと。** フィルターは必ずどれか1つのアカウントのもの（`filterCriteria.accountEmail`）で、そのアカウントのメールにだけ効く。フィルターグループもほかのアカウントのメールを混ぜない。
 - 返信は、開いているチャットのアカウントから送る。**ログインしているアカウントが2つ以上あるときは、返信欄の上に「送信元: <アカウント> 切り替え」を出す**（グループでは送信元のチップは出すが切り替えはできない）。押すと `select_send_account` モーダルで別のアカウントを選べ、そのアカウントで同じ相手とのチャット（無ければ新しいチャット）に切り替わる（§13.8）。
 - 新規作成とグループ作成では送信元のアカウントを選ぶ。転送は、元のメールを受け取ったアカウントから送る。
@@ -327,7 +327,7 @@ Re-Mail/
 - 根本的な解決は OAuth 審査の通過（§18.4）。
 
 ### 7.7 自分のアドレスごとのチャット（sendAs・エイリアス・受信専用アドレス）
-**単位**：設定とフィルターは**アカウント単位**、チャットとチェックボックスは**自分のアドレス単位**。フィルターには「受け取ったアドレス」の条件がある（指定なし＝そのアカウントの全アドレス）。IMAP・POP は扱わない。
+**単位**：設定とフィルターは**アカウント単位**、チャットと一覧の上のタブは**自分のアドレス単位**。フィルターには「受け取ったアドレス」の条件がある（指定なし＝そのアカウントの全アドレス）。IMAP・POP は扱わない。
 - **自分のアドレスの一覧（`ownAddresses.ts` の `OwnAddressBook`）**：アカウントごとに `users.settings.sendAs.list`（`GET /api/emails?sendAs=1`。今の OAuth スコープ `gmail.modify` で呼べる。スコープは増やさない）で取る。主アドレスも含まれる。
   - 受信の判定には sendAs の**すべて**（確認待ちも含む。応答の `receiveAddresses`）を使う。差出人に使えるのは `verificationStatus === "accepted"` のものと主アドレスだけ（応答の `sendAs`。`book.sendable`）。
   - 加えて**受信専用アドレス**（sendAs に無い、Email Routing などで転送されてくるアドレス）をアカウント設定 `receiveOnlyAddresses` に手で登録できる（設定 →アカウントのタブ →「自分のアドレス」。形式チェック `isValidOwnAddress`〔`ローカル部@ドメイン.トップレベル`、254文字まで、空白・`<>(),;:"` は不可〕、sendAs・主アドレス・登録済みと重複は不可、最大 `MAX_RECEIVE_ONLY_ADDRESSES = 20` 件。`checkReceiveOnlyAddress` が理由を返す）。保存は暗号化した D1 のアカウント設定（§8）。あとで sendAs に入ったアドレスは受信専用としては使わない（一覧から除く）。
@@ -343,10 +343,10 @@ Re-Mail/
   - 通常のグループもどれか1つの自分のアドレスに属する（作成時に差出人で選ぶ。未指定なら、選んだ既存チャットがみな同じアドレスならそれ、違えば主アドレス）。`groupMembers` は同じアドレスの中の相手（partnerKey）。自動で作るグループ（§12.1 の 5）も自分のアドレスごと（ローカルキーは `自分のアドレス + "\u0001" + auto:…`）。フィルターのグループはアカウント単位（キーは主アドレスの形）で、全アドレスのメールから集める。
   - アカウントに自分のアドレスが2つ以上あるときだけ、チャット一覧とチャットの見出しに自分のアドレスを小さく出す（フィルターのグループには出さない）。
   - **差出人はチャットのアドレスで固定**（`replyCompose.ts` の `chatSendAs`）：チャットの自分のアドレスが `sendAs`（確認済み）にあればそれ、無ければ（受信専用・確認待ち）主アドレス。From には sendAs の `displayName` を付ける（`fromHeaderOf`）。主アドレスのチャットは Gmail の既定（`isDefault`）ではなく主アドレスから送る。受信専用アドレスのチャットでは、入力欄に「このアドレス（〇〇）からは送信できないため、（主アドレス）から送信されます」と出す（`getSendFrom().cannotSendFrom`。送信元の設定を読めるまでは出さない）。
-  - 新しいチャット・グループの作成（「作成」モーダル）では、差出人に使えるアドレスが2つ以上あれば「差出人」を選べる（既定は sendAs の `isDefault`）。候補はその自分のアドレスのチャットだけに絞る。返信欄の送信元のアカウント切り替え（`switchSendAccount`）では、切り替え先の主アドレスのチャットを開く。入力欄を持ってほかの相手に移るとき（`moveComposeTo`）は同じアドレスのチャットへ移る。
+  - 新しいチャット・グループの作成（「作成」モーダル）では、差出人に使えるアドレスが2つ以上あれば「差出人」を選べる（既定は sendAs の `isDefault`。ただし選んでいるタブの自分のアドレスが差出人に使える〔確認済みの sendAs〕ときは、そのアカウントではそれを初期値にする。受信専用アドレスのタブでは既定のまま）。候補はその自分のアドレスのチャットだけに絞る。返信欄の送信元のアカウント切り替え（`switchSendAccount`）では、切り替え先の主アドレスのチャットを開く。入力欄を持ってほかの相手に移るとき（`moveComposeTo`）は同じアドレスのチャットへ移る。
   - **下書き同期**：Gmail の下書きは From でチャットに振り分ける（`drafts.get?meta=1` の応答に `from` を足した。`draftOwnAddress`：From が主アドレス以外の自分のアドレスならそれ、そうでなく同じスレッドの受け取ったメールが受信専用アドレスのものならその受信専用アドレス、どちらでもなければ主アドレス）。Re:Mail の書きかけは、送信と同じ `prepareOutgoing` で組み立てるので、チャットのアドレスを From にして保存する。
   - **署名は今回変えていない**：今までどおり「差出人の sendAs の署名」を入力欄に入れ、差出人が変わったら署名の部分だけ入れ替える（書き換えていたら確かめる。Gmail から読み込んだ下書きの署名はそのまま）。差出人の決め方が上のとおりチャットのアドレスになったので、署名もそのアドレスの sendAs の署名になる（受信専用アドレスのチャットは主アドレスの署名）。
-- **チェックボックス**：「すべて」タブ（§14.3）の中では、一覧の上のアカウントのチェックボックスの下に、そのアカウントの自分のアドレスを並べた2段にする（自分のアドレスが2つ以上あるアカウントだけ。1つだけのアカウントは今と同じ1段）。アカウントのチェックで全アドレスをまとめて切り替え（全部オンなら全部オフ、それ以外なら全部オン）、一部だけオンのときは中間（`indeterminate`）の表示。アドレスのチェックを押したときは、ほかのアドレスの今の見え方をそのまま書き、アカウントは1つでもオンならオンにする（`toggleAccountChecks` / `toggleOwnAddressCheck` / `accountCheckState`）。保存のしかたはアカウントのチェックと同じ：共通設定 `ownAddresses`（キーは `"アカウント 自分のアドレス"`〔`ownAddressCheckKey`〕、値 boolean、最大500件）と端末の `remail_own_address_settings`。アドレスが1つになったアカウントでは、アドレスのチェックは見ない（古い値でチャットが消えないように）。フィルターのグループはアカウントのチェックだけを見る。ログインしているアカウントが1つでも、アドレスが2つ以上あればこの欄を出す。アカウントのタブの中では、そのアカウントの自分のアドレスのチェックボックスだけを出し（アドレスが2つ以上のときだけ）、アカウントのチェック（「すべて」用）は見ない（`isOwnAddressShownInTab`）。
+- **一覧の上のタブ**（§14.3。`accountTabs.ts`）：チェックボックスは廃止し、アカウントと自分のアドレスを1列のタブに並べる。並びはアカウント（ログインした順）ごとに、主アドレス → そのアカウントのほかの自分のアドレス（`ownAddressList` の順。sendAs の別名・受信専用アドレス）。タブは「アカウント＋自分のアドレス」の組（`accountTabKey`。同じアドレスがほかのアカウントの sendAs にあっても混ざらない）。個人・グループのチャットは、そのチャットの「アカウント＋自分のアドレス」のタブだけに出す（そのアカウントにそのアドレスのタブが無い〔読めていない・無くなった〕チャットは、主アドレスのタブに出す。`roomTabKey`）。**フィルターのチャットはアカウント単位なので、同じアカウントのどのアドレスのタブにも出す**（`isRoomShownInTab`）。以前の共通設定 `accounts` / `ownAddresses` と端末の `remail_account_settings` / `remail_own_address_settings` は使わない（§8.7・§12）。
 - **フィルター**：アカウント単位のまま。条件に「受け取ったアドレス」（`FilterCriteria.ownAddresses`。そのアカウントの自分のアドレスから複数選ぶ）を足した。指定なし（空・未指定）＝全アドレスで、既存のフィルターは今まで通り動く。メールの自分のアドレス（上の決め方）がどれかに一致したときだけ一致する（`matchesOwnAddressCondition`）。指定したアドレスが Gmail 側で消えた・受信専用から外れたときは、エラーにせず編集画面に「（アドレス）（見つからないアドレス）」と出し（`missingOwnAddresses`。押すと条件から外す）、そのアドレスには効かないままにする（指定がすべて見つからないアドレスなら、どのメールにも一致しない）。自分のアドレスが2つ以上あるアカウント（か、もう指定してあるフィルター）だけ、この条件の欄を出す。
 
 ---
@@ -372,7 +372,7 @@ Re-Mail/
 | 自分のアドレス（`user_email`・`account_email`） | `a1:` ＋ HMAC（元に戻せない）。`trim().toLowerCase()` してから `"addr:" + アドレス` を HMAC する |
 | 相手の名前・アドレス・メッセージ ID（`chat_id`） | `h1:` ＋ HMAC(`chat_id`) |
 | 元の chat_id・設定の中身・元の account_email | 封筒 JSON `{"c": 元のchat_id, "n": 元のcustom_name, "a": 元のaccount_email}` を AES-256-GCM で暗号化して `custom_name` 列に入れる |
-| 共通設定・アカウント設定（`__GLOBAL_SETTINGS__` / `__ACCOUNT_SETTINGS__` 行） | 設定の JSON をまるごと AES-256-GCM で暗号化 |
+| 共通設定・アカウント設定（`__GLOBAL_SETTINGS__` / `__ACCOUNT_SETTINGS__` 行） | 設定の JSON をまるごと AES-256-GCM で暗号化（中身は §12.3 の `syncedSettings.ts`。廃止した場所のチェックボックスと表示チェックボックス `accounts` / `ownAddresses` の値は、残っていても読まずに捨て、次に保存したときに消える） |
 | `linked_accounts` のアカウントの元のアドレス・表示名・画像 URL | AES-256-GCM（`encv1:`） |
 | OAuth トークン | AES-256-GCM（`encv1:`） |
 | フラグ（`is_pinned`・`is_hidden`・`hidden_at_date`・`unhide_on_new`・`needs_reauth`・`expires_at`・`created_at`） | 平文（個人情報を含まない）。`is_hidden`・`hidden_at_date`・`unhide_on_new` は非表示の廃止（2026-12-10）で使っていない（§8.3） |
@@ -451,11 +451,10 @@ Re-Mail/
 | `remail_draft_chats` | 下書きチャット（まだ送っていない新しい宛先のチャット）の一覧 |
 | `remail_draft_pending_creates` | タブを閉じるときの保存（keepalive）で Gmail に新しい下書きを作ろうとしたチャットの複合キー（結果を受け取れないので、次の起動で同じ中身の下書きを探してから作る。閉じる瞬間でも書けるよう localStorage に置く。最大50件） |
 | `remail_active_chat_tab` | 一覧のタブ（`individual` / `group` / `filter`） |
-| `remail_active_account_tab` | 一覧の上のアカウントのタブ（`all`〔すべて〕かアカウントのアドレス。ログインしていないアカウントの値は「すべて」に戻す。そのアカウントのログアウトで消す） |
+| `remail_active_account_tab` | 一覧の上のタブ（「アカウント␣自分のアドレス」。§14.3）。以前のアカウントだけの形・無くなった自分のアドレスはそのアカウントの主アドレスのタブ、以前の `all`〔すべて〕・空・壊れた値・ログインしていないアカウントは先頭のタブ（メインアカウントの主アドレス）として読む（`resolveAccountTab`。アカウント・自分のアドレスの一覧を読み終えるまでは保存値を書き換えない）。そのアカウントのログアウトで消す（新旧どちらの形も） |
 | `remail_scroll_aside_<タブ>` / `remail_scroll_main` | スクロール位置 |
 | `remail_ui_state` | 開いていた画面の状態（復元用） |
-| `remail_account_settings` | アカウントの表示チェックボックス（D1 から読み終えるまでの仮の値） |
-| `remail_own_address_settings` | 自分のアドレスごとの表示チェックボックス（キーは「アカウント 自分のアドレス」。§7.7。D1 から読み終えるまでの仮の値。1つのアカウントのログアウトでそのアカウントの分を消す） |
+| `remail_account_settings` / `remail_own_address_settings` | 廃止（以前のアカウント・自分のアドレスの表示チェックボックス）。`remail_box_settings` と同じく起動時に消す |
 | ⭐ `remail_use_icon_labels` | 文字／アイコン表示（D1 から読み終えるまでの仮の値） |
 
 以前の場所のチェックボックスの値（`remail_box_settings`）は、場所のチェックボックスの廃止（2026-12-10）で使わなくなった。起動したときに消す。
@@ -688,7 +687,7 @@ React に依存しない純粋関数を置く。ほぼすべてに `*.test.ts` �
 | --- | --- |
 | ★`roomKey.ts` | `encodeRoomKey(account, localKey, ownAddress?)` / `decodeRoomKey(roomKey)`（`{ accountEmail, localKey, ownAddress, partnerKey }`）・`localKeyFor` / `splitLocalKey`（§7.7）。区切りは `\u0000`（表示名やアドレスに絶対に出てこない文字）、ローカルキーの中の自分のアドレスと相手の区切りは `\u0001`。`LocalKey` / `RoomKeyStr` の branded type、`asLocalKey`、`keysOf`。**区切り文字で直接 `split` してはいけない** |
 | `groupEmails.ts` | グループの参加者（`participantsOf`・`autoGroupKey`・`isAutoGroupKey`・`autoGroupAddressesFromKey`・`autoGroupParticipants`・`autoGroupName`。§12.1 の 5）。`groupEmailsByOwnAddress(emails, account, book, chatConfigs)`：自分のアドレスごとに分けてから `groupEmailsByRoom` をかける（§7.7。画面はこちらを使う）。`groupEmailsByRoom(emails, myAddress, chatConfigs, myAliases)`：1アカウント分をローカルキーでまとめる（エイリアスは Reply-To が自分宛てかの判定にだけ使う）。`mailPartnerOf`：受け取ったメールの相手（Reply-To 優先）。`roomPartner`：ルームの相手の表示名とアドレス（画面の `getRoomAddress` / `getRoomRecipient` が使う）。`mergeAccountGroups`：アカウントごとの結果を複合キーにして合体する。`applyFilterGroups`：フィルターで作ったグループを、全アカウントのメールから組み立てる（下記）。`groupMemberAddresses`：グループのメンバーの保存したアドレス |
-| `ownAddresses.ts` | 自分のアドレス（§7.7）。`buildOwnAddressBook`・`ownAddressList`・`canSendFrom`・`isReceiveOnlyAddress`・`checkReceiveOnlyAddress`・`isValidOwnAddress`・`resolveOwnAddress`・`assignOwnAddresses`・チェックボックスの `ownAddressCheckKey` / `isOwnAddressVisible` / `accountCheckState` / `toggleAccountChecks` / `toggleOwnAddressCheck` |
+| `ownAddresses.ts` | 自分のアドレス（§7.7）。`buildOwnAddressBook`・`ownAddressList`・`canSendFrom`・`isReceiveOnlyAddress`・`checkReceiveOnlyAddress`・`isValidOwnAddress`・`resolveOwnAddress`・`assignOwnAddresses` |
 | `visibleBoxes.ts` | **表示中の場所**（§13.2）。`DEFAULT_VISIBLE_BOXES`（受信箱＋送信済み）・`BOX_LABELS`（場所の名前。色分けをやめたので文字で出す）・`isInVisibleBoxes`・`isShownEmail`（表示中の場所か、読み込みボタンで読み込んだメールか）・`shouldListChat`（チャットを一覧に出すか。§14.3） |
 | `chatArchive.ts` | **チャットのアーカイブ**（§13.10）。`chatArchiveQuery`（候補を集める Gmail の検索式。アーカイブは `in:inbox`、解除は `-in:inbox -in:sent`。個人は `from:相手`、グループはメンバー全員が差出人か宛先にいるもの。検索式を壊すアドレスなら検索しない）・`needsVerification`（グループと、自分のアドレスが2つ以上あるアカウントの個人チャットは、詳細を取って確かめる）・`belongsToArchivedChat`（個人＝その相手から届いた〔Reply-To 優先〕、グループ＝参加者の組み合わせが同じ。どちらもそのチャットの自分のアドレスに届いたもの）・`isChatArchiveRule` / `archivedRoomsOf`（継続ルールの行と、アーカイブしているチャット）・`newArchiveTargets`（継続ルールが当てる、最後に当てた時刻より新しい受信箱のメール）・上限 `MAX_CHAT_ARCHIVE_IDS = 5000` |
 | `filterMatch.ts` | `isMineEmail`・`getFindBarBoxKey`・`BOX_KEY_TO_LABEL`・`isActionBoxRestricted`・`messageMatchesFilter`・`getConditionSets`・`chatConfigTab`・`isEmptyFilterCriteria`（下記） |
@@ -768,12 +767,12 @@ type FilterCriteria = {
 | ★`configStore.ts` | §8.3・§8.3.1（`openConfigs`・`openSessionConfigs`・`saveSessionConfig`・`deleteSessionConfig`・`saveCommonSettings`・`saveAccountSettings`・`UnknownAccountError`） |
 | `googleScopes.ts` | `GOOGLE_OAUTH_SCOPE`（§7.1） |
 | `linkedAccountsStore.ts` | §8.4（`promoteLinkedAccount`、設定の読み書きで使う軽い `listLinkedAccountEmails` を含む） |
-| ★`syncedSettings.ts` | **共通設定**（`SYNCED_SETTING_TYPES`）：`iconLabels`（boolean。以前の場所のチェックボックス `inbox` / `archive` / `spam` / `trash` / `sent` は廃止し、D1 に残っていても読まずに捨てる）、`accounts`（アドレス → boolean、最大50件、アドレスは320文字以内で `^[^\s@]{1,64}@[^\s@]{1,255}$`）、`ownAddresses`（「アカウント 自分のアドレス」→ boolean、最大500件。§7.7）、`updatedAt`（ミリ秒。写しのどれが新しいかを決める）。画面が持つのは `COMMON_SETTING_KEYS`（`updatedAt` を除く）。**アカウント設定**（`ACCOUNT_SETTING_TYPES`）：`alwaysLoadImages` / `autoReadOnOpenChat` / `autoReadOnOpenMail` / `gmailDraftSync` / `showSentRecipients` / `showReceivedRecipients`（boolean）、`receiveOnlyAddresses`（受信専用アドレスの配列。形の正しいものだけ・小文字・重なりなし・20件まで。§7.7）。`sanitizeSyncedSettings` / `sanitizeAccountSettings` は一覧に無いものを捨てる。`syncedSettingsKey`（名前の順番に左右されない比較用の文字列）・`pickCommonSettings`・`newestCommonSettings` |
+| ★`syncedSettings.ts` | **共通設定**（`SYNCED_SETTING_TYPES`）：`iconLabels`（boolean。以前の場所のチェックボックス `inbox` / `archive` / `spam` / `trash` / `sent` と、アカウント・自分のアドレスの表示チェックボックス `accounts` / `ownAddresses` は廃止し、D1 に残っていても読まずに捨てる〔次に保存したときに消える〕）、`updatedAt`（ミリ秒。写しのどれが新しいかを決める）。画面が持つのは `COMMON_SETTING_KEYS`（`updatedAt` を除く）。**アカウント設定**（`ACCOUNT_SETTING_TYPES`）：`alwaysLoadImages` / `autoReadOnOpenChat` / `autoReadOnOpenMail` / `gmailDraftSync` / `showSentRecipients` / `showReceivedRecipients`（boolean）、`receiveOnlyAddresses`（受信専用アドレスの配列。形の正しいものだけ・小文字・重なりなし・20件まで。§7.7）。`sanitizeSyncedSettings` / `sanitizeAccountSettings` は一覧に無いものを捨てる。`syncedSettingsKey`（名前の順番に左右されない比較用の文字列）・`pickCommonSettings`・`newestCommonSettings` |
 | `pinnedIds.ts` | `MAX_PINNED_IDS_PER_CHAT = 60`、`isGmailId`（16進6〜32文字）、`readPinnedIds`（`ids` だけを読む）、`capPinnedIds`、`mergePinnedIds`、`missingPinnedEmail`（消えていたメールの代わりに置く「このメールは存在しません」の仮のメール。`isMissing: true`）、`stripPinnedBodies`（保存の前に JSON から `data` を取り除く守り） |
 | `pinnedCache.ts` | ピン留めの中身の端末キャッシュ（ストア `pinned`、キーはアカウント） |
 | `drafts.ts` | `loadDraft` / `saveDraft`（空なら消す）/ `removeDraft` / `removeAccountDrafts` / `clearDrafts`。`ComposeDraft = { subject, body, replyToMessage, attachments[{filename,mimeType,size,data}], updatedAt }` |
 | `attachmentCache.ts` | §8.7 |
-| `deviceData.ts` | §8.7。`clearDeviceData()`（ログアウト：`remail_` で始まる localStorage のキーを `KEEP_ON_LOGOUT` 以外すべて、sessionStorage の `remail_` のキーすべて、添付・ピン留め・下書きのストア、`localforage.clear()`）。`clearAccountDeviceData(account)`（1つのアカウントだけのログアウト：`remail_account_settings` と `remail_draft_chats` からそのアカウントの分を除き、開いていたのがそのアカウントのチャットなら `remail_selected_sender` と `remail_scroll_main` を消し、`remail_ui_state` は丸ごと消す。添付・ピン留め・下書きはそのアカウントの分だけ消す）。`DEVICE_OWNER_KEY = "remail_device_owner"` |
+| `deviceData.ts` | §8.7。`clearDeviceData()`（ログアウト：`remail_` で始まる localStorage のキーを `KEEP_ON_LOGOUT` 以外すべて、sessionStorage の `remail_` のキーすべて、添付・ピン留め・下書きのストア、`localforage.clear()`）。`clearAccountDeviceData(account)`（1つのアカウントだけのログアウト：`remail_draft_chats` からそのアカウントの分を除き、そのアカウントのタブを選んでいたら `remail_active_account_tab` を消し〔`isAccountTabOf`。残った先頭のタブに戻る〕、開いていたのがそのアカウントのチャットなら `remail_selected_sender` と `remail_scroll_main` を消し、`remail_ui_state` は丸ごと消す。添付・ピン留め・下書きはそのアカウントの分だけ消す）。`DEVICE_OWNER_KEY = "remail_device_owner"` |
 
 ### 12.4 トークン・ログ・そのほか
 | ファイル | 役割 |
@@ -909,7 +908,7 @@ type FilterCriteria = {
 - `filterContinuous` のフィルター（アーカイブ・ピン留め・移動・削除・既読にする・未読にする）は、そのフィルターのアカウントのメールのうち、`filterLastAppliedAt` より新しい日時のメールにだけ自動で当て、当てたら `filterLastAppliedAt` を進める。チャットのアーカイブの継続ルール（`filterArchiveRoom` のあるもの）は、条件ではなく、そのチャットに入った新しい受信箱のメール（`newArchiveTargets`）をアーカイブする。廃止した「非表示」（`filterAction: "hide"`）の継続フィルターはどのメールにも効かせない（Gmail を変えない。フィルターツールの一覧に「非表示（廃止したため動作しません）」と出し、削除だけできる）。
 
 ### 13.12 設定の保存（`useConfigs.ts`）
-- **共通設定**（アカウント・自分のアドレスのチェックボックス、文字／アイコン表示）：変えたら少し待ってまとめて（続けて切り替えたら最後の分だけ）`global_settings` を POST する。サーバーが全アカウントの置き場所に書く。
+- **共通設定**（文字／アイコン表示）：変えたら少し待ってまとめて（続けて切り替えたら最後の分だけ）`global_settings` を POST する。サーバーが全アカウントの置き場所に書く。
 - **アカウント設定**（メールの外部の画像・チャットを開いたら既読にする・メールを開いたら既読にする・Gmail の下書きと同期する）：`setAccountSetting(account, updates)` で、そのアカウントの `account_settings` を POST する。
 - 新しい設定を足すときは、共通設定なら `syncedSettings.ts` の `SYNCED_SETTING_TYPES` と `COMMON_SETTING_KEYS`、`useConfigs.ts` の `syncedSettings` / `applySyncedSettings` に、アカウント設定なら `ACCOUNT_SETTING_TYPES` に足す。
 
@@ -959,11 +958,13 @@ type FilterCriteria = {
 上から順に：
 1. **ヘッダー**：「Re:Mail」と、アイコンのボタン（フィルター・検索・設定・自分のアバター＝アカウントメニュー）。
 2. （場所のチェックボックスは廃止した。表示中の場所は受信箱＋送信済みで固定。§13.2）
-3. **アカウントのタブ**（ログインしているアカウントが2つ以上のときだけ。`app/lib/accountTabs.ts`）：先頭に「すべて」（全アカウントを合わせて出す）、その後にアバター＋アカウント名のタブを、横にスクロールできる1行で並べる（ログインした順）。選んでいるタブには `#5865F2` の下線が滑って移る。選んだタブは端末に保存する（`remail_active_account_tab`）。
-   - **横スワイプ（Playlist 方式）**：一覧を横に動かすと、指に追随して隣のタブの一覧が滑り込み、下線も一緒に動く。離したとき、幅の3割を超えたか速く払っていれば隣のタブへ切り替え、それ以外は元に戻す（`swipeAxis` / `swipeOffset` / `swipeResult`）。端のタブより先は少しだけ動いて戻る。選択モード中はスワイプでは切り替えない（タップでは切り替えられる）。
-   - タブごとのスクロール位置を保持する。開いているチャット（PC）が切り替え先のタブに無ければ閉じる。検索などからほかのアカウントのチャットを開いたら、そのアカウントのタブに移る（「すべて」のときはそのまま）。
-   - 作成モーダル・フィルターツールは、選んでいるアカウントのタブのアカウントで開く（「すべて」ならメインアカウント／最初のアカウント）。
-   - **チェックボックス**：「すべて」タブの中では従来どおりアカウントのチェックボックス（自分のアドレスが2つ以上あるアカウントはアドレスも。§7.7）。アカウントのタブの中では、そのアカウントの自分のアドレスのチェックボックスだけ（アドレスが2つ以上のときだけ）。アカウントのチェックボックスは「すべて」でだけ効く。
+3. **アカウントと自分のアドレスのタブ**（タブが全部で2つ以上のときだけ。アカウントが1つでも自分のアドレスが2つ以上あれば出す。`app/lib/accountTabs.ts`）：アカウント（ログインした順）ごとに、主アドレス → そのアカウントのほかの自分のアドレス（sendAs の別名・受信専用アドレス）のタブを、横にスクロールできる1行で並べる。「すべて」タブ（全アカウント合算）は無い。主アドレスのタブはアバター＋アカウント名、ほかのアドレスのタブはアバター＋そのアドレス。タブの title はアカウント（ほかのアドレスなら「アカウント の アドレス」）。ログインが切れたアカウントは、そのアカウントのすべてのタブに警告の印を出す。選んでいるタブには `#5865F2` の下線が滑って移る。選んだタブは端末に保存する（`remail_active_account_tab`。§8.7）。
+   - **出すチャット**：個人・グループはそのタブの「アカウント＋自分のアドレス」のチャットだけ。フィルターのチャットは同じアカウントのどのアドレスのタブにも出す（§7.7）。
+   - **横スワイプ（Playlist 方式）**：一覧を横に動かすと、指に追随して隣のタブの一覧が滑り込み、下線も一緒に動く（アカウントをまたいでも1列でつながる）。離したとき、幅の3割を超えたか速く払っていれば隣のタブへ切り替え、それ以外は元に戻す（`swipeAxis` / `swipeOffset` / `swipeResult`）。端のタブより先は少しだけ動いて戻る。
+   - **選択モード中は、タップでも横スワイプでも切り替えない**（`canSwitchAccountTab`。ほかのタブのボタンは押せない表示にし、切り替えの関数の側でも止める）。下の種類のタブは選択モード中も今までどおり。
+   - タブごとのスクロール位置を保持する。開いているチャット（PC）が切り替え先のタブに無ければ閉じる。検索などから今のタブに無いチャットを開いたら、そのチャットの「アカウント＋自分のアドレス」のタブに移る（フィルターのチャットは、ほかのアカウントのものなら主アドレスのタブ）。自分のアドレスの一覧があとから読めたときも合わせ直す。
+   - 作成モーダル・フィルターツールは、選んでいるタブのアカウントで開く。作成モーダルでは、選んでいるタブの自分のアドレスが差出人に使える（確認済みの sendAs）なら差出人の初期値にする（受信専用アドレスのタブでは既定の差出人）。
+   - **チェックボックスは無い**（アカウント別・自分のアドレス別の表示チェックボックスは廃止した。§7.7）。
 4. （種類のタブは画面の下に移した。9.）
 5. **アクションバー**（チャットを選んでいるときだけ。§14.5）。
 6. **読み込めなかったメールのお知らせ**（あるときだけ）：「読み込めなかったメールが○件あります」と「再試行」（実行中は「取り直し中…」）。
@@ -1020,7 +1021,7 @@ type FilterCriteria = {
 | 種類 | 中身 |
 | --- | --- |
 | `account_menu` | 見出し「ログイン中のアカウント」。全アカウントを同じ形で並べ（名前・アドレス・画像、セッションのものに「使用中」、切れていれば「再ログインが必要」）、各アカウントに「ログアウト」（確認：「このアカウントだけログアウトします…」と「はい」「いいえ」）、切れていれば「再ログイン」（`/api/accounts/connect`）。「+ 別のアカウントでもログイン」（`/api/accounts/connect`）、「すべてのアカウントからログアウト」（1つだけなら「ログアウト」。`clearDeviceData` してから `signOut`） |
-| `settings` | タブで分ける：「共通」（どのアカウントでも同じ設定）と、アカウントごとのタブ。**共通**：「送信ボタン・アクションバーの表示」の「文字」／「アイコン」（実験的）。「どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます。アカウント・自分のアドレスの表示のチェックも共通設定です」。**アカウント**：「メールの外部の画像」の「押したときだけ」（既定）／「毎回読み込む」（「画像を読み込んだ時点で、送り手に『メールを開いたこと・開いた日時・おおよその場所（IP アドレス）』が伝わることがあります」）、「チャットを開いたら既読にする」「メールを開いたら既読にする」のオン／オフ（既定はオフ）、「Gmail の下書きと同期する」のオン（既定）／オフ（「Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出します。オフにすると同期をやめるだけで、どちらの下書きも消しません」）、「送ったメールに宛先の人数を表示する」「受け取ったメールに、自分がどの欄で受け取ったかを表示する」のオン／オフ（既定はオフ。説明に To / Cc / Bcc の一言説明。以前の共通設定の値は、まだ決めていないアカウントに写す）、「設定のリセット」（「リセットする項目を選ぶ」→ `reset_select`。対象はそのアカウントのチャット・メールだけ） |
+| `settings` | タブで分ける：「共通」（どのアカウントでも同じ設定）と、アカウントごとのタブ。**共通**：「送信ボタン・アクションバーの表示」の「文字」／「アイコン」（実験的）。「どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます」。**アカウント**：「メールの外部の画像」の「押したときだけ」（既定）／「毎回読み込む」（「画像を読み込んだ時点で、送り手に『メールを開いたこと・開いた日時・おおよその場所（IP アドレス）』が伝わることがあります」）、「チャットを開いたら既読にする」「メールを開いたら既読にする」のオン／オフ（既定はオフ）、「Gmail の下書きと同期する」のオン（既定）／オフ（「Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出します。オフにすると同期をやめるだけで、どちらの下書きも消しません」）、「送ったメールに宛先の人数を表示する」「受け取ったメールに、自分がどの欄で受け取ったかを表示する」のオン／オフ（既定はオフ。説明に To / Cc / Bcc の一言説明。以前の共通設定の値は、まだ決めていないアカウントに写す）、「設定のリセット」（「リセットする項目を選ぶ」→ `reset_select`。対象はそのアカウントのチャット・メールだけ） |
 | `select_send_account` | 見出し「送信元のアカウント」。アカウントを選ぶと、そのアカウントで同じ相手とのチャットを開く（「…入力中の本文・添付・送信先は引き継ぎ、返信元は外します（スレッドはアカウントごとのため）」）。エイリアスがあれば一覧を出し、「どのアドレスから送るかは、純正 Gmail と同じく返信元のメールの宛先に合わせて自動で決まります」と添える |
 | `select_recipients` | 入力欄の「＋ 送信先を追加」。`compose_new_chat` の相手選び（既存の相手＋新しいアドレス、検索つき）を使い回す。候補は送信元と同じアカウントのチャットの相手だけで、もう送信先にいる人は出さない。複数選べ、選んだ人ごとに立場（宛先／ほかの人にも見せる（Cc）／こっそり送る（Bcc）。既定は To）を選べる。返信元が選ばれていれば、一番上に「元のメールに入っていた人」（差出人〔Reply-To 優先〕・To・Cc、自分とエイリアスを除く）を元の立場付きで出す。ボタンは「追加」 |
 | `compose_new_chat` | 新規作成・グループ作成・転送の宛先選び。送信元のアカウントを選び、既存の相手か新しいアドレスを選ぶ。複数選ぶとグループ作成になり、チャット名を入れる（受信専用・送信専用のモードと、メンバーの個別チャットを隠すオプションは廃止した）。転送モードでは25MB を確かめ、ボタンは「転送」 |
@@ -1037,13 +1038,13 @@ type FilterCriteria = {
 **添付（`AttachmentModal`）**：画像（ピンチ・ホイールで拡大）、PDF（Blob にして新しいタブで開く）、音声、動画、テキストのプレビュー。ダウンロードと共有（Web Share API があれば）。
 
 ### 14.7 検索モーダル
-- 対象のタブ：すべて／宛先名／アドレス／件名／本文。並び替え、場所とアカウントの絞り込み。
+- 対象のタブ：すべて／宛先名／アドレス／件名／本文。並び替え、場所とアカウントの絞り込み（検索条件。アカウントの絞り込みは開くたびに全アカウント表示から始める）。
 - 読み込み済みのメールから探す。2文字以上の語で0件だったら、500ミリ秒待って、全アカウントを対象に Gmail 本体をサーバー検索する（同じ語・同じ項目では二度撃たない）。
 - 結果は5件ずつ出し、「もっと見る」で続きを出す。
 - 検索語に正規表現の記号が入っても落ちない（`HighlightText` は記号をエスケープしてから強調する）。
 
 ### 14.8 フィルターツール
-**アカウントごとのタブ**に分かれていて、フィルターは必ずどれか1つのアカウントのもの。開いたときは、チャット一覧で選んでいるアカウントのタブ（§14.3）のアカウントを出す（「すべて」なら最初のアカウント）。画面の流れ：一覧（「保存されたフィルターはありません」/ 編集・削除。チャットのアーカイブの継続ルールは「チャットのアーカイブ・継続」と出し、編集はできず「解除」〔＝アーカイブの解除〕だけ）→ 条件 → OR の一覧 → アクション → 確認。
+**アカウントごとのタブ**に分かれていて、フィルターは必ずどれか1つのアカウントのもの。開いたときは、チャット一覧で選んでいるタブ（§14.3）のアカウントを出す。画面の流れ：一覧（「保存されたフィルターはありません」/ 編集・削除。チャットのアーカイブの継続ルールは「チャットのアーカイブ・継続」と出し、編集はできず「解除」〔＝アーカイブの解除〕だけ）→ 条件 → OR の一覧 → アクション → 確認。
 - 条件：受信／送信、宛先名・アドレス・件名・本文のキーワード（含む／含まない）、期間、添付の有無、返信か、転送か、HTML／テキスト、未読・既読。これを「条件セット」として OR でいくつでも足せる。保存場所で絞れる。
 - アクション：
   - **作成（グループ化）**：常に動的で、新着にも効く。「これまでのメールを含める／含めない」を選べる。ローカルキーは `filter:<時刻>-<乱数>`。

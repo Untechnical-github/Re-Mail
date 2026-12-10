@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mapWithConcurrency, reconcileFakeSentEmails, getSavedAccountSettings, parseAddressSet, sameAddressSet, countOccurrences } from "./mailAppHelpers";
+import { mapWithConcurrency, reconcileFakeSentEmails, parseAddressSet, sameAddressSet, countOccurrences, restorableSelectionMode } from "./mailAppHelpers";
 import type { Email } from "../types/email";
 
 const mail = (over: Partial<Email>): Email => ({ id: "x", threadId: "t", subject: "件名", from: "a@example.com", to: "b@example.com", date: "2026-01-01T00:00:00Z", body: "", snippet: "", labelIds: [], ...over } as Email);
@@ -74,8 +74,20 @@ describe("countOccurrences", () => {
   });
 });
 
-describe("getSavedAccountSettings", () => {
-  it("ブラウザでない環境では null", () => {
-    expect(getSavedAccountSettings()).toBeNull();
+describe("restorableSelectionMode", () => {
+  it("有効な選択モードはそのまま復元する", () => {
+    expect(restorableSelectionMode("chat_select")).toBe("chat_select");
+    expect(restorableSelectionMode("msg_move")).toBe("msg_move");
+    expect(restorableSelectionMode("chat_archive")).toBe("chat_archive");
+  });
+  it("消した値・知らない値・none・文字列以外は復元しない", () => {
+    expect(restorableSelectionMode("chat_reset")).toBeNull();
+    expect(restorableSelectionMode("msg_reset")).toBeNull();
+    expect(restorableSelectionMode("unknown")).toBeNull();
+    expect(restorableSelectionMode("none")).toBeNull();
+    expect(restorableSelectionMode("")).toBeNull();
+    expect(restorableSelectionMode("toString")).toBeNull();
+    expect(restorableSelectionMode(null)).toBeNull();
+    expect(restorableSelectionMode(1)).toBeNull();
   });
 });

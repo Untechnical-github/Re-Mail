@@ -1,41 +1,107 @@
-// チャット一覧の上のアカウントタブ（README §14.3）。先頭の「すべて」（全アカウント合算。従来のアカウント／アドレスの
-// チェックボックスで絞る）と、アカウントごとのタブ（そのアカウントだけ。自分のアドレスのチェックボックスはそのアカウント分だけ見る）。
-// 選んでいるタブは端末に保存する（remail_ で始まるのでログアウトで消える。deviceData.ts）
-import { isOwnAddressVisible, ownAddressCheckKey } from "./ownAddresses";
+// チャット一覧の上のタブ（README §14.3）。アカウントと自分のアドレスを1列に並べる（全アカウントを合わせた一覧・チェックボックスは無い）。
+// タブは「アカウント＋自分のアドレス」の組で、個人・グループのチャットはその組のものだけ、フィルターのチャットはアカウント単位なので
+// 同じアカウントのどのアドレスのタブでも出す。選んでいるタブは端末に保存する（remail_ で始まるのでログアウトで消える。deviceData.ts）
+import { normalizeAddress } from "./ownAddresses";
 
-export const ALL_ACCOUNTS_TAB = "all";
 export const ACCOUNT_TAB_STORAGE_KEY = "remail_active_account_tab";
 // チャット一覧のスクロールする要素（スクロール位置の保存・復元で探す）
 export const CHAT_LIST_SCROLL_SELECTOR = "[data-chat-list-scroll]";
 
-const norm = (a: string) => (a || "").trim().toLowerCase();
-
+// アカウントのアドレスを比べる（大文字小文字と前後の空白は区別しない）
 export function sameAccount(a: string, b: string): boolean {
-  return norm(a) === norm(b);
+  return normalizeAddress(a) === normalizeAddress(b);
 }
 
-// タブの並び：「すべて」→ アカウント（ログインした順）
-export function accountTabKeys(accounts: string[]): string[] {
-  return [ALL_ACCOUNTS_TAB, ...accounts.filter(Boolean)];
+export type AccountTab = {
+  // 保存・比較に使う名前（「アカウント␣自分のアドレス」。どちらも小文字）
+  key: string;
+  // アカウントのアドレス（ログインしたときの書き方のまま）
+  account: string;
+  // 自分のアドレス（小文字）
+  address: string;
+  // アカウントの主アドレスのタブか
+  primary: boolean;
+};
+
+// タブの名前。アカウントと自分のアドレスを空白でつなぐ（同じアドレスがほかのアカウントの sendAs にもあることがあるので、アカウントも含める）
+export function accountTabKey(account: string, address: string): string {
+  return `${normalizeAddress(account)} ${normalizeAddress(address)}`;
 }
 
-// 保存してあったタブを、今ログインしているアカウントに合わせる（ログアウトしたアカウント・壊れた値は「すべて」に戻す）
-export function resolveAccountTab(saved: string | null | undefined, accounts: string[]): string {
-  if (!saved || saved === ALL_ACCOUNTS_TAB) return ALL_ACCOUNTS_TAB;
-  return accounts.find(a => sameAccount(a, saved)) || ALL_ACCOUNTS_TAB;
+// 保存してあったタブの名前を、アカウントと自分のアドレスに分ける。空白が無い値は以前のアカウントだけの形（address は ""）
+export function parseAccountTabKey(saved: string | null | undefined): { account: string; address: string } {
+  const v = (saved || "").slice(0, 1000).trim();
+  const i = v.indexOf(" ");
+  if (i < 0) return { account: normalizeAddress(v), address: "" };
+  return { account: normalizeAddress(v.slice(0, i)), address: normalizeAddress(v.slice(i + 1)) };
 }
 
-// そのタブでアカウントのメールを出すか。「すべて」ではアカウントのチェックボックス、アカウントのタブではそのアカウントだけ
-export function isAccountShownInTab(tab: string, checkAccounts: Record<string, boolean>, account: string): boolean {
-  if (tab === ALL_ACCOUNTS_TAB) return checkAccounts[account] !== false;
-  return sameAccount(tab, account);
+// 保存してあったタブの値がそのアカウントのものか（アカウントをログアウトしたときに消すかどうか。新しい形・以前のアカウントだけの形の両方）
+export function isAccountTabOf(saved: string | null | undefined, account: string): boolean {
+  const target = normalizeAddress(account);
+  return !!target && parseAccountTabKey(saved).account === target;
 }
 
-// そのタブで自分のアドレスのチャットを出すか。アカウントのタブでは、アカウントのチェック（「すべて」用）は見ずに、アドレスのチェックだけを見る
-export function isOwnAddressShownInTab(tab: string, checkAccounts: Record<string, boolean>, checkOwn: Record<string, boolean>, account: string, address: string): boolean {
-  if (tab === ALL_ACCOUNTS_TAB) return isOwnAddressVisible(checkAccounts, checkOwn, account, address);
-  if (!sameAccount(tab, account)) return false;
-  return checkOwn[ownAddressCheckKey(account, address)] !== false;
+// タブの並び：アカウント（ログインした順。先頭がメインアカウント）ごとに、主アドレス → そのアカウントのほかの自分のアドレス
+// （sendAs の別名・受信専用アドレス。addresses は ownAddressList の順）。同じアカウントの中で重なるアドレスは1つにする
+export function accountTabList(accounts: { account: string; addresses: string[] }[]): AccountTab[] {
+  const out: AccountTab[] = [];
+  const seen = new Set<string>();
+  for (const { account, addresses } of accounts) {
+    const primary = normalizeAddress(account);
+    if (!primary) continue;
+    for (const address of [primary, ...addresses.map(normalizeAddress)]) {
+      const key = accountTabKey(account, address);
+      if (!address || seen.has(key)) continue;
+      seen.add(key);
+      out.push({ key, account, address, primary: address === primary });
+    }
+  }
+  return out;
+}
+
+// 保存してあったタブを、今のタブの並びに合わせる。
+// - 「アカウント␣自分のアドレス」でそのタブがあればそのタブ
+// - アカウントだけの以前の形・そのアカウントの自分のアドレスが無くなった（まだ読めていない）ときは、そのアカウントの主アドレスのタブ
+// - 以前の「すべて」（"all"）・空・壊れた値・ログアウトしたアカウントは、先頭のタブ（メインアカウントの主アドレス）
+// タブがまだ無ければ ""。保存してある値は変えない（アカウント・自分のアドレスの一覧が揃ったら、改めてこれで解決する）
+export function resolveAccountTab(saved: string | null | undefined, tabs: AccountTab[]): string {
+  if (tabs.length === 0) return "";
+  const { account, address } = parseAccountTabKey(saved);
+  if (account) {
+    if (address) {
+      const exact = tabs.find(t => t.key === accountTabKey(account, address));
+      if (exact) return exact.key;
+    }
+    const primary = tabs.find(t => t.primary && sameAccount(t.account, account));
+    if (primary) return primary.key;
+  }
+  return tabs[0].key;
+}
+
+// そのタブのアカウント（タブが無ければ ""）
+export function accountOfTab(tabs: AccountTab[], key: string): string {
+  return tabs.find(t => t.key === key)?.account || "";
+}
+
+// チャット（アカウント＋自分のアドレス）が入るタブ。そのアカウントにそのアドレスのタブが無い（自分のアドレスがまだ読めていない・
+// 無くなった）チャットは、一覧から消えないよう主アドレスのタブに入れる。アカウントのタブが無ければ ""
+export function roomTabKey(tabs: AccountTab[], account: string, ownAddress: string): string {
+  const exact = tabs.find(t => t.key === accountTabKey(account, ownAddress));
+  if (exact) return exact.key;
+  return tabs.find(t => t.primary && sameAccount(t.account, account))?.key || "";
+}
+
+// そのタブにチャットを出すか。個人・グループはそのチャットが入るタブだけ、フィルター（isFilter）は同じアカウントのどのタブでも
+export function isRoomShownInTab(tabs: AccountTab[], tab: string, room: { account: string; ownAddress: string; isFilter: boolean }): boolean {
+  if (!tab) return false;
+  if (room.isFilter) return sameAccount(accountOfTab(tabs, tab), room.account);
+  return roomTabKey(tabs, room.account, room.ownAddress) === tab;
+}
+
+// タブを（タップ・横スワイプで）切り替えてよいか。選択モード中（チャット・メールとも）は切り替えない（README §14.3）
+export function canSwitchAccountTab(selectionMode: string): boolean {
+  return selectionMode === "none";
 }
 
 // 隣のタブ（dir: -1 は左、1 は右）。端なら null

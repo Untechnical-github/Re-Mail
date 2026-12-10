@@ -86,7 +86,7 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
     {/* 共通設定：どのアカウントでログインしても同じ（あとから追加したアカウントにも使われる） */}
     {tab === "common" && (
       <>
-        <div className="text-[11px] text-gray-500 mb-3">どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます。アカウント・自分のアドレスの表示のチェックも共通設定です</div>
+        <div className="text-[11px] text-gray-500 mb-3">どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます</div>
         <div className="bg-[#2B2D31] rounded p-3">
           <div className="text-sm font-bold text-gray-200 mb-1">送信ボタン・アクションバーの表示</div>
           <div className="text-xs text-gray-500 mb-3">送信ボタンや移動・削除などのボタンを、文字ラベルとシンプルなアイコンのどちらで表示するか選べます（実験的な機能です）</div>

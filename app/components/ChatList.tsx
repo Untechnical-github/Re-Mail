@@ -7,8 +7,7 @@ import { ActionBar, PinIcon, PlusIcon, WarningIcon } from "./ui";
 import { isShownEmail } from "../lib/visibleBoxes";
 import { chatConfigTab } from "../lib/filterMatch";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
-import { accountCheckState, isOwnAddressVisible, ownAddressCheckKey, toggleAccountChecks, toggleOwnAddressCheck } from "../lib/ownAddresses";
-import { ALL_ACCOUNTS_TAB, accountTabKeys, adjacentTab, shouldShowComposeFab, swipeAxis, swipeOffset, swipeResult, underlineAt } from "../lib/accountTabs";
+import { adjacentTab, canSwitchAccountTab, shouldShowComposeFab, swipeAxis, swipeOffset, swipeResult, underlineAt } from "../lib/accountTabs";
 
 // 横スワイプで指を離したあと、一覧が切り替え先（または元の位置）へ滑る時間
 const SWIPE_SETTLE_MS = 200;
@@ -16,11 +15,11 @@ const SWIPE_SETTLE_MS = 200;
 // チャット一覧（左の列。スマホではチャットを開いていないときの全画面）。page.tsx から分けたもの（動きは同じ）
 export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatIdxRef: MutableRefObject<number> }) {
   const { auth, state, actions, computed, refs } = app;
-  const allAccounts = [auth.session?.user?.email || "", ...state.linkedAccounts].filter(Boolean);
   const mainEmail = auth.session?.user?.email || "";
-  // アカウントのタブ（README §14.3。app/lib/accountTabs.ts）。ログインしているアカウントが2つ以上のときだけ出す
-  const showAccountTabs = allAccounts.length > 1;
-  const tabs = accountTabKeys(allAccounts);
+  // アカウントと自分のアドレスを1列に並べたタブ（README §14.3。app/lib/accountTabs.ts）。タブが全部で2つ以上のときだけ出す
+  const accountTabs = state.accountTabs;
+  const showAccountTabs = accountTabs.length > 1;
+  const tabs = accountTabs.map(t => t.key);
   const activeTab = state.activeAccountTab;
   const prevTab = adjacentTab(tabs, activeTab, -1);
   const nextTab = adjacentTab(tabs, activeTab, 1);
@@ -48,7 +47,8 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   // 横に動かしている間（と離して滑っている間）だけ、隣のタブの一覧を描く
   const [swiping, setSwiping] = useState(false);
   // 選択モード中は横スワイプで切り替えない（選んだチャットがほかのタブに隠れないように）
-  const canSwipe = showAccountTabs && state.selectionMode === "none";
+  const canSwitchTab = canSwitchAccountTab(state.selectionMode);
+  const canSwipe = showAccountTabs && canSwitchTab;
 
   // 下線を、今のタブから dir の向きの隣のタブへ progress（0〜1）だけ寄せた位置に置く
   const placeUnderline = (dir: -1 | 1, progress: number, animate: boolean) => {
@@ -129,13 +129,13 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
       setSwiping(false);
     }, SWIPE_SETTLE_MS);
   };
-  // チャットの行。preview は横スワイプで滑り込んでくる隣のアカウントタブの一覧（見せるだけで押せない）
+  // チャットの行。preview は横スワイプで滑り込んでくる隣のタブの一覧（見せるだけで押せない）
   const renderRow = (sender: RoomKeyStr, preview: boolean) => {
               const allEmails = computed.groupedEmails[sender] || [];
               const config = state.chatConfigs[sender];
 
               // 表示中の場所（受信箱＋送信済み）のメールと、読み込みボタンで読み込んだメールだけを数える（app/lib/visibleBoxes.ts）
-              // チャットはどれも1つのアカウントのもので、アカウントのタブ・チェックボックスではチャット単位で絞っている（隣のタブの一覧にも同じ形で出す）
+              // チャットはどれも1つのアカウントのもので、一覧の上のタブではチャット単位で絞っている（隣のタブの一覧にも同じ形で出す）
               const visibleEmails = allEmails.filter((e) => isShownEmail(e, state.visibleBoxes, state.revealedCrossPrompts));
               const isDraft = state.draftChats.includes(sender) && allEmails.length === 0;
               // ピン留めしたチャットは、表示中の場所のメールが無くても出す（いちばん新しいメールを見出しにする）。
@@ -310,120 +310,33 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             </div>
           </div>
 
-          {/* アカウントのタブ（「すべて」＋アカウントごと。横にスクロールできる1行）。選んでいるタブの下線は滑って移る */}
+          {/* アカウントと自分のアドレスのタブ（アカウントごとに主アドレス → エイリアス。横にスクロールできる1行）。選んでいるタブの下線は滑って移る。選択モード中は切り替えない */}
           {showAccountTabs && (
             <div ref={tabBarRef} role="tablist" aria-label="アカウント" className="relative flex overflow-x-auto border-b border-[#1E1F22] bg-[#232428] cursor-default [scrollbar-width:none]" onClick={(e) => e.stopPropagation()}>
-              {tabs.map((tab) => {
+              {accountTabs.map(({ key: tab, account, address, primary }) => {
                 const isActive = tab === activeTab;
-                const profile = tab === ALL_ACCOUNTS_TAB ? undefined : accountProfile(tab);
-                const needsReauth = state.reauthNeededAccounts.includes(tab);
+                const profile = accountProfile(account);
+                const needsReauth = state.reauthNeededAccounts.includes(account);
+                const pair = primary ? account : `${account} の ${address}`;
                 return (
                   <button
                     key={tab}
                     ref={(el) => { tabButtonRefs.current[tab] = el; }}
                     role="tab"
                     aria-selected={isActive}
-                    title={profile ? (needsReauth ? `${tab}（ログインが切れています。再ログインしてください）` : tab) : "すべてのアカウント"}
+                    title={needsReauth ? `${pair}（ログインが切れています。再ログインしてください）` : pair}
+                    disabled={!isActive && !canSwitchTab}
                     onClick={() => actions.changeAccountTab(tab)}
-                    className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-2.5 text-xs font-bold whitespace-nowrap transition-colors ${isActive ? "text-white" : "text-gray-400 hover:text-gray-200"}`}
+                    className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-2.5 text-xs font-bold whitespace-nowrap transition-colors ${isActive ? "text-white" : canSwitchTab ? "text-gray-400 hover:text-gray-200" : "text-gray-600 cursor-not-allowed"}`}
                   >
-                    {profile ? (
-                      <>
-                        {/* eslint-disable-next-line @next/next/no-img-element -- ほかのアバターと同じ（Google のプロフィール画像か /api/avatar。next/image の変換は使わない） */}
-                        <img src={profile.picture || `/api/avatar?name=${encodeURIComponent(profile.name)}`} alt="" referrerPolicy="no-referrer" className="w-5 h-5 rounded-full flex-shrink-0" />
-                        <span className="max-w-[10rem] truncate">{profile.name}</span>
-                        {needsReauth && <WarningIcon className="w-3 h-3 flex-shrink-0 text-red-400" />}
-                      </>
-                    ) : "すべて"}
+                    {/* eslint-disable-next-line @next/next/no-img-element -- ほかのアバターと同じ（Google のプロフィール画像か /api/avatar。next/image の変換は使わない） */}
+                    <img src={profile.picture || `/api/avatar?name=${encodeURIComponent(profile.name)}`} alt="" referrerPolicy="no-referrer" className="w-5 h-5 rounded-full flex-shrink-0" />
+                    <span className="max-w-[10rem] truncate">{primary ? profile.name : address}</span>
+                    {needsReauth && <WarningIcon className="w-3 h-3 flex-shrink-0 text-red-400" />}
                   </button>
                 );
               })}
               <div ref={underlineRef} aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] w-0 rounded-full bg-[#5865F2] pointer-events-none" />
-            </div>
-          )}
-
-          {/* 「すべて」タブの中：アカウントのチェックボックス。自分のアドレスが2つ以上あるアカウントは、その下にアドレスを並べた2段にする（ownAddresses.ts） */}
-          {activeTab === ALL_ACCOUNTS_TAB && (state.linkedAccounts.length > 0 || allAccounts.some(a => actions.ownAddressesFor(a).length > 1)) && (
-            <div className="p-3 border-b border-[#1E1F22] bg-[#232428] cursor-default">
-               <div className="flex flex-wrap gap-1 text-[11px] font-bold">
-                  {allAccounts.map((acct) => {
-                    const isMain = acct === (auth.session?.user?.email || "");
-                    const profile = isMain ? undefined : state.linkedAccountProfiles[acct];
-                    const pictureSrc = isMain ? auth.session?.user?.image : profile?.picture;
-                    const displayName = isMain ? (auth.session?.user?.name || acct) : (profile?.name || acct);
-                    const addresses = actions.ownAddressesFor(acct);
-                    const accountLabel = state.useIconLabels ? (
-                      <img src={pictureSrc || `/api/avatar?name=${encodeURIComponent(displayName)}`} alt="" referrerPolicy="no-referrer" className="w-4 h-4 rounded-full flex-shrink-0" />
-                    ) : acct.split("@")[0];
-                    if (addresses.length < 2) {
-                      return (
-                        <label key={acct} onClick={(e) => e.stopPropagation()} title={acct} className="flex items-center gap-1 cursor-pointer bg-[#313338] px-2 py-1.5 rounded flex-1 justify-center hover:bg-[#3f4147]">
-                          <input type="checkbox" checked={state.checkAccounts[acct] !== false} onChange={(e) => actions.setCheckAccounts((prev) => ({ ...prev, [acct]: e.target.checked }))} className="accent-[#5865F2]" />
-                          {accountLabel}
-                        </label>
-                      );
-                    }
-                    const checkState = accountCheckState(state.checkAccounts, state.checkOwnAddresses, acct, addresses);
-                    return (
-                      <div key={acct} className="w-full flex flex-col gap-1" onClick={(e) => e.stopPropagation()}>
-                        <label title={acct} className="flex items-center gap-1 cursor-pointer bg-[#313338] px-2 py-1.5 rounded justify-center hover:bg-[#3f4147]">
-                          <input
-                            type="checkbox"
-                            checked={checkState === "on"}
-                            // 一部のアドレスだけオンのときは中間の表示にする
-                            ref={(el) => { if (el) el.indeterminate = checkState === "mixed"; }}
-                            onChange={() => {
-                              const next = toggleAccountChecks(state.checkAccounts, state.checkOwnAddresses, acct, addresses);
-                              actions.setCheckAccounts(next.accounts);
-                              actions.setCheckOwnAddresses(next.own);
-                            }}
-                            className="accent-[#5865F2]"
-                          />
-                          {accountLabel}
-                        </label>
-                        <div className="flex flex-wrap gap-1 pl-4 font-normal">
-                          {addresses.map(addr => (
-                            <label key={addr} title={addr} className="flex items-center gap-1 cursor-pointer bg-[#313338] px-2 py-1 rounded flex-1 min-w-0 hover:bg-[#3f4147]">
-                              <input
-                                type="checkbox"
-                                checked={isOwnAddressVisible(state.checkAccounts, state.checkOwnAddresses, acct, addr)}
-                                onChange={(e) => {
-                                  const next = toggleOwnAddressCheck(state.checkAccounts, state.checkOwnAddresses, acct, addresses, addr, e.target.checked);
-                                  actions.setCheckAccounts(next.accounts);
-                                  actions.setCheckOwnAddresses(next.own);
-                                }}
-                                className="accent-[#5865F2] flex-shrink-0"
-                              />
-                              <span className="truncate">{addr}</span>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-               </div>
-            </div>
-          )}
-
-          {/* アカウントのタブの中：そのアカウントの自分のアドレスのチェックボックス（アドレスが2つ以上のときだけ） */}
-          {activeTab !== ALL_ACCOUNTS_TAB && actions.ownAddressesFor(activeTab).length > 1 && (
-            <div className="p-3 border-b border-[#1E1F22] bg-[#232428] cursor-default" onClick={(e) => e.stopPropagation()}>
-              <div className="flex flex-wrap gap-1 text-[11px]">
-                {actions.ownAddressesFor(activeTab).map(addr => (
-                  <label key={addr} title={addr} className="flex items-center gap-1 cursor-pointer bg-[#313338] px-2 py-1 rounded flex-1 min-w-0 hover:bg-[#3f4147]">
-                    <input
-                      type="checkbox"
-                      checked={state.checkOwnAddresses[ownAddressCheckKey(activeTab, addr)] !== false}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        actions.setCheckOwnAddresses((prev) => ({ ...prev, [ownAddressCheckKey(activeTab, addr)]: checked }));
-                      }}
-                      className="accent-[#5865F2] flex-shrink-0"
-                    />
-                    <span className="truncate">{addr}</span>
-                  </label>
-                ))}
-              </div>
             </div>
           )}
 

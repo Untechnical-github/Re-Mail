@@ -38,8 +38,7 @@ import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
 import { ownAddressList } from "../lib/ownAddresses";
 import { parseAddress } from "../lib/mime";
-import { ALL_ACCOUNTS_TAB, ACCOUNT_TAB_STORAGE_KEY, CHAT_LIST_SCROLL_SELECTOR, isAccountShownInTab, isOwnAddressShownInTab, resolveAccountTab, sameAccount } from "../lib/accountTabs";
-import { getSavedAccountSettings, getSavedOwnAddressChecks } from "../lib/mailAppHelpers";
+import { ACCOUNT_TAB_STORAGE_KEY, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, canSwitchAccountTab, isRoomShownInTab, resolveAccountTab, roomTabKey, sameAccount } from "../lib/accountTabs";
 import { DEFAULT_VISIBLE_BOXES, type VisibleBoxes } from "../lib/visibleBoxes";
 
 // 入力欄の確認画面（送信先を外す・チャットを移る・送信先を置き換える・返信／全員に返信・引用の注意）
@@ -109,23 +108,15 @@ export function useMailApp() {
   // チャット一覧・トーク・検索・一括操作の対象範囲はこれに合わせる（ほかの場所のメールは、トークの読み込みボタンで1通ずつ出す）
   const [visibleBoxes] = useState<VisibleBoxes>(() => ({ ...DEFAULT_VISIBLE_BOXES }));
   const { inbox: checkInbox, archive: checkArchive, spam: checkSpam, trash: checkTrash, sent: checkSent } = visibleBoxes;
-  // 以前の場所のチェックボックスの端末の値（remail_box_settings）は使わないので消す
-  useEffect(() => { try { localStorage.removeItem("remail_box_settings"); } catch { /* 使えない環境では何も残っていない */ } }, []);
-  // アカウント別の表示チェックボックス。キーはアカウントのメールアドレス、値がfalseのアカウントのメールは
-  // 個人/グループ/フィルターのどのタブでも表示されず、そのアカウントのメールしかないチャットは一覧からも消える
-  const [checkAccounts, setCheckAccounts] = useState<Record<string, boolean>>(() => getSavedAccountSettings() ?? {});
+  // 以前の場所・アカウント・自分のアドレスのチェックボックスの端末の値は使わないので消す（チャット一覧はタブで分ける。app/lib/accountTabs.ts）
   useEffect(() => {
-    if (typeof window !== "undefined") localStorage.setItem("remail_account_settings", JSON.stringify(checkAccounts));
-  }, [checkAccounts]);
-  // 自分のアドレスごとの表示チェックボックス（アドレスが2つ以上あるアカウントだけ。ownAddresses.ts）。保存のしかたはアカウントのチェックと同じ
-  const [checkOwnAddresses, setCheckOwnAddresses] = useState<Record<string, boolean>>(() => getSavedOwnAddressChecks() ?? {});
-  useEffect(() => {
-    if (typeof window !== "undefined") localStorage.setItem("remail_own_address_settings", JSON.stringify(checkOwnAddresses));
-  }, [checkOwnAddresses]);
-  // メールの所属アカウント（e.accountId、未設定ならメインアカウント）がチェックボックスでオフになっていないか判定する。
-  // 場所（受信箱/アーカイブ等）のチェックとは独立した、ハードなフィルター（revealedCrossPromptsによる個別解除は無い）
-  // アカウントのタブ（チャット一覧の上。app/lib/accountTabs.ts）を選んでいるときは、そのアカウントだけを出す
-  const isAccountVisible = (accountId?: string) => isAccountShownInTab(activeAccountTab, checkAccounts, accountId || (session?.user?.email || ""));
+    try {
+      for (const k of ["remail_box_settings", "remail_account_settings", "remail_own_address_settings"]) localStorage.removeItem(k);
+    } catch { /* 使えない環境では何も残っていない */ }
+  }, []);
+  // メールの所属アカウント（e.accountId、未設定ならメインアカウント）が、選んでいるタブ（チャット一覧の上。
+  // app/lib/accountTabs.ts）のアカウントか。場所の表示とは独立した、ハードなフィルター（revealedCrossPromptsによる個別解除は無い）
+  const isAccountVisible = (accountId?: string) => !!activeTabAccount && sameAccount(activeTabAccount, accountId || (session?.user?.email || ""));
   // チャット画面のタブ（個人チャット / グループチャット / フィルター）。設定ではなく画面の状態なので、
   // この端末のブラウザにだけ保存する（D1には保存しない＝他の端末には同期されない）ので、
   // リロード・タブを閉じる・ログアウトをまたいでも維持されるが、別端末には影響しない
@@ -179,14 +170,15 @@ export function useMailApp() {
   const [linkedAccounts, setLinkedAccounts] = useState<string[]>([]);
   const linkedAccountsRef = useRef<string[]>([]);
   useEffect(() => { linkedAccountsRef.current = linkedAccounts; }, [linkedAccounts]);
-  // チャット一覧の上のアカウントタブ（「すべて」かアカウントのアドレス）。この端末にだけ保存する（ログアウトで消える）。
-  // 保存した値はアカウントの一覧を読み終えるまで分からないので、そのまま持っておき、表示ではログイン中のアカウントに合わせる
+  // チャット一覧の上のタブ（「アカウント␣自分のアドレス」）。この端末にだけ保存する（ログアウトで消える）。
+  // 保存した値はアカウント・自分のアドレスの一覧を読み終えるまで分からないので、そのまま持っておき、表示では今あるタブに合わせる
+  // （無い・以前の「すべて」・壊れた値・ログアウトしたアカウントなら先頭のタブ、無くなった自分のアドレスならそのアカウントの主アドレス。
+  // タブの並びは useSendAs の後で作る）
   const [savedAccountTab, setSavedAccountTab] = useState<string>(() => {
-    if (typeof window === "undefined") return ALL_ACCOUNTS_TAB;
-    try { return localStorage.getItem(ACCOUNT_TAB_STORAGE_KEY) || ALL_ACCOUNTS_TAB; } catch { return ALL_ACCOUNTS_TAB; }
+    if (typeof window === "undefined") return "";
+    try { return localStorage.getItem(ACCOUNT_TAB_STORAGE_KEY) || ""; } catch { return ""; }
   });
   const allAccountEmails = [session?.user?.email || "", ...linkedAccounts].filter(Boolean);
-  const activeAccountTab = resolveAccountTab(savedAccountTab, allAccountEmails);
   // リフレッシュトークンが失効し再連携が必要な連携アカウント（linkedAccountsの部分集合）。
   // トークンリフレッシュに失敗しても連携アカウントのフェッチは黙ってスキップされるだけなので、
   // ここに載っているアカウントはUI側で警告バッジ等を出し、再連携（/api/accounts/connect）へ誘導する
@@ -258,6 +250,12 @@ export function useMailApp() {
   const openRoomAccount = selectedSender ? roomAccountEmail(selectedSender) : "";
   const sendAsAccountsKey = [session?.user?.email || "", ...((linkedAccounts as string[]) || [])].filter(Boolean).join(",");
   const { sendAsByAccount, setSendAsByAccount, myAddressesFor, getSendAs, ownBooks, ownBookFor, ownAddressesFor } = useSendAs({ sessionEmail: session?.user?.email || "", openRoomAccount, sendAsAccountsKey, accountSettings });
+  // チャット一覧の上のタブの並び（アカウントごとに主アドレス → sendAs の別名・受信専用アドレス。app/lib/accountTabs.ts）
+  const accountTabs = accountTabList(allAccountEmails.map(account => ({ account, addresses: ownAddressesFor(account) })));
+  const accountTabsKey = accountTabs.map(t => t.key).join(",");
+  const activeAccountTab = resolveAccountTab(savedAccountTab, accountTabs);
+  // 選んでいるタブのアカウント（作成・フィルターツールの対象）と自分のアドレス
+  const activeTabAccount = accountOfTab(accountTabs, activeAccountTab);
 
   const selectedSenderRef = useRef(selectedSender);
   useEffect(() => { selectedSenderRef.current = selectedSender; }, [selectedSender]);
@@ -560,7 +558,7 @@ export function useMailApp() {
   const {
     loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, updateChatConfig, updateMessageConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey, syncConfigs,
   } = useConfigs({
-    session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, setMessageConfigs, chatConfigsRef, messageConfigsRef, setPersistedEmails, hydratePinnedEmails, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, checkAccounts, checkOwnAddresses, setUseIconLabels, setCheckAccounts, setCheckOwnAddresses,
+    session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, setMessageConfigs, chatConfigsRef, messageConfigsRef, setPersistedEmails, hydratePinnedEmails, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels,
   });
 
   useEffect(() => {
@@ -679,23 +677,23 @@ export function useMailApp() {
     selectedSender, selectedSenderRef, draftChatsRef, groupedEmailsRef, carryDraftRef, draftReadyRoom, currentCompose, replySubject, insertedSignatureRef, replyToMessage, replyAttachments, recipients, recipientsBase, removeDraftChat,
   });
 
-  // チャットを出すか（tab はアカウントタブ）：「すべて」ではアカウントのチェック、アカウントのタブではそのアカウントだけ。
-  // アドレスが2つ以上あるアカウントでは自分のアドレスのチェックも見る。フィルターのグループはアカウント単位なので、アカウントだけを見る
+  // チャットを出すか（tab はタブの名前）：個人・グループはそのタブの「アカウント＋自分のアドレス」のチャットだけ。
+  // フィルターのグループはアカウント単位なので、同じアカウントのどのアドレスのタブでも出す
   const isRoomVisibleIn = (tab: string, room: RoomKeyStr): boolean => {
-    let d: ReturnType<typeof decodeRoomKey>;
-    try { d = decodeRoomKey(room); } catch { return isAccountShownInTab(tab, checkAccounts, session?.user?.email || ""); }
-    if (!isAccountShownInTab(tab, checkAccounts, d.accountEmail)) return false;
-    if (roomConfigs[room]?.filterCriteria) return true;
-    if (ownAddressesFor(d.accountEmail).length < 2) return true;
-    return isOwnAddressShownInTab(tab, checkAccounts, checkOwnAddresses, d.accountEmail, d.ownAddress);
+    // 読めない名前のチャットは、以前と同じくメインアカウント（の主アドレス）のものとみなす
+    const main = session?.user?.email || "";
+    let d: { accountEmail: string; ownAddress: string };
+    try { d = decodeRoomKey(room); } catch { d = { accountEmail: main, ownAddress: main }; }
+    return isRoomShownInTab(accountTabs, tab, { account: d.accountEmail, ownAddress: d.ownAddress, isFilter: !!roomConfigs[room]?.filterCriteria });
   };
   const isRoomVisible = (room: RoomKeyStr): boolean => isRoomVisibleIn(activeAccountTab, room);
 
-  // アカウントタブを切り替える（タップ・横スワイプ）。タブ（と個人/グループ/フィルター）ごとのスクロール位置はメモリにだけ持つ。
-  // 開いているチャット（PC）が切り替え先のタブに無ければ閉じる（アカウントのチェックを外したときと同じ）
+  // タブを移す。タブ（と個人/グループ/フィルター）ごとのスクロール位置はメモリにだけ持つ。
+  // 開いているチャット（PC）が切り替え先のタブに無ければ閉じる（keepSelected のときは閉じない）
   const accountTabScrollRef = useRef<Record<string, number>>({});
-  const changeAccountTab = (tab: string, keepSelected = false) => {
-    const next = resolveAccountTab(tab, allAccountEmails);
+  const switchAccountTab = (tab: string, keepSelected: boolean) => {
+    const next = resolveAccountTab(tab, accountTabs);
+    if (!next) return;
     if (next === activeAccountTab) return;
     const el = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
     if (el) accountTabScrollRef.current[`${activeAccountTab}\n${activeChatTab}`] = el.scrollTop;
@@ -706,29 +704,40 @@ export function useMailApp() {
       try { localStorage.removeItem("remail_selected_sender"); localStorage.removeItem("remail_scroll_main"); } catch { /* 同上 */ }
     }
   };
+  // タップ・横スワイプでの切り替え。選択モード中は受け付けない（画面側でも止めている。README §14.3）
+  const changeAccountTab = (tab: string) => {
+    if (!canSwitchAccountTab(selectionMode)) return;
+    switchAccountTab(tab, false);
+  };
   const accountTabScrollTop = (tab: string): number => accountTabScrollRef.current[`${tab}\n${activeChatTab}`] || 0;
   useEffect(() => {
     requestAnimationFrame(() => {
       const el = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
       if (el) el.scrollTop = accountTabScrollTop(activeAccountTab);
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- アカウントタブが変わったときだけ戻す
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- タブが変わったときだけ戻す
   }, [activeAccountTab]);
-  // 検索などから、今のアカウントタブに無いアカウントのチャットを開いたら、そのアカウントのタブに移る（開いたチャットが一覧と合うように）
+  // 検索などから、今のタブに無いチャットを開いたら、そのチャットの「アカウント＋自分のアドレス」のタブに移る（開いたチャットが一覧と合うように）。
+  // フィルターのチャットは、同じアカウントのタブならそのまま、ほかのアカウントなら主アドレスのタブへ。
+  // 自分のアドレスの一覧があとから読めてタブが増えたときにも合わせ直す（accountTabsKey）
   useEffect(() => {
-    if (!selectedSender || activeAccountTab === ALL_ACCOUNTS_TAB) return;
-    const acct = roomAccountEmail(selectedSender);
-    // 開いたチャットは閉じない（自分のアドレスのチェックを外したチャットを検索から開いたときも）
+    if (!selectedSender || isRoomVisibleIn(activeAccountTab, selectedSender)) return;
+    let d: ReturnType<typeof decodeRoomKey>;
+    try { d = decodeRoomKey(selectedSender); } catch { return; }
+    const target = roomConfigs[selectedSender]?.filterCriteria
+      ? roomTabKey(accountTabs, d.accountEmail, d.accountEmail)
+      : roomTabKey(accountTabs, d.accountEmail, d.ownAddress);
+    // 開いたチャットは閉じない
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 開いたチャットに合わせてタブを移すのは、チャットを開いた後でしか決められない
-    if (acct && !sameAccount(acct, activeAccountTab)) changeAccountTab(acct, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたチャットが変わったときだけ合わせる
-  }, [selectedSender]);
-  const roomVisibilityKey = JSON.stringify([activeAccountTab, checkOwnAddresses, Object.keys(ownBooks).map(a => [a, ownAddressesFor(a).length])]);
+    if (target) switchAccountTab(target, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたチャットが変わったとき・タブの並びが変わったときだけ合わせる
+  }, [selectedSender, accountTabsKey]);
+  const roomVisibilityKey = JSON.stringify([activeAccountTab, accountTabsKey]);
   // アーカイブしているチャット（継続ルールのあるチャット）。一覧には出さない（app/lib/chatArchive.ts）
   const archivedRooms = useMemo(() => archivedRoomsOf(roomConfigs), [roomConfigs]);
   // チャット一覧（並び・ピン留め／名前を変えたものの一覧・消えたチャットを閉じる）は useChatList.ts
   const { senderList, allTabsSenderList, pinnedChats, pinnedMsgs, nameChangedChats } = useChatList({
-    session, groupedEmails, allUniqueEmails, chatConfigs: roomConfigs, messageConfigs, isRoomVisible, roomVisibilityKey, checkAccounts,
+    session, groupedEmails, allUniqueEmails, chatConfigs: roomConfigs, messageConfigs, isRoomVisible, roomVisibilityKey,
     visibleBoxes, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender, archivedRooms,
   });
 
@@ -850,20 +859,20 @@ export function useMailApp() {
     auth: { session, status },
     state: {
       emails, persistedEmails, isLoading, selectedSender, chatConfigs: roomConfigs, messageConfigs,
-      isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, checkAccounts, checkOwnAddresses, useIconLabels, accountSettings,
+      isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, useIconLabels, accountSettings,
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
       revealedCrossPrompts, visibleBoxes,
       chatCacheLimit,
       collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
-      replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, draftChats, activeChatTab, activeAccountTab,
+      replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, draftChats, activeChatTab, activeAccountTab, accountTabs, activeTabAccount,
       recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount,
       isDraftReady: draftReadyRoom === selectedSender,
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter,
     },
     actions: {
-      setCheckAccounts, setCheckOwnAddresses, setUseIconLabels, setAccountSetting, alwaysLoadImagesFor, changeChatTab, changeAccountTab, accountTabScrollTop,
+      setUseIconLabels, setAccountSetting, alwaysLoadImagesFor, changeChatTab, changeAccountTab, accountTabScrollTop,
       ownAddressesFor, ownBookFor, roomOwnAddress, ownAddressOfEmail, ownContextOf,
       setReplySubject, onEditorChange, clearReplyTarget, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
       setRevealedCrossPrompts, updateChatConfig, setSelectedSender,

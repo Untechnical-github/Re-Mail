@@ -13,7 +13,7 @@ import { isAutoGroupKey, autoGroupAddressesFromKey } from "../lib/groupEmails";
 import { applySyncResult, idsToFetchForLabelChanges, mergeEmails, type BoxFlags, type SyncResult } from "../lib/historySync";
 import { syncedSettingsKey, pickCommonSettings, type SyncedSettings } from "../lib/syncedSettings";
 import { logError, logWarn } from "../lib/safeLog";
-import { mapWithConcurrency, reconcileFakeSentEmails } from "../lib/mailAppHelpers";
+import { mapWithConcurrency, reconcileFakeSentEmails, restorableSelectionMode } from "../lib/mailAppHelpers";
 import type { ChatConfig, MessageConfig } from "../types/mail";
 import type { useEmailModals } from "./useEmailModals";
 import type { SetState, ConfigsApi } from "./mailAppTypes";
@@ -371,8 +371,10 @@ export function useMailSync({
             const savedUiState = localStorage.getItem("remail_ui_state");
             if (savedUiState) {
               const ui = JSON.parse(savedUiState);
-              if (ui.selectionMode && ui.selectionMode !== "none" && Array.isArray(ui.selectedIds) && ui.selectedIds.length > 0) {
-                setSelectionMode(ui.selectionMode);
+              // 選択モードは有効な値だけ（消した値・知らない値は復元しない）
+              const restoredMode = restorableSelectionMode(ui.selectionMode);
+              if (restoredMode && Array.isArray(ui.selectedIds) && ui.selectedIds.length > 0) {
+                setSelectionMode(restoredMode);
                 setSelectedIds(ui.selectedIds);
               }
               if (ui.modal) setModal(ui.modal);

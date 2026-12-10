@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildOwnAddressBook, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom,
-  isOwnAddressVisible, accountCheckState, toggleAccountChecks, toggleOwnAddressCheck, ownAddressCheckKey, MAX_RECEIVE_ONLY_ADDRESSES,
+  MAX_RECEIVE_ONLY_ADDRESSES,
 } from "./ownAddresses";
 import { isMineEmail } from "./filterMatch";
 
@@ -113,35 +113,5 @@ describe("checkReceiveOnlyAddress", () => {
     expect(checkReceiveOnlyAddress("z@example.org", full).ok).toBe(false);
     const almost = buildOwnAddressBook("me@example.com", null, Array.from({ length: MAX_RECEIVE_ONLY_ADDRESSES - 1 }, (_, i) => `a${i}@example.org`));
     expect(checkReceiveOnlyAddress("z@example.org", almost).ok).toBe(true);
-  });
-});
-
-describe("チェックボックス", () => {
-  const acct = "me@example.com";
-  const addrs = ["me@example.com", "sales@example.com"];
-  it("既定はすべて表示。アカウントを外すと全アドレスが外れる", () => {
-    expect(accountCheckState({}, {}, acct, addrs)).toBe("on");
-    const off = toggleAccountChecks({}, {}, acct, addrs);
-    expect(off.accounts[acct]).toBe(false);
-    expect(addrs.every(a => !isOwnAddressVisible(off.accounts, off.own, acct, a))).toBe(true);
-    const on = toggleAccountChecks(off.accounts, off.own, acct, addrs);
-    expect(addrs.every(a => isOwnAddressVisible(on.accounts, on.own, acct, a))).toBe(true);
-  });
-  it("一部だけオンは中間。そこでアカウントを押すと全部オン", () => {
-    const one = toggleOwnAddressCheck({}, {}, acct, addrs, "sales@example.com", false);
-    expect(accountCheckState(one.accounts, one.own, acct, addrs)).toBe("mixed");
-    expect(one.own[ownAddressCheckKey(acct, "sales@example.com")]).toBe(false);
-    const all = toggleAccountChecks(one.accounts, one.own, acct, addrs);
-    expect(accountCheckState(all.accounts, all.own, acct, addrs)).toBe("on");
-  });
-  it("全部外れた状態から1つだけオンにすると、ほかは外れたまま・アカウントはオン", () => {
-    const off = toggleAccountChecks({}, {}, acct, addrs);
-    const one = toggleOwnAddressCheck(off.accounts, off.own, acct, addrs, "sales@example.com", true);
-    expect(one.accounts[acct]).toBe(true);
-    expect(isOwnAddressVisible(one.accounts, one.own, acct, "me@example.com")).toBe(false);
-    expect(isOwnAddressVisible(one.accounts, one.own, acct, "sales@example.com")).toBe(true);
-  });
-  it("今のアカウントのチェック（false）だけの古い状態は、全アドレスが外れて見える", () => {
-    expect(accountCheckState({ [acct]: false }, {}, acct, addrs)).toBe("off");
   });
 });
