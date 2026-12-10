@@ -250,12 +250,22 @@ function messageMatchesFilterUnsafe(email: MatchableEmail, criteria: FilterCrite
   return true;
 }
 
-// チャット一覧のタブ種別。フィルターツールで作成したグループ（isGroup && filterCriteria）は
-// アドレスベースの通常グループとは別の「フィルター」タブに分類する
-export type ChatListTab = "individual" | "group" | "filter";
-export function chatConfigTab(cfg: { isGroup?: boolean; filterCriteria?: unknown } | null | undefined): ChatListTab {
-  if (!cfg?.isGroup) return "individual";
-  return cfg.filterCriteria ? "filter" : "group";
+// チャット一覧のタブ種別（個人／グループ）。以前の「フィルター」タブ（条件で集めるフィルターチャット）は 2026-12-11 に廃止した
+export type ChatListTab = "individual" | "group";
+export function chatConfigTab(cfg: { isGroup?: boolean } | null | undefined): ChatListTab {
+  return cfg?.isGroup ? "group" : "individual";
+}
+
+// 端末に保存されたタブの値を読む。旧 "filter"（廃止したフィルターのタブ）や壊れた値は個人タブとして読む
+export function parseChatListTab(saved: string | null | undefined): ChatListTab {
+  return saved === "group" ? "group" : "individual";
+}
+
+// 廃止したフィルターチャット（条件で集めるグループ。isGroup かつ filterCriteria のある設定行）か。
+// 設定の読み込み時にこの行を消す。継続フィルター（filterAction のある行。チャットのアーカイブの継続ルールや
+// 廃止済み「非表示」を含む）は isGroup を持たないので対象にならない。条件の無い手動・自動のグループも対象にならない
+export function isLegacyFilterChat(cfg: { isGroup?: boolean; filterCriteria?: unknown } | null | undefined): boolean {
+  return !!(cfg?.isGroup && cfg.filterCriteria);
 }
 
 // FilterCriteria が実質的に何も条件を持っていないか（誤って全件マッチするのを防ぐガード用）

@@ -11,7 +11,7 @@ import type { SetState } from "./mailAppTypes";
 
 export function useAccounts({
   session, updateSession, linkedAccountsRef, setLinkedAccounts, reauthNeededAccounts, setReauthNeededAccounts, setLinkedAccountProfiles,
-  setEmails, setPersistedEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showInfoToast, showErrorToast,
+  setEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showInfoToast, showErrorToast,
 }: {
   session: Session | null;
   updateSession: ReturnType<typeof useSession>["update"];
@@ -21,7 +21,6 @@ export function useAccounts({
   setReauthNeededAccounts: SetState<string[]>;
   setLinkedAccountProfiles: SetState<Record<string, { name?: string; picture?: string }>>;
   setEmails: SetState<Email[]>;
-  setPersistedEmails: SetState<Email[]>;
   setCurrentNextPageTokens: SetState<Record<string, string | null>>;
   selectedSender: RoomKeyStr | null;
   setSelectedSender: SetState<RoomKeyStr | null>;
@@ -93,8 +92,7 @@ export function useAccounts({
         }
       } catch { /* 複合キーでない古いデータは無視 */ }
     }
-    setPersistedEmails(prev => prev.filter((e) => (e.accountId || myEmail) !== accountEmail));
-    // 端末に残したそのアカウントの添付・ピン留めの中身・下書きを消す
+    // 端末に残したそのアカウントの添付・下書き（と以前のピン留めの端末キャッシュ）を消す
     await clearAccountDeviceData(accountEmail);
     try {
       const res = await fetch(`/api/accounts?account_email=${encodeURIComponent(accountEmail)}`, { method: "DELETE" });

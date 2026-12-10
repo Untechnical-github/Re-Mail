@@ -41,7 +41,7 @@ export type OutgoingContent = {
 };
 export type PreparedOutgoing =
   | { ok: true; payload: SendApiPayload; bodyText: string; subject: string; threadId?: string; to: string; cc: string; bcc: string }
-  | { ok: false; kind: "noSendChat" | "noSendAs" | "noQuote" | "tooLong" | "tooLarge" };
+  | { ok: false; kind: "noSendAs" | "noQuote" | "tooLong" | "tooLarge" };
 type SendAsApi = ReturnType<typeof useSendAs>;
 type DraftsApi = ReturnType<typeof useDrafts>;
 
@@ -160,13 +160,10 @@ export function useSend({
   // 送信元（エイリアス）と署名は Gmail の設定に従い、引用がまだ入っていなければ元のメールから取りにいく。
   // noFetch のときは通信が要る補い（引用の取り直し）をせず、要るなら失敗にする（タブを閉じるときの保存の下ごしらえ用）
   const prepareOutgoing = async (c: OutgoingContent, opts: { allowNoSendAs?: boolean; allowFallbackQuote?: boolean; noFetch?: boolean } = {}): Promise<PreparedOutgoing> => {
-    const groupCfg = chatConfigsRef.current[c.room];
     const { accountEmail, ownAddress } = decodeRoomKey(c.room);
     let to = "";
     let cc = "";
     let bcc = "";
-    // フィルターのグループは条件で集めるビューなので送らない
-    if (groupCfg?.isGroup && groupCfg.filterCriteria) return { ok: false, kind: "noSendChat" };
     // 宛先は入力欄の送信先そのもの（個人チャットは相手、グループはメンバー全員を To にした初期値を入れてあり、To／Cc／Bcc を変えられる。
     // 返信元を選んだときは、純正 Gmail と同じ決まりで初期値を入れてある）。送ったメールは宛先の組み合わせでチャットに振り分ける
     ({ to, cc, bcc } = headersOf(c.recipients));
@@ -311,7 +308,6 @@ export function useSend({
     const compose = currentCompose();
     if (isComposeBodyEmpty(compose.html)) return;
     const groupCfg = chatConfigs[selectedSender];
-    if (groupCfg?.isGroup && groupCfg.filterCriteria) return; // フィルターのグループは送信しない
     // 送る直前にも送信先を確かめる（どこかで抜けていても、相手を含まない送信先のまま今のチャットから送らない）
     const sendRecipients = effectiveRecipients;
     {
@@ -349,8 +345,7 @@ export function useSend({
       };
       const prep = await prepareOutgoing(content, opts);
       if (!prep.ok) {
-        if (prep.kind === "noSendChat") showErrorToast("フィルターグループのため、送信できません。本文は入力欄に残っています。");
-        else if (prep.kind === "noSendAs") setSendConfirm({
+        if (prep.kind === "noSendAs") setSendConfirm({
           message: "署名と送信元の設定を読み込めませんでした。純正 Gmail と違い、署名なし・既定のアドレスで送ることになります。このまま送りますか？",
           actionLabel: "このまま送る",
           resend: async () => { setSendConfirm(null); await handleSend({ ...opts, allowNoSendAs: true }); },
@@ -480,7 +475,7 @@ export function useSend({
     // 元のメールの添付も一緒に転送する（純正 Gmail と同じ）。送信直後でまだ Gmail の ID が無いメールは
     // 添付を取り直せないので、添付を落として送らずに止める
     const hasAttachments = (message.attachments || []).length > 0;
-    if (hasAttachments && (message.id.startsWith("fake-") || message.isMissing)) {
+    if (hasAttachments && (message.id.startsWith("fake-"))) {
       showErrorToast("送信直後のメールの添付ファイルはまだ転送できません。少し待ってからもう一度お試しください。");
       return;
     }
@@ -509,7 +504,7 @@ export function useSend({
     const bodyHtml = bodies.html;
 
     // 純正 Gmail の転送は、元のメールへの In-Reply-To / References を付け、送った側では同じスレッドに入れる
-    const isRealMessage = !message.id.startsWith("fake-") && !message.isMissing;
+    const isRealMessage = !message.id.startsWith("fake-");
     await sendWithConfirm({
       to, subject, body: bodyText, bodyHtml, accountEmail: sendAccountEmail,
       from: fromHeader, replyTo: alias?.replyToAddress || undefined,

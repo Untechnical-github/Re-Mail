@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from "
 import type { Session } from "next-auth";
 import type { ChatConfig, MessageConfig } from "../types/mail";
 import type { Email } from "../types/email";
-import { groupEmailsByOwnAddress, mergeAccountGroups, applyFilterGroups, groupMemberAddresses, roomPartner, isOwnMail, isAutoGroupKey, autoGroupParticipants, autoGroupAddressesFromKey, autoGroupName, type Participant } from "../lib/groupEmails";
+import { groupEmailsByOwnAddress, mergeAccountGroups, groupMemberAddresses, roomPartner, isOwnMail, isAutoGroupKey, autoGroupParticipants, autoGroupAddressesFromKey, autoGroupName, type Participant } from "../lib/groupEmails";
 import { type OwnAddressBook, assignOwnAddresses, ownAddressList, buildOwnAddressBook } from "../lib/ownAddresses";
 import { type LocalKey, type RoomKeyStr, encodeRoomKey, decodeRoomKey, keysOf } from "../lib/roomKey";
 import { mailIdentity } from "../lib/historySync";
@@ -68,13 +68,9 @@ export function useRooms({
       // 自分のアドレスごとに分ける（主アドレスのチャットのキーは今までと同じ）
       return { accountEmail, groups: groupEmailsByOwnAddress(accountEmails, accountEmail, bookOf(accountEmail), localChatConfigs) };
     });
-    const merged = mergeAccountGroups(perAccountGroups);
-    // フィルターグループ（filterCriteria持ち）は受信専用のため、上のアカウント単位の集約を
-    // 対象外にしてある（groupEmailsByRoom側）。ここで全アカウント分のメールをまたいで
-    // 別途集約する（criteria.accountEmailで対象アカウントを絞り込める。受け取ったアドレスの条件はメールごとの自分のアドレスで見る）
-    return applyFilterGroups(merged, chatConfigs, allUniqueEmails, myEmail, ownContextOf);
+    return mergeAccountGroups(perAccountGroups);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- bookOf は ownBooks から引くだけ（描画ごとに作り直されるため入れない）
-  }, [allUniqueEmails, session, chatConfigs, linkedAccounts, ownBooks, ownContextOf]);
+  }, [allUniqueEmails, session, chatConfigs, linkedAccounts, ownBooks]);
 
   // 自動で作ったグループ（ローカルキーが auto:）の参加者。そのグループのメール（どれも同じ組み合わせ）から求める。
   // メールから求められない（ハッシュのキーで、まだメールが無い）ときは、キーに並んでいるアドレス
@@ -105,10 +101,10 @@ export function useRooms({
     return out;
   }, [chatConfigs, autoGroupInfo]);
 
-  // グループのメンバー（送信先の初期値。アドレスと名前）。フィルターのグループは空
+  // グループのメンバー（送信先の初期値。アドレスと名前）
   const getGroupMembers = (room: RoomKeyStr): { address: string; name: string }[] => {
     const cfg = roomConfigs[room];
-    if (!cfg?.isGroup || cfg.filterCriteria) return [];
+    if (!cfg?.isGroup) return [];
     const auto = autoGroupInfo.get(room);
     if (auto && auto.length > 0) return auto;
     // 手動のグループ：作成時に確定したアドレス（壊れたグループは空。送信先がありませんと伝えて送らない）

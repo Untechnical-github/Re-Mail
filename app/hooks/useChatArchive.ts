@@ -43,12 +43,11 @@ export function useChatArchive({
   const archivedRooms = useMemo(() => archivedRoomsOf(chatConfigs), [chatConfigs]);
   const isArchivedRoom = (room: RoomKeyStr): boolean => archivedRooms.has(room);
 
-  // どのメールがそのチャットのものか（フィルターのチャットは条件で集めるので、読み込み済みのメールだけを対象にする）
+  // どのメールがそのチャットのものか（個人＝その相手、グループ＝参加者の組み合わせ）
   const specOf = (room: RoomKeyStr): ChatArchiveSpec | null => {
     const cfg = chatConfigsRef.current[room];
     const { ownAddress } = decodeRoomKey(room);
     if (cfg?.isGroup) {
-      if (cfg.filterCriteria) return null;
       const members = getGroupMembers(room).map(m => m.address);
       return members.length > 0 ? { kind: "group", members, ownAddress } : null;
     }
@@ -105,7 +104,7 @@ export function useChatArchive({
     const destination: MoveDestination = mode === "archive" ? "ARCHIVE" : "INBOX";
     // 読み込み済み：アーカイブは受信箱のメール、解除はアーカイブ済みのメール（迷惑メール・ゴミ箱・送信済みは動かさない）
     const local = (groupedEmails[room] || [])
-      .filter(e => !e.id.startsWith("fake-") && !e.isMissing && getFindBarBoxKey(e) === (mode === "archive" ? "inbox" : "archive"))
+      .filter(e => !e.id.startsWith("fake-") && getFindBarBoxKey(e) === (mode === "archive" ? "inbox" : "archive"))
       .map(e => e.id);
     if (local.length > 0) applyMoveToIds([{ ids: [...new Set(local)], destination }]);
     const spec = specOf(room);

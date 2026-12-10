@@ -139,7 +139,7 @@ export function useGmailDraftInbound({
   const findReplySource = async (account: string, inReplyTo: string | undefined): Promise<Email | null> => {
     if (!inReplyTo) return null;
     const mine = (e: Email) => (e.accountId || "").toLowerCase() === account.toLowerCase();
-    const hit = emailsRef.current.find(e => e.messageIdHeader === inReplyTo && mine(e) && !e.isMissing);
+    const hit = emailsRef.current.find(e => e.messageIdHeader === inReplyTo && mine(e));
     if (hit) return hit;
     const r = await getJson<{ found?: boolean; email?: Email }>({ lookupByMessageId: inReplyTo, accountEmail: account });
     return r.data?.found && r.data.email ? { ...r.data.email, accountId: account } : null;

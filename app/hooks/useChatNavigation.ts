@@ -7,7 +7,7 @@ import type { Email } from "../types/email";
 import { isComposeBodyEmpty, withQuote } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
 import type { ComposeRecipient } from "../lib/composeRecipients";
-import type { FilterCriteria, ChatListTab } from "../lib/filterMatch";
+import type { ChatListTab } from "../lib/filterMatch";
 import { type RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey, keysOf } from "../lib/roomKey";
 import { mergeEmails } from "../lib/historySync";
 import type { useMailSync } from "./useMailSync";
@@ -261,25 +261,5 @@ export function useChatNavigation({
     await Promise.all(localMembers.map(m => fetchChatCrossbox(m, myEmail, false).catch(() => {})));
   };
 
-  // フィルターツールで作成するグループ。宛先の集合ではなく条件（FilterCriteria）でメッセージを
-  // 動的に集約する。新着メールも条件に合えば自動的に含まれ続ける。フィルターは条件で集めるビューなので送信しない
-  const createFilterGroup = async (name: string, filterCriteria: FilterCriteria, includeExisting: boolean = true) => {
-    // フィルターは必ずどれか1つのアカウントのもの。そのアカウントの名義で作る（そのアカウントだけでログインしても使えるように）
-    const myEmail = filterCriteria.accountEmail || session?.user?.email || "";
-    const groupRoomLocal = asLocalKey(`group:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
-    const groupRoom = encodeRoomKey(myEmail, groupRoomLocal);
-    await updateChatConfig(groupRoomLocal, {
-      customName: name, isGroup: true, filterCriteria,
-      filterIncludeExisting: includeExisting, filterCreatedAt: new Date().toISOString(),
-    }, myEmail);
-    setSelectedSender(groupRoom);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("remail_selected_sender", groupRoom);
-      localStorage.removeItem("remail_scroll_main");
-    }
-    setReplyToMessage(null); setReplySubject("");
-    if (isMobile) window.history.pushState({ chat: groupRoom }, '', '#chat');
-  };
-
-  return { safeBack, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat, createFilterGroup };
+  return { safeBack, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat };
 }

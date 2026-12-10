@@ -15,7 +15,6 @@ const SWIPE_SETTLE_MS = 200;
 // チャット一覧（左の列。スマホではチャットを開いていないときの全画面）。page.tsx から分けたもの（動きは同じ）
 export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatIdxRef: MutableRefObject<number> }) {
   const { auth, state, actions, computed, refs } = app;
-  const mainEmail = auth.session?.user?.email || "";
   // アカウントと自分のアドレスを1列に並べたタブ（README §14.3。app/lib/accountTabs.ts）。タブが全部で2つ以上のときだけ出す
   const accountTabs = state.accountTabs;
   const showAccountTabs = accountTabs.length > 1;
@@ -23,15 +22,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   const activeTab = state.activeAccountTab;
   const prevTab = adjacentTab(tabs, activeTab, -1);
   const nextTab = adjacentTab(tabs, activeTab, 1);
-  const accountProfile = (acct: string) => {
-    const isMain = acct === mainEmail;
-    const profile = isMain ? undefined : state.linkedAccountProfiles[acct];
-    return {
-      name: (isMain ? auth.session?.user?.name : profile?.name) || acct.split("@")[0],
-      picture: isMain ? auth.session?.user?.image : profile?.picture,
-    };
-  };
-  // 今の種類のタブ（個人／グループ／フィルター）のチャットだけにする
+  // 今の種類のタブ（個人／グループ）のチャットだけにする
   const listFor = (list: RoomKeyStr[]) => list.filter((sender) => chatConfigTab(state.chatConfigs[sender]) === state.activeChatTab);
   const overlayOpen = !!(state.modal || state.emailModal || state.attachmentModal || state.composeDialog || state.sendConfirm);
   const showComposeFab = shouldShowComposeFab({ isMobile: state.isMobile, selectedSender: state.selectedSender, selectionMode: state.selectionMode, overlayOpen });
@@ -140,7 +131,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               const isDraft = state.draftChats.includes(sender) && allEmails.length === 0;
               // ピン留めしたチャットは、表示中の場所のメールが無くても出す（いちばん新しいメールを見出しにする）。
               // 手動で作ったばかりのメール0通のグループも出す（senderList と同じ決まり）
-              const isEmptyManualGroup = allEmails.length === 0 && !!config?.isGroup && !config.filterCriteria && !config.autoGroup;
+              const isEmptyManualGroup = allEmails.length === 0 && !!config?.isGroup && !config.autoGroup;
               const latestEmail = visibleEmails[0] || (config?.isPinned ? allEmails[0] : undefined);
               if (!latestEmail && !isDraft && !isEmptyManualGroup) return null;
 
@@ -248,8 +239,8 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                         <div className="flex items-center gap-1 truncate pr-2">
                           {config?.isPinned && <PinIcon className="w-3 h-3 text-[#FEE75C] flex-shrink-0" />}
                           <span className={`text-sm truncate ${hasUnread ? "font-bold text-white" : "font-semibold"}`}>{actions.roomDisplayName(sender)}</span>
-                          {/* 自分のアドレスが2つ以上あるアカウントでは、どの自分のアドレスのチャットかを小さく出す（フィルターはアカウント単位なので出さない） */}
-                          {!config?.filterCriteria && actions.ownAddressesFor(actions.roomAccountEmail(sender)).length > 1 && (
+                          {/* 自分のアドレスが2つ以上あるアカウントでは、どの自分のアドレスのチャットかを小さく出す */}
+                          {actions.ownAddressesFor(actions.roomAccountEmail(sender)).length > 1 && (
                             <span title={actions.roomOwnAddress(sender)} className="text-[10px] text-gray-500 font-normal truncate min-w-0 max-w-[45%]">{actions.roomOwnAddress(sender)}</span>
                           )}
                           {/* ログインしているアカウントが2つ以上なら、どのアカウントのチャットかを全アカウント同じ形で出す */}
@@ -315,7 +306,6 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             <div ref={tabBarRef} role="tablist" aria-label="アカウント" className="relative flex overflow-x-auto border-b border-[#1E1F22] bg-[#232428] cursor-default [scrollbar-width:none]" onClick={(e) => e.stopPropagation()}>
               {accountTabs.map(({ key: tab, account, address, primary }) => {
                 const isActive = tab === activeTab;
-                const profile = accountProfile(account);
                 const needsReauth = state.reauthNeededAccounts.includes(account);
                 const pair = primary ? account : `${account} の ${address}`;
                 return (
@@ -329,9 +319,8 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                     onClick={() => actions.changeAccountTab(tab)}
                     className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-2.5 text-xs font-bold whitespace-nowrap transition-colors ${isActive ? "text-white" : canSwitchTab ? "text-gray-400 hover:text-gray-200" : "text-gray-600 cursor-not-allowed"}`}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element -- ほかのアバターと同じ（Google のプロフィール画像か /api/avatar。next/image の変換は使わない） */}
-                    <img src={profile.picture || `/api/avatar?name=${encodeURIComponent(profile.name)}`} alt="" referrerPolicy="no-referrer" className="w-5 h-5 rounded-full flex-shrink-0" />
-                    <span className="max-w-[10rem] truncate">{primary ? profile.name : address}</span>
+                    {/* ラベルはアドレスだけ（主アドレスもエイリアスも。アバターとアカウント名は出さない） */}
+                    <span className="max-w-[14rem] truncate">{address}</span>
                     {needsReauth && <WarningIcon className="w-3 h-3 flex-shrink-0 text-red-400" />}
                   </button>
                 );
@@ -424,7 +413,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
 
           {/* 種類のタブ（画面の下に固定）。タップで切り替えるだけで、スライドはしない */}
           <nav className="flex-shrink-0 flex gap-1 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-[#232428] border-t border-[#1E1F22] cursor-default" onClick={(e) => e.stopPropagation()}>
-            {([["individual", "個人チャット"], ["group", "グループチャット"], ["filter", "フィルター"]] as const).map(([tab, label]) => (
+            {([["individual", "個人チャット"], ["group", "グループチャット"]] as const).map(([tab, label]) => (
               <button
                 key={tab}
                 onClick={() => actions.changeChatTab(tab)}

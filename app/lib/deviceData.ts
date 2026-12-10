@@ -2,10 +2,15 @@
 // 共有の PC で別の人がログインしても、前の人のメールの中身・宛先・下書きが残らないようにする
 import localforage from "localforage";
 import { clearAttachmentCaches, removeAccountAttachmentCaches } from "./attachmentCache";
-import { clearPinnedCache, removePinnedCache } from "./pinnedCache";
 import { clearDrafts, removeAccountDrafts } from "./drafts";
 import { decodeRoomKey } from "./roomKey";
 import { ACCOUNT_TAB_STORAGE_KEY, isAccountTabOf } from "./accountTabs";
+
+// 以前のピン留めの端末キャッシュ（メールの中身入り。永続読み込みは 2026-12-11 に廃止）。
+// もう書かないが、残っていると中身が端末に残り続けるので、起動時とログアウト・連携解除のときに丸ごと消す
+export async function clearLegacyPinnedCache(): Promise<void> {
+  try { await localforage.createInstance({ name: "remail", storeName: "pinned" }).clear(); } catch { /* 使えない環境では何も残っていない */ }
+}
 
 // 個人の情報を含まない見た目の設定だけは、ログアウトしても残す
 const KEEP_ON_LOGOUT = new Set(["remail_use_icon_labels", "remail_chat_cache_limit"]);
@@ -28,7 +33,7 @@ export async function clearDeviceData(): Promise<void> {
   try { removeKeys(sessionStorage, new Set()); } catch { /* 同上 */ }
   await Promise.all([
     clearAttachmentCaches(),
-    clearPinnedCache(),
+    clearLegacyPinnedCache(),
     clearDrafts(),
     localforage.clear().catch(() => {}),
   ]);
@@ -54,5 +59,5 @@ export async function clearAccountDeviceData(account: string): Promise<void> {
     // 開いていた画面の状態（開いていたメール・選択など）は、そのアカウントのものかを見分けにくいので丸ごと消す
     localStorage.removeItem("remail_ui_state");
   } catch { /* 読めない・壊れた値は無視する */ }
-  await Promise.all([removeAccountAttachmentCaches(account), removePinnedCache(account), removeAccountDrafts(account)]);
+  await Promise.all([removeAccountAttachmentCaches(account), clearLegacyPinnedCache(), removeAccountDrafts(account)]);
 }

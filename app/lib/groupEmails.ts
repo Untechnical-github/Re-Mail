@@ -9,8 +9,8 @@
 
 import { ChatConfig } from "../types/mail";
 import { Email } from "../types/email";
-import { isMineEmail, messageMatchesFilter, type OwnMatchContext } from "./filterMatch";
-import { LocalKey, RoomKeyStr, encodeRoomKey, decodeRoomKey, keysOf, localKeyFor, splitLocalKey } from "./roomKey";
+import { isMineEmail } from "./filterMatch";
+import { LocalKey, RoomKeyStr, encodeRoomKey, keysOf, localKeyFor, splitLocalKey } from "./roomKey";
 import { splitAddressList, parseAddress } from "./mime";
 import { type OwnAddressBook, assignOwnAddresses, ownAddressList } from "./ownAddresses";
 
@@ -95,7 +95,7 @@ function sentRecipients(email: Pick<Email, "to" | "cc" | "bcc">): { addresses: S
 }
 
 // ---- グループの参加者（README §12.1 の 5・§13.8）----
-// 自動で作るグループのローカルキーの頭。手動のグループは group:、フィルターのグループは group: か filter:
+// 自動で作るグループのローカルキーの頭。手動のグループは group:（filter: は継続フィルターの行）
 export const AUTO_GROUP_PREFIX = "auto:";
 // 参加者のアドレスを並べたキーがこれより長くなるときは、並べたものの代わりにハッシュをキーにする
 export const AUTO_GROUP_KEY_MAX = 200;
@@ -301,8 +301,7 @@ export function groupEmailsByRoom(
   const manualBySet = new Map<string, string[]>();
   keysOf(chatConfigs).forEach(room => {
     const cfg = chatConfigs[room];
-    // フィルターのグループは条件で集める（applyFilterGroups の責務）。ここでは groups[room] を作らない
-    if (!cfg?.isGroup || cfg.filterCriteria) return;
+    if (!cfg?.isGroup) return;
     // 手動のグループは、メールが無くても空のチャットとして出す（作ったばかりのグループをグループタブに出し続けるため）。
     // 自動のグループは、その組み合わせのメールがあるときだけ
     if (!groups[room] && !cfg.autoGroup) groups[room] = [];
@@ -392,48 +391,6 @@ export function mergeAccountGroups(
     });
   });
   return merged;
-}
-
-// フィルターツールで作成したグループ（filterCriteria持ち）専用の集約。条件に一致すれば
-// 送信済みメールも含まれる（通常のグループのような宛先セット一致は必要ない）。
-// フィルターはアカウントごとのものなので、そのグループのアカウント（roomKey のアカウント）のメールだけを集める
-// （ほかのアカウントのメールは混ぜない。通常のグループと同じ）。
-// mergeAccountGroups 済みの複合キー空間に対して、chatConfigs・allEmails も複合キー/全アカウント分の
-// ものをそのまま渡して呼ぶ（groupEmailsByRoom内では意図的にfilterCriteria持ちのroomを扱わない）
-// ルームのアカウント（小文字）。複合キーでない古いキーは空にする（例外で一覧全体を止めないため）
-function accountOfRoom(room: RoomKeyStr): string {
-  try { return decodeRoomKey(room).accountEmail.toLowerCase(); } catch { return ""; }
-}
-
-export function applyFilterGroups(
-  merged: Record<RoomKeyStr, Email[]>,
-  chatConfigs: Record<RoomKeyStr, ChatConfig>,
-  allEmails: Email[],
-  myEmail: string,
-  // メールごとの自分のアドレスと、そのアカウントの自分のアドレスすべて（受け取ったアドレスの条件・送受信の判定に使う）
-  ownContextOf?: (e: Email) => OwnMatchContext,
-): Record<RoomKeyStr, Email[]> {
-  const next: Record<RoomKeyStr, Email[]> = { ...merged };
-
-  keysOf(chatConfigs).forEach(room => {
-    const cfg = chatConfigs[room];
-    if (!cfg?.isGroup || !cfg.filterCriteria) return;
-    const createdAtMs = cfg.filterCreatedAt ? new Date(cfg.filterCreatedAt).getTime() : 0;
-    const roomAccount = accountOfRoom(room);
-    next[room] = allEmails.filter((e: Email) => {
-      // このメール自身が属するアカウント（未設定＝accountId導入前のデータ等はmyEmail名義とみなす）
-      const emailAccount = e.accountId || myEmail;
-      if (emailAccount.toLowerCase() !== roomAccount) return false;
-      if (!messageMatchesFilter(e, cfg.filterCriteria!, emailAccount, ownContextOf?.(e))) return false;
-      if (cfg.filterIncludeExisting === false) {
-        const t = new Date(e.date).getTime();
-        if (!(t > createdAtMs)) return false;
-      }
-      return true;
-    }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  });
-
-  return next;
 }
 
 // ルームの相手（表示名とアドレス）。相手から届いたメールがあれば mailPartnerOf（Reply-To 優先）、

@@ -92,10 +92,9 @@ export function roomTabKey(tabs: AccountTab[], account: string, ownAddress: stri
   return tabs.find(t => t.primary && sameAccount(t.account, account))?.key || "";
 }
 
-// そのタブにチャットを出すか。個人・グループはそのチャットが入るタブだけ、フィルター（isFilter）は同じアカウントのどのタブでも
-export function isRoomShownInTab(tabs: AccountTab[], tab: string, room: { account: string; ownAddress: string; isFilter: boolean }): boolean {
+// そのタブにチャットを出すか。個人・グループとも、そのチャットが入るタブ（アカウント＋自分のアドレス）だけ
+export function isRoomShownInTab(tabs: AccountTab[], tab: string, room: { account: string; ownAddress: string }): boolean {
   if (!tab) return false;
-  if (room.isFilter) return sameAccount(accountOfTab(tabs, tab), room.account);
   return roomTabKey(tabs, room.account, room.ownAddress) === tab;
 }
 

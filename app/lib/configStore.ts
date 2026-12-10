@@ -8,7 +8,6 @@
 // 鍵が無ければ例外にする（平文で書く道は無い）。画面とのやり取りは元のアドレス・chat_id・custom_name で行う
 import { logError, logInfo } from "./safeLog";
 import { decryptSecret, encryptSecret, hmacId } from "./tokenCrypto";
-import { stripPinnedBodies } from "./pinnedIds";
 import { addressKeyFor } from "./addressKey";
 import { sanitizeSyncedSettings, sanitizeAccountSettings, newestCommonSettings, syncedSettingsKey, type SyncedSettings, type AccountSettings } from "./syncedSettings";
 import { sealRow, openRow, isReservedRow, SEALED_CHAT_ID_PREFIX, type RowCrypto } from "./configCrypto";
@@ -60,6 +59,24 @@ export async function openConfigs(db: Db, userEmail: string): Promise<OpenedConf
   return out;
 }
 
+// 保存する設定（custom_name の JSON）からメール本体（data）を取り除く。以前のピン留めの形（data）は今の画面からは
+// 送られないが、送られてきても D1 に書かないための守りとして保存の前に必ず通す（絶対ルール1）。
+// 変える必要が無ければ、受け取った値をそのまま返す
+export function stripMailBodies(customName: string | null | undefined): string | null | undefined {
+  if (!customName || !customName.startsWith("{")) return customName;
+  let obj: Record<string, unknown>;
+  try {
+    const v = JSON.parse(customName);
+    if (!v || typeof v !== "object" || Array.isArray(v)) return customName;
+    obj = v as Record<string, unknown>;
+  } catch {
+    return customName;
+  }
+  if (!("data" in obj)) return customName;
+  delete obj.data;
+  return JSON.stringify(obj);
+}
+
 export type ConfigInput = {
   chat_id: string;
   account_email: string;
@@ -70,7 +87,7 @@ export type ConfigInput = {
 // 1つの設定を、userEmail の置き場所に保存する
 export async function saveConfig(db: Db, userEmail: string, input: ConfigInput): Promise<void> {
   // メールの中身（ピン留めの本体）は、送られてきても保存しない（絶対ルール1）
-  const customName = stripPinnedBodies(input.custom_name) ?? null;
+  const customName = stripMailBodies(input.custom_name) ?? null;
   const sealed = await sealRow(input.chat_id, customName, rowCrypto, input.account_email);
   await db.prepare(UPSERT_SQL).bind(
     await addressKey(userEmail), await addressKey(input.account_email), sealed.chatId, sealed.customName,

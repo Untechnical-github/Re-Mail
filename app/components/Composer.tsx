@@ -10,7 +10,7 @@ const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.Compos
 
 // 入力欄（送信スペース：送信元・送信先・返信元・件名・添付・書式・本文・送信ボタン）。page.tsx から分けたもの（動きは同じ）。
 // 送信スペースの開閉の状態（送信先の欄・書式のバー）と、外を押したらたたむ処理は、チャットを移っても続くよう page.tsx に置いたまま
-export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRecipientsOpenRoom, fullBarOpen, setFullBarOpen, isSendDisabled, showComposeExtras, noRecipients }: {
+export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRecipientsOpenRoom, fullBarOpen, setFullBarOpen, showComposeExtras, noRecipients }: {
   app: MailAppHook;
   composeRef: RefObject<HTMLDivElement | null>;
   selectedRoom: MailAppHook["state"]["selectedSender"];
@@ -18,7 +18,6 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
   setRecipientsOpenRoom: Dispatch<SetStateAction<string | null>>;
   fullBarOpen: boolean;
   setFullBarOpen: Dispatch<SetStateAction<boolean>>;
-  isSendDisabled: boolean;
   showComposeExtras: boolean;
   noRecipients: boolean;
 }) {
@@ -32,11 +31,8 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                 onFocus={() => actions.setComposeActive(true)}
               >
                 <div
-                  className={`bg-[#383A40] rounded-lg p-3 border border-[#1E1F22] ${isSendDisabled ? "opacity-40 pointer-events-none grayscale" : ""}`}
+                  className="bg-[#383A40] rounded-lg p-3 border border-[#1E1F22]"
                 >
-                  {isSendDisabled && (
-                    <div className="text-[11px] text-gray-400 mb-2">フィルターグループのため、送信・返信はできません</div>
-                  )}
                   {/* 送信元：実際に使う From（元のメールが自分のエイリアス宛てなら、そのエイリアス）を、アカウントのアイコン・名前と一緒に出す（送り間違えを防ぐ）。
                       押すと送信元のアカウントを選ぶ画面を開く。ログインしているアカウントが1つでエイリアスも無ければ押せない */}
                   {showComposeExtras && computed.sendFrom && (() => {
@@ -48,7 +44,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                     return (
                       <button
                         type="button"
-                        disabled={isSendDisabled || !canSwitch}
+                        disabled={!canSwitch}
                         title={canSwitch ? "押すと送信元を変更します" : undefined}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -81,7 +77,6 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                     <div className="bg-[#2B2D31] text-gray-300 rounded text-xs mb-2 border-l-4 border-[#5865F2]">
                       <button
                         type="button"
-                        disabled={isSendDisabled}
                         onClick={(e) => { e.stopPropagation(); setRecipientsOpenRoom(recipientsOpen ? null : selectedRoom); }}
                         className="w-full flex items-center gap-2 p-2 text-left hover:bg-[#35373C] rounded transition"
                         aria-expanded={recipientsOpen}
@@ -133,7 +128,6 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                     {/* 欄を押すと返信元を選ぶ画面を開く */}
                     <button
                       type="button"
-                      disabled={isSendDisabled}
                       title={state.replyToMessage ? "押すと返信元を変更します" : "押すと返信元を選びます"}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -157,7 +151,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                   </div>
                   )}
                   {/* 件名は返信元が無いとき（新しいメール）だけ。返信の件名はスレッドが分かれないよう元の件名に揃える */}
-                  {showComposeExtras && !state.replyToMessage && <input disabled={isSendDisabled} type="text" placeholder="件名 (省略可)" value={state.replySubject} onChange={(e) => actions.setReplySubject(e.target.value)} onClick={(e) => e.stopPropagation()} className="w-full text-sm px-2 py-1 mb-2 bg-transparent text-white focus:outline-none placeholder-gray-500 font-medium border-b border-[#2B2D31]" />}
+                  {showComposeExtras && !state.replyToMessage && <input type="text" placeholder="件名 (省略可)" value={state.replySubject} onChange={(e) => actions.setReplySubject(e.target.value)} onClick={(e) => e.stopPropagation()} className="w-full text-sm px-2 py-1 mb-2 bg-transparent text-white focus:outline-none placeholder-gray-500 font-medium border-b border-[#2B2D31]" />}
                   {state.replyAttachments.length > 0 && (
                     <div className="flex flex-wrap gap-2 mb-2">
                       {state.replyAttachments.map((att, idx) => (
@@ -191,20 +185,19 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                   <div className="flex items-end gap-2">
                     <label
                       title="ファイルを添付"
-                      className={`flex-shrink-0 text-gray-400 hover:text-white transition p-2 rounded cursor-pointer ${isSendDisabled ? "pointer-events-none opacity-40" : ""}`}
+                      className="flex-shrink-0 text-gray-400 hover:text-white transition p-2 rounded cursor-pointer"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <input
                         type="file"
                         multiple
-                        disabled={isSendDisabled}
                         className="hidden"
                         onChange={(e) => { if (e.target.files && e.target.files.length > 0) actions.addReplyAttachments(e.target.files); e.target.value = ""; }}
                       />
                       {state.useIconLabels ? <PaperclipIcon className="w-5 h-5" /> : <span className="text-xs font-bold">添付</span>}
                     </label>
                     {/* 書式（送信スペースを開いているときだけ出す） */}
-                    {showComposeExtras && !isSendDisabled && (
+                    {showComposeExtras && (
                       <button type="button" title="書式" aria-label="書式" aria-pressed={fullBarOpen} onPointerDown={(e) => e.preventDefault()} onClick={(e) => { e.stopPropagation(); setFullBarOpen(!fullBarOpen); }} className={`flex-shrink-0 px-1.5 py-2 rounded text-sm font-bold transition ${fullBarOpen ? "text-white bg-[#5865F2]" : "text-gray-400 hover:text-white"}`}>
                         Aa
                       </button>
@@ -214,7 +207,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       loadHtml={state.editorLoad.html}
                       loadImages={state.editorLoad.images}
                       allowRemoteImages={actions.alwaysLoadImagesFor(actions.roomAccountEmail(state.selectedSender!))}
-                      disabled={isSendDisabled || !state.isDraftReady}
+                      disabled={!state.isDraftReady}
                       placeholder={`Message to ${actions.roomDisplayName(state.selectedSender!)}`}
                       bodyEmpty={state.composeBodyEmpty}
                       fullBarOpen={fullBarOpen && showComposeExtras}
@@ -225,7 +218,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       onDropFiles={(files) => actions.addReplyAttachments(files)}
                       onOpenFullBar={() => { actions.setComposeActive(true); setFullBarOpen(true); }}
                     />
-                    <button title={noRecipients ? "送信先がありません" : "送信"} onClick={(e) => { e.stopPropagation(); actions.handleSend(); }} disabled={isSendDisabled || state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients} className="text-white px-4 py-2 rounded font-bold text-sm bg-[#5865F2] hover:bg-[#4752C4] transition disabled:bg-[#3f4147] disabled:text-gray-500 active:scale-95">
+                    <button title={noRecipients ? "送信先がありません" : "送信"} onClick={(e) => { e.stopPropagation(); actions.handleSend(); }} disabled={state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients} className="text-white px-4 py-2 rounded font-bold text-sm bg-[#5865F2] hover:bg-[#4752C4] transition disabled:bg-[#3f4147] disabled:text-gray-500 active:scale-95">
                       {state.isSending ? "..." : (state.useIconLabels ? <SendIcon className="w-4 h-4" /> : "送信")}
                     </button>
                   </div>

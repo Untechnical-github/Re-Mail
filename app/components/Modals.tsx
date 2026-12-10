@@ -5,7 +5,7 @@ import { ReplyTargetModal } from "./modals/ReplyTargetModal";
 import { CategorizedActionSelect } from "./modals/CategorizedActionSelect";
 import { AccountMenuModal } from "./modals/AccountMenuModal";
 import { SettingsModal } from "./modals/SettingsModal";
-import { ConfirmPinModal, ConfirmUnpinModal, ConfirmDeleteModal, ConfirmDeleteGroupModal, ConfirmArchiveModal, ConfirmUnarchiveModal } from "./modals/ConfirmModals";
+import { ConfirmUnpinModal, ConfirmDeleteModal, ConfirmDeleteGroupModal, ConfirmArchiveModal, ConfirmUnarchiveModal } from "./modals/ConfirmModals";
 import { ResetSelectModal } from "./modals/ResetSelectModal";
 import { RenameModal } from "./modals/RenameModal";
 import { SelectSendAccountModal } from "./modals/SelectSendAccountModal";
@@ -39,7 +39,6 @@ export function Modals({ app }: { app: MailAppHook }) {
 
         {modal.type === "settings" && <SettingsModal app={app} settingsTab={settingsTab} setSettingsTab={setSettingsTab} />}
 
-        {modal.type === "confirm_pin" && <ConfirmPinModal app={app} modal={modal} />}
 
         {modal.type === "confirm_unpin" && <ConfirmUnpinModal app={app} modal={modal} />}
 

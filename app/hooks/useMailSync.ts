@@ -25,7 +25,7 @@ type EmailModalsApi = ReturnType<typeof useEmailModals>;
 
 export function useMailSync({
   session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds, setUnloadedIds,
-  syncConfigs, chatConfigsRef, messageConfigsRef, applySyncedPersisted, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
+  syncConfigs, chatConfigsRef, messageConfigsRef, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
   linkedAccountsRef, setLinkedAccounts, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
   checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
   setCurrentNextPageTokens, currentNextPageTokensRef, groupMemberTokensRef, setChatNextPageToken, chatNextPageTokenRef, setChatStatusMessage,
@@ -43,7 +43,6 @@ export function useMailSync({
   syncConfigs: ConfigsApi["syncConfigs"];
   chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
   messageConfigsRef: MutableRefObject<Record<RoomKeyStr, MessageConfig>>;
-  applySyncedPersisted: (nextPMsgs: Email[]) => void;
   loadD1Configs: ConfigsApi["loadD1Configs"];
   applySyncedSettings: ConfigsApi["applySyncedSettings"];
   savedSyncedKeyRef: ConfigsApi["savedSyncedKeyRef"];
@@ -219,8 +218,7 @@ export function useMailSync({
 
       const updatedEmails = reconcileFakeSentEmails(mergeEmails(currentEmailsState, newMessages, myEmail)).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-      const nextPMsgs = syncConfigs(updatedEmails, chatConfigsRef.current, messageConfigsRef.current);
-      applySyncedPersisted(nextPMsgs);
+      syncConfigs(updatedEmails, messageConfigsRef.current);
       setEmails(updatedEmails);
 
       if (!isSilent || updatedEmails.length <= targetLimit) setCurrentNextPageTokens(nextTokens);
@@ -439,7 +437,7 @@ export function useMailSync({
       // 開いた直後の一覧取得とこの取得が同じ約70件の詳細を二重に取り、上限に触れていた）
       const myEmail = session?.user?.email || "";
       const knownMap = new Map(knownEmails
-        .filter(e => !e.id.startsWith("fake-") && !e.isMissing && (e.accountId || myEmail) === (accountEmail || myEmail))
+        .filter(e => !e.id.startsWith("fake-") && (e.accountId || myEmail) === (accountEmail || myEmail))
         .map(e => [e.id, e] as const));
       const knownIdsParam = Array.from(knownMap.keys()).slice(0, 300).join(",");
       if (knownIdsParam) params.append("knownIds", knownIdsParam);
@@ -621,7 +619,7 @@ export function useMailSync({
       if (fetched.length > 0) {
         let updated = applySyncResult(emailsRef.current, { messages: fetched, labelUpdates: [], deleted: [] }, flags, undefined, myEmail);
         updated = reconcileFakeSentEmails(updated).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-        applySyncedPersisted(syncConfigs(updated, chatConfigsRef.current, messageConfigsRef.current));
+        syncConfigs(updated, messageConfigsRef.current);
         setEmails(updated);
       }
       setUnloadedIds(stillFailed);
@@ -685,8 +683,7 @@ export function useMailSync({
         let updated = emailsRef.current;
         for (const { account, result } of results) updated = applySyncResult(updated, result, flags, account, myEmail);
         updated = reconcileFakeSentEmails(updated).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-        const nextPMsgs = syncConfigs(updated, chatConfigsRef.current, messageConfigsRef.current);
-        applySyncedPersisted(nextPMsgs);
+        syncConfigs(updated, messageConfigsRef.current);
         setEmails(updated);
       }
       if (needRefetch) fetchEmails(100, "", { inbox: checkInbox, archive: checkArchive, spam: checkSpam, trash: checkTrash, sent: checkSent }, null, false, true, emailsRef.current, () => false, false);

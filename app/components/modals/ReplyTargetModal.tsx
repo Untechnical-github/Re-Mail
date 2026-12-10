@@ -87,7 +87,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
 
   const renderRow = (m: Email, showRoom: boolean) => {
     // 送信直後でまだ Gmail の ID が無いメール・読み込めていないメールは返信元にできない（スレッドと引用が作れないため）
-    const selectable = !m.id.startsWith("fake-") && !m.isMissing;
+    const selectable = !m.id.startsWith("fake-");
     const room = roomOfEmail(m);
     return (
       <div key={m.id} className="flex items-center gap-2 p-2 hover:bg-[#2B2D31] rounded">

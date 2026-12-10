@@ -502,9 +502,6 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
   const readTargets: Email[] = isAnySelection && hasItems ? app.actions.getActionableEmails(selectedIds, isChat ? "chat" : "msg") : [];
   const allRead = readTargets.length > 0 && readTargets.every((e) => !e.labelIds?.includes("UNREAD"));
 
-  // フィルターのグループは送信しないので「リプライ」は押せない（受信専用・送信専用のモードは廃止した）
-  const selectedGroupConfig = !isChat ? (app.state.selectedSender ? app.state.chatConfigs[app.state.selectedSender] : undefined) : undefined;
-  const isNoSendChatBar = !!(selectedGroupConfig?.isGroup && selectedGroupConfig.filterCriteria);
 
   return (
     <>
@@ -571,14 +568,14 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
           </button>
           <button
             onClick={() => {
-              if (!selectedMsg || isNoSendChatBar) return;
+              if (!selectedMsg) return;
               // 返信元の画面で選んだときと同じく、送信先の置き換え（返信／全員に返信の選択）まで行う
               chooseReplyTarget(selectedMsg);
               // 送信スペースを開いたままにする（送信スペース以外を押すかスクロールするまでたたまない）
               setComposeActive(true);
               if (isAnySelection) safeBack();
             }}
-            className={`${btnBase} bg-[#1E1F22] text-gray-400 hover:bg-[#3f4147] hover:text-gray-200 ${(!selectedMsg || isNoSendChatBar) ? "opacity-30 pointer-events-none grayscale" : ""}`}
+            className={`${btnBase} bg-[#1E1F22] text-gray-400 hover:bg-[#3f4147] hover:text-gray-200 ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
           >
             {renderLabel("リプライ", <ReplyArrowIcon className="w-4 h-4" />)}
           </button>

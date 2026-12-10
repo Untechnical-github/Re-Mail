@@ -7,18 +7,16 @@ import type { Email } from "../types/email";
 import { messageMatchesFilter, isActionBoxRestricted, getFindBarBoxKey, type OwnMatchContext } from "../lib/filterMatch";
 import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, encodeRoomKey, keysOf } from "../lib/roomKey";
 import { isChatArchiveRule, newArchiveTargets } from "../lib/chatArchive";
-import { capPinnedIds } from "../lib/pinnedIds";
 import { isShownEmail, type VisibleBoxes } from "../lib/visibleBoxes";
 import { logError, logWarn } from "../lib/safeLog";
 import { groupIdsByAccount, type MoveDestination } from "../lib/mailboxOps";
-import { mailIdentity } from "../lib/historySync";
 import type { AccountSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
 
 export function useMailboxActions({
-  session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, emails, setEmails, persistedEmails, setPersistedEmails,
-  chatConfigs, chatConfigsRef, messageConfigsRef, updateMessageConfig, updateChatConfig, updateChatConfigByRoomKey, syncConfigs, applySyncedPersisted,
+  session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, emails, setEmails,
+  chatConfigsRef, messageConfigsRef, updateMessageConfig, updateChatConfig, updateChatConfigByRoomKey, syncConfigs,
   resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
   showErrorToast, accountSettings, emailModal, ownContextOf,
   selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
@@ -31,16 +29,12 @@ export function useMailboxActions({
   allUniqueEmails: Email[];
   emails: Email[];
   setEmails: SetState<Email[]>;
-  persistedEmails: Email[];
-  setPersistedEmails: SetState<Email[]>;
-  chatConfigs: Record<RoomKeyStr, ChatConfig>;
   chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
   messageConfigsRef: MutableRefObject<Record<RoomKeyStr, MessageConfig>>;
   updateMessageConfig: ConfigsApi["updateMessageConfig"];
   updateChatConfig: ConfigsApi["updateChatConfig"];
   updateChatConfigByRoomKey: ConfigsApi["updateChatConfigByRoomKey"];
   syncConfigs: ConfigsApi["syncConfigs"];
-  applySyncedPersisted: (nextPMsgs: Email[]) => void;
   resolveMessageAccountEmail: (messageId: string) => string;
   modal: ModalState;
   exitAfterAction: () => void;
@@ -76,34 +70,28 @@ export function useMailboxActions({
   // そのメールが、操作しようとしているアカウントのものか（同じ ID のほかのアカウントのメールは変えない）
   const isTargetCopy = (e: Email): boolean => (e.accountId || session?.user?.email || "") === accountOfMessage(e.id);
 
-  // メッセージ単位のピン留めのコア処理。modal状態に依存しないため、確認モーダル経由の実行と
-  // 継続フィルターの自動適用エンジンの両方から呼べる（合計上限100件、TRASH/SPAMは対象外）
+  // メッセージ単位のピン留めのコア処理。トーク画面のピン留めの帯と印で固定表示するだけ（読み込み済みのメールだけが対象。上限なし）。
+  // modal状態に依存しないため、モーダルからの実行と継続フィルターの自動適用エンジンの両方から呼べる（TRASH/SPAMは対象外）
   const applyPinToIds = (ids: string[]) => {
-    const existingPinnedMsgCount = keysOf(messageConfigsRef.current).filter(k =>
-      messageConfigsRef.current[k]?.isPinned && messageConfigsRef.current[k]?.forceFetch
-    ).length;
-    const capped = ids.slice(0, Math.max(0, 100 - existingPinnedMsgCount));
-    const pMsgs: Email[] = [];
-    capped.forEach((targetId: string) => {
+    ids.forEach((targetId: string) => {
       const found = allUniqueEmails.find((e) => e.id === targetId && isTargetCopy(e));
       if (found && !found.labelIds?.includes("TRASH") && !found.labelIds?.includes("SPAM")) {
         // フィルターツール等、複数ルームにまたがるメッセージを対象にする場合があるため、
         // 常に selectedSender を使うのではなく、そのメッセージ自身の本来のルームを優先する
         const room = roomOfMessage(targetId) || selectedSender || undefined;
-        const pData = { ...found, senderRoom: room ? decodeRoomKey(room).localKey : undefined };
-        pMsgs.push(pData);
-        updateMessageConfig(asLocalKey(targetId), { isPinned: true, forceFetch: true, roomId: room }, accountOfMessage(targetId));
+        updateMessageConfig(asLocalKey(targetId), { isPinned: true, roomId: room }, accountOfMessage(targetId));
       }
     });
-    if (pMsgs.length > 0) setPersistedEmails(prev => [...prev, ...pMsgs]);
+  };
+  // チャットのピン留め：一覧の上に固定するだけ（上限なし。メールを読み込み足すことはしない）
+  const applyPinToRooms = (rooms: RoomKeyStr[]) => {
+    rooms.forEach(room => updateChatConfigByRoomKey(room, { isPinned: true }));
   };
 
   // reset_select画面で選択された項目（"カテゴリ:chat|msg:id" の複合キー）を、
   // カテゴリごとに正しい解除処理へ振り分けて実行する。idの部分にはグループのローカルキー
   // （group:xxxx）自身がコロンを含むため、先頭2つのコロンだけで区切る（split(":")は使わない）
   const executeResetSelection = (compoundKeys: string[]) => {
-    const pinChatTargets: RoomKeyStr[] = [];
-    const pinMsgTargets: string[] = [];
     compoundKeys.forEach(key => {
       const firstColon = key.indexOf(":");
       const secondColon = key.indexOf(":", firstColon + 1);
@@ -113,49 +101,20 @@ export function useMailboxActions({
       const id = key.slice(secondColon + 1);
       if (category === "pin") {
         if (level === "chat") {
-          updateChatConfigByRoomKey(id as RoomKeyStr, { isPinned: false, forceFetch: false, persistedIds: null });
-          pinChatTargets.push(id as RoomKeyStr);
+          updateChatConfigByRoomKey(id as RoomKeyStr, { isPinned: false });
         } else {
-          updateMessageConfig(asLocalKey(id), { isPinned: false, forceFetch: false }, resolveMessageAccountEmail(id));
-          pinMsgTargets.push(id);
+          updateMessageConfig(asLocalKey(id), { isPinned: false }, resolveMessageAccountEmail(id));
         }
       } else if (category === "name") {
         updateChatConfigByRoomKey(id as RoomKeyStr, { customName: undefined });
       }
     });
-    // ピン留めを解除した分だけ、ローカルにキャッシュしていた永続表示用コピーも消しておく
-    if (pinChatTargets.length > 0 || pinMsgTargets.length > 0) {
-      const localChatKeys = pinChatTargets.map(t => decodeRoomKey(t).localKey);
-      setPersistedEmails(prev => prev.filter(e => !(e.senderRoom && localChatKeys.includes(e.senderRoom as LocalKey)) && !pinMsgTargets.includes(e.id)));
-    }
   };
 
-  const executePin = () => {
-    if (!modal) return;
-    const isChatMode = modal.targetMode === "chat";
-
-    if (isChatMode) {
-      // チャットピン留め: 常に永続読み込み、上限10件
-      const pMsgs = [...persistedEmails];
-      const existingForcePinned = keysOf(chatConfigs).filter(k =>
-        chatConfigs[k]?.isPinned && chatConfigs[k]?.forceFetch
-      );
-      const targets = modal.targets as RoomKeyStr[];
-      const newToPin = targets.filter((t) => !existingForcePinned.includes(t));
-      if (existingForcePinned.length + newToPin.length > 10) return;
-
-      targets.forEach((targetId) => {
-        const localId = decodeRoomKey(targetId).localKey;
-        const pData = (groupedEmails[targetId] || []).map((e) => ({ ...e, senderRoom: localId }));
-        pMsgs.push(...pData);
-        updateChatConfigByRoomKey(targetId, { isPinned: true, forceFetch: true, persistedIds: capPinnedIds(pData.map(e => e.id)) });
-      });
-      setPersistedEmails(pMsgs);
-    } else {
-      // メッセージピン留め: 常に永続読み込み、合計上限100件
-      applyPinToIds(modal.targets);
-    }
-
+  // 場所ごとの選択のモーダルからのピン留め（確認は出さずにその場で行う）
+  const executePin = (targetMode: ModalTargetMode, targets: string[]) => {
+    if (targetMode === "chat") applyPinToRooms(targets as RoomKeyStr[]);
+    else applyPinToIds(targets);
     exitAfterAction();
   };
 
@@ -224,7 +183,6 @@ export function useMailboxActions({
       return { ...e, labelIds: read ? labels : [...labels, "UNREAD"] };
     };
     setEmails(prev => prev.map(update));
-    setPersistedEmails(prev => prev.map(update));
     changed.forEach(id => readInFlightRef.current.add(id));
     if (!read) changed.forEach(id => manualUnreadRef.current.add(id));
     postMailboxChange(read ? "read" : "unread", changed);
@@ -249,16 +207,10 @@ export function useMailboxActions({
       };
 
       const nextEmails = emails.map(applyTrashLabels);
-      const nextPersisted = persistedEmails.map(applyTrashLabels);
-
-      const combined = new Map<string, Email>();
-      nextPersisted.forEach(e => combined.set(mailIdentity(e, session?.user?.email || ""), e));
-      nextEmails.forEach(e => combined.set(mailIdentity(e, session?.user?.email || ""), e));
-
-      const nextPMsgs = syncConfigs(Array.from(combined.values()), chatConfigsRef.current, messageConfigsRef.current);
+      // ゴミ箱に移したメールのピン留めを外す
+      syncConfigs(nextEmails, messageConfigsRef.current);
 
       setEmails(nextEmails);
-      applySyncedPersisted(nextPMsgs);
       setRevealedCrossPrompts(prev => prev.filter(id => !trashIds.includes(id)));
 
       postMailboxChange("delete", trashIds);
@@ -280,12 +232,9 @@ export function useMailboxActions({
     else if (type === "confirm_unpin") {
       if (targetMode === "chat") {
         const chatTargets = targets as RoomKeyStr[];
-        chatTargets.forEach(targetId => updateChatConfigByRoomKey(targetId, { isPinned: false, forceFetch: false, persistedIds: null }));
-        const localTargets = chatTargets.map(t => decodeRoomKey(t).localKey);
-        setPersistedEmails(prev => prev.filter(e => !(e.senderRoom && localTargets.includes(e.senderRoom as LocalKey))));
+        chatTargets.forEach(targetId => updateChatConfigByRoomKey(targetId, { isPinned: false }));
       } else {
-        (targets as string[]).forEach(targetId => updateMessageConfig(asLocalKey(targetId), { isPinned: false, forceFetch: false }, accountOfMessage(targetId)));
-        setPersistedEmails(prev => prev.filter(e => !targets.includes(e.id)));
+        (targets as string[]).forEach(targetId => updateMessageConfig(asLocalKey(targetId), { isPinned: false }, accountOfMessage(targetId)));
       }
     }
 
@@ -310,14 +259,10 @@ export function useMailboxActions({
     };
 
     const nextEmails = emails.map(applyNewLabels);
-    const nextPersisted = persistedEmails.map(applyNewLabels);
-    const combined = new Map<string, Email>();
-    nextPersisted.forEach((e) => combined.set(mailIdentity(e, session?.user?.email || ""), e));
-    nextEmails.forEach((e) => combined.set(mailIdentity(e, session?.user?.email || ""), e));
-    const nextPMsgs = syncConfigs(Array.from(combined.values()), chatConfigsRef.current, messageConfigsRef.current);
+    // ゴミ箱・迷惑メールに移したメールのピン留めを外す
+    syncConfigs(nextEmails, messageConfigsRef.current);
 
     setEmails(nextEmails);
-    applySyncedPersisted(nextPMsgs);
     setRevealedCrossPrompts((prev: string[]) => prev.filter(id => !allIds.includes(id)));
 
     groups.forEach(({ ids, destination }) => {
@@ -386,7 +331,7 @@ export function useMailboxActions({
       const { accountEmail, localKey } = decodeRoomKey(stateKey);
       const cutoff = new Date(cfg.filterLastAppliedAt || cfg.filterCreatedAt || 0).getTime();
       // チャットのアーカイブの継続ルール：そのチャットに新しく届いた受信箱のメールをアーカイブする（対象はチャットへの分け方で決まる。
-      // 個人＝その相手、グループ＝参加者の組み合わせ、フィルター＝その条件。app/lib/chatArchive.ts）
+      // 個人＝その相手、グループ＝参加者の組み合わせ。app/lib/chatArchive.ts）
       if (isChatArchiveRule(cfg)) {
         const targets = newArchiveTargets(groupedEmails[encodeRoomKey(accountEmail, cfg.filterArchiveRoom as LocalKey)] || [], cutoff);
         if (targets.length === 0) return;
@@ -446,7 +391,10 @@ export function useMailboxActions({
 
     if (act === "pin") {
       if (targetMode === "chat") {
-        setModal({ type: "confirm_pin", targetMode: "chat", targets: [...selectedIds] });
+        // 確認は出さずにすぐ行う（一覧の上に固定するだけ）。モーダルを開いていないので、選択の履歴を1つだけ戻して選択を終える
+        applyPinToRooms([...selectedIds] as RoomKeyStr[]);
+        safeBack();
+        return;
       } else {
         setModal({ type: "categorized_action_select", targetMode: "msg", targets: [...selectedIds], action: "pin" });
       }

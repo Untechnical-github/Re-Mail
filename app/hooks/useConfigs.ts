@@ -6,7 +6,8 @@ import type { ChatConfig, MessageConfig } from "../types/mail";
 import type { Email } from "../types/email";
 import { LocalKey, RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey, keysOf } from "../lib/roomKey";
 import { sanitizeSyncedSettings, sanitizeAccountSettings, legacyAccountSettingsToCopy, syncedSettingsKey, type SyncedSettings, type AccountSettings } from "../lib/syncedSettings";
-import { readPinnedIds, capPinnedIds, mergePinnedIds } from "../lib/pinnedIds";
+import { isLegacyFilterChat } from "../lib/filterMatch";
+import { chatConfigSaveName, messageConfigSaveName } from "../lib/configName";
 import { logError, logWarn } from "../lib/safeLog";
 import { createSaveQueue, type SaveQueue } from "../lib/configSaveQueue";
 
@@ -37,8 +38,6 @@ export type UseConfigsParams = {
   setMessageConfigs: SetState<Record<RoomKeyStr, MessageConfig>>;
   chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
   messageConfigsRef: MutableRefObject<Record<RoomKeyStr, MessageConfig>>;
-  setPersistedEmails: SetState<Email[]>;
-  hydratePinnedEmails: (chatCfgs: Record<RoomKeyStr, ChatConfig>, msgCfgs: Record<RoomKeyStr, MessageConfig>, have: Email[]) => Promise<unknown>;
   accountSettings: Record<string, AccountSettings>;
   setAccountSettings: SetState<Record<string, AccountSettings>>;
   setAccountSettingsLoaded: SetState<boolean>;
@@ -47,7 +46,7 @@ export type UseConfigsParams = {
 };
 
 export function useConfigs({
-  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, setMessageConfigs, chatConfigsRef, messageConfigsRef, setPersistedEmails, hydratePinnedEmails, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels,
+  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, setMessageConfigs, chatConfigsRef, messageConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels,
 }: UseConfigsParams) {
   // 設定の保存は、失敗したら自動で送り直す（中身は app/lib/configSaveQueue.ts）。同じ行への保存は新しい値だけを送る。
   // 送り直してもだめなら、画面の表示はもう変わっているので、保存されていないこと（再読み込みで元に戻ること）を伝える（絶対ルール3）
@@ -104,6 +103,7 @@ export function useConfigs({
     let loadedAccountSettings: Record<string, AccountSettings> | null = null;
     const formatted: Record<RoomKeyStr, ChatConfig> = {} as Record<RoomKeyStr, ChatConfig>;
     const formattedMessages: Record<RoomKeyStr, MessageConfig> = {} as Record<RoomKeyStr, MessageConfig>;
+    const legacyFilterChats: { stateKey: RoomKeyStr; chatId: string; account: string }[] = [];
     try {
       const res = await fetch("/api/config");
       if (res.ok) {
@@ -117,8 +117,6 @@ export function useConfigs({
             try { globalSettings = sanitizeSyncedSettings(JSON.parse(c.custom_name)); } catch { /* 壊れた設定は無視して既定値を使う */ } return;
           }
           let customNameVal = c.custom_name || undefined;
-          let forceFetchVal = false;
-          let pinnedIdsVal: string[] | undefined = undefined;
           let roomIdVal = undefined;
           let isGroupVal = undefined;
           let groupMembersVal = undefined;
@@ -130,12 +128,12 @@ export function useConfigs({
           let filterDestinationVal = undefined;
           let filterCreatedAtVal = undefined;
           let filterLastAppliedAtVal = undefined;
-          let filterIncludeExistingVal = undefined;
           let filterArchiveRoomVal = undefined;
           if (customNameVal && customNameVal.startsWith('{')) {
             try {
               const parsed = JSON.parse(customNameVal);
-              customNameVal = parsed.name; forceFetchVal = parsed.forceFetch; roomIdVal = parsed.roomId;
+              customNameVal = parsed.name; roomIdVal = parsed.roomId;
+              // 以前の永続読み込み（forceFetch・ids）と、フィルターチャットの filterIncludeExisting は廃止したので読まない（次に保存したときに消える）
               // 受信専用・送信専用のモード（groupMode）は廃止したので読まない（通常のグループにする）
               isGroupVal = parsed.isGroup; groupMembersVal = parsed.groupMembers; autoGroupVal = parsed.autoGroup === true ? true : undefined;
               // 非表示にまつわる値（groupHiddenMembers・filterHideOriginal、is_hidden などの列）は、非表示を廃止したので読まない（README §13.10）
@@ -143,11 +141,8 @@ export function useConfigs({
               filterCriteriaVal = parsed.filterCriteria;
               filterActionVal = parsed.filterAction; filterContinuousVal = parsed.filterContinuous; filterDestinationVal = parsed.filterDestination;
               filterCreatedAtVal = parsed.filterCreatedAt; filterLastAppliedAtVal = parsed.filterLastAppliedAt;
-              filterIncludeExistingVal = parsed.filterIncludeExisting;
               // チャットのアーカイブの継続ルールの対象（ローカルキー）。文字列のときだけ使う
               filterArchiveRoomVal = typeof parsed.filterArchiveRoom === "string" && parsed.filterArchiveRoom ? parsed.filterArchiveRoom : undefined;
-              // ピン留めは Gmail のメッセージ ID だけを保存している（中身は端末キャッシュと Gmail から埋める）
-              pinnedIdsVal = readPinnedIds(parsed);
             } catch { /* 壊れた保存データは無視する */ }
           }
           // roomIdの有無で、room単位の設定かメッセージ単位の設定かを振り分ける
@@ -156,14 +151,17 @@ export function useConfigs({
           // stateのキーは常にencodeRoomKey済みの複合roomKeyに揃える（D1のaccount_email列 + chat_id列）
           const stateKey = encodeRoomKey(c.account_email || session?.user?.email || "", c.chat_id as LocalKey);
           if (roomIdVal !== undefined) {
-            formattedMessages[stateKey] = { isPinned: c.is_pinned === 1, forceFetch: forceFetchVal, roomId: roomIdVal };
+            formattedMessages[stateKey] = { isPinned: c.is_pinned === 1, roomId: roomIdVal };
           } else {
-            formatted[stateKey] = { customName: customNameVal, isPinned: c.is_pinned === 1, forceFetch: forceFetchVal, persistedIds: pinnedIdsVal, isGroup: isGroupVal, groupMembers: groupMembersVal, groupMemberAddresses: groupMemberAddressesVal, autoGroup: autoGroupVal, filterCriteria: filterCriteriaVal, filterAction: filterActionVal, filterContinuous: filterContinuousVal, filterDestination: filterDestinationVal, filterCreatedAt: filterCreatedAtVal, filterLastAppliedAt: filterLastAppliedAtVal, filterIncludeExisting: filterIncludeExistingVal, filterArchiveRoom: filterArchiveRoomVal };
+            const cfg: ChatConfig = { customName: customNameVal, isPinned: c.is_pinned === 1, isGroup: isGroupVal, groupMembers: groupMembersVal, groupMemberAddresses: groupMemberAddressesVal, autoGroup: autoGroupVal, filterCriteria: filterCriteriaVal, filterAction: filterActionVal, filterContinuous: filterContinuousVal, filterDestination: filterDestinationVal, filterCreatedAt: filterCreatedAtVal, filterLastAppliedAt: filterLastAppliedAtVal, filterArchiveRoom: filterArchiveRoomVal };
+            // 廃止したフィルターチャット（条件で集めるグループ）は一覧に出さず、D1 の行も消す。中身のメールは個人・グループのチャットに残る。
+            // 消せなくても一覧には出さず、次回の読み込みで再度消す
+            if (isLegacyFilterChat(cfg)) legacyFilterChats.push({ stateKey, chatId: c.chat_id, account: c.account_email || session?.user?.email || "" });
+            else formatted[stateKey] = cfg;
           }
         });
-        setChatConfigs(formatted); setMessageConfigs(formattedMessages); setPersistedEmails([]);
-        // 端末キャッシュと Gmail から、ピン留めメールの中身を後から埋める（最初の表示は待たせない）
-        void hydratePinnedEmails(formatted, formattedMessages, []);
+        setChatConfigs(formatted); setMessageConfigs(formattedMessages);
+        removeLegacyFilterChats(legacyFilterChats);
       }
       else {
         logWarn("config.load", { status: res.status });
@@ -243,21 +241,8 @@ export function useConfigs({
     const stateKey = encodeRoomKey(accountEmail, targetId);
     const nextConfig = { ...chatConfigsRef.current[stateKey], ...updates };
     setChatConfigs(prev => ({ ...prev, [stateKey]: nextConfig }));
-    let nameToSave = nextConfig.customName || "";
-    if (nextConfig.forceFetch || nextConfig.isGroup || nextConfig.filterAction) {
-      nameToSave = JSON.stringify({
-        // 最後に保存した時刻（アカウントごとの写しのうち、どれが新しいかを決めるのに使う）
-        updatedAt: Date.now(),
-        // ピン留めはメールの中身を保存せず、Gmail のメッセージ ID だけを保存する（絶対ルール1）
-        name: nextConfig.customName, forceFetch: nextConfig.forceFetch, ids: nextConfig.persistedIds ? capPinnedIds(nextConfig.persistedIds) : undefined,
-        isGroup: nextConfig.isGroup, groupMembers: nextConfig.groupMembers, groupMemberAddresses: nextConfig.groupMemberAddresses, autoGroup: nextConfig.autoGroup,
-        filterCriteria: nextConfig.filterCriteria,
-        filterAction: nextConfig.filterAction, filterContinuous: nextConfig.filterContinuous, filterDestination: nextConfig.filterDestination,
-        filterCreatedAt: nextConfig.filterCreatedAt, filterLastAppliedAt: nextConfig.filterLastAppliedAt,
-        filterIncludeExisting: nextConfig.filterIncludeExisting,
-        filterArchiveRoom: nextConfig.filterArchiveRoom,
-      });
-    }
+    // 保存する形は app/lib/configName.ts（永続読み込みの値は書かない）
+    const nameToSave = chatConfigSaveName(nextConfig, Date.now());
     await saveConfigRow({ chat_id: targetId, account_email: accountEmail, custom_name: nameToSave, is_pinned: nextConfig.isPinned });
   };
 
@@ -269,13 +254,28 @@ export function useConfigs({
     const stateKey = encodeRoomKey(accountEmail, targetId);
     const nextConfig = { ...messageConfigsRef.current[stateKey], ...updates };
     setMessageConfigs(prev => ({ ...prev, [stateKey]: nextConfig }));
-    let nameToSave = "";
-    if (nextConfig.forceFetch || nextConfig.roomId) {
-      // メッセージ単位のピン留めは chat_id がメッセージ ID そのものなので、中身は何も保存しない
-      nameToSave = JSON.stringify({ forceFetch: nextConfig.forceFetch, roomId: nextConfig.roomId });
-    }
+    // メッセージ単位のピン留めは chat_id がメッセージ ID そのものなので、中身は何も保存しない（app/lib/configName.ts）
+    const nameToSave = messageConfigSaveName(nextConfig);
     await saveConfigRow({ chat_id: targetId, account_email: accountEmail, custom_name: nameToSave, is_pinned: nextConfig.isPinned });
   };
+
+  // 廃止したフィルターチャットの行を D1 から消す（読み込み時。state には最初から入れない）。開いていたら閉じる。
+  // 失敗しても一覧には出ないので知らせず、次回の読み込みで再度消す（送り直しのキューは使わない。失敗のトーストが「元に戻る」と誤って伝えるため）
+  function removeLegacyFilterChats(rows: { stateKey: RoomKeyStr; chatId: string; account: string }[]) {
+    if (rows.length === 0) return;
+    const keys = new Set<string>(rows.map(r => r.stateKey));
+    setSelectedSender(prev => (prev && keys.has(prev) ? null : prev));
+    try {
+      if (keys.has(localStorage.getItem("remail_selected_sender") || "")) {
+        localStorage.removeItem("remail_selected_sender");
+        localStorage.removeItem("remail_scroll_main");
+      }
+    } catch { /* 使えない環境では何も残っていない */ }
+    rows.forEach(r => {
+      const url = `/api/config?chat_id=${encodeURIComponent(r.chatId)}&account_email=${encodeURIComponent(r.account)}`;
+      void sendConfigRequest("config.deleteLegacyFilterChat", url, { method: "DELETE" }).catch(() => { /* 次回の読み込みで再度消す */ });
+    });
+  }
 
   // グループチャットの削除: 設定行そのものを消すだけで、メンバーの個別チャットや実際のメールには一切触れない
   const deleteChatConfig = async (targetId: LocalKey, accountEmail: string) => {
@@ -285,11 +285,6 @@ export function useConfigs({
       delete next[stateKey];
       return next;
     });
-    // ピン留めされていた場合、ローカルにキャッシュしていたメッセージのコピーも消しておく
-    // （D1側の行は削除で一括して消えるが、ローカルstateはそれとは別に残ってしまうため）
-    // senderRoomだけで突き合わせると、別アカウントに同じ表示名（localKey）の相手がいる場合に
-    // そちらの永続データまで消してしまうため、accountIdも一致するものだけに絞り込む
-    setPersistedEmails(prev => prev.filter((e) => !(e.senderRoom === targetId && (e.accountId || session?.user?.email || "") === accountEmail)));
     if (selectedSender === stateKey) {
       setSelectedSender(null);
       if (typeof window !== "undefined") {
@@ -314,67 +309,17 @@ export function useConfigs({
     return deleteChatConfig(localKey, accountEmail);
   };
 
-  const syncConfigs =(latestEmails: Email[], currentChatConfigs: Record<RoomKeyStr, ChatConfig>, currentMessageConfigs: Record<RoomKeyStr, MessageConfig>) => {
-    const pMsgs: Email[] = [];
-    const chatUpdatesToD1: { id: LocalKey, accountEmail: string, updates: Partial<ChatConfig> }[] = [];
-    const msgUpdatesToD1: { id: LocalKey, accountEmail: string, updates: Partial<MessageConfig> }[] = [];
-
-    // room単位: ピン留め（全メッセージの永続表示を最新化）
-    keysOf(currentChatConfigs).forEach(stateKey => {
-      const { accountEmail, localKey: targetId } = decodeRoomKey(stateKey);
-      const config = currentChatConfigs[stateKey];
-      let hasUpdate = false;
-      const newConfig: Partial<ChatConfig> = { ...config };
-
-      if (config?.isPinned && config.forceFetch) {
-        // latestEmailsは全アカウント分を含むため、accountIdも一致するものだけに絞り込む
-        // （そうしないと別アカウントの同名（同一localKey）の相手のメールが混入する）
-        const chatEmails = latestEmails.filter(e => {
-           const room = e.senderRoom || (e.from.split("<")[0].replace(/"/g, "").trim() || "Unknown");
-           const emailAccount = e.accountId || session?.user?.email || "";
-           return room === targetId && emailAccount === accountEmail && !e.labelIds?.includes("TRASH") && !e.labelIds?.includes("SPAM");
-        }).map(e => ({...e, senderRoom: targetId}));
-
-        // まだ読み込めていないピン留めの ID は残す（落とすと古いメールのピン留めが消えるため）。
-        // ゴミ箱・迷惑メールに移ったもの、Gmail に存在しなかったものだけ外す
-        const oldIds = config.persistedIds || [];
-        const dropIds = new Set(latestEmails.filter(e => oldIds.includes(e.id) && (e.isMissing || e.labelIds?.includes("TRASH") || e.labelIds?.includes("SPAM"))).map(e => e.id));
-        const nextIds = mergePinnedIds(chatEmails.map(e => e.id), oldIds, dropIds);
-        if (oldIds.join(",") !== nextIds.join(",")) {
-           newConfig.persistedIds = nextIds.length > 0 ? nextIds : null; hasUpdate = true;
-        }
-        const idSet = new Set(nextIds);
-        pMsgs.push(...latestEmails.filter(e => idSet.has(e.id) && !e.isMissing).map(e => ({ ...e, senderRoom: targetId })));
-      }
-
-      if (hasUpdate) chatUpdatesToD1.push({ id: targetId, accountEmail, updates: newConfig });
-    });
-
-    // メッセージ単位: ピン留めしたメッセージがゴミ箱/迷惑メールへ移動されたら自動解除、
-    // forceFetchがONならそのメッセージ自身を永続表示の対象に含める
+  // ピン留めしたメッセージがゴミ箱・迷惑メールへ移ったら、ピン留めを外す（読み込み済みのメールだけを見る）
+  const syncConfigs = (latestEmails: Email[], currentMessageConfigs: Record<RoomKeyStr, MessageConfig>) => {
     keysOf(currentMessageConfigs).forEach(stateKey => {
-      const { accountEmail, localKey: targetId } = decodeRoomKey(stateKey);
       const config = currentMessageConfigs[stateKey];
-      let hasUpdate = false;
-      const newConfig: Partial<MessageConfig> = { ...config };
-
-      if (config?.isPinned) {
-        const msg = latestEmails.find(e => e.id === targetId);
-        // 読み込めていないだけのメールはピン留めを外さない（端末キャッシュや Gmail から後で埋める）。
-        // Gmail で削除されていたものは「このメールは存在しません」として残し、黙って消さない
-        if (msg && (msg.labelIds?.includes("TRASH") || msg.labelIds?.includes("SPAM"))) {
-          newConfig.isPinned = false; newConfig.forceFetch = false; hasUpdate = true;
-        } else if (msg && config.forceFetch) {
-          pMsgs.push(msg.isMissing ? msg : { ...msg, senderRoom: config.roomId ? decodeRoomKey(config.roomId).localKey : msg.senderRoom });
-        }
+      if (!config?.isPinned) return;
+      const { accountEmail, localKey: targetId } = decodeRoomKey(stateKey);
+      const msg = latestEmails.find(e => e.id === targetId);
+      if (msg && (msg.labelIds?.includes("TRASH") || msg.labelIds?.includes("SPAM"))) {
+        updateMessageConfig(targetId, { ...config, isPinned: false }, accountEmail);
       }
-
-      if (hasUpdate) msgUpdatesToD1.push({ id: targetId, accountEmail, updates: newConfig });
     });
-
-    chatUpdatesToD1.forEach(u => updateChatConfig(u.id, u.updates, u.accountEmail));
-    msgUpdatesToD1.forEach(u => updateMessageConfig(u.id, u.updates, u.accountEmail));
-    return pMsgs;
   };
 
   return {

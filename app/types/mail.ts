@@ -5,11 +5,8 @@ import type { Email } from "./email";
 export type ChatConfig = {
   customName?: string;
   isPinned?: boolean;
-  // チャット全体をピン留めしたときに、そのチャットの全メッセージを強制的に永続読み込みするかどうか
-  forceFetch?: boolean;
-  // ピン留めしたチャットのメールの Gmail メッセージ ID（新しい順、最大60件）。D1 には中身を置かず ID だけを保存し、
-  // 中身は端末キャッシュ（app/lib/pinnedCache.ts）と Gmail から取る
-  persistedIds?: string[] | null;
+  // ピン留めは一覧の上に固定するだけ（読み込み済みのメールだけが対象）。以前の永続読み込み（forceFetch・ids）は
+  // 2026-12-11 に廃止し、D1 に残っていても読まない（次に保存したときに消える）
   isGroup?: boolean;
   // メンバーはアカウント内のローカルキー（相手の表示名やアドレス）で保存する。groupEmailsByRoomが
   // アカウントごとのローカルroom空間で照合するため、複合キー（RoomKeyStr）を混ぜてはいけない
@@ -20,12 +17,9 @@ export type ChatConfig = {
   // 自動で作ったグループ（ローカルキーが auto: のもの。groupEmails.ts の autoGroupKey）。名前変更・ピン留めで保存したときに付く。
   // 以前の受信専用・送信専用のモード（groupMode）は廃止し、保存されていても読まない（すべて通常のグループとして扱う）
   autoGroup?: boolean;
-  // フィルターツールで作成したグループ用。存在する場合、このグループはアドレス集合ベースではなく
-  // フィルター条件ベース（動的に再評価される）であることを示す
+  // 継続フィルターの条件（filterAction と一緒に使う）。以前の条件で集めるフィルターチャット（isGroup と一緒に持つ行）は
+  // 2026-12-11 に廃止し、設定の読み込み時に消す（filterMatch.ts の isLegacyFilterChat）
   filterCriteria?: FilterCriteria;
-  // グループフィルター用。false の場合、作成時点（filterCreatedAt）より前の既存メールは
-  // グループに含めず、それ以降に届いた新着メールだけを対象にする。未指定/true は既存メールも含める（デフォルト）
-  filterIncludeExisting?: boolean;
   // フィルターツールの非グループ系アクション（アーカイブ/ピン留め/移動/削除）を「継続」で保存した場合のみ設定される。
   // isGroup とは排他的に使う（filterAction が設定されている行はグループではない）。
   // "hide" は廃止した Re:Mail 独自の非表示の継続フィルター（2026-12-10 まで）。読み込めるようにだけ残し、どのメールにも効かせない
@@ -48,8 +42,6 @@ export type ChatConfig = {
 // 「roomではないメッセージID」が同じ名前空間に紛れ込むのを避けるため分離した）
 export type MessageConfig = {
   isPinned?: boolean;
-  // このメッセージ自身の永続コピーを保持するか（ピン留め等で、通常の取得ページングの外にあっても表示し続けるため）
-  forceFetch?: boolean;
   // このメッセージがどのroomに属するか（room単位のchatConfigsのキーと同じ空間＝複合キー）
   roomId?: RoomKeyStr;
 };
@@ -57,7 +49,7 @@ export type MessageConfig = {
 export type SelectionMode = "none" | "chat_select" | "msg_select" | "chat_archive" | "chat_delete" | "msg_archive" | "msg_delete" | "chat_pin" | "msg_pin" | "chat_move" | "msg_move";
 
 export type ModalState = {
-  type: "confirm_delete" | "confirm_archive" | "confirm_unarchive" | "rename" | "confirm_pin" | "confirm_unpin" | "reset_select" | "categorized_action_select" | "select_reply_target" | "select_send_account" | "select_recipients" | "compose_new_chat" | "confirm_delete_group" | "search" | "account_menu" | "filter_tool" | "settings";
+  type: "confirm_delete" | "confirm_archive" | "confirm_unarchive" | "rename" | "confirm_unpin" | "reset_select" | "categorized_action_select" | "select_reply_target" | "select_send_account" | "select_recipients" | "compose_new_chat" | "confirm_delete_group" | "search" | "account_menu" | "filter_tool" | "settings";
   targetMode: "chat" | "msg" | "all_chats" | "current_chat" | "specific_chat";
   targets: string[];
   action?: "pin" | "archive" | "delete" | "move";

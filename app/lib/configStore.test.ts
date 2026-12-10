@@ -93,3 +93,21 @@ describe("共通設定・アカウント設定の中身", () => {
     expect(JSON.stringify(rows)).not.toContain("example.com");
   });
 });
+
+describe("stripMailBodies（保存の前に、メール本体を D1 に書かない守り）", () => {
+  const mail = (id: string) => ({ id, threadId: id, subject: "件名", from: "a@example.com", to: "b@example.com", date: "", body: "本文".repeat(50), snippet: "", labelIds: [] });
+
+  it("data を消し、ほかの値（ids を含む）はそのまま。data から ids は作らない", () => {
+    const out = store.stripMailBodies(JSON.stringify({ name: "A", forceFetch: true, ids: ["eee555"], data: [mail("aaa111")] }));
+    expect(JSON.parse(out!)).toEqual({ name: "A", forceFetch: true, ids: ["eee555"] });
+    expect(out).not.toContain("本文");
+    expect(JSON.parse(store.stripMailBodies(JSON.stringify({ forceFetch: true, roomId: "x", data: mail("ddd444") }))!)).toEqual({ forceFetch: true, roomId: "x" });
+    expect(JSON.parse(store.stripMailBodies(JSON.stringify({ forceFetch: true, data: [mail("ccc333")] }))!)).toEqual({ forceFetch: true });
+  });
+
+  it("data の無い設定・JSON でない名前・壊れた JSON は、受け取った値をそのまま返す", () => {
+    for (const v of [JSON.stringify({ name: "G", isGroup: true }), "山田さん", "{壊れた", "", null, undefined]) {
+      expect(store.stripMailBodies(v)).toBe(v);
+    }
+  });
+});

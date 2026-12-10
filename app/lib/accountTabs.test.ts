@@ -93,7 +93,7 @@ describe("保存したタブの解決", () => {
 });
 
 describe("タブごとの表示", () => {
-  const room = (account: string, ownAddress: string, isFilter = false) => ({ account, ownAddress, isFilter });
+  const room = (account: string, ownAddress: string) => ({ account, ownAddress });
   it("個人・グループは「アカウント＋自分のアドレス」が一致するタブだけ", () => {
     expect(isRoomShownInTab(tabs, keyA, room(A, A))).toBe(true);
     expect(isRoomShownInTab(tabs, keyAlias, room(A, A))).toBe(false);
@@ -106,11 +106,6 @@ describe("タブごとの表示", () => {
     const shared = accountTabList([{ account: A, addresses: [A, A_ALIAS] }, { account: B, addresses: [B, A_ALIAS] }]);
     expect(isRoomShownInTab(shared, keyAlias, room(B, A_ALIAS))).toBe(false);
     expect(isRoomShownInTab(shared, accountTabKey(B, A_ALIAS), room(B, A_ALIAS))).toBe(true);
-  });
-  it("フィルターはアカウント単位なので、同じアカウントのどのアドレスのタブでも出す（ほかのアカウントには出さない）", () => {
-    for (const k of [keyA, keyAlias, keyReceive]) expect(isRoomShownInTab(tabs, k, room(A, A, true))).toBe(true);
-    expect(isRoomShownInTab(tabs, keyB, room(A, A, true))).toBe(false);
-    expect(isRoomShownInTab(tabs, keyBAlias, room(A, A, true))).toBe(false);
   });
   it("自分のアドレスのタブが無いチャットは、一覧から消えないよう主アドレスのタブに出す", () => {
     expect(roomTabKey(tabs, A, "removed@example.com")).toBe(keyA);

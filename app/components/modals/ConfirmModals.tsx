@@ -1,5 +1,5 @@
 import { isActionBoxRestricted, getFindBarBoxKey } from "../../lib/filterMatch";
-import { keysOf, type RoomKeyStr } from "../../lib/roomKey";
+import { type RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
@@ -8,53 +8,6 @@ import type { ModalState } from "../../types/mail";
 // （useMailboxActions.ts の getActionableEmails と同じ決まり）
 function getActionableEmails(app: MailAppHook, targets: string[], targetMode: string): Email[] {
   return app.actions.getActionableEmails(targets, targetMode);
-}
-
-// ピン留め（永続読み込み）の確認
-export function ConfirmPinModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const { chatConfigs, messageConfigs } = app.state;
-  const { executePin, safeBack } = app.actions;
-  const isChatMode = modal.targetMode === "chat";
-  const existingForcePinnedChats = keysOf(chatConfigs).filter(k =>
-    chatConfigs[k]?.isPinned && chatConfigs[k]?.forceFetch
-  );
-  const existingPinnedMsgCount = keysOf(messageConfigs).filter(k =>
-    messageConfigs[k]?.isPinned && messageConfigs[k]?.forceFetch
-  ).length;
-  const newToPin = isChatMode
-    ? modal.targets.filter((t: string) => !existingForcePinnedChats.includes(t as RoomKeyStr))
-    : modal.targets;
-  const willExceedLimit = isChatMode
-    ? existingForcePinnedChats.length + newToPin.length > 10
-    : existingPinnedMsgCount + newToPin.length > 100;
-  const limitText = isChatMode
-    ? `現在 ${existingForcePinnedChats.length} 件 / 上限 10 件`
-    : `現在 ${existingPinnedMsgCount} 件 / 上限 100 件`;
-
-  return (
-    <div className="p-5">
-      <h2 className="text-lg font-bold text-white mb-2">ピン留め（永続読み込み）</h2>
-      <p className="text-sm text-gray-300 mb-2 leading-relaxed">
-        選択した {modal.targets.length} 件の{isChatMode ? "チャット" : "メッセージ"}を永続読み込みでピン留めします。
-      </p>
-      <p className="text-xs text-gray-400 mb-6">{limitText}</p>
-      {willExceedLimit && (
-        <p className="text-xs text-[#DA373C] mb-4">
-          上限を超えるため実行できません。既存のピン留めを解除してください。
-        </p>
-      )}
-      <div className="flex justify-end gap-3">
-        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
-        <button
-          onClick={() => executePin()}
-          disabled={willExceedLimit}
-          className={`px-4 py-2 rounded text-sm font-bold text-white transition ${willExceedLimit ? 'bg-[#3f4147] text-gray-500 cursor-not-allowed' : 'bg-[#5865F2] hover:bg-[#4752C4]'}`}
-        >
-          ピン留めする
-        </button>
-      </div>
-    </div>
-  );
 }
 
 // ピン留めの解除の確認

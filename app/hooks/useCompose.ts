@@ -113,11 +113,8 @@ export function useCompose({
   const getReplyBase = (room: RoomKeyStr | null): Email | null => {
     if (!room || chatConfigs[room]?.isGroup) return null;
     const { accountEmail } = decodeRoomKey(room);
-    return replyToMessage || (groupedEmails[room] || []).find(e => !isMineEmail(e, ownAddressesFor(accountEmail)) && !e.isMissing) || null;
+    return replyToMessage || (groupedEmails[room] || []).find(e => !isMineEmail(e, ownAddressesFor(accountEmail))) || null;
   };
-
-  // 送信しないチャット（フィルターのグループ。条件で集めるビュー）
-  const isNoSendRoom = (room: RoomKeyStr): boolean => !!(chatConfigs[room]?.isGroup && chatConfigs[room]?.filterCriteria);
 
   // ---- 送信先（To / Cc / Bcc） ----
   // 開いている個別チャットの相手（To）。アドレスが分からない（形が正しくない）ときは null
@@ -131,10 +128,9 @@ export function useCompose({
     return name ? { address: addr, name, role: "to" } : { address: addr, role: "to" };
   };
   const partnerAddressOf = (room: RoomKeyStr | null): string => partnerRecipient(room)?.address || "";
-  // 既定の送信先：開いているチャットの相手を To に1人。グループはメンバー全員を To に（フィルターのグループは送らないので空）
+  // 既定の送信先：開いているチャットの相手を To に1人。グループはメンバー全員を To に
   const defaultRecipientsFor = (room: RoomKeyStr | null): ComposeRecipient[] => {
     if (room && chatConfigs[room]?.isGroup) {
-      if (chatConfigs[room]?.filterCriteria) return [];
       return normalizeRecipients(getGroupMembers(room).map(m => (m.name ? { address: m.address, name: m.name, role: "to" as const } : { address: m.address, role: "to" as const }))).recipients;
     }
     const p = partnerRecipient(room);
@@ -185,7 +181,7 @@ export function useCompose({
   // 送信先を変える（足す・外す）。今のチャットの相手が含まれなくなるなら、変える前に移るか確かめる（やめたら変えない）
   const applyRecipients = (next: ComposeRecipient[]) => {
     const room = selectedSender;
-    if (!room || isNoSendRoom(room)) return;
+    if (!room) return;
     const list = normalizeRecipients(next).recipients;
     // グループは送った宛先の組み合わせで振り分けるので、相手が外れても移る確認は出さない
     if (!chatConfigs[room]?.isGroup && excludesPartner(list, partnerAddressOf(room))) { askMoveForRecipients(list); return; }
@@ -202,7 +198,7 @@ export function useCompose({
   // チップを押したとき：確認を挟んで外す。相手が外れて移ることになるときは、移る確認だけを出す
   const removeComposeRecipient = (address: string) => {
     const room = selectedSender;
-    if (!room || isNoSendRoom(room)) return;
+    if (!room) return;
     const key = address.trim().toLowerCase();
     const removed = effectiveRecipients.find(r => r.address.toLowerCase() === key);
     if (!removed) return;
@@ -298,7 +294,7 @@ export function useCompose({
   };
 
   const getSendFrom = (room: RoomKeyStr | null): { account: string; address: string; displayName?: string; isAlias: boolean; cannotSendFrom?: string } | null => {
-    if (!room || isNoSendRoom(room)) return null;
+    if (!room) return null;
     const account = roomAccountEmail(room);
     const list = sendAsByAccount[account];
     // 差出人はチャットの自分のアドレスで固定（送れないアドレスなら主アドレス。replyCompose.ts の chatSendAs）
@@ -313,7 +309,7 @@ export function useCompose({
 
   // 署名：送信元（アカウント・エイリアス）の sendAs の署名を入力欄に入れる。送信元が変わったら署名の部分だけを入れ替える（純正と同じ）。
   // 署名を手で書き換えていたら、入れ替える前に確かめる。sendAs が読めるまでは何もしない（読めなければ送る前の確認で伝える）
-  const signatureRoom = selectedSender && !isNoSendRoom(selectedSender) ? selectedSender : null;
+  const signatureRoom = selectedSender || null;
   const desiredSignature: string | null | undefined = (() => {
     if (!selectedSender) return undefined;
     const account = roomAccountEmail(selectedSender);
@@ -363,7 +359,7 @@ export function useCompose({
   // 取れなければ null を返し、呼び出し側はテキスト版を使う
   // 引用・転送に使う元のメールの全体（HTML とテキスト。どちらも引用部分を含み、画面用の整形をしていないもの）
   const fetchOriginalFull = async (message: Email, account: string): Promise<{ html: string | null; text: string | null; internalDate?: number; receivedAt?: number }> => {
-    if (typeof message.id !== "string" || message.id.startsWith("fake-") || message.isMissing) return { html: null, text: null };
+    if (typeof message.id !== "string" || message.id.startsWith("fake-")) return { html: null, text: null };
     try {
       const params = new URLSearchParams({ messageId: message.id, html: "true", full: "true" });
       if (account !== (session?.user?.email || "")) params.append("accountEmail", account);

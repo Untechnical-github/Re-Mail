@@ -11,12 +11,11 @@ import { sentRecipientCounts, receivedRole } from "../lib/composeRecipients";
 import { attachmentCacheKey } from "../lib/attachmentCache";
 
 // トーク画面（見出し・ページ内検索・ピン留め・メッセージ一覧。入力欄は composer として受け取って下に置く）。page.tsx から分けたもの（動きは同じ）
-export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupConfig, isFilterGroup, subjectFindHighlight, bodyFindHighlight, composer }: {
+export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupConfig, subjectFindHighlight, bodyFindHighlight, composer }: {
   app: MailAppHook;
   lastMsgIdxRef: MutableRefObject<number>;
   collapseCompose: () => void;
   selectedGroupConfig: ChatConfig | undefined;
-  isFilterGroup: boolean;
   subjectFindHighlight: string;
   bodyFindHighlight: string;
   composer: ReactNode;
@@ -46,7 +45,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                   })()}
                   {selectedGroupConfig?.isGroup ? (
                     <span className="text-xs text-gray-500 truncate">
-                      {isFilterGroup ? "フィルターグループ" : `グループ・${(selectedGroupConfig.groupMembers || []).length}人`}
+                      {`グループ・${(selectedGroupConfig.groupMembers || []).length}人`}
                     </span>
                   ) : (() => {
                     const firstPartner = (computed.groupedEmails[state.selectedSender!] || []).find((e) => !isMineEmail(e, actions.ownAddressesFor(actions.roomAccountEmail(state.selectedSender!))));
@@ -55,8 +54,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const addr = addrMatch ? addrMatch[1].trim() : firstPartner.from.trim();
                     return <span className="text-xs text-gray-500 truncate">{addr}</span>;
                   })()}
-                  {/* 自分のアドレスが2つ以上あるアカウントでは、このチャットの自分のアドレスを小さく出す（フィルターはアカウント単位なので出さない） */}
-                  {!isFilterGroup && actions.ownAddressesFor(actions.roomAccountEmail(state.selectedSender!)).length > 1 && (
+                  {/* 自分のアドレスが2つ以上あるアカウントでは、このチャットの自分のアドレスを小さく出す */}
+                  {actions.ownAddressesFor(actions.roomAccountEmail(state.selectedSender!)).length > 1 && (
                     <span title={`自分のアドレス：${actions.roomOwnAddress(state.selectedSender!)}`} className="text-[10px] text-gray-500 truncate flex-shrink min-w-0">
                       {actions.roomOwnAddress(state.selectedSender!)}
                     </span>
@@ -179,17 +178,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const isArchive = !isTrash && !isSpam && !isInbox && !isSent; 
 
                     if (!actions.isAccountVisible(email.accountId)) return null;
-                    // ピン留めしていたが Gmail 側で削除されたメール。黙って消さず、存在しないことを示す
-                    if (email.isMissing) {
-                      return (
-                        <div id={`msg-${email.id}`} key={`missing-${email.id}`} className="flex justify-center w-full my-3 cursor-default">
-                          <span className="text-xs text-gray-400 px-3 py-1.5 bg-[#2B2D31] rounded-full border border-[#FEE75C]/40 flex items-center gap-1.5">
-                            <PinIcon className="w-3 h-3 text-[#FEE75C]" /> このメールは存在しません（ピン留め中）
-                          </span>
-                        </div>
-                      );
-                    }
-
                     // ★修正: 連携アカウントのチャットでは「自分」がメインアカウントとは限らないため、
                     // このルーム自身が属するアカウントのメールアドレスで判定する
                     // （メインアカウントのメールアドレスで判定すると、連携アカウント側の受信メールが

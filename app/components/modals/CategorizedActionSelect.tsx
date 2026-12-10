@@ -12,7 +12,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   const targets = modal.targets as string[];
 
   const { groupedEmails, allUniqueEmails } = app.computed;
-  const { setModal, setSelectedIds, safeBack, executeBatchMove, roomAccountEmail } = app.actions;
+  const { setModal, setSelectedIds, safeBack, executeBatchMove, executePin, roomAccountEmail } = app.actions;
   const { revealedCrossPrompts, visibleBoxes, linkedAccounts } = app.state;
   const mainEmail: string = app.auth?.session?.user?.email || "";
 
@@ -152,7 +152,8 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
     }
 
     if (action === "pin") {
-      setModal({ type: "confirm_pin", targetMode, targets: filteredTargets });
+      // ピン留めは確認を出さずにその場で行う（固定するだけ。上限なし）
+      executePin(targetMode, filteredTargets);
     } else if (action === "archive") {
       setModal({ type: "confirm_archive", targetMode, targets: filteredTargets });
     } else if (action === "delete") {

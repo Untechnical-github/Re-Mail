@@ -2,20 +2,17 @@ import { useSession } from "next-auth/react";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { ChatConfig, MessageConfig, SelectionMode, ModalState } from "../types/mail";
 import { Email } from "../types/email";
-import { clearDeviceData, DEVICE_OWNER_KEY } from "../lib/deviceData";
+import { clearDeviceData, clearLegacyPinnedCache, DEVICE_OWNER_KEY } from "../lib/deviceData";
 import { isComposeBodyEmpty } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
 import type { ComposeEditorApi } from "../components/ComposeEditor";
-import { ChatListTab, chatConfigTab } from "../lib/filterMatch";
-import { RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey, keysOf } from "../lib/roomKey";
+import { ChatListTab, chatConfigTab, parseChatListTab } from "../lib/filterMatch";
+import { RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
 import { type AccountSettings } from "../lib/syncedSettings";
 
 import { type ComposeRecipient } from "../lib/composeRecipients";
-import { missingPinnedEmail } from "../lib/pinnedIds";
 import { mailIdentity } from "../lib/historySync";
 import { normalizeAliasReceived } from "../lib/groupEmails";
-import { loadPinnedCache, savePinnedCache } from "../lib/pinnedCache";
-import { logError, logWarn } from "../lib/safeLog";
 import { useSendAs } from "./useSendAs";
 import { useConfigs } from "./useConfigs";
 import { useDrafts, useDraftChatCleanup } from "./useDrafts";
@@ -53,7 +50,6 @@ export type ComposeDialog =
 export function useMailApp() {
   const { data: session, status, update: updateSession } = useSession();
   const [emails, setEmails] = useState<Email[]>([]);
-  const [persistedEmails, setPersistedEmails] = useState<Email[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedSender, setSelectedSender] = useState<RoomKeyStr | null>(() => {
     if (typeof window === "undefined") return null;
@@ -117,19 +113,19 @@ export function useMailApp() {
   // メールの所属アカウント（e.accountId、未設定ならメインアカウント）が、選んでいるタブ（チャット一覧の上。
   // app/lib/accountTabs.ts）のアカウントか。場所の表示とは独立した、ハードなフィルター（revealedCrossPromptsによる個別解除は無い）
   const isAccountVisible = (accountId?: string) => !!activeTabAccount && sameAccount(activeTabAccount, accountId || (session?.user?.email || ""));
-  // チャット画面のタブ（個人チャット / グループチャット / フィルター）。設定ではなく画面の状態なので、
+  // チャット画面のタブ（個人チャット / グループチャット）。設定ではなく画面の状態なので、
   // この端末のブラウザにだけ保存する（D1には保存しない＝他の端末には同期されない）ので、
   // リロード・タブを閉じる・ログアウトをまたいでも維持されるが、別端末には影響しない
   const [activeChatTab, setActiveChatTab] = useState<ChatListTab>(() => {
     if (typeof window === "undefined") return "individual";
-    const saved = localStorage.getItem("remail_active_chat_tab");
-    return saved === "group" || saved === "filter" ? saved : "individual";
+    // 廃止した「フィルター」タブ（"filter"）が保存されていたら個人タブとして読む
+    return parseChatListTab(localStorage.getItem("remail_active_chat_tab"));
   });
   useEffect(() => {
     if (typeof window !== "undefined") localStorage.setItem("remail_active_chat_tab", activeChatTab);
   }, [activeChatTab]);
 
-  // タブ（個人/グループ/フィルター）ごとに一覧のスクロール位置を独立して保持する。
+  // タブ（個人/グループ）ごとに一覧のスクロール位置を独立して保持する。
   // 切り替え前に必ず「今表示しているタブ」のスクロール位置を保存してから切り替える
   // （切り替え後に読み取ると、DOMは既に新タブの中身になっており、スクロール量も
   //   短い一覧に合わせてブラウザ側でクランプされてしまっていることがあるため）
@@ -332,6 +328,8 @@ export function useMailApp() {
   const activeLoadRef = useRef<number>(0);
   const signingOutRef = useRef(false);
   const isInitialFilterRun = useRef(true); 
+  // 以前のピン留めの端末キャッシュ（メールの中身入り。永続読み込みの廃止で使わなくなった）を起動時に消す
+  useEffect(() => { void clearLegacyPinnedCache(); }, []);
   // この端末で前に別の人がログインしていた（ログアウトせずに切り替わった）場合は、前の人のデータを消す
   useEffect(() => {
     const me = session?.user?.email;
@@ -443,7 +441,6 @@ export function useMailApp() {
     // アカウント＋ID で重ねる（連携アカウントどうしのメールは同じ ID のことがあり、ID だけだと片方が消える）
     const myEmail = session?.user?.email || "";
     const map = new Map<string, Email>();
-    persistedEmails.forEach(e => map.set(mailIdentity(e, myEmail), e));
     emails.forEach(e => map.set(mailIdentity(e, myEmail), e));
     // 下書き（DRAFT）は吹き出しに出さない（端末のキャッシュに前の一覧の下書きが残っていても出さない。下書きは入力欄に出す）
     // エイリアス（別のアカウントのアドレス）から届いたメールに Gmail が付けた「送信済み」は、検索・削除などでも外して扱う（groupEmails.ts）
@@ -454,111 +451,13 @@ export function useMailApp() {
         return normalizeAliasReceived(e, account, ownAddressesFor(account));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ownAddressesFor は ownBooks から引くだけ（描画ごとに作り直されるため入れない）
-  }, [emails, persistedEmails, session, ownBooks]);
-
-  // ピン留めの中身を埋める。まず端末キャッシュから出し、無い分だけ Gmail から ID で取る。
-  // Gmail で見つからなかったメッセージ単位のピン留めは、黙って消さず「このメールは存在しません」として出す
-  const pinnedHydratedRef = useRef(false);
-  const hydratePinnedEmails = async (chatCfgs: Record<RoomKeyStr, ChatConfig>, msgCfgs: Record<RoomKeyStr, MessageConfig>, have: Email[]) => {
-    const myEmail = session?.user?.email || "";
-    const haveIds = new Set(have.map(e => e.id));
-    const need = new Map<string, Map<string, { room?: string; isMessagePin: boolean }>>();
-    const add = (account: string, id: string, room: string | undefined, isMessagePin: boolean) => {
-      if (haveIds.has(id)) return;
-      if (!need.has(account)) need.set(account, new Map());
-      need.get(account)!.set(id, { room, isMessagePin });
-    };
-    keysOf(chatCfgs).forEach(k => {
-      const c = chatCfgs[k];
-      if (!c?.isPinned || !c.forceFetch) return;
-      const { accountEmail, localKey } = decodeRoomKey(k);
-      (c.persistedIds || []).forEach(id => add(accountEmail, id, localKey, false));
-    });
-    keysOf(msgCfgs).forEach(k => {
-      const c = msgCfgs[k];
-      if (!c?.isPinned || !c.forceFetch) return;
-      const { accountEmail, localKey } = decodeRoomKey(k);
-      add(accountEmail, localKey, c.roomId ? decodeRoomKey(c.roomId).localKey : undefined, true);
-    });
-
-    const found: Email[] = [];
-    try {
-      for (const [account, wanted] of need) {
-        const cache = await loadPinnedCache(account);
-        const toFetch: string[] = [];
-        wanted.forEach((info, id) => {
-          const cached = cache[id];
-          if (cached) found.push({ ...cached, senderRoom: info.room ?? cached.senderRoom, accountId: account });
-          else toFetch.push(id);
-        });
-        // API 側の上限（1回50件）に合わせて分けて取る
-        for (let i = 0; i < toFetch.length; i += 50) {
-          const params = new URLSearchParams({ ids: toFetch.slice(i, i + 50).join(",") });
-          if (account !== myEmail) params.append("accountEmail", account);
-          const res = await fetch(`/api/emails?${params.toString()}`);
-          if (!res.ok) { logWarn("pinned.fetch", { status: res.status }); continue; }
-          const data = (await res.json()) as { messages?: Email[]; missing?: string[] };
-          (data.messages || []).forEach(m => found.push({ ...m, senderRoom: wanted.get(m.id)?.room, accountId: account }));
-          (data.missing || []).forEach(id => {
-            const info = wanted.get(id);
-            if (info?.isMessagePin) found.push(missingPinnedEmail(id, info.room, account));
-          });
-        }
-      }
-    } catch (e) {
-      // 取れなかった分は表示されないだけで、ピン留め自体は残る（次の読み込みで取り直す）
-      logError("pinned.hydrate", {}, e);
-    } finally {
-      pinnedHydratedRef.current = true;
-    }
-    setPersistedEmails(prev => {
-      const ids = new Set(prev.map(e => e.id));
-      return [...prev, ...found.filter(e => !ids.has(e.id))];
-    });
-  };
-
-  // 同期処理（syncConfigs）が返したピン留めメールで置き換える。ただし、同期の時点で読み込めていなかった
-  // だけでまだピン留めされているメール（端末キャッシュや Gmail から埋めたもの）は残す
-  const applySyncedPersisted = (nextPMsgs: Email[]) => {
-    const myEmail = session?.user?.email || "";
-    const isStillPinned = (e: Email): boolean => {
-      const account = e.accountId || myEmail;
-      const msgCfg = messageConfigsRef.current[encodeRoomKey(account, asLocalKey(e.id))];
-      if (msgCfg?.isPinned && msgCfg.forceFetch) return true;
-      return keysOf(chatConfigsRef.current).some(k => {
-        const c = chatConfigsRef.current[k];
-        return !!(c?.isPinned && c.forceFetch && c.persistedIds?.includes(e.id) && decodeRoomKey(k).accountEmail === account);
-      });
-    };
-    setPersistedEmails(prev => {
-      const myEmail = session?.user?.email || "";
-      const next = new Map(nextPMsgs.map(e => [mailIdentity(e, myEmail), e]));
-      prev.forEach(e => { const key = mailIdentity(e, myEmail); if (!next.has(key) && isStillPinned(e)) next.set(key, e); });
-      return Array.from(next.values());
-    });
-  };
-
-  // ピン留めメールの中身を端末キャッシュに書き戻す（アカウントごと）。D1 に中身を置かない代わりに、
-  // 次に開いたときすぐ表示できるようにするため。読み込み前の空の状態でキャッシュを消さないよう、埋め終わってから書く
-  useEffect(() => {
-    if (!pinnedHydratedRef.current) return;
-    const myEmail = session?.user?.email || "";
-    const byAccount = new Map<string, Email[]>();
-    [myEmail, ...linkedAccounts].forEach(a => { if (a) byAccount.set(a, []); });
-    persistedEmails.forEach(e => {
-      const account = e.accountId || myEmail;
-      if (!account) return;
-      if (!byAccount.has(account)) byAccount.set(account, []);
-      byAccount.get(account)!.push(e);
-    });
-    byAccount.forEach((list, account) => { void savePinnedCache(account, list); });
-  }, [persistedEmails, linkedAccounts, session?.user?.email]);
+  }, [emails, session, ownBooks]);
 
   // 設定の読み込み・保存（チャットの設定・共通設定・アカウント設定）は useConfigs.ts
   const {
     loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, updateChatConfig, updateMessageConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey, syncConfigs,
   } = useConfigs({
-    session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, setMessageConfigs, chatConfigsRef, messageConfigsRef, setPersistedEmails, hydratePinnedEmails, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels,
+    session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, setMessageConfigs, chatConfigsRef, messageConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels,
   });
 
   useEffect(() => {
@@ -622,7 +521,7 @@ export function useMailApp() {
   // 一覧の取得と差分同期は useMailSync.ts
   const { searchServerSide, hasLoadedOnceRef, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, retryUnloaded } = useMailSync({
     session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds, setUnloadedIds,
-    syncConfigs, chatConfigsRef, messageConfigsRef, applySyncedPersisted, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
+    syncConfigs, chatConfigsRef, messageConfigsRef, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
     linkedAccountsRef, setLinkedAccounts, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
     checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
     setCurrentNextPageTokens, currentNextPageTokensRef, groupMemberTokensRef, setChatNextPageToken, chatNextPageTokenRef, setChatStatusMessage,
@@ -677,18 +576,17 @@ export function useMailApp() {
     selectedSender, selectedSenderRef, draftChatsRef, groupedEmailsRef, carryDraftRef, draftReadyRoom, currentCompose, replySubject, insertedSignatureRef, replyToMessage, replyAttachments, recipients, recipientsBase, removeDraftChat,
   });
 
-  // チャットを出すか（tab はタブの名前）：個人・グループはそのタブの「アカウント＋自分のアドレス」のチャットだけ。
-  // フィルターのグループはアカウント単位なので、同じアカウントのどのアドレスのタブでも出す
+  // チャットを出すか（tab はタブの名前）：個人・グループはそのタブの「アカウント＋自分のアドレス」のチャットだけ
   const isRoomVisibleIn = (tab: string, room: RoomKeyStr): boolean => {
     // 読めない名前のチャットは、以前と同じくメインアカウント（の主アドレス）のものとみなす
     const main = session?.user?.email || "";
     let d: { accountEmail: string; ownAddress: string };
     try { d = decodeRoomKey(room); } catch { d = { accountEmail: main, ownAddress: main }; }
-    return isRoomShownInTab(accountTabs, tab, { account: d.accountEmail, ownAddress: d.ownAddress, isFilter: !!roomConfigs[room]?.filterCriteria });
+    return isRoomShownInTab(accountTabs, tab, { account: d.accountEmail, ownAddress: d.ownAddress });
   };
   const isRoomVisible = (room: RoomKeyStr): boolean => isRoomVisibleIn(activeAccountTab, room);
 
-  // タブを移す。タブ（と個人/グループ/フィルター）ごとのスクロール位置はメモリにだけ持つ。
+  // タブを移す。タブ（と個人/グループ）ごとのスクロール位置はメモリにだけ持つ。
   // 開いているチャット（PC）が切り替え先のタブに無ければ閉じる（keepSelected のときは閉じない）
   const accountTabScrollRef = useRef<Record<string, number>>({});
   const switchAccountTab = (tab: string, keepSelected: boolean) => {
@@ -718,15 +616,12 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- タブが変わったときだけ戻す
   }, [activeAccountTab]);
   // 検索などから、今のタブに無いチャットを開いたら、そのチャットの「アカウント＋自分のアドレス」のタブに移る（開いたチャットが一覧と合うように）。
-  // フィルターのチャットは、同じアカウントのタブならそのまま、ほかのアカウントなら主アドレスのタブへ。
   // 自分のアドレスの一覧があとから読めてタブが増えたときにも合わせ直す（accountTabsKey）
   useEffect(() => {
     if (!selectedSender || isRoomVisibleIn(activeAccountTab, selectedSender)) return;
     let d: ReturnType<typeof decodeRoomKey>;
     try { d = decodeRoomKey(selectedSender); } catch { return; }
-    const target = roomConfigs[selectedSender]?.filterCriteria
-      ? roomTabKey(accountTabs, d.accountEmail, d.accountEmail)
-      : roomTabKey(accountTabs, d.accountEmail, d.ownAddress);
+    const target = roomTabKey(accountTabs, d.accountEmail, d.ownAddress);
     // 開いたチャットは閉じない
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 開いたチャットに合わせてタブを移すのは、チャットを開いた後でしか決められない
     if (target) switchAccountTab(target, true);
@@ -744,11 +639,11 @@ export function useMailApp() {
   // アカウントを1つだけログアウトする・連携を外すは useAccounts.ts
   const { logoutAccount, unlinkAccount } = useAccounts({
     session, updateSession, linkedAccountsRef, setLinkedAccounts, reauthNeededAccounts, setReauthNeededAccounts, setLinkedAccountProfiles,
-    setEmails, setPersistedEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showInfoToast, showErrorToast,
+    setEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showInfoToast, showErrorToast,
   });
 
   // チャットを開く・作る・戻る・送信元のアカウントの切り替えは useChatNavigation.ts
-  const { safeBack, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat, createFilterGroup } = useChatNavigation({
+  const { safeBack, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat } = useChatNavigation({
     session, isMobile, setEmails, emailsRef, selectedSender, setSelectedSender, groupedEmails, chatConfigs: roomConfigs, chatConfigsRef, activeChatTab, getRoomAddress, updateChatConfig,
     setModal, setSelectionMode, setSelectedIds, hasPushedSelectRef, chatCacheRef, chatCacheLimitRef, chatNextPageTokenRef, setChatNextPageToken, groupMemberTokensRef,
     setMsgStatusMessage, fetchCrossboxForRoom, fetchChatCrossbox, addDraftChat, carryDraftRef, currentCompose, insertedSignatureRef,
@@ -820,8 +715,8 @@ export function useMailApp() {
     applyArchiveToIds, applyPinToIds, executeResetSelection, executePin, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, executeBatchMove,
     enterSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
   } = useMailboxActions({
-    session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, emails, setEmails, persistedEmails, setPersistedEmails,
-    chatConfigs: roomConfigs, chatConfigsRef, messageConfigsRef, updateMessageConfig, updateChatConfig, updateChatConfigByRoomKey, syncConfigs, applySyncedPersisted,
+    session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, emails, setEmails,
+    chatConfigsRef, messageConfigsRef, updateMessageConfig, updateChatConfig, updateChatConfigByRoomKey, syncConfigs,
     resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
     showErrorToast, accountSettings, emailModal, ownContextOf,
     selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
@@ -838,7 +733,7 @@ export function useMailApp() {
     findBarMatches, goToNextFindMatch, goToPrevFindMatch, updateFindBarKeyword, setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, closeFindBar, openFindBar,
     jumpToSearchResult, jumpToReplyTarget,
   } = useFindBar({
-    session, emailsRef, setEmails, selectedSender, groupedEmails, chatConfigs: roomConfigs, isMobile, openChat, partnerLabel,
+    session, emailsRef, setEmails, selectedSender, groupedEmails, isMobile, openChat, partnerLabel,
     findBarOpen, setFindBarOpen, findBarKeyword, setFindBarKeyword, findBarMatchIndex, setFindBarMatchIndex, findBarSearchSubject, setFindBarSearchSubjectState,
     findBarSearchBody, setFindBarSearchBodyState, findBarBoxFilter, setFindBarBoxFilter, hasPushedFindBarRef, skipFindBarAutoCloseRef,
     checkInbox, checkArchive, checkSpam, checkTrash, checkSent, setRevealedCrossPrompts, setModal, setSelectionMode, setSelectedIds,
@@ -858,7 +753,7 @@ export function useMailApp() {
   return {
     auth: { session, status },
     state: {
-      emails, persistedEmails, isLoading, selectedSender, chatConfigs: roomConfigs, messageConfigs,
+      emails, isLoading, selectedSender, chatConfigs: roomConfigs, messageConfigs,
       isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, useIconLabels, accountSettings,
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
@@ -884,7 +779,7 @@ export function useMailApp() {
       setChatCacheLimit,
       openEmailModal, closeEmailModal, toggleMsgExpand, applyReadToIds, getActionableEmails,
       openAttachmentModal, closeAttachmentModal,
-      jumpToReplyTarget, createOrOpenChat, createGroupChat, createFilterGroup, deleteChatConfig, forwardMessageTo,
+      jumpToReplyTarget, createOrOpenChat, createGroupChat, deleteChatConfig, forwardMessageTo,
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, messageConfigKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount,
       unlinkAccount, isAccountVisible, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
       addComposeRecipients, removeComposeRecipient, chooseReplyTarget, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast,

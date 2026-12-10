@@ -2,7 +2,7 @@
 // useMailApp.ts から分けた（動きは変えない）
 import { useMemo, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
-import type { ChatConfig, SelectionMode, ModalState } from "../types/mail";
+import type { SelectionMode, ModalState } from "../types/mail";
 import type { Email } from "../types/email";
 import { getFindBarBoxKey } from "../lib/filterMatch";
 import { type RoomKeyStr, keysOf } from "../lib/roomKey";
@@ -13,7 +13,7 @@ import type { SetState } from "./mailAppTypes";
 type BoxKey = "inbox" | "archive" | "sent" | "spam" | "trash";
 
 export function useFindBar({
-  session, emailsRef, setEmails, selectedSender, groupedEmails, chatConfigs, isMobile, openChat, partnerLabel,
+  session, emailsRef, setEmails, selectedSender, groupedEmails, isMobile, openChat, partnerLabel,
   findBarOpen, setFindBarOpen, findBarKeyword, setFindBarKeyword, findBarMatchIndex, setFindBarMatchIndex, findBarSearchSubject, setFindBarSearchSubjectState,
   findBarSearchBody, setFindBarSearchBodyState, findBarBoxFilter, setFindBarBoxFilter, hasPushedFindBarRef, skipFindBarAutoCloseRef,
   checkInbox, checkArchive, checkSpam, checkTrash, checkSent, setRevealedCrossPrompts, setModal, setSelectionMode, setSelectedIds,
@@ -24,7 +24,6 @@ export function useFindBar({
   setEmails: SetState<Email[]>;
   selectedSender: RoomKeyStr | null;
   groupedEmails: Record<RoomKeyStr, Email[]>;
-  chatConfigs: Record<RoomKeyStr, ChatConfig>;
   isMobile: boolean;
   openChat: (sender: RoomKeyStr, opts?: { replaceHistory?: boolean }) => Promise<void>;
   partnerLabel: (room: RoomKeyStr) => string;
@@ -256,7 +255,7 @@ export function useFindBar({
     const already = emailsRef.current.find(matches);
     // 返信元がほかのチャットのメール（返信元はほかのチャットからも選べる）なら、確かめてからそのチャットへ移ってスクロールする
     if (already && !(groupedEmails[selectedSender] || []).some(matches)) {
-      const otherRoom = keysOf(groupedEmails).find(room => room !== selectedSender && !chatConfigs[room]?.filterCriteria && (groupedEmails[room] || []).some(matches));
+      const otherRoom = keysOf(groupedEmails).find(room => room !== selectedSender && (groupedEmails[room] || []).some(matches));
       if (otherRoom) {
         setComposeDialog({
           kind: "confirm",
