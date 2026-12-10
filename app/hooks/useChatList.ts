@@ -9,7 +9,7 @@ import type { SetState } from "./mailAppTypes";
 import { isShownEmail, shouldListChat, type VisibleBoxes } from "../lib/visibleBoxes";
 
 export function useChatList({
-  session, groupedEmails, allUniqueEmails, chatConfigs, messageConfigs, isAccountVisible, isRoomVisible, roomVisibilityKey, checkAccounts,
+  session, groupedEmails, allUniqueEmails, chatConfigs, messageConfigs, isRoomVisible, roomVisibilityKey, checkAccounts,
   visibleBoxes, revealedCrossPrompts, draftChats, archivedRooms, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender,
 }: {
   session: Session | null;
@@ -17,7 +17,6 @@ export function useChatList({
   allUniqueEmails: Email[];
   chatConfigs: Record<RoomKeyStr, ChatConfig>;
   messageConfigs: Record<RoomKeyStr, MessageConfig>;
-  isAccountVisible: (accountId?: string) => boolean;
   // チャットを出すか（アカウントと自分のアドレスのチェックボックス）。roomVisibilityKey はその判定が変わったら変わる値
   isRoomVisible: (room: RoomKeyStr) => boolean;
   roomVisibilityKey: string;
@@ -33,11 +32,13 @@ export function useChatList({
   selectedSender: RoomKeyStr | null;
   setSelectedSender: SetState<RoomKeyStr | null>;
 }) {
-  const senderList = useMemo<RoomKeyStr[]>(() => {
+  // アカウントのタブ・チェックボックスで絞る前の一覧（チャットはどれも1つのアカウントのものなので、絞るのはチャット単位でよい）。
+  // 横スワイプで隣のアカウントタブの一覧を出すときにも使う
+  const allTabsSenderList = useMemo<RoomKeyStr[]>(() => {
 
     // 表示中の場所（受信箱＋送信済み）のメールと、読み込みボタンで読み込んだメールだけを見る（app/lib/visibleBoxes.ts）
     const revealed = new Set(revealedCrossPrompts);
-    const shownEmails = (sender: RoomKeyStr) => (groupedEmails[sender] || []).filter(e => isAccountVisible(e.accountId) && isShownEmail(e, visibleBoxes, revealed));
+    const shownEmails = (sender: RoomKeyStr) => (groupedEmails[sender] || []).filter(e => isShownEmail(e, visibleBoxes, revealed));
     const getLatestValidDate = (sender: RoomKeyStr): number => {
       const first = shownEmails(sender)[0];
       return first ? new Date(first.date).getTime() : 0;
@@ -47,10 +48,8 @@ export function useChatList({
 
     return allRoomKeys.filter((sender: RoomKeyStr) => {
       const config = chatConfigs[sender];
-      // 表示しないアカウント・自分のアドレスのチャットは、下書きだけのチャット・ピン留めしたチャットも出さない
-      if (!isRoomVisible(sender)) return false;
       return shouldListChat({
-        emails: (groupedEmails[sender] || []).filter(e => isAccountVisible(e.accountId)),
+        emails: groupedEmails[sender] || [],
         boxes: visibleBoxes,
         revealed,
         isPinned: !!config?.isPinned,
@@ -75,7 +74,14 @@ export function useChatList({
       const timeB = getLatestValidDate(b);
       return (isNaN(timeB) ? 0 : timeB) - (isNaN(timeA) ? 0 : timeA);
     });
-  }, [groupedEmails, chatConfigs, messageConfigs, visibleBoxes, checkAccounts, roomVisibilityKey, session, revealedCrossPrompts, draftChats, archivedRooms]);
+  }, [groupedEmails, chatConfigs, messageConfigs, visibleBoxes, session, revealedCrossPrompts, draftChats, archivedRooms]);
+
+  // 表示しないアカウント・自分のアドレスのチャットは、下書きだけのチャット・ピン留めしたチャットも出さない
+  const senderList = useMemo<RoomKeyStr[]>(
+    () => allTabsSenderList.filter(isRoomVisible),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isRoomVisible は毎回作り直される関数なので、判定が変わったら変わる roomVisibilityKey で見る
+    [allTabsSenderList, checkAccounts, roomVisibilityKey],
+  );
 
   // ピン留め一覧・リセット画面（すべてのチャット/メッセージから選ぶ）で使う
   const pinnedChats = keysOf(chatConfigs).filter(k => chatConfigs[k]?.isPinned);
@@ -106,5 +112,5 @@ export function useChatList({
     prevSenderListRef.current = senderList;
   }, [senderList, isLoading]);
 
-  return { senderList, pinnedChats, pinnedMsgs, nameChangedChats };
+  return { senderList, allTabsSenderList, pinnedChats, pinnedMsgs, nameChangedChats };
 }

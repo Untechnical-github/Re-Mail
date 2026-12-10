@@ -66,8 +66,8 @@ export type ModalState = {
   // forwardMessage を選択した宛先へ転送する（新しいチャットを開いたりグループを作ったりはしない）
   composeMode?: "create" | "forward";
   forwardMessage?: Email;
-  // reset_select 用: 対象がすべてのチャット/メッセージ（"all"）か、選択した特定のチャットだけ（"specific"）か
-  resetScope?: "all" | "specific";
+  // reset_select 用: 対象のアカウント（設定のアカウントのタブから開く。そのアカウントのチャット・メールだけが対象）
+  resetAccount?: string;
 } | null;
 
 // モーダルの対象の種類（チャット単位・メッセージ単位など）

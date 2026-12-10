@@ -1,19 +1,24 @@
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
+import { keysOf, decodeRoomKey } from "../../lib/roomKey";
+import { sameAccount } from "../../lib/accountTabs";
 
-// リセット（ピン留め・名前変更を元に戻す）の項目選び
+// 設定のリセット（ピン留め・名前変更を元に戻す）の項目選び。設定のアカウントのタブから開き、そのアカウントのチャット・メールだけが対象
 export function ResetSelectModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
   const { messageConfigs, selectedIds } = app.state;
   const { safeBack, exitAfterAction } = app.actions;
   const { pinnedChats, pinnedMsgs, nameChangedChats } = app.computed;
-  const scope = modal.resetScope || "all";
-  const targetChatIds = new Set(modal.targets as string[]);
-  const inScope = (roomId: string | undefined) => scope === "all" || (roomId !== undefined && targetChatIds.has(roomId));
+  const account = modal.resetAccount || app.auth.session?.user?.email || "";
+  const ofAccount = (room: string) => sameAccount(app.actions.roomAccountEmail(room), account);
+  // ピン留めしたメールの設定はアカウントごとのキーで持っている。そのアカウントのキーのメールだけを出す
+  const accountMsgIds = new Set(keysOf(messageConfigs).flatMap(k => {
+    try { const d = decodeRoomKey(k); return sameAccount(d.accountEmail, account) ? [d.localKey as string] : []; } catch { return []; }
+  }));
 
-  const pinChatItems: string[] = scope === "all" ? pinnedChats : pinnedChats.filter((c: string) => targetChatIds.has(c));
-  const pinMsgItems = (pinnedMsgs as Email[]).filter((m) => inScope(messageConfigs[app.actions.messageConfigKey(m.id)]?.roomId));
-  const nameChatItems: string[] = scope === "all" ? nameChangedChats : nameChangedChats.filter((c: string) => targetChatIds.has(c));
+  const pinChatItems: string[] = pinnedChats.filter(ofAccount);
+  const pinMsgItems = (pinnedMsgs as Email[]).filter((m) => accountMsgIds.has(m.id));
+  const nameChatItems: string[] = nameChangedChats.filter(ofAccount);
 
   const key = (category: string, level: string, id: string) => `${category}:${level}:${id}`;
   const totalCount = pinChatItems.length + pinMsgItems.length + nameChatItems.length;
@@ -46,7 +51,7 @@ export function ResetSelectModal({ app, modal }: { app: MailAppHook; modal: NonN
       <div className="p-4 border-b border-[#1E1F22]">
         <h2 className="text-lg font-bold text-white">設定のリセット</h2>
         <p className="text-xs text-gray-400 mt-1">
-          {scope === "all" ? "すべてのチャット・メッセージが対象です" : `選択した${targetChatIds.size}件のチャットが対象です`}
+          {account} のチャット・メッセージが対象です
         </p>
       </div>
       <div className="p-2 overflow-y-auto flex-1 space-y-4">

@@ -59,6 +59,8 @@ export async function clearAccountDeviceData(account: string): Promise<void> {
       localStorage.removeItem("remail_selected_sender");
       localStorage.removeItem("remail_scroll_main");
     }
+    // チャット一覧のアカウントタブ（そのアカウントを選んでいたら「すべて」に戻す）
+    if ((localStorage.getItem("remail_active_account_tab") || "").toLowerCase() === target) localStorage.removeItem("remail_active_account_tab");
     // 開いていた画面の状態（開いていたメール・選択など）は、そのアカウントのものかを見分けにくいので丸ごと消す
     localStorage.removeItem("remail_ui_state");
   } catch { /* 読めない・壊れた値は無視する */ }

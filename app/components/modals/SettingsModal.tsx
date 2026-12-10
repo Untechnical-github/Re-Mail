@@ -176,6 +176,21 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
               </div>
             );
           })}
+          {/* 設定のリセット（アクションバーから移した）。このアカウントのチャット・メールのピン留め・名前変更を選んで元に戻す */}
+          <div className="bg-[#2B2D31] rounded p-3 mt-3">
+            <div className="text-sm font-bold text-gray-200 mb-1">設定のリセット</div>
+            <div className="text-xs text-gray-500 mb-3">このアカウントのチャット・メールのピン留めと名前変更を、選んで元に戻します。Gmail のメールは変わりません</div>
+            <button
+              onClick={() => {
+                app.actions.setSelectedIds([]);
+                // 設定の画面の履歴をそのまま使う（閉じると1つ戻るだけで済むように、履歴は積まない）
+                app.actions.setModal({ type: "reset_select", targetMode: "chat", targets: [], resetAccount: a });
+              }}
+              className="w-full py-2 rounded text-sm font-bold bg-[#1E1F22] text-gray-200 border border-[#DA373C]/60 hover:bg-[#DA373C] hover:text-white transition"
+            >
+              リセットする項目を選ぶ
+            </button>
+          </div>
         </>
       );
     })()}

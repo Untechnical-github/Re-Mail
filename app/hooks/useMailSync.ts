@@ -17,6 +17,7 @@ import { mapWithConcurrency, reconcileFakeSentEmails } from "../lib/mailAppHelpe
 import type { ChatConfig, MessageConfig } from "../types/mail";
 import type { useEmailModals } from "./useEmailModals";
 import type { SetState, ConfigsApi } from "./mailAppTypes";
+import { CHAT_LIST_SCROLL_SELECTOR } from "../lib/accountTabs";
 
 // /api/accounts が返す linked_accounts の行
 type LinkedAccountRow = { account_email: string; needs_reauth: number | null; name: string | null; picture: string | null };
@@ -384,7 +385,7 @@ export function useMailSync({
           setTimeout(() => {
             const asideScroll = localStorage.getItem(`remail_scroll_aside_${activeChatTab}`);
             const mainScroll = localStorage.getItem("remail_scroll_main");
-            const asideEl = document.querySelector("aside > div.flex-1");
+            const asideEl = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
             const mainEl = document.querySelector("main > div.flex-1");
             if (asideScroll && asideEl) asideEl.scrollTop = parseInt(asideScroll, 10);
             if (mainScroll && mainEl) mainEl.scrollTop = parseInt(mainScroll, 10);

@@ -5,6 +5,7 @@ import { chatConfigTab, isActionBoxRestricted, getFindBarBoxKey } from "../lib/f
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
+import { shouldShowActionBar } from "../lib/accountTabs";
 
 // field/matchCountBefore/activeField/activeIndex は、メッセージ画面の検索バーで
 // 「今対象として表示されている一致箇所」だけをオレンジにするための仕組み。
@@ -320,14 +321,6 @@ export function TrashIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
-export function RefreshIcon({ className = "w-4 h-4" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-      <path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
-    </svg>
-  );
-}
-
 // 右向き矢印（転送）。座標は自前で組んだ単純な矢印形状（軸+三角の頭）
 export function ForwardArrowIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
@@ -441,9 +434,6 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
   });
 
   const isDisabled = (action: string): boolean => {
-    // リセットは常に有効（このボタン自体はチャット画面にしか描画されない）。無選択時は
-    // 全チャット/メッセージから選ぶ画面を開く
-    if (action === "reset") return false;
     if (!isAnySelection || !hasItems) return true;
     if (action === "pin" && !isChat && !hasSelectedTarget) return true;
     return isActionRestrictedForAll(action);
@@ -512,11 +502,6 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
   const readTargets: Email[] = isAnySelection && hasItems ? app.actions.getActionableEmails(selectedIds, isChat ? "chat" : "msg") : [];
   const allRead = readTargets.length > 0 && readTargets.every((e) => !e.labelIds?.includes("UNREAD"));
 
-  // グループは1つのアカウントから送信する前提のため、複数アカウントのチャットを
-  // またいで選択している場合は「作成」（選択チャットをメンバーにしたグループ作成）を無効化する
-  const selectedSpansMultipleAccounts = isChat && isAnySelection && hasItems &&
-    new Set(selectedIds.map((id: string) => app.actions.roomAccountEmail(id))).size > 1;
-
   // フィルターのグループは送信しないので「リプライ」は押せない（受信専用・送信専用のモードは廃止した）
   const selectedGroupConfig = !isChat ? (app.state.selectedSender ? app.state.chatConfigs[app.state.selectedSender] : undefined) : undefined;
   const isNoSendChatBar = !!(selectedGroupConfig?.isGroup && selectedGroupConfig.filterCriteria);
@@ -528,6 +513,8 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
           コピーしました
         </div>
       )}
+      {/* アクションバーはチャットかメールを選んでいる間だけ出す（作成は右下の＋ボタン、リセットは設定のアカウントのタブへ移した） */}
+      {shouldShowActionBar(selectionMode, isChat) && (
       <div className={containerClass} onClick={(e) => e.stopPropagation()}>
       {showBanner && (
         <div className="w-full text-center text-[10px] text-[#5865F2] font-bold py-0.5">
@@ -547,29 +534,6 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
       >
         {renderLabel("キャンセル", <CloseIcon className="w-4 h-4" />)}
       </button>
-
-      {/* チャット: 作成（未選択なら通常通り新規作成、選択中ならそのチャットを選択済みの状態でモーダルを開く） */}
-      {isChat && (
-        <button
-          onClick={() => {
-            if (selectedSpansMultipleAccounts) return;
-            const preSelected = isAnySelection && hasItems
-              ? selectedIds.filter((id: string) => !app.state.chatConfigs[id as RoomKeyStr]?.isGroup)
-              : [];
-            // 選択モードの履歴(select)の上にモーダルの履歴を重ねて積む。
-            // ここで先に selectionMode を終了しようとすると（history.back 等）、
-            // それによる popstate が非同期で後から発火し、直後に開いたこのモーダルを
-            // 巻き込んで setModal(null) してしまう（一瞬で閉じて見える不具合の原因）ため、
-            // 選択の終了はモーダル側の完了処理（exitAfterAction）にまとめて任せる
-            setModal({ type: "compose_new_chat", targetMode: "current_chat", targets: preSelected });
-            window.history.pushState({ action: "modal" }, "", window.location.href);
-          }}
-          title={selectedSpansMultipleAccounts ? "複数のアカウントにまたがるチャットからはグループを作成できません" : undefined}
-          className={`${btnBase} bg-[#1E1F22] text-gray-400 hover:bg-[#3f4147] hover:text-gray-200 ${selectedSpansMultipleAccounts ? "opacity-30 pointer-events-none grayscale" : ""}`}
-        >
-          {renderLabel("作成", <PlusIcon className="w-4 h-4" />)}
-        </button>
-      )}
 
       {/* チャット: 名前変更（チャット選択モードで1件選択時のみ有効。selectedIds はメッセージ選択と
           共有のstateのため、selectionMode 自体もチェックしないとメッセージを1件選択しただけで
@@ -663,13 +627,8 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
         {renderLabel("削除", <TrashIcon className="w-4 h-4" />, true)}
       </button>
 
-      {/* リセット: チャット画面のみ。選択チャットがあればその範囲、無ければ全体から選ぶ画面を開く */}
-      {isChat && (
-        <button onClick={() => handleMenuBarClick("chat_reset")} className={getBtnClass("reset", true)}>
-          {renderLabel("リセット", <RefreshIcon className="w-4 h-4" />, true)}
-        </button>
-      )}
       </div>
+      )}
     </>
   );
 }

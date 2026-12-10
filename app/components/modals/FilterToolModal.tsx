@@ -5,6 +5,7 @@ import { isChatArchiveRule } from "../../lib/chatArchive";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ChatConfig } from "../../types/mail";
 import { ModalTabs, accountTabLabel } from "./shared";
+import { ALL_ACCOUNTS_TAB } from "../../lib/accountTabs";
 
 type FilterToolAction = "group" | "archive" | "pin" | "move" | "delete" | "read" | "unread";
 type FilterToolScreen = "list" | "conditions" | "orList" | "action" | "confirm";
@@ -186,6 +187,9 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     setScreen("list");
     setEditingId(null);
     setDeleteConfirmId(null);
+    // 選んでいるアカウントタブのアカウントのフィルターを開く（「すべて」なら最初のアカウント）
+    const accountTab = app.state.activeAccountTab;
+    setFilterTab(accountTab === ALL_ACCOUNTS_TAB ? "" : accountTab);
   }, [!!active]);
 
   // account：このフィルターを作るアカウント（フィルターの一覧で、どのアカウントの欄から作ったか）

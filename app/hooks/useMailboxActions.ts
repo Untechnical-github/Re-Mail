@@ -441,18 +441,6 @@ export function useMailboxActions({
     const targetMode = mode.startsWith("chat") ? "chat" : "msg";
     const act = mode.replace("chat_", "").replace("msg_", "");
     const inSelection = selectionMode === `${targetMode}_select`;
-    const hasSelection = inSelection && selectedIds.length > 0;
-
-    // リセットは常にクリック可能（このボタン自体はチャット画面にしか無い）。選択中のチャットが
-    // あればその範囲だけ、無ければ全チャット/メッセージから選ぶ画面を開く
-    if (act === "reset") {
-      const specificTargets = hasSelection ? [...selectedIds] : [];
-      setModal({ type: "reset_select", targetMode: "chat", targets: specificTargets, resetScope: hasSelection ? "specific" : "all" });
-      setSelectedIds([]);
-      setSelectionMode("none");
-      window.history.pushState({ action: "modal" }, "", window.location.href);
-      return;
-    }
 
     if (!inSelection || selectedIds.length === 0) return;
 

@@ -9,6 +9,7 @@ import { reconcileFakeSentEmails } from "../lib/mailAppHelpers";
 import { mergeEmails } from "../lib/historySync";
 import type { useMailSync } from "./useMailSync";
 import type { SetState } from "./mailAppTypes";
+import { CHAT_LIST_SCROLL_SELECTOR } from "../lib/accountTabs";
 
 type MailSyncApi = ReturnType<typeof useMailSync>;
 
@@ -156,7 +157,7 @@ export function useLoadMore({
     // 「すべて読み込んだ」と出したあとでも、続きが見つかったら（アカウントを足した・裏で取り直した など）また読み込む
     if (isLoading || loadingMoreChatsRef.current || (chatStatusMessage && !(hasMoreChatsToLoad && chatStatusMessage === ALL_LOADED))) return;
     if (!hasMoreChatsToLoad && senderList.length === 0) return;
-    const asideEl = document.querySelector("aside > div.flex-1.overflow-y-auto");
+    const asideEl = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
     if (!asideEl) return;
     const { scrollHeight, clientHeight, scrollTop } = asideEl as HTMLElement;
     if (scrollHeight - Math.abs(scrollTop) - clientHeight < 100) {

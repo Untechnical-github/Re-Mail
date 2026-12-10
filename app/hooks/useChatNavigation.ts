@@ -13,6 +13,7 @@ import { mergeEmails } from "../lib/historySync";
 import type { useMailSync } from "./useMailSync";
 import type { useDrafts, CarriedDraft, Attachment } from "./useDrafts";
 import type { SetState, ConfigsApi } from "./mailAppTypes";
+import { CHAT_LIST_SCROLL_SELECTOR } from "../lib/accountTabs";
 
 type MailSyncApi = ReturnType<typeof useMailSync>;
 
@@ -112,7 +113,7 @@ export function useChatNavigation({
     if (typeof window !== "undefined") {
       localStorage.setItem("remail_selected_sender", sender);
       localStorage.removeItem("remail_scroll_main");
-      const asideEl = document.querySelector("aside > div.flex-1");
+      const asideEl = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
       if (asideEl) localStorage.setItem(`remail_scroll_aside_${activeChatTab}`, asideEl.scrollTop.toString());
     }
     // 返信元はここでは外さない。チャットを切り替えたら、下書きの読み戻しが移り先の下書きの返信元を入れ直す。
