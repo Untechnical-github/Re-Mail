@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mapWithConcurrency, reconcileFakeSentEmails, getSavedBoxSettings, getSavedAccountSettings, parseAddressSet, sameAddressSet, countOccurrences } from "./mailAppHelpers";
+import { mapWithConcurrency, reconcileFakeSentEmails, getSavedAccountSettings, parseAddressSet, sameAddressSet, countOccurrences } from "./mailAppHelpers";
 import type { Email } from "../types/email";
 
 const mail = (over: Partial<Email>): Email => ({ id: "x", threadId: "t", subject: "件名", from: "a@example.com", to: "b@example.com", date: "2026-01-01T00:00:00Z", body: "", snippet: "", labelIds: [], ...over } as Email);
@@ -74,9 +74,8 @@ describe("countOccurrences", () => {
   });
 });
 
-describe("getSavedBoxSettings / getSavedAccountSettings", () => {
+describe("getSavedAccountSettings", () => {
   it("ブラウザでない環境では null", () => {
-    expect(getSavedBoxSettings()).toBeNull();
     expect(getSavedAccountSettings()).toBeNull();
   });
 });

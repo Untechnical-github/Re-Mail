@@ -86,10 +86,10 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
     {/* 共通設定：どのアカウントでログインしても同じ（あとから追加したアカウントにも使われる） */}
     {tab === "common" && (
       <>
-        <div className="text-[11px] text-gray-500 mb-3">どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます。一覧の上の受信箱〜ゴミ箱・アカウントの表示のチェックも共通設定です</div>
+        <div className="text-[11px] text-gray-500 mb-3">どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます。アカウント・自分のアドレスの表示のチェックも共通設定です</div>
         <div className="bg-[#2B2D31] rounded p-3">
-          <div className="text-sm font-bold text-gray-200 mb-1">送信ボタン・アクションバー・場所の表示</div>
-          <div className="text-xs text-gray-500 mb-3">送信ボタンや移動・削除などのボタン、受信箱〜ゴミ箱の表示を、文字ラベルとシンプルなアイコンのどちらで表示するか選べます（実験的な機能です）</div>
+          <div className="text-sm font-bold text-gray-200 mb-1">送信ボタン・アクションバーの表示</div>
+          <div className="text-xs text-gray-500 mb-3">送信ボタンや移動・削除などのボタンを、文字ラベルとシンプルなアイコンのどちらで表示するか選べます（実験的な機能です）</div>
           <div className="flex gap-2">
             <button onClick={() => app.actions.setUseIconLabels(false)} className={toggleClass(!app.state.useIconLabels)}>文字</button>
             <button onClick={() => app.actions.setUseIconLabels(true)} className={toggleClass(app.state.useIconLabels)}>アイコン</button>

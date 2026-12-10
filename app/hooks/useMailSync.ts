@@ -23,7 +23,7 @@ type EmailModalsApi = ReturnType<typeof useEmailModals>;
 
 export function useMailSync({
   session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds, setUnloadedIds,
-  syncConfigs, chatConfigsRef, messageConfigsRef, applySyncedPersisted, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady, saveGlobalSettings,
+  syncConfigs, chatConfigsRef, messageConfigsRef, applySyncedPersisted, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
   linkedAccountsRef, setLinkedAccounts, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
   checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
   setCurrentNextPageTokens, currentNextPageTokensRef, groupMemberTokensRef, setChatNextPageToken, chatNextPageTokenRef, setChatStatusMessage,
@@ -46,7 +46,6 @@ export function useMailSync({
   applySyncedSettings: ConfigsApi["applySyncedSettings"];
   savedSyncedKeyRef: ConfigsApi["savedSyncedKeyRef"];
   setSyncedSettingsReady: ConfigsApi["setSyncedSettingsReady"];
-  saveGlobalSettings: ConfigsApi["saveGlobalSettings"];
   linkedAccountsRef: MutableRefObject<string[]>;
   setLinkedAccounts: SetState<string[]>;
   setReauthNeededAccounts: SetState<string[]>;
@@ -307,13 +306,12 @@ export function useMailSync({
           });
           setLinkedAccountProfiles(profiles);
 
-          // チェックボックスの状態はマウント時点で localStorage から同期的に復元済みなので、
-          // ここでは読み直さず現在の state をそのまま使う（読み込み中に見た目が切り替わるのを防ぐ）
-          const initInbox = remoteSettings.inbox ?? checkInbox;
-          const initArchive = remoteSettings.archive ?? checkArchive;
-          const initSpam = remoteSettings.spam ?? checkSpam;
-          const initTrash = remoteSettings.trash ?? checkTrash;
-          const initSent = remoteSettings.sent ?? checkSent;
+          // 表示中の場所は受信箱＋送信済みで固定（場所のチェックボックスは廃止した。README §13.2）
+          const initInbox = checkInbox;
+          const initArchive = checkArchive;
+          const initSpam = checkSpam;
+          const initTrash = checkTrash;
+          const initSent = checkSent;
           filterKeyRef.current = `${initInbox}-${initArchive}-${initSpam}-${initTrash}-${initSent}`;
           // eslint-disable-next-line react-hooks/immutability -- isInitialFilterRun は useMailApp.ts の useRef。effect の中で current を書き換えるだけ（useMailApp.ts にあったときと同じ）
           isInitialFilterRun.current = false;
@@ -537,8 +535,6 @@ export function useMailSync({
     const handleFilterChange = async () => {
       if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
       searchTimeoutRef.current = setTimeout(async () => {
-        await saveGlobalSettings(checkInbox, checkArchive, checkSpam, checkTrash, checkSent);
-
         // フィルター切り替えでキャッシュあり → 即復元
         const cached = isFilterChange ? filterCacheRef.current.get(newFilterKey) : null;
         if (cached) {

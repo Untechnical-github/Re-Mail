@@ -42,14 +42,12 @@ export type UseConfigsParams = {
   accountSettings: Record<string, AccountSettings>;
   setAccountSettings: SetState<Record<string, AccountSettings>>;
   setAccountSettingsLoaded: SetState<boolean>;
-  checkInbox: boolean; checkArchive: boolean; checkSpam: boolean; checkTrash: boolean; checkSent: boolean;
   useIconLabels: boolean; checkAccounts: Record<string, boolean>; checkOwnAddresses: Record<string, boolean>;
-  setCheckInbox: SetState<boolean>; setCheckArchive: SetState<boolean>; setCheckSpam: SetState<boolean>; setCheckTrash: SetState<boolean>; setCheckSent: SetState<boolean>;
   setUseIconLabels: SetState<boolean>; setCheckAccounts: SetState<Record<string, boolean>>; setCheckOwnAddresses: SetState<Record<string, boolean>>;
 };
 
 export function useConfigs({
-  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, setMessageConfigs, chatConfigsRef, messageConfigsRef, setPersistedEmails, hydratePinnedEmails, accountSettings, setAccountSettings, setAccountSettingsLoaded, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, useIconLabels, checkAccounts, checkOwnAddresses, setCheckInbox, setCheckArchive, setCheckSpam, setCheckTrash, setCheckSent, setUseIconLabels, setCheckAccounts, setCheckOwnAddresses,
+  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, setMessageConfigs, chatConfigsRef, messageConfigsRef, setPersistedEmails, hydratePinnedEmails, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, checkAccounts, checkOwnAddresses, setUseIconLabels, setCheckAccounts, setCheckOwnAddresses,
 }: UseConfigsParams) {
   // 設定の保存は、失敗したら自動で送り直す（中身は app/lib/configSaveQueue.ts）。同じ行への保存は新しい値だけを送る。
   // 送り直してもだめなら、画面の表示はもう変わっているので、保存されていないこと（再読み込みで元に戻ること）を伝える（絶対ルール3）
@@ -188,16 +186,10 @@ export function useConfigs({
   // 共通設定（どのアカウントでログインしても同じ。名前と型は app/lib/syncedSettings.ts の COMMON_SETTING_KEYS）。
   // 新しい共通設定を足すときは、ここと下の applySyncedSettings にも足す。アカウントごとの設定は accountSettings に持つ
   const syncedSettings: SyncedSettings = useMemo(() => ({
-    inbox: checkInbox, archive: checkArchive, spam: checkSpam, trash: checkTrash, sent: checkSent,
     iconLabels: useIconLabels, accounts: checkAccounts, ownAddresses: checkOwnAddresses,
-  }), [checkInbox, checkArchive, checkSpam, checkTrash, checkSent, useIconLabels, checkAccounts, checkOwnAddresses]);
+  }), [useIconLabels, checkAccounts, checkOwnAddresses]);
   // D1 から読んだ設定を画面に反映する（D1 に無い設定は、この端末の今の値のまま）
   const applySyncedSettings = (s: SyncedSettings) => {
-    if (s.inbox !== undefined) setCheckInbox(s.inbox);
-    if (s.archive !== undefined) setCheckArchive(s.archive);
-    if (s.spam !== undefined) setCheckSpam(s.spam);
-    if (s.trash !== undefined) setCheckTrash(s.trash);
-    if (s.sent !== undefined) setCheckSent(s.sent);
     if (s.iconLabels !== undefined) setUseIconLabels(s.iconLabels);
     if (s.accounts !== undefined) setCheckAccounts(s.accounts);
     if (s.ownAddresses !== undefined) setCheckOwnAddresses(s.ownAddresses);
@@ -239,12 +231,6 @@ export function useConfigs({
   // そのアカウントのメールで、外部の画像を押さずに読み込むか
   const alwaysLoadImagesFor = (account: string | undefined): boolean =>
     !!accountSettings[account || session?.user?.email || ""]?.alwaysLoadImages;
-
-  const saveGlobalSettings = async (inbox: boolean, archive: boolean, spam: boolean, trash: boolean, sent: boolean) => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem("remail_box_settings", JSON.stringify({ inbox, archive, spam, trash, sent }));
-    }
-  };
 
   // targetId は常に「D1のchat_id列にそのまま入る生のローカルキー」（相手名やgroup:xxxx等）を渡してもらい、
   // accountEmail は別引数で明示的に渡す（フェーズ2〜4で実際の複数アカウントが導入されるまでは、
@@ -389,6 +375,6 @@ export function useConfigs({
   };
 
   return {
-    loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, saveGlobalSettings, updateChatConfig, updateMessageConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey, syncConfigs,
+    loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, updateChatConfig, updateMessageConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey, syncConfigs,
   };
 }

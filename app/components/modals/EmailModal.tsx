@@ -4,6 +4,8 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import { logError } from "../../lib/safeLog";
 import { prepareEmailHtml, hasRemoteContent } from "../../lib/emailHtml";
 import { gmailOpenUrl } from "../../lib/gmailLink";
+import { getFindBarBoxKey } from "../../lib/filterMatch";
+import { BOX_LABELS } from "../../lib/visibleBoxes";
 
 export function EmailModal({ app }: { app: MailAppHook }) {
   const { emailModal } = app.state;
@@ -248,6 +250,8 @@ export function EmailModal({ app }: { app: MailAppHook }) {
             ) : null)}
             <div className="text-[11px] text-gray-500">
               {new Date(email.date).toLocaleString("ja-JP")}
+              {/* 場所は色ではなく文字で出す（場所の色分けは廃止した） */}
+              <span className="ml-2">場所: {BOX_LABELS[getFindBarBoxKey(email)]}</span>
             </div>
           </div>
           {/* Re:Mail の表示で足りないとき（崩れる・添付が見られない など）に、純正 Gmail で同じメールを開けるようにする */}

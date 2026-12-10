@@ -456,7 +456,8 @@ Re-Mail/
 | `remail_account_settings` | アカウントの表示チェックボックス（D1 から読み終えるまでの仮の値） |
 | `remail_own_address_settings` | 自分のアドレスごとの表示チェックボックス（キーは「アカウント 自分のアドレス」。§7.7。D1 から読み終えるまでの仮の値。1つのアカウントのログアウトでそのアカウントの分を消す） |
 | ⭐ `remail_use_icon_labels` | 文字／アイコン表示（D1 から読み終えるまでの仮の値） |
-| ⭐ `remail_box_settings` | 場所のチェックボックス（既定は受信箱とアーカイブだけオン） |
+
+以前の場所のチェックボックスの値（`remail_box_settings`）は、場所のチェックボックスの廃止（2026-12-10）で使わなくなった。起動したときに消す。
 | ⭐ `remail_chat_cache_limit` | チャットごとのメール一覧を何チャット分メモリに残すか（既定10、LRU） |
 | `remail_device_owner` | この端末で最後に使った人（別の人がログインしたら前の人のデータを消すため） |
 
@@ -686,6 +687,7 @@ React に依存しない純粋関数を置く。ほぼすべてに `*.test.ts` �
 | ★`roomKey.ts` | `encodeRoomKey(account, localKey, ownAddress?)` / `decodeRoomKey(roomKey)`（`{ accountEmail, localKey, ownAddress, partnerKey }`）・`localKeyFor` / `splitLocalKey`（§7.7）。区切りは `\u0000`（表示名やアドレスに絶対に出てこない文字）、ローカルキーの中の自分のアドレスと相手の区切りは `\u0001`。`LocalKey` / `RoomKeyStr` の branded type、`asLocalKey`、`keysOf`。**区切り文字で直接 `split` してはいけない** |
 | `groupEmails.ts` | `groupEmailsByOwnAddress(emails, account, book, chatConfigs)`：自分のアドレスごとに分けてから `groupEmailsByRoom` をかける（§7.7。画面はこちらを使う）。`groupEmailsByRoom(emails, myAddress, chatConfigs, myAliases)`：1アカウント分をローカルキーでまとめる（エイリアスは Reply-To が自分宛てかの判定にだけ使う）。`mailPartnerOf`：受け取ったメールの相手（Reply-To 優先）。`roomPartner`：ルームの相手の表示名とアドレス（画面の `getRoomAddress` / `getRoomRecipient` が使う）。`mergeAccountGroups`：アカウントごとの結果を複合キーにして合体する。`applyFilterGroups`：フィルターで作ったグループを、全アカウントのメールから組み立てる（下記）。`groupMemberAddresses`：グループのメンバーの保存したアドレス |
 | `ownAddresses.ts` | 自分のアドレス（§7.7）。`buildOwnAddressBook`・`ownAddressList`・`canSendFrom`・`isReceiveOnlyAddress`・`checkReceiveOnlyAddress`・`isValidOwnAddress`・`resolveOwnAddress`・`assignOwnAddresses`・チェックボックスの `ownAddressCheckKey` / `isOwnAddressVisible` / `accountCheckState` / `toggleAccountChecks` / `toggleOwnAddressCheck` |
+| `visibleBoxes.ts` | **表示中の場所**（§13.2）。`DEFAULT_VISIBLE_BOXES`（受信箱＋送信済み）・`BOX_LABELS`（場所の名前。色分けをやめたので文字で出す）・`isInVisibleBoxes`・`isShownEmail`（表示中の場所か、読み込みボタンで読み込んだメールか）・`shouldListChat`（チャットを一覧に出すか。§14.3） |
 | `filterMatch.ts` | `isMineEmail`・`getFindBarBoxKey`・`BOX_KEY_TO_LABEL`・`isActionBoxRestricted`・`messageMatchesFilter`・`getConditionSets`・`chatConfigTab`・`isEmptyFilterCriteria`（下記） |
 | `mailboxOps.ts` | 移動・削除・既読／未読のラベル（`labelChangeFor`：`INBOX` は INBOX を付け TRASH・SPAM を外す／`ARCHIVE` は INBOX・TRASH・SPAM を外すだけ（Gmail にアーカイブのラベルは無い）／`SPAM` は SPAM を付け INBOX・TRASH を外す／`TRASH` は TRASH を付け INBOX・SPAM を外す。`readLabelChange`）、`sanitizeMessageIds`、`chunkIds`（`BATCH_MODIFY_LIMIT = 1000`）、`groupIdsByAccount`。サーバーと画面の両方で使う |
 | `groupPaging.ts` | グループチャットの、メンバーごとのページトークンの状態をまとめる。`PAGING_DONE_STATES = ["END_ALL", "END_LIMIT"]`、`pendingMembers`、`aggregateGroupPagingState`（まだ読める人がいれば `MORE`） |
@@ -759,7 +761,7 @@ type FilterCriteria = {
 | ★`configStore.ts` | §8.3・§8.3.1（`openConfigs`・`openSessionConfigs`・`saveSessionConfig`・`deleteSessionConfig`・`saveCommonSettings`・`saveAccountSettings`・`UnknownAccountError`） |
 | `googleScopes.ts` | `GOOGLE_OAUTH_SCOPE`（§7.1） |
 | `linkedAccountsStore.ts` | §8.4（`promoteLinkedAccount`、設定の読み書きで使う軽い `listLinkedAccountEmails` を含む） |
-| ★`syncedSettings.ts` | **共通設定**（`SYNCED_SETTING_TYPES`）：`inbox` / `archive` / `spam` / `trash` / `sent` / `iconLabels`（boolean）、`accounts`（アドレス → boolean、最大50件、アドレスは320文字以内で `^[^\s@]{1,64}@[^\s@]{1,255}$`）、`ownAddresses`（「アカウント 自分のアドレス」→ boolean、最大500件。§7.7）、`updatedAt`（ミリ秒。写しのどれが新しいかを決める）。画面が持つのは `COMMON_SETTING_KEYS`（`updatedAt` を除く）。**アカウント設定**（`ACCOUNT_SETTING_TYPES`）：`alwaysLoadImages` / `autoReadOnOpenChat` / `autoReadOnOpenMail` / `gmailDraftSync` / `showSentRecipients` / `showReceivedRecipients`（boolean）、`receiveOnlyAddresses`（受信専用アドレスの配列。形の正しいものだけ・小文字・重なりなし・20件まで。§7.7）。`sanitizeSyncedSettings` / `sanitizeAccountSettings` は一覧に無いものを捨てる。`syncedSettingsKey`（名前の順番に左右されない比較用の文字列）・`pickCommonSettings`・`newestCommonSettings` |
+| ★`syncedSettings.ts` | **共通設定**（`SYNCED_SETTING_TYPES`）：`iconLabels`（boolean。以前の場所のチェックボックス `inbox` / `archive` / `spam` / `trash` / `sent` は廃止し、D1 に残っていても読まずに捨てる）、`accounts`（アドレス → boolean、最大50件、アドレスは320文字以内で `^[^\s@]{1,64}@[^\s@]{1,255}$`）、`ownAddresses`（「アカウント 自分のアドレス」→ boolean、最大500件。§7.7）、`updatedAt`（ミリ秒。写しのどれが新しいかを決める）。画面が持つのは `COMMON_SETTING_KEYS`（`updatedAt` を除く）。**アカウント設定**（`ACCOUNT_SETTING_TYPES`）：`alwaysLoadImages` / `autoReadOnOpenChat` / `autoReadOnOpenMail` / `gmailDraftSync` / `showSentRecipients` / `showReceivedRecipients`（boolean）、`receiveOnlyAddresses`（受信専用アドレスの配列。形の正しいものだけ・小文字・重なりなし・20件まで。§7.7）。`sanitizeSyncedSettings` / `sanitizeAccountSettings` は一覧に無いものを捨てる。`syncedSettingsKey`（名前の順番に左右されない比較用の文字列）・`pickCommonSettings`・`newestCommonSettings` |
 | `pinnedIds.ts` | `MAX_PINNED_IDS_PER_CHAT = 60`、`isGmailId`（16進6〜32文字）、`readPinnedIds`（`ids` だけを読む）、`capPinnedIds`、`mergePinnedIds`、`missingPinnedEmail`（消えていたメールの代わりに置く「このメールは存在しません」の仮のメール。`isMissing: true`）、`stripPinnedBodies`（保存の前に JSON から `data` を取り除く守り） |
 | `pinnedCache.ts` | ピン留めの中身の端末キャッシュ（ストア `pinned`、キーはアカウント） |
 | `drafts.ts` | `loadDraft` / `saveDraft`（空なら消す）/ `removeDraft` / `removeAccountDrafts` / `clearDrafts`。`ComposeDraft = { subject, body, replyToMessage, attachments[{filename,mimeType,size,data}], updatedAt }` |
@@ -806,7 +808,8 @@ type FilterCriteria = {
 6. 開いていたチャット・画面の状態・スクロール位置を localStorage から戻す。
 
 ### 13.2 一覧の検索式（`useMailSync.ts`）
-チェックボックスの状態から Gmail の検索式を作る。
+**場所のチェックボックスは廃止した（2026-12-10）。表示中の場所は受信箱＋送信済みで固定**（`visibleBoxes.ts` の `DEFAULT_VISIBLE_BOXES`。画面は `visibleBoxes` という状態として持ち、変える操作は無い）。チャット一覧・トーク・検索の場所の絞り込みの初期値・一括操作（移動・削除・ピン留め・アーカイブ・既読）の対象範囲は、この表示中の場所のメールと、トークの読み込みボタンで読み込んだメール（`revealedCrossPrompts`）だけにする。
+表示中の場所から Gmail の検索式を作る（今は `in:inbox OR from:me`。下の決まりはそのまま残している）。
 - アーカイブがオン：受信箱もオンなら条件なし、受信箱がオフなら `-in:inbox`。
 - アーカイブがオフ：オンの場所を OR でつなぐ（受信箱 `in:inbox`、送信済み `from:me`、迷惑メール `in:spam`、ゴミ箱 `in:trash`）。
 - 迷惑メール・ゴミ箱・送信済みのどれかがオンなら `includeTrash=true`。
@@ -824,7 +827,7 @@ type FilterCriteria = {
 
 ### 13.5 チャットを開いたとき（`useChatNavigation.ts`・`useMailSync.ts`）
 - **クロスボックス取得**：その相手について、全部の場所を横断して取る。検索式は `(from:"相手" OR to:"相手")` に、分かっている相手のアドレスを OR で足したもの。`maxResults=100`、`knownIds`（最大300件）で取得済みの詳細は取り直さない。
-- 開いているチャットに、チェックボックスでオフにしている場所のメールが含まれるときは、トークの中に「{場所}のメールが含まれています。読み込みますか？」のボタンを出し、押したら出す。
+- 開いているチャットに、表示中の場所（受信箱＋送信済み）以外のメール（アーカイブ・迷惑メール・ゴミ箱）が含まれるときは、トークの中に「{場所}のメールが含まれています。読み込みますか？」のボタンを出し、押したら出す（場所ごとの切り替えボタンは作らない）。グループ・フィルターのチャットでも同じ（アーカイブ済みのメールはボタンを押すまで出さない）。
 - グループチャットは、メンバーごとに独立したページトークンで読み進め（`GROUP_MORE_<時刻>` の印で次を読む）、`groupPaging.ts` で全体の状態をまとめる。
 - チャットごとのメール一覧はメモリに LRU で残す（既定10チャット分）。
 - ピン留めの中身は、端末キャッシュ（`pinnedCache`）から先に出し、足りない分だけ `ids=` で取る。Gmail で消えていたものは `missingPinnedEmail` で「このメールは存在しません」と出す。
@@ -892,7 +895,7 @@ type FilterCriteria = {
 - `filterContinuous` のフィルター（アーカイブ・ピン留め・移動・削除・既読にする・未読にする）は、そのフィルターのアカウントのメールのうち、`filterLastAppliedAt` より新しい日時のメールにだけ自動で当て、当てたら `filterLastAppliedAt` を進める。廃止した「非表示」（`filterAction: "hide"`）の継続フィルターはどのメールにも効かせない（Gmail を変えない。フィルターツールの一覧に「非表示（廃止したため動作しません）」と出し、削除だけできる）。
 
 ### 13.12 設定の保存（`useConfigs.ts`）
-- **共通設定**（場所・アカウントのチェックボックス、文字／アイコン表示）：変えたら少し待ってまとめて（続けて切り替えたら最後の分だけ）`global_settings` を POST する。サーバーが全アカウントの置き場所に書く。
+- **共通設定**（アカウント・自分のアドレスのチェックボックス、文字／アイコン表示）：変えたら少し待ってまとめて（続けて切り替えたら最後の分だけ）`global_settings` を POST する。サーバーが全アカウントの置き場所に書く。
 - **アカウント設定**（メールの外部の画像・チャットを開いたら既読にする・メールを開いたら既読にする・Gmail の下書きと同期する）：`setAccountSetting(account, updates)` で、そのアカウントの `account_settings` を POST する。
 - 新しい設定を足すときは、共通設定なら `syncedSettings.ts` の `SYNCED_SETTING_TYPES` と `COMMON_SETTING_KEYS`、`useConfigs.ts` の `syncedSettings` / `applySyncedSettings` に、アカウント設定なら `ACCOUNT_SETTING_TYPES` に足す。
 
@@ -931,7 +934,6 @@ type FilterCriteria = {
 | アクセント（ボタン・自分の吹き出し） | `#5865F2`（ホバー `#4752C4`） |
 | ピン留め・検索のヒット | `#FEE75C` |
 | 検索の今のヒット | `#FFA500` |
-| 場所の色 | 受信箱 `#5865F2`、アーカイブ `#95A5A6`、迷惑メール `#FEE75C`、ゴミ箱 `#DA373C`、送信済み `#1ABC9C` |
 | 危険・ログイン切れ | 赤（`red-500` 系） |
 
 外部フォントは使わない（Arial / Helvetica / システムフォント）。
@@ -942,13 +944,13 @@ type FilterCriteria = {
 ### 14.3 チャット一覧（左。PC は幅320px、モバイルは全幅）
 上から順に：
 1. **ヘッダー**：「Re:Mail」と、アイコンのボタン（フィルター・検索・設定・自分のアバター＝アカウントメニュー）。
-2. **場所のチェックボックス**：受信箱／アーカイブ／送信済／迷惑／ゴミ箱（チェックボックスの色は場所の色）。設定で「アイコン」にすると文字の代わりにアイコンを出す。
+2. （場所のチェックボックスは廃止した。表示中の場所は受信箱＋送信済みで固定。§13.2）
 3. **アカウントのチェックボックス**（ログインしているアカウントが2つ以上のときだけ）：アカウントごとに表示を切り替える。
 4. **タブ**：「個人チャット」「グループチャット」「フィルター」。選ばれたタブは `#5865F2`。
 5. **アクションバー**（選択モードのときだけ）。
 6. **読み込めなかったメールのお知らせ**（あるときだけ）：「読み込めなかったメールが○件あります」と「再試行」（実行中は「取り直し中…」）。
    - **Gmail の下書きのお知らせ**（あるときだけ）：「宛先のない下書きが○件あります」「Re:Mail で扱えない下書きが○件あります」と「Gmail で開く」（§13.7）。
-7. **チャットの行**：アバター（`/api/avatar`）、名前、最後のメッセージ、ピン留めの印。未読があれば名前を太く・白く、最後のメッセージを少し太く出す。行の枠には、そのチャットに含まれる場所の色をグラデーションで出す。ログインしているアカウントが2つ以上のときは、どのアカウントのチャットかを、全アカウント同じ形の小さなバッジで出す（ログインが切れていれば赤、ホバーで「（ログインが切れています。再ログインしてください）」）。
+7. **チャットの行**：アバター（`/api/avatar`）、名前、最後のメッセージ、ピン留めの印。未読があれば名前を太く・白く、最後のメッセージを少し太く出す。場所の色分け（行の枠の色）は廃止した。**チャットは表示中の場所のメール（読み込みボタンで読み込んだものを含む）が1通以上あるときだけ出す**（`shouldListChat`）。アーカイブだけ・迷惑メールとゴミ箱だけのチャットは出さない。例外：ピン留めしたチャット（表示中の場所のメールが無くても出す。見出しはいちばん新しいメール）・手動で作ったばかりでメールが1通も無いグループ（グループタブに「まだメッセージがありません」で出す）・まだ送っていない下書きチャット。ログインしているアカウントが2つ以上のときは、どのアカウントのチャットかを、全アカウント同じ形の小さなバッジで出す（ログインが切れていれば赤、ホバーで「（ログインが切れています。再ログインしてください）」）。
 8. 下に「チャットを追加読み込み中...」や「もっと見る...」などの状態表示。初回は「初期データ読み込み中...」。
 
 ### 14.4 トーク画面（右。PC は残りの幅、モバイルはチャットを開いたら全幅）
@@ -961,7 +963,7 @@ type FilterCriteria = {
    - 件名（無ければ「(件名なし)」）、日時、本文（URL と HTML のリンクを押せる。ホバーでリンク先を見せる）、添付（画像はその場で表示、動画はサムネイル、そのほかはチップ）。
    - 返信のメッセージには、返信元へ飛べる「返信チップ」（Discord 風）を出す。返信元が読み込まれていなければ `lookupByMessageId` で探しにいき、無ければ「存在しません」と出す。
    - 押すとメールの詳細モーダル（HTML 表示・「Gmail で開く」）。
-   - オフにしている場所のメールがあれば「{場所}のメールが含まれています。読み込みますか？」。
+   - 表示中の場所（受信箱＋送信済み）以外のメールは「{場所}のメールが含まれています。読み込みますか？」のボタンにする（アーカイブも対象）。場所の色分けは廃止し、選択モードの間と、読み込んだほかの場所のメールだけ、日時の横に場所の名前（「アーカイブ」など）を文字で出す。
    - メッセージが無ければ「まだメッセージがありません」、読み込み中は「過去のメッセージを読み込み中...」。
 6. **入力欄**：
    - 並びは上から **送信元 → 送信先 → 返信元 → 件名（返信元なしのときだけ）→ 添付・本文・送信**。
@@ -998,7 +1000,7 @@ type FilterCriteria = {
 | 種類 | 中身 |
 | --- | --- |
 | `account_menu` | 見出し「ログイン中のアカウント」。全アカウントを同じ形で並べ（名前・アドレス・画像、セッションのものに「使用中」、切れていれば「再ログインが必要」）、各アカウントに「ログアウト」（確認：「このアカウントだけログアウトします…」と「はい」「いいえ」）、切れていれば「再ログイン」（`/api/accounts/connect`）。「+ 別のアカウントでもログイン」（`/api/accounts/connect`）、「すべてのアカウントからログアウト」（1つだけなら「ログアウト」。`clearDeviceData` してから `signOut`） |
-| `settings` | タブで分ける：「共通」（どのアカウントでも同じ設定）と、アカウントごとのタブ。**共通**：「送信ボタン・アクションバー・場所の表示」の「文字」／「アイコン」（実験的）。「どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます。一覧の上の受信箱〜ゴミ箱・アカウントの表示のチェックも共通設定です」。**アカウント**：「メールの外部の画像」の「押したときだけ」（既定）／「毎回読み込む」（「画像を読み込んだ時点で、送り手に『メールを開いたこと・開いた日時・おおよその場所（IP アドレス）』が伝わることがあります」）、「チャットを開いたら既読にする」「メールを開いたら既読にする」のオン／オフ（既定はオフ）、「Gmail の下書きと同期する」のオン（既定）／オフ（「Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出します。オフにすると同期をやめるだけで、どちらの下書きも消しません」）、「送ったメールに宛先の人数を表示する」「受け取ったメールに、自分がどの欄で受け取ったかを表示する」のオン／オフ（既定はオフ。説明に To / Cc / Bcc の一言説明。以前の共通設定の値は、まだ決めていないアカウントに写す） |
+| `settings` | タブで分ける：「共通」（どのアカウントでも同じ設定）と、アカウントごとのタブ。**共通**：「送信ボタン・アクションバーの表示」の「文字」／「アイコン」（実験的）。「どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます。アカウント・自分のアドレスの表示のチェックも共通設定です」。**アカウント**：「メールの外部の画像」の「押したときだけ」（既定）／「毎回読み込む」（「画像を読み込んだ時点で、送り手に『メールを開いたこと・開いた日時・おおよその場所（IP アドレス）』が伝わることがあります」）、「チャットを開いたら既読にする」「メールを開いたら既読にする」のオン／オフ（既定はオフ）、「Gmail の下書きと同期する」のオン（既定）／オフ（「Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出します。オフにすると同期をやめるだけで、どちらの下書きも消しません」）、「送ったメールに宛先の人数を表示する」「受け取ったメールに、自分がどの欄で受け取ったかを表示する」のオン／オフ（既定はオフ。説明に To / Cc / Bcc の一言説明。以前の共通設定の値は、まだ決めていないアカウントに写す） |
 | `select_send_account` | 見出し「送信元のアカウント」。アカウントを選ぶと、そのアカウントで同じ相手とのチャットを開く（「…入力中の本文・添付・送信先は引き継ぎ、返信元は外します（スレッドはアカウントごとのため）」）。エイリアスがあれば一覧を出し、「どのアドレスから送るかは、純正 Gmail と同じく返信元のメールの宛先に合わせて自動で決まります」と添える |
 | `select_recipients` | 入力欄の「＋ 送信先を追加」。`compose_new_chat` の相手選び（既存の相手＋新しいアドレス、検索つき）を使い回す。候補は送信元と同じアカウントのチャットの相手だけで、もう送信先にいる人は出さない。複数選べ、選んだ人ごとに立場（宛先／ほかの人にも見せる（Cc）／こっそり送る（Bcc）。既定は To）を選べる。返信元が選ばれていれば、一番上に「元のメールに入っていた人」（差出人〔Reply-To 優先〕・To・Cc、自分とエイリアスを除く）を元の立場付きで出す。ボタンは「追加」 |
 | `compose_new_chat` | 新規作成・グループ作成・転送の宛先選び。送信元のアカウントを選び、既存の相手か新しいアドレスを選ぶ。複数選ぶとグループ作成になり、モード（通常／受信専用／送信専用）を選ぶ（メンバーの個別チャットを隠すオプションは非表示とともに廃止した）。転送モードでは25MB を確かめ、ボタンは「転送」 |
@@ -1010,7 +1012,7 @@ type FilterCriteria = {
 | `search` | 検索モーダル（§14.7） |
 | `filter_tool` | フィルターツール（§14.8） |
 
-**メールの詳細（`EmailModal`）**：差出人・To・Cc（送ったメールなら Bcc も。設定に関係なく出す）・日時・件名、HTML 本文（§15.3 の iframe）、「画像を表示」ボタン（リモートの画像があるときだけ）、添付の一覧、「Gmail で開く」。
+**メールの詳細（`EmailModal`）**：差出人・To・Cc（送ったメールなら Bcc も。設定に関係なく出す）・日時・場所（「場所: アーカイブ」のように文字で）・件名、HTML 本文（§15.3 の iframe）、「画像を表示」ボタン（リモートの画像があるときだけ）、添付の一覧、「Gmail で開く」。
 
 **添付（`AttachmentModal`）**：画像（ピンチ・ホイールで拡大）、PDF（Blob にして新しいタブで開く）、音声、動画、テキストのプレビュー。ダウンロードと共有（Web Share API があれば）。
 

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { RoomKeyStr } from "../../lib/roomKey";
+import { isShownEmail } from "../../lib/visibleBoxes";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
@@ -12,7 +13,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
 
   const { groupedEmails, allUniqueEmails } = app.computed;
   const { setModal, setSelectedIds, safeBack, executeBatchMove, roomAccountEmail } = app.actions;
-  const { revealedCrossPrompts, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, linkedAccounts } = app.state;
+  const { revealedCrossPrompts, visibleBoxes, linkedAccounts } = app.state;
   const mainEmail: string = app.auth?.session?.user?.email || "";
 
   const BOX_LABELS: Record<string, string> = {
@@ -47,15 +48,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   };
 
   // ボタン状態（未読み込み）の他の場所のメールを除外: 現在のフィルターに合うか明示的に読み込んだものだけ対象
-  const isRevealedEmail = (email: Email): boolean => {
-    const box = getEmailBox(email);
-    const isCurrentBox =
-      box === "SENT" ? checkSent :
-      box === "TRASH" ? checkTrash :
-      box === "SPAM" ? checkSpam :
-      box === "INBOX" ? checkInbox : checkArchive;
-    return isCurrentBox || (revealedCrossPrompts as string[]).includes(email.id);
-  };
+  const isRevealedEmail = (email: Email): boolean => isShownEmail(email, visibleBoxes, revealedCrossPrompts);
 
   // アカウント×場所ごとの件数と対象IDを計算する（連携アカウントのチャット/メッセージが混ざっていても、
   // アカウントごとに独立して保存場所を確認・選択できるようにするため）

@@ -8,7 +8,6 @@ import { Composer } from "./components/Composer";
 import { TalkView } from "./components/TalkView";
 import { Modals, EmailModal, AttachmentModal, SearchModal, FilterToolModal } from "./components/Modals";
 import { WarningIcon } from "./components/ui";
-import type { Email } from "./types/email";
 
 export default function Home() {
   const app = useMailApp();
@@ -71,16 +70,6 @@ export default function Home() {
   const noRecipients = !isGroupChat && state.recipients.length === 0;
   const subjectFindHighlight = state.findBarOpen && state.findBarSearchSubject ? state.findBarKeyword : "";
   const bodyFindHighlight = state.findBarOpen && state.findBarSearchBody ? state.findBarKeyword : "";
-
-  // メッセージが属する場所（受信箱・送信済み等）に応じた色を返す（返信元チップの色分けにも使う）
-  const getMsgColor = (msg: Email) => {
-    const isTrash = msg.labelIds?.includes("TRASH");
-    const isSpam = msg.labelIds?.includes("SPAM");
-    const isInbox = msg.labelIds?.includes("INBOX");
-    const isSent = msg.labelIds?.includes("SENT") || msg.isMe;
-    const isArchive = !isTrash && !isSpam && !isInbox && !isSent;
-    return isSent ? state.boxColors.sent : isTrash ? state.boxColors.trash : isSpam ? state.boxColors.spam : isArchive ? state.boxColors.archive : state.boxColors.inbox;
-  };
 
   return (
     <div className="flex h-[100dvh] w-full bg-[#313338] overflow-hidden text-gray-200 relative select-none" onClick={actions.handleBackgroundClick}>
@@ -204,7 +193,6 @@ export default function Home() {
           isOutboundOnlyGroup={isOutboundOnlyGroup}
           subjectFindHighlight={subjectFindHighlight}
           bodyFindHighlight={bodyFindHighlight}
-          getMsgColor={getMsgColor}
           composer={
             <Composer
               app={app}

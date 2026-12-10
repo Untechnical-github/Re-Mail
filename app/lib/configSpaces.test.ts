@@ -74,21 +74,21 @@ describe("アカウントごとの置き場所", () => {
 describe("共通設定とアカウント設定", () => {
   it("共通設定は全アカウントに書かれ、どちらでログインしても同じになる", async () => {
     const fake = createFakeD1(); const db = fake as unknown as Db;
-    await store.saveCommonSettings(db, P, [L], { inbox: false, iconLabels: true }, 1000);
+    await store.saveCommonSettings(db, P, [L], { iconLabels: true }, 1000);
     const alone = await store.openSessionConfigs(db, L, []);
     const g = alone.configs.find(c => c.chat_id === store.GLOBAL_SETTINGS_CHAT_ID);
-    expect(JSON.parse(g!.custom_name!)).toEqual({ inbox: false, iconLabels: true, updatedAt: 1000 });
+    expect(JSON.parse(g!.custom_name!)).toEqual({ iconLabels: true, updatedAt: 1000 });
   });
 
   it("あとから足したアカウントにも、一番新しい共通設定を写す", async () => {
     const fake = createFakeD1(); const db = fake as unknown as Db;
-    await store.saveCommonSettings(db, P, [], { trash: true }, 1000);
+    await store.saveCommonSettings(db, P, [], { iconLabels: true }, 1000);
     // M は以前に単独で使っていて、古い共通設定を持っている
     await store.saveCommonSettings(db, M, [], { trash: false }, 500);
     const res = await store.openSessionConfigs(db, P, [M]);
-    expect(JSON.parse(res.configs.find(c => c.chat_id === store.GLOBAL_SETTINGS_CHAT_ID)!.custom_name!)).toMatchObject({ trash: true, updatedAt: 1000 });
+    expect(JSON.parse(res.configs.find(c => c.chat_id === store.GLOBAL_SETTINGS_CHAT_ID)!.custom_name!)).toMatchObject({ iconLabels: true, updatedAt: 1000 });
     const mAlone = await store.openSessionConfigs(db, M, []);
-    expect(JSON.parse(mAlone.configs.find(c => c.chat_id === store.GLOBAL_SETTINGS_CHAT_ID)!.custom_name!)).toMatchObject({ trash: true });
+    expect(JSON.parse(mAlone.configs.find(c => c.chat_id === store.GLOBAL_SETTINGS_CHAT_ID)!.custom_name!)).toMatchObject({ iconLabels: true });
   });
 
   it("共通設定が無ければ共通設定の行は返さない", async () => {

@@ -2,16 +2,16 @@
 
 import type { MutableRefObject, ReactNode } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
-import type { Email } from "../types/email";
 import type { ChatConfig } from "../types/mail";
 import { HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize, PinIcon, WarningIcon } from "./ui";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
-import { isMineEmail } from "../lib/filterMatch";
+import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
+import { isInVisibleBoxes, BOX_LABELS } from "../lib/visibleBoxes";
 import { sentRecipientCounts, receivedRole } from "../lib/composeRecipients";
 import { attachmentCacheKey } from "../lib/attachmentCache";
 
 // トーク画面（見出し・ページ内検索・ピン留め・メッセージ一覧。入力欄は composer として受け取って下に置く）。page.tsx から分けたもの（動きは同じ）
-export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupConfig, isFilterGroup, isInboundOnlyGroup, isOutboundOnlyGroup, subjectFindHighlight, bodyFindHighlight, getMsgColor, composer }: {
+export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupConfig, isFilterGroup, isInboundOnlyGroup, isOutboundOnlyGroup, subjectFindHighlight, bodyFindHighlight, composer }: {
   app: MailAppHook;
   lastMsgIdxRef: MutableRefObject<number>;
   collapseCompose: () => void;
@@ -21,7 +21,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   isOutboundOnlyGroup: boolean;
   subjectFindHighlight: string;
   bodyFindHighlight: string;
-  getMsgColor: (msg: Email) => string;
   composer: ReactNode;
 }) {
   const { auth, state, actions, computed, refs } = app;
@@ -126,7 +125,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                   <div className="flex flex-wrap gap-1 mt-2 pt-2 border-t border-[#1E1F22]/70 text-[11px] font-bold">
                     {([["inbox", "受信箱"], ["archive", "アーカイブ"], ["sent", "送信済"], ["spam", "迷惑"], ["trash", "ゴミ箱"]] as const).map(([key, label]) => (
                       <label key={key} className="flex items-center gap-1 cursor-pointer bg-[#1E1F22] px-2 py-1 rounded text-gray-500 hover:bg-[#35373C] hover:text-gray-300 transition">
-                        <input type="checkbox" checked={state.findBarBoxFilter[key]} onChange={(e) => actions.setFindBarBox(key, e.target.checked)} className="accent-[#95A5A6]" /> {label}
+                        <input type="checkbox" checked={state.findBarBoxFilter[key]} onChange={(e) => actions.setFindBarBox(key, e.target.checked)} className="accent-[#5865F2]" /> {label}
                       </label>
                     ))}
                   </div>
@@ -191,17 +190,10 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const mailAccount = email.accountId || actions.roomAccountEmail(state.selectedSender!);
                     const isSelected = state.selectedIds.includes(email.id);
                     
-                    // ★修正: 送信済みチェックを「絶対優先」に書き換え
-                    let isCurrentBox = false;
-                    if (isSent) {
-                        isCurrentBox = state.checkSent;
-                    } else {
-                        isCurrentBox = (isTrash && state.checkTrash) || (isSpam && state.checkSpam) || (isInbox && state.checkInbox) || (isArchive && state.checkArchive);
-                    }
-
-                    // ★修正: ボックス名と色に送信済みを追加
-                    const boxName = isTrash ? "ゴミ箱" : isSpam ? "迷惑メール" : isSent ? "送信済み" : isArchive ? "アーカイブ" : "受信箱";
-                    const boxColor = isTrash ? state.boxColors.trash : isSpam ? state.boxColors.spam : isSent ? state.boxColors.sent : isArchive ? state.boxColors.archive : state.boxColors.inbox;
+                    // 表示中の場所（受信箱＋送信済み）のメールか。ほかの場所のメールは、読み込みボタンを押すまで中身を出さない
+                    const isCurrentBox = isInVisibleBoxes(email, state.visibleBoxes);
+                    // 場所の名前（色分けは廃止した。場所は文字で出す）
+                    const boxName = BOX_LABELS[getFindBarBoxKey(email)];
 
                     if (!isCurrentBox && !state.revealedCrossPrompts.includes(email.id)) {
                         const roundedClass = isMe ? 'rounded-2xl rounded-tr-sm' : 'rounded-2xl rounded-tl-sm';
@@ -218,9 +210,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                                </div>
                                
                                <button 
-                                  onClick={(e) => { e.stopPropagation(); actions.setRevealedCrossPrompts(p => [...p, email.id]); }} 
-                                  style={{ borderColor: boxColor, color: boxColor }} 
-                                  className={`bg-[#2B2D31] px-5 py-3 ${roundedClass} text-[13px] font-bold border-2 hover:bg-[#35373C] transition shadow-sm animate-fade-in`}
+                                  onClick={(e) => { e.stopPropagation(); actions.setRevealedCrossPrompts(p => [...p, email.id]); }}
+                                  className={`bg-[#2B2D31] px-5 py-3 ${roundedClass} text-[13px] font-bold border-2 border-[#4752C4] text-gray-200 hover:bg-[#35373C] transition shadow-sm animate-fade-in`}
                                >
                                   {boxName}のメールが含まれています。読み込みますか？
                                </button>
@@ -257,8 +248,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     
                     const isActionGrayedOut = isMsgPinGrayedOut || isMsgArchiveGrayedOut || isSentMailMoveRestricted || isDeleteGrayedOut;
                     
-                    // 送信済みを最優先（ゴミ箱内の送信済みも緑で表示）
-                    const msgColor = isSent ? state.boxColors.sent : isTrash ? state.boxColors.trash : isSpam ? state.boxColors.spam : isArchive ? state.boxColors.archive : state.boxColors.inbox;
+                    // 場所は、選択中と、読み込みボタンで出したほかの場所のメールだけ文字で出す（色分けは廃止した）
+                    const showBoxName = state.selectionMode.startsWith("msg_") || !isCurrentBox;
 
                     const msgIdx = computed.groupedEmails[state.selectedSender!].indexOf(email);
                     const isCollapsed = state.collapseLinesCount !== null && !state.expandedMsgIds.includes(email.id);
@@ -312,7 +303,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                              <button
                                onClick={(e) => { e.stopPropagation(); actions.jumpToReplyTarget(email); }}
                                className={`flex items-center gap-2 mb-1 max-w-[85%] pl-3 pr-4 py-2 rounded-lg bg-black/20 border-l-4 hover:bg-black/30 transition text-left ${isMe ? 'self-end' : 'self-start'}`}
-                               style={{ borderColor: replyTarget ? getMsgColor(replyTarget) : '#6B7280' /* 未解決時は色分けと紛らわしくないグレーにする */ }}
+                               style={{ borderColor: replyTarget ? '#4752C4' : '#6B7280' /* 見つからない返信元はグレーにする */ }}
                              >
                                <span className="text-sm flex-shrink-0 opacity-70">↩</span>
                                <span className="text-sm text-gray-300">{replyTarget ? (replyTarget.subject || "(件名なし)") : "元のメッセージ"}</span>
@@ -321,6 +312,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                            <div className="flex items-center gap-2 mb-1.5 mx-1 text-[11px] text-gray-400 select-none">
                               {!isMe && <span className="font-bold text-gray-300">{email.from.split("<")[0].replace(/"/g, "").trim() || "Unknown"}</span>}
                               <span>{new Date(email.date).toLocaleString("ja-JP", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                              {showBoxName && <span className="px-1.5 rounded bg-black/20 text-gray-300">{boxName}</span>}
                               {/* 宛先の表示設定（アカウント設定・既定オフ）。送ったメールは人数、受け取ったメールは自分がどの欄で受け取ったか */}
                               {isMe && state.accountSettings[mailAccount]?.showSentRecipients && (() => {
                                 const counts = sentRecipientCounts(email);
@@ -332,7 +324,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                            </div>
                            <div
                               className={`p-3.5 text-[15px] leading-relaxed whitespace-pre-wrap select-text shadow-sm transition-all cursor-pointer ${email.labelIds?.includes("UNREAD") ? 'font-semibold' : ''} ${isSelected ? 'ring-2 ring-white scale-[0.98]' : ''} ${isMe ? 'bg-[#5865F2] text-white rounded-2xl rounded-tr-sm' : 'bg-[#2B2D31] text-gray-200 rounded-2xl rounded-tl-sm hover:bg-[#35373C]'}`}
-                              style={{ wordBreak: 'break-word', overflowWrap: 'anywhere', border: `2px solid ${msgColor}` }}
+                              style={{ wordBreak: 'break-word', overflowWrap: 'anywhere', border: '2px solid transparent' }}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 if (isActionGrayedOut) return;

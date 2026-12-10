@@ -36,7 +36,8 @@ import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
 import { isOwnAddressVisible, ownAddressList } from "../lib/ownAddresses";
 import { parseAddress } from "../lib/mime";
-import { getSavedBoxSettings, getSavedAccountSettings, getSavedOwnAddressChecks } from "../lib/mailAppHelpers";
+import { getSavedAccountSettings, getSavedOwnAddressChecks } from "../lib/mailAppHelpers";
+import { DEFAULT_VISIBLE_BOXES, type VisibleBoxes } from "../lib/visibleBoxes";
 
 // 入力欄の確認画面（送信先を外す・チャットを移る・送信先を置き換える・返信／全員に返信・引用の注意）
 export type ComposeDialog =
@@ -101,11 +102,12 @@ export function useMailApp() {
   // アカウント設定を読み終えたか（Gmail の下書きとの同期は、読み終えるまで始めない。オフにしている人の分を保存しないため）
   const [accountSettingsLoaded, setAccountSettingsLoaded] = useState(false);
   // 宛先の表示設定（共通設定・既定はオフ）。送ったメールに「To 1・Cc 2・Bcc 1」、受け取ったメールに自分の立場（To / Cc）を出す
-  const [checkInbox, setCheckInbox] = useState<boolean>(() => getSavedBoxSettings()?.inbox ?? true);
-  const [checkArchive, setCheckArchive] = useState<boolean>(() => getSavedBoxSettings()?.archive ?? true);
-  const [checkSpam, setCheckSpam] = useState<boolean>(() => getSavedBoxSettings()?.spam ?? false);
-  const [checkTrash, setCheckTrash] = useState<boolean>(() => getSavedBoxSettings()?.trash ?? false);
-  const [checkSent, setCheckSent] = useState<boolean>(() => getSavedBoxSettings()?.sent ?? false);
+  // 表示中の場所（app/lib/visibleBoxes.ts）。場所のチェックボックスは廃止し、受信箱＋送信済みで固定にした。
+  // チャット一覧・トーク・検索・一括操作の対象範囲はこれに合わせる（ほかの場所のメールは、トークの読み込みボタンで1通ずつ出す）
+  const [visibleBoxes] = useState<VisibleBoxes>(() => ({ ...DEFAULT_VISIBLE_BOXES }));
+  const { inbox: checkInbox, archive: checkArchive, spam: checkSpam, trash: checkTrash, sent: checkSent } = visibleBoxes;
+  // 以前の場所のチェックボックスの端末の値（remail_box_settings）は使わないので消す
+  useEffect(() => { try { localStorage.removeItem("remail_box_settings"); } catch { /* 使えない環境では何も残っていない */ } }, []);
   // アカウント別の表示チェックボックス。キーはアカウントのメールアドレス、値がfalseのアカウントのメールは
   // 個人/グループ/フィルターのどのタブでも表示されず、そのアカウントのメールしかないチャットは一覧からも消える
   const [checkAccounts, setCheckAccounts] = useState<Record<string, boolean>>(() => getSavedAccountSettings() ?? {});
@@ -322,13 +324,6 @@ export function useMailApp() {
 
   const [attachmentModal, setAttachmentModal] = useState<AttachmentModalState>(null);
 
-  const [boxColors] = useState({
-    inbox: "#5865F2", 
-    archive: "#95A5A6",
-    spam: "#FEE75C",  
-    trash: "#DA373C",
-    sent: "#1ABC9C"
-  });
 
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const hasPushedSelectRef = useRef(false);
@@ -559,9 +554,9 @@ export function useMailApp() {
 
   // 設定の読み込み・保存（チャットの設定・共通設定・アカウント設定）は useConfigs.ts
   const {
-    loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, saveGlobalSettings, updateChatConfig, updateMessageConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey, syncConfigs,
+    loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, updateChatConfig, updateMessageConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey, syncConfigs,
   } = useConfigs({
-    session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, setMessageConfigs, chatConfigsRef, messageConfigsRef, setPersistedEmails, hydratePinnedEmails, accountSettings, setAccountSettings, setAccountSettingsLoaded, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, useIconLabels, checkAccounts, checkOwnAddresses, setCheckInbox, setCheckArchive, setCheckSpam, setCheckTrash, setCheckSent, setUseIconLabels, setCheckAccounts, setCheckOwnAddresses,
+    session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, setMessageConfigs, chatConfigsRef, messageConfigsRef, setPersistedEmails, hydratePinnedEmails, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, checkAccounts, checkOwnAddresses, setUseIconLabels, setCheckAccounts, setCheckOwnAddresses,
   });
 
   useEffect(() => {
@@ -625,7 +620,7 @@ export function useMailApp() {
   // 一覧の取得と差分同期は useMailSync.ts
   const { searchServerSide, hasLoadedOnceRef, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, retryUnloaded } = useMailSync({
     session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds, setUnloadedIds,
-    syncConfigs, chatConfigsRef, messageConfigsRef, applySyncedPersisted, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady, saveGlobalSettings,
+    syncConfigs, chatConfigsRef, messageConfigsRef, applySyncedPersisted, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
     linkedAccountsRef, setLinkedAccounts, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
     checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
     setCurrentNextPageTokens, currentNextPageTokensRef, groupMemberTokensRef, setChatNextPageToken, chatNextPageTokenRef, setChatStatusMessage,
@@ -683,7 +678,7 @@ export function useMailApp() {
   // チャット一覧（並び・ピン留め／名前を変えたものの一覧・消えたチャットを閉じる）は useChatList.ts
   const { senderList, pinnedChats, pinnedMsgs, nameChangedChats } = useChatList({
     session, groupedEmails, allUniqueEmails, chatConfigs, messageConfigs, isAccountVisible, isRoomVisible, roomVisibilityKey, checkAccounts,
-    checkInbox, checkArchive, checkSpam, checkTrash, checkSent, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender,
+    visibleBoxes, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender,
   });
 
   // アカウントを1つだけログアウトする・連携を外すは useAccounts.ts
@@ -767,7 +762,7 @@ export function useMailApp() {
   } = useMailboxActions({
     session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, emails, setEmails, persistedEmails, setPersistedEmails,
     chatConfigs, chatConfigsRef, messageConfigsRef, updateMessageConfig, updateChatConfig, updateChatConfigByRoomKey, syncConfigs, applySyncedPersisted,
-    resolveMessageAccountEmail, modal, exitAfterAction, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, revealedCrossPrompts, setRevealedCrossPrompts,
+    resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
     showErrorToast, accountSettings, emailModal, ownContextOf,
     selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
   });
@@ -802,7 +797,7 @@ export function useMailApp() {
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
-      revealedCrossPrompts, boxColors,
+      revealedCrossPrompts, visibleBoxes,
       chatCacheLimit,
       collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
       replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, draftChats, activeChatTab,
@@ -811,7 +806,7 @@ export function useMailApp() {
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter,
     },
     actions: {
-      setCheckInbox, setCheckArchive, setCheckSpam, setCheckTrash, setCheckSent, setCheckAccounts, setCheckOwnAddresses, setUseIconLabels, setAccountSetting, alwaysLoadImagesFor, changeChatTab,
+      setCheckAccounts, setCheckOwnAddresses, setUseIconLabels, setAccountSetting, alwaysLoadImagesFor, changeChatTab,
       ownAddressesFor, ownBookFor, roomOwnAddress, ownAddressOfEmail, ownContextOf,
       setReplySubject, onEditorChange, clearReplyTarget, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
       setRevealedCrossPrompts, updateChatConfig, setSelectedSender,

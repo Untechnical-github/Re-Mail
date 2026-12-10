@@ -7,6 +7,7 @@ import type { Email } from "../types/email";
 import { messageMatchesFilter, isActionBoxRestricted, getFindBarBoxKey, type OwnMatchContext } from "../lib/filterMatch";
 import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, keysOf } from "../lib/roomKey";
 import { capPinnedIds } from "../lib/pinnedIds";
+import { isShownEmail, type VisibleBoxes } from "../lib/visibleBoxes";
 import { logError, logWarn } from "../lib/safeLog";
 import { groupIdsByAccount, type MoveDestination } from "../lib/mailboxOps";
 import { mailIdentity } from "../lib/historySync";
@@ -17,7 +18,7 @@ import type { useMailSync } from "./useMailSync";
 export function useMailboxActions({
   session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, emails, setEmails, persistedEmails, setPersistedEmails,
   chatConfigs, chatConfigsRef, messageConfigsRef, updateMessageConfig, updateChatConfig, updateChatConfigByRoomKey, syncConfigs, applySyncedPersisted,
-  resolveMessageAccountEmail, modal, exitAfterAction, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, revealedCrossPrompts, setRevealedCrossPrompts,
+  resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
   showErrorToast, accountSettings, emailModal, ownContextOf,
   selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
 }: {
@@ -42,11 +43,8 @@ export function useMailboxActions({
   resolveMessageAccountEmail: (messageId: string) => string;
   modal: ModalState;
   exitAfterAction: () => void;
-  checkInbox: boolean;
-  checkArchive: boolean;
-  checkSpam: boolean;
-  checkTrash: boolean;
-  checkSent: boolean;
+  // 表示中の場所（受信箱＋送信済みで固定）。一括操作の対象はこの場所のメールと読み込んだメールだけ
+  visibleBoxes: VisibleBoxes;
   revealedCrossPrompts: string[];
   setRevealedCrossPrompts: SetState<string[]>;
   showErrorToast: (message: string) => void;
@@ -165,22 +163,8 @@ export function useMailboxActions({
     if (targetMode === "chat") {
       targets.forEach((chat: string) => {
         const chatEmails = groupedEmails[chat as RoomKeyStr] || [];
-        result.push(...chatEmails.filter((e) => {
-          const isTrash = e.labelIds?.includes("TRASH");
-          const isSpam = e.labelIds?.includes("SPAM");
-          const isInbox = e.labelIds?.includes("INBOX");
-          const isSent = e.labelIds?.includes("SENT") || e.isMe; 
-          const isArchive = !isTrash && !isSpam && !isInbox && !isSent; 
-          
-          // ★修正: モーダルでも送信済みの絶対権限を適用する
-          let isCurrentBox = false;
-          if (isSent) {
-              isCurrentBox = checkSent;
-          } else {
-              isCurrentBox = (isTrash && checkTrash) || (isSpam && checkSpam) || (isInbox && checkInbox) || (isArchive && checkArchive);
-          }
-          return isCurrentBox || revealedCrossPrompts.includes(e.id);
-        }));
+        // 表示中の場所（受信箱＋送信済み）のメールと、読み込みボタンで読み込んだメールだけ（app/lib/visibleBoxes.ts）
+        result.push(...chatEmails.filter((e) => isShownEmail(e, visibleBoxes, revealedCrossPrompts)));
       });
     } else {
       result = allUniqueEmails.filter((e) => targets.includes(e.id));
@@ -375,7 +359,7 @@ export function useMailboxActions({
       !!accountSettings[e.accountId || me]?.autoReadOnOpenChat);
     if (unread.length > 0) applyReadToIds(unread.map(e => e.id), true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いているチャット・届いたメール・設定・画面の表示が変わったときだけ確かめる（関数は描画ごとに作り直されるため入れない）
-  }, [selectedSender, groupedEmails, accountSettings, pageVisible, checkInbox, checkArchive, checkSpam, checkTrash, checkSent]);
+  }, [selectedSender, groupedEmails, accountSettings, pageVisible, visibleBoxes]);
 
   // アカウントの設定で「メールを開いたら既読にする」がオンなら、詳細を開いたメールを既読にする
   const openedMailId = emailModal?.email?.id;

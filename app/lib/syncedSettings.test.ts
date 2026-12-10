@@ -4,12 +4,17 @@ import { MAX_RECEIVE_ONLY_ADDRESSES } from "./ownAddresses";
 
 describe("sanitizeSyncedSettings", () => {
   it("決まった名前・型の値だけを残す（知らない名前・違う型・自由な文字列は捨てる）", () => {
-    expect(sanitizeSyncedSettings({ inbox: true, spam: "yes", iconLabels: false, note: "user@example.com", limit: 50 })).toEqual({ inbox: true, iconLabels: false });
+    expect(sanitizeSyncedSettings({ iconLabels: false, note: "user@example.com", limit: 50 })).toEqual({ iconLabels: false });
+    expect(sanitizeSyncedSettings({ iconLabels: "yes" })).toEqual({});
     expect(sanitizeSyncedSettings(null)).toEqual({});
     expect(sanitizeSyncedSettings([true])).toEqual({});
     expect(sanitizeSyncedSettings("{}")).toEqual({});
     // 外部の画像の設定は今はアカウント設定なので、共通設定には残さない
-    expect(sanitizeSyncedSettings({ alwaysLoadImages: true, inbox: false })).toEqual({ inbox: false });
+    expect(sanitizeSyncedSettings({ alwaysLoadImages: true, iconLabels: true })).toEqual({ iconLabels: true });
+  });
+
+  it("廃止した場所のチェックボックス（受信箱〜ゴミ箱）は、D1 に残っていても読まずに捨てる", () => {
+    expect(sanitizeSyncedSettings({ inbox: false, archive: true, spam: true, trash: true, sent: false, iconLabels: true })).toEqual({ iconLabels: true });
   });
 
   it("アカウントの表示チェックボックスは、アドレスの形のキーと真偽値だけを、上限の件数まで残す", () => {
@@ -28,9 +33,9 @@ describe("sanitizeSyncedSettings", () => {
 
 describe("syncedSettingsKey", () => {
   it("名前の順番が違っても同じ設定なら同じ値になり、値が違えば違う値になる", () => {
-    expect(syncedSettingsKey({ inbox: true, accounts: { "a@example.com": true, "b@example.com": false } }))
-      .toBe(syncedSettingsKey({ accounts: { "b@example.com": false, "a@example.com": true }, inbox: true }));
-    expect(syncedSettingsKey({ inbox: true })).not.toBe(syncedSettingsKey({ inbox: false }));
+    expect(syncedSettingsKey({ iconLabels: true, accounts: { "a@example.com": true, "b@example.com": false } }))
+      .toBe(syncedSettingsKey({ accounts: { "b@example.com": false, "a@example.com": true }, iconLabels: true }));
+    expect(syncedSettingsKey({ iconLabels: true })).not.toBe(syncedSettingsKey({ iconLabels: false }));
   });
 });
 
@@ -46,13 +51,13 @@ describe("共通設定とアカウント設定", () => {
   it("画面が持つ共通設定だけを取り出す（updatedAt は外す）", async () => {
     const { pickCommonSettings } = await import("./syncedSettings");
     // 宛先の表示は今はアカウント設定なので、共通設定としては保存しない
-    expect(pickCommonSettings({ inbox: true, iconLabels: false, showSentRecipients: true, showReceivedRecipients: false, updatedAt: 9, accounts: { "a@example.com": true } }))
-      .toEqual({ inbox: true, iconLabels: false, accounts: { "a@example.com": true } });
+    expect(pickCommonSettings({ iconLabels: false, showSentRecipients: true, showReceivedRecipients: false, updatedAt: 9, accounts: { "a@example.com": true } }))
+      .toEqual({ iconLabels: false, accounts: { "a@example.com": true } });
   });
 
   it("アカウント設定は決まった名前の真偽値だけを残す", async () => {
     const { sanitizeAccountSettings } = await import("./syncedSettings");
-    expect(sanitizeAccountSettings({ alwaysLoadImages: true, inbox: true, note: "x" })).toEqual({ alwaysLoadImages: true });
+    expect(sanitizeAccountSettings({ alwaysLoadImages: true, iconLabels: true, note: "x" })).toEqual({ alwaysLoadImages: true });
     expect(sanitizeAccountSettings({ alwaysLoadImages: "yes" })).toEqual({});
     expect(sanitizeAccountSettings(null)).toEqual({});
     expect(sanitizeAccountSettings({ showSentRecipients: true, showReceivedRecipients: false })).toEqual({ showSentRecipients: true, showReceivedRecipients: false });
@@ -67,15 +72,15 @@ describe("共通設定とアカウント設定", () => {
       "b@example.com": { showReceivedRecipients: true },
     });
     // 共通設定に無い・読めなかったときは何も写さない
-    expect(legacyAccountSettingsToCopy({ inbox: true }, accounts)).toEqual({});
+    expect(legacyAccountSettingsToCopy({ iconLabels: true }, accounts)).toEqual({});
     expect(legacyAccountSettingsToCopy(null, accounts)).toEqual({});
     expect(legacyAccountSettingsToCopy({ showSentRecipients: false }, {})).toEqual({});
   });
 
   it("写しのうち一番新しいものを選び、同じ時刻ならログインのセッションを持つアカウントの分を選ぶ", async () => {
     const { newestCommonSettings } = await import("./syncedSettings");
-    expect(newestCommonSettings([{ settings: { inbox: true, updatedAt: 10 }, preferred: true }, { settings: { inbox: false, updatedAt: 20 }, preferred: false }])).toEqual({ inbox: false, updatedAt: 20 });
-    expect(newestCommonSettings([{ settings: { inbox: false }, preferred: false }, { settings: { inbox: true }, preferred: true }])).toEqual({ inbox: true });
+    expect(newestCommonSettings([{ settings: { iconLabels: true, updatedAt: 10 }, preferred: true }, { settings: { iconLabels: false, updatedAt: 20 }, preferred: false }])).toEqual({ iconLabels: false, updatedAt: 20 });
+    expect(newestCommonSettings([{ settings: { iconLabels: false }, preferred: false }, { settings: { iconLabels: true }, preferred: true }])).toEqual({ iconLabels: true });
     expect(newestCommonSettings([])).toEqual({});
   });
 });

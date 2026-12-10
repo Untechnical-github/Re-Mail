@@ -43,17 +43,7 @@ export function reconcileFakeSentEmails(list: Email[]): Email[] {
   return supersededFakeIds.size === 0 ? list : list.filter(e => !supersededFakeIds.has(e.id));
 }
 
-export function getSavedBoxSettings(): { inbox?: boolean; archive?: boolean; spam?: boolean; trash?: boolean; sent?: boolean } | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const saved = localStorage.getItem("remail_box_settings");
-    return saved ? JSON.parse(saved) : null;
-  } catch {
-    return null;
-  }
-}
-
-// アカウント別の表示チェックボックス（受信箱/アーカイブ...とは別枠）。未設定のアカウントはデフォルトで表示扱いにする
+// アカウント別の表示チェックボックス。未設定のアカウントはデフォルトで表示扱いにする
 // 自分のアドレスごとの表示チェックボックス（キーは「アカウント 自分のアドレス」。共通設定 ownAddresses と同じもの）
 export function getSavedOwnAddressChecks(): Record<string, boolean> | null {
   if (typeof window === "undefined") return null;

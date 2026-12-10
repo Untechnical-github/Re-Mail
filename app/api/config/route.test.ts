@@ -27,10 +27,10 @@ describe("/api/config", () => {
     const fake = createFakeD1();
     ctx.db = fake;
     expect((await post({ chat_id: "田中太郎", account_email: ME, custom_name: "名前を変えた", is_pinned: true })).status).toBe(200);
-    expect((await post({ global_settings: { inbox: false } })).status).toBe(200);
+    expect((await post({ global_settings: { iconLabels: false } })).status).toBe(200);
     let configs = await get();
     expect(configs.find((c) => c.chat_id === "田中太郎")).toMatchObject({ custom_name: "名前を変えた", is_pinned: 1, account_email: ME });
-    expect(JSON.parse(String(configs.find((c) => c.chat_id === "__GLOBAL_SETTINGS__")?.custom_name))).toMatchObject({ inbox: false });
+    expect(JSON.parse(String(configs.find((c) => c.chat_id === "__GLOBAL_SETTINGS__")?.custom_name))).toMatchObject({ iconLabels: false });
     expect(JSON.stringify(fake.dump("chat_configs"))).not.toMatch(/example\.com|田中|名前を変えた/);
 
     await del("田中太郎", ME);
@@ -51,7 +51,7 @@ describe("/api/config", () => {
     ctx.db = fake;
     delete process.env.TOKEN_ENCRYPTION_KEY;
     expect((await post({ chat_id: "田中太郎", account_email: ME, custom_name: "名前" })).status).toBe(500);
-    expect((await post({ global_settings: { inbox: false } })).status).toBe(500);
+    expect((await post({ global_settings: { iconLabels: false } })).status).toBe(500);
     expect((await route.GET(new Request("https://x/api/config"))).status).toBe(500);
     expect(fake.dump("chat_configs")).toHaveLength(0);
   });

@@ -7,13 +7,9 @@
 import { isValidOwnAddress, normalizeAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "./ownAddresses";
 
 export const SYNCED_SETTING_TYPES = {
-  // 場所のチェックボックス（受信箱〜ゴミ箱）
-  inbox: "boolean",
-  archive: "boolean",
-  spam: "boolean",
-  trash: "boolean",
-  sent: "boolean",
-  // 送信ボタン・アクションバー・場所の表示を、文字にするかアイコンにするか
+  // 場所のチェックボックス（受信箱〜ゴミ箱。inbox / archive / spam / trash / sent）は廃止した（表示中の場所は受信箱＋送信済みで固定。
+  // app/lib/visibleBoxes.ts）。D1 に残っている値は読まずに捨て、次に保存したときに消える
+  // 送信ボタン・アクションバーを、文字にするかアイコンにするか
   iconLabels: "boolean",
   // 以前は共通設定だった宛先の表示（今はアカウント設定）。読むだけで、アカウント設定に写すのに使う（新しくは保存しない）
   showSentRecipients: "boolean",
@@ -28,7 +24,7 @@ export const SYNCED_SETTING_TYPES = {
 } as const;
 
 // 画面が持って保存する共通設定の名前（updatedAt は含めない）
-export const COMMON_SETTING_KEYS = ["inbox", "archive", "spam", "trash", "sent", "iconLabels", "accounts", "ownAddresses"] as const;
+export const COMMON_SETTING_KEYS = ["iconLabels", "accounts", "ownAddresses"] as const;
 
 // アカウント設定の一覧（アカウントごとに保存する）
 export const ACCOUNT_SETTING_TYPES = {

@@ -2,7 +2,8 @@
 
 import type { MutableRefObject } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
-import { ActionBar, PinIcon, WarningIcon, InboxIcon, ArchiveIcon, SendIcon, SpamIcon, TrashIcon } from "./ui";
+import { ActionBar, PinIcon, WarningIcon } from "./ui";
+import { isShownEmail } from "../lib/visibleBoxes";
 import { chatConfigTab } from "../lib/filterMatch";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { accountCheckState, isOwnAddressVisible, toggleAccountChecks, toggleOwnAddressCheck } from "../lib/ownAddresses";
@@ -41,17 +42,6 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                 />
               </button>
             </div>
-          </div>
-
-          <div className="p-3 border-b border-[#1E1F22] bg-[#232428] cursor-default">
-             <div className="flex flex-wrap gap-1 text-[11px] font-bold">
-                <label title="受信箱" onClick={(e) => e.stopPropagation()} className="flex items-center gap-1 cursor-pointer bg-[#313338] px-2 py-1.5 rounded flex-1 justify-center hover:bg-[#3f4147]"><input type="checkbox" checked={state.checkInbox} onChange={(e) => actions.setCheckInbox(e.target.checked)} className="accent-[#5865F2]" /> {state.useIconLabels ? <InboxIcon className="w-4 h-4" /> : "受信箱"}</label>
-                <label title="アーカイブ" onClick={(e) => e.stopPropagation()} className="flex items-center gap-1 cursor-pointer bg-[#313338] px-2 py-1.5 rounded flex-1 justify-center hover:bg-[#3f4147]"><input type="checkbox" checked={state.checkArchive} onChange={(e) => actions.setCheckArchive(e.target.checked)} className="accent-[#95A5A6]" /> {state.useIconLabels ? <ArchiveIcon className="w-4 h-4" /> : "アーカイブ"}</label>
-                {/* ★修正: 送信済みチェックボックスを並列で追加 */}
-                <label title="送信済" onClick={(e) => e.stopPropagation()} className="flex items-center gap-1 cursor-pointer bg-[#313338] px-2 py-1.5 rounded flex-1 justify-center hover:bg-[#3f4147]"><input type="checkbox" checked={state.checkSent} onChange={(e) => actions.setCheckSent(e.target.checked)} className="accent-[#1ABC9C]" /> {state.useIconLabels ? <SendIcon className="w-4 h-4" /> : "送信済"}</label>
-                <label title="迷惑" onClick={(e) => e.stopPropagation()} className="flex items-center gap-1 cursor-pointer bg-[#313338] px-2 py-1.5 rounded flex-1 justify-center hover:bg-[#3f4147]"><input type="checkbox" checked={state.checkSpam} onChange={(e) => actions.setCheckSpam(e.target.checked)} className="accent-[#FEE75C]" /> {state.useIconLabels ? <SpamIcon className="w-4 h-4" /> : "迷惑"}</label>
-                <label title="ゴミ箱" onClick={(e) => e.stopPropagation()} className="flex items-center gap-1 cursor-pointer bg-[#313338] px-2 py-1.5 rounded flex-1 justify-center hover:bg-[#3f4147]"><input type="checkbox" checked={state.checkTrash} onChange={(e) => actions.setCheckTrash(e.target.checked)} className="accent-[#DA373C]" /> {state.useIconLabels ? <TrashIcon className="w-4 h-4" /> : "ゴミ箱"}</label>
-             </div>
           </div>
 
           {/* アカウントのチェックボックス。自分のアドレスが2つ以上あるアカウントは、その下にアドレスを並べた2段にする（ownAddresses.ts） */}
@@ -166,30 +156,14 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               const allEmails = computed.groupedEmails[sender] || [];
               const config = state.chatConfigs[sender];
 
-              const visibleEmails = allEmails.filter((e) => {
-                 const isTrash = e.labelIds?.includes("TRASH");
-                 const isSpam = e.labelIds?.includes("SPAM");
-                 const isInbox = e.labelIds?.includes("INBOX");
-                 const isSent = e.labelIds?.includes("SENT") || e.isMe; 
-                 const isArchive = !isTrash && !isSpam && !isInbox && !isSent; 
-                 
-                 if (!actions.isAccountVisible(e.accountId)) return false;
-
-                 // ★修正: 送信済みチェックを「絶対優先」に書き換え
-                 let isCurrentBox = false;
-                 if (isSent) {
-                     isCurrentBox = state.checkSent;
-                 } else {
-                     isCurrentBox = (isTrash && state.checkTrash) || (isSpam && state.checkSpam) || (isInbox && state.checkInbox) || (isArchive && state.checkArchive);
-                 }
-
-                 if (!isCurrentBox && !state.revealedCrossPrompts.includes(e.id)) return false;
-                 return true;
-              });
-
+              // 表示中の場所（受信箱＋送信済み）のメールと、読み込みボタンで読み込んだメールだけを数える（app/lib/visibleBoxes.ts）
+              const visibleEmails = allEmails.filter((e) => actions.isAccountVisible(e.accountId) && isShownEmail(e, state.visibleBoxes, state.revealedCrossPrompts));
               const isDraft = state.draftChats.includes(sender) && allEmails.length === 0;
-              const latestEmail = visibleEmails[0];
-              if (!latestEmail && !isDraft) return null;
+              // ピン留めしたチャットは、表示中の場所のメールが無くても出す（いちばん新しいメールを見出しにする）。
+              // 手動で作ったばかりのメール0通のグループも出す（senderList と同じ決まり）
+              const isEmptyManualGroup = allEmails.length === 0 && !!config?.isGroup && !config.filterCriteria;
+              const latestEmail = visibleEmails[0] || (config?.isPinned ? allEmails.find((e) => actions.isAccountVisible(e.accountId)) : undefined);
+              if (!latestEmail && !isDraft && !isEmptyManualGroup) return null;
 
               const isSelected = state.selectedIds.includes(sender);
               // 表示されているメールに未読があるチャットは、少し太く・明るく出す（Gmail の未読と同じ）
@@ -217,35 +191,10 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
 
               const isActionGrayedOut = isMoveGrayedOut || isPinGrayedOut || isDeleteGrayedOut;
 
-              // グラデーション色を計算（SENTを最優先：ゴミ箱内の送信済みも緑扱い）
-              const colorsSet = new Set<string>();
-              allEmails.forEach((e) => {
-                if (!actions.isAccountVisible(e.accountId)) return;
-                const isSentE = e.labelIds?.includes("SENT") || e.isMe;
-                const isTrashE = !isSentE && e.labelIds?.includes("TRASH");
-                const isSpamE  = !isSentE && e.labelIds?.includes("SPAM");
-                const isInboxE = !isSentE && !isTrashE && !isSpamE && e.labelIds?.includes("INBOX");
-                if (isSentE && (state.checkSent || isChatOnlySent)) colorsSet.add(state.boxColors.sent);
-                else if (isTrashE && state.checkTrash) colorsSet.add(state.boxColors.trash);
-                else if (isSpamE  && state.checkSpam)  colorsSet.add(state.boxColors.spam);
-                else if (isInboxE && state.checkInbox) colorsSet.add(state.boxColors.inbox);
-                else if (!isSentE && !isTrashE && !isSpamE && !isInboxE && state.checkArchive) colorsSet.add(state.boxColors.archive);
-              });
-              const colors = Array.from(colorsSet);
-              
-              let wrapperStyle: React.CSSProperties = { borderRadius: '0.5rem' };
-              let innerClass = `flex items-center px-2 py-2 rounded cursor-pointer transition ${isActionGrayedOut ? 'opacity-30 pointer-events-none grayscale' : ''} ${state.selectionMode.startsWith("chat_") ? (isSelected ? 'bg-[rgba(88,101,242,0.2)]' : 'hover:bg-[#35373C]') : (isOpened ? 'bg-[#404249] text-white' : 'hover:bg-[#35373C] text-gray-400 hover:text-gray-200')}`;
-              let innerStyle: React.CSSProperties = {};
-
-              if (colors.length === 1) {
-                  wrapperStyle = { ...wrapperStyle, border: `2px solid ${colors[0]}` };
-              } else if (colors.length > 1) {
-                  wrapperStyle = { ...wrapperStyle, background: `linear-gradient(45deg, ${colors.join(', ')})`, padding: '2px', border: 'none' };
-                  innerClass = innerClass.replace('px-2 py-2', 'px-2 py-1.5'); 
-                  innerStyle = { borderRadius: '0.4rem', backgroundColor: isOpened ? '#404249' : '#2B2D31', width: '100%', height: '100%' };
-              } else {
-                  wrapperStyle = { ...wrapperStyle, border: `2px solid transparent` };
-              }
+              // 場所の色分けは廃止した（場所は選択時・詳細で文字で出す）
+              const wrapperStyle: React.CSSProperties = { borderRadius: '0.5rem', border: '2px solid transparent' };
+              const innerClass = `flex items-center px-2 py-2 rounded cursor-pointer transition ${isActionGrayedOut ? 'opacity-30 pointer-events-none grayscale' : ''} ${state.selectionMode.startsWith("chat_") ? (isSelected ? 'bg-[rgba(88,101,242,0.2)]' : 'hover:bg-[#35373C]') : (isOpened ? 'bg-[#404249] text-white' : 'hover:bg-[#35373C] text-gray-400 hover:text-gray-200')}`;
+              const innerStyle: React.CSSProperties = {};
 
               const senderIdx = computed.senderList.indexOf(sender);
               return (
@@ -342,7 +291,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                       </div>
                       <div className="text-[10px] text-[#5865F2] font-bold mt-0.5">{isDraft ? "新規作成中" : `${count}件のメッセージ`}</div>
                       <div className={`text-xs truncate mt-0.5 ${hasUnread ? "font-semibold text-gray-300" : "text-gray-500"}`}>
-                        {isDraft ? "まだメッセージがありません" : previewSubject}
+                        {isDraft || isEmptyManualGroup ? "まだメッセージがありません" : previewSubject}
                       </div>
                     </div>
                   </div>

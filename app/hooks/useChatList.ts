@@ -6,10 +6,11 @@ import type { ChatConfig, MessageConfig } from "../types/mail";
 import type { Email } from "../types/email";
 import { type RoomKeyStr, decodeRoomKey, keysOf } from "../lib/roomKey";
 import type { SetState } from "./mailAppTypes";
+import { isShownEmail, shouldListChat, type VisibleBoxes } from "../lib/visibleBoxes";
 
 export function useChatList({
   session, groupedEmails, allUniqueEmails, chatConfigs, messageConfigs, isAccountVisible, isRoomVisible, roomVisibilityKey, checkAccounts,
-  checkInbox, checkArchive, checkSpam, checkTrash, checkSent, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender,
+  visibleBoxes, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender,
 }: {
   session: Session | null;
   groupedEmails: Record<RoomKeyStr, Email[]>;
@@ -21,11 +22,8 @@ export function useChatList({
   isRoomVisible: (room: RoomKeyStr) => boolean;
   roomVisibilityKey: string;
   checkAccounts: Record<string, boolean>;
-  checkInbox: boolean;
-  checkArchive: boolean;
-  checkSpam: boolean;
-  checkTrash: boolean;
-  checkSent: boolean;
+  // 表示中の場所（受信箱＋送信済みで固定。app/lib/visibleBoxes.ts）
+  visibleBoxes: VisibleBoxes;
   revealedCrossPrompts: string[];
   draftChats: string[];
   hasLoadedOnceRef: MutableRefObject<boolean>;
@@ -35,30 +33,12 @@ export function useChatList({
 }) {
   const senderList = useMemo<RoomKeyStr[]>(() => {
 
+    // 表示中の場所（受信箱＋送信済み）のメールと、読み込みボタンで読み込んだメールだけを見る（app/lib/visibleBoxes.ts）
+    const revealed = new Set(revealedCrossPrompts);
+    const shownEmails = (sender: RoomKeyStr) => (groupedEmails[sender] || []).filter(e => isAccountVisible(e.accountId) && isShownEmail(e, visibleBoxes, revealed));
     const getLatestValidDate = (sender: RoomKeyStr): number => {
-      const allEmails = groupedEmails[sender] || [];
-
-      const validEmails = allEmails.filter((e) => {
-        const isTrash = e.labelIds?.includes("TRASH");
-        const isSpam = e.labelIds?.includes("SPAM");
-        const isInbox = e.labelIds?.includes("INBOX");
-        const isSent = e.labelIds?.includes("SENT") || e.isMe;
-        const isArchive = !isTrash && !isSpam && !isInbox && !isSent;
-
-        if (!isAccountVisible(e.accountId)) return false;
-
-        // ★修正: 送信済みの「絶対権限（他のラベルを無視）」を適用
-        let isCurrentBox = false;
-        if (isSent) {
-            isCurrentBox = checkSent;
-        } else {
-            isCurrentBox = (isTrash && checkTrash) || (isSpam && checkSpam) || (isInbox && checkInbox) || (isArchive && checkArchive);
-        }
-
-        return isCurrentBox || revealedCrossPrompts.includes(e.id);
-      });
-
-      return validEmails[0] ? new Date(validEmails[0].date).getTime() : 0;
+      const first = shownEmails(sender)[0];
+      return first ? new Date(first.date).getTime() : 0;
     };
 
     const allRoomKeys = Array.from(new Set([...keysOf(groupedEmails), ...draftChats])) as RoomKeyStr[];
@@ -67,31 +47,16 @@ export function useChatList({
       const config = chatConfigs[sender];
       // 表示しないアカウント・自分のアドレスのチャットは、下書きだけのチャット・ピン留めしたチャットも出さない
       if (!isRoomVisible(sender)) return false;
-
-      // 「作成」で作った未送信の下書きチャットは、送信するまで無条件で一覧に表示する
-      if (draftChats.includes(sender) && (!groupedEmails[sender] || groupedEmails[sender].length === 0)) return true;
-
-      const hasDisplayableEmail = (groupedEmails[sender] || []).some((e) => {
-        const isTrash = e.labelIds?.includes("TRASH");
-        const isSpam = e.labelIds?.includes("SPAM");
-        const isInbox = e.labelIds?.includes("INBOX");
-        const isSent = e.labelIds?.includes("SENT") || e.isMe;
-        const isArchive = !isTrash && !isSpam && !isInbox && !isSent;
-
-        if (!isAccountVisible(e.accountId)) return false;
-
-        if (revealedCrossPrompts.includes(e.id)) return true;
-
-        // ★修正: 送信済みの判定を最初に持ってくることで絶対的な権限を持たせる
-        if (isSent) return checkSent;
-        if (isTrash) return checkTrash;
-        if (isSpam) return checkSpam;
-        if (isArchive) return checkArchive;
-        return checkInbox;
+      return shouldListChat({
+        emails: (groupedEmails[sender] || []).filter(e => isAccountVisible(e.accountId)),
+        boxes: visibleBoxes,
+        revealed,
+        isPinned: !!config?.isPinned,
+        // 手動で作ったグループ（フィルターのグループではないもの）。メールが1通も無いうちはグループタブに出し続ける
+        isManualGroup: !!config?.isGroup && !config.filterCriteria,
+        // 「作成」で作った未送信の下書きチャットは、送信するまで一覧に表示する
+        isDraft: draftChats.includes(sender),
       });
-
-      if (!hasDisplayableEmail && !config?.isPinned) return false;
-      return true;
 
     }).sort((a: RoomKeyStr, b: RoomKeyStr): number => {
       // 作成直後の下書きチャットは通常のチャットと同様、一番上（ピン留めより上）に表示する
@@ -107,7 +72,7 @@ export function useChatList({
       const timeB = getLatestValidDate(b);
       return (isNaN(timeB) ? 0 : timeB) - (isNaN(timeA) ? 0 : timeA);
     });
-  }, [groupedEmails, chatConfigs, messageConfigs, checkSent, checkInbox, checkArchive, checkSpam, checkTrash, checkAccounts, roomVisibilityKey, session, revealedCrossPrompts, draftChats]);
+  }, [groupedEmails, chatConfigs, messageConfigs, visibleBoxes, checkAccounts, roomVisibilityKey, session, revealedCrossPrompts, draftChats]);
 
   // ピン留め一覧・リセット画面（すべてのチャット/メッセージから選ぶ）で使う
   const pinnedChats = keysOf(chatConfigs).filter(k => chatConfigs[k]?.isPinned);

@@ -4,30 +4,10 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
 
-// 確認のモーダルで、選んだチャット／メッセージのうち、いま表示している場所（受信箱〜ゴミ箱のチェック）のメールを集める
-function getActionableEmails(app: MailAppHook, targets: string[], targetMode: string) {
-  const { checkTrash, checkSpam, checkInbox, checkArchive, checkSent, revealedCrossPrompts } = app.state;
-  const { groupedEmails, allUniqueEmails } = app.computed;
-  let result: Email[] = [];
-  if (targetMode === "chat") {
-    targets.forEach((chat: string) => {
-      const chatEmails = groupedEmails[chat as RoomKeyStr] || [];
-      result.push(...chatEmails.filter((e) => {
-        const isTrash = e.labelIds?.includes("TRASH");
-        const isSpam = e.labelIds?.includes("SPAM");
-        const isInbox = e.labelIds?.includes("INBOX");
-        const isSent = e.labelIds?.includes("SENT") || e.isMe; // ★追加
-        const isArchive = !isTrash && !isSpam && !isInbox && !isSent; // ★修正
-        
-        // ★修正: checkSent の判定を追加
-        const isCurrentBox = (isTrash && checkTrash) || (isSpam && checkSpam) || (isInbox && checkInbox) || (isSent && checkSent) || (isArchive && checkArchive);
-        return isCurrentBox || revealedCrossPrompts.includes(e.id);
-      }));
-    });
-  } else {
-    result = allUniqueEmails.filter((e) => targets.includes(e.id));
-  }
-  return result;
+// 確認のモーダルで、選んだチャット／メッセージのうち、表示中の場所（受信箱＋送信済み）と読み込んだメールを集める
+// （useMailboxActions.ts の getActionableEmails と同じ決まり）
+function getActionableEmails(app: MailAppHook, targets: string[], targetMode: string): Email[] {
+  return app.actions.getActionableEmails(targets, targetMode);
 }
 
 // ピン留め（永続読み込み）の確認
