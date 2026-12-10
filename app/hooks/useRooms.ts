@@ -92,7 +92,7 @@ export function useRooms({
   useEffect(() => { groupedEmailsRef.current = groupedEmails; }, [groupedEmails]);
 
   // メッセージID → 所属ルームキーの逆引き。フィルターツールで複数ルームにまたがる
-  // メッセージを一括非表示/ピン留めする際、各メッセージ自身の本来のルームを正しく特定するために使う。
+  // メッセージを一括ピン留めする際、各メッセージ自身の本来のルームを正しく特定するために使う。
   // 自分が送ったメールは宛先の人のチャットすべてに出る（1通が複数のルームに入る）ので、ここには最後に見つけたルームが入る。
   // どのルームでも同じアカウントなので、アカウントの判定には使える。ルームそのものが要るときは roomOfMessage を使う
   const emailRoomMap = useMemo(() => {
@@ -103,7 +103,7 @@ export function useRooms({
 
   // メッセージが実際にどのアカウントに属するかを解決する。
   // 1) 既にそのメッセージの設定行が存在すればそのアカウントを最優先で再利用する
-  //    （非表示化した後にメールデータがローカルから消えても、unhide時に同じキーへ確実に書き戻すため）
+  //    （ピン留めした後にメールデータがローカルから消えても、解除時に同じキーへ確実に書き戻すため）
   // 2) groupedEmailsのroomキー（既に正しいアカウントで複合化済み）
   // 3) メール自身のaccountId
   // 4) どれも無ければメインアカウントにフォールバック
@@ -125,7 +125,7 @@ export function useRooms({
 
   // メッセージ単位の設定（messageConfigs）を引くための複合キーを作る。そのメッセージが
   // 実際に属するアカウントで複合化するため、連携アカウントをまたいでメッセージIDが
-  // 衝突しても互いの非表示/ピン留め状態が混ざらない
+  // 衝突しても互いのピン留め状態が混ざらない
   const messageConfigKey = (messageId: string, accountHint?: string): RoomKeyStr => encodeRoomKey(resolveMessageAccountEmail(messageId, accountHint), messageId as LocalKey);
 
   // ルーム内の相手メールアドレスを推定する（「作成」機能での重複チャット判定・検索に使用）。

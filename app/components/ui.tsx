@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { chatConfigTab } from "../lib/filterMatch";
+import { chatConfigTab, isActionBoxRestricted, getFindBarBoxKey } from "../lib/filterMatch";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
@@ -355,17 +355,6 @@ export function ReadIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
-// 非表示（目に斜線）。この1つだけ線画スタイル（斜線が塗りつぶしを突き抜けて見えるようにするため）
-export function HideIcon({ className = "w-4 h-4" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z" />
-      <circle cx="12" cy="12" r="2.5" />
-      <line x1="3" y1="3" x2="21" y2="21" />
-    </svg>
-  );
-}
-
 export function InboxIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -416,12 +405,12 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
   const isAnySelection = selectionMode === `${modePrefix}_select`;
   const hasItems = selectedIds.length > 0;
 
-  // チャットのピン留め・非表示は制限なし。メッセージは従来通り
+  // チャットのピン留め・アーカイブは制限なし。メッセージは場所で決まる
   const isActionRestrictedForAll = (action: string): boolean => {
     if (!hasItems) return false;
     return selectedIds.every((id: string) => {
       if (isChat) {
-        if (action === "pin" || action === "hide") return false;
+        if (action === "pin" || action === "archive") return false;
         const chatEmails: Email[] = app.computed.groupedEmails[id as RoomKeyStr] || [];
         if (chatEmails.length === 0) return false;
         if (action === "delete")
@@ -434,8 +423,10 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
         const isTrash = msg.labelIds?.includes("TRASH");
         const isSpam = msg.labelIds?.includes("SPAM");
         const isSent = msg.labelIds?.includes("SENT") || msg.isMe;
-        // ピン留め・非表示は送信済みメールも対象にできる（ゴミ箱・迷惑メールのみ対象外）
-        if (action === "pin" || action === "hide") return isTrash || isSpam;
+        // ピン留めは送信済みメールも対象にできる（ゴミ箱・迷惑メールのみ対象外）
+        if (action === "pin") return isTrash || isSpam;
+        // アーカイブはアーカイブ済み・送信済みのメールには使えない
+        if (action === "archive") return isActionBoxRestricted("archive", getFindBarBoxKey(msg));
         if (action === "delete") return isTrash || isSent;
         if (action === "move") return isSent;
       }
@@ -454,7 +445,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
     // 全チャット/メッセージから選ぶ画面を開く
     if (action === "reset") return false;
     if (!isAnySelection || !hasItems) return true;
-    if ((action === "pin" || action === "hide") && !isChat && !hasSelectedTarget) return true;
+    if (action === "pin" && !isChat && !hasSelectedTarget) return true;
     return isActionRestrictedForAll(action);
   };
 
@@ -660,10 +651,12 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
         {renderLabel("移動", <FolderIcon className="w-4 h-4" />, true)}
       </button>
 
-      {/* 非表示 */}
-      <button onClick={() => handleMenuBarClick(`${modePrefix}_hide`)} className={getBtnClass("hide")}>
-        {renderLabel("非表示", <HideIcon className="w-4 h-4" />, true)}
-      </button>
+      {/* アーカイブ（Gmail のアーカイブ。Re:Mail 独自の非表示は廃止した） */}
+      {!isChat && (
+        <button onClick={() => handleMenuBarClick(`${modePrefix}_archive`)} className={getBtnClass("archive")}>
+          {renderLabel("アーカイブ", <ArchiveIcon className="w-4 h-4" />, true)}
+        </button>
+      )}
 
       {/* 削除 */}
       <button onClick={() => handleMenuBarClick(`${modePrefix}_delete`)} className={getBtnClass("delete", true)}>

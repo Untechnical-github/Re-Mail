@@ -21,6 +21,15 @@ const insertRaw = (fake: FakeD1, user: string, account: string, chat: string, cu
     .bind(user, account, chat, custom).exec();
 
 describe("saveConfig / openConfigs / deleteConfig", () => {
+  it("非表示は廃止したので、前に非表示だった行も保存し直すと「表示」の値で書く（列は消さない）", async () => {
+    const fake = createFakeD1(); const db = fake as unknown as Db;
+    await store.saveConfig(db, U, { chat_id: "田中太郎", account_email: U, custom_name: null });
+    await fake.prepare("UPDATE chat_configs SET is_hidden = 1, hidden_at_date = '2026-01-01T00:00:00.000Z', unhide_on_new = 1").bind().exec();
+    await store.saveConfig(db, U, { chat_id: "田中太郎", account_email: U, custom_name: "田中さん", is_pinned: true });
+    const rows = await store.openConfigs(db, U);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ is_pinned: 1, is_hidden: 0, hidden_at_date: null, unhide_on_new: 0 });
+  });
   it("保存した値が元どおりに読め、D1 にはアドレス・相手名・名前が平文で残らない", async () => {
     const fake = createFakeD1(); const db = fake as unknown as Db;
     const custom = JSON.stringify({ name: "田中さん", forceFetch: true, ids: ["18c2f0a1b2c3d4e5"] });

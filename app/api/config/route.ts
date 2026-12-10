@@ -65,9 +65,6 @@ export async function POST(request: Request) {
       account_email: String(body.account_email),
       custom_name: typeof body.custom_name === "string" ? body.custom_name : null,
       is_pinned: !!body.is_pinned,
-      is_hidden: !!body.is_hidden,
-      hidden_at_date: body.hidden_at_date || null,
-      unhide_on_new: !!body.unhide_on_new,
     });
     return NextResponse.json({ success: true });
   } catch (error: unknown) {

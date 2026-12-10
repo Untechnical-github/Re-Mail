@@ -1,10 +1,10 @@
-// 選択したチャット・メールへの操作（非表示・ピン留め・移動・削除・既読／未読）と、継続フィルターの自動適用・開いたら既読にする。
+// 選択したチャット・メールへの操作（アーカイブ・ピン留め・移動・削除・既読／未読）と、継続フィルターの自動適用・開いたら既読にする。
 // useMailApp.ts から分けた（動きは変えない）。Gmail への反映はアカウントごとに1回だけ送る（postMailboxChange）
 import { useState, useEffect, useRef, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { ChatConfig, MessageConfig, ModalState, SelectionMode, ModalTargetMode } from "../types/mail";
 import type { Email } from "../types/email";
-import { messageMatchesFilter, type OwnMatchContext } from "../lib/filterMatch";
+import { messageMatchesFilter, isActionBoxRestricted, getFindBarBoxKey, type OwnMatchContext } from "../lib/filterMatch";
 import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, keysOf } from "../lib/roomKey";
 import { capPinnedIds } from "../lib/pinnedIds";
 import { logError, logWarn } from "../lib/safeLog";
@@ -64,8 +64,6 @@ export function useMailboxActions({
   fetchChatCrossbox: ReturnType<typeof useMailSync>["fetchChatCrossbox"];
   safeBack: () => void;
 }) {
-  // メッセージ単位の非表示のコア処理。modal状態に依存しないため、確認モーダル経由の実行と
-  // 継続フィルターの自動適用エンジンの両方から呼べる
   // メッセージのルーム。開いているチャットに入っていればそのチャット（複数のチャットに出るメールで、操作した場所を優先する）
   const roomOfMessage = (id: string): RoomKeyStr | undefined =>
     selectedSender && (groupedEmails[selectedSender] || []).some(e => e.id === id) ? selectedSender : emailRoomMap.get(id);
@@ -78,9 +76,6 @@ export function useMailboxActions({
   };
   // そのメールが、操作しようとしているアカウントのものか（同じ ID のほかのアカウントのメールは変えない）
   const isTargetCopy = (e: Email): boolean => (e.accountId || session?.user?.email || "") === accountOfMessage(e.id);
-  const applyHideToIds = (ids: string[]) => {
-    ids.forEach(id => updateMessageConfig(asLocalKey(id), { isHidden: true, hiddenAtDate: new Date().toISOString(), roomId: roomOfMessage(id) }, accountOfMessage(id)));
-  };
 
   // メッセージ単位のピン留めのコア処理。modal状態に依存しないため、確認モーダル経由の実行と
   // 継続フィルターの自動適用エンジンの両方から呼べる（合計上限100件、TRASH/SPAMは対象外）
@@ -117,10 +112,7 @@ export function useMailboxActions({
       const category = key.slice(0, firstColon);
       const level = key.slice(firstColon + 1, secondColon);
       const id = key.slice(secondColon + 1);
-      if (category === "hide") {
-        if (level === "chat") updateChatConfigByRoomKey(id as RoomKeyStr, { isHidden: false, hiddenAtDate: undefined, unhideOnNew: false });
-        else updateMessageConfig(asLocalKey(id), { isHidden: false }, resolveMessageAccountEmail(id));
-      } else if (category === "pin") {
+      if (category === "pin") {
         if (level === "chat") {
           updateChatConfigByRoomKey(id as RoomKeyStr, { isPinned: false, forceFetch: false, persistedIds: null });
           pinChatTargets.push(id as RoomKeyStr);
@@ -297,13 +289,8 @@ export function useMailboxActions({
       applyDeleteToIds(deleteEmails.map((e) => e.id));
       if (targetMode === "chat" && selectedSender !== null && targets.includes(selectedSender)) setSelectedSender(null);
     }
-    else if (type === "confirm_hide") {
-      if (targetMode === "msg") {
-        applyHideToIds(targets);
-      } else {
-        (targets as RoomKeyStr[]).forEach(target => updateChatConfigByRoomKey(target, { isHidden: true, hiddenAtDate: new Date().toISOString() }));
-        if (selectedSender !== null && targets.includes(selectedSender)) setSelectedSender(null);
-      }
+    else if (type === "confirm_archive" && targetMode === "msg") {
+      applyArchiveToIds(targets);
     }
     else if (type === "confirm_unpin") {
       if (targetMode === "chat") {
@@ -353,6 +340,16 @@ export function useMailboxActions({
     });
   };
 
+  // メールのアーカイブ（Gmail の「アーカイブ」と同じ。受信箱・迷惑メール・ゴミ箱から外す）。その1通だけを動かし、チャットは一覧に残る。
+  // アーカイブ済み・送信済みのメールは対象にしない（isActionBoxRestricted と同じ決まり）。継続フィルターからも呼ぶ
+  const applyArchiveToIds = (ids: string[]) => {
+    const wanted = new Set(ids);
+    const targets = allUniqueEmails
+      .filter(e => wanted.has(e.id) && isTargetCopy(e) && !isActionBoxRestricted("archive", getFindBarBoxKey(e)))
+      .map(e => e.id);
+    if (targets.length > 0) applyMoveToIds([{ ids: [...new Set(targets)], destination: "ARCHIVE" }]);
+  };
+
   const executeBatchMove = async (groups: { ids: string[], destination: string }[]) => {
     applyMoveToIds(groups);
     exitAfterAction();
@@ -390,15 +387,17 @@ export function useMailboxActions({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたメールと設定が変わったときだけ確かめる（関数は描画ごとに作り直されるため入れない）
   }, [openedMailId, accountSettings]);
 
-  // 継続フィルター（非表示/ピン留め/移動/削除）の自動適用エンジン。
+  // 継続フィルター（アーカイブ/ピン留め/移動/削除）の自動適用エンジン。
   // allUniqueEmails が更新される（新着メール取得・タブ復帰時の再取得など）たびに、各継続フィルターの
   // filterLastAppliedAt より新しい日時のメールだけを対象に、1回だけ自動的にアクションを適用する
-  // （Gmail自身のフィルター機能と同じ考え方）。手動で元に戻した（非表示解除等）メッセージは
+  // （Gmail自身のフィルター機能と同じ考え方）。手動で元に戻した（受信箱へ戻した等）メッセージは
   // カットオフより古い日時のまま残るため、次回以降の自動走査で再び対象になることはない
   useEffect(() => {
     keysOf(chatConfigsRef.current).forEach(stateKey => {
       const cfg = chatConfigsRef.current[stateKey];
       if (!cfg?.filterAction || !cfg.filterContinuous || !cfg.filterCriteria) return;
+      // 廃止した「非表示」の継続フィルターはどのメールにも効かせない（Gmail を変えない。README §13.11）
+      if (cfg.filterAction === "hide") return;
       const { accountEmail, localKey } = decodeRoomKey(stateKey);
       const cutoff = new Date(cfg.filterLastAppliedAt || cfg.filterCreatedAt || 0).getTime();
       const newMatches = allUniqueEmails.filter((e) => {
@@ -409,8 +408,8 @@ export function useMailboxActions({
       });
       if (newMatches.length === 0) return;
       const ids = newMatches.map((e) => e.id);
-      if (cfg.filterAction === "hide") {
-        applyHideToIds(ids);
+      if (cfg.filterAction === "archive") {
+        applyArchiveToIds(ids);
       } else if (cfg.filterAction === "pin") {
         applyPinToIds(ids);
       } else if (cfg.filterAction === "move") {
@@ -470,11 +469,11 @@ export function useMailboxActions({
       }
     } else if (act === "unpin") {
       setModal({ type: "confirm_unpin", targetMode: targetMode as ModalTargetMode, targets: [...selectedIds] });
-    } else if (act === "hide") {
+    } else if (act === "archive") {
       if (targetMode === "chat") {
-        setModal({ type: "confirm_hide", targetMode: "chat", targets: [...selectedIds] });
+        setModal({ type: "confirm_archive", targetMode: "chat", targets: [...selectedIds] });
       } else {
-        setModal({ type: "categorized_action_select", targetMode: "msg", targets: [...selectedIds], action: "hide" });
+        setModal({ type: "categorized_action_select", targetMode: "msg", targets: [...selectedIds], action: "archive" });
       }
     } else if (act === "delete") {
       // 選択がすべてグループチャットの場合は、実メールを一切触らない専用の削除フローにする
@@ -520,7 +519,7 @@ export function useMailboxActions({
   };
 
   return {
-    applyHideToIds, applyPinToIds, executeResetSelection, executePin, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, executeBatchMove,
+    applyArchiveToIds, applyPinToIds, executeResetSelection, executePin, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, executeBatchMove,
     enterSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
   };
 }

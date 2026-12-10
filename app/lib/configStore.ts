@@ -65,9 +65,6 @@ export type ConfigInput = {
   account_email: string;
   custom_name: string | null;
   is_pinned?: boolean;
-  is_hidden?: boolean;
-  hidden_at_date?: string | null;
-  unhide_on_new?: boolean;
 };
 
 // 1つの設定を、userEmail の置き場所に保存する
@@ -77,7 +74,8 @@ export async function saveConfig(db: Db, userEmail: string, input: ConfigInput):
   const sealed = await sealRow(input.chat_id, customName, rowCrypto, input.account_email);
   await db.prepare(UPSERT_SQL).bind(
     await addressKey(userEmail), await addressKey(input.account_email), sealed.chatId, sealed.customName,
-    input.is_pinned ? 1 : 0, input.is_hidden ? 1 : 0, input.hidden_at_date || null, input.unhide_on_new ? 1 : 0,
+    // 非表示（is_hidden・hidden_at_date・unhide_on_new）は廃止した。列は残したまま、書くたびに「表示」に戻す（README §8.3）
+    input.is_pinned ? 1 : 0, 0, null, 0,
   ).run();
 }
 
@@ -127,7 +125,7 @@ async function writeReservedRow(db: Db, userEmail: string, chatId: string, value
 // ---- アカウントごとの置き場所 ----
 // 設定は「そのアカウント自身」の置き場所（user_email = そのアカウント）に保存する。こうすると、そのアカウントだけで
 // ログインしても同じ設定で使える（ログインできる＝同じ人とみなす）。
-// - アカウント設定・チャットの設定（ピン留め・非表示・名前変更・グループ・フィルター）：そのアカウントの置き場所
+// - アカウント設定・チャットの設定（ピン留め・名前変更・グループ・フィルター）：そのアカウントの置き場所
 // - 共通設定：ログインしている全アカウントの置き場所に同じものを書き、一番新しいもの（updatedAt）を使う
 
 const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();

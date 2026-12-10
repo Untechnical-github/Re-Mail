@@ -227,11 +227,11 @@ export function useChatNavigation({
   };
 
   // 「作成」モーダルで複数の宛先を選んだ場合のグループチャット作成。
-  // members/hideMemberIndividualChats は contactDirectory 由来の複合キーと、新規入力の生アドレスが混在する。
+  // members は contactDirectory 由来の複合キーと、新規入力の生アドレスが混在する。
   // accountEmail はこのグループ自身をどのアカウント名義で作るか（「作成」モーダルのアカウント選択UIから
   // 渡される。未指定時はメインアカウント）
   // ownAddress はグループの自分のアドレス（差出人）。未指定なら、既存のチャットから選んだメンバーがみな同じ自分のアドレスならそれ、違えば主アドレス
-  const createGroupChat = async (name: string, members: string[], memberAddresses: string[], mode: GroupMode, hideMemberIndividualChats: string[], accountEmail?: string, ownAddress?: string) => {
+  const createGroupChat = async (name: string, members: string[], memberAddresses: string[], mode: GroupMode, accountEmail?: string, ownAddress?: string) => {
     const myEmail = accountEmail || session?.user?.email || "";
     const memberOwns = new Set(members.map(m => { try { return decodeRoomKey(m).ownAddress; } catch { return ""; } }).filter(Boolean));
     const groupOwn = (ownAddress || (memberOwns.size === 1 ? [...memberOwns][0] : myEmail)).trim().toLowerCase();
@@ -244,22 +244,9 @@ export function useChatNavigation({
     };
     const localMembers = members.map(m => decodeRoomKey(toMemberKey(m)).partnerKey);
 
-    // グループ作成によって新たに非表示にするメンバーだけを記録する（既に非表示だったものは対象外。
-    // グループ削除時にこの一覧の分だけ非表示を解除するため）
-    const groupHiddenMembers = hideMemberIndividualChats
-      .map(toMemberKey)
-      .filter(member => groupedEmails[member] && !chatConfigsRef.current[member]?.isHidden)
-      .map(member => decodeRoomKey(member).localKey);
-
     await updateChatConfig(groupRoomLocal, {
       customName: name, isGroup: true, groupMembers: localMembers, groupMemberAddresses: memberAddresses, groupMode: mode,
-      groupHiddenMembers,
     }, myEmail);
-
-    groupHiddenMembers.forEach(member => {
-      // unhideOnNew は明示的に false にする（新着があっても自動で表示に戻らないようにするため）
-      updateChatConfig(member, { isHidden: true, hiddenAtDate: new Date().toISOString(), unhideOnNew: false }, myEmail);
-    });
 
     setSelectedSender(groupRoom);
     if (typeof window !== "undefined") {
@@ -275,13 +262,13 @@ export function useChatNavigation({
 
   // フィルターツールで作成するグループ。宛先の集合ではなく条件（FilterCriteria）でメッセージを
   // 動的に集約する。新着メールも条件に合えば自動的に含まれ続ける。常に受信専用チャットとして扱う
-  const createFilterGroup = async (name: string, filterCriteria: FilterCriteria, hideOriginal: boolean, includeExisting: boolean = true) => {
+  const createFilterGroup = async (name: string, filterCriteria: FilterCriteria, includeExisting: boolean = true) => {
     // フィルターは必ずどれか1つのアカウントのもの。そのアカウントの名義で作る（そのアカウントだけでログインしても使えるように）
     const myEmail = filterCriteria.accountEmail || session?.user?.email || "";
     const groupRoomLocal = asLocalKey(`group:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
     const groupRoom = encodeRoomKey(myEmail, groupRoomLocal);
     await updateChatConfig(groupRoomLocal, {
-      customName: name, isGroup: true, filterCriteria, filterHideOriginal: hideOriginal, groupMode: "inbound_only",
+      customName: name, isGroup: true, filterCriteria, groupMode: "inbound_only",
       filterIncludeExisting: includeExisting, filterCreatedAt: new Date().toISOString(),
     }, myEmail);
     setSelectedSender(groupRoom);

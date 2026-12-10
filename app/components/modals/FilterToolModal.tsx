@@ -5,7 +5,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ChatConfig } from "../../types/mail";
 import { ModalTabs, accountTabLabel } from "./shared";
 
-type FilterToolAction = "group" | "hide" | "pin" | "move" | "delete" | "read" | "unread";
+type FilterToolAction = "group" | "archive" | "pin" | "move" | "delete" | "read" | "unread";
 type FilterToolScreen = "list" | "conditions" | "orList" | "action" | "confirm";
 type ThreeWay = "any" | "yes" | "no";
 
@@ -16,17 +16,19 @@ const FILTER_BOX_LABELS: Record<FindBarBoxKey, string> = {
   inbox: "受信箱", archive: "アーカイブ", sent: "送信済み", spam: "迷惑メール", trash: "ゴミ箱",
 };
 const FILTER_ACTIONS: [FilterToolAction, string][] = [
-  ["group", "作成"], ["hide", "非表示"], ["pin", "ピン留め"], ["move", "移動"], ["delete", "削除"], ["read", "既読"], ["unread", "未読"],
+  ["group", "作成"], ["archive", "アーカイブ"], ["pin", "ピン留め"], ["move", "移動"], ["delete", "削除"], ["read", "既読"], ["unread", "未読"],
 ];
 const MOVE_DEST_LABELS: Record<string, string> = { INBOX: "受信箱", ARCHIVE: "アーカイブ", SPAM: "迷惑メール", TRASH: "ゴミ箱" };
-const FILTER_KIND_LABELS: Record<string, string> = { group: "グループ", hide: "非表示", pin: "ピン留め", move: "移動", delete: "削除", read: "既読", unread: "未読" };
-const FILTER_ACTION_VERB: Record<string, string> = { hide: "非表示にする", pin: "ピン留めする", move: "移動する", delete: "削除する", read: "既読にする", unread: "未読にする" };
+// legacy_hide は廃止した「非表示」の継続フィルター（どのメールにも効かない。消せるように一覧には出す）
+const FILTER_KIND_LABELS: Record<string, string> = { group: "グループ", archive: "アーカイブ", legacy_hide: "非表示（廃止したため動作しません）", pin: "ピン留め", move: "移動", delete: "削除", read: "既読", unread: "未読" };
+const FILTER_ACTION_VERB: Record<string, string> = { archive: "アーカイブする", pin: "ピン留めする", move: "移動する", delete: "削除する", read: "既読にする", unread: "未読にする" };
 
 // chatConfigs の1行が「グループフィルター」か「アクションフィルター（継続のみ保存される）」かを判定する
-function filterKindOf(cfg: ChatConfig | undefined): FilterToolAction | null {
+function filterKindOf(cfg: ChatConfig | undefined): FilterToolAction | "legacy_hide" | null {
   if (!cfg) return null;
   if (cfg.isGroup && cfg.filterCriteria) return "group";
-  if (cfg.filterAction) return cfg.filterAction as FilterToolAction;
+  if (cfg.filterAction === "hide") return "legacy_hide";
+  if (cfg.filterAction) return cfg.filterAction;
   return null;
 }
 
@@ -69,7 +71,7 @@ function ThreeWayToggle({ label, value, onChange, yesLabel, noLabel }: {
 // フィルターツール: 条件（受信/送信・宛先名/アドレス/件名/本文のキーワード・期間・添付有無・
 // 返信/転送・HTML/テキスト）を組み合わせた「条件セット」をいくつでも追加でき（OR結合）、
 // それとは別に保存場所（AND結合）で絞り込んだ上で、グループ化（常に動的・新着メールにも適用され続ける）、
-// または非表示/ピン留め/移動/削除（1回限り、または継続＝Gmailのフィルターと同様に
+// またはアーカイブ/ピン留め/移動/削除（1回限り、または継続＝Gmailのフィルターと同様に
 // 新着メールにも自動で1回だけ適用され続ける）を行う。
 // クリックすると、まず保存済みフィルター（グループ・継続アクション）の一覧画面が開き、
 // 「作成」または各行の「編集」から、条件→OR一覧→アクション選択→確認、の4画面を進む。
@@ -102,7 +104,6 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
   const [groupBoxEnabled, setGroupBoxEnabled] = useState(false);
   const [groupBoxes, setGroupBoxes] = useState<FindBarBoxKey[]>([]);
   const [actionBoxes, setActionBoxes] = useState<FindBarBoxKey[]>([]);
-  const [hideOriginal, setHideOriginal] = useState(false);
   const [continuous, setContinuous] = useState(false);
   const [destination, setDestination] = useState<string>("INBOX");
   const [includeExisting, setIncludeExisting] = useState(true);
@@ -172,7 +173,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     clearDraft();
     setGroupBoxEnabled(false); setGroupBoxes([]);
     setActionBoxes([]);
-    setHideOriginal(false); setContinuous(false); setDestination("INBOX"); setIncludeExisting(true);
+    setContinuous(false); setDestination("INBOX"); setIncludeExisting(true);
     setFilterAccountEmail("");
     setOwnAddrFilter([]);
   };
@@ -196,7 +197,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     const cfg = chatConfigs[id];
     if (!cfg) return;
     const kind = filterKindOf(cfg);
-    if (!kind) return;
+    if (!kind || kind === "legacy_hide") return;
     setEditingId(id);
     setFilterName(cfg.customName || "");
     setAction(kind);
@@ -208,7 +209,6 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     setGroupBoxEnabled(!!(crit.boxes && crit.boxes.length > 0));
     setGroupBoxes(crit.boxes ? [...crit.boxes] : []);
     setActionBoxes(crit.boxes ? [...crit.boxes] : []);
-    setHideOriginal(!!cfg.filterHideOriginal);
     setContinuous(!!cfg.filterContinuous);
     setDestination(cfg.filterDestination || "INBOX");
     // フィルターは、それを保存しているアカウント（チャットのキーのアカウント）のもの
@@ -323,7 +323,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
 
   const applyNonGroupAction = (ids: string[]) => {
     if (ids.length === 0) return;
-    if (action === "hide") app.actions.applyHideToIds(ids);
+    if (action === "archive") app.actions.applyArchiveToIds(ids);
     else if (action === "pin") app.actions.applyPinToIds(ids);
     else if (action === "move") app.actions.applyMoveToIds([{ ids, destination }]);
     else if (action === "delete") app.actions.applyDeleteToIds(ids);
@@ -339,10 +339,10 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
 
     if (action === "group") {
       if (editingId && existingKind === "group" && !accountChanged) {
-        app.actions.updateChatConfigByRoomKey(editingId, { customName: name, filterCriteria: criteria, filterHideOriginal: hideOriginal, filterIncludeExisting: includeExisting, groupMode: "inbound_only" });
+        app.actions.updateChatConfigByRoomKey(editingId, { customName: name, filterCriteria: criteria, filterIncludeExisting: includeExisting, groupMode: "inbound_only" });
       } else {
         if (editingId) app.actions.deleteChatConfigByRoomKey(editingId);
-        app.actions.createFilterGroup(name, criteria, hideOriginal, includeExisting);
+        app.actions.createFilterGroup(name, criteria, includeExisting);
       }
       app.actions.exitAfterAction();
       return;
@@ -428,9 +428,9 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
                         <>
                           <div className="flex-1 min-w-0">
                             <div className="text-sm font-bold text-white truncate">{cfg.customName || app.actions.roomLocalKey(id)}</div>
-                            <div className="text-[11px] text-gray-500">{kind === "group" ? "グループ" : `${FILTER_KIND_LABELS[kind!]}・継続`}</div>
+                            <div className="text-[11px] text-gray-500">{kind === "group" ? "グループ" : kind === "legacy_hide" ? FILTER_KIND_LABELS[kind] : `${FILTER_KIND_LABELS[kind!]}・継続`}</div>
                           </div>
-                          <button onClick={() => openEdit(id)} className="text-xs font-bold text-[#5865F2] hover:text-white px-2 flex-shrink-0">編集</button>
+                          {kind !== "legacy_hide" && <button onClick={() => openEdit(id)} className="text-xs font-bold text-[#5865F2] hover:text-white px-2 flex-shrink-0">編集</button>}
                           <button onClick={() => setDeleteConfirmId(id)} className="text-xs font-bold text-red-400 hover:text-red-300 px-2 flex-shrink-0">削除</button>
                         </>
                       )}
@@ -609,10 +609,6 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
                     </div>
                   )}
                 </div>
-                <label className="flex items-center gap-3 cursor-pointer hover:bg-[#2B2D31] p-2 rounded transition text-sm text-gray-200">
-                  <input type="checkbox" checked={hideOriginal} onChange={(e) => setHideOriginal(e.target.checked)} className="accent-[#5865F2] w-4 h-4" />
-                  元のメッセージを個別チャットから非表示にする
-                </label>
                 <div className="text-xs text-gray-500">現時点で{matchCount}件のメールがこのグループに含まれます</div>
               </>
             )}
@@ -652,7 +648,8 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
                   <div>
                     <label className="text-xs font-bold text-gray-400 mb-1.5 block">移動先</label>
                     <div className="flex flex-wrap gap-1.5">
-                      {(["INBOX", "ARCHIVE", "SPAM", "TRASH"] as const).map(dest => (
+                      {/* アーカイブは移動先に出さない（専用の「アーカイブ」アクションで行う。README §14.8） */}
+                      {(["INBOX", "SPAM", "TRASH"] as const).map(dest => (
                         <button
                           key={dest}
                           onClick={() => setDestination(dest)}

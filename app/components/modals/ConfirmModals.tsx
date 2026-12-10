@@ -1,44 +1,8 @@
-import { useState } from "react";
+import { isActionBoxRestricted, getFindBarBoxKey } from "../../lib/filterMatch";
 import { keysOf, type RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
-
-function ChatHideConfirm({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const [unhideOnNew, setUnhideOnNew] = useState(false);
-  const { safeBack, exitAfterAction, updateChatConfigByRoomKey, setSelectedSender } = app.actions;
-  const { selectedSender } = app.state;
-
-  const handleExecute = () => {
-    modal.targets.forEach((target: string) => {
-      updateChatConfigByRoomKey(target as RoomKeyStr, { isHidden: true, hiddenAtDate: new Date().toISOString(), unhideOnNew });
-    });
-    if (selectedSender !== null && modal.targets.includes(selectedSender)) setSelectedSender(null);
-    exitAfterAction();
-  };
-
-  return (
-    <div className="p-5">
-      <h2 className="text-lg font-bold text-white mb-2">非表示(Re:Mailのみ)</h2>
-      <p className="text-sm text-gray-300 mb-4 leading-relaxed">
-        選択した{modal.targets.length}件のチャットをRe:Mailの画面上から隠します。
-      </p>
-      <label className="flex items-center gap-3 cursor-pointer hover:bg-[#2B2D31] p-2 rounded transition mb-6 text-sm text-gray-200">
-        <input
-          type="checkbox"
-          checked={unhideOnNew}
-          onChange={(e) => setUnhideOnNew(e.target.checked)}
-          className="accent-[#5865F2] w-4 h-4"
-        />
-        新着メッセージがあった際に自動で非表示を解除する
-      </label>
-      <div className="flex justify-end gap-3">
-        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
-        <button onClick={handleExecute} className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]">非表示にする</button>
-      </div>
-    </div>
-  );
-}
 
 // 確認のモーダルで、選んだチャット／メッセージのうち、いま表示している場所（受信箱〜ゴミ箱のチェック）のメールを集める
 function getActionableEmails(app: MailAppHook, targets: string[], targetMode: string) {
@@ -195,25 +159,22 @@ export function ConfirmDeleteGroupModal({ app, modal }: { app: MailAppHook; moda
   );
 }
 
-// 非表示の確認（チャットは ChatHideConfirm）
-export function ConfirmHideModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
+// メールのアーカイブの確認（Gmail の「アーカイブ」と同じ。その1通だけを動かし、チャットは一覧に残る）
+export function ConfirmArchiveModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
   const { executeConfirmedAction, safeBack } = app.actions;
-  if (modal.targetMode === "chat") {
-    return <ChatHideConfirm app={app} modal={modal} />;
-  }
   const targetEmails = getActionableEmails(app, modal.targets, modal.targetMode);
-  const hideableCount = targetEmails.filter(e => !e.labelIds?.includes("TRASH") && !e.labelIds?.includes("SPAM")).length;
+  const archivableCount = targetEmails.filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e))).length;
 
   return (
     <div className="p-5">
-      <h2 className="text-lg font-bold text-white mb-2">非表示(Re:Mailのみ)</h2>
+      <h2 className="text-lg font-bold text-white mb-2">アーカイブ</h2>
       <p className="text-sm text-gray-300 mb-6 leading-relaxed">
-        選択した項目をRe:Mailの画面上から隠します。<br/>
-        <span className="text-[#5865F2] font-bold">（対象となる受信箱・アーカイブ・送信済みのメール: {hideableCount}件）</span>
+        選択したメールを Gmail でアーカイブします（受信箱から外れます。純正 Gmail の「アーカイブ」と同じです）。<br/>
+        <span className="text-[#5865F2] font-bold">（対象のメール: {archivableCount}件）</span>
       </p>
       <div className="flex justify-end gap-3">
         <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
-        <button onClick={executeConfirmedAction} className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]">非表示にする</button>
+        <button onClick={executeConfirmedAction} className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]">アーカイブする</button>
       </div>
     </div>
   );

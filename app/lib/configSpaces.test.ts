@@ -16,7 +16,7 @@ beforeAll(async () => {
   store = await import("./configStore");
 });
 
-const input = (account: string, chat: string, custom: string | null = null, extra: Partial<{ is_pinned: boolean; is_hidden: boolean }> = {}) =>
+const input = (account: string, chat: string, custom: string | null = null, extra: Partial<{ is_pinned: boolean }> = {}) =>
   ({ chat_id: chat, account_email: account, custom_name: custom, ...extra });
 const find = <T extends { account_email: string; chat_id: string }>(rows: T[], account: string, chat: string): T | undefined =>
   rows.find(r => r.account_email.toLowerCase() === account.toLowerCase() && r.chat_id === chat);

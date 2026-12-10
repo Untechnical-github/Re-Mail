@@ -50,7 +50,6 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
 
   const [groupName, setGroupName] = useState("");
   const [groupMode, setGroupMode] = useState<"normal" | "inbound_only" | "outbound_only">("normal");
-  const [memberVisible, setMemberVisible] = useState<Record<string, boolean>>({});
 
   const isValidEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
@@ -119,13 +118,10 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
       createOrOpenChat(target, account, undefined, fromAddress);
       return;
     }
-    setMemberVisible(Object.fromEntries(selected.map(id => [id, true])));
     setGroupName("");
     setGroupMode("normal");
     setStep("group_setup");
   };
-
-  const allMembersVisible = selected.every(id => memberVisible[id]);
 
   const resolveAddress = (id: string) => {
     const contact = contactDirectory.find(c => c.room === id);
@@ -135,12 +131,11 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
   const handleCreateGroup = () => {
     const name = groupName.trim();
     if (!name) return;
-    const hideMembers = selected.filter(id => !memberVisible[id]);
     // メンバーの実メールアドレスは今この画面で分かっている情報から確定させておく
     // （リロード直後などデータが揃っていないタイミングで送信済みメールとの照合に失敗しないようにするため）
     const memberAddresses = selected.map(resolveAddress);
     exitAfterAction();
-    createGroupChat(name, selected, memberAddresses, groupMode, hideMembers, account, fromAddress);
+    createGroupChat(name, selected, memberAddresses, groupMode, account, fromAddress);
   };
 
   // 連携アカウントがある場合のみ表示する、新規の宛先/グループをどのアカウント名義で作るかの選択UI。
@@ -234,34 +229,6 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
             </div>
           </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-bold text-gray-400">個別チャットの表示設定</label>
-              <button
-                onClick={() => {
-                  const next = !allMembersVisible;
-                  setMemberVisible(Object.fromEntries(selected.map(id => [id, next])));
-                }}
-                className={`text-xs font-bold px-2.5 py-1 rounded-full border transition ${allMembersVisible ? "bg-[#2B2D31] border-[#4752C4] text-[#5865F2]" : "bg-[#1E1F22] border-[#1E1F22] text-gray-500"}`}
-              >
-                {allMembersVisible ? "すべて表示" : "すべて非表示"}
-              </button>
-            </div>
-            <div className="text-xs text-gray-500 mb-2">オンにすると、その宛先の個別チャットも一覧に表示されたままになります</div>
-            <div className="flex flex-col gap-1">
-              {selected.map(id => (
-                <div key={id} className="flex items-center justify-between gap-2 p-2 hover:bg-[#2B2D31] rounded">
-                  <span className="text-sm text-gray-200 truncate">{getLabel(id)}</span>
-                  <button
-                    onClick={() => setMemberVisible(prev => ({ ...prev, [id]: !prev[id] }))}
-                    className={`text-xs font-bold px-2.5 py-1 rounded-full border transition flex-shrink-0 ${memberVisible[id] ? "bg-[#2B2D31] border-[#4752C4] text-[#5865F2]" : "bg-[#1E1F22] border-[#1E1F22] text-gray-500"}`}
-                  >
-                    {memberVisible[id] ? "表示" : "非表示"}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
 
         <div className="p-4 border-t border-[#1E1F22] flex justify-end gap-3">

@@ -6,7 +6,7 @@ import type { ModalState } from "../../types/mail";
 
 // 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル
 export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const action = modal.action as "pin" | "hide" | "delete" | "move";
+  const action = modal.action as "pin" | "archive" | "delete" | "move";
   const targetMode = modal.targetMode as "chat" | "msg";
   const targets = modal.targets as string[];
 
@@ -18,7 +18,8 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   const BOX_LABELS: Record<string, string> = {
     INBOX: "受信箱", ARCHIVE: "アーカイブ", SENT: "送信済み", SPAM: "迷惑メール", TRASH: "ゴミ箱"
   };
-  const MOVE_DEST_BOXES = ["INBOX", "ARCHIVE", "SPAM", "TRASH"];
+  // アーカイブは移動先に出さない（専用の「アーカイブ」の操作で行う。README §14.6）
+  const MOVE_DEST_BOXES = ["INBOX", "SPAM", "TRASH"];
   const BOX_ORDER = ["INBOX", "ARCHIVE", "SENT", "SPAM", "TRASH"];
   // アカウント×保存場所を1つのキーにまとめる（このコンポーネント内だけのローカルなUI用キーのため、
   // roomKey.tsのencodeRoomKeyとは無関係の単純な区切り文字で構わない）
@@ -27,8 +28,10 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   const boxOf = (key: string) => key.slice(key.lastIndexOf(KEY_SEP) + KEY_SEP.length);
 
   const isBoxRestricted = (box: string): boolean => {
-    // ピン留め・非表示は送信済みメールも対象にできる（ゴミ箱・迷惑メールのみ対象外）
-    if (action === "pin" || action === "hide") return box === "TRASH" || box === "SPAM";
+    // ピン留めは送信済みメールも対象にできる（ゴミ箱・迷惑メールのみ対象外）
+    if (action === "pin") return box === "TRASH" || box === "SPAM";
+    // アーカイブはアーカイブ済み・送信済みのメールには使えない（filterMatch.ts の isActionBoxRestricted と同じ）
+    if (action === "archive") return box === "ARCHIVE" || box === "SENT";
     if (action === "delete") return box === "TRASH" || box === "SENT";
     if (action === "move") return box === "SENT";
     return false;
@@ -157,8 +160,8 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
 
     if (action === "pin") {
       setModal({ type: "confirm_pin", targetMode, targets: filteredTargets });
-    } else if (action === "hide") {
-      setModal({ type: "confirm_hide", targetMode, targets: filteredTargets });
+    } else if (action === "archive") {
+      setModal({ type: "confirm_archive", targetMode, targets: filteredTargets });
     } else if (action === "delete") {
       setModal({ type: "confirm_delete", targetMode, targets: filteredTargets });
     }
@@ -166,7 +169,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
 
   const actionTitle: Record<string, string> = {
     pin: "ピン留めするメールを選択",
-    hide: "非表示にするメールを選択",
+    archive: "アーカイブするメールを選択",
     delete: "削除するメールを選択",
     move: "移動するメールを選択",
   };

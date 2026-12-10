@@ -1,4 +1,4 @@
-// 設定の保存（ピン留め・非表示・名前変更・グループ・フィルターのチャットの設定、共通設定、アカウント設定）。
+// 設定の保存（ピン留め・名前変更・グループ・フィルターのチャットの設定、共通設定、アカウント設定）。
 // useMailApp.ts から分けた（動きは変えない）。保存はアカウントごとの D1 の置き場所に、失敗したら自動で送り直す（configSaveQueue.ts）
 import { useState, useEffect, useMemo, useRef, type Dispatch, type SetStateAction, type MutableRefObject } from "react";
 import type { useSession } from "next-auth/react";
@@ -94,8 +94,8 @@ export function useConfigs({
     };
   }, []);
 
-  // ピン留め・非表示・名前変更・グループ・フィルターなどの設定を、そのアカウントの置き場所に保存する
-  const saveConfigRow = async (row: { chat_id: string; account_email: string; custom_name: string; is_pinned?: boolean; is_hidden?: boolean; hidden_at_date?: string; unhide_on_new?: boolean }) => {
+  // ピン留め・名前変更・グループ・フィルターなどの設定を、そのアカウントの置き場所に保存する
+  const saveConfigRow = async (row: { chat_id: string; account_email: string; custom_name: string; is_pinned?: boolean }) => {
     const body = JSON.stringify(row);
     await getSaveQueue().save(encodeRoomKey(row.account_email, asLocalKey(row.chat_id)), () =>
       sendConfigRequest("config.save", "/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body }));
@@ -126,9 +126,7 @@ export function useConfigs({
           let groupMembersVal = undefined;
           let groupMemberAddressesVal = undefined;
           let groupModeVal = undefined;
-          let groupHiddenMembersVal = undefined;
           let filterCriteriaVal = undefined;
-          let filterHideOriginalVal = undefined;
           let filterActionVal = undefined;
           let filterContinuousVal = undefined;
           let filterDestinationVal = undefined;
@@ -140,8 +138,9 @@ export function useConfigs({
               const parsed = JSON.parse(customNameVal);
               customNameVal = parsed.name; forceFetchVal = parsed.forceFetch; roomIdVal = parsed.roomId;
               isGroupVal = parsed.isGroup; groupMembersVal = parsed.groupMembers; groupModeVal = parsed.groupMode;
-              groupMemberAddressesVal = parsed.groupMemberAddresses; groupHiddenMembersVal = parsed.groupHiddenMembers;
-              filterCriteriaVal = parsed.filterCriteria; filterHideOriginalVal = parsed.filterHideOriginal;
+              // 非表示にまつわる値（groupHiddenMembers・filterHideOriginal、is_hidden などの列）は、非表示を廃止したので読まない（README §13.10）
+              groupMemberAddressesVal = parsed.groupMemberAddresses;
+              filterCriteriaVal = parsed.filterCriteria;
               filterActionVal = parsed.filterAction; filterContinuousVal = parsed.filterContinuous; filterDestinationVal = parsed.filterDestination;
               filterCreatedAtVal = parsed.filterCreatedAt; filterLastAppliedAtVal = parsed.filterLastAppliedAt;
               filterIncludeExistingVal = parsed.filterIncludeExisting;
@@ -155,9 +154,9 @@ export function useConfigs({
           // stateのキーは常にencodeRoomKey済みの複合roomKeyに揃える（D1のaccount_email列 + chat_id列）
           const stateKey = encodeRoomKey(c.account_email || session?.user?.email || "", c.chat_id as LocalKey);
           if (roomIdVal !== undefined) {
-            formattedMessages[stateKey] = { isPinned: c.is_pinned === 1, isHidden: c.is_hidden === 1, hiddenAtDate: c.hidden_at_date || undefined, unhideOnNew: c.unhide_on_new === 1, forceFetch: forceFetchVal, roomId: roomIdVal };
+            formattedMessages[stateKey] = { isPinned: c.is_pinned === 1, forceFetch: forceFetchVal, roomId: roomIdVal };
           } else {
-            formatted[stateKey] = { customName: customNameVal, isPinned: c.is_pinned === 1, isHidden: c.is_hidden === 1, hiddenAtDate: c.hidden_at_date || undefined, unhideOnNew: c.unhide_on_new === 1, forceFetch: forceFetchVal, persistedIds: pinnedIdsVal, isGroup: isGroupVal, groupMembers: groupMembersVal, groupMemberAddresses: groupMemberAddressesVal, groupMode: groupModeVal, groupHiddenMembers: groupHiddenMembersVal, filterCriteria: filterCriteriaVal, filterHideOriginal: filterHideOriginalVal, filterAction: filterActionVal, filterContinuous: filterContinuousVal, filterDestination: filterDestinationVal, filterCreatedAt: filterCreatedAtVal, filterLastAppliedAt: filterLastAppliedAtVal, filterIncludeExisting: filterIncludeExistingVal };
+            formatted[stateKey] = { customName: customNameVal, isPinned: c.is_pinned === 1, forceFetch: forceFetchVal, persistedIds: pinnedIdsVal, isGroup: isGroupVal, groupMembers: groupMembersVal, groupMemberAddresses: groupMemberAddressesVal, groupMode: groupModeVal, filterCriteria: filterCriteriaVal, filterAction: filterActionVal, filterContinuous: filterContinuousVal, filterDestination: filterDestinationVal, filterCreatedAt: filterCreatedAtVal, filterLastAppliedAt: filterLastAppliedAtVal, filterIncludeExisting: filterIncludeExistingVal };
           }
         });
         setChatConfigs(formatted); setMessageConfigs(formattedMessages); setPersistedEmails([]);
@@ -264,17 +263,16 @@ export function useConfigs({
         // ピン留めはメールの中身を保存せず、Gmail のメッセージ ID だけを保存する（絶対ルール1）
         name: nextConfig.customName, forceFetch: nextConfig.forceFetch, ids: nextConfig.persistedIds ? capPinnedIds(nextConfig.persistedIds) : undefined,
         isGroup: nextConfig.isGroup, groupMembers: nextConfig.groupMembers, groupMemberAddresses: nextConfig.groupMemberAddresses, groupMode: nextConfig.groupMode,
-        groupHiddenMembers: nextConfig.groupHiddenMembers,
-        filterCriteria: nextConfig.filterCriteria, filterHideOriginal: nextConfig.filterHideOriginal,
+        filterCriteria: nextConfig.filterCriteria,
         filterAction: nextConfig.filterAction, filterContinuous: nextConfig.filterContinuous, filterDestination: nextConfig.filterDestination,
         filterCreatedAt: nextConfig.filterCreatedAt, filterLastAppliedAt: nextConfig.filterLastAppliedAt,
         filterIncludeExisting: nextConfig.filterIncludeExisting,
       });
     }
-    await saveConfigRow({ chat_id: targetId, account_email: accountEmail, custom_name: nameToSave, is_pinned: nextConfig.isPinned, is_hidden: nextConfig.isHidden, hidden_at_date: nextConfig.hiddenAtDate, unhide_on_new: nextConfig.unhideOnNew });
+    await saveConfigRow({ chat_id: targetId, account_email: accountEmail, custom_name: nameToSave, is_pinned: nextConfig.isPinned });
   };
 
-  // メッセージ単位の設定（ピン留め・非表示）。room単位のupdateChatConfigとはstate/キー空間が別
+  // メッセージ単位の設定（ピン留め）。room単位のupdateChatConfigとはstate/キー空間が別
   // （どちらもD1の chat_configs テーブル自体は共有しており、chat_id列に room名 か メッセージID かの
   // どちらが入るかだけが違う。custom_name列にroomId等をJSONで詰める形式もroom側と共通）。
   // targetIdは生のGmailメッセージID、stateキーだけencodeRoomKeyで複合化する
@@ -287,20 +285,12 @@ export function useConfigs({
       // メッセージ単位のピン留めは chat_id がメッセージ ID そのものなので、中身は何も保存しない
       nameToSave = JSON.stringify({ forceFetch: nextConfig.forceFetch, roomId: nextConfig.roomId });
     }
-    await saveConfigRow({ chat_id: targetId, account_email: accountEmail, custom_name: nameToSave, is_pinned: nextConfig.isPinned, is_hidden: nextConfig.isHidden, hidden_at_date: nextConfig.hiddenAtDate, unhide_on_new: nextConfig.unhideOnNew });
+    await saveConfigRow({ chat_id: targetId, account_email: accountEmail, custom_name: nameToSave, is_pinned: nextConfig.isPinned });
   };
 
   // グループチャットの削除: 設定行そのものを消すだけで、メンバーの個別チャットや実際のメールには一切触れない
   const deleteChatConfig = async (targetId: LocalKey, accountEmail: string) => {
     const stateKey = encodeRoomKey(accountEmail, targetId);
-    // グループを削除する場合、そのグループの作成によって非表示にした個別チャットは表示に戻す
-    const cfg = chatConfigsRef.current[stateKey];
-    if (cfg?.isGroup && cfg.groupHiddenMembers?.length) {
-      cfg.groupHiddenMembers.forEach(member => {
-        updateChatConfig(asLocalKey(member), { isHidden: false }, accountEmail);
-      });
-    }
-
     setChatConfigs(prev => {
       const next = { ...prev };
       delete next[stateKey];
@@ -340,7 +330,7 @@ export function useConfigs({
     const chatUpdatesToD1: { id: LocalKey, accountEmail: string, updates: Partial<ChatConfig> }[] = [];
     const msgUpdatesToD1: { id: LocalKey, accountEmail: string, updates: Partial<MessageConfig> }[] = [];
 
-    // room単位: ピン留め（全メッセージの永続表示を最新化）・非表示（unhideOnNewでの自動解除）
+    // room単位: ピン留め（全メッセージの永続表示を最新化）
     keysOf(currentChatConfigs).forEach(stateKey => {
       const { accountEmail, localKey: targetId } = decodeRoomKey(stateKey);
       const config = currentChatConfigs[stateKey];
@@ -368,23 +358,6 @@ export function useConfigs({
         pMsgs.push(...latestEmails.filter(e => idSet.has(e.id) && !e.isMissing).map(e => ({ ...e, senderRoom: targetId })));
       }
 
-      // unhideOnNew が有効な場合のみ、非表示日時より新しいメールがあれば自動解除
-      if (config?.isHidden && config.unhideOnNew) {
-        const hiddenDate = config.hiddenAtDate ? new Date(config.hiddenAtDate) : new Date(0);
-        const hasNewEmail = latestEmails.some(e => {
-          const room = e.senderRoom || (e.from.split("<")[0].replace(/"/g, "").trim() || "Unknown");
-          const emailAccount = e.accountId || session?.user?.email || "";
-          return room === targetId &&
-                 emailAccount === accountEmail &&
-                 !e.labelIds?.includes("TRASH") &&
-                 !e.labelIds?.includes("SPAM") &&
-                 new Date(e.date) > hiddenDate;
-        });
-        if (hasNewEmail) {
-          newConfig.isHidden = false; newConfig.hiddenAtDate = undefined; newConfig.unhideOnNew = false; hasUpdate = true;
-        }
-      }
-
       if (hasUpdate) chatUpdatesToD1.push({ id: targetId, accountEmail, updates: newConfig });
     });
 
@@ -404,13 +377,6 @@ export function useConfigs({
           newConfig.isPinned = false; newConfig.forceFetch = false; hasUpdate = true;
         } else if (msg && config.forceFetch) {
           pMsgs.push(msg.isMissing ? msg : { ...msg, senderRoom: config.roomId ? decodeRoomKey(config.roomId).localKey : msg.senderRoom });
-        }
-      }
-
-      if (config?.isHidden) {
-        const msg = latestEmails.find(e => e.id === targetId);
-        if (!msg || msg.labelIds?.includes("TRASH") || msg.labelIds?.includes("SPAM")) {
-          newConfig.isHidden = false; newConfig.hiddenAtDate = undefined; newConfig.roomId = undefined; hasUpdate = true;
         }
       }
 

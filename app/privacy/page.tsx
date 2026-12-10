@@ -44,7 +44,7 @@ export default function PrivacyPage() {
         <p className="mt-2">これらはすべて、<strong className="text-white">利用者が画面で操作したとき、または表示に必要なときにだけ</strong>行います。</p>
         <Sub>本サービスでの設定</Sub>
         <List>
-          <li>チャットのピン留め・非表示・名前の変更・グループ・フィルター、共通の設定、アカウントごとの設定</li>
+          <li>チャットのピン留め・名前の変更・グループ・フィルター、共通の設定、アカウントごとの設定</li>
         </List>
 
         <H2>2. 情報の保存場所</H2>

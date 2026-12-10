@@ -1,4 +1,4 @@
-// フィルターツール（作成/非表示/ピン留め/移動/削除）と検索バーで共有する、
+// フィルターツール（作成/アーカイブ/ピン留め/移動/削除）と検索バーで共有する、
 // メールが自分の送信したものかどうかの判定・保存場所判定・条件マッチングロジック。
 import type { Email } from "../types/email";
 
@@ -41,19 +41,23 @@ function getBoxKey(e: MatchableEmail): FindBarBoxKey {
 }
 export { getBoxKey as getFindBarBoxKey };
 
-// FindBarBoxKey（小文字）⇔ Gmailラベル（大文字）の対応。フィルターツールのアクション（非表示/
+// FindBarBoxKey（小文字）⇔ Gmailラベル（大文字）の対応。フィルターツールのアクション（アーカイブ/
 // ピン留め/移動/削除）は実際のメール操作（ラベル書き換え等）がGmailラベル大文字キーを使うため必要
 export const BOX_KEY_TO_LABEL: Record<FindBarBoxKey, string> = {
   inbox: "INBOX", archive: "ARCHIVE", sent: "SENT", spam: "SPAM", trash: "TRASH",
 };
 
-export type FilterAction = "hide" | "pin" | "move" | "delete" | "read" | "unread";
+// "archive" はアーカイブする（受信箱・迷惑メール・ゴミ箱から外す。Gmail の「アーカイブ」と同じ）。
+// 以前の Re:Mail 独自の「非表示」（hide）は廃止した（README §13.10）
+export type FilterAction = "archive" | "pin" | "move" | "delete" | "read" | "unread";
 
 // フィルターツールの非グループアクションにおける場所ごとの対象外ルール。
 // 既存の選択モード（CategorizedActionSelect）の isBoxRestricted と同じルールを、
 // FindBarBoxKey（小文字）ベースで使えるようにしたもの
 export function isActionBoxRestricted(action: FilterAction, box: FindBarBoxKey): boolean {
-  if (action === "pin" || action === "hide") return box === "trash" || box === "spam";
+  if (action === "pin") return box === "trash" || box === "spam";
+  // アーカイブ済み・送信済みのメールはアーカイブできない（迷惑メール・ゴミ箱のメールはアーカイブへ出せる）
+  if (action === "archive") return box === "archive" || box === "sent";
   if (action === "delete") return box === "trash" || box === "sent";
   if (action === "move") return box === "sent";
   // 既読・未読にするは、どの場所のメールにも使える

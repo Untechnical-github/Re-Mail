@@ -162,22 +162,21 @@ describe("applyFilterGroups", () => {
     expect(result[room].map(e => e.id)).toEqual(["1", "2"]);
   });
 
-  it("元のメッセージを非表示にするがONの場合、集約された送信済みメールも元のルームから除外される", () => {
+  it("以前の「元のチャットから隠す」が保存されたフィルターでも、元のルームからは除かない（非表示の廃止）", () => {
     const room = encodeRoomKey(ME, asLocalKey("filter:1"));
-    const chatConfigs: Record<RoomKeyStr, ChatConfig> = {
+    const chatConfigs = {
       [room]: {
         isGroup: true,
         filterCriteria: { accountEmail: ME, conditionSets: [{ textRules: [{ field: "subject", mode: "contains", keyword: "報告" }] }] },
         filterHideOriginal: true,
       },
-    } as Record<RoomKeyStr, ChatConfig>;
+    } as unknown as Record<RoomKeyStr, ChatConfig>;
     const sentEmail = mkEmail({ id: "2", subject: "報告に関する送信", isMe: true, from: ME, to: "tanaka@example.com", labelIds: ["SENT"], accountId: ME });
     const originalRoom = encodeRoomKey(ME, asLocalKey("田中太郎"));
     const merged: Record<RoomKeyStr, Email[]> = { [originalRoom]: [sentEmail] };
-    const emails = [sentEmail];
-    const result = applyFilterGroups(merged, chatConfigs, emails, ME);
+    const result = applyFilterGroups(merged, chatConfigs, [sentEmail], ME);
     expect(result[room].map(e => e.id)).toEqual(["2"]);
-    expect(result[originalRoom]).toEqual([]);
+    expect(result[originalRoom].map(e => e.id)).toEqual(["2"]);
   });
 
   it("ほかのアカウントのメールは混ぜない（そのグループのアカウントのメールだけ）", () => {
@@ -217,25 +216,6 @@ describe("applyFilterGroups", () => {
     expect(result[room].map(e => e.id)).toEqual(["2"]);
   });
 
-  it("filterHideOriginalがONの場合、一致したメッセージを他のルーム（複合キー・他アカウント含む）から除外する", () => {
-    const room = encodeRoomKey(ME, asLocalKey("filter:1"));
-    const otherRoom = encodeRoomKey(ME, asLocalKey("田中太郎"));
-    const chatConfigs: Record<RoomKeyStr, ChatConfig> = {
-      [room]: {
-        isGroup: true,
-        filterCriteria: { accountEmail: ME, conditionSets: [{ textRules: [{ field: "subject", mode: "contains", keyword: "報告" }] }] },
-        filterHideOriginal: true,
-      },
-    } as Record<RoomKeyStr, ChatConfig>;
-    const email = mkEmail({ id: "1", subject: "月次報告", from: "田中太郎 <tanaka@example.com>", to: ME, accountId: ME });
-    // 同じメールが（取得の都合で）ほかのアカウントのルームにも入っていても、そちらは消さない
-    const otherAccountRoom = encodeRoomKey("me2@example.com", asLocalKey("田中太郎"));
-    const merged: Record<RoomKeyStr, Email[]> = { [otherRoom]: [email], [otherAccountRoom]: [email] } as Record<RoomKeyStr, Email[]>;
-    const result = applyFilterGroups(merged, chatConfigs, [email], ME);
-    expect(result[room].map(e => e.id)).toEqual(["1"]);
-    expect(result[otherRoom]).toEqual([]);
-    expect(result[otherAccountRoom].map(e => e.id)).toEqual(["1"]);
-  });
 });
 
 describe("mergeAccountGroups", () => {

@@ -173,7 +173,6 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                  const isSent = e.labelIds?.includes("SENT") || e.isMe; 
                  const isArchive = !isTrash && !isSpam && !isInbox && !isSent; 
                  
-                 if ((isInbox || isArchive || isSent) && (config?.isHidden || state.messageConfigs[actions.messageConfigKey(e.id, e.accountId)]?.isHidden)) return false;
                  if (!actions.isAccountVisible(e.accountId)) return false;
 
                  // ★修正: 送信済みチェックを「絶対優先」に書き換え
@@ -206,18 +205,17 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               // 送信済みだけのチャットは移動できない（移動先は場所ごとの確認画面で選ぶ）
               const isMoveGrayedOut = state.selectionMode === "chat_move" && isChatOnlySent;
 
-              // ★修正: ピン留め/非表示の対象(INBOXかARCHIVE)がいるか判定
+              // ピン留めの対象（ゴミ箱・迷惑メール以外）がいるか判定
               const hasValidFetchedMail = visibleEmails.some((e) => !e.labelIds?.includes("TRASH") && !e.labelIds?.includes("SPAM"));
               
               const hasLiveTarget = hasValidFetchedMail;
               
               const isPinGrayedOut = state.selectionMode === "chat_pin" && !hasLiveTarget;
-              const isHideGrayedOut = state.selectionMode === "chat_hide" && !hasLiveTarget;
 
               const isDeleteGrayedOut = state.selectionMode === "chat_delete" &&
                 visibleEmails.length > 0 && visibleEmails.every((e) => e.labelIds?.includes("TRASH") || e.labelIds?.includes("SENT") || e.isMe);
 
-              const isActionGrayedOut = isMoveGrayedOut || isPinGrayedOut || isHideGrayedOut || isDeleteGrayedOut;
+              const isActionGrayedOut = isMoveGrayedOut || isPinGrayedOut || isDeleteGrayedOut;
 
               // グラデーション色を計算（SENTを最優先：ゴミ箱内の送信済みも緑扱い）
               const colorsSet = new Set<string>();

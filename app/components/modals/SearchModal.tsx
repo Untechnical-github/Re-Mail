@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { HighlightText } from "../ui";
 import { shouldTriggerServerSearch, markServerSearched } from "../../lib/searchFallback";
-import { encodeRoomKey, decodeRoomKey, keysOf, type RoomKeyStr } from "../../lib/roomKey";
+import { keysOf, type RoomKeyStr } from "../../lib/roomKey";
 import { mailIdentity } from "../../lib/historySync";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
@@ -15,8 +15,8 @@ type SearchSort = "newest" | "oldest" | "kana";
 // 既に読み込み済みのデータ(allUniqueEmails/groupedEmails)のみを対象にしたクライアント側検索で、
 // Gmailへの再取得は行わない。
 export function SearchModal({ app }: { app: MailAppHook }) {
-  const { modal, chatConfigs, messageConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, checkAccounts, linkedAccounts, linkedAccountProfiles, useIconLabels } = app.state;
-  const { setModal, safeBack, openChat, jumpToSearchResult, messageConfigKey } = app.actions;
+  const { modal, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, checkAccounts, linkedAccounts, linkedAccountProfiles, useIconLabels } = app.state;
+  const { setModal, safeBack, openChat, jumpToSearchResult } = app.actions;
   const { allUniqueEmails, groupedEmails, contactDirectory } = app.computed;
   const { session } = app.auth;
 
@@ -64,33 +64,12 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const roomInfos = useMemo(() => {
     const infos: { room: RoomKeyStr; label: string; originalName: string; address: string | null; isGroup: boolean; latestDate: number; accountEmail: string }[] = [];
 
-    // 通常グループ作成時に「個別チャットの表示設定」をオフにして非表示にした宛先は、
-    // その人自身のroomはもう一覧に出ないが、グループ自体が非表示でない限り宛先名/アドレスでの
-    // 検索対象からも外れるべきではない（吸収先のグループを検索結果として開けるようにする）
-    const hiddenMemberGroup = new Map<string, RoomKeyStr>();
-    keysOf(chatConfigs).forEach(room => {
-      const cfg = chatConfigs[room];
-      if (cfg?.isGroup && !cfg.filterCriteria && !cfg.isHidden && cfg.groupHiddenMembers?.length) {
-        const { accountEmail } = decodeRoomKey(room);
-        cfg.groupHiddenMembers.forEach((localKey: string) => {
-          hiddenMemberGroup.set(encodeRoomKey(accountEmail, localKey), room);
-        });
-      }
-    });
-
     contactDirectory.forEach(c => {
-      if (chatConfigs[c.room]?.isHidden) {
-        const groupRoom = hiddenMemberGroup.get(c.room);
-        // グループ化以外の理由で非表示にした宛先は、従来通り検索対象から除外する
-        if (!groupRoom) return;
-        infos.push({ room: groupRoom, label: c.label, originalName: c.originalName, address: c.address || null, isGroup: false, latestDate: c.latestDate, accountEmail: c.accountEmail });
-        return;
-      }
       infos.push({ room: c.room, label: c.label, originalName: c.originalName, address: c.address || null, isGroup: false, latestDate: c.latestDate, accountEmail: c.accountEmail });
     });
     keysOf(chatConfigs).forEach(room => {
       const cfg = chatConfigs[room];
-      if (cfg?.isGroup && !cfg.isHidden && (groupedEmails[room] || []).length > 0) {
+      if (cfg?.isGroup && (groupedEmails[room] || []).length > 0) {
         const label = cfg.customName || app.actions.roomLocalKey(room);
         infos.push({
           room,
@@ -116,19 +95,6 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     return map;
   }, [groupedEmails, mainEmail]);
 
-  // 非表示にしたチャット・メッセージは検索結果にも出さない（useMailApp.ts の senderList と同じ判定基準）
-  const isEmailHiddenFromSearch = (e: Email): boolean => {
-    const isTrash = e.labelIds?.includes("TRASH");
-    const isSpam = e.labelIds?.includes("SPAM");
-    const isInbox = e.labelIds?.includes("INBOX");
-    const isSent = e.labelIds?.includes("SENT") || e.isMe;
-    const isArchive = !isTrash && !isSpam && !isInbox && !isSent;
-    if (!(isInbox || isArchive || isSent)) return false;
-    const room = emailRoomMap.get(mailIdentity(e, mainEmail));
-    if (room && chatConfigs[room]?.isHidden) return true;
-    return !!messageConfigs[messageConfigKey(e.id, e.accountId)]?.isHidden;
-  };
-
   const recipientMatches = useMemo(() => {
     if (!kwLower) return [];
     return roomInfos.filter(r =>
@@ -146,23 +112,21 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     if (!kwLower) return [];
     return allUniqueEmails.filter((e) => {
       if (!(e.subject || "").toLowerCase().includes(kwLower)) return false;
-      if (isEmailHiddenFromSearch(e)) return false;
       if (!isAccountFilterVisible(e.accountId)) return false;
       return boxFilter[getSearchBoxInfo(e).key];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allUniqueEmails, kwLower, boxFilter, accountFilter, emailRoomMap, chatConfigs, messageConfigs]);
+  }, [allUniqueEmails, kwLower, boxFilter, accountFilter, emailRoomMap, chatConfigs]);
 
   const bodyMatches = useMemo(() => {
     if (!kwLower) return [];
     return allUniqueEmails.filter((e) => {
       if (!(e.body || "").toLowerCase().includes(kwLower)) return false;
-      if (isEmailHiddenFromSearch(e)) return false;
       if (!isAccountFilterVisible(e.accountId)) return false;
       return boxFilter[getSearchBoxInfo(e).key];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allUniqueEmails, kwLower, boxFilter, accountFilter, emailRoomMap, chatConfigs, messageConfigs]);
+  }, [allUniqueEmails, kwLower, boxFilter, accountFilter, emailRoomMap, chatConfigs]);
 
   // クライアント側（既に読み込み済みのメールだけ）の検索結果が0件の場合、Gmail本体を対象に
   // サーバー検索するフォールバック。ヒットしたメールはsearchServerSide内でemails stateへ

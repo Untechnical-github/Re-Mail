@@ -376,23 +376,6 @@ export function applyFilterGroups(
     }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   });
 
-  // フィルターグループで「元のメッセージを非表示にする」がONの場合、一致したメッセージを
-  // 同じアカウントのほかのルーム（元の個別チャット等）から動的に除外する。
-  // chatConfigsやメールが変わるたびに毎回再計算されるため、OFFにすれば次の再計算で自動的に
-  // 元のルームへ復元される
-  keysOf(chatConfigs).forEach(room => {
-    const cfg = chatConfigs[room];
-    if (!cfg?.isGroup || !cfg.filterCriteria || !cfg.filterHideOriginal) return;
-    const matchedIds = new Set((next[room] || []).map((e: Email) => e.id));
-    if (matchedIds.size === 0) return;
-    const roomAccount = accountOfRoom(room);
-    keysOf(next).forEach(otherRoom => {
-      if (otherRoom === room) return;
-      if (accountOfRoom(otherRoom) !== roomAccount) return;
-      next[otherRoom] = next[otherRoom].filter((e: Email) => !matchedIds.has(e.id));
-    });
-  });
-
   return next;
 }
 

@@ -170,7 +170,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const isSent = email.labelIds?.includes("SENT") || email.isMe; 
                     const isArchive = !isTrash && !isSpam && !isInbox && !isSent; 
 
-                    if ((isInbox || isArchive || isSent) && (state.chatConfigs[state.selectedSender!]?.isHidden || state.messageConfigs[actions.messageConfigKey(email.id, email.accountId)]?.isHidden)) return null;
                     if (!actions.isAccountVisible(email.accountId)) return null;
                     // ピン留めしていたが Gmail 側で削除されたメール。黙って消さず、存在しないことを示す
                     if (email.isMissing) {
@@ -248,14 +247,15 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
 
                     // ★追加: 個別メッセージがゴミ箱または迷惑メールにあるか判定
                     const isTrashOrSpamMsg = isTrash || isSpam;
-                    // ★修正: ゴミ箱や迷惑メールにあるメッセージ（送信済み含む）はピン留め・非表示の選択モード時に強制グレーアウト
+                    // ★修正: ゴミ箱や迷惑メールにあるメッセージ（送信済み含む）はピン留めの選択モード時に強制グレーアウト
                     const isMsgPinGrayedOut = state.selectionMode === "msg_pin" && (isTrashOrSpamMsg || !(isInbox || isArchive || isSent));
-                    const isMsgHideGrayedOut = state.selectionMode === "msg_hide" && (isTrashOrSpamMsg || !(isInbox || isArchive || isSent));
+                    // アーカイブ済み・送信済みのメールはアーカイブできない
+                    const isMsgArchiveGrayedOut = state.selectionMode === "msg_archive" && (isArchive || isSent);
                     
                     // ★追加: 削除モード時、ゴミ箱にあるメールと送信済みメールはグレーアウトして選択不能にする
                     const isDeleteGrayedOut = state.selectionMode === "msg_delete" && (isTrash || isSent);
                     
-                    const isActionGrayedOut = isMsgPinGrayedOut || isMsgHideGrayedOut || isSentMailMoveRestricted || isDeleteGrayedOut;
+                    const isActionGrayedOut = isMsgPinGrayedOut || isMsgArchiveGrayedOut || isSentMailMoveRestricted || isDeleteGrayedOut;
                     
                     // 送信済みを最優先（ゴミ箱内の送信済みも緑で表示）
                     const msgColor = isSent ? state.boxColors.sent : isTrash ? state.boxColors.trash : isSpam ? state.boxColors.spam : isArchive ? state.boxColors.archive : state.boxColors.inbox;
