@@ -5,6 +5,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
 import type { MoveGroup } from "../../lib/mailboxOps";
+import { BOX_KEY_TO_LABEL, getFindBarBoxKey } from "../../lib/filterMatch";
 
 // 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル
 export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
@@ -39,14 +40,8 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
     return false;
   };
 
-  // 送信済みメールは場所に関係なくSENTとして分類（D1と同じ優先度）
-  const getEmailBox = (email: Email): string => {
-    if (email.labelIds?.includes("SENT") || email.isMe) return "SENT";
-    if (email.labelIds?.includes("TRASH")) return "TRASH";
-    if (email.labelIds?.includes("SPAM")) return "SPAM";
-    if (email.labelIds?.includes("INBOX")) return "INBOX";
-    return "ARCHIVE";
-  };
+  // 場所の判定は filterMatch.ts の getFindBarBoxKey と同じ（ゴミ箱・迷惑メールは送信済みより優先、送信済みは受信箱・アーカイブより優先）
+  const getEmailBox = (email: Email): string => BOX_KEY_TO_LABEL[getFindBarBoxKey(email)];
 
   // ボタン状態（未読み込み）の他の場所のメールを除外: 現在のフィルターに合うか明示的に読み込んだものだけ対象
   const isRevealedEmail = (email: Email): boolean => isShownEmail(email, visibleBoxes, revealedCrossPrompts);

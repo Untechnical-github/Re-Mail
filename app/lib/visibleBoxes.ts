@@ -16,7 +16,7 @@ export const BOX_LABELS: Readonly<Record<FindBarBoxKey, string>> = Object.freeze
 
 type BoxEmail = Pick<Email, "labelIds" | "isMe">;
 
-// メールが表示中の場所のものか（送信済みはほかのラベルより優先する。getFindBarBoxKey と同じ）
+// メールが表示中の場所のものか（getFindBarBoxKey と同じ。ゴミ箱・迷惑メールは送信済みより、送信済みは受信箱・アーカイブより優先する）
 export function isInVisibleBoxes(email: BoxEmail, boxes: VisibleBoxes): boolean {
   return !!boxes[getFindBarBoxKey(email)];
 }

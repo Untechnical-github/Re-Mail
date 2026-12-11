@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Email } from "../../types/email";
 import { checkPlusAlias, type SendAsLoadStatus } from "../../lib/ownAddresses";
+import { getFindBarBoxKey } from "../../lib/filterMatch";
 
 // 設定・フィルターの画面のタブ。見た目はチャット一覧のタブ（個人チャット／グループチャット／フィルター）と同じ
 export function ModalTabs({ tabs, active, onChange }: { tabs: { key: string; label: string; title?: string }[]; active: string; onChange: (key: string) => void }) {
@@ -32,11 +33,8 @@ export const SEARCH_BOX_LABELS: Record<BoxKey, string> = {
 };
 
 export function getSearchBoxInfo(e: Email): { key: BoxKey; name: string } {
-  const isTrash = e.labelIds?.includes("TRASH");
-  const isSpam = e.labelIds?.includes("SPAM");
-  const isInbox = e.labelIds?.includes("INBOX");
-  const isSent = e.labelIds?.includes("SENT") || e.isMe;
-  const key: BoxKey = isSent ? "sent" : isTrash ? "trash" : isSpam ? "spam" : isInbox ? "inbox" : "archive";
+  // 場所の判定は filterMatch.ts の getFindBarBoxKey と同じ（ゴミ箱・迷惑メールは送信済みより優先）
+  const key: BoxKey = getFindBarBoxKey(e);
   return { key, name: SEARCH_BOX_LABELS[key] };
 }
 

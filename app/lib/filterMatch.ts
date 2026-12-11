@@ -31,13 +31,16 @@ export function isMineEmail(e: MatchableEmail, myEmail: string | string[]): bool
 
 export type FindBarBoxKey = "inbox" | "archive" | "sent" | "spam" | "trash";
 
-// メッセージがどの場所（受信箱・アーカイブ等）に属するかを判定する
+// メッセージがどの場所（受信箱・アーカイブ等）に属するかを判定する。画面のすべて（チャット・検索・場所ごとの確認画面・フィルター）でこれを使う。
+// ゴミ箱・迷惑メールは送信済みより優先する（純正 Gmail の送信済みにも、ゴミ箱・迷惑メールにある送ったメールは出ない）。送信済みは受信箱・アーカイブより優先する。
+// 以前は送信済みを最優先にしていたため、送信済みの付いたメール（エイリアスから届いたメールなど）をゴミ箱へ移すと、検索の「ゴミ箱」に出ず、
+// 送信済みとして移動もできず、受信箱へ戻せなかった（2026-12-11 本番）
 function getBoxKey(e: MatchableEmail): FindBarBoxKey {
   const isTrash = e.labelIds?.includes("TRASH");
   const isSpam = e.labelIds?.includes("SPAM");
   const isInbox = e.labelIds?.includes("INBOX");
   const isSent = e.labelIds?.includes("SENT") || e.isMe;
-  return isSent ? "sent" : isTrash ? "trash" : isSpam ? "spam" : isInbox ? "inbox" : "archive";
+  return isTrash ? "trash" : isSpam ? "spam" : isSent ? "sent" : isInbox ? "inbox" : "archive";
 }
 export { getBoxKey as getFindBarBoxKey };
 

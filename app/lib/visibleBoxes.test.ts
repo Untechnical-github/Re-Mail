@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { getFindBarBoxKey, isActionBoxRestricted } from "./filterMatch";
 import { DEFAULT_VISIBLE_BOXES, boxSearchTerms, isChatViewReady, isInVisibleBoxes, isShownEmail, searchBoxDefaults, shouldListChat } from "./visibleBoxes";
 
 const inbox = { id: "a1", labelIds: ["INBOX"] };
@@ -16,9 +17,20 @@ describe("表示中の場所", () => {
     expect(isInVisibleBoxes(spam, DEFAULT_VISIBLE_BOXES)).toBe(false);
     expect(isInVisibleBoxes(trash, DEFAULT_VISIBLE_BOXES)).toBe(false);
   });
-  it("送信済みはほかのラベルより優先する（ゴミ箱にある送ったメールも送信済み）", () => {
-    expect(isInVisibleBoxes(sentInTrash, DEFAULT_VISIBLE_BOXES)).toBe(true);
+  it("送信済みは受信箱・アーカイブより優先する", () => {
+    expect(getFindBarBoxKey({ labelIds: ["SENT", "INBOX"] })).toBe("sent");
     expect(isInVisibleBoxes({ labelIds: [], isMe: true }, DEFAULT_VISIBLE_BOXES)).toBe(true);
+  });
+  // 2026-12-11 本番：送信済みの付いたメールをゴミ箱へ移すと、検索の「ゴミ箱」に出ず、受信箱へ戻せなかった
+  it("ゴミ箱・迷惑メールは送信済みより優先する（純正 Gmail の送信済みにも出ない）", () => {
+    expect(getFindBarBoxKey(sentInTrash)).toBe("trash");
+    expect(getFindBarBoxKey({ labelIds: ["SENT", "SPAM"] })).toBe("spam");
+    expect(getFindBarBoxKey({ labelIds: ["TRASH"], isMe: true })).toBe("trash");
+    expect(isInVisibleBoxes(sentInTrash, DEFAULT_VISIBLE_BOXES)).toBe(false);
+    expect(isInVisibleBoxes(sentInTrash, { ...DEFAULT_VISIBLE_BOXES, trash: true })).toBe(true);
+    // ゴミ箱の送ったメールも受信箱へ移せる（移動の対象外は送信済みだけ）・削除はできない
+    expect(isActionBoxRestricted("move", getFindBarBoxKey(sentInTrash))).toBe(false);
+    expect(isActionBoxRestricted("delete", getFindBarBoxKey(sentInTrash))).toBe(true);
   });
   it("読み込みボタンで読み込んだメールは、ほかの場所のものでも出す（配列でも Set でも）", () => {
     expect(isShownEmail(archived, DEFAULT_VISIBLE_BOXES, [])).toBe(false);

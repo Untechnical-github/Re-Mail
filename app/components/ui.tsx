@@ -414,15 +414,9 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
         // 開いているチャットのアカウントの写しで判定する（連携アカウントどうしで同じ ID のメールがあり、ID だけだとほかのアカウントの写しを見る）
         const msg = app.actions.messageCopy(id);
         if (!msg) return true;
-        const isTrash = msg.labelIds?.includes("TRASH");
-        const isSpam = msg.labelIds?.includes("SPAM");
-        const isSent = msg.labelIds?.includes("SENT") || msg.isMe;
-        // ピン留めは送信済みメールも対象にできる（ゴミ箱・迷惑メールのみ対象外）
-        if (action === "pin") return isTrash || isSpam;
-        // アーカイブはアーカイブ済み・送信済みのメールには使えない
-        if (action === "archive") return isActionBoxRestricted("archive", getFindBarBoxKey(msg));
-        if (action === "delete") return isTrash || isSent;
-        if (action === "move") return isSent;
+        // 場所ごとの決まりは filterMatch.ts の isActionBoxRestricted（場所は getFindBarBoxKey。ゴミ箱にある送ったメールはゴミ箱として受信箱へ戻せる）。
+        // ピン留めは送信済みメールも対象にできる（ゴミ箱・迷惑メールのみ対象外）。アーカイブはアーカイブ済み・送信済みのメールには使えない
+        if (action === "pin" || action === "archive" || action === "delete" || action === "move") return isActionBoxRestricted(action, getFindBarBoxKey(msg));
       }
       return false;
     });
