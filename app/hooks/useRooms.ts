@@ -42,7 +42,11 @@ export function useRooms({
   // フィルターの判定に渡す「自分」の情報（そのメールの自分のアドレスと、そのアカウントの自分のアドレスすべて）
   const ownContextOf = useCallback((e: Email) => {
     const account = e.accountId || session?.user?.email || "";
-    return { mine: ownAddressList(ownBooks[account] || buildOwnAddressBook(account, null, [])), ownAddress: ownAddressOfEmail(e) };
+    const book = ownBooks[account] || buildOwnAddressBook(account, null, []);
+    const mine = ownAddressList(book);
+    // 受信／送信の判定はチャットへの分け方（groupEmailsByOwnAddress）と同じ isOwnMail（sendAs の別アカウントから届いたメールは受信）
+    const isOwn = isOwnMail(e, [account, ...mine.filter(a => a !== book.primary)], receivingAddresses(book));
+    return { mine, ownAddress: ownAddressOfEmail(e), isOwn };
   }, [ownBooks, ownAddressOfEmail, session]);
 
   // 実際のグルーピングロジックは app/lib/groupEmails.ts の純粋関数に切り出してある

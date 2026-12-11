@@ -411,7 +411,8 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
         if (action === "move")
           return chatEmails.every((e) => e.labelIds?.includes("SENT") || e.isMe);
       } else {
-        const msg = app.computed.allUniqueEmails.find((e) => e.id === id);
+        // 開いているチャットのアカウントの写しで判定する（連携アカウントどうしで同じ ID のメールがあり、ID だけだとほかのアカウントの写しを見る）
+        const msg = app.actions.messageCopy(id);
         if (!msg) return true;
         const isTrash = msg.labelIds?.includes("TRASH");
         const isSpam = msg.labelIds?.includes("SPAM");
@@ -429,7 +430,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
 
   const hasSelectedTarget = selectedIds.some((id: string) => {
     if (isChat) return true; // チャットは常に対象
-    const msg = app.computed.allUniqueEmails.find((e) => e.id === id);
+    const msg = app.actions.messageCopy(id);
     return msg && !msg.labelIds?.includes("TRASH") && !msg.labelIds?.includes("SPAM");
   });
 
@@ -487,11 +488,11 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
   };
 
   const selectedMsg = !isChat && selectedIds.length === 1
-    ? app.computed.allUniqueEmails.find((e) => e.id === selectedIds[0])
+    ? app.actions.messageCopy(selectedIds[0])
     : null;
 
   const allPinned = isAnySelection && hasItems && selectedIds.every((id: string) =>
-    isChat ? app.state.chatConfigs[id as RoomKeyStr]?.isPinned : app.state.messageConfigs[app.actions.messageConfigKey(id)]?.isPinned
+    isChat ? app.state.chatConfigs[id as RoomKeyStr]?.isPinned : app.state.messageConfigs[app.actions.messageConfigKey(id, app.actions.messageCopy(id)?.accountId)]?.isPinned
   );
 
   const showBanner = isAnySelection && hasItems;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { labelChangeFor, readLabelChange, sanitizeMessageIds, chunkIds, groupIdsByAccount, BATCH_MODIFY_LIMIT } from "./mailboxOps";
+import { labelChangeFor, readLabelChange, sanitizeMessageIds, chunkIds, groupIdsByAccount, emailIdsByAccount, BATCH_MODIFY_LIMIT } from "./mailboxOps";
 
 describe("labelChangeFor", () => {
   it("アーカイブは受信箱・ゴミ箱・迷惑メールから外すだけ（付けるラベルは無い）", () => {
@@ -38,6 +38,24 @@ describe("chunkIds", () => {
     const chunks = chunkIds(ids);
     expect(chunks.map((c) => c.length)).toEqual([BATCH_MODIFY_LIMIT, 1]);
     expect(chunkIds([])).toEqual([]);
+  });
+});
+
+describe("emailIdsByAccount", () => {
+  it("同じ ID のメールでも、写しのアカウントごとに分ける（ほかのアカウントのメールとして送らない）", () => {
+    const groups = emailIdsByAccount([
+      { id: "same", accountId: "b@example.com" },
+      { id: "same", accountId: "t@example.com" },
+      { id: "x", accountId: "b@example.com" },
+      { id: "x", accountId: "b@example.com" },
+      { id: "y" },
+    ], "main@example.com");
+    expect(groups.get("b@example.com")).toEqual(["same", "x"]);
+    expect(groups.get("t@example.com")).toEqual(["same"]);
+    expect(groups.get("main@example.com")).toEqual(["y"]);
+  });
+  it("空なら空", () => {
+    expect(emailIdsByAccount([], "main@example.com").size).toBe(0);
   });
 });
 

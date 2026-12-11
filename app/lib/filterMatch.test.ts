@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { isMineEmail, messageMatchesFilter, matchesOwnAddressCondition, missingOwnAddresses, chatConfigTab, parseChatListTab, isLegacyFilterChat } from "./filterMatch";
+import { isOwnMail } from "./groupEmails";
+import { buildOwnAddressBook, ownAddressList, receivingAddresses } from "./ownAddresses";
 
 describe("isMineEmail", () => {
   it("完全一致するFromは自分のメールと判定する", () => {
@@ -142,6 +144,24 @@ describe("受け取ったアドレスの条件", () => {
     const sent = { id: "2", from: "Sales <sales@example.com>", to: "a@example.net", accountId: acct, labelIds: ["SENT"], date: "2026-01-01T00:00:00.000Z" };
     expect(messageMatchesFilter(sent, { accountEmail: acct, conditionSets: [{ direction: "sent" }] }, acct, { mine, ownAddress: "sales@example.com" })).toBe(true);
     expect(messageMatchesFilter(sent, { accountEmail: acct, conditionSets: [{ direction: "received" }] }, acct, { mine, ownAddress: "sales@example.com" })).toBe(false);
+  });
+  // 2026-12-11 本番：相互に sendAs 登録した連携アカウントから届いたメールに、「受信」の継続フィルター（ピン留め）が効かなかった
+  it("sendAs の別アカウントから届いたメールは、isOwn（isOwnMail）で受信として判定する", () => {
+    const backup = "backup@example.com";
+    const other = "other@example.com";
+    const book = buildOwnAddressBook(backup, [{ sendAsEmail: backup, canSend: true }, { sendAsEmail: other, canSend: true }]);
+    const mineB = ownAddressList(book);
+    const got = { id: "3", from: "Other <other@example.com>", to: backup, subject: "[re-mail-test] filter round3 2026-12-11", accountId: backup, labelIds: ["INBOX", "UNREAD"], date: "2026-12-11T08:00:00.000Z" };
+    const isOwn = isOwnMail(got, [backup, ...mineB.filter(a => a !== book.primary)], receivingAddresses(book));
+    expect(isOwn).toBe(false);
+    const c = { accountEmail: backup, conditionSets: [{ direction: "received" as const, textRules: [{ field: "subject" as const, keyword: "[re-mail-test] filter round3", mode: "contains" as const }] }] };
+    expect(messageMatchesFilter(got, c, backup, { mine: mineB, ownAddress: backup, isOwn })).toBe(true);
+    expect(messageMatchesFilter(got, { ...c, conditionSets: [{ direction: "sent" as const }] }, backup, { mine: mineB, ownAddress: backup, isOwn })).toBe(false);
+    // isOwn を渡さないときは今までどおり From で決める（From が sendAs なので送ったメール扱い）
+    expect(messageMatchesFilter(got, c, backup, { mine: mineB, ownAddress: backup })).toBe(false);
+    // 相手が自分で送ったメール（From が主アドレス）は送信のまま
+    const own = { ...got, id: "4", from: backup, to: other, labelIds: ["SENT"] };
+    expect(messageMatchesFilter(own, c, backup, { mine: mineB, ownAddress: backup, isOwn: isOwnMail(own, [backup, other], receivingAddresses(book)) })).toBe(false);
   });
 });
 

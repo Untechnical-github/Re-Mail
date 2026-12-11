@@ -3,6 +3,10 @@
 
 export type MoveDestination = "INBOX" | "ARCHIVE" | "SPAM" | "TRASH";
 
+// 移動のまとまり。account を付けたら、そのアカウントのメールだけを動かす（連携アカウントどうしで同じ ID のメールがあるため。
+// 付けないときは開いているチャットのアカウント〔useMailboxActions.ts の accountOfMessage〕）
+export type MoveGroup = { ids: string[]; destination: string; account?: string };
+
 export type LabelChange = { addLabelIds: string[]; removeLabelIds: string[] };
 
 // 純正 Gmail の「移動」と同じ付け外しにする。アーカイブは「受信箱から外す」だけで、付けるラベルは無い
@@ -43,6 +47,19 @@ export function chunkIds(ids: string[], size = BATCH_MODIFY_LIMIT): string[][] {
 
 // どのアカウントのメールかで ID を分ける（連携アカウントのメールは、そのアカウントのトークンで動かす必要がある）。
 // accountOf が空を返したものは fallbackAccount（ログイン中のメインアカウント）として扱う
+// メール（の写し）をそのアカウントごとに分けた ID（重なりなし）。チャット単位の操作は、選んだチャットのメールの accountId のアカウントとして送る
+// （ID だけで分けると、連携アカウントどうしで同じ ID のメールがあるとき、ほかのアカウントのメールとして送ってしまう）
+export function emailIdsByAccount(list: { id: string; accountId?: string }[], fallbackAccount: string): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const e of list) {
+    const account = e.accountId || fallbackAccount;
+    const ids = out.get(account);
+    if (!ids) out.set(account, [e.id]);
+    else if (!ids.includes(e.id)) ids.push(e.id);
+  }
+  return out;
+}
+
 export function groupIdsByAccount(ids: string[], accountOf: (id: string) => string | undefined, fallbackAccount: string): Map<string, string[]> {
   const groups = new Map<string, string[]>();
   for (const id of ids) {

@@ -314,13 +314,15 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
 
   const handleClose = () => app.actions.safeBack();
 
+  // 対象はフィルターのアカウントのメールだけなので、そのアカウントとして操作する（同じ ID のほかのアカウントのメールに当てない）
   const applyAction = (ids: string[]) => {
     if (ids.length === 0) return;
-    if (action === "archive") app.actions.applyArchiveToIds(ids);
-    else if (action === "pin") app.actions.applyPinToIds(ids);
-    else if (action === "move") app.actions.applyMoveToIds([{ ids, destination }]);
-    else if (action === "delete") app.actions.applyDeleteToIds(ids);
-    else if (action === "read" || action === "unread") app.actions.applyReadToIds(ids, action === "read");
+    const account = filterAccountEmail || undefined;
+    if (action === "archive") app.actions.applyArchiveToIds(ids, account);
+    else if (action === "pin") app.actions.applyPinToIds(ids, account);
+    else if (action === "move") app.actions.applyMoveToIds([{ ids, destination, account }]);
+    else if (action === "delete") app.actions.applyDeleteToIds(ids, account);
+    else if (action === "read" || action === "unread") app.actions.applyReadToIds(ids, action === "read", account);
   };
 
   const handlePrimary = () => {

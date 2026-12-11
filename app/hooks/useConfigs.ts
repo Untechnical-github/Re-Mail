@@ -315,7 +315,8 @@ export function useConfigs({
       const config = currentMessageConfigs[stateKey];
       if (!config?.isPinned) return;
       const { accountEmail, localKey: targetId } = decodeRoomKey(stateKey);
-      const msg = latestEmails.find(e => e.id === targetId);
+      // そのピン留めのアカウントのメールで見る（連携アカウントどうしで同じ ID のメールがあり、ほかのアカウントの写しをゴミ箱に移しても外さない）
+      const msg = latestEmails.find(e => e.id === targetId && (e.accountId || session?.user?.email || "") === accountEmail);
       if (msg && (msg.labelIds?.includes("TRASH") || msg.labelIds?.includes("SPAM"))) {
         updateMessageConfig(targetId, { ...config, isPinned: false }, accountEmail);
       }

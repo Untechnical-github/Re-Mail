@@ -4,6 +4,7 @@ import { isShownEmail } from "../../lib/visibleBoxes";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
+import type { MoveGroup } from "../../lib/mailboxOps";
 
 // 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル
 export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
@@ -11,7 +12,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   const targetMode = modal.targetMode as "chat" | "msg";
   const targets = modal.targets as string[];
 
-  const { groupedEmails, allUniqueEmails } = app.computed;
+  const { groupedEmails } = app.computed;
   const { setModal, setSelectedIds, safeBack, executeBatchMove, executePin, roomAccountEmail } = app.actions;
   const { revealedCrossPrompts, visibleBoxes, linkedAccounts } = app.state;
   const mainEmail: string = app.auth?.session?.user?.email || "";
@@ -72,7 +73,8 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
     });
   } else {
     targets.forEach(msgId => {
-      const msg = allUniqueEmails.find((e) => e.id === msgId);
+      // 開いているチャットのアカウントの写し（ID だけで引くと、同じ ID のほかのアカウントのメールの場所・アカウントで数えてしまう）
+      const msg = app.actions.messageCopy(msgId);
       if (!msg) return;
       const account = msg.accountId || mainEmail;
       seenAccounts.add(account);
@@ -129,24 +131,24 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
 
     if (action === "move") {
       // 場所別移動先でグループ化し、直接実行
-      const destGroups: Record<string, string[]> = {};
+      // アカウント×場所ごとに、そのアカウントとして移す（同じ ID のほかのアカウントのメールを動かさない）
+      const groups: MoveGroup[] = [];
       checkedBoxes.forEach(key => {
         const dest = boxDestinations[key];
         if (!dest) return;
-        if (!destGroups[dest]) destGroups[dest] = [];
         const box = boxOf(key);
+        const account = key.slice(0, key.lastIndexOf(KEY_SEP));
+        const ids: string[] = [];
         if (targetMode === "msg") {
-          destGroups[dest].push(...(boxMsgIds[key] || []));
+          ids.push(...(boxMsgIds[key] || []));
         } else {
           (boxChatIds[key] || []).forEach((chatId: string) => {
             const emails = groupedEmails[chatId as RoomKeyStr] || [];
-            emails.filter((e) => getEmailBox(e) === box && isRevealedEmail(e)).forEach((e) => {
-              destGroups[dest].push(e.id);
-            });
+            emails.filter((e) => getEmailBox(e) === box && isRevealedEmail(e)).forEach((e) => ids.push(e.id));
           });
         }
+        if (ids.length > 0) groups.push({ ids, destination: dest, account });
       });
-      const groups = Object.entries(destGroups).map(([destination, ids]) => ({ ids, destination }));
       executeBatchMove(groups);
       return;
     }

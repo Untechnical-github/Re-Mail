@@ -695,7 +695,7 @@ React に依存しない純粋関数を置く。ほぼすべてに `*.test.ts` �
 | `visibleBoxes.ts` | **表示中の場所**（§13.2）。`DEFAULT_VISIBLE_BOXES`（受信箱＋送信済み）・`BOX_LABELS`（場所の名前。色分けをやめたので文字で出す）・`isInVisibleBoxes`・`isShownEmail`（表示中の場所か、読み込みボタンで読み込んだメールか）・`shouldListChat`（チャットを一覧に出すか。§14.3）・`isChatViewReady`（トーク画面と入力欄を出すか。§14.4）・`searchBoxDefaults`（検索モーダルの場所の絞り込みの初期値。§14.7） |
 | `chatArchive.ts` | **チャットのアーカイブ**（§13.10）。`chatArchiveQuery`（候補を集める Gmail の検索式。アーカイブは `in:inbox`、解除は `-in:inbox -in:sent`。個人は `from:相手`、グループはメンバー全員が差出人か宛先にいるもの。検索式を壊すアドレスなら検索しない）・`needsVerification`（グループと、自分のアドレスが2つ以上あるアカウントの個人チャットは、詳細を取って確かめる）・`belongsToArchivedChat`（個人＝その相手から届いた〔Reply-To 優先〕、グループ＝参加者の組み合わせが同じ。どちらもそのチャットの自分のアドレスに届いたもの）・`isChatArchiveRule` / `archivedRoomsOf`（継続ルールの行と、アーカイブしているチャット）・`newArchiveTargets`（継続ルールが当てる、最後に当てた時刻より新しい受信箱のメール）・上限 `MAX_CHAT_ARCHIVE_IDS = 5000` |
 | `filterMatch.ts` | `isMineEmail`・`getFindBarBoxKey`・`BOX_KEY_TO_LABEL`・`isActionBoxRestricted`・`messageMatchesFilter`・`getConditionSets`・`chatConfigTab`（個人／グループ）・`parseChatListTab`（保存した種類のタブを読む。旧 `filter` は個人）・`isLegacyFilterChat`（廃止したフィルターチャットの行か）・`isEmptyFilterCriteria`（下記） |
-| `mailboxOps.ts` | 移動・削除・既読／未読のラベル（`labelChangeFor`：`INBOX` は INBOX を付け TRASH・SPAM を外す／`ARCHIVE` は INBOX・TRASH・SPAM を外すだけ（Gmail にアーカイブのラベルは無い）／`SPAM` は SPAM を付け INBOX・TRASH を外す／`TRASH` は TRASH を付け INBOX・SPAM を外す。`readLabelChange`）、`sanitizeMessageIds`、`chunkIds`（`BATCH_MODIFY_LIMIT = 1000`）、`groupIdsByAccount`。サーバーと画面の両方で使う |
+| `mailboxOps.ts` | 移動・削除・既読／未読のラベル（`labelChangeFor`：`INBOX` は INBOX を付け TRASH・SPAM を外す／`ARCHIVE` は INBOX・TRASH・SPAM を外すだけ（Gmail にアーカイブのラベルは無い）／`SPAM` は SPAM を付け INBOX・TRASH を外す／`TRASH` は TRASH を付け INBOX・SPAM を外す。`readLabelChange`）、`sanitizeMessageIds`、`chunkIds`（`BATCH_MODIFY_LIMIT = 1000`）、`groupIdsByAccount`、`emailIdsByAccount`（メールの写しをアカウントごとに分ける）、`MoveGroup`（移動のまとまり。`account` 付き）。サーバーと画面の両方で使う |
 | `groupPaging.ts` | グループチャットの、メンバーごとのページトークンの状態をまとめる。`PAGING_DONE_STATES = ["END_ALL", "END_LIMIT"]`、`pendingMembers`、`aggregateGroupPagingState`（まだ読める人がいれば `MORE`） |
 | `archiveList.ts` | 設定のアーカイブリスト（§14.6 の `archive_list`）。`archiveSearchQuery`（「メール」タブの Gmail の検索式。`-in:inbox -in:sent -in:drafts -in:spam -in:trash` に、検索語を語ごとに引用符で囲んだ語句として AND でつなぐ。引用符・制御文字は空白にし、`OR`・`in:inbox`・括弧・`-` も語句の中の文字になるので、アーカイブの条件の外に出られない。長さ200文字・10語まで）・`isArchivedMail` / `mergeArchivePage`（取得したメールを場所の判定でも確かめてから一覧の後ろに足す）・`removeDone`・`archivedChatRowsFor`（継続ルールのあるチャットの行。アーカイブした日時〔`filterCreatedAt`〕の新しい順）・`filterArchivedChatRows`（チャット名・相手／参加者のアドレス・自分のアドレス）・`toggleSelected` / `allVisibleSelected` / `toggleAllVisible`（表示中の全選択） |
 | `searchFallback.ts` | サーバー検索を、同じ語・同じ項目で二度撃たないための判定（`shouldTriggerServerSearch` / `markServerSearched`。対象の項目は `subject` / `body`） |
@@ -891,6 +891,7 @@ type FilterCriteria = {
 ### 13.10 移動・削除・既読／未読・アーカイブ・ピン留め・リセット・名前変更（`useMailboxActions.ts`）
 - 選択モード（`SelectionMode`）でチャットやメッセージを選び、アクションバーから操作する。対象が複数の場所にまたがるときは、`categorized_action_select` モーダルで「アカウント × 場所」ごとの件数を見せて選ばせる。移動先も、この場所ごとの確認画面で選ぶ。
 - **Gmail への反映（`postMailboxChange`）**：画面は先に（楽観的に）書き換え、対象のメールを**アカウントごとに分けて**（`groupIdsByAccount`。メールの `accountId` で分け、無ければセッションのアカウント）、それぞれのアカウントで `/api/emails` に POST する。`fake-` の ID は送らない。
+- **操作の対象のアカウント**：連携アカウントどうしのメールは両方のアカウントに同じ ID で入ることがあるため、1通単位の操作（`applyPinToIds` / `applyDeleteToIds` / `applyMoveToIds` / `applyArchiveToIds` / `applyReadToIds` / `postMailboxChange`）は対象のアカウントを受け取り、そのアカウントの写しだけを変えて、そのアカウントとして送る。継続フィルター・フィルターツールはフィルターのアカウント、チャット単位の削除・既読／未読は選んだチャットのメールの `accountId` ごと（`emailIdsByAccount`）、場所ごとの確認画面の移動は「アカウント × 場所」のアカウント（`MoveGroup.account`）を渡す。渡さないとき（開いているチャットでのメール単位の選択）だけ `accountOfMessage`（開いているチャット→ `emailRoomMap`）で引く。ボタンを押せるか・場所ごとの件数も、その写し（`messageCopy`）で判定する（ID だけで引いていたため、ほかのアカウントの写しの場所で判定していた。2026-12-11）。ピン留めの解除（ゴミ箱へ移ったとき・設定のリセット）とピン留め一覧も、そのピン留めのアカウントのメールで見る。
   - 失敗したらトーストで伝える。401 なら「〇〇がGmailに反映されませんでした（ログインが切れています）。プロフィールのボタンから再ログインしてから、もう一度お試しください。」、そのほかは「〇〇がGmailに反映されませんでした。再読み込みすると元の場所に戻ります。時間をおいてもう一度お試しいただくか、純正 Gmail で操作してください。」（既読・未読では「元の場所に戻ります」の代わりに「元の既読・未読の状態に戻ります」）、通信できなかったら「〇〇がGmailに反映されなかった可能性があります。通信状況を確認し、再読み込みして確かめてください。」（〇〇は 移動・削除・既読・未読）。
 - 削除はゴミ箱へ移す（ゴミ箱・送信済みのメールは対象外）。完全削除は無い。
 - **既読・未読（`applyReadToIds`）**：Gmail の既読は「`UNREAD` ラベルが無い」こと（純正と同じ）。すでにその状態のメールと `fake-` は送らず（Gmail の呼び出しを増やさない）、アカウントごとに1回だけ送る。送っている間（5秒）は、自動の既読で同じメールをもう一度送らない。
@@ -912,6 +913,8 @@ type FilterCriteria = {
 
 ### 13.11 継続フィルター（`useMailboxActions.ts`）
 - `filterContinuous` のフィルター（アーカイブ・ピン留め・移動・削除・既読にする・未読にする）は、そのフィルターのアカウントのメールのうち、`filterLastAppliedAt` より新しい日時のメールにだけ自動で当て、当てたら `filterLastAppliedAt` を進める。チャットのアーカイブの継続ルール（`filterArchiveRoom` のあるもの）は、条件ではなく、そのチャットに入った新しい受信箱のメール（`newArchiveTargets`）をアーカイブする。廃止した「非表示」（`filterAction: "hide"`）の継続フィルターはどのメールにも効かせない（Gmail を変えない。フィルターツールの一覧に「非表示（廃止したため動作しません）」と出し、削除だけできる）。
+- **方向（受信／送信）の条件**は、チャットへの分け方と同じ `isOwnMail` で決める（`ownContextOf` の `isOwn`）。From が sendAs のどれかかだけで決めていたため、相互に sendAs 登録した連携アカウントから届いたメールが「送信」になり、「受信」の継続フィルター（ピン留め）が新着に効かなかった（2026-12-11 本番）。
+- 当てるときは**そのフィルターのアカウントとして**操作する（`applyPinToIds(ids, account)` など。§13.10）。ID だけで引いていたため、同じ ID のメールがあるほかの連携アカウント（送った側）にピン留めが保存されていた。
 
 ### 13.12 設定の保存（`useConfigs.ts`）
 - **共通設定**（文字／アイコン表示）：変えたら少し待ってまとめて（続けて切り替えたら最後の分だけ）`global_settings` を POST する。サーバーが全アカウントの置き場所に書く。

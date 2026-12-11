@@ -30,7 +30,7 @@ export function ResetSelectModal({ app, modal }: { app: MailAppHook; modal: NonN
     </label>
   );
   const renderMsgRow = (category: string, m: Email) => {
-    const roomId = messageConfigs[app.actions.messageConfigKey(m.id)]?.roomId;
+    const roomId = messageConfigs[app.actions.messageConfigKey(m.id, account)]?.roomId;
     const chatName = roomId ? (app.actions.roomDisplayName(roomId)) : "不明なチャット";
     return (
       <label key={key(category, "msg", m.id)} className="flex items-center gap-3 p-2 hover:bg-[#2B2D31] rounded cursor-pointer">
@@ -82,7 +82,7 @@ export function ResetSelectModal({ app, modal }: { app: MailAppHook; modal: NonN
         <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
         <button
           disabled={selectedIds.length === 0}
-          onClick={() => { app.actions.executeResetSelection(selectedIds); exitAfterAction(); }}
+          onClick={() => { app.actions.executeResetSelection(selectedIds, account); exitAfterAction(); }}
           className="px-4 py-2 bg-[#DA373C] text-white rounded text-sm font-bold hover:bg-[#a1282c] disabled:bg-[#3f4147] disabled:text-gray-500"
         >
           リセットする ({selectedIds.length})

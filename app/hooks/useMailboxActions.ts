@@ -9,13 +9,13 @@ import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, encodeRoomKe
 import { isChatArchiveRule, newArchiveTargets } from "../lib/chatArchive";
 import { isShownEmail, type VisibleBoxes } from "../lib/visibleBoxes";
 import { logError, logWarn } from "../lib/safeLog";
-import { groupIdsByAccount, type MoveDestination } from "../lib/mailboxOps";
+import { emailIdsByAccount, groupIdsByAccount, type MoveDestination, type MoveGroup } from "../lib/mailboxOps";
 import type { AccountSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
 
 export function useMailboxActions({
-  session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, emails, setEmails,
+  session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, roomOfEmail, allUniqueEmails, emails, setEmails,
   chatConfigsRef, messageConfigsRef, updateMessageConfig, updateChatConfig, updateChatConfigByRoomKey, syncConfigs,
   resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
   showErrorToast, accountSettings, emailModal, ownContextOf,
@@ -26,6 +26,8 @@ export function useMailboxActions({
   setSelectedSender: SetState<RoomKeyStr | null>;
   groupedEmails: Record<RoomKeyStr, Email[]>;
   emailRoomMap: Map<string, RoomKeyStr>;
+  // メール（アカウント＋ID）のルーム（useRooms.ts）
+  roomOfEmail: (e: Email) => RoomKeyStr | undefined;
   allUniqueEmails: Email[];
   emails: Email[];
   setEmails: SetState<Email[]>;
@@ -35,7 +37,7 @@ export function useMailboxActions({
   updateChatConfig: ConfigsApi["updateChatConfig"];
   updateChatConfigByRoomKey: ConfigsApi["updateChatConfigByRoomKey"];
   syncConfigs: ConfigsApi["syncConfigs"];
-  resolveMessageAccountEmail: (messageId: string) => string;
+  resolveMessageAccountEmail: (messageId: string, accountHint?: string) => string;
   modal: ModalState;
   exitAfterAction: () => void;
   // 表示中の場所（受信箱＋送信済みで固定）。一括操作の対象はこの場所のメールと読み込んだメールだけ
@@ -67,19 +69,33 @@ export function useMailboxActions({
     if (room) { try { return decodeRoomKey(room).accountEmail; } catch { /* 複合キーでない古いデータは下で引く */ } }
     return resolveMessageAccountEmail(id);
   };
+  // 1通単位の操作（ピン留め・移動・削除・既読／未読・アーカイブ）の対象のアカウント。呼ぶ側が分かっているアカウント（account）を渡したらそれを使う。
+  // 渡さないときだけ ID から引く（開いているチャット→ emailRoomMap）。連携アカウントどうしで同じ ID のメールがあると、開いていないチャットのメールは
+  // emailRoomMap が最後に見つけたルーム（ほかのアカウントのもの）を返すため、継続フィルター・フィルターツール・チャット単位の操作は必ず account を渡す
+  // （継続フィルターのピン留めがほかのアカウントの同じ ID のメールに保存され、効いていないように見えた。2026-12-11 本番。c564f80 のチャットのアーカイブと同じ形）
+  const targetAccount = (id: string, account?: string): string => account || accountOfMessage(id);
   // そのメールが、操作しようとしているアカウントのものか（同じ ID のほかのアカウントのメールは変えない）
-  const isTargetCopy = (e: Email): boolean => (e.accountId || session?.user?.email || "") === accountOfMessage(e.id);
+  const isTargetCopy = (e: Email, account?: string): boolean => (e.accountId || session?.user?.email || "") === targetAccount(e.id, account);
+  // 画面の判定（ボタンを押せるか・場所ごとの件数）に使う、操作の対象になるメールの写し。ID だけで引くとほかのアカウントの写しを見てしまう
+  const messageCopy = (id: string, account?: string): Email | undefined => allUniqueEmails.find(e => e.id === id && isTargetCopy(e, account));
+  // メールをアカウントごとに分ける（チャット単位の操作は、選んだチャットのメールの accountId で送る）
+  const idsByAccount = (list: Email[]) => emailIdsByAccount(list, session?.user?.email || "");
 
   // メッセージ単位のピン留めのコア処理。トーク画面のピン留めの帯と印で固定表示するだけ（読み込み済みのメールだけが対象。上限なし）。
   // modal状態に依存しないため、モーダルからの実行と継続フィルターの自動適用エンジンの両方から呼べる（TRASH/SPAMは対象外）
-  const applyPinToIds = (ids: string[]) => {
+  const applyPinToIds = (ids: string[], account?: string) => {
     ids.forEach((targetId: string) => {
-      const found = allUniqueEmails.find((e) => e.id === targetId && isTargetCopy(e));
+      const found = messageCopy(targetId, account);
       if (found && !found.labelIds?.includes("TRASH") && !found.labelIds?.includes("SPAM")) {
         // フィルターツール等、複数ルームにまたがるメッセージを対象にする場合があるため、
         // 常に selectedSender を使うのではなく、そのメッセージ自身の本来のルームを優先する
-        const room = roomOfMessage(targetId) || selectedSender || undefined;
-        updateMessageConfig(asLocalKey(targetId), { isPinned: true, roomId: room }, accountOfMessage(targetId));
+        const owner = targetAccount(targetId, account);
+        const opened = roomOfMessage(targetId);
+        // 覚えるルームもそのアカウントのものにする（ほかのアカウントのルームを覚えない）
+        let openedOwner = "";
+        try { openedOwner = opened ? decodeRoomKey(opened).accountEmail : ""; } catch { /* 複合キーでない古いデータは使わない */ }
+        const room = opened && openedOwner === owner ? opened : roomOfEmail(found);
+        updateMessageConfig(asLocalKey(targetId), { isPinned: true, roomId: room }, owner);
       }
     });
   };
@@ -91,7 +107,8 @@ export function useMailboxActions({
   // reset_select画面で選択された項目（"カテゴリ:chat|msg:id" の複合キー）を、
   // カテゴリごとに正しい解除処理へ振り分けて実行する。idの部分にはグループのローカルキー
   // （group:xxxx）自身がコロンを含むため、先頭2つのコロンだけで区切る（split(":")は使わない）
-  const executeResetSelection = (compoundKeys: string[]) => {
+  // account はリセットするアカウント（設定のアカウントのタブ）。同じ ID のメールをほかのアカウントでもピン留めしていても、そちらは外さない
+  const executeResetSelection = (compoundKeys: string[], account?: string) => {
     compoundKeys.forEach(key => {
       const firstColon = key.indexOf(":");
       const secondColon = key.indexOf(":", firstColon + 1);
@@ -103,7 +120,7 @@ export function useMailboxActions({
         if (level === "chat") {
           updateChatConfigByRoomKey(id as RoomKeyStr, { isPinned: false });
         } else {
-          updateMessageConfig(asLocalKey(id), { isPinned: false }, resolveMessageAccountEmail(id));
+          updateMessageConfig(asLocalKey(id), { isPinned: false }, resolveMessageAccountEmail(id, account));
         }
       } else if (category === "name") {
         updateChatConfigByRoomKey(id as RoomKeyStr, { customName: undefined });
@@ -135,10 +152,10 @@ export function useMailboxActions({
   // メールの移動・削除（ゴミ箱へ）を Gmail に反映する。連携アカウントのメールは、そのアカウントとして送る
   // （accountEmail を付けないとメインアカウントのトークンが使われ、連携アカウントのメールには効かないため）。
   // 画面はもう移した表示になっているので、失敗したら再読み込みで元に戻ることと次の行動を伝える（絶対ルール3）
-  const postMailboxChange = (kind: "move" | "delete" | "read" | "unread", ids: string[], destination?: MoveDestination) => {
+  const postMailboxChange = (kind: "move" | "delete" | "read" | "unread", ids: string[], destination?: MoveDestination, account?: string) => {
     const myEmail = session?.user?.email || "";
-    // 送信直後の仮 ID は Gmail に無いので送らない。アカウントは操作した場所（開いているチャット）のものを優先する
-    const groups = groupIdsByAccount(ids.filter(id => !id.startsWith("fake-")), id => accountOfMessage(id), myEmail);
+    // 送信直後の仮 ID は Gmail に無いので送らない。アカウントは呼ぶ側が渡したもの、無ければ操作した場所（開いているチャット）のもの
+    const groups = groupIdsByAccount(ids.filter(id => !id.startsWith("fake-")), id => targetAccount(id, account), myEmail);
     const label = kind === "delete" ? "削除" : kind === "move" ? "移動" : kind === "read" ? "既読" : "未読";
     groups.forEach((accountIds, accountEmail) => {
       const payload = kind === "delete"
@@ -170,35 +187,35 @@ export function useMailboxActions({
   // 自分で「未読にする」を押したメール。開いているチャットの自動の既読で、すぐに既読へ戻さないために覚えておく
   // （チャットを開き直したら忘れる）
   const manualUnreadRef = useRef<Set<string>>(new Set());
-  const applyReadToIds = (ids: string[], read: boolean) => {
+  const applyReadToIds = (ids: string[], read: boolean, account?: string) => {
     const wanted = new Set(ids);
     const changed = allUniqueEmails
-      .filter(e => wanted.has(e.id) && isTargetCopy(e) && !e.id.startsWith("fake-") && !!e.labelIds?.includes("UNREAD") === read)
+      .filter(e => wanted.has(e.id) && isTargetCopy(e, account) && !e.id.startsWith("fake-") && !!e.labelIds?.includes("UNREAD") === read)
       .map(e => e.id);
     if (changed.length === 0) return;
     const changedSet = new Set(changed);
     const update = (e: Email): Email => {
-      if (!changedSet.has(e.id) || !isTargetCopy(e)) return e;
+      if (!changedSet.has(e.id) || !isTargetCopy(e, account)) return e;
       const labels = (e.labelIds || []).filter(l => l !== "UNREAD");
       return { ...e, labelIds: read ? labels : [...labels, "UNREAD"] };
     };
     setEmails(prev => prev.map(update));
     changed.forEach(id => readInFlightRef.current.add(id));
     if (!read) changed.forEach(id => manualUnreadRef.current.add(id));
-    postMailboxChange(read ? "read" : "unread", changed);
+    postMailboxChange(read ? "read" : "unread", changed, undefined, account);
     // 送り終わったら、自動の既読でもう一度送れるようにする
     setTimeout(() => changed.forEach(id => readInFlightRef.current.delete(id)), 5000);
   };
 
   // 削除のコア処理（TRASH・SENT以外の「移動可能なメール」のみをゴミ箱へ移動）。modal状態に依存しないため、
   // 確認モーダル経由の実行と継続フィルターの自動適用エンジンの両方から呼べる
-  const applyDeleteToIds = (ids: string[]) => {
-    const deleteEmails = allUniqueEmails.filter((e) => ids.includes(e.id) && isTargetCopy(e));
+  const applyDeleteToIds = (ids: string[], account?: string) => {
+    const deleteEmails = allUniqueEmails.filter((e) => ids.includes(e.id) && isTargetCopy(e, account));
     const trashIds = deleteEmails.filter(e => !e.labelIds?.includes("TRASH") && !e.labelIds?.includes("SENT") && !e.isMe).map(e => e.id);
     if (trashIds.length === 0) return;
     try {
       const applyTrashLabels = (e: Email): Email => {
-        if (trashIds.includes(e.id) && isTargetCopy(e)) {
+        if (trashIds.includes(e.id) && isTargetCopy(e, account)) {
           const newLabels = (e.labelIds || []).filter((l: string) => l !== "INBOX" && l !== "SPAM");
           if (!newLabels.includes("TRASH")) newLabels.push("TRASH");
           return { ...e, labelIds: newLabels };
@@ -213,7 +230,7 @@ export function useMailboxActions({
       setEmails(nextEmails);
       setRevealedCrossPrompts(prev => prev.filter(id => !trashIds.includes(id)));
 
-      postMailboxChange("delete", trashIds);
+      postMailboxChange("delete", trashIds, undefined, account);
     } catch (e) { logError("delete", {}, e); }
   };
 
@@ -222,8 +239,9 @@ export function useMailboxActions({
     const { type, targets, targetMode } = modal;
     
     if (type === "confirm_delete") {
-      const deleteEmails = getActionableEmails(targets, targetMode);
-      applyDeleteToIds(deleteEmails.map((e) => e.id));
+      // チャット単位はそのチャットのアカウントごとに送る。メール単位は開いているチャットのメール（accountOfMessage）
+      if (targetMode === "chat") idsByAccount(getActionableEmails(targets, targetMode)).forEach((ids, account) => applyDeleteToIds(ids, account));
+      else applyDeleteToIds(targets);
       if (targetMode === "chat" && selectedSender !== null && targets.includes(selectedSender)) setSelectedSender(null);
     }
     else if (type === "confirm_archive" && targetMode === "msg") {
@@ -234,7 +252,7 @@ export function useMailboxActions({
         const chatTargets = targets as RoomKeyStr[];
         chatTargets.forEach(targetId => updateChatConfigByRoomKey(targetId, { isPinned: false }));
       } else {
-        (targets as string[]).forEach(targetId => updateMessageConfig(asLocalKey(targetId), { isPinned: false }, accountOfMessage(targetId)));
+        (targets as string[]).forEach(targetId => updateMessageConfig(asLocalKey(targetId), { isPinned: false }, targetAccount(targetId)));
       }
     }
 
@@ -246,16 +264,16 @@ export function useMailboxActions({
   // 継続フィルターの自動適用エンジン（バックグラウンド、モーダルもhistoryも関与しない）からも安全に呼べる
   // 画面のメールの場所だけを変える（Gmail には送らない）。accountEmail を渡したときは、そのアカウントのメールだけを変える
   // （チャットのアーカイブは、そのチャットのアカウントで自分で Gmail に送り、結果をまとめて伝える。useChatArchive.ts）
-  const moveOnScreen = (groups: { ids: string[], destination: string }[], accountEmail?: string) => {
+  const moveOnScreen = (groups: MoveGroup[], accountEmail?: string) => {
     const allIds = groups.flatMap(g => g.ids);
     if (allIds.length === 0) return;
 
-    const getDestForId = (id: string) => groups.find(g => g.ids.includes(id))?.destination;
-    const isCopy = (e: Email) => accountEmail ? (e.accountId || session?.user?.email || "") === accountEmail : isTargetCopy(e);
+    // 移動先は、そのメールのアカウントのグループから決める（同じ ID がほかのアカウントにもあるとき、そちらは動かさない）
+    const groupOf = (e: Email) => groups.find(g => g.ids.includes(e.id) && isTargetCopy(e, g.account || accountEmail));
 
     const applyNewLabels = (e: Email): Email => {
-      const dest = getDestForId(e.id);
-      if (!dest || !isCopy(e)) return e;
+      const dest = groupOf(e)?.destination;
+      if (!dest) return e;
       const newLabels = (e.labelIds || []).filter((l: string) => l !== "INBOX" && l !== "TRASH" && l !== "SPAM");
       if (dest !== "ARCHIVE") newLabels.push(dest);
       return { ...e, labelIds: newLabels };
@@ -269,25 +287,25 @@ export function useMailboxActions({
     setRevealedCrossPrompts((prev: string[]) => prev.filter(id => !allIds.includes(id)));
   };
 
-  const applyMoveToIds = (groups: { ids: string[], destination: string }[]) => {
+  const applyMoveToIds = (groups: MoveGroup[]) => {
     if (groups.every(g => g.ids.length === 0)) return;
     moveOnScreen(groups);
-    groups.forEach(({ ids, destination }) => {
-      if (ids.length > 0) postMailboxChange("move", ids, destination as MoveDestination);
+    groups.forEach(({ ids, destination, account }) => {
+      if (ids.length > 0) postMailboxChange("move", ids, destination as MoveDestination, account);
     });
   };
 
   // メールのアーカイブ（Gmail の「アーカイブ」と同じ。受信箱・迷惑メール・ゴミ箱から外す）。その1通だけを動かし、チャットは一覧に残る。
   // アーカイブ済み・送信済みのメールは対象にしない（isActionBoxRestricted と同じ決まり）。継続フィルターからも呼ぶ
-  const applyArchiveToIds = (ids: string[]) => {
+  const applyArchiveToIds = (ids: string[], account?: string) => {
     const wanted = new Set(ids);
     const targets = allUniqueEmails
-      .filter(e => wanted.has(e.id) && isTargetCopy(e) && !isActionBoxRestricted("archive", getFindBarBoxKey(e)))
+      .filter(e => wanted.has(e.id) && isTargetCopy(e, account) && !isActionBoxRestricted("archive", getFindBarBoxKey(e)))
       .map(e => e.id);
-    if (targets.length > 0) applyMoveToIds([{ ids: [...new Set(targets)], destination: "ARCHIVE" }]);
+    if (targets.length > 0) applyMoveToIds([{ ids: [...new Set(targets)], destination: "ARCHIVE", account }]);
   };
 
-  const executeBatchMove = async (groups: { ids: string[], destination: string }[]) => {
+  const executeBatchMove = async (groups: MoveGroup[]) => {
     applyMoveToIds(groups);
     exitAfterAction();
   };
@@ -318,9 +336,11 @@ export function useMailboxActions({
   const openedMailId = emailModal?.email?.id;
   useEffect(() => {
     if (!openedMailId) return;
-    const mail = allUniqueEmails.find(e => e.id === openedMailId);
+    // 開いたメールの写し（同じ ID のほかのアカウントのメールではなく、開いたメールのアカウントのもの）
+    const account = emailModal?.email?.accountId || session?.user?.email || "";
+    const mail = messageCopy(openedMailId, account);
     if (!mail?.labelIds?.includes("UNREAD") || readInFlightRef.current.has(mail.id)) return;
-    if (accountSettings[mail.accountId || session?.user?.email || ""]?.autoReadOnOpenMail) applyReadToIds([mail.id], true);
+    if (accountSettings[account]?.autoReadOnOpenMail) applyReadToIds([mail.id], true, account);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたメールと設定が変わったときだけ確かめる（関数は描画ごとに作り直されるため入れない）
   }, [openedMailId, accountSettings]);
 
@@ -342,7 +362,7 @@ export function useMailboxActions({
       if (isChatArchiveRule(cfg)) {
         const targets = newArchiveTargets(groupedEmails[encodeRoomKey(accountEmail, cfg.filterArchiveRoom as LocalKey)] || [], cutoff);
         if (targets.length === 0) return;
-        applyArchiveToIds(targets);
+        applyArchiveToIds(targets, accountEmail);
         updateChatConfig(localKey, { filterLastAppliedAt: new Date().toISOString() }, accountEmail);
         return;
       }
@@ -355,16 +375,17 @@ export function useMailboxActions({
       });
       if (newMatches.length === 0) return;
       const ids = newMatches.map((e) => e.id);
+      // 対象はこのフィルターのアカウントのメールだけなので、操作もそのアカウントとして行う（ID だけで引くとほかのアカウントの同じ ID のメールに当たる）
       if (cfg.filterAction === "archive") {
-        applyArchiveToIds(ids);
+        applyArchiveToIds(ids, accountEmail);
       } else if (cfg.filterAction === "pin") {
-        applyPinToIds(ids);
+        applyPinToIds(ids, accountEmail);
       } else if (cfg.filterAction === "move") {
-        applyMoveToIds([{ ids, destination: cfg.filterDestination! }]);
+        applyMoveToIds([{ ids, destination: cfg.filterDestination!, account: accountEmail }]);
       } else if (cfg.filterAction === "delete") {
-        applyDeleteToIds(ids);
+        applyDeleteToIds(ids, accountEmail);
       } else if (cfg.filterAction === "read" || cfg.filterAction === "unread") {
-        applyReadToIds(ids, cfg.filterAction === "read");
+        applyReadToIds(ids, cfg.filterAction === "read", accountEmail);
       }
       updateChatConfig(localKey, { filterLastAppliedAt: new Date().toISOString() }, accountEmail);
     });
@@ -426,8 +447,9 @@ export function useMailboxActions({
     } else if (act === "move") {
       setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets: [...selectedIds], action: "move" });
     } else if (act === "read" || act === "unread") {
-      // 確認の画面は出さずにすぐ行う（いつでも戻せる操作のため）。チャットなら、そのチャットに表示されているメールすべて
-      applyReadToIds(getActionableEmails([...selectedIds], targetMode).map(e => e.id), act === "read");
+      // 確認の画面は出さずにすぐ行う（いつでも戻せる操作のため）。チャットなら、そのチャットに表示されているメールすべて（チャットのアカウントごとに送る）
+      if (targetMode === "chat") idsByAccount(getActionableEmails([...selectedIds], targetMode)).forEach((ids, account) => applyReadToIds(ids, act === "read", account));
+      else applyReadToIds([...selectedIds], act === "read");
       // モーダルを開いていないので、選択の履歴を1つだけ戻して選択を終える（exitAfterAction はモーダルの分まで戻り、ページから出てしまう）
       safeBack();
       return;
@@ -460,7 +482,7 @@ export function useMailboxActions({
   };
 
   return {
-    applyArchiveToIds, applyPinToIds, executeResetSelection, executePin, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove,
+    applyArchiveToIds, applyPinToIds, executeResetSelection, executePin, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
     enterSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
   };
 }

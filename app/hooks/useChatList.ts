@@ -85,8 +85,9 @@ export function useChatList({
   // ピン留め一覧・リセット画面（すべてのチャット/メッセージから選ぶ）で使う
   const pinnedChats = keysOf(chatConfigs).filter(k => chatConfigs[k]?.isPinned);
   const pinnedMsgs = keysOf(messageConfigs).filter(k => messageConfigs[k]?.isPinned).map(stateKey => {
-    const { localKey: id } = decodeRoomKey(stateKey);
-    return allUniqueEmails.find(e => e.id === id) || { id, subject: "過去のメッセージ", date: new Date().toISOString() };
+    const { localKey: id, accountEmail } = decodeRoomKey(stateKey);
+    // そのピン留めのアカウントのメール（連携アカウントどうしで同じ ID のメールがあるため、ID だけで引かない）
+    return allUniqueEmails.find(e => e.id === id && (e.accountId || session?.user?.email || "") === accountEmail) || { id, subject: "過去のメッセージ", date: new Date().toISOString() };
   });
   const nameChangedChats = keysOf(chatConfigs).filter(k => !!chatConfigs[k]?.customName);
 

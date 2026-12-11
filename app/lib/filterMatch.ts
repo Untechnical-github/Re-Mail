@@ -103,8 +103,11 @@ export type FilterCriteria = {
 };
 
 // メールの「自分」の判定に使う情報。mine はそのアカウントの自分のアドレスすべて（主アドレス・sendAs・受信専用アドレス）、
-// ownAddress はそのメールの自分のアドレス（小文字）。渡さないときは主アドレス（アカウントのアドレス）だけで判定する
-export type OwnMatchContext = { mine?: string[]; ownAddress?: string };
+// ownAddress はそのメールの自分のアドレス（小文字）。渡さないときは主アドレス（アカウントのアドレス）だけで判定する。
+// isOwn はそのメールが自分の送ったメールか（groupEmails.ts の isOwnMail。チャットへの分け方と同じ判定）。方向（受信／送信）の条件に使い、
+// 渡さないときは From が mine のどれかか（isMineEmail）で決める。mine には sendAs の別アカウント（相互に sendAs 登録した連携アカウント）も入るため、
+// From だけで決めるとそのアカウントから届いたメールが送ったメールになり、「受信」の継続フィルターが効かなかった（2026-12-11 本番）
+export type OwnMatchContext = { mine?: string[]; ownAddress?: string; isOwn?: boolean };
 
 // 受け取ったアドレスの条件に合うか（指定なしは常に合う）
 export function matchesOwnAddressCondition(criteria: Pick<FilterCriteria, "ownAddresses">, ownAddress: string): boolean {
@@ -127,8 +130,8 @@ export function getConditionSets(criteria: FilterCriteria): ConditionSet[] {
 
 // メッセージの「相手」（自分が送信したなら宛先、受信したなら差出人）の生ヘッダー文字列を返す。
 // 条件セットの方向（direction）が「問わない」のときに使う
-function getPartnerRaw(email: MatchableEmail, myEmail: string | string[]): string {
-  return isMineEmail(email, myEmail) ? (email.to || "") : (email.from || "");
+function getPartnerRaw(email: MatchableEmail, isSent: boolean): string {
+  return isSent ? (email.to || "") : (email.from || "");
 }
 
 function extractName(raw: string): string {
@@ -154,10 +157,10 @@ function parseLocalDayEnd(dateStr: string): Date {
   return new Date(y, (m || 1) - 1, d || 1, 23, 59, 59, 999);
 }
 
-function matchesTextRule(email: MatchableEmail, rule: TextRule, myEmail: string | string[], direction: DateDirection | undefined): boolean {
+function matchesTextRule(email: MatchableEmail, rule: TextRule, isSent: boolean, direction: DateDirection | undefined): boolean {
   let target = "";
   if (rule.field === "recipientName" || rule.field === "recipientAddress") {
-    const raw = direction ? (direction === "sent" ? (email.to || "") : (email.from || "")) : getPartnerRaw(email, myEmail);
+    const raw = direction ? (direction === "sent" ? (email.to || "") : (email.from || "")) : getPartnerRaw(email, isSent);
     target = rule.field === "recipientName" ? extractName(raw) : extractAddress(raw);
   } else if (rule.field === "subject") target = email.subject || "";
   else target = email.body || "";
@@ -168,15 +171,14 @@ function matchesTextRule(email: MatchableEmail, rule: TextRule, myEmail: string 
   return rule.mode === "not_contains" ? !contains : contains;
 }
 
-function matchesConditionSet(email: MatchableEmail, set: ConditionSet, myEmail: string | string[]): boolean {
+function matchesConditionSet(email: MatchableEmail, set: ConditionSet, isSent: boolean): boolean {
   if (set.direction) {
-    const isSent = isMineEmail(email, myEmail);
     if (set.direction === "received" && isSent) return false;
     if (set.direction === "sent" && !isSent) return false;
   }
 
   if (set.textRules && set.textRules.length > 0) {
-    if (!set.textRules.every(rule => matchesTextRule(email, rule, myEmail, set.direction))) return false;
+    if (!set.textRules.every(rule => matchesTextRule(email, rule, isSent, set.direction))) return false;
   }
 
   if (set.dateRange) {
@@ -242,9 +244,10 @@ function messageMatchesFilterUnsafe(email: MatchableEmail, criteria: FilterCrite
 
   // 自分（送ったメールか）の判定は、そのアカウントの自分のアドレスすべてで行う
   const mine = own?.mine && own.mine.length > 0 ? [emailAccount, ...own.mine] : emailAccount;
+  const isSent = typeof own?.isOwn === "boolean" ? own.isOwn : isMineEmail(email, mine);
   const sets = getConditionSets(criteria);
   if (sets.length > 0) {
-    if (!sets.some(set => matchesConditionSet(email, set, mine))) return false;
+    if (!sets.some(set => matchesConditionSet(email, set, isSent))) return false;
   }
 
   return true;
