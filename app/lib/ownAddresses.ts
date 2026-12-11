@@ -94,15 +94,20 @@ export function checkPlusAlias(input: string, accounts: string[]): { ok: true; a
   return { ok: false, reason: `指定できるのは、ログイン中のアカウントのアドレスの @ の前に「+タグ」（英数字と . _ -）を付けたアドレスだけです（例：${examples.join("、")}）` };
 }
 
-// 差出人の選択肢（作成と送信元の切り替え）。アカウントの順（accounts）に、そのアカウントの差出人に使えるアドレス（主アドレスが先頭）を並べる
+// 差出人の選択肢（作成と送信元の切り替え）。アカウントの順（accounts）に、そのアカウントの差出人に使えるアドレス（主アドレスが先頭）を並べる。
+// ほかの連携アカウントの主アドレスは、エイリアスとしては出さず、そのアカウントの主アドレスとして1つだけ出す
+// （先に出たエイリアス側が残り、あとのアカウントの主アドレス側が落ちていた。2026-12-11 本番）
 export type SenderChoice = { account: string; address: string; isPrimary: boolean };
 export function senderChoices(accounts: string[], books: Record<string, OwnAddressBook>): SenderChoice[] {
   const out: SenderChoice[] = [];
   const seen = new Set<string>();
+  const bookOf = (account: string) => books[account] || buildOwnAddressBook(account, null);
+  const primaries = new Set(accounts.map(a => bookOf(a).primary));
   for (const account of accounts) {
-    const book = books[account] || buildOwnAddressBook(account, null);
+    const book = bookOf(account);
     for (const address of book.sendable) {
       if (seen.has(address)) continue;
+      if (address !== book.primary && primaries.has(address)) continue;
       seen.add(address);
       out.push({ account, address, isPrimary: address === book.primary });
     }
@@ -126,12 +131,19 @@ export function sendAsLoadStatus(accounts: string[], loaded: Readonly<Record<str
 }
 
 // 作成の差出人の初期値：選んでいるタブのアドレスが差出人に使えるならそれ、そうでなければそのタブのアカウントの既定の差出人
-// （Gmail の isDefault。無ければ主アドレス）。タブのアカウントが無ければ先頭
+// （Gmail の isDefault。無ければ主アドレス）。タブのアカウントが無ければ先頭。
+// タブのアドレスがほかの連携アカウントの主アドレス（選択肢ではそのアカウント側だけに出る。senderChoices）なら、そのアカウントの主アドレス
 export function initialSender(choices: SenderChoice[], tabAccount: string, tabAddress: string, defaultAddress?: string): SenderChoice | null {
   const account = normalizeAddress(tabAccount);
   const inAccount = choices.filter(c => normalizeAddress(c.account) === account);
   const find = (a: string | undefined) => (a ? inAccount.find(c => c.address === normalizeAddress(a)) : undefined);
-  return find(tabAddress) || find(defaultAddress) || inAccount.find(c => c.isPrimary) || choices[0] || null;
+  const otherPrimary = tabAddress ? choices.find(c => c.isPrimary && c.address === normalizeAddress(tabAddress)) : undefined;
+  return find(tabAddress) || otherPrimary || find(defaultAddress) || inAccount.find(c => c.isPrimary) || choices[0] || null;
+}
+
+// 作成の「〜から送ります」の文言。実際に選んでいる差出人のアドレスを出す（主アドレスを出していたため、エイリアスを選んでもチップと食い違っていた。2026-12-11 本番）
+export function senderNotice(choice: SenderChoice, name: string | undefined): string {
+  return `${name || choice.address}（${choice.address}）から送ります`;
 }
 
 export function isReceiveOnlyAddress(book: OwnAddressBook, address: string): boolean {

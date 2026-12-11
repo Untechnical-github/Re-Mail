@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildOwnAddressBook, receivingAddresses, participantSelfAddresses, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom,
-  MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, senderChoices, initialSender, sendAsLoadStatus, type SenderChoice,
+  MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, senderChoices, senderNotice, initialSender, sendAsLoadStatus, type SenderChoice,
 } from "./ownAddresses";
 import { isMineEmail } from "./filterMatch";
 
@@ -224,6 +224,42 @@ describe("senderChoices（全アカウントの差出人の選択肢）", () => 
   });
   it("sendAs を読めていない（帳簿の無い）アカウントは主アドレスだけ", () => {
     expect(senderChoices(["a@example.com"], {})).toEqual([{ account: "a@example.com", address: "a@example.com", isPrimary: true }]);
+  });
+  it("ほかの連携アカウントの主アドレスが sendAs にあっても、エイリアスとしては出さず、そのアカウントの主アドレスとして1つだけ出す（2026-12-11 本番）", () => {
+    const backup = "backup@example.com";
+    const other = "other@example.com";
+    const books = {
+      [backup]: buildOwnAddressBook(backup, [{ sendAsEmail: backup, canSend: true }, { sendAsEmail: other, canSend: true }, { sendAsEmail: "sales@example.com", canSend: true }]),
+      [other]: buildOwnAddressBook(other, null),
+    };
+    const expected = [
+      { account: backup, address: backup, isPrimary: true },
+      { account: backup, address: "sales@example.com", isPrimary: false },
+      { account: other, address: other, isPrimary: true },
+    ];
+    expect(senderChoices([backup, other], books)).toEqual(expected);
+    // アカウントの順が逆でも同じ1つ（主アドレス側）だけ
+    expect(senderChoices([other, backup], books).filter(c => c.address === other)).toEqual([{ account: other, address: other, isPrimary: true }]);
+    // 連携していなければ今までどおりエイリアスとして出す
+    expect(senderChoices([backup], books).map(c => c.address)).toEqual([backup, other, "sales@example.com"]);
+  });
+  it("そのアドレスのエイリアスのタブ（アカウントは backup）から作成を開くと、初期値はそのアカウントの主アドレスの選択肢", () => {
+    const backup = "backup@example.com";
+    const other = "other@example.com";
+    const books = {
+      [backup]: buildOwnAddressBook(backup, [{ sendAsEmail: other, canSend: true }]),
+      [other]: buildOwnAddressBook(other, null),
+    };
+    expect(initialSender(senderChoices([backup, other], books), backup, other)).toEqual({ account: other, address: other, isPrimary: true });
+  });
+});
+
+describe("senderNotice（作成の「〜から送ります」）", () => {
+  it("エイリアスを選んでいるときは主アドレスでなく選んでいるアドレスを出す（2026-12-11 本番）", () => {
+    const c: SenderChoice = { account: "me@example.com", address: "me+alias@example.com", isPrimary: false };
+    expect(senderNotice(c, "名前")).toBe("名前（me+alias@example.com）から送ります");
+    expect(senderNotice({ account: "me@example.com", address: "me@example.com", isPrimary: true }, "名前")).toBe("名前（me@example.com）から送ります");
+    expect(senderNotice(c, undefined)).toBe("me+alias@example.com（me+alias@example.com）から送ります");
   });
 });
 

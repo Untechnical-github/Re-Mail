@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
 import { PlusAliasInput, SendAsLoadNotice } from "./shared";
-import { initialSender, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
+import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
@@ -185,7 +185,7 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
         />
       </div>
       <SendAsLoadNotice status={sendAsStatus} onRetry={app.actions.ensureSendAs} />
-      {accounts.length > 1 && chosen && <div className="text-[11px] text-gray-500 mt-1.5 truncate">{nameOf(chosen.account)}（{chosen.account}）から送ります</div>}
+      {accounts.length > 1 && chosen && <div className="text-[11px] text-gray-500 mt-1.5 truncate">{senderNotice(chosen, nameOf(chosen.account))}</div>}
     </div>
   ) : null;
 
