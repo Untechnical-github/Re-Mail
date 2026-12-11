@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, type TouchEvent as ReactTouchEvent } from "react";
 import { BodyWithLinks } from "../ui";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { logError } from "../../lib/safeLog";
@@ -7,12 +7,25 @@ import { gmailOpenUrl } from "../../lib/gmailLink";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { BOX_LABELS } from "../../lib/visibleBoxes";
 
+type Point = { x: number; y: number };
+// 本文の iframe のパン・ピンチズーム（座標は iframe の中の座標）。iframe を読み込むたびに作り直す
+type BodyGestures = { start: (pts: Point[]) => void; move: (pts: Point[]) => void; end: (pts: Point[]) => void; tap: (pt: Point) => void };
+// 指を動かしたとみなす距離（これ以下で離したらタップ＝リンクを開く）
+const TAP_SLOP_PX = 8;
+
 export function EmailModal({ app }: { app: MailAppHook }) {
   const { emailModal } = app.state;
   const { closeEmailModal } = app.actions;
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
+  const gesturesRef = useRef<BodyGestures | null>(null);
+  // タッチ端末では、iframe の上に透明な層を重ねて指の動きを親の文書で受ける。
+  // 本文の iframe は sandbox で allow-scripts が無いため、iOS Safari（WebKit）では親から iframe の文書に付けた touch のリスナーが呼ばれず、
+  // パン・ピンチが効かないうえ preventDefault もされないので、iframe の中（overflow:hidden でスクロールしない）の指の動きが
+  // 外の文書へ連鎖して背景がスクロールしていた。層は touch-action:none なので、ブラウザのスクロール・拡大も起きない
+  const touchLayer = !app.state.hasMouse;
+  const tapRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   // 「画像を表示」を押したメールの ID。メールごとに押す（設定として覚えない）。別のメールを開けば元に戻る
   const [remoteAllowedFor, setRemoteAllowedFor] = useState<string | null>(null);
 
@@ -25,9 +38,21 @@ export function EmailModal({ app }: { app: MailAppHook }) {
     return () => { if (meta) meta.content = original; };
   }, [!!emailModal]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 開いている間は背景（ページ全体）をスクロールさせない。本文・ヘッダー・背景のどこを触っても、ページが動かないようにする
+  useLayoutEffect(() => {
+    if (!emailModal) return;
+    const html = document.documentElement, body = document.body;
+    const prev = [html.style.overflow, body.style.overflow, html.style.overscrollBehavior, body.style.overscrollBehavior];
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    body.style.overscrollBehavior = "none";
+    return () => { [html.style.overflow, body.style.overflow, html.style.overscrollBehavior, body.style.overscrollBehavior] = prev; };
+  }, [!!emailModal]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // モーダルが閉じたら window リスナーをクリーンアップ
   useEffect(() => {
-    if (!emailModal) { cleanupRef.current?.(); cleanupRef.current = null; }
+    if (!emailModal) { cleanupRef.current?.(); cleanupRef.current = null; gesturesRef.current = null; }
   }, [emailModal]);
 
   // アンマウント時のクリーンアップ
@@ -149,40 +174,38 @@ export function EmailModal({ app }: { app: MailAppHook }) {
     };
 
     // タッチ: 1本指パン・2本指ピンチズーム
-    const getDist = (t: TouchList) => {
-      const dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
+    const getDist = (t: Point[]) => {
+      const dx = t[0].x - t[1].x, dy = t[0].y - t[1].y;
       return Math.sqrt(dx * dx + dy * dy);
     };
-    const getMid = (t: TouchList) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+    const getMid = (t: Point[]) => ({ x: (t[0].x + t[1].x) / 2, y: (t[0].y + t[1].y) / 2 });
 
     let isPinching = false, lastTX = 0, lastTY = 0;
     let pinchStartDist = 0, pinchStartScale = 1;
     let pinchStartBodyX = 0, pinchStartBodyY = 0; // ジェスチャー開始時のピンチ中心 (body 座標)
 
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length === 1) {
-        lastTX = e.touches[0].clientX; lastTY = e.touches[0].clientY;
-      } else if (e.touches.length >= 2) {
+    const touchStart = (pts: Point[]) => {
+      if (pts.length === 1) {
+        lastTX = pts[0].x; lastTY = pts[0].y;
+      } else if (pts.length >= 2) {
         isPinching = true;
-        pinchStartDist = getDist(e.touches);
+        pinchStartDist = Math.max(getDist(pts), 1);
         pinchStartScale = state.scale;
-        const startMid = getMid(e.touches);
+        const startMid = getMid(pts);
         pinchStartBodyX = (startMid.x - state.x) / state.scale;
         pinchStartBodyY = (startMid.y - state.y) / state.scale;
-        e.preventDefault();
       }
     };
 
-    const onTouchMove = (e: TouchEvent) => {
-      if (e.cancelable) e.preventDefault();
-      if (e.touches.length === 1 && !isPinching) {
-        state.x += e.touches[0].clientX - lastTX;
-        state.y += e.touches[0].clientY - lastTY;
+    const touchMove = (pts: Point[]) => {
+      if (pts.length === 1 && !isPinching) {
+        state.x += pts[0].x - lastTX;
+        state.y += pts[0].y - lastTY;
         clamp();
         updateTransform();
-        lastTX = e.touches[0].clientX; lastTY = e.touches[0].clientY;
-      } else if (e.touches.length >= 2) {
-        const dist = getDist(e.touches), mid = getMid(e.touches);
+        lastTX = pts[0].x; lastTY = pts[0].y;
+      } else if (pts.length >= 2) {
+        const dist = getDist(pts), mid = getMid(pts);
         // スケール: ジェスチャー開始時からの累積比率
         const newScale = Math.max(fitScale, Math.min(5, pinchStartScale * dist / pinchStartDist));
         // パン: ピンチ開始点 (body 座標固定) が現在のピンチ中心に来るよう offset を更新
@@ -194,12 +217,33 @@ export function EmailModal({ app }: { app: MailAppHook }) {
       }
     };
 
-    const onTouchEnd = (e: TouchEvent) => {
-      if (e.touches.length < 2) {
+    const touchEnd = (pts: Point[]) => {
+      if (pts.length < 2) {
         isPinching = false;
-        if (e.touches.length === 1) { lastTX = e.touches[0].clientX; lastTY = e.touches[0].clientY; }
+        if (pts.length === 1) { lastTX = pts[0].x; lastTY = pts[0].y; }
       }
     };
+
+    // 重ねた層をタップしたとき：その位置のリンクを開く（iframe の中のリンクと同じく新しいタブ。http(s)・mailto・tel だけ）
+    const tap = (pt: Point) => {
+      const link = doc.elementFromPoint(pt.x, pt.y)?.closest("a[href]");
+      const raw = (link as HTMLAnchorElement | null | undefined)?.href;
+      const href = typeof raw === "string" ? raw : "";
+      if (/^(https?:|mailto:|tel:)/i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
+    };
+    gesturesRef.current = { start: touchStart, move: touchMove, end: touchEnd, tap };
+
+    // iframe の中のタッチ（マウスもある端末。動く環境では preventDefault でページのスクロール・拡大を止める）
+    const pointsOf = (t: TouchList): Point[] => Array.from(t, p => ({ x: p.clientX, y: p.clientY }));
+    const onTouchStart = (e: TouchEvent) => {
+      touchStart(pointsOf(e.touches));
+      if (e.touches.length >= 2) e.preventDefault();
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+      touchMove(pointsOf(e.touches));
+    };
+    const onTouchEnd = (e: TouchEvent) => touchEnd(pointsOf(e.touches));
 
     window.addEventListener('mousemove', onWinMouseMove);
     window.addEventListener('mouseup', onWinMouseUp);
@@ -216,6 +260,30 @@ export function EmailModal({ app }: { app: MailAppHook }) {
     };
   }, []);
 
+  // 重ねた層の指の位置を、iframe の中の座標にする（層は iframe とぴったり重なっている）
+  const layerPoints = (e: ReactTouchEvent<HTMLDivElement>): Point[] => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return Array.from(e.touches, t => ({ x: t.clientX - r.left, y: t.clientY - r.top }));
+  };
+  const onLayerTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
+    const pts = layerPoints(e);
+    tapRef.current = pts.length === 1 ? { ...pts[0], moved: false } : null;
+    gesturesRef.current?.start(pts);
+  };
+  const onLayerTouchMove = (e: ReactTouchEvent<HTMLDivElement>) => {
+    const pts = layerPoints(e);
+    const t = tapRef.current;
+    if (t && (pts.length !== 1 || Math.hypot(pts[0].x - t.x, pts[0].y - t.y) > TAP_SLOP_PX)) t.moved = true;
+    gesturesRef.current?.move(pts);
+  };
+  const onLayerTouchEnd = (e: ReactTouchEvent<HTMLDivElement>) => {
+    gesturesRef.current?.end(layerPoints(e));
+    const t = tapRef.current;
+    if (e.touches.length > 0) { if (t) t.moved = true; return; }
+    tapRef.current = null;
+    if (t && !t.moved && e.type === "touchend") gesturesRef.current?.tap(t);
+  };
+
   if (!emailModal) return null;
 
   const { email, htmlBody, isLoading } = emailModal;
@@ -227,7 +295,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
 
   return (
     <div
-      className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-2 sm:p-4 overscroll-contain"
       onClick={closeEmailModal}
     >
       <div
@@ -282,7 +350,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
         )}
 
         {/* コンテンツ - 両モードとも h-full で同一高さ */}
-        <div className="flex-1 min-h-0">
+        <div className="relative flex-1 min-h-0">
           {isLoading && (
             <div className="flex items-center justify-center h-full text-gray-400 text-sm">
               読み込み中...
@@ -298,8 +366,19 @@ export function EmailModal({ app }: { app: MailAppHook }) {
               onLoad={onIframeLoad}
             />
           )}
+          {showHtml && touchLayer && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0"
+              style={{ touchAction: "none" }}
+              onTouchStart={onLayerTouchStart}
+              onTouchMove={onLayerTouchMove}
+              onTouchEnd={onLayerTouchEnd}
+              onTouchCancel={onLayerTouchEnd}
+            />
+          )}
           {showText && (
-            <div className="overflow-y-auto h-full p-4 bg-white">
+            <div className="overflow-y-auto overscroll-contain h-full p-4 bg-white">
               <pre className="text-gray-800 text-sm whitespace-pre-wrap break-words font-sans leading-relaxed select-text">
                 <BodyWithLinks text={email.body || ""} />
               </pre>

@@ -23,12 +23,13 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
   const linkedAccounts: string[] = app.state.linkedAccounts || [];
   // 新規の宛先・グループをどのアカウント名義で作るか（既存の宛先を選んだ場合はそのアカウントのまま開く
   // ため無視される）。連携アカウントが無ければ選択肢を出す意味がないので常にメインアカウントになる
-  // 新規作成では、チャット一覧で選んでいるタブのアカウントを初めに選んでおく
+  // 新規作成では、チャット一覧で選んでいるタブのアカウントを初めに選んでおく（「すべて」タブなら先頭のアドレスのタブのアカウント）
   const tabAccount = !isForward && !isRecipients ? app.state.activeTabAccount : "";
   const [account, setAccount] = useState(sendAccount || tabAccount || mainEmail);
   // 選んでいるタブの自分のアドレス。差出人に使えるとき（確認済みの sendAs）だけ、そのアカウントの差出人の初期値にする
   // （受信専用アドレスのタブでは使わず、Gmail の既定の差出人のまま）
-  const tabAddress = tabAccount ? (app.state.accountTabs.find(t => t.key === app.state.activeAccountTab)?.address || "") : "";
+  // （「すべて」タブなら右隣＝先頭のアドレスのタブ。accountTabs.ts の actionTabOf）
+  const tabAddress = tabAccount ? (app.state.activeActionTab?.address || "") : "";
   // 新しいチャット・グループの差出人（自分のアドレス）。差出人に使えるアドレス（確認済みの sendAs）から選ぶ。既定は Gmail の既定（isDefault）。
   // チャットは自分のアドレスごとに分かれるので、選んだアドレスのチャットを開く・作る（README §7.7）
   const [fromChoice, setFromChoice] = useState<Record<string, string>>({});

@@ -1,6 +1,6 @@
-// チャット一覧の上のタブ（README §14.3）。アカウントと自分のアドレスを1列に並べる（全アカウントを合わせた一覧・チェックボックスは無い）。
-// タブは「アカウント＋自分のアドレス」の組で、個人・グループのチャットはその組のものだけ、フィルターのチャットはアカウント単位なので
-// 同じアカウントのどのアドレスのタブでも出す。選んでいるタブは端末に保存する（remail_ で始まるのでログアウトで消える。deviceData.ts）
+// チャット一覧の上のタブ（README §14.3）。いちばん左に「すべて」、その右にアカウントと自分のアドレスを1列に並べる（チェックボックスは無い）。
+// アドレスのタブは「アカウント＋自分のアドレス」の組で、個人・グループのチャットはその組のものだけを出す。「すべて」は全アカウント・全アドレスのチャット。
+// 選んでいるタブは端末に保存する（remail_ で始まるのでログアウトで消える。deviceData.ts）
 import { normalizeAddress } from "./ownAddresses";
 
 export const ACCOUNT_TAB_STORAGE_KEY = "remail_active_account_tab";
@@ -11,6 +11,9 @@ export const CHAT_LIST_SCROLL_SELECTOR = "[data-chat-list-scroll]";
 export function sameAccount(a: string, b: string): boolean {
   return normalizeAddress(a) === normalizeAddress(b);
 }
+
+// 「すべて」タブの名前（アドレスのタブの名前は「アカウント␣アドレス」なので重ならない）
+export const ALL_ACCOUNT_TAB = "all";
 
 export type AccountTab = {
   // 保存・比較に使う名前（「アカウント␣自分のアドレス」。どちらも小文字）
@@ -36,10 +39,12 @@ export function parseAccountTabKey(saved: string | null | undefined): { account:
   return { account: normalizeAddress(v.slice(0, i)), address: normalizeAddress(v.slice(i + 1)) };
 }
 
-// 保存してあったタブの値がそのアカウントのものか（アカウントをログアウトしたときに消すかどうか。新しい形・以前のアカウントだけの形の両方）
+// 保存してあったタブの値がそのアカウントのものか（アカウントをログアウトしたときに消すかどうか。新しい形・以前のアカウントだけの形の両方。
+// 「すべて」はどのアカウントのものでもないので残す）
 export function isAccountTabOf(saved: string | null | undefined, account: string): boolean {
   const target = normalizeAddress(account);
-  return !!target && parseAccountTabKey(saved).account === target;
+  if (!target || (saved || "").trim() === ALL_ACCOUNT_TAB) return false;
+  return parseAccountTabKey(saved).account === target;
 }
 
 // タブの並び：アカウント（ログインした順。先頭がメインアカウント）ごとに、主アドレス → そのアカウントのほかの自分のアドレス
@@ -60,13 +65,23 @@ export function accountTabList(accounts: { account: string; addresses: string[] 
   return out;
 }
 
+// タブバーに並べるタブの名前。アドレスのタブが2つ以上のときだけ、いちばん左に「すべて」を置く
+// （アドレスのタブが1つだけなら「すべて」と同じ内容なので出さない。タブバー自体もこの長さが2以上のときだけ出す）
+export function tabBarKeys(tabs: AccountTab[]): string[] {
+  const keys = tabs.map(t => t.key);
+  return keys.length > 1 ? [ALL_ACCOUNT_TAB, ...keys] : keys;
+}
+
 // 保存してあったタブを、今のタブの並びに合わせる。
+// - 「すべて」（"all"）は、アドレスのタブが2つ以上あれば「すべて」（1つだけならそのタブ）
 // - 「アカウント␣自分のアドレス」でそのタブがあればそのタブ
 // - アカウントだけの以前の形・そのアカウントの自分のアドレスが無くなった（まだ読めていない）ときは、そのアカウントの主アドレスのタブ
-// - 以前の「すべて」（"all"）・空・壊れた値・ログアウトしたアカウントは、先頭のタブ（メインアカウントの主アドレス）
+// - 空・壊れた値・ログアウトしたアカウントは、いちばん左のタブ（「すべて」。出さないときはメインアカウントの主アドレス）
 // タブがまだ無ければ ""。保存してある値は変えない（アカウント・自分のアドレスの一覧が揃ったら、改めてこれで解決する）
 export function resolveAccountTab(saved: string | null | undefined, tabs: AccountTab[]): string {
   if (tabs.length === 0) return "";
+  const leftmost = tabBarKeys(tabs)[0];
+  if ((saved || "").trim() === ALL_ACCOUNT_TAB) return leftmost;
   const { account, address } = parseAccountTabKey(saved);
   if (account) {
     if (address) {
@@ -76,12 +91,18 @@ export function resolveAccountTab(saved: string | null | undefined, tabs: Accoun
     const primary = tabs.find(t => t.primary && sameAccount(t.account, account));
     if (primary) return primary.key;
   }
-  return tabs[0].key;
+  return leftmost;
 }
 
-// そのタブのアカウント（タブが無ければ ""）
+// ＋ボタン（作成）・フィルターボタンで開く対象のタブ。アドレスのタブならそのタブ、「すべて」なら右隣のタブ（先頭のアドレスのタブ）。無ければ null
+export function actionTabOf(tabs: AccountTab[], key: string): AccountTab | null {
+  if (key === ALL_ACCOUNT_TAB) return tabs[0] || null;
+  return tabs.find(t => t.key === key) || null;
+}
+
+// そのタブで作成・フィルターの対象にするアカウント（「すべて」なら先頭のアドレスのタブのアカウント。タブが無ければ ""）
 export function accountOfTab(tabs: AccountTab[], key: string): string {
-  return tabs.find(t => t.key === key)?.account || "";
+  return actionTabOf(tabs, key)?.account || "";
 }
 
 // チャット（アカウント＋自分のアドレス）が入るタブ。そのアカウントにそのアドレスのタブが無い（自分のアドレスがまだ読めていない・
@@ -92,10 +113,25 @@ export function roomTabKey(tabs: AccountTab[], account: string, ownAddress: stri
   return tabs.find(t => t.primary && sameAccount(t.account, account))?.key || "";
 }
 
-// そのタブにチャットを出すか。個人・グループとも、そのチャットが入るタブ（アカウント＋自分のアドレス）だけ
+// そのタブにチャットを出すか。個人・グループとも、そのチャットが入るタブ（アカウント＋自分のアドレス）だけ。
+// 「すべて」はログインしているアカウントのチャットすべて
 export function isRoomShownInTab(tabs: AccountTab[], tab: string, room: { account: string; ownAddress: string }): boolean {
   if (!tab) return false;
-  return roomTabKey(tabs, room.account, room.ownAddress) === tab;
+  const key = roomTabKey(tabs, room.account, room.ownAddress);
+  if (tab === ALL_ACCOUNT_TAB) return !!key;
+  return key === tab;
+}
+
+// そのタブでメール・下書きの知らせを出すアカウントか（「すべて」なら全アカウント）
+export function isAccountInTab(tabs: AccountTab[], tab: string, account: string): boolean {
+  if (tab === ALL_ACCOUNT_TAB) return tabs.some(t => sameAccount(t.account, account));
+  const a = tabs.find(t => t.key === tab)?.account;
+  return !!a && sameAccount(a, account);
+}
+
+// 一覧の行に、受け取ったアドレスとアカウントのアイコンを出すか（「すべて」タブだけ）
+export function showsRoomOwnAddress(tab: string): boolean {
+  return tab === ALL_ACCOUNT_TAB;
 }
 
 // タブを（タップ・横スワイプで）切り替えてよいか。選択モード中（チャット・メールとも）は切り替えない（README §14.3）
@@ -140,6 +176,15 @@ export function swipeResult(dx: number, width: number, velocity: number, hasPrev
   if (!fast && !far) return 0;
   if (dx < 0) return hasNext ? 1 : 0;
   return hasPrev ? -1 : 0;
+}
+
+// 種類のタブ（個人／グループ。README §14.3）をタップで切り替えたとき、新しい一覧が滑り込んでくる向き。
+// 個人は左、グループは右に並ぶので、グループへは右から（1）、個人へは左から（-1）。同じタブ・知らない値なら滑らせない（0）
+export function chatTabSlideFrom(from: string, to: string): -1 | 0 | 1 {
+  const order = ["individual", "group"];
+  const a = order.indexOf(from), b = order.indexOf(to);
+  if (a < 0 || b < 0 || a === b) return 0;
+  return b > a ? 1 : -1;
 }
 
 // 右下の＋ボタン（作成）を出すか（README §14.3）。チャット一覧を見ているときだけ：選択モード中・モーダルや確認画面を出している間・

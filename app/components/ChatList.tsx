@@ -7,7 +7,10 @@ import { ActionBar, PinIcon, PlusIcon, WarningIcon } from "./ui";
 import { isShownEmail } from "../lib/visibleBoxes";
 import { chatConfigTab } from "../lib/filterMatch";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
-import { adjacentTab, canSwitchAccountTab, shouldShowComposeFab, swipeAxis, swipeOffset, swipeResult, underlineAt } from "../lib/accountTabs";
+import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
+import type { ChatListTab } from "../lib/filterMatch";
+
+const CHAT_TABS: readonly (readonly [ChatListTab, string])[] = [["individual", "個人チャット"], ["group", "グループチャット"]];
 
 // 横スワイプで指を離したあと、一覧が切り替え先（または元の位置）へ滑る時間
 const SWIPE_SETTLE_MS = 200;
@@ -15,10 +18,11 @@ const SWIPE_SETTLE_MS = 200;
 // チャット一覧（左の列。スマホではチャットを開いていないときの全画面）。page.tsx から分けたもの（動きは同じ）
 export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatIdxRef: MutableRefObject<number> }) {
   const { auth, state, actions, computed, refs } = app;
-  // アカウントと自分のアドレスを1列に並べたタブ（README §14.3。app/lib/accountTabs.ts）。タブが全部で2つ以上のときだけ出す
+  // いちばん左の「すべて」と、アカウントと自分のアドレスを1列に並べたタブ（README §14.3。app/lib/accountTabs.ts）。
+  // アドレスのタブが2つ以上のときだけ出す（そのときだけ「すべて」も並ぶ）
   const accountTabs = state.accountTabs;
-  const showAccountTabs = accountTabs.length > 1;
-  const tabs = accountTabs.map(t => t.key);
+  const tabs = tabBarKeys(accountTabs);
+  const showAccountTabs = tabs.length > 1;
   const activeTab = state.activeAccountTab;
   const prevTab = adjacentTab(tabs, activeTab, -1);
   const nextTab = adjacentTab(tabs, activeTab, 1);
@@ -76,6 +80,22 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   }, [activeTab, tabsKey, showAccountTabs, state.linkedAccountProfiles]);
   useEffect(() => () => { if (settleTimerRef.current) clearTimeout(settleTimerRef.current); }, []);
 
+  // 種類のタブ（個人／グループ）をタップで切り替えたら、新しい一覧を向きに合わせて横から滑り込ませる（個人は左、グループは右から）。
+  // 一覧のスクロール位置（種類のタブごと）は useMailApp.ts が戻す。transform で動かすだけなのでスクロール位置は変わらない
+  const chatTabSlideRef = useRef<-1 | 0 | 1>(0);
+  const onChatTabTap = (tab: ChatListTab) => {
+    chatTabSlideRef.current = chatTabSlideFrom(state.activeChatTab, tab);
+    actions.changeChatTab(tab);
+  };
+  useLayoutEffect(() => {
+    const dir = chatTabSlideRef.current;
+    chatTabSlideRef.current = 0;
+    const list = listAreaRef.current?.querySelector<HTMLElement>("[data-chat-list-scroll]");
+    if (!dir || !list || typeof list.animate !== "function") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    list.animate([{ transform: `translateX(${dir * 100}%)` }, { transform: "translateX(0)" }], { duration: SWIPE_SETTLE_MS, easing: "ease-out" });
+  }, [state.activeChatTab]);
+
   const onSwipeStart = (e: TouchEvent) => {
     if (!canSwipe || settleTimerRef.current || e.touches.length !== 1) return;
     const t = e.touches[0];
@@ -120,8 +140,8 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
       setSwiping(false);
     }, SWIPE_SETTLE_MS);
   };
-  // チャットの行。preview は横スワイプで滑り込んでくる隣のタブの一覧（見せるだけで押せない）
-  const renderRow = (sender: RoomKeyStr, preview: boolean) => {
+  // チャットの行。preview は横スワイプで滑り込んでくる隣のタブの一覧（見せるだけで押せない）。tab はどのタブの一覧の行か
+  const renderRow = (sender: RoomKeyStr, preview: boolean, tab: string) => {
               const allEmails = computed.groupedEmails[sender] || [];
               const config = state.chatConfigs[sender];
 
@@ -129,6 +149,10 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               // チャットはどれも1つのアカウントのもので、一覧の上のタブではチャット単位で絞っている（隣のタブの一覧にも同じ形で出す）
               const visibleEmails = allEmails.filter((e) => isShownEmail(e, state.visibleBoxes, state.revealedCrossPrompts));
               const isDraft = state.draftChats.includes(sender) && allEmails.length === 0;
+              // 入力欄の下書き（端末の下書き・Gmail から取り込んだ分）に中身があるか（「新規作成中」のチャットも同じ）
+              const hasDraft = state.draftContentRooms.has(sender);
+              // 受け取ったアドレスとアカウントのアイコンは「すべて」タブの一覧でだけ出す
+              const showOwnAddress = showsRoomOwnAddress(tab);
               // ピン留めしたチャットは、表示中の場所のメールが無くても出す（いちばん新しいメールを見出しにする）。
               // 手動で作ったばかりのメール0通のグループも出す（senderList と同じ決まり）
               const isEmptyManualGroup = allEmails.length === 0 && !!config?.isGroup && !config.autoGroup;
@@ -239,27 +263,30 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                         <div className="flex items-center gap-1 truncate pr-2">
                           {config?.isPinned && <PinIcon className="w-3 h-3 text-[#FEE75C] flex-shrink-0" />}
                           <span className={`text-sm truncate ${hasUnread ? "font-bold text-white" : "font-semibold"}`}>{actions.roomDisplayName(sender)}</span>
-                          {/* 自分のアドレスが2つ以上あるアカウントでは、どの自分のアドレスのチャットかを小さく出す */}
-                          {actions.ownAddressesFor(actions.roomAccountEmail(sender)).length > 1 && (
-                            <span title={actions.roomOwnAddress(sender)} className="text-[10px] text-gray-500 font-normal truncate min-w-0 max-w-[45%]">{actions.roomOwnAddress(sender)}</span>
-                          )}
-                          {/* ログインしているアカウントが2つ以上なら、どのアカウントのチャットかを全アカウント同じ形で出す */}
-                          {state.linkedAccounts.length > 0 && (() => {
-                            const acct = actions.roomAccountEmail(sender);
-                            const needsReauth = state.reauthNeededAccounts.includes(acct);
-                            return (
-                              <span
-                                title={needsReauth ? `${acct}（ログインが切れています。再ログインしてください）` : acct}
-                                className={`text-[9px] font-bold px-1 py-0.5 rounded flex-shrink-0 leading-none flex items-center ${needsReauth ? "bg-red-500/25 text-red-400" : "bg-[#5865F2]/25 text-[#5865F2]"}`}
-                              >
-                                {needsReauth ? <WarningIcon className="w-2.5 h-2.5" /> : (acct[0]?.toUpperCase() || "?")}
-                              </span>
-                            );
-                          })()}
                         </div>
                         <span className="text-[10px] text-gray-500 flex-shrink-0">{latestDate}</span>
                       </div>
-                      <div className="text-[10px] text-[#5865F2] font-bold mt-0.5">{isDraft ? "新規作成中" : `${count}件のメッセージ`}</div>
+                      {/* 「すべて」タブでは、どのアカウントのどの自分のアドレスで受け取ったチャットかを出す（ログインが切れていれば警告） */}
+                      {showOwnAddress && (() => {
+                        const acct = actions.roomAccountEmail(sender);
+                        const own = actions.roomOwnAddress(sender);
+                        const needsReauth = state.reauthNeededAccounts.includes(acct);
+                        return (
+                          <div className="flex items-center gap-1 mt-0.5 min-w-0">
+                            <span
+                              title={needsReauth ? `${acct}（ログインが切れています。再ログインしてください）` : acct}
+                              className={`text-[9px] font-bold px-1 py-0.5 rounded flex-shrink-0 leading-none flex items-center ${needsReauth ? "bg-red-500/25 text-red-400" : "bg-[#5865F2]/25 text-[#5865F2]"}`}
+                            >
+                              {needsReauth ? <WarningIcon className="w-2.5 h-2.5" /> : (acct[0]?.toUpperCase() || "?")}
+                            </span>
+                            <span title={own} className="text-[10px] text-gray-500 truncate min-w-0">{own}</span>
+                          </div>
+                        );
+                      })()}
+                      <div className="flex items-baseline gap-2 text-[10px] font-bold mt-0.5">
+                        <span className="text-[#5865F2]">{isDraft ? "新規作成中" : `${count}件のメッセージ`}</span>
+                        {hasDraft && <span className="text-gray-400">下書きあり</span>}
+                      </div>
                       <div className={`text-xs truncate mt-0.5 ${hasUnread ? "font-semibold text-gray-300" : "text-gray-500"}`}>
                         {isDraft || isEmptyManualGroup ? "まだメッセージがありません" : previewSubject}
                       </div>
@@ -301,9 +328,23 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             </div>
           </div>
 
-          {/* アカウントと自分のアドレスのタブ（アカウントごとに主アドレス → エイリアス。横にスクロールできる1行）。選んでいるタブの下線は滑って移る。選択モード中は切り替えない */}
+          {/* 「すべて」とアカウントと自分のアドレスのタブ（アカウントごとに主アドレス → エイリアス。横にスクロールできる1行）。選んでいるタブの下線は滑って移る。選択モード中は切り替えない */}
           {showAccountTabs && (
             <div ref={tabBarRef} role="tablist" aria-label="アカウント" className="relative flex overflow-x-auto border-b border-[#1E1F22] bg-[#232428] cursor-default [scrollbar-width:none]" onClick={(e) => e.stopPropagation()}>
+              {tabs.length > accountTabs.length && (
+                <button
+                  key={ALL_ACCOUNT_TAB}
+                  ref={(el) => { tabButtonRefs.current[ALL_ACCOUNT_TAB] = el; }}
+                  role="tab"
+                  aria-selected={activeTab === ALL_ACCOUNT_TAB}
+                  title="すべてのアカウント・アドレス"
+                  disabled={activeTab !== ALL_ACCOUNT_TAB && !canSwitchTab}
+                  onClick={() => actions.changeAccountTab(ALL_ACCOUNT_TAB)}
+                  className={`flex-shrink-0 px-3 py-2.5 text-xs font-bold whitespace-nowrap transition-colors ${activeTab === ALL_ACCOUNT_TAB ? "text-white" : canSwitchTab ? "text-gray-400 hover:text-gray-200" : "text-gray-600 cursor-not-allowed"}`}
+                >
+                  すべて
+                </button>
+              )}
               {accountTabs.map(({ key: tab, account, address, primary }) => {
                 const isActive = tab === activeTab;
                 const needsReauth = state.reauthNeededAccounts.includes(account);
@@ -328,6 +369,23 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               <div ref={underlineRef} aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] w-0 rounded-full bg-[#5865F2] pointer-events-none" />
             </div>
           )}
+
+          {/* 種類のタブ（アドレスのタブの下。アドレスのタブが出ないときはヘッダーの下）。タップで下線が滑り、一覧も向きに合わせて滑る。
+              選択モード中も切り替えられる。一覧の横スワイプはアドレスのタブの切り替えのまま */}
+          <div role="tablist" aria-label="チャットの種類" className="relative flex flex-shrink-0 border-b border-[#1E1F22] bg-[#2B2D31] cursor-default" onClick={(e) => e.stopPropagation()}>
+            {CHAT_TABS.map(([tab, label]) => (
+              <button
+                key={tab}
+                role="tab"
+                aria-selected={state.activeChatTab === tab}
+                onClick={() => onChatTabTap(tab)}
+                className={`flex-1 py-2.5 text-xs font-bold transition-colors ${state.activeChatTab === tab ? "text-white" : "text-gray-400 hover:text-gray-200"}`}
+              >
+                {label}
+              </button>
+            ))}
+            <div aria-hidden="true" className="absolute bottom-0 h-[3px] w-1/2 rounded-full bg-[#5865F2] pointer-events-none transition-[left] duration-200 ease-out" style={{ left: state.activeChatTab === "group" ? "50%" : "0%" }} />
+          </div>
 
           <ActionBar app={app} isChat={true} />
 
@@ -365,12 +423,12 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             <div ref={trackRef} className="absolute inset-0">
               {swiping && ([[-1, prevTab], [1, nextTab]] as const).map(([dir, tab]) => tab && (
                 <div key={tab} aria-hidden="true" className="absolute inset-y-0 w-full overflow-hidden p-2 space-y-0.5 pointer-events-none" style={{ left: `${dir * 100}%` }}>
-                  {listFor(computed.senderListForTab(tab)).map((sender) => renderRow(sender, true))}
+                  {listFor(computed.senderListForTab(tab)).map((sender) => renderRow(sender, true, tab))}
                 </div>
               ))}
               <div
                 data-chat-list-scroll
-                className="absolute inset-0 overflow-y-auto p-2 pb-20 space-y-0.5 cursor-default"
+                className="absolute inset-0 overflow-y-auto p-2 pb-[calc(5rem+env(safe-area-inset-bottom))] space-y-0.5 cursor-default"
                 onScroll={(e) => {
                   const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
                   if (scrollHeight - Math.abs(scrollTop) - clientHeight < 50 && !state.isLoadingMoreChats && !state.chatStatusMessage) {
@@ -379,7 +437,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                 }}
               >
                  {state.isLoading && <div className="text-xs text-[#5865F2] font-bold p-2 text-center animate-pulse">読み込み中...</div>}
-                 {listFor(computed.senderList).map((sender) => renderRow(sender, false))}
+                 {listFor(computed.senderList).map((sender) => renderRow(sender, false, activeTab))}
                  {computed.senderList.length > 0 && (
                   <div className="flex flex-col items-center p-3 mt-2 border-t border-[#1E1F22]/50">
                     {state.chatStatusMessage ? (
@@ -394,7 +452,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               </div>
             </div>
 
-            {/* 右下の＋ボタン（作成）。下の種類のタブの上に浮かせる。チャット一覧を見ているときだけ出す（shouldShowComposeFab） */}
+            {/* 一覧の右下の＋ボタン（作成）。チャット一覧を見ているときだけ出す（shouldShowComposeFab） */}
             {showComposeFab && (
               <button
                 onClick={(e) => {
@@ -404,26 +462,13 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                 }}
                 title="作成"
                 aria-label="作成"
-                className="absolute right-4 bottom-4 z-10 w-14 h-14 rounded-full bg-[#5865F2] hover:bg-[#4752C4] text-white shadow-lg flex items-center justify-center transition active:scale-95"
+                className="absolute right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 w-14 h-14 rounded-full bg-[#5865F2] hover:bg-[#4752C4] text-white shadow-lg flex items-center justify-center transition active:scale-95"
               >
                 <PlusIcon className="w-6 h-6" />
               </button>
             )}
           </div>
 
-          {/* 種類のタブ（画面の下に固定）。タップで切り替えるだけで、スライドはしない */}
-          <nav className="flex-shrink-0 flex gap-1 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-[#232428] border-t border-[#1E1F22] cursor-default" onClick={(e) => e.stopPropagation()}>
-            {([["individual", "個人チャット"], ["group", "グループチャット"]] as const).map(([tab, label]) => (
-              <button
-                key={tab}
-                onClick={() => actions.changeChatTab(tab)}
-                aria-pressed={state.activeChatTab === tab}
-                className={`flex-1 py-2 rounded text-xs font-bold transition ${state.activeChatTab === tab ? "bg-[#5865F2] text-white" : "bg-[#313338] text-gray-400 hover:bg-[#3f4147]"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
         </aside>
   );
 }

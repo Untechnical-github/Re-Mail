@@ -57,6 +57,42 @@ export function hasDraftContent(d: Pick<ComposeDraft, "subject" | "html" | "repl
   return !!d.subject.trim() || hasBody(d.html) || !!d.replyToMessage || d.attachments.length > 0;
 }
 
+// 中身のある下書き（hasDraftContent）があるチャット。チャット一覧の「下書きあり」に使う（README §14.3）。
+// 端末の下書きを書き換える所（保存・同期の状態の書き換え・削除）でここも合わせ、変わったら知らせる。中身は持たずチャットの複合キーだけ
+let contentRooms: ReadonlySet<string> = new Set<string>();
+const contentListeners = new Set<() => void>();
+export function noteDraftContent(room: string, has: boolean): void {
+  if (contentRooms.has(room) === has) return;
+  const next = new Set(contentRooms);
+  if (has) next.add(room); else next.delete(room);
+  contentRooms = next;
+  for (const fn of contentListeners) fn();
+}
+function resetDraftContent(keep: (room: string) => boolean): void {
+  const next = new Set([...contentRooms].filter(keep));
+  if (next.size === contentRooms.size) return;
+  contentRooms = next;
+  for (const fn of contentListeners) fn();
+}
+// 今の一覧（変わるたびに別の Set になるので、useSyncExternalStore でそのまま比べられる）
+export function draftContentRooms(): ReadonlySet<string> {
+  return contentRooms;
+}
+export function subscribeDraftContent(fn: () => void): () => void {
+  contentListeners.add(fn);
+  return () => { contentListeners.delete(fn); };
+}
+// 起動時に端末の下書きを見て一覧を作る（読むのは上限まで。超えた分は保存・削除のときに合わせる）
+export const DRAFT_CONTENT_SCAN_LIMIT = 500;
+export async function scanDraftContent(): Promise<void> {
+  let keys: string[];
+  try { keys = (await store.keys()).slice(0, DRAFT_CONTENT_SCAN_LIMIT); } catch { return; }
+  for (const room of keys) {
+    const d = await loadDraft(room);
+    noteDraftContent(room, !!d && hasDraftContent(d));
+  }
+}
+
 // 端末に残っていた本文中の画像を読み戻す（形の正しくないもの・上限を超えた分は捨てる）
 function readImages(v: unknown): DraftImage[] {
   if (!Array.isArray(v)) return [];
@@ -116,6 +152,7 @@ export function saveDraft(room: string, given: ComposeDraft): Promise<boolean> {
     }
     if (isEmptyDraft(draft) && !draft.gmail?.draftId) await store.removeItem(room);
     else await store.setItem(room, draft);
+    noteDraftContent(room, hasDraftContent(draft));
     return true;
   } catch {
     // 端末の容量不足などで保存できなかった（呼び出し側で利用者に伝える）
@@ -134,6 +171,7 @@ export function updateDraftLink(room: string, link: GmailDraftLink): Promise<voi
     const next = { ...d, gmail: link };
     if (isEmptyDraft(next) && !link.draftId) await store.removeItem(room);
     else await store.setItem(room, next);
+    noteDraftContent(room, hasDraftContent(next));
   } catch { /* 書けなくても、次の保存でもう一度 Gmail と合わせる */ }
   });
 }
@@ -168,19 +206,23 @@ export async function draftRooms(): Promise<string[]> {
 export function removeDraft(room: string): Promise<void> {
   return inRoomOrder(room, async () => {
     try { await store.removeItem(room); } catch { /* 消せなくても、次に保存するときに上書きされる */ }
+    noteDraftContent(room, false);
   });
 }
 
 export async function removeAccountDrafts(account: string): Promise<void> {
   const target = account.trim().toLowerCase();
+  const ofAccount = (k: string) => {
+    try { return decodeRoomKey(k).accountEmail.toLowerCase() === target; } catch { return false; }
+  };
+  resetDraftContent(k => !ofAccount(k));
   try {
     const keys = await store.keys();
-    await Promise.all(keys.filter(k => {
-      try { return decodeRoomKey(k).accountEmail.toLowerCase() === target; } catch { return false; }
-    }).map(k => store.removeItem(k)));
+    await Promise.all(keys.filter(ofAccount).map(k => store.removeItem(k)));
   } catch { /* 消せなかった分は次のログアウトでまとめて消える */ }
 }
 
 export async function clearDrafts(): Promise<void> {
+  resetDraftContent(() => false);
   try { await store.clear(); } catch { /* 同上 */ }
 }

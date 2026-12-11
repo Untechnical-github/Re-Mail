@@ -186,9 +186,17 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     setScreen("list");
     setEditingId(null);
     setDeleteConfirmId(null);
-    // 選んでいるタブのアカウントのフィルターを開く
+    // 選んでいるタブのアカウントのフィルターを開く（「すべて」タブなら先頭のアドレスのタブのアカウント）
     setFilterTab(app.state.activeTabAccount);
   }, [!!active]);
+  // 「受け取ったアドレス」の選択肢にエイリアス（sendAs）を含めるため、開いたとき・対象のアカウントを切り替えたときに、
+  // まだ読めていないアカウントの sendAs を読みにいく（読めたら選択肢に足される）
+  const sendAsTarget = filterAccountEmail || filterTab || app.state.activeTabAccount || myEmail;
+  useEffect(() => {
+    if (!active) return;
+    app.actions.ensureSendAs(sendAsTarget);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・対象のアカウントが変わったときだけ読みにいく（関数は描画ごとに作り直されるため入れない）
+  }, [!!active, sendAsTarget]);
 
   // account：このフィルターを作るアカウント（フィルターの一覧で、どのアカウントの欄から作ったか）
   const openCreate = (account: string) => {

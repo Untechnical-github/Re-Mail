@@ -106,5 +106,13 @@ export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, ac
     // eslint-disable-next-line react-hooks/exhaustive-deps -- アカウントの顔ぶれ・開いているチャットのアカウントが変わったときだけ取りにいく（関数は描画ごとに作り直されるため入れない）
   }, [openRoomAccount, sendAsAccountsKey]);
 
-  return { sendAsByAccount, setSendAsByAccount, myAddressesFor, getSendAs, ownBooks, ownBookFor, ownAddressesFor };
+  // まだ sendAs を読めていないアカウントの分を読みにいき、読めたら自分のアドレス（エイリアス）に足す。
+  // フィルターツールの「受け取ったアドレス」の選択肢に使う（getSendAs のキャッシュがあれば API は呼ばない。読めなければ今のまま）
+  const ensureSendAs = (account: string): void => {
+    if (!account || sendAsByAccountRef.current[account]) return;
+    void getSendAs(account).then(list => {
+      if (list) setSendAsByAccount(prev => (prev[account] ? prev : { ...prev, [account]: list }));
+    });
+  };
+  return { sendAsByAccount, setSendAsByAccount, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor };
 }

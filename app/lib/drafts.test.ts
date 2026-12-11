@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isEmptyDraft, hasDraftContent } from "./drafts";
+import { isEmptyDraft, hasDraftContent, noteDraftContent, draftContentRooms, subscribeDraftContent } from "./drafts";
 
 describe("isEmptyDraft", () => {
   const empty = { subject: "", html: "", replyToMessage: null, attachments: [] };
@@ -49,5 +49,26 @@ describe("書式付きの本文", () => {
   it("本文中の画像・表だけでも空ではない", () => {
     expect(isEmptyDraft({ ...empty, html: '<div><img src="cid:ii_abc0"></div>' })).toBe(false);
     expect(hasDraftContent({ ...empty, html: "<table><tr><td>a</td></tr></table>" })).toBe(true);
+  });
+});
+
+describe("中身のある下書きがあるチャット（一覧の「下書きあり」）", () => {
+  it("増えた・減ったときだけ別の一覧にして知らせる", () => {
+    let calls = 0;
+    const off = subscribeDraftContent(() => { calls++; });
+    const before = draftContentRooms();
+    noteDraftContent("room-a", true);
+    const after = draftContentRooms();
+    expect(after).not.toBe(before);
+    expect(after.has("room-a")).toBe(true);
+    noteDraftContent("room-a", true);
+    expect(draftContentRooms()).toBe(after);
+    noteDraftContent("room-a", false);
+    expect(draftContentRooms().has("room-a")).toBe(false);
+    expect(calls).toBe(2);
+    off();
+    noteDraftContent("room-b", true);
+    expect(calls).toBe(2);
+    noteDraftContent("room-b", false);
   });
 });

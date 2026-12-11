@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   accountTabKey, accountTabList, parseAccountTabKey, isAccountTabOf, resolveAccountTab, accountOfTab, roomTabKey, isRoomShownInTab, canSwitchAccountTab,
   adjacentTab, swipeOffset, swipeResult, shouldShowComposeFab, shouldShowActionBar, sameAccount, swipeAxis, underlineAt,
+  ALL_ACCOUNT_TAB, tabBarKeys, actionTabOf, isAccountInTab, showsRoomOwnAddress, chatTabSlideFrom,
 } from "./accountTabs";
 
 const A = "user@example.com";
@@ -25,6 +26,13 @@ describe("タブの並び", () => {
     expect(tabs.map(t => t.key)).toEqual([keyA, keyAlias, keyReceive, keyB, keyBAlias]);
     expect(tabs.map(t => t.primary)).toEqual([true, false, false, true, false]);
     expect(tabs[1]).toEqual({ key: keyAlias, account: A, address: A_ALIAS, primary: false });
+  });
+  it("アドレスのタブが2つ以上なら、いちばん左に「すべて」を置く。1つだけ・無いときは出さない", () => {
+    expect(tabBarKeys(tabs)).toEqual([ALL_ACCOUNT_TAB, keyA, keyAlias, keyReceive, keyB, keyBAlias]);
+    const single = accountTabList([{ account: A, addresses: [A] }]);
+    expect(tabBarKeys(single)).toEqual([keyA]);
+    expect(tabBarKeys([])).toEqual([]);
+    expect(tabBarKeys(accountTabList([{ account: A, addresses: [A, A_ALIAS] }]))).toEqual([ALL_ACCOUNT_TAB, keyA, keyAlias]);
   });
   it("名前は「アカウント␣自分のアドレス」（小文字）", () => {
     expect(accountTabKey("User@Example.com", "Sales@Example.com")).toBe(`${A} ${A_ALIAS}`);
@@ -54,15 +62,19 @@ describe("保存したタブの解決", () => {
     expect(resolveAccountTab(B, tabs)).toBe(keyB);
     expect(resolveAccountTab("Other@Example.com", tabs)).toBe(keyB);
   });
-  it("以前の「すべて」・空・壊れた値・ログアウトしたアカウントは、先頭のタブ（メインアカウントの主アドレス）", () => {
-    expect(resolveAccountTab("all", tabs)).toBe(keyA);
-    expect(resolveAccountTab("", tabs)).toBe(keyA);
-    expect(resolveAccountTab(null, tabs)).toBe(keyA);
-    expect(resolveAccountTab(undefined, tabs)).toBe(keyA);
-    expect(resolveAccountTab("   ", tabs)).toBe(keyA);
-    expect(resolveAccountTab("gone@example.com", tabs)).toBe(keyA);
-    expect(resolveAccountTab(`gone@example.com ${A_ALIAS}`, tabs)).toBe(keyA);
-    expect(resolveAccountTab("x".repeat(5000), tabs)).toBe(keyA);
+  it("「すべて」は、アドレスのタブが2つ以上なら「すべて」、1つだけならそのタブ", () => {
+    expect(resolveAccountTab("all", tabs)).toBe(ALL_ACCOUNT_TAB);
+    expect(resolveAccountTab(" all ", tabs)).toBe(ALL_ACCOUNT_TAB);
+    const single = accountTabList([{ account: A, addresses: [A] }]);
+    expect(resolveAccountTab("all", single)).toBe(keyA);
+  });
+  it("空・壊れた値・ログアウトしたアカウントは、いちばん左のタブ（「すべて」。出さないときはメインアカウントの主アドレス）", () => {
+    for (const v of ["", null, undefined, "   ", "gone@example.com", `gone@example.com ${A_ALIAS}`, "x".repeat(5000), "ALL"]) {
+      expect(resolveAccountTab(v, tabs)).toBe(ALL_ACCOUNT_TAB);
+    }
+    const single = accountTabList([{ account: A, addresses: [A] }]);
+    expect(resolveAccountTab("", single)).toBe(keyA);
+    expect(resolveAccountTab("gone@example.com", single)).toBe(keyA);
   });
   it("アカウントはあるが自分のアドレスが無くなった（まだ読めていない）ときは、そのアカウントの主アドレスのタブ", () => {
     expect(resolveAccountTab(`${B} removed@example.net`, tabs)).toBe(keyB);
@@ -82,6 +94,7 @@ describe("保存したタブの解決", () => {
     expect(isAccountTabOf(A, A)).toBe(true);
     expect(isAccountTabOf(keyB, A)).toBe(false);
     expect(isAccountTabOf("all", A)).toBe(false);
+    expect(isAccountTabOf(ALL_ACCOUNT_TAB, "all")).toBe(false);
     expect(isAccountTabOf(null, A)).toBe(false);
     expect(isAccountTabOf(keyA, "")).toBe(false);
   });
@@ -89,6 +102,14 @@ describe("保存したタブの解決", () => {
     expect(accountOfTab(tabs, keyReceive)).toBe(A);
     expect(accountOfTab(tabs, keyBAlias)).toBe(B);
     expect(accountOfTab(tabs, "gone")).toBe("");
+  });
+  it("＋ボタン・フィルターの対象：アドレスのタブならそのタブ、「すべて」なら右隣（先頭のアドレスのタブ）", () => {
+    expect(actionTabOf(tabs, keyBAlias)).toEqual({ key: keyBAlias, account: B, address: B_ALIAS, primary: false });
+    expect(actionTabOf(tabs, ALL_ACCOUNT_TAB)?.key).toBe(keyA);
+    expect(accountOfTab(tabs, ALL_ACCOUNT_TAB)).toBe(A);
+    expect(actionTabOf(tabs, "gone")).toBeNull();
+    expect(actionTabOf([], ALL_ACCOUNT_TAB)).toBeNull();
+    expect(accountOfTab([], ALL_ACCOUNT_TAB)).toBe("");
   });
 });
 
@@ -116,6 +137,46 @@ describe("タブごとの表示", () => {
   it("チャットが入るタブ（検索などから開いたときに移る先）", () => {
     expect(roomTabKey(tabs, "USER@example.com", "Sales@example.com")).toBe(keyAlias);
     expect(roomTabKey(tabs, B, B)).toBe(keyB);
+  });
+});
+
+describe("「すべて」タブ", () => {
+  const room = (account: string, ownAddress: string) => ({ account, ownAddress });
+  it("ログインしているアカウントのチャットはすべて出す（どのアドレスでも）", () => {
+    expect(isRoomShownInTab(tabs, ALL_ACCOUNT_TAB, room(A, A))).toBe(true);
+    expect(isRoomShownInTab(tabs, ALL_ACCOUNT_TAB, room(A, A_RECEIVE))).toBe(true);
+    expect(isRoomShownInTab(tabs, ALL_ACCOUNT_TAB, room(B, B_ALIAS))).toBe(true);
+    expect(isRoomShownInTab(tabs, ALL_ACCOUNT_TAB, room(A, "removed@example.com"))).toBe(true);
+    expect(isRoomShownInTab(tabs, ALL_ACCOUNT_TAB, room("gone@example.com", "gone@example.com"))).toBe(false);
+  });
+  it("メール・下書きの知らせを出すアカウント：「すべて」なら全アカウント、アドレスのタブならそのアカウント", () => {
+    expect(isAccountInTab(tabs, ALL_ACCOUNT_TAB, A)).toBe(true);
+    expect(isAccountInTab(tabs, ALL_ACCOUNT_TAB, "Other@Example.com")).toBe(true);
+    expect(isAccountInTab(tabs, ALL_ACCOUNT_TAB, "gone@example.com")).toBe(false);
+    expect(isAccountInTab(tabs, keyAlias, A)).toBe(true);
+    expect(isAccountInTab(tabs, keyAlias, B)).toBe(false);
+    expect(isAccountInTab(tabs, "", A)).toBe(false);
+  });
+  it("受け取ったアドレス・アカウントのアイコンは「すべて」タブの一覧だけ", () => {
+    expect(showsRoomOwnAddress(ALL_ACCOUNT_TAB)).toBe(true);
+    expect(showsRoomOwnAddress(keyA)).toBe(false);
+    expect(showsRoomOwnAddress(keyAlias)).toBe(false);
+    expect(showsRoomOwnAddress("")).toBe(false);
+  });
+  it("横スワイプの隣：「すべて」の右は先頭のアドレスのタブ、左は無い", () => {
+    const keys = tabBarKeys(tabs);
+    expect(adjacentTab(keys, ALL_ACCOUNT_TAB, -1)).toBeNull();
+    expect(adjacentTab(keys, ALL_ACCOUNT_TAB, 1)).toBe(keyA);
+    expect(adjacentTab(keys, keyA, -1)).toBe(ALL_ACCOUNT_TAB);
+  });
+});
+
+describe("種類のタブのスライド", () => {
+  it("グループへは右から、個人へは左から。同じ・知らない値は滑らせない", () => {
+    expect(chatTabSlideFrom("individual", "group")).toBe(1);
+    expect(chatTabSlideFrom("group", "individual")).toBe(-1);
+    expect(chatTabSlideFrom("group", "group")).toBe(0);
+    expect(chatTabSlideFrom("filter", "group")).toBe(0);
   });
 });
 

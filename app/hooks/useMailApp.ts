@@ -35,7 +35,7 @@ import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
 import { ownAddressList } from "../lib/ownAddresses";
 import { parseAddress } from "../lib/mime";
-import { ACCOUNT_TAB_STORAGE_KEY, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, canSwitchAccountTab, isRoomShownInTab, resolveAccountTab, roomTabKey, sameAccount } from "../lib/accountTabs";
+import { ACCOUNT_TAB_STORAGE_KEY, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
 import { DEFAULT_VISIBLE_BOXES, type VisibleBoxes } from "../lib/visibleBoxes";
 
 // 入力欄の確認画面（送信先を外す・チャットを移る・送信先を置き換える・返信／全員に返信・引用の注意）
@@ -112,7 +112,8 @@ export function useMailApp() {
   }, []);
   // メールの所属アカウント（e.accountId、未設定ならメインアカウント）が、選んでいるタブ（チャット一覧の上。
   // app/lib/accountTabs.ts）のアカウントか。場所の表示とは独立した、ハードなフィルター（revealedCrossPromptsによる個別解除は無い）
-  const isAccountVisible = (accountId?: string) => !!activeTabAccount && sameAccount(activeTabAccount, accountId || (session?.user?.email || ""));
+  // 「すべて」タブなら全アカウント
+  const isAccountVisible = (accountId?: string) => isAccountInTab(accountTabs, activeAccountTab, accountId || (session?.user?.email || ""));
   // チャット画面のタブ（個人チャット / グループチャット）。設定ではなく画面の状態なので、
   // この端末のブラウザにだけ保存する（D1には保存しない＝他の端末には同期されない）ので、
   // リロード・タブを閉じる・ログアウトをまたいでも維持されるが、別端末には影響しない
@@ -168,7 +169,7 @@ export function useMailApp() {
   useEffect(() => { linkedAccountsRef.current = linkedAccounts; }, [linkedAccounts]);
   // チャット一覧の上のタブ（「アカウント␣自分のアドレス」）。この端末にだけ保存する（ログアウトで消える）。
   // 保存した値はアカウント・自分のアドレスの一覧を読み終えるまで分からないので、そのまま持っておき、表示では今あるタブに合わせる
-  // （無い・以前の「すべて」・壊れた値・ログアウトしたアカウントなら先頭のタブ、無くなった自分のアドレスならそのアカウントの主アドレス。
+  // （無い・壊れた値・ログアウトしたアカウントならいちばん左のタブ、無くなった自分のアドレスならそのアカウントの主アドレス。
   // タブの並びは useSendAs の後で作る）
   const [savedAccountTab, setSavedAccountTab] = useState<string>(() => {
     if (typeof window === "undefined") return "";
@@ -245,12 +246,13 @@ export function useMailApp() {
 
   const openRoomAccount = selectedSender ? roomAccountEmail(selectedSender) : "";
   const sendAsAccountsKey = [session?.user?.email || "", ...((linkedAccounts as string[]) || [])].filter(Boolean).join(",");
-  const { sendAsByAccount, setSendAsByAccount, myAddressesFor, getSendAs, ownBooks, ownBookFor, ownAddressesFor } = useSendAs({ sessionEmail: session?.user?.email || "", openRoomAccount, sendAsAccountsKey, accountSettings });
+  const { sendAsByAccount, setSendAsByAccount, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor } = useSendAs({ sessionEmail: session?.user?.email || "", openRoomAccount, sendAsAccountsKey, accountSettings });
   // チャット一覧の上のタブの並び（アカウントごとに主アドレス → sendAs の別名・受信専用アドレス。app/lib/accountTabs.ts）
   const accountTabs = accountTabList(allAccountEmails.map(account => ({ account, addresses: ownAddressesFor(account) })));
   const accountTabsKey = accountTabs.map(t => t.key).join(",");
   const activeAccountTab = resolveAccountTab(savedAccountTab, accountTabs);
-  // 選んでいるタブのアカウント（作成・フィルターツールの対象）と自分のアドレス
+  // 作成・フィルターツールの対象のタブ（「すべて」なら右隣＝先頭のアドレスのタブ）とそのアカウント
+  const activeActionTab = actionTabOf(accountTabs, activeAccountTab);
   const activeTabAccount = accountOfTab(accountTabs, activeAccountTab);
 
   const selectedSenderRef = useRef(selectedSender);
@@ -297,7 +299,7 @@ export function useMailApp() {
   // Gmail から読み込んだ下書きの署名は入れ替えない（useCompose.ts の署名の決まりで1度だけ見る）
   const keepSignatureRef = useRef<((room: string) => boolean) | null>(null);
   const prepareOutgoingRef = useRef<((c: OutgoingContent, opts?: { noFetch?: boolean }) => Promise<PreparedOutgoing>) | null>(null);
-  const { draftChats, draftChatsRef, addDraftChat, removeDraftChat, draftReadyRoom, carryDraftRef } = useDrafts({
+  const { draftChats, draftChatsRef, addDraftChat, removeDraftChat, draftReadyRoom, carryDraftRef, draftContentRooms } = useDrafts({
     selectedSender, showErrorToast, setReplySubject, insertedSignatureRef, loadCompose, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError, replySubject, composeHtml, composeImages, replyToMessage, replyAttachments, recipients, recipientsBase,
     linkRef: draftLinkRef, onCarriedRef,
   });
@@ -576,7 +578,7 @@ export function useMailApp() {
     selectedSender, selectedSenderRef, draftChatsRef, groupedEmailsRef, carryDraftRef, draftReadyRoom, currentCompose, replySubject, insertedSignatureRef, replyToMessage, replyAttachments, recipients, recipientsBase, removeDraftChat,
   });
 
-  // チャットを出すか（tab はタブの名前）：個人・グループはそのタブの「アカウント＋自分のアドレス」のチャットだけ
+  // チャットを出すか（tab はタブの名前）：個人・グループはそのタブの「アカウント＋自分のアドレス」のチャットだけ（「すべて」なら全部）
   const isRoomVisibleIn = (tab: string, room: RoomKeyStr): boolean => {
     // 読めない名前のチャットは、以前と同じくメインアカウント（の主アドレス）のものとみなす
     const main = session?.user?.email || "";
@@ -615,7 +617,8 @@ export function useMailApp() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- タブが変わったときだけ戻す
   }, [activeAccountTab]);
-  // 検索などから、今のタブに無いチャットを開いたら、そのチャットの「アカウント＋自分のアドレス」のタブに移る（開いたチャットが一覧と合うように）。
+  // 検索などから、今のタブに無いチャットを開いたら、そのチャットの「アカウント＋自分のアドレス」のタブに移る（開いたチャットが一覧と合うように。
+  // 「すべて」を選んでいればどのチャットも入っているので移らない）。
   // 自分のアドレスの一覧があとから読めてタブが増えたときにも合わせ直す（accountTabsKey）
   useEffect(() => {
     if (!selectedSender || isRoomVisibleIn(activeAccountTab, selectedSender)) return;
@@ -761,7 +764,7 @@ export function useMailApp() {
       revealedCrossPrompts, visibleBoxes,
       chatCacheLimit,
       collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
-      replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, draftChats, activeChatTab, activeAccountTab, accountTabs, activeTabAccount,
+      replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, activeTabAccount, activeActionTab,
       recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount,
       isDraftReady: draftReadyRoom === selectedSender,
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter,
@@ -781,7 +784,7 @@ export function useMailApp() {
       openAttachmentModal, closeAttachmentModal,
       jumpToReplyTarget, createOrOpenChat, createGroupChat, deleteChatConfig, forwardMessageTo,
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, messageConfigKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount,
-      unlinkAccount, isAccountVisible, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
+      unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
       addComposeRecipients, removeComposeRecipient, chooseReplyTarget, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),
     },

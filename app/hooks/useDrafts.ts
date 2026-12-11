@@ -1,11 +1,11 @@
 // 下書き：チャットごとの入力中の内容を端末に保存して読み戻す・送信元や送信先を変えてほかのチャットへ移るときに持っていく・
 // まだ1通も送っていない下書きチャット。useMailApp.ts から分けた（動きは変えない）。端末の下書きの中身は app/lib/drafts.ts
-import { useState, useEffect, useRef, type Dispatch, type SetStateAction, type MutableRefObject } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore, type Dispatch, type SetStateAction, type MutableRefObject } from "react";
 import type { Email } from "../types/email";
 import { decodeRoomKey, type RoomKeyStr } from "../lib/roomKey";
 import type { InlineImage } from "../lib/composeEditor";
 import type { ComposeRecipient } from "../lib/composeRecipients";
-import { loadDraft, saveDraft, removeDraft, hasDraftContent, type ComposeDraft } from "../lib/drafts";
+import { loadDraft, saveDraft, removeDraft, hasDraftContent, draftContentRooms as readDraftContentRooms, scanDraftContent, subscribeDraftContent, type ComposeDraft } from "../lib/drafts";
 import { EMPTY_LINK, type GmailDraftLink } from "../lib/gmailDrafts";
 import type { DraftLinkRef } from "./useGmailDraftSync";
 import { isComposeBodyEmpty } from "../lib/composeHtml";
@@ -32,6 +32,8 @@ export type CarriedDraft = {
   replyToMessage: Email | null;
 };
 type SetState<T> = Dispatch<SetStateAction<T>>;
+
+const EMPTY_ROOMS: ReadonlySet<string> = new Set();
 
 export function useDrafts({
   selectedSender, showErrorToast, setReplySubject, insertedSignatureRef, loadCompose, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError, replySubject, composeHtml, composeImages, replyToMessage, replyAttachments, recipients, recipientsBase,
@@ -164,7 +166,10 @@ export function useDrafts({
     });
   };
 
-  return { draftChats, draftChatsRef, addDraftChat, removeDraftChat, draftReadyRoom, carryDraftRef };
+  // 中身のある下書きがあるチャット（一覧の「下書きあり」。保存・削除・送信・Gmail からの取り込みで drafts.ts が合わせる）
+  const draftContentRooms = useSyncExternalStore(subscribeDraftContent, readDraftContentRooms, () => EMPTY_ROOMS);
+  useEffect(() => { void scanDraftContent(); }, []);
+  return { draftChats, draftChatsRef, addDraftChat, removeDraftChat, draftReadyRoom, carryDraftRef, draftContentRooms };
 }
 
 export function useDraftChatCleanup({
