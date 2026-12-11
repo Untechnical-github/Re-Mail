@@ -5,7 +5,7 @@ import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus }
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
-import { ROLE_LABELS, ROLE_HINTS, originalParticipants, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
+import { ROLE_LABELS, ROLE_HINTS, originalParticipants, uniqueContactsByAddress, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
 
 // 「作成」モーダル: 過去にやり取りした宛先の選択・検索・新規アドレス追加を行い、チャットを作成/オープンする。
 // 入力欄の「＋ 送信先を追加」（select_recipients）でも同じ画面を使う。そのときは候補を送信元と同じアカウントの相手に絞り、
@@ -38,7 +38,9 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
   const [fromChoice, setFromChoice] = useState<string | null>(null);
   const chosen = (fromChoice ? choices.find(c => c.address === fromChoice) : undefined)
     || initialSender(choices, tabAccount, tabAddress, (app.state.sendAsByAccount[tabAccount] || []).find(s => s.isDefault)?.sendAsEmail);
-  const account = isRecipients ? sendAccount : (chosen?.account || mainEmail);
+  // 転送は元のメールのアカウントから送る（useSend.ts の forwardMessageTo）ので、候補もそのアカウントの相手にする
+  const forwardAccount = isForward ? (modal.forwardMessage?.accountId || mainEmail) : "";
+  const account = isRecipients ? sendAccount : isForward ? forwardAccount : (chosen?.account || mainEmail);
   // チャットは自分のアドレスごとに分かれるので、選んだアドレスのチャットを開く・作る
   const fromAddress = (chosen?.address || account).toLowerCase();
   // エイリアス（sendAs）の読み込みの状態。タブのアカウントを読み込み中は差出人の初期値（タブのエイリアス・既定の差出人）が決まらないので、
@@ -81,7 +83,11 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
   // 候補は差出人のアカウントのものだけを表示する（差出人を切り替えると候補も切り替わる）。
   // 送信先を選ぶときは、もう送信先に入っている人は出さない
   // 作成では、選んだ差出人（自分のアドレス）のチャットだけを候補にする（別のアドレスのチャットを開いて差出人が変わらないように）
-  const availableContacts = contactDirectory.filter(c => !selected.includes(c.room) && c.accountEmail === account && !(isRecipients && currentKeys.has(c.address.toLowerCase())) && (!isCreate || c.ownAddress === fromAddress));
+  const accountContacts = contactDirectory.filter(c => !selected.includes(c.room) && c.accountEmail === account && !(isRecipients && currentKeys.has(c.address.toLowerCase())) && (!isCreate || c.ownAddress === fromAddress));
+  // 転送・送信先の追加は自分のアドレス（タブ）で絞らないので、同じ相手がタブの数だけ出ないようアドレスごとに1件にする（作成は自分のアドレスで絞っているのでそのまま）。
+  // 選んだ相手と同じアドレスの別のタブのチャットも出さない
+  const selectedAddresses = new Set(selected.map(id => contactDirectory.find(c => c.room === id)?.address.toLowerCase()).filter((a): a is string => !!a));
+  const availableContacts = isCreate ? accountContacts : uniqueContactsByAddress(accountContacts.filter(c => !selectedAddresses.has(c.address.toLowerCase())));
   const trimmedSearch = search.trim();
   const query = trimmedSearch.toLowerCase();
   const filteredContacts = query

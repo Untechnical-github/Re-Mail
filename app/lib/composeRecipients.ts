@@ -233,3 +233,20 @@ export function receivedRole(email: { from?: string; to?: string; cc?: string },
   if (has(email.cc)) return "Cc";
   return "宛先に自分なし";
 }
+
+// 宛先の候補（チャットの相手）をアドレスごとに1件にする。並びの先のもの（新しい順に並べてあれば、いちばん新しくやり取りしたチャット）を残す。
+// 同じ相手のチャットは自分のアドレス（タブ）ごとに分かれるため、転送の候補に同じ相手が何件も出ていた（2026-12-11 本番）。
+// アドレスの分からない候補は比べられないので、そのまま残す
+export function uniqueContactsByAddress<T extends { address: string }>(list: readonly T[]): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const c of list) {
+    const key = recipientKey(c.address || "");
+    if (key) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    out.push(c);
+  }
+  return out;
+}

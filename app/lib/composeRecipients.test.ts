@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  uniqueContactsByAddress,
   normalizeRecipients, recipientsFromHeader, recipientsHeader, summarizeRecipients, pickMoveTarget, excludesPartner,
   replyChoices, originalParticipants, quoteGoesToOutsiders, isValidRecipientAddress, recipientsKey, validateSendHeaders, sentRecipientCounts, receivedRole, MAX_RECIPIENTS,
   type ComposeRecipient,
@@ -212,5 +213,21 @@ describe("sentRecipientCounts / receivedRole", () => {
   it("差出人がエイリアス（別のアカウント）のとき、差出人自身は自分に数えない", () => {
     expect(receivedRole({ from: `家族 <${ALIAS}>`, to: ALIAS, cc: ME }, [ME, ALIAS])).toBe("Cc");
     expect(receivedRole({ from: `家族 <${ALIAS}>`, to: ME }, [ME, ALIAS])).toBe("To");
+  });
+});
+
+describe("uniqueContactsByAddress", () => {
+  it("同じアドレスの候補は先のもの1件だけ（大文字小文字・前後の空白は同じに見る）", () => {
+    const list = [
+      { room: "r1", address: "a@example.com" },
+      { room: "r2", address: "A@Example.com " },
+      { room: "r3", address: "b@example.com" },
+      { room: "r4", address: "a@example.com" },
+    ];
+    expect(uniqueContactsByAddress(list).map(c => c.room)).toEqual(["r1", "r3"]);
+  });
+  it("アドレスの分からない候補は残す・空なら空", () => {
+    expect(uniqueContactsByAddress([{ room: "x", address: "" }, { room: "y", address: "" }]).map(c => c.room)).toEqual(["x", "y"]);
+    expect(uniqueContactsByAddress([])).toEqual([]);
   });
 });
