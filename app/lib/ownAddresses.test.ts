@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildOwnAddressBook, receivingAddresses, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom,
-  MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, senderChoices, initialSender, type SenderChoice,
+  MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, senderChoices, initialSender, sendAsLoadStatus, type SenderChoice,
 } from "./ownAddresses";
 import { isMineEmail } from "./filterMatch";
 
@@ -226,5 +226,27 @@ describe("receivingAddresses（このアカウントに届くアドレス）", (
   it("sendAs が読めていないときは主アドレスと受信専用アドレス", () => {
     expect(receivingAddresses(buildOwnAddressBook("me@example.com", null, ["info@example.org"]))).toEqual(["me@example.com", "info@example.org"]);
     expect(receivingAddresses(buildOwnAddressBook("me@example.com", null))).toEqual(["me@example.com"]);
+  });
+});
+
+describe("sendAsLoadStatus（sendAs の読み込みの状態）", () => {
+  const me = "user@example.com";
+  const other = "other@example.com";
+  const alias = "user+alias@example.com";
+  it("読み込む前はエイリアスが選択肢に無く、読み込み中と分かる（2026-12-11 本番：再読み込み直後に送信元の切り替えを開くとエイリアスが無く、手で指定して送ると「読み込めませんでした」の確認が出た）", () => {
+    expect(senderChoices([me], { [me]: buildOwnAddressBook(me, null) }).map(c => c.address)).toEqual([me]);
+    expect(sendAsLoadStatus([me], {}, {})).toEqual({ loading: [me], failed: [] });
+  });
+  it("読めたら読み込み中でなくなり、エイリアスが選択肢に出る", () => {
+    const list = [{ sendAsEmail: me, canSend: true }, { sendAsEmail: alias, canSend: true }];
+    expect(senderChoices([me], { [me]: buildOwnAddressBook(me, list) }).map(c => c.address)).toEqual([me, alias]);
+    expect(sendAsLoadStatus([me], { [me]: list }, {})).toEqual({ loading: [], failed: [] });
+  });
+  it("読めなかった（getSendAs が null）アカウントは失敗に分ける。取り直し中（failed が false に戻る）は読み込み中", () => {
+    expect(sendAsLoadStatus([me, other], {}, { [other]: true })).toEqual({ loading: [me], failed: [other] });
+    expect(sendAsLoadStatus([me, other], {}, { [other]: false })).toEqual({ loading: [me, other], failed: [] });
+  });
+  it("読めていれば、前に失敗していても失敗に数えない。空のアドレス・重なりは数えない", () => {
+    expect(sendAsLoadStatus([me, me, ""], { [me]: [] }, { [me]: true })).toEqual({ loading: [], failed: [] });
   });
 });

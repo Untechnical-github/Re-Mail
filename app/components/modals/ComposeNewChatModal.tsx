@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
-import { PlusAliasInput } from "./shared";
-import { initialSender, type SenderChoice } from "../../lib/ownAddresses";
+import { PlusAliasInput, SendAsLoadNotice } from "./shared";
+import { initialSender, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
@@ -41,6 +41,10 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
   const account = isRecipients ? sendAccount : (chosen?.account || mainEmail);
   // チャットは自分のアドレスごとに分かれるので、選んだアドレスのチャットを開く・作る
   const fromAddress = (chosen?.address || account).toLowerCase();
+  // エイリアス（sendAs）の読み込みの状態。タブのアカウントを読み込み中は差出人の初期値（タブのエイリアス・既定の差出人）が決まらないので、
+  // 自分で差出人を選ぶまで作成に進ませない（主アドレスのまま作って、そのまま送らないように）
+  const sendAsStatus: SendAsLoadStatus = app.state.sendAsStatus;
+  const waitingSendAs = isCreate && fromChoice === null && sendAsStatus.loading.includes(tabAccount);
   // 開いたときに、まだ読めていないアカウントのエイリアス（sendAs）を読みにいく（読めるまでは主アドレスだけ）
   useEffect(() => {
     if (!isCreate) return;
@@ -176,9 +180,11 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
         ))}
         <PlusAliasInput
           accounts={accounts}
+          disabled={sendAsStatus.loading.length > 0}
           onPick={(acc, address) => { setCustomAlias({ account: acc, address, isPrimary: false }); setFromChoice(address); }}
         />
       </div>
+      <SendAsLoadNotice status={sendAsStatus} onRetry={app.actions.ensureSendAs} />
       {accounts.length > 1 && chosen && <div className="text-[11px] text-gray-500 mt-1.5 truncate">{nameOf(chosen.account)}（{chosen.account}）から送ります</div>}
     </div>
   ) : null;
@@ -359,7 +365,7 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
       <div className="p-4 border-t border-[#1E1F22] flex justify-end gap-3">
         <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
         <button
-          disabled={selected.length === 0 || forwardTooLarge}
+          disabled={selected.length === 0 || forwardTooLarge || waitingSendAs}
           onClick={handleNext}
           className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:bg-gray-600 disabled:text-gray-400"
         >

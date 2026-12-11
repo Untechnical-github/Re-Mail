@@ -33,7 +33,7 @@ import { archivedRoomsOf } from "../lib/chatArchive";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
-import { ownAddressList, senderChoices, checkReceiveOnlyAddress, receivingAddresses } from "../lib/ownAddresses";
+import { ownAddressList, senderChoices, sendAsLoadStatus, checkReceiveOnlyAddress, receivingAddresses } from "../lib/ownAddresses";
 import { parseAddress } from "../lib/mime";
 import { ACCOUNT_TAB_STORAGE_KEY, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
 import { DEFAULT_VISIBLE_BOXES, type VisibleBoxes } from "../lib/visibleBoxes";
@@ -246,7 +246,7 @@ export function useMailApp() {
 
   const openRoomAccount = selectedSender ? roomAccountEmail(selectedSender) : "";
   const sendAsAccountsKey = [session?.user?.email || "", ...((linkedAccounts as string[]) || [])].filter(Boolean).join(",");
-  const { sendAsByAccount, setSendAsByAccount, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor } = useSendAs({ sessionEmail: session?.user?.email || "", openRoomAccount, sendAsAccountsKey, accountSettings });
+  const { sendAsByAccount, setSendAsByAccount, sendAsFailed, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor } = useSendAs({ sessionEmail: session?.user?.email || "", openRoomAccount, sendAsAccountsKey, accountSettings });
   // チャット一覧の上のタブの並び（アカウントごとに主アドレス → sendAs の別名・受信専用アドレス。app/lib/accountTabs.ts）
   const accountTabs = accountTabList(allAccountEmails.map(account => ({ account, addresses: ownAddressesFor(account) })));
   const accountTabsKey = accountTabs.map(t => t.key).join(",");
@@ -256,6 +256,8 @@ export function useMailApp() {
   const activeTabAccount = accountOfTab(accountTabs, activeAccountTab);
   // 差出人の選択肢（作成と送信元の切り替え。アカウントの順に、差出人に使えるアドレス。sendAs が読めるまでは主アドレスと登録したプラスエイリアスだけ）
   const senderChoiceList = senderChoices(allAccountEmails, ownBooks);
+  // sendAs の読み込みの状態（読み込み中・読めなかったアカウント）。作成と送信元の切り替えで、エイリアスが揃う前に手で指定させない
+  const sendAsStatus = sendAsLoadStatus(allAccountEmails, sendAsByAccount, sendAsFailed);
   // アカウントの名前（プラスエイリアスから送るときの表示名）
   const accountNameOf = (account: string): string | undefined =>
     account === (session?.user?.email || "") ? (session?.user?.name || undefined) : linkedAccountProfiles[account]?.name;
@@ -780,7 +782,7 @@ export function useMailApp() {
       chatCacheLimit,
       collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
       replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, activeTabAccount, activeActionTab,
-      recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount, senderChoiceList,
+      recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount, senderChoiceList, sendAsStatus,
       isDraftReady: draftReadyRoom === selectedSender,
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter,
     },

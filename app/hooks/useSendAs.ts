@@ -40,6 +40,8 @@ export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, ac
   // 送信元（自分のアドレスとエイリアス）と署名の設定。アカウントごとに一度だけ取りにいく（送信のたびに API を呼ばない）。
   // 読めなかったときは null を返し、次の送信で取り直す
   const sendAsCacheRef = useRef(new Map<string, { promise: Promise<SendAsInfo[] | null>; at: number }>());
+  // 最後に読みにいって読めなかったアカウント（読みにいき始めたら false に戻す）。作成・送信元の切り替えに「読み込み中」「読めなかった」を出すのに使う
+  const [sendAsFailed, setSendAsFailed] = useState<Record<string, boolean>>({});
   const getSendAs = (account: string): Promise<SendAsInfo[] | null> => {
     // Gmail で署名を変えたときに、再読み込みしなくても反映されるよう10分で取り直す
     const cached = sendAsCacheRef.current.get(account);
@@ -71,7 +73,13 @@ export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, ac
       return loadOnce();
     })();
     sendAsCacheRef.current.set(account, { promise, at: Date.now() });
-    void promise.then(v => { if (v === null) sendAsCacheRef.current.delete(account); });
+    setSendAsFailed(prev => (prev[account] ? { ...prev, [account]: false } : prev));
+    // 読めたら（送信のときに読んだ分も）自分のアドレスに足す。読めなかったら失敗として出す（次に読みにいくまで）
+    void promise.then(v => {
+      if (v === null) sendAsCacheRef.current.delete(account);
+      else setSendAsByAccount(prev => (prev[account] ? prev : { ...prev, [account]: v }));
+      setSendAsFailed(prev => (!!prev[account] === (v === null) ? prev : { ...prev, [account]: v === null }));
+    });
     return promise;
   };
 
@@ -114,5 +122,5 @@ export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, ac
       if (list) setSendAsByAccount(prev => (prev[account] ? prev : { ...prev, [account]: list }));
     });
   };
-  return { sendAsByAccount, setSendAsByAccount, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor };
+  return { sendAsByAccount, setSendAsByAccount, sendAsFailed, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor };
 }

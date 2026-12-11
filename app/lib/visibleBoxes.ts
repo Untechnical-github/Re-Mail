@@ -48,6 +48,21 @@ export function shouldListChat(opts: {
   return emails.some(e => isShownEmail(e, boxes, revealed));
 }
 
+// トーク画面（メッセージ・入力欄）を出せるか。読み込んだメールがあるチャット、まだ送っていない下書きチャット、
+// 手動で作ったメール0通のグループ（一覧に出し続けるもの。shouldListChat の isManualGroup）は出す。どれでもなければ読み込み中の表示にする
+// （以前は下書きチャットだけを例外にしていたため、メール0通のグループは開くと「読み込み中...」のまま入力欄が出なかった。2026-12-11）
+export function isChatViewReady(opts: { emails: readonly unknown[] | undefined; isDraft?: boolean; isManualGroup?: boolean }): boolean {
+  return (!!opts.emails && opts.emails.length > 0) || !!opts.isDraft || !!opts.isManualGroup;
+}
+
+// 検索モーダルの場所の絞り込みの初期値（検索条件）。表示中の場所（受信箱＋送信済み）にアーカイブを足す。
+// アーカイブしたチャットは通常の一覧に出ず検索から開くため（README §13.10）。迷惑メール・ゴミ箱は表示中の場所のとおり（チェックで足せる）。
+// 以前は表示中の場所をそのまま使っていたため、場所のチェックが出ない「すべて」タブでもアーカイブが外れ、アーカイブしたメールは
+// ローカルでもサーバー検索で取り込んだ後でも結果から落ちていた（2026-12-11）
+export function searchBoxDefaults(boxes: VisibleBoxes): VisibleBoxes {
+  return { ...boxes, archive: true };
+}
+
 // 一覧の取得で場所を絞る検索語（呼ぶ側で OR でつなぐ）。送信済みは from:me（アーカイブ・ゴミ箱に移した分も含む、全場所の送ったメール）と in:sent。
 // in:sent は送信済みラベルの付いたメールを確実に含めるため（2026-12-11 に、プラスエイリアスから送ったメールが再読み込み後に消える不具合で足したが、
 // 原因は検索式ではなく groupEmails.ts の isOwnMail〔宛先が sendAs の別アカウントのアドレスのときや、送ったメールに INBOX も付いているときに受け取ったメールと判定していた〕だった。README §13.2）

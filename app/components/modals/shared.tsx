@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Email } from "../../types/email";
-import { checkPlusAlias } from "../../lib/ownAddresses";
+import { checkPlusAlias, type SendAsLoadStatus } from "../../lib/ownAddresses";
 
 // 設定・フィルターの画面のタブ。見た目はチャット一覧のタブ（個人チャット／グループチャット／フィルター）と同じ
 export function ModalTabs({ tabs, active, onChange }: { tabs: { key: string; label: string; title?: string }[]; active: string; onChange: (key: string) => void }) {
@@ -42,13 +42,14 @@ export function getSearchBoxInfo(e: Email): { key: BoxKey; name: string } {
 
 // 差出人に主アドレスのプラスエイリアス（name+tag@example.com）を指定する欄（作成と送信元の切り替え）。
 // 初めは「＋ エイリアスを指定」だけを出し、押すと入力欄になる。ログイン中のアカウントの主アドレスのプラスエイリアスだけ受け付ける
-export function PlusAliasInput({ accounts, onPick }: { accounts: string[]; onPick: (account: string, address: string) => void }) {
+// disabled は sendAs（エイリアス）の読み込み中。登録済みのエイリアスが選択肢に出る前に手で指定させない
+export function PlusAliasInput({ accounts, onPick, disabled }: { accounts: string[]; onPick: (account: string, address: string) => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
-  if (!open) {
+  if (!open || disabled) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="text-xs font-bold px-2.5 py-1 rounded-full border border-dashed border-gray-600 text-gray-400 hover:text-gray-200 transition">
+      <button type="button" disabled={disabled} onClick={() => setOpen(true)} className="text-xs font-bold px-2.5 py-1 rounded-full border border-dashed border-gray-600 text-gray-400 hover:text-gray-200 transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-gray-400">
         ＋ エイリアスを指定
       </button>
     );
@@ -78,6 +79,21 @@ export function PlusAliasInput({ accounts, onPick }: { accounts: string[]; onPic
         <button type="button" onClick={() => { setOpen(false); setInput(""); setError(null); }} className="text-xs text-gray-400 hover:underline px-1">やめる</button>
       </div>
       {error && <div className="text-[11px] text-red-400 mt-1 break-all">{error}</div>}
+    </div>
+  );
+}
+
+// sendAs（エイリアス）の読み込みの状態（作成と送信元の切り替え）。読み込み中はそう出し、読めなかったアカウントがあれば
+// もう一度読みにいくボタンを添える（押したときだけ読む。読めないまま送ると、送る前に「署名なし・既定のアドレスで送る」かを確かめる）
+export function SendAsLoadNotice({ status, onRetry }: { status: SendAsLoadStatus; onRetry: (account: string) => void }) {
+  if (status.loading.length > 0) {
+    return <div className="text-[11px] text-[#5865F2] font-bold animate-pulse mt-1.5">エイリアス（送信元のアドレス）を読み込み中...</div>;
+  }
+  if (status.failed.length === 0) return null;
+  return (
+    <div className="text-[11px] text-red-400 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span className="break-all">{status.failed.join("、")} のエイリアスを読み込めませんでした。登録済みのエイリアスは選択肢に出ていません。</span>
+      <button type="button" onClick={() => status.failed.forEach(onRetry)} className="font-bold text-[#5865F2] hover:underline">もう一度読み込む</button>
     </div>
   );
 }

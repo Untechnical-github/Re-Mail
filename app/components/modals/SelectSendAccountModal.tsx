@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
-import type { SenderChoice } from "../../lib/ownAddresses";
-import { PlusAliasInput } from "./shared";
+import type { SenderChoice, SendAsLoadStatus } from "../../lib/ownAddresses";
+import { PlusAliasInput, SendAsLoadNotice } from "./shared";
 
 export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
   const { selectedSender } = app.state;
@@ -10,6 +10,7 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
   const me = app.auth?.session?.user?.email || "";
   const accounts = [me, ...((app.state.linkedAccounts as string[]) || [])].filter(Boolean);
   const choices: SenderChoice[] = app.state.senderChoiceList;
+  const sendAsStatus: SendAsLoadStatus = app.state.sendAsStatus;
   const currentAccount = selectedSender ? app.actions.roomAccountEmail(selectedSender) : "";
   // 今のチャットの差出人（送れないアドレスのチャットなら主アドレス。入力欄の「送信元」と同じ）
   const currentAddress = (app.computed.sendFrom?.address || currentAccount).toLowerCase();
@@ -55,7 +56,9 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
         })}
       </div>
       <div className="mb-4">
-        <PlusAliasInput accounts={accounts} onPick={pick} />
+        {/* エイリアスを読み込み中は手で指定させない（登録済みのエイリアスを、選択肢に出る前に指定して送らないように） */}
+        <PlusAliasInput accounts={accounts} onPick={pick} disabled={sendAsStatus.loading.length > 0} />
+        <SendAsLoadNotice status={sendAsStatus} onRetry={app.actions.ensureSendAs} />
       </div>
       <button onClick={() => safeBack()} className="w-full py-2 hover:underline text-gray-400 text-sm">キャンセル</button>
     </div>

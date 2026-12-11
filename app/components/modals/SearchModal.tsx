@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { HighlightText } from "../ui";
 import { shouldTriggerServerSearch, markServerSearched } from "../../lib/searchFallback";
+import { searchBoxDefaults } from "../../lib/visibleBoxes";
 import { keysOf, type RoomKeyStr } from "../../lib/roomKey";
 import { mailIdentity } from "../../lib/historySync";
 import type { MailAppHook } from "../../hooks/useMailApp";
@@ -27,9 +28,10 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const [keyword, setKeyword] = useState("");
   const [activeTab, setActiveTab] = useState<SearchTab>("all");
   const [sortOrder, setSortOrder] = useState<SearchSort>("newest");
-  const [boxFilter, setBoxFilter] = useState<Record<BoxKey, boolean>>({
+  // 場所の絞り込みの初期値は、表示中の場所にアーカイブを足したもの（アーカイブしたチャットは検索から開くため。visibleBoxes.ts の searchBoxDefaults）
+  const [boxFilter, setBoxFilter] = useState<Record<BoxKey, boolean>>(() => searchBoxDefaults({
     inbox: checkInbox, archive: checkArchive, sent: checkSent, spam: checkSpam, trash: checkTrash,
-  });
+  }));
   // タブごとに独立させず、検索モーダル内で共有するアカウント別の絞り込み（検索条件。宛先名/アドレス/件名/本文いずれの
   // 絞り込みにも同じ集合を使う）。開くたびに全アカウント表示（空）から始める
   const [accountFilter, setAccountFilter] = useState<Record<string, boolean>>({});

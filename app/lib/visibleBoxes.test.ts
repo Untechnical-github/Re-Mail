@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { DEFAULT_VISIBLE_BOXES, boxSearchTerms, isInVisibleBoxes, isShownEmail, shouldListChat } from "./visibleBoxes";
+import { DEFAULT_VISIBLE_BOXES, boxSearchTerms, isChatViewReady, isInVisibleBoxes, isShownEmail, searchBoxDefaults, shouldListChat } from "./visibleBoxes";
 
 const inbox = { id: "a1", labelIds: ["INBOX"] };
 const sent = { id: "a2", labelIds: ["SENT"] };
@@ -65,5 +65,36 @@ describe("boxSearchTerms（一覧の取得で場所を絞る検索語）", () =>
     expect(boxSearchTerms({ inbox: true })).toEqual(["in:inbox"]);
     expect(boxSearchTerms({ spam: true, trash: true })).toEqual(["in:spam", "in:trash"]);
     expect(boxSearchTerms({})).toEqual([]);
+  });
+});
+
+describe("isChatViewReady（トーク画面を出せるか）", () => {
+  it("手動で作ったメール0通のグループは、読み込み中にせずトーク画面と入力欄を出す（2026-12-11 本番：開くと「読み込み中...」のままだった）", () => {
+    expect(isChatViewReady({ emails: [], isManualGroup: true })).toBe(true);
+  });
+  it("新規作成中の個人チャット（下書きチャット・メール0通）と同じ扱い", () => {
+    expect(isChatViewReady({ emails: [], isDraft: true })).toBe(true);
+    expect(isChatViewReady({ emails: undefined, isDraft: true })).toBe(true);
+  });
+  it("メールがあれば出す。メールがまだ無い普通のチャット（読み込み前）は読み込み中のまま", () => {
+    expect(isChatViewReady({ emails: [inbox] })).toBe(true);
+    expect(isChatViewReady({ emails: [] })).toBe(false);
+    expect(isChatViewReady({ emails: undefined })).toBe(false);
+  });
+});
+
+describe("searchBoxDefaults（検索モーダルの場所の絞り込みの初期値）", () => {
+  const filter = searchBoxDefaults(DEFAULT_VISIBLE_BOXES);
+  it("アーカイブしたメールも検索で見つかる（2026-12-11 本番：チャットをアーカイブした直後に件名で検索すると「見つかりませんでした」だった）", () => {
+    expect(isInVisibleBoxes(archived, filter)).toBe(true);
+  });
+  it("アーカイブを解除して受信箱に戻ったメールも、送信済みも見つかる", () => {
+    expect(isInVisibleBoxes(inbox, filter)).toBe(true);
+    expect(isInVisibleBoxes(sent, filter)).toBe(true);
+  });
+  it("迷惑メール・ゴミ箱は初期値では含めない（チェックを入れれば含める）。表示中の場所は変えない", () => {
+    expect(isInVisibleBoxes(spam, filter)).toBe(false);
+    expect(isInVisibleBoxes(trash, filter)).toBe(false);
+    expect(DEFAULT_VISIBLE_BOXES.archive).toBe(false);
   });
 });

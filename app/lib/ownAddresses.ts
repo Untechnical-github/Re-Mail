@@ -103,6 +103,19 @@ export function senderChoices(accounts: string[], books: Record<string, OwnAddre
   return out;
 }
 
+// sendAs（エイリアス）の読み込みの状態（作成と送信元の切り替えに出す）。loaded は読めたアカウント（useSendAs の sendAsByAccount）、
+// failed は最後に読みにいって読めなかったアカウント。どちらでもないアカウントは読み込み中（起動時に順に読みにいく途中・取り直し中）。
+// 読み込み中は選択肢にエイリアスがまだ無いので、手でエイリアスを指定させない・作成の差出人の初期値を決めない
+export type SendAsLoadStatus = { loading: string[]; failed: string[] };
+export function sendAsLoadStatus(accounts: string[], loaded: Readonly<Record<string, unknown>>, failed: Readonly<Record<string, boolean>>): SendAsLoadStatus {
+  const out: SendAsLoadStatus = { loading: [], failed: [] };
+  for (const account of new Set(accounts.filter(Boolean))) {
+    if (loaded[account]) continue;
+    (failed[account] ? out.failed : out.loading).push(account);
+  }
+  return out;
+}
+
 // 作成の差出人の初期値：選んでいるタブのアドレスが差出人に使えるならそれ、そうでなければそのタブのアカウントの既定の差出人
 // （Gmail の isDefault。無ければ主アドレス）。タブのアカウントが無ければ先頭
 export function initialSender(choices: SenderChoice[], tabAccount: string, tabAddress: string, defaultAddress?: string): SenderChoice | null {

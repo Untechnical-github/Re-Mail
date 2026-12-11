@@ -6,7 +6,7 @@ import type { ChatConfig } from "../types/mail";
 import { HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize, PinIcon, WarningIcon } from "./ui";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
-import { isInVisibleBoxes, BOX_LABELS } from "../lib/visibleBoxes";
+import { isInVisibleBoxes, isChatViewReady, BOX_LABELS } from "../lib/visibleBoxes";
 import { sentRecipientCounts, receivedRole } from "../lib/composeRecipients";
 import { attachmentCacheKey } from "../lib/attachmentCache";
 
@@ -23,7 +23,12 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   const { auth, state, actions, computed, refs } = app;
   return (
         <main className={`${state.isMobile ? 'w-full' : 'flex-1'} flex flex-col bg-[#313338] relative cursor-pointer`}>
-          {state.selectedSender && ((computed.groupedEmails[state.selectedSender!] && computed.groupedEmails[state.selectedSender!].length > 0) || state.draftChats.includes(state.selectedSender!)) ? (
+          {/* メールがあるチャット・新規作成中の下書きチャット・手動で作ったメール0通のグループはトーク画面と入力欄を出す（visibleBoxes.ts の isChatViewReady） */}
+          {state.selectedSender && isChatViewReady({
+            emails: computed.groupedEmails[state.selectedSender],
+            isDraft: state.draftChats.includes(state.selectedSender),
+            isManualGroup: !!state.chatConfigs[state.selectedSender]?.isGroup && !state.chatConfigs[state.selectedSender]?.autoGroup,
+          }) ? (
             <>
               <header className="px-4 py-3 bg-[#313338] border-b border-[#1E1F22] shadow-sm z-10 flex items-center gap-3 cursor-default">
                 {state.isMobile && (
