@@ -11,6 +11,7 @@ import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, splitLocalKe
 import { pendingMembers, aggregateGroupPagingState } from "../lib/groupPaging";
 import { isAutoGroupKey, autoGroupAddressesFromKey } from "../lib/groupEmails";
 import { applySyncResult, idsToFetchForLabelChanges, mergeEmails, type BoxFlags, type SyncResult } from "../lib/historySync";
+import { boxSearchTerms } from "../lib/visibleBoxes";
 import { syncedSettingsKey, pickCommonSettings, type SyncedSettings } from "../lib/syncedSettings";
 import { logError, logWarn } from "../lib/safeLog";
 import { mapWithConcurrency, reconcileFakeSentEmails, restorableSelectionMode } from "../lib/mailAppHelpers";
@@ -125,11 +126,7 @@ export function useMailSync({
       if (flags.archive) {
         if (!flags.inbox) qParts.push("-in:inbox");
       } else {
-        const orLabels = [];
-        if (flags.inbox) orLabels.push("in:inbox");
-        if (flags.sent) orLabels.push("from:me"); // in:sent → from:me (全場所の送信メール)
-        if (flags.spam) orLabels.push("in:spam");
-        if (flags.trash) orLabels.push("in:trash");
+        const orLabels = boxSearchTerms(flags);
         if (orLabels.length > 0) qParts.push(`(${orLabels.join(" OR ")})`);
       }
 

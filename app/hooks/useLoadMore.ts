@@ -10,6 +10,7 @@ import { mergeEmails } from "../lib/historySync";
 import type { useMailSync } from "./useMailSync";
 import type { SetState } from "./mailAppTypes";
 import { CHAT_LIST_SCROLL_SELECTOR } from "../lib/accountTabs";
+import { boxSearchTerms } from "../lib/visibleBoxes";
 
 type MailSyncApi = ReturnType<typeof useMailSync>;
 
@@ -73,11 +74,7 @@ export function useLoadMore({
       if (checkArchive) {
         if (!checkInbox) qParts.push("-in:inbox");
       } else {
-        const orLabels = [];
-        if (checkInbox) orLabels.push("in:inbox");
-        if (checkSent) orLabels.push("from:me");
-        if (checkSpam) orLabels.push("in:spam");
-        if (checkTrash) orLabels.push("in:trash");
+        const orLabels = boxSearchTerms({ inbox: checkInbox, sent: checkSent, spam: checkSpam, trash: checkTrash });
         if (orLabels.length > 0) qParts.push(`(${orLabels.join(" OR ")})`);
       }
       const baseQuery = qParts.join(" ").trim();

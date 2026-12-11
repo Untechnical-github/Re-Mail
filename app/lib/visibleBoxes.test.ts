@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { DEFAULT_VISIBLE_BOXES, isInVisibleBoxes, isShownEmail, shouldListChat } from "./visibleBoxes";
+import { DEFAULT_VISIBLE_BOXES, boxSearchTerms, isInVisibleBoxes, isShownEmail, shouldListChat } from "./visibleBoxes";
 
 const inbox = { id: "a1", labelIds: ["INBOX"] };
 const sent = { id: "a2", labelIds: ["SENT"] };
@@ -54,5 +54,16 @@ describe("shouldListChat", () => {
   it("アーカイブしたチャットは、あとから送ったメールがあっても出さない（ピン留めは例外のまま）", () => {
     expect(shouldListChat({ emails: [sent, archived], boxes, revealed: [], isArchivedChat: true })).toBe(false);
     expect(shouldListChat({ emails: [sent], boxes, revealed: [], isArchivedChat: true, isPinned: true })).toBe(true);
+  });
+});
+
+describe("boxSearchTerms（一覧の取得で場所を絞る検索語）", () => {
+  it("送信済みは from:me と in:sent の両方（プラスエイリアスから送ったメールは from:me に一致しないため）", () => {
+    expect(boxSearchTerms(DEFAULT_VISIBLE_BOXES)).toEqual(["in:inbox", "from:me", "in:sent"]);
+  });
+  it("選んだ場所だけ。何も選ばなければ空", () => {
+    expect(boxSearchTerms({ inbox: true })).toEqual(["in:inbox"]);
+    expect(boxSearchTerms({ spam: true, trash: true })).toEqual(["in:spam", "in:trash"]);
+    expect(boxSearchTerms({})).toEqual([]);
   });
 });

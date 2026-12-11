@@ -98,6 +98,35 @@ export function isDefaultContent(d: DraftContent): boolean {
   return !d.subject.trim() && (!d.html || isComposeBodyEmpty(d.html)) && !d.replyToMessage && d.attachments.length === 0 && !d.recipients;
 }
 
+// 送った・ほかで送信済みだった中身の印（useGmailDraftSync.ts の sentRef）。送信先は見ない
+export type SentMark = { fp: string; subject: string; body: string; images: string; attachments: string; replyToId: string | null };
+const imagesKey = (d: DraftContent) => JSON.stringify((d.images || []).map(i => [i.cid, i.size, i.mimeType]));
+const attachmentsKey = (d: DraftContent) => JSON.stringify(d.attachments.map(a => [a.filename, a.size, a.mimeType]));
+const bodyKey = (html: string) => (html ? normalizeComposeHtml(html.replace(/\r\n?/g, "\n")) : "");
+export function sentMarkOf(d: DraftContent): SentMark {
+  return {
+    fp: draftFingerprint({ ...d, recipients: null }), subject: d.subject.trim(), body: bodyKey(d.html),
+    images: imagesKey(d), attachments: attachmentsKey(d), replyToId: d.replyToMessage?.id || null,
+  };
+}
+
+// 送ったばかりの中身の名残か（Gmail に下書きを作り直さない・端末に残さない）。送った中身そのもののほか、
+// 件名・本文・本文中の画像・添付・返信元のそれぞれが「空」か「送ったものと同じ」だけでできている中身も名残とみなす。
+// 送った直後は入力欄の本文がすぐ空になる一方、件名などは次の描画まで前の値が残るため、その間に保存が割り込むと
+// 件名だけの下書きができていた（2026-12-11 に本番で確認）。何も無い中身は名残としない（消す・つながりを外す判断は planDraftSave に任せる）
+export function isSentLeftover(d: DraftContent, mark: SentMark | undefined): boolean {
+  if (!mark) return false;
+  if (draftFingerprint({ ...d, recipients: null }) === mark.fp) return true;
+  if (isDefaultContent({ ...d, recipients: null })) return false;
+  const subject = d.subject.trim();
+  const bodyEmpty = !d.html || isComposeBodyEmpty(d.html);
+  return (!subject || subject === mark.subject)
+    && (bodyEmpty || bodyKey(d.html) === mark.body)
+    && (!(d.images || []).length || imagesKey(d) === mark.images)
+    && (!d.attachments.length || attachmentsKey(d) === mark.attachments)
+    && (!d.replyToMessage || d.replyToMessage.id === mark.replyToId);
+}
+
 // HTML を送るときと同じ形に整えてからの指紋。入力欄に入れると HTML の書き方（空白・属性の並びなど）が変わることがあるので、
 // Gmail から読み込んだ下書きを「書き換えていない」と見分けるのに使う
 // 改行は LF にそろえる（Gmail の下書きの HTML は CRLF を含むが、入力欄に入れると LF になる。2026-10-26 に実機の下書きで確認）

@@ -15,7 +15,7 @@ import { textToComposeHtml, signatureOf, composeBodyText, composeHtmlToText, nor
 import { replySubjectFor } from "../lib/replyCompose";
 import { headersOf } from "../lib/outgoingMail";
 import {
-  EMPTY_LINK, draftFingerprint, normalizedFingerprint, hasUnsavedChanges, isDefaultContent, planDraftReconcile, draftTargetAddress, draftRecipients, recipientsOrDefault, newestDraft, normalizeDraftCids,
+  EMPTY_LINK, draftFingerprint, normalizedFingerprint, hasUnsavedChanges, isDefaultContent, planDraftReconcile, draftTargetAddress, draftRecipients, recipientsOrDefault, newestDraft, normalizeDraftCids, sentMarkOf, isSentLeftover,
   type GmailDraftMeta, type GmailDraftLink, type LocalDraftState,
 } from "../lib/gmailDrafts";
 import { logWarn } from "../lib/safeLog";
@@ -147,7 +147,9 @@ export function useGmailDraftInbound({
 
   // 下書きを入力欄（と端末の下書き）に入れる。本文中の画像が1枚でも取れなければ入れない（黙って欠けた下書きにしない）。
   // expectNfp を渡したときは、書き換える直前に今の中身がその指紋のままかを見て、違えば（読み込みのあいだに打った）入れない（stale）
-  const applyDraft = async (room: string, meta: GmailDraftMeta, opts: { newChat?: boolean; expectNfp?: string | null } = {}): Promise<"ok" | "failed" | "stale"> => {
+  // dropSentLeftover：このチャットで送ったばかりの中身の名残（件名だけ・本文だけなど。gmailDrafts.ts の isSentLeftover）なら、
+  // 入力欄に入れずに Gmail の下書きを消す（送ったのに下書きが残らないように。中身は送ったメールにすべて入っている）
+  const applyDraft = async (room: string, meta: GmailDraftMeta, opts: { newChat?: boolean; expectNfp?: string | null; dropSentLeftover?: boolean } = {}): Promise<"ok" | "failed" | "stale" | "dropped"> => {
     const account = core.accountOf(room);
     const r = await getJson<DraftFull>({ draft: meta.draftId, accountEmail: account });
     const full = r.data;
@@ -186,6 +188,12 @@ export function useGmailDraftInbound({
       // 純正で選んだ差出人（エイリアス）。保存・送信のときに同じ差出人を使う
       fromAddress: recipientsFromHeader(full.from || "", "to")[0]?.address || undefined,
     };
+    if (opts.dropSentLeftover && isSentLeftover(content, core.sentRef.current.get(room))) {
+      // 読んだときから Gmail で書き換えられていれば消さない（expectMessageId）。消せなくても入力欄には入れない（次に読んだときにもう一度試す）
+      const del = await core.deleteGmailDraft(account, full.draftId, full.messageId);
+      if (del !== 200) logWarn("draft.inbound.dropLeftover", { status: del ?? undefined });
+      return "dropped";
+    }
     if (opts.expectNfp !== undefined && (await currentNfp(room)) !== opts.expectNfp) return "stale";
     if (opts.newChat) latest.current.addDraftChat(room);
     if (core.isOpen(room)) {
@@ -263,7 +271,7 @@ export function useGmailDraftInbound({
     const now = await localOf(v.room);
     if (now && normalizedFingerprint(now.content) !== nfp) { await keepInput(v.room, now); return; }
     // 入力欄を既定に戻し、端末の下書きを消す
-    core.sentRef.current.set(v.room, core.sentKey(c));
+    core.sentRef.current.set(v.room, sentMarkOf(c));
     if (core.isOpen(v.room)) {
       core.setLink(v.room, { ...EMPTY_LINK });
       setReplySubject(""); setReplyToMessage(null); setReplyAttachments([]); setAttachError(null); setRecipients(null); setRecipientsBase(null);
@@ -448,7 +456,8 @@ export function useGmailDraftInbound({
       const canTake = !now || (!now.link.draftId && isDefaultContent(now.content));
       if (canTake) {
         const newest = newestDraft(list2);
-        if (newest && (await applyDraft(room, newest, { newChat: !existing, expectNfp: now ? normalizedFingerprint(now.content) : null })) === "ok") {
+        const res = newest ? await applyDraft(room, newest, { newChat: !existing, expectNfp: now ? normalizedFingerprint(now.content) : null, dropSentLeftover: true }) : null;
+        if (newest && (res === "ok" || res === "dropped")) {
           const rest = list2.filter(m => m.draftId !== newest.draftId);
           if (rest.length) nextOthers[room] = rest;
           continue;

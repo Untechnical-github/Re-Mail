@@ -47,3 +47,15 @@ export function shouldListChat(opts: {
   if (opts.isArchivedChat) return false;
   return emails.some(e => isShownEmail(e, boxes, revealed));
 }
+
+// 一覧の取得で場所を絞る検索語（呼ぶ側で OR でつなぐ）。送信済みは from:me（アーカイブ・ゴミ箱に移した分も含む、全場所の送ったメール）と in:sent。
+// from:me は Gmail の「他のアドレスからメールを送信」に無いアドレス（登録した主アドレスのプラスエイリアス）から送ったメールに一致しないため、
+// in:sent も入れる（2026-12-11 に本番で、プラスエイリアスから送ったメールが再読み込み後に一覧から消えていた。README §7.7）
+export function boxSearchTerms(flags: { inbox?: boolean; sent?: boolean; spam?: boolean; trash?: boolean }): string[] {
+  const terms: string[] = [];
+  if (flags.inbox) terms.push("in:inbox");
+  if (flags.sent) terms.push("from:me", "in:sent");
+  if (flags.spam) terms.push("in:spam");
+  if (flags.trash) terms.push("in:trash");
+  return terms;
+}

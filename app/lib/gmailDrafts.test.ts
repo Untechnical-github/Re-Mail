@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { draftFingerprint, planDraftSave, fitsKeepalive, KEEPALIVE_MAX_BYTES, judgeDraftSend, readGmailLink, isRetryableSaveStatus, EMPTY_LINK, draftTargetAddress, draftRecipients, recipientsOrDefault, planDraftReconcile, newestDraft, normalizeDraftCids, normalizedFingerprint, hasUnsavedChanges, planCarriedLink, type DraftContent, type GmailDraftLink } from "./gmailDrafts";
+import { draftFingerprint, planDraftSave, fitsKeepalive, KEEPALIVE_MAX_BYTES, judgeDraftSend, readGmailLink, isRetryableSaveStatus, EMPTY_LINK, draftTargetAddress, draftRecipients, recipientsOrDefault, planDraftReconcile, newestDraft, normalizeDraftCids, normalizedFingerprint, hasUnsavedChanges, planCarriedLink, sentMarkOf, isSentLeftover, type DraftContent, type GmailDraftLink } from "./gmailDrafts";
 
 const content: DraftContent = { subject: "", html: "<div>本文</div>", images: [], attachments: [], replyToMessage: null, recipients: null };
 
@@ -222,5 +222,38 @@ describe("planCarriedLink", () => {
     const r = planCarriedLink(from, undefined, false);
     expect(r.link).toEqual({ draftId: "r-1", messageId: "m-1", messageIdHeader: null, syncedFingerprint: null, fromGmail: undefined, baseNormFp: undefined, fromAddress: undefined });
     expect(planCarriedLink(from, undefined).link.fromGmail).toBe(true);
+  });
+});
+
+describe("isSentLeftover（送ったばかりの中身の名残）", () => {
+  const sent: DraftContent = { subject: "[re-mail-test] 件名", html: "<div>本文</div>", images: [], attachments: [{ filename: "a.pdf", size: 10, mimeType: "application/pdf" }], replyToMessage: null, recipients: [{ address: "user@example.com", role: "to" }] };
+  const mark = sentMarkOf(sent);
+  it("送った中身そのもの（送信先は見ない）", () => {
+    expect(isSentLeftover(sent, mark)).toBe(true);
+    expect(isSentLeftover({ ...sent, recipients: null }, mark)).toBe(true);
+  });
+  it("件名だけ・本文だけ・添付だけが残ったもの（送った直後に保存が割り込んだ形）", () => {
+    expect(isSentLeftover({ ...sent, html: "", attachments: [] }, mark)).toBe(true);
+    expect(isSentLeftover({ ...sent, html: "<div><br></div>", attachments: [] }, mark)).toBe(true);
+    expect(isSentLeftover({ ...sent, subject: "", attachments: [] }, mark)).toBe(true);
+    expect(isSentLeftover({ ...sent, subject: "", html: "" }, mark)).toBe(true);
+    expect(isSentLeftover({ ...sent, subject: " [re-mail-test] 件名 ", html: "" }, mark)).toBe(true);
+  });
+  it("新しく書いたものが1つでもあれば名残ではない", () => {
+    expect(isSentLeftover({ ...sent, subject: "別の件名", html: "" }, mark)).toBe(false);
+    expect(isSentLeftover({ ...sent, html: "<div>本文。</div>" }, mark)).toBe(false);
+    expect(isSentLeftover({ ...sent, html: "", attachments: [{ filename: "b.pdf", size: 10, mimeType: "application/pdf" }] }, mark)).toBe(false);
+    expect(isSentLeftover({ ...sent, html: "", images: [{ cid: "ii_1", size: 1, mimeType: "image/png" }] }, mark)).toBe(false);
+    expect(isSentLeftover({ ...sent, html: "", replyToMessage: { id: "m1" } }, mark)).toBe(false);
+  });
+  it("何も無い中身・印が無いときは名残としない（消す・つながりを外す判断に任せる）", () => {
+    expect(isSentLeftover({ subject: "", html: "", images: [], attachments: [], replyToMessage: null, recipients: null }, mark)).toBe(false);
+    expect(isSentLeftover(sent, undefined)).toBe(false);
+  });
+  it("返信：同じ返信元で本文が空なら名残", () => {
+    const reply: DraftContent = { subject: "", html: "<div>返事</div>", images: [], attachments: [], replyToMessage: { id: "m1" }, recipients: null };
+    const m = sentMarkOf(reply);
+    expect(isSentLeftover({ ...reply, html: "" }, m)).toBe(true);
+    expect(isSentLeftover({ ...reply, html: "", replyToMessage: { id: "m2" } }, m)).toBe(false);
   });
 });

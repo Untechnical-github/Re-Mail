@@ -9,7 +9,7 @@ import type { InlineImage } from "../lib/composeEditor";
 import type { ComposeRecipient } from "../lib/composeRecipients";
 import { type RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
 import { loadDraft, saveDraft, updateDraftLink, draftRooms, markPendingCreate, hasPendingCreate, clearPendingCreate, type ComposeDraft } from "../lib/drafts";
-import { EMPTY_LINK, draftFingerprint, normalizedFingerprint, hasUnsavedChanges, planDraftSave, planCarriedLink, isDefaultContent, fitsKeepalive, isRetryableSaveStatus, SAVE_RETRY_DELAYS_MS, type DraftContent, type GmailDraftLink } from "../lib/gmailDrafts";
+import { EMPTY_LINK, draftFingerprint, normalizedFingerprint, hasUnsavedChanges, planDraftSave, planCarriedLink, isDefaultContent, fitsKeepalive, isRetryableSaveStatus, isSentLeftover, sentMarkOf, SAVE_RETRY_DELAYS_MS, type DraftContent, type GmailDraftLink, type SentMark } from "../lib/gmailDrafts";
 import { makeMessageId } from "../lib/sendVerify";
 import { logWarn } from "../lib/safeLog";
 import type { Attachment, CarriedDraft } from "./useDrafts";
@@ -182,8 +182,8 @@ export function useGmailDraftSync({
 
   // 送ったばかりの中身（送信先を除いた指紋）。送ったあと画面が空に戻るまでのあいだや、移るときの保存が割り込んでも、
   // 同じ中身で Gmail に下書きを作り直さない（送ったのに純正に下書きが残っていた：2026-10-25 に実機で確認）
-  const sentRef = useRef(new Map<string, string>());
-  const sentKey = (c: DraftContent) => draftFingerprint({ ...c, recipients: null });
+  // 送った中身の一部だけが残った状態（件名だけ・本文だけなど）も同じに扱う（isSentLeftover）
+  const sentRef = useRef(new Map<string, SentMark>());
 
   const saveRoom = async (room: string, given?: RoomContent) => {
     if (sendingRoomsRef.current.has(room) || conflictRoomsRef.current.has(room) || !enabledFor(room)) return;
@@ -200,7 +200,7 @@ export function useGmailDraftSync({
     }
     // タブを閉じるときに作ろうとした印（localStorage）があれば、作ったかもしれないものとして扱う
     if (!link.draftId && !link.createAttempted && hasPendingCreate(room)) link = { ...link, createAttempted: true };
-    if (sentRef.current.get(room) === sentKey(c)) return;
+    if (isSentLeftover(c, sentRef.current.get(room))) return;
     // Gmail から読み込んだばかりで、入力欄が整えただけ（書き換えていない）なら保存しない
     if (link.fromGmail && link.baseNormFp && normalizedFingerprint(c) === link.baseNormFp) return;
     const list = effectiveRecipientsOf(room, c.recipients);
@@ -277,6 +277,8 @@ export function useGmailDraftSync({
       subject: before.replySubject, html: now.html, images: now.images, insertedSignature: insertedSignatureRef.current,
       replyToMessage: before.replyToMessage, attachments: before.replyAttachments, recipients: before.recipients, recipientsBase: before.recipientsBase,
     };
+    // 送ったばかりの中身の名残（送った直後に移ると、前の件名と空の本文が混ざる）は、端末にも Gmail にも残さない
+    if (isSentLeftover(content, sentRef.current.get(prev))) return;
     const link = linkOf(prev);
     // 打ってすぐ（端末の保存の待ち時間のうち）に移った分も端末に残す
     void saveDraft(prev, { ...content, updatedAt: Date.now(), gmail: link });
@@ -403,7 +405,7 @@ export function useGmailDraftSync({
     // 送った・ほかで送信済みだった・下書きが無くなっていた：Gmail の下書きとのつながりを外す
     // 送れた・ほかで送信済みだった中身を覚える（同じ中身では保存しない）
     markSent: (room: string, c: DraftContent) => {
-      sentRef.current.set(room, sentKey(c));
+      sentRef.current.set(room, sentMarkOf(c));
       if (sentRef.current.size > 20) sentRef.current.delete(sentRef.current.keys().next().value as string);
     },
     forgetLink: (room: string) => { resetRetry(room); setNotice(room, null); clearPendingCreate(room); setLink(room, { ...EMPTY_LINK }); },
@@ -449,7 +451,10 @@ export function useGmailDraftSync({
     // Gmail → Re:Mail（useGmailDraftInbound.ts）から使うもの
     core: {
       enqueue, enqueueTask, setLink, linkOf, isOpen, liveContent, fromDraft, setNotice, enabledFor, enabledForAccount, accountOf, sendingRoomsRef,
-      conflictRoomsRef, sentRef, sentKey,
+      conflictRoomsRef, sentRef,
+      // Gmail の下書きを消す（Gmail で書き換えられていれば消さない）。HTTP ステータス（通信できなければ null）
+      deleteGmailDraft: async (account: string, draftId: string, messageId: string): Promise<number | null> =>
+        (await post({ action: "draftDelete", accountEmail: account, draftId, expectMessageId: messageId })).status,
       setInboundHandlers: (h: { onStartupFlushed: (account: string) => void; onConflict: (room: string) => void }) => {
         onStartupFlushedRef.current = h.onStartupFlushed;
         onConflictRef.current = h.onConflict;

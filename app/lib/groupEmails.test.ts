@@ -335,6 +335,26 @@ describe("groupEmailsByOwnAddress", () => {
     expect(ids("info@example.org")).toEqual(["3", "4"]);
     expect(Object.keys(merged).length).toBe(3);
   });
+  it("登録した主アドレスのプラスエイリアス（sendAs に無い）から送ったメールと、その返信は、そのエイリアスのチャットに入る", () => {
+    const PLUS = "me+shop@example.com";
+    const plusBook = buildOwnAddressBook(ME, [{ sendAsEmail: ME, canSend: true }], [PLUS]);
+    const emails = [
+      // 送ったメール（Gmail から取り直したもの：isMe も送ったときの印も無い）。差出人の表示名はアカウントの名前
+      mkEmail({ id: "1", threadId: "t1", from: `自分 <${PLUS}>`, to: "tanaka@example.net", labelIds: ["SENT"] }),
+      mkEmail({ id: "2", threadId: "t1", from: "田中 <tanaka@example.net>", to: PLUS, labelIds: ["INBOX"] }),
+    ];
+    const groups = groupEmailsByOwnAddress(emails, ME, plusBook, {} as Record<LocalKey, ChatConfig>);
+    const merged = mergeAccountGroups([{ accountEmail: ME, groups }]);
+    expect(Object.keys(merged)).toEqual([encodeRoomKey(ME, "田中", PLUS)]);
+    expect(merged[encodeRoomKey(ME, "田中", PLUS)].map(e => [e.id, !!e.isMe])).toEqual([["2", false], ["1", true]]);
+  });
+  it("送ったメールしか無いときも、送ったエイリアスと宛先のアドレスのチャット（作成で開いた新しいチャットと同じキー）に入る", () => {
+    const PLUS = "me+shop@example.com";
+    const plusBook = buildOwnAddressBook(ME, null, [PLUS]);
+    const emails = [mkEmail({ id: "1", from: `自分 <${PLUS}>`, to: "tanaka@example.net", labelIds: ["SENT"] })];
+    const merged = mergeAccountGroups([{ accountEmail: ME, groups: groupEmailsByOwnAddress(emails, ME, plusBook, {} as Record<LocalKey, ChatConfig>) }]);
+    expect(Object.keys(merged)).toEqual([encodeRoomKey(ME, "tanaka@example.net", PLUS)]);
+  });
   it("自分の複数のアドレスに届いたメールは最初の1つのチャットにだけ出る", () => {
     const emails = [mkEmail({ id: "1", from: "田中 <tanaka@example.net>", to: "sales@example.com", cc: ME })];
     const groups = groupEmailsByOwnAddress(emails, ME, book, {} as Record<LocalKey, ChatConfig>);

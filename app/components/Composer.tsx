@@ -59,7 +59,8 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                         {/* eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ） */}
                         <img src={profile?.picture || `/api/avatar?name=${encodeURIComponent(profile?.name || from.account)}`} alt="" referrerPolicy="no-referrer" className="w-5 h-5 rounded-full flex-shrink-0" />
                         <span className="truncate flex-1" title={from.address}>
-                          {profile?.name && <span className="font-bold text-gray-200 mr-1">{profile.name}</span>}
+                          {/* 差出人の表示名がアカウントの名前と同じ（主アドレス・プラスエイリアスなど）なら、名前は1回だけ出す */}
+                          {profile?.name && profile.name.trim() !== (from.displayName || "").trim() && <span className="font-bold text-gray-200 mr-1">{profile.name}</span>}
                           {from.displayName ? `${from.displayName} <${from.address}>` : from.address}
                           {from.isAlias && <span className="text-gray-500">（{from.account} のエイリアス）</span>}
                         </span>
