@@ -257,7 +257,7 @@ export function useMailApp() {
   // 差出人の選択肢（作成と送信元の切り替え。アカウントの順に、差出人に使えるアドレス。sendAs が読めるまでは主アドレスと登録したプラスエイリアスだけ）
   const senderChoiceList = senderChoices(allAccountEmails, ownBooks);
   // sendAs の読み込みの状態（読み込み中・読めなかったアカウント）。作成と送信元の切り替えで、エイリアスが揃う前に手で指定させない
-  const sendAsStatus = sendAsLoadStatus(allAccountEmails, sendAsByAccount, sendAsFailed);
+  const sendAsStatus = sendAsLoadStatus(allAccountEmails, sendAsByAccount, sendAsFailed, reauthNeededAccounts);
   // アカウントの名前（プラスエイリアスから送るときの表示名）
   const accountNameOf = (account: string): string | undefined =>
     account === (session?.user?.email || "") ? (session?.user?.name || undefined) : linkedAccountProfiles[account]?.name;

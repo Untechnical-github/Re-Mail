@@ -307,18 +307,28 @@ export function groupEmailsByRoom(
   // - 無ければ、参加者が2人以上のときだけ、その組み合わせの自動のグループ（キーは autoGroupKey）に入れる
   // 自分が Bcc で受け取った（To・Cc に自分がいない）メールはどのグループにも入れない（全員に返信すると Bcc だったことが漏れるため）。
   // D1 には何も書かず、毎回メールのヘッダーから判定する。個人チャットへの振り分け（上の 1〜4）はそのまま残す（両方に出る）
-  const manualBySet = new Map<string, string[]>();
+  // メンバーに自分のアドレス（エイリアスなど）があるグループは、それを除いたメンバーとメールの参加者（自分を除く）を比べ、
+  // 除いた自分のアドレスがメールの To・Cc（受け取ったメールは差出人も）にいることを条件にする
+  // （除かずに比べていたため、相手1人と自分のエイリアスのグループから送ったメールがグループに入らなかった。2026-12-11 本番）
+  const me = new Set(myAddresses.filter(Boolean).map(a => a.trim().toLowerCase()));
+  const manualBySet = new Map<string, { room: string; selfMembers: string[] }[]>();
   keysOf(chatConfigs).forEach(room => {
     const cfg = chatConfigs[room];
     if (!cfg?.isGroup) return;
     // 手動のグループは、メールが無くても空のチャットとして出す（作ったばかりのグループをグループタブに出し続けるため）。
     // 自動のグループは、その組み合わせのメールがあるときだけ
     if (!groups[room] && !cfg.autoGroup) groups[room] = [];
-    const memberSet = [...groupMemberAddresses(cfg)].sort();
-    if (memberSet.length === 0) return;
-    const key = memberSet.join(",");
-    manualBySet.set(key, [...(manualBySet.get(key) || []), room]);
+    const members = [...groupMemberAddresses(cfg)];
+    const others = members.filter(a => !me.has(a)).sort();
+    if (others.length === 0) return;
+    const key = others.join(",");
+    manualBySet.set(key, [...(manualBySet.get(key) || []), { room, selfMembers: members.filter(a => me.has(a)) }]);
   });
+  const listedAddresses = (email: Email, own: boolean): Set<string> => new Set(
+    [...(own ? [] : [email.from]), email.to, email.cc]
+      .flatMap(h => splitAddressList((h || "").slice(0, 200_000))).slice(0, MAX_PARTICIPANT_ENTRIES)
+      .map(e => parseAddress(e).address.trim().toLowerCase()),
+  );
   const pushOnce = (room: string, e: Email) => {
     if (!groups[room]) groups[room] = [];
     if (!groups[room].some(x => x.id === e.id)) groups[room].push(e);
@@ -330,8 +340,10 @@ export function groupEmailsByRoom(
     if (!participants || participants.length === 0) return;
     const addresses = participants.map(p => p.address);
     const shown = own ? email : asReceived(email);
-    const manualRooms = manualBySet.get(addresses.join(","));
-    if (manualRooms) {
+    const candidates = manualBySet.get(addresses.join(",")) || [];
+    const listed = candidates.some(c => c.selfMembers.length > 0) ? listedAddresses(email, own) : null;
+    const manualRooms = candidates.filter(c => c.selfMembers.every(a => listed?.has(a))).map(c => c.room);
+    if (manualRooms.length > 0) {
       manualRooms.forEach(room => {
         pushOnce(room, shown);
         // 手動のグループから送ったメールは、各メンバーの個人チャットにも出す（以前からの動き）。

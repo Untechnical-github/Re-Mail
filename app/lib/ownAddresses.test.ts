@@ -242,7 +242,12 @@ describe("sendAsLoadStatus（sendAs の読み込みの状態）", () => {
     expect(senderChoices([me], { [me]: buildOwnAddressBook(me, list) }).map(c => c.address)).toEqual([me, alias]);
     expect(sendAsLoadStatus([me], { [me]: list }, {})).toEqual({ loading: [], failed: [] });
   });
-  it("読めなかった（getSendAs が null）アカウントは失敗に分ける。取り直し中（failed が false に戻る）は読み込み中", () => {
+  it("再ログインが必要なアカウントは、読みにいく前から読めなかったものに分け、読み込み中に数えない（2026-12-11 本番：ログイン切れの連携アカウントの読み込み待ちで「読み込み中」が消えず、エイリアスを指定できなかった）", () => {
+    expect(sendAsLoadStatus([me, other], { [me]: [] }, {}, [other])).toEqual({ loading: [], failed: [other] });
+    // 読めれば再ログインの印が残っていても数えない
+    expect(sendAsLoadStatus([me, other], { [me]: [], [other]: [] }, {}, [other])).toEqual({ loading: [], failed: [] });
+  });
+  it("読めなかった（getSendAs が null）アカウントは失敗に分ける。一度も読み終えていない（failed が無い・false）は読み込み中", () => {
     expect(sendAsLoadStatus([me, other], {}, { [other]: true })).toEqual({ loading: [me], failed: [other] });
     expect(sendAsLoadStatus([me, other], {}, { [other]: false })).toEqual({ loading: [me, other], failed: [] });
   });

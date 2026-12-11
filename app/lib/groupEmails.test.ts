@@ -427,6 +427,27 @@ describe("groupEmailsByOwnAddress", () => {
   });
 });
 
+describe("手動のグループのメンバーに自分のアドレスがあるとき（2026-12-11 本番：相手1人と自分のエイリアスのグループから送ったメールがグループに出なかった）", () => {
+  const PLUS = "me+alias@example.com";
+  const plusBook = buildOwnAddressBook(ME, [{ sendAsEmail: ME, canSend: true }], [PLUS]);
+  const cfgs = { [asLocalKey("group:g1")]: { isGroup: true, groupMembers: ["田中", PLUS], groupMemberAddresses: ["tanaka@example.net", PLUS] } } as unknown as Record<LocalKey, ChatConfig>;
+  const run = (emails: Email[]) => groupEmailsByOwnAddress(emails, ME, plusBook, cfgs);
+  it("グループから送ったメール（メンバー全員が To）は、そのグループに入る。個人チャットにも出る", () => {
+    const groups = run([mkEmail({ id: "1", from: ME, to: `tanaka@example.net, ${PLUS}`, labelIds: ["SENT", "INBOX"] })]);
+    expect((groups[asLocalKey("group:g1")] || []).map(e => e.id)).toEqual(["1"]);
+    expect((groups[asLocalKey("tanaka@example.net")] || []).map(e => e.id)).toEqual(["1"]);
+  });
+  it("自分のアドレスのメンバーが宛先にいない相手との1対1のメールは、グループに入れない", () => {
+    const groups = run([mkEmail({ id: "1", from: ME, to: "tanaka@example.net", labelIds: ["SENT"] })]);
+    expect(groups[asLocalKey("group:g1")]).toEqual([]);
+  });
+  it("自分のアドレスを除いた相手が違えば入れない（相手が増えたメールは自動のグループへ）", () => {
+    const groups = run([mkEmail({ id: "1", from: ME, to: `tanaka@example.net, suzuki@example.net, ${PLUS}`, labelIds: ["SENT"] })]);
+    expect(groups[asLocalKey("group:g1")]).toEqual([]);
+    expect((groups[asLocalKey(autoGroupKey(["tanaka@example.net", "suzuki@example.net"]))] || []).map(e => e.id)).toEqual(["1"]);
+  });
+});
+
 describe("グループの自動作成（参加者の組み合わせ）", () => {
   const none = {} as Record<LocalKey, ChatConfig>;
   const keysOfGroups = (g: Record<LocalKey, Email[]>) => Object.keys(g).filter(isAutoGroupKey).sort();

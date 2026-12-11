@@ -104,14 +104,16 @@ export function senderChoices(accounts: string[], books: Record<string, OwnAddre
 }
 
 // sendAs（エイリアス）の読み込みの状態（作成と送信元の切り替えに出す）。loaded は読めたアカウント（useSendAs の sendAsByAccount）、
-// failed は最後に読みにいって読めなかったアカウント。どちらでもないアカウントは読み込み中（起動時に順に読みにいく途中・取り直し中）。
+// failed は読みにいって読めなかったアカウント（読めるまで残す）、reauth は再ログインが必要なアカウント（読めないと分かっているので、読みにいく前から読めなかったものにする）。
+// どれでもないアカウントは読み込み中（起動時に順に読みにいく途中）。
 // 読み込み中は選択肢にエイリアスがまだ無いので、手でエイリアスを指定させない・作成の差出人の初期値を決めない
+// （再ログインが必要なアカウントを読み込み中に数えていたため、読み込み中が消えずエイリアスを指定できなかった。2026-12-11 本番）
 export type SendAsLoadStatus = { loading: string[]; failed: string[] };
-export function sendAsLoadStatus(accounts: string[], loaded: Readonly<Record<string, unknown>>, failed: Readonly<Record<string, boolean>>): SendAsLoadStatus {
+export function sendAsLoadStatus(accounts: string[], loaded: Readonly<Record<string, unknown>>, failed: Readonly<Record<string, boolean>>, reauth: readonly string[] = []): SendAsLoadStatus {
   const out: SendAsLoadStatus = { loading: [], failed: [] };
   for (const account of new Set(accounts.filter(Boolean))) {
     if (loaded[account]) continue;
-    (failed[account] ? out.failed : out.loading).push(account);
+    (failed[account] || reauth.includes(account) ? out.failed : out.loading).push(account);
   }
   return out;
 }
