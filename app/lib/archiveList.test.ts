@@ -1,0 +1,117 @@
+import { describe, it, expect } from "vitest";
+import {
+  ARCHIVE_BASE_QUERY, MAX_ARCHIVE_SEARCH_LENGTH, MAX_ARCHIVE_SEARCH_WORDS, archiveSearchWords, archiveSearchQuery, isArchivedMail, mergeArchivePage,
+  removeDone, archivedChatRowsFor, filterArchivedChatRows, toggleSelected, allVisibleSelected, toggleAllVisible, type ArchivedChatRow,
+} from "./archiveList";
+import { asLocalKey, encodeRoomKey, type RoomKeyStr } from "./roomKey";
+import type { ChatConfig } from "../types/mail";
+import type { Email } from "../types/email";
+
+const ME = "me@example.com";
+const mk = (o: Partial<Email> & { id: string }): Email => ({ threadId: o.id, subject: "件名", from: "a@example.com", to: ME, date: "2026-01-02T00:00:00.000Z", body: "", snippet: "", labelIds: [], ...o });
+
+describe("archiveSearchQuery", () => {
+  it("検索語が無ければアーカイブの条件だけ（受信箱・送信済み・下書き・迷惑メール・ゴミ箱を除く）", () => {
+    expect(archiveSearchQuery("")).toBe("-in:inbox -in:sent -in:drafts -in:spam -in:trash");
+    expect(archiveSearchQuery("   ")).toBe(ARCHIVE_BASE_QUERY);
+  });
+  it("語は引用符で囲んだ語句にして AND でつなぐ", () => {
+    expect(archiveSearchQuery("請求書  田中")).toBe(`${ARCHIVE_BASE_QUERY} "請求書" "田中"`);
+    expect(archiveSearchQuery("a@example.com")).toBe(`${ARCHIVE_BASE_QUERY} "a@example.com"`);
+  });
+  it("演算子・括弧・否定も語句の中の文字にし、アーカイブの条件の外に出られない", () => {
+    const q = archiveSearchQuery("x OR in:inbox (in:sent) -in:inbox {label:x}");
+    expect(q.startsWith(`${ARCHIVE_BASE_QUERY} `)).toBe(true);
+    expect(q.slice(ARCHIVE_BASE_QUERY.length)).toBe(` "x" "OR" "in:inbox" "(in:sent)" "-in:inbox" "{label:x}"`);
+  });
+  it("引用符（全角の引用符も）と制御文字では語句を閉じさせない", () => {
+    expect(archiveSearchQuery(`a" OR in:inbox "b`)).toBe(`${ARCHIVE_BASE_QUERY} "a" "OR" "in:inbox" "b"`);
+    expect(archiveSearchQuery("“x”\n\ty")).toBe(`${ARCHIVE_BASE_QUERY} "x" "y"`);
+    expect(archiveSearchQuery(`"""`)).toBe(ARCHIVE_BASE_QUERY);
+    // 組み立てた式の引用符は必ず対になる
+    const q = archiveSearchQuery(`"a "b" c"" OR "`);
+    expect((q.match(/"/g) || []).length % 2).toBe(0);
+  });
+  it("長さと語の数に上限がある（同じ語は1回）", () => {
+    expect(archiveSearchWords("a ".repeat(50))).toEqual(["a"]);
+    const many = Array.from({ length: 30 }, (_, i) => `w${i}`).join(" ");
+    expect(archiveSearchWords(many)).toHaveLength(MAX_ARCHIVE_SEARCH_WORDS);
+    const long = "x".repeat(MAX_ARCHIVE_SEARCH_LENGTH + 50);
+    expect(archiveSearchWords(long)).toEqual(["x".repeat(MAX_ARCHIVE_SEARCH_LENGTH)]);
+  });
+});
+
+describe("isArchivedMail / mergeArchivePage", () => {
+  it("受信箱・送信済み・迷惑メール・ゴミ箱・下書きはアーカイブではない", () => {
+    expect(isArchivedMail(mk({ id: "1", labelIds: [] }))).toBe(true);
+    expect(isArchivedMail(mk({ id: "2", labelIds: ["UNREAD", "CATEGORY_UPDATES"] }))).toBe(true);
+    for (const l of ["INBOX", "SENT", "SPAM", "TRASH", "DRAFT"]) expect(isArchivedMail(mk({ id: l, labelIds: [l] }))).toBe(false);
+    expect(isArchivedMail(mk({ id: "me", isMe: true }))).toBe(false);
+  });
+  it("ページを後ろに足し、重複とアーカイブでないものは足さない", () => {
+    const cur = [mk({ id: "1" }), mk({ id: "2" })];
+    const merged = mergeArchivePage(cur, [mk({ id: "2" }), mk({ id: "3" }), mk({ id: "4", labelIds: ["INBOX"] }), mk({ id: "3" })]);
+    expect(merged.map(e => e.id)).toEqual(["1", "2", "3"]);
+  });
+  it("受信箱に戻せたものだけを一覧と選択から外す", () => {
+    const r = removeDone([mk({ id: "1" }), mk({ id: "2" }), mk({ id: "3" })], ["1", "2"], ["1", "3"]);
+    expect(r.list.map(e => e.id)).toEqual(["2"]);
+    expect(r.selected).toEqual(["2"]);
+  });
+});
+
+describe("archivedChatRowsFor / filterArchivedChatRows", () => {
+  const OTHER = "other@example.com";
+  const room = (acc: string, key: string, own?: string) => encodeRoomKey(acc, asLocalKey(key), own);
+  const rA = room(ME, "a@example.com");
+  const rG = room(ME, "auto:b@example.com,c@example.com", "sales@example.com");
+  const rOld = room(ME, "d@example.com");
+  const rOther = room(OTHER, "a@example.com");
+  const rule = (acc: string, n: string) => encodeRoomKey(acc, asLocalKey(`filter:archive-${n}`));
+  const archived = new Map<RoomKeyStr, RoomKeyStr>([[rA, rule(ME, "1")], [rG, rule(ME, "2")], [rOld, rule(ME, "3")], [rOther, rule(OTHER, "4")]]);
+  const configs: Record<RoomKeyStr, ChatConfig> = {
+    [rule(ME, "1")]: { filterCreatedAt: "2026-12-01T00:00:00.000Z" },
+    [rule(ME, "2")]: { filterCreatedAt: "2026-12-05T00:00:00.000Z" },
+    [rule(ME, "3")]: {},
+    [rule(OTHER, "4")]: { filterCreatedAt: "2026-12-09T00:00:00.000Z" },
+  } as Record<RoomKeyStr, ChatConfig>;
+  const describeRoom = (r: RoomKeyStr) => r === rG
+    ? { name: "Bさん、Cさん", isGroup: true, addresses: ["b@example.com", "c@example.com"] }
+    : { name: r === rA ? "Aさん" : "Dさん", isGroup: false, addresses: [r === rA ? "a@example.com" : "d@example.com"] };
+  const rows = archivedChatRowsFor(ME, archived, configs, describeRoom);
+
+  it("そのアカウントのものだけを、アーカイブした日時の新しい順に（日時が無いものは後ろ）", () => {
+    expect(rows.map(r => r.room)).toEqual([rG, rA, rOld]);
+    expect(rows[0]).toMatchObject({ isGroup: true, ownAddress: "sales@example.com", archivedAt: "2026-12-05T00:00:00.000Z" });
+    expect(rows[1].ownAddress).toBe(ME);
+    expect(archivedChatRowsFor(OTHER, archived, configs, describeRoom).map(r => r.room)).toEqual([rOther]);
+  });
+  it("チャット名・相手／参加者のアドレス・自分のアドレスで、すべての語を含むものに絞る", () => {
+    expect(filterArchivedChatRows(rows, "").map(r => r.room)).toEqual([rG, rA, rOld]);
+    expect(filterArchivedChatRows(rows, "aさん").map(r => r.room)).toEqual([rA]);
+    expect(filterArchivedChatRows(rows, "C@EXAMPLE").map(r => r.room)).toEqual([rG]);
+    expect(filterArchivedChatRows(rows, "sales@").map(r => r.room)).toEqual([rG]);
+    expect(filterArchivedChatRows(rows, "me@example.com d@").map(r => r.room)).toEqual([rOld]);
+    expect(filterArchivedChatRows(rows, "zzz")).toEqual([]);
+    // 正規表現の記号でも落ちない
+    expect(filterArchivedChatRows(rows, "(.*[")).toEqual([]);
+  });
+  it("壊れたキーの行は飛ばす", () => {
+    const broken = new Map<RoomKeyStr, RoomKeyStr>([["broken" as RoomKeyStr, rule(ME, "1")]]);
+    expect(archivedChatRowsFor(ME, broken, configs, describeRoom) as ArchivedChatRow[]).toEqual([]);
+  });
+});
+
+describe("選択", () => {
+  it("1つずつ切り替える", () => {
+    expect(toggleSelected([], "a")).toEqual(["a"]);
+    expect(toggleSelected(["a", "b"], "a")).toEqual(["b"]);
+  });
+  it("表示中の全選択：すべて選ばれていれば表示中の分を外し、そうでなければ足す。表示外の選択は残す", () => {
+    expect(allVisibleSelected([], [])).toBe(false);
+    expect(allVisibleSelected(["a", "b", "x"], ["a", "b"])).toBe(true);
+    expect(toggleAllVisible(["x", "a"], ["a", "b"])).toEqual(["x", "a", "b"]);
+    expect(toggleAllVisible(["x", "a", "b"], ["a", "b"])).toEqual(["x"]);
+    expect(toggleAllVisible(["x"], [])).toEqual(["x"]);
+  });
+});

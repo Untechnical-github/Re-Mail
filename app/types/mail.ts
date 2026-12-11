@@ -49,7 +49,7 @@ export type MessageConfig = {
 export type SelectionMode = "none" | "chat_select" | "msg_select" | "chat_archive" | "chat_delete" | "msg_archive" | "msg_delete" | "chat_pin" | "msg_pin" | "chat_move" | "msg_move";
 
 export type ModalState = {
-  type: "confirm_delete" | "confirm_archive" | "confirm_unarchive" | "rename" | "confirm_unpin" | "reset_select" | "categorized_action_select" | "select_reply_target" | "select_send_account" | "select_recipients" | "compose_new_chat" | "confirm_delete_group" | "search" | "account_menu" | "filter_tool" | "settings";
+  type: "confirm_delete" | "confirm_archive" | "confirm_unarchive" | "rename" | "confirm_unpin" | "reset_select" | "categorized_action_select" | "select_reply_target" | "select_send_account" | "select_recipients" | "compose_new_chat" | "confirm_delete_group" | "search" | "account_menu" | "filter_tool" | "settings" | "archive_list";
   targetMode: "chat" | "msg" | "all_chats" | "current_chat" | "specific_chat";
   targets: string[];
   action?: "pin" | "archive" | "delete" | "move";
@@ -60,6 +60,8 @@ export type ModalState = {
   forwardMessage?: Email;
   // reset_select 用: 対象のアカウント（設定のアカウントのタブから開く。そのアカウントのチャット・メールだけが対象）
   resetAccount?: string;
+  // archive_list 用: 対象のアカウント（設定のアカウントのタブから開く。そのアカウントのアーカイブだけを出す）
+  archiveAccount?: string;
 } | null;
 
 // モーダルの対象の種類（チャット単位・メッセージ単位など）

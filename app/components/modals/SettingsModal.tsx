@@ -176,6 +176,16 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
               </div>
             );
           })}
+          {/* アーカイブリスト：このアカウントのアーカイブ（チャット・メール）を探して解除する。閉じると設定に戻る */}
+          <div className="bg-[#2B2D31] rounded p-3 mt-3">
+            <div className="text-sm font-bold text-gray-200 mb-3">アーカイブ</div>
+            <button
+              onClick={() => app.actions.setModal({ type: "archive_list", targetMode: "all_chats", targets: [], archiveAccount: a })}
+              className="w-full py-2 rounded text-sm font-bold bg-[#1E1F22] text-gray-200 hover:bg-[#35373C] transition"
+            >
+              アーカイブリスト
+            </button>
+          </div>
           {/* 設定のリセット（アクションバーから移した）。このアカウントのチャット・メールのピン留め・名前変更を選んで元に戻す */}
           <div className="bg-[#2B2D31] rounded p-3 mt-3">
             <div className="text-sm font-bold text-gray-200 mb-1">設定のリセット</div>
