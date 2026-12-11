@@ -41,8 +41,11 @@ describe("buildOwnAddressBook", () => {
 });
 
 describe("resolveOwnAddress", () => {
-  it("受信は To → Cc → Delivered-To の順に最初の自分のアドレス", () => {
-    expect(resolveOwnAddress({ from: "a@example.net", to: "x@example.net, Sales <sales@example.com>", cc: "me@example.com" }, book, false)).toBe("sales@example.com");
+  it("受信は To → Cc → Delivered-To の順に最初のこのアカウントに届くアドレス", () => {
+    expect(resolveOwnAddress({ from: "a@example.net", to: "x@example.net, News <me+news@example.com>", cc: "me@example.com" }, book, false)).toBe("me+news@example.com");
+    // sendAs のプラスエイリアスでない別名（Workspace の sales@ など）は受信では選ばない（receivingAddresses に合わせる）
+    expect(resolveOwnAddress({ from: "a@example.net", to: "x@example.net, Sales <sales@example.com>", cc: "info@example.org" }, book, false)).toBe("info@example.org");
+    expect(resolveOwnAddress({ from: "a@example.net", to: "Sales <sales@example.com>", cc: "" }, book, false)).toBe("me@example.com");
     expect(resolveOwnAddress({ from: "a@example.net", to: "x@example.net", cc: "info@example.org, me@example.com" }, book, false)).toBe("info@example.org");
     expect(resolveOwnAddress({ from: "a@example.net", to: "list@example.net", cc: "", deliveredTo: "INFO@example.org, me@example.com" }, book, false)).toBe("info@example.org");
   });
@@ -58,6 +61,41 @@ describe("resolveOwnAddress", () => {
   });
   it("部分一致で自分のアドレスにしない", () => {
     expect(resolveOwnAddress({ from: "a@example.net", to: "xsales@example.com", cc: "" }, book, false)).toBe("me@example.com");
+  });
+});
+
+// 2026-12-11：backup の sendAs に別アカウント（the.takazawas）が入っていると、第三者から To「別アカウント, backup」で届いたメールが
+// backup の中の別アカウントのタブに入っていた。受け取ったメールの自分のアドレスは、このアカウントに届くアドレス（receivingAddresses）からだけ選ぶ
+describe("resolveOwnAddress：受け取ったメールは receivingAddresses からだけ選ぶ", () => {
+  const backup = buildOwnAddressBook(
+    "backup@example.com",
+    [
+      { sendAsEmail: "backup@example.com", canSend: true },
+      { sendAsEmail: "other@example.net", canSend: true },
+      { sendAsEmail: "backup+shop@example.com", canSend: true },
+    ],
+    ["forward@example.org", "backup+news@example.com"],
+  );
+  it("To に sendAs の別アカウントと主アドレスの両方が入った受け取ったメールは主アドレス", () => {
+    expect(resolveOwnAddress({ from: "third@example.jp", to: "other@example.net, backup@example.com", cc: "" }, backup, false)).toBe("backup@example.com");
+    expect(resolveOwnAddress({ from: "third@example.jp", to: "other@example.net", cc: "backup@example.com" }, backup, false)).toBe("backup@example.com");
+  });
+  it("sendAs の別アカウントだけにあてたメール（Delivered-To も含め）も主アドレス", () => {
+    expect(resolveOwnAddress({ from: "third@example.jp", to: "other@example.net", cc: "", deliveredTo: "other@example.net" }, backup, false)).toBe("backup@example.com");
+  });
+  it("受信専用・プラスエイリアス（sendAs・受信専用の両方）あては今までどおりそのアドレス", () => {
+    expect(resolveOwnAddress({ from: "third@example.jp", to: "other@example.net, forward@example.org", cc: "" }, backup, false)).toBe("forward@example.org");
+    expect(resolveOwnAddress({ from: "third@example.jp", to: "other@example.net, backup+shop@example.com", cc: "" }, backup, false)).toBe("backup+shop@example.com");
+    expect(resolveOwnAddress({ from: "third@example.jp", to: "list@example.jp", cc: "", deliveredTo: "backup+news@example.com" }, backup, false)).toBe("backup+news@example.com");
+  });
+  it("From が sendAs の送ったメールは今までどおりそのアドレス", () => {
+    expect(resolveOwnAddress({ from: "Other <other@example.net>", to: "third@example.jp, backup@example.com", cc: "" }, backup, true)).toBe("other@example.net");
+    const m = assignOwnAddresses([
+      { id: "r1", threadId: "t1", from: "third@example.jp", to: "other@example.net, backup@example.com", cc: "" },
+      { id: "s1", threadId: "t1", from: "other@example.net", to: "third@example.jp", cc: "" },
+    ], backup, e => e.id.startsWith("s"));
+    expect(m.get("r1")).toBe("backup@example.com");
+    expect(m.get("s1")).toBe("other@example.net");
   });
 });
 
@@ -80,10 +118,12 @@ describe("assignOwnAddresses", () => {
   });
   it("sendAs のスレッドの例外は無い（受信専用アドレスだけ）", () => {
     const emails = [
-      { id: "r1", threadId: "t1", from: "a@example.net", to: "sales@example.com", cc: "" },
+      { id: "r1", threadId: "t1", from: "a@example.net", to: "me+news@example.com", cc: "" },
       { id: "s1", threadId: "t1", from: "me@example.com", to: "a@example.net", cc: "" },
     ];
-    expect(assignOwnAddresses(emails, book, isOwn).get("s1")).toBe("me@example.com");
+    const m = assignOwnAddresses(emails, book, isOwn);
+    expect(m.get("r1")).toBe("me+news@example.com");
+    expect(m.get("s1")).toBe("me@example.com");
   });
 });
 

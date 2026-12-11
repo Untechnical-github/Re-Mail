@@ -6,7 +6,8 @@ import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
 
 const ME = "me@example.com";
-const SALES = "sales@example.com";
+// 受信でも自分のアドレスになる sendAs（主アドレスのプラスエイリアス。receivingAddresses）
+const SALES = "me+sales@example.com";
 const mk = (o: Partial<Email> & { id: string }): Email => ({ threadId: o.id, subject: "件名", from: "a@example.com", to: ME, date: "2026-01-02T00:00:00.000Z", body: "", snippet: "", labelIds: ["INBOX"], ...o });
 
 describe("chatArchiveQuery", () => {
@@ -39,6 +40,9 @@ describe("belongsToArchivedChat", () => {
     expect(belongsToArchivedChat(mk({ id: "3", from: "b@example.com" }), spec, ME, book)).toBe(false);
     // 別の自分のアドレスに届いたものは、そちらのチャットのもの
     expect(belongsToArchivedChat(mk({ id: "4", to: SALES }), spec, ME, book)).toBe(false);
+    // sendAs でもプラスエイリアスでない別名（連携アカウントなど）あては、このアカウントの受信箱では主アドレスのチャットのもの
+    const linked = buildOwnAddressBook(ME, [{ sendAsEmail: "sales@example.com", canSend: true }], []);
+    expect(belongsToArchivedChat(mk({ id: "6", to: "sales@example.com" }), spec, ME, linked)).toBe(true);
     // 自分が送ったメールは動かさない（受信箱にないため）
     expect(belongsToArchivedChat(mk({ id: "5", from: ME, to: "a@example.com" }), spec, ME, book)).toBe(false);
   });

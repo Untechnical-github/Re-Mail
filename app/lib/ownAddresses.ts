@@ -160,17 +160,18 @@ function addressesOf(header: string | undefined): string[] {
 type ResolvableEmail = Pick<Email, "from" | "to" | "cc"> & { deliveredTo?: string };
 
 // メールがどの自分のアドレスのものか（小文字）。
-// - 受け取ったメール：To → Cc → Delivered-To の順に見て、最初に出てくる自分のアドレス。無ければ主アドレス
-//   （自分の複数のアドレスに同時に届いたメールも、この順で最初の1つにだけ入れる）
+// - 受け取ったメール：To → Cc → Delivered-To の順に見て、最初に出てくるこのアカウントに届くアドレス（receivingAddresses）。無ければ主アドレス
+//   （自分の複数のアドレスに同時に届いたメールも、この順で最初の1つにだけ入れる）。sendAs のほかのアドレス（連携アカウント・Workspace の別名など）は
+//   別の受信箱なので選ばない（sendAs すべてから選んでいたため、To「連携アカウント, 主アドレス」で届いたメールが連携アカウントのタブに入っていた。2026-12-11）
 // - 送ったメール・下書き：From。From が一覧に無ければ主アドレス
 export function resolveOwnAddress(email: ResolvableEmail, book: OwnAddressBook, isOwn: boolean): string {
-  const mine = new Set(ownAddressList(book));
   if (isOwn) {
     const from = addressesOf(email.from)[0] || "";
-    return mine.has(from) ? from : book.primary;
+    return ownAddressList(book).includes(from) ? from : book.primary;
   }
+  const receiving = new Set(receivingAddresses(book));
   for (const header of [email.to, email.cc, email.deliveredTo]) {
-    const hit = addressesOf(header).find(a => mine.has(a));
+    const hit = addressesOf(header).find(a => receiving.has(a));
     if (hit) return hit;
   }
   return book.primary;

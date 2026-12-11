@@ -328,20 +328,20 @@ describe("normalizeAliasReceived（検索・削除などで使う一覧の整え
 });
 
 describe("groupEmailsByOwnAddress", () => {
-  const book = buildOwnAddressBook(ME, [{ sendAsEmail: ME, canSend: true }, { sendAsEmail: "sales@example.com", canSend: true }], ["info@example.org"]);
+  const book = buildOwnAddressBook(ME, [{ sendAsEmail: ME, canSend: true }, { sendAsEmail: "me+sales@example.com", canSend: true }], ["info@example.org"]);
   it("同じ相手でも自分のアドレスが違えば別のチャット。受信専用のスレッドへの主アドレスからの返信はそのチャット", () => {
     const emails = [
       mkEmail({ id: "1", threadId: "t1", from: "田中 <tanaka@example.net>", to: ME }),
-      mkEmail({ id: "2", threadId: "t2", from: "田中 <tanaka@example.net>", to: "sales@example.com" }),
+      mkEmail({ id: "2", threadId: "t2", from: "田中 <tanaka@example.net>", to: "me+sales@example.com" }),
       mkEmail({ id: "3", threadId: "t3", from: "田中 <tanaka@example.net>", to: "info@example.org" }),
       mkEmail({ id: "4", threadId: "t3", from: ME, to: "田中 <tanaka@example.net>", labelIds: ["SENT"] }),
-      mkEmail({ id: "5", threadId: "t4", from: "sales@example.com", to: "田中 <tanaka@example.net>", labelIds: ["SENT"] }),
+      mkEmail({ id: "5", threadId: "t4", from: "me+sales@example.com", to: "田中 <tanaka@example.net>", labelIds: ["SENT"] }),
     ];
     const groups = groupEmailsByOwnAddress(emails, ME, book, {} as Record<LocalKey, ChatConfig>);
     const merged = mergeAccountGroups([{ accountEmail: ME, groups }]);
     const ids = (own?: string) => (merged[encodeRoomKey(ME, "田中", own)] || []).map(e => e.id).sort();
     expect(ids()).toEqual(["1"]);
-    expect(ids("sales@example.com")).toEqual(["2", "5"]);
+    expect(ids("me+sales@example.com")).toEqual(["2", "5"]);
     expect(ids("info@example.org")).toEqual(["3", "4"]);
     expect(Object.keys(merged).length).toBe(3);
   });
@@ -411,15 +411,15 @@ describe("groupEmailsByOwnAddress", () => {
     expect(Object.keys(merged)).toEqual([encodeRoomKey(ME, "tanaka@example.net", PLUS)]);
   });
   it("自分の複数のアドレスに届いたメールは最初の1つのチャットにだけ出る", () => {
-    const emails = [mkEmail({ id: "1", from: "田中 <tanaka@example.net>", to: "sales@example.com", cc: ME })];
+    const emails = [mkEmail({ id: "1", from: "田中 <tanaka@example.net>", to: "me+sales@example.com", cc: ME })];
     const groups = groupEmailsByOwnAddress(emails, ME, book, {} as Record<LocalKey, ChatConfig>);
-    expect(Object.keys(groups)).toEqual([encodeRoomKey(ME, "田中", "sales@example.com").slice(ME.length + 1)]);
+    expect(Object.keys(groups)).toEqual([encodeRoomKey(ME, "田中", "me+sales@example.com").slice(ME.length + 1)]);
   });
   it("設定（グループ）はそのアドレスの中だけで使う", () => {
-    const groupKey = decodeRoomKey(encodeRoomKey(ME, "group:g1", "sales@example.com")).localKey;
+    const groupKey = decodeRoomKey(encodeRoomKey(ME, "group:g1", "me+sales@example.com")).localKey;
     const cfgs = { [groupKey]: { isGroup: true, groupMembers: ["田中"], groupMemberAddresses: ["tanaka@example.net"] } } as unknown as Record<LocalKey, ChatConfig>;
     const emails = [
-      mkEmail({ id: "1", from: "田中 <tanaka@example.net>", to: "sales@example.com" }),
+      mkEmail({ id: "1", from: "田中 <tanaka@example.net>", to: "me+sales@example.com" }),
       mkEmail({ id: "2", from: "田中 <tanaka@example.net>", to: ME }),
     ];
     const groups = groupEmailsByOwnAddress(emails, ME, book, cfgs);
@@ -578,7 +578,7 @@ describe("グループの自動作成（参加者の組み合わせ）", () => {
   });
 
   it("自動作成の単位は自分のアドレスごと（別の自分のアドレスに届いた同じ組み合わせは別のグループ）", () => {
-    const SALES = "sales@example.com";
+    const SALES = "me+sales@example.com";
     const book = buildOwnAddressBook(ME, [{ sendAsEmail: SALES, canSend: true }], []);
     const groups = groupEmailsByOwnAddress([
       mkEmail({ id: "1", from: "A <a@example.com>", to: ME, cc: "b@example.com" }),
