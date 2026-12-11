@@ -5,7 +5,7 @@ import type { Session } from "next-auth";
 import type { ChatConfig, MessageConfig } from "../types/mail";
 import type { Email } from "../types/email";
 import { groupEmailsByOwnAddress, mergeAccountGroups, groupMemberAddresses, roomPartner, isOwnMail, isAutoGroupKey, autoGroupParticipants, autoGroupAddressesFromKey, autoGroupName, type Participant } from "../lib/groupEmails";
-import { type OwnAddressBook, assignOwnAddresses, ownAddressList, buildOwnAddressBook } from "../lib/ownAddresses";
+import { type OwnAddressBook, assignOwnAddresses, ownAddressList, buildOwnAddressBook, receivingAddresses } from "../lib/ownAddresses";
 import { type LocalKey, type RoomKeyStr, encodeRoomKey, decodeRoomKey, keysOf } from "../lib/roomKey";
 import { mailIdentity } from "../lib/historySync";
 
@@ -30,7 +30,8 @@ export function useRooms({
       const book = ownBooks[account] || buildOwnAddressBook(account, null, []);
       const mine = [account, ...ownAddressList(book).filter(a => a !== book.primary)];
       const accountEmails = allUniqueEmails.filter(e => (e.accountId || myEmail) === account && !e.senderRoom);
-      assignOwnAddresses(accountEmails, book, e => isOwnMail(e, mine)).forEach((own, id) => map.set(`${account.toLowerCase()}\u0000${id}`, own));
+      const receiving = receivingAddresses(book);
+      assignOwnAddresses(accountEmails, book, e => isOwnMail(e, mine, receiving)).forEach((own, id) => map.set(`${account.toLowerCase()}\u0000${id}`, own));
     });
     return map;
   }, [allUniqueEmails, session, linkedAccounts, ownBooks]);
@@ -80,8 +81,9 @@ export function useRooms({
       let d: ReturnType<typeof decodeRoomKey>;
       try { d = decodeRoomKey(room); } catch { return; }
       if (!isAutoGroupKey(d.partnerKey)) return;
-      const mine = ownAddressList(bookOf(d.accountEmail));
-      const fromMail = autoGroupParticipants(groupedEmails[room] || [], mine);
+      const book = bookOf(d.accountEmail);
+      const mine = ownAddressList(book);
+      const fromMail = autoGroupParticipants(groupedEmails[room] || [], mine, receivingAddresses(book));
       map.set(room, fromMail.length > 0 ? fromMail : autoGroupAddressesFromKey(d.partnerKey).map(address => ({ address, name: "" })));
     });
     return map;

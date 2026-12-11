@@ -33,7 +33,7 @@ import { archivedRoomsOf } from "../lib/chatArchive";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
-import { ownAddressList, senderChoices, checkReceiveOnlyAddress } from "../lib/ownAddresses";
+import { ownAddressList, senderChoices, checkReceiveOnlyAddress, receivingAddresses } from "../lib/ownAddresses";
 import { parseAddress } from "../lib/mime";
 import { ACCOUNT_TAB_STORAGE_KEY, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
 import { DEFAULT_VISIBLE_BOXES, type VisibleBoxes } from "../lib/visibleBoxes";
@@ -455,7 +455,7 @@ export function useMailApp() {
       .filter(e => !(e.labelIds || []).includes("DRAFT"))
       .map(e => {
         const account = e.accountId || myEmail;
-        return normalizeAliasReceived(e, account, ownAddressesFor(account));
+        return normalizeAliasReceived(e, account, ownAddressesFor(account), receivingAddresses(ownBookFor(account)));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ownAddressesFor は ownBooks から引くだけ（描画ごとに作り直されるため入れない）
   }, [emails, session, ownBooks]);

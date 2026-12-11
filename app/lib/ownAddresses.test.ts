@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  buildOwnAddressBook, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom,
+  buildOwnAddressBook, receivingAddresses, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom,
   MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, senderChoices, initialSender, type SenderChoice,
 } from "./ownAddresses";
 import { isMineEmail } from "./filterMatch";
@@ -210,5 +210,21 @@ describe("initialSender（作成の差出人の初期値）", () => {
   it("タブのアカウントが選択肢に無ければ先頭、選択肢が空なら null", () => {
     expect(initialSender(choices, "", "")?.address).toBe("me@example.com");
     expect(initialSender([], "me@example.com", "me@example.com")).toBeNull();
+  });
+});
+
+describe("receivingAddresses（このアカウントに届くアドレス）", () => {
+  it("主アドレス・受信専用アドレス・sendAs の主アドレスのプラスエイリアスだけ。sendAs のほかのアドレス（別のアカウントなど）は入れない", () => {
+    const book = buildOwnAddressBook("Me@Example.com", [
+      { sendAsEmail: "me@example.com", canSend: true },
+      { sendAsEmail: "other@example.net", canSend: true },
+      { sendAsEmail: "me+news@example.com", canSend: true },
+      { sendAsEmail: "pending@example.org", canSend: false },
+    ], ["info@example.org", "me+shop@example.com"]);
+    expect(receivingAddresses(book)).toEqual(["me@example.com", "info@example.org", "me+shop@example.com", "me+news@example.com"]);
+  });
+  it("sendAs が読めていないときは主アドレスと受信専用アドレス", () => {
+    expect(receivingAddresses(buildOwnAddressBook("me@example.com", null, ["info@example.org"]))).toEqual(["me@example.com", "info@example.org"]);
+    expect(receivingAddresses(buildOwnAddressBook("me@example.com", null))).toEqual(["me@example.com"]);
   });
 });

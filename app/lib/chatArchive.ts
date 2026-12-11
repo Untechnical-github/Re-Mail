@@ -8,7 +8,7 @@ import type { Email } from "../types/email";
 import type { ChatConfig } from "../types/mail";
 import { type LocalKey, type RoomKeyStr, decodeRoomKey, encodeRoomKey, keysOf } from "./roomKey";
 import { isOwnMail, mailPartnerOf, participantsOf } from "./groupEmails";
-import { resolveOwnAddress, ownAddressList, type OwnAddressBook } from "./ownAddresses";
+import { resolveOwnAddress, ownAddressList, receivingAddresses, type OwnAddressBook } from "./ownAddresses";
 
 // 1回の操作で動かすメールの上限（壊れた・巨大なチャットで止まらないように。超えた分はもう一度操作すると続きを動かせる）
 export const MAX_CHAT_ARCHIVE_IDS = 5000;
@@ -52,7 +52,7 @@ export function needsVerification(spec: ChatArchiveSpec, book: OwnAddressBook): 
 // グループ＝参加者の組み合わせがメンバーと同じ（Bcc で受け取ったものは除く）。どちらも、そのチャットの自分のアドレスに届いたものだけ
 export function belongsToArchivedChat(email: Email, spec: ChatArchiveSpec, accountEmail: string, book: OwnAddressBook): boolean {
   const mine = [accountEmail, ...ownAddressList(book).filter(a => a !== book.primary)];
-  const own = isOwnMail(email, mine);
+  const own = isOwnMail(email, mine, receivingAddresses(book));
   if (own) return false;
   if (resolveOwnAddress(email, book, false) !== spec.ownAddress.toLowerCase()) return false;
   if (spec.kind === "personal") return mailPartnerOf(email, mine).address === spec.partner.trim().toLowerCase();

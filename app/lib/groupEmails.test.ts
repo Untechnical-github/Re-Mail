@@ -315,6 +315,11 @@ describe("normalizeAliasReceived（検索・削除などで使う一覧の整え
     const unknown = mkEmail({ id: "4", from: `家族 <${FAMILY}>`, to: ME, labelIds: ["SENT", "INBOX"] });
     expect(normalizeAliasReceived(unknown, ME, [])).toBe(unknown);
   });
+  it("主アドレスのプラスエイリアスから、sendAs の別アカウント（家族）へ送ったメールは「送信済み」のまま", () => {
+    const PLUS = "me+shop@example.com";
+    const sent = mkEmail({ id: "5", from: `自分 <${PLUS}>`, to: `家族 <${FAMILY}>`, labelIds: ["SENT"] });
+    expect(normalizeAliasReceived(sent, ME, [ME, FAMILY, PLUS])).toBe(sent);
+  });
 });
 
 describe("groupEmailsByOwnAddress", () => {
@@ -347,6 +352,27 @@ describe("groupEmailsByOwnAddress", () => {
     const merged = mergeAccountGroups([{ accountEmail: ME, groups }]);
     expect(Object.keys(merged)).toEqual([encodeRoomKey(ME, "田中", PLUS)]);
     expect(merged[encodeRoomKey(ME, "田中", PLUS)].map(e => [e.id, !!e.isMe])).toEqual([["2", false], ["1", true]]);
+  });
+  it("登録したプラスエイリアスから、sendAs に登録した別アカウントのアドレスへ送ったメールは、送ったメールとしてそのエイリアスのチャットに入る（2026-12-11 本番の不具合）", () => {
+    // 送信側のアカウントの sendAs に、連携している別のアカウントのアドレス（OTHER）が入っている。OTHER は別の受信箱で、このアカウントには届かない
+    const PLUS = "me+shop@example.com";
+    const OTHER = "other@example.net";
+    const plusBook = buildOwnAddressBook(ME, [{ sendAsEmail: ME, canSend: true }, { sendAsEmail: OTHER, canSend: true }], [PLUS]);
+    const emails = [mkEmail({ id: "1", from: `自分 <${PLUS}>`, to: OTHER, labelIds: ["SENT"] })];
+    const merged = mergeAccountGroups([{ accountEmail: ME, groups: groupEmailsByOwnAddress(emails, ME, plusBook, {} as Record<LocalKey, ChatConfig>) }]);
+    expect(Object.keys(merged)).toEqual([encodeRoomKey(ME, OTHER, PLUS)]);
+    expect(merged[encodeRoomKey(ME, OTHER, PLUS)].map(e => [e.id, !!e.isMe, e.labelIds])).toEqual([["1", true, ["SENT"]]]);
+  });
+  it("sendAs の別アカウントから、このアカウントに届くアドレス（主アドレス・受信専用アドレス）へ届いたメールは、受信箱に無くても受け取ったメール", () => {
+    const OTHER = "other@example.net";
+    const otherBook = buildOwnAddressBook(ME, [{ sendAsEmail: ME, canSend: true }, { sendAsEmail: OTHER, canSend: true }], ["info@example.org"]);
+    const emails = [
+      mkEmail({ id: "1", from: `家族 <${OTHER}>`, to: ME, labelIds: ["SENT"] }),
+      mkEmail({ id: "2", from: `家族 <${OTHER}>`, to: "info@example.org", labelIds: ["SENT"] }),
+    ];
+    const merged = mergeAccountGroups([{ accountEmail: ME, groups: groupEmailsByOwnAddress(emails, ME, otherBook, {} as Record<LocalKey, ChatConfig>) }]);
+    expect(merged[encodeRoomKey(ME, "家族")].map(e => [e.id, !!e.isMe, e.labelIds])).toEqual([["1", false, []]]);
+    expect(merged[encodeRoomKey(ME, "家族", "info@example.org")].map(e => [e.id, !!e.isMe, e.labelIds])).toEqual([["2", false, []]]);
   });
   it("送ったメールしか無いときも、送ったエイリアスと宛先のアドレスのチャット（作成で開いた新しいチャットと同じキー）に入る", () => {
     const PLUS = "me+shop@example.com";

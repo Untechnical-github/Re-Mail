@@ -56,6 +56,12 @@ export function ownAddressList(book: OwnAddressBook): string[] {
   return uniq([book.primary, ...book.sendAs, ...book.receiveOnly]);
 }
 
+// このアカウント（の受信箱）に届くアドレス（主アドレスが先頭・小文字）：主アドレス・受信専用アドレス・sendAs のうち主アドレスのプラスエイリアス。
+// sendAs のほかのアドレス（連携しているほかのアカウントなど）は、差出人に使えても別の受信箱なので入れない（groupEmails.ts の isOwnMail）
+export function receivingAddresses(book: OwnAddressBook): string[] {
+  return uniq([book.primary, ...book.receiveOnly, ...book.sendAs.filter(a => isPlusAliasOf(a, book.primary))]);
+}
+
 // 主アドレスのプラスエイリアス（主アドレスの @ の前に「+タグ」を付けたもの）か。タグは英数字と . _ - だけ
 const PLUS_TAG_RE = /^[a-z0-9._-]{1,64}$/;
 export function isPlusAliasOf(address: string, primary: string): boolean {
