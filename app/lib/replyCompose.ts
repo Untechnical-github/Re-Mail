@@ -31,13 +31,21 @@ export function buildReferences(originalReferences: string | undefined, original
 }
 
 // 返信に使う送信元。元のメールが自分のエイリアス宛てに届いていたらそのエイリアスから、
-// そうでなければ既定の送信元から送る（純正 Gmail の「メールを受信したアドレスから返信する」と同じ）
-export function pickSendAs(list: SendAsInfo[], originalRecipients: string, accountEmail: string): SendAsInfo | null {
+// そうでなければ既定の送信元から送る（純正 Gmail の「メールを受信したアドレスから返信する」と同じ）。
+// ownFrom は、元のメールが自分の送ったメールのときのその From（受け取ったメールなら渡さない）。自分の送ったメールは送ったアドレスから送り、
+// 宛先は見ない（宛先が sendAs のアドレス〔相互に sendAs 登録した連携アカウントなど〕だと、送り先のアドレスを差出人にしていた。
+// backup から the.takazawas あてに送ったメールの転送が the.takazawas の From になり、相手側で自分自身のチャット・送信済みに入っていた。2026-12-11 本番）
+export function pickSendAs(list: SendAsInfo[], originalRecipients: string, accountEmail: string, ownFrom?: string): SendAsInfo | null {
   if (list.length === 0) return null;
+  const fallback = () => list.find(s => s.isDefault) || list.find(s => s.isPrimary) || list.find(s => s.sendAsEmail.toLowerCase() === accountEmail.toLowerCase()) || null;
+  if (ownFrom !== undefined) {
+    const from = parseAddress(ownFrom).address.trim().toLowerCase();
+    return (from && list.find(s => s.sendAsEmail.toLowerCase() === from)) || fallback();
+  }
   const received = new Set(splitAddressList(originalRecipients || "").map(e => parseAddress(e).address.toLowerCase()));
   const matched = list.find(s => received.has(s.sendAsEmail.toLowerCase()));
   if (matched) return matched;
-  return list.find(s => s.isDefault) || list.find(s => s.isPrimary) || list.find(s => s.sendAsEmail.toLowerCase() === accountEmail.toLowerCase()) || null;
+  return fallback();
 }
 
 // チャットの差出人（README §7.7）。チャットの自分のアドレスが差出人に使える sendAs（list は確認済みのものだけ）ならそれで固定する。

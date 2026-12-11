@@ -48,8 +48,22 @@ describe("pickSendAs", () => {
     expect(pickSendAs(list, "", "me@example.com")?.sendAsEmail).toBe("me@example.com");
   });
 
+  it("自分の送ったメール（ownFrom あり）は送ったアドレスから。宛先の sendAs は差出人にしない", () => {
+    const linked = [...list, { sendAsEmail: "other@example.com", displayName: "連携" }];
+    // 主アドレスから連携アカウント（sendAs）あてに送ったメールの転送：宛先の other ではなく、送った me から
+    expect(pickSendAs(linked, "連携 <other@example.com>", "me@example.com", "Me <me@example.com>")?.sendAsEmail).toBe("me@example.com");
+    // エイリアスから送ったメールは、そのエイリアスから
+    expect(pickSendAs(linked, "a@example.net", "me@example.com", "営業部 <Sales@example.com>")?.sendAsEmail).toBe("sales@example.com");
+    // From が sendAs に無い・空なら既定の送信元（宛先は見ない）
+    expect(pickSendAs(linked, "other@example.com", "me@example.com", "unknown@example.com")?.sendAsEmail).toBe("me@example.com");
+    expect(pickSendAs(linked, "other@example.com", "me@example.com", "")?.sendAsEmail).toBe("me@example.com");
+    // 受け取ったメール（ownFrom なし）は今までどおり宛先から
+    expect(pickSendAs(linked, "other@example.com", "me@example.com")?.sendAsEmail).toBe("other@example.com");
+  });
+
   it("設定が取れなければ null", () => {
     expect(pickSendAs([], "x@example.com", "me@example.com")).toBeNull();
+    expect(pickSendAs([], "x@example.com", "me@example.com", "me@example.com")).toBeNull();
   });
 });
 

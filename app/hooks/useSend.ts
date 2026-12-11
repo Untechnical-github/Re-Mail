@@ -500,7 +500,10 @@ export function useSend({
       });
       return;
     }
-    const alias = sendAsList ? pickSendAs(sendAsList, `${message.to}, ${message.cc || ""}`, sendAccountEmail) : null;
+    // 自分の送ったメール（送信済み。エイリアスから届いたメールの「送信済み」は allUniqueEmails で外してある〔normalizeAliasReceived〕）の転送は、
+    // 送ったアドレスから送る（宛先の sendAs から送らない。replyCompose.ts の pickSendAs）
+    const ownFrom = message.isMe || message.labelIds?.includes("SENT") ? (message.from || "") : undefined;
+    const alias = sendAsList ? pickSendAs(sendAsList, `${message.to}, ${message.cc || ""}`, sendAccountEmail, ownFrom) : null;
     const fromHeader = fromHeaderOf(alias);
 
     // 画面用のテキストは整形済みで情報が欠けるため、元の HTML 本文を取り直してそのまま使う
