@@ -62,6 +62,13 @@ export function receivingAddresses(book: OwnAddressBook): string[] {
   return uniq([book.primary, ...book.receiveOnly, ...book.sendAs.filter(a => isPlusAliasOf(a, book.primary))]);
 }
 
+// グループの参加者から除く「自分」：このアカウントに届くアドレス（receivingAddresses）と、そのチャットの自分のアドレス（ownAddress）。
+// sendAs のほかのアドレス（連携しているほかのアカウントなど）は、別の人の受信箱なので参加者（相手）として数える
+// （sendAs すべてを除いていたため、相互に sendAs 登録した連携アカウントあてのメールでは相手まで除かれ、手動グループが0件のままだった。2026-12-11 本番）
+export function participantSelfAddresses(book: OwnAddressBook, ownAddress: string): string[] {
+  return uniq([...receivingAddresses(book), ownAddress]);
+}
+
 // 主アドレスのプラスエイリアス（主アドレスの @ の前に「+タグ」を付けたもの）か。タグは英数字と . _ - だけ
 const PLUS_TAG_RE = /^[a-z0-9._-]{1,64}$/;
 export function isPlusAliasOf(address: string, primary: string): boolean {

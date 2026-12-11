@@ -49,6 +49,13 @@ describe("belongsToArchivedChat", () => {
     expect(belongsToArchivedChat(mk({ id: "3" }), spec, ME, book)).toBe(false);
     expect(belongsToArchivedChat(mk({ id: "4", to: "b@example.com" }), spec, ME, book)).toBe(false);
   });
+  it("グループ：メンバーに sendAs に入っている別アカウントのアドレスがあっても、そのアドレスを参加者に数える（2026-12-11 本番：連携アカウント同士の相互の sendAs）", () => {
+    const OTHER = "family@example.net";
+    const linked = buildOwnAddressBook(ME, [{ sendAsEmail: OTHER, canSend: true }], []);
+    const spec = { kind: "group" as const, members: [OTHER, "b@example.com"], ownAddress: ME };
+    expect(belongsToArchivedChat(mk({ id: "1", from: "b@example.com", to: ME, cc: OTHER }), spec, ME, linked)).toBe(true);
+    expect(belongsToArchivedChat(mk({ id: "2", from: "b@example.com", to: ME }), spec, ME, linked)).toBe(false);
+  });
 });
 
 describe("継続ルール", () => {

@@ -12,7 +12,7 @@ import { Email } from "../types/email";
 import { isMineEmail } from "./filterMatch";
 import { LocalKey, RoomKeyStr, encodeRoomKey, keysOf, localKeyFor, splitLocalKey } from "./roomKey";
 import { splitAddressList, parseAddress } from "./mime";
-import { type OwnAddressBook, assignOwnAddresses, ownAddressList, receivingAddresses, isPlusAliasOf } from "./ownAddresses";
+import { type OwnAddressBook, assignOwnAddresses, ownAddressList, receivingAddresses, participantSelfAddresses, isPlusAliasOf } from "./ownAddresses";
 
 // グループのメンバーの実メールアドレス集合。作成時に確定させて保存した値（groupMemberAddresses）だけを使う。
 // 保存が無い・メンバーの数と合わない（壊れた）グループは空にする（受信メールから推定した相手に送らない。送信は呼び出し側で止める）
@@ -164,13 +164,14 @@ export function autoGroupName(participants: Participant[]): string {
   return participants.map(p => p.name || p.address.split("@")[0]).join("、") || "グループ";
 }
 
-// 自動のグループの参加者を、そのグループのメール（どれも同じ組み合わせ）から求める。名前は表示名のあるものを優先する
-export function autoGroupParticipants(emails: Email[], myAddresses: string[], receiving?: string[]): Participant[] {
+// 自動のグループの参加者を、そのグループのメール（どれも同じ組み合わせ）から求める。名前は表示名のあるものを優先する。
+// self は参加者から除く自分のアドレス（ownAddresses.ts の participantSelfAddresses）。省くと myAddresses すべて
+export function autoGroupParticipants(emails: Email[], myAddresses: string[], receiving?: string[], self: string[] = myAddresses): Participant[] {
   const names = new Map<string, string>();
   let addresses: string[] = [];
   for (const e of emails) {
     const own = isOwnMail(e, myAddresses, receiving);
-    const list = participantsOf(e, myAddresses, own);
+    const list = participantsOf(e, self, own);
     if (!list) continue;
     if (addresses.length === 0) addresses = list.map(p => p.address);
     list.forEach(p => { if (p.name && !names.get(p.address)) names.set(p.address, p.name); });
@@ -214,13 +215,15 @@ export function canonicalRoomNames(
 // 1アカウント分のメールを、ローカルなroomキーでグルーピングする。
 // 返り値のキーはローカルキー（例: "田中太郎", "group:xxxx"）で、
 // アカウントをまたいだ複合キー化は行わない（それは mergeAccountGroups の責務）。
-// myAliases は自分のエイリアス（Reply-To が自分宛てかどうかの判定にだけ使う）。receiving はこのアカウントに届くアドレス（isOwnMail）
+// myAliases は自分のエイリアス（Reply-To が自分宛てかどうかの判定にだけ使う）。receiving はこのアカウントに届くアドレス（isOwnMail）。
+// self はグループの参加者・メンバーから除く自分のアドレス（ownAddresses.ts の participantSelfAddresses）。省くと myAddress と myAliases すべて
 export function groupEmailsByRoom(
   emails: Email[],
   myAddress: string,
   chatConfigs: Record<LocalKey, ChatConfig>,
   myAliases: string[] = [],
   receiving?: string[],
+  self?: string[],
 ): Record<LocalKey, Email[]> {
   const groups: Record<string, Email[]> = {};
   const tempSentEmails: Email[] = [];
@@ -310,7 +313,9 @@ export function groupEmailsByRoom(
   // メンバーに自分のアドレス（エイリアスなど）があるグループは、それを除いたメンバーとメールの参加者（自分を除く）を比べ、
   // 除いた自分のアドレスがメールの To・Cc（受け取ったメールは差出人も）にいることを条件にする
   // （除かずに比べていたため、相手1人と自分のエイリアスのグループから送ったメールがグループに入らなかった。2026-12-11 本番）
-  const me = new Set(myAddresses.filter(Boolean).map(a => a.trim().toLowerCase()));
+  // 「自分」は self（このアカウントに届くアドレスと、このチャットの自分のアドレス）。sendAs に入っている連携アカウントのアドレスは相手として数える
+  const selfAddresses = self ?? myAddresses;
+  const me = new Set(selfAddresses.filter(Boolean).map(a => a.trim().toLowerCase()));
   const manualBySet = new Map<string, { room: string; selfMembers: string[] }[]>();
   keysOf(chatConfigs).forEach(room => {
     const cfg = chatConfigs[room];
@@ -336,7 +341,7 @@ export function groupEmailsByRoom(
   emails.forEach((email) => {
     if (email.senderRoom) return;
     const own = isOwnMail(email, myAddresses, receiving);
-    const participants = participantsOf(email, myAddresses, own);
+    const participants = participantsOf(email, selfAddresses, own);
     if (!participants || participants.length === 0) return;
     const addresses = participants.map(p => p.address);
     const shown = own ? email : asReceived(email);
@@ -394,7 +399,7 @@ export function groupEmailsByOwnAddress(
   const out: Record<string, Email[]> = {};
   const owns = new Set([...parts.keys(), ...[...configsByOwn.entries()].filter(([, m]) => keysOf(m).some(k => m[k]?.isGroup)).map(([o]) => o)]);
   owns.forEach(own => {
-    const groups = groupEmailsByRoom(parts.get(own) || [], accountEmail, configsByOwn.get(own) || ({} as Record<LocalKey, ChatConfig>), others, receiving);
+    const groups = groupEmailsByRoom(parts.get(own) || [], accountEmail, configsByOwn.get(own) || ({} as Record<LocalKey, ChatConfig>), others, receiving, participantSelfAddresses(book, own));
     keysOf(groups).forEach(partner => { out[localKeyFor(partner, own, accountEmail)] = groups[partner]; });
   });
   return out as Record<LocalKey, Email[]>;

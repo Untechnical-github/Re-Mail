@@ -5,7 +5,7 @@ import type { Session } from "next-auth";
 import type { ChatConfig, MessageConfig } from "../types/mail";
 import type { Email } from "../types/email";
 import { groupEmailsByOwnAddress, mergeAccountGroups, groupMemberAddresses, roomPartner, isOwnMail, isAutoGroupKey, autoGroupParticipants, autoGroupAddressesFromKey, autoGroupName, type Participant } from "../lib/groupEmails";
-import { type OwnAddressBook, assignOwnAddresses, ownAddressList, buildOwnAddressBook, receivingAddresses } from "../lib/ownAddresses";
+import { type OwnAddressBook, assignOwnAddresses, ownAddressList, buildOwnAddressBook, receivingAddresses, participantSelfAddresses } from "../lib/ownAddresses";
 import { type LocalKey, type RoomKeyStr, encodeRoomKey, decodeRoomKey, keysOf } from "../lib/roomKey";
 import { mailIdentity } from "../lib/historySync";
 
@@ -83,7 +83,8 @@ export function useRooms({
       if (!isAutoGroupKey(d.partnerKey)) return;
       const book = bookOf(d.accountEmail);
       const mine = ownAddressList(book);
-      const fromMail = autoGroupParticipants(groupedEmails[room] || [], mine, receivingAddresses(book));
+      // 参加者から除く自分は、チャットへの分け方（groupEmailsByOwnAddress）と同じ participantSelfAddresses
+      const fromMail = autoGroupParticipants(groupedEmails[room] || [], mine, receivingAddresses(book), participantSelfAddresses(book, d.ownAddress));
       map.set(room, fromMail.length > 0 ? fromMail : autoGroupAddressesFromKey(d.partnerKey).map(address => ({ address, name: "" })));
     });
     return map;

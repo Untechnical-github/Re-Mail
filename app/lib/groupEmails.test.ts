@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { groupEmailsByOwnAddress, groupEmailsByRoom, mergeAccountGroups, mailPartnerOf, roomPartner, normalizeAliasReceived, participantsOf, autoGroupKey, autoGroupAddressesFromKey, isAutoGroupKey, autoGroupName, autoGroupParticipants, AUTO_GROUP_KEY_MAX } from "./groupEmails";
 import { Email } from "../types/email";
-import { buildOwnAddressBook } from "./ownAddresses";
+import { buildOwnAddressBook, participantSelfAddresses } from "./ownAddresses";
 import { ChatConfig } from "../types/mail";
 import { LocalKey, asLocalKey, encodeRoomKey, decodeRoomKey } from "./roomKey";
 
@@ -445,6 +445,49 @@ describe("手動のグループのメンバーに自分のアドレスがある�
     const groups = run([mkEmail({ id: "1", from: ME, to: `tanaka@example.net, suzuki@example.net, ${PLUS}`, labelIds: ["SENT"] })]);
     expect(groups[asLocalKey("group:g1")]).toEqual([]);
     expect((groups[asLocalKey(autoGroupKey(["tanaka@example.net", "suzuki@example.net"]))] || []).map(e => e.id)).toEqual(["1"]);
+  });
+});
+
+describe("相手のアドレスが sendAs に入っているとき（2026-12-11 本番：連携アカウント同士で相互に sendAs 登録していると、c6b36fb の後も手動グループが0件のままだった）", () => {
+  // 本番と同じ形：このアカウントの sendAs に、主アドレスのプラスエイリアス（PLUS）と、連携している相手のアカウントのアドレス（OTHER）が入っている。
+  // OTHER は別の受信箱（このアカウントに届くアドレスではない）なので、グループの参加者としては相手
+  const PLUS = "me+alias@example.com";
+  const OTHER = "family@example.net";
+  const linkedBook = buildOwnAddressBook(ME, [{ sendAsEmail: ME, canSend: true }, { sendAsEmail: PLUS, canSend: true }, { sendAsEmail: OTHER, canSend: true }]);
+  const cfgs = { [asLocalKey("group:g1")]: { isGroup: true, groupMembers: ["髙澤家", PLUS], groupMemberAddresses: [OTHER, PLUS] } } as unknown as Record<LocalKey, ChatConfig>;
+  it("手動グループから送ったメール（主アドレスから OTHER と自分のプラスエイリアスへ）は、そのグループと相手の個人チャットに入る", () => {
+    for (const labelIds of [["SENT"], ["SENT", "INBOX"]]) {
+      const groups = groupEmailsByOwnAddress([
+        mkEmail({ id: "1", from: ME, to: `髙澤家 <${OTHER}>, ${PLUS}`, labelIds }),
+        mkEmail({ id: "0", from: `髙澤家 <${OTHER}>`, to: ME, labelIds: ["INBOX"], date: "2025-12-01T00:00:00.000Z" }),
+      ], ME, linkedBook, cfgs);
+      expect((groups[asLocalKey("group:g1")] || []).map(e => e.id)).toEqual(["1"]);
+      expect((groups[asLocalKey("髙澤家")] || []).map(e => e.id)).toEqual(["1", "0"]);
+    }
+  });
+  it("OTHER との1対1のメールは手動グループに入れず、自動のグループも作らない", () => {
+    const groups = groupEmailsByOwnAddress([
+      mkEmail({ id: "1", from: ME, to: OTHER, labelIds: ["SENT"] }),
+      mkEmail({ id: "2", from: OTHER, to: ME, labelIds: ["INBOX"] }),
+    ], ME, linkedBook, cfgs);
+    expect(groups[asLocalKey("group:g1")]).toEqual([]);
+    expect(Object.keys(groups).filter(isAutoGroupKey)).toEqual([]);
+  });
+  it("OTHER ともう1人とのメールは、OTHER を参加者に数えた自動のグループに入り、参加者の名前にも OTHER が出る", () => {
+    const AUTO = autoGroupKey([OTHER, "tanaka@example.net"]);
+    const groups = groupEmailsByOwnAddress([
+      mkEmail({ id: "1", from: "田中 <tanaka@example.net>", to: ME, cc: `髙澤家 <${OTHER}>`, labelIds: ["INBOX"] }),
+      mkEmail({ id: "2", from: ME, to: `tanaka@example.net, ${OTHER}`, labelIds: ["SENT"] }),
+    ], ME, linkedBook, {} as Record<LocalKey, ChatConfig>);
+    expect((groups[asLocalKey(AUTO)] || []).map(e => e.id).sort()).toEqual(["1", "2"]);
+    const mine = [ME, PLUS, OTHER];
+    expect(autoGroupParticipants(groups[asLocalKey(AUTO)], mine, [ME, PLUS], participantSelfAddresses(linkedBook, ME)).map(p => p.address)).toEqual([OTHER, "tanaka@example.net"]);
+  });
+  it("自分のアドレスのタブに届いたメールでは、そのアドレス自身は参加者に数えない（sendAs のアドレスに届いた1対1のメールはグループにしない）", () => {
+    const SALES = "sales@example.com";
+    const salesBook = buildOwnAddressBook(ME, [{ sendAsEmail: SALES, canSend: true }, { sendAsEmail: OTHER, canSend: true }]);
+    const groups = groupEmailsByOwnAddress([mkEmail({ id: "1", from: "田中 <tanaka@example.net>", to: SALES, labelIds: ["INBOX"] })], ME, salesBook, {} as Record<LocalKey, ChatConfig>);
+    expect(Object.keys(groups).filter(k => isAutoGroupKey(decodeRoomKey(encodeRoomKey(ME, k)).partnerKey))).toEqual([]);
   });
 });
 

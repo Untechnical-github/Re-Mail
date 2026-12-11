@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  buildOwnAddressBook, receivingAddresses, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom,
+  buildOwnAddressBook, receivingAddresses, participantSelfAddresses, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom,
   MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, senderChoices, initialSender, sendAsLoadStatus, type SenderChoice,
 } from "./ownAddresses";
 import { isMineEmail } from "./filterMatch";
@@ -226,6 +226,22 @@ describe("receivingAddresses（このアカウントに届くアドレス）", (
   it("sendAs が読めていないときは主アドレスと受信専用アドレス", () => {
     expect(receivingAddresses(buildOwnAddressBook("me@example.com", null, ["info@example.org"]))).toEqual(["me@example.com", "info@example.org"]);
     expect(receivingAddresses(buildOwnAddressBook("me@example.com", null))).toEqual(["me@example.com"]);
+  });
+});
+
+describe("participantSelfAddresses（グループの参加者から除く自分）", () => {
+  const book = buildOwnAddressBook("me@example.com", [
+    { sendAsEmail: "me@example.com", canSend: true },
+    { sendAsEmail: "me+alias@example.com", canSend: true },
+    { sendAsEmail: "family@example.net", canSend: true },
+    { sendAsEmail: "sales@example.com", canSend: true },
+  ], ["info@example.org"]);
+  it("このアカウントに届くアドレスと、そのチャットの自分のアドレス。sendAs のほかのアドレス（連携アカウントなど）は入れない", () => {
+    expect(participantSelfAddresses(book, "me@example.com")).toEqual(["me@example.com", "info@example.org", "me+alias@example.com"]);
+    expect(participantSelfAddresses(book, "Sales@Example.com")).toEqual(["me@example.com", "info@example.org", "me+alias@example.com", "sales@example.com"]);
+  });
+  it("自分のアドレスが空でも、届くアドレスだけを返す", () => {
+    expect(participantSelfAddresses(buildOwnAddressBook("me@example.com", null), "")).toEqual(["me@example.com"]);
   });
 });
 
