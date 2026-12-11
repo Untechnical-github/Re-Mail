@@ -244,15 +244,18 @@ export function useMailboxActions({
   // 場所ごとに異なる移動先へバッチ移動
   // 移動のコア処理。modal状態に依存せず exitAfterAction() も呼ばないため、
   // 継続フィルターの自動適用エンジン（バックグラウンド、モーダルもhistoryも関与しない）からも安全に呼べる
-  const applyMoveToIds = (groups: { ids: string[], destination: string }[]) => {
+  // 画面のメールの場所だけを変える（Gmail には送らない）。accountEmail を渡したときは、そのアカウントのメールだけを変える
+  // （チャットのアーカイブは、そのチャットのアカウントで自分で Gmail に送り、結果をまとめて伝える。useChatArchive.ts）
+  const moveOnScreen = (groups: { ids: string[], destination: string }[], accountEmail?: string) => {
     const allIds = groups.flatMap(g => g.ids);
     if (allIds.length === 0) return;
 
     const getDestForId = (id: string) => groups.find(g => g.ids.includes(id))?.destination;
+    const isCopy = (e: Email) => accountEmail ? (e.accountId || session?.user?.email || "") === accountEmail : isTargetCopy(e);
 
     const applyNewLabels = (e: Email): Email => {
       const dest = getDestForId(e.id);
-      if (!dest || !isTargetCopy(e)) return e;
+      if (!dest || !isCopy(e)) return e;
       const newLabels = (e.labelIds || []).filter((l: string) => l !== "INBOX" && l !== "TRASH" && l !== "SPAM");
       if (dest !== "ARCHIVE") newLabels.push(dest);
       return { ...e, labelIds: newLabels };
@@ -264,7 +267,11 @@ export function useMailboxActions({
 
     setEmails(nextEmails);
     setRevealedCrossPrompts((prev: string[]) => prev.filter(id => !allIds.includes(id)));
+  };
 
+  const applyMoveToIds = (groups: { ids: string[], destination: string }[]) => {
+    if (groups.every(g => g.ids.length === 0)) return;
+    moveOnScreen(groups);
     groups.forEach(({ ids, destination }) => {
       if (ids.length > 0) postMailboxChange("move", ids, destination as MoveDestination);
     });
@@ -453,7 +460,7 @@ export function useMailboxActions({
   };
 
   return {
-    applyArchiveToIds, applyPinToIds, executeResetSelection, executePin, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, executeBatchMove,
+    applyArchiveToIds, applyPinToIds, executeResetSelection, executePin, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove,
     enterSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
   };
 }

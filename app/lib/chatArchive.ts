@@ -92,3 +92,39 @@ export function newArchiveTargets(chatEmails: Email[], cutoffMs: number): string
     })
     .map(e => e.id);
 }
+
+// チャットのアーカイブ・解除の結果（1回の操作の全チャット分をまとめる）。
+// moved＝Gmail で動かせた数、failed＝Gmail が受け付けなかった数、listFailed＝読み込んでいないメールを Gmail で探せなかった、
+// errored＝途中で例外が起きた、truncated＝上限で打ち切った
+export type ChatMoveResult = { moved: number; failed: number; listFailed: boolean; errored: boolean; truncated: boolean };
+export const EMPTY_CHAT_MOVE_RESULT: Readonly<ChatMoveResult> = Object.freeze({ moved: 0, failed: 0, listFailed: false, errored: false, truncated: false });
+export function addChatMoveResult(a: ChatMoveResult, b: ChatMoveResult): ChatMoveResult {
+  return { moved: a.moved + b.moved, failed: a.failed + b.failed, listFailed: a.listFailed || b.listFailed, errored: a.errored || b.errored, truncated: a.truncated || b.truncated };
+}
+
+// 結果をどう伝えるか。失敗が無いときだけ成功を伝え、失敗があるときは、何がどれだけできなかったかを1つのトーストで伝える
+// （以前は画面に読み込み済みのメールの移動を別に送っていて、成功と失敗のトーストが同時に出ることがあった）
+export function chatMoveResultToast(mode: "archive" | "unarchive", r: ChatMoveResult): { kind: "error" | "info"; message: string } {
+  const verb = mode === "archive" ? "アーカイブ" : "受信箱に戻";
+  if (r.failed > 0 || r.listFailed || r.errored) {
+    const parts: string[] = [];
+    if (r.failed > 0) {
+      parts.push(mode === "archive"
+        ? `${r.failed}件のメールを Gmail でアーカイブできませんでした（画面では移って見えても、再読み込みすると受信箱に戻ります）。`
+        : `${r.failed}件のメールを受信箱に戻せませんでした（画面では移って見えても、再読み込みするとアーカイブに戻ります）。`);
+    }
+    if (r.listFailed) parts.push(`読み込んでいないメールを Gmail で探せなかったため、その分は${mode === "archive" ? "アーカイブしていません" : "受信箱に戻していません"}。`);
+    if (r.errored) parts.push(`途中で失敗したため、${mode === "archive" ? "アーカイブできていない" : "受信箱に戻せていない"}メールがあります。`);
+    if (r.moved > 0) parts.push(`${r.moved}件は${mode === "archive" ? "アーカイブしました" : "受信箱に戻しました"}。`);
+    parts.push(mode === "archive" ? "時間をおいてもう一度アーカイブするか、純正 Gmail で操作してください。" : "時間をおいてもう一度お試しいただくか、純正 Gmail で操作してください。");
+    return { kind: "error", message: parts.join("") };
+  }
+  if (r.truncated) {
+    return { kind: "info", message: mode === "archive"
+      ? `メールが多いため、${MAX_CHAT_ARCHIVE_IDS}件ずつアーカイブしています。もう一度アーカイブすると続きをアーカイブします。`
+      : `メールが多いため、${MAX_CHAT_ARCHIVE_IDS}件だけ${verb}しました。残りは純正 Gmail で受信箱に移してください。` };
+  }
+  return { kind: "info", message: mode === "archive"
+    ? `${r.moved}件のメールをアーカイブしました。これから届くメールも自動でアーカイブします（フィルターの一覧から解除できます）`
+    : `アーカイブを解除し、${r.moved}件のメールを受信箱に戻しました` };
+}

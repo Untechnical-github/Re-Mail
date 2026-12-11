@@ -572,13 +572,14 @@ export function useMailApp() {
   // 画面とこの先のフックは、自動で作ったグループを重ねた設定（roomConfigs）を見る。保存の重ね合わせ（updateChatConfig）も
   // chatConfigsRef を元にするので、自動のグループを名前変更・ピン留めしたときは、グループとしての値ごと保存される
   useEffect(() => { chatConfigsRef.current = roomConfigs; }, [roomConfigs]);
-  // 開いているチャットが個人/グループ/フィルターのどれかに応じて、チャット一覧のタブも合わせる（一覧から今開いているチャットが消えないように）
+  // 開いているチャットが個人/グループのどちらかに応じて、チャット一覧のタブも合わせる（一覧から今開いているチャットが消えないように）。
+  // 合わせるのは、開いているチャットが変わったときと、そのチャットの種類が変わった（読み込みで分かった）ときだけ。
+  // roomConfigs 全体を見ると、ほかのチャットのピン留めなどで設定が変わるたびに、手で切り替えたタブを開いているチャットのタブへ引き戻してしまう
+  const selectedChatTab = selectedSender ? chatConfigTab(roomConfigs[selectedSender]) : null;
   useEffect(() => {
-    if (!selectedSender) return;
-    const wantTab = chatConfigTab(roomConfigs[selectedSender]);
-    if (wantTab !== activeChatTab) changeChatTab(wantTab);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedSender, roomConfigs]);
+    if (selectedChatTab && selectedChatTab !== activeChatTab) changeChatTab(selectedChatTab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 手で切り替えたタブ（activeChatTab）は上書きしないので入れない
+  }, [selectedSender, selectedChatTab]);
 
   // 下書きチャットから離れたとき、何も書いていなければ一覧から消す（useDrafts.ts）
   useDraftChatCleanup({
@@ -732,7 +733,7 @@ export function useMailApp() {
 
   // 選択したチャット・メールへの操作と、継続フィルターの自動適用・開いたら既読にする は useMailboxActions.ts
   const {
-    applyArchiveToIds, applyPinToIds, executeResetSelection, executePin, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, executeBatchMove,
+    applyArchiveToIds, applyPinToIds, executeResetSelection, executePin, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove,
     enterSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
   } = useMailboxActions({
     session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, emails, setEmails,
@@ -745,7 +746,7 @@ export function useMailApp() {
   // チャットのアーカイブ／解除（Gmail のアーカイブ＋継続ルール）は useChatArchive.ts
   const { isArchivedRoom, archiveChats, unarchiveChats } = useChatArchive({
     session, chatConfigs: roomConfigs, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers, roomDisplayName,
-    updateChatConfig, deleteChatConfigByRoomKey, applyMoveToIds, showErrorToast, showInfoToast,
+    updateChatConfig, deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast,
   });
 
   // 検索バーと、検索結果・返信元へのジャンプは useFindBar.ts
