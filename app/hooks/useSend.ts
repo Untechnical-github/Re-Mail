@@ -15,6 +15,7 @@ import { buildReferences, pickSendAs, chatSendAs, formatQuoteHeader, quoteTimeOf
 import { finalizeOutgoing, headersOf, fromHeaderOf, type SendApiPayload } from "../lib/outgoingMail";
 import { judgeDraftSend, type DraftSendVerdict } from "../lib/gmailDrafts";
 import { logError, logWarn } from "../lib/safeLog";
+import { createSendTrace, nextSendRequest, type SendTrace } from "../lib/sendTrace";
 import type { useSendAs } from "./useSendAs";
 import type { useDrafts, Attachment } from "./useDrafts";
 import type { ComposeDialog } from "./useMailApp";
@@ -92,8 +93,10 @@ export function useSend({
   gmailDrafts: GmailDraftSyncApi;
 }) {
   // 送信 API を呼ぶ。送信は自動で再試行しない（二重送信になるため）。
-  // 結果が分からないとき（ブラウザと Worker の通信断、Worker が途中で落ちた）は送信済みフォルダと照合する
-  const postSendApi = async (payload: SendApiPayload, messageId: string): Promise<SendApiResult> => {
+  // 結果が分からないとき（ブラウザと Worker の通信断、Worker が途中で落ちた）は送信済みフォルダと照合する。
+  // 呼ぶたびに送信の印（sendId・requestId・attempt）を付ける（二重送信の切り分け用。sendTrace.ts）
+  const postSendApi = async (payload: SendApiPayload, messageId: string, trace: SendTrace): Promise<SendApiResult> => {
+    const req = nextSendRequest(trace);
     const sentAfterMs = Date.now();
     const verify = async (): Promise<SendApiResult> => {
       try {
@@ -113,7 +116,7 @@ export function useSend({
     try {
       res = await fetch("/api/emails", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "send", ...payload, messageId }),
+        body: JSON.stringify({ action: "send", ...payload, messageId, ...req }),
       });
     } catch {
       return verify();
@@ -127,19 +130,21 @@ export function useSend({
     // JSON を返さない 5xx は Worker が途中で落ちた可能性があり、送れたかどうか分からないので照合する
     if (res.status >= 500 && !err.error) return verify();
     // 原因を追えるよう、段階・ステータス・Gmail の理由コードだけを残す
-    logWarn(`send.failed.${err.stage || "send"}`, { status: err.status ?? res.status, reason: err.reason });
+    logWarn(`send.failed.${err.stage || "send"}`, { status: err.status ?? res.status, reason: err.reason, ...req });
     return { ok: false, reason: "failed", status: res.status, code: err.error, gmailReason: err.reason };
   };
 
   // 送信して、成功なら onSent、失敗ならトースト、結果が分からなければ再送するかを確認する。
-  // 再送するときは同じ Message-ID を使う（最初の分が遅れて届いていた場合に、同じメールとして扱われやすくするため）
+  // 再送するときは同じ Message-ID を使う（最初の分が遅れて届いていた場合に、同じメールとして扱われやすくするため）。
+  // 送信の印（trace）も再送では引き継ぐ（同じ sendId で attempt が増える）
   const sendWithConfirm = async (
     payload: SendApiPayload,
     label: "送信" | "転送",
     onSent: (sent: { id?: string; threadId?: string }) => void,
     messageId: string = makeMessageId(crypto.getRandomValues(new Uint8Array(40))),
+    trace: SendTrace = createSendTrace(),
   ): Promise<void> => {
-    const r = await postSendApi(payload, messageId);
+    const r = await postSendApi(payload, messageId, trace);
     if (r.ok) { onSent(r); return; }
     if (r.reason === "failed") {
       showSendFailure(r, label);
@@ -153,7 +158,7 @@ export function useSend({
       resend: async () => {
         setSendConfirm(null);
         setIsSending(true);
-        try { await sendWithConfirm(payload, label, onSent, messageId); } finally { setIsSending(false); }
+        try { await sendWithConfirm(payload, label, onSent, messageId, trace); } finally { setIsSending(false); }
       },
     });
   };
@@ -219,7 +224,8 @@ export function useSend({
   // 最後の保存から変わっていれば今の中身を付けて送る（withContent）。自動では再送しない
   // 中身を付けないときは、最後に読んだ・保存した下書きのメッセージ ID（expectMessageId）を渡し、Gmail 側で書き換えられていたら送らない
   // （画面に無い中身を送らない）
-  const postDraftSendApi = async (payload: SendApiPayload, draftId: string, withContent: boolean, messageId: string, expectMessageId: string | null): Promise<DraftSendVerdict> => {
+  const postDraftSendApi = async (payload: SendApiPayload, draftId: string, withContent: boolean, messageId: string, expectMessageId: string | null, trace: SendTrace): Promise<DraftSendVerdict> => {
+    const req = nextSendRequest(trace);
     const sentAfterMs = Date.now();
     // 中身を付けないときは、照合に使う宛先・件名・本文の文字だけを渡す（添付・画像は送らない）
     const body = withContent ? payload : { ...payload, bodyHtml: undefined, attachments: undefined, inlineImages: undefined, draftAttachments: undefined };
@@ -238,7 +244,7 @@ export function useSend({
     try {
       res = await fetch("/api/emails", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "draftSend", ...body, draftId, withContent, messageId, expectMessageId: expectMessageId || undefined }),
+        body: JSON.stringify({ action: "draftSend", ...body, draftId, withContent, messageId, expectMessageId: expectMessageId || undefined, ...req }),
       });
     } catch {
       return judgeDraftSend({ status: null, verify: await verify() });
@@ -247,7 +253,7 @@ export function useSend({
     // JSON を返さない 5xx は Worker が途中で落ちた可能性があり、送れたかどうか分からないので照合する
     if (res.status >= 500 && !d.error) return judgeDraftSend({ status: null, verify: await verify() });
     const verdict = judgeDraftSend({ status: res.status, error: d.error, reason: d.reason, id: d.id, threadId: d.threadId });
-    if (verdict.kind === "failed") logWarn("draft.send.failed", { status: res.status, reason: d.reason });
+    if (verdict.kind === "failed") logWarn("draft.send.failed", { status: res.status, reason: d.reason, ...req });
     return verdict;
   };
 
@@ -257,8 +263,9 @@ export function useSend({
   const sendDraftWithConfirm = async (
     payload: SendApiPayload, draft: { room: RoomKeyStr; draftId: string; withContent: boolean; messageId: string; expectMessageId: string | null },
     onSent: (sent: { id?: string; threadId?: string }) => void, onAlreadySent: () => void,
+    trace: SendTrace = createSendTrace(),
   ): Promise<boolean> => {
-    const v = await postDraftSendApi(payload, draft.draftId, draft.withContent, draft.messageId, draft.expectMessageId);
+    const v = await postDraftSendApi(payload, draft.draftId, draft.withContent, draft.messageId, draft.expectMessageId, trace);
     if (v.kind === "sent") { onSent(v); return false; }
     if (v.kind === "conflict") {
       // 読み直しで、書き換えていない入力は最新の中身に入れ替わり、書き換えている入力には「どちらを残すか」を聞く
@@ -277,7 +284,7 @@ export function useSend({
           setIsSending(true);
           gmailDrafts.sendingRoomsRef.current.add(draft.room);
           let conflict = false;
-          try { conflict = await sendDraftWithConfirm(payload, draft, onSent, onAlreadySent); } finally {
+          try { conflict = await sendDraftWithConfirm(payload, draft, onSent, onAlreadySent, trace); } finally {
             gmailDrafts.sendingRoomsRef.current.delete(draft.room);
             setIsSending(false);
           }
@@ -298,7 +305,8 @@ export function useSend({
         setSendConfirm(null);
         setIsSending(true);
         // 新しいメールは新しい Message-ID で送る（確かめられなかったときの再送は、同じメールとして扱われやすいよう同じものを使う）
-        try { await sendWithConfirm(payload, "送信", onSent, v.kind === "askNew" ? undefined : draft.messageId); } finally { setIsSending(false); }
+        // 送信の印は引き継ぐ（ダイアログから続けた同じ送信操作として数える）
+        try { await sendWithConfirm(payload, "送信", onSent, v.kind === "askNew" ? undefined : draft.messageId, trace); } finally { setIsSending(false); }
       },
     });
     return false;

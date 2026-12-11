@@ -11,6 +11,7 @@ import type { MimeInlinePart } from "../../lib/mime";
 import { summarizeHistory, draftHistory, type GmailHistoryRecord } from "../../lib/historySync";
 import { classifySendStatus, isRateLimitReason, gmailErrorReason, makeMessageId, isValidMessageId, matchSentMessage, addressSet, type SendOutcome, type SentExpectation } from "../../lib/sendVerify";
 import { logError, logWarn, logInfo } from "../../lib/safeLog";
+import { pickSendTrace, type SendTraceFields } from "../../lib/sendTrace";
 import { labelChangeFor, readLabelChange, sanitizeMessageIds, chunkIds } from "../../lib/mailboxOps";
 import { validateSendHeaders } from "../../lib/composeRecipients";
 import { validateInlineImages } from "../../lib/inlineImages";
@@ -60,8 +61,9 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const INLINE_IMAGE_LIMIT = 30;
 
 // 送信は fetchWithRetry を通さない（5xx やタイムアウトでも Gmail 側では送れていることがあり、
-// 再試行すると二重送信になる）。再試行するのは、Gmail が受け付けを断った（＝送られていない）429 とレート制限の 403 だけ
-async function postSendOnce(upload: { body: Uint8Array<ArrayBuffer>; contentType: string }, accessToken: string, url: string = GMAIL_SEND_URL): Promise<{ outcome: SendOutcome; res?: Response }> {
+// 再試行すると二重送信になる）。再試行するのは、Gmail が受け付けを断った（＝送られていない）429 とレート制限の 403 だけ。
+// trace は画面から届いた送信の印（ログにだけ付ける）
+async function postSendOnce(upload: { body: Uint8Array<ArrayBuffer>; contentType: string }, accessToken: string, url: string = GMAIL_SEND_URL, trace: SendTraceFields = {}): Promise<{ outcome: SendOutcome; res?: Response }> {
   const maxAttempts = 3;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let res: Response;
@@ -74,13 +76,13 @@ async function postSendOnce(upload: { body: Uint8Array<ArrayBuffer>; contentType
       });
     } catch (e) {
       // タイムアウト・通信断。Gmail に届いたかどうか分からない
-      logWarn("send.noResponse", {}, e);
+      logWarn("send.noResponse", { ...trace }, e);
       return { outcome: "unknown" };
     }
     const reason = res.status === 403 ? gmailErrorReason(await res.clone().json().catch(() => null)) : undefined;
     const outcome = classifySendStatus(res.status, reason);
     if (outcome !== "retry") return { outcome, res };
-    logWarn("send.rateLimited", { status: res.status, count: attempt });
+    logWarn("send.rateLimited", { status: res.status, count: attempt, ...trace });
     if (attempt === maxAttempts) return { outcome: "failed", res };
     const retryAfterSec = Number(res.headers.get("Retry-After"));
     const waitMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? Math.min(retryAfterSec * 1000, 10_000) : 500 * 2 ** attempt + Math.random() * 300;
@@ -276,12 +278,12 @@ async function draftEquals(accessToken: string, draftId: string, exp: SentExpect
 }
 
 // 下書きを送って結果が分からなかったとき：下書きが残っていれば送られていない（draftExists）。無ければ送信済みと照合する
-async function verifyDraftSend(accessToken: string, draftId: string, exp: SentExpectation): Promise<{ found: { id: string; threadId: string } | null; draftExists: boolean }> {
+async function verifyDraftSend(accessToken: string, draftId: string, exp: SentExpectation, trace: SendTraceFields = {}): Promise<{ found: { id: string; threadId: string } | null; draftExists: boolean }> {
   await sleep(1500);
   const st = await getDraftState(accessToken, draftId);
   if (st.state === "ok") return { found: null, draftExists: true };
   const found = await findSentMessage(accessToken, exp);
-  logInfo("draft.send.verified", { count: found ? 1 : 0 });
+  logInfo("draft.send.verified", { count: found ? 1 : 0, ...trace });
   return { found, draftExists: false };
 }
 
@@ -340,7 +342,7 @@ async function prepareSendMime(bodyData: Record<string, unknown>, accessToken: s
   // 1件も無い・壊れているときは送らない（宛先を勝手に直さない）
   const checked = validateSendHeaders({ to: bodyData.to, cc: bodyData.cc, bcc: bodyData.bcc });
   if (!checked.ok) {
-    logWarn("send.invalidRecipients", { reason: checked.error });
+    logWarn("send.invalidRecipients", { reason: checked.error, ...pickSendTrace(bodyData) });
     return { ok: false, response: NextResponse.json({ error: checked.error }, { status: 400 }) };
   }
   const { to, cc, bcc } = checked.headers;
@@ -381,7 +383,7 @@ async function prepareSendMime(bodyData: Record<string, unknown>, accessToken: s
   if (bodyData.inlineImages !== undefined) {
     const checkedInline = validateInlineImages(bodyData.inlineImages);
     if (!checkedInline.ok) {
-      logWarn("send.invalidInlineImages", { count: Array.isArray(bodyData.inlineImages) ? bodyData.inlineImages.length : 0 });
+      logWarn("send.invalidInlineImages", { count: Array.isArray(bodyData.inlineImages) ? bodyData.inlineImages.length : 0, ...pickSendTrace(bodyData) });
       return { ok: false, response: NextResponse.json({ error: "INVALID_INLINE_IMAGES" }, { status: 400 }) };
     }
     inline.push(...checkedInline.images);
@@ -903,6 +905,8 @@ export async function POST(request: Request) {
 
     // ① メールの送信
     if (action === "send" || !action) {
+      const startedAt = Date.now();
+      const trace = pickSendTrace(bodyData);
       const prep = await prepareSendMime(bodyData, accessToken);
       if (!prep.ok) return prep.response;
       const { segments, messageId, threadId, exp } = prep;
@@ -910,23 +914,23 @@ export async function POST(request: Request) {
       // メール本体をそのまま送る（JSON 用に base64 で包み直さないので、サイズも約 1.37 倍に膨らまない）
       const upload = buildGmailUploadBody(segments, threadId);
 
-      const { outcome, res } = await postSendOnce(upload, accessToken);
+      const { outcome, res } = await postSendOnce(upload, accessToken, GMAIL_SEND_URL, trace);
 
       if (outcome === "unauthorized") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       if (outcome === "failed") {
         // Gmail の生の応答は宛先などを含みうるので、理由コードだけを返す
         const reason = gmailErrorReason(await res?.json().catch(() => null));
-        logError("send.failed", { status: res?.status, reason });
+        logError("send.failed", { status: res?.status, reason, durationMs: Date.now() - startedAt, ...trace });
         return NextResponse.json({ error: "Failed to send email", reason, messageId }, { status: res?.status || 500 });
       }
       if (outcome === "unknown") {
-        if (res) logWarn("send.serverError", { status: res.status });
+        if (res) logWarn("send.serverError", { status: res.status, ...trace });
         const found = await findSentMessage(accessToken, exp);
         if (found) {
-          logInfo("send.verifiedSent", { messageId: found.id, threadId: found.threadId });
+          logInfo("send.verifiedSent", { messageId: found.id, threadId: found.threadId, durationMs: Date.now() - startedAt, ...trace });
           return NextResponse.json({ success: true, id: found.id, threadId: found.threadId, messageId, verified: true });
         }
-        logError("send.unconfirmed");
+        logError("send.unconfirmed", { durationMs: Date.now() - startedAt, ...trace });
         // 自動では再送しない。送れていないことを伝え、再送するかは利用者に決めてもらう
         return NextResponse.json({ error: "SEND_UNCONFIRMED", messageId }, { status: 502 });
       }
@@ -937,6 +941,7 @@ export async function POST(request: Request) {
       // Gmailが実際に採番したメッセージID/スレッドIDをクライアントへ返す。
       // グループチャットで送信したメールをリロード後も正しく識別するために必要
       const sentData = (await res!.json().catch(() => ({}))) as { id?: string; threadId?: string };
+      logInfo("send.ok", { messageId: sentData.id, durationMs: Date.now() - startedAt, ...trace });
       return NextResponse.json({ success: true, id: sentData.id, threadId: sentData.threadId, messageId });
     }
 
@@ -1013,6 +1018,8 @@ export async function POST(request: Request) {
       if (!isValidDraftId(bodyData.draftId)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
       const draftId: string = bodyData.draftId;
       const withContent = bodyData.withContent === true;
+      const startedAt = Date.now();
+      const trace = pickSendTrace(bodyData);
       const prep = await prepareSendMime(bodyData, accessToken);
       if (!prep.ok) return prep.response;
       const { segments, messageId, threadId, exp } = prep;
@@ -1026,18 +1033,18 @@ export async function POST(request: Request) {
         if (cur.state === "unauthorized") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         if (cur.state === "error") return NextResponse.json({ error: "Failed to send email", reason: cur.reason, messageId }, { status: cur.status });
         if (cur.state === "ok" && cur.messageId !== expect) {
-          logInfo("draft.send.conflict", { messageId: cur.messageId });
+          logInfo("draft.send.conflict", { messageId: cur.messageId, ...trace });
           return NextResponse.json({ error: "DRAFT_CONFLICT", messageId: cur.messageId }, { status: 409 });
         }
       }
       const upload = withContent
         ? buildDraftUploadBody(segments, draftId, threadId)
         : { body: new TextEncoder().encode(JSON.stringify({ id: draftId })), contentType: "application/json" };
-      const { outcome, res } = await postSendOnce(upload, accessToken, withContent ? `${GMAIL_DRAFTS_UPLOAD_URL}/send?uploadType=multipart` : `${GMAIL_DRAFTS_URL}/send`);
+      const { outcome, res } = await postSendOnce(upload, accessToken, withContent ? `${GMAIL_DRAFTS_UPLOAD_URL}/send?uploadType=multipart` : `${GMAIL_DRAFTS_URL}/send`, trace);
       if (outcome === "unauthorized") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       if (outcome === "ok") {
         const sent = (await res!.json().catch(() => ({}))) as { id?: string; threadId?: string };
-        logInfo("draft.sent", { messageId: sent.id });
+        logInfo("draft.send.ok", { messageId: sent.id, durationMs: Date.now() - startedAt, ...trace });
         return NextResponse.json({ success: true, id: sent.id, threadId: sent.threadId, messageId });
       }
       // ほかで送信・削除された下書きは 404 のほか、送ったあとの下書きでは 400 invalidArgument が返る（2026-10-25 に実機で確認）。
@@ -1047,19 +1054,19 @@ export async function POST(request: Request) {
         // ほかで送信・削除された。送信済みに同じメールがあれば「送信済み」、無ければ利用者に確かめる（ここでは送らない）。
         // 純正から送られたのは少し前のことがあるので、照合する時刻の幅を広げる
         const found = await findSentMessage(accessToken, { ...exp, sentAfterMs: exp.sentAfterMs - 24 * 3600_000 });
-        logInfo("draft.send.gone", { count: found ? 1 : 0 });
+        logInfo("draft.send.gone", { count: found ? 1 : 0, ...trace });
         return found
           ? NextResponse.json({ error: "DRAFT_ALREADY_SENT", id: found.id, threadId: found.threadId }, { status: 409 })
           : NextResponse.json({ error: "DRAFT_GONE" }, { status: 404 });
       }
       if (outcome === "failed") {
         const reason = gmailErrorReason(await res?.json().catch(() => null));
-        logError("draft.send.failed", { status: res?.status, reason });
+        logError("draft.send.failed", { status: res?.status, reason, durationMs: Date.now() - startedAt, ...trace });
         return NextResponse.json({ error: "Failed to send email", reason, messageId }, { status: res?.status || 500 });
       }
       // 送れたか分からない：下書きが残っていれば送られていない。無ければ送信済みと照合する（自動では再送しない）
-      if (res) logWarn("draft.send.serverError", { status: res.status });
-      const verdict = await verifyDraftSend(accessToken, draftId, exp);
+      if (res) logWarn("draft.send.serverError", { status: res.status, ...trace });
+      const verdict = await verifyDraftSend(accessToken, draftId, exp, trace);
       if (verdict.found) return NextResponse.json({ success: true, id: verdict.found.id, threadId: verdict.found.threadId, messageId, verified: true });
       return NextResponse.json({ error: verdict.draftExists ? "SEND_UNCONFIRMED" : "SEND_UNVERIFIED", messageId }, { status: 502 });
     }

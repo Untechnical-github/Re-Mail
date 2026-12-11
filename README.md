@@ -55,7 +55,7 @@ Gmail を **LINE / Discord のようなチャット形式** で読み書きす�
 #### ルール1：個人情報を漏らさない・貯めない
 1. **サーバー（D1 / R2 / KV / ログ）にメールの中身を置かない。** 本文・件名・添付・HTML は Worker を「通過」するだけで、保存しない。
 2. **サーバーに平文の個人情報を置かない。** メールアドレス・相手の名前・フィルターのキーワードなど、D1 に残す必要があるものは暗号化するか HMAC にして保存する（§8）。
-3. **ログに個人情報を出さない。** ログは必ず `safeLog.ts` を通す。出してよいのは「処理名・HTTP ステータス・Gmail のエラー理由コード・メッセージ ID／スレッド ID・件数・所要時間」だけ。
+3. **ログに個人情報を出さない。** ログは必ず `safeLog.ts` を通す。出してよいのは「処理名・HTTP ステータス・Gmail のエラー理由コード・メッセージ ID／スレッド ID・件数・所要時間・送信の印（ランダムな16進と試行回数）」だけ。
 4. **第三者に何も送らない。** 解析ツール・広告・外部 CDN・外部フォントを使わない。HTML メールのリモート画像やトラッキングピクセルは、本人の操作（または、開封が送り手に伝わると説明したうえで本人が選んだ設定）がない限り読み込まない（§15.3）。
 5. **端末内の保存は「消せる・分かれている・最小限」。** IndexedDB / localStorage のキャッシュは Google アカウントごとに分け、ログアウトで必ず消す（アカウントを1つだけログアウトしたときは、そのアカウントの分を消す）。利用者が選ぶ設定は、端末ではなく D1 に暗号化して持つ。
 6. **権限は最小限。** OAuth スコープは必要なものだけにする。足すときはこの README に理由を書く。ブラウザに渡すセッションにも Gmail のアクセストークンを入れない。
@@ -635,6 +635,7 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
    - 結果が分からない：下書きが残っていれば「送信されていません。再送しますか？」（再送は同じ下書きを `drafts.send`）。無ければ送信済みと照合し、見つからなければ「送信できたか確認できませんでした。Gmail の送信済みを確認してから、必要なら再送してください。」
    - **Gmail は下書きの Message-ID を、保存のときと `drafts.send` のときの両方で付け替える**（実機で確認。こちらで付けた `<CA…>` も、保存したときに Gmail が付けたものも、送ったメールには残らない）。そのため下書きを送ったあとの照合は、`rfc822msgid:` では見つからず、宛先・件名・時刻・本文の冒頭（上の 5 と同じ）で行う。ほかで送られた（404）ときは、時刻の幅を24時間に広げて直近10件から探す。
 7. 実 ID が取れなかったとき（照合でも ID が分からないとき）だけ、画面に `fake-` で始まる仮 ID のメールを置く。次に一覧を取ったとき、`reconcileFakeSentEmails` で本物と重複する仮のメールを消す。仮 ID は Gmail に存在しないので、API に渡さない。
+8. **二重送信の計測**（`sendTrace.ts`。送信の挙動は変えず、ログに印を付けるだけ）：画面は1回の送信操作（再送ダイアログからの再送・「新しいメールとして送る」を含む一連）ごとにランダムな16進の `sendId` を作り、`send` / `draftSend` を実際に呼ぶたびに新しい `requestId` と `attempt`（その操作の中で何回目か。1から）を付ける（`createSendTrace` / `nextSendRequest`。通常送信と下書き送信で共通）。サーバーは形を確かめて（`pickSendTrace`。16進16〜32文字・`attempt` は1〜100の整数。合わないものは捨てる）ログにだけ付ける。成功は `send.ok` / `draft.send.ok`（Gmail のメッセージ ID・所要時間・3つの印）、失敗・結果不明（`send.failed` / `send.serverError` / `send.verifiedSent` / `send.unconfirmed` / `send.rateLimited` / `send.noResponse` / `send.invalidRecipients` / `send.invalidInlineImages` / `draft.send.*`）にも同じ3つを付ける。照合（`verifySent`）は送信ではないので印を付けず、`send.ok` も出さない。読み方：同じ `requestId` が2回＝通信経路での繰り返し、同じ `sendId` で `attempt` が増える＝再送ダイアログ経由、`sendId` が違う＝送信操作が2回始まった。
 
 ---
 
@@ -754,6 +755,7 @@ type FilterCriteria = {
 | ★`recipients.ts` | §10.4。`planReply`（純正 Gmail と同じ返信・全員に返信の宛先） |
 | ★`composeRecipients.ts` | §10.4。入力欄の送信先：`normalizeRecipients`（重なり・上限・形）・`recipientsFromHeader` / `recipientsHeader`・`summarizeRecipients`（「山田さん ほか2名（Cc 1・Bcc 1）」）・`pickMoveTarget`・`excludesPartner`・`replyChoices`・`originalParticipants`・`quoteGoesToOutsiders`・`validateSendHeaders`（サーバーの宛先の検証）・`sentRecipientCounts` / `receivedRole`（宛先の表示設定） |
 | ★`sendVerify.ts` | §10.1・§10.6 |
+| `sendTrace.ts` | 送信の印（`createSendTrace` / `nextSendRequest` / `pickSendTrace`。§10.6 の 8） |
 | ★`emailHtml.ts` | §15.3 |
 | ★`composeHtml.ts` | §10.3・§15.6。入力欄の HTML：`sanitizeHtml(html, "paste" / "trusted")`（安全化。貼り付けは §2 の書式だけに減らす）・`normalizeComposeHtml`（純正の形に整える）・`composeHtmlToText`（テキスト版）・`withSignature` / `signatureOf` / `sameSignature`・`buildQuoteHtml` / `withQuote` / `hasQuote`・`isComposeBodyEmpty`（署名・引用を除いて文字・画像・表があるか）・`mapImageSources` / `imageCids`（blob: と cid:）・`imageDimensions`（小・最適・元のサイズ）・`makeInlineContentId`・`textToComposeHtml`（文字だけの古い下書き）・`isDangerousElement` / `isDangerousAttribute`（安全化と見張りで共通の決まり）・上限 `COMPOSE_LIMITS`。ブラウザでだけ使う `safeFragment` / `replaceContent` / `insertSafeHtml`（入力欄に HTML を入れる唯一の入口） |
 | ★`htmlTree.ts` | HTML を1回なめて木にする（`parseHtml`。入れ子は100まで、超えた部分は文字だけ）・戻す（`serializeHtml`。値と文字は必ずエスケープ）・文字参照を戻す（`decodeEntities`）。DOMParser を使わないので、テスト・Worker でも同じに動く |
@@ -1120,9 +1122,10 @@ frame-ancestors 'none'
 
 ### 15.4 ログ（`safeLog.ts`）
 - `console.*` を直接使うことは ESLint の `no-console` で禁止している（例外は `safeLog.ts` だけ）。すべて `logError` / `logWarn` / `logInfo(op, fields, detail)` を通す。
-- 出すのは JSON 1行：`{ level, op, status?, count?, durationMs?, messageId?, threadId?, reason?, errorName? }`。
+- 出すのは JSON 1行：`{ level, op, status?, count?, durationMs?, messageId?, threadId?, sendId?, requestId?, attempt?, reason?, errorName? }`。
   - `op` は `^[A-Za-z0-9_.:-]{1,64}$`（違えば `invalid-op`）。
   - `messageId` / `threadId` は16進6〜32文字のときだけ。
+  - `sendId` / `requestId` は小文字の16進16〜32文字、`attempt` は1〜100の整数のときだけ（送信の印。§10.6 の 8）。
   - `reason` は `^[A-Za-z_]{1,64}$`（Gmail / OAuth の理由コード。渡された `detail` からも拾う）。
   - `errorName` は `^[A-Za-z]{1,40}$`（エラーの種類）。
 - **エラーの `message` は出さない**（URL の検索語やアドレスを含みうるため）。形が合わないものは捨てる。

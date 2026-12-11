@@ -1,7 +1,8 @@
 // 個人情報を出さないログ。console.* を直接使わず、必ずここを通す（eslint の no-console で強制している）。
-// 本番で出すのは「処理名・HTTP ステータス・Gmail のエラー理由コード・メッセージ／スレッド ID・件数・所要時間」だけ。
+// 本番で出すのは「処理名・HTTP ステータス・Gmail のエラー理由コード・メッセージ／スレッド ID・件数・所要時間・送信の印（sendTrace.ts）」だけ。
 // メールアドレス・名前・件名・本文・トークン・生の応答は、形を確かめて通らないものはすべて捨てる。
 // 開発環境（npm run dev）でだけ、原因を追いやすいようエラーの中身もそのまま出す。
+import { isTraceId, isSendAttempt } from "./sendTrace";
 
 export type LogFields = {
   status?: number;
@@ -10,6 +11,10 @@ export type LogFields = {
   threadId?: string;
   count?: number;
   durationMs?: number;
+  // 送信の印（sendTrace.ts）。ランダムな16進と試行回数だけで、中身は含まない
+  sendId?: string;
+  requestId?: string;
+  attempt?: number;
 };
 
 export type SafeLogRecord = { level: "error" | "warn" | "info"; op: string } & LogFields & { errorName?: string };
@@ -44,6 +49,9 @@ export function buildLogRecord(level: SafeLogRecord["level"], op: string, fields
   if (isNum(fields.durationMs)) record.durationMs = Math.round(fields.durationMs);
   if (typeof fields.messageId === "string" && GMAIL_ID_RE.test(fields.messageId)) record.messageId = fields.messageId;
   if (typeof fields.threadId === "string" && GMAIL_ID_RE.test(fields.threadId)) record.threadId = fields.threadId;
+  if (isTraceId(fields.sendId)) record.sendId = fields.sendId;
+  if (isTraceId(fields.requestId)) record.requestId = fields.requestId;
+  if (isSendAttempt(fields.attempt)) record.attempt = fields.attempt;
   const picked = pickFromError(detail);
   const reason = typeof fields.reason === "string" && REASON_RE.test(fields.reason) ? fields.reason : picked.reason;
   if (reason) record.reason = reason;
