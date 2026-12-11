@@ -391,7 +391,7 @@ Re-Mail/
 
 - `account_email = ""` の行は予約行。`chat_id` が `__GLOBAL_SETTINGS__`（共通設定）・`__ACCOUNT_SETTINGS__`（アカウント設定）。予約行は `chat_id` を HMAC にせず、中身をまるごと暗号化する。
 - **`custom_name` の中身（復号したあと）**：
-  - ただの文字列なら、チャットの表示名（名前変更）。
+  - ただの文字列なら、チャットの表示名（名前変更）。手動のグループは JSON で、作成時の名前を `createdName` に別に持つ（名前変更は `name` だけを上書きするので、リセットで作成時の名前に戻せる）。
   - `{` で始まれば JSON。チャット単位なら `ChatConfig`（§8.6）の一部。グループのメンバー・継続フィルターの条件などがここに入る（保存する形は `configName.ts`）。
   - メッセージ単位の設定（ピン留め）は、`chat_id` を Gmail のメッセージ ID にした行で、JSON に `roomId`（複合キー）を持つ。封筒ごと暗号化するので外からは見えない。
   - ピン留めは `is_pinned` の列だけで、メールの ID も中身も持たない（以前の永続読み込みの `forceFetch`・`ids` は 2026-12-11 に廃止。残っていても読まず、次に保存したときに消える）。保存の前に必ず `stripMailBodies`（`configStore.ts`）を通し、メール本体（`data`）が送られてきても書かない。
@@ -439,7 +439,7 @@ Re-Mail/
 
 ### 8.6 設定の型（`app/types/mail.ts`）
 `ChatConfig`（チャット単位）・`MessageConfig`（メッセージ単位）・`SelectionMode`・`ModalState`。`custom_name` の JSON はこの名前で保存するので、名前を変えると既存の設定が読めなくなる。要点：
-- `ChatConfig`：`customName` / `isPinned` / `isGroup` / `groupMembers`（ローカルキー）/ `groupMemberAddresses`（作成時に確定した実アドレス）/ `autoGroup`（自動で作ったグループを名前変更・ピン留めで保存したときの印。以前の `groupMode` は読まない）/ `filterCriteria`（継続フィルターの条件）/ `filterAction`（`archive` / `pin` / `move` / `delete` / `read` / `unread`。廃止した `hide` の行は読めるが、どのメールにも効かせない）/ `filterContinuous` / `filterDestination` / `filterCreatedAt` / `filterLastAppliedAt`。
+- `ChatConfig`：`customName` / `createdName`（手動のグループの作成時の名前。名前変更のリセットで戻す先）/ `isPinned` / `isGroup` / `groupMembers`（ローカルキー）/ `groupMemberAddresses`（作成時に確定した実アドレス）/ `autoGroup`（自動で作ったグループを名前変更・ピン留めで保存したときの印。以前の `groupMode` は読まない）/ `filterCriteria`（継続フィルターの条件）/ `filterAction`（`archive` / `pin` / `move` / `delete` / `read` / `unread`。廃止した `hide` の行は読めるが、どのメールにも効かせない）/ `filterContinuous` / `filterDestination` / `filterCreatedAt` / `filterLastAppliedAt`。
 - `MessageConfig`：`isPinned` / `roomId`（複合キー）。
 - 以前の永続読み込み（`forceFetch`・`persistedIds`）と、条件で集めるフィルターチャット（`isGroup` かつ `filterCriteria` の行。`filterIncludeExisting`）は 2026-12-11 に廃止した。フィルターチャットの行は設定の読み込み時に D1 から消す（`isLegacyFilterChat`。§13.12）。
 - チャット単位とメッセージ単位は、画面では**別のマップ**（`chatConfigs` / `messageConfigs`）に持つ。
@@ -909,7 +909,9 @@ type FilterCriteria = {
   - **解除**（アクションバーの「アーカイブ解除」〔選んだチャットがすべてアーカイブ済みのとき〕・トークの上・フィルターの一覧の「解除」）→ `confirm_unarchive`、または設定のアーカイブリストの「チャット」タブ（§14.6 の `archive_list`。同じ `unarchiveChats` を使う）：継続ルールの行を消し、そのチャットのアーカイブ済みのメール（チャットのアーカイブの前に1通ずつアーカイブしていたものも）をすべて受信箱に戻す（同じたどり方で `move` の `INBOX`）。
   - 迷惑メール・ゴミ箱のメールは、アーカイブでも解除でも動かさない（アーカイブへ出すならメールの「アーカイブ」を使う）。結果は全チャット分をまとめて1つのトーストで伝える（`chatMoveResultToast`）：失敗が無ければ「N件のメールをアーカイブしました…」だけ（対象0件も成功）。失敗があれば、Gmail が受け付けなかった件数（画面では移って見えても再読み込みで戻ること）・読み込んでいないメールを探せなかったこと・途中で失敗したこと・動かせた件数を分けて伝え、「時間をおいてもう一度…純正 Gmail で操作してください。」を添える（以前は読み込み済みのメールの移動を別に送っていたため、成功と失敗のトーストが同時に出ることがあった）。
   - Gmail API の量：アーカイブ・解除1回につき `messages.list` が（500件ごとに）1回、確かめが要るときは読み込んでいないメール50件ごとに `ids=`（詳細は1件ずつ）、`batchModify` が1000件ごとに1回。押したときだけ動く（自動では動かない）。継続ルールは新しく取ったメールに当てるだけで、Gmail の読み取りは増えない。
+- 移動・削除の画面の更新（`moveOnScreen`・`applyDeleteToIds`）は、呼んだ時点の描画の一覧ではなく最新の一覧（`emailsRef`／`setEmails(prev => …)`）に当てる（古い一覧で上書きして、検索や差分取得で足したメールを消さないため）。
 - ピン留め・名前変更・リセットは Re:Mail の中だけの設定で、Gmail は変えない。D1 のそのアカウントの置き場所に保存する（§8.3.1・§12.6）。
+- **名前変更とそのリセット**：名前は `customName`。手動のグループは作成時の名前を `createdName` に別に持ち、名前を空にして変更したときとリセットのときは `createdName` に戻す（`renameChat`・`nameAfterReset`。`configName.ts`）。個人チャットは相手の名前、自動のグループは参加者の名前に戻る。リセットの一覧に出すのは `isRenamed`（手動のグループは `createdName` と違うときだけ。`createdName` を持たない以前のグループは戻す先が無いので出さない）。名前が無い手動のグループは内部のキー（`group:…`）を出さず、メンバーの名前を並べて表示し（`roomDisplayName`）、名前変更の画面から付け直せる（2026-12-11 の本番テストで、名前変更のリセットが手動のグループの名前を消して内部 ID が出た）。
 - **ピン留め**：確認を出さずにその場で行い、上限は無い（2026-12-11 に上限と確認を廃止）。チャットは一覧の上に固定し（表示中の場所のメールが無くても出す）、メッセージはトークのピン留めの帯と印で出す。どちらも読み込み済みのメールだけが対象で、取得範囲の外のメールを読み込み足さない。ピン留めしたメールがゴミ箱・迷惑メールに移ったら、メッセージのピン留めを外す（`syncConfigs`）。ピン解除は `confirm_unpin` で確かめる。
 
 ### 13.11 継続フィルター（`useMailboxActions.ts`）
@@ -1047,7 +1049,7 @@ type FilterCriteria = {
 
 **メールの詳細（`EmailModal`）**：差出人・To・Cc（送ったメールなら Bcc も。設定に関係なく出す）・日時・場所（「場所: アーカイブ」のように文字で）・件名、HTML 本文（§15.3 の iframe）、「画像を表示」ボタン（リモートの画像があるときだけ）、添付の一覧、「Gmail で開く」。
 
-**添付（`AttachmentModal`）**：画像（ピンチ・ホイールで拡大）、PDF（Blob にして新しいタブで開く）、音声、動画、テキストのプレビュー。ダウンロードと共有（Web Share API があれば）。
+**添付（`AttachmentModal`）**：画像（ピンチ・ホイールで拡大）、PDF（Blob にして新しいタブで開く）、音声、動画、テキストのプレビュー。ダウンロードと共有（Web Share API があれば）。取得（`useEmailModals.ts` の `openAttachmentModal`）は、端末の保存先の読み出しに3秒、通信に40秒の期限を置き（`withTimeout`・`AbortController`。どちらかが返らなくても「読み込み中」のまま止まらない）、取れなかったら「ファイルを読み込めませんでした」と「再試行」ボタンを出してトーストでも伝える（`retryAttachmentModal`）。Gmail の base64url は `attachmentBase64FromGmail` で標準の base64（パディング付き）にする。開いていた添付の画面状態を復元するときも、メールのアカウント（`accountId`）を保存して同じアカウントで取り直す（以前は保存しておらず、連携アカウントのメールを主アカウントのメールとして取りに行っていた）。
 
 ### 14.7 検索モーダル
 - 対象のタブ：すべて／宛先名／アドレス／件名／本文。並び替え、場所とアカウントの絞り込み（検索条件。アカウントの絞り込みは開くたびに全アカウント表示から始める）。場所の絞り込みのチェックは件名・本文のタブにだけ出し、「すべて」タブにも同じ絞り込みをかける。初期値は受信箱・送信済み・アーカイブ（`searchBoxDefaults`。アーカイブしたチャットは通常の一覧に出ず検索から開くため。迷惑メール・ゴミ箱はチェックで足す）。以前は表示中の場所（受信箱＋送信済み）のままで、アーカイブしたメールはローカルの結果からも、サーバー検索で取り込んだ後の結果からも落ち、「見つかりませんでした」になっていた（2026-12-11）。アーカイブを解除したメールは受信箱に戻るので、同じ検索で見つかる。

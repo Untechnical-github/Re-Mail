@@ -4,7 +4,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 
 export function AttachmentModal({ app }: { app: MailAppHook }) {
   const { attachmentModal } = app.state;
-  const { closeAttachmentModal } = app.actions;
+  const { closeAttachmentModal, retryAttachmentModal } = app.actions;
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const imgContainerRef = useRef<HTMLDivElement>(null);
@@ -329,6 +329,12 @@ export function AttachmentModal({ app }: { app: MailAppHook }) {
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-gray-500 text-sm p-4 text-center">
               <span>{getFileIcon(mimeType, "w-9 h-9")}</span>
               <span>ファイルを読み込めませんでした</span>
+              {attachmentModal.attachmentId && (
+                <button onClick={() => retryAttachmentModal(attachmentModal)}
+                  className="mt-1 px-4 py-1.5 bg-[#5865F2] hover:bg-[#4752C4] text-white font-bold rounded text-sm transition">
+                  再試行
+                </button>
+              )}
             </div>
           )}
           {!isLoading && dataUrl && isImage && (

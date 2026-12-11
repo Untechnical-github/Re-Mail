@@ -7,6 +7,7 @@ import type { Email } from "../types/email";
 import { messageMatchesFilter, isActionBoxRestricted, getFindBarBoxKey, type OwnMatchContext } from "../lib/filterMatch";
 import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, encodeRoomKey, keysOf } from "../lib/roomKey";
 import { isChatArchiveRule, newArchiveTargets } from "../lib/chatArchive";
+import { nameAfterReset } from "../lib/configName";
 import { isShownEmail, type VisibleBoxes } from "../lib/visibleBoxes";
 import { logError, logWarn } from "../lib/safeLog";
 import { emailIdsByAccount, groupIdsByAccount, type MoveDestination, type MoveGroup } from "../lib/mailboxOps";
@@ -15,7 +16,7 @@ import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
 
 export function useMailboxActions({
-  session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, roomOfEmail, allUniqueEmails, emails, setEmails,
+  session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, roomOfEmail, allUniqueEmails, setEmails,
   chatConfigsRef, messageConfigsRef, updateMessageConfig, updateChatConfig, updateChatConfigByRoomKey, syncConfigs,
   resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
   showErrorToast, accountSettings, emailModal, ownContextOf,
@@ -29,7 +30,6 @@ export function useMailboxActions({
   // メール（アカウント＋ID）のルーム（useRooms.ts）
   roomOfEmail: (e: Email) => RoomKeyStr | undefined;
   allUniqueEmails: Email[];
-  emails: Email[];
   setEmails: SetState<Email[]>;
   chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
   messageConfigsRef: MutableRefObject<Record<RoomKeyStr, MessageConfig>>;
@@ -123,9 +123,14 @@ export function useMailboxActions({
           updateMessageConfig(asLocalKey(id), { isPinned: false }, resolveMessageAccountEmail(id, account));
         }
       } else if (category === "name") {
-        updateChatConfigByRoomKey(id as RoomKeyStr, { customName: undefined });
+        updateChatConfigByRoomKey(id as RoomKeyStr, { customName: nameAfterReset(chatConfigsRef.current[id as RoomKeyStr]) });
       }
     });
+  };
+
+  // 名前の変更。空にしたときは名前変更を外す（手動のグループは作成時の名前に戻す。名前を失わない）
+  const renameChat = (room: RoomKeyStr, input: string) => {
+    updateChatConfigByRoomKey(room, { customName: input.trim() || nameAfterReset(chatConfigsRef.current[room]) });
   };
 
   // 場所ごとの選択のモーダルからのピン留め（確認は出さずにその場で行う）
@@ -223,11 +228,9 @@ export function useMailboxActions({
         return e;
       };
 
-      const nextEmails = emails.map(applyTrashLabels);
-      // ゴミ箱に移したメールのピン留めを外す
-      syncConfigs(nextEmails, messageConfigsRef.current);
-
-      setEmails(nextEmails);
+      // 最新の一覧に当てる（moveOnScreen と同じ）
+      syncConfigs(emailsRef.current.map(applyTrashLabels), messageConfigsRef.current);
+      setEmails(prev => prev.map(applyTrashLabels));
       setRevealedCrossPrompts(prev => prev.filter(id => !trashIds.includes(id)));
 
       postMailboxChange("delete", trashIds, undefined, account);
@@ -279,11 +282,9 @@ export function useMailboxActions({
       return { ...e, labelIds: newLabels };
     };
 
-    const nextEmails = emails.map(applyNewLabels);
-    // ゴミ箱・迷惑メールに移したメールのピン留めを外す
-    syncConfigs(nextEmails, messageConfigsRef.current);
-
-    setEmails(nextEmails);
+    // 呼んだ時点の描画の emails ではなく最新の一覧に当てる（検索で足したメールや差分取得の結果を、古い一覧で上書きして消さない）
+    syncConfigs(emailsRef.current.map(applyNewLabels), messageConfigsRef.current);
+    setEmails(prev => prev.map(applyNewLabels));
     setRevealedCrossPrompts((prev: string[]) => prev.filter(id => !allIds.includes(id)));
   };
 
@@ -482,7 +483,7 @@ export function useMailboxActions({
   };
 
   return {
-    applyArchiveToIds, applyPinToIds, executeResetSelection, executePin, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
+    applyArchiveToIds, applyPinToIds, executeResetSelection, renameChat, executePin, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
     enterSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
   };
 }

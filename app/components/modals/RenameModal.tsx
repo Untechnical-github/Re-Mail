@@ -5,7 +5,7 @@ import type { ModalState } from "../../types/mail";
 // チャットの名前の変更
 export function RenameModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
   const { renameInput } = app.state;
-  const { setRenameInput, updateChatConfigByRoomKey, safeBack } = app.actions;
+  const { setRenameInput, renameChat, safeBack } = app.actions;
   return (
     <div className="p-5">
       <h2 className="text-lg font-bold text-white mb-4">名前の変更</h2>
@@ -15,7 +15,7 @@ export function RenameModal({ app, modal }: { app: MailAppHook; modal: NonNullab
         onChange={(e) => setRenameInput(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
-            updateChatConfigByRoomKey(modal.targets[0] as RoomKeyStr, { customName: renameInput.trim() || undefined });
+            renameChat(modal.targets[0] as RoomKeyStr, renameInput);
             safeBack();
           }
         }}
@@ -27,7 +27,7 @@ export function RenameModal({ app, modal }: { app: MailAppHook; modal: NonNullab
         <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
         <button
           onClick={() => {
-            updateChatConfigByRoomKey(modal.targets[0] as RoomKeyStr, { customName: renameInput.trim() || undefined });
+            renameChat(modal.targets[0] as RoomKeyStr, renameInput);
             safeBack();
           }}
           className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]"

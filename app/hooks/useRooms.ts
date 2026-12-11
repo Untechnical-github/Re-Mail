@@ -133,6 +133,8 @@ export function useRooms({
       const auto = autoGroupInfo.get(room as RoomKeyStr);
       return autoGroupName(auto && auto.length > 0 ? auto : autoGroupAddressesFromKey(partnerKey).map(address => ({ address, name: "" })));
     }
+    // 手動のグループは名前が無くても（名前変更のリセットで失った場合など）内部のキー（group:...）を出さず、メンバーの名前を並べる
+    if (cfg?.isGroup || partnerKey.startsWith("group:")) return autoGroupName(getGroupMembers(room as RoomKeyStr));
     return partnerKey;
   };
 

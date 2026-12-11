@@ -4,6 +4,8 @@ import type { Email } from "./email";
 
 export type ChatConfig = {
   customName?: string;
+  // 手動のグループを作ったときの名前（名前変更のリセットで戻す先。customName は名前変更で上書きされるため別に持つ）。個人チャット・自動のグループには付かない
+  createdName?: string;
   isPinned?: boolean;
   // ピン留めは一覧の上に固定するだけ（読み込み済みのメールだけが対象）。以前の永続読み込み（forceFetch・ids）は
   // 2026-12-11 に廃止し、D1 に残っていても読まない（次に保存したときに消える）

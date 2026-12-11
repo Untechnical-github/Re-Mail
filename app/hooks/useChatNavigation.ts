@@ -246,7 +246,7 @@ export function useChatNavigation({
     const localMembers = members.map(m => decodeRoomKey(toMemberKey(m)).partnerKey);
 
     await updateChatConfig(groupRoomLocal, {
-      customName: name, isGroup: true, groupMembers: localMembers, groupMemberAddresses: memberAddresses,
+      customName: name, createdName: name, isGroup: true, groupMembers: localMembers, groupMemberAddresses: memberAddresses,
     }, myEmail);
 
     setSelectedSender(groupRoom);

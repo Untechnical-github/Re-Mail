@@ -19,7 +19,9 @@ export type AttachmentModalState = {
   size: number;
   attachmentId?: string;
   messageId: string;
+  accountId?: string;
   cacheKey?: string;
   base64: string | null;
   isLoading: boolean;
+  failed?: boolean;
 } | null;

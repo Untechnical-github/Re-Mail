@@ -122,6 +122,7 @@ export function useConfigs({
           let groupMembersVal = undefined;
           let groupMemberAddressesVal = undefined;
           let autoGroupVal = undefined;
+          let createdNameVal: string | undefined = undefined;
           let filterCriteriaVal = undefined;
           let filterActionVal = undefined;
           let filterContinuousVal = undefined;
@@ -133,6 +134,7 @@ export function useConfigs({
             try {
               const parsed = JSON.parse(customNameVal);
               customNameVal = parsed.name; roomIdVal = parsed.roomId;
+              createdNameVal = typeof parsed.createdName === "string" && parsed.createdName ? parsed.createdName : undefined;
               // 以前の永続読み込み（forceFetch・ids）と、フィルターチャットの filterIncludeExisting は廃止したので読まない（次に保存したときに消える）
               // 受信専用・送信専用のモード（groupMode）は廃止したので読まない（通常のグループにする）
               isGroupVal = parsed.isGroup; groupMembersVal = parsed.groupMembers; autoGroupVal = parsed.autoGroup === true ? true : undefined;
@@ -153,7 +155,7 @@ export function useConfigs({
           if (roomIdVal !== undefined) {
             formattedMessages[stateKey] = { isPinned: c.is_pinned === 1, roomId: roomIdVal };
           } else {
-            const cfg: ChatConfig = { customName: customNameVal, isPinned: c.is_pinned === 1, isGroup: isGroupVal, groupMembers: groupMembersVal, groupMemberAddresses: groupMemberAddressesVal, autoGroup: autoGroupVal, filterCriteria: filterCriteriaVal, filterAction: filterActionVal, filterContinuous: filterContinuousVal, filterDestination: filterDestinationVal, filterCreatedAt: filterCreatedAtVal, filterLastAppliedAt: filterLastAppliedAtVal, filterArchiveRoom: filterArchiveRoomVal };
+            const cfg: ChatConfig = { customName: customNameVal, createdName: createdNameVal, isPinned: c.is_pinned === 1, isGroup: isGroupVal, groupMembers: groupMembersVal, groupMemberAddresses: groupMemberAddressesVal, autoGroup: autoGroupVal, filterCriteria: filterCriteriaVal, filterAction: filterActionVal, filterContinuous: filterContinuousVal, filterDestination: filterDestinationVal, filterCreatedAt: filterCreatedAtVal, filterLastAppliedAt: filterLastAppliedAtVal, filterArchiveRoom: filterArchiveRoomVal };
             // 廃止したフィルターチャット（条件で集めるグループ）は一覧に出さず、D1 の行も消す。中身のメールは個人・グループのチャットに残る。
             // 消せなくても一覧には出さず、次回の読み込みで再度消す
             if (isLegacyFilterChat(cfg)) legacyFilterChats.push({ stateKey, chatId: c.chat_id, account: c.account_email || session?.user?.email || "" });

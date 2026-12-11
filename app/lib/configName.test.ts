@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { chatConfigSaveName, messageConfigSaveName } from "./configName";
+import { chatConfigSaveName, messageConfigSaveName, isRenamed, nameAfterReset } from "./configName";
 import type { ChatConfig, MessageConfig } from "../types/mail";
 import { encodeRoomKey, asLocalKey } from "./roomKey";
 
@@ -35,5 +35,29 @@ describe("messageConfigSaveName（メッセージのピン留めの保存形）"
     const legacy = { isPinned: true, forceFetch: true, roomId } as MessageConfig;
     expect(JSON.parse(messageConfigSaveName(legacy))).toEqual({ roomId });
     expect(messageConfigSaveName({ isPinned: true })).toBe("");
+  });
+});
+
+describe("名前変更のリセット（手動のグループは作成時の名前に戻す）", () => {
+  const group = (customName: string | undefined, createdName?: string): ChatConfig => ({ isGroup: true, groupMembers: [], customName, createdName });
+  it("手動のグループの作成時の名前は保存され、名前変更とは見なさない", () => {
+    expect(JSON.parse(chatConfigSaveName(group("A", "A"), 1)).createdName).toBe("A");
+    expect(isRenamed(group("A", "A"))).toBe(false);
+  });
+  it("名前を変えたグループはリセット対象で、リセットすると作成時の名前になる", () => {
+    const cfg = group("B", "A");
+    expect(isRenamed(cfg)).toBe(true);
+    expect(nameAfterReset(cfg)).toBe("A");
+  });
+  it("作成時の名前を持たない以前のグループはリセット対象にしない（戻す先が無い）", () => {
+    expect(isRenamed(group("B"))).toBe(false);
+  });
+  it("個人チャット・自動のグループは名前を外す（相手の名前・参加者の名前に戻る）", () => {
+    expect(isRenamed({ customName: "友" })).toBe(true);
+    expect(nameAfterReset({ customName: "友" })).toBeUndefined();
+    const auto: ChatConfig = { isGroup: true, autoGroup: true, customName: "皆" };
+    expect(isRenamed(auto)).toBe(true);
+    expect(nameAfterReset(auto)).toBeUndefined();
+    expect(isRenamed({ isPinned: true })).toBe(false);
   });
 });

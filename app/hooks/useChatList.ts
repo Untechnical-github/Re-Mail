@@ -6,6 +6,7 @@ import type { ChatConfig, MessageConfig } from "../types/mail";
 import type { Email } from "../types/email";
 import { type RoomKeyStr, decodeRoomKey, keysOf } from "../lib/roomKey";
 import type { SetState } from "./mailAppTypes";
+import { isRenamed } from "../lib/configName";
 import { isShownEmail, shouldListChat, type VisibleBoxes } from "../lib/visibleBoxes";
 
 export function useChatList({
@@ -89,7 +90,7 @@ export function useChatList({
     // そのピン留めのアカウントのメール（連携アカウントどうしで同じ ID のメールがあるため、ID だけで引かない）
     return allUniqueEmails.find(e => e.id === id && (e.accountId || session?.user?.email || "") === accountEmail) || { id, subject: "過去のメッセージ", date: new Date().toISOString() };
   });
-  const nameChangedChats = keysOf(chatConfigs).filter(k => !!chatConfigs[k]?.customName);
+  const nameChangedChats = keysOf(chatConfigs).filter(k => isRenamed(chatConfigs[k]));
 
   // senderList からチャットが消えたら（フィルター変更・アーカイブなど）メッセージ画面を自動クローズ
   // ただし初回のメール取得が終わるまでは senderList が「まだ空なだけ」なので判定しない。

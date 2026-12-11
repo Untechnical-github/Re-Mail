@@ -3,8 +3,13 @@
 import type { Session } from "next-auth";
 import type { Email } from "../types/email";
 import { getCachedAttachment, setCachedAttachment, attachmentIdCacheKey } from "../lib/attachmentCache";
+import { attachmentBase64FromGmail, withTimeout } from "../lib/attachmentData";
 import { replaceCidImages } from "../lib/emailHtml";
 import type { SetState, EmailModalState, AttachmentModalState } from "./mailAppTypes";
+
+// 添付の取得の期限（端末の保存先の読み出し／通信。サーバーは Gmail の制限時に最大 14 秒ほど待つ）
+const ATTACHMENT_CACHE_TIMEOUT_MS = 3_000;
+const ATTACHMENT_FETCH_TIMEOUT_MS = 40_000;
 
 // メールの本文中の画像（cid: で参照されるもの）
 type InlineImageRef = { contentId: string; attachmentId: string; mimeType: string; size: number };
@@ -94,6 +99,42 @@ export function useEmailModals({
     }
   };
 
+  // 添付を取りに行く。端末の保存先（IndexedDB）や通信が返らなくても「読み込み中」のまま止まらないよう、どちらにも期限を置く
+  const loadAttachmentBase64 = async (attachment: { attachmentId?: string; messageId: string; accountId?: string; cacheKey?: string }): Promise<string | null> => {
+    const cacheKey = attachment.cacheKey || attachmentIdCacheKey(attachment.accountId || session?.user?.email || "", attachment.messageId, attachment.attachmentId);
+    const cached = await withTimeout(getCachedAttachment(cacheKey), ATTACHMENT_CACHE_TIMEOUT_MS).catch(() => null);
+    if (cached) return cached;
+    // 送信直後のローカルのメールは attachmentId を持たず、問い合わせても取得できない
+    if (!attachment.attachmentId) return null;
+    const attParams = new URLSearchParams({ messageId: attachment.messageId, attachmentId: attachment.attachmentId });
+    if (attachment.accountId) attParams.append("accountEmail", attachment.accountId);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ATTACHMENT_FETCH_TIMEOUT_MS);
+    try {
+      const res = await fetch(`/api/emails?${attParams.toString()}`, { signal: controller.signal });
+      if (!res.ok) return null;
+      const { data } = await res.json();
+      if (typeof data !== "string" || !data) return null;
+      const base64 = attachmentBase64FromGmail(data);
+      setCachedAttachment(cacheKey, base64);
+      return base64;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const fillAttachmentModal = async (attachment: Parameters<typeof loadAttachmentBase64>[0]) => {
+    let base64: string | null = null;
+    try {
+      base64 = await loadAttachmentBase64(attachment);
+    } catch { /* 通信の失敗・期限切れは下で失敗として伝える */ }
+    setAttachmentModal(prev => {
+      if (!prev || prev.messageId !== attachment.messageId || prev.attachmentId !== attachment.attachmentId) return prev;
+      return base64 ? { ...prev, base64, isLoading: false, failed: false } : { ...prev, isLoading: false, failed: true };
+    });
+    if (!base64) showErrorToast("添付ファイルを読み込めませんでした。通信を確かめて、プレビューの「再試行」を押してください。");
+  };
+
   const openAttachmentModal = async (
     attachment: { filename: string; mimeType: string; size: number; attachmentId?: string; messageId: string; accountId?: string; cacheKey?: string },
     prefetchedBase64?: string
@@ -106,36 +147,12 @@ export function useEmailModals({
       return;
     }
     setAttachmentModal({ ...attachment, base64: null, isLoading: true });
-    const cacheKey = attachment.cacheKey || attachmentIdCacheKey(attachment.accountId || session?.user?.email || "", attachment.messageId, attachment.attachmentId);
-    const cached = await getCachedAttachment(cacheKey);
-    if (cached) {
-      setAttachmentModal(prev => prev ? { ...prev, base64: cached, isLoading: false } : null);
-      return;
-    }
-    // 送信直後のローカルのメールは attachmentId を持たず、問い合わせても取得できない
-    if (!attachment.attachmentId) {
-      setAttachmentModal(prev => prev ? { ...prev, isLoading: false } : null);
-      return;
-    }
-    try {
-      const attParams = new URLSearchParams({ messageId: attachment.messageId, attachmentId: attachment.attachmentId });
-      if (attachment.accountId) attParams.append("accountEmail", attachment.accountId);
-      const res = await fetch(`/api/emails?${attParams.toString()}`);
-      if (res.ok) {
-        const { data } = await res.json();
-        if (data) {
-          const base64 = (data as string).replace(/-/g, '+').replace(/_/g, '/');
-          setCachedAttachment(cacheKey, base64);
-          setAttachmentModal(prev => prev ? { ...prev, base64, isLoading: false } : null);
-        } else {
-          setAttachmentModal(prev => prev ? { ...prev, isLoading: false } : null);
-        }
-      } else {
-        setAttachmentModal(prev => prev ? { ...prev, isLoading: false } : null);
-      }
-    } catch {
-      setAttachmentModal(prev => prev ? { ...prev, isLoading: false } : null);
-    }
+    await fillAttachmentModal(attachment);
+  };
+
+  const retryAttachmentModal = async (attachment: NonNullable<AttachmentModalState>) => {
+    setAttachmentModal(prev => prev ? { ...prev, isLoading: true, failed: false } : null);
+    await fillAttachmentModal(attachment);
   };
 
   const closeAttachmentModal = () => {
@@ -152,5 +169,5 @@ export function useEmailModals({
     setExpandedMsgIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   };
 
-  return { openEmailModal, closeEmailModal, openAttachmentModal, closeAttachmentModal, toggleMsgExpand };
+  return { openEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal, toggleMsgExpand };
 }
