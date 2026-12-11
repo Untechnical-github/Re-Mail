@@ -50,7 +50,7 @@ export function shouldListChat(opts: {
 
 // 一覧の取得で場所を絞る検索語（呼ぶ側で OR でつなぐ）。送信済みは from:me（アーカイブ・ゴミ箱に移した分も含む、全場所の送ったメール）と in:sent。
 // in:sent は送信済みラベルの付いたメールを確実に含めるため（2026-12-11 に、プラスエイリアスから送ったメールが再読み込み後に消える不具合で足したが、
-// 原因は検索式ではなく groupEmails.ts の isOwnMail〔宛先が sendAs の別アカウントのアドレスだと受け取ったメールと判定していた〕だった。README §13.2）
+// 原因は検索式ではなく groupEmails.ts の isOwnMail〔宛先が sendAs の別アカウントのアドレスのときや、送ったメールに INBOX も付いているときに受け取ったメールと判定していた〕だった。README §13.2）
 export function boxSearchTerms(flags: { inbox?: boolean; sent?: boolean; spam?: boolean; trash?: boolean }): string[] {
   const terms: string[] = [];
   if (flags.inbox) terms.push("in:inbox");

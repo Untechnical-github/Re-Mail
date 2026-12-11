@@ -25,12 +25,16 @@ export function groupMemberAddresses(cfg: ChatConfig): Set<string> {
 
 // 自分が送ったメールか。myAddresses の先頭がそのアカウントのアドレス、残りがエイリアス（Gmail の「別のアドレスから送信」）。
 // エイリアスが別のアカウント（連携しているほかのアカウントなど）のアドレスのとき、そこから届いたメールにも Gmail は「送信済み」を付ける。
-// エイリアスからのメールでも、このアカウントに届いたもの（受信箱にある・To / Cc にこのアカウントに届くアドレスがある）は受け取ったメールとする。
+// エイリアスからのメールでも、このアカウントに届いたもの（受信箱にある・To / Cc にこのアカウントに届くアドレスがある）は受け取ったメールとする（主アドレスのプラスエイリアスからのメールは除く）。
 // receiving はこのアカウントに届くアドレス（ownAddresses.ts の receivingAddresses）。省くと主アドレスとそのプラスエイリアス
 export function isOwnMail(email: Pick<Email, "from" | "to" | "cc" | "labelIds" | "isMe">, myAddresses: string[], receiving?: string[]): boolean {
   if (email.isMe) return true;
   const [primary = "", ...rest] = myAddresses;
   if (isMineEmail(email, primary)) return true;
+  // 主アドレスのプラスエイリアスは主アドレスと同じ受信箱のアドレスなので、そこからのメールは受信箱にあってもこのアカウントから送ったもの
+  // （宛先が sendAs の別アカウントのアドレスで、そのアドレスあてのメールがこのアカウントにも届くと、Gmail は送ったメールに INBOX も付ける。
+  // 受信箱にあるから受け取ったメールとしていたため、5e3f271 の後もエイリアスのチャットから消えていた。2026-12-11 本番）
+  if (isPlusAliasOf(parseAddress(email.from || "").address, primary)) return true;
   const aliases = rest.filter(a => a && a.trim().toLowerCase() !== primary.trim().toLowerCase());
   if (aliases.length === 0 || !isMineEmail(email, aliases)) return false;
   if ((email.labelIds || []).includes("INBOX")) return false;

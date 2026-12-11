@@ -320,6 +320,11 @@ describe("normalizeAliasReceived（検索・削除などで使う一覧の整え
     const sent = mkEmail({ id: "5", from: `自分 <${PLUS}>`, to: `家族 <${FAMILY}>`, labelIds: ["SENT"] });
     expect(normalizeAliasReceived(sent, ME, [ME, FAMILY, PLUS])).toBe(sent);
   });
+  it("主アドレスのプラスエイリアスから送ったメールは、受信箱にも入っていても「送信済み」のまま（2026-12-11 本番：sendAs の別アカウントあてのコピーが同じメールとして受信箱にも入る）", () => {
+    const PLUS = "me+shop@example.com";
+    const sent = mkEmail({ id: "6", from: `自分 <${PLUS}>`, to: `家族 <${FAMILY}>`, labelIds: ["SENT", "INBOX"] });
+    expect(normalizeAliasReceived(sent, ME, [ME, FAMILY, PLUS], [ME, PLUS])).toBe(sent);
+  });
 });
 
 describe("groupEmailsByOwnAddress", () => {
@@ -362,6 +367,30 @@ describe("groupEmailsByOwnAddress", () => {
     const merged = mergeAccountGroups([{ accountEmail: ME, groups: groupEmailsByOwnAddress(emails, ME, plusBook, {} as Record<LocalKey, ChatConfig>) }]);
     expect(Object.keys(merged)).toEqual([encodeRoomKey(ME, OTHER, PLUS)]);
     expect(merged[encodeRoomKey(ME, OTHER, PLUS)].map(e => [e.id, !!e.isMe, e.labelIds])).toEqual([["1", true, ["SENT"]]]);
+  });
+  it("登録したプラスエイリアスから sendAs の別アカウントのアドレスへ送ったメールが、受信箱にも入っている（SENT と INBOX の両方）ときも、送ったメールとしてそのエイリアスのチャットに入る（2026-12-11 本番：5e3f271 の後も消えていた）", () => {
+    // 宛先の OTHER あてのメールがこのアカウントにも届く（転送・ほかのアカウントのメールの取り込み）と、Gmail は送ったメールと同じメールにまとめて INBOX を付ける。
+    // 差出人はこのアカウントの主アドレスのプラスエイリアスなので、このアカウントから送ったメール
+    const PLUS = "me+shop@example.com";
+    const OTHER = "other@example.net";
+    const plusBook = buildOwnAddressBook(ME, [{ sendAsEmail: ME, canSend: true }, { sendAsEmail: OTHER, canSend: true }], [PLUS]);
+    const emails = [mkEmail({ id: "1", from: `自分 <${PLUS}>`, to: OTHER, labelIds: ["SENT", "INBOX"] })];
+    const merged = mergeAccountGroups([{ accountEmail: ME, groups: groupEmailsByOwnAddress(emails, ME, plusBook, {} as Record<LocalKey, ChatConfig>) }]);
+    expect(Object.keys(merged)).toEqual([encodeRoomKey(ME, OTHER, PLUS)]);
+    // 送ったメールとして扱うので、受信箱の印は外れる（送ったメールのいつもの扱い）
+    expect(merged[encodeRoomKey(ME, OTHER, PLUS)].map(e => [e.id, !!e.isMe, e.labelIds])).toEqual([["1", true, ["SENT"]]]);
+    // sendAs に入っているプラスエイリアス（Gmail の「名前」に登録したもの）からでも同じ
+    const sendAsPlusBook = buildOwnAddressBook(ME, [{ sendAsEmail: ME, canSend: true }, { sendAsEmail: OTHER, canSend: true }, { sendAsEmail: PLUS, canSend: true }]);
+    const emails2 = [mkEmail({ id: "2", from: `自分 <${PLUS}>`, to: OTHER, labelIds: ["SENT", "INBOX"] })];
+    const merged2 = mergeAccountGroups([{ accountEmail: ME, groups: groupEmailsByOwnAddress(emails2, ME, sendAsPlusBook, {} as Record<LocalKey, ChatConfig>) }]);
+    expect(Object.keys(merged2)).toEqual([encodeRoomKey(ME, OTHER, PLUS)]);
+  });
+  it("sendAs の別アカウントのアドレスから届いた、受信箱にあるメールは、宛先がそのアドレスでも受け取ったメールのまま", () => {
+    const OTHER = "other@example.net";
+    const otherBook = buildOwnAddressBook(ME, [{ sendAsEmail: ME, canSend: true }, { sendAsEmail: OTHER, canSend: true }]);
+    const emails = [mkEmail({ id: "1", from: `家族 <${OTHER}>`, to: "tanaka@example.net", labelIds: ["SENT", "INBOX"] })];
+    const merged = mergeAccountGroups([{ accountEmail: ME, groups: groupEmailsByOwnAddress(emails, ME, otherBook, {} as Record<LocalKey, ChatConfig>) }]);
+    expect(merged[encodeRoomKey(ME, "家族")].map(e => [e.id, !!e.isMe, e.labelIds])).toEqual([["1", false, ["INBOX"]]]);
   });
   it("sendAs の別アカウントから、このアカウントに届くアドレス（主アドレス・受信専用アドレス）へ届いたメールは、受信箱に無くても受け取ったメール", () => {
     const OTHER = "other@example.net";
