@@ -427,7 +427,8 @@ export function useGmailDraftSync({
           if (!d) { deleteFrom(); return; }
           toLink = d.gmail;
         }
-        const plan = planCarriedLink(fromLink, toLink);
+        const ownOf = (room: string) => { try { return decodeRoomKey(room).ownAddress; } catch { return ""; } };
+        const plan = planCarriedLink(fromLink, toLink, ownOf(fromRoom) === ownOf(toRoom));
         setLink(toRoom, plan.link);
         const stale = plan.staleDraft;
         if (!stale) return;

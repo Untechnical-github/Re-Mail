@@ -235,4 +235,23 @@ describe("chatSendAs（チャットの差出人）", () => {
   it("空の一覧は null", () => {
     expect(chatSendAs([], "me@example.com", "me@example.com")).toBeNull();
   });
+  it("主アドレスのプラスエイリアスは sendAs に無くてもそのアドレスから（署名なし・表示名はアカウントの名前）", () => {
+    const r = chatSendAs(list, "Me+Shop@example.com", "me@example.com", "山田 太郎");
+    expect(r).toEqual({ sendAsEmail: "me+shop@example.com", displayName: "山田 太郎", isPrimary: false, isDefault: false });
+    expect(r?.signature).toBeUndefined();
+  });
+  it("プラスエイリアスでアカウントの名前が無ければ主アドレスの表示名", () => {
+    expect(chatSendAs(list, "me+shop@example.com", "me@example.com")?.displayName).toBe("Me");
+  });
+  it("プラスエイリアスは sendAs が読めていなくても（空の一覧）そのアドレスから", () => {
+    expect(chatSendAs([], "me+shop@example.com", "me@example.com", "Me")?.sendAsEmail).toBe("me+shop@example.com");
+  });
+  it("sendAs にあるプラスエイリアスは sendAs のまま（署名もそのまま）", () => {
+    const withAlias = [...list, { sendAsEmail: "me+news@example.com", displayName: "ニュース", signature: "<div>sig</div>" }];
+    expect(chatSendAs(withAlias, "me+news@example.com", "me@example.com", "Me")?.signature).toBe("<div>sig</div>");
+  });
+  it("ほかのアカウント・別ドメインのプラスアドレスは主アドレスから", () => {
+    expect(chatSendAs(list, "other+shop@example.com", "me@example.com")?.sendAsEmail).toBe("me@example.com");
+    expect(chatSendAs(list, "me+shop@example.org", "me@example.com")?.sendAsEmail).toBe("me@example.com");
+  });
 });

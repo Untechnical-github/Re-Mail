@@ -10,7 +10,7 @@ export type OwnAddressBook = {
   primary: string;
   // sendAs のすべて（確認待ちも含む・小文字）。受信の判定に使う
   sendAs: string[];
-  // 差出人に使えるアドレス（主アドレスと、確認が済んだ sendAs・小文字）
+  // 差出人に使えるアドレス（主アドレスと、確認が済んだ sendAs と、登録した主アドレスのプラスエイリアス・小文字）
   sendable: string[];
   // 受信専用アドレス（アカウント設定で手で登録したもの・小文字。sendAs と重なるものは除いてある）
   receiveOnly: string[];
@@ -43,15 +43,67 @@ export function buildOwnAddressBook(
 ): OwnAddressBook {
   const primary = normalizeAddress(account);
   const all = uniq((sendAs || []).map(s => s.sendAsEmail)).filter(a => a !== primary);
-  const sendable = [primary, ...uniq((sendAs || []).filter(s => s.canSend).map(s => s.sendAsEmail)).filter(a => a !== primary)].filter(Boolean);
+  const verified = [primary, ...uniq((sendAs || []).filter(s => s.canSend).map(s => s.sendAsEmail)).filter(a => a !== primary)].filter(Boolean);
   const taken = new Set([primary, ...all]);
   const ro = uniq(receiveOnly).filter(a => !taken.has(a) && isValidOwnAddress(a)).slice(0, MAX_RECEIVE_ONLY_ADDRESSES);
+  // 受信専用として登録した主アドレスのプラスエイリアスは、sendAs に無くても From に書いて送る（README §7.7）
+  const sendable = [...verified, ...ro.filter(a => isPlusAliasOf(a, primary))];
   return { primary, sendAs: all, sendable, receiveOnly: ro };
 }
 
 // そのアカウントの自分のアドレスすべて（主アドレスが先頭。重なりなし・小文字）
 export function ownAddressList(book: OwnAddressBook): string[] {
   return uniq([book.primary, ...book.sendAs, ...book.receiveOnly]);
+}
+
+// 主アドレスのプラスエイリアス（主アドレスの @ の前に「+タグ」を付けたもの）か。タグは英数字と . _ - だけ
+const PLUS_TAG_RE = /^[a-z0-9._-]{1,64}$/;
+export function isPlusAliasOf(address: string, primary: string): boolean {
+  const a = normalizeAddress(address);
+  const p = normalizeAddress(primary);
+  const at = p.lastIndexOf("@");
+  if (at <= 0 || a.length > MAX_ADDRESS_LENGTH) return false;
+  const prefix = `${p.slice(0, at)}+`;
+  const domain = p.slice(at);
+  if (!a.startsWith(prefix) || !a.endsWith(domain)) return false;
+  const tag = a.slice(prefix.length, a.length - domain.length);
+  return PLUS_TAG_RE.test(tag) && a.length - domain.length <= 64;
+}
+
+// 差出人に指定するプラスエイリアスの確かめ。ログイン中のアカウント（accounts）の主アドレスのプラスエイリアスだけ受け付け、アカウントはアドレスから決まる
+export function checkPlusAlias(input: string, accounts: string[]): { ok: true; address: string; account: string } | { ok: false; reason: string } {
+  const address = normalizeAddress(input);
+  if (!isValidOwnAddress(address)) return { ok: false, reason: "メールアドレスの形になっていません" };
+  const account = accounts.find(a => isPlusAliasOf(address, a));
+  if (account) return { ok: true, address, account };
+  if (accounts.some(a => normalizeAddress(a) === address)) return { ok: false, reason: "主アドレスそのものです。@ の前に「+タグ」を付けてください" };
+  const examples = accounts.slice(0, 2).map(a => { const p = normalizeAddress(a); const at = p.lastIndexOf("@"); return `${p.slice(0, at)}+タグ${p.slice(at)}`; });
+  return { ok: false, reason: `指定できるのは、ログイン中のアカウントのアドレスの @ の前に「+タグ」（英数字と . _ -）を付けたアドレスだけです（例：${examples.join("、")}）` };
+}
+
+// 差出人の選択肢（作成と送信元の切り替え）。アカウントの順（accounts）に、そのアカウントの差出人に使えるアドレス（主アドレスが先頭）を並べる
+export type SenderChoice = { account: string; address: string; isPrimary: boolean };
+export function senderChoices(accounts: string[], books: Record<string, OwnAddressBook>): SenderChoice[] {
+  const out: SenderChoice[] = [];
+  const seen = new Set<string>();
+  for (const account of accounts) {
+    const book = books[account] || buildOwnAddressBook(account, null);
+    for (const address of book.sendable) {
+      if (seen.has(address)) continue;
+      seen.add(address);
+      out.push({ account, address, isPrimary: address === book.primary });
+    }
+  }
+  return out;
+}
+
+// 作成の差出人の初期値：選んでいるタブのアドレスが差出人に使えるならそれ、そうでなければそのタブのアカウントの既定の差出人
+// （Gmail の isDefault。無ければ主アドレス）。タブのアカウントが無ければ先頭
+export function initialSender(choices: SenderChoice[], tabAccount: string, tabAddress: string, defaultAddress?: string): SenderChoice | null {
+  const account = normalizeAddress(tabAccount);
+  const inAccount = choices.filter(c => normalizeAddress(c.account) === account);
+  const find = (a: string | undefined) => (a ? inAccount.find(c => c.address === normalizeAddress(a)) : undefined);
+  return find(tabAddress) || find(defaultAddress) || inAccount.find(c => c.isPrimary) || choices[0] || null;
 }
 
 export function isReceiveOnlyAddress(book: OwnAddressBook, address: string): boolean {

@@ -33,7 +33,7 @@ import { archivedRoomsOf } from "../lib/chatArchive";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
-import { ownAddressList } from "../lib/ownAddresses";
+import { ownAddressList, senderChoices, checkReceiveOnlyAddress } from "../lib/ownAddresses";
 import { parseAddress } from "../lib/mime";
 import { ACCOUNT_TAB_STORAGE_KEY, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
 import { DEFAULT_VISIBLE_BOXES, type VisibleBoxes } from "../lib/visibleBoxes";
@@ -254,6 +254,11 @@ export function useMailApp() {
   // 作成・フィルターツールの対象のタブ（「すべて」なら右隣＝先頭のアドレスのタブ）とそのアカウント
   const activeActionTab = actionTabOf(accountTabs, activeAccountTab);
   const activeTabAccount = accountOfTab(accountTabs, activeAccountTab);
+  // 差出人の選択肢（作成と送信元の切り替え。アカウントの順に、差出人に使えるアドレス。sendAs が読めるまでは主アドレスと登録したプラスエイリアスだけ）
+  const senderChoiceList = senderChoices(allAccountEmails, ownBooks);
+  // アカウントの名前（プラスエイリアスから送るときの表示名）
+  const accountNameOf = (account: string): string | undefined =>
+    account === (session?.user?.email || "") ? (session?.user?.name || undefined) : linkedAccountProfiles[account]?.name;
 
   const selectedSenderRef = useRef(selectedSender);
   useEffect(() => { selectedSenderRef.current = selectedSender; }, [selectedSender]);
@@ -645,7 +650,7 @@ export function useMailApp() {
     setEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showInfoToast, showErrorToast,
   });
 
-  // チャットを開く・作る・戻る・送信元のアカウントの切り替えは useChatNavigation.ts
+  // チャットを開く・作る・戻る・送信元のアドレスの切り替えは useChatNavigation.ts
   const { safeBack, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat } = useChatNavigation({
     session, isMobile, setEmails, emailsRef, selectedSender, setSelectedSender, groupedEmails, chatConfigs: roomConfigs, chatConfigsRef, activeChatTab, getRoomAddress, updateChatConfig,
     setModal, setSelectionMode, setSelectedIds, hasPushedSelectRef, chatCacheRef, chatCacheLimitRef, chatNextPageTokenRef, setChatNextPageToken, groupMemberTokensRef,
@@ -658,7 +663,7 @@ export function useMailApp() {
     MAX_TOTAL_ATTACHMENT_BYTES, addReplyAttachments, removeReplyAttachment, partnerRecipient, partnerAddressOf, effectiveRecipients, recipientsCustomized, partnerLabel,
     askMoveForRecipients, addComposeRecipients, removeComposeRecipient, clearReplyTarget, chooseReplyTarget, getSendFrom, fetchOriginalFull,
   } = useCompose({
-    session, selectedSender, selectedSenderRef, chatConfigs: roomConfigs, groupedEmails, getRoomPartner, getGroupMembers, roomAccountEmail, resolveDirectRoom, openChat, ownAddressesFor,
+    session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs: roomConfigs, groupedEmails, getRoomPartner, getGroupMembers, roomAccountEmail, resolveDirectRoom, openChat, ownAddressesFor,
     replyAttachments, setReplyAttachments, setAttachError, replyToMessage, setReplyToMessage, replyToMessageRef, recipients, setRecipients, recipientsBase, setRecipientsBase,
     replySubject, setReplySubject, setComposeDialog, currentCompose, loadCompose, insertedSignatureRef, editorLoad, carryDraftRef, addDraftChat, draftReadyRoom,
     sendAsByAccount, setSendAsByAccount, getSendAs, showInfoToast, showErrorToast, keepSignatureRef,
@@ -685,7 +690,7 @@ export function useMailApp() {
 
   // 送る（送信 API・送る前の確認・返信・転送）は useSend.ts
   const { handleSend, forwardMessageTo, prepareOutgoing } = useSend({
-    session, selectedSender, selectedSenderRef, chatConfigs: roomConfigs, chatConfigsRef, groupedEmails, roomAccountEmail, getRoomRecipient, setEmails,
+    session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs: roomConfigs, chatConfigsRef, groupedEmails, roomAccountEmail, getRoomRecipient, setEmails,
     currentCompose, loadCompose, insertedSignatureRef, effectiveRecipients, partnerAddressOf, askMoveForRecipients, fetchOriginalFull, MAX_TOTAL_ATTACHMENT_BYTES,
     replyToMessage, setReplyToMessage, replySubject, setReplySubject, replyAttachments, setReplyAttachments, setAttachError, setRecipients, setRecipientsBase,
     setComposeDialog, setIsSending, setSendConfirm, myAddressesFor, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts,
@@ -705,6 +710,16 @@ export function useMailApp() {
       if (hit) return ownAddressOfEmail(hit);
     }
     return book.primary;
+  };
+  // 差出人に指定した主アドレスのプラスエイリアスを、そのアカウントの自分のアドレス（受信専用アドレスの登録）に足す。
+  // 返信がそのアドレスのチャットに入り、タブにも出るようにするため。もう自分のアドレスなら何もしない。足せなければ伝えて false
+  const registerPlusAlias = (account: string, address: string): boolean => {
+    const book = ownBookFor(account);
+    if (ownAddressList(book).includes(address.trim().toLowerCase())) return true;
+    const r = checkReceiveOnlyAddress(address, book);
+    if (!r.ok) { showErrorToast(`${r.reason}。設定の「自分のアドレス」で不要なアドレスを外してからもう一度お試しください。`); return false; }
+    setAccountSetting(account, { receiveOnlyAddresses: [...(accountSettings[account]?.receiveOnlyAddresses || []), r.address] });
+    return true;
   };
   const gmailInbound = useGmailDraftInbound({
     gmailDrafts, settingsReady: accountSettingsLoaded, selectedSender, draftReadyRoom, emailsRef, resolveDirectRoom, addDraftChat, partnerRecipient, draftOwnAddress,
@@ -765,7 +780,7 @@ export function useMailApp() {
       chatCacheLimit,
       collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
       replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, activeTabAccount, activeActionTab,
-      recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount,
+      recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount, senderChoiceList,
       isDraftReady: draftReadyRoom === selectedSender,
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter,
     },
@@ -785,7 +800,7 @@ export function useMailApp() {
       jumpToReplyTarget, createOrOpenChat, createGroupChat, deleteChatConfig, forwardMessageTo,
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, messageConfigKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount,
       unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
-      addComposeRecipients, removeComposeRecipient, chooseReplyTarget, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast,
+      addComposeRecipients, removeComposeRecipient, registerPlusAlias, chooseReplyTarget, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),
     },
     computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), pinnedChats, pinnedMsgs, nameChangedChats, pinnedMsgsInChat, contactDirectory, groupReplyPools, findBarMatches, emailRoomMap, roomOfEmail },

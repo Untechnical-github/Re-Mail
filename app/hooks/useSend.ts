@@ -46,12 +46,14 @@ type SendAsApi = ReturnType<typeof useSendAs>;
 type DraftsApi = ReturnType<typeof useDrafts>;
 
 export function useSend({
-  session, selectedSender, selectedSenderRef, chatConfigs, chatConfigsRef, groupedEmails, roomAccountEmail, getRoomRecipient, setEmails,
+  session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs, chatConfigsRef, groupedEmails, roomAccountEmail, getRoomRecipient, setEmails,
   currentCompose, loadCompose, insertedSignatureRef, effectiveRecipients, partnerAddressOf, askMoveForRecipients, fetchOriginalFull, MAX_TOTAL_ATTACHMENT_BYTES,
   replyToMessage, setReplyToMessage, replySubject, setReplySubject, replyAttachments, setReplyAttachments, setAttachError, setRecipients, setRecipientsBase,
   setComposeDialog, setIsSending, setSendConfirm, myAddressesFor, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts,
 }: {
   session: Session | null;
+  // アカウントの名前（Google アカウントの名前。プラスエイリアスから送るときの表示名）
+  accountNameOf: (account: string) => string | undefined;
   selectedSender: RoomKeyStr | null;
   selectedSenderRef: MutableRefObject<RoomKeyStr | null>;
   chatConfigs: Record<RoomKeyStr, ChatConfig>;
@@ -173,7 +175,7 @@ export function useSend({
     if (sendAsList === null && !opts.allowNoSendAs) return { ok: false, kind: "noSendAs" };
     // 差出人はチャットの自分のアドレスで固定する（README §7.7）。送れないアドレス（受信専用・確認待ち）のチャットは主アドレスから送り、
     // 入力欄にその旨を出してある。Gmail の下書きは From でチャットに振り分けているので、下書きの差出人もこれと同じになる
-    const alias = sendAsList ? chatSendAs(sendAsList, ownAddress, accountEmail) : null;
+    const alias = chatSendAs(sendAsList || [], ownAddress, accountEmail, accountNameOf(accountEmail));
 
     // 署名を一度も入れられていない（送信元の設定が今まで読めなかった）のに入力欄に署名が無ければ、ここで入れる
     // （黙って署名なしで送らない。自分で消した署名は入れ直さない）

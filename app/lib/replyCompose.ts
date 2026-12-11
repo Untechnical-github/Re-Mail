@@ -1,6 +1,7 @@
 // 返信メールの件名・References・送信元エイリアス・署名・引用を、純正 Gmail と同じ形で組み立てる純粋関数。
 // 相手から見て Gmail 純正で送ったものと区別がつかないようにする（絶対ルール2）
 import { splitAddressList, parseAddress } from "./mime";
+import { isPlusAliasOf } from "./ownAddresses";
 
 // Gmail の sendAs 設定（users.settings.sendAs）のうち使うものだけ
 export type SendAsInfo = {
@@ -40,13 +41,18 @@ export function pickSendAs(list: SendAsInfo[], originalRecipients: string, accou
 }
 
 // チャットの差出人（README §7.7）。チャットの自分のアドレスが差出人に使える sendAs（list は確認済みのものだけ）ならそれで固定する。
-// 使えない（受信専用アドレス・確認待ち）ときは主アドレスから送る（入力欄にその旨を出す）。署名はこの sendAs の署名
-export function chatSendAs(list: SendAsInfo[], ownAddress: string, accountEmail: string): SendAsInfo | null {
-  if (list.length === 0) return null;
+// 使えない（受信専用アドレス・確認待ち）ときは主アドレスから送る（入力欄にその旨を出す）。署名はこの sendAs の署名。
+// 例外：主アドレスのプラスエイリアスは sendAs に無くてもそのアドレスを From に書く（署名は入れない・表示名はアカウントの名前 accountName）
+export function chatSendAs(list: SendAsInfo[], ownAddress: string, accountEmail: string, accountName?: string): SendAsInfo | null {
   const norm = (a: string) => (a || "").trim().toLowerCase();
   const own = norm(ownAddress || accountEmail);
-  return list.find(s => norm(s.sendAsEmail) === own)
-    || list.find(s => s.isPrimary)
+  // sendAs が読めていなくても（list が空）、プラスエイリアスのチャットはそのアドレスから送る
+  if (list.length === 0 && !isPlusAliasOf(own, accountEmail)) return null;
+  const hit = list.find(s => norm(s.sendAsEmail) === own);
+  if (hit) return hit;
+  const primary = list.find(s => s.isPrimary) || list.find(s => norm(s.sendAsEmail) === norm(accountEmail)) || null;
+  if (isPlusAliasOf(own, accountEmail)) return { sendAsEmail: own, displayName: accountName?.trim() || primary?.displayName || undefined, isPrimary: false, isDefault: false };
+  return list.find(s => s.isPrimary)
     || list.find(s => norm(s.sendAsEmail) === norm(accountEmail))
     || null;
 }

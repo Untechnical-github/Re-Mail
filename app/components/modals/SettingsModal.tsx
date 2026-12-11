@@ -25,7 +25,7 @@ function OwnAddressesSetting({ app, account }: { app: MailAppHook; account: stri
       <div className="text-sm font-bold text-gray-200 mb-1">自分のアドレス</div>
       <div className="text-xs text-gray-500 mb-2">
         自分のアドレスごとにチャットが分かれます。Gmail の「他のアドレスからメールを送信」に登録したアドレス（エイリアス・プラスアドレスを含む）は自動で入ります。
-        転送されてくるだけのアドレス（Email Routing など）は、下で受信専用アドレスとして登録してください。受信専用アドレスのチャットからは {account} から送信します
+        転送されてくるだけのアドレス（Email Routing など）は、下で受信専用アドレスとして登録してください。受信専用アドレスのチャットからは {account} から送信します（{account} の @ の前に +タグ を付けたプラスエイリアスは、そのアドレスから送信します）
       </div>
       <div className="text-[11px] text-gray-400 mb-2 break-all">
         {account}（主アドレス）{others.map(a => `・${a}${book.sendable.includes(a) ? "" : "（確認待ち・受信のみ）"}`).join("")}

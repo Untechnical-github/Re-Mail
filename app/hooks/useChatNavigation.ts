@@ -1,5 +1,5 @@
 // チャットを開く・戻る：チャットを開く（前のチャットを端末内に置いておき、戻ったらすぐ出す）・相手やグループのチャットを作る・
-// 送信元のアカウントを切り替える・モバイルの戻る。useMailApp.ts から分けた（動きは変えない）
+// 送信元のアドレスを切り替える・モバイルの戻る。useMailApp.ts から分けた（動きは変えない）
 import type { MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { ChatConfig, ModalState, SelectionMode } from "../types/mail";
@@ -195,23 +195,23 @@ export function useChatNavigation({
     return target.room;
   };
 
-  // 返信欄の「送信元」を別のアカウントに切り替える。切り替え先のアカウントで、同じ相手との既存のチャット
-  // （無ければ新しいチャット）を開く。入力中の本文・添付・送信先は切り替え先へ持っていく。
-  // 返信元は外す（スレッドはアカウントごとのため、別のアカウントのメールには返信できない）
-  const switchSendAccount = async (target: string) => {
+  // 返信欄の「送信元」を別の差出人のアドレス（ほかのアカウントのアドレス・同じアカウントのエイリアス）に切り替える。
+  // そのアカウントとアドレスで、同じ相手との既存のチャット（無ければ新しいチャット）を開く。入力中の本文・添付・送信先は切り替え先へ持っていく。
+  // 返信元は外す（スレッドはアカウント・自分のアドレスごとのチャットにあるため）
+  const switchSendAccount = async (targetAccount: string, targetAddress?: string) => {
     const room = selectedSender;
     setModal(null);
     const cameFromModal = typeof window !== "undefined" && window.history.state?.action === "modal";
     const closeModalEntry = () => { if (cameFromModal) window.history.replaceState(isMobile && room ? { chat: room } : {}, "", window.location.href); };
     if (!room) { closeModalEntry(); return; }
-    const { accountEmail: current, partnerKey } = decodeRoomKey(room);
-    if (current.toLowerCase() === target.toLowerCase()) { closeModalEntry(); return; }
-    // 切り替え先では主アドレスのチャット（自分のアドレスはアカウントごとなので持っていかない）
+    const { accountEmail: current, ownAddress: currentOwn, partnerKey } = decodeRoomKey(room);
+    const targetOwn = (targetAddress || targetAccount).trim().toLowerCase();
+    if (current.toLowerCase() === targetAccount.toLowerCase() && currentOwn === targetOwn) { closeModalEntry(); return; }
     const address = getRoomAddress(room) || partnerKey;
     const now = currentCompose();
     const hasInput = !!(!isComposeBodyEmpty(now.html) || replyAttachments.length || (!replyToMessage && replySubject) || recipients);
-    const dest = resolveDirectRoom(address, target);
-    if (!dest) { closeModalEntry(); return; }
+    const dest = resolveDirectRoom(address, targetAccount, targetOwn);
+    if (!dest || dest.room === room) { closeModalEntry(); return; }
     // 開く前に決めておく（開いた直後に下書きの読み戻しが走るため）。
     // 持っていった内容は、切り替え先で読み戻せたら切り替え元の下書きから消す（両方に残って二重に送られないように）
     if (hasInput) {
@@ -224,7 +224,7 @@ export function useChatNavigation({
     if (!dest.existing) addDraftChat(dest.room);
     await openChat(dest.room, { replaceHistory: cameFromModal });
     if (!isMobile && cameFromModal) window.history.replaceState({}, "", window.location.href);
-    showInfoToast(`送信元を ${target} に切り替えました`, 2500);
+    showInfoToast(`送信元を ${targetOwn} に切り替えました`, 2500);
   };
 
   // 「作成」モーダルで複数の宛先を選んだ場合のグループチャット作成。

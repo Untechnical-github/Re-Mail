@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildOwnAddressBook, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom,
-  MAX_RECEIVE_ONLY_ADDRESSES,
+  MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, senderChoices, initialSender, type SenderChoice,
 } from "./ownAddresses";
 import { isMineEmail } from "./filterMatch";
 
@@ -113,5 +113,102 @@ describe("checkReceiveOnlyAddress", () => {
     expect(checkReceiveOnlyAddress("z@example.org", full).ok).toBe(false);
     const almost = buildOwnAddressBook("me@example.com", null, Array.from({ length: MAX_RECEIVE_ONLY_ADDRESSES - 1 }, (_, i) => `a${i}@example.org`));
     expect(checkReceiveOnlyAddress("z@example.org", almost).ok).toBe(true);
+  });
+});
+
+describe("isPlusAliasOf（主アドレスのプラスエイリアス）", () => {
+  it("主アドレスの @ の前に +タグ を付けたものだけ（大文字小文字は問わない）", () => {
+    expect(isPlusAliasOf("me+shop@example.com", "me@example.com")).toBe(true);
+    expect(isPlusAliasOf("ME+Shop.2026_a-b@EXAMPLE.com", "me@example.com")).toBe(true);
+    expect(isPlusAliasOf("me@example.com", "me@example.com")).toBe(false);
+    expect(isPlusAliasOf("me+@example.com", "me@example.com")).toBe(false);
+    expect(isPlusAliasOf("me+shop@example.org", "me@example.com")).toBe(false);
+    expect(isPlusAliasOf("me+shop@sub.example.com", "me@example.com")).toBe(false);
+    expect(isPlusAliasOf("mee+shop@example.com", "me@example.com")).toBe(false);
+    expect(isPlusAliasOf("xme+shop@example.com", "me@example.com")).toBe(false);
+    expect(isPlusAliasOf("me+a+b@example.com", "me@example.com")).toBe(false);
+    expect(isPlusAliasOf("me+sh op@example.com", "me@example.com")).toBe(false);
+    expect(isPlusAliasOf("me+shop@example.com", "")).toBe(false);
+  });
+  it("ローカル部は64文字まで（境界）", () => {
+    const tag61 = "a".repeat(64 - "me+".length);
+    expect(isPlusAliasOf(`me+${tag61}@example.com`, "me@example.com")).toBe(true);
+    expect(isPlusAliasOf(`me+${tag61}a@example.com`, "me@example.com")).toBe(false);
+  });
+  it("巨大な入力でも固まらずに false", () => {
+    expect(isPlusAliasOf(`me+${"a".repeat(100_000)}@example.com`, "me@example.com")).toBe(false);
+  });
+});
+
+describe("checkPlusAlias（差出人に指定するプラスエイリアス）", () => {
+  const accounts = ["me@example.com", "work@example.org"];
+  it("ログイン中のアカウントのプラスエイリアスなら、そのアカウントに決まる", () => {
+    expect(checkPlusAlias(" Work+Team@example.org ", accounts)).toEqual({ ok: true, address: "work+team@example.org", account: "work@example.org" });
+    expect(checkPlusAlias("me+shop@example.com", accounts)).toEqual({ ok: true, address: "me+shop@example.com", account: "me@example.com" });
+  });
+  it("形の違う入力・主アドレスそのもの・ほかのアドレスは理由つきで受け付けない", () => {
+    for (const bad of ["", "me+shop", "me+shop@", "a b@example.com", "me@example.com", "other+shop@example.com", "me+shop@example.org", "me+a+b@example.com"]) {
+      const r = checkPlusAlias(bad, accounts);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.reason.length).toBeGreaterThan(0);
+    }
+  });
+  it("案内に Gmail の設定は出さない", () => {
+    const r = checkPlusAlias("other@example.com", accounts);
+    expect(!r.ok && r.reason.includes("Gmail")).toBe(false);
+  });
+});
+
+describe("プラスエイリアスの登録と差出人", () => {
+  it("受信専用に登録した主アドレスのプラスエイリアスは差出人に使える（ほかの受信専用アドレスは使えない）", () => {
+    const b = buildOwnAddressBook("me@example.com", null, ["me+shop@example.com", "info@example.org"]);
+    expect(canSendFrom(b, "me+shop@example.com")).toBe(true);
+    expect(canSendFrom(b, "info@example.org")).toBe(false);
+    expect(b.sendable).toEqual(["me@example.com", "me+shop@example.com"]);
+  });
+});
+
+describe("senderChoices（全アカウントの差出人の選択肢）", () => {
+  it("アカウントの順に、主アドレス → 確認済みの sendAs → 登録したプラスエイリアス。確認待ち・受信専用は出さない", () => {
+    const books = {
+      "me@example.com": book,
+      "work@example.org": buildOwnAddressBook("work@example.org", null, ["work+team@example.org"]),
+    };
+    expect(senderChoices(["me@example.com", "work@example.org"], books)).toEqual([
+      { account: "me@example.com", address: "me@example.com", isPrimary: true },
+      { account: "me@example.com", address: "sales@example.com", isPrimary: false },
+      { account: "me@example.com", address: "me+news@example.com", isPrimary: false },
+      { account: "work@example.org", address: "work@example.org", isPrimary: true },
+      { account: "work@example.org", address: "work+team@example.org", isPrimary: false },
+    ]);
+  });
+  it("sendAs を読めていない（帳簿の無い）アカウントは主アドレスだけ", () => {
+    expect(senderChoices(["a@example.com"], {})).toEqual([{ account: "a@example.com", address: "a@example.com", isPrimary: true }]);
+  });
+});
+
+describe("initialSender（作成の差出人の初期値）", () => {
+  const choices: SenderChoice[] = [
+    { account: "me@example.com", address: "me@example.com", isPrimary: true },
+    { account: "me@example.com", address: "sales@example.com", isPrimary: false },
+    { account: "work@example.org", address: "work@example.org", isPrimary: true },
+    { account: "work@example.org", address: "work+team@example.org", isPrimary: false },
+  ];
+  it("タブのアドレスが差出人に使えるならそれ", () => {
+    expect(initialSender(choices, "work@example.org", "work+team@example.org")?.address).toBe("work+team@example.org");
+  });
+  it("使えない（受信専用など）ならそのタブのアカウントの既定（isDefault）", () => {
+    expect(initialSender(choices, "me@example.com", "info@example.org", "Sales@example.com")?.address).toBe("sales@example.com");
+  });
+  it("既定が無い・選択肢に無いなら主アドレス", () => {
+    expect(initialSender(choices, "me@example.com", "info@example.org")?.address).toBe("me@example.com");
+    expect(initialSender(choices, "work@example.org", "", "gone@example.org")?.address).toBe("work@example.org");
+  });
+  it("ほかのアカウントのアドレスはタブのアカウントの初期値にしない", () => {
+    expect(initialSender(choices, "work@example.org", "sales@example.com")?.address).toBe("work@example.org");
+  });
+  it("タブのアカウントが選択肢に無ければ先頭、選択肢が空なら null", () => {
+    expect(initialSender(choices, "", "")?.address).toBe("me@example.com");
+    expect(initialSender([], "me@example.com", "me@example.com")).toBeNull();
   });
 });

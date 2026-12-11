@@ -1,4 +1,6 @@
+import { useState } from "react";
 import type { Email } from "../../types/email";
+import { checkPlusAlias } from "../../lib/ownAddresses";
 
 // 設定・フィルターの画面のタブ。見た目はチャット一覧のタブ（個人チャット／グループチャット／フィルター）と同じ
 export function ModalTabs({ tabs, active, onChange }: { tabs: { key: string; label: string; title?: string }[]; active: string; onChange: (key: string) => void }) {
@@ -36,4 +38,46 @@ export function getSearchBoxInfo(e: Email): { key: BoxKey; name: string } {
   const isSent = e.labelIds?.includes("SENT") || e.isMe;
   const key: BoxKey = isSent ? "sent" : isTrash ? "trash" : isSpam ? "spam" : isInbox ? "inbox" : "archive";
   return { key, name: SEARCH_BOX_LABELS[key] };
+}
+
+// 差出人に主アドレスのプラスエイリアス（name+tag@example.com）を指定する欄（作成と送信元の切り替え）。
+// 初めは「＋ エイリアスを指定」だけを出し、押すと入力欄になる。ログイン中のアカウントの主アドレスのプラスエイリアスだけ受け付ける
+export function PlusAliasInput({ accounts, onPick }: { accounts: string[]; onPick: (account: string, address: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="text-xs font-bold px-2.5 py-1 rounded-full border border-dashed border-gray-600 text-gray-400 hover:text-gray-200 transition">
+        ＋ エイリアスを指定
+      </button>
+    );
+  }
+  const submit = () => {
+    const r = checkPlusAlias(input, accounts);
+    if (!r.ok) { setError(r.reason); return; }
+    setError(null);
+    setInput("");
+    setOpen(false);
+    onPick(r.account, r.address);
+  };
+  return (
+    <div className="w-full">
+      <div className="flex gap-1.5">
+        <input
+          type="email"
+          autoFocus
+          value={input}
+          maxLength={254}
+          onChange={(e) => { setInput(e.target.value); setError(null); }}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
+          placeholder="主アドレスの @ の前に +タグ を付けたアドレス"
+          className="flex-1 min-w-0 bg-[#1E1F22] text-xs text-gray-200 px-2.5 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
+        />
+        <button type="button" onClick={submit} disabled={!input.trim()} className="text-xs font-bold px-3 py-1 rounded bg-[#5865F2] text-white hover:bg-[#4752C4] disabled:bg-gray-600 disabled:text-gray-400">指定</button>
+        <button type="button" onClick={() => { setOpen(false); setInput(""); setError(null); }} className="text-xs text-gray-400 hover:underline px-1">やめる</button>
+      </div>
+      {error && <div className="text-[11px] text-red-400 mt-1 break-all">{error}</div>}
+    </div>
+  );
 }

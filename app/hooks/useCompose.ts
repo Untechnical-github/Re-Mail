@@ -19,12 +19,14 @@ import type { SetState } from "./mailAppTypes";
 type SendAsApi = ReturnType<typeof useSendAs>;
 
 export function useCompose({
-  session, selectedSender, selectedSenderRef, chatConfigs, groupedEmails, getRoomPartner, getGroupMembers, roomAccountEmail, resolveDirectRoom, openChat, ownAddressesFor,
+  session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs, groupedEmails, getRoomPartner, getGroupMembers, roomAccountEmail, resolveDirectRoom, openChat, ownAddressesFor,
   replyAttachments, setReplyAttachments, setAttachError, replyToMessage, setReplyToMessage, replyToMessageRef, recipients, setRecipients, recipientsBase, setRecipientsBase,
   replySubject, setReplySubject, setComposeDialog, currentCompose, loadCompose, insertedSignatureRef, editorLoad, carryDraftRef, addDraftChat, draftReadyRoom,
   sendAsByAccount, setSendAsByAccount, getSendAs, showInfoToast, showErrorToast, keepSignatureRef,
 }: {
   session: Session | null;
+  // アカウントの名前（Google アカウントの名前。プラスエイリアスから送るときの表示名）
+  accountNameOf: (account: string) => string | undefined;
   selectedSender: RoomKeyStr | null;
   selectedSenderRef: MutableRefObject<RoomKeyStr | null>;
   chatConfigs: Record<RoomKeyStr, ChatConfig>;
@@ -297,9 +299,9 @@ export function useCompose({
     if (!room) return null;
     const account = roomAccountEmail(room);
     const list = sendAsByAccount[account];
-    // 差出人はチャットの自分のアドレスで固定（送れないアドレスなら主アドレス。replyCompose.ts の chatSendAs）
+    // 差出人はチャットの自分のアドレスで固定（送れないアドレスなら主アドレス。主アドレスのプラスエイリアスは送れる。replyCompose.ts の chatSendAs）
     const own = decodeRoomKey(room).ownAddress;
-    const alias = list ? chatSendAs(list, own, account) : null;
+    const alias = chatSendAs(list || [], own, account, accountNameOf(account));
     const address = alias?.sendAsEmail || account;
     // チャットの自分のアドレスから送れない（受信専用アドレス・確認待ち）ときは、そのアドレス（入力欄に「〇〇から送信されます」と出す）
     // （送信元の設定を読めるまでは分からないので出さない）
@@ -316,7 +318,7 @@ export function useCompose({
     const list = sendAsByAccount[account];
     if (!list) return undefined;
     // 署名は差出人（チャットの自分のアドレスの sendAs）の署名（今までどおり「差出人の sendAs の署名」）
-    const alias = chatSendAs(list, decodeRoomKey(selectedSender).ownAddress, account);
+    const alias = chatSendAs(list, decodeRoomKey(selectedSender).ownAddress, account, accountNameOf(account));
     return alias?.signature?.trim() ? alias.signature : null;
   })();
   const desiredSignatureLabel = (() => {

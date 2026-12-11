@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
+import { PlusAliasInput } from "./shared";
+import { initialSender, type SenderChoice } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
@@ -21,23 +23,30 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
 
   const mainEmail: string = app.auth?.session?.user?.email || "";
   const linkedAccounts: string[] = app.state.linkedAccounts || [];
-  // 新規の宛先・グループをどのアカウント名義で作るか（既存の宛先を選んだ場合はそのアカウントのまま開く
-  // ため無視される）。連携アカウントが無ければ選択肢を出す意味がないので常にメインアカウントになる
-  // 新規作成では、チャット一覧で選んでいるタブのアカウントを初めに選んでおく（「すべて」タブなら先頭のアドレスのタブのアカウント）
-  const tabAccount = !isForward && !isRecipients ? app.state.activeTabAccount : "";
-  const [account, setAccount] = useState(sendAccount || tabAccount || mainEmail);
-  // 選んでいるタブの自分のアドレス。差出人に使えるとき（確認済みの sendAs）だけ、そのアカウントの差出人の初期値にする
-  // （受信専用アドレスのタブでは使わず、Gmail の既定の差出人のまま）
-  // （「すべて」タブなら右隣＝先頭のアドレスのタブ。accountTabs.ts の actionTabOf）
-  const tabAddress = tabAccount ? (app.state.activeActionTab?.address || "") : "";
-  // 新しいチャット・グループの差出人（自分のアドレス）。差出人に使えるアドレス（確認済みの sendAs）から選ぶ。既定は Gmail の既定（isDefault）。
-  // チャットは自分のアドレスごとに分かれるので、選んだアドレスのチャットを開く・作る（README §7.7）
-  const [fromChoice, setFromChoice] = useState<Record<string, string>>({});
-  const sendable = app.state.sendAsByAccount[account] || [];
-  const showFromPicker = !isForward && !isRecipients && sendable.length > 1;
-  const fromAddress = showFromPicker
-    ? (fromChoice[account] || (account === tabAccount ? sendable.find(s => s.sendAsEmail.toLowerCase() === tabAddress)?.sendAsEmail : undefined) || sendable.find(s => s.isDefault)?.sendAsEmail || account).toLowerCase()
-    : account.toLowerCase();
+  const accounts = [mainEmail, ...linkedAccounts].filter(Boolean);
+  // 新しいチャット・グループの差出人。全アカウントの差出人に使えるアドレス（主アドレス・確認済みの sendAs・登録したプラスエイリアス）から選び、
+  // 選んだアドレスでアカウントも決まる（README §7.7）。転送・送信先の追加では選ばない
+  const isCreate = !isForward && !isRecipients;
+  // 初期値は選んでいるタブのアドレス（「すべて」タブなら右隣＝先頭のアドレスのタブ。accountTabs.ts の actionTabOf）が差出人に使えるならそれ、
+  // そうでなければそのタブのアカウントの既定の差出人（Gmail の isDefault。無ければ主アドレス）
+  const tabAccount = isCreate ? (app.state.activeTabAccount || mainEmail) : "";
+  const tabAddress = isCreate ? (app.state.activeActionTab?.address || "") : "";
+  // この画面で指定したプラスエイリアス（チャットを開く・作るときに自分のアドレスとして登録する）
+  const [customAlias, setCustomAlias] = useState<SenderChoice | null>(null);
+  const baseChoices: SenderChoice[] = isCreate ? app.state.senderChoiceList : [];
+  const choices = customAlias && !baseChoices.some(c => c.address === customAlias.address) ? [...baseChoices, customAlias] : baseChoices;
+  const [fromChoice, setFromChoice] = useState<string | null>(null);
+  const chosen = (fromChoice ? choices.find(c => c.address === fromChoice) : undefined)
+    || initialSender(choices, tabAccount, tabAddress, (app.state.sendAsByAccount[tabAccount] || []).find(s => s.isDefault)?.sendAsEmail);
+  const account = isRecipients ? sendAccount : (chosen?.account || mainEmail);
+  // チャットは自分のアドレスごとに分かれるので、選んだアドレスのチャットを開く・作る
+  const fromAddress = (chosen?.address || account).toLowerCase();
+  // 開いたときに、まだ読めていないアカウントのエイリアス（sendAs）を読みにいく（読めるまでは主アドレスだけ）
+  useEffect(() => {
+    if (!isCreate) return;
+    for (const a of accounts) app.actions.ensureSendAs(a);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・アカウントの顔ぶれが変わったときだけ読みにいく（関数は描画ごとに作り直されるため入れない）
+  }, [isCreate, accounts.join(",")]);
   // 送信先を選ぶとき：選んだ人ごとの立場（既定は To）
   const [roles, setRoles] = useState<Record<string, RecipientRole>>({});
   const currentRecipients: ComposeRecipient[] = isRecipients ? app.state.recipients : [];
@@ -65,10 +74,10 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
     return p?.name ? `${p.name} <${p.address}>` : id;
   };
 
-  // 候補は選択中のアカウントのものだけを表示する（アカウント選択を切り替えると候補も切り替わる）。
+  // 候補は差出人のアカウントのものだけを表示する（差出人を切り替えると候補も切り替わる）。
   // 送信先を選ぶときは、もう送信先に入っている人は出さない
-  // 差出人を選べるときは、その自分のアドレスのチャットだけを候補にする（別のアドレスのチャットを開いて差出人が変わらないように）
-  const availableContacts = contactDirectory.filter(c => !selected.includes(c.room) && c.accountEmail === account && !(isRecipients && currentKeys.has(c.address.toLowerCase())) && (!showFromPicker || c.ownAddress === fromAddress));
+  // 作成では、選んだ差出人（自分のアドレス）のチャットだけを候補にする（別のアドレスのチャットを開いて差出人が変わらないように）
+  const availableContacts = contactDirectory.filter(c => !selected.includes(c.room) && c.accountEmail === account && !(isRecipients && currentKeys.has(c.address.toLowerCase())) && (!isCreate || c.ownAddress === fromAddress));
   const trimmedSearch = search.trim();
   const query = trimmedSearch.toLowerCase();
   const filteredContacts = query
@@ -119,6 +128,8 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
       // 先にモーダルを閉じてから作成/オープンする（順序が逆だと履歴操作が競合する）。
       // アクションバーの選択状態から開いた場合はその選択も一緒に終了させる必要があるため、
       // safeBack（モーダルの履歴だけ1つ戻す）ではなく exitAfterAction を使う
+      // 指定したプラスエイリアスは自分のアドレスに足してから開く（返信がそのチャットに入るように。足せなければ開かない）
+      if (!app.actions.registerPlusAlias(account, fromAddress)) return;
       exitAfterAction();
       createOrOpenChat(target, account, undefined, fromAddress);
       return;
@@ -138,50 +149,37 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
     // メンバーの実メールアドレスは今この画面で分かっている情報から確定させておく
     // （リロード直後などデータが揃っていないタイミングで送信済みメールとの照合に失敗しないようにするため）
     const memberAddresses = selected.map(resolveAddress);
+    if (!app.actions.registerPlusAlias(account, fromAddress)) return;
     exitAfterAction();
     createGroupChat(name, selected, memberAddresses, account, fromAddress);
   };
 
-  // 連携アカウントがある場合のみ表示する、新規の宛先/グループをどのアカウント名義で作るかの選択UI。
-  // 転送は転送元メッセージ自身のアカウントから送るため、ここでの選択は関係なく出さない
-  const accountPicker = (linkedAccounts.length > 0 || showFromPicker) && !isForward && !isRecipients ? (
+  // 差出人の選択（作成だけ）。アカウントが複数あるときはアドレスにアカウントの名前を添える。
+  // 転送は転送元メッセージ自身のアカウントから、送信先の追加は入力欄の送信元から送るため出さない
+  const profiles = app.state.linkedAccountProfiles as Record<string, { name?: string }>;
+  const nameOf = (a: string) => (a === mainEmail ? app.auth?.session?.user?.name : profiles?.[a]?.name) || a;
+  const reauth = (app.state.reauthNeededAccounts as string[]) || [];
+  const accountPicker = isCreate ? (
     <div className="px-3 pt-2 pb-2 border-b border-[#1E1F22]">
-      {linkedAccounts.length > 0 && (
-        <>
-          <div className="text-[11px] font-bold text-gray-500 mb-1.5">新規の宛先・グループを作成するアカウント</div>
-          <div className="flex flex-wrap gap-1.5">
-            {[mainEmail, ...linkedAccounts].map(a => (
-              <button
-                key={a}
-                onClick={() => setAccount(a)}
-                className={`text-xs font-bold px-2.5 py-1 rounded-full border transition truncate max-w-[220px] ${account === a ? "bg-[#2B2D31] border-[#4752C4] text-[#5865F2]" : "bg-[#1E1F22] border-[#1E1F22] text-gray-500 hover:text-gray-300"}`}
-              >
-                {a}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      {showFromPicker && (
-        <>
-          <div className={`text-[11px] font-bold text-gray-500 mb-1.5 ${linkedAccounts.length > 0 ? "mt-2" : ""}`}>差出人</div>
-          <div className="flex flex-wrap gap-1.5">
-            {sendable.map(sa => {
-              const addr = sa.sendAsEmail.toLowerCase();
-              return (
-                <button
-                  key={addr}
-                  title={sa.displayName ? `${sa.displayName} <${sa.sendAsEmail}>` : sa.sendAsEmail}
-                  onClick={() => setFromChoice(prev => ({ ...prev, [account]: addr }))}
-                  className={`text-xs font-bold px-2.5 py-1 rounded-full border transition truncate max-w-[220px] ${fromAddress === addr ? "bg-[#2B2D31] border-[#4752C4] text-[#5865F2]" : "bg-[#1E1F22] border-[#1E1F22] text-gray-500 hover:text-gray-300"}`}
-                >
-                  {sa.sendAsEmail}
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
+      <div className="text-[11px] font-bold text-gray-500 mb-1.5">差出人</div>
+      <div className="flex flex-wrap gap-1.5">
+        {choices.map(c => (
+          <button
+            key={c.address}
+            title={c.isPrimary ? `${nameOf(c.account)} <${c.address}>` : `${c.address}（${c.account} のエイリアス）`}
+            disabled={reauth.includes(c.account)}
+            onClick={() => setFromChoice(c.address)}
+            className={`text-xs font-bold px-2.5 py-1 rounded-full border transition truncate max-w-[260px] disabled:opacity-50 disabled:cursor-not-allowed ${fromAddress === c.address ? "bg-[#2B2D31] border-[#4752C4] text-[#5865F2]" : "bg-[#1E1F22] border-[#1E1F22] text-gray-500 hover:text-gray-300"}`}
+          >
+            {c.address}
+          </button>
+        ))}
+        <PlusAliasInput
+          accounts={accounts}
+          onPick={(acc, address) => { setCustomAlias({ account: acc, address, isPrimary: false }); setFromChoice(address); }}
+        />
+      </div>
+      {accounts.length > 1 && chosen && <div className="text-[11px] text-gray-500 mt-1.5 truncate">{nameOf(chosen.account)}（{chosen.account}）から送ります</div>}
     </div>
   ) : null;
 

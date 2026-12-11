@@ -217,4 +217,10 @@ describe("planCarriedLink", () => {
   it("純正で書き換えられたかを確かめられない（messageId が無い）ものは消さない", () => {
     expect(planCarriedLink(from, { ...EMPTY_LINK, draftId: "r-to" }).staleDraft).toBeNull();
   });
+  it("差出人（自分のアドレス）が変わるときは Gmail から読み込んだ印を外す（必ず保存し直し、中身を付けて送る）", () => {
+    const from: GmailDraftLink = { draftId: "r-1", messageId: "m-1", messageIdHeader: null, syncedFingerprint: "fp", fromGmail: true, baseNormFp: "n", fromAddress: "me@example.com" };
+    const r = planCarriedLink(from, undefined, false);
+    expect(r.link).toEqual({ draftId: "r-1", messageId: "m-1", messageIdHeader: null, syncedFingerprint: null, fromGmail: undefined, baseNormFp: undefined, fromAddress: undefined });
+    expect(planCarriedLink(from, undefined).link.fromGmail).toBe(true);
+  });
 });

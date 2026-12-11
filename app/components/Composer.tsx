@@ -34,13 +34,14 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                   className="bg-[#383A40] rounded-lg p-3 border border-[#1E1F22]"
                 >
                   {/* 送信元：実際に使う From（元のメールが自分のエイリアス宛てなら、そのエイリアス）を、アカウントのアイコン・名前と一緒に出す（送り間違えを防ぐ）。
-                      押すと送信元のアカウントを選ぶ画面を開く。ログインしているアカウントが1つでエイリアスも無ければ押せない */}
+                      押すと送信元のアドレスを選ぶ画面を開く。差出人に使えるアドレスが全アカウントで1つだけなら押せない */}
                   {showComposeExtras && computed.sendFrom && (() => {
                     const from = computed.sendFrom!;
                     const me = auth.session?.user?.email || "";
                     const profile = from.account === me ? { name: auth.session?.user?.name || undefined, picture: auth.session?.user?.image || undefined } : state.linkedAccountProfiles[from.account];
-                    // グループでは送信元のアカウントを切り替えない（グループはアカウント・自分のアドレスごとのため）
-                    const canSwitch = !(selectedRoom && state.chatConfigs[selectedRoom]?.isGroup) && (((state.linkedAccounts as string[]) || []).length > 0 || (state.sendAsByAccount[from.account] || []).length > 1);
+                    // 差出人に使えるアドレスが全アカウントで2つ以上あれば切り替えられる（連携アカウント・エイリアス）。
+                    // グループでは送信元を切り替えない（グループはアカウント・自分のアドレスごとのため）
+                    const canSwitch = !(selectedRoom && state.chatConfigs[selectedRoom]?.isGroup) && state.senderChoiceList.length > 1;
                     return (
                       <button
                         type="button"
@@ -65,7 +66,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       </button>
                     );
                   })()}
-                  {/* 受信専用アドレス（や確認待ちのアドレス）のチャットでは、そのアドレスからは送れないので主アドレスから送ることを伝える（絶対ルール2） */}
+                  {/* 受信専用アドレス（や確認待ちのアドレス）のチャットでは、そのアドレスからは送れないので主アドレスから送ることを伝える（絶対ルール2）。主アドレスのプラスエイリアスは送れるので出ない */}
                   {showComposeExtras && computed.sendFrom?.cannotSendFrom && (
                     <div className="text-[11px] text-gray-400 mb-2 px-1">
                       このアドレス（{computed.sendFrom.cannotSendFrom}）からは送信できないため、{computed.sendFrom.address} から送信されます
