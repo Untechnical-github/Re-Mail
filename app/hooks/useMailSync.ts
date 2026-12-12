@@ -5,7 +5,8 @@ import { signOut } from "next-auth/react";
 import type { Session } from "next-auth";
 import type { SelectionMode, ModalState } from "../types/mail";
 import type { Email } from "../types/email";
-import { clearDeviceData } from "../lib/deviceData";
+import { clearDeviceData, DEVICE_OWNER_KEY } from "../lib/deviceData";
+import { readMailListCaches, pruneMailListCaches, saveMailListCache, type MailListCacheEntry } from "../lib/mailListCache";
 import type { ChatListTab } from "../lib/filterMatch";
 import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, splitLocalKey } from "../lib/roomKey";
 import { pendingMembers, aggregateGroupPagingState } from "../lib/groupPaging";
@@ -23,6 +24,17 @@ import { CHAT_LIST_SCROLL_SELECTOR } from "../lib/accountTabs";
 // /api/accounts が返す linked_accounts の行
 type LinkedAccountRow = { account_email: string; needs_reauth: number | null; name: string | null; picture: string | null };
 type EmailModalsApi = ReturnType<typeof useEmailModals>;
+// 一覧の取得（fetchEmails）を端末のキャッシュから始めるときの指定（README §13.1）
+type FetchListOptions = {
+  // この中のアカウントだけを取る（ほかのアカウントの続きの位置・読み込めなかった分はそのまま）
+  accounts?: string[];
+  // アカウントごとの、詳細を取り直さなくてよい ID（端末のキャッシュに差分を当て終えたもの）
+  knownIds?: Record<string, string[]>;
+  // 差分の起点を取り直さない（端末のキャッシュの起点を使い続ける）アカウント
+  keepHistoryFor?: string[];
+  // 一覧に無ければ外す、端末のキャッシュから出したメールの ID（起点が古すぎて差分を取れなかったアカウント）
+  dropStaleFor?: Record<string, Set<string>>;
+};
 
 export function useMailSync({
   session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds, setUnloadedIds,
@@ -151,18 +163,24 @@ export function useMailSync({
   // 利用上限は十数秒で戻ることが多いので、5秒・15秒・30秒あとの3回だけ。それでも残れば「再試行」ボタンのまま知らせ続ける
   const UNLOADED_RETRY_DELAYS = [5_000, 15_000, 30_000];
   const unloadedRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // まだ取り直していない分（アカウントを絞った取得が並んで走ったときも、両方の分をまとめて取り直す）
+  const pendingUnloadedRef = useRef<Record<string, string[]>>({});
   const scheduleUnloadedRetry = (target: Record<string, string[]>, attempt: number) => {
+    if (attempt === 0) Object.assign(pendingUnloadedRef.current, target);
+    else pendingUnloadedRef.current = { ...target };
     if (unloadedRetryTimerRef.current) clearTimeout(unloadedRetryTimerRef.current);
     unloadedRetryTimerRef.current = null;
-    if (Object.keys(target).length === 0 || attempt >= UNLOADED_RETRY_DELAYS.length) return;
+    if (Object.keys(pendingUnloadedRef.current).length === 0 || attempt >= UNLOADED_RETRY_DELAYS.length) return;
     unloadedRetryTimerRef.current = setTimeout(async () => {
       unloadedRetryTimerRef.current = null;
-      const still = await retryUnloaded({ auto: true, target });
+      const pending = pendingUnloadedRef.current;
+      pendingUnloadedRef.current = {};
+      const still = await retryUnloaded({ auto: true, target: pending });
       scheduleUnloadedRetry(still, attempt + 1);
     }, UNLOADED_RETRY_DELAYS[attempt]);
   };
 
-  const fetchEmails = async (limit = 100, query = "", flags = { inbox: true, archive: true, spam: false, trash: false, sent: false }, _pageToken: string | null = null, _isLoadMore = false, isSilent = false, currentEmailsState = emailsRef.current, getIsCancelled = () => false, _isInitLoad = false) => {
+  const fetchEmails = async (limit = 100, query = "", flags = { inbox: true, archive: true, spam: false, trash: false, sent: false }, _pageToken: string | null = null, _isLoadMore = false, isSilent = false, currentEmailsState = emailsRef.current, getIsCancelled = () => false, _isInitLoad = false, opts: FetchListOptions = {}) => {
     // ★修正: flags.sent も判定に含めることで、「送信済みのみ」チェック時にAPIが空振りするのを防ぐ
     if (!flags.inbox && !flags.archive && !flags.spam && !flags.trash && !flags.sent) {
       setEmails([]); if (!isSilent) setIsLoading(false); return { success: false, emails: [] };
@@ -193,13 +211,16 @@ export function useMailSync({
       const q = qParts.join(" ").trim();
 
       const myEmail = session?.user?.email || "";
-      const accounts = [myEmail, ...linkedAccountsRef.current];
-      const perAccountLimit = Math.max(1, Math.ceil(targetLimit / accounts.length));
+      const allAccounts = [myEmail, ...linkedAccountsRef.current];
+      const accounts = opts.accounts ? allAccounts.filter(a => opts.accounts!.includes(a)) : allAccounts;
+      // 1回に取る数は、取るアカウントを絞っても全アカウントで分けた数にする（アカウントごとの1ページの大きさを変えない）
+      const perAccountLimit = Math.max(1, Math.ceil(targetLimit / allAccounts.length));
+      const keepHistory = new Set(opts.keepHistoryFor || []);
 
       // アカウント数が多い場合にGmail APIのレート制限へ一斉に触れないよう、同時フェッチ数の
       // 上限を設ける（1〜3アカウントなら実質そのまま全並列、それ以上は3アカウントずつ処理する）
       // 差分の起点（historyId）は一覧より先に取る（間に届いたメールを取りこぼさないため。重なった分は ID で同じものになる）
-      const baselinePromise = captureHistoryBaselines(accounts);
+      const baselinePromise = captureHistoryBaselines(accounts.filter(a => !keepHistory.has(a)));
       // アカウントごとに、取れたらすぐ一覧へ出す（全アカウントを待たない。README §13.1）。
       // 画面の一覧（prev）に重ねるので、待っている間にほかの取得（チャットを開いたときの取得・本文）で足したメールも消さない
       const newMessages: Email[] = [];
@@ -218,14 +239,22 @@ export function useMailSync({
         newMessages.push(...accountMessages);
         nextTokens[accountEmail] = data.nextPageToken || null;
         if (Array.isArray(data.failedIds) && data.failedIds.length > 0) failedByAccount[accountEmail] = data.failedIds as string[];
-        if (accountMessages.length > 0) {
-          setEmails(prev => reconcileFakeSentEmails(mergeEmails(prev, accountMessages, myEmail)).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+        // 起点が古すぎて差分を取れなかったアカウントは、端末のキャッシュから出したメールのうち、取り直した一覧に無く本文も取っていないものを外す
+        // （消えた・ほかの場所へ移ったかを確かめられないので、古い表示を残さない）
+        const stale = opts.dropStaleFor?.[accountEmail];
+        const topIds = new Set(Array.isArray(data.topIds) ? (data.topIds as string[]) : []);
+        const isStale = (e: Email) => !!stale && e.partial === true && stale.has(e.id) && !topIds.has(e.id) && (e.accountId || myEmail) === accountEmail;
+        if (accountMessages.length > 0 || stale) {
+          setEmails(prev => reconcileFakeSentEmails(mergeEmails(prev, accountMessages, myEmail).filter(e => !isStale(e))).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
         }
       };
       const results = await mapWithConcurrency(accounts, 3, async (accountEmail) => {
         // 一覧は本文なしの軽い取得（lite=1）。本文はチャットを開いたときなどに取る（useBodyLoader.ts。README §11.1）
         const params = new URLSearchParams({ maxResults: perAccountLimit.toString(), q, includeTrash: useIncludeTrash, lite: "1" });
         if (accountEmail !== myEmail) params.append("accountEmail", accountEmail);
+        // 端末のキャッシュに差分を当て終えたメールは、詳細を取り直さない（新しく届いたものだけ取る）
+        const known = opts.knownIds?.[accountEmail];
+        if (known?.length) params.append("knownIds", known.slice(0, 300).join(","));
         params.append("_t", Date.now().toString());
         try {
           const res = await fetch(`/api/emails?${params.toString()}`);
@@ -274,12 +303,21 @@ export function useMailSync({
 
       if (!anyOk) return { success: false, emails: currentEmailsState };
       // 読み込めなかったメールがあれば、黙って欠けさせずに画面で知らせる（取り直せたら消す）。裏で少し待って自動でも取り直す
-      setUnloadedIds(failedByAccount);
+      if (opts.accounts) {
+        // 絞って取ったときは、ほかのアカウントの読み込めなかった分はそのまま
+        setUnloadedIds(prev => {
+          const next = { ...prev };
+          for (const a of accounts) delete next[a];
+          return { ...next, ...failedByAccount };
+        });
+      } else {
+        setUnloadedIds(failedByAccount);
+      }
       scheduleUnloadedRetry(failedByAccount, 0);
       // 一覧を取れたアカウントだけ、差分の起点を更新する
       const baselines = await baselinePromise;
       for (const { accountEmail, res } of results) {
-        if (res?.ok && baselines[accountEmail]) historyIdsRef.current[accountEmail] = baselines[accountEmail];
+        if (res?.ok && baselines[accountEmail] && !keepHistory.has(accountEmail)) historyIdsRef.current[accountEmail] = baselines[accountEmail];
       }
 
       // 呼び出し元（チャットを開いたときの取得の knownEmails など）に返す一覧。画面にはアカウントごとに出し終えている
@@ -287,7 +325,9 @@ export function useMailSync({
 
       syncConfigs(updatedEmails, messageConfigsRef.current);
 
-      if (!isSilent || updatedEmails.length <= targetLimit) setCurrentNextPageTokens(nextTokens);
+      // 絞って取ったときは、そのアカウントの続きの位置だけを入れる
+      if (opts.accounts) setCurrentNextPageTokens(prev => ({ ...prev, ...nextTokens }));
+      else if (!isSilent || updatedEmails.length <= targetLimit) setCurrentNextPageTokens(nextTokens);
       // 裏での取り直しでは、追加読み込みで進めた続きの位置を1ページ目に戻さない。ただし続きの位置をまだ知らない
       // アカウントの分だけは入れる（入れないと「続きが無い」と見なされ、「すべてのメールを読み込みました」と出て追加読み込みが止まる）
       else setCurrentNextPageTokens(prev => {
@@ -336,6 +376,36 @@ export function useMailSync({
       setEmails(prev => reconcileFakeSentEmails(mergeEmails(prev, merged, myEmail)));
     }
     return merged;
+  };
+
+  // 端末のキャッシュを出したあとの取り直し（README §13.1）。キャッシュのあるアカウントは、キャッシュの起点からの差分（history）を当ててから、
+  // 1ページ目を新しく届いた分だけ取る（続きの位置もここで分かる）。起点が古すぎた（reset）アカウントは1ページ目を取り直し、
+  // 確かめられなかったキャッシュのメールを外す。差分を取れなかった（通信・利用上限）アカウントは1ページ目を取り直し、起点はキャッシュのまま残して
+  // 次の自動更新でもう一度差分を取る（古いキャッシュの表示を残し続けない）。キャッシュの無いアカウントは同時にいつもどおり取る
+  const refreshFromCache = async (allAccounts: string[], cached: Record<string, MailListCacheEntry>, flags: BoxFlags) => {
+    const cachedAccounts = allAccounts.filter(a => cached[a]);
+    const others = allAccounts.filter(a => !cached[a]);
+    const othersPromise = others.length > 0
+      ? fetchEmails(100, "", flags, null, false, true, emailsRef.current, () => false, true, { accounts: others })
+      : Promise.resolve(null);
+    let reset: string[] = [];
+    let failed: string[] = [];
+    syncingRef.current = true;
+    try {
+      ({ reset, failed } = await syncAccounts(cachedAccounts));
+    } finally {
+      syncingRef.current = false;
+    }
+    const knownIds: Record<string, string[]> = {};
+    const dropStaleFor: Record<string, Set<string>> = {};
+    for (const a of cachedAccounts) {
+      if (reset.includes(a)) dropStaleFor[a] = new Set(cached[a].emails.map(e => e.id));
+      else if (!failed.includes(a)) knownIds[a] = cached[a].emails.map(e => e.id);
+    }
+    await fetchEmails(100, "", flags, null, false, true, emailsRef.current, () => false, true, {
+      accounts: cachedAccounts, knownIds, dropStaleFor, keepHistoryFor: cachedAccounts.filter(a => !reset.includes(a)),
+    });
+    await othersPromise;
   };
 
   const initLoadDoneRef = useRef(false);
@@ -391,19 +461,10 @@ export function useMailSync({
           // eslint-disable-next-line react-hooks/immutability -- isInitialFilterRun は useMailApp.ts の useRef。effect の中で current を書き換えるだけ（useMailApp.ts にあったときと同じ）
           isInitialFilterRun.current = false;
 
-          setEmails([]);
-
-          let res = await fetchEmails(100, "", { inbox: initInbox, archive: initArchive, spam: initSpam, trash: initTrash, sent: initSent }, null, false, false, [], () => false, true);
-          if (!res.success) {
-            // デプロイ直後の再起動やネットワーク瞬断でここが失敗すると、全体一覧が空のまま
-            // fetchChatCrossbox（開いていたチャットだけの取得）が成功してしまい、
-            // 「そのチャットしか表示されない」ように見える不具合になるため1回だけ再試行する
-            await new Promise(r => setTimeout(r, 1500));
-            res = await fetchEmails(100, "", { inbox: initInbox, archive: initArchive, spam: initSpam, trash: initTrash, sent: initSent }, null, false, false, [], () => false, true);
-          }
-          emailsFilterKeyRef.current = filterKeyRef.current;
-
-          if (selectedSender && res.success) {
+          const initFlags = { inbox: initInbox, archive: initArchive, spam: initSpam, trash: initTrash, sent: initSent };
+          // 開いていたチャットのメールを取る（場所をまたぐ取得）
+          const restoreSelectedChat = async (knownEmails: Email[]) => {
+            if (!selectedSender) return;
             // await せずに進むと、復元したチャットのメッセージがまだ senderList に
             // 反映される前に hasLoadedOnceRef が立ってしまい、「チャットが消えた」と
             // 誤判定されて selectedSender がクリアされてしまう（＝復元直後に一瞬だけ
@@ -418,15 +479,53 @@ export function useMailSync({
               groupMemberTokensRef.current = {};
               const restoredMembers = restoredMembersAll;
               await Promise.all(restoredMembers.map(async m => {
-                const result = await fetchChatCrossbox(asLocalKey(m), restoredAccountEmail, false, res.emails, true).catch(() => ({ nextToken: "END_ALL" }));
+                const result = await fetchChatCrossbox(asLocalKey(m), restoredAccountEmail, false, knownEmails, true).catch(() => ({ nextToken: "END_ALL" }));
                 groupMemberTokensRef.current[m] = result.nextToken || "END_ALL";
               }));
               const aggState = aggregateGroupPagingState(restoredMembers, groupMemberTokensRef.current);
               const nextToken = aggState === "MORE" ? `GROUP_MORE_${Date.now()}` : aggState;
               setChatNextPageToken(nextToken); chatNextPageTokenRef.current = nextToken;
             } else {
-              await fetchChatCrossbox(restoredLocalKey, restoredAccountEmail, false, res.emails);
+              await fetchChatCrossbox(restoredLocalKey, restoredAccountEmail, false, knownEmails);
             }
+          };
+
+          // 前回の一覧の端末キャッシュ（本文なし。mailListCache.ts）があれば、それをすぐ出し、裏で差分だけを取る（README §13.1）。
+          // この端末の持ち主が今の人でなければ使わない（前の人のデータは useMailApp.ts が消す）
+          const me = session?.user?.email || "";
+          const allAccounts = [me, ...linkedEmails].filter(Boolean);
+          let ownerOk = false;
+          try { ownerOk = localStorage.getItem(DEVICE_OWNER_KEY) === me; } catch { /* 読めなければ使わない */ }
+          const cached = ownerOk ? await readMailListCaches(me, allAccounts) : {};
+          // ログインしていないアカウント（ほかの端末で連携を解除したなど）の分は消す
+          if (ownerOk) void pruneMailListCaches(allAccounts);
+          const cachedAccounts = Object.keys(cached);
+
+          if (cachedAccounts.length > 0) {
+            const fromCache = reconcileFakeSentEmails(cachedAccounts.flatMap(a => cached[a].emails)).sort((x, y) => new Date(y.date).getTime() - new Date(x.date).getTime());
+            emailsRef.current = fromCache;
+            setEmails(fromCache);
+            syncConfigs(fromCache, messageConfigsRef.current);
+            for (const a of cachedAccounts) historyIdsRef.current[a] = cached[a].historyId;
+            emailsFilterKeyRef.current = filterKeyRef.current;
+            // 開いていたチャットは、一覧の差分を待たずに取りにいく
+            const restorePromise = restoreSelectedChat(fromCache).catch((e) => logWarn("initialLoad.restoreChat", {}, e));
+            await refreshFromCache(allAccounts, cached, initFlags);
+            await restorePromise;
+          } else {
+            setEmails([]);
+
+            let res = await fetchEmails(100, "", initFlags, null, false, false, [], () => false, true);
+            if (!res.success) {
+              // デプロイ直後の再起動やネットワーク瞬断でここが失敗すると、全体一覧が空のまま
+              // fetchChatCrossbox（開いていたチャットだけの取得）が成功してしまい、
+              // 「そのチャットしか表示されない」ように見える不具合になるため1回だけ再試行する
+              await new Promise(r => setTimeout(r, 1500));
+              res = await fetchEmails(100, "", initFlags, null, false, false, [], () => false, true);
+            }
+            emailsFilterKeyRef.current = filterKeyRef.current;
+
+            if (res.success) await restoreSelectedChat(res.emails);
           }
 
           // 表示中のモーダル・選択中の内容・作成中の返信を復元する。
@@ -656,11 +755,69 @@ export function useMailSync({
   };
 
 
+  // 指定したアカウントの差分（Gmail の history）を取り、画面の一覧に当てる。起点が古すぎる（reset）・取れなかった（failed）アカウントを返す。
+  // 起点（historyIdsRef）は一覧に当て終えてから進める（端末のキャッシュに「当てていない変化の先の起点」を保存しないため）
+  const syncAccounts = async (accounts: string[]): Promise<{ reset: string[]; failed: string[] }> => {
+    const flags: BoxFlags = { inbox: checkInbox, archive: checkArchive, spam: checkSpam, trash: checkTrash, sent: checkSent };
+    const myEmail = session?.user?.email || "";
+    const reset: string[] = [];
+    const failed: string[] = [];
+    const nextHistoryIds: Record<string, string> = {};
+    const results: { account: string; result: SyncResult }[] = [];
+    await mapWithConcurrency(accounts, 3, async (account) => {
+      try {
+        const params = new URLSearchParams({ sync: "1", historyId: historyIdsRef.current[account], lite: "1" });
+        if (account !== myEmail) params.append("accountEmail", account);
+        const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
+        if (!res.ok) { logWarn("sync.client", { status: res.status }); failed.push(account); return; }
+        const data = (await res.json()) as { reset?: boolean; historyId?: string; messages?: Email[]; labelUpdates?: { id: string; labelIds: string[] }[]; deleted?: string[]; draftChanged?: boolean };
+        if (data.reset) { delete historyIdsRef.current[account]; reset.push(account); return; }
+        if (data.historyId) nextHistoryIds[account] = data.historyId;
+        // 下書きが変わった・知っている下書きが消えたら、Gmail の下書きを読み直す（useGmailDraftInbound.ts）
+        draftSyncResultRef.current?.(account, !!data.draftChanged, data.deleted || []);
+        results.push({ account, result: { messages: (data.messages || []).map(m => ({ ...m, accountId: account })), labelUpdates: data.labelUpdates || [], deleted: data.deleted || [] } });
+      } catch (e) {
+        // 1つのアカウントの失敗で、ほかのアカウントの更新は止めない
+        logWarn("sync.client", {}, e);
+        failed.push(account);
+      }
+    });
+    // ゴミ箱から戻した・受信箱に戻したなど、まだ画面に無いメールが今の場所に入るようになったら、その詳細を取って足す
+    await Promise.all(results.map(async ({ account, result }) => {
+      // 知っているかどうかはアカウントごとに見る（ほかのアカウントに同じ ID のメールがあっても、このアカウントには無いことがある）
+      const knownIds = new Set(emailsRef.current.filter(e => (e.accountId || myEmail) === account).map(e => e.id));
+      const ids = idsToFetchForLabelChanges(knownIds, result.labelUpdates, flags).slice(0, 50);
+      if (ids.length === 0) return;
+      try {
+        const params = new URLSearchParams({ ids: ids.join(","), lite: "1" });
+        if (account !== myEmail) params.append("accountEmail", account);
+        const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
+        if (!res.ok) { logWarn("sync.fetchMovedIn", { status: res.status }); return; }
+        const data = (await res.json()) as { messages?: Email[] };
+        result.messages.push(...(data.messages || []).map(m => ({ ...m, accountId: account })));
+      } catch (e) {
+        logWarn("sync.fetchMovedIn", {}, e);
+      }
+    }));
+    const changed = results.some(r => r.result.messages.length || r.result.labelUpdates.length || r.result.deleted.length);
+    if (changed) {
+      let updated = emailsRef.current;
+      for (const { account, result } of results) updated = applySyncResult(updated, result, flags, account, myEmail);
+      updated = reconcileFakeSentEmails(updated).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      syncConfigs(updated, messageConfigsRef.current);
+      // 端末のキャッシュの保存（saveListCaches）が、新しい起点と古い一覧を組み合わせないよう、先に ref も入れ替える
+      emailsRef.current = updated;
+      setEmails(updated);
+    }
+    Object.assign(historyIdsRef.current, nextHistoryIds);
+    return { reset, failed };
+  };
+
   // 自動更新。前回からの変化（新着・削除・ラベルの変化）だけを取り、新着メールの詳細だけを取りにいく。
   // 起点が無い・古すぎるアカウントがあれば、これまでどおり一覧を取り直す（そのとき起点も取り直す）
   const syncOrRefetch = async () => {
-    if (syncingRef.current) return;
-    const flags: BoxFlags = { inbox: checkInbox, archive: checkArchive, spam: checkSpam, trash: checkTrash, sent: checkSent };
+    // 最初の読み込み（端末のキャッシュからの取り直しを含む）が終わるまでは重ねて取らない
+    if (syncingRef.current || !hasLoadedOnceRef.current) return;
     const myEmail = session?.user?.email || "";
     const accounts = [myEmail, ...linkedAccountsRef.current].filter(Boolean);
     if (accounts.some(a => !historyIdsRef.current[a])) {
@@ -669,51 +826,8 @@ export function useMailSync({
     }
     syncingRef.current = true;
     try {
-      let needRefetch = false;
-      const results: { account: string; result: SyncResult }[] = [];
-      await mapWithConcurrency(accounts, 3, async (account) => {
-        try {
-          const params = new URLSearchParams({ sync: "1", historyId: historyIdsRef.current[account], lite: "1" });
-          if (account !== myEmail) params.append("accountEmail", account);
-          const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
-          if (!res.ok) { logWarn("sync.client", { status: res.status }); return; }
-          const data = (await res.json()) as { reset?: boolean; historyId?: string; messages?: Email[]; labelUpdates?: { id: string; labelIds: string[] }[]; deleted?: string[]; draftChanged?: boolean };
-          if (data.reset) { delete historyIdsRef.current[account]; needRefetch = true; return; }
-          if (data.historyId) historyIdsRef.current[account] = data.historyId;
-          // 下書きが変わった・知っている下書きが消えたら、Gmail の下書きを読み直す（useGmailDraftInbound.ts）
-          draftSyncResultRef.current?.(account, !!data.draftChanged, data.deleted || []);
-          results.push({ account, result: { messages: (data.messages || []).map(m => ({ ...m, accountId: account })), labelUpdates: data.labelUpdates || [], deleted: data.deleted || [] } });
-        } catch (e) {
-          // 1つのアカウントの失敗で、ほかのアカウントの更新は止めない
-          logWarn("sync.client", {}, e);
-        }
-      });
-      // ゴミ箱から戻した・受信箱に戻したなど、まだ画面に無いメールが今の場所に入るようになったら、その詳細を取って足す
-      await Promise.all(results.map(async ({ account, result }) => {
-        // 知っているかどうかはアカウントごとに見る（ほかのアカウントに同じ ID のメールがあっても、このアカウントには無いことがある）
-        const knownIds = new Set(emailsRef.current.filter(e => (e.accountId || myEmail) === account).map(e => e.id));
-        const ids = idsToFetchForLabelChanges(knownIds, result.labelUpdates, flags).slice(0, 50);
-        if (ids.length === 0) return;
-        try {
-          const params = new URLSearchParams({ ids: ids.join(","), lite: "1" });
-          if (account !== myEmail) params.append("accountEmail", account);
-          const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
-          if (!res.ok) { logWarn("sync.fetchMovedIn", { status: res.status }); return; }
-          const data = (await res.json()) as { messages?: Email[] };
-          result.messages.push(...(data.messages || []).map(m => ({ ...m, accountId: account })));
-        } catch (e) {
-          logWarn("sync.fetchMovedIn", {}, e);
-        }
-      }));
-      const changed = results.some(r => r.result.messages.length || r.result.labelUpdates.length || r.result.deleted.length);
-      if (changed) {
-        let updated = emailsRef.current;
-        for (const { account, result } of results) updated = applySyncResult(updated, result, flags, account, myEmail);
-        updated = reconcileFakeSentEmails(updated).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-        syncConfigs(updated, messageConfigsRef.current);
-        setEmails(updated);
-      }
-      if (needRefetch) fetchEmails(100, "", { inbox: checkInbox, archive: checkArchive, spam: checkSpam, trash: checkTrash, sent: checkSent }, null, false, true, emailsRef.current, () => false, false);
+      const { reset } = await syncAccounts(accounts);
+      if (reset.length > 0) fetchEmails(100, "", { inbox: checkInbox, archive: checkArchive, spam: checkSpam, trash: checkTrash, sent: checkSent }, null, false, true, emailsRef.current, () => false, false);
     } finally {
       syncingRef.current = false;
     }
@@ -751,5 +865,42 @@ export function useMailSync({
     };
   }, [session, checkInbox, checkArchive, checkSpam, checkTrash, checkSent]);
 
-  return { searchServerSide, hasLoadedOnceRef, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, retryUnloaded };
+  // 一覧の端末キャッシュを保存する（README §8.7。本文を除いたメタデータだけ。mailListCache.ts）。
+  // 差分を当てている途中・最初の読み込みの途中・ログアウトの途中・この端末の持ち主が今の人でないときは保存しない。
+  // 起点（historyId）と一覧は、一覧に当て終えた起点だけを組み合わせる（syncAccounts が一覧に当ててから起点を進める）
+  const saveListCaches = () => {
+    const me = session?.user?.email || "";
+    if (!me || signingOutRef.current || syncingRef.current || !hasLoadedOnceRef.current) return;
+    try { if (localStorage.getItem(DEVICE_OWNER_KEY) !== me) return; } catch { return; }
+    for (const account of [me, ...linkedAccountsRef.current]) {
+      const historyId = historyIdsRef.current[account];
+      if (historyId) void saveMailListCache(me, account, historyId, emailsRef.current, me);
+    }
+  };
+  const cacheSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 一覧が変わったら、2秒止まってから保存する（続けて変わるたびには書かない）
+  const scheduleListCacheSave = () => {
+    if (cacheSaveTimerRef.current) clearTimeout(cacheSaveTimerRef.current);
+    cacheSaveTimerRef.current = setTimeout(() => {
+      cacheSaveTimerRef.current = null;
+      if (syncingRef.current) { scheduleListCacheSave(); return; }
+      saveListCaches();
+    }, 2000);
+  };
+  // タブを離れる・閉じるときは、待たずに保存する
+  useEffect(() => {
+    if (!session) return;
+    const onVisibility = () => { if (document.visibilityState === "hidden") saveListCaches(); };
+    const onPageHide = () => saveListCaches();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+      if (cacheSaveTimerRef.current) clearTimeout(cacheSaveTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ログインが変わったときだけ付け直す（中で使う値は ref）
+  }, [session]);
+
+  return { searchServerSide, hasLoadedOnceRef, scheduleListCacheSave, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, retryUnloaded };
 }

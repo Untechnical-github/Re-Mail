@@ -471,9 +471,11 @@ Re-Mail/
 | `drafts` | チャットの複合キー（`<アカウント>\u0000<ローカルキー>`） | 入力中の返信（本文・件名・返信元・添付・送信先 `recipients`〔`{ address, name?, role: "to"\|"cc"\|"bcc" }[]`。`null` は既定＝相手を To に1人〕・`recipientsBase`〔返信元を選んで置き換えたときの送信先〕）。読み戻すときに `normalizeRecipients` で壊れた値と上限を超えた分を捨てる。Gmail の下書きとの同期の状態 `gmail`（`gmailDrafts.ts` の `GmailDraftLink`：`draftId`・`messageId`〔最後に同期したときの下書きのメッセージ ID〕・`messageIdHeader`〔下書きに付ける Message-ID〕・`syncedFingerprint`〔最後に Gmail に保存した中身の指紋。今の中身の指紋と違えば dirty〕・`createAttempted`・`threadRef`〔返信元が見つからない Gmail の下書きで残すスレッドの情報〕・`fromGmail`〔Gmail から読み込んだばかり。入力欄が整えたあとの中身を保存済みとみなす〕・`keepSignature`〔署名を入れ替えない〕）も同じ値に入れる（中身は持たない。`updatedAt` が最後に入力を変えた時刻）。Gmail の下書きが残っている間は、本文が空でも消さない |
 | `attachments_v2` | `<アカウント(小文字)>\|<メッセージID>:<添付の番号>:<ファイル名>:<サイズ>`（attachmentId は取り直すたびに変わることがあるのでキーにしない）。画面のキーが無いときは `<アカウント>\|<メッセージID>:<attachmentId>` | 添付の base64 |
 | `video_thumbs_v2` | 同上 | 動画のサムネイル（data URL と縦横比） |
+| `mail_list_v1` | アカウント（小文字） | 一覧の端末キャッシュ（`mailListCache.ts`。§13.1）：`{ v: 1, owner〔保存したときのログインのアカウント〕, account, savedAt, historyId〔この一覧が反映している Gmail の変化の位置〕, emails }`。`emails` は表示中の場所（受信箱＋送信済み）のメールを新しい順に最大300件で、**本文と HTML のリンクは置かない**（`toCachedEmail`：ヘッダー・冒頭〔snippet〕・ラベル・添付の一覧〔名前・種類・大きさ・ID〕だけ。本文の欄は冒頭を整えたもので `partial: true`）。送った直後の仮のメール・下書きは置かない。一覧が変わって2秒止まったとき・タブを離れる／閉じるときに保存する（差分を当てている途中・最初の読み込みの途中・ログアウトの途中・端末の持ち主が今の人でないときは保存しない）。読み戻すときは `readCacheEntry` で、版・持ち主・アカウントが違う、7日より古い、`historyId` が数字でない、壊れた値を捨てる |
 
 - どれも localforage の `name: "remail"`。添付とサムネイルは、メモリのキャッシュ（`Map`）と IndexedDB の2段。
 - localStorage の値が読めない（壊れている・複合キーでない）ときは無視して、既定の状態で動く（止めない）。
+- 一覧のキャッシュに本文を置かないのは、端末に残る個人情報を少なくするため（本文はチャットを開いたときに Gmail から取る。§11.1）。ログインしていないアカウントの分は起動時に消す（`pruneMailListCaches`）。
 - 以前のピン留めの中身のストア（`pinned`。永続読み込みの廃止で使わない）は、起動時とログアウト・連携解除のときに丸ごと消す（`clearLegacyPinnedCache`）。
 - **消す仕組み（`deviceData.ts`）**：すべてのアカウントからのログアウト（自分で押した・認証切れ）で、上のすべて（⭐ を除く）を消す。別の人がログインしたら、前の人のデータを消す。1つのアカウントだけをログアウトしたら、そのアカウントの分だけを消す。設定は D1 にあるので、ログアウトしても変わらない。
 - 端末に新しく何かを置くときは、アカウント別のキーにし、`deviceData.ts` の消す対象に必ず足す。
@@ -789,7 +791,8 @@ type FilterCriteria = {
 | `configName.ts` | チャット・メッセージの設定を `custom_name` に保存する形にする（`chatConfigSaveName`・`messageConfigSaveName`）。書くのは決めた値だけで、廃止した `forceFetch`・`ids`・`filterIncludeExisting` は書かない |
 | `drafts.ts` | `loadDraft` / `saveDraft`（空なら消す）/ `removeDraft` / `removeAccountDrafts` / `clearDrafts`。中身のある下書きがあるチャットの一覧（`draftContentRooms` / `subscribeDraftContent`。書き換えるたびに合わせる。起動時は `scanDraftContent` で上限まで読む。チャットの複合キーだけで中身は持たない）。`ComposeDraft = { subject, body, replyToMessage, attachments[{filename,mimeType,size,data}], updatedAt }` |
 | `attachmentCache.ts` | §8.7 |
-| `deviceData.ts` | §8.7。`clearDeviceData()`（ログアウト：`remail_` で始まる localStorage のキーを `KEEP_ON_LOGOUT` 以外すべて、sessionStorage の `remail_` のキーすべて、添付・下書きのストアと以前のピン留めのストア、`localforage.clear()`）。`clearAccountDeviceData(account)`（1つのアカウントだけのログアウト：`remail_draft_chats` からそのアカウントの分を除き、そのアカウントのタブを選んでいたら `remail_active_account_tab` を消し〔`isAccountTabOf`。残った先頭のタブに戻る〕、開いていたのがそのアカウントのチャットなら `remail_selected_sender` と `remail_scroll_main` を消し、`remail_ui_state` は丸ごと消す。添付・下書きはそのアカウントの分だけ消し、以前のピン留めのストアは丸ごと消す）。`clearLegacyPinnedCache()`（以前のピン留めのストアを消す。起動時にも呼ぶ）。`DEVICE_OWNER_KEY = "remail_device_owner"` |
+| `mailListCache.ts` | §8.7・§13.1。`toCachedEmail`（本文と HTML のリンクを外し、本文の欄は冒頭にして `partial`）・`selectEmailsToCache`（そのアカウントの受信箱＋送信済みのメールを新しい順に `MAIL_LIST_CACHE_MAX = 300` 件。仮のメール・下書きは除く）・`readCacheEntry`（版・持ち主・アカウント・古さ〔7日〕・`historyId`・壊れた値を確かめる）・`readMailListCaches`・`saveMailListCache`・`pruneMailListCaches`・`removeAccountMailListCache`・`clearMailListCaches` |
+| `deviceData.ts` | §8.7。`clearDeviceData()`（ログアウト：`remail_` で始まる localStorage のキーを `KEEP_ON_LOGOUT` 以外すべて、sessionStorage の `remail_` のキーすべて、添付・下書き・一覧のキャッシュのストアと以前のピン留めのストア、`localforage.clear()`）。`clearAccountDeviceData(account)`（1つのアカウントだけのログアウト：`remail_draft_chats` からそのアカウントの分を除き、そのアカウントのタブを選んでいたら `remail_active_account_tab` を消し〔`isAccountTabOf`。残った先頭のタブに戻る〕、開いていたのがそのアカウントのチャットなら `remail_selected_sender` と `remail_scroll_main` を消し、`remail_ui_state` は丸ごと消す。添付・下書き・一覧のキャッシュはそのアカウントの分だけ消し、以前のピン留めのストアは丸ごと消す）。`clearLegacyPinnedCache()`（以前のピン留めのストアを消す。起動時にも呼ぶ）。`DEVICE_OWNER_KEY = "remail_device_owner"` |
 
 ### 12.4 トークン・ログ・そのほか
 | ファイル | 役割 |
@@ -826,9 +829,15 @@ type FilterCriteria = {
 1. ログインが済んだら、`remail_device_owner` で端末の持ち主を確かめる。別の人が記録されていれば `clearDeviceData()` してから自分を記録する（共有 PC 対策）。
 2. D1 の設定（`/api/config`。チャットの設定・共通設定・アカウント設定）とほかにログインしているアカウント（`/api/accounts`）を**並列で**読む。失敗したら1.5秒待って1回だけ取り直し、それでもだめならトーストで伝える（「ピン留め・名前変更などの設定を読み込めませんでした…」）。
 3. 共通設定を `applySyncedSettings` で、アカウント設定を `accountSettings` に入れて画面に当てる。**D1 から読み終えるまでは共通設定を保存しない**（ほかの端末で変えた設定を、この端末の古い値で上書きしないため）。それまでは localStorage の仮の値で表示する。
-4. ログインしている全アカウントのメールを `mapWithConcurrency`（**同時3件**）で取り、各メールに `accountId` を付ける。1回に取る数は合計100件を、表示するアカウントで分ける。**取れたアカウントからすぐ一覧に出す**（全アカウントを待たない。画面の一覧に重ねるので、その間にほかの取得で足したメールも消さない）。ページトークンと読み込み完了の状態（`END_ALL` / `END_LIMIT`）はアカウントごとに持つ（全アカウントを取り終えてから入れる）。「読み込み中...」は全アカウントを取り終えるまで出す。
-5. 一覧を取る**前に**、各アカウントの `historyId` の起点を `sync=1`（historyId なし）で取っておく（一覧を取っている間に届いたメールを取りこぼさないため）。
-6. 開いていたチャット・画面の状態・スクロール位置を localStorage から戻す。
+4. **端末のキャッシュ（§8.7 の `mail_list_v1`）**：端末の持ち主（`remail_device_owner`）が今の人なら、ログインしている各アカウントの前回の一覧を読み、あればすぐ一覧に出す（本文なし・`partial`。開いていたチャットの取得もすぐ始める）。そのあと裏で：
+   - キャッシュのあるアカウント：キャッシュの `historyId` から差分（§13.4 の `syncAccounts`）を当て、続けて1ページ目を `knownIds`（キャッシュの ID）付きで取る（新しく届いた分の詳細と続きの位置だけが増える。起点はキャッシュの差分から進めたものを使い、取り直さない）。
+   - 差分の起点が古すぎた（`reset`）アカウント：1ページ目を取り直し、キャッシュから出したメールのうち、取り直した一覧に無く本文も取っていないものを外す（消えた・移ったかを確かめられないため）。起点も取り直す。
+   - 差分を取れなかった（通信・利用上限）アカウント：1ページ目を取り直し（`knownIds` なし。上のほうのラベルを新しくする）、起点はキャッシュのまま残して、次の自動更新でもう一度差分を取る（古いキャッシュの表示を残し続けない）。
+   - キャッシュの無いアカウント：同時に、下の 5 のとおり取る。
+   キャッシュが1つも無ければ、これまでどおり下の 5 から。
+5. ログインしている全アカウントのメールを `mapWithConcurrency`（**同時3件**）で取り、各メールに `accountId` を付ける。1回に取る数は合計100件を、表示するアカウントで分ける。**取れたアカウントからすぐ一覧に出す**（全アカウントを待たない。画面の一覧に重ねるので、その間にほかの取得で足したメールも消さない）。ページトークンと読み込み完了の状態（`END_ALL` / `END_LIMIT`）はアカウントごとに持つ（全アカウントを取り終えてから入れる）。「読み込み中...」は全アカウントを取り終えるまで出す。
+6. 一覧を取る**前に**、各アカウントの `historyId` の起点を `sync=1`（historyId なし）で取っておく（一覧を取っている間に届いたメールを取りこぼさないため）。
+7. 開いていたチャット・画面の状態・スクロール位置を localStorage から戻す。
 
 ### 13.2 一覧の検索式（`useMailSync.ts`）
 **場所のチェックボックスは廃止した（2026-12-10）。表示中の場所は受信箱＋送信済みで固定**（`visibleBoxes.ts` の `DEFAULT_VISIBLE_BOXES`。画面は `visibleBoxes` という状態として持ち、変える操作は無い）。チャット一覧・トーク・一括操作（移動・削除・ピン留め・アーカイブ・既読）の対象範囲は、この表示中の場所のメールと、トークの読み込みボタンで読み込んだメール（`revealedCrossPrompts`）だけにする。検索モーダルの場所の絞り込みの初期値は、表示中の場所にアーカイブを足したもの（`searchBoxDefaults`。§14.7）。
@@ -843,7 +852,8 @@ type FilterCriteria = {
 - ほかのアカウントで 401 なら、そのアカウントだけを止め、`needs_reauth` を画面に反映して再ログインを案内する（「ログインが切れているため、このアカウントのメールが読み込めていません。「再ログイン」からログインし直してください。」）。ほかのアカウントは続ける。
 
 ### 13.4 自動更新（差分同期。`useMailSync.ts`）
-- **60秒ごと**（タブが見えているときだけ）・タブに戻ったとき（`visibilitychange`）・通信が戻ったとき（`online`）に、`syncOrRefetch` を呼ぶ。
+- **60秒ごと**（タブが見えているときだけ）・タブに戻ったとき（`visibilitychange`）・通信が戻ったとき（`online`）に、`syncOrRefetch` を呼ぶ（最初の読み込みが終わるまでは呼ばない）。
+- 各アカウントの差分は `syncAccounts` で取り、一覧に当て終えてから起点（`historyId`）を進める（端末のキャッシュに、当てていない変化の先の起点を保存しないため。§8.7）。
 - 各アカウントで `sync=1&historyId=…` を呼び、`applySyncResult` で画面に当てる。`idsToFetchForLabelChanges` で出てきた、画面に無いのに表示する場所へ入ってきたメールは `ids=` で詳細を取る。
 - `reset: true` が返ったら、そのアカウントの一覧を取り直す（取りこぼしを残さない）。
 - history.list は1回2ユニットで、詳細を取るのは新着だけ（最新100通を毎回取り直す方式は Gmail API の利用上限をすぐに使い切るため採らない）。

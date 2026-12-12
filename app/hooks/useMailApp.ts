@@ -533,7 +533,7 @@ export function useMailApp() {
   const { loadBodies } = useBodyLoader({ session, setEmails });
 
   // 一覧の取得と差分同期は useMailSync.ts
-  const { searchServerSide, hasLoadedOnceRef, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, retryUnloaded } = useMailSync({
+  const { searchServerSide, hasLoadedOnceRef, scheduleListCacheSave, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, retryUnloaded } = useMailSync({
     session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds, setUnloadedIds,
     syncConfigs, chatConfigsRef, messageConfigsRef, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
     linkedAccountsRef, setLinkedAccounts, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
@@ -541,6 +541,9 @@ export function useMailApp() {
     setCurrentNextPageTokens, currentNextPageTokensRef, groupMemberTokensRef, setChatNextPageToken, chatNextPageTokenRef, setChatStatusMessage,
     setSelectionMode, setSelectedIds, setModal, setRenameInput, openEmailModal, openAttachmentModal, setRevealedCrossPrompts, activeLoadRef, searchTimeoutRef,
   });
+  // 一覧が変わったら、端末のキャッシュ（本文なし）を少し待って保存する（useMailSync.ts の scheduleListCacheSave。README §8.7）
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 一覧が変わったときだけ（関数は描画ごとに作り直されるため入れない）
+  useEffect(() => { scheduleListCacheSave(); }, [emails]);
 
   // フィルター変化時（チャットタブの切り替えを含む）に選択をキャンセル
   useEffect(() => {
