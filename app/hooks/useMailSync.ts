@@ -103,6 +103,65 @@ export function useMailSync({
     return out;
   };
 
+  // 読み込めなかったメールだけを ID で取り直す（一覧ごと取り直すと Gmail の利用上限にすぐ触れるため）。
+  // 取り直せたものは一覧に足し、まだ読み込めないものだけを残して知らせ続ける
+  const [isRetryingUnloaded, setIsRetryingUnloaded] = useState(false);
+  const retryingUnloadedRef = useRef(false);
+  // 押した「再試行」（auto なし）と、裏での自動の取り直し（auto。知らせのトーストは出さない）。target を渡さなければ今の読み込めなかった分
+  const retryUnloaded = async (opts: { auto?: boolean; target?: Record<string, string[]> } = {}): Promise<Record<string, string[]>> => {
+    const target = opts.target || unloadedIds;
+    if (retryingUnloadedRef.current) return target;
+    retryingUnloadedRef.current = true;
+    setIsRetryingUnloaded(true);    const myEmail = session?.user?.email || "";
+    const flags: BoxFlags = { inbox: checkInbox, archive: checkArchive, spam: checkSpam, trash: checkTrash, sent: checkSent };
+    const stillFailed: Record<string, string[]> = {};
+    const fetched: Email[] = [];
+    try {
+      for (const [account, ids] of Object.entries(target)) {
+        for (let i = 0; i < ids.length; i += 50) {
+          const chunk = ids.slice(i, i + 50);
+          try {
+            const params = new URLSearchParams({ ids: chunk.join(","), lite: "1" });
+            if (account !== myEmail) params.append("accountEmail", account);
+            const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
+            if (!res.ok) { (stillFailed[account] ||= []).push(...chunk); continue; }
+            const data = (await res.json()) as { messages?: Email[]; failedIds?: string[] };
+            fetched.push(...(data.messages || []).map(m => ({ ...m, accountId: account })));
+            if (data.failedIds?.length) (stillFailed[account] ||= []).push(...data.failedIds);
+          } catch {
+            (stillFailed[account] ||= []).push(...chunk);
+          }
+        }
+      }
+      if (fetched.length > 0) {
+        let updated = applySyncResult(emailsRef.current, { messages: fetched, labelUpdates: [], deleted: [] }, flags, undefined, myEmail);
+        updated = reconcileFakeSentEmails(updated).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        syncConfigs(updated, messageConfigsRef.current);
+        setEmails(updated);
+      }
+      setUnloadedIds(stillFailed);
+      if (!opts.auto && Object.keys(stillFailed).length > 0) showErrorToast("まだ読み込めないメールがあります。Gmail の利用上限に触れている可能性があるので、1分ほど待ってからもう一度お試しください。");
+      return stillFailed;
+    } finally {
+      retryingUnloadedRef.current = false;
+      setIsRetryingUnloaded(false);
+    }
+  };
+  // 読み込めなかったメールを裏で取り直す（取れた分を先に出し、残りはあとで。README §11.1）。
+  // 利用上限は十数秒で戻ることが多いので、5秒・15秒・30秒あとの3回だけ。それでも残れば「再試行」ボタンのまま知らせ続ける
+  const UNLOADED_RETRY_DELAYS = [5_000, 15_000, 30_000];
+  const unloadedRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleUnloadedRetry = (target: Record<string, string[]>, attempt: number) => {
+    if (unloadedRetryTimerRef.current) clearTimeout(unloadedRetryTimerRef.current);
+    unloadedRetryTimerRef.current = null;
+    if (Object.keys(target).length === 0 || attempt >= UNLOADED_RETRY_DELAYS.length) return;
+    unloadedRetryTimerRef.current = setTimeout(async () => {
+      unloadedRetryTimerRef.current = null;
+      const still = await retryUnloaded({ auto: true, target });
+      scheduleUnloadedRetry(still, attempt + 1);
+    }, UNLOADED_RETRY_DELAYS[attempt]);
+  };
+
   const fetchEmails = async (limit = 100, query = "", flags = { inbox: true, archive: true, spam: false, trash: false, sent: false }, _pageToken: string | null = null, _isLoadMore = false, isSilent = false, currentEmailsState = emailsRef.current, getIsCancelled = () => false, _isInitLoad = false) => {
     // ★修正: flags.sent も判定に含めることで、「送信済みのみ」チェック時にAPIが空振りするのを防ぐ
     if (!flags.inbox && !flags.archive && !flags.spam && !flags.trash && !flags.sent) {
@@ -141,6 +200,28 @@ export function useMailSync({
       // 上限を設ける（1〜3アカウントなら実質そのまま全並列、それ以上は3アカウントずつ処理する）
       // 差分の起点（historyId）は一覧より先に取る（間に届いたメールを取りこぼさないため。重なった分は ID で同じものになる）
       const baselinePromise = captureHistoryBaselines(accounts);
+      // アカウントごとに、取れたらすぐ一覧へ出す（全アカウントを待たない。README §13.1）。
+      // 画面の一覧（prev）に重ねるので、待っている間にほかの取得（チャットを開いたときの取得・本文）で足したメールも消さない
+      const newMessages: Email[] = [];
+      const nextTokens: Record<string, string | null> = {};
+      let anyOk = false;
+      const failedByAccount: Record<string, string[]> = {};
+      const mainUnauthorized = (accountEmail: string, res: Response | null) => accountEmail === myEmail && !!res && (res.status === 401 || res.status === 403);
+      const applyAccount = async (accountEmail: string, res: Response | null) => {
+        if (!res || !res.ok || getIsCancelled()) return;
+        const data = await res.json();
+        // res.json() 待機中に新しいフィルターへ切り替えられている可能性があるため再チェック。
+        // ここで弾かないと、古いフィルターの結果が新しいフィルターの結果を上書きしてしまう
+        if (getIsCancelled()) return;
+        anyOk = true;
+        const accountMessages = ((data.messages || []) as Email[]).map((m) => ({ ...m, accountId: accountEmail }));
+        newMessages.push(...accountMessages);
+        nextTokens[accountEmail] = data.nextPageToken || null;
+        if (Array.isArray(data.failedIds) && data.failedIds.length > 0) failedByAccount[accountEmail] = data.failedIds as string[];
+        if (accountMessages.length > 0) {
+          setEmails(prev => reconcileFakeSentEmails(mergeEmails(prev, accountMessages, myEmail)).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+        }
+      };
       const results = await mapWithConcurrency(accounts, 3, async (accountEmail) => {
         // 一覧は本文なしの軽い取得（lite=1）。本文はチャットを開いたときなどに取る（useBodyLoader.ts。README §11.1）
         const params = new URLSearchParams({ maxResults: perAccountLimit.toString(), q, includeTrash: useIncludeTrash, lite: "1" });
@@ -148,6 +229,7 @@ export function useMailSync({
         params.append("_t", Date.now().toString());
         try {
           const res = await fetch(`/api/emails?${params.toString()}`);
+          if (!mainUnauthorized(accountEmail, res)) await applyAccount(accountEmail, res).catch((e) => logWarn("emails.applyAccount", {}, e));
           return { accountEmail, res };
         } catch {
           return { accountEmail, res: null as Response | null };
@@ -190,34 +272,20 @@ export function useMailSync({
 
       if (getIsCancelled()) return { success: false, emails: currentEmailsState };
 
-      const newMessages: Email[] = [];
-      const nextTokens: Record<string, string | null> = {};
-      let anyOk = false;
-      const failedByAccount: Record<string, string[]> = {};
-      for (const { accountEmail, res } of results) {
-        if (!res || !res.ok) continue;
-        const data = await res.json();
-        // res.json() 待機中に新しいフィルターへ切り替えられている可能性があるため再チェック。
-        // ここで弾かないと、古いフィルターの結果が新しいフィルターの結果を上書きしてしまう
-        if (getIsCancelled()) return { success: false, emails: currentEmailsState };
-        anyOk = true;
-        ((data.messages || []) as Email[]).forEach((m) => newMessages.push({ ...m, accountId: accountEmail }));
-        nextTokens[accountEmail] = data.nextPageToken || null;
-        if (Array.isArray(data.failedIds) && data.failedIds.length > 0) failedByAccount[accountEmail] = data.failedIds as string[];
-      }
       if (!anyOk) return { success: false, emails: currentEmailsState };
-      // 読み込めなかったメールがあれば、黙って欠けさせずに画面で知らせる（取り直せたら消す）
+      // 読み込めなかったメールがあれば、黙って欠けさせずに画面で知らせる（取り直せたら消す）。裏で少し待って自動でも取り直す
       setUnloadedIds(failedByAccount);
+      scheduleUnloadedRetry(failedByAccount, 0);
       // 一覧を取れたアカウントだけ、差分の起点を更新する
       const baselines = await baselinePromise;
       for (const { accountEmail, res } of results) {
         if (res?.ok && baselines[accountEmail]) historyIdsRef.current[accountEmail] = baselines[accountEmail];
       }
 
+      // 呼び出し元（チャットを開いたときの取得の knownEmails など）に返す一覧。画面にはアカウントごとに出し終えている
       const updatedEmails = reconcileFakeSentEmails(mergeEmails(currentEmailsState, newMessages, myEmail)).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
       syncConfigs(updatedEmails, messageConfigsRef.current);
-      setEmails(updatedEmails);
 
       if (!isSilent || updatedEmails.length <= targetLimit) setCurrentNextPageTokens(nextTokens);
       // 裏での取り直しでは、追加読み込みで進めた続きの位置を1ページ目に戻さない。ただし続きの位置をまだ知らない
@@ -587,45 +655,6 @@ export function useMailSync({
     } catch { /* 一時的な取得失敗は無視し、次回のポーリングに任せる */ }
   };
 
-  // 読み込めなかったメールだけを ID で取り直す（一覧ごと取り直すと Gmail の利用上限にすぐ触れるため）。
-  // 取り直せたものは一覧に足し、まだ読み込めないものだけを残して知らせ続ける
-  const [isRetryingUnloaded, setIsRetryingUnloaded] = useState(false);
-  const retryUnloaded = async () => {
-    if (isRetryingUnloaded) return;
-    setIsRetryingUnloaded(true);
-    const myEmail = session?.user?.email || "";
-    const flags: BoxFlags = { inbox: checkInbox, archive: checkArchive, spam: checkSpam, trash: checkTrash, sent: checkSent };
-    const stillFailed: Record<string, string[]> = {};
-    const fetched: Email[] = [];
-    try {
-      for (const [account, ids] of Object.entries(unloadedIds)) {
-        for (let i = 0; i < ids.length; i += 50) {
-          const chunk = ids.slice(i, i + 50);
-          try {
-            const params = new URLSearchParams({ ids: chunk.join(","), lite: "1" });
-            if (account !== myEmail) params.append("accountEmail", account);
-            const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
-            if (!res.ok) { (stillFailed[account] ||= []).push(...chunk); continue; }
-            const data = (await res.json()) as { messages?: Email[]; failedIds?: string[] };
-            fetched.push(...(data.messages || []).map(m => ({ ...m, accountId: account })));
-            if (data.failedIds?.length) (stillFailed[account] ||= []).push(...data.failedIds);
-          } catch {
-            (stillFailed[account] ||= []).push(...chunk);
-          }
-        }
-      }
-      if (fetched.length > 0) {
-        let updated = applySyncResult(emailsRef.current, { messages: fetched, labelUpdates: [], deleted: [] }, flags, undefined, myEmail);
-        updated = reconcileFakeSentEmails(updated).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-        syncConfigs(updated, messageConfigsRef.current);
-        setEmails(updated);
-      }
-      setUnloadedIds(stillFailed);
-      if (Object.keys(stillFailed).length > 0) showErrorToast("まだ読み込めないメールがあります。Gmail の利用上限に触れている可能性があるので、1分ほど待ってからもう一度お試しください。");
-    } finally {
-      setIsRetryingUnloaded(false);
-    }
-  };
 
   // 自動更新。前回からの変化（新着・削除・ラベルの変化）だけを取り、新着メールの詳細だけを取りにいく。
   // 起点が無い・古すぎるアカウントがあれば、これまでどおり一覧を取り直す（そのとき起点も取り直す）
