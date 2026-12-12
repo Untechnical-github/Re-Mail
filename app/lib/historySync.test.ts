@@ -112,6 +112,17 @@ describe("アカウントをまたいで同じ ID のメール（連携アカウ
     expect(preferLoaded(undefined, lite)).toBe(lite);
   });
 
+  it("本文の無いものどうし：軽い取得で分からない添付の一覧・HTML かどうか・転送かは、すでに知っているほうを引き継ぐ（端末のキャッシュ → 軽い取得）", () => {
+    const cached = mail("x", ["INBOX"], { accountId: A, partial: true, attachments: [{ filename: "a.pdf", mimeType: "application/pdf", size: 1, attachmentId: "z" }], hasHtml: true, isForward: true, inReplyTo: "<p@example.com>" });
+    const lite = mail("x", ["INBOX", "UNREAD"], { accountId: A, partial: true, body: "冒頭" });
+    const merged = mergeEmails([cached], [lite], A)[0];
+    expect(merged).toMatchObject({ labelIds: ["INBOX", "UNREAD"], body: "冒頭", attachments: cached.attachments, hasHtml: true, isForward: true, inReplyTo: "<p@example.com>" });
+    // 軽い取得が「添付なし」を知っている（[]）なら、それを使う
+    expect(mergeEmails([cached], [{ ...lite, attachments: [] }], A)[0].attachments).toEqual([]);
+    // 知っているものが無ければ、軽い取得をそのまま使う
+    expect(preferLoaded(mail("y", [], { partial: true }), lite)).toBe(lite);
+  });
+
   it("applySyncResult は account を渡すと、そのアカウントのメールにだけラベルの変化と削除を当てる", () => {
     const before = [mail("x", ["SENT"], { accountId: A }), mail("x", ["INBOX"], { accountId: B }), mail("z", ["INBOX"], { accountId: B })];
     const after = applySyncResult(before, { messages: [], labelUpdates: [{ id: "x", labelIds: ["SENT", "STARRED"] }], deleted: ["z"] }, flags, A, A);

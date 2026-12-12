@@ -527,7 +527,9 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 | `messageId` ＋ `html=true` | HTML 本文（§11.4）。`full=true` なら加工しない HTML とテキストを返す | `{ htmlBody, hasHtml, inlineImages }` / `{ htmlBody, textBody, hasHtml }` |
 | （上記以外） | 一覧（§11.1） | `{ messages, topIds, nextPageToken, failedIds }` |
 
-`lite=1` を付けると、一覧・`ids=`・`sync=1` の詳細を本文なしの軽い取得にする（`LITE_MESSAGE_FIELDS` と `parseMessageLite`。§11.3）。画面は一覧・続きの読み込み・読み込めなかった分の取り直し・差分同期・差分で表示する場所に入ってきたメールで付け、本文を取るとき（`useBodyLoader.ts`）・チャットを開いたときの取得・サーバー検索では付けない。
+`lite=1` を付けると、一覧・`ids=`・`sync=1` の詳細を本文なしの軽い取得にする。Gmail の **`format=metadata`** で、必要なヘッダーだけを `metadataHeaders`（`LITE_METADATA_HEADERS`：From・To・Cc・Bcc・Subject・Date・Message-ID・In-Reply-To・References・Reply-To・Delivered-To・Received）に並べ、`fields` は `id,threadId,snippet,labelIds,internalDate,payload/headers` だけにする（`liteMessageQuery`、`parseMessageLite`。§11.3）。`format` を指定しないと、`fields` で絞っても本文込みの `full` として数えられ、Gmail の利用上限（1ユーザー毎分のユニット数）を1通あたり3倍使うため。画面は一覧・続きの読み込み・チャットを開いたときの取得・読み込めなかった分の取り直し・差分同期・差分で表示する場所に入ってきたメールで付け、本文を取るとき（`useBodyLoader.ts`）・サーバー検索では付けない。
+
+`thread=<スレッド ID>`＋`only=<メール ID,...>`：スレッド単位の本文の取得（`threads.get` の `format=full` 1回。1通ずつ `full` で取るより使うユニットが少ない）。`only`（最大100件）に無いメール・下書きは捨て、スレッドに無かった `only` のメールは `missing` で返す（スレッドごと無ければ全部 `missing`）。応答 `{ messages, missing }`。失敗は 429（利用上限）か 502。画面は、チャットを開いて本文が未取得のメールが同じスレッドに3通以上あるときだけ使う（§11.1）。
 
 **`sync=1` の詳細**
 - `historyId` が無い（数字1〜20桁でない）とき：`/profile?fields=historyId` を取り、`{ historyId }` を返すだけ（起点を作る）。
@@ -687,7 +689,7 @@ Workers では処理中に時計が進まないので、「○ミリ秒で打ち
 - **リンク**：`extractHtmlLinks` で HTML の `<a href>` を `indexOf` でなめて取り出す（`https?://` だけ）。テキスト版の本文ではリンク先が失われるため。
 - **添付**：`extractAttachments` で添付の一覧を作る。S/MIME の署名（`application/pkcs7-signature` など）は除く。本文から cid: で参照されていない名前のないインライン画像（iPhone のメールの写真など）は `image.<拡張子>` という名前を付けて添付として並べる（どこにも出ずに消えないように）。
 - **`parseMessageDetail`**（`Email` 型に変える）：`subject`（無ければ「(件名なし)」）・`from`・`to`（無ければ `Delivered-To`）・`cc`・`bcc`（自分が送ったメール＝送信済みにだけ入る）・`replyTo`・`date`・`messageIdHeader`・`references`・`inReplyTo`（転送メールでは付けない）・`isForward`・`body`（整形後）・`snippet`・`labelIds`・`attachments`・`htmlLinks`・`hasHtml`。
-- **`parseMessageLite`**（本文を取らない軽い取得〔`lite=1`。取る項目は `LITE_MESSAGE_FIELDS`：パートの種類・名前・ヘッダー・大きさ・添付の ID だけで、本文の `data` は取らない。入れ子は6段まで〕を `Email` 型に変える）：ヘッダーの項目は `parseMessageDetail` と同じ（共通の `parseHeaderFields`）。`partial: true` を付け、`body` は冒頭（`snippet`）を `cleanseBody` で整えたもの（画面を空にしない）、`isForward` は件名と冒頭での仮の判定、`hasHtml` は `text/html` のパートがあるか、`htmlLinks` は空、`attachments` は HTML のメールなら名前の付いた添付だけ（本文の cid: 参照が分からないため）。確かな値は本文を取ったときに入れ替わる（§11.1）。
+- **`parseMessageLite`**（本文を取らない軽い取得〔`lite=1`。`format=metadata` で `liteMessageQuery` のヘッダーだけを取る〕を `Email` 型に変える）：ヘッダーの項目は `parseMessageDetail` と同じ（共通の `parseHeaderFields`）。`partial: true` を付け、`body` は冒頭（`snippet`）を `cleanseBody` で整えたもの（画面を空にしない）、`isForward` は件名と冒頭での仮の判定。metadata ではパートの組み立てが返らないので、**`attachments`（添付の一覧）・`hasHtml`・`htmlLinks` は付けない**（`undefined`＝まだ分からない。「添付なし」の `[]` とは別）。すでに知っている値（端末のキャッシュ・本文を取ってある一覧）は、軽い取得で消さない（`historySync.ts` の `preferLoaded`：本文を取ってあるメールはラベルだけ新しくし、本文の無いものどうしは新しいほうに、添付の一覧・`hasHtml`・転送かを引き継ぐ）。本文を取ったとき正しい値に入れ替わる（§11.1）。添付の有無が分からない間は、添付のボタンを出さない。
 
 ### 11.4 HTML 本文（`html=true`）
 - `fields=payload` で取り、`getHtmlBody` で最も長い HTML を選ぶ。転送メールでなければ `stripHtmlQuote` で引用を除く。
@@ -710,6 +712,9 @@ React に依存しない純粋関数を置く。ほぼすべてに `*.test.ts` �
 | `filterMatch.ts` | `isMineEmail`・`getFindBarBoxKey`・`BOX_KEY_TO_LABEL`・`isActionBoxRestricted`・`messageMatchesFilter`（本文をまだ取っていないメールは、本文が要る条件では当てない）・`criteriaNeedsContent`（本文の語・転送・HTML・添付・返信の条件があるか。壊れた条件も true）・`getConditionSets`・`chatConfigTab`（個人／グループ）・`parseChatListTab`（保存した種類のタブを読む。旧 `filter` は個人）・`isLegacyFilterChat`（廃止したフィルターチャットの行か）・`isEmptyFilterCriteria`（下記） |
 | `mailboxOps.ts` | 移動・削除・既読／未読のラベル（`labelChangeFor`：`INBOX` は INBOX を付け TRASH・SPAM を外す／`ARCHIVE` は INBOX・TRASH・SPAM を外すだけ（Gmail にアーカイブのラベルは無い）／`SPAM` は SPAM を付け INBOX・TRASH を外す／`TRASH` は TRASH を付け INBOX・SPAM を外す。`readLabelChange`）、`sanitizeMessageIds`、`chunkIds`（`BATCH_MODIFY_LIMIT = 1000`）、`groupIdsByAccount`、`emailIdsByAccount`（メールの写しをアカウントごとに分ける）、`MoveGroup`（移動のまとまり。`account` 付き）。サーバーと画面の両方で使う |
 | `gmailBatch.ts` | Gmail のバッチ取得の組み立てと読み取り（`buildBatchBody`・`boundaryOf`・`parseBatchResponse`〔Content-ID の番号で要求順に並べる。改行は CRLF・LF どちらも。パートの数は要求した数まで〕・`classifyBatchItem`〔2xx は ok、404・400 は missing、401、429・5xx・レート制限の 403・読めない応答は retry、ほかは failed〕・`BATCH_CHUNK = 20`）。通信は `api/emails/route.ts` の `batchGetMessages` |
+| `gmailQuota.ts` | Gmail の利用上限の見積もり（§13.6）。`UNITS`（API ごとのユニット数）・`estimateEmailsApiUsage(url)`（`/api/emails` の URL から、アカウントと使うユニット数を見積もる）・`createUsageLedger`（アカウントごとの直近1分の使用量。`waitMs` は枠に収まるまでの待ち）・`BUDGET_UNITS_PER_WINDOW` / `BUDGET_WINDOW_MS` |
+| `requestGate.ts` | `/api/emails` の同時数・優先順・利用上限の配分（§13.6）。`createRequestGate`・`gatedFetch`・`chargeUnits` |
+| `bodyPlan.ts` | 本文をまだ取っていないメールを、スレッド単位（同じスレッドで3通以上。`THREAD_FETCH_MIN`）か ID 指定かに分ける `planBodyTasks`（§11.1） |
 | `groupPaging.ts` | グループチャットの、メンバーごとのページトークンの状態をまとめる。`PAGING_DONE_STATES = ["END_ALL", "END_LIMIT"]`、`pendingMembers`、`aggregateGroupPagingState`（まだ読める人がいれば `MORE`） |
 | `archiveList.ts` | 設定のアーカイブリスト（§14.6 の `archive_list`）。`archiveSearchQuery`（「メール」タブの Gmail の検索式。`-in:inbox -in:sent -in:drafts -in:spam -in:trash` に、検索語を語ごとに引用符で囲んだ語句として AND でつなぐ。引用符・制御文字は空白にし、`OR`・`in:inbox`・括弧・`-` も語句の中の文字になるので、アーカイブの条件の外に出られない。長さ200文字・10語まで）・`isArchivedMail` / `mergeArchivePage`（取得したメールを場所の判定でも確かめてから一覧の後ろに足す）・`removeDone`・`archivedChatRowsFor`（継続ルールのあるチャットの行。アーカイブした日時〔`filterCreatedAt`〕の新しい順）・`filterArchivedChatRows`（チャット名・相手／参加者のアドレス・自分のアドレス）・`toggleSelected` / `allVisibleSelected` / `toggleAllVisible`（表示中の全選択） |
 | `searchFallback.ts` | サーバー検索を、同じ語・同じ項目で二度撃たないための判定（`shouldTriggerServerSearch` / `markServerSearched`。対象の項目は `subject` / `body`） |
@@ -863,12 +868,13 @@ type FilterCriteria = {
 - 開いているチャットに、表示中の場所（受信箱＋送信済み）以外のメール（アーカイブ・迷惑メール・ゴミ箱）が含まれるときは、トークの中に「{場所}のメールが含まれています。読み込みますか？」のボタンを出し、押したら出す（場所ごとの切り替えボタンは作らない）。グループのチャットでも同じ（アーカイブ済みのメールはボタンを押すまで出さない）。
 - グループチャット（自動のグループも。起動直後で設定がまだ無いときはキーに並んだアドレスで）は、メンバーごとに独立したページトークンで読み進め（`GROUP_MORE_<時刻>` の印で次を読む）、`groupPaging.ts` で全体の状態をまとめる。
 - チャットごとのメール一覧はメモリに LRU で残す（既定10チャット分）。
-- チャットを開いたときの取得（クロスボックス）も `lite=1`（本文なし）で取り、本文は新しいメールから `useBodyLoader` が先に取る（本文が全文になるまでを短くするため）。
+- チャットを開いたときの取得（クロスボックス）も `lite=1`（本文なし）で取り、本文は新しいメールから `useBodyLoader` が先に取る（本文が全文になるまでを短くするため）。**同じスレッドで本文が未取得のメールが3通以上**あれば、そのスレッドは `thread=`（`threads.get` の full 1回。§9.6）でまとめて取る（`bodyPlan.ts` の `planBodyTasks`。1通ずつ `full` で取るより使うユニットが少ない）。2通以下・スレッド ID の無いメールはこれまでどおり ID 指定（バッチ）。スレッド取得で返った、求めていない（`only` に無い）メールは捨てる。失敗したものは同じ自動の取り直し（3・8・15・30秒）に乗る。
 - 開いているチャットのメールで本文をまだ取っていない（`partial`）ものは、開いたときと、そのチャットのメールが変わったとき（新着・続きの読み込み）に本文を取る（`useMailApp.ts` から `useBodyLoader.ts`。§11.1）。本文は新しいメールから20件ずつ取る。取れなかったら**3秒・8秒・15秒・30秒あとに自動で取り直す**。取れなかった理由に Gmail の利用上限が含まれるとき（`ids=` の応答の `rateLimited`）は「Gmail の利用上限に触れているため、○件のメールの本文を待っています。…数秒おきに自動で読み込み直します。」と伝える（失敗の待ち〔30秒〕を飛ばして）。起動直後は一覧の読み込みで Gmail の利用上限に触れやすく、取り直さないと冒頭（snippet）のまま止まっていた。差分を一覧に当てるときは、画面の一覧に重ねる（`setEmails` の関数形）。描画前の `emailsRef` から作った一覧で置き換えると、その間に取れた本文を冒頭に戻すことがあった。クロスボックス取得は取得済みの ID（`partial` も含む）を `knownIds` で省くので、同じメールを二度取らない。
 
 ### 13.6 無限スクロール（`useLoadMore.ts`）
 
-**同時に流す /api/emails の数（`requestGate.ts`）**：画面から出す `/api/emails` の要求（一覧・差分・追加読み込み・本文・下書き・sendAs）は、同時4件までにして、待っている間は **本文・チャットを開いたときの取得（high）→ 一覧・差分・検索（normal）→ 追加の自動読み込み・Gmail の下書き・sendAs（low）** の順に流す。起動直後に全部が同時に走り、利用上限に触れて本文が取れなかったため。流れている要求は止めない。
+**同時に流す /api/emails の数と利用上限の配分（`requestGate.ts`・`gmailQuota.ts`）**：画面から出す `/api/emails` の要求（一覧・差分・追加読み込み・本文・下書き・sendAs）は、同時4件までにして、待っている間は **本文・チャットを開いたときの取得（high）→ 一覧・差分・検索（normal）→ 追加の自動読み込み・自動の取り直し・Gmail の下書き・sendAs（low）** の順に流す。起動直後に全部が同時に走り、利用上限に触れて本文が取れなかったため。流れている要求は止めない。
+- **利用上限の配分**：アカウントごとに、直近1分（`BUDGET_WINDOW_MS`）に使ったユニット数の見積もりを持つ（`createUsageLedger`）。要求ごとのユニット数は URL から見積もる（`estimateEmailsApiUsage`：`messages.list` 5・`messages.get` は metadata 20／full 60・`threads.get` 120・`history.list` 2 など Gmail の公開値。差分同期の新着の詳細は応答を見てから `chargeUnits` で足す）。**low は、足すと枠（`BUDGET_UNITS_PER_WINDOW`。Gmail の毎分の上限に余裕を残した値）を超えるなら、古い使用量が枠を出るまで待つ**（待つあいだ、あとの normal・high は先に流れる）。**high・normal は利用者が待っている取得なので、枠を超えても止めず、使った分は数える**。見積もりはその画面（タブ）の中だけのもの。待ちは同じ流し方（`requestGate`）に統合してあり、別の仕組みは持たない。
 一覧・トークとも、下（トークは上）まで来たら次のページを読む。画面が埋まらないときは自動でも読むが、**自動で読むのは1アカウントあたり2ページ（200通）まで**（`AUTO_PAGES_PER_ACCOUNT`）。それでも埋まらなければ自動は止め、一覧の下に「さらに読み込む」を出す（押すか、スクロールで下に来ると続きを読む。上限は数えない）。見えていない分を裏で読み続けて Gmail の利用上限を使わないため（以前は埋まるまで全ページを自動で読み、チャットが少ないタブでは全部を読み切るまで続いていた）。そのため、古いチャットが一覧に出るのは「新しい順に自動で読んだ200通（アカウントごと）に入っているか、スクロール・ボタンで続きを読んだとき」になる。「すべてのメールを読み込みました」は、いま見ているタブのアカウントの続きが本当に無いときだけ出す（自動を止めただけのときは出さない）。**チャットを開いている間は、一覧の自動の追加読み込みをしない**（本文を先に取る。スクロール・ボタンでは読める）。開いているチャットの古いメールの自動の追加読み込みも、本文を取っていないメールがあるうちは待つ。
 - **一覧の追加読み込みは、いま見ているタブのアカウントだけ**を読む（`planLoadMore`。ほかのタブのアカウントを読んでも、このタブの一覧は埋まらない。以前は全アカウントを同時に読み、一覧が短いと全アカウントの全ページを読み切るまで自動で続いていた）。同時は3アカウントまで、取れたアカウントからすぐ一覧に出す。続きがあるかも、「すべて読み込みました」の知らせも、このタブのアカウントで決める。タブを切り替えたら前のタブの知らせを消し、そのタブの続きを読み直す。
 - **失敗したアカウントは待ってから自動で取り直す**（`loadMorePlan.ts`。3・6・12秒あと。連続4回失敗したら「メールが読み込めませんでした。」を出し、60秒あとに消して最初からやり直す）。以前は全アカウントが一度失敗すると、この知らせが出たまま自動の読み込みが止まり、戻らなかった。一部のアカウントだけ失敗したときは知らせず、そのアカウントだけ待って取り直す（ほかは続ける）。

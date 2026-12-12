@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   LIMITS, TRUNCATED_NOTICE, getTextBody, getHtmlBody, extractAttachments, extractHtmlLinks, stripHtmlQuote,
-  looksLikeForward, stripLooseCssRules, removeTagBlocks, cleanseBody, parseMessageDetail, parseMessageLite, LITE_MESSAGE_FIELDS, parseInternalDate, parseReceivedTime, RECEIVED_HEADER_MAX, type GmailMessagePart,
+  looksLikeForward, stripLooseCssRules, removeTagBlocks, cleanseBody, parseMessageDetail, parseMessageLite, LITE_MESSAGE_FIELDS, LITE_METADATA_HEADERS, liteMessageQuery, parseInternalDate, parseReceivedTime, RECEIVED_HEADER_MAX, type GmailMessagePart,
   extractContentIdParts, referencesContentId,
 } from "./messageParse";
 
@@ -330,12 +330,16 @@ describe("parseMessageLite（本文を取らない軽い取得）", () => {
     expect(m.partial).toBe(true);
     expect(m.body).toBe("こんにちは & よろしく");
     expect(m.inReplyTo).toBe("<p@example.com>");
-    expect(m.htmlLinks).toEqual([]);
-    expect(m.hasHtml).toBe(true);
+    // metadata ではパートの組み立てが返らないので、添付の一覧・HTML かどうか・リンクは「まだ分からない」（undefined。「添付なし」の [] とは別）
+    expect(m.attachments).toBeUndefined();
+    expect(m.hasHtml).toBeUndefined();
+    expect(m.htmlLinks).toBeUndefined();
   });
 
-  it("HTML のメールでは名前の付いた添付だけを並べる（本文の中の画像を添付と取り違えない）", () => {
-    expect(parseMessageLite(lite).attachments).toEqual([{ filename: "見積書.pdf", mimeType: "application/pdf", size: 100, attachmentId: "att2" }]);
+  it("parseMessageDetail の ヘッダー由来の項目を使っている日時・Received も同じ（metadataHeaders に Received を含める）", () => {
+    const withReceived = { ...lite, payload: { ...lite.payload, headers: [...headers, { name: "Received", value: "from x by y; Mon, 1 Dec 2026 10:00:05 +0900" }] } };
+    expect(parseMessageLite(withReceived).receivedAt).toBe(parseMessageDetail(withReceived).receivedAt);
+    expect(parseMessageLite(withReceived).receivedAt).toBeDefined();
   });
 
   it("本文が無くても空にしない（冒頭も無ければ空）。転送は件名と冒頭で仮に判定する", () => {
@@ -345,11 +349,17 @@ describe("parseMessageLite（本文を取らない軽い取得）", () => {
     expect(fwd.inReplyTo).toBeUndefined();
   });
 
-  it("取る項目に本文の data を入れない（パートの組み立てと添付の ID・大きさだけ）", () => {
-    expect(LITE_MESSAGE_FIELDS).not.toMatch(/body\/data|body\(|payload\(headers,parts,body\)/);
-    expect(LITE_MESSAGE_FIELDS).toContain("body/attachmentId");
-    expect(LITE_MESSAGE_FIELDS.startsWith("id,threadId,snippet,labelIds,internalDate,payload(")).toBe(true);
-    // 括弧の数がそろっている（fields の書き間違いで Gmail に断られない）
-    expect((LITE_MESSAGE_FIELDS.match(/\(/g) || []).length).toBe((LITE_MESSAGE_FIELDS.match(/\)/g) || []).length);
+  it("一覧の取得は format=metadata で、必要なヘッダーだけを metadataHeaders に並べ、fields は項目とヘッダーだけ（パート・本文を取らない）", () => {
+    const q = liteMessageQuery();
+    const params = new URLSearchParams(q);
+    expect(params.get("format")).toBe("metadata");
+    expect(params.getAll("metadataHeaders")).toEqual([...LITE_METADATA_HEADERS]);
+    // parseHeaderFields が読むヘッダーをすべて含む（足りないと、宛先・件名・返信の紐づけが欠ける）
+    for (const h of ["From", "To", "Cc", "Bcc", "Subject", "Date", "Message-ID", "In-Reply-To", "References", "Reply-To", "Delivered-To", "Received"]) {
+      expect(params.getAll("metadataHeaders")).toContain(h);
+    }
+    expect(params.get("fields")).toBe(LITE_MESSAGE_FIELDS);
+    expect(LITE_MESSAGE_FIELDS).toBe("id,threadId,snippet,labelIds,internalDate,payload/headers");
+    expect(LITE_MESSAGE_FIELDS).not.toMatch(/parts|body/);
   });
 });

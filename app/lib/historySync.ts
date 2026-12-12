@@ -82,10 +82,16 @@ export function mergeEmails(base: Email[], incoming: Email[], defaultAccount: st
 }
 
 // 同じメールの新しい取得を当てる。本文を取ってあるメールを、本文の無い取得（一覧の軽い取得・差分同期）で上書きしない。
-// そのときは変わりうるラベルだけを新しくする（README §11.1）
+// そのときは変わりうるラベルだけを新しくする。本文の無いものどうし（端末のキャッシュから出したものと軽い取得）のときは新しいほうにして、
+// 軽い取得では分からない値（添付の一覧・HTML かどうか・転送か）は、すでに知っているほうを引き継ぐ（README §11.1）
 export function preferLoaded(existing: Email | undefined, incoming: Email): Email {
-  if (!existing || !incoming.partial || existing.partial) return incoming;
-  return { ...existing, labelIds: incoming.labelIds };
+  if (!existing || !incoming.partial) return incoming;
+  if (!existing.partial) return { ...existing, labelIds: incoming.labelIds };
+  const carry: Partial<Email> = {};
+  if (incoming.attachments === undefined && existing.attachments !== undefined) carry.attachments = existing.attachments;
+  if (incoming.hasHtml === undefined && existing.hasHtml !== undefined) carry.hasHtml = existing.hasHtml;
+  if (existing.isForward && !incoming.isForward) { carry.isForward = true; carry.inReplyTo = existing.inReplyTo; }
+  return Object.keys(carry).length > 0 ? { ...incoming, ...carry } : incoming;
 }
 
 // 差分を画面のメール一覧に当てる。新しいメールは今の場所の条件に合うものだけ足し、

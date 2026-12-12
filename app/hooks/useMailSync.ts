@@ -15,7 +15,8 @@ import { applySyncResult, idsToFetchForLabelChanges, mergeEmails, type BoxFlags,
 import { boxSearchTerms } from "../lib/visibleBoxes";
 import { syncedSettingsKey, pickCommonSettings, type SyncedSettings } from "../lib/syncedSettings";
 import { logError, logWarn } from "../lib/safeLog";
-import { gatedFetch } from "../lib/requestGate";
+import { gatedFetch, chargeUnits } from "../lib/requestGate";
+import { UNITS } from "../lib/gmailQuota";
 import { mapWithConcurrency, reconcileFakeSentEmails, restorableSelectionMode } from "../lib/mailAppHelpers";
 import type { ChatConfig, MessageConfig } from "../types/mail";
 import type { useEmailModals } from "./useEmailModals";
@@ -137,7 +138,7 @@ export function useMailSync({
           try {
             const params = new URLSearchParams({ ids: chunk.join(","), lite: "1" });
             if (account !== myEmail) params.append("accountEmail", account);
-            const res = await gatedFetch(`/api/emails?${params.toString()}`, { cache: "no-store" }, "normal");
+            const res = await gatedFetch(`/api/emails?${params.toString()}`, { cache: "no-store" }, opts.auto ? "low" : "normal");
             if (!res.ok) { (stillFailed[account] ||= []).push(...chunk); continue; }
             const data = (await res.json()) as { messages?: Email[]; failedIds?: string[] };
             fetched.push(...(data.messages || []).map(m => ({ ...m, accountId: account })));
@@ -776,6 +777,8 @@ export function useMailSync({
         if (!res.ok) { logWarn("sync.client", { status: res.status }); failed.push(account); return; }
         const data = (await res.json()) as { reset?: boolean; historyId?: string; messages?: Email[]; labelUpdates?: { id: string; labelIds: string[] }[]; deleted?: string[]; draftChanged?: boolean };
         if (data.reset) { delete historyIdsRef.current[account]; reset.push(account); return; }
+        // 新着の詳細で使った分を、利用上限の見積もりに足す（応答を見るまで分からないため。requestGate.ts）
+        if (data.messages?.length) chargeUnits(account === myEmail ? "" : account, data.messages.length * UNITS.getMetadata);
         if (data.historyId) nextHistoryIds[account] = data.historyId;
         // 下書きが変わった・知っている下書きが消えたら、Gmail の下書きを読み直す（useGmailDraftInbound.ts）
         draftSyncResultRef.current?.(account, !!data.draftChanged, data.deleted || []);

@@ -3,6 +3,7 @@
 // Cloudflare Workers では処理中に時計が進まないため「○ミリ秒で打ち切る」はできない。代わりに、
 // 後戻りが爆発する正規表現を使わず（indexOf で前から1回なめる）、入力の長さと数に上限を設ける
 import { decodeMimeHeader, decodeBytes, charsetOf } from "./mime";
+import type { Email } from "../types/email";
 
 // Gmail API の生データ（必要なフィールドだけ）
 export type GmailHeader = { name: string; value: string };
@@ -416,27 +417,29 @@ export function parseMessageDetail(message: GmailMessage) {
   return { ...h, body: cleansedBody, snippet: message.snippet, htmlLinks, attachments, inReplyTo, isForward, hasHtml };
 }
 
-// 一覧の軽い取得（本文の中身を取らない。README §11.1）で取る項目。パートの組み立て（種類・名前・ヘッダー・大きさ・添付の ID）だけを取り、
-// 本文の data は取らない。fields では入れ子の深さを書き切る必要があるので、6段まで（それより深いパートの添付は本文を取ったときに分かる）
-const LITE_PART_FIELDS = "partId,mimeType,filename,headers,body/size,body/attachmentId";
-function litePartFields(depth: number): string {
-  return depth <= 0 ? LITE_PART_FIELDS : `${LITE_PART_FIELDS},parts(${litePartFields(depth - 1)})`;
+// 一覧の軽い取得（本文の中身を取らない。README §11.1）：Gmail の format=metadata で、必要なヘッダーだけを metadataHeaders で指定する
+// （format の指定が無いと本文込みの full として数えられ、1通あたりの利用上限の消費が3倍になる。README §11.1）。
+// metadata ではパートの組み立てが返らないので、添付の一覧と HTML かどうかは分からない（本文を取ったときに入る）
+export const LITE_METADATA_HEADERS = [
+  "From", "To", "Cc", "Bcc", "Subject", "Date", "Message-ID", "In-Reply-To", "References", "Reply-To", "Delivered-To", "Received",
+] as const;
+export const LITE_MESSAGE_FIELDS = "id,threadId,snippet,labelIds,internalDate,payload/headers";
+// messages.get のクエリ（? のあと）。バッチの中の1通ごとに付ける
+export function liteMessageQuery(): string {
+  return `format=metadata&${LITE_METADATA_HEADERS.map(h => `metadataHeaders=${encodeURIComponent(h)}`).join("&")}&fields=${encodeURIComponent(LITE_MESSAGE_FIELDS)}`;
 }
-export const LITE_MESSAGE_FIELDS = `id,threadId,snippet,labelIds,internalDate,payload(${litePartFields(5)})`;
 
 // 本文を取っていないメール（partial: true）。本文の欄は Gmail の冒頭（snippet）を整えたもので埋め、画面が空にならないようにする。
-// 転送か・HTML か・リンク・添付の確かな値は本文が要るので、本文を取ったとき（チャットを開いた・フィルターの本文の条件など）に入れ替わる。
+// 添付の一覧（attachments）・HTML かどうか（hasHtml）・リンクは、metadata では分からないので付けない（undefined＝まだ分からない。
+// 「添付なし」の [] とは別。すでに知っている値は historySync.ts の preferLoaded が引き継ぐ）。転送かは件名と冒頭での仮の判定。
+// 確かな値は本文が要るので、本文を取ったとき（チャットを開いた・フィルターの本文の条件など）に入れ替わる。
 // 本文で判断する処理（フィルター・検索・転送・コピー）は partial を見て、先に本文を取る（README §11.1）
-export function parseMessageLite(message: GmailMessage) {
+export function parseMessageLite(message: GmailMessage): Email {
   const payload = message.payload;
   const headers = payload?.headers || [];
   const h = parseHeaderFields(message);
   const snippet = message.snippet || "";
   const isForward = looksLikeForward(h.subject, snippet);
-  let hasHtmlPart = false;
-  walkParts(payload, (part) => { if ((part.mimeType || "").toLowerCase() === "text/html") hasHtmlPart = true; });
-  // HTML のメールは本文の cid: 参照が分からないので、名前の付いた添付だけを並べる（本文の中の画像を添付と取り違えない）
-  const attachments = extractAttachments(payload, hasHtmlPart ? undefined : "");
   const inReplyTo = isForward ? undefined : (getHeader(headers, "In-Reply-To") || undefined);
-  return { ...h, body: cleanseBody(snippet, isForward), snippet: message.snippet, htmlLinks: [] as { text: string; href: string }[], attachments, inReplyTo, isForward, hasHtml: hasHtmlPart, partial: true as const };
+  return { ...h, body: cleanseBody(snippet, isForward), snippet: message.snippet || "", inReplyTo, isForward, partial: true };
 }

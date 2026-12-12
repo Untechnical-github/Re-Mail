@@ -7,6 +7,7 @@ import type { Email } from "../types/email";
 import { mailIdentity, mergeEmails } from "../lib/historySync";
 import { logWarn } from "../lib/safeLog";
 import { gatedFetch } from "../lib/requestGate";
+import { planBodyTasks, type BodyTask } from "../lib/bodyPlan";
 import type { SetState } from "./mailAppTypes";
 
 // ids= で1回に取る数。サーバーの1回のバッチ（20件）にそろえ、新しいメールから順に出せるようにする
@@ -28,11 +29,15 @@ export function useBodyLoader({ session, setEmails }: {
   const inFlightRef = useRef(new Map<string, Promise<Fetched>>());
   const failedAtRef = useRef(new Map<string, number>());
 
-  const fetchChunk = async (account: string, chunk: Email[], onRateLimited: () => void): Promise<Map<string, Fetched>> => {
+  // task：スレッド単位（同じスレッドで未取得が3通以上。threads.get 1回）か、ID 指定（バッチ）か（lib/bodyPlan.ts）
+  const fetchChunk = async (task: BodyTask, onRateLimited: () => void): Promise<Map<string, Fetched>> => {
+    const { account, emails: chunk } = task;
     const myEmail = session?.user?.email || "";
     const out = new Map<string, Fetched>();
     try {
-      const params = new URLSearchParams({ ids: chunk.map(e => e.id).join(",") });
+      const params = task.kind === "thread"
+        ? new URLSearchParams({ thread: task.threadId, only: chunk.map(e => e.id).join(",") })
+        : new URLSearchParams({ ids: chunk.map(e => e.id).join(",") });
       if (account !== myEmail) params.append("accountEmail", account);
       // チャットを開いて見ている本文は、裏の追加読み込み・下書き・sendAs より先に流す（requestGate.ts）
       const res = await gatedFetch(`/api/emails?${params.toString()}`, { cache: "no-store" }, "high");
@@ -61,7 +66,7 @@ export function useBodyLoader({ session, setEmails }: {
     const waits: { email: Email; promise: Promise<Fetched> }[] = [];
     const skipped: Email[] = [];
     let rateLimited = false;
-    const byAccount = new Map<string, Email[]>();
+    const toFetch: Email[] = [];
     // 新しいメールから取る（画面に見えるのは新しいほうなので、先に埋まる）
     const ordered = [...emails].sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0));
     for (const e of ordered) {
@@ -73,24 +78,19 @@ export function useBodyLoader({ session, setEmails }: {
       if (running) { waits.push({ email: e, promise: running }); continue; }
       const failedAt = failedAtRef.current.get(key);
       if (!opts.force && failedAt && now - failedAt < FAILED_RETRY_MS) { skipped.push(e); continue; }
-      const account = e.accountId || myEmail;
-      const list = byAccount.get(account) || [];
-      list.push(e);
-      byAccount.set(account, list);
+      toFetch.push(e);
     }
-    for (const [account, list] of byAccount) {
-      // アカウントごとに順に取る（同時に投げる数を増やさない）。前の分が終わってから次の分を投げる
-      let chain: Promise<unknown> = Promise.resolve();
-      for (let i = 0; i < list.length; i += IDS_PER_REQUEST) {
-        const chunk = list.slice(i, i + IDS_PER_REQUEST);
-        const chunkPromise = chain.then(() => fetchChunk(account, chunk, () => { rateLimited = true; }));
-        chain = chunkPromise;
-        for (const e of chunk) {
-          const key = mailIdentity(e, myEmail);
-          const p = chunkPromise.then(map => map.get(key) ?? null).finally(() => inFlightRef.current.delete(key));
-          inFlightRef.current.set(key, p);
-          waits.push({ email: e, promise: p });
-        }
+    // 同じスレッドで未取得が3通以上ならスレッド単位、それ以外は ID 指定（lib/bodyPlan.ts）。
+    // アカウントごとに順に取る（同時に投げる数を増やさない）。前の分が終わってから次の分を投げる。失敗したものは failed になり、自動の取り直しに乗る
+    const chains = new Map<string, Promise<unknown>>();
+    for (const task of planBodyTasks(toFetch, myEmail, IDS_PER_REQUEST)) {
+      const chunkPromise = (chains.get(task.account) || Promise.resolve()).then(() => fetchChunk(task, () => { rateLimited = true; }));
+      chains.set(task.account, chunkPromise);
+      for (const e of task.emails) {
+        const key = mailIdentity(e, myEmail);
+        const p = chunkPromise.then(map => map.get(key) ?? null).finally(() => inFlightRef.current.delete(key));
+        inFlightRef.current.set(key, p);
+        waits.push({ email: e, promise: p });
       }
     }
     const loaded: Email[] = [];

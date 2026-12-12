@@ -6,7 +6,7 @@ import { getValidAccessToken } from "../../lib/googleToken";
 import { encryptSecret, decryptSecret, EncryptionKeyMissingError } from "../../lib/tokenCrypto";
 import { findLinkedAccount } from "../../lib/linkedAccountsStore";
 import { buildMimeSegments, buildGmailUploadBody, buildDraftUploadBody, decodeMimeHeader, type MimeSegment } from "../../lib/mime";
-import { type GmailHeader, type GmailMessage, getHeader, getHtmlBody, getTextBody, extractAttachments, extractContentIdParts, referencesContentId, stripHtmlQuote, looksLikeForward, parseMessageDetail, parseMessageLite, LITE_MESSAGE_FIELDS, parseInternalDate, topReceivedTime } from "../../lib/messageParse";
+import { type GmailHeader, type GmailMessage, getHeader, getHtmlBody, getTextBody, extractAttachments, extractContentIdParts, referencesContentId, stripHtmlQuote, looksLikeForward, parseMessageDetail, parseMessageLite, liteMessageQuery, parseInternalDate, topReceivedTime } from "../../lib/messageParse";
 import type { MimeInlinePart } from "../../lib/mime";
 import { summarizeHistory, draftHistory, type GmailHistoryRecord } from "../../lib/historySync";
 import { classifySendStatus, isRateLimitReason, gmailErrorReason, makeMessageId, isValidMessageId, matchSentMessage, addressSet, type SendOutcome, type SentExpectation } from "../../lib/sendVerify";
@@ -58,16 +58,20 @@ async function isRateLimited403(res: Response): Promise<boolean> {
 
 // メールの詳細をバッチ（gmailBatch.ts）でまとめて取る。利用上限・一時的な障害で取れなかったものは、少し待って1回だけ取り直し、
 // それでも取れないものは failed で返す（画面が裏で取り直す。2→4→8秒と待って一覧の表示を遅らせない）。404・400 は missing
-const DETAIL_FIELDS = "id,threadId,snippet,labelIds,internalDate,payload(headers,parts,body)";
+// 詳細を画面向けの形にする（lite=1 は本文なし。README §11.1）。lite の判定はリクエストごとなので、読み取りの関数の中で束ねる
+const parseWith = (lite: boolean) => (m: GmailMessage) => (lite ? parseMessageLite(m) : parseMessageDetail(m));
+// messages.get のクエリ（? のあと）。lite は format=metadata（必要なヘッダーだけ。messageParse.ts）、そうでなければ本文込み（full）
+const DETAIL_QUERY = `fields=${encodeURIComponent("id,threadId,snippet,labelIds,internalDate,payload(headers,parts,body)")}`;
+const detailQuery = (lite: boolean) => (lite ? liteMessageQuery() : DETAIL_QUERY);
 // rateLimited：取れなかった理由に利用上限・一時的な障害が含まれる（画面が「上限に触れているため待っている」と伝えるのに使う）
 type BatchDetailResult = { messages: GmailMessage[]; missing: string[]; failed: string[]; unauthorized: boolean; rateLimited: boolean };
-async function batchGetMessages(accessToken: string, ids: string[], fields: string, tag: string): Promise<BatchDetailResult> {
+async function batchGetMessages(accessToken: string, ids: string[], query: string, tag: string): Promise<BatchDetailResult> {
   const result: BatchDetailResult = { messages: [], missing: [], failed: [], unauthorized: false, rateLimited: false };
   const runPass = async (passIds: string[]): Promise<string[]> => {
     const retry: string[] = [];
     for (const part of chunkIds(passIds, BATCH_CHUNK)) {
       const boundary = `remail_${crypto.randomUUID().replace(/-/g, "")}`;
-      const paths = part.map(id => `/gmail/v1/users/me/messages/${encodeURIComponent(id)}?fields=${encodeURIComponent(fields)}`);
+      const paths = part.map(id => `/gmail/v1/users/me/messages/${encodeURIComponent(id)}?${query}`);
       let items: BatchItemResult[];
       try {
         const res = await fetchWithRetry(GMAIL_BATCH_URL, {
@@ -735,9 +739,9 @@ export async function GET(request: Request) {
       const addedMail = summary.added.filter(id => !draftIds.has(id));
       const toFetch = addedMail.slice(0, 100);
       // 新しく届いたメールだけ詳細を取る（バッチでまとめて。取れなかったものは次回この位置から取り直す）
-      const detail = await batchGetMessages(accessToken, toFetch, lite ? LITE_MESSAGE_FIELDS : DETAIL_FIELDS, "sync");
+      const detail = await batchGetMessages(accessToken, toFetch, detailQuery(lite), "sync");
       if (detail.unauthorized) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      const messages = detail.messages.map(lite ? parseMessageLite : parseMessageDetail);
+      const messages = detail.messages.map(parseWith(lite));
       const missingAdded = detail.missing;
       // 詳細を取れなかった新着があるときは、次回もう一度その位置から取り直せるよう historyId を進めない
       const fetchedAll = messages.length + missingAdded.length === toFetch.length && addedMail.length <= 100;
@@ -754,6 +758,37 @@ export async function GET(request: Request) {
     }
   }
 
+  // スレッド単位の本文の取得（thread=<スレッド ID>＋only=<メール ID,...>）。チャットを開いて本文をまだ取っていないメールが同じスレッドに3通以上あるとき、
+  // threads.get（full。120ユニット）1回でまとめて取る（1通ずつ full で取ると60ユニットずつ。README §11.1）。
+  // 返ってきたメールのうち only に無いもの（求めていない・一覧に出さないもの）は捨てる。下書きも捨てる
+  const threadParam = searchParams.get("thread");
+  if (threadParam) {
+    if (!/^[0-9a-f]{6,32}$/i.test(threadParam)) return NextResponse.json({ error: "Invalid thread" }, { status: 400 });
+    const only = new Set((searchParams.get("only") || "").split(",").filter(id => /^[0-9a-f]{6,32}$/i.test(id)).slice(0, 100));
+    try {
+      const res = await fetchWithRetry(
+        `https://gmail.googleapis.com/gmail/v1/users/me/threads/${threadParam}?format=full&fields=${encodeURIComponent("id,messages(id,threadId,snippet,labelIds,internalDate,payload(headers,parts,body))")}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+        1, true,
+      );
+      if (res.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      // スレッドごと無い：求めたメールは消えている
+      if (res.status === 404 || res.status === 400) return NextResponse.json({ messages: [], missing: [...only] });
+      if (!res.ok) {
+        logWarn("emails.thread", { status: res.status });
+        return NextResponse.json({ error: "THREAD_FAILED", rateLimited: res.status === 429 || res.status === 403 || res.status >= 500 }, { status: res.status === 429 ? 429 : 502 });
+      }
+      const data = (await res.json()) as { messages?: GmailMessage[] };
+      const got = (data.messages || []).filter(m => only.has(m.id) && !(m.labelIds || []).includes("DRAFT"));
+      const gotIds = new Set(got.map(m => m.id));
+      // スレッドに無かったメールは消えている（missing）
+      return NextResponse.json({ messages: got.map(parseMessageDetail), missing: [...only].filter(id => !gotIds.has(id)) });
+    } catch (e) {
+      logError("emails.thread", {}, e);
+      return NextResponse.json({ error: "THREAD_FAILED" }, { status: 500 });
+    }
+  }
+
   // ピン留めしたメールを ID で取り直す（D1 には ID しか保存しないため、端末のキャッシュに無い分だけ取りに来る）。
   // Gmail 側で削除されて見つからない ID は missing として返し、画面で「このメールは存在しません」と出す
   const idsParam = searchParams.get("ids");
@@ -762,14 +797,14 @@ export async function GET(request: Request) {
     // 一時的な理由（レート制限など）で読み込めなかったものは failedIds。画面で「読み込めなかった」と知らせ、あとで取り直す
     let detail: BatchDetailResult;
     try {
-      detail = await batchGetMessages(accessToken, ids, lite ? LITE_MESSAGE_FIELDS : DETAIL_FIELDS, "emails.byId");
+      detail = await batchGetMessages(accessToken, ids, detailQuery(lite), "emails.byId");
     } catch (e) {
       // 1件の失敗でほかのメールまで止めない。取れなかったものは次の読み込みで取り直す
       logWarn("emails.byId", {}, e);
       return NextResponse.json({ messages: [], missing: [], failedIds: ids });
     }
     if (detail.unauthorized) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const messages = detail.messages.map(lite ? parseMessageLite : parseMessageDetail);
+    const messages = detail.messages.map(parseWith(lite));
     const missing = detail.missing;
     const failedIds = detail.failed;
     return NextResponse.json({ messages, missing, failedIds, rateLimited: detail.rateLimited });
@@ -903,13 +938,13 @@ export async function GET(request: Request) {
 
     // 詳細はバッチでまとめて取る。取れなかった（レート制限・一時的な障害など）メールは捨てずに failedIds で返し、画面が裏で取り直す
     // （消えたメール〔404〕は数えない）
-    const detail = await batchGetMessages(accessToken, messagesToFetch.map((m: { id: string }) => m.id), lite ? LITE_MESSAGE_FIELDS : DETAIL_FIELDS, "emails.detail");
+    const detail = await batchGetMessages(accessToken, messagesToFetch.map((m: { id: string }) => m.id), detailQuery(lite), "emails.detail");
     if (detail.unauthorized) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const detailedMessages = detail.messages;
     const failedIds = detail.failed;
 
     // 念のため、検索から漏れた下書きも外す
-    const parsedMessages = detailedMessages.filter(m => !(m.labelIds || []).includes("DRAFT")).map(m => (lite ? parseMessageLite(m) : parseMessageDetail(m)));
+    const parsedMessages = detailedMessages.filter(m => !(m.labelIds || []).includes("DRAFT")).map(parseWith(lite));
 
     return NextResponse.json({ messages: parsedMessages, topIds, nextPageToken, failedIds });
   } catch (e) {
