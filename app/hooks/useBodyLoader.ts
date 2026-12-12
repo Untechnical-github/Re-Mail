@@ -8,6 +8,13 @@ import { mailIdentity, mergeEmails } from "../lib/historySync";
 import { logWarn } from "../lib/safeLog";
 import { gatedFetch } from "../lib/requestGate";
 import { planBodyTasks, type BodyTask } from "../lib/bodyPlan";
+import { DEVICE_OWNER_KEY } from "../lib/deviceData";
+import { readBodies, saveBodies, removeBodies, applyCachedBody } from "../lib/mailBodyCache";
+
+// 端末の持ち主が今のログインのときだけ、本文の端末キャッシュを使う（別の人のデータを使わない・置かない。一覧のキャッシュと同じ決まり）
+function deviceOwnerIs(me: string): boolean {
+  try { return !!me && localStorage.getItem(DEVICE_OWNER_KEY) === me; } catch { return false; }
+}
 import type { SetState } from "./mailAppTypes";
 
 // ids= で1回に取る数。サーバーの1回のバッチ（20件）にそろえ、新しいメールから順に出せるようにする
@@ -47,6 +54,11 @@ export function useBodyLoader({ session, setEmails }: {
       const fetched = (data.messages || []).map(m => ({ ...m, accountId: account }));
       const missing = new Set(data.missing || []);
       for (const m of fetched) out.set(mailIdentity(m, myEmail), m);
+      // 取れた本文は端末に置く（次に開いたとき・再読み込みのあとは Gmail に取りにいかない）。Gmail に無かったものは、置いてあっても消す
+      if (deviceOwnerIs(myEmail)) {
+        if (fetched.length > 0) void saveBodies(myEmail, myEmail, fetched);
+        if (missing.size > 0) void removeBodies(account, [...missing]);
+      }
       for (const e of chunk) if (missing.has(e.id)) out.set(mailIdentity(e, myEmail), "missing");
       if (fetched.length > 0 || missing.size > 0) {
         // Gmail から消えていたメールは一覧からも外す（そのアカウントのものだけ）
@@ -80,6 +92,23 @@ export function useBodyLoader({ session, setEmails }: {
       if (!opts.force && failedAt && now - failedAt < FAILED_RETRY_MS) { skipped.push(e); continue; }
       toFetch.push(e);
     }
+    // 端末に置いてある本文があれば、Gmail に取りにいかずにそれを使う（ラベルはいまの一覧のものにする）
+    const loaded: Email[] = [];
+    if (toFetch.length > 0 && deviceOwnerIs(myEmail)) {
+      const byAccount = new Map<string, Email[]>();
+      for (const e of toFetch) { const a = e.accountId || myEmail; byAccount.set(a, [...(byAccount.get(a) || []), e]); }
+      const hitKeys = new Set<string>();
+      const hits = new Map<string, Email>();
+      for (const [account, list] of byAccount) {
+        const got = await readBodies(myEmail, account, list.map(e => e.id));
+        for (const e of list) { const c = got.get(e.id); if (c) { hits.set(mailIdentity(e, myEmail), c); hitKeys.add(mailIdentity(e, myEmail)); } }
+      }
+      if (hits.size > 0) {
+        setEmails(prev => prev.map(e => { const c = hits.get(mailIdentity(e, myEmail)); return c && e.partial ? applyCachedBody(e, c) : e; }));
+        for (const e of toFetch) { const c = hits.get(mailIdentity(e, myEmail)); if (c) loaded.push(applyCachedBody(e, c)); }
+        toFetch.splice(0, toFetch.length, ...toFetch.filter(e => !hitKeys.has(mailIdentity(e, myEmail))));
+      }
+    }
     // 同じスレッドで未取得が3通以上ならスレッド単位、それ以外は ID 指定（lib/bodyPlan.ts）。
     // アカウントごとに順に取る（同時に投げる数を増やさない）。前の分が終わってから次の分を投げる。失敗したものは failed になり、自動の取り直しに乗る
     const chains = new Map<string, Promise<unknown>>();
@@ -93,7 +122,6 @@ export function useBodyLoader({ session, setEmails }: {
         waits.push({ email: e, promise: p });
       }
     }
-    const loaded: Email[] = [];
     const failed: Email[] = [...skipped];
     await Promise.all(waits.map(async ({ email, promise }) => {
       const got = await promise.catch(() => null);

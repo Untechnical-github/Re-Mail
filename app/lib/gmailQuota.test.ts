@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { estimateEmailsApiUsage, createUsageLedger, UNITS } from "./gmailQuota";
+import { estimateEmailsApiUsage, createUsageLedger, createSharedLedger, createBroadcastTransport, UNITS, type QuotaMessage, type QuotaTransport } from "./gmailQuota";
 
 const U = (qs: string) => estimateEmailsApiUsage(`/api/emails?${qs}`);
 
@@ -53,5 +53,75 @@ describe("createUsageLedger", () => {
     l.charge("a", 1000, 0);
     expect(l.waitMs("b", 5000, 0)).toBe(0);
     expect(l.waitMs("a", 1, 0)).toBe(60_000);
+  });
+});
+
+// BroadcastChannel の代わり：同じ「バス」につないだタブどうしにだけ届く（自分には届かない。実際の BroadcastChannel と同じ）
+function bus() {
+  const subs: { cb: (m: QuotaMessage) => void }[] = [];
+  const posted: QuotaMessage[] = [];
+  const connect = (): QuotaTransport => {
+    const me: { cb: (m: QuotaMessage) => void } = { cb: () => {} };
+    subs.push(me);
+    return {
+      post: (m) => { posted.push(m); for (const s of subs) if (s !== me) s.cb(JSON.parse(JSON.stringify(m)) as QuotaMessage); },
+      subscribe: (cb) => { me.cb = cb; },
+    };
+  };
+  return { connect, posted };
+}
+
+describe("createSharedLedger（タブ間で使用量を共有する）", () => {
+  const opts = { limit: 1000, windowMs: 60_000, now: () => 1000 };
+  it("ほかのタブの使用量が、このタブの待ちに反映される", () => {
+    const b = bus();
+    const t1 = createSharedLedger({ ...opts, transport: b.connect(), tabId: "t1" });
+    const t2 = createSharedLedger({ ...opts, transport: b.connect(), tabId: "t2" });
+    t1.charge("a", 900, 1000);
+    expect(t2.used("a", 1000)).toBe(900);
+    expect(t2.waitMs("a", 200, 1000)).toBe(60_000);
+    expect(t2.waitMs("b", 200, 1000)).toBe(0);
+  });
+  it("自分の使用量は二重に数えない（自分の台帳に1回、ほかのタブから戻ってきても足さない）", () => {
+    const b = bus();
+    const t1 = createSharedLedger({ ...opts, transport: b.connect(), tabId: "t1" });
+    const t2 = createSharedLedger({ ...opts, transport: b.connect(), tabId: "t2" });
+    t1.charge("a", 300, 1000);
+    expect(t1.used("a", 1000)).toBe(300);
+    expect(t2.used("a", 1000)).toBe(300);
+    // t2 が届いた分を知らせ直していない（charge の知らせは t1 の1回だけ）
+    expect(b.posted.filter(m => m.k === "charge")).toHaveLength(1);
+    // 同じ知らせがもう一度届いても足さない
+    const dup = b.posted.find(m => m.k === "charge")!;
+    const other = b.connect();
+    other.post(dup);
+    other.post(dup);
+    expect(t2.used("a", 1000)).toBe(300);
+    expect(t1.used("a", 1000)).toBe(300);
+  });
+  it("新しく開いたタブには、各タブが自分の分だけを渡す（3つのタブでも二重にならない）", () => {
+    const b = bus();
+    const t1 = createSharedLedger({ ...opts, transport: b.connect(), tabId: "t1" });
+    const t2 = createSharedLedger({ ...opts, transport: b.connect(), tabId: "t2" });
+    t1.charge("a", 100, 1000);
+    t2.charge("a", 200, 1000);
+    const t3 = createSharedLedger({ ...opts, transport: b.connect(), tabId: "t3" });
+    expect(t3.used("a", 1000)).toBe(300);
+    expect(t1.used("a", 1000)).toBe(300);
+    expect(t2.used("a", 1000)).toBe(300);
+  });
+  it("transport が無い（BroadcastChannel の無い環境）ときは、このタブの中だけで動く", () => {
+    const l = createSharedLedger({ ...opts, transport: null });
+    l.charge("a", 500, 1000);
+    expect(l.used("a", 1000)).toBe(500);
+    expect(l.waitMs("a", 600, 1000)).toBe(60_000);
+    expect(createBroadcastTransport()).toBeNull();
+  });
+  it("窓を過ぎた分は共有した分も消える", () => {
+    const b = bus();
+    const t1 = createSharedLedger({ ...opts, transport: b.connect(), tabId: "t1" });
+    const t2 = createSharedLedger({ ...opts, transport: b.connect(), tabId: "t2" });
+    t1.charge("a", 900, 1000);
+    expect(t2.used("a", 61_001)).toBe(0);
   });
 });

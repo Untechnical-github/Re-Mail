@@ -475,7 +475,13 @@ Re-Mail/
 
 - どれも localforage の `name: "remail"`。添付とサムネイルは、メモリのキャッシュ（`Map`）と IndexedDB の2段。
 - localStorage の値が読めない（壊れている・複合キーでない）ときは無視して、既定の状態で動く（止めない）。
-- 一覧のキャッシュに本文を置かないのは、端末に残る個人情報を少なくするため（本文はチャットを開いたときに Gmail から取る。§11.1）。ログインしていないアカウントの分は起動時に消す（`pruneMailListCaches`）。
+- 一覧のキャッシュに本文を置かないのは、端末に残る個人情報を少なくするため（本文はチャットを開いたときに、下の本文のキャッシュか Gmail から取る。§11.1）。ログインしていないアカウントの分は起動時に消す（`pruneMailListCaches`）。
+
+**本文の端末キャッシュ（`mail_body_v1`。`mailBodyCache.ts`）**：本文を取ったメール（`partial` でないもの）を1通ずつ置く。キーは `<アカウント(小文字)>|<メッセージID>`、値は `{ v: 1, owner〔保存したときのログイン〕, account, savedAt, usedAt, email }`（`email` は本文・本文から取ったリンク・添付の一覧〔名前・種類・大きさ・ID〕・ヘッダーの項目。**添付ファイルの中身は置かない**）。ほかに使った時刻と大きさの索引（`__index__`）を持つ。サーバー（D1 など）には置かない。
+  - 使うのは、本文を取る前（`useBodyLoader` の `loadBodies`）。置いてあれば Gmail に取りにいかず、本文・リンク・添付はキャッシュのもの、**ラベルはいまの一覧のもの**にして（`applyCachedBody`。古いラベルで上書きしない）、一覧の同じメールと入れ替える。本文は変わらない前提。
+  - 置くのは、本文を取れたとき（`ids=`・`thread=` の応答）。Gmail に無かったメール（`missing`）と、差分で削除を知ったメール（`deleted`）は消す（復活しない）。一覧に無い（読み込んでいない）メールの本文は使わない。
+  - 一覧のキャッシュと同じ決まり：アカウント別。持ち主（`remail_device_owner`）が今のログインのときだけ使う・置く。版・持ち主・アカウント・ID が合わない、30日使っていない、壊れた値は使わず捨てる（止めない）。ログアウト・アカウントのログアウト・別の人のログインで消す（`deviceData.ts`）。ログインしていないアカウントの分・索引に無い残りは起動時に消す（`pruneBodyCaches`）。
+  - **容量の上限**：件数 `BODY_CACHE_MAX_ENTRIES = 400`・総量 `BODY_CACHE_MAX_BYTES = 16MB`（JSON の文字数の合計）の**両方**。超えたら、最後に使った時刻の古いものから捨てる（`planBodyPrune`）。1通が `BODY_CACHE_MAX_ENTRY_BYTES = 512KB` を超えるものは置かない。使った時刻は1日に1回まで書き直す。
 - 以前のピン留めの中身のストア（`pinned`。永続読み込みの廃止で使わない）は、起動時とログアウト・連携解除のときに丸ごと消す（`clearLegacyPinnedCache`）。
 - **消す仕組み（`deviceData.ts`）**：すべてのアカウントからのログアウト（自分で押した・認証切れ）で、上のすべて（⭐ を除く）を消す。別の人がログインしたら、前の人のデータを消す。1つのアカウントだけをログアウトしたら、そのアカウントの分だけを消す。設定は D1 にあるので、ログアウトしても変わらない。
 - 端末に新しく何かを置くときは、アカウント別のキーにし、`deviceData.ts` の消す対象に必ず足す。
@@ -712,7 +718,7 @@ React に依存しない純粋関数を置く。ほぼすべてに `*.test.ts` �
 | `filterMatch.ts` | `isMineEmail`・`getFindBarBoxKey`・`BOX_KEY_TO_LABEL`・`isActionBoxRestricted`・`messageMatchesFilter`（本文をまだ取っていないメールは、本文が要る条件では当てない）・`criteriaNeedsContent`（本文の語・転送・HTML・添付・返信の条件があるか。壊れた条件も true）・`getConditionSets`・`chatConfigTab`（個人／グループ）・`parseChatListTab`（保存した種類のタブを読む。旧 `filter` は個人）・`isLegacyFilterChat`（廃止したフィルターチャットの行か）・`isEmptyFilterCriteria`（下記） |
 | `mailboxOps.ts` | 移動・削除・既読／未読のラベル（`labelChangeFor`：`INBOX` は INBOX を付け TRASH・SPAM を外す／`ARCHIVE` は INBOX・TRASH・SPAM を外すだけ（Gmail にアーカイブのラベルは無い）／`SPAM` は SPAM を付け INBOX・TRASH を外す／`TRASH` は TRASH を付け INBOX・SPAM を外す。`readLabelChange`）、`sanitizeMessageIds`、`chunkIds`（`BATCH_MODIFY_LIMIT = 1000`）、`groupIdsByAccount`、`emailIdsByAccount`（メールの写しをアカウントごとに分ける）、`MoveGroup`（移動のまとまり。`account` 付き）。サーバーと画面の両方で使う |
 | `gmailBatch.ts` | Gmail のバッチ取得の組み立てと読み取り（`buildBatchBody`・`boundaryOf`・`parseBatchResponse`〔Content-ID の番号で要求順に並べる。改行は CRLF・LF どちらも。パートの数は要求した数まで〕・`classifyBatchItem`〔2xx は ok、404・400 は missing、401、429・5xx・レート制限の 403・読めない応答は retry、ほかは failed〕・`BATCH_CHUNK = 20`）。通信は `api/emails/route.ts` の `batchGetMessages` |
-| `gmailQuota.ts` | Gmail の利用上限の見積もり（§13.6）。`UNITS`（API ごとのユニット数）・`estimateEmailsApiUsage(url)`（`/api/emails` の URL から、アカウントと使うユニット数を見積もる）・`createUsageLedger`（アカウントごとの直近1分の使用量。`waitMs` は枠に収まるまでの待ち）・`BUDGET_UNITS_PER_WINDOW` / `BUDGET_WINDOW_MS` |
+| `gmailQuota.ts` | Gmail の利用上限の見積もり（§13.6）。`UNITS`（API ごとのユニット数）・`estimateEmailsApiUsage(url)`（`/api/emails` の URL から、アカウントと使うユニット数を見積もる）・`createUsageLedger`（アカウントごとの直近1分の使用量。`waitMs` は枠に収まるまでの待ち）・`createSharedLedger`（タブ間で共有）・`BUDGET_UNITS_PER_WINDOW` / `BUDGET_WINDOW_MS` |
 | `requestGate.ts` | `/api/emails` の同時数・優先順・利用上限の配分（§13.6）。`createRequestGate`・`gatedFetch`・`chargeUnits` |
 | `bodyPlan.ts` | 本文をまだ取っていないメールを、スレッド単位（同じスレッドで3通以上。`THREAD_FETCH_MIN`）か ID 指定かに分ける `planBodyTasks`（§11.1） |
 | `groupPaging.ts` | グループチャットの、メンバーごとのページトークンの状態をまとめる。`PAGING_DONE_STATES = ["END_ALL", "END_LIMIT"]`、`pendingMembers`、`aggregateGroupPagingState`（まだ読める人がいれば `MORE`） |
@@ -797,7 +803,9 @@ type FilterCriteria = {
 | `drafts.ts` | `loadDraft` / `saveDraft`（空なら消す）/ `removeDraft` / `removeAccountDrafts` / `clearDrafts`。中身のある下書きがあるチャットの一覧（`draftContentRooms` / `subscribeDraftContent`。書き換えるたびに合わせる。起動時は `scanDraftContent` で上限まで読む。チャットの複合キーだけで中身は持たない）。`ComposeDraft = { subject, body, replyToMessage, attachments[{filename,mimeType,size,data}], updatedAt }` |
 | `attachmentCache.ts` | §8.7 |
 | `mailListCache.ts` | §8.7・§13.1。`toCachedEmail`（本文と HTML のリンクを外し、本文の欄は冒頭にして `partial`）・`selectEmailsToCache`（そのアカウントの受信箱＋送信済みのメールを新しい順に `MAIL_LIST_CACHE_MAX = 300` 件。仮のメール・下書きは除く）・`readCacheEntry`（版・持ち主・アカウント・古さ〔7日〕・`historyId`・壊れた値を確かめる）・`readMailListCaches`・`saveMailListCache`・`pruneMailListCaches`・`removeAccountMailListCache`・`clearMailListCaches` |
-| `deviceData.ts` | §8.7。`clearDeviceData()`（ログアウト：`remail_` で始まる localStorage のキーを `KEEP_ON_LOGOUT` 以外すべて、sessionStorage の `remail_` のキーすべて、添付・下書き・一覧のキャッシュのストアと以前のピン留めのストア、`localforage.clear()`）。`clearAccountDeviceData(account)`（1つのアカウントだけのログアウト：`remail_draft_chats` からそのアカウントの分を除き、そのアカウントのタブを選んでいたら `remail_active_account_tab` を消し〔`isAccountTabOf`。残った先頭のタブに戻る〕、開いていたのがそのアカウントのチャットなら `remail_selected_sender` と `remail_scroll_main` を消し、`remail_ui_state` は丸ごと消す。添付・下書き・一覧のキャッシュはそのアカウントの分だけ消し、以前のピン留めのストアは丸ごと消す）。`clearLegacyPinnedCache()`（以前のピン留めのストアを消す。起動時にも呼ぶ）。`DEVICE_OWNER_KEY = "remail_device_owner"` |
+| `mailBodyCache.ts` | §8.7・§11.1。本文の端末キャッシュ：`toBodyEntry`・`readBodyEntry`・`applyCachedBody`・`planBodyPrune`・`saveBodies`・`readBodies`・`removeBodies`・`pruneBodyCaches`・`removeAccountBodyCache`・`clearBodyCaches` |
+| `syncTiming.ts` | 自動更新の間隔（`SYNC_INTERVAL_MS = 15秒`・`LINKED_STATUS_INTERVAL_MS = 60秒`。§13.4） |
+| `deviceData.ts` | §8.7。`clearDeviceData()`（ログアウト：`remail_` で始まる localStorage のキーを `KEEP_ON_LOGOUT` 以外すべて、sessionStorage の `remail_` のキーすべて、添付・下書き・一覧と本文のキャッシュのストアと以前のピン留めのストア、`localforage.clear()`）。`clearAccountDeviceData(account)`（1つのアカウントだけのログアウト：`remail_draft_chats` からそのアカウントの分を除き、そのアカウントのタブを選んでいたら `remail_active_account_tab` を消し〔`isAccountTabOf`。残った先頭のタブに戻る〕、開いていたのがそのアカウントのチャットなら `remail_selected_sender` と `remail_scroll_main` を消し、`remail_ui_state` は丸ごと消す。添付・下書き・一覧と本文のキャッシュはそのアカウントの分だけ消し、以前のピン留めのストアは丸ごと消す）。`clearLegacyPinnedCache()`（以前のピン留めのストアを消す。起動時にも呼ぶ）。`DEVICE_OWNER_KEY = "remail_device_owner"` |
 
 ### 12.4 トークン・ログ・そのほか
 | ファイル | 役割 |
@@ -857,7 +865,7 @@ type FilterCriteria = {
 - ほかのアカウントで 401 なら、そのアカウントだけを止め、`needs_reauth` を画面に反映して再ログインを案内する（「ログインが切れているため、このアカウントのメールが読み込めていません。「再ログイン」からログインし直してください。」）。ほかのアカウントは続ける。
 
 ### 13.4 自動更新（差分同期。`useMailSync.ts`）
-- **60秒ごと**（タブが見えているときだけ）・タブに戻ったとき（`visibilitychange`）・通信が戻ったとき（`online`）に、`syncOrRefetch` を呼ぶ（最初の読み込みが終わるまでは呼ばない）。
+- **15秒ごと**（`SYNC_INTERVAL_MS`。タブが見えているときだけ）・タブに戻ったとき（`visibilitychange`）・通信が戻ったとき（`online`）に、`syncOrRefetch` を呼ぶ（最初の読み込みが終わるまでは呼ばない。前回の確認・一覧の取り直しが終わっていなければ重ねて走らせない〔`syncingRef`〕）。連携アカウントの状態確認（`refreshLinkedAccountsStatus`）は別に60秒ごと（`LINKED_STATUS_INTERVAL_MS`）。差分確認は `history.list`（1回2ユニット）で、新着があるときだけ詳細を取る。
 - 各アカウントの差分は `syncAccounts` で取り、一覧に当て終えてから起点（`historyId`）を進める（端末のキャッシュに、当てていない変化の先の起点を保存しないため。§8.7）。
 - 各アカウントで `sync=1&historyId=…` を呼び、`applySyncResult` で画面に当てる。`idsToFetchForLabelChanges` で出てきた、画面に無いのに表示する場所へ入ってきたメールは `ids=` で詳細を取る。
 - `reset: true` が返ったら、そのアカウントの一覧を取り直す（取りこぼしを残さない）。
@@ -874,7 +882,7 @@ type FilterCriteria = {
 ### 13.6 無限スクロール（`useLoadMore.ts`）
 
 **同時に流す /api/emails の数と利用上限の配分（`requestGate.ts`・`gmailQuota.ts`）**：画面から出す `/api/emails` の要求（一覧・差分・追加読み込み・本文・下書き・sendAs）は、同時4件までにして、待っている間は **本文・チャットを開いたときの取得（high）→ 一覧・差分・検索（normal）→ 追加の自動読み込み・自動の取り直し・Gmail の下書き・sendAs（low）** の順に流す。起動直後に全部が同時に走り、利用上限に触れて本文が取れなかったため。流れている要求は止めない。
-- **利用上限の配分**：アカウントごとに、直近1分（`BUDGET_WINDOW_MS`）に使ったユニット数の見積もりを持つ（`createUsageLedger`）。要求ごとのユニット数は URL から見積もる（`estimateEmailsApiUsage`：`messages.list` 5・`messages.get` は metadata 20／full 60・`threads.get` 120・`history.list` 2 など Gmail の公開値。差分同期の新着の詳細は応答を見てから `chargeUnits` で足す）。**low は、足すと枠（`BUDGET_UNITS_PER_WINDOW`。Gmail の毎分の上限に余裕を残した値）を超えるなら、古い使用量が枠を出るまで待つ**（待つあいだ、あとの normal・high は先に流れる）。**high・normal は利用者が待っている取得なので、枠を超えても止めず、使った分は数える**。見積もりはその画面（タブ）の中だけのもの。待ちは同じ流し方（`requestGate`）に統合してあり、別の仕組みは持たない。
+- **利用上限の配分**：アカウントごとに、直近1分（`BUDGET_WINDOW_MS`）に使ったユニット数の見積もりを持つ（`createUsageLedger`）。要求ごとのユニット数は URL から見積もる（`estimateEmailsApiUsage`：`messages.list` 5・`messages.get` は metadata 20／full 60・`threads.get` 120・`history.list` 2 など Gmail の公開値。差分同期の新着の詳細は応答を見てから `chargeUnits` で足す）。**low は、足すと枠（`BUDGET_UNITS_PER_WINDOW`。Gmail の毎分の上限に余裕を残した値）を超えるなら、古い使用量が枠を出るまで待つ**（待つあいだ、あとの normal・high は先に流れる）。**high・normal は利用者が待っている取得なので、枠を超えても止めず、使った分は数える**。**使用量の見積もりは同じブラウザのタブ間で共有する**（`createSharedLedger`・BroadcastChannel）：自分が使った分は自分の台帳に1回だけ足してほかのタブへ知らせ、ほかのタブから届いた分は足すだけで知らせ直さない（印〔id〕で重ねても足さない）。新しく開いたタブには各タブが自分の分だけを渡す。BroadcastChannel が無い環境ではこのタブの中だけで動く。ほかの端末の使用量とは共有しない。待ちは同じ流し方（`requestGate`）に統合してあり、別の仕組みは持たない。
 一覧・トークとも、下（トークは上）まで来たら次のページを読む。画面が埋まらないときは自動でも読むが、**自動で読むのは1アカウントあたり2ページ（200通）まで**（`AUTO_PAGES_PER_ACCOUNT`）。それでも埋まらなければ自動は止め、一覧の下に「さらに読み込む」を出す（押すか、スクロールで下に来ると続きを読む。上限は数えない）。見えていない分を裏で読み続けて Gmail の利用上限を使わないため（以前は埋まるまで全ページを自動で読み、チャットが少ないタブでは全部を読み切るまで続いていた）。そのため、古いチャットが一覧に出るのは「新しい順に自動で読んだ200通（アカウントごと）に入っているか、スクロール・ボタンで続きを読んだとき」になる。「すべてのメールを読み込みました」は、いま見ているタブのアカウントの続きが本当に無いときだけ出す（自動を止めただけのときは出さない）。**チャットを開いている間は、一覧の自動の追加読み込みをしない**（本文を先に取る。スクロール・ボタンでは読める）。開いているチャットの古いメールの自動の追加読み込みも、本文を取っていないメールがあるうちは待つ。
 - **一覧の追加読み込みは、いま見ているタブのアカウントだけ**を読む（`planLoadMore`。ほかのタブのアカウントを読んでも、このタブの一覧は埋まらない。以前は全アカウントを同時に読み、一覧が短いと全アカウントの全ページを読み切るまで自動で続いていた）。同時は3アカウントまで、取れたアカウントからすぐ一覧に出す。続きがあるかも、「すべて読み込みました」の知らせも、このタブのアカウントで決める。タブを切り替えたら前のタブの知らせを消し、そのタブの続きを読み直す。
 - **失敗したアカウントは待ってから自動で取り直す**（`loadMorePlan.ts`。3・6・12秒あと。連続4回失敗したら「メールが読み込めませんでした。」を出し、60秒あとに消して最初からやり直す）。以前は全アカウントが一度失敗すると、この知らせが出たまま自動の読み込みが止まり、戻らなかった。一部のアカウントだけ失敗したときは知らせず、そのアカウントだけ待って取り直す（ほかは続ける）。

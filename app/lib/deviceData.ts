@@ -6,6 +6,7 @@ import { clearDrafts, removeAccountDrafts } from "./drafts";
 import { decodeRoomKey } from "./roomKey";
 import { ACCOUNT_TAB_STORAGE_KEY, isAccountTabOf } from "./accountTabs";
 import { clearMailListCaches, removeAccountMailListCache } from "./mailListCache";
+import { clearBodyCaches, removeAccountBodyCache } from "./mailBodyCache";
 
 // 以前のピン留めの端末キャッシュ（メールの中身入り。永続読み込みは 2026-12-11 に廃止）。
 // もう書かないが、残っていると中身が端末に残り続けるので、起動時とログアウト・連携解除のときに丸ごと消す
@@ -38,6 +39,8 @@ export async function clearDeviceData(): Promise<void> {
     clearDrafts(),
     // 一覧の端末キャッシュ（本文を除いたメタデータ。mailListCache.ts）
     clearMailListCaches(),
+    // 本文の端末キャッシュ（mailBodyCache.ts）
+    clearBodyCaches(),
     localforage.clear().catch(() => {}),
   ]);
 }
@@ -62,5 +65,5 @@ export async function clearAccountDeviceData(account: string): Promise<void> {
     // 開いていた画面の状態（開いていたメール・選択など）は、そのアカウントのものかを見分けにくいので丸ごと消す
     localStorage.removeItem("remail_ui_state");
   } catch { /* 読めない・壊れた値は無視する */ }
-  await Promise.all([removeAccountAttachmentCaches(account), clearLegacyPinnedCache(), removeAccountDrafts(account), removeAccountMailListCache(account)]);
+  await Promise.all([removeAccountAttachmentCaches(account), clearLegacyPinnedCache(), removeAccountDrafts(account), removeAccountMailListCache(account), removeAccountBodyCache(account)]);
 }

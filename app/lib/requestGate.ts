@@ -4,8 +4,8 @@
 // 2. 待っている間は、チャットを開いて見ている本文（high）→ 一覧・差分・検索（normal）→ 裏の追加読み込み・下書き・sendAs・自動の取り直し（low）の順に流す。
 // 3. アカウントごとに直近1分に使ったユニット数の見積もり（gmailQuota.ts）を持ち、**low** は枠を超えそうなら待つ。
 //    high・normal は利用者が待っている取得なので止めない（ただし使った分は数える）。
-// 見積もりはこの画面（タブ）の中だけのもの。ほかの端末・タブの使用量とは共有しない
-import { createUsageLedger, estimateEmailsApiUsage, type UsageLedger } from "./gmailQuota";
+// 見積もりは同じブラウザのタブ間では共有する（BroadcastChannel。無い環境ではこのタブの中だけ）。ほかの端末とは共有しない
+import { createUsageLedger, createSharedLedger, createBroadcastTransport, estimateEmailsApiUsage, type UsageLedger } from "./gmailQuota";
 
 export type GatePriority = "high" | "normal" | "low";
 const ORDER: Record<GatePriority, number> = { high: 0, normal: 1, low: 2 };
@@ -69,7 +69,8 @@ export function createRequestGate(limit: number, opts: { now?: () => number; led
 
 // 同時に流す /api/emails の数。サーバーの1要求は Gmail へのバッチ（20件）なので、多く流すほど利用上限に近づく
 export const EMAILS_API_CONCURRENCY = 4;
-const gate = createRequestGate(EMAILS_API_CONCURRENCY);
+// 使用量の見積もりは、同じブラウザのタブ間で共有する（共有できない環境ではこのタブの中だけ。gmailQuota.ts の createSharedLedger）
+const gate = createRequestGate(EMAILS_API_CONCURRENCY, { ledger: createSharedLedger({ transport: createBroadcastTransport() }) });
 
 export function gatedFetch(url: string, init: RequestInit | undefined, priority: GatePriority): Promise<Response> {
   return gate.run(priority, () => fetch(url, init), estimateEmailsApiUsage(url));

@@ -6,6 +6,7 @@ import type { Session } from "next-auth";
 import type { SelectionMode, ModalState } from "../types/mail";
 import type { Email } from "../types/email";
 import { clearDeviceData, DEVICE_OWNER_KEY } from "../lib/deviceData";
+import { pruneBodyCaches, removeBodies } from "../lib/mailBodyCache";
 import { readMailListCaches, pruneMailListCaches, saveMailListCache, type MailListCacheEntry } from "../lib/mailListCache";
 import type { ChatListTab } from "../lib/filterMatch";
 import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, splitLocalKey } from "../lib/roomKey";
@@ -17,6 +18,7 @@ import { syncedSettingsKey, pickCommonSettings, type SyncedSettings } from "../l
 import { logError, logWarn } from "../lib/safeLog";
 import { gatedFetch, chargeUnits } from "../lib/requestGate";
 import { UNITS } from "../lib/gmailQuota";
+import { SYNC_INTERVAL_MS, LINKED_STATUS_INTERVAL_MS } from "../lib/syncTiming";
 import { mapWithConcurrency, reconcileFakeSentEmails, restorableSelectionMode } from "../lib/mailAppHelpers";
 import type { ChatConfig, MessageConfig } from "../types/mail";
 import type { useEmailModals } from "./useEmailModals";
@@ -502,7 +504,7 @@ export function useMailSync({
           try { ownerOk = localStorage.getItem(DEVICE_OWNER_KEY) === me; } catch { /* 読めなければ使わない */ }
           const cached = ownerOk ? await readMailListCaches(me, allAccounts) : {};
           // ログインしていないアカウント（ほかの端末で連携を解除したなど）の分は消す
-          if (ownerOk) void pruneMailListCaches(allAccounts);
+          if (ownerOk) { void pruneMailListCaches(allAccounts); void pruneBodyCaches(me, allAccounts); }
           const cachedAccounts = Object.keys(cached);
 
           if (cachedAccounts.length > 0) {
@@ -777,6 +779,8 @@ export function useMailSync({
         if (!res.ok) { logWarn("sync.client", { status: res.status }); failed.push(account); return; }
         const data = (await res.json()) as { reset?: boolean; historyId?: string; messages?: Email[]; labelUpdates?: { id: string; labelIds: string[] }[]; deleted?: string[]; draftChanged?: boolean };
         if (data.reset) { delete historyIdsRef.current[account]; reset.push(account); return; }
+        // 削除を知ったメールは、端末に置いた本文からも消す（復活しないように）
+        if (data.deleted?.length) void removeBodies(account, data.deleted);
         // 新着の詳細で使った分を、利用上限の見積もりに足す（応答を見るまで分からないため。requestGate.ts）
         if (data.messages?.length) chargeUnits(account === myEmail ? "" : account, data.messages.length * UNITS.getMetadata);
         if (data.historyId) nextHistoryIds[account] = data.historyId;
@@ -830,14 +834,13 @@ export function useMailSync({
     if (syncingRef.current || !hasLoadedOnceRef.current) return;
     const myEmail = session?.user?.email || "";
     const accounts = [myEmail, ...linkedAccountsRef.current].filter(Boolean);
-    if (accounts.some(a => !historyIdsRef.current[a])) {
-      fetchEmails(100, "", { inbox: checkInbox, archive: checkArchive, spam: checkSpam, trash: checkTrash, sent: checkSent }, null, false, true, emailsRef.current, () => false, false);
-      return;
-    }
+    const refetch = () => fetchEmails(100, "", { inbox: checkInbox, archive: checkArchive, spam: checkSpam, trash: checkTrash, sent: checkSent }, null, false, true, emailsRef.current, () => false, false);
+    // 一覧の取り直しも終わるまで次の確認を始めない（15秒間隔で重ねて走らせない）
     syncingRef.current = true;
     try {
+      if (accounts.some(a => !historyIdsRef.current[a])) { await refetch(); return; }
       const { reset } = await syncAccounts(accounts);
-      if (reset.length > 0) fetchEmails(100, "", { inbox: checkInbox, archive: checkArchive, spam: checkSpam, trash: checkTrash, sent: checkSent }, null, false, true, emailsRef.current, () => false, false);
+      if (reset.length > 0) await refetch();
     } finally {
       syncingRef.current = false;
     }
@@ -845,12 +848,13 @@ export function useMailSync({
 
   useEffect(() => {
     if (!session) return;
+    // 差分確認は15秒ごと（前回が終わっていなければ重ねない。syncOrRefetch の syncingRef）。連携アカウントの状態確認は60秒のまま
     const interval = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void syncOrRefetch();
-        refreshLinkedAccountsStatus();
-      }
-    }, 60000);
+      if (document.visibilityState === 'visible') void syncOrRefetch();
+    }, SYNC_INTERVAL_MS);
+    const linkedInterval = setInterval(() => {
+      if (document.visibilityState === 'visible') refreshLinkedAccountsStatus();
+    }, LINKED_STATUS_INTERVAL_MS);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
@@ -870,6 +874,7 @@ export function useMailSync({
 
     return () => {
       clearInterval(interval);
+      clearInterval(linkedInterval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("online", handleOnline);
     };
