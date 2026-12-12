@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { summarizeHistory, matchesBoxFlags, applySyncResult, idsToFetchForLabelChanges, mergeEmails, mailIdentity, type BoxFlags, draftHistory, shouldRefreshDrafts } from "./historySync";
+import { summarizeHistory, matchesBoxFlags, applySyncResult, idsToFetchForLabelChanges, mergeEmails, mailIdentity, preferLoaded, type BoxFlags, draftHistory, shouldRefreshDrafts } from "./historySync";
 import type { Email } from "../types/email";
 
 const mail = (id: string, labelIds: string[], extra: Partial<Email> = {}): Email => ({ id, threadId: id, subject: "s", from: "a@example.com", to: "b@example.com", date: "", body: "", snippet: "", labelIds, ...extra });
@@ -92,6 +92,24 @@ describe("アカウントをまたいで同じ ID のメール（連携アカウ
     expect(merged.find(e => e.id === "x" && e.accountId === A)!.labelIds).toEqual(["SENT"]);
     expect(merged.find(e => e.id === "x" && e.accountId === B)!.labelIds).toEqual(["INBOX"]);
     expect(merged.find(e => e.id === "y")!.labelIds).toEqual(["INBOX", "UNREAD"]);
+  });
+
+  it("本文を取ってあるメールを、本文の無い取得（partial）で上書きしない。ラベルだけ新しくする（mergeEmails・applySyncResult・preferLoaded）", () => {
+    const full = mail("x", ["INBOX", "UNREAD"], { accountId: A, body: "本文の全部", htmlLinks: [{ text: "t", href: "https://example.com" }] });
+    const lite = mail("x", ["INBOX"], { accountId: A, body: "冒頭", partial: true });
+    const merged = mergeEmails([full], [lite], A);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toMatchObject({ body: "本文の全部", labelIds: ["INBOX"], htmlLinks: [{ text: "t", href: "https://example.com" }] });
+    expect(merged[0].partial).toBeUndefined();
+    const synced = applySyncResult([full], { messages: [lite], labelUpdates: [], deleted: [] }, flags, A, A);
+    expect(synced[0]).toMatchObject({ body: "本文の全部", labelIds: ["INBOX"] });
+    // 本文を取った取得は、本文の無いメールを置き換える
+    expect(mergeEmails([lite], [full], A)[0]).toBe(full);
+    // 本文の無いものどうしは新しいほう
+    const lite2 = { ...lite, labelIds: ["TRASH"] };
+    expect(mergeEmails([lite], [lite2], A)[0]).toBe(lite2);
+    // 別のアカウントの同じ ID には当てない
+    expect(preferLoaded(undefined, lite)).toBe(lite);
   });
 
   it("applySyncResult は account を渡すと、そのアカウントのメールにだけラベルの変化と削除を当てる", () => {

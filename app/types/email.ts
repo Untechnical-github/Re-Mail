@@ -51,4 +51,7 @@ export type Email = {
   isForward?: boolean;
   // フェーズ3以降、どの連携アカウントで受信/送信したメールかを表す。フェーズ2までは未設定
   accountId?: string;
+  // 本文をまだ取っていない（一覧の軽い取得・端末のキャッシュ。README §11.1）。body は Gmail の冒頭（snippet）を整えたもので、
+  // isForward・hasHtml・htmlLinks・attachments は仮の値。本文で判断する処理は先に本文を取る（useBodyLoader.ts）
+  partial?: boolean;
 };

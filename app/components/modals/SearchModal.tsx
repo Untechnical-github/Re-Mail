@@ -143,7 +143,9 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     // 再評価された場合の無駄なGmail API呼び出し・クォータ消費を防ぐ）。
     // 判定ロジック自体は app/lib/searchFallback.ts に切り出してユニットテストしてある
     const needSubject = shouldTriggerServerSearch(searchedServerKeywordsRef.current, kwLower, "subject", subjectMatches.length);
-    const needBody = shouldTriggerServerSearch(searchedServerKeywordsRef.current, kwLower, "body", bodyMatches.length);
+    // 本文をまだ取っていないメール（一覧は本文なしで取る）は冒頭でしか調べられないので、そういうメールがあれば Gmail でも探す（同じ語では一度だけ）
+    const hasPartialBodies = allUniqueEmails.some(e => e.partial && isAccountFilterVisible(e.accountId));
+    const needBody = shouldTriggerServerSearch(searchedServerKeywordsRef.current, kwLower, "body", hasPartialBodies ? 0 : bodyMatches.length);
     if (!needSubject && !needBody) return;
     let cancelled = false;
     const t = setTimeout(async () => {

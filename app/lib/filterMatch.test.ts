@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isMineEmail, messageMatchesFilter, matchesOwnAddressCondition, missingOwnAddresses, chatConfigTab, parseChatListTab, isLegacyFilterChat } from "./filterMatch";
+import { isMineEmail, messageMatchesFilter, criteriaNeedsContent, matchesOwnAddressCondition, missingOwnAddresses, chatConfigTab, parseChatListTab, isLegacyFilterChat } from "./filterMatch";
 import { isOwnMail } from "./groupEmails";
 import { buildOwnAddressBook, ownAddressList, receivingAddresses } from "./ownAddresses";
 
@@ -188,5 +188,31 @@ describe("種類のタブとフィルターチャットの廃止", () => {
     expect(isLegacyFilterChat({ filterCriteria: crit, filterAction: "archive", filterContinuous: true } as { filterCriteria: unknown })).toBe(false);
     expect(isLegacyFilterChat({ filterCriteria: crit, filterAction: "archive", filterArchiveRoom: "user@example.com" } as { filterCriteria: unknown })).toBe(false);
     expect(isLegacyFilterChat({ filterCriteria: crit, filterAction: "hide" } as { filterCriteria: unknown })).toBe(false);
+  });
+});
+
+describe("本文を取っていないメール（partial）とフィルター", () => {
+  const acc = "me@example.com";
+  const received = { from: "a@example.com", to: acc, subject: "請求書", body: "冒頭だけ", labelIds: ["INBOX"], accountId: acc, date: "Mon, 1 Dec 2026 10:00:00 +0900" };
+  it("criteriaNeedsContent は本文の語・転送・HTML・添付・返信の条件だけで true（相手・件名・期間・未読は false）", () => {
+    expect(criteriaNeedsContent({ accountEmail: acc, conditionSets: [{ textRules: [{ field: "subject", mode: "contains", keyword: "x" }] }] })).toBe(false);
+    expect(criteriaNeedsContent({ accountEmail: acc, conditionSets: [{ textRules: [{ field: "recipientAddress", mode: "contains", keyword: "x" }], isUnread: true, dateRange: { from: "2026-01-01" }, direction: "received" }] })).toBe(false);
+    expect(criteriaNeedsContent({ accountEmail: acc })).toBe(false);
+    expect(criteriaNeedsContent({ accountEmail: acc, conditionSets: [{ textRules: [{ field: "body", mode: "not_contains", keyword: "x" }] }] })).toBe(true);
+    expect(criteriaNeedsContent({ accountEmail: acc, conditionSets: [{}, { isForward: false }] })).toBe(true);
+    expect(criteriaNeedsContent({ accountEmail: acc, conditionSets: [{ format: "text" }] })).toBe(true);
+    expect(criteriaNeedsContent({ accountEmail: acc, conditionSets: [{ hasAttachment: false }] })).toBe(true);
+    expect(criteriaNeedsContent({ accountEmail: acc, conditionSets: [{ isReply: true }] })).toBe(true);
+    // 壊れた条件は「要る」とみなす
+    expect(criteriaNeedsContent({ accountEmail: acc, conditionSets: [null as unknown as object] })).toBe(true);
+  });
+  it("本文が要る条件では、本文を取っていないメールに当てない（「含まない」でも当てない）", () => {
+    const notContains = { accountEmail: acc, conditionSets: [{ textRules: [{ field: "body" as const, mode: "not_contains" as const, keyword: "支払い" }] }] };
+    expect(messageMatchesFilter({ ...received, partial: true }, notContains, acc)).toBe(false);
+    expect(messageMatchesFilter(received, notContains, acc)).toBe(true);
+  });
+  it("本文が要らない条件では、本文を取っていないメールにもこれまでどおり当てる", () => {
+    const bySubject = { accountEmail: acc, conditionSets: [{ textRules: [{ field: "subject" as const, mode: "contains" as const, keyword: "請求" }] }] };
+    expect(messageMatchesFilter({ ...received, partial: true }, bySubject, acc)).toBe(true);
   });
 });

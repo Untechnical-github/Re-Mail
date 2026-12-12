@@ -81,7 +81,7 @@ export function useLoadMore({
 
       // アカウントごとに独立したページトークンで、まだ続きがあるアカウント分だけ並行して1ページ取得する
       const results = await Promise.all(accountsToLoad.map(async (accountEmail) => {
-        const params = new URLSearchParams({ maxResults: "100", q: baseQuery, includeTrash: useIncludeTrash, pageToken: liveTokens[accountEmail]! });
+        const params = new URLSearchParams({ maxResults: "100", q: baseQuery, includeTrash: useIncludeTrash, pageToken: liveTokens[accountEmail]!, lite: "1" });
         if (accountEmail !== myEmail) params.append("accountEmail", accountEmail);
         params.append("_t", Date.now().toString());
         try {

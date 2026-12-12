@@ -24,6 +24,7 @@ import { useCompose } from "./useCompose";
 import { useSend } from "./useSend";
 import { useEmailModals } from "./useEmailModals";
 import { useMailSync } from "./useMailSync";
+import { useBodyLoader } from "./useBodyLoader";
 import { useLoadMore } from "./useLoadMore";
 import { useFindBar } from "./useFindBar";
 import { useRooms } from "./useRooms";
@@ -528,6 +529,9 @@ export function useMailApp() {
   // メールの詳細と添付のプレビューのモーダル・メッセージの折りたたみは useEmailModals.ts
   const { openEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal, toggleMsgExpand } = useEmailModals({ session, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast });
 
+  // 本文をまだ取っていないメール（一覧の軽い取得・端末のキャッシュ）の本文を取るのは useBodyLoader.ts
+  const { loadBodies } = useBodyLoader({ session, setEmails });
+
   // 一覧の取得と差分同期は useMailSync.ts
   const { searchServerSide, hasLoadedOnceRef, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, retryUnloaded } = useMailSync({
     session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds, setUnloadedIds,
@@ -573,6 +577,21 @@ export function useMailApp() {
   // 画面とこの先のフックは、自動で作ったグループを重ねた設定（roomConfigs）を見る。保存の重ね合わせ（updateChatConfig）も
   // chatConfigsRef を元にするので、自動のグループを名前変更・ピン留めしたときは、グループとしての値ごと保存される
   useEffect(() => { chatConfigsRef.current = roomConfigs; }, [roomConfigs]);
+  // 開いているチャットのメールで、本文をまだ取っていないものの本文を取る（一覧は本文なしで取るため。README §13.5）。
+  // 取れなかったら一度だけ知らせる（そのあいだは冒頭〔snippet〕を出し、少しあとの更新で取り直す）
+  const bodyFailNoticeRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!selectedSender) return;
+    const room = selectedSender;
+    const partial = (groupedEmails[room] || []).filter(e => e.partial);
+    if (partial.length === 0) return;
+    void loadBodies(partial).then(({ failed }) => {
+      if (failed.length === 0 || bodyFailNoticeRef.current === room) return;
+      bodyFailNoticeRef.current = room;
+      showErrorToast(`${failed.length}件のメールの本文を読み込めませんでした。冒頭だけを表示しています。少し待つと自動で読み込み直します。`);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いているチャットとそのメールが変わったときだけ（関数は描画ごとに作り直されるため入れない）
+  }, [selectedSender, groupedEmails]);
   // 開いているチャットが個人/グループのどちらかに応じて、チャット一覧のタブも合わせる（一覧から今開いているチャットが消えないように）。
   // 合わせるのは、開いているチャットが変わったときと、そのチャットの種類が変わった（読み込みで分かった）ときだけ。
   // roomConfigs 全体を見ると、ほかのチャットのピン留めなどで設定が変わるたびに、手で切り替えたタブを開いているチャットのタブへ引き戻してしまう
@@ -697,7 +716,7 @@ export function useMailApp() {
     session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs: roomConfigs, chatConfigsRef, groupedEmails, roomAccountEmail, getRoomRecipient, setEmails,
     currentCompose, loadCompose, insertedSignatureRef, effectiveRecipients, partnerAddressOf, askMoveForRecipients, fetchOriginalFull, MAX_TOTAL_ATTACHMENT_BYTES,
     replyToMessage, setReplyToMessage, replySubject, setReplySubject, replyAttachments, setReplyAttachments, setAttachError, setRecipients, setRecipientsBase,
-    setComposeDialog, setIsSending, setSendConfirm, myAddressesFor, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts,
+    setComposeDialog, setIsSending, setSendConfirm, myAddressesFor, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts, loadBodies,
   });
   useEffect(() => { prepareOutgoingRef.current = prepareOutgoing; });
 
@@ -740,7 +759,7 @@ export function useMailApp() {
     session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, roomOfEmail, allUniqueEmails, setEmails,
     chatConfigsRef, messageConfigsRef, updateMessageConfig, updateChatConfig, updateChatConfigByRoomKey, syncConfigs,
     resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
-    showErrorToast, accountSettings, emailModal, ownContextOf,
+    showErrorToast, accountSettings, emailModal, ownContextOf, loadBodies,
     selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
   });
 
@@ -804,6 +823,7 @@ export function useMailApp() {
       jumpToReplyTarget, createOrOpenChat, createGroupChat, deleteChatConfig, forwardMessageTo,
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, messageConfigKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount,
       unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
+      loadBodies,
       addComposeRecipients, removeComposeRecipient, registerPlusAlias, chooseReplyTarget, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),
     },

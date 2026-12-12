@@ -525,6 +525,8 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 | `messageId` ＋ `html=true` | HTML 本文（§11.4）。`full=true` なら加工しない HTML とテキストを返す | `{ htmlBody, hasHtml, inlineImages }` / `{ htmlBody, textBody, hasHtml }` |
 | （上記以外） | 一覧（§11.1） | `{ messages, topIds, nextPageToken, failedIds }` |
 
+`lite=1` を付けると、一覧・`ids=`・`sync=1` の詳細を本文なしの軽い取得にする（`LITE_MESSAGE_FIELDS` と `parseMessageLite`。§11.3）。画面は一覧・続きの読み込み・読み込めなかった分の取り直し・差分同期・差分で表示する場所に入ってきたメールで付け、本文を取るとき（`useBodyLoader.ts`）・チャットを開いたときの取得・サーバー検索では付けない。
+
 **`sync=1` の詳細**
 - `historyId` が無い（数字1〜20桁でない）とき：`/profile?fields=historyId` を取り、`{ historyId }` を返すだけ（起点を作る）。
 - あるとき：`history.list` を `historyTypes=messageAdded,messageDeleted,labelAdded,labelRemoved`・`maxResults=500` で**最大5ページ**取る。
@@ -646,6 +648,12 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 ### 11.1 一覧の取得
 - パラメータ：`q`（Gmail の検索式）・`maxResults`（既定10）・`pageToken`・`includeTrash`（`includeSpamTrash=true` にする）・`knownIds`（取得済みの ID。カンマ区切り）。
 - `messages.list` で ID を取り、`knownIds` に無いものだけ詳細を**バッチで**（20件ずつ）取る（§9.6。以前は1件ずつ20件並列で、利用上限に触れると1件ごとに2→4→8秒待ち、一覧の表示が数十秒遅れていた）。
+- **本文は一覧では取らない**（`lite=1`。§9.6・§11.3）。一覧のメールは `partial: true` で、冒頭（snippet）を本文の欄に出す。本文は要るときに `ids=`（本文あり）で取り、一覧の同じメールと入れ替える（`useBodyLoader.ts` の `loadBodies`。アカウントごとに50件ずつ順に、同じメールを同時に二度取らない、取れなかったものは30秒あけるまで取り直さない、Gmail から消えていたもの〔`missing`〕は一覧から外す）。本文を取るのは：
+  - チャットを開いたとき（そのチャットの `partial` のメール。§13.5）。取れなかったら一度だけ「本文を読み込めませんでした…」と出し、冒頭を出したまま次の更新で取り直す。
+  - 本文が要る条件（本文の語・転送・HTML かテキストか・添付・返信。`criteriaNeedsContent`）のフィルター：`partial` のメールには当てない（`messageMatchesFilter`）。継続フィルターは対象になりうる `partial` のメールの本文を取り終えるまで当てず、`filterLastAppliedAt` も進めない（§13.11）。フィルターツールは条件を決めたときに取り、保存のときは取り終えてから当てる（取れなかった分は「…今回の適用から外しました」と知らせる）。
+  - 検索（検索モーダル・返信元を選ぶ画面）の本文：`partial` のメールがあれば、読み込み済みで見つかっても Gmail のサーバー検索もする（同じ語では一度だけ。§14.7）。
+  - 転送・コピー：`partial` なら先に本文を取る（添付の一覧を仮の値のまま転送しない。取れなければ送らずに知らせる）。
+  - 本文を取ってあるメールを、あとの軽い取得（差分同期など）で本文なしに戻さない（`historySync.ts` の `preferLoaded`。ラベルだけ新しくする）。
 - 詳細が取れなかったものは捨てずに `failedIds` で返す（404 は消えたものとして数えない）。画面は「読み込めなかったメールが○件あります（再試行）」と出し、再試行では**そのメールだけを `ids=` で取り直す**（50件ずつ）。一覧ごと取り直すと利用上限にすぐ触れ、実機でかえって読み込めない数が増えたため。
 - 一覧取得そのものが 429 なら `429` を返し、画面は時間をおいて取り直す。
 - Gmail の下書き（`DRAFT` ラベル）は一覧に出さない（検索式に必ず `-in:drafts` を足し、漏れたものも外す。画面でも `DRAFT` のメールは吹き出しにしない。送ったメールのように見えてしまうため）。下書きの一覧は別に `drafts=1` で取り、チャットの入力欄に出す（§13.7）。
@@ -677,6 +685,7 @@ Workers では処理中に時計が進まないので、「○ミリ秒で打ち
 - **リンク**：`extractHtmlLinks` で HTML の `<a href>` を `indexOf` でなめて取り出す（`https?://` だけ）。テキスト版の本文ではリンク先が失われるため。
 - **添付**：`extractAttachments` で添付の一覧を作る。S/MIME の署名（`application/pkcs7-signature` など）は除く。本文から cid: で参照されていない名前のないインライン画像（iPhone のメールの写真など）は `image.<拡張子>` という名前を付けて添付として並べる（どこにも出ずに消えないように）。
 - **`parseMessageDetail`**（`Email` 型に変える）：`subject`（無ければ「(件名なし)」）・`from`・`to`（無ければ `Delivered-To`）・`cc`・`bcc`（自分が送ったメール＝送信済みにだけ入る）・`replyTo`・`date`・`messageIdHeader`・`references`・`inReplyTo`（転送メールでは付けない）・`isForward`・`body`（整形後）・`snippet`・`labelIds`・`attachments`・`htmlLinks`・`hasHtml`。
+- **`parseMessageLite`**（本文を取らない軽い取得〔`lite=1`。取る項目は `LITE_MESSAGE_FIELDS`：パートの種類・名前・ヘッダー・大きさ・添付の ID だけで、本文の `data` は取らない。入れ子は6段まで〕を `Email` 型に変える）：ヘッダーの項目は `parseMessageDetail` と同じ（共通の `parseHeaderFields`）。`partial: true` を付け、`body` は冒頭（`snippet`）を `cleanseBody` で整えたもの（画面を空にしない）、`isForward` は件名と冒頭での仮の判定、`hasHtml` は `text/html` のパートがあるか、`htmlLinks` は空、`attachments` は HTML のメールなら名前の付いた添付だけ（本文の cid: 参照が分からないため）。確かな値は本文を取ったときに入れ替わる（§11.1）。
 
 ### 11.4 HTML 本文（`html=true`）
 - `fields=payload` で取り、`getHtmlBody` で最も長い HTML を選ぶ。転送メールでなければ `stripHtmlQuote` で引用を除く。
@@ -696,7 +705,7 @@ React に依存しない純粋関数を置く。ほぼすべてに `*.test.ts` �
 | `ownAddresses.ts` | 自分のアドレス（§7.7）。`buildOwnAddressBook`・`ownAddressList`・`canSendFrom`・`isReceiveOnlyAddress`・`checkReceiveOnlyAddress`・`isValidOwnAddress`・`resolveOwnAddress`・`assignOwnAddresses`・`sendAsLoadStatus`（sendAs の読み込み中・読めなかったアカウント） |
 | `visibleBoxes.ts` | **表示中の場所**（§13.2）。`DEFAULT_VISIBLE_BOXES`（受信箱＋送信済み）・`BOX_LABELS`（場所の名前。色分けをやめたので文字で出す）・`isInVisibleBoxes`・`isShownEmail`（表示中の場所か、読み込みボタンで読み込んだメールか）・`shouldListChat`（チャットを一覧に出すか。§14.3）・`isChatViewReady`（トーク画面と入力欄を出すか。§14.4）・`searchBoxDefaults`（検索モーダルの場所の絞り込みの初期値。§14.7） |
 | `chatArchive.ts` | **チャットのアーカイブ**（§13.10）。`chatArchiveQuery`（候補を集める Gmail の検索式。アーカイブは `in:inbox`、解除は `-in:inbox -in:sent`。個人は `from:相手`、グループはメンバー全員が差出人か宛先にいるもの。検索式を壊すアドレスなら検索しない）・`needsVerification`（グループと、自分のアドレスが2つ以上あるアカウントの個人チャットは、詳細を取って確かめる）・`belongsToArchivedChat`（個人＝その相手から届いた〔Reply-To 優先〕、グループ＝参加者の組み合わせが同じ。どちらもそのチャットの自分のアドレスに届いたもの）・`isChatArchiveRule` / `archivedRoomsOf`（継続ルールの行と、アーカイブしているチャット）・`newArchiveTargets`（継続ルールが当てる、最後に当てた時刻より新しい受信箱のメール）・上限 `MAX_CHAT_ARCHIVE_IDS = 5000` |
-| `filterMatch.ts` | `isMineEmail`・`getFindBarBoxKey`・`BOX_KEY_TO_LABEL`・`isActionBoxRestricted`・`messageMatchesFilter`・`getConditionSets`・`chatConfigTab`（個人／グループ）・`parseChatListTab`（保存した種類のタブを読む。旧 `filter` は個人）・`isLegacyFilterChat`（廃止したフィルターチャットの行か）・`isEmptyFilterCriteria`（下記） |
+| `filterMatch.ts` | `isMineEmail`・`getFindBarBoxKey`・`BOX_KEY_TO_LABEL`・`isActionBoxRestricted`・`messageMatchesFilter`（本文をまだ取っていないメールは、本文が要る条件では当てない）・`criteriaNeedsContent`（本文の語・転送・HTML・添付・返信の条件があるか。壊れた条件も true）・`getConditionSets`・`chatConfigTab`（個人／グループ）・`parseChatListTab`（保存した種類のタブを読む。旧 `filter` は個人）・`isLegacyFilterChat`（廃止したフィルターチャットの行か）・`isEmptyFilterCriteria`（下記） |
 | `mailboxOps.ts` | 移動・削除・既読／未読のラベル（`labelChangeFor`：`INBOX` は INBOX を付け TRASH・SPAM を外す／`ARCHIVE` は INBOX・TRASH・SPAM を外すだけ（Gmail にアーカイブのラベルは無い）／`SPAM` は SPAM を付け INBOX・TRASH を外す／`TRASH` は TRASH を付け INBOX・SPAM を外す。`readLabelChange`）、`sanitizeMessageIds`、`chunkIds`（`BATCH_MODIFY_LIMIT = 1000`）、`groupIdsByAccount`、`emailIdsByAccount`（メールの写しをアカウントごとに分ける）、`MoveGroup`（移動のまとまり。`account` 付き）。サーバーと画面の両方で使う |
 | `gmailBatch.ts` | Gmail のバッチ取得の組み立てと読み取り（`buildBatchBody`・`boundaryOf`・`parseBatchResponse`〔Content-ID の番号で要求順に並べる。改行は CRLF・LF どちらも。パートの数は要求した数まで〕・`classifyBatchItem`〔2xx は ok、404・400 は missing、401、429・5xx・レート制限の 403・読めない応答は retry、ほかは failed〕・`BATCH_CHUNK = 20`）。通信は `api/emails/route.ts` の `batchGetMessages` |
 | `groupPaging.ts` | グループチャットの、メンバーごとのページトークンの状態をまとめる。`PAGING_DONE_STATES = ["END_ALL", "END_LIMIT"]`、`pendingMembers`、`aggregateGroupPagingState`（まだ読める人がいれば `MORE`） |
@@ -751,7 +760,7 @@ type FilterCriteria = {
 ### 12.2 同期・解析・送信
 | ファイル | 役割 |
 | --- | --- |
-| `historySync.ts` | `summarizeHistory(records)`：history の記録を「新着 `added`・削除 `deleted`・ラベルが変わった `labels`（変わった後のラベル）」にまとめる。新着のあとに消えたものは両方から外す。新着のラベルはまとめない（詳細を取るので）。`matchesBoxFlags(labelIds, flags)`：今のチェックボックスで表示する場所か（下書きは出さない。迷惑メール・ゴミ箱・送信済みのどれもオフなら、迷惑メールとゴミ箱は出さない。アーカイブがオンなら「受信箱がオン、または受信箱ではない」）。`applySyncResult`：削除を外し、ラベルを書き換え、新着を足す（すでに画面にあるか、表示する場所に入るものだけ）。`idsToFetchForLabelChanges`：ラベルの変化で表示する場所に入ってきた、画面に無いメールの ID |
+| `historySync.ts` | `summarizeHistory(records)`：history の記録を「新着 `added`・削除 `deleted`・ラベルが変わった `labels`（変わった後のラベル）」にまとめる。新着のあとに消えたものは両方から外す。新着のラベルはまとめない（詳細を取るので）。`matchesBoxFlags(labelIds, flags)`：今のチェックボックスで表示する場所か（下書きは出さない。迷惑メール・ゴミ箱・送信済みのどれもオフなら、迷惑メールとゴミ箱は出さない。アーカイブがオンなら「受信箱がオン、または受信箱ではない」）。`applySyncResult`：削除を外し、ラベルを書き換え、新着を足す（すでに画面にあるか、表示する場所に入るものだけ）。`idsToFetchForLabelChanges`：ラベルの変化で表示する場所に入ってきた、画面に無いメールの ID。`mergeEmails`・`applySyncResult` は `preferLoaded` で、本文を取ってあるメールを本文なしの取得（`partial`）で上書きしない（ラベルだけ新しくする） |
 | ★`messageParse.ts` | §11.3 |
 | ★`mime.ts` | §10.3。`buildMimeSegments`・`buildGmailUploadBody`・`encodeMimeHeader`・`decodeMimeHeader`・`formatAddressHeader`・`splitAddressList`・`parseAddress`・`normalizeCharset` |
 | ★`replyCompose.ts` | §10.4・§10.5 |
@@ -797,7 +806,7 @@ type FilterCriteria = {
 | `mailAppHelpers.ts` | `useMailApp` から移した計算：`mapWithConcurrency`（同時数を絞った並列処理）・`reconcileFakeSentEmails`（送信直後の仮のメール `fake-` と取得したメールの突き合わせ）・`parseAddressSet` / `sameAddressSet`・`countOccurrences`・`getSaved*Settings` |
 
 ### 12.5 型（`app/types/email.ts`）
-`Email`：`id` / `threadId` / `subject` / `from` / `to` / `cc?` / `replyTo?` / `date` / `body` / `snippet` / `labelIds` / `isMe?` / `senderRoom?` / `attachments?: EmailAttachment[]` / `htmlLinks?: {text, href}[]` / `hasHtml?` / `replyToId?`（返信元のローカル ID）/ `inReplyTo?` / `messageIdHeader?` / `references?` / `isForward?` / `accountId?`（どのアカウントのメールか）。
+`Email`：`id` / `threadId` / `subject` / `from` / `to` / `cc?` / `replyTo?` / `date` / `body` / `snippet` / `labelIds` / `isMe?` / `senderRoom?` / `attachments?: EmailAttachment[]` / `htmlLinks?: {text, href}[]` / `hasHtml?` / `replyToId?`（返信元のローカル ID）/ `inReplyTo?` / `messageIdHeader?` / `references?` / `isForward?` / `accountId?`（どのアカウントのメールか）/ `partial?`（本文をまだ取っていない。`body` は冒頭、`isForward`・`hasHtml`・`htmlLinks`・`attachments` は仮の値。§11.1）。
 `EmailAttachment`：`filename` / `mimeType` / `size` / `attachmentId?`（送った直後のメールには無い）。
 
 ### 12.6 設定の保存の送り直し（`configSaveQueue.ts`）
@@ -844,6 +853,7 @@ type FilterCriteria = {
 - 開いているチャットに、表示中の場所（受信箱＋送信済み）以外のメール（アーカイブ・迷惑メール・ゴミ箱）が含まれるときは、トークの中に「{場所}のメールが含まれています。読み込みますか？」のボタンを出し、押したら出す（場所ごとの切り替えボタンは作らない）。グループのチャットでも同じ（アーカイブ済みのメールはボタンを押すまで出さない）。
 - グループチャット（自動のグループも。起動直後で設定がまだ無いときはキーに並んだアドレスで）は、メンバーごとに独立したページトークンで読み進め（`GROUP_MORE_<時刻>` の印で次を読む）、`groupPaging.ts` で全体の状態をまとめる。
 - チャットごとのメール一覧はメモリに LRU で残す（既定10チャット分）。
+- 開いているチャットのメールで本文をまだ取っていない（`partial`）ものは、開いたときと、そのチャットのメールが変わったとき（新着・続きの読み込み）に本文を取る（`useMailApp.ts` から `useBodyLoader.ts`。§11.1）。クロスボックス取得は取得済みの ID（`partial` も含む）を `knownIds` で省くので、同じメールを二度取らない。
 
 ### 13.6 無限スクロール（`useLoadMore.ts`）
 一覧・トークとも、下（トークは上）まで来たら次のページを読む。画面が埋まらないときも、埋まるまで自動で読む。
@@ -919,6 +929,7 @@ type FilterCriteria = {
 ### 13.11 継続フィルター（`useMailboxActions.ts`）
 - `filterContinuous` のフィルター（アーカイブ・ピン留め・移動・削除・既読にする・未読にする）は、そのフィルターのアカウントのメールのうち、`filterLastAppliedAt` より新しい日時のメールにだけ自動で当て、当てたら `filterLastAppliedAt` を進める。チャットのアーカイブの継続ルール（`filterArchiveRoom` のあるもの）は、条件ではなく、そのチャットに入った新しい受信箱のメール（`newArchiveTargets`）をアーカイブする。廃止した「非表示」（`filterAction: "hide"`）の継続フィルターはどのメールにも効かせない（Gmail を変えない。フィルターツールの一覧に「非表示（廃止したため動作しません）」と出し、削除だけできる）。
 - **方向（受信／送信）の条件**は、チャットへの分け方と同じ `isOwnMail` で決める（`ownContextOf` の `isOwn`）。From が sendAs のどれかかだけで決めていたため、相互に sendAs 登録した連携アカウントから届いたメールが「送信」になり、「受信」の継続フィルター（ピン留め）が新着に効かなかった（2026-12-11 本番）。
+- 本文が要る条件（`criteriaNeedsContent`）のフィルターは、対象になりうるメール（そのアカウントで `filterLastAppliedAt` より新しい）に本文をまだ取っていないものがあれば、本文を取り終えるまで当てず `filterLastAppliedAt` も進めない（§11.1。仮の値で誤って動かさず、取ったあとに対象から外れることもないように）。
 - 当てるときは**そのフィルターのアカウントとして**操作する（`applyPinToIds(ids, account)` など。§13.10）。ID だけで引いていたため、同じ ID のメールがあるほかの連携アカウント（送った側）にピン留めが保存されていた。
 
 ### 13.12 設定の保存（`useConfigs.ts`）
@@ -1055,7 +1066,7 @@ type FilterCriteria = {
 
 ### 14.7 検索モーダル
 - 対象のタブ：すべて／宛先名／アドレス／件名／本文。並び替え、場所とアカウントの絞り込み（検索条件。アカウントの絞り込みは開くたびに全アカウント表示から始める）。場所の絞り込みのチェックは件名・本文のタブにだけ出し、「すべて」タブにも同じ絞り込みをかける。初期値は受信箱・送信済み・アーカイブ（`searchBoxDefaults`。アーカイブしたチャットは通常の一覧に出ず検索から開くため。迷惑メール・ゴミ箱はチェックで足す）。以前は表示中の場所（受信箱＋送信済み）のままで、アーカイブしたメールはローカルの結果からも、サーバー検索で取り込んだ後の結果からも落ち、「見つかりませんでした」になっていた（2026-12-11）。アーカイブを解除したメールは受信箱に戻るので、同じ検索で見つかる。
-- 読み込み済みのメールから探す。2文字以上の語で0件だったら、500ミリ秒待って、全アカウントを対象に Gmail 本体をサーバー検索する（同じ語・同じ項目では二度撃たない）。
+- 読み込み済みのメールから探す。2文字以上の語で0件だったら、500ミリ秒待って、全アカウントを対象に Gmail 本体をサーバー検索する（同じ語・同じ項目では二度撃たない）。本文は、本文をまだ取っていないメール（`partial`。冒頭でしか調べられない）が対象にあれば、0件でなくてもサーバー検索する（§11.1）。
 - 結果は5件ずつ出し、「もっと見る」で続きを出す。
 - 検索語に正規表現の記号が入っても落ちない（`HighlightText` は記号をエスケープしてから強調する）。
 

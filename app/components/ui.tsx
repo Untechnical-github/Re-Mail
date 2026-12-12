@@ -575,13 +575,20 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
             {renderLabel("リプライ", <ReplyArrowIcon className="w-4 h-4" />)}
           </button>
           <button
-            onClick={() => {
+            onClick={async () => {
               if (!selectedMsg) return;
-              navigator.clipboard.writeText(selectedMsg.body || "").then(() => {
+              let text = selectedMsg.body || "";
+              if (isAnySelection) safeBack();
+              // 本文をまだ取っていない（冒頭だけの）メールは、本文を取ってからコピーする（冒頭だけをコピーしない）
+              if (selectedMsg.partial) {
+                const { loaded } = await app.actions.loadBodies([selectedMsg], { force: true });
+                if (!loaded[0]) { app.actions.showErrorToast("本文を読み込めなかったため、コピーできませんでした。少し待ってからもう一度お試しください。"); return; }
+                text = loaded[0].body || "";
+              }
+              navigator.clipboard.writeText(text).then(() => {
                 setShowCopiedToast(true);
                 setTimeout(() => setShowCopiedToast(false), 1500);
               }).catch(() => {});
-              if (isAnySelection) safeBack();
             }}
             className={`${btnBase} bg-[#1E1F22] text-gray-400 hover:bg-[#3f4147] hover:text-gray-200 ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
           >

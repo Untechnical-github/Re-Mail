@@ -60,7 +60,8 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
     if (tab !== "all" && tab !== "subject" && tab !== "body") return;
     const searchKw = `${account.toLowerCase()}|${kw}`;
     const needSubject = shouldTriggerServerSearch(searchedRef.current, searchKw, "subject", subjectCount);
-    const needBody = shouldTriggerServerSearch(searchedRef.current, searchKw, "body", bodyCount);
+    // 本文をまだ取っていないメール（一覧は本文なしで取る）は冒頭でしか調べられないので、そういうメールがあれば Gmail でも探す（同じ語では一度だけ）
+    const needBody = shouldTriggerServerSearch(searchedRef.current, searchKw, "body", accountEmails.some(e => e.partial) ? 0 : bodyCount);
     if (!needSubject && !needBody) return;
     let cancelled = false;
     const t = setTimeout(async () => {

@@ -1,9 +1,11 @@
 import { useState, useEffect, useMemo } from "react";
-import { FilterCriteria, ConditionSet, TextField, TextRule, DateDirection, FindBarBoxKey, messageMatchesFilter, missingOwnAddresses, isEmptyFilterCriteria, getFindBarBoxKey, isActionBoxRestricted, getConditionSets } from "../../lib/filterMatch";
+import { FilterCriteria, ConditionSet, TextField, TextRule, DateDirection, FindBarBoxKey, messageMatchesFilter, criteriaNeedsContent, missingOwnAddresses, isEmptyFilterCriteria, getFindBarBoxKey, isActionBoxRestricted, getConditionSets } from "../../lib/filterMatch";
 import { keysOf, asLocalKey, encodeRoomKey, type RoomKeyStr } from "../../lib/roomKey";
 import { isChatArchiveRule } from "../../lib/chatArchive";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ChatConfig } from "../../types/mail";
+import type { Email } from "../../types/email";
+import { mergeEmails } from "../../lib/historySync";
 import { ModalTabs, accountTabLabel } from "./shared";
 
 type FilterToolAction = "archive" | "pin" | "move" | "delete" | "read" | "unread";
@@ -294,6 +296,17 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     return c;
   }, [conditionSets, actionBoxes, filterAccountEmail, ownAddrFilter]);
 
+  // 本文が要る条件（本文の語・転送・HTML・添付・返信）のときは、このアカウントの本文をまだ取っていないメールの本文を取る
+  // （一覧は本文なしで取るため。取るまでは件数に入らない〔messageMatchesFilter〕。README §11.1）
+  const needsContent = criteriaNeedsContent(criteria);
+  const partialOfAccount = (list: Email[]) => list.filter(e => e.partial && (e.accountId || myEmail).toLowerCase() === (filterAccountEmail || myEmail).toLowerCase());
+  useEffect(() => {
+    if (!active || !needsContent) return;
+    const partial = partialOfAccount(app.computed.allUniqueEmails);
+    if (partial.length > 0) void app.actions.loadBodies(partial);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 条件・アカウントが変わったときだけ（読み込みで一覧が変わるたびに取り直さない）
+  }, [active, needsContent, filterAccountEmail]);
+
   const isActionBoxesEmpty = actionBoxes.length === 0;
   const isCriteriaEmpty = isEmptyFilterCriteria(criteria);
   const canExecute = !!filterName.trim() && !isCriteriaEmpty && !isActionBoxesEmpty;
@@ -325,14 +338,32 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     else if (action === "read" || action === "unread") app.actions.applyReadToIds(ids, action === "read", account);
   };
 
-  const handlePrimary = () => {
-    if (!canExecute) return;
+  const [isSaving, setIsSaving] = useState(false);
+  const handlePrimary = async () => {
+    if (!canExecute || isSaving) return;
+    // 本文が要る条件なら、本文をまだ取っていないメールの本文を取ってから一致を数える（取らずに保存すると、そのメールに効かないまま適用の時刻が進む）
+    let candidates = app.computed.allUniqueEmails;
+    if (needsContent) {
+      const partial = partialOfAccount(candidates);
+      if (partial.length > 0) {
+        setIsSaving(true);
+        try {
+          const { loaded, failed } = await app.actions.loadBodies(partial, { force: true });
+          candidates = mergeEmails(candidates, loaded, myEmail);
+          if (failed.length > 0) {
+            app.actions.showErrorToast(`${failed.length}件のメールの本文を読み込めなかったため、今回の適用から外しました。少し待ってからフィルターを保存し直すと、そのメールにも効きます。`);
+          }
+        } finally {
+          setIsSaving(false);
+        }
+      }
+    }
     const name = filterName.trim();
     const existingKind = editingId ? filterKindOf(chatConfigs[editingId]) : null;
     // 対象アカウントを変えたら、保存する置き場所（そのアカウント）が変わるので、作り直す
     const accountChanged = !!editingId && (chatConfigs[editingId]?.filterCriteria?.accountEmail || "") !== (filterAccountEmail || "");
 
-    const matchedIds = app.computed.allUniqueEmails.filter(e => messageMatchesFilter(e, criteria, myEmail, ownContextOf(e))).map(e => e.id);
+    const matchedIds = candidates.filter(e => messageMatchesFilter(e, criteria, myEmail, ownContextOf(e))).map(e => e.id);
 
     // フィルターはすべて継続で保存する
     const reuseId = !!editingId && existingKind === action && !accountChanged;
@@ -645,11 +676,11 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
           <div className="p-4 border-t border-[#1E1F22] flex justify-end gap-3 flex-shrink-0">
             <button onClick={handleClose} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
             <button
-              disabled={!canExecute}
-              onClick={handlePrimary}
+              disabled={!canExecute || isSaving}
+              onClick={() => { void handlePrimary(); }}
               className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:bg-[#3f4147] disabled:text-gray-500 transition"
             >
-              {primaryLabel}
+              {isSaving ? "本文を読み込み中…" : primaryLabel}
             </button>
           </div>
         </div>

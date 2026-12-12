@@ -74,8 +74,18 @@ export function mailIdentity(e: Pick<Email, "id" | "accountId">, defaultAccount:
 export function mergeEmails(base: Email[], incoming: Email[], defaultAccount: string): Email[] {
   const map = new Map<string, Email>();
   for (const e of base) map.set(mailIdentity(e, defaultAccount), e);
-  for (const e of incoming) map.set(mailIdentity(e, defaultAccount), e);
+  for (const e of incoming) {
+    const key = mailIdentity(e, defaultAccount);
+    map.set(key, preferLoaded(map.get(key), e));
+  }
   return Array.from(map.values());
+}
+
+// 同じメールの新しい取得を当てる。本文を取ってあるメールを、本文の無い取得（一覧の軽い取得・差分同期）で上書きしない。
+// そのときは変わりうるラベルだけを新しくする（README §11.1）
+export function preferLoaded(existing: Email | undefined, incoming: Email): Email {
+  if (!existing || !incoming.partial || existing.partial) return incoming;
+  return { ...existing, labelIds: incoming.labelIds };
 }
 
 // 差分を画面のメール一覧に当てる。新しいメールは今の場所の条件に合うものだけ足し、
@@ -96,7 +106,7 @@ export function applySyncResult(emails: Email[], result: SyncResult, flags: BoxF
   for (const m of result.messages) {
     if (deleted.has(m.id)) continue;
     const key = mailIdentity(m, defaultAccount);
-    if (map.has(key) || matchesBoxFlags(m.labelIds, flags)) map.set(key, m);
+    if (map.has(key) || matchesBoxFlags(m.labelIds, flags)) map.set(key, preferLoaded(map.get(key), m));
   }
   return Array.from(map.values());
 }

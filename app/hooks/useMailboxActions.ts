@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { ChatConfig, MessageConfig, ModalState, SelectionMode, ModalTargetMode } from "../types/mail";
 import type { Email } from "../types/email";
-import { messageMatchesFilter, isActionBoxRestricted, getFindBarBoxKey, type OwnMatchContext } from "../lib/filterMatch";
+import { messageMatchesFilter, criteriaNeedsContent, isActionBoxRestricted, getFindBarBoxKey, type OwnMatchContext } from "../lib/filterMatch";
 import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, encodeRoomKey, keysOf } from "../lib/roomKey";
 import { isChatArchiveRule, newArchiveTargets } from "../lib/chatArchive";
 import { nameAfterReset } from "../lib/configName";
@@ -14,12 +14,15 @@ import { emailIdsByAccount, groupIdsByAccount, type MoveDestination, type MoveGr
 import type { AccountSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
+import type { useBodyLoader } from "./useBodyLoader";
+
+type BodyLoaderApi = ReturnType<typeof useBodyLoader>;
 
 export function useMailboxActions({
   session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, roomOfEmail, allUniqueEmails, setEmails,
   chatConfigsRef, messageConfigsRef, updateMessageConfig, updateChatConfig, updateChatConfigByRoomKey, syncConfigs,
   resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
-  showErrorToast, accountSettings, emailModal, ownContextOf,
+  showErrorToast, accountSettings, emailModal, ownContextOf, loadBodies,
   selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
 }: {
   session: Session | null;
@@ -49,6 +52,8 @@ export function useMailboxActions({
   emailModal: EmailModalState;
   // フィルターの「受け取ったアドレス」の条件と送受信の判定に使う、メールごとの自分のアドレス（useRooms.ts）
   ownContextOf: (e: Email) => OwnMatchContext;
+  // 本文をまだ取っていないメールの本文を取る（useBodyLoader.ts）
+  loadBodies: BodyLoaderApi["loadBodies"];
   selectionMode: SelectionMode;
   setSelectionMode: SetState<SelectionMode>;
   selectedIds: string[];
@@ -368,6 +373,16 @@ export function useMailboxActions({
         return;
       }
       if (!cfg.filterCriteria) return;
+      // 本文が要る条件のフィルターは、対象になりうるメールの本文をまだ取っていなければ、取ってから判断する。
+      // 取り終えるまでこのフィルターは当てず、適用の時刻（filterLastAppliedAt）も進めない（進めると、取ったあとに対象から外れてしまう）
+      if (criteriaNeedsContent(cfg.filterCriteria)) {
+        const pending = allUniqueEmails.filter((e) => {
+          if (!e.partial || (e.accountId || session?.user?.email || "").toLowerCase() !== accountEmail.toLowerCase()) return false;
+          const t = new Date(e.date).getTime();
+          return !isNaN(t) && t > cutoff;
+        });
+        if (pending.length > 0) { void loadBodies(pending); return; }
+      }
       const newMatches = allUniqueEmails.filter((e) => {
         // フィルターはアカウントごと。そのフィルターのアカウントのメールにだけ効かせる（ほかのアカウントのメールを動かさない）
         if ((e.accountId || session?.user?.email || "").toLowerCase() !== accountEmail.toLowerCase()) return false;

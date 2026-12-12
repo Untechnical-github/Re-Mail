@@ -50,7 +50,7 @@ export function useSend({
   session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs, chatConfigsRef, groupedEmails, roomAccountEmail, getRoomRecipient, setEmails,
   currentCompose, loadCompose, insertedSignatureRef, effectiveRecipients, partnerAddressOf, askMoveForRecipients, fetchOriginalFull, MAX_TOTAL_ATTACHMENT_BYTES,
   replyToMessage, setReplyToMessage, replySubject, setReplySubject, replyAttachments, setReplyAttachments, setAttachError, setRecipients, setRecipientsBase,
-  setComposeDialog, setIsSending, setSendConfirm, myAddressesFor, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts,
+  setComposeDialog, setIsSending, setSendConfirm, myAddressesFor, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts, loadBodies,
 }: {
   session: Session | null;
   // アカウントの名前（Google アカウントの名前。プラスエイリアスから送るときの表示名）
@@ -69,6 +69,8 @@ export function useSend({
   effectiveRecipients: ComposeRecipient[];
   partnerAddressOf: (room: RoomKeyStr | null) => string;
   askMoveForRecipients: (list: ComposeRecipient[]) => void;
+  // 本文をまだ取っていないメールの本文を取る（useBodyLoader.ts）
+  loadBodies: (emails: Email[], opts?: { force?: boolean }) => Promise<{ loaded: Email[]; failed: Email[] }>;
   fetchOriginalFull: (message: Email, account: string) => Promise<{ html: string | null; text: string | null; internalDate?: number; receivedAt?: number }>;
   MAX_TOTAL_ATTACHMENT_BYTES: number;
   replyToMessage: Email | null;
@@ -457,7 +459,14 @@ export function useSend({
     if (!message || recipientIds.length === 0) return;
     showInfoToast(FORWARDING_MESSAGE);
     try {
-      await forwardMessageToInner(message, recipientIds, opts);
+      // 本文をまだ取っていない（一覧の軽い取得の）メールは、添付の一覧と転送の判定が仮の値なので、先に本文を取る（添付を落として転送しない）
+      let source = message;
+      if (message.partial) {
+        const { loaded } = await loadBodies([message], { force: true });
+        if (!loaded[0]) { showErrorToast("元のメールを読み込めなかったため、転送していません。少し待ってからもう一度お試しください。"); return; }
+        source = loaded[0];
+      }
+      await forwardMessageToInner(source, recipientIds, opts);
     } finally {
       // 送れなかったとき（確認ダイアログを出した・止めた）に「転送しています…」を残さない
       setInfoToast(prev => (prev === FORWARDING_MESSAGE ? null : prev));

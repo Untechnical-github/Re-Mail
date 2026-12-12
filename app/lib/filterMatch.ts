@@ -220,9 +220,23 @@ function matchesConditionSet(email: MatchableEmail, set: ConditionSet, isSent: b
   return true;
 }
 
+// 本文を取ってからでないと判断できない条件があるか（本文の語・転送・HTML かテキストか・添付・返信。
+// 本文を取っていないメール〔Email.partial〕では仮の値しか無い。README §11.1）。壊れた条件も「要る」とみなす（誤って当てないため）
+export function criteriaNeedsContent(criteria: FilterCriteria): boolean {
+  try {
+    return getConditionSets(criteria).some(set => !set || typeof set !== "object"
+      || set.hasAttachment !== undefined || set.isReply !== undefined || set.isForward !== undefined || set.format !== undefined
+      || (Array.isArray(set.textRules) && set.textRules.some(r => !r || (r.field !== "recipientName" && r.field !== "recipientAddress" && r.field !== "subject"))));
+  } catch {
+    return true;
+  }
+}
+
 export function messageMatchesFilter(email: MatchableEmail, criteria: FilterCriteria, myEmail: string, own?: OwnMatchContext): boolean {
   // 保存データが壊れたフィルターが1つあっても、ほかのメールやチャット一覧の表示は止めない（絶対ルール3）
   try {
+    // 本文を取っていないメールは、本文が要る条件では当てない（仮の値で誤って動かさない。本文を取ってから判断する）
+    if (email.partial && criteriaNeedsContent(criteria)) return false;
     return messageMatchesFilterUnsafe(email, criteria, myEmail, own);
   } catch {
     return false;

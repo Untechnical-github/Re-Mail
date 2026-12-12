@@ -362,7 +362,8 @@ export function topReceivedTime(headers: GmailHeader[]): number | undefined {
   return parseReceivedTime(first?.value);
 }
 
-export function parseMessageDetail(message: GmailMessage) {
+// 本文に関係しないヘッダーの項目（parseMessageDetail と parseMessageLite で同じにする）
+function parseHeaderFields(message: GmailMessage) {
   const payload = message.payload;
   const headers = payload?.headers || [];
 
@@ -383,6 +384,16 @@ export function parseMessageDetail(message: GmailMessage) {
   // Discord風の「返信先」チップ表示のため、Message-ID / In-Reply-To を保持しておく
   const messageIdHeader = getHeader(headers, "Message-ID") || undefined;
   const references = getHeader(headers, "References") || undefined;
+  const internalDate = parseInternalDate(message.internalDate);
+  const receivedAt = topReceivedTime(headers);
+  return { id: message.id, threadId: message.threadId, subject, from, to, cc, bcc, deliveredTo, replyTo, date, internalDate, receivedAt, labelIds, messageIdHeader, references };
+}
+
+export function parseMessageDetail(message: GmailMessage) {
+  const payload = message.payload;
+  const headers = payload?.headers || [];
+  const h = parseHeaderFields(message);
+  const subject = h.subject;
   const rawBody = (payload ? getTextBody(payload) : "") || message.snippet || "";
   const rawHtmlForCheck = getHtmlBody(payload);
   // HTML側は引用が "> " ではなく <blockquote>/gmail_quote 等のタグで表現されるため、
@@ -402,7 +413,30 @@ export function parseMessageDetail(message: GmailMessage) {
 
   const attachments = extractAttachments(payload, rawHtmlForCheck);
   const hasHtml = !!htmlBodyForLinks;
-  const internalDate = parseInternalDate(message.internalDate);
-  const receivedAt = topReceivedTime(headers);
-  return { id: message.id, threadId: message.threadId, subject, from, to, cc, bcc, deliveredTo, replyTo, date, internalDate, receivedAt, body: cleansedBody, snippet: message.snippet, labelIds, htmlLinks, attachments, messageIdHeader, references, inReplyTo, isForward, hasHtml };
+  return { ...h, body: cleansedBody, snippet: message.snippet, htmlLinks, attachments, inReplyTo, isForward, hasHtml };
+}
+
+// 一覧の軽い取得（本文の中身を取らない。README §11.1）で取る項目。パートの組み立て（種類・名前・ヘッダー・大きさ・添付の ID）だけを取り、
+// 本文の data は取らない。fields では入れ子の深さを書き切る必要があるので、6段まで（それより深いパートの添付は本文を取ったときに分かる）
+const LITE_PART_FIELDS = "partId,mimeType,filename,headers,body/size,body/attachmentId";
+function litePartFields(depth: number): string {
+  return depth <= 0 ? LITE_PART_FIELDS : `${LITE_PART_FIELDS},parts(${litePartFields(depth - 1)})`;
+}
+export const LITE_MESSAGE_FIELDS = `id,threadId,snippet,labelIds,internalDate,payload(${litePartFields(5)})`;
+
+// 本文を取っていないメール（partial: true）。本文の欄は Gmail の冒頭（snippet）を整えたもので埋め、画面が空にならないようにする。
+// 転送か・HTML か・リンク・添付の確かな値は本文が要るので、本文を取ったとき（チャットを開いた・フィルターの本文の条件など）に入れ替わる。
+// 本文で判断する処理（フィルター・検索・転送・コピー）は partial を見て、先に本文を取る（README §11.1）
+export function parseMessageLite(message: GmailMessage) {
+  const payload = message.payload;
+  const headers = payload?.headers || [];
+  const h = parseHeaderFields(message);
+  const snippet = message.snippet || "";
+  const isForward = looksLikeForward(h.subject, snippet);
+  let hasHtmlPart = false;
+  walkParts(payload, (part) => { if ((part.mimeType || "").toLowerCase() === "text/html") hasHtmlPart = true; });
+  // HTML のメールは本文の cid: 参照が分からないので、名前の付いた添付だけを並べる（本文の中の画像を添付と取り違えない）
+  const attachments = extractAttachments(payload, hasHtmlPart ? undefined : "");
+  const inReplyTo = isForward ? undefined : (getHeader(headers, "In-Reply-To") || undefined);
+  return { ...h, body: cleanseBody(snippet, isForward), snippet: message.snippet, htmlLinks: [] as { text: string; href: string }[], attachments, inReplyTo, isForward, hasHtml: hasHtmlPart, partial: true as const };
 }

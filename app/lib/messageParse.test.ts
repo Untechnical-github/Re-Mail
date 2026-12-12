@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   LIMITS, TRUNCATED_NOTICE, getTextBody, getHtmlBody, extractAttachments, extractHtmlLinks, stripHtmlQuote,
-  looksLikeForward, stripLooseCssRules, removeTagBlocks, cleanseBody, parseMessageDetail, parseInternalDate, parseReceivedTime, RECEIVED_HEADER_MAX, type GmailMessagePart,
+  looksLikeForward, stripLooseCssRules, removeTagBlocks, cleanseBody, parseMessageDetail, parseMessageLite, LITE_MESSAGE_FIELDS, parseInternalDate, parseReceivedTime, RECEIVED_HEADER_MAX, type GmailMessagePart,
   extractContentIdParts, referencesContentId,
 } from "./messageParse";
 
@@ -303,5 +303,53 @@ describe("parseMessageDetail の Delivered-To", () => {
     expect(m.deliveredTo).toBe("d0@example.com, d1@example.com, d2@example.com, d3@example.com, d4@example.com");
     const none = parseMessageDetail({ id: "x2", threadId: "t", snippet: "s", labelIds: ["INBOX"], payload: { mimeType: "text/plain", headers, body: { data: b64url("b") } } });
     expect(none.deliveredTo).toBeUndefined();
+  });
+});
+
+describe("parseMessageLite（本文を取らない軽い取得）", () => {
+  const headers = [
+    { name: "Subject", value: "見積もり" }, { name: "From", value: "相手 <a@example.com>" }, { name: "To", value: "me@example.com" },
+    { name: "Cc", value: "c@example.com" }, { name: "Message-ID", value: "<m@example.com>" }, { name: "In-Reply-To", value: "<p@example.com>" },
+    { name: "References", value: "<p@example.com>" }, { name: "Date", value: "Mon, 1 Dec 2026 10:00:00 +0900" },
+  ];
+  const lite = {
+    id: "abc200", threadId: "t1", snippet: "こんにちは &amp; よろしく", labelIds: ["INBOX", "UNREAD"], internalDate: "1795000000000",
+    payload: { mimeType: "multipart/mixed", headers, parts: [
+      { mimeType: "multipart/alternative", parts: [{ mimeType: "text/plain", body: { size: 10 } }, { mimeType: "text/html", body: { size: 20 } }] },
+      { mimeType: "image/png", filename: "", headers: [{ name: "Content-ID", value: "<img1>" }, { name: "Content-Disposition", value: "inline" }], body: { attachmentId: "att1", size: 5 } },
+      { mimeType: "application/pdf", filename: "見積書.pdf", headers: [{ name: "Content-Disposition", value: "attachment" }], body: { attachmentId: "att2", size: 100 } },
+    ] },
+  };
+
+  it("ヘッダーの項目は本文ありの取得と同じにし、partial を付け、本文の欄は冒頭（snippet）を整えたもの", () => {
+    const m = parseMessageLite(lite);
+    const full = parseMessageDetail(lite);
+    for (const k of ["id", "threadId", "subject", "from", "to", "cc", "bcc", "replyTo", "deliveredTo", "date", "internalDate", "receivedAt", "labelIds", "messageIdHeader", "references"] as const) {
+      expect(m[k]).toEqual(full[k]);
+    }
+    expect(m.partial).toBe(true);
+    expect(m.body).toBe("こんにちは & よろしく");
+    expect(m.inReplyTo).toBe("<p@example.com>");
+    expect(m.htmlLinks).toEqual([]);
+    expect(m.hasHtml).toBe(true);
+  });
+
+  it("HTML のメールでは名前の付いた添付だけを並べる（本文の中の画像を添付と取り違えない）", () => {
+    expect(parseMessageLite(lite).attachments).toEqual([{ filename: "見積書.pdf", mimeType: "application/pdf", size: 100, attachmentId: "att2" }]);
+  });
+
+  it("本文が無くても空にしない（冒頭も無ければ空）。転送は件名と冒頭で仮に判定する", () => {
+    expect(parseMessageLite({ id: "abc201", threadId: "t", payload: { headers: [] } }).body).toBe("");
+    const fwd = parseMessageLite({ id: "abc202", threadId: "t", snippet: "---------- Forwarded message ---------", payload: { headers: [{ name: "Subject", value: "Fwd: 資料" }, { name: "In-Reply-To", value: "<x@example.com>" }] } });
+    expect(fwd.isForward).toBe(true);
+    expect(fwd.inReplyTo).toBeUndefined();
+  });
+
+  it("取る項目に本文の data を入れない（パートの組み立てと添付の ID・大きさだけ）", () => {
+    expect(LITE_MESSAGE_FIELDS).not.toMatch(/body\/data|body\(|payload\(headers,parts,body\)/);
+    expect(LITE_MESSAGE_FIELDS).toContain("body/attachmentId");
+    expect(LITE_MESSAGE_FIELDS.startsWith("id,threadId,snippet,labelIds,internalDate,payload(")).toBe(true);
+    // 括弧の数がそろっている（fields の書き間違いで Gmail に断られない）
+    expect((LITE_MESSAGE_FIELDS.match(/\(/g) || []).length).toBe((LITE_MESSAGE_FIELDS.match(/\)/g) || []).length);
   });
 });

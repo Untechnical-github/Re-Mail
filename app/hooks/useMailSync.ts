@@ -142,7 +142,8 @@ export function useMailSync({
       // 差分の起点（historyId）は一覧より先に取る（間に届いたメールを取りこぼさないため。重なった分は ID で同じものになる）
       const baselinePromise = captureHistoryBaselines(accounts);
       const results = await mapWithConcurrency(accounts, 3, async (accountEmail) => {
-        const params = new URLSearchParams({ maxResults: perAccountLimit.toString(), q, includeTrash: useIncludeTrash });
+        // 一覧は本文なしの軽い取得（lite=1）。本文はチャットを開いたときなどに取る（useBodyLoader.ts。README §11.1）
+        const params = new URLSearchParams({ maxResults: perAccountLimit.toString(), q, includeTrash: useIncludeTrash, lite: "1" });
         if (accountEmail !== myEmail) params.append("accountEmail", accountEmail);
         params.append("_t", Date.now().toString());
         try {
@@ -601,7 +602,7 @@ export function useMailSync({
         for (let i = 0; i < ids.length; i += 50) {
           const chunk = ids.slice(i, i + 50);
           try {
-            const params = new URLSearchParams({ ids: chunk.join(",") });
+            const params = new URLSearchParams({ ids: chunk.join(","), lite: "1" });
             if (account !== myEmail) params.append("accountEmail", account);
             const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
             if (!res.ok) { (stillFailed[account] ||= []).push(...chunk); continue; }
@@ -643,7 +644,7 @@ export function useMailSync({
       const results: { account: string; result: SyncResult }[] = [];
       await mapWithConcurrency(accounts, 3, async (account) => {
         try {
-          const params = new URLSearchParams({ sync: "1", historyId: historyIdsRef.current[account] });
+          const params = new URLSearchParams({ sync: "1", historyId: historyIdsRef.current[account], lite: "1" });
           if (account !== myEmail) params.append("accountEmail", account);
           const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
           if (!res.ok) { logWarn("sync.client", { status: res.status }); return; }
@@ -665,7 +666,7 @@ export function useMailSync({
         const ids = idsToFetchForLabelChanges(knownIds, result.labelUpdates, flags).slice(0, 50);
         if (ids.length === 0) return;
         try {
-          const params = new URLSearchParams({ ids: ids.join(",") });
+          const params = new URLSearchParams({ ids: ids.join(","), lite: "1" });
           if (account !== myEmail) params.append("accountEmail", account);
           const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
           if (!res.ok) { logWarn("sync.fetchMovedIn", { status: res.status }); return; }
