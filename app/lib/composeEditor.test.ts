@@ -40,7 +40,7 @@ describe("iframe の sandbox", () => {
     // 入力欄の iframe（ComposeEditor.tsx）は上のテストで別に見る
     const componentFiles = readdirSync("app/components").filter(f => f.endsWith(".tsx") && f !== "ComposeEditor.tsx").map(f => `app/components/${f}`);
     expect(componentFiles).toContain("app/components/Modals.tsx");
-    for (const file of ["app/page.tsx", ...componentFiles, ...modalFiles]) {
+    for (const file of ["app/page.tsx", "app/HomePage.tsx", ...componentFiles, ...modalFiles]) {
       const src = readFileSync(file, "utf8");
       for (const s of src.match(/sandbox="[^"]*"/g) || []) expect(s).not.toMatch(/allow-scripts|allow-forms|allow-top-navigation/);
     }

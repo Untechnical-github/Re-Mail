@@ -8,8 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run --passWithNoTests",
-    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "cf-build": "opennextjs-cloudflare build"
+    "preview": "npm run cf-build && opennextjs-cloudflare preview",
+    "cf-build": "opennextjs-cloudflare build && node script/build-static-root.mjs"
   },
   "dependencies": {
     "localforage": "^1.10.0",

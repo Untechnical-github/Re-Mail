@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { PRIVACY_CONTACT_EMAIL } from "./contact";
 
 export const metadata = { title: "プライバシーポリシー | Re:Mail" };
+// 開くたびにサーバーで描き、worker.ts の nonce をスクリプトに付ける（layout.tsx・README §15.1）
+export const dynamic = "force-dynamic";
 
 function H2({ children }: { children: ReactNode }) {
   return <h2 className="mt-10 mb-4 text-xl font-bold text-[#5865F2]">{children}</h2>;

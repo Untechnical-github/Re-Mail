@@ -10,6 +10,6 @@
 - ローカル開発でも暗号の鍵が要るので、ユーザーが `.dev.vars` に開発用の鍵を入れる。
 - デプロイは `.github/workflows/deploy-worker.yml`（`main` への push で、Worker に関係するファイルが変わったときだけ動く）。README など文書だけの push では動かない。やり直すときは `gh workflow run deploy-worker.yml` か `gh run rerun <ID> --failed`。
 - 本番：https://re-mail.eusng90912.workers.dev 。デプロイ後の動作確認（`script/ci/health-check.sh`）に失敗すると1つ前の版に自動で戻る。
-- 手で `wrangler deploy` / `opennextjs-cloudflare deploy` を実行するのは、Actions が使えないときだけにする。
+- 手で `wrangler deploy` / `opennextjs-cloudflare deploy` を実行するのは、Actions が使えないときだけにする。そのときもビルドは必ず `npm run cf-build`（`opennextjs-cloudflare build` だけではトップページの静的アセットと `_headers` ができず、画面が動かない。README §15.1）。
 - よく使うコマンド：開発 `npm run dev`、Workers 用ビルド `npm run cf-build`、ローカルの Workers 環境 `npm run preview`。
 - コミットメッセージには、何をなぜ変えたかを日本語1行で書く。`npm test`・`npm run lint`・`npx tsc --noEmit` は CI でも確かめ、1つでも失敗するとデプロイされない。

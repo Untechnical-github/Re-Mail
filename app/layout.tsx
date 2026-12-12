@@ -1,9 +1,9 @@
 import Providers from "./providers";
 import "./globals.css";
 
-// ページを開くたびにサーバーで描画する。CSP の nonce は開くたびに変わり、Next.js がそれを起動用のスクリプトに
-// 付けるので、ビルド時に作った HTML（nonce が無い）を返すとスクリプトが止まって画面が動かなくなるため
-export const dynamic = "force-dynamic";
+// 描き方はページごとに決める（README §15.1）。トップページ（page.tsx）はビルドのときに描いて静的なファイルで配り、CSP はハッシュで許す。
+// そのほかのページ（/privacy など）は開くたびにサーバーで描き、worker.ts が作る nonce を起動用のスクリプトに付ける
+// （ビルド時に作った HTML〔nonce が無い〕を nonce の CSP で返すと、スクリプトが止まって画面が動かなくなるため。各ページの force-dynamic）
 
 export default function RootLayout({
   children,

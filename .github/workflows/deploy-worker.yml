@@ -20,6 +20,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'script/ci/**'
+      - 'script/build-static-root.mjs'
       - '.github/workflows/deploy-worker.yml'
   workflow_dispatch:
 
@@ -48,8 +49,9 @@ jobs:
       - run: npm test
       - run: npm run lint
       - run: npx tsc --noEmit
+      # トップページを静的アセットにする手順（script/build-static-root.mjs）まで含めて作る。opennextjs-cloudflare build だけでは足りない（README §15.1）
       - name: Build
-        run: npx opennextjs-cloudflare build
+        run: npm run cf-build
       - name: Check secrets
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then

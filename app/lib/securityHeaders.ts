@@ -14,10 +14,16 @@
 // - 添付のプレビュー（PDF・音声・動画）は data: / blob: の URL で出す
 // - ほかのサイトの中に Re:Mail を埋め込ませない（クリックジャッキング対策）
 // - ログインのとき Google のログイン画面へ移るので、form-action に accounts.google.com を入れる
-export function buildContentSecurityPolicy(nonce?: string): string {
+// scriptHashes を渡したときは、nonce の代わりにインラインスクリプトの SHA-256 ハッシュ（'sha256-<base64>'）で許す
+// （ビルドのときに描いて静的に配るトップページ用。README §15.1・staticPage.ts）
+export function buildContentSecurityPolicy(nonce?: string, scriptHashes: string[] = []): string {
+  const hashes = scriptHashes.map(h => {
+    if (!/^sha256-[A-Za-z0-9+/]{43}=$/.test(h)) throw new Error("CSP のハッシュの形が正しくありません");
+    return `'${h}'`;
+  });
   return [
     "default-src 'self'",
-    nonce ? `script-src 'self' 'nonce-${nonce}'` : "script-src 'self'",
+    nonce ? `script-src 'self' 'nonce-${nonce}'` : hashes.length > 0 ? `script-src 'self' ${hashes.join(" ")}` : "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https:",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data: https:",
@@ -78,3 +84,7 @@ export function withNonceResponse(response: Response, nonce: string): Response {
   res.headers.set("Content-Security-Policy", type.toLowerCase().startsWith("text/html") ? buildContentSecurityPolicy(nonce) : CONTENT_SECURITY_POLICY);
   return res;
 }
+
+// 静的に配るトップページ（README §15.1）の Cache-Control。中身に人ごとの内容は無いが、デプロイで変わるので、
+// ブラウザには毎回確かめさせる（変わっていなければ 304 で中身を送らない）。古いチャンクを指す HTML を使い続けないため
+export const STATIC_PAGE_CACHE_CONTROL = "no-cache";

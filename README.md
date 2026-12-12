@@ -205,9 +205,10 @@ API ルートに `export const runtime = 'edge'` を書いてはいけない（O
 | `types/next-auth.d.ts` | `Session` に `accessToken?` と `error?`（リフレッシュトークンが失効したとき `"RefreshAccessTokenError"`）を足す |
 | `migrations/` | 連番で足す（適用済みは書き換えない。§6.2）。中身は `chat_configs`（§8.3）と `linked_accounts`（§8.4）の作成・変更と、`0003` の古い形式のデータの削除（§6.1。先頭の比較は `LIKE` でなく `substr` で行う。`LIKE` は大文字小文字を区別しないため。新しく作る D1 では何も消さない） |
 | `.github/workflows/deploy-worker.yml` | 流れは §6。`main` への push で、Worker に関係するファイル（`app/**` `public/**` `migrations/**` `auth.ts` `worker.ts` `env.d.ts` `next.config.ts` `open-next.config.ts` `postcss.config.mjs` `tsconfig.json` `eslint.config.mjs` `wrangler.json` `package.json` `package-lock.json` `script/ci/**` とこのファイル）が変わったときだけ動く。手動実行（`workflow_dispatch`）もできる。権限は `contents: read`。`concurrency: deploy-worker`（取り消さずに順番待ち）、20分で打ち切り。ロールバックは、デプロイが成功したあとにヘルスチェックが失敗したときだけ |
-| `script/ci/` | `retry.sh`（引数のコマンドを最大3回。失敗したら20秒・40秒待つ。`npm ci`・マイグレーション・デプロイ・ロールバックに使う）と `health-check.sh`（デプロイ後の動作確認。中身は §6。URL は `HEALTH_CHECK_URL` で変えられる。最大3回、10秒・20秒の間を空けて試す） |
+| `script/ci/` | `retry.sh`（引数のコマンドを最大3回。失敗したら20秒・40秒待つ。`npm ci`・マイグレーション・デプロイ・ロールバックに使う）と `health-check.sh`（デプロイ後の動作確認。中身は §6。CSP の確かめは `check-csp.mjs <URL>`〔ローカルでも使える〕。URL は `HEALTH_CHECK_URL` で変えられる。最大3回、10秒・20秒の間を空けて試す） |
+| `script/build-static-root.mjs` | トップページを静的アセット（`.open-next/assets/index.html`）にし、ハッシュの CSP とセキュリティヘッダーを `_headers` に書く（§15.1。`npm run cf-build` の中で実行） |
 | `app/globals.css` | create-next-app の既定に、`@media (any-pointer: coarse)` で `input` / `textarea` / `select` の文字を16pxにする指定を足したもの（iOS Safari が16px未満の入力欄で画面を拡大するのを防ぐ。`@layer` の外に置くので Tailwind の `text-sm` などより強い。PC〔マウス〕の見た目は変えない） |
-| `app/layout.tsx` | `lang="ja"`。**`export const dynamic = "force-dynamic"`** で毎回サーバーで描く（CSP の nonce は開くたびに変わるので、ビルド時の HTML を返すとスクリプトが止まる） |
+| `app/layout.tsx` | `lang="ja"`。描き方はページごとに決める（`force-dynamic` は置かない）。トップページ（`app/page.tsx`）は `force-static` でビルド時に描いて静的アセットとして配り、CSP はハッシュ。`/privacy` などは各ページの `force-dynamic` で毎回サーバーで描き、CSP は nonce（§15.1） |
 | `app/api/auth/[...nextauth]/route.ts` / `app/lib/publicSession.ts` | `/api/auth/session` の応答から `accessToken` / `refreshToken` / `expiresAt` を取り除く（§7.2）。Set-Cookie はそのまま通し、中身を作り直すので `content-length` は消す |
 
 ---
@@ -223,7 +224,7 @@ Re-Mail/
 │   ├── lib/            # React に依存しない純粋関数（ほぼすべてにテストあり。§12）
 │   ├── types/          # mail.ts（設定の型。§8.6）・email.ts（§12.5）
 │   ├── privacy/        # プライバシーポリシー（/privacy。お問い合わせ先は contact.ts の定数）
-│   └── page.tsx ほか   # メイン画面・layout・globals.css・エラー画面
+│   └── page.tsx ほか   # トップページ（page.tsx はビルド時に描く静的な入口、中身は HomePage.tsx）・layout・globals.css・エラー画面
 ├── migrations/         # D1 のスキーマ（連番。適用済みのファイルは書き換えない）
 ├── script/ci/          # retry.sh / health-check.sh（§4・§6）
 ├── docs/claude/        # 作業の種類ごとの決まり（d1・code・editor-security・secrets-deploy・browser）
@@ -246,11 +247,11 @@ Re-Mail/
 `main` に push すると、GitHub Actions が次の順で実行する。Worker に関係するファイル（§4 の `paths`）が変わったときだけ動く。README など文書だけの変更では動かない。
 
 1. `npm ci`（`retry.sh` で最大3回）→ `npm test` → `npm run lint` → `npx tsc --noEmit`
-2. `npx opennextjs-cloudflare build`
+2. `npm run cf-build`（`opennextjs-cloudflare build` のあと、トップページを静的アセットにして `_headers` を作る `script/build-static-root.mjs`。§15.1）
 3. シークレットの登録確認（`CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID`）
 4. **D1 マイグレーションを先に当てる**（`wrangler d1 migrations apply re-mail --remote`）。新しいコードが新しい列を使っても動くようにするため
 5. `npx opennextjs-cloudflare deploy`
-6. **ヘルスチェック**（`script/ci/health-check.sh`）：トップページが 200 を返すか、`/api/auth/providers` に `"google"` が出るか（シークレットがそろっているか）、トップページの CSP に nonce があり、ページ内のインラインスクリプトがすべて同じ nonce を持っているか。nonce がずれると画面は動かないのにページは 200 を返すので、ここで見つける
+6. **ヘルスチェック**（`script/ci/health-check.sh`）：トップページが 200 を返すか、`/api/auth/providers` に `"google"` が出るか（シークレットがそろっているか）、CSP とスクリプトが合っているか（`script/ci/check-csp.mjs`：トップページは CSP のハッシュにページ内のインラインスクリプトすべてのハッシュがあり nonce・`'unsafe-inline'` が無いこと、`/privacy` は CSP に nonce があり、インラインスクリプトがすべて同じ nonce を持つこと）。合わないと画面は動かないのにページは 200 を返すので、ここで見つける
 7. ヘルスチェックに失敗したら、**1つ前の版へ自動でロールバック**する（`wrangler rollback --yes`）。D1 のスキーマとデータは戻らない
 
 デプロイは `concurrency: deploy-worker` で1つずつ順に動き、20分で打ち切られる。
@@ -813,6 +814,7 @@ type FilterCriteria = {
 | `googleToken.ts` | `getValidAccessToken(account, accessToken, expiresAt, refreshToken)`。期限まで60秒より余裕があればそのまま返す。そうでなければ `https://oauth2.googleapis.com/token` で `grant_type=refresh_token`。**同じアカウントへの同時のリフレッシュは、メモリ上の `inFlightRefreshes`（Map）で1回にまとめる**（同じ Worker インスタンスの中だけの対策）。失敗したら Google の応答（`error` を含む）を投げる。新しい `refresh_token` が返ればそれも返す |
 | ★`safeLog.ts` | `logError` / `logWarn` / `logInfo`（§15.4） |
 | ★`securityHeaders.ts` | §15.1 |
+| `staticPage.ts` | §15.1。トップページを静的に配るための `extractInlineScripts`（src の無い `<script>` の中身）・`assertStaticPageHtml`・`buildHeadersFile`（`_headers` の中身。改行・2,000文字を超える行は失敗） |
 | `configSaveQueue.ts` | §12.6 |
 | `gmailLink.ts` | `gmailOpenUrl(account, threadId)` → `https://mail.google.com/mail/?authuser=<アカウント>#all/<スレッドID>`（スレッド ID が16進でなければ `#inbox`） |
 | `videoThumbnail.ts` | 動画の Blob から `<video>` でサムネイルを作る。0.3秒の位置に移動して canvas に描き、JPEG（品質0.7）の data URL と縦横比を返す。8秒で諦める |
@@ -836,7 +838,7 @@ type FilterCriteria = {
 
 ## 13. 中核ロジック `useMailApp.ts`（と役割ごとのフック）
 
-`page.tsx` と各コンポーネントは、このフックが返す `{ state, actions, computed, refs }`（型 `MailAppHook`）を受け取って描画するだけにする。ロジックは `app/hooks/` に集める。`useMailApp.ts` は state の宣言と、役割ごとのフック（§5 の一覧）の組み合わせだけを持ち、返す形は変えない。各節の見出しに、その処理があるファイルを書く。
+`HomePage.tsx`（トップページの中身。`page.tsx` はそれを静的に描くだけ。§15.1）と各コンポーネントは、このフックが返す `{ state, actions, computed, refs }`（型 `MailAppHook`）を受け取って描画するだけにする。ロジックは `app/hooks/` に集める。`useMailApp.ts` は state の宣言と、役割ごとのフック（§5 の一覧）の組み合わせだけを持ち、返す形は変えない。各節の見出しに、その処理があるファイルを書く。
 
 ### 13.1 初回の読み込み（`useMailSync.ts`）
 1. ログインが済んだら、`remail_device_owner` で端末の持ち主を確かめる。別の人が記録されていれば `clearDeviceData()` してから自分を記録する（共有 PC 対策）。
@@ -1113,10 +1115,10 @@ type FilterCriteria = {
 ### 15.1 ページ全体のヘッダー（`securityHeaders.ts`）
 **本番のビルドだけに付ける。** 開発サーバーには付けない。
 
-**CSP**（`worker.ts` が付ける）
+**CSP**（トップページは `_headers`、それ以外のページは `worker.ts` が付ける）
 ```
 default-src 'self';
-script-src 'self' 'nonce-<毎回作る値>';
+script-src 'self' 'nonce-<毎回作る値>';   ← トップページ（/）は 'self' 'sha256-<インラインスクリプトのハッシュ>' …
 style-src 'self' 'unsafe-inline' https:;
 img-src 'self' data: blob: https:;
 font-src 'self' data: https:;
@@ -1132,7 +1134,12 @@ frame-ancestors 'none'
 - **nonce の流れ**：`worker.ts` がリクエストのたびに16バイトの乱数（base64）を作る → `withNonceRequest` でリクエストに CSP ヘッダーを付けて OpenNext に渡す → Next.js がリクエストの CSP から nonce を読み、自分の起動用スクリプトに付ける → `withNonceResponse` で、HTML の応答に同じ nonce の CSP を、それ以外の応答には nonce なしの CSP を付ける。
 - スクリプトに `'unsafe-inline'` を使わない。入り込んだスクリプトは nonce を知らないので動かない。**`script-src` に `'unsafe-inline'` を戻さない。**
 - **CSP を `next.config.ts` の `headers()` に入れてはいけない。** OpenNext がリクエスト側を上書きして nonce が消え、画面が動かなくなる（ページは 200 を返すので気づきにくい。ヘルスチェックで見つける）。
-- nonce が毎回変わるので、ページはビルド時の静的な HTML にできない。`layout.tsx` の `export const dynamic = "force-dynamic"` で毎回サーバーで描く。
+- **トップページ（`/`）は静的アセットとして配る**（ページの応答に Worker の起動と Next.js の描画を待たないため）。トップページの中身はブラウザで動くアプリ（`HomePage.tsx`）で、サーバーで描くものに人ごとの内容は無い（ログインの判定もブラウザ）ので、ビルドのときに一度だけ描く（`app/page.tsx` の `force-static`）。
+  - ビルドのあと `script/build-static-root.mjs`（`npm run cf-build` の中で `opennextjs-cloudflare build` のあとに実行。Actions もこれでビルドする）が、Next.js の描いた HTML（`.next/server/app/index.html`）を `.open-next/assets/index.html` に置き、そのインラインスクリプトの SHA-256 ハッシュを `script-src` に入れた CSP（`buildContentSecurityPolicy(undefined, hashes)`。`'unsafe-inline'` と nonce は入れない）と、下の「そのほかのヘッダー」と `Cache-Control: no-cache`（`STATIC_PAGE_CACHE_CONTROL`）を、静的アセットの `_headers`（`/` と `/index.html`）に書く。HTML が見つからない・インラインスクリプトが無い・nonce が付いている（開くたびに描く形になっている）・`_headers` の行が長すぎる（2,000文字）ときは失敗にしてデプロイしない（`staticPage.ts` の `assertStaticPageHtml` / `buildHeadersFile`）。`public/_headers` は置かない（このスクリプトが作る）。
+  - 静的アセットは Worker より先に返されるので、`/` はクエリ付き（`/?…`）・`RSC` のリクエストも同じ HTML になる（クライアントの画面遷移は通常の読み込みに切り替わる）。
+  - **古い HTML を返し続けない**：HTML と CSP は Worker・チャンクと同じデプロイの静的アセットとして入れ替わる（デプロイの版ごとに一緒に変わる）。ブラウザには `no-cache` で毎回確かめさせる（変わっていなければ 304）。
+  - トップページを `opennextjs-cloudflare build` だけで作ってデプロイすると、`/` を Worker が nonce の無い HTML で返して画面が動かない。必ず `npm run cf-build` で作る。デプロイ後の動作確認（`script/ci/check-csp.mjs`）がハッシュと nonce の両方を確かめ、合わなければ前の版に戻す。
+- **それ以外のページ（`/privacy`・404 など）は開くたびにサーバーで描き、nonce で許す**（各ページの `export const dynamic = "force-dynamic"`。`layout.tsx` には置かない〔置くとトップページも毎回描く形になる〕）。
 - CSS の `'unsafe-inline'` は、React の style 属性とメール本文の style が使うため残す（CSS ではスクリプトは動かない）。
 - 画像・CSS・フォントの `https:` は、「画像を表示」を押したあとに出すため。押す前は iframe の中の CSP が止める（§15.3）。
 
