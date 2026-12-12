@@ -8,8 +8,9 @@ import { mailIdentity, mergeEmails } from "../lib/historySync";
 import { logWarn } from "../lib/safeLog";
 import type { SetState } from "./mailAppTypes";
 
-// ids= で1回に取る数（サーバーの上限）
-const IDS_PER_REQUEST = 50;
+// ids= で1回に取る数。サーバーの1回のバッチ（20件）にそろえ、新しいメールから順に出せるようにする
+// （50件だと3回分のバッチが終わるまで1通も画面に出なかった）
+const IDS_PER_REQUEST = 20;
 // 取れなかったメールを次に取りにいくまでの間
 const FAILED_RETRY_MS = 30_000;
 
@@ -56,7 +57,9 @@ export function useBodyLoader({ session, setEmails }: {
     const waits: { email: Email; promise: Promise<Fetched> }[] = [];
     const skipped: Email[] = [];
     const byAccount = new Map<string, Email[]>();
-    for (const e of emails) {
+    // 新しいメールから取る（画面に見えるのは新しいほうなので、先に埋まる）
+    const ordered = [...emails].sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0));
+    for (const e of ordered) {
       if (!e.partial || e.id.startsWith("fake-")) continue;
       const key = mailIdentity(e, myEmail);
       if (seen.has(key)) continue;

@@ -583,18 +583,30 @@ export function useMailApp() {
   // 開いているチャットのメールで、本文をまだ取っていないものの本文を取る（一覧は本文なしで取るため。README §13.5）。
   // 取れなかったら一度だけ知らせる（そのあいだは冒頭〔snippet〕を出し、少しあとの更新で取り直す）
   const bodyFailNoticeRef = useRef<string | null>(null);
+  // 取れなかったときの取り直し（5秒・15秒・30秒あと。起動直後は一覧の読み込みで Gmail の利用上限に触れやすく、
+  // 取り直さないと、そのチャットは冒頭のまま止まっていた）。チャットが変わる・本文が取れたらやり直しの回数を戻す
+  const bodyRetryRef = useRef<{ room: string | null; attempt: number; timer: ReturnType<typeof setTimeout> | null }>({ room: null, attempt: 0, timer: null });
+  const [bodyRetryTick, setBodyRetryTick] = useState(0);
   useEffect(() => {
     if (!selectedSender) return;
     const room = selectedSender;
+    const retry = bodyRetryRef.current;
+    if (retry.room !== room) { if (retry.timer) clearTimeout(retry.timer); retry.room = room; retry.attempt = 0; retry.timer = null; }
     const partial = (groupedEmails[room] || []).filter(e => e.partial);
-    if (partial.length === 0) return;
-    void loadBodies(partial).then(({ failed }) => {
-      if (failed.length === 0 || bodyFailNoticeRef.current === room) return;
-      bodyFailNoticeRef.current = room;
-      showErrorToast(`${failed.length}件のメールの本文を読み込めませんでした。冒頭だけを表示しています。少し待つと自動で読み込み直します。`);
+    if (partial.length === 0) { retry.attempt = 0; return; }
+    // 時計で呼ばれたとき（attempt が進んでいる）は、前の失敗の待ちを飛ばして取り直す
+    void loadBodies(partial, { force: retry.attempt > 0 }).then(({ failed }) => {
+      if (failed.length === 0) { retry.attempt = 0; return; }
+      if (bodyFailNoticeRef.current !== room) {
+        bodyFailNoticeRef.current = room;
+        showErrorToast(`${failed.length}件のメールの本文を読み込めませんでした。冒頭だけを表示しています。少し待つと自動で読み込み直します。`);
+      }
+      const delays = [5_000, 15_000, 30_000];
+      if (retry.room !== room || retry.timer || retry.attempt >= delays.length) return;
+      retry.timer = setTimeout(() => { retry.timer = null; retry.attempt += 1; setBodyRetryTick(t => t + 1); }, delays[retry.attempt]);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いているチャットとそのメールが変わったときだけ（関数は描画ごとに作り直されるため入れない）
-  }, [selectedSender, groupedEmails]);
+  }, [selectedSender, groupedEmails, bodyRetryTick]);
   // 開いているチャットが個人/グループのどちらかに応じて、チャット一覧のタブも合わせる（一覧から今開いているチャットが消えないように）。
   // 合わせるのは、開いているチャットが変わったときと、そのチャットの種類が変わった（読み込みで分かった）ときだけ。
   // roomConfigs 全体を見ると、ほかのチャットのピン留めなどで設定が変わるたびに、手で切り替えたタブを開いているチャットのタブへ引き戻してしまう
@@ -786,7 +798,7 @@ export function useMailApp() {
 
   // さらに読み込む（チャット一覧・メッセージ。スクロールバーが出るまで自動で続ける）は useLoadMore.ts
   const { handleLoadMoreChats, handleLoadMoreMessage } = useLoadMore({
-    session, linkedAccounts, setEmails, isLoading, selectedSender, groupedEmails, senderList, chatConfigsRef,
+    session, linkedAccounts, setEmails, isLoading, selectedSender, groupedEmails, senderList, chatConfigsRef, isAccountVisible, accountTabKey: activeAccountTab,
     checkInbox, checkArchive, checkSpam, checkTrash, checkSent,
     currentNextPageTokens, setCurrentNextPageTokens, currentNextPageTokensRef, loadingMoreChatsRef, setIsLoadingMoreChats, chatStatusMessage, setChatStatusMessage,
     loadingMoreMsgRef, setIsLoadingMore, chatNextPageToken, msgStatusMessage, setMsgStatusMessage, fetchChatCrossbox, fetchGroupLoadMore,

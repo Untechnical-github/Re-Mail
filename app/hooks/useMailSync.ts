@@ -146,10 +146,9 @@ export function useMailSync({
         }
       }
       if (fetched.length > 0) {
-        let updated = applySyncResult(emailsRef.current, { messages: fetched, labelUpdates: [], deleted: [] }, flags, undefined, myEmail);
-        updated = reconcileFakeSentEmails(updated).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-        syncConfigs(updated, messageConfigsRef.current);
-        setEmails(updated);
+        const applyFetched = (list: Email[]) => reconcileFakeSentEmails(applySyncResult(list, { messages: fetched, labelUpdates: [], deleted: [] }, flags, undefined, myEmail)).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        syncConfigs(applyFetched(emailsRef.current), messageConfigsRef.current);
+        setEmails(prev => applyFetched(prev));
       }
       setUnloadedIds(stillFailed);
       if (!opts.auto && Object.keys(stillFailed).length > 0) showErrorToast("まだ読み込めないメールがあります。Gmail の利用上限に触れている可能性があるので、1分ほど待ってからもう一度お試しください。");
@@ -801,13 +800,16 @@ export function useMailSync({
     }));
     const changed = results.some(r => r.result.messages.length || r.result.labelUpdates.length || r.result.deleted.length);
     if (changed) {
-      let updated = emailsRef.current;
-      for (const { account, result } of results) updated = applySyncResult(updated, result, flags, account, myEmail);
-      updated = reconcileFakeSentEmails(updated).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-      syncConfigs(updated, messageConfigsRef.current);
-      // 端末のキャッシュの保存（saveListCaches）が、新しい起点と古い一覧を組み合わせないよう、先に ref も入れ替える
-      emailsRef.current = updated;
-      setEmails(updated);
+      const applyAll = (list: Email[]) => {
+        let updated = list;
+        for (const { account, result } of results) updated = applySyncResult(updated, result, flags, account, myEmail);
+        return reconcileFakeSentEmails(updated).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      };
+      syncConfigs(applyAll(emailsRef.current), messageConfigsRef.current);
+      // 画面の一覧に重ねる（ref は描画のあとで入れ替わるので、そこから作った一覧で置き換えると、その間に取れた本文などを戻してしまう）。
+      // 端末のキャッシュの保存（saveListCaches）が新しい起点と古い一覧を組み合わせないよう、ref も先に入れ替える
+      emailsRef.current = applyAll(emailsRef.current);
+      setEmails(prev => applyAll(prev));
     }
     Object.assign(historyIdsRef.current, nextHistoryIds);
     return { reset, failed };
