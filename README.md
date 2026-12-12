@@ -509,7 +509,7 @@ Re-Mail/
 ### 9.6 `GET /api/emails`（読み取り。パラメータで動きを切り替える。上から順に判定）
 共通パラメータ `accountEmail`：どのアカウントのトークンを使うか。省略、またはセッションのアカウントならセッションのトークンを、それ以外は `linked_accounts` のトークンを使う（§7.3）。トークンが取れなければ 401。
 
-Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳細取得の `fields` は `id,threadId,snippet,labelIds,payload(headers,parts,body)` に絞る。
+Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳細取得の `fields` は `id,threadId,snippet,labelIds,internalDate,payload(headers,parts,body)` に絞る。一覧・ID 指定・差分同期の詳細は1件ずつではなく**バッチ**（`POST /batch/gmail/v1`、`gmailBatch.ts`。1回に20件まで・順に）でまとめて取る（`batchGetMessages`）。バッチの中で利用上限・5xx・読めない応答だったものは、約1秒待って**1回だけ**取り直し、それでも取れないものは `failedIds` で返す（2→4→8秒と待って一覧の表示を遅らせない。残りは画面が裏で取り直す。§11.1）。
 
 | パラメータ | 動き | 応答 |
 | --- | --- | --- |
@@ -517,7 +517,7 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 | `sendAs=1` | 送信元エイリアスと署名の一覧。`sendAs` は `isPrimary` か `verificationStatus === "accepted"` のものだけ。`receiveAddresses` は確認待ちも含めた sendAs のすべてのアドレス（最大200件。受け取ったメールの自分のアドレスの判定にだけ使う。§7.7） | `{ sendAs: [{ sendAsEmail, displayName, replyToAddress, signature, isPrimary, isDefault }], receiveAddresses: string[] }` |
 | `sync=1` ＋ `historyId` | 差分同期（§13.4） | 下記 |
 | `idsOnly=1`（＋ `q`・`pageToken`・`maxResults`） | ID だけの一覧（`messages.list` を `fields=messages(id),nextPageToken` で1回。詳細は取らない。`maxResults` は 1〜500、既定500。下書きは除く）。チャットのアーカイブ・解除でそのチャットのメールをたどるのに使う（§13.10） | `{ ids, nextPageToken }` |
-| `ids=<id,id,...>` | ID 指定で取る（16進6〜32文字だけ、重複を除いて最大50件、20件ずつ並列） | `{ messages, missing, failedIds }`（404・400 は `missing`） |
+| `ids=<id,id,...>` | ID 指定で取る（16進6〜32文字だけ、重複を除いて最大50件、バッチで20件ずつ） | `{ messages, missing, failedIds }`（404・400 は `missing`） |
 | `drafts=1` | Gmail の下書きの一覧（`drafts.list`、最大100件。`fields` で絞らない） | `{ drafts: [{ id, messageId, threadId }], more }`（`more` は100件を超えた分の目安） |
 | `draft=<下書き ID>` ＋ `meta=1` | 出し先を決めるための宛先・件名・冒頭（`format=metadata`） | `{ draftId, messageId, threadId, internalDate, to, cc, bcc, subject, snippet }`。`DRAFT` ラベルが無い（純正で送られた直後）・404 は `404 DRAFT_GONE` |
 | `draft=<下書き ID>` | 入力欄に入れる中身（`format=full`）。HTML は画面が入力欄に入れるときに安全化する | 上に加えて `from, inReplyTo, references, html, text, inlineImages[{ contentId, attachmentId, mimeType, size }], attachments[{ filename, mimeType, size }]`（画像と添付は一覧だけ） |
@@ -530,7 +530,7 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 - あるとき：`history.list` を `historyTypes=messageAdded,messageDeleted,labelAdded,labelRemoved`・`maxResults=500` で**最大5ページ**取る。
   - 404（起点が古すぎる）か、5ページで取り切れなかったら `{ reset: true }`（画面は一覧を取り直す）。
   - `summarizeHistory` で、新着・削除・ラベルが変わったメッセージにまとめる（§12.2）。
-  - 新着は**最大100件**まで、**10件ずつ**詳細を取る。404 だったものは削除扱い。
+  - 新着は**最大100件**まで、バッチで詳細を取る。404 だったものは削除扱い。
   - 新着をすべて取れたとき（失敗が無く、100件以内）だけ `historyId` を最新に進める。取れなかったものがあれば元の `historyId` を返し、次回同じ位置から取り直す。
   - `DRAFT` ラベルのメールの追加は詳細を取らない（一覧に出さないため）。下書きの追加・削除・`DRAFT` の付け外しがあれば `draftChanged: true`（`draftHistory`）。
   - 応答：`{ historyId, messages, labelUpdates: [{ id, labelIds }], deleted, draftChanged }`。
@@ -562,6 +562,7 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 - **読み取り・ラベル操作（`fetchWithRetry`）**：最大3回まで再試行する。
   - 5xx：`300 × 2^n` ミリ秒＋0〜200ミリ秒の揺らぎ。
   - 429 と、レート制限を表す 403：`Retry-After` があればそれ（上限10秒）、無ければ `2000 × 2^n` ミリ秒＋0〜500ミリ秒（約2秒→4秒→8秒）。画面を開いた直後の一括取得で上限に触れ、15秒ほどで戻ることを実機で確かめて延ばした。
+  - 一覧の詳細のバッチ（§9.6 の `batchGetMessages`）だけは、待つのを短く（約0.6〜1秒）1回にする（`fetchWithRetry` の `fast`）。取れなかった分は画面が裏で取り直す。
   - レート制限の 403 とは、理由コード（`error.errors[0].reason`）が `rateLimitExceeded` / `userRateLimitExceeded` / `quotaExceeded` / `dailyLimitExceeded` のもの、または `error.status` が `RESOURCE_EXHAUSTED` のもの。
 - **送信は `fetchWithRetry` を通さない。** `classifySendStatus` で結果を分ける。
   - `ok`：2xx。
@@ -644,7 +645,7 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 
 ### 11.1 一覧の取得
 - パラメータ：`q`（Gmail の検索式）・`maxResults`（既定10）・`pageToken`・`includeTrash`（`includeSpamTrash=true` にする）・`knownIds`（取得済みの ID。カンマ区切り）。
-- `messages.list` で ID を取り、`knownIds` に無いものだけ**20件ずつ並列で**詳細を取る。
+- `messages.list` で ID を取り、`knownIds` に無いものだけ詳細を**バッチで**（20件ずつ）取る（§9.6。以前は1件ずつ20件並列で、利用上限に触れると1件ごとに2→4→8秒待ち、一覧の表示が数十秒遅れていた）。
 - 詳細が取れなかったものは捨てずに `failedIds` で返す（404 は消えたものとして数えない）。画面は「読み込めなかったメールが○件あります（再試行）」と出し、再試行では**そのメールだけを `ids=` で取り直す**（50件ずつ）。一覧ごと取り直すと利用上限にすぐ触れ、実機でかえって読み込めない数が増えたため。
 - 一覧取得そのものが 429 なら `429` を返し、画面は時間をおいて取り直す。
 - Gmail の下書き（`DRAFT` ラベル）は一覧に出さない（検索式に必ず `-in:drafts` を足し、漏れたものも外す。画面でも `DRAFT` のメールは吹き出しにしない。送ったメールのように見えてしまうため）。下書きの一覧は別に `drafts=1` で取り、チャットの入力欄に出す（§13.7）。
@@ -697,6 +698,7 @@ React に依存しない純粋関数を置く。ほぼすべてに `*.test.ts` �
 | `chatArchive.ts` | **チャットのアーカイブ**（§13.10）。`chatArchiveQuery`（候補を集める Gmail の検索式。アーカイブは `in:inbox`、解除は `-in:inbox -in:sent`。個人は `from:相手`、グループはメンバー全員が差出人か宛先にいるもの。検索式を壊すアドレスなら検索しない）・`needsVerification`（グループと、自分のアドレスが2つ以上あるアカウントの個人チャットは、詳細を取って確かめる）・`belongsToArchivedChat`（個人＝その相手から届いた〔Reply-To 優先〕、グループ＝参加者の組み合わせが同じ。どちらもそのチャットの自分のアドレスに届いたもの）・`isChatArchiveRule` / `archivedRoomsOf`（継続ルールの行と、アーカイブしているチャット）・`newArchiveTargets`（継続ルールが当てる、最後に当てた時刻より新しい受信箱のメール）・上限 `MAX_CHAT_ARCHIVE_IDS = 5000` |
 | `filterMatch.ts` | `isMineEmail`・`getFindBarBoxKey`・`BOX_KEY_TO_LABEL`・`isActionBoxRestricted`・`messageMatchesFilter`・`getConditionSets`・`chatConfigTab`（個人／グループ）・`parseChatListTab`（保存した種類のタブを読む。旧 `filter` は個人）・`isLegacyFilterChat`（廃止したフィルターチャットの行か）・`isEmptyFilterCriteria`（下記） |
 | `mailboxOps.ts` | 移動・削除・既読／未読のラベル（`labelChangeFor`：`INBOX` は INBOX を付け TRASH・SPAM を外す／`ARCHIVE` は INBOX・TRASH・SPAM を外すだけ（Gmail にアーカイブのラベルは無い）／`SPAM` は SPAM を付け INBOX・TRASH を外す／`TRASH` は TRASH を付け INBOX・SPAM を外す。`readLabelChange`）、`sanitizeMessageIds`、`chunkIds`（`BATCH_MODIFY_LIMIT = 1000`）、`groupIdsByAccount`、`emailIdsByAccount`（メールの写しをアカウントごとに分ける）、`MoveGroup`（移動のまとまり。`account` 付き）。サーバーと画面の両方で使う |
+| `gmailBatch.ts` | Gmail のバッチ取得の組み立てと読み取り（`buildBatchBody`・`boundaryOf`・`parseBatchResponse`〔Content-ID の番号で要求順に並べる。改行は CRLF・LF どちらも。パートの数は要求した数まで〕・`classifyBatchItem`〔2xx は ok、404・400 は missing、401、429・5xx・レート制限の 403・読めない応答は retry、ほかは failed〕・`BATCH_CHUNK = 20`）。通信は `api/emails/route.ts` の `batchGetMessages` |
 | `groupPaging.ts` | グループチャットの、メンバーごとのページトークンの状態をまとめる。`PAGING_DONE_STATES = ["END_ALL", "END_LIMIT"]`、`pendingMembers`、`aggregateGroupPagingState`（まだ読める人がいれば `MORE`） |
 | `archiveList.ts` | 設定のアーカイブリスト（§14.6 の `archive_list`）。`archiveSearchQuery`（「メール」タブの Gmail の検索式。`-in:inbox -in:sent -in:drafts -in:spam -in:trash` に、検索語を語ごとに引用符で囲んだ語句として AND でつなぐ。引用符・制御文字は空白にし、`OR`・`in:inbox`・括弧・`-` も語句の中の文字になるので、アーカイブの条件の外に出られない。長さ200文字・10語まで）・`isArchivedMail` / `mergeArchivePage`（取得したメールを場所の判定でも確かめてから一覧の後ろに足す）・`removeDone`・`archivedChatRowsFor`（継続ルールのあるチャットの行。アーカイブした日時〔`filterCreatedAt`〕の新しい順）・`filterArchivedChatRows`（チャット名・相手／参加者のアドレス・自分のアドレス）・`toggleSelected` / `allVisibleSelected` / `toggleAllVisible`（表示中の全選択） |
 | `searchFallback.ts` | サーバー検索を、同じ語・同じ項目で二度撃たないための判定（`shouldTriggerServerSearch` / `markServerSearched`。対象の項目は `subject` / `body`） |

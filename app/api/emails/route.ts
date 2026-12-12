@@ -13,6 +13,7 @@ import { classifySendStatus, isRateLimitReason, gmailErrorReason, makeMessageId,
 import { logError, logWarn, logInfo } from "../../lib/safeLog";
 import { pickSendTrace, type SendTraceFields } from "../../lib/sendTrace";
 import { labelChangeFor, readLabelChange, sanitizeMessageIds, chunkIds } from "../../lib/mailboxOps";
+import { GMAIL_BATCH_URL, BATCH_CHUNK, buildBatchBody, boundaryOf, parseBatchResponse, type BatchItemResult } from "../../lib/gmailBatch";
 import { validateSendHeaders } from "../../lib/composeRecipients";
 import { validateInlineImages } from "../../lib/inlineImages";
 
@@ -22,7 +23,8 @@ import { validateInlineImages } from "../../lib/inlineImages";
 // Gmail APIが429（レート制限）や一時的な5xxを返した場合に、指数バックオフ＋ジッターで
 // 数回だけ再試行する。特に多アカウント連携時・大きなメールボックスでの一括取得（メッセージ
 // 一覧・メッセージ詳細の並列取得）でクォータに触れやすいため、ここで吸収して黙って失敗しないようにする
-async function fetchWithRetry(url: string, init: RequestInit, maxRetries = 3): Promise<Response> {
+// fast を付けたときは、待つのは短く1回だけにする（画面の一覧の取得。長く待つより取れた分を先に返し、残りは画面が裏で取り直す）
+async function fetchWithRetry(url: string, init: RequestInit, maxRetries = 3, fast = false): Promise<Response> {
   let lastRes: Response | null = null;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const res = await fetch(url, init);
@@ -35,7 +37,9 @@ async function fetchWithRetry(url: string, init: RequestInit, maxRetries = 3): P
     // レート制限のときはそれをまたげるよう 2秒 → 4秒 → 8秒 と待つ（Retry-After があればそれに従う、最大10秒）。
     // Workers は待っている間 CPU 時間を使わないので、費用はほぼ増えない
     const retryAfterSec = Number(res.headers.get("Retry-After"));
-    const backoffMs = res.status >= 500
+    const backoffMs = fast
+      ? 600 + Math.random() * 400
+      : res.status >= 500
       ? 300 * Math.pow(2, attempt) + Math.random() * 200
       : Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? Math.min(retryAfterSec * 1000, 10_000) : 2000 * Math.pow(2, attempt) + Math.random() * 500;
     await new Promise(r => setTimeout(r, backoffMs));
@@ -50,6 +54,58 @@ async function isRateLimited403(res: Response): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+// メールの詳細をバッチ（gmailBatch.ts）でまとめて取る。利用上限・一時的な障害で取れなかったものは、少し待って1回だけ取り直し、
+// それでも取れないものは failed で返す（画面が裏で取り直す。2→4→8秒と待って一覧の表示を遅らせない）。404・400 は missing
+const DETAIL_FIELDS = "id,threadId,snippet,labelIds,internalDate,payload(headers,parts,body)";
+type BatchDetailResult = { messages: GmailMessage[]; missing: string[]; failed: string[]; unauthorized: boolean };
+async function batchGetMessages(accessToken: string, ids: string[], fields: string, tag: string): Promise<BatchDetailResult> {
+  const result: BatchDetailResult = { messages: [], missing: [], failed: [], unauthorized: false };
+  const runPass = async (passIds: string[]): Promise<string[]> => {
+    const retry: string[] = [];
+    for (const part of chunkIds(passIds, BATCH_CHUNK)) {
+      const boundary = `remail_${crypto.randomUUID().replace(/-/g, "")}`;
+      const paths = part.map(id => `/gmail/v1/users/me/messages/${encodeURIComponent(id)}?fields=${encodeURIComponent(fields)}`);
+      let items: BatchItemResult[];
+      try {
+        const res = await fetchWithRetry(GMAIL_BATCH_URL, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": `multipart/mixed; boundary=${boundary}` },
+          body: buildBatchBody(paths, boundary),
+        }, 1, true);
+        if (res.status === 401) { result.unauthorized = true; return []; }
+        const resBoundary = boundaryOf(res.headers.get("Content-Type"));
+        if (!res.ok || !resBoundary) {
+          logWarn(`${tag}.batch`, { status: res.status, count: part.length });
+          if (res.status === 429 || res.status === 403 || res.status >= 500) { retry.push(...part); } else { result.failed.push(...part); }
+          continue;
+        }
+        items = parseBatchResponse(await res.text(), resBoundary, part.length);
+      } catch (e) {
+        logWarn(`${tag}.batch`, { count: part.length }, e);
+        retry.push(...part);
+        continue;
+      }
+      items.forEach((item, i) => {
+        const id = part[i];
+        if (item.kind === "ok") result.messages.push(item.body as GmailMessage);
+        else if (item.kind === "missing") result.missing.push(id);
+        else if (item.kind === "unauthorized") result.unauthorized = true;
+        else if (item.kind === "failed") { logWarn(`${tag}.detail`, { status: item.status, messageId: id }); result.failed.push(id); }
+        else retry.push(id);
+      });
+    }
+    return retry;
+  };
+  const retry = await runPass(ids);
+  if (retry.length > 0 && !result.unauthorized) {
+    logWarn(`${tag}.retry`, { count: retry.length });
+    await sleep(800 + Math.random() * 400);
+    const still = await runPass(retry);
+    result.failed.push(...still);
+  }
+  return result;
 }
 
 const GMAIL_SEND_URL ="https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=multipart";
@@ -673,17 +729,11 @@ export async function GET(request: Request) {
       const draftIds = new Set(drafts.addedDraftIds);
       const addedMail = summary.added.filter(id => !draftIds.has(id));
       const toFetch = addedMail.slice(0, 100);
-      const messages: ReturnType<typeof parseMessageDetail>[] = [];
-      const missingAdded: string[] = [];
-      // 新しく届いたメールだけ詳細を取る。一度に投げる数は10件まで（レート制限に触れないように）
-      for (let i = 0; i < toFetch.length; i += 10) {
-        await Promise.all(toFetch.slice(i, i + 10).map(async (id) => {
-          const res = await fetchWithRetry(`${base}/messages/${id}?fields=id,threadId,snippet,labelIds,internalDate,payload(headers,parts,body)`, auth);
-          if (res.status === 404) { missingAdded.push(id); return; }
-          if (!res.ok) { logWarn("sync.detail", { status: res.status, messageId: id }); return; }
-          messages.push(parseMessageDetail((await res.json()) as GmailMessage));
-        }));
-      }
+      // 新しく届いたメールだけ詳細を取る（バッチでまとめて。取れなかったものは次回この位置から取り直す）
+      const detail = await batchGetMessages(accessToken, toFetch, DETAIL_FIELDS, "sync");
+      if (detail.unauthorized) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      const messages = detail.messages.map(parseMessageDetail);
+      const missingAdded = detail.missing;
       // 詳細を取れなかった新着があるときは、次回もう一度その位置から取り直せるよう historyId を進めない
       const fetchedAll = messages.length + missingAdded.length === toFetch.length && addedMail.length <= 100;
       return NextResponse.json({
@@ -704,28 +754,19 @@ export async function GET(request: Request) {
   const idsParam = searchParams.get("ids");
   if (idsParam !== null) {
     const ids = Array.from(new Set(idsParam.split(",").filter(id => /^[0-9a-f]{6,32}$/i.test(id)))).slice(0, 50);
-    const messages: ReturnType<typeof parseMessageDetail>[] = [];
-    const missing: string[] = [];
-    // 一時的な理由（レート制限など）で読み込めなかったもの。画面で「読み込めなかった」と知らせ、あとで取り直す
-    const failedIds: string[] = [];
-    // 一覧取得と同じく、同時に投げる数を20件までにする（レート制限に触れないように）
-    for (let i = 0; i < ids.length; i += 20) {
-      await Promise.all(ids.slice(i, i + 20).map(async (id) => {
-        try {
-          const res = await fetchWithRetry(
-            `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?fields=id,threadId,snippet,labelIds,internalDate,payload(headers,parts,body)`,
-            { headers: { Authorization: `Bearer ${accessToken}` } }
-          );
-          if (res.status === 404 || res.status === 400) { missing.push(id); return; }
-          if (!res.ok) { logWarn("emails.byId", { status: res.status, messageId: id }); failedIds.push(id); return; }
-          messages.push(parseMessageDetail((await res.json()) as GmailMessage));
-        } catch (e) {
-          // 1件の失敗でほかのメールまで止めない。取れなかったものは次の読み込みで取り直す
-          logWarn("emails.byId", { messageId: id }, e);
-          failedIds.push(id);
-        }
-      }));
+    // 一時的な理由（レート制限など）で読み込めなかったものは failedIds。画面で「読み込めなかった」と知らせ、あとで取り直す
+    let detail: BatchDetailResult;
+    try {
+      detail = await batchGetMessages(accessToken, ids, DETAIL_FIELDS, "emails.byId");
+    } catch (e) {
+      // 1件の失敗でほかのメールまで止めない。取れなかったものは次の読み込みで取り直す
+      logWarn("emails.byId", {}, e);
+      return NextResponse.json({ messages: [], missing: [], failedIds: ids });
     }
+    if (detail.unauthorized) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const messages = detail.messages.map(parseMessageDetail);
+    const missing = detail.missing;
+    const failedIds = detail.failed;
     return NextResponse.json({ messages, missing, failedIds });
   }
 
@@ -855,31 +896,12 @@ export async function GET(request: Request) {
     const topIds = messages.map((m: { id: string }) => m.id);
     const messagesToFetch = messages.filter((m: { id: string }) => !knownIds.has(m.id));
 
-    const chunkSize = 20;
-    const detailedMessages: GmailMessage[] = [];
-    // 詳細を取れなかった（レート制限・一時的な障害など）メールの数
-    const failedIds: string[] = [];
-    for (let i = 0; i < messagesToFetch.length; i += chunkSize) {
-      const chunk = messagesToFetch.slice(i, i + chunkSize);
-      const chunkResults = await Promise.all(
-        chunk.map(async (msg: { id: string }) => {
-          const detailRes = await fetchWithRetry(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${msg.id}?fields=id,threadId,snippet,labelIds,internalDate,payload(headers,parts,body)`, {
-            headers: { Authorization: `Bearer ${accessToken}` },
-          });
-          // レート制限等で最終的に失敗した場合、エラーレスポンスのJSONを本物のメッセージとして
-          // 誤ってパースしてしまわないよう、ここで弾く（そのメッセージ1件だけ今回は諦める。
-          // 次回のポーリング/追加読み込みで再取得を試みる）
-          if (!detailRes.ok) {
-            logWarn("emails.detail", { status: detailRes.status, messageId: msg.id });
-            // 消えたメール（404）以外は「読み込めなかった」として数え、画面で知らせる（黙って欠けさせない）
-            if (detailRes.status !== 404) failedIds.push(msg.id);
-            return null;
-          }
-          return (detailRes.json() as Promise<GmailMessage>).catch(() => null);
-        })
-      );
-      detailedMessages.push(...chunkResults.filter((m): m is GmailMessage => !!m));
-    }
+    // 詳細はバッチでまとめて取る。取れなかった（レート制限・一時的な障害など）メールは捨てずに failedIds で返し、画面が裏で取り直す
+    // （消えたメール〔404〕は数えない）
+    const detail = await batchGetMessages(accessToken, messagesToFetch.map((m: { id: string }) => m.id), DETAIL_FIELDS, "emails.detail");
+    if (detail.unauthorized) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const detailedMessages = detail.messages;
+    const failedIds = detail.failed;
 
     // 念のため、検索から漏れた下書きも外す
     const parsedMessages = detailedMessages.filter(m => !(m.labelIds || []).includes("DRAFT")).map(parseMessageDetail);
