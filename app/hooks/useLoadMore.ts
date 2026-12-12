@@ -6,7 +6,8 @@ import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
 import { type RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
 import { reconcileFakeSentEmails, mapWithConcurrency } from "../lib/mailAppHelpers";
-import { planLoadMore, recordFailure, FAILURE_RESET_MS, type LoadFailure } from "../lib/loadMorePlan";
+import { planLoadMore, recordFailure, limitAutoAccounts, FAILURE_RESET_MS, type LoadFailure } from "../lib/loadMorePlan";
+import { gatedFetch } from "../lib/requestGate";
 import { mergeEmails } from "../lib/historySync";
 import type { useMailSync } from "./useMailSync";
 import type { SetState } from "./mailAppTypes";
@@ -19,7 +20,7 @@ const ALL_LOADED = "すべてのメールを読み込みました";
 const LOAD_FAILED = "メールが読み込めませんでした。";
 
 export function useLoadMore({
-  session, linkedAccounts, setEmails, isLoading, selectedSender, groupedEmails, senderList, chatConfigsRef, isAccountVisible, accountTabKey,
+  session, linkedAccounts, setEmails, isLoading, selectedSender, groupedEmails, senderList, chatConfigsRef, isAccountVisible, accountTabKey, bodiesPending,
   checkInbox, checkArchive, checkSpam, checkTrash, checkSent,
   currentNextPageTokens, setCurrentNextPageTokens, currentNextPageTokensRef, loadingMoreChatsRef, setIsLoadingMoreChats, chatStatusMessage, setChatStatusMessage,
   loadingMoreMsgRef, setIsLoadingMore, chatNextPageToken, msgStatusMessage, setMsgStatusMessage, fetchChatCrossbox, fetchGroupLoadMore,
@@ -34,6 +35,8 @@ export function useLoadMore({
   // いま見ているタブのアカウントか（一覧を埋めるために読むのは、このタブのアカウントだけ）と、タブが変わったことを知らせるキー
   isAccountVisible: (account?: string) => boolean;
   accountTabKey: string;
+  // 開いているチャットに、本文をまだ取っていないメールがある（本文を先に取るため、追加読み込みを待たせる）
+  bodiesPending: boolean;
   chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
   checkInbox: boolean;
   checkArchive: boolean;
@@ -86,14 +89,21 @@ export function useLoadMore({
     }
   };
 
-  const handleLoadMoreChats = async () => {
+  // 自動で読んだページ数（アカウントごと）。画面を埋めるために自動で読むのは AUTO_PAGES_PER_ACCOUNT ページまで
+  const autoPagesRef = useRef<Record<string, number>>({});
+  // 自動の読み込みを止めた（続きはあるが、画面は埋まっていない）。「さらに読み込む」を出す
+  const [autoStoppedTab, setAutoStoppedTab] = useState<string | null>(null);
+
+  // manual：スクロール・「さらに読み込む」から（自動の上限を数えず、チャットを開いていても読む）
+  const handleLoadMoreChats = async (manual = true) => {
     const liveTokens = currentNextPageTokensRef.current;
     const myEmail = session?.user?.email || "";
     // 読むのは、いま見ているタブのアカウントだけ（ほかのタブのアカウントを読んでも、このタブの一覧は埋まらない。
     // 以前は全アカウントを同時に読み、一覧が短いと全アカウントの全ページを読み切るまで続いていた）
     const tabAccounts = tabAccountsNow();
     const plan = planLoadMore({ tokens: liveTokens, tabAccounts, failures: failuresRef.current, now: Date.now() });
-    const accountsToLoad = plan.due;
+    const accountsToLoad = limitAutoAccounts(plan.due, autoPagesRef.current, manual);
+    if (!manual && plan.due.length > 0 && accountsToLoad.length === 0) { setAutoStoppedTab(accountTabKey); return; }
     // 最初の読み込みが終わる前・まだ続きの位置を知らないアカウントがあるうちは、「すべて読み込んだ」とは言わない
     // （以前は読み込み中から「すべてのメールを読み込みました」と出し、そのあと追加読み込みも止まっていた）
     const allAccountsKnown = tabAccounts.every(a => a in liveTokens);
@@ -106,6 +116,8 @@ export function useLoadMore({
     loadingMoreChatsRef.current = true;
     setIsLoadingMoreChats(true);
     setChatStatusMessage(null);
+    setAutoStoppedTab(null);
+    if (!manual) for (const a of accountsToLoad) autoPagesRef.current[a] = (autoPagesRef.current[a] || 0) + 1;
 
     try {
       const qParts = [];
@@ -128,7 +140,8 @@ export function useLoadMore({
         if (accountEmail !== myEmail) params.append("accountEmail", accountEmail);
         params.append("_t", Date.now().toString());
         try {
-          const res: Response = await fetch(`/api/emails?${params.toString()}`);
+          // 裏の追加読み込みは、本文・一覧の差分より後（requestGate.ts）
+          const res: Response = await gatedFetch(`/api/emails?${params.toString()}`, undefined, manual ? "normal" : "low");
           if (!res.ok) return { accountEmail, ok: false, messages: [] as Email[], nextToken: liveTokens[accountEmail] };
           const data = (await res.json()) as { messages?: Email[]; nextPageToken?: string | null };
           const messages = ((data.messages || []) as Email[]).map((m) => ({ ...m, accountId: accountEmail }));
@@ -205,18 +218,22 @@ export function useLoadMore({
     // 「すべて読み込んだ」と出したあとでも、続きが見つかったら（アカウントを足した・裏で取り直した など）また読み込む
     if (isLoading || loadingMoreChatsRef.current || (chatStatusMessage && !(hasMoreChatsToLoad && chatStatusMessage === ALL_LOADED))) return;
     if (!hasMoreChatsToLoad && senderList.length === 0) return;
+    // チャットを開いている間は、一覧の自動の追加読み込みをしない（本文を先に取る。スクロール・ボタンでは読める）
+    if (selectedSender) return;
     const asideEl = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
     if (!asideEl) return;
     const { scrollHeight, clientHeight, scrollTop } = asideEl as HTMLElement;
     if (scrollHeight - Math.abs(scrollTop) - clientHeight < 100) {
-      handleLoadMoreChats();
+      handleLoadMoreChats(false);
     }
-  }, [isLoading, senderList, chatStatusMessage, hasMoreChatsToLoad, retryTick, accountTabKey, checkInbox, checkArchive, checkSpam, checkTrash, checkSent]);
+  }, [isLoading, senderList, chatStatusMessage, hasMoreChatsToLoad, retryTick, accountTabKey, selectedSender, checkInbox, checkArchive, checkSpam, checkTrash, checkSent]);
 
   // メッセージスレッド: chatNextPageToken やメッセージ件数が変化するたびに即座にチェック
   // → スクロールバーが出るまで（または全件読み込みまで）自動でメッセージを追加読み込みする
   const currentChatLength = selectedSender ? (groupedEmails[selectedSender] || []).length : 0;
   useEffect(() => {
+    // 開いているチャットの本文を取っている間は、古いメールの追加読み込みを待つ（本文が先）
+    if (bodiesPending) return;
     if (loadingMoreMsgRef.current || msgStatusMessage || !chatNextPageToken || chatNextPageToken === "FIRST_PAGE" || chatNextPageToken.startsWith("END")) return;
     const mainEl = document.querySelector("main > div.flex-1.overflow-y-auto");
     if (!mainEl) return;
@@ -224,7 +241,8 @@ export function useLoadMore({
     if (scrollHeight - Math.abs(scrollTop) - clientHeight < 100) {
       handleLoadMoreMessage();
     }
-  }, [chatNextPageToken, msgStatusMessage, currentChatLength, selectedSender]);
+  }, [chatNextPageToken, msgStatusMessage, currentChatLength, selectedSender, bodiesPending]);
 
-  return { handleLoadMoreChats, handleLoadMoreMessage };
+  // 続きがあるか（タブのアカウント）と、自動を止めたか。「さらに読み込む」を出すのに使う
+  return { handleLoadMoreChats, handleLoadMoreMessage, chatAutoStopped: autoStoppedTab === accountTabKey, hasMoreChatsToLoad };
 }

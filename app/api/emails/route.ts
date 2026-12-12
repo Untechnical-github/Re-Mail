@@ -59,9 +59,10 @@ async function isRateLimited403(res: Response): Promise<boolean> {
 // メールの詳細をバッチ（gmailBatch.ts）でまとめて取る。利用上限・一時的な障害で取れなかったものは、少し待って1回だけ取り直し、
 // それでも取れないものは failed で返す（画面が裏で取り直す。2→4→8秒と待って一覧の表示を遅らせない）。404・400 は missing
 const DETAIL_FIELDS = "id,threadId,snippet,labelIds,internalDate,payload(headers,parts,body)";
-type BatchDetailResult = { messages: GmailMessage[]; missing: string[]; failed: string[]; unauthorized: boolean };
+// rateLimited：取れなかった理由に利用上限・一時的な障害が含まれる（画面が「上限に触れているため待っている」と伝えるのに使う）
+type BatchDetailResult = { messages: GmailMessage[]; missing: string[]; failed: string[]; unauthorized: boolean; rateLimited: boolean };
 async function batchGetMessages(accessToken: string, ids: string[], fields: string, tag: string): Promise<BatchDetailResult> {
-  const result: BatchDetailResult = { messages: [], missing: [], failed: [], unauthorized: false };
+  const result: BatchDetailResult = { messages: [], missing: [], failed: [], unauthorized: false, rateLimited: false };
   const runPass = async (passIds: string[]): Promise<string[]> => {
     const retry: string[] = [];
     for (const part of chunkIds(passIds, BATCH_CHUNK)) {
@@ -104,6 +105,7 @@ async function batchGetMessages(accessToken: string, ids: string[], fields: stri
     await sleep(800 + Math.random() * 400);
     const still = await runPass(retry);
     result.failed.push(...still);
+    if (still.length > 0) result.rateLimited = true;
   }
   return result;
 }
@@ -770,7 +772,7 @@ export async function GET(request: Request) {
     const messages = detail.messages.map(lite ? parseMessageLite : parseMessageDetail);
     const missing = detail.missing;
     const failedIds = detail.failed;
-    return NextResponse.json({ messages, missing, failedIds });
+    return NextResponse.json({ messages, missing, failedIds, rateLimited: detail.rateLimited });
   }
 
   // 返信元メッセージの単体検索（Discord風の返信チップで、未読み込みの過去メールへジャンプする用）。

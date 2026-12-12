@@ -446,6 +446,9 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                       <span className="text-xs text-[#5865F2] font-medium animate-pulse">チャットを追加読み込み中...</span>
                     ) : state.isLoading ? (
                       <span className="text-xs text-[#5865F2] font-medium animate-pulse">初期データ読み込み中...</span>
+                    ) : state.hasMoreChatsToLoad && (state.chatAutoStopped || state.selectedSender) ? (
+                      // 画面が埋まらないままの自動の読み込みは途中で止めている（見えていない分で Gmail の利用上限を使わないため）。続きはここかスクロールで読む
+                      <button onClick={() => { void actions.handleLoadMoreChats(); }} className="text-xs text-[#5865F2] font-bold hover:text-white">さらに読み込む</button>
                     ) : null}
                   </div>
                  )}

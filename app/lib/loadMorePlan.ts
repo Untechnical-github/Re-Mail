@@ -6,6 +6,10 @@
 export const MAX_LOAD_FAILURES = 4;
 export const FAILURE_RESET_MS = 60_000;
 
+// 一覧が画面を埋めないとき、スクロールを待たずに自動で読むページ数（アカウントごと。1ページ100通）。使い切ったら止め、
+// 続きはスクロール・「さらに読み込む」で読む（見えていない分を裏で読み続けて Gmail の利用上限を使わない）
+export const AUTO_PAGES_PER_ACCOUNT = 2;
+
 export type LoadFailure = { count: number; until: number };
 
 // 失敗したあと、次に読むまでの待ち（3秒・6秒・12秒…。最大30秒。Gmail の利用上限は十数秒で戻ることが多い）
@@ -16,6 +20,11 @@ export function failureCooldownMs(count: number): number {
 export function recordFailure(prev: LoadFailure | undefined, now: number): LoadFailure {
   const count = (prev?.count || 0) + 1;
   return { count, until: now + failureCooldownMs(count) };
+}
+
+// 自動で読めるアカウントだけに絞る（manual：スクロール・ボタンのときは絞らない）。autoPages：アカウントごとに自動で読んだページ数
+export function limitAutoAccounts(due: string[], autoPages: Record<string, number | undefined>, manual: boolean): string[] {
+  return manual ? due : due.filter(a => (autoPages[a] || 0) < AUTO_PAGES_PER_ACCOUNT);
 }
 
 export type LoadMorePlan = {

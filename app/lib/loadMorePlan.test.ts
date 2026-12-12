@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planLoadMore, recordFailure, failureCooldownMs, MAX_LOAD_FAILURES, type LoadFailure } from "./loadMorePlan";
+import { planLoadMore, recordFailure, failureCooldownMs, limitAutoAccounts, AUTO_PAGES_PER_ACCOUNT, MAX_LOAD_FAILURES, type LoadFailure } from "./loadMorePlan";
 
 const A = "a@example.com", B = "b@example.com", C = "c@example.com";
 
@@ -32,5 +32,16 @@ describe("recordFailure / failureCooldownMs", () => {
     const first = recordFailure(undefined, 1000);
     expect(first).toEqual({ count: 1, until: 4000 });
     expect(recordFailure(first, 4000)).toEqual({ count: 2, until: 10000 });
+  });
+});
+
+describe("limitAutoAccounts", () => {
+  it("自動で読むのは1アカウントあたり AUTO_PAGES_PER_ACCOUNT ページまで。使い切ったアカウントは自動では読まない", () => {
+    const pages = { [A]: AUTO_PAGES_PER_ACCOUNT, [B]: AUTO_PAGES_PER_ACCOUNT - 1 };
+    expect(limitAutoAccounts([A, B, C], pages, false)).toEqual([B, C]);
+    expect(limitAutoAccounts([A], pages, false)).toEqual([]);
+  });
+  it("スクロール・ボタン（manual）では上限を数えず、どのアカウントも読む", () => {
+    expect(limitAutoAccounts([A, B], { [A]: 99, [B]: 99 }, true)).toEqual([A, B]);
   });
 });

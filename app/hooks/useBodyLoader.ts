@@ -6,6 +6,7 @@ import type { Session } from "next-auth";
 import type { Email } from "../types/email";
 import { mailIdentity, mergeEmails } from "../lib/historySync";
 import { logWarn } from "../lib/safeLog";
+import { gatedFetch } from "../lib/requestGate";
 import type { SetState } from "./mailAppTypes";
 
 // ids= で1回に取る数。サーバーの1回のバッチ（20件）にそろえ、新しいメールから順に出せるようにする
@@ -14,7 +15,8 @@ const IDS_PER_REQUEST = 20;
 // 取れなかったメールを次に取りにいくまでの間
 const FAILED_RETRY_MS = 30_000;
 
-export type BodyLoadResult = { loaded: Email[]; failed: Email[] };
+// rateLimited：取れなかった理由に Gmail の利用上限が含まれる（待てば取れる）
+export type BodyLoadResult = { loaded: Email[]; failed: Email[]; rateLimited: boolean };
 
 // 取った結果：本文を取れたメール・Gmail から消えていた（"missing"）・取れなかった（null）
 type Fetched = Email | "missing" | null;
@@ -26,15 +28,17 @@ export function useBodyLoader({ session, setEmails }: {
   const inFlightRef = useRef(new Map<string, Promise<Fetched>>());
   const failedAtRef = useRef(new Map<string, number>());
 
-  const fetchChunk = async (account: string, chunk: Email[]): Promise<Map<string, Fetched>> => {
+  const fetchChunk = async (account: string, chunk: Email[], onRateLimited: () => void): Promise<Map<string, Fetched>> => {
     const myEmail = session?.user?.email || "";
     const out = new Map<string, Fetched>();
     try {
       const params = new URLSearchParams({ ids: chunk.map(e => e.id).join(",") });
       if (account !== myEmail) params.append("accountEmail", account);
-      const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
-      if (!res.ok) { logWarn("bodies.fetch", { status: res.status, count: chunk.length }); return out; }
-      const data = (await res.json()) as { messages?: Email[]; missing?: string[] };
+      // チャットを開いて見ている本文は、裏の追加読み込み・下書き・sendAs より先に流す（requestGate.ts）
+      const res = await gatedFetch(`/api/emails?${params.toString()}`, { cache: "no-store" }, "high");
+      if (!res.ok) { logWarn("bodies.fetch", { status: res.status, count: chunk.length }); if (res.status === 429 || res.status >= 500) onRateLimited(); return out; }
+      const data = (await res.json()) as { messages?: Email[]; missing?: string[]; rateLimited?: boolean };
+      if (data.rateLimited) onRateLimited();
       const fetched = (data.messages || []).map(m => ({ ...m, accountId: account }));
       const missing = new Set(data.missing || []);
       for (const m of fetched) out.set(mailIdentity(m, myEmail), m);
@@ -56,6 +60,7 @@ export function useBodyLoader({ session, setEmails }: {
     const seen = new Set<string>();
     const waits: { email: Email; promise: Promise<Fetched> }[] = [];
     const skipped: Email[] = [];
+    let rateLimited = false;
     const byAccount = new Map<string, Email[]>();
     // 新しいメールから取る（画面に見えるのは新しいほうなので、先に埋まる）
     const ordered = [...emails].sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0));
@@ -78,7 +83,7 @@ export function useBodyLoader({ session, setEmails }: {
       let chain: Promise<unknown> = Promise.resolve();
       for (let i = 0; i < list.length; i += IDS_PER_REQUEST) {
         const chunk = list.slice(i, i + IDS_PER_REQUEST);
-        const chunkPromise = chain.then(() => fetchChunk(account, chunk));
+        const chunkPromise = chain.then(() => fetchChunk(account, chunk, () => { rateLimited = true; }));
         chain = chunkPromise;
         for (const e of chunk) {
           const key = mailIdentity(e, myEmail);
@@ -99,7 +104,7 @@ export function useBodyLoader({ session, setEmails }: {
       failedAtRef.current.set(key, Date.now());
       failed.push(email);
     }));
-    return { loaded, failed };
+    return { loaded, failed, rateLimited };
   };
 
   return { loadBodies };

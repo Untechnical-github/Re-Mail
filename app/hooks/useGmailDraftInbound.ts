@@ -5,6 +5,7 @@
 //   入力欄が既定のままなら黙って入れ、何か書いてあれば「ほかに下書きが○件」に並べる
 // - 両方で書き換えたら黙って上書きせず、どちらを残すか聞く。純正で送信・削除されたら入力欄を戻す
 // 中身は Gmail と画面のあいだを通すだけ（D1・ログに残さない）。HTML は入力欄に入れるときに安全化される（composeEditor.ts の load）
+import { gatedFetch } from "../lib/requestGate";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import type { Email } from "../types/email";
 import type { InlineImage } from "../lib/composeEditor";
@@ -106,7 +107,8 @@ export function useGmailDraftInbound({
 
   const getJson = async <T,>(params: Record<string, string>): Promise<{ status: number | null; data: T | null }> => {
     try {
-      const res = await fetch(`/api/emails?${new URLSearchParams(params).toString()}`, { cache: "no-store" });
+      // Gmail の下書きの同期は、一覧・本文より後に流す（requestGate.ts）
+      const res = await gatedFetch(`/api/emails?${new URLSearchParams(params).toString()}`, { cache: "no-store" }, "low");
       return { status: res.status, data: res.ok ? ((await res.json()) as T) : null };
     } catch {
       return { status: null, data: null };

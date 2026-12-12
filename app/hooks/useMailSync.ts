@@ -15,6 +15,7 @@ import { applySyncResult, idsToFetchForLabelChanges, mergeEmails, type BoxFlags,
 import { boxSearchTerms } from "../lib/visibleBoxes";
 import { syncedSettingsKey, pickCommonSettings, type SyncedSettings } from "../lib/syncedSettings";
 import { logError, logWarn } from "../lib/safeLog";
+import { gatedFetch } from "../lib/requestGate";
 import { mapWithConcurrency, reconcileFakeSentEmails, restorableSelectionMode } from "../lib/mailAppHelpers";
 import type { ChatConfig, MessageConfig } from "../types/mail";
 import type { useEmailModals } from "./useEmailModals";
@@ -106,7 +107,7 @@ export function useMailSync({
       try {
         const params = new URLSearchParams({ sync: "1" });
         if (account !== myEmail) params.append("accountEmail", account);
-        const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
+        const res = await gatedFetch(`/api/emails?${params.toString()}`, { cache: "no-store" }, "normal");
         if (!res.ok) return;
         const data = (await res.json()) as { historyId?: string | null };
         if (data.historyId) out[account] = data.historyId;
@@ -135,7 +136,7 @@ export function useMailSync({
           try {
             const params = new URLSearchParams({ ids: chunk.join(","), lite: "1" });
             if (account !== myEmail) params.append("accountEmail", account);
-            const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
+            const res = await gatedFetch(`/api/emails?${params.toString()}`, { cache: "no-store" }, "normal");
             if (!res.ok) { (stillFailed[account] ||= []).push(...chunk); continue; }
             const data = (await res.json()) as { messages?: Email[]; failedIds?: string[] };
             fetched.push(...(data.messages || []).map(m => ({ ...m, accountId: account })));
@@ -256,7 +257,7 @@ export function useMailSync({
         if (known?.length) params.append("knownIds", known.slice(0, 300).join(","));
         params.append("_t", Date.now().toString());
         try {
-          const res = await fetch(`/api/emails?${params.toString()}`);
+          const res = await gatedFetch(`/api/emails?${params.toString()}`, undefined, "normal");
           if (!mainUnauthorized(accountEmail, res)) await applyAccount(accountEmail, res).catch((e) => logWarn("emails.applyAccount", {}, e));
           return { accountEmail, res };
         } catch {
@@ -363,7 +364,7 @@ export function useMailSync({
       if (accountEmail !== myEmail) params.append("accountEmail", accountEmail);
       params.append("_t", Date.now().toString());
       try {
-        const res = await fetch(`/api/emails?${params.toString()}`);
+        const res = await gatedFetch(`/api/emails?${params.toString()}`, undefined, "normal");
         if (!res.ok) return [];
         const data = await res.json();
         return ((data.messages || []) as Email[]).map((m) => ({ ...m, accountId: accountEmail }));
@@ -595,7 +596,8 @@ export function useMailSync({
          q = `(${q} OR ${addrs})`;
       }
 
-      const params = new URLSearchParams({ maxResults: "100", q, includeTrash: "true" });
+      // 本文は取らない（lite=1）。チャットを開いている間の本文は useBodyLoader が新しいメールから先に取る（README §13.5）
+      const params = new URLSearchParams({ maxResults: "100", q, includeTrash: "true", lite: "1" });
       if (accountEmail && accountEmail !== (session?.user?.email || "")) params.append("accountEmail", accountEmail);
       // すでに読み込んであるメールの詳細は取り直さない（Gmail の利用上限を使い切らないため。実機テストで、
       // 開いた直後の一覧取得とこの取得が同じ約70件の詳細を二重に取り、上限に触れていた）
@@ -609,7 +611,7 @@ export function useMailSync({
       if (tokenToUse) params.append("pageToken", tokenToUse);
       params.append("_t", Date.now().toString());
 
-      const res = await fetch(`/api/emails?${params.toString()}`);
+      const res = await gatedFetch(`/api/emails?${params.toString()}`, undefined, "high");
       if (res.ok) {
         const data = await res.json();
         const fetchedMessages = ((data.messages || []) as Email[]).map((m) => ({ ...m, accountId: accountEmail }));
@@ -767,7 +769,7 @@ export function useMailSync({
       try {
         const params = new URLSearchParams({ sync: "1", historyId: historyIdsRef.current[account], lite: "1" });
         if (account !== myEmail) params.append("accountEmail", account);
-        const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
+        const res = await gatedFetch(`/api/emails?${params.toString()}`, { cache: "no-store" }, "normal");
         if (!res.ok) { logWarn("sync.client", { status: res.status }); failed.push(account); return; }
         const data = (await res.json()) as { reset?: boolean; historyId?: string; messages?: Email[]; labelUpdates?: { id: string; labelIds: string[] }[]; deleted?: string[]; draftChanged?: boolean };
         if (data.reset) { delete historyIdsRef.current[account]; reset.push(account); return; }
@@ -790,7 +792,7 @@ export function useMailSync({
       try {
         const params = new URLSearchParams({ ids: ids.join(","), lite: "1" });
         if (account !== myEmail) params.append("accountEmail", account);
-        const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
+        const res = await gatedFetch(`/api/emails?${params.toString()}`, { cache: "no-store" }, "normal");
         if (!res.ok) { logWarn("sync.fetchMovedIn", { status: res.status }); return; }
         const data = (await res.json()) as { messages?: Email[] };
         result.messages.push(...(data.messages || []).map(m => ({ ...m, accountId: account })));

@@ -1,5 +1,6 @@
 // 送信元の設定（自分のアドレスとエイリアス・署名）。useMailApp.ts から分けた（動きは変えない）。
 // アカウントごとの sendAs を取りにいき、読めた分を sendAsByAccount に持つ
+import { gatedFetch } from "../lib/requestGate";
 import { useState, useEffect, useRef, useMemo } from "react";
 import type { SendAsInfo } from "../lib/replyCompose";
 import { logWarn } from "../lib/safeLog";
@@ -52,7 +53,8 @@ export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, ac
     if (account !== myEmail) params.append("accountEmail", account);
     const loadOnce = async (): Promise<SendAsInfo[] | null> => {
       try {
-        const res = await fetch(`/api/emails?${params.toString()}`);
+        // 署名・送信元は一覧・本文より後に流す（requestGate.ts。送るときは getSendAs が結果を待つ）
+        const res = await gatedFetch(`/api/emails?${params.toString()}`, undefined, "low");
         if (!res.ok) { logWarn("sendAs.load", { status: res.status }); return null; }
         const data = (await res.json()) as { sendAs?: SendAsInfo[]; receiveAddresses?: string[] };
         if (Array.isArray(data.receiveAddresses)) {

@@ -595,13 +595,15 @@ export function useMailApp() {
     const partial = (groupedEmails[room] || []).filter(e => e.partial);
     if (partial.length === 0) { retry.attempt = 0; return; }
     // 時計で呼ばれたとき（attempt が進んでいる）は、前の失敗の待ちを飛ばして取り直す
-    void loadBodies(partial, { force: retry.attempt > 0 }).then(({ failed }) => {
+    void loadBodies(partial, { force: retry.attempt > 0 }).then(({ failed, rateLimited }) => {
       if (failed.length === 0) { retry.attempt = 0; return; }
       if (bodyFailNoticeRef.current !== room) {
         bodyFailNoticeRef.current = room;
-        showErrorToast(`${failed.length}件のメールの本文を読み込めませんでした。冒頭だけを表示しています。少し待つと自動で読み込み直します。`);
+        showErrorToast(rateLimited
+          ? `Gmail の利用上限に触れているため、${failed.length}件のメールの本文を待っています。冒頭だけを表示していて、数秒おきに自動で読み込み直します。`
+          : `${failed.length}件のメールの本文を読み込めませんでした。冒頭だけを表示しています。少し待つと自動で読み込み直します。`);
       }
-      const delays = [5_000, 15_000, 30_000];
+      const delays = [3_000, 8_000, 15_000, 30_000];
       if (retry.room !== room || retry.timer || retry.attempt >= delays.length) return;
       retry.timer = setTimeout(() => { retry.timer = null; retry.attempt += 1; setBodyRetryTick(t => t + 1); }, delays[retry.attempt]);
     });
@@ -797,8 +799,9 @@ export function useMailApp() {
   });
 
   // さらに読み込む（チャット一覧・メッセージ。スクロールバーが出るまで自動で続ける）は useLoadMore.ts
-  const { handleLoadMoreChats, handleLoadMoreMessage } = useLoadMore({
-    session, linkedAccounts, setEmails, isLoading, selectedSender, groupedEmails, senderList, chatConfigsRef, isAccountVisible, accountTabKey: activeAccountTab,
+  const bodiesPending = !!selectedSender && (groupedEmails[selectedSender] || []).some(e => e.partial);
+  const { handleLoadMoreChats, handleLoadMoreMessage, chatAutoStopped, hasMoreChatsToLoad } = useLoadMore({
+    session, linkedAccounts, setEmails, isLoading, selectedSender, groupedEmails, senderList, chatConfigsRef, isAccountVisible, accountTabKey: activeAccountTab, bodiesPending,
     checkInbox, checkArchive, checkSpam, checkTrash, checkSent,
     currentNextPageTokens, setCurrentNextPageTokens, currentNextPageTokensRef, loadingMoreChatsRef, setIsLoadingMoreChats, chatStatusMessage, setChatStatusMessage,
     loadingMoreMsgRef, setIsLoadingMore, chatNextPageToken, msgStatusMessage, setMsgStatusMessage, fetchChatCrossbox, fetchGroupLoadMore,
@@ -815,7 +818,7 @@ export function useMailApp() {
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
       revealedCrossPrompts, visibleBoxes, archivedRooms,
-      chatCacheLimit,
+      chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
       replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, activeTabAccount, activeActionTab,
       recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount, senderChoiceList, sendAsStatus,
