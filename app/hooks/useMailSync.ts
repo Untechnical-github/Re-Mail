@@ -40,7 +40,7 @@ type FetchListOptions = {
 export function useMailSync({
   session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds, setUnloadedIds,
   syncConfigs, chatConfigsRef, messageConfigsRef, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
-  linkedAccountsRef, setLinkedAccounts, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
+  linkedAccountsRef, setLinkedAccounts, setLinkedAccountsLoaded, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
   checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
   setCurrentNextPageTokens, currentNextPageTokensRef, groupMemberTokensRef, setChatNextPageToken, chatNextPageTokenRef, setChatStatusMessage,
   setSelectionMode, setSelectedIds, setModal, setRenameInput, openEmailModal, openAttachmentModal, setRevealedCrossPrompts, activeLoadRef, searchTimeoutRef,
@@ -63,6 +63,7 @@ export function useMailSync({
   setSyncedSettingsReady: ConfigsApi["setSyncedSettingsReady"];
   linkedAccountsRef: MutableRefObject<string[]>;
   setLinkedAccounts: SetState<string[]>;
+  setLinkedAccountsLoaded: SetState<boolean>;
   setReauthNeededAccounts: SetState<string[]>;
   setLinkedAccountProfiles: SetState<Record<string, { name?: string; picture?: string }>>;
   // 差分同期で下書きが変わったとき（Gmail の下書きとの同期。useGmailDraftInbound.ts）
@@ -431,7 +432,7 @@ export function useMailSync({
           setIsLoading(true);
           const [{ formatted: loadedConfigs, globalSettings }, linkedAccountsRes] = await Promise.all([
             loadD1Configs(),
-            fetch("/api/accounts").then(r => r.ok ? r.json() : { accounts: [] }).catch(() => ({ accounts: [] })),
+            fetch("/api/accounts").then(r => r.ok ? r.json() : { accounts: [], failed: true }).catch(() => ({ accounts: [], failed: true })),
           ]);
           // どの端末でも共通の設定を反映する。D1 に無い設定（初めて同期する端末の値）は、このあと D1 に保存される
           const remoteSettings: SyncedSettings = globalSettings || {};
@@ -444,6 +445,8 @@ export function useMailSync({
           const linkedEmails: string[] = linkedAccountRows.map((a) => a.account_email).filter(Boolean);
           linkedAccountsRef.current = linkedEmails;
           setLinkedAccounts(linkedEmails);
+          // 一覧を読めなかったときは「読み終えた」にしない（連携アカウントが分からないまま、sendAs の別名を受け取るアドレスにしない）
+          if (!(linkedAccountsRes as { failed?: boolean }).failed) setLinkedAccountsLoaded(true);
           setReauthNeededAccounts(linkedAccountRows.filter((a) => a.needs_reauth === 1).map((a) => a.account_email).filter(Boolean));
           const profiles: Record<string, { name?: string; picture?: string }> = {};
           linkedAccountRows.forEach((a) => {

@@ -3,7 +3,7 @@ import { groupEmailsByOwnAddress, groupEmailsByRoom, mergeAccountGroups, mailPar
 import { Email } from "../types/email";
 import { buildOwnAddressBook, participantSelfAddresses } from "./ownAddresses";
 import { ChatConfig } from "../types/mail";
-import { LocalKey, asLocalKey, encodeRoomKey, decodeRoomKey } from "./roomKey";
+import { LocalKey, asLocalKey, encodeRoomKey, decodeRoomKey, splitLocalKey } from "./roomKey";
 
 const ME = "me@example.com";
 
@@ -482,6 +482,21 @@ describe("相手のアドレスが sendAs に入っているとき（2026-12-11 
     expect((groups[asLocalKey(AUTO)] || []).map(e => e.id).sort()).toEqual(["1", "2"]);
     const mine = [ME, PLUS, OTHER];
     expect(autoGroupParticipants(groups[asLocalKey(AUTO)], mine, [ME, PLUS], participantSelfAddresses(linkedBook, ME)).map(p => p.address)).toEqual([OTHER, "tanaka@example.net"]);
+  });
+  it("独自ドメイン別名（sendAs・連携アカウントでない）あてのメールはその別名のチャットに入り、連携アカウントあてのメールは主アドレス側に入る（連携アカウントの一覧が読めているとき）", () => {
+    const SALES = "sales@example.com";
+    const book = buildOwnAddressBook(ME, [{ sendAsEmail: SALES, canSend: true }, { sendAsEmail: OTHER, canSend: true }], [], [OTHER]);
+    const groups = groupEmailsByOwnAddress([
+      mkEmail({ id: "1", from: "田中 <tanaka@example.net>", to: SALES, labelIds: ["INBOX"] }),
+      mkEmail({ id: "2", from: "田中 <tanaka@example.net>", to: OTHER, labelIds: ["INBOX"] }),
+    ], ME, book, {} as Record<LocalKey, ChatConfig>);
+    const inRoom = (own: string) => Object.entries(groups).filter(([k]) => splitLocalKey(k as LocalKey, ME).ownAddress === own).flatMap(([, v]) => v.map(e => e.id));
+    expect(inRoom(SALES)).toEqual(["1"]);
+    expect(inRoom(ME)).toEqual(["2"]);
+    // 連携アカウントの一覧が読めていない（null）あいだは、別名あてのメールも主アドレス側に入れる（誤って相手のタブに入れない）
+    const unknown = buildOwnAddressBook(ME, [{ sendAsEmail: SALES, canSend: true }, { sendAsEmail: OTHER, canSend: true }], [], null);
+    const g2 = groupEmailsByOwnAddress([mkEmail({ id: "1", from: "田中 <tanaka@example.net>", to: SALES, labelIds: ["INBOX"] })], ME, unknown, {} as Record<LocalKey, ChatConfig>);
+    expect(Object.entries(g2).filter(([k]) => splitLocalKey(k as LocalKey, ME).ownAddress === ME).flatMap(([, v]) => v.map(e => e.id))).toEqual(["1"]);
   });
   it("自分のアドレスのタブに届いたメールでは、そのアドレス自身は参加者に数えない（sendAs のアドレスに届いた1対1のメールはグループにしない）", () => {
     const SALES = "sales@example.com";

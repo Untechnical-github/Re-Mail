@@ -166,6 +166,8 @@ export function useMailApp() {
 
   // 連携済みアカウントのメールアドレス一覧（メインアカウント自身は含まない）
   const [linkedAccounts, setLinkedAccounts] = useState<string[]>([]);
+  // 連携アカウントの一覧を読み終えたか（読めなかったときは false のまま。自分のアドレスの判定に使う。ownAddresses.ts の receivingAddresses）
+  const [linkedAccountsLoaded, setLinkedAccountsLoaded] = useState(false);
   const linkedAccountsRef = useRef<string[]>([]);
   useEffect(() => { linkedAccountsRef.current = linkedAccounts; }, [linkedAccounts]);
   // チャット一覧の上のタブ（「アカウント␣自分のアドレス」）。この端末にだけ保存する（ログアウトで消える）。
@@ -247,7 +249,7 @@ export function useMailApp() {
 
   const openRoomAccount = selectedSender ? roomAccountEmail(selectedSender) : "";
   const sendAsAccountsKey = [session?.user?.email || "", ...((linkedAccounts as string[]) || [])].filter(Boolean).join(",");
-  const { sendAsByAccount, setSendAsByAccount, sendAsFailed, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor } = useSendAs({ sessionEmail: session?.user?.email || "", openRoomAccount, sendAsAccountsKey, accountSettings });
+  const { sendAsByAccount, setSendAsByAccount, sendAsFailed, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor } = useSendAs({ sessionEmail: session?.user?.email || "", openRoomAccount, sendAsAccountsKey, accountSettings, linkedAccountsLoaded });
   // チャット一覧の上のタブの並び（アカウントごとに主アドレス → sendAs の別名・受信専用アドレス。app/lib/accountTabs.ts）
   const accountTabs = accountTabList(allAccountEmails.map(account => ({ account, addresses: ownAddressesFor(account) })));
   const accountTabsKey = accountTabs.map(t => t.key).join(",");
@@ -536,7 +538,7 @@ export function useMailApp() {
   const { searchServerSide, hasLoadedOnceRef, scheduleListCacheSave, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, retryUnloaded } = useMailSync({
     session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds, setUnloadedIds,
     syncConfigs, chatConfigsRef, messageConfigsRef, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
-    linkedAccountsRef, setLinkedAccounts, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
+    linkedAccountsRef, setLinkedAccounts, setLinkedAccountsLoaded, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
     checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
     setCurrentNextPageTokens, currentNextPageTokensRef, groupMemberTokensRef, setChatNextPageToken, chatNextPageTokenRef, setChatStatusMessage,
     setSelectionMode, setSelectedIds, setModal, setRenameInput, openEmailModal, openAttachmentModal, setRevealedCrossPrompts, activeLoadRef, searchTimeoutRef,

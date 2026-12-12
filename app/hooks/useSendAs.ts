@@ -10,7 +10,8 @@ import { type OwnAddressBook, buildOwnAddressBook, ownAddressList } from "../lib
 // sessionEmail: ログインのセッションを持つアカウント / openRoomAccount: 開いているチャットのアカウント（無ければ ""）/
 // sendAsAccountsKey: ログイン中のすべてのアカウント（カンマ区切り）
 // accountSettings: アカウント設定（受信専用アドレスを自分のアドレスに足すのに使う）
-export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, accountSettings }: { sessionEmail: string; openRoomAccount: string; sendAsAccountsKey: string; accountSettings: Record<string, AccountSettings> }) {
+// linkedAccountsLoaded: 連携アカウントの一覧を読み終えたか（読むまでは、ほかのアカウントの主アドレスが分からないので、受け取るアドレスを広げない。ownAddresses.ts の receivingAddresses）
+export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, accountSettings, linkedAccountsLoaded }: { sessionEmail: string; openRoomAccount: string; sendAsAccountsKey: string; accountSettings: Record<string, AccountSettings>; linkedAccountsLoaded: boolean }) {
   // アカウントごとの送信元（自分のアドレスとエイリアス）。開いたチャットのアカウントの分だけ取りにいく（下の getSendAs）
   const [sendAsByAccount, setSendAsByAccount] = useState<Record<string, SendAsInfo[]>>({});
   const sendAsByAccountRef = useRef(sendAsByAccount);
@@ -30,11 +31,11 @@ export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, ac
       const list = sendable
         ? [...sendable.map(s => ({ sendAsEmail: s.sendAsEmail, canSend: true })), ...all.map(a => ({ sendAsEmail: a, canSend: false }))]
         : null;
-      out[account] = buildOwnAddressBook(account, list, accountSettings[account]?.receiveOnlyAddresses || []);
+      out[account] = buildOwnAddressBook(account, list, accountSettings[account]?.receiveOnlyAddresses || [], linkedAccountsLoaded ? accounts.filter(a => a !== account) : null);
     }
     return out;
-  }, [sendAsAccountsKey, sendAsByAccount, receiveAddressesByAccount, accountSettings]);
-  const ownBookFor = (account: string): OwnAddressBook => ownBooks[account] || buildOwnAddressBook(account, null, accountSettings[account]?.receiveOnlyAddresses || []);
+  }, [sendAsAccountsKey, sendAsByAccount, receiveAddressesByAccount, accountSettings, linkedAccountsLoaded]);
+  const ownBookFor = (account: string): OwnAddressBook => ownBooks[account] || buildOwnAddressBook(account, null, accountSettings[account]?.receiveOnlyAddresses || [], null);
   // 自分のメールか（isMineEmail）の判定に使う、そのアカウントの自分のアドレスすべて（主アドレス・sendAs・受信専用アドレス）
   const ownAddressesFor = (account: string): string[] => ownAddressList(ownBookFor(account));
 

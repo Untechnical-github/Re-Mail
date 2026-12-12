@@ -14,6 +14,9 @@ export type OwnAddressBook = {
   sendable: string[];
   // 受信専用アドレス（アカウント設定で手で登録したもの・小文字。sendAs と重なるものは除いてある）
   receiveOnly: string[];
+  // ログインしているほかのアカウントの主アドレス（小文字）。sendAs のうちこれに当たるものは別の受信箱なので、このアカウントに届くアドレスから除く。
+  // null は、ほかのアカウントの一覧がまだ読めていない（起動直後など）。そのあいだは、主アドレスのプラスエイリアス以外の sendAs を除く（誤って相手のタブに入れない）
+  linked: string[] | null;
 };
 
 // 受信専用アドレスの件数とアドレスの長さの上限（壊れた・巨大な設定で固まらないため）
@@ -40,6 +43,7 @@ export function buildOwnAddressBook(
   account: string,
   sendAs: { sendAsEmail: string; canSend: boolean }[] | null,
   receiveOnly: string[] = [],
+  linkedAccounts: string[] | null = null,
 ): OwnAddressBook {
   const primary = normalizeAddress(account);
   const all = uniq((sendAs || []).map(s => s.sendAsEmail)).filter(a => a !== primary);
@@ -48,7 +52,8 @@ export function buildOwnAddressBook(
   const ro = uniq(receiveOnly).filter(a => !taken.has(a) && isValidOwnAddress(a)).slice(0, MAX_RECEIVE_ONLY_ADDRESSES);
   // 受信専用として登録した主アドレスのプラスエイリアスは、sendAs に無くても From に書いて送る（README §7.7）
   const sendable = [...verified, ...ro.filter(a => isPlusAliasOf(a, primary))];
-  return { primary, sendAs: all, sendable, receiveOnly: ro };
+  const linked = linkedAccounts ? uniq(linkedAccounts).filter(a => a !== primary) : null;
+  return { primary, sendAs: all, sendable, receiveOnly: ro, linked };
 }
 
 // そのアカウントの自分のアドレスすべて（主アドレスが先頭。重なりなし・小文字）
@@ -56,10 +61,14 @@ export function ownAddressList(book: OwnAddressBook): string[] {
   return uniq([book.primary, ...book.sendAs, ...book.receiveOnly]);
 }
 
-// このアカウント（の受信箱）に届くアドレス（主アドレスが先頭・小文字）：主アドレス・受信専用アドレス・sendAs のうち主アドレスのプラスエイリアス。
-// sendAs のほかのアドレス（連携しているほかのアカウントなど）は、差出人に使えても別の受信箱なので入れない（groupEmails.ts の isOwnMail）
+// このアカウント（の受信箱）に届くアドレス（主アドレスが先頭・小文字）：主アドレス・受信専用アドレス・sendAs のうち、連携しているほかのアカウントの主アドレスでないもの
+// （独自ドメインの別名など。Email Routing で転送されてきて、Send As にも登録してあるアドレスは、この受信箱に届く。2026-12-12 本人承認）。
+// 連携しているほかのアカウントの主アドレスは、差出人に使えても別の受信箱なので入れない（groupEmails.ts の isOwnMail）。
+// ほかのアカウントの一覧がまだ読めていない（book.linked が null）ときは、判断できないので主アドレスのプラスエイリアスだけを入れる（読めたら正しくなる）
 export function receivingAddresses(book: OwnAddressBook): string[] {
-  return uniq([book.primary, ...book.receiveOnly, ...book.sendAs.filter(a => isPlusAliasOf(a, book.primary))]);
+  const linked = book.linked;
+  const isReceiving = (a: string) => isPlusAliasOf(a, book.primary) || (linked !== null && !linked.includes(a));
+  return uniq([book.primary, ...book.receiveOnly, ...book.sendAs.filter(isReceiving)]);
 }
 
 // グループの参加者から除く「自分」：このアカウントに届くアドレス（receivingAddresses）と、そのチャットの自分のアドレス（ownAddress）。

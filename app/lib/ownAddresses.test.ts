@@ -347,3 +347,40 @@ describe("sendAsLoadStatus（sendAs の読み込みの状態）", () => {
     expect(sendAsLoadStatus([me, me, ""], { [me]: [] }, { [me]: true })).toEqual({ loading: [], failed: [] });
   });
 });
+
+// 独自ドメインの別名（Email Routing で主アドレスの受信箱に届き、Send As にも登録してある）は、この受信箱に届くアドレス。
+// ログインしているほかのアカウントの主アドレスだけを除く（2026-12-12）
+describe("receivingAddresses：連携アカウントの主アドレスだけを除く", () => {
+  const ME = "main@example.com", BACKUP = "backup@example.net", ALIAS = "alias@example.org";
+  const sendAs = [
+    { sendAsEmail: ME, canSend: true }, { sendAsEmail: ALIAS, canSend: true }, { sendAsEmail: BACKUP, canSend: true },
+  ];
+  const book = buildOwnAddressBook(ME, sendAs, [], [BACKUP]);
+  it("独自ドメイン別名は入れ、連携アカウントの主アドレスは入れない", () => {
+    expect(receivingAddresses(book)).toEqual([ME, ALIAS]);
+  });
+  it("連携アカウントの一覧がまだ読めていない（null）ときは、プラスエイリアス以外の sendAs を入れない（誤って相手のタブに入れない）", () => {
+    const unknown = buildOwnAddressBook(ME, sendAs, [], null);
+    expect(unknown.linked).toBeNull();
+    expect(receivingAddresses(unknown)).toEqual([ME]);
+    // 読めたら別名が入る
+    expect(receivingAddresses(buildOwnAddressBook(ME, sendAs, [], []))).toEqual([ME, ALIAS, BACKUP]);
+  });
+  it("独自ドメイン別名あてのメールはその別名のタブ。To に連携アカウントと主アドレスの両方があれば主アドレス", () => {
+    const toAlias = { from: "a@example.com", to: ALIAS, cc: "" };
+    expect(resolveOwnAddress(toAlias, book, false)).toBe(ALIAS);
+    // Delivered-To だけに別名（Email Routing の転送）
+    expect(resolveOwnAddress({ from: "a@example.com", to: "list@example.com", deliveredTo: ALIAS }, book, false)).toBe(ALIAS);
+    expect(resolveOwnAddress({ from: "a@example.com", to: `${BACKUP}, ${ME}` }, book, false)).toBe(ME);
+    expect(resolveOwnAddress({ from: "a@example.com", to: BACKUP }, book, false)).toBe(ME);
+    // 連携アカウントと別名の両方なら、別名（To の順で最初に出る、この受信箱に届くアドレス）
+    expect(resolveOwnAddress({ from: "a@example.com", to: `${BACKUP}, ${ALIAS}` }, book, false)).toBe(ALIAS);
+  });
+  it("グループ参加者から除く自分には別名を入れ、連携アカウントは入れない（相手として数える）", () => {
+    expect(participantSelfAddresses(book, ME)).toEqual([ME, ALIAS]);
+    expect(participantSelfAddresses(book, ME)).not.toContain(BACKUP);
+  });
+  it("連携アカウントの主アドレスの大文字小文字・自分自身の主アドレスが linked にあっても影響しない", () => {
+    expect(buildOwnAddressBook(ME, sendAs, [], ["BACKUP@example.net", ME.toUpperCase()]).linked).toEqual([BACKUP]);
+  });
+});
