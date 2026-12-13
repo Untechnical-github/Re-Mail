@@ -9,9 +9,15 @@ import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo, LabelChoiceList } from "./shared";
 import { EMPTY_SEARCH_MARKS, emailMatchesMarks, hasSearchMarks, marksKey, toggleSearchLabel, type SearchMarks } from "../../lib/searchMarks";
 import { selectableLabels } from "../../lib/gmailLabels";
+import { EMPTY_ADVANCED, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, summarizeAdvanced, type AdvancedCriteria } from "../../lib/advancedConditions";
+import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllKeys, toggleKey, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
+import { AdvancedConditionsEditor } from "./AdvancedConditionsEditor";
+import { LabelEditor } from "./LabelEditModal";
 
 type SearchTab = "all" | "recipient" | "address" | "subject" | "body";
 type SearchSort = "newest" | "oldest" | "kana";
+// 詳細条件の判定のために一度に本文を取るメールの数
+const SEARCH_BODY_LIMIT = 30;
 
 // 検索結果一覧: チャット画面の検索ボタンから開かれる（すべて/宛先名/アドレス/件名/本文の5タブ）。
 // メッセージ画面の検索は、このモーダルを経由せずメッセージ画面上部の検索バー（Ctrl+F風）で直接行う。
@@ -44,6 +50,14 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const [marks, setMarks] = useState<SearchMarks>(EMPTY_SEARCH_MARKS);
   const [showLabelPicker, setShowLabelPicker] = useState(false);
   const marksOn = hasSearchMarks(marks);
+  // 詳細条件（README §14.7。以前の Re:Mail 独自フィルターの条件。タブと共通の部品）。件名・本文のメールの検索に効く
+  const [advanced, setAdvanced] = useState<AdvancedCriteria>(EMPTY_ADVANCED);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const advOn = hasAdvanced(advanced);
+  // 検索結果のメールの選択（アカウント＋ID。lib/searchSelection.ts）と、まとめて操作するときの画面
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkPanel, setBulkPanel] = useState<"none" | "move" | "delete" | "labels">("none");
 
   const inputRef = useRef<HTMLInputElement>(null);
   // サーバー検索フォールバックを既に試した「キーワード::対象フィールド」の組み合わせを記録する。
@@ -63,6 +77,11 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     setAccountFilter({});
     setMarks(EMPTY_SEARCH_MARKS);
     setShowLabelPicker(false);
+    setAdvanced(EMPTY_ADVANCED);
+    setShowAdvanced(false);
+    setSelectMode(false);
+    setSelected(new Set());
+    setBulkPanel("none");
     searchedServerKeywordsRef.current.clear();
     const t = setTimeout(() => inputRef.current?.focus(), 50);
     return () => clearTimeout(t);
@@ -71,7 +90,9 @@ export function SearchModal({ app }: { app: MailAppHook }) {
 
   const kwLower = keyword.trim().toLowerCase();
   // 何かで探しているか（語か、スター付き・重要・ラベルの条件）
-  const searching = !!kwLower || marksOn;
+  const searching = !!kwLower || marksOn || advOn;
+  // 詳細条件に合うか（そのメールの自分のアドレス・送ったメールかは、チャットへの分け方と同じ判定）
+  const advOk = (e: Email) => !advOn || emailMatchesAdvanced(e, advanced, mainEmail, app.actions.ownContextOf(e));
 
   const roomInfos = useMemo(() => {
     const infos: { room: RoomKeyStr; label: string; originalName: string; address: string | null; isGroup: boolean; latestDate: number; accountEmail: string }[] = [];
@@ -122,15 +143,15 @@ export function SearchModal({ app }: { app: MailAppHook }) {
 
   // 語が空でスター付き・重要・ラベルの条件だけのときは、条件に合うメールを「件名」の欄に出す
   const subjectMatches = useMemo(() => {
-    if (!kwLower && !marksOn) return [];
+    if (!kwLower && !marksOn && !advOn) return [];
     return allUniqueEmails.filter((e) => {
       if (kwLower && !(e.subject || "").toLowerCase().includes(kwLower)) return false;
       if (marksOn && !emailMatchesMarks(e, marks, mainEmail)) return false;
       if (!isAccountFilterVisible(e.accountId)) return false;
-      return boxFilter[getSearchBoxInfo(e).key];
+      return boxFilter[getSearchBoxInfo(e).key] && advOk(e);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allUniqueEmails, kwLower, boxFilter, accountFilter, emailRoomMap, chatConfigs, marks]);
+  }, [allUniqueEmails, kwLower, boxFilter, accountFilter, emailRoomMap, chatConfigs, marks, advanced]);
 
   const bodyMatches = useMemo(() => {
     if (!kwLower) return [];
@@ -138,10 +159,27 @@ export function SearchModal({ app }: { app: MailAppHook }) {
       if (!(e.body || "").toLowerCase().includes(kwLower)) return false;
       if (marksOn && !emailMatchesMarks(e, marks, mainEmail)) return false;
       if (!isAccountFilterVisible(e.accountId)) return false;
-      return boxFilter[getSearchBoxInfo(e).key];
+      return boxFilter[getSearchBoxInfo(e).key] && advOk(e);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allUniqueEmails, kwLower, boxFilter, accountFilter, emailRoomMap, chatConfigs, marks]);
+  }, [allUniqueEmails, kwLower, boxFilter, accountFilter, emailRoomMap, chatConfigs, marks, advanced]);
+
+  // 本文が要る詳細条件（本文の語・添付・返信・転送・形式）では、本文を取っていないメールは一致させない（README §11.1）。
+  // ほかの絞り込み（語・印・アカウント・場所）に合う、本文を取っていないメールを新しい順に上限まで取りにいく（取れたら次の描画で判定される）
+  const advBodyPending = useMemo(() => {
+    if (!advOn) return [];
+    const candidates = allUniqueEmails.filter(e => isAccountFilterVisible(e.accountId) && boxFilter[getSearchBoxInfo(e).key]
+      && (!marksOn || emailMatchesMarks(e, marks, mainEmail))
+      && (!kwLower || (e.subject || "").toLowerCase().includes(kwLower) || (e.snippet || "").toLowerCase().includes(kwLower) || !!e.partial));
+    return emailsNeedingBodyForAdvanced(advanced, candidates, SEARCH_BODY_LIMIT);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allUniqueEmails, advanced, kwLower, boxFilter, accountFilter, marks]);
+  const advBodyKey = advBodyPending.map(e => mailIdentity(e, mainEmail)).join(",");
+  useEffect(() => {
+    if (!active || advBodyPending.length === 0) return;
+    void app.actions.loadBodies(advBodyPending);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 取る対象が変わったときだけ（loadBodies は取れなかったものを30秒あけてから取り直す）
+  }, [advBodyKey]);
 
 
   // クライアント側（既に読み込み済みのメールだけ）の検索結果が0件の場合、Gmail本体を対象に
@@ -274,13 +312,16 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     const info = room ? roomInfoMap.get(room) : undefined;
     const boxName = getSearchBoxInfo(email).name;
     const dateStr = new Date(email.date).toLocaleString("ja-JP", { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    const key = mailIdentity(email, mainEmail);
+    const isSel = selected.has(key);
     return (
       <button
-        key={email.id}
-        onClick={() => room && handleJumpToMessage(room, email.id, field)}
-        className="w-full text-left px-3 py-2.5 rounded hover:bg-[#35373C] transition border-b border-[#1E1F22]/50 last:border-0"
+        key={key}
+        onClick={() => { if (selectMode) setSelected(prev => toggleKey(prev, key)); else if (room) handleJumpToMessage(room, email.id, field); }}
+        className={`w-full text-left px-3 py-2.5 rounded hover:bg-[#35373C] transition border-b border-[#1E1F22]/50 last:border-0 ${isSel ? "bg-[#5865F2]/20" : ""}`}
       >
-        <div className="font-bold text-sm text-white truncate">
+        <div className="font-bold text-sm text-white truncate flex items-center gap-2">
+          {selectMode && <input type="checkbox" readOnly checked={isSel} className="accent-[#5865F2] flex-shrink-0 pointer-events-none" />}
           <HighlightText text={email.subject || "(件名なし)"} highlight={keyword} />
         </div>
         {email.body && (
@@ -319,6 +360,65 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             </button>
           )}
         </div>
+      </div>
+    );
+  };
+
+  // 表示中のメール（いまのタブの件名・本文の結果。重なりは1つ）
+  const visibleEmails: Email[] = (() => {
+    const list = activeTab === "all" ? [...sortedSubjects, ...sortedBodies] : activeTab === "subject" ? sortedSubjects : activeTab === "body" ? sortedBodies : [];
+    const seen = new Set<string>();
+    return list.filter(e => { const k = mailIdentity(e, mainEmail); if (seen.has(k)) return false; seen.add(k); return true; });
+  })();
+  const chosen = selectedEmails(selected, allUniqueEmails, mainEmail);
+
+  // 選んだメールにまとめて操作する（アカウントごとに Gmail へ送る。場所で使えないもの・すでにその状態のものは除く。lib/searchSelection.ts）
+  const runBulk = (action: SearchBulkAction, moveTo?: MoveTarget) => {
+    const targets = bulkTargets(action, chosen, mainEmail, moveTo);
+    const n = bulkCount(targets);
+    if (n === 0) { app.actions.showInfoToast("対象になるメールがありません（場所で使えない操作か、すでにその状態です）", 3000); return; }
+    targets.forEach((ids, account) => {
+      if (action === "archive") app.actions.applyArchiveToIds(ids, account);
+      else if (action === "star" || action === "unstar") app.actions.applyStarToIds(ids, action === "star", account);
+      else if (action === "delete") app.actions.applyDeleteToIds(ids, account);
+      else if (action === "read" || action === "unread") app.actions.applyReadToIds(ids, action === "read", account);
+      else if (action === "move" && moveTo) app.actions.applyMoveToIds([{ ids, destination: moveTo, account }]);
+    });
+    setBulkPanel("none");
+    setSelected(new Set());
+  };
+
+  const renderBulkBar = () => {
+    const keys = visibleEmails.map(e => mailIdentity(e, mainEmail));
+    const btn = "px-2 py-1 rounded bg-[#313338] text-gray-300 hover:bg-[#3f4147] disabled:opacity-40";
+    const none = chosen.length === 0;
+    return (
+      <div className="mt-2 space-y-1.5">
+        <div className="flex flex-wrap items-center gap-1 text-[11px] font-bold">
+          <span className="text-[#5865F2] mr-1">{chosen.length}件選択中</span>
+          <button type="button" onClick={() => setSelected(prev => toggleAllKeys(prev, keys))} disabled={keys.length === 0} className={btn}>表示中をすべて選ぶ／外す</button>
+          <button type="button" disabled={none} onClick={() => runBulk("archive")} className={btn}>アーカイブ</button>
+          <button type="button" disabled={none} onClick={() => runBulk(allStarred(chosen) ? "unstar" : "star")} className={btn}>{allStarred(chosen) ? "スター解除" : "スター"}</button>
+          <button type="button" disabled={none} onClick={() => setBulkPanel("labels")} className={btn}>ラベル</button>
+          <button type="button" disabled={none} onClick={() => setBulkPanel(p => (p === "move" ? "none" : "move"))} className={btn}>移動</button>
+          <button type="button" disabled={none} onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} className={`${btn} text-red-400`}>削除</button>
+          <button type="button" disabled={none} onClick={() => runBulk(allRead(chosen) ? "unread" : "read")} className={btn}>{allRead(chosen) ? "未読" : "既読"}</button>
+        </div>
+        {bulkPanel === "move" && (
+          <div className="flex flex-wrap items-center gap-1 text-[11px] font-bold">
+            <span className="text-gray-400 font-normal">移動先：</span>
+            {([["INBOX", "受信箱"], ["ARCHIVE", "アーカイブ"], ["SPAM", "迷惑メール"], ["TRASH", "ゴミ箱"]] as const).map(([d, label]) => (
+              <button key={d} type="button" onClick={() => runBulk("move", d)} className={btn}>{label}（{bulkCount(bulkTargets("move", chosen, mainEmail, d))}件）</button>
+            ))}
+          </div>
+        )}
+        {bulkPanel === "delete" && (
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="text-gray-300">{bulkCount(bulkTargets("delete", chosen, mainEmail))}件をゴミ箱へ移します（ゴミ箱・送信済みのメールは対象外）。よろしいですか？</span>
+            <button type="button" onClick={() => runBulk("delete")} className="px-2 py-1 rounded bg-red-500/80 text-white font-bold">削除する</button>
+            <button type="button" onClick={() => setBulkPanel("none")} className="px-2 py-1 text-gray-400 hover:underline">やめる</button>
+          </div>
+        )}
       </div>
     );
   };
@@ -436,6 +536,30 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           )}
         </div>
 
+        {/* 詳細条件（タブと共通の部品）と、検索結果の選択 */}
+        <div className="px-3 py-2 border-b border-[#1E1F22] flex-shrink-0 bg-[#232428]">
+          <div className="flex flex-wrap items-center gap-1 text-[11px] font-bold">
+            <button type="button" onClick={() => setShowAdvanced(v => !v)}
+              className={`px-2 py-1 rounded ${advOn ? "bg-[#5865F2] text-white" : "bg-[#313338] text-gray-400 hover:bg-[#3f4147]"}`}>
+              詳細条件{advOn && "（あり）"} {showAdvanced ? "▲" : "▼"}
+            </button>
+            {advOn && !showAdvanced && <span className="text-gray-500 font-normal truncate max-w-[60%]">{summarizeAdvanced(advanced)}</span>}
+            {advOn && <button type="button" onClick={() => setAdvanced(EMPTY_ADVANCED)} className="px-2 py-1 rounded bg-[#313338] text-gray-400 hover:bg-[#3f4147]">詳細条件を消す</button>}
+            <button type="button" onClick={() => { setSelectMode(v => !v); setSelected(new Set()); setBulkPanel("none"); }}
+              className={`ml-auto px-2 py-1 rounded ${selectMode ? "bg-[#5865F2] text-white" : "bg-[#313338] text-gray-400 hover:bg-[#3f4147]"}`}>
+              {selectMode ? "選択を終える" : "選択"}
+            </button>
+          </div>
+          {showAdvanced && (
+            <div className="mt-2 max-h-[45dvh] overflow-y-auto">
+              <AdvancedConditionsEditor value={advanced} onChange={setAdvanced} showBoxes={false}
+                ownAddressOptions={[...new Set(searchAccountList.flatMap(a => app.actions.ownAddressesFor(a) as string[]))]} />
+              <div className="text-[11px] text-gray-500 mt-1">詳細条件は件名・本文のメールの検索にかかります（宛先名・アドレスのチャットの検索にはかかりません）。場所は上の場所の絞り込みで選びます</div>
+            </div>
+          )}
+          {selectMode && renderBulkBar()}
+        </div>
+
         <div
           className="flex-1 overflow-y-auto p-3 min-h-0"
           onScroll={(e) => {
@@ -448,7 +572,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           }}
         >
           {!searching && (
-            <div className="text-center text-sm text-gray-500 py-10">キーワードを入力するか、スター付き・重要・ラベルを選んでください</div>
+            <div className="text-center text-sm text-gray-500 py-10">キーワードを入力するか、スター付き・重要・ラベル・詳細条件を選んでください</div>
           )}
           {searching && isServerSearching && (
             <div className="text-center text-xs text-[#5865F2] font-bold pt-2 pb-1 animate-pulse">Gmail全体から検索中...</div>
@@ -460,7 +584,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             <>
               {renderSection("recipient", "宛先名", sortedRecipients, (r) => renderRoomRow(r, "label"))}
               {renderSection("address", "アドレス", sortedAddresses, (r) => renderRoomRow(r, "address"))}
-              {renderSection("subject", kwLower ? "件名" : "スター付き・重要・ラベル", sortedSubjects, (e) => renderEmailRow(e, "subject"))}
+              {renderSection("subject", kwLower ? "件名" : "条件に合うメール", sortedSubjects, (e) => renderEmailRow(e, "subject"))}
               {renderSection("body", "本文", sortedBodies, (e) => renderEmailRow(e, "body"))}
             </>
           )}
@@ -488,6 +612,14 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           )}
         </div>
       </div>
+      {/* 選んだメールのラベル（トークの「ラベル」と同じ中身。LabelEditor） */}
+      {bulkPanel === "labels" && chosen.length > 0 && (
+        <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4" onClick={(e) => { e.stopPropagation(); setBulkPanel("none"); }}>
+          <div className="bg-[#313338] rounded-md shadow-2xl w-full max-w-sm border border-[#1E1F22]" onClick={(e) => e.stopPropagation()}>
+            <LabelEditor app={app} emails={chosen.filter(e => !e.id.startsWith("fake-"))} onApplied={() => { setBulkPanel("none"); setSelected(new Set()); }} onCancel={() => setBulkPanel("none")} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

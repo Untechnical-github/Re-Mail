@@ -11,10 +11,17 @@ import { TriCheck, LabelChoiceList, NewLabelInput } from "./shared";
 // （一部だけ → 全部 → 無し → 元のまま）。「適用」で Gmail に送る（applyLabelsToIds。画面は先に変え、失敗したら戻す）。
 // ユーザーのラベルはアカウントごとなので、選んだメッセージのアカウントごとに分けて出す
 export function LabelEditModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const { labelsByAccount } = app.state;
-  const { messageCopy, applyLabelsToIds, loadLabels, createLabel, safeBack, exitAfterAction } = app.actions;
-  const myEmail = app.auth?.session?.user?.email || "";
+  const { messageCopy, safeBack, exitAfterAction } = app.actions;
   const emails = useMemo(() => modal.targets.map(id => messageCopy(id)).filter((e): e is Email => !!e && !e.id.startsWith("fake-")), [modal.targets, messageCopy]);
+  return <LabelEditor app={app} emails={emails} onApplied={exitAfterAction} onCancel={() => safeBack()} />;
+}
+
+// ラベルを選ぶ中身（モーダルの枠なし）。トークの選択（LabelEditModal）と、検索結果の選択（SearchModal）で共通に使う。
+// emails は対象のメール（アカウント付き）。適用したら onApplied、キャンセルなら onCancel
+export function LabelEditor({ app, emails, onApplied, onCancel }: { app: MailAppHook; emails: Email[]; onApplied: () => void; onCancel: () => void }) {
+  const { labelsByAccount } = app.state;
+  const { applyLabelsToIds, loadLabels, createLabel } = app.actions;
+  const myEmail = app.auth?.session?.user?.email || "";
   const accounts = useMemo(() => [...new Set(emails.map(e => e.accountId || myEmail))], [emails, myEmail]);
   // 変える予定（ラベル ID → 付けるなら true）。アカウントのラベルはアカウントごとに分ける（スター・重要マークは全部に共通）
   const [pending, setPending] = useState<Record<string, boolean | undefined>>({});
@@ -40,7 +47,7 @@ export function LabelEditModal({ app, modal }: { app: MailAppHook; modal: NonNul
       for (const [id, v] of Object.entries({ ...pending, ...(pendingByAccount[account] || {}) })) if (v !== undefined) selection[id] = v;
       if (Object.keys(selection).length > 0) applyLabelsToIds(ids, selection, account);
     }
-    exitAfterAction();
+    onApplied();
   };
 
   const commonRow = (id: string, label: string, icon: React.ReactNode) => (
@@ -89,7 +96,7 @@ export function LabelEditModal({ app, modal }: { app: MailAppHook; modal: NonNul
         })}
       </div>
       <div className="flex justify-end gap-3 pt-3">
-        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
+        <button onClick={onCancel} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
         <button onClick={apply} disabled={!changed || emails.length === 0} className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:opacity-40">適用</button>
       </div>
     </div>
