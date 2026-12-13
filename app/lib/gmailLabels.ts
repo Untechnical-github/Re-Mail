@@ -41,6 +41,16 @@ export function sanitizeLabels(raw: unknown): GmailLabel[] {
   return out;
 }
 
+// ラベルを作った直後の一覧の更新：作ったラベルを一覧に入れる（同じ ID は置き換え）。作ったラベルはユーザーのラベル（レスポンスに type が無くても）
+export function upsertCreatedLabel(labels: readonly GmailLabel[], created: GmailLabel): GmailLabel[] {
+  const label: GmailLabel = isUserLabelId(created.id) ? { ...created, type: "user" } : created;
+  return [...labels.filter(l => l.id !== label.id), label];
+}
+// 取得した一覧に、この端末で作ったラベルを重ねる（作る前に始めた取得の古い結果で、作ったラベルが消えないように。Gmail 側の反映の遅れにも効く）
+export function mergeCreatedLabels(fetched: readonly GmailLabel[], created: readonly GmailLabel[]): GmailLabel[] {
+  return created.reduce((acc, c) => (acc.some(l => l.id === c.id) ? acc : upsertCreatedLabel(acc, c)), [...fetched]);
+}
+
 // 選べる一覧に出すラベル（ユーザーのラベルだけ、名前の順）
 export function selectableLabels(labels: readonly GmailLabel[]): GmailLabel[] {
   return labels.filter(l => l.type === "user" && isUserLabelId(l.id)).sort((a, b) => a.name.localeCompare(b.name, "ja"));

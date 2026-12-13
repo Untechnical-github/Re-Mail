@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Session } from "next-auth";
 import { gatedFetch } from "../lib/requestGate";
 import { logWarn } from "../lib/safeLog";
-import { cleanLabelName, type GmailLabel } from "../lib/gmailLabels";
+import { cleanLabelName, mergeCreatedLabels, upsertCreatedLabel, type GmailLabel } from "../lib/gmailLabels";
 
 export type AccountLabels = { status: "loading" | "ok" | "reauth" | "error"; labels: GmailLabel[] };
 export type LabelCreateResult = { ok: true; label: GmailLabel } | { ok: false; message: string };
@@ -14,6 +14,8 @@ export type LabelCreateResult = { ok: true; label: GmailLabel } | { ok: false; m
 export function useGmailLabels({ session, accounts, enabled }: { session: Session | null; accounts: string[]; enabled: boolean }) {
   const [byAccount, setByAccount] = useState<Record<string, AccountLabels>>({});
   const loadingRef = useRef(new Set<string>());
+  // この端末で作ったラベル（アカウントごと）。あとから届く取得結果に重ねる（古い結果で消さない）
+  const createdRef = useRef<Record<string, GmailLabel[]>>({});
   const me = session?.user?.email || "";
   const acctParam = (account: string) => (account && account !== me ? `&accountEmail=${encodeURIComponent(account)}` : "");
 
@@ -26,7 +28,7 @@ export function useGmailLabels({ session, accounts, enabled }: { session: Sessio
       const res = await gatedFetch(`/api/emails?labels=1${acctParam(account)}`, { cache: "no-store" }, "low");
       if (res.ok) {
         const data = (await res.json()) as { labels?: GmailLabel[] };
-        next = { status: "ok", labels: Array.isArray(data.labels) ? data.labels : [] };
+        next = { status: "ok", labels: mergeCreatedLabels(Array.isArray(data.labels) ? data.labels : [], createdRef.current[key] || []) };
       } else {
         logWarn("labels.load", { status: res.status });
         next = { status: res.status === 401 ? "reauth" : "error", labels: [] };
@@ -65,8 +67,10 @@ export function useGmailLabels({ session, accounts, enabled }: { session: Sessio
       if (res.ok) {
         const data = (await res.json()) as { label?: GmailLabel };
         if (data.label) {
-          const label = data.label;
-          setByAccount(prev => ({ ...prev, [account]: { status: "ok", labels: [...(prev[account]?.labels || []).filter(l => l.id !== label.id), label] } }));
+          const label = upsertCreatedLabel([], data.label)[0];
+          createdRef.current[account.toLowerCase()] = upsertCreatedLabel(createdRef.current[account.toLowerCase()] || [], label);
+          // 一覧の状態をすぐ更新する（ラベルの画面・検索・フィルターは同じ状態を見る。取り直しはしない）
+          setByAccount(prev => ({ ...prev, [account]: { status: "ok", labels: upsertCreatedLabel(prev[account]?.labels || [], label) } }));
           return { ok: true, label };
         }
       }

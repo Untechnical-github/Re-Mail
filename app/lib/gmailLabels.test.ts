@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   sanitizeLabels, selectableLabels, cleanLabelName, labelState, cycleLabelPending, displayedLabelState, labelChangeFromSelection, applyLabelChange, labelChangeAffects,
-  restoreLabels, messageUserLabels, isEditableLabelId, isImportant, LABEL_NAME_MAX,
+  restoreLabels, messageUserLabels, upsertCreatedLabel, mergeCreatedLabels, isEditableLabelId, isImportant, LABEL_NAME_MAX,
 } from "./gmailLabels";
 
 const m = (labelIds: string[]) => ({ labelIds });
@@ -76,5 +76,20 @@ describe("ラベルの付け外し", () => {
     expect(messageUserLabels(m(["Label_1"]), undefined)).toEqual([]);
     expect(isImportant(m(["IMPORTANT"]))).toBe(true);
     expect(isImportant(m([]))).toBe(false);
+  });
+});
+
+describe("ラベルを作った直後の一覧", () => {
+  const made = { id: "Label_5", name: "新規", type: "system" as const };
+  it("作ったラベルはすぐ選べる一覧に入る（レスポンスに type が無くてもユーザーのラベル）。同じ ID は重ならない", () => {
+    const list = upsertCreatedLabel(sanitizeLabels([{ id: "Label_1", name: "既存", type: "user" }]), made);
+    expect(selectableLabels(list).map(l => l.name)).toEqual(["既存", "新規"].sort((a, b) => a.localeCompare(b, "ja")));
+    expect(upsertCreatedLabel(list, made).filter(l => l.id === "Label_5")).toHaveLength(1);
+  });
+  it("作る前に始めた取得の古い結果に重ねても、作ったラベルは消えない。取得に含まれていれば二重にしない", () => {
+    const stale = sanitizeLabels([{ id: "Label_1", name: "既存", type: "user" }]);
+    expect(selectableLabels(mergeCreatedLabels(stale, [made])).map(l => l.id)).toContain("Label_5");
+    const fresh = sanitizeLabels([{ id: "Label_5", name: "新規", type: "user" }]);
+    expect(mergeCreatedLabels(fresh, [made])).toHaveLength(1);
   });
 });
