@@ -6,7 +6,9 @@ import { keysOf, type RoomKeyStr } from "../../lib/roomKey";
 import { mailIdentity } from "../../lib/historySync";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
-import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
+import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo, LabelChoiceList } from "./shared";
+import { EMPTY_SEARCH_MARKS, emailMatchesMarks, hasSearchMarks, marksKey, toggleSearchLabel, type SearchMarks } from "../../lib/searchMarks";
+import { selectableLabels } from "../../lib/gmailLabels";
 
 type SearchTab = "all" | "recipient" | "address" | "subject" | "body";
 type SearchSort = "newest" | "oldest" | "kana";
@@ -38,6 +40,10 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const isAccountFilterVisible = (acct?: string) => accountFilter[acct || mainEmail] !== false;
   // すべてタブで各カテゴリー6件目以降を折りたたむかどうか（カテゴリーキーごと）
   const [expandedAllSections, setExpandedAllSections] = useState<Record<string, boolean>>({});
+  // スター付き・重要・ラベルの条件（README §14.7。lib/searchMarks.ts）。件名・本文のメールの検索に効く。語が空でも条件だけで探せる
+  const [marks, setMarks] = useState<SearchMarks>(EMPTY_SEARCH_MARKS);
+  const [showLabelPicker, setShowLabelPicker] = useState(false);
+  const marksOn = hasSearchMarks(marks);
 
   const inputRef = useRef<HTMLInputElement>(null);
   // サーバー検索フォールバックを既に試した「キーワード::対象フィールド」の組み合わせを記録する。
@@ -55,6 +61,8 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     setSortOrder("newest");
     setExpandedAllSections({});
     setAccountFilter({});
+    setMarks(EMPTY_SEARCH_MARKS);
+    setShowLabelPicker(false);
     searchedServerKeywordsRef.current.clear();
     const t = setTimeout(() => inputRef.current?.focus(), 50);
     return () => clearTimeout(t);
@@ -62,6 +70,8 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   }, [!!active]);
 
   const kwLower = keyword.trim().toLowerCase();
+  // 何かで探しているか（語か、スター付き・重要・ラベルの条件）
+  const searching = !!kwLower || marksOn;
 
   const roomInfos = useMemo(() => {
     const infos: { room: RoomKeyStr; label: string; originalName: string; address: string | null; isGroup: boolean; latestDate: number; accountEmail: string }[] = [];
@@ -110,25 +120,29 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     return roomInfos.filter(r => r.address && r.address.toLowerCase().includes(kwLower) && isAccountFilterVisible(r.accountEmail));
   }, [roomInfos, kwLower, accountFilter]);
 
+  // 語が空でスター付き・重要・ラベルの条件だけのときは、条件に合うメールを「件名」の欄に出す
   const subjectMatches = useMemo(() => {
-    if (!kwLower) return [];
+    if (!kwLower && !marksOn) return [];
     return allUniqueEmails.filter((e) => {
-      if (!(e.subject || "").toLowerCase().includes(kwLower)) return false;
+      if (kwLower && !(e.subject || "").toLowerCase().includes(kwLower)) return false;
+      if (marksOn && !emailMatchesMarks(e, marks, mainEmail)) return false;
       if (!isAccountFilterVisible(e.accountId)) return false;
       return boxFilter[getSearchBoxInfo(e).key];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allUniqueEmails, kwLower, boxFilter, accountFilter, emailRoomMap, chatConfigs]);
+  }, [allUniqueEmails, kwLower, boxFilter, accountFilter, emailRoomMap, chatConfigs, marks]);
 
   const bodyMatches = useMemo(() => {
     if (!kwLower) return [];
     return allUniqueEmails.filter((e) => {
       if (!(e.body || "").toLowerCase().includes(kwLower)) return false;
+      if (marksOn && !emailMatchesMarks(e, marks, mainEmail)) return false;
       if (!isAccountFilterVisible(e.accountId)) return false;
       return boxFilter[getSearchBoxInfo(e).key];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allUniqueEmails, kwLower, boxFilter, accountFilter, emailRoomMap, chatConfigs]);
+  }, [allUniqueEmails, kwLower, boxFilter, accountFilter, emailRoomMap, chatConfigs, marks]);
+
 
   // クライアント側（既に読み込み済みのメールだけ）の検索結果が0件の場合、Gmail本体を対象に
   // サーバー検索するフォールバック。ヒットしたメールはsearchServerSide内でemails stateへ
@@ -164,6 +178,25 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     return () => { cancelled = true; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kwLower, activeTab, subjectMatches.length, bodyMatches.length]);
+
+  // スター付き・重要・ラベルの条件があるときは、読み込み範囲の外のメールも Gmail で探す（同じ語・同じ条件では一度だけ。messages.list の labelIds）
+  useEffect(() => {
+    if (!marksOn) return;
+    const key = `${kwLower}::marks::${marksKey(marks)}`;
+    if (searchedServerKeywordsRef.current.has(key)) return;
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      searchedServerKeywordsRef.current.add(key);
+      setIsServerSearching(true);
+      try {
+        await app.actions.searchServerSide(keyword, "body", undefined, marks);
+      } finally {
+        if (!cancelled) setIsServerSearching(false);
+      }
+    }, 500);
+    return () => { cancelled = true; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kwLower, marks]);
 
   const sortRooms = (list: typeof roomInfos, order: SearchSort) => {
     const arr = [...list];
@@ -298,7 +331,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     : activeTab === "address" ? sortedAddresses.length
     : activeTab === "subject" ? sortedSubjects.length
     : sortedBodies.length;
-  const noResults = !!kwLower && currentTabCount === 0;
+  const noResults = searching && currentTabCount === 0;
 
   return (
     <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" onClick={handleClose}>
@@ -369,6 +402,40 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           )}
         </div>
 
+        {/* スター付き・重要・ラベル（ラベルはアカウントごと。件名・本文のメールの検索に効く） */}
+        <div className="px-3 py-2 border-b border-[#1E1F22] flex-shrink-0 bg-[#232428]">
+          <div className="flex flex-wrap gap-1 text-[11px] font-bold">
+            <label className="flex items-center gap-1 cursor-pointer bg-[#313338] px-2 py-1 rounded hover:bg-[#3f4147]">
+              <input type="checkbox" checked={marks.starred} onChange={(e) => setMarks(m => ({ ...m, starred: e.target.checked }))} className="accent-[#5865F2]" />スター付き
+            </label>
+            <label className="flex items-center gap-1 cursor-pointer bg-[#313338] px-2 py-1 rounded hover:bg-[#3f4147]">
+              <input type="checkbox" checked={marks.important} onChange={(e) => setMarks(m => ({ ...m, important: e.target.checked }))} className="accent-[#5865F2]" />重要
+            </label>
+            <button type="button" onClick={() => setShowLabelPicker(v => !v)}
+              className={`px-2 py-1 rounded ${Object.values(marks.labels).some(l => l.length > 0) ? "bg-[#5865F2] text-white" : "bg-[#313338] text-gray-400 hover:bg-[#3f4147]"}`}>
+              ラベル{Object.values(marks.labels).reduce((n, l) => n + l.length, 0) > 0 && `（${Object.values(marks.labels).reduce((n, l) => n + l.length, 0)}）`} {showLabelPicker ? "▲" : "▼"}
+            </button>
+          </div>
+          {showLabelPicker && (
+            <div className="mt-2 space-y-2 max-h-60 overflow-y-auto">
+              {searchAccountList.filter(a => isAccountFilterVisible(a)).map(acct => {
+                const st = app.state.labelsByAccount[acct];
+                const list = selectableLabels(st?.labels || []);
+                const picked = Object.entries(marks.labels).find(([k]) => k.toLowerCase() === acct.toLowerCase())?.[1] || [];
+                return (
+                  <div key={acct}>
+                    {searchAccountList.length > 1 && <div className="text-[11px] text-gray-500 mb-0.5 truncate">{acct}</div>}
+                    {st?.status === "loading" && list.length === 0 ? <div className="text-[11px] text-gray-500">ラベルを読み込んでいます…</div>
+                      : (st?.status === "error" || st?.status === "reauth") && list.length === 0 ? <div className="text-[11px] text-red-400">ラベルを読み込めませんでした</div>
+                      : <LabelChoiceList labels={list} stateOf={(id) => (picked.includes(id) ? "all" : "none")} onToggle={(id) => setMarks(m => toggleSearchLabel(m, acct, id))} />}
+                  </div>
+                );
+              })}
+              <div className="text-[11px] text-gray-500">選んだラベルがすべて付いたメールを探します。ラベルを選んだアカウントのメールだけが対象です。</div>
+            </div>
+          )}
+        </div>
+
         <div
           className="flex-1 overflow-y-auto p-3 min-h-0"
           onScroll={(e) => {
@@ -380,41 +447,41 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             }
           }}
         >
-          {!kwLower && (
-            <div className="text-center text-sm text-gray-500 py-10">キーワードを入力してください</div>
+          {!searching && (
+            <div className="text-center text-sm text-gray-500 py-10">キーワードを入力するか、スター付き・重要・ラベルを選んでください</div>
           )}
-          {kwLower && isServerSearching && (
+          {searching && isServerSearching && (
             <div className="text-center text-xs text-[#5865F2] font-bold pt-2 pb-1 animate-pulse">Gmail全体から検索中...</div>
           )}
-          {kwLower && noResults && !isServerSearching && (
+          {searching && noResults && !isServerSearching && (
             <div className="text-center text-sm text-gray-500 py-10">見つかりませんでした</div>
           )}
-          {kwLower && activeTab === "all" && (
+          {searching && activeTab === "all" && (
             <>
               {renderSection("recipient", "宛先名", sortedRecipients, (r) => renderRoomRow(r, "label"))}
               {renderSection("address", "アドレス", sortedAddresses, (r) => renderRoomRow(r, "address"))}
-              {renderSection("subject", "件名", sortedSubjects, (e) => renderEmailRow(e, "subject"))}
+              {renderSection("subject", kwLower ? "件名" : "スター付き・重要・ラベル", sortedSubjects, (e) => renderEmailRow(e, "subject"))}
               {renderSection("body", "本文", sortedBodies, (e) => renderEmailRow(e, "body"))}
             </>
           )}
-          {kwLower && activeTab === "recipient" && (
+          {searching && activeTab === "recipient" && (
             <div className="bg-[#232428] rounded">{sortedRecipients.map(r => renderRoomRow(r, "label"))}</div>
           )}
-          {kwLower && activeTab === "address" && (
+          {searching && activeTab === "address" && (
             <div className="bg-[#232428] rounded">{sortedAddresses.map(r => renderRoomRow(r, "address"))}</div>
           )}
-          {kwLower && activeTab === "subject" && (
+          {searching && activeTab === "subject" && (
             <div className="bg-[#232428] rounded">{sortedSubjects.map(e => renderEmailRow(e, "subject"))}</div>
           )}
-          {kwLower && activeTab === "body" && (
+          {searching && activeTab === "body" && (
             <div className="bg-[#232428] rounded">{sortedBodies.map(e => renderEmailRow(e, "body"))}</div>
           )}
-          {kwLower && app.state.isLoadingMoreChats && (
+          {searching && app.state.isLoadingMoreChats && (
             <div className="flex justify-center py-2">
               <span className="text-xs text-[#5865F2] animate-pulse">読み込み中...</span>
             </div>
           )}
-          {kwLower && !app.state.isLoadingMoreChats && app.state.chatStatusMessage && (
+          {searching && !app.state.isLoadingMoreChats && app.state.chatStatusMessage && (
             <div className="flex justify-center py-2">
               <span className="text-xs text-gray-500">{app.state.chatStatusMessage}</span>
             </div>

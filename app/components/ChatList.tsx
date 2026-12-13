@@ -5,14 +5,14 @@ import type { MailAppHook } from "../hooks/useMailApp";
 import type { RoomKeyStr } from "../lib/roomKey";
 import { ActionBar, PinIcon, PlusIcon, WarningIcon } from "./ui";
 import { isShownEmail } from "../lib/visibleBoxes";
-import { isListedStarred } from "../lib/starred";
+import { isListedStarred, isListedImportant } from "../lib/starred";
 import { customTabValue, customTabName } from "../lib/customTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
 import type { ChatListTab } from "../lib/filterMatch";
 
-// 種類のタブ（個人・グループ・スター付き。そのあとに「タブを編集」で足したタブが続く。ラベルは条件から自動で付く。app/lib/customTabs.ts）
-const BASE_CHAT_TABS: readonly (readonly [ChatListTab, string])[] = [["individual", "個人チャット"], ["group", "グループチャット"], ["starred", "スター付き"]];
+// 種類のタブ（個人・グループ・スター付き・重要。そのあとに「タブを編集」で足したタブが続く。ラベルは条件から自動で付く。app/lib/customTabs.ts）
+const BASE_CHAT_TABS: readonly (readonly [ChatListTab, string])[] = [["individual", "個人チャット"], ["group", "グループチャット"], ["starred", "スター付き"], ["important", "重要"]];
 
 // 横スワイプで指を離したあと、一覧が切り替え先（または元の位置）へ滑る時間
 const SWIPE_SETTLE_MS = 200;
@@ -159,8 +159,9 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               // ピン留めしたチャットは、表示中の場所のメールが無くても出す（いちばん新しいメールを見出しにする）。
               // 手動で作ったばかりのメール0通のグループも出す（senderList と同じ決まり）
               const isEmptyManualGroup = allEmails.length === 0 && !!config?.isGroup && !config.autoGroup;
-              // スター付きタブには、表示中の場所の外（アーカイブ）のスター付きメールだけのチャットも出るので、そのメールを見出しにする
-              const latestEmail = visibleEmails[0] || (config?.isPinned ? allEmails[0] : undefined) || (state.activeChatTab === "starred" ? allEmails.find(isListedStarred) : undefined);
+              // スター付き・重要タブには、表示中の場所の外（アーカイブ）の印の付いたメールだけのチャットも出るので、そのメールを見出しにする
+              const latestEmail = visibleEmails[0] || (config?.isPinned ? allEmails[0] : undefined)
+                || (state.activeChatTab === "starred" ? allEmails.find(isListedStarred) : state.activeChatTab === "important" ? allEmails.find(isListedImportant) : undefined);
               if (!latestEmail && !isDraft && !isEmptyManualGroup) return null;
 
               const isSelected = state.selectedIds.includes(sender);

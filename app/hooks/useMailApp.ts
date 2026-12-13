@@ -716,13 +716,15 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- roomAddressesOf は roomConfigs と groupedEmails から引くだけ（描画ごとに作り直されるため入れない）
   }, [roomConfigs, groupedEmails, archiveFilterInfos]);
   // チャット一覧（並び・ピン留め／名前を変えたものの一覧・消えたチャットを閉じる）は useChatList.ts
-  const { senderList, allTabsSenderList, starredSenderList, pinnedChats, nameChangedChats } = useChatList({
+  const { senderList, allTabsSenderList, starredSenderList, importantSenderList, pinnedChats, nameChangedChats } = useChatList({
     session, groupedEmails, chatConfigs: roomConfigs, isRoomVisible, roomVisibilityKey,
     visibleBoxes, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender, archivedRooms,
   });
 
   // 「スター付き」タブを開いたとき、読み込み範囲の外のスター付きメールも is:starred で取って一覧に当てる（useStarredFetch.ts）
-  useStarredFetch({ session, active: activeChatTab === "starred", accounts: [session?.user?.email || "", ...linkedAccounts].filter(a => !!a && isAccountVisible(a)), setEmails });
+  // 「重要」タブも同じく is:important で取る
+  const markedFetchAccounts = [session?.user?.email || "", ...linkedAccounts].filter(a => !!a && isAccountVisible(a));
+  useStarredFetch({ session, active: activeChatTab === "starred" || activeChatTab === "important", query: activeChatTab === "important" ? "is:important" : "is:starred", accounts: markedFetchAccounts, setEmails });
 
   // 追加したタブ（「タブを編集」。app/lib/customTabs.ts）：条件に合うメール（表示中の場所のもの）を含むチャット。フィルターと同じ判定（messageMatchesFilter）。
   // 一覧に出すチャット（senderList の元の allTabsSenderList）だけが対象なので、ピン留めが先の並びのまま。アドレスのタブの絞り込みは listForChatTab で行う
@@ -739,6 +741,7 @@ export function useMailApp() {
   // 種類のタブ（chatTab）と、一覧の上のアカウント・自分のアドレスのタブ（accountTab）に出すチャット
   const listForChatTab = (chatTab: string, accountTab: string): RoomKeyStr[] => {
     if (chatTab === "starred") return starredSenderList.filter(r => isRoomVisibleIn(accountTab, r));
+    if (chatTab === "important") return importantSenderList.filter(r => isRoomVisibleIn(accountTab, r));
     const customId = customTabIdOf(chatTab);
     const rooms = allTabsSenderList.filter(r => isRoomVisibleIn(accountTab, r));
     if (customId) { const set = customRoomSets[customId]; return set ? rooms.filter(r => set.has(r)) : []; }
@@ -747,6 +750,7 @@ export function useMailApp() {
   // そのチャットが、その種類のタブに出るか（開いたチャットに合わせてタブを切り替えるかの判断）
   function chatTabContains(chatTab: string, room: RoomKeyStr): boolean {
     if (chatTab === "starred") return starredSenderList.includes(room);
+    if (chatTab === "important") return importantSenderList.includes(room);
     const customId = customTabIdOf(chatTab);
     if (customId) return !!customRoomSets[customId]?.has(room);
     return chatConfigTab(roomConfigs[room]) === chatTab;

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Email } from "../types/email";
-import { isStarred, applyStarLabels, isListedStarred, starredRooms, legacyPinsToStar, normalizeFilterAction } from "./starred";
+import { isStarred, applyStarLabels, isListedStarred, starredRooms, importantRooms, isListedImportant, legacyPinsToStar, normalizeFilterAction } from "./starred";
 import { starLabelChange } from "./mailboxOps";
 import { isActionBoxRestricted, parseChatListTab } from "./filterMatch";
 
@@ -53,6 +53,22 @@ describe("starredRooms（スター付きタブのチャット）", () => {
   });
 });
 
+describe("importantRooms（重要タブのチャット。スター付きと同じ作り）", () => {
+  const grouped = {
+    "A": [mail("1", ["INBOX", "IMPORTANT"], "Tue, 2 Dec 2026 10:00:00 +0900")],
+    "B": [mail("2", ["INBOX", "STARRED"])],
+    "C": [mail("3", ["IMPORTANT"], "Wed, 3 Dec 2026 10:00:00 +0900")],
+    "D": [mail("4", ["SPAM", "IMPORTANT"])],
+    "E": [mail("fake-5", ["IMPORTANT"])],
+  } as Record<string, Email[]>;
+  it("重要マークがあり、ゴミ箱・迷惑メール・送信直後の仮のものでないメールを含むチャット。アーカイブ済みは出さない。ピン留めが先", () => {
+    expect(importantRooms(grouped, { archived: () => false, pinned: () => false })).toEqual(["C", "A"]);
+    expect(importantRooms(grouped, { archived: r => r === "C", pinned: () => false })).toEqual(["A"]);
+    expect(importantRooms(grouped, { archived: () => false, pinned: r => r === "A" })).toEqual(["A", "C"]);
+    expect(isListedImportant(mail("9", ["TRASH", "IMPORTANT"]))).toBe(false);
+  });
+});
+
 describe("以前のメッセージのピン留めの移行（スターへ）", () => {
   it("ピン留めが付いていた行だけをスターを付ける対象にする（重なりは1つ。アカウントが空なら既定のアカウント）", () => {
     const rows = [
@@ -82,6 +98,7 @@ describe("フィルターの実行の読み替え（pin → star）", () => {
 describe("種類タブの値", () => {
   it("スター付き・追加したタブの値を読む。壊れた値・旧フィルターは個人", () => {
     expect(parseChatListTab("starred")).toBe("starred");
+    expect(parseChatListTab("important")).toBe("important");
     expect(parseChatListTab("custom:abc12345")).toBe("custom:abc12345");
     expect(parseChatListTab("custom:AB")).toBe("individual");
     expect(parseChatListTab("custom:")).toBe("individual");

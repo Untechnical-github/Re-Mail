@@ -1,5 +1,6 @@
 // 一覧の取得と差分同期：全アカウントの一覧の取得・サーバー検索・最初の読み込み・チャットごとの取得（場所をまたぐ）・
 // 場所の切り替え・読み込めなかったメールの再試行・裏からの差分同期（Gmail の history）。useMailApp.ts から分けた（動きは変えない）
+import { accountsForMarks, hasSearchMarks, marksLabelIds, type SearchMarks } from "../lib/searchMarks";
 import { useState, useEffect, useRef, type MutableRefObject } from "react";
 import { signOut } from "next-auth/react";
 import type { Session } from "next-auth";
@@ -356,16 +357,20 @@ export function useMailSync({
   // 問題への対応）。メイン＋連携アカウントをまたいで検索し、見つかったメールはそのまま
   // emails stateへマージする（クリックしてチャットを開いた際に即座に反映されるように）
   // onlyAccount を渡すと、そのアカウントだけを探す（返信元を選ぶ画面は送信元のアカウントのメールしか選べないため、ほかは撃たない）
-  const searchServerSide = async (keyword: string, field: "subject" | "body", onlyAccount?: string): Promise<Email[]> => {
+  // marks を渡すと、スター付き・重要・ラベルの条件も付けて探す（検索モーダル。語が空でも条件だけで探す。ラベルを選んだアカウントだけ）
+  const searchServerSide = async (keyword: string, field: "subject" | "body", onlyAccount?: string, marks?: SearchMarks): Promise<Email[]> => {
     const trimmed = keyword.trim();
-    if (!trimmed) return [];
+    const withMarks = !!marks && hasSearchMarks(marks);
+    if (!trimmed && !withMarks) return [];
     const myEmail = session?.user?.email || "";
-    const accounts = onlyAccount ? [onlyAccount] : [myEmail, ...linkedAccountsRef.current];
+    const baseAccounts = onlyAccount ? [onlyAccount] : [myEmail, ...linkedAccountsRef.current];
+    const accounts = withMarks ? accountsForMarks(marks, baseAccounts) : baseAccounts;
     const escaped = trimmed.replace(/"/g, '\\"');
-    const q = field === "subject" ? `subject:"${escaped}"` : `"${escaped}"`;
+    const q = !trimmed ? "" : field === "subject" ? `subject:"${escaped}"` : `"${escaped}"`;
 
     const results = await mapWithConcurrency(accounts, 3, async (accountEmail) => {
       const params = new URLSearchParams({ maxResults: "50", q, includeTrash: "true" });
+      if (withMarks) params.append("labelIds", marksLabelIds(marks, accountEmail).join(","));
       if (accountEmail !== myEmail) params.append("accountEmail", accountEmail);
       params.append("_t", Date.now().toString());
       try {

@@ -112,9 +112,9 @@ export function removeCustomTab(tabs: readonly CustomTab[], id: string): CustomT
 
 // 保存してある種類タブの値を、いまあるタブに照らして使える値にする（消したタブ・壊れた値は個人タブ）。
 // loaded が false（タブをまだ読んでいない）のときは、追加したタブの値をそのまま返す（読んだあとに消えていたら個人タブへ戻す）
-export type ChatTabValue = "individual" | "group" | "starred" | CustomTabValue;
+export type ChatTabValue = "individual" | "group" | "starred" | "important" | CustomTabValue;
 export function resolveChatTab(saved: string | null | undefined, tabs: readonly CustomTab[], loaded: boolean): ChatTabValue {
-  if (saved === "group" || saved === "starred") return saved;
+  if (saved === "group" || saved === "starred" || saved === "important") return saved;
   const id = customTabIdOf(saved);
   if (id && (!loaded || tabs.some(t => t.id === id))) return customTabValue(id);
   return "individual";

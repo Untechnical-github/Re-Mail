@@ -7,7 +7,7 @@ import type { Email } from "../types/email";
 import { type RoomKeyStr, keysOf } from "../lib/roomKey";
 import type { SetState } from "./mailAppTypes";
 import { isRenamed } from "../lib/configName";
-import { starredRooms } from "../lib/starred";
+import { starredRooms, importantRooms } from "../lib/starred";
 import type { ArchiveRef } from "../lib/chatArchive";
 import { isShownEmail, shouldListChat, type VisibleBoxes } from "../lib/visibleBoxes";
 
@@ -90,6 +90,11 @@ export function useChatList({
     () => starredRooms<RoomKeyStr>(groupedEmails, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
     [groupedEmails, chatConfigs, archivedRooms],
   );
+  // 「重要」タブのチャット（スター付きタブと同じ作り。重要マークの付いたメールを含むチャット。lib/starred.ts の importantRooms）
+  const importantSenderList = useMemo<RoomKeyStr[]>(
+    () => importantRooms<RoomKeyStr>(groupedEmails, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
+    [groupedEmails, chatConfigs, archivedRooms],
+  );
 
   // ピン留めしたチャット・名前を変えたチャットの一覧（設定のリセットの画面で使う）
   const pinnedChats = keysOf(chatConfigs).filter(k => chatConfigs[k]?.isPinned);
@@ -116,5 +121,5 @@ export function useChatList({
     prevSenderListRef.current = senderList;
   }, [senderList, isLoading]);
 
-  return { senderList, allTabsSenderList, starredSenderList, pinnedChats, nameChangedChats };
+  return { senderList, allTabsSenderList, starredSenderList, importantSenderList, pinnedChats, nameChangedChats };
 }

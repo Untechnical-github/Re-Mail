@@ -1029,6 +1029,8 @@ export async function GET(request: Request) {
     const listQuery = q ? `${q} -in:drafts` : "-in:drafts";
     apiUrl += `&q=${encodeURIComponent(listQuery)}`;
     if (includeTrash) apiUrl += `&includeSpamTrash=true`;
+    // ラベルで絞る（検索の「ラベル」の条件。ユーザーのラベル・スター・重要マークの ID だけ、10個まで。Gmail の labelIds はすべて付いたもの）
+    for (const id of (searchParams.get("labelIds") || "").split(",").filter(isEditableLabelId).slice(0, 10)) apiUrl += `&labelIds=${encodeURIComponent(id)}`;
     if (pageToken) apiUrl += `&pageToken=${pageToken}`;
 
     const listRes = await fetchWithRetry(apiUrl, { headers: { Authorization: `Bearer ${accessToken}` } });

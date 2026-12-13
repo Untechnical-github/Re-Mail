@@ -2,6 +2,7 @@
 // メッセージのピン留めは廃止し、スターに一本化した（2026-12-13）。チャットのピン留めは今までどおり。
 import type { Email } from "../types/email";
 import { STARRED_LABEL } from "./mailboxOps";
+import { IMPORTANT_LABEL_ID } from "./gmailLabels";
 import type { FilterAction } from "./filterMatch";
 
 export function isStarred(e: Pick<Email, "labelIds">): boolean {
@@ -20,16 +21,30 @@ export function isListedStarred(e: Pick<Email, "labelIds" | "id">): boolean {
   return isStarred(e) && !e.id.startsWith("fake-") && !e.labelIds?.includes("TRASH") && !e.labelIds?.includes("SPAM");
 }
 
-// スター付きメールを含むチャット（スター付きタブに出すチャット）。archived はアーカイブしたチャット（通常の一覧と同じく出さない）。
+// 「重要」タブに出すメールか。重要マーク（IMPORTANT）が付いていて、ゴミ箱・迷惑メールでないもの（Gmail の重要の一覧と同じ）
+export function isListedImportant(e: Pick<Email, "labelIds" | "id">): boolean {
+  return !!e.labelIds?.includes(IMPORTANT_LABEL_ID) && !e.id.startsWith("fake-") && !e.labelIds?.includes("TRASH") && !e.labelIds?.includes("SPAM");
+}
+
+// 印の付いたメール（listed）を含むチャット。archived はアーカイブしたチャット（通常の一覧と同じく出さない）。
 // 並びは、チャットのピン留め（pinned）が先、そのあとはチャットのいちばん新しいメールの日時の新しい順
-export function starredRooms<K extends string>(
+export function markedRooms<K extends string>(
   grouped: Readonly<Record<K, readonly Email[]>>,
+  listed: (e: Email) => boolean,
   opts: { archived: (room: K) => boolean; pinned: (room: K) => boolean },
 ): K[] {
   const latest = (room: K) => Math.max(0, ...((grouped[room] || []) as readonly Email[]).map(e => new Date(e.date).getTime() || 0));
   return (Object.keys(grouped) as K[])
-    .filter(room => !opts.archived(room) && (grouped[room] || []).some(isListedStarred))
+    .filter(room => !opts.archived(room) && (grouped[room] || []).some(listed))
     .sort((a, b) => Number(opts.pinned(b)) - Number(opts.pinned(a)) || latest(b) - latest(a));
+}
+// スター付きメールを含むチャット（スター付きタブ）
+export function starredRooms<K extends string>(grouped: Readonly<Record<K, readonly Email[]>>, opts: { archived: (room: K) => boolean; pinned: (room: K) => boolean }): K[] {
+  return markedRooms(grouped, isListedStarred, opts);
+}
+// 重要マークの付いたメールを含むチャット（重要タブ。スター付きタブと同じ作り）
+export function importantRooms<K extends string>(grouped: Readonly<Record<K, readonly Email[]>>, opts: { archived: (room: K) => boolean; pinned: (room: K) => boolean }): K[] {
+  return markedRooms(grouped, isListedImportant, opts);
 }
 
 // 以前のメッセージのピン留めの行（D1 の chat_configs で、roomId を持つ行）を、スターへ移す対象にまとめる。
