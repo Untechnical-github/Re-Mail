@@ -345,3 +345,23 @@ export function legacyFilterToGmail(cfg: ChatConfig): LegacyConversion {
   if (reasons.length > 0 || !action) return { ok: false, reasons: [...new Set(reasons)] };
   return { ok: true, filters: queries.map(query => ({ criteria: { query }, action })) };
 }
+
+// ---- アカウントごとのフィルターの状態（useGmailFilters.ts） ----
+// 一覧の取得（filters.list）は以前からの権限（gmail.modify）でも通るので、権限（gmail.settings.basic）に同意していないことは、
+// 作成・削除が SCOPE_MISSING で断られて初めて分かる（2026-12-13 本番。一覧が読めたため再ログインの入口が出ず、同意し直せなかった）。
+// 断られたアカウントは "scope" にし、そのあと一覧を読み直しても（ページを読み直して同意し直すまで）"scope" のまま保つ。一覧は読めるので中身は持つ
+export type FilterLoadStatus = "loading" | "ok" | "scope" | "reauth" | "error";
+export type AccountFilters = { status: FilterLoadStatus; filters: GmailFilter[] };
+
+// 一覧の中身を見せて・使ってよいか（"scope" でも一覧は読めている）
+export function filtersReadable(st: AccountFilters | undefined): st is AccountFilters {
+  return !!st && (st.status === "ok" || st.status === "scope");
+}
+// 書き込みが SCOPE_MISSING で断られたあとの状態（読めている一覧はそのまま）
+export function markScopeMissing(st: AccountFilters | undefined): AccountFilters {
+  return { status: "scope", filters: st?.filters || [] };
+}
+// 一覧を読み終えたときの状態。書き込みを断られたアカウントは、一覧が読めても "scope" のまま
+export function afterFilterLoad(loaded: AccountFilters, scopeMissing: boolean): AccountFilters {
+  return scopeMissing && loaded.status === "ok" ? { status: "scope", filters: loaded.filters } : loaded;
+}

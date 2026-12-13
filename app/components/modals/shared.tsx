@@ -110,7 +110,7 @@ export function FilterAccessNotice({ account, status, sessionEmail, onRetry }: {
   return (
     <div className="bg-[#2B2D31] rounded p-3 text-xs text-gray-300 space-y-2">
       {status === "scope" ? (
-        <p>{account} は、Gmail のフィルターの権限（Gmail の設定の読み書き）にまだ同意していないため、フィルターを読み書きできません。「再ログイン」から同意し直してください。メールの読み書きなど、ほかの機能はこのまま使えます。</p>
+        <p>{account} は、Gmail のフィルターの権限（Gmail の設定の読み書き）にまだ同意していないため、フィルターの作成・変更・削除（チャットのアーカイブのフィルターも）ができません。下の「再ログイン」から同意し直してください。メールの読み書きなど、ほかの機能はこのまま使えます。</p>
       ) : status === "reauth" ? (
         <p>ログインが切れているため、{account} のフィルターを読めません。「再ログイン」からログインし直してください。</p>
       ) : (

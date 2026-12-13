@@ -185,11 +185,10 @@ export function useChatArchive({
     }
   };
 
-  // 元（Gmail のフィルター・以前の継続ルールの行）を消す。消せなければ false
-  const removeRef = async (ref: ArchiveRef): Promise<boolean> => {
-    if (ref.kind === "legacy") { await deleteChatConfigByRoomKey(ref.ruleKey); return true; }
-    const r = await deleteFilter(ref.account, ref.filterId);
-    return r.ok;
+  // 元（Gmail のフィルター・以前の継続ルールの行）を消す。消せなければ ok: false（権限に同意していなければ scope: true）
+  const removeRef = async (ref: ArchiveRef): Promise<{ ok: boolean; scope: boolean }> => {
+    if (ref.kind === "legacy") { await deleteChatConfigByRoomKey(ref.ruleKey); return { ok: true, scope: false }; }
+    return deleteFilter(ref.account, ref.filterId);
   };
 
   // チャットが分からない（Gmail で作ったフィルターで、そのチャットが読み込まれていない）行は、フィルターのアドレスから届いたアーカイブ済みのメールを受信箱に戻す
@@ -205,17 +204,20 @@ export function useChatArchive({
   // アーカイブリストの行を解除する：フィルター（行）を消し、アーカイブ済みのメールを受信箱に戻す
   const unarchiveRows = async (rows: ArchivedChatRow[]) => {
     let result: ChatMoveResult = { ...EMPTY_CHAT_MOVE_RESULT };
-    let refFailed = 0;
+    let refFailed = 0, scopeMissing = false;
     for (const row of rows) {
       try {
-        if (!(await removeRef(row.ref))) { refFailed++; continue; }
+        const removed = await removeRef(row.ref);
+        if (!removed.ok) { refFailed++; if (removed.scope) scopeMissing = true; continue; }
         const r = row.room ? await moveChatMail(row.room, "unarchive")
           : row.ref.kind === "gmail" ? await unarchiveByAddresses(row.ref.account, row.ref.addresses, row.ref.ownAddress) : { ...EMPTY_CHAT_MOVE_RESULT };
         result = addChatMoveResult(result, r);
       } catch (e) { logError("chatArchive.unarchive", {}, e); result = { ...result, errored: true }; }
     }
     showResult("unarchive", result);
-    if (refFailed > 0) showErrorToast(`${refFailed}件のチャットのアーカイブを解除できませんでした（Gmail のフィルターを消せませんでした）。時間をおいてもう一度お試しいただくか、純正 Gmail の設定のフィルターから消してください。`);
+    if (refFailed > 0) showErrorToast(scopeMissing
+      ? `${refFailed}件のチャットのアーカイブを解除できませんでした（フィルターの権限に同意していないため、Gmail のフィルターを消せません）。アーカイブリストの「チャット」タブの上の「再ログイン」から同意し直してから、もう一度お試しください。`
+      : `${refFailed}件のチャットのアーカイブを解除できませんでした（Gmail のフィルターを消せませんでした）。時間をおいてもう一度お試しいただくか、純正 Gmail の設定のフィルターから消してください。`);
   };
 
   const unarchiveChats = async (rooms: RoomKeyStr[]) => {

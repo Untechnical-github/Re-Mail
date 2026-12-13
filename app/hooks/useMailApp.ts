@@ -34,7 +34,7 @@ import { useRooms } from "./useRooms";
 import { useChatList } from "./useChatList";
 import { useChatArchive } from "./useChatArchive";
 import { archivedRoomsOf, archivedRoomsFromFilters, isChatArchiveRule, type ArchiveFilterInfo } from "../lib/chatArchive";
-import { chatArchiveOf, chatArchiveFilter, filtersToCreate, legacyFilterToGmail, type GmailFilter, type NewGmailFilter } from "../lib/gmailFilters";
+import { chatArchiveOf, filtersReadable, chatArchiveFilter, filtersToCreate, legacyFilterToGmail, type GmailFilter, type NewGmailFilter } from "../lib/gmailFilters";
 import { useGmailFilters } from "./useGmailFilters";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
@@ -698,7 +698,7 @@ export function useMailApp() {
   const { filtersByAccount, loadFilters, createFilters, deleteFilter, applyFilterToExisting } = useGmailFilters({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
   // チャットのアーカイブの Gmail のフィルター（その相手・参加者のいずれかからのメールをアーカイブ。gmailFilters.ts の chatArchiveOf）
   const archiveFilterInfos = useMemo<ArchiveFilterInfo[]>(() => Object.entries(filtersByAccount).flatMap(([account, st]) =>
-    st.status === "ok" ? st.filters.flatMap(f => { const a = chatArchiveOf(f); return a ? [{ account, filterId: f.id, addresses: a.addresses, ownAddress: a.ownAddress }] : []; }) : []), [filtersByAccount]);
+    filtersReadable(st) ? st.filters.flatMap(f => { const a = chatArchiveOf(f); return a ? [{ account, filterId: f.id, addresses: a.addresses, ownAddress: a.ownAddress }] : []; }) : []), [filtersByAccount]);
   // チャットの相手（個人）・参加者（グループ）のアドレス（アーカイブのフィルターとチャットを結びつけるのに使う）
   const roomAddressesOf = (room: RoomKeyStr): string[] => {
     if (roomConfigs[room]?.isGroup) return getGroupMembers(room).map(m => m.address);

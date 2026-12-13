@@ -6,7 +6,7 @@ import { ModalTabs, accountTabLabel, FilterAccessNotice } from "./shared";
 import { customTabName, MAX_CUSTOM_TABS, type CustomTab } from "../../lib/customTabs";
 import { TEXT_FIELD_LABELS, summarizeConditionSet, conditionSetLabel } from "../../lib/filterSummary";
 import {
-  FILTER_MOVE_DESTINATIONS, actionToGmail, chatArchiveOf, conditionSetToQuery, describeGmailAction, describeGmailCriteria, gmailToAction, parseGmailFilter, unsupportedConditions,
+  FILTER_MOVE_DESTINATIONS, actionToGmail, chatArchiveOf, conditionSetToQuery, describeGmailAction, describeGmailCriteria, filtersReadable, gmailToAction, parseGmailFilter, unsupportedConditions,
   type FilterMoveDestination, type FilterRunAction, type GmailFilter, type NewGmailFilter,
 } from "../../lib/gmailFilters";
 
@@ -234,6 +234,15 @@ export function FilterToolModal({ app, mode = "filter" }: { app: MailAppHook; mo
     ? (queries as string[]).map(query => ({ criteria: { query }, action: gmailAction }))
     : null;
 
+  // 一覧からの削除。権限に同意していなければ、一覧の上に再ログインの入口が出る（useGmailFilters が "scope" にする）
+  const deleteFromList = async (account: string, id: string) => {
+    const r = await app.actions.deleteFilter(account, id);
+    if (r.ok) return;
+    app.actions.showErrorToast(r.scope
+      ? "フィルターの権限に同意していないため、Gmail のフィルターを消せません。フィルターの一覧の上の「再ログイン」から同意し直してください。"
+      : "Gmail のフィルターを消せませんでした。時間をおいてもう一度お試しいただくか、純正 Gmail で消してください。");
+  };
+
   const handlePrimary = async () => {
     if (!filtersToSave || isSaving) return;
     const account = filterAccountEmail || myEmail;
@@ -243,11 +252,11 @@ export function FilterToolModal({ app, mode = "filter" }: { app: MailAppHook; mo
       // 編集は、元のフィルターを消してから作り直す（Gmail のフィルターに更新は無い）
       if (editing) {
         const del = await app.actions.deleteFilter(editing.account, editing.filter.id);
-        if (!del.ok) { setSaveError(del.scope ? "フィルターの権限に同意していないため、Gmail のフィルターを変えられません。一覧の「再ログイン」から同意し直してください。" : "元のフィルターを Gmail で消せなかったため、保存していません。時間をおいてもう一度お試しください。"); return; }
+        if (!del.ok) { setSaveError(del.scope ? "フィルターの権限に同意していないため、Gmail のフィルターを変えられません。フィルターの一覧に戻ると出る「再ログイン」から同意し直してください（入力した条件はこのまま残ります）。" : "元のフィルターを Gmail で消せなかったため、保存していません。時間をおいてもう一度お試しください。"); return; }
       }
       const r = await app.actions.createFilters(account, filtersToSave);
       if (r.failed > 0) {
-        setSaveError(r.scope ? "フィルターの権限に同意していないため、Gmail にフィルターを作れません。一覧の「再ログイン」から同意し直してください。"
+        setSaveError(r.scope ? "フィルターの権限に同意していないため、Gmail にフィルターを作れません。フィルターの一覧に戻ると出る「再ログイン」から同意し直してください（入力した条件はこのまま残ります）。"
           : `${r.failed}件のフィルターを Gmail に作れませんでした${r.created > 0 ? `（${r.created}件は作りました）` : ""}。一覧で作られたものを確かめて、時間をおいてもう一度お試しください。`);
         return;
       }
@@ -324,7 +333,8 @@ export function FilterToolModal({ app, mode = "filter" }: { app: MailAppHook; mo
     const sameAcc = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
     const acc = accounts.find(a => sameAcc(a, filterTab)) || accounts[0] || "";
     const state = app.state.filtersByAccount[acc];
-    const filters: GmailFilter[] = state?.status === "ok" ? state.filters : [];
+    // 権限に同意していない（"scope"）アカウントも一覧は読めているので出す（上に再ログインの入口を出す）
+    const filters: GmailFilter[] = filtersReadable(state) ? state.filters : [];
     // 以前の Re:Mail のフィルターで、表せない条件を含むため Gmail へ移せなかったもの（D1 に残っている。消せる）
     const unconvertible = (app.state.unconvertibleFilters as { room: RoomKeyStr; account: string; name: string; reasons: string[] }[]).filter(u => sameAcc(u.account, acc));
     const profiles = app.state.linkedAccountProfiles as Record<string, { name?: string }>;
@@ -344,7 +354,7 @@ export function FilterToolModal({ app, mode = "filter" }: { app: MailAppHook; mo
               </>
             )}
             <FilterAccessNotice account={acc} status={state?.status} sessionEmail={myEmail} onRetry={() => { void app.actions.loadFilters(acc); }} />
-            {state?.status === "ok" && (
+            {filtersReadable(state) && (
               <>
                 <button
                   onClick={() => openCreate(acc)}
@@ -360,7 +370,7 @@ export function FilterToolModal({ app, mode = "filter" }: { app: MailAppHook; mo
                       {deleteConfirmId === f.id ? (
                         <>
                           <span className="text-xs text-gray-300 flex-1">この Gmail のフィルターを削除しますか？（すでに動かしたメールは戻りません）</span>
-                          <button onClick={() => { void app.actions.deleteFilter(acc, f.id); setDeleteConfirmId(null); }} className="text-xs font-bold text-red-400 hover:text-red-300 px-2 flex-shrink-0">はい</button>
+                          <button onClick={() => { setDeleteConfirmId(null); void deleteFromList(acc, f.id); }} className="text-xs font-bold text-red-400 hover:text-red-300 px-2 flex-shrink-0">はい</button>
                           <button onClick={() => setDeleteConfirmId(null)} className="text-xs font-bold text-gray-400 hover:text-white px-2 flex-shrink-0">いいえ</button>
                         </>
                       ) : (

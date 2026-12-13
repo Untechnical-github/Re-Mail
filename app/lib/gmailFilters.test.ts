@@ -3,6 +3,7 @@ import type { ChatConfig } from "../types/mail";
 import {
   conditionSetToQuery, unsupportedConditions, actionToGmail, gmailToAction, parseGmailFilter, describeGmailCriteria, describeGmailAction,
   chatArchiveFilter, chatArchiveOf, filtersToCreate, filterKey, legacyFilterToGmail, criteriaSearchQuery, cleanKeyword,
+  afterFilterLoad, markScopeMissing, filtersReadable, type AccountFilters,
 } from "./gmailFilters";
 
 describe("条件 → Gmail の検索式", () => {
@@ -120,5 +121,28 @@ describe("移行・二重に作らない", () => {
   it("既存のメールに当てるときの検索式", () => {
     expect(criteriaSearchQuery({ from: "a@example.com", query: "has:attachment", negatedQuery: "広告" })).toBe("from:(a@example.com) has:attachment -(広告)");
     expect(criteriaSearchQuery({})).toBeNull();
+  });
+});
+
+describe("権限（gmail.settings.basic）に同意していないアカウントの状態", () => {
+  const f = { id: "f1", criteria: { query: "from:(\"a@example.com\")" }, action: { removeLabelIds: ["INBOX"] } };
+  const ok: AccountFilters = { status: "ok", filters: [f] };
+  it("作成・削除が SCOPE_MISSING で断られたら scope にする（読めている一覧は持ったまま）", () => {
+    expect(markScopeMissing(ok)).toEqual({ status: "scope", filters: [f] });
+    expect(markScopeMissing(undefined)).toEqual({ status: "scope", filters: [] });
+  });
+  it("断られたあとは、一覧の取得が以前の権限で通っても scope のまま（再ログインの入口を消さない）", () => {
+    expect(afterFilterLoad(ok, true)).toEqual({ status: "scope", filters: [f] });
+    expect(afterFilterLoad(ok, false)).toBe(ok);
+    // 読めなかった・ログインが切れたは、そちらを優先して出す
+    expect(afterFilterLoad({ status: "reauth", filters: [] }, true).status).toBe("reauth");
+    expect(afterFilterLoad({ status: "error", filters: [] }, true).status).toBe("error");
+  });
+  it("scope でも一覧は見せる・チャットのアーカイブの判定に使う。読み込み中・失敗は使わない", () => {
+    expect(filtersReadable(ok)).toBe(true);
+    expect(filtersReadable({ status: "scope", filters: [] })).toBe(true);
+    expect(filtersReadable({ status: "loading", filters: [f] })).toBe(false);
+    expect(filtersReadable({ status: "error", filters: [] })).toBe(false);
+    expect(filtersReadable(undefined)).toBe(false);
   });
 });
