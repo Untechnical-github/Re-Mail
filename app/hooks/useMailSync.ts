@@ -358,12 +358,13 @@ export function useMailSync({
   // emails stateへマージする（クリックしてチャットを開いた際に即座に反映されるように）
   // onlyAccount を渡すと、そのアカウントだけを探す（返信元を選ぶ画面は送信元のアカウントのメールしか選べないため、ほかは撃たない）
   // marks を渡すと、スター付き・重要・ラベルの条件も付けて探す（検索モーダル。語が空でも条件だけで探す。ラベルを選んだアカウントだけ）
-  const searchServerSide = async (keyword: string, field: "subject" | "body", onlyAccount?: string, marks?: SearchMarks): Promise<Email[]> => {
+  // onlyAccount は1つのアカウント、または探すアカウントの一覧（検索のアドレスの選択で決まったアカウント）
+  const searchServerSide = async (keyword: string, field: "subject" | "body", onlyAccount?: string | string[], marks?: SearchMarks): Promise<Email[]> => {
     const trimmed = keyword.trim();
     const withMarks = !!marks && hasSearchMarks(marks);
     if (!trimmed && !withMarks) return [];
     const myEmail = session?.user?.email || "";
-    const baseAccounts = onlyAccount ? [onlyAccount] : [myEmail, ...linkedAccountsRef.current];
+    const baseAccounts = Array.isArray(onlyAccount) ? onlyAccount : onlyAccount ? [onlyAccount] : [myEmail, ...linkedAccountsRef.current];
     const accounts = withMarks ? accountsForMarks(marks, baseAccounts) : baseAccounts;
     const escaped = trimmed.replace(/"/g, '\\"');
     const q = !trimmed ? "" : field === "subject" ? `subject:"${escaped}"` : `"${escaped}"`;

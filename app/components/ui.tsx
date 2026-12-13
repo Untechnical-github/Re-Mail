@@ -414,6 +414,28 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
+// アクションバーのボタンの色（ActionBar と、検索結果のアクションバー〔SearchModal〕で同じ見た目にする）
+export function actionBarColorClass(disabled: boolean, danger = false): string {
+  const hoverClass = danger ? "hover:bg-[#DA373C]" : "hover:bg-[#5865F2]";
+  const colorClass = !disabled
+    ? `bg-[#2B2D31] text-gray-200 border border-[#4752C4] ${hoverClass} hover:text-white`
+    : "bg-[#1E1F22] text-gray-400";
+  return `${colorClass} ${disabled ? "opacity-30 pointer-events-none grayscale" : ""}`;
+}
+// メッセージのアクションバーのボタン（文字かアイコン。件数を添える）
+export const ACTION_BAR_MSG_BUTTON = "px-2.5 py-1 text-xs font-bold rounded transition";
+export const ACTION_BAR_MSG_CONTAINER = "flex flex-wrap px-3 py-2 gap-1.5 border-b border-[#1E1F22] bg-[#2B2D31] cursor-default";
+export function ActionBarButton({ label, icon, count, iconMode, danger, disabled, onClick }: {
+  label: string; icon: React.ReactNode; count?: number; iconMode: boolean; danger?: boolean; disabled?: boolean; onClick: () => void;
+}) {
+  const c = count ? `(${count})` : "";
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} className={`${ACTION_BAR_MSG_BUTTON} ${actionBarColorClass(!!disabled, danger)}`}>
+      {iconMode ? <span className="flex items-center justify-center gap-1" title={`${label}${c}`}>{icon}{c && <span className="text-[10px]">{c}</span>}</span> : `${label}${c}`}
+    </button>
+  );
+}
+
 export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }) {
   const modePrefix = isChat ? "chat" : "msg";
   const { selectionMode, selectedIds } = app.state;
@@ -459,12 +481,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
     : "px-2.5 py-1 text-xs font-bold rounded transition";
 
   const getBtnClass = (action: string, danger = false) => {
-    const disabled = isDisabled(action);
-    const hoverClass = danger ? "hover:bg-[#DA373C]" : "hover:bg-[#5865F2]";
-    const colorClass = !disabled
-      ? `bg-[#2B2D31] text-gray-200 border border-[#4752C4] ${hoverClass} hover:text-white`
-      : "bg-[#1E1F22] text-gray-400";
-    return `${btnBase} ${colorClass} ${disabled ? "opacity-30 pointer-events-none grayscale" : ""}`;
+    return `${btnBase} ${actionBarColorClass(isDisabled(action), danger)}`;
   };
 
   const useIconLabels = !!app.state.useIconLabels;

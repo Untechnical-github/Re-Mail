@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { ConditionSet, FindBarBoxKey, TextField, TextRule } from "../../lib/filterMatch";
 import { TEXT_FIELD_LABELS, summarizeConditionSet } from "../../lib/filterSummary";
-import { ADVANCED_BOX_LABELS, MAX_ADVANCED_SETS, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, type AdvancedCriteria } from "../../lib/advancedConditions";
+import { ADVANCED_BOX_LABELS, MAX_ADVANCED_SETS, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, cleanConditionSet, type AdvancedCriteria } from "../../lib/advancedConditions";
+import type { AttachmentKind, DatePreset } from "../../lib/filterMatch";
 
 // 検索とタブで共通の「詳細条件」の画面（README §14.7・§14.3）。以前の Re:Mail 独自フィルターの条件画面を、絞り込み用の部品にしたもの。
 // Gmail のフィルターの条件画面（FilterToolModal。Gmail で表せる条件だけ）とは別。条件セット（AND）を OR でいくつでも足せ、場所・受け取ったアドレスも選べる
@@ -74,9 +75,14 @@ export function ConditionSetForm({ value, onChange }: { value: ConditionSet; onC
       </div>
 
       <div>
+        <div className="text-xs font-bold text-gray-400 mb-1">期間（方向が受信なら受け取った期間、送信なら送った期間）</div>
+        <div className="flex flex-wrap gap-1 text-[11px] font-bold mb-1.5">
+          <button type="button" onClick={() => set("datePreset", undefined)} className={pill(!value.datePreset)}>指定しない</button>
+          {DATE_PRESETS.map(p => <button key={p} type="button" onClick={() => set("datePreset", p as DatePreset)} className={pill(value.datePreset === p)}>{DATE_PRESET_LABELS[p]}</button>)}
+        </div>
         <label className="flex items-center gap-2 cursor-pointer mb-1.5">
           <input type="checkbox" checked={dateOn} onChange={(e) => set("dateRange", e.target.checked ? {} : undefined)} className="accent-[#5865F2]" />
-          <span className="text-xs font-bold text-gray-400">期間</span>
+          <span className="text-xs font-bold text-gray-400">日付の範囲を指定する</span>
         </label>
         {dateOn && (
           <div className="flex flex-wrap items-center gap-2 pl-6">
@@ -92,6 +98,11 @@ export function ConditionSetForm({ value, onChange }: { value: ConditionSet; onC
         <ThreeWayToggle label="返信メール" value={toThree(value.isReply)} onChange={(v) => set("isReply", fromThree(v))} yesLabel="はい" noLabel="いいえ" />
         <ThreeWayToggle label="転送メール" value={toThree(value.isForward)} onChange={(v) => set("isForward", fromThree(v))} yesLabel="はい" noLabel="いいえ" />
         <ThreeWayToggle label="未読・既読" value={toThree(value.isUnread)} onChange={(v) => set("isUnread", fromThree(v))} yesLabel="未読" noLabel="既読" />
+        <ThreeWayToggle label="スター" value={toThree(value.isStarred)} onChange={(v) => set("isStarred", fromThree(v))} yesLabel="スター付き" noLabel="なし" />
+        <ThreeWayToggle label="重要マーク" value={toThree(value.isImportant)} onChange={(v) => set("isImportant", fromThree(v))} yesLabel="重要" noLabel="なし" />
+        <ThreeWayToggle label="宛て先の人数" value={toThree(value.isGroup)} onChange={(v) => set("isGroup", fromThree(v))} yesLabel="グループ宛て" noLabel="個人宛て" />
+        <ThreeWayToggle label="メーリングリスト経由" value={toThree(value.isMailingList)} onChange={(v) => set("isMailingList", fromThree(v))} yesLabel="はい" noLabel="いいえ" />
+        <ThreeWayToggle label="カレンダーの招待" value={toThree(value.isCalendarInvite)} onChange={(v) => set("isCalendarInvite", fromThree(v))} yesLabel="はい" noLabel="いいえ" />
         <div>
           <div className="text-xs font-bold text-gray-400 mb-1">形式</div>
           <div className="flex gap-1 text-[11px] font-bold">
@@ -101,23 +112,61 @@ export function ConditionSetForm({ value, onChange }: { value: ConditionSet; onC
           </div>
         </div>
       </div>
-      <div className="text-[11px] text-gray-500">本文の語・添付・返信・転送・形式は、本文を読み込んだメールだけで判定します（読み込んでいないメールは一致させず、必要な分を読み込みます）</div>
+      <div>
+        <div className="text-xs font-bold text-gray-400 mb-1">宛先の役割（受信は自分がいた欄。送信は相手がいる欄）</div>
+        <div className="flex gap-1 text-[11px] font-bold">
+          <button type="button" onClick={() => set("recipientRole", undefined)} className={pill(!value.recipientRole)}>問わない</button>
+          <button type="button" onClick={() => set("recipientRole", "to")} className={pill(value.recipientRole === "to")}>To</button>
+          <button type="button" onClick={() => set("recipientRole", "cc")} className={pill(value.recipientRole === "cc")}>Cc</button>
+          <button type="button" onClick={() => set("recipientRole", "bcc")} className={pill(value.recipientRole === "bcc")}>Bcc</button>
+        </div>
+        <div className="text-[11px] text-gray-500 mt-1">受信の Bcc は「To にも Cc にも自分がいない」もの（Bcc・メーリングリスト・自動転送など）。送信の Bcc は自分が Bcc を付けて送ったもの</div>
+      </div>
+
+      <div>
+        <div className="text-xs font-bold text-gray-400 mb-1">添付の種類・ファイル名</div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <select value={value.attachmentType || ""} onChange={(e) => set("attachmentType", (e.target.value || undefined) as AttachmentKind | undefined)} className="bg-[#1E1F22] text-xs text-gray-200 rounded px-1.5 py-1.5">
+            <option value="">種類を問わない</option>
+            {ATTACHMENT_KINDS.map(k => <option key={k} value={k}>{ATTACHMENT_KIND_LABELS[k]}</option>)}
+          </select>
+          <input type="text" value={value.attachmentName || ""} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => set("attachmentName", e.target.value || undefined)} placeholder="名前の語・拡張子（例 .pdf）"
+            className="flex-1 min-w-[140px] bg-[#1E1F22] text-xs text-gray-200 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-[#5865F2]" />
+        </div>
+      </div>
+
+      <div>
+        <div className="text-xs font-bold text-gray-400 mb-1">サイズ</div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <select value={value.size?.comparison || ""} onChange={(e) => set("size", e.target.value ? { comparison: e.target.value as "larger" | "smaller", bytes: value.size?.bytes || 1024 * 1024 } : undefined)} className="bg-[#1E1F22] text-xs text-gray-200 rounded px-1.5 py-1.5">
+            <option value="">問わない</option>
+            <option value="larger">より大きい</option>
+            <option value="smaller">より小さい</option>
+          </select>
+          {value.size && (
+            <>
+              <input type="number" min={0.1} step={0.1} value={Math.round((value.size.bytes / (1024 * 1024)) * 10) / 10}
+                onChange={(e) => { const mb = Number(e.target.value); if (Number.isFinite(mb) && mb > 0 && mb < 2048) set("size", { comparison: value.size!.comparison, bytes: Math.round(mb * 1024 * 1024) }); }}
+                className="w-24 bg-[#1E1F22] text-xs text-gray-200 rounded px-2 py-1.5" />
+              <span className="text-xs text-gray-400">MB</span>
+            </>
+          )}
+        </div>
+      </div>
+      <div className="text-[11px] text-gray-500">本文の語・添付・返信・転送・形式・招待は、本文を読み込んだメールだけで判定します（読み込んでいないメールは一致させません。検索では「検索」を押したときに必要な分を読み込みます）。サイズ・メーリングリストは、分からない古いメールには一致させません</div>
     </div>
   );
 }
 
-// 空の語の条件を落とした条件セット（何も無ければ null）
-function cleanSet(s: ConditionSet): ConditionSet | null {
-  const rules = (s.textRules || []).filter(r => r.keyword.trim());
-  const next: ConditionSet = { ...s };
-  if (rules.length > 0) next.textRules = rules; else delete next.textRules;
-  if (next.dateRange && !next.dateRange.from && !next.dateRange.to) delete next.dateRange;
-  return Object.keys(next).length > 0 ? next : null;
-}
+const cleanSet = cleanConditionSet;
 
 // 詳細条件の全体（条件セットの OR の一覧・場所・受け取ったアドレス）。条件セットはその場で開いて編集する
-export function AdvancedConditionsEditor({ value, onChange, showBoxes, ownAddressOptions }: {
+export function AdvancedConditionsEditor({ value, onChange, showBoxes, ownAddressOptions, allowOr = true, showOwnAddresses = true }: {
   value: AdvancedCriteria; onChange: (v: AdvancedCriteria) => void;
+  // 条件セットの OR を使うか（タブは使う。検索は条件セット1つだけで、OR の画面を出さない）
+  allowOr?: boolean;
+  // 受け取ったアドレスを出すか（検索は自分のアドレスの選択が別にあるので出さない）
+  showOwnAddresses?: boolean;
   // 場所を出すか（検索は自分の場所の絞り込みがあるので出さない）
   showBoxes: boolean;
   // 受け取ったアドレスの選択肢（2つ以上あるときだけ出す）
@@ -140,6 +189,15 @@ export function AdvancedConditionsEditor({ value, onChange, showBoxes, ownAddres
     return next.length > 0 ? next : undefined;
   };
   const ownShown = [...new Set([...ownAddressOptions, ...(value.ownAddresses || [])])];
+
+  // OR を使わないとき（検索）：条件セット1つをその場で直接編集する
+  if (!allowOr) {
+    const only = value.conditionSets[0] || {};
+    return (
+      // 入力中の空の語も残す（使う側で cleanConditionSet してから当てる）
+      <ConditionSetForm value={only} onChange={(v) => onChange({ ...value, conditionSets: Object.keys(v).length > 0 ? [v] : [] })} />
+    );
+  }
 
   if (editing !== null) {
     return (
@@ -178,7 +236,7 @@ export function AdvancedConditionsEditor({ value, onChange, showBoxes, ownAddres
           </div>
         </div>
       )}
-      {ownShown.length >= 2 || (value.ownAddresses?.length ?? 0) > 0 ? (
+      {showOwnAddresses && (ownShown.length >= 2 || (value.ownAddresses?.length ?? 0) > 0) ? (
         <div>
           <div className="text-xs font-bold text-gray-400 mb-1">受け取ったアドレス（選ばなければ問わない）</div>
           <div className="flex flex-wrap gap-1 text-[11px] font-bold">

@@ -57,3 +57,34 @@ export function toggleSearchLabel(m: SearchMarks, account: string, id: string): 
   if (next.length > 0) labels[account] = next;
   return { ...m, labels };
 }
+
+// ---- 検索のアドレスの選択（2026-12-13。アカウントのチェックの代わり） ----
+// 自分のアドレス（主アドレス・sendAs・受信専用）をアカウントをまたいで並べ、選んだアドレスで絞る。アドレスを選べばアカウントは決まる。
+// 何も選ばなければ、すべてのアカウント・すべてのアドレス
+export type SearchAddressOption = { address: string; account: string };
+export function searchAddressOptions(accounts: readonly string[], addressesOf: (account: string) => readonly string[]): SearchAddressOption[] {
+  const seen = new Set<string>();
+  const out: SearchAddressOption[] = [];
+  for (const account of accounts) {
+    for (const raw of [account, ...addressesOf(account)]) {
+      const address = (raw || "").trim().toLowerCase();
+      if (!address.includes("@") || seen.has(address)) continue;
+      seen.add(address);
+      out.push({ address, account });
+    }
+  }
+  return out;
+}
+// 選んだアドレスのアカウント（選んでいなければすべて）。並びは accounts のまま
+export function accountsForAddresses(selected: readonly string[], options: readonly SearchAddressOption[], accounts: readonly string[]): string[] {
+  if (selected.length === 0) return [...accounts];
+  const want = new Set(selected.map(a => a.toLowerCase()));
+  const hit = new Set(options.filter(o => want.has(o.address)).map(o => o.account.toLowerCase()));
+  return accounts.filter(a => hit.has(a.toLowerCase()));
+}
+// メールの自分のアドレス（ownAddress）が選んだアドレスのどれかか（選んでいなければ常に合う）
+export function matchesSelectedAddress(ownAddress: string | undefined, selected: readonly string[]): boolean {
+  if (selected.length === 0) return true;
+  const own = (ownAddress || "").trim().toLowerCase();
+  return selected.some(a => a.toLowerCase() === own);
+}

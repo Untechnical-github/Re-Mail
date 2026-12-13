@@ -359,7 +359,7 @@ describe("parseMessageLite（本文を取らない軽い取得）", () => {
       expect(params.getAll("metadataHeaders")).toContain(h);
     }
     expect(params.get("fields")).toBe(LITE_MESSAGE_FIELDS);
-    expect(LITE_MESSAGE_FIELDS).toBe("id,threadId,snippet,labelIds,internalDate,payload/headers");
+    expect(LITE_MESSAGE_FIELDS).toBe("id,threadId,snippet,labelIds,internalDate,sizeEstimate,payload/headers");
     expect(LITE_MESSAGE_FIELDS).not.toMatch(/parts|body/);
   });
 });

@@ -14,7 +14,7 @@ export type GmailMessagePart = {
   body?: { data?: string; size?: number; attachmentId?: string };
   parts?: GmailMessagePart[];
 };
-export type GmailMessage = { id: string; threadId: string; snippet?: string; labelIds?: string[]; internalDate?: string; payload?: GmailMessagePart };
+export type GmailMessage = { id: string; threadId: string; snippet?: string; labelIds?: string[]; internalDate?: string; sizeEstimate?: number; payload?: GmailMessagePart };
 
 // 入力の上限。超えた分は処理せず打ち切る（壊れたメールや悪意のあるメールで Worker や画面を固めないため）
 export const LIMITS = {
@@ -121,6 +121,16 @@ export function extractAttachments(payload: GmailMessagePart | undefined, html?:
     if (filename) results.push({ filename, mimeType, size: part.body.size || 0, attachmentId: part.body.attachmentId });
   });
   return results;
+}
+
+// カレンダーの招待のパート（text/calendar・application/ics、または .ics の名前）があるか。walkParts の上限の中で見る
+export function hasCalendarPart(payload: GmailMessagePart | undefined): boolean {
+  let found = false;
+  walkParts(payload, (part) => {
+    const mt = (part.mimeType || "").toLowerCase();
+    if (mt === "text/calendar" || mt === "application/ics" || /\.ics$/i.test(part.filename || "")) found = true;
+  });
+  return found;
 }
 
 // Content-ID を持つパート（HTML 本文から cid: で参照される画像など）。転送で本文中の画像を引き継ぐために使う
@@ -387,7 +397,10 @@ function parseHeaderFields(message: GmailMessage) {
   const references = getHeader(headers, "References") || undefined;
   const internalDate = parseInternalDate(message.internalDate);
   const receivedAt = topReceivedTime(headers);
-  return { id: message.id, threadId: message.threadId, subject, from, to, cc, bcc, deliveredTo, replyTo, date, internalDate, receivedAt, labelIds, messageIdHeader, references };
+  // メーリングリスト経由か（List-Id。無ければ "" ＝無いと分かっている）。大きさは Gmail の sizeEstimate（検索・タブの条件にだけ使う）
+  const listId = (getHeader(headers, "List-Id") || "").slice(0, 320);
+  const sizeEstimate = typeof message.sizeEstimate === "number" && Number.isFinite(message.sizeEstimate) ? message.sizeEstimate : undefined;
+  return { id: message.id, threadId: message.threadId, subject, from, to, cc, bcc, deliveredTo, replyTo, date, internalDate, receivedAt, labelIds, messageIdHeader, references, listId, ...(sizeEstimate !== undefined ? { sizeEstimate } : {}) };
 }
 
 export function parseMessageDetail(message: GmailMessage) {
@@ -414,16 +427,18 @@ export function parseMessageDetail(message: GmailMessage) {
 
   const attachments = extractAttachments(payload, rawHtmlForCheck);
   const hasHtml = !!htmlBodyForLinks;
-  return { ...h, body: cleansedBody, snippet: message.snippet, htmlLinks, attachments, inReplyTo, isForward, hasHtml };
+  const hasCalendar = hasCalendarPart(payload);
+  return { ...h, body: cleansedBody, snippet: message.snippet, htmlLinks, attachments, inReplyTo, isForward, hasHtml, hasCalendar };
 }
 
 // 一覧の軽い取得（本文の中身を取らない。README §11.1）：Gmail の format=metadata で、必要なヘッダーだけを metadataHeaders で指定する
 // （format の指定が無いと本文込みの full として数えられ、1通あたりの利用上限の消費が3倍になる。README §11.1）。
 // metadata ではパートの組み立てが返らないので、添付の一覧と HTML かどうかは分からない（本文を取ったときに入る）
 export const LITE_METADATA_HEADERS = [
-  "From", "To", "Cc", "Bcc", "Subject", "Date", "Message-ID", "In-Reply-To", "References", "Reply-To", "Delivered-To", "Received",
+  "From", "To", "Cc", "Bcc", "Subject", "Date", "Message-ID", "In-Reply-To", "References", "Reply-To", "Delivered-To", "Received", "List-Id",
 ] as const;
-export const LITE_MESSAGE_FIELDS = "id,threadId,snippet,labelIds,internalDate,payload/headers";
+// sizeEstimate は検索・タブのサイズの条件に使う（同じ取得の中の値なので、呼び出しも利用量も増えない）
+export const LITE_MESSAGE_FIELDS = "id,threadId,snippet,labelIds,internalDate,sizeEstimate,payload/headers";
 // messages.get のクエリ（? のあと）。バッチの中の1通ごとに付ける
 export function liteMessageQuery(): string {
   return `format=metadata&${LITE_METADATA_HEADERS.map(h => `metadataHeaders=${encodeURIComponent(h)}`).join("&")}&fields=${encodeURIComponent(LITE_MESSAGE_FIELDS)}`;

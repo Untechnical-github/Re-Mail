@@ -52,6 +52,9 @@ export function unsupportedConditions(set: ConditionSet): string[] {
   if (set.isForward !== undefined) out.push("転送メールか");
   if (set.format !== undefined) out.push("HTML／テキスト");
   if (set.dateRange) out.push("期間");
+  // 検索・タブだけの条件（フィルターの画面には出ないが、念のため）
+  if (set.recipientRole || set.datePreset || set.attachmentType || set.attachmentName || set.size || set.isStarred !== undefined || set.isImportant !== undefined
+    || set.isGroup !== undefined || set.isMailingList !== undefined || set.isCalendarInvite !== undefined) out.push("検索・タブだけの条件");
   for (const r of set.textRules || []) if (r && !cleanKeyword(r.keyword)) out.push("使えない文字だけの語");
   return out;
 }

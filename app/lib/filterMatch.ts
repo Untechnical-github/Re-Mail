@@ -1,6 +1,8 @@
 // フィルターツール（作成/アーカイブ/ピン留め/移動/削除）と検索バーで共有する、
 // メールが自分の送信したものかどうかの判定・保存場所判定・条件マッチングロジック。
 import type { Email } from "../types/email";
+import { splitAddressList, parseAddress } from "./mime";
+import { receivedRole } from "./composeRecipients";
 
 // 判定に使うフィールドだけを持つメール（テストや送信直後の仮オブジェクトでは一部が欠けている）
 type MatchableEmail = Partial<Email>;
@@ -96,7 +98,29 @@ export type ConditionSet = {
   format?: "html" | "text";
   // 未読（true）か既読（false）か。未指定は問わない（Gmail の UNREAD ラベルで判断する）
   isUnread?: boolean;
+  // ---- 2026-12-13 に足した、検索・タブの詳細条件（Gmail のフィルターでは使わない。gmailFilters.ts の unsupportedConditions） ----
+  // 宛先の役割：受け取ったメールは自分（エイリアスを含む）が To / Cc のどちらにいたか（どちらにもいなければ bcc＝Bcc・メーリングリスト・自動転送など）。
+  // 送ったメールは、その欄に相手がいるか（cc なら Cc を付けて送った）
+  recipientRole?: "to" | "cc" | "bcc";
+  // 相対の期間（今日・昨日・直近7日・直近30日・今週・今月・今年）。dateRange と両方あれば両方を満たすもの。方向と合わせて「受け取った期間」「送った期間」
+  datePreset?: DatePreset;
+  // 添付の種類・ファイル名の語（拡張子も含む。本文を取ったメールだけで判定）
+  attachmentType?: AttachmentKind;
+  attachmentName?: string;
+  // 大きさ（Gmail の sizeEstimate。分からないメールは一致させない）
+  size?: { comparison: "larger" | "smaller"; bytes: number };
+  // スター付き・重要マーク（Gmail の STARRED / IMPORTANT）
+  isStarred?: boolean;
+  isImportant?: boolean;
+  // グループ宛て（自分を除く参加者が2人以上）か、個人宛て（1人）か
+  isGroup?: boolean;
+  // メーリングリスト経由（List-Id ヘッダー）か。分からないメール（古いキャッシュ）は一致させない
+  isMailingList?: boolean;
+  // カレンダーの招待（text/calendar のパート・.ics の添付）か。本文を取ったメールだけで判定
+  isCalendarInvite?: boolean;
 };
+export type DatePreset = "today" | "yesterday" | "7d" | "30d" | "thisWeek" | "thisMonth" | "thisYear";
+export type AttachmentKind = "image" | "pdf" | "document" | "spreadsheet" | "presentation" | "archive" | "audio" | "video" | "calendar";
 
 export type FilterCriteria = {
   // OR結合される条件セットの配列。空/未指定は「内容条件なし＝保存場所条件だけで絞り込む」を意味する
@@ -116,7 +140,7 @@ export type FilterCriteria = {
 // isOwn はそのメールが自分の送ったメールか（groupEmails.ts の isOwnMail。チャットへの分け方と同じ判定）。方向（受信／送信）の条件に使い、
 // 渡さないときは From が mine のどれかか（isMineEmail）で決める。mine には sendAs の別アカウント（相互に sendAs 登録した連携アカウント）も入るため、
 // From だけで決めるとそのアカウントから届いたメールが送ったメールになり、「受信」の継続フィルターが効かなかった（2026-12-11 本番）
-export type OwnMatchContext = { mine?: string[]; ownAddress?: string; isOwn?: boolean };
+export type OwnMatchContext = { mine?: string[]; ownAddress?: string; isOwn?: boolean; now?: number };
 
 // 受け取ったアドレスの条件に合うか（指定なしは常に合う）
 export function matchesOwnAddressCondition(criteria: Pick<FilterCriteria, "ownAddresses">, ownAddress: string): boolean {
@@ -182,7 +206,7 @@ function matchesTextRule(email: MatchableEmail, rule: TextRule, isSent: boolean,
   return rule.mode === "not_contains" ? !contains : contains;
 }
 
-function matchesConditionSet(email: MatchableEmail, set: ConditionSet, isSent: boolean): boolean {
+function matchesConditionSet(email: MatchableEmail, set: ConditionSet, isSent: boolean, mine: string[] = [], now: number = Date.now()): boolean {
   if (set.direction) {
     if (set.direction === "received" && isSent) return false;
     if (set.direction === "sent" && !isSent) return false;
@@ -225,7 +249,116 @@ function matchesConditionSet(email: MatchableEmail, set: ConditionSet, isSent: b
     if (unread !== set.isUnread) return false;
   }
 
+  return matchesExtraConditions(email, set, isSent, mine, now);
+}
+
+// ---- 2026-12-13 に足した条件（検索・タブ） ----
+
+// 相対の期間の始まりと終わり（閲覧している端末の時刻で。週は月曜から）
+export function datePresetRange(preset: DatePreset, now: number): { start: number; end: number } {
+  const d = new Date(now);
+  const dayStart = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const today = dayStart(d);
+  const DAY = 86_400_000;
+  switch (preset) {
+    case "today": return { start: today, end: today + DAY - 1 };
+    case "yesterday": return { start: today - DAY, end: today - 1 };
+    case "7d": return { start: today - 6 * DAY, end: today + DAY - 1 };
+    case "30d": return { start: today - 29 * DAY, end: today + DAY - 1 };
+    case "thisWeek": { const back = (d.getDay() + 6) % 7; return { start: dayStart(new Date(d.getFullYear(), d.getMonth(), d.getDate() - back)), end: today + DAY - 1 }; }
+    case "thisMonth": return { start: new Date(d.getFullYear(), d.getMonth(), 1).getTime(), end: today + DAY - 1 };
+    case "thisYear": return { start: new Date(d.getFullYear(), 0, 1).getTime(), end: today + DAY - 1 };
+  }
+}
+
+const KIND_EXT: Record<AttachmentKind, RegExp> = {
+  image: /\.(jpe?g|png|gif|webp|heic|heif|bmp|tiff?|svg)$/i,
+  pdf: /\.pdf$/i,
+  document: /\.(docx?|odt|rtf|txt|pages|md)$/i,
+  spreadsheet: /\.(xlsx?|ods|csv|tsv|numbers)$/i,
+  presentation: /\.(pptx?|odp|key)$/i,
+  archive: /\.(zip|rar|7z|tar|gz|tgz|bz2|xz|lzh)$/i,
+  audio: /\.(mp3|m4a|wav|aac|flac|ogg|opus)$/i,
+  video: /\.(mp4|mov|m4v|avi|mkv|webm|wmv)$/i,
+  calendar: /\.ics$/i,
+};
+const KIND_MIME: Record<AttachmentKind, (m: string) => boolean> = {
+  image: m => m.startsWith("image/"),
+  pdf: m => m === "application/pdf",
+  document: m => m.includes("wordprocessingml") || m === "application/msword" || m === "application/rtf" || m === "text/plain" || m.includes("opendocument.text"),
+  spreadsheet: m => m.includes("spreadsheetml") || m === "application/vnd.ms-excel" || m === "text/csv" || m.includes("opendocument.spreadsheet"),
+  presentation: m => m.includes("presentationml") || m === "application/vnd.ms-powerpoint" || m.includes("opendocument.presentation"),
+  archive: m => /zip|x-rar|x-7z|x-tar|gzip|x-bzip/.test(m),
+  audio: m => m.startsWith("audio/"),
+  video: m => m.startsWith("video/"),
+  calendar: m => m === "text/calendar" || m === "application/ics",
+};
+export function attachmentKindOf(a: { filename?: string; mimeType?: string }): AttachmentKind | null {
+  const name = (a.filename || "").slice(-300), mime = (a.mimeType || "").toLowerCase();
+  for (const k of Object.keys(KIND_EXT) as AttachmentKind[]) if (KIND_EXT[k].test(name) || KIND_MIME[k](mime)) return k;
+  return null;
+}
+
+// 自分を除く参加者の数（送ったメールは To＋Cc、受け取ったメールは差出人＋To＋Cc。groupEmails.ts の participantsOf と同じ数え方。上限あり）
+export function otherParticipantCount(email: MatchableEmail, mine: string[], isSent: boolean): number {
+  const me = new Set(mine.map(a => a.trim().toLowerCase()));
+  const listed = [email.to, email.cc].flatMap(h => splitAddressList((h || "").slice(0, 200_000))).slice(0, 500).map(parseAddress);
+  const entries = isSent ? listed : [parseAddress(email.from || ""), ...listed];
+  const set = new Set<string>();
+  for (const { address } of entries) {
+    const a = address.trim().toLowerCase();
+    if (a && a.includes("@") && !me.has(a)) set.add(a);
+  }
+  return set.size;
+}
+
+// 宛先の役割。受け取ったメールは自分がいた欄（composeRecipients.ts の receivedRole。To にも Cc にもいなければ bcc）、
+// 送ったメールはその欄に相手がいるか
+export function matchesRecipientRole(email: MatchableEmail, role: "to" | "cc" | "bcc", isSent: boolean, mine: string[]): boolean {
+  if (isSent) {
+    const h = role === "to" ? email.to : role === "cc" ? email.cc : email.bcc;
+    return splitAddressList((h || "").slice(0, 200_000)).some(e => parseAddress(e).address.includes("@"));
+  }
+  const r = receivedRole(email, mine);
+  return role === "to" ? r === "To" : role === "cc" ? r === "Cc" : r === "宛先に自分なし";
+}
+
+function matchesExtraConditions(email: MatchableEmail, set: ConditionSet, isSent: boolean, mine: string[], now: number): boolean {
+  if (set.recipientRole && !matchesRecipientRole(email, set.recipientRole, isSent, mine)) return false;
+  if (set.datePreset) {
+    const t = new Date(email.date ?? NaN).getTime();
+    if (isNaN(t)) return false;
+    const { start, end } = datePresetRange(set.datePreset, now);
+    if (t < start || t > end) return false;
+  }
+  if (set.attachmentType || set.attachmentName) {
+    const list = email.attachments || [];
+    const name = (set.attachmentName || "").trim().toLowerCase();
+    const ok = list.some(a => (!set.attachmentType || attachmentKindOf(a) === set.attachmentType) && (!name || (a.filename || "").toLowerCase().includes(name)));
+    // 招待は添付の一覧に出ない text/calendar のパートのこともある
+    if (!ok && !(set.attachmentType === "calendar" && !name && email.hasCalendar)) return false;
+  }
+  if (set.size) {
+    if (typeof email.sizeEstimate !== "number") return false;
+    if (set.size.comparison === "larger" ? !(email.sizeEstimate > set.size.bytes) : !(email.sizeEstimate < set.size.bytes)) return false;
+  }
+  if (set.isStarred !== undefined && !!email.labelIds?.includes("STARRED") !== set.isStarred) return false;
+  if (set.isImportant !== undefined && !!email.labelIds?.includes("IMPORTANT") !== set.isImportant) return false;
+  if (set.isGroup !== undefined && (otherParticipantCount(email, mine, isSent) >= 2) !== set.isGroup) return false;
+  if (set.isMailingList !== undefined) {
+    if (typeof email.listId !== "string") return false;
+    if (!!email.listId !== set.isMailingList) return false;
+  }
+  if (set.isCalendarInvite !== undefined) {
+    const has = !!email.hasCalendar || (email.attachments || []).some(a => attachmentKindOf(a) === "calendar");
+    if (has !== set.isCalendarInvite) return false;
+  }
   return true;
+}
+
+// ヘッダー・大きさが分からない（古いキャッシュの）メールでは判定できない条件か。分からないメールは一致させず、取り直す対象にする
+export function setNeedsHeaderInfo(set: ConditionSet, email: MatchableEmail): boolean {
+  return (!!set.size && typeof email.sizeEstimate !== "number") || (set.isMailingList !== undefined && typeof email.listId !== "string");
 }
 
 // 本文を取ってからでないと判断できない条件があるか（本文の語・転送・HTML かテキストか・添付・返信。
@@ -234,6 +367,7 @@ export function criteriaNeedsContent(criteria: FilterCriteria): boolean {
   try {
     return getConditionSets(criteria).some(set => !set || typeof set !== "object"
       || set.hasAttachment !== undefined || set.isReply !== undefined || set.isForward !== undefined || set.format !== undefined
+      || set.attachmentType !== undefined || !!set.attachmentName || set.isCalendarInvite !== undefined
       || (Array.isArray(set.textRules) && set.textRules.some(r => !r || (r.field !== "from" && r.field !== "to" && r.field !== "recipientName" && r.field !== "recipientAddress" && r.field !== "subject"))));
   } catch {
     return true;
@@ -272,7 +406,8 @@ function messageMatchesFilterUnsafe(email: MatchableEmail, criteria: FilterCrite
   const isSent = typeof own?.isOwn === "boolean" ? own.isOwn : isMineEmail(email, mine);
   const sets = getConditionSets(criteria);
   if (sets.length > 0) {
-    if (!sets.some(set => matchesConditionSet(email, set, isSent))) return false;
+    const mineList = Array.isArray(mine) ? mine : [mine];
+    if (!sets.some(set => matchesConditionSet(email, set, isSent, mineList, own?.now))) return false;
   }
 
   return true;
