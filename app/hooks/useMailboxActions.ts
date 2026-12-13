@@ -9,16 +9,27 @@ import { type RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
 import { nameAfterReset } from "../lib/configName";
 import { isShownEmail, type VisibleBoxes } from "../lib/visibleBoxes";
 import { logError, logWarn } from "../lib/safeLog";
-import { applyStarLabels, isStarred } from "../lib/starred";
-import { recordStarOverrides, clearStarOverrides, saveStarOverrides, type StarOverrides } from "../lib/labelOverrides";
+import { recordLabelOverrides, clearLabelOverrides, saveLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
+import { STARRED_LABEL_ID, IMPORTANT_LABEL_ID, labelChangeFromSelection, labelChangeAffects, applyLabelChange, restoreLabels } from "../lib/gmailLabels";
+import type { LabelChange } from "../lib/mailboxOps";
 import { emailIdsByAccount, groupIdsByAccount, type MoveDestination, type MoveGroup } from "../lib/mailboxOps";
 import type { AccountSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
 
 
+// 付け外しの説明（失敗の知らせに使う）
+function describeLabelChange(c: LabelChange): string {
+  const one = c.addLabelIds.length + c.removeLabelIds.length === 1;
+  if (one && c.addLabelIds[0] === STARRED_LABEL_ID) return "スターを付ける";
+  if (one && c.removeLabelIds[0] === STARRED_LABEL_ID) return "スターを外す";
+  if (one && c.addLabelIds[0] === IMPORTANT_LABEL_ID) return "重要マークを付ける";
+  if (one && c.removeLabelIds[0] === IMPORTANT_LABEL_ID) return "重要マークを外す";
+  return "ラベルの";
+}
+
 export function useMailboxActions({
-  session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, starOverridesRef,
+  session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, labelOverridesRef,
   chatConfigsRef, updateChatConfigByRoomKey,
   resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
   showErrorToast, accountSettings, emailModal,
@@ -33,7 +44,7 @@ export function useMailboxActions({
   allUniqueEmails: Email[];
   setEmails: SetState<Email[]>;
   // 自分で付け外ししたスターの記録（lib/labelOverrides.ts）
-  starOverridesRef: MutableRefObject<StarOverrides>;
+  labelOverridesRef: MutableRefObject<LabelOverrides>;
   chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
   updateChatConfigByRoomKey: ConfigsApi["updateChatConfigByRoomKey"];
   resolveMessageAccountEmail: (messageId: string, accountHint?: string) => string;
@@ -78,46 +89,57 @@ export function useMailboxActions({
   // メールをアカウントごとに分ける（チャット単位の操作は、選んだチャットのメールの accountId で送る）
   const idsByAccount = (list: Email[]) => emailIdsByAccount(list, session?.user?.email || "");
 
-  // メッセージにスターを付ける・外す（Gmail の STARRED ラベル。メッセージのピン留めは廃止してこれに一本化した。README §13.10）。
-  // 画面はすぐに変え、Gmail にはアカウントごとに1回だけ送る。失敗したら画面を元に戻して知らせる。
-  // 送信直後の仮 ID は Gmail に無いので対象にしない。ゴミ箱・迷惑メールのメールにも付け外しできる（純正 Gmail と同じ）。
-  // すでにその状態のメールは送らない（Gmail の呼び出しを増やさないため）。外すときの確認は出さない。
-  // modal状態に依存しないため、モーダルからの実行とほかのフックの両方から呼べる
-  const applyStarToIds = (ids: string[], starred: boolean, account?: string) => {
+  // メッセージのラベル（スター・重要マーク・ユーザーのラベル）を付け外しする（Gmail の batchModify。README §13.10）。
+  // selection はラベル ID → 付けるなら true。選んだメールすべてを、その状態に揃える（一部だけ付いていたものも揃う）。
+  // 画面はすぐに変え、Gmail にはアカウントごとに1回だけ送る（keepalive：送った直後に再読み込み・タブを閉じても止めない）。失敗したら、
+  // 触ったラベルだけを元に戻して知らせる。送信直後の仮 ID は Gmail に無いので対象にしない。すでにその状態のメールは送らない。
+  // ゴミ箱・迷惑メールのメールにも付け外しできる（純正 Gmail と同じ）。確認は出さない。
+  // 付け外しの記録（labelOverrides）を先に入れ、古い取得の結果で戻さない。modal状態に依存しないため、モーダルからもほかのフックからも呼べる
+  const applyLabelsToIds = (ids: string[], selection: Record<string, boolean>, account?: string) => {
+    const change = labelChangeFromSelection(selection);
+    if (change.addLabelIds.length === 0 && change.removeLabelIds.length === 0) return;
     const wanted = new Set(ids);
-    const targets = allUniqueEmails.filter(e => wanted.has(e.id) && isTargetCopy(e, account) && !e.id.startsWith("fake-") && isStarred(e) !== starred);
+    const targets = allUniqueEmails.filter(e => wanted.has(e.id) && isTargetCopy(e, account) && !e.id.startsWith("fake-") && labelChangeAffects(e, change));
     if (targets.length === 0) return;
     const myEmail = session?.user?.email || "";
-    const changed = new Set(targets.map(e => e.id));
-    // account ごとの変更（そのアカウントのメールだけを変える）
-    const setStar = (accountEmail: string, accountIds: Set<string>, value: boolean) =>
-      setEmails(prev => prev.map(e => (accountIds.has(e.id) && (e.accountId || myEmail) === accountEmail ? applyStarLabels(e, value) : e)));
-    const groups = groupIdsByAccount([...changed], id => targetAccount(id, account), myEmail);
+    const touched = [...change.addLabelIds, ...change.removeLabelIds];
+    const appliedSelection: Record<string, boolean> = Object.fromEntries([...change.addLabelIds.map(id => [id, true]), ...change.removeLabelIds.map(id => [id, false])]);
+    const storage = typeof window === "undefined" ? null : window.sessionStorage;
+    const groups = groupIdsByAccount([...new Set(targets.map(e => e.id))], id => targetAccount(id, account), myEmail);
     groups.forEach((accountIds, accountEmail) => {
       const idSet = new Set(accountIds);
-      // 先に操作を記録する（これ以降の画面の一覧への書き込みは、この間のスターの有無を重ねる。古い取得の結果で戻さないため）
+      const isMine = (e: Email) => idSet.has(e.id) && (e.accountId || myEmail) === accountEmail;
+      // 元のラベル（失敗したとき、触ったラベルだけここへ戻す）
+      const originals = new Map(targets.filter(isMine).map(e => [e.id, e.labelIds || []] as const));
       const refs = accountIds.map(id => ({ id, accountId: accountEmail }));
-      recordStarOverrides(starOverridesRef.current, refs, starred, myEmail, Date.now());
-      saveStarOverrides(typeof window === "undefined" ? null : window.sessionStorage, starOverridesRef.current, Date.now());
-      setStar(accountEmail, idSet, starred);
-      const label = starred ? "スターを付ける" : "スターを外す";
+      // 先に操作を記録する（これ以降の画面の一覧への書き込みは、この間のラベルの有無を重ねる。古い取得の結果で戻さないため）
+      recordLabelOverrides(labelOverridesRef.current, refs, appliedSelection, myEmail, Date.now());
+      saveLabelOverrides(storage, labelOverridesRef.current, Date.now());
+      setEmails(prev => prev.map(e => (isMine(e) ? applyLabelChange(e, change) : e)));
+      const label = describeLabelChange(change);
       // 失敗したら、記録を消してから画面を戻す（記録が残っていると戻せない）
-      const revert = (message: string) => { clearStarOverrides(starOverridesRef.current, refs, myEmail); saveStarOverrides(typeof window === "undefined" ? null : window.sessionStorage, starOverridesRef.current, Date.now()); setStar(accountEmail, idSet, !starred); showErrorToast(message); };
-      // keepalive：送った直後に再読み込み・タブを閉じても、Gmail への反映を途中で止めない
-      fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true, body: JSON.stringify({ action: "markStar", accountEmail, ids: accountIds, starred }) })
+      const revert = (message: string) => {
+        clearLabelOverrides(labelOverridesRef.current, refs, myEmail, touched);
+        saveLabelOverrides(storage, labelOverridesRef.current, Date.now());
+        setEmails(prev => prev.map(e => (isMine(e) && originals.has(e.id) ? restoreLabels(e, originals.get(e.id), change) : e)));
+        showErrorToast(message);
+      };
+      fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true, body: JSON.stringify({ action: "modifyLabels", accountEmail, ids: accountIds, ...change }) })
         .then(res => {
           if (res.ok) return;
-          logWarn("star.request", { status: res.status, count: accountIds.length });
+          logWarn("labels.modify", { status: res.status, count: accountIds.length });
           revert(res.status === 401
             ? `${label}操作が Gmail に反映されませんでした（ログインが切れています）。プロフィールのボタンから再ログインしてから、もう一度お試しください。画面は元に戻しました。`
             : `${label}操作が Gmail に反映されませんでした。画面は元に戻しました。時間をおいてもう一度お試しいただくか、純正 Gmail で操作してください。`);
         })
         .catch(e => {
-          logError("star.request", {}, e);
+          logError("labels.modify", {}, e);
           revert(`${label}操作が Gmail に反映されなかった可能性があります。画面は元に戻しました。通信状況を確認して、もう一度お試しください。`);
         });
     });
   };
+  // スターだけを付け外しする（以前の呼び方）
+  const applyStarToIds = (ids: string[], starred: boolean, account?: string) => applyLabelsToIds(ids, { [STARRED_LABEL_ID]: starred }, account);
   // チャットのピン留め：一覧の上に固定するだけ（上限なし。メールを読み込み足すことはしない）
   const applyPinToRooms = (rooms: RoomKeyStr[]) => {
     rooms.forEach(room => updateChatConfigByRoomKey(room, { isPinned: true }));
@@ -383,6 +405,9 @@ export function useMailboxActions({
       applyStarToIds([...selectedIds], act === "star");
       safeBack();
       return;
+    } else if (act === "labels") {
+      // メッセージのラベル（スター・重要マーク・ユーザーのラベル）を選ぶ画面。適用で選択も終える（exitAfterAction）
+      setModal({ type: "label_edit", targetMode: "msg", targets: [...selectedIds] });
     } else if (act === "pin") {
       // チャットのピン留め。確認は出さずにすぐ行う（一覧の上に固定するだけ）
       applyPinToRooms([...selectedIds] as RoomKeyStr[]);
@@ -444,7 +469,7 @@ export function useMailboxActions({
   };
 
   return {
-    applyArchiveToIds, applyStarToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
+    applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
     enterSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
   };
 }

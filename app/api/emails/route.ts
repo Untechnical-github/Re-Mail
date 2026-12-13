@@ -16,6 +16,7 @@ import { labelChangeFor, readLabelChange, starLabelChange, sanitizeMessageIds, c
 import { GMAIL_BATCH_URL, BATCH_CHUNK, buildBatchBody, boundaryOf, parseBatchResponse, type BatchItemResult } from "../../lib/gmailBatch";
 import { validateSendHeaders } from "../../lib/composeRecipients";
 import { validateInlineImages } from "../../lib/inlineImages";
+import { sanitizeLabels, cleanLabelName, isEditableLabelId } from "../../lib/gmailLabels";
 
 
 // Gmail API の生データ（必要なフィールドだけ）
@@ -173,6 +174,9 @@ function sanitizeFilterBody(v: unknown): { criteria: Record<string, unknown>; ac
 // 既存のメールに一回だけ当てる（フィルターの「一致するスレッドにも適用する」と同じ）。付け外しできるラベルはこれだけ。1回に動かすのは上限まで
 const APPLY_LABELS = new Set(["INBOX", "TRASH", "SPAM", "STARRED", "UNREAD"]);
 const APPLY_MAX = 1000;
+const GMAIL_LABELS_URL = "https://gmail.googleapis.com/gmail/v1/users/me/labels";
+// 画面からの付け外し（スター・重要マーク・ユーザーのラベル）で1回に送るラベルの数
+const MODIFY_LABELS_MAX = 50;
 
 const GMAIL_SEND_URL ="https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=multipart";
 // 35MB のアップロードでも十分に終わる長さ。これを超えたら「結果不明」として送信済みと照合する
@@ -754,6 +758,38 @@ export async function GET(request: Request) {
     }
   }
 
+  // Gmail のラベルの一覧（labels.list。gmail.modify で読める）。ユーザーのラベルを選ぶ・名前と色を出すのに使う
+  if (searchParams.get("labels") === "1") {
+    try {
+      const res = await fetchWithRetry(GMAIL_LABELS_URL, { headers: { Authorization: `Bearer ${accessToken}` } });
+      if (res.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      if (!res.ok) { logWarn("labels.list", { status: res.status, reason: gmailErrorReason(await res.json().catch(() => null)) }); return NextResponse.json({ error: "LABELS_FAILED" }, { status: 502 }); }
+      const data = (await res.json()) as { labels?: unknown };
+      return NextResponse.json({ labels: sanitizeLabels(data.labels) });
+    } catch (e) {
+      logError("labels.list", {}, e);
+      return NextResponse.json({ error: "LABELS_FAILED" }, { status: 500 });
+    }
+  }
+
+  // 転送先のアドレス（forwardingAddresses.list。gmail.modify で読める）。フィルターの「転送する」は確認済み（accepted）のアドレスだけ選べる
+  if (searchParams.get("forwarding") === "1") {
+    try {
+      const res = await fetchWithRetry("https://gmail.googleapis.com/gmail/v1/users/me/settings/forwardingAddresses", { headers: { Authorization: `Bearer ${accessToken}` } });
+      if (res.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      if (await isScopeMissing(res)) return NextResponse.json({ error: "SCOPE_MISSING" }, { status: 403 });
+      if (!res.ok) { logWarn("forwarding.list", { status: res.status, reason: gmailErrorReason(await res.json().catch(() => null)) }); return NextResponse.json({ error: "FORWARDING_FAILED" }, { status: 502 }); }
+      const data = (await res.json()) as { forwardingAddresses?: { forwardingEmail?: unknown; verificationStatus?: unknown }[] };
+      const addresses = (data.forwardingAddresses || []).slice(0, 100)
+        .filter(a => typeof a.forwardingEmail === "string" && a.forwardingEmail.length <= 320)
+        .map(a => ({ email: a.forwardingEmail as string, verified: a.verificationStatus === "accepted" }));
+      return NextResponse.json({ addresses });
+    } catch (e) {
+      logError("forwarding.list", {}, e);
+      return NextResponse.json({ error: "FORWARDING_FAILED" }, { status: 500 });
+    }
+  }
+
   if (searchParams.get("sendAs") === "1") {
     try {
       const res = await fetchWithRetry("https://gmail.googleapis.com/gmail/v1/users/me/settings/sendAs", { headers: { Authorization: `Bearer ${accessToken}` } });
@@ -1233,6 +1269,40 @@ export async function POST(request: Request) {
     // ブラウザと Worker の間の通信が切れて送信の結果を受け取れなかったときに、
     // クライアントから「そのメールが送れていたか」を確かめる（再送はしない）
     // Gmail のフィルターを作る。作るのは送り直さない（5xx でも作られていることがあり、二重にできるため。画面は一覧を読み直して確かめる）
+    // ラベルを作る（labels.create）。作るのは送り直さない（二重にできるため）。同じ名前がもうあれば 409 を返し、画面は一覧を読み直して使う
+    if (action === "labelCreate") {
+      const name = typeof bodyData.name === "string" ? cleanLabelName(bodyData.name) : null;
+      if (!name) return NextResponse.json({ error: "INVALID_LABEL_NAME" }, { status: 400 });
+      const res = await fetch(GMAIL_LABELS_URL, { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" }, body: JSON.stringify({ name, labelListVisibility: "labelShow", messageListVisibility: "show" }) });
+      if (res.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      if (res.status === 409) return NextResponse.json({ error: "LABEL_EXISTS" }, { status: 409 });
+      if (!res.ok) { logWarn("labels.create", { status: res.status, reason: gmailErrorReason(await res.json().catch(() => null)) }); return NextResponse.json({ error: "LABEL_CREATE_FAILED" }, { status: 502 }); }
+      const [label] = sanitizeLabels([await res.json().catch(() => null)]);
+      return label ? NextResponse.json({ label }) : NextResponse.json({ error: "LABEL_CREATE_FAILED" }, { status: 502 });
+    }
+
+    // スター・重要マーク・ユーザーのラベルの付け外し（batchModify。純正 Gmail のラベルのチェックと同じ）。場所（受信箱・ゴミ箱など）は move で扱う
+    if (action === "modifyLabels") {
+      const pick = (x: unknown) => (Array.isArray(x) ? [...new Set(x.filter(isEditableLabelId))].slice(0, MODIFY_LABELS_MAX) : []);
+      const addLabelIds = pick(bodyData.addLabelIds), removeLabelIds = pick(bodyData.removeLabelIds).filter(l => !addLabelIds.includes(l));
+      if (addLabelIds.length === 0 && removeLabelIds.length === 0) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+      const ids = sanitizeMessageIds(bodyData.ids);
+      if (ids.length === 0) return NextResponse.json({ success: true, count: 0 });
+      for (const chunk of chunkIds(ids)) {
+        const res = await fetchWithRetry("https://gmail.googleapis.com/gmail/v1/users/me/messages/batchModify", {
+          method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: chunk, addLabelIds, removeLabelIds }),
+        });
+        if (res.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        if (!res.ok) {
+          const reason = gmailErrorReason(await res.json().catch(() => null));
+          logWarn("modifyLabels.failed", { status: res.status, reason, count: chunk.length });
+          return NextResponse.json({ error: "Failed to modifyLabels", reason }, { status: res.status >= 400 ? res.status : 502 });
+        }
+      }
+      return NextResponse.json({ success: true, count: ids.length });
+    }
+
     if (action === "filterCreate") {
       const body = sanitizeFilterBody(bodyData.filter);
       if (!body) return NextResponse.json({ error: "Invalid filter" }, { status: 400 });

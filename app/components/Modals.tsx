@@ -10,6 +10,7 @@ import { ConfirmUnpinModal, ConfirmDeleteModal, ConfirmDeleteGroupModal, Confirm
 import { ResetSelectModal } from "./modals/ResetSelectModal";
 import { RenameModal } from "./modals/RenameModal";
 import { SelectSendAccountModal } from "./modals/SelectSendAccountModal";
+import { LabelEditModal } from "./modals/LabelEditModal";
 export { EmailModal } from "./modals/EmailModal";
 export { AttachmentModal } from "./modals/AttachmentModal";
 export { SearchModal } from "./modals/SearchModal";
@@ -58,6 +59,8 @@ export function Modals({ app }: { app: MailAppHook }) {
         {modal.type === "select_reply_target" && <ReplyTargetModal app={app} />}
 
         {modal.type === "rename" && <RenameModal app={app} modal={modal} />}
+
+        {modal.type === "label_edit" && <LabelEditModal app={app} modal={modal} />}
 
         {modal.type === "reset_select" && <ResetSelectModal app={app} modal={modal} />}
 

@@ -1,0 +1,121 @@
+// Gmail のラベル（スター・重要マーク・ユーザーのラベル）の付け外しまわりの純粋な処理（README §13.10・§14.6 の label_edit）。
+// - 選べるラベル：ユーザーが作ったラベルだけ（受信箱・送信済み・カテゴリなどのシステムラベルは出さない）。スター・重要マークは別の項目
+// - 複数のメールを選んでいるときの状態（全部に付いている／一部だけ／付いていない）と、操作で揃える付け外し
+// - 画面に先に当てる形と、失敗したときに元へ戻す形
+import type { Email } from "../types/email";
+import type { LabelChange } from "./mailboxOps";
+
+export const STARRED_LABEL_ID = "STARRED";
+export const IMPORTANT_LABEL_ID = "IMPORTANT";
+
+export type GmailLabelColor = { backgroundColor?: string; textColor?: string };
+export type GmailLabel = { id: string; name: string; type: "system" | "user"; color?: GmailLabelColor };
+
+// ユーザーのラベルの ID（Gmail は "Label_<数字>" の形で返す）。システムラベルは大文字の固定の名前
+const USER_LABEL_ID = /^Label_[0-9]{1,20}$/;
+export function isUserLabelId(id: string): boolean {
+  return USER_LABEL_ID.test(id);
+}
+// 画面からの付け外しで送ってよいラベル（スター・重要マーク・ユーザーのラベル）。受信箱・ゴミ箱などの場所は「移動」で扱う
+export function isEditableLabelId(id: unknown): id is string {
+  return typeof id === "string" && (id === STARRED_LABEL_ID || id === IMPORTANT_LABEL_ID || isUserLabelId(id));
+}
+
+// Gmail の色は "#rrggbb" だけを使う（style にそのまま入れるので、ほかの形は捨てる）
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+// labels.list の結果を整える：形の正しいものだけ、ユーザーのラベルは名前の順。上限を置く
+export const MAX_LABELS = 500;
+export function sanitizeLabels(raw: unknown): GmailLabel[] {
+  if (!Array.isArray(raw)) return [];
+  const out: GmailLabel[] = [];
+  for (const l of raw.slice(0, MAX_LABELS)) {
+    if (!l || typeof l !== "object") continue;
+    const o = l as Record<string, unknown>;
+    if (typeof o.id !== "string" || typeof o.name !== "string" || !/^[A-Za-z0-9_]{1,64}$/.test(o.id)) continue;
+    const c = (o.color && typeof o.color === "object" ? o.color : null) as Record<string, unknown> | null;
+    const color: GmailLabelColor | undefined = c && typeof c.backgroundColor === "string" && HEX_COLOR.test(c.backgroundColor)
+      ? { backgroundColor: c.backgroundColor, textColor: typeof c.textColor === "string" && HEX_COLOR.test(c.textColor) ? c.textColor : undefined }
+      : undefined;
+    out.push({ id: o.id, name: o.name.slice(0, 225), type: o.type === "user" && isUserLabelId(o.id) ? "user" : "system", ...(color ? { color } : {}) });
+  }
+  return out;
+}
+
+// 選べる一覧に出すラベル（ユーザーのラベルだけ、名前の順）
+export function selectableLabels(labels: readonly GmailLabel[]): GmailLabel[] {
+  return labels.filter(l => l.type === "user" && isUserLabelId(l.id)).sort((a, b) => a.name.localeCompare(b.name, "ja"));
+}
+
+// 新しいラベルの名前（Gmail の上限は225文字。改行・制御文字は入れない。"/" は入れ子のラベルとして Gmail が扱う）
+export const LABEL_NAME_MAX = 225;
+export function cleanLabelName(name: string): string | null {
+  const s = name.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+  if (!s || s.length > LABEL_NAME_MAX) return null;
+  // システムラベルと同じ名前は Gmail が断るので、先に弾く
+  if (/^(inbox|sent|draft|drafts|spam|trash|starred|important|unread|chat|chats)$/i.test(s)) return null;
+  return s;
+}
+
+// 選んだメールの、そのラベルの状態（全部／一部／無し）
+export type LabelState = "all" | "some" | "none";
+export function labelState(emails: readonly Pick<Email, "labelIds">[], labelId: string): LabelState {
+  if (emails.length === 0) return "none";
+  const n = emails.filter(e => !!e.labelIds?.includes(labelId)).length;
+  return n === 0 ? "none" : n === emails.length ? "all" : "some";
+}
+// 画面で押したときの次の選択（pending：undefined＝変えない、true＝全部に付ける、false＝全部から外す）。純正 Gmail のラベルのチェックと同じ順：
+// 一部だけ → 全部 → 無し → 一部だけ（元のまま）。全部・無しから始まるものは、付ける／外すを行き来する（元と同じになったら「変えない」）
+export function displayedLabelState(original: LabelState, pending: boolean | undefined): LabelState {
+  return pending === undefined ? original : pending ? "all" : "none";
+}
+export function cycleLabelPending(original: LabelState, pending: boolean | undefined): boolean | undefined {
+  const shown = displayedLabelState(original, pending);
+  const next: boolean | undefined = shown === "some" ? true : shown === "all" ? false : original === "some" ? undefined : true;
+  if (next === true && original === "all") return undefined;
+  if (next === false && original === "none") return undefined;
+  return next;
+}
+
+// 画面で選んだ「付ける／外す」の組（ラベル ID → 付けるなら true）から Gmail に送る付け外しを作る。送れないラベルは落とす
+export function labelChangeFromSelection(selection: Readonly<Record<string, boolean>>): LabelChange {
+  const add: string[] = [], remove: string[] = [];
+  for (const [id, on] of Object.entries(selection)) {
+    if (!isEditableLabelId(id)) continue;
+    (on ? add : remove).push(id);
+  }
+  return { addLabelIds: add, removeLabelIds: remove };
+}
+
+// メールに付け外しを当てた形（画面に先に当てる）
+export function applyLabelChange<E extends Pick<Email, "labelIds">>(e: E, change: LabelChange): E {
+  const set = new Set(e.labelIds || []);
+  let changed = false;
+  for (const id of change.removeLabelIds) if (set.delete(id)) changed = true;
+  for (const id of change.addLabelIds) if (!set.has(id)) { set.add(id); changed = true; }
+  return changed ? { ...e, labelIds: [...set] } : e;
+}
+// 付け外しで実際に変わるメールか（変わらないものは Gmail に送らない）
+export function labelChangeAffects(e: Pick<Email, "labelIds">, change: LabelChange): boolean {
+  const has = (id: string) => !!e.labelIds?.includes(id);
+  return change.addLabelIds.some(id => !has(id)) || change.removeLabelIds.some(has);
+}
+// 失敗したときに、触ったラベルだけを元の有無へ戻す（そのあいだのほかのラベルの変化は消さない）
+export function restoreLabels<E extends Pick<Email, "labelIds">>(e: E, originalLabelIds: readonly string[] | undefined, change: LabelChange): E {
+  const touched = [...change.addLabelIds, ...change.removeLabelIds];
+  const orig = new Set(originalLabelIds || []);
+  const set = new Set(e.labelIds || []);
+  for (const id of touched) { if (orig.has(id)) set.add(id); else set.delete(id); }
+  return { ...e, labelIds: [...set] };
+}
+
+// 吹き出しに出すラベル（スター・重要マークは印で出すので除く。ユーザーのラベルを、分かる名前で）
+export function messageUserLabels(e: Pick<Email, "labelIds">, labels: readonly GmailLabel[] | undefined): GmailLabel[] {
+  if (!labels || !e.labelIds?.length) return [];
+  const byId = new Map(labels.map(l => [l.id, l] as const));
+  return e.labelIds.filter(isUserLabelId).flatMap(id => { const l = byId.get(id); return l ? [l] : []; })
+    .sort((a, b) => a.name.localeCompare(b.name, "ja"));
+}
+
+export function isImportant(e: Pick<Email, "labelIds">): boolean {
+  return !!e.labelIds?.includes(IMPORTANT_LABEL_ID);
+}

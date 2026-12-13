@@ -3,11 +3,12 @@
 import type { MutableRefObject, ReactNode } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { ChatConfig } from "../types/mail";
-import { HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize, StarIcon, WarningIcon } from "./ui";
+import { HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize, StarIcon, ImportantIcon, WarningIcon } from "./ui";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
 import { isInVisibleBoxes, isChatViewReady, BOX_LABELS } from "../lib/visibleBoxes";
 import { isStarred } from "../lib/starred";
+import { isImportant, messageUserLabels } from "../lib/gmailLabels";
 import { sentRecipientCounts, receivedRole } from "../lib/composeRecipients";
 import { attachmentCacheKey } from "../lib/attachmentCache";
 
@@ -365,7 +366,22 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                                 if (refs.touchTimer.current) { clearTimeout(refs.touchTimer.current); refs.touchTimer.current = null; }
                               }}
                            >
-                              {isStarred(email) && <StarIcon className="w-3.5 h-3.5 text-[#FEE75C] mr-2 flex-shrink-0 inline-block align-text-bottom" />}
+                              {(() => {
+                                // スター・重要マーク・Gmail のラベル（README §14.4）。ラベルの名前はそのアカウントのラベルの一覧から
+                                const userLabels = messageUserLabels(email, state.labelsByAccount[email.accountId || auth.session?.user?.email || ""]?.labels);
+                                if (!isStarred(email) && !isImportant(email) && userLabels.length === 0) return null;
+                                return (
+                                  <div className="flex flex-wrap items-center gap-1 mb-1">
+                                    {isStarred(email) && <StarIcon className="w-3.5 h-3.5 text-[#FEE75C] flex-shrink-0" />}
+                                    {isImportant(email) && <span title="重要"><ImportantIcon className="w-3.5 h-3.5 text-[#FEE75C] flex-shrink-0" /></span>}
+                                    {userLabels.slice(0, 6).map(l => (
+                                      <span key={l.id} className="text-[10px] leading-none px-1.5 py-0.5 rounded max-w-[140px] truncate"
+                                        style={{ background: l.color?.backgroundColor || "rgba(0,0,0,0.25)", color: l.color?.textColor || "inherit" }}>{l.name}</span>
+                                    ))}
+                                    {userLabels.length > 6 && <span className="text-[10px] opacity-70">+{userLabels.length - 6}</span>}
+                                  </div>
+                                );
+                              })()}
                               {hasVisibleSubject && (
                                 <div className="font-bold text-sm mb-1.5 pb-1.5 border-b border-black/10"><HighlightText text={displaySubject} highlight={subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /></div>
                               )}

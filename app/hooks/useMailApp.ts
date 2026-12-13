@@ -1,6 +1,7 @@
 import { useSession } from "next-auth/react";
 import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type SetStateAction } from "react";
-import { applyStarOverrides, loadStarOverrides, type StarOverrides } from "../lib/labelOverrides";
+import { applyLabelOverrides, loadLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
+import { useGmailLabels } from "./useGmailLabels";
 import { ChatConfig, SelectionMode, ModalState } from "../types/mail";
 import { Email } from "../types/email";
 import { clearDeviceData, clearLegacyPinnedCache, DEVICE_OWNER_KEY } from "../lib/deviceData";
@@ -62,15 +63,15 @@ export type ComposeDialog =
 export function useMailApp() {
   const { data: session, status, update: updateSession } = useSession();
   const [emails, setEmailsRaw] = useState<Email[]>([]);
-  // 自分で付け外ししたスターの記録（lib/labelOverrides.ts）。画面の一覧への書き込みは必ずここを通し、古い取得の結果で付けたスターを戻さない。
+  // 自分で付け外ししたラベル（スター・重要マーク・ユーザーのラベル）の記録（lib/labelOverrides.ts）。画面の一覧への書き込みは必ずここを通し、古い取得の結果で戻さない。
   // ログインのアカウントは ref で持つ（古い setEmails を持ったままの処理があっても、同じ判断になるように）
   // 再読み込みをまたいで sessionStorage に持つ（lib/labelOverrides.ts）
-  const [initialStarOverrides] = useState<StarOverrides>(() => loadStarOverrides(typeof window === "undefined" ? null : window.sessionStorage, Date.now()));
-  const starOverridesRef = useRef<StarOverrides>(initialStarOverrides);
+  const [initialLabelOverrides] = useState<LabelOverrides>(() => loadLabelOverrides(typeof window === "undefined" ? null : window.sessionStorage, Date.now()));
+  const labelOverridesRef = useRef<LabelOverrides>(initialLabelOverrides);
   const sessionEmailRef = useRef("");
   useEffect(() => { sessionEmailRef.current = session?.user?.email || ""; }, [session]);
   const setEmails: Dispatch<SetStateAction<Email[]>> = useCallback((u) => {
-    setEmailsRaw(prev => applyStarOverrides(typeof u === "function" ? (u as (p: Email[]) => Email[])(prev) : u, starOverridesRef.current, sessionEmailRef.current, Date.now()));
+    setEmailsRaw(prev => applyLabelOverrides(typeof u === "function" ? (u as (p: Email[]) => Email[])(prev) : u, labelOverridesRef.current, sessionEmailRef.current, Date.now()));
   }, []);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedSender, setSelectedSender] = useState<RoomKeyStr | null>(() => {
@@ -696,6 +697,8 @@ export function useMailApp() {
   // Gmail のフィルター（アカウントごと。フィルターの保存先・実行は Gmail だけ。useGmailFilters.ts）
   const allAccountsForFilters = [session?.user?.email || "", ...linkedAccounts].filter(Boolean);
   const { filtersByAccount, loadFilters, createFilters, deleteFilter, applyFilterToExisting } = useGmailFilters({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
+  // Gmail のラベル（アカウントごと。吹き出しの表示・ラベルを選ぶ画面・フィルターの「ラベルを付ける」。useGmailLabels.ts）
+  const { labelsByAccount, loadLabels, createLabel } = useGmailLabels({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
   // チャットのアーカイブの Gmail のフィルター（その相手・参加者のいずれかからのメールをアーカイブ。gmailFilters.ts の chatArchiveOf）
   const archiveFilterInfos = useMemo<ArchiveFilterInfo[]>(() => Object.entries(filtersByAccount).flatMap(([account, st]) =>
     filtersReadable(st) ? st.filters.flatMap(f => { const a = chatArchiveOf(f); return a ? [{ account, filterId: f.id, addresses: a.addresses, ownAddress: a.ownAddress }] : []; }) : []), [filtersByAccount]);
@@ -874,10 +877,10 @@ export function useMailApp() {
 
   // 選択したチャット・メールへの操作と、開いたら既読にする は useMailboxActions.ts
   const {
-    applyArchiveToIds, applyStarToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
+    applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
     enterSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
   } = useMailboxActions({
-    session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, starOverridesRef,
+    session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, labelOverridesRef,
     chatConfigsRef, updateChatConfigByRoomKey,
     resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
     showErrorToast, accountSettings, emailModal,
@@ -973,7 +976,7 @@ export function useMailApp() {
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
-      revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, archiveFilterInfos, unconvertibleFilters,
+      revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, archiveFilterInfos, unconvertibleFilters, labelsByAccount,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
       replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, activeTabAccount, activeActionTab,
@@ -989,7 +992,7 @@ export function useMailApp() {
       handleMenuBarClick, handleBackgroundClick, toggleSelection,
       jumpToSearchResult, updateFindBarKeyword, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,
       setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox,
-      addTab, editTab, deleteTab, loadFilters, createFilters, deleteFilter, applyFilterToExisting, unarchiveRows,
+      addTab, editTab, deleteTab, loadFilters, createFilters, deleteFilter, applyFilterToExisting, unarchiveRows, loadLabels, createLabel, applyLabelsToIds,
       handleSend, openGmailDraftOthers: gmailInbound.openOthers, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, exitAfterAction, enterSelectionMode, executeBatchMove,
       setChatCacheLimit,

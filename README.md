@@ -525,6 +525,8 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 | --- | --- | --- |
 | `messageId` ＋ `attachmentId` | 添付の中身を取る（`fake-` の ID なら取らない） | `{ data: base64url \| null }` |
 | `filters=1` | Gmail のフィルターの一覧（`users.settings.filters.list`。Gmail の画面で作ったものも含む）。`{ filters }`。権限が足りなければ `403 { error: "SCOPE_MISSING" }` |
+| `labels=1` | Gmail のラベルの一覧（`labels.list`。`gmail.modify` で読める）。`{ labels: [{ id, name, type, color? }] }`（`sanitizeLabels`） |
+| `forwarding=1` | 転送先のアドレス（`forwardingAddresses.list`。`gmail.modify` で読める）。`{ addresses: [{ email, verified }] }`（`verified` は `verificationStatus` が `accepted`）。フィルターの「転送する」に使う |
 | `sendAs=1` | 送信元エイリアスと署名の一覧。`sendAs` は `isPrimary` か `verificationStatus === "accepted"` のものだけ。`receiveAddresses` は確認待ちも含めた sendAs のすべてのアドレス（最大200件。受け取ったメールの自分のアドレスの判定にだけ使う。§7.7） | `{ sendAs: [{ sendAsEmail, displayName, replyToAddress, signature, isPrimary, isDefault }], receiveAddresses: string[] }` |
 | `sync=1` ＋ `historyId` | 差分同期（§13.4） | 下記 |
 | `idsOnly=1`（＋ `q`・`pageToken`・`maxResults`） | ID だけの一覧（`messages.list` を `fields=messages(id),nextPageToken` で1回。詳細は取らない。`maxResults` は 1〜500、既定500。下書きは除く）。チャットのアーカイブ・解除でそのチャットのメールをたどるのに使う（§13.10） | `{ ids, nextPageToken }` |
@@ -557,6 +559,8 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 | --- | --- | --- |
 | `send`（省略時も） | `to, cc, bcc, subject, body, bodyHtml, threadId, inReplyTo, references, from, replyTo, attachments[{filename,mimeType,data}], forwardAttachmentsFrom, messageId` | §10。宛先は `validateSendHeaders` で確かめ、1件も無ければ `400 NO_RECIPIENTS`、合計500件を超えたら `400 TOO_MANY_RECIPIENTS`、改行・形が正しくないアドレスがあれば `400 INVALID_RECIPIENTS`（宛先を勝手に直さない） |
 | `verifySent` | `messageId, to, cc, bcc, subject, body, sentAfterMs`（下書きを送ったときは `draftId` も） | 送信済みフォルダを照合し、`{ found, id?, threadId? }`。`draftId` があれば先に下書きが残っているかを見て、残っていれば `{ found: false, draftExists: true }`（送られていない） |
+| `modifyLabels` | `ids, addLabelIds, removeLabelIds` | スター・重要マーク・ユーザーのラベルの付け外し（`batchModify`、1000件ごと）。送れるラベルは `STARRED` / `IMPORTANT` / `Label_<数字>` だけ（各50まで）で、どちらも空なら `400` |
+| `labelCreate` | `name` | ラベルを作る（`labels.create`。名前は `cleanLabelName`、だめなら `400 INVALID_LABEL_NAME`）。**自動で再試行しない**。同じ名前があれば `409 LABEL_EXISTS`（画面は一覧を読み直してそれを使う）。`{ label }` |
 | `filterCreate` | `filter: { criteria, action }` | Gmail のフィルターを1つ作る（`users.settings.filters.create`）。条件は `from` / `to` / `subject` / `query` / `negatedQuery`（1500文字まで）/ `hasAttachment`、実行は `addLabelIds` / `removeLabelIds`（ラベル ID の形のものを10件まで）だけを通し、どちらかが空なら `400`。**自動で再試行しない**（同じフィルターが二重にできるため）。`{ filter }` |
 | `filterDelete` | `id` | Gmail のフィルターを消す（`users.settings.filters.delete`）。もう無い（404）も成功。Gmail には更新が無いので、編集は削除＋作成 |
 | `applyFilter` | `query, addLabelIds, removeLabelIds` | 既存のメールに一回だけ当てる（純正の「一致するスレッドにも適用する」）。`<query> -in:drafts` で探し、`batchModify`。付け外しできるのは `INBOX` / `TRASH` / `SPAM` / `STARRED` / `UNREAD` だけ。1回に1000件まで、残りがあれば `more: true`。`{ count, more }` |
@@ -821,6 +825,7 @@ type FilterCriteria = {
 | ★`safeLog.ts` | `logError` / `logWarn` / `logInfo`（§15.4） |
 | ★`securityHeaders.ts` | §15.1 |
 | `staticPage.ts` | §15.1。トップページを静的に配るための `extractInlineScripts`（src の無い `<script>` の中身）・`assertStaticPageHtml`・`buildHeadersFile`（`_headers` の中身。改行・2,000文字を超える行は失敗） |
+| `gmailLabels.ts` | §13.10・§14.6。Gmail のラベル（スター・重要マーク・ユーザーのラベル）：`sanitizeLabels`（labels.list の結果を整える。色は `#rrggbb` だけ）・`selectableLabels`（選べるのはユーザーのラベルだけ）・`cleanLabelName`（新しいラベルの名前。225文字まで・Gmail の決まった名前は不可）・`labelState` / `cycleLabelPending` / `displayedLabelState`（複数選んだときの全部／一部／無しと、押したときの変わり方）・`labelChangeFromSelection`（送れるのは `STARRED` / `IMPORTANT` / `Label_<数字>` だけ）・`applyLabelChange` / `labelChangeAffects` / `restoreLabels`・`messageUserLabels`・`isImportant` |
 | `starred.ts` | §13.10・§14.3。Gmail のスター（`STARRED`）：`isStarred`・`applyStarLabels`（画面の一覧に先に当てる）・`isListedStarred`（スター付きタブに出すメール＝ゴミ箱・迷惑メールでない）・`starredRooms`（スター付きタブのチャット。ピン留めが先）・`legacyPinsToStar`（以前のメッセージのピン留めの行をスターへ移す対象にする）・`normalizeFilterAction`（`pin` → `star`）。ラベルの付け外しは `mailboxOps.ts` の `starLabelChange` |
 | `customTabs.ts` | §14.3。「タブを編集」のタブ：`CustomTab`（`id`・`conditionSets`）・`sanitizeCustomTabs`（上限：8個・10セット・10語・200文字）・`customTabName`（条件から名前を作る）・`addCustomTab` / `updateCustomTab` / `removeCustomTab`・`resolveChatTab`・`emailMatchesTab`（フィルターと同じ判定）・`customTabRooms`・`emailsNeedingBodyForTab` |
 | `filterSummary.ts` | 条件セットの日本語の要約（`summarizeConditionSet`。フィルターの画面）と、タブの名前に使う短い表現（`conditionSetLabel`）。フィルターとタブの画面で共通 |
@@ -965,8 +970,8 @@ type FilterCriteria = {
 - チャットのピン留め・名前変更・リセットは Re:Mail の中だけの設定で、Gmail は変えない。D1 のそのアカウントの置き場所に保存する（§8.3.1・§12.6）。
 - **名前変更とそのリセット**：名前は `customName`。手動のグループは作成時の名前を `createdName` に別に持ち、名前を空にして変更したときとリセットのときは `createdName` に戻す（`renameChat`・`nameAfterReset`。`configName.ts`）。個人チャットは相手の名前、自動のグループは参加者の名前に戻る。リセットの一覧に出すのは `isRenamed`（手動のグループは `createdName` と違うときだけ。`createdName` を持たない以前のグループは戻す先が無いので出さない）。名前が無い手動のグループは内部のキー（`group:…`）を出さず、メンバーの名前を並べて表示し（`roomDisplayName`）、名前変更の画面から付け直せる（2026-12-11 の本番テストで、名前変更のリセットが手動のグループの名前を消して内部 ID が出た）。
 - **チャットのピン留め**：確認を出さずにその場で行い、上限は無い（2026-12-11 に上限と確認を廃止）。一覧の上に固定する（表示中の場所のメールが無くても出す。スター付きタブ・追加したタブでも上に固定する）。ピン解除は `confirm_unpin` で確かめる。
-- **メッセージのスター**（`applyStarToIds`。2026-12-13 にメッセージのピン留めを廃止して一本化）：Gmail の `STARRED` ラベルの付け外し（サーバーは `POST /api/emails` の `action: "markStar"`・`starred: boolean`。`mailboxOps.ts` の `starLabelChange`。`batchModify`）。アクションバーの「スター」「スター解除」（付いているものがすべてなら解除。星のアイコン）から、**確認を出さずにその場で**行う（外すときも。純正 Gmail と同じ）。画面は先に変え、Gmail にはアカウントごとに1回だけ送り、**失敗したら画面を元に戻して**（`applyStarLabels` の逆）知らせる。すでにその状態のメール・送信直後の仮 ID は送らない。ゴミ箱・迷惑メールのメールにも付け外しでき、ゴミ箱・迷惑メールへ移ったメールのスターは**外さない**（Gmail の値のまま表示。以前のピン留めの自動解除〔`syncConfigs`〕は廃止）。トークでは、スター付きメールに星の印（吹き出し）と帯（押すとそこまでスクロール。ゴミ箱・迷惑メールのものは帯に出さない）を出す。設定のリセット（ピン留め・名前変更）はチャットのピン留めと名前変更だけが対象で、スターは対象にしない。
-  - **付けた（外した）スターを古い取得の結果で戻さない**（`labelOverrides.ts`。2026-12-13 の本番検証で、スターを付けた直後に星が消えて見え、再読み込みでも消えたまま〔しばらくして再表示〕だった）：操作より前の状態を持った取得の結果が操作のあとに届くと、付けたスターが外れたラベルで上書きされていた（例：差分同期の「前の変化のときのラベル」〔`summarizeHistory` は変化の記録の `message.labelIds` を使うので、操作より前の記録だとスターが無い〕・開いたときの本文の取得・一覧の取り直し。上書きされたまま端末のキャッシュにも入り、次の差分でスターの記録が届くまで戻らなかった）。そこで、スターの操作を**記録**し（2分。`recordStarOverrides`）、画面の一覧への書き込み（`useMailApp.ts` の `setEmails`）のたびに、その間のスターの有無を重ねる（`applyStarOverrides`。変わるメールが無ければ同じ配列を返す）。記録は `sessionStorage`（`remail_star_overrides`）にも持ち、再読み込み・端末のキャッシュからの表示のあとも効く（タブを閉じる・ログアウトで消える）。Gmail への反映が失敗したら記録を消して画面を戻す。送信は `keepalive: true`（付けた直後に再読み込み・タブを閉じても、Gmail への反映を止めない）。既読・未読・移動などほかのラベルの操作には、この記録は使っていない。
+- **メッセージのラベル（スター・重要マーク・ユーザーのラベル）**（`applyLabelsToIds`。2026-12-13 にメッセージのピン留めを廃止してスターに一本化し、同じ日に重要マーク・ユーザーのラベルへ広げた）：Gmail の `STARRED` / `IMPORTANT` / ユーザーのラベル（`Label_<数字>`）の付け外し（サーバーは `POST /api/emails` の `action: "modifyLabels"`。`batchModify`。受信箱・ゴミ箱などの場所は送れない〔「移動」で扱う〕。以前の `markStar` は旧ピンの移行だけが使う）。アクションバーの「ラベル」→ `label_edit`（§14.6）で選び、「適用」で、選んだメッセージすべてをその状態に揃える（一部だけ付いていたものも）。**確認は出さない**（外すときも。純正 Gmail と同じ）。ラベルの一覧はアカウントごとに `labels.list`（`GET /api/emails?labels=1`。`useGmailLabels.ts`。アカウントがそろったら一度ずつ読み、`label_edit` を開いたときに読み直す。読めなくてもほかの機能は止めない）。画面は先に変え、Gmail にはアカウントごとに1回だけ送り、**失敗したら画面を元に戻して**（`applyStarLabels` の逆）知らせる。すでにその状態のメール・送信直後の仮 ID は送らない。ゴミ箱・迷惑メールのメールにも付け外しでき、ゴミ箱・迷惑メールへ移ったメールのスターは**外さない**（Gmail の値のまま表示。以前のピン留めの自動解除〔`syncConfigs`〕は廃止）。トークでは、スター付きメールに星の印（吹き出し）と帯（押すとそこまでスクロール。ゴミ箱・迷惑メールのものは帯に出さない）を出す。設定のリセット（ピン留め・名前変更）はチャットのピン留めと名前変更だけが対象で、スターは対象にしない。
+  - **付けた（外した）ラベルを古い取得の結果で戻さない**（`labelOverrides.ts`。スター・重要マーク・ユーザーのラベルのどれにも同じく効く。記録はメールごとに「ラベル ID → 付いているべきか」。失敗したら、その操作のラベルの記録だけを消し、触ったラベルだけを元の有無へ戻す〔`restoreLabels`〕。2026-12-13 の本番検証で、スターを付けた直後に星が消えて見え、再読み込みでも消えたまま〔しばらくして再表示〕だった）：操作より前の状態を持った取得の結果が操作のあとに届くと、付けたスターが外れたラベルで上書きされていた（例：差分同期の「前の変化のときのラベル」〔`summarizeHistory` は変化の記録の `message.labelIds` を使うので、操作より前の記録だとスターが無い〕・開いたときの本文の取得・一覧の取り直し。上書きされたまま端末のキャッシュにも入り、次の差分でスターの記録が届くまで戻らなかった）。そこで、スターの操作を**記録**し（2分。`recordLabelOverrides`）、画面の一覧への書き込み（`useMailApp.ts` の `setEmails`）のたびに、その間のスターの有無を重ねる（`applyLabelOverrides`。変わるメールが無ければ同じ配列を返す）。記録は `sessionStorage`（`remail_label_overrides`）にも持ち、再読み込み・端末のキャッシュからの表示のあとも効く（タブを閉じる・ログアウトで消える）。Gmail への反映が失敗したら記録を消して画面を戻す。送信は `keepalive: true`（付けた直後に再読み込み・タブを閉じても、Gmail への反映を止めない）。既読・未読・移動などほかのラベルの操作には、この記録は使っていない。
 
 ### 13.11 フィルター（Gmail のフィルターと同期。`useGmailFilters.ts`・`gmailFilters.ts`）
 - **保存も実行も Gmail だけ**（2026-12-13 に Re:Mail 独自の継続フィルターと D1 への保存を廃止）。一覧・作成・編集・削除はそのアカウントの `users.settings.filters` を直接操作し（§9.6 `filters=1`・§9.7 `filterCreate` / `filterDelete`）、Gmail の画面で作ったフィルターも一覧に出る。これから届くメールへの適用は Gmail が行い、Re:Mail は届いたメールに何も当てない。
@@ -1056,6 +1061,7 @@ type FilterCriteria = {
 2. **検索バー**（Ctrl+F 風。開いたときだけ）：「キーワードで検索...」、ヒット数、「前の一致」「次の一致」、場所の絞り込み。
 3. **アクションバー**（選択モードのとき）。
 4. **スターの帯**：スター付きメッセージ（ゴミ箱・迷惑メールのものを除く）を横並びの丸いボタンで出し、押すとそこまでスクロールする（以前はピン留めの帯）。
+   - 吹き出しの上には、スター（星）・重要マーク（札の形。どちらも `#FEE75C`）・付いている Gmail のユーザーのラベル（名前。Gmail で色を付けたものはその色。6つまで、残りは「+N」）を出す（`gmailLabels.ts` の `messageUserLabels`。名前はそのアカウントのラベルの一覧から。一覧に無いラベルは出さない）。
 5. **メッセージ**（新しいものが下。`flex-col-reverse`）：
    - 自分の吹き出しは右寄せで `#5865F2`、相手は左寄せで `#2B2D31`。未読は本文を少し太く出す。自分の吹き出しのアバターは、そのチャットのアカウントの名前から作る。
    - 件名（無ければ「(件名なし)」）、日時、本文（URL と HTML のリンクを押せる。ホバーでリンク先を見せる）、添付（画像はその場で表示、動画はサムネイル、そのほかはチップ）。
@@ -1092,7 +1098,7 @@ type FilterCriteria = {
 7. **トースト**：画面下中央に出す。情報（`#5865F2` の枠）、エラー（赤の枠、4秒）、送信確認のダイアログ（「再送する」）。
 
 ### 14.5 アクションバー（`ui.tsx` の `ActionBar`）
-チャットやメールを選んでいるとき（選択モード）だけ出す（`shouldShowActionBar`）。「作成」は右下の＋ボタン（§14.3）に、「リセット」は設定のアカウントのタブ（§14.6）に移した。ボタンは状況に応じて：「全選択」「キャンセル」、「名前変更」（チャット）、「転送」「リプライ」「コピー」（メッセージ）、「ピン留め」／「ピン解除」、「既読」／「未読」（チャットなら表示されているメールすべて。すべて既読なら「未読」）、「移動」、「アーカイブ」（メッセージはその1通、チャットは今までと今後のメールすべて。選んだチャットがすべてアーカイブ済みなら「アーカイブ解除」）、「削除」。保存場所で使えない操作（§12.1）は無効にする。設定で「アイコン」にするとアイコンで出す。
+チャットやメールを選んでいるとき（選択モード）だけ出す（`shouldShowActionBar`）。「作成」は右下の＋ボタン（§14.3）に、「リセット」は設定のアカウントのタブ（§14.6）に移した。ボタンは状況に応じて：「全選択」「キャンセル」、「名前変更」（チャット）、「転送」「リプライ」「コピー」（メッセージ）、「ピン留め」／「ピン解除」（チャット）、「ラベル」（メッセージ。スター・重要マーク・Gmail のラベルを選ぶ `label_edit` を開く。2026-12-13 に「スター」ボタンを置き換えた）、「既読」／「未読」（チャットなら表示されているメールすべて。すべて既読なら「未読」）、「移動」、「アーカイブ」（メッセージはその1通、チャットは今までと今後のメールすべて。選んだチャットがすべてアーカイブ済みなら「アーカイブ解除」）、「削除」。保存場所で使えない操作（§12.1）は無効にする。設定で「アイコン」にするとアイコンで出す。
 
 ### 14.6 モーダル（`Modals.tsx` が振り分け、中身は `components/modals/`）
 | 種類 | 中身 |
@@ -1110,6 +1116,7 @@ type FilterCriteria = {
 | `select_reply_target` | 返信元のメッセージを選ぶ。上に検索モーダル（§14.7）と同じ形の検索（タブ・並び替え・場所の絞り込み・2文字以上で0件なら**送信元のアカウントだけ**をサーバー検索。同じ語で二度撃たない）、その下に今のチャットのメール。選べるのは送信元と同じアカウントのメールだけ（ほかのチャットのメールも選べる）。選んでも開いているチャットは変わらない。`fake-` や読み込めていないメールは選べない。選ぶと §10.4 の「返信／全員に返信」の確認に進む |
 | `search` | 検索モーダル（§14.7） |
 | `filter_tool` | フィルターツール（§14.8） |
+| `label_edit` | メッセージのラベル（`LabelEditModal.tsx`）：アクションバーの「ラベル」から。上に「スター」「重要マーク」、その下に選んだメッセージのアカウントごとの Gmail のユーザーのラベル（システムラベル〔受信箱・送信済み・カテゴリなど〕は出さない。9件以上なら絞り込みの入力。開いたときに一覧を読み直す）と「新しいラベルの名前」＋「作成して付ける」（`labels.create`。作ったラベルは付ける予定にする）。チェックは3つの状態（✓＝選んだもの全部に付いている、−＝一部だけ、空＝無し。`TriCheck`）で、押すと 一部だけ → 全部 → 無し → 元のまま と変わる（`cycleLabelPending`）。「適用」で変えたものだけを、アカウントごとに Gmail へ送り（§13.10 `applyLabelsToIds`）、選択も終える。「キャンセル」は選択に戻る。部品（`TriCheck`・`LabelChoiceList`・`NewLabelInput`）は `shared.tsx` にあり、フィルターの「ラベルを付ける」でも使う |
 
 **メールの詳細（`EmailModal`）**：差出人・To・Cc（送ったメールなら Bcc も。設定に関係なく出す）・日時・場所（「場所: アーカイブ」のように文字で）・件名、HTML 本文（§15.3 の iframe）、「画像を表示」ボタン（リモートの画像があるときだけ）、添付の一覧、「Gmail で開く」。
 

@@ -3,6 +3,7 @@ import { signIn } from "next-auth/react";
 import type { Email } from "../../types/email";
 import { checkPlusAlias, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
+import type { GmailLabel, LabelState } from "../../lib/gmailLabels";
 
 // 設定・フィルターの画面のタブ。見た目はチャット一覧のタブ（個人チャット／グループチャット／フィルター）と同じ
 export function ModalTabs({ tabs, active, onChange }: { tabs: { key: string; label: string; title?: string }[]; active: string; onChange: (key: string) => void }) {
@@ -121,6 +122,76 @@ export function FilterAccessNotice({ account, status, sessionEmail, onRetry }: {
           ? <button onClick={relogin} className="font-bold text-[#FEE75C] hover:text-white">再ログイン</button>
           : <button onClick={onRetry} className="font-bold text-[#5865F2] hover:text-white">再読み込み</button>}
       </div>
+    </div>
+  );
+}
+
+// 3つの状態のチェック（全部＝✓、一部だけ＝−、無し＝空）。複数のメールを選んでいるときの「一部だけ付いている」を見分けるため
+export function TriCheck({ state }: { state: LabelState }) {
+  return (
+    <span className={`inline-flex items-center justify-center w-4 h-4 rounded-sm border flex-shrink-0 text-[11px] font-bold leading-none ${state === "none" ? "border-gray-500" : "border-[#5865F2] bg-[#5865F2] text-white"}`} aria-hidden>
+      {state === "all" ? "✓" : state === "some" ? "−" : ""}
+    </span>
+  );
+}
+
+// ラベルの色の小さな印（Gmail で色を付けたラベルだけ）
+export function LabelDot({ label }: { label: GmailLabel }) {
+  return <span className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: label.color?.backgroundColor || "#80848E" }} />;
+}
+
+// ユーザーのラベルの一覧（ラベルを選ぶ画面・フィルターの「ラベルを付ける」で共通）。stateOf で各ラベルのチェックの状態、onToggle で押したとき
+export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { labels: GmailLabel[]; stateOf: (id: string) => LabelState; onToggle: (id: string) => void; disabled?: boolean }) {
+  const [term, setTerm] = useState("");
+  const t = term.trim().toLowerCase();
+  const shown = t ? labels.filter(l => l.name.toLowerCase().includes(t)) : labels;
+  return (
+    <div className="space-y-1">
+      {labels.length > 8 && (
+        <input value={term} onChange={(e) => setTerm(e.target.value)} maxLength={100} placeholder="ラベルを検索"
+          className="w-full bg-[#1E1F22] text-white text-sm px-2.5 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]" />
+      )}
+      {labels.length === 0 && <div className="text-xs text-gray-500 py-1">ラベルはまだありません</div>}
+      {labels.length > 0 && shown.length === 0 && <div className="text-xs text-gray-500 py-1">見つかりませんでした</div>}
+      <div className="max-h-56 overflow-y-auto space-y-0.5">
+        {shown.map(l => (
+          <button key={l.id} type="button" disabled={disabled} onClick={() => onToggle(l.id)}
+            className="w-full flex items-center gap-2 px-2 py-1.5 rounded text-left text-sm text-gray-200 hover:bg-[#35373C] disabled:opacity-50">
+            <TriCheck state={stateOf(l.id)} />
+            <LabelDot label={l} />
+            <span className="truncate">{l.name}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// 新しいラベルを作る入力欄（作ったら onCreated に渡す。作るのは Gmail の labels.create）
+export function NewLabelInput({ onCreate, disabled }: { onCreate: (name: string) => Promise<{ ok: boolean; message?: string }>; disabled?: boolean }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async () => {
+    if (!name.trim() || busy) return;
+    setBusy(true);
+    setError(null);
+    const r = await onCreate(name);
+    setBusy(false);
+    if (r.ok) setName(""); else setError(r.message || "ラベルを作れませんでした。");
+  };
+  return (
+    <div>
+      <div className="flex gap-2">
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={225} placeholder="新しいラベルの名前"
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
+          className="flex-1 min-w-0 bg-[#1E1F22] text-white text-sm px-2.5 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]" />
+        <button type="button" onClick={() => { void submit(); }} disabled={disabled || busy || !name.trim()}
+          className="px-3 py-1.5 bg-[#4E5058] text-white rounded text-xs font-bold hover:bg-[#6D6F78] disabled:opacity-40 flex-shrink-0">
+          {busy ? "作成中…" : "作成して付ける"}
+        </button>
+      </div>
+      {error && <div className="text-[11px] text-red-400 mt-1">{error}</div>}
     </div>
   );
 }

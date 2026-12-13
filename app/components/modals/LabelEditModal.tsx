@@ -1,0 +1,97 @@
+import { useEffect, useMemo, useState } from "react";
+import type { MailAppHook } from "../../hooks/useMailApp";
+import type { ModalState } from "../../types/mail";
+import type { Email } from "../../types/email";
+import { STARRED_LABEL_ID, IMPORTANT_LABEL_ID, labelState, cycleLabelPending, displayedLabelState, selectableLabels } from "../../lib/gmailLabels";
+import { StarIcon, ImportantIcon } from "../ui";
+import { TriCheck, LabelChoiceList, NewLabelInput } from "./shared";
+
+// メッセージのラベル（スター・重要マーク・ユーザーのラベル）を付け外しする画面（README §14.6 の label_edit）。
+// アクションバーの「ラベル」から開く。選んだメッセージすべてに当て、一部だけ付いているものは「−」で出し、押して揃える
+// （一部だけ → 全部 → 無し → 元のまま）。「適用」で Gmail に送る（applyLabelsToIds。画面は先に変え、失敗したら戻す）。
+// ユーザーのラベルはアカウントごとなので、選んだメッセージのアカウントごとに分けて出す
+export function LabelEditModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
+  const { labelsByAccount } = app.state;
+  const { messageCopy, applyLabelsToIds, loadLabels, createLabel, safeBack, exitAfterAction } = app.actions;
+  const myEmail = app.auth?.session?.user?.email || "";
+  const emails = useMemo(() => modal.targets.map(id => messageCopy(id)).filter((e): e is Email => !!e && !e.id.startsWith("fake-")), [modal.targets, messageCopy]);
+  const accounts = useMemo(() => [...new Set(emails.map(e => e.accountId || myEmail))], [emails, myEmail]);
+  // 変える予定（ラベル ID → 付けるなら true）。アカウントのラベルはアカウントごとに分ける（スター・重要マークは全部に共通）
+  const [pending, setPending] = useState<Record<string, boolean | undefined>>({});
+  const [pendingByAccount, setPendingByAccount] = useState<Record<string, Record<string, boolean | undefined>>>({});
+
+  // 開いたら、ラベルの一覧を読み直す（Gmail で足したラベルも出す）
+  useEffect(() => {
+    accounts.forEach(a => { if (labelsByAccount[a]?.status !== "loading") void loadLabels(a); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたときに一度だけ
+  }, []);
+
+  const toggleCommon = (id: string) => setPending(p => ({ ...p, [id]: cycleLabelPending(labelState(emails, id), p[id]) }));
+  const toggleAccount = (account: string, id: string) => {
+    const own = emails.filter(e => (e.accountId || myEmail) === account);
+    setPendingByAccount(p => ({ ...p, [account]: { ...(p[account] || {}), [id]: cycleLabelPending(labelState(own, id), p[account]?.[id]) } }));
+  };
+
+  const changed = Object.values(pending).some(v => v !== undefined) || Object.values(pendingByAccount).some(m => Object.values(m).some(v => v !== undefined));
+  const apply = () => {
+    for (const account of accounts) {
+      const ids = emails.filter(e => (e.accountId || myEmail) === account).map(e => e.id);
+      const selection: Record<string, boolean> = {};
+      for (const [id, v] of Object.entries({ ...pending, ...(pendingByAccount[account] || {}) })) if (v !== undefined) selection[id] = v;
+      if (Object.keys(selection).length > 0) applyLabelsToIds(ids, selection, account);
+    }
+    exitAfterAction();
+  };
+
+  const commonRow = (id: string, label: string, icon: React.ReactNode) => (
+    <button type="button" onClick={() => toggleCommon(id)} className="w-full flex items-center gap-2 px-2 py-2 rounded text-left text-sm text-gray-200 hover:bg-[#35373C]">
+      <TriCheck state={displayedLabelState(labelState(emails, id), pending[id])} />
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
+
+  return (
+    <div className="p-4 flex flex-col" style={{ maxHeight: "80dvh" }}>
+      <h2 className="text-lg font-bold text-white mb-1">ラベル</h2>
+      <p className="text-[11px] text-gray-500 mb-3">{emails.length}件のメッセージ。Gmail のラベルと同じです（「−」は一部のメッセージにだけ付いています。押すと揃えます）</p>
+      <div className="flex-1 overflow-y-auto space-y-3">
+        <div className="space-y-0.5">
+          {commonRow(STARRED_LABEL_ID, "スター", <StarIcon className="w-4 h-4 text-[#FEE75C]" />)}
+          {commonRow(IMPORTANT_LABEL_ID, "重要マーク", <ImportantIcon className="w-4 h-4 text-[#FEE75C]" />)}
+        </div>
+        {accounts.map(account => {
+          const st = labelsByAccount[account];
+          const own = emails.filter(e => (e.accountId || myEmail) === account);
+          const list = selectableLabels(st?.labels || []);
+          return (
+            <div key={account} className="border-t border-[#1E1F22] pt-2 space-y-2">
+              <div className="text-xs font-bold text-gray-400">ラベル{accounts.length > 1 && <span className="font-normal text-gray-500">（{account}）</span>}</div>
+              {st?.status === "loading" && list.length === 0 && <div className="text-xs text-gray-500">ラベルを読み込んでいます…</div>}
+              {(st?.status === "error" || st?.status === "reauth") && (
+                <div className="text-[11px] text-red-400">
+                  {st.status === "reauth" ? "ログインが切れているため、ラベルを読み込めませんでした。プロフィールのボタンから再ログインしてください。" : "ラベルを読み込めませんでした。"}
+                  {st.status === "error" && <button type="button" onClick={() => { void loadLabels(account); }} className="ml-2 font-bold text-[#5865F2] hover:underline">再読み込み</button>}
+                </div>
+              )}
+              <LabelChoiceList labels={list}
+                stateOf={(id) => displayedLabelState(labelState(own, id), pendingByAccount[account]?.[id])}
+                onToggle={(id) => toggleAccount(account, id)} />
+              <NewLabelInput onCreate={async (name) => {
+                const r = await createLabel(account, name);
+                if (!r.ok) return { ok: false, message: r.message };
+                // 作ったラベルは、このアカウントの選んだメッセージに付ける予定にする
+                setPendingByAccount(p => ({ ...p, [account]: { ...(p[account] || {}), [r.label.id]: true } }));
+                return { ok: true };
+              }} />
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex justify-end gap-3 pt-3">
+        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
+        <button onClick={apply} disabled={!changed || emails.length === 0} className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:opacity-40">適用</button>
+      </div>
+    </div>
+  );
+}

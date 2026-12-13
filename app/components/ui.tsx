@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import { isActionBoxRestricted, getFindBarBoxKey } from "../lib/filterMatch";
-import { isStarred } from "../lib/starred";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
@@ -213,6 +212,24 @@ export function StarIcon({ className = "w-4 h-4", filled = true }: { className?:
   return (
     <svg viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={filled ? 0 : 2} strokeLinejoin="round" className={className}>
       <path d="M12 2.5l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.5l-5.9 3.2 1.2-6.6-4.8-4.6 6.6-.9L12 2.5z" />
+    </svg>
+  );
+}
+
+// 重要マーク（Gmail の重要マークと同じ、右向きの札の形）
+export function ImportantIcon({ className = "w-4 h-4", filled = true }: { className?: string; filled?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={filled ? 0 : 2} strokeLinejoin="round" className={className}>
+      <path d="M3 6h12.5l5.5 6-5.5 6H3l4.5-6L3 6z" />
+    </svg>
+  );
+}
+
+// ラベル（札の形）
+export function LabelIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16z" />
     </svg>
   );
 }
@@ -486,10 +503,8 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
     ? app.actions.messageCopy(selectedIds[0])
     : null;
 
-  // チャットはピン留め、メッセージは Gmail のスター（選んだものがすべてそうなら「ピン解除」「スター解除」になる）
-  const allPinned = isAnySelection && hasItems && selectedIds.every((id: string) =>
-    isChat ? app.state.chatConfigs[id as RoomKeyStr]?.isPinned : isStarred(app.actions.messageCopy(id) || { labelIds: [] })
-  );
+  // チャットのピン留め（選んだものがすべてそうなら「ピン解除」になる）
+  const allPinned = isChat && isAnySelection && hasItems && selectedIds.every((id: string) => app.state.chatConfigs[id as RoomKeyStr]?.isPinned);
 
   const showBanner = isAnySelection && hasItems;
   // 選んだチャットがすべてアーカイブ済み（継続ルールがある）か
@@ -607,14 +622,14 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
         {renderLabel(allRead ? "未読" : "既読", <ReadIcon className="w-4 h-4" />, true)}
       </button>
 
-      {/* チャットはピン留め / ピン解除、メッセージはスター / スター解除（Gmail のスター。確認は出さない） */}
+      {/* チャットはピン留め / ピン解除、メッセージはラベル（スター・重要マーク・Gmail のラベルを選ぶ画面 label_edit を開く） */}
       {isChat ? (
         <button onClick={() => handleMenuBarClick(`${modePrefix}_${allPinned ? "unpin" : "pin"}`)} className={getBtnClass("pin")}>
           {renderLabel(allPinned ? "ピン解除" : "ピン留め", <PinIcon className="w-4 h-4" />, true)}
         </button>
       ) : (
-        <button onClick={() => handleMenuBarClick(`${modePrefix}_${allPinned ? "unstar" : "star"}`)} className={getBtnClass("star")}>
-          {renderLabel(allPinned ? "スター解除" : "スター", <StarIcon className="w-4 h-4" filled={allPinned} />, true)}
+        <button onClick={() => handleMenuBarClick(`${modePrefix}_labels`)} className={getBtnClass("star")}>
+          {renderLabel("ラベル", <LabelIcon className="w-4 h-4" />, true)}
         </button>
       )}
 
