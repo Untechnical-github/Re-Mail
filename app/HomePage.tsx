@@ -6,7 +6,7 @@ import { useMailApp } from "./hooks/useMailApp";
 import { ChatList } from "./components/ChatList";
 import { Composer } from "./components/Composer";
 import { TalkView } from "./components/TalkView";
-import { Modals, EmailModal, AttachmentModal, SearchModal, FilterToolModal } from "./components/Modals";
+import { Modals, EmailModal, AttachmentModal, SearchModal, FilterToolModal, TabEditModal } from "./components/Modals";
 import { WarningIcon } from "./components/ui";
 
 export default function Home() {
@@ -71,7 +71,7 @@ export default function Home() {
 <Modals app={app} />
 <SearchModal app={app} />
 <FilterToolModal app={app} />
-<FilterToolModal app={app} mode="tab" />
+<TabEditModal app={app} />
 <EmailModal app={app} />
 <AttachmentModal app={app} />
 {state.replyNotFoundToast && (

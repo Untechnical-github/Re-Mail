@@ -15,6 +15,7 @@ export { EmailModal } from "./modals/EmailModal";
 export { AttachmentModal } from "./modals/AttachmentModal";
 export { SearchModal } from "./modals/SearchModal";
 export { FilterToolModal } from "./modals/FilterToolModal";
+export { TabEditModal } from "./modals/TabEditModal";
 
 export function Modals({ app }: { app: MailAppHook }) {
   // アカウントメニューで「ログアウト」を押したアカウント（確認を出している間だけ）

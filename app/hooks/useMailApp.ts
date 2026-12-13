@@ -41,8 +41,7 @@ import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
 import { isListedStarred } from "../lib/starred";
-import { resolveChatTab, customTabRooms, emailsNeedingBodyForTab, customTabValue, customTabIdOf, addCustomTab, updateCustomTab, removeCustomTab, type CustomTab } from "../lib/customTabs";
-import type { ConditionSet } from "../lib/filterMatch";
+import { resolveChatTab, customTabRooms, emailsNeedingBodyForTab, customTabValue, customTabIdOf, addCustomTab, updateCustomTab, removeCustomTab, type CustomTab, type TabConditions } from "../lib/customTabs";
 
 // 追加したタブの条件が本文を要するとき、一度に本文を取る最大の通数（新しい順）。古いメールは「さらに読み込む」・チャットを開いたときに揃う
 const CUSTOM_TAB_BODY_LIMIT = 200;
@@ -769,14 +768,14 @@ export function useMailApp() {
   }, [customTabPendingKey]);
 
   // タブの追加・編集・削除（共通設定として D1 に保存される。useConfigs.ts）。上限や条件が空のときは何もせず false を返す
-  const addTab = (conditionSets: ConditionSet[]): boolean => {
-    const next = addCustomTab(customTabs, conditionSets);
+  const addTab = (conditions: TabConditions): boolean => {
+    const next = addCustomTab(customTabs, conditions);
     if (!next) return false;
     setCustomTabs(next);
     return true;
   };
-  const editTab = (id: string, conditionSets: ConditionSet[]): boolean => {
-    const next = updateCustomTab(customTabs, id, conditionSets);
+  const editTab = (id: string, conditions: TabConditions): boolean => {
+    const next = updateCustomTab(customTabs, id, conditions);
     if (!next) return false;
     setCustomTabs(next);
     return true;
