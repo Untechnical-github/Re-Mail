@@ -60,4 +60,6 @@ export type Email = {
   listId?: string;
   // カレンダーの招待（text/calendar のパート・.ics の添付）があるか。本文を取ったときだけ分かる（partial・古いキャッシュでは undefined）
   hasCalendar?: boolean;
+  // 本文にリンク（http / https の <a>、または本文の URL）があるか。本文を取ったときだけ分かる
+  hasLink?: boolean;
 };

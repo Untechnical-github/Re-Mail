@@ -1,13 +1,12 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { HighlightText } from "../ui";
-import { shouldTriggerServerSearch, markServerSearched } from "../../lib/searchFallback";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
 
-// 入力欄の「返信元を選択」。上に検索モーダルと同じ形の検索（タブ・並び替え・場所の絞り込み・2文字以上で0件ならサーバー検索。
-// 同じ語で二度撃たない）を置き、その下に今のチャットのメールを出す。選べるのは送信元と同じアカウントのメールだけ
+// 入力欄の「返信元を選択」。上に検索モーダルと同じ形の検索（タブ・並び替え・場所の絞り込み。入力中は読み込み済みのメールを絞るだけで、
+// Gmail は「検索」ボタンか Enter のときだけ探す）を置き、その下に今のチャットのメールを出す。選べるのは送信元と同じアカウントのメールだけ
 // （ほかのチャットのメールも選べる）。選んでも開いているチャットは変わらない
 type ReplySearchTab = "all" | "recipient" | "address" | "subject" | "body";
 const REPLY_SEARCH_RESULT_LIMIT = 100;
@@ -23,7 +22,6 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [boxFilter, setBoxFilter] = useState<Record<BoxKey, boolean>>({ inbox: checkInbox, archive: checkArchive, sent: checkSent, spam: checkSpam, trash: checkTrash });
   const [isServerSearching, setIsServerSearching] = useState(false);
-  const searchedRef = useRef<Set<string>>(new Set());
   const kw = keyword.trim().toLowerCase();
 
   // 送信元と同じアカウントのメールだけ
@@ -52,34 +50,19 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- matchField は描画ごとに作り直されるが、中で使う値は依存に入れてある
   }, [kw, tab, sortOrder, boxFilter, accountEmails, roomOfEmail, contactOf]);
 
-  // 読み込み済みのメールで0件のとき（2文字以上）だけ、送信元のアカウントの Gmail を件名・本文で検索する。同じ語では二度撃たない
-  const subjectCount = useMemo(() => (kw ? accountEmails.filter(e => (e.subject || "").toLowerCase().includes(kw)).length : 0), [kw, accountEmails]);
-  const bodyCount = useMemo(() => (kw ? accountEmails.filter(e => (e.body || "").toLowerCase().includes(kw)).length : 0), [kw, accountEmails]);
-  useEffect(() => {
-    if (!kw || kw.length < 2 || !account) return;
-    if (tab !== "all" && tab !== "subject" && tab !== "body") return;
-    const searchKw = `${account.toLowerCase()}|${kw}`;
-    const needSubject = shouldTriggerServerSearch(searchedRef.current, searchKw, "subject", subjectCount);
-    // 本文をまだ取っていないメール（一覧は本文なしで取る）は冒頭でしか調べられないので、そういうメールがあれば Gmail でも探す（同じ語では一度だけ）
-    const needBody = shouldTriggerServerSearch(searchedRef.current, searchKw, "body", accountEmails.some(e => e.partial) ? 0 : bodyCount);
-    if (!needSubject && !needBody) return;
-    let cancelled = false;
-    const t = setTimeout(async () => {
-      if (needSubject) markServerSearched(searchedRef.current, searchKw, "subject");
-      if (needBody) markServerSearched(searchedRef.current, searchKw, "body");
-      setIsServerSearching(true);
-      try {
-        await Promise.all([
-          needSubject ? app.actions.searchServerSide(keyword, "subject", account) : Promise.resolve([]),
-          needBody ? app.actions.searchServerSide(keyword, "body", account) : Promise.resolve([]),
-        ]);
-      } finally {
-        if (!cancelled) setIsServerSearching(false);
-      }
-    }, 500);
-    return () => { cancelled = true; clearTimeout(t); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 検索語・タブ・件数が変わったときだけ判定する（searchServerSide は描画ごとに作り直される）
-  }, [kw, tab, subjectCount, bodyCount, account]);
+  // Gmail 本体を探すのは「検索」ボタンか Enter のときだけ（送信元のアカウントの件名・本文。見つかったメールは一覧に入り、上の絞り込みに出る）
+  const runGmailSearch = async () => {
+    if (!kw || !account || isServerSearching) return;
+    setIsServerSearching(true);
+    try {
+      await Promise.all([
+        app.actions.searchServerSide(keyword, "subject", account),
+        app.actions.searchServerSide(keyword, "body", account),
+      ]);
+    } finally {
+      setIsServerSearching(false);
+    }
+  };
 
   if (!selectedSender) return null;
   const isGroup = chatConfigs[selectedSender]?.isGroup;
@@ -117,13 +100,20 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
       <div className="p-4 border-b border-[#1E1F22]">
         <h2 className="text-lg font-bold text-white">返信元を選択</h2>
         <p className="text-[11px] text-gray-400 mt-1 truncate">{account} のメールから選べます。選んでも開いているチャットは変わりません</p>
-        <input
-          type="text"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-          placeholder="ほかのチャットのメールを検索..."
-          className="w-full mt-2 bg-[#1E1F22] text-sm text-gray-200 px-3 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
-        />
+        <div className="flex gap-2 mt-2">
+          <input
+            type="text"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runGmailSearch(); } }}
+            placeholder="ほかのチャットのメールを検索..."
+            className="flex-1 min-w-0 bg-[#1E1F22] text-sm text-gray-200 px-3 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
+          />
+          <button type="button" onClick={() => { void runGmailSearch(); }} disabled={!kw || isServerSearching}
+            className="px-3 py-1.5 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:bg-[#3f4147] disabled:text-gray-500 flex-shrink-0">
+            {isServerSearching ? "検索中…" : "検索"}
+          </button>
+        </div>
         {kw && (
           <>
             <div className="flex gap-1 mt-2 overflow-x-auto scrollbar-none">
@@ -151,7 +141,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
             {isServerSearching && <div className="text-center text-xs text-[#5865F2] font-bold py-1 animate-pulse">Gmail から検索中...</div>}
             {results.slice(0, REPLY_SEARCH_RESULT_LIMIT).map(m => renderRow(m, true))}
             {results.length > REPLY_SEARCH_RESULT_LIMIT && <div className="text-[11px] text-gray-500 px-2">ほか{results.length - REPLY_SEARCH_RESULT_LIMIT}件。語を足して絞り込んでください</div>}
-            {results.length === 0 && !isServerSearching && <div className="text-gray-500 text-xs p-2">見つかりませんでした</div>}
+            {results.length === 0 && !isServerSearching && <div className="text-gray-500 text-xs p-2">読み込み済みのメールには見つかりません。「検索」を押すと Gmail から探します</div>}
           </div>
         )}
         <div className="text-xs font-bold text-gray-400 px-2 mb-1">このチャットのメール</div>

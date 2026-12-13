@@ -47,7 +47,7 @@ describe("toBodyEntry / readBodyEntry", () => {
     expect(readBodyEntry({ ...e, email: { ...e.email, labelIds: "x" } }, ME, ME, "a1", NOW)).toBeNull();
     expect(readBodyEntry(null, ME, ME, "a1", NOW)).toBeNull();
     expect(readBodyEntry("x", ME, ME, "a1", NOW)).toBeNull();
-    expect(BODY_CACHE_VERSION).toBe(1);
+    expect(BODY_CACHE_VERSION).toBe(2);
   });
   it("壊れたリンク・添付は捨て、ほかは読む", () => {
     const e = toBodyEntry(full("a1"), ME, ME, NOW)!;

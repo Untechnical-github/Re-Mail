@@ -1,8 +1,8 @@
 import { useState } from "react";
 import type { ConditionSet, FindBarBoxKey, TextField, TextRule } from "../../lib/filterMatch";
 import { TEXT_FIELD_LABELS, summarizeConditionSet } from "../../lib/filterSummary";
-import { ADVANCED_BOX_LABELS, MAX_ADVANCED_SETS, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, cleanConditionSet, type AdvancedCriteria } from "../../lib/advancedConditions";
-import type { AttachmentKind, DatePreset } from "../../lib/filterMatch";
+import { ADVANCED_BOX_LABELS, MAX_ADVANCED_SETS, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, cleanConditionSet, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS, type AdvancedCriteria } from "../../lib/advancedConditions";
+import type { AttachmentKind, DatePreset, MailCategory } from "../../lib/filterMatch";
 
 // 検索とタブで共通の「詳細条件」の画面（README §14.7・§14.3）。以前の Re:Mail 独自フィルターの条件画面を、絞り込み用の部品にしたもの。
 // Gmail のフィルターの条件画面（FilterToolModal。Gmail で表せる条件だけ）とは別。条件セット（AND）を OR でいくつでも足せ、場所・受け取ったアドレスも選べる
@@ -39,13 +39,27 @@ export function ConditionSetForm({ value, onChange }: { value: ConditionSet; onC
   return (
     <div className="space-y-4">
       <div>
-        <div className="text-xs font-bold text-gray-400 mb-1.5">方向</div>
+        <div className="text-xs font-bold text-gray-400 mb-1.5">方向（受信／送信）</div>
         <div className="flex gap-1 text-[11px] font-bold">
           <button type="button" onClick={() => set("direction", undefined)} className={pill(!value.direction)}>問わない</button>
           <button type="button" onClick={() => set("direction", "received")} className={pill(value.direction === "received")}>受信</button>
           <button type="button" onClick={() => set("direction", "sent")} className={pill(value.direction === "sent")}>送信</button>
         </div>
         <div className="text-[11px] text-gray-500 mt-1">受信／送信を選ぶと、この条件セットのほかの条件もそのメールだけに当てます（「相手」は受信なら差出人、送信なら宛先）</div>
+      </div>
+
+      <div>
+        <div className="text-xs font-bold text-gray-400 mb-1">カテゴリ（Gmail の受信トレイのタブ）</div>
+        <div className="flex flex-wrap gap-1 text-[11px] font-bold">
+          <button type="button" onClick={() => set("category", undefined)} className={pill(!value.category)}>問わない</button>
+          {MAIL_CATEGORIES.map(c => <button key={c} type="button" onClick={() => set("category", c as MailCategory)} className={pill(value.category === c)}>{MAIL_CATEGORY_LABELS[c]}</button>)}
+        </div>
+      </div>
+
+      <div>
+        <div className="text-xs font-bold text-gray-400 mb-1">差出人のドメイン</div>
+        <input type="text" value={value.fromDomain || ""} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => set("fromDomain", e.target.value || undefined)} placeholder="例 example.com（サブドメインも含む）"
+          className="w-full bg-[#1E1F22] text-xs text-gray-200 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-[#5865F2]" />
       </div>
 
       <div>
@@ -94,6 +108,7 @@ export function ConditionSetForm({ value, onChange }: { value: ConditionSet; onC
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <ThreeWayToggle label="リンク" value={toThree(value.hasLink)} onChange={(v) => set("hasLink", fromThree(v))} yesLabel="含む" noLabel="含まない" />
         <ThreeWayToggle label="添付ファイル" value={toThree(value.hasAttachment)} onChange={(v) => set("hasAttachment", fromThree(v))} yesLabel="あり" noLabel="なし" />
         <ThreeWayToggle label="返信メール" value={toThree(value.isReply)} onChange={(v) => set("isReply", fromThree(v))} yesLabel="はい" noLabel="いいえ" />
         <ThreeWayToggle label="転送メール" value={toThree(value.isForward)} onChange={(v) => set("isForward", fromThree(v))} yesLabel="はい" noLabel="いいえ" />
@@ -153,7 +168,7 @@ export function ConditionSetForm({ value, onChange }: { value: ConditionSet; onC
           )}
         </div>
       </div>
-      <div className="text-[11px] text-gray-500">本文の語・添付・返信・転送・形式・招待は、本文を読み込んだメールだけで判定します（読み込んでいないメールは一致させません。検索では「検索」を押したときに必要な分を読み込みます）。サイズ・メーリングリストは、分からない古いメールには一致させません</div>
+      <div className="text-[11px] text-gray-500">本文の語・添付・返信・転送・形式・招待・リンクは、本文を読み込んだメールだけで判定します（読み込んでいないメールは一致させません。検索では「検索」を押したときに必要な分を読み込みます）。サイズ・メーリングリストは、分からない古いメールには一致させません</div>
     </div>
   );
 }
@@ -161,14 +176,12 @@ export function ConditionSetForm({ value, onChange }: { value: ConditionSet; onC
 const cleanSet = cleanConditionSet;
 
 // 詳細条件の全体（条件セットの OR の一覧・場所・受け取ったアドレス）。条件セットはその場で開いて編集する
-export function AdvancedConditionsEditor({ value, onChange, showBoxes, ownAddressOptions, allowOr = true, showOwnAddresses = true }: {
+export function AdvancedConditionsEditor({ value, onChange, ownAddressOptions, allowOr = true, showOwnAddresses = true }: {
   value: AdvancedCriteria; onChange: (v: AdvancedCriteria) => void;
   // 条件セットの OR を使うか（タブは使う。検索は条件セット1つだけで、OR の画面を出さない）
   allowOr?: boolean;
   // 受け取ったアドレスを出すか（検索は自分のアドレスの選択が別にあるので出さない）
   showOwnAddresses?: boolean;
-  // 場所を出すか（検索は自分の場所の絞り込みがあるので出さない）
-  showBoxes: boolean;
   // 受け取ったアドレスの選択肢（2つ以上あるときだけ出す）
   ownAddressOptions: string[];
 }) {
@@ -188,14 +201,29 @@ export function AdvancedConditionsEditor({ value, onChange, showBoxes, ownAddres
     const next = cur.includes(x) ? cur.filter(y => y !== x) : [...cur, x];
     return next.length > 0 ? next : undefined;
   };
+  // 場所（検索・タブで同じ部品。いちばん上に出して、方向とまとめて見つけやすくする）
+  const places = (
+    <div>
+      <div className="text-xs font-bold text-gray-400 mb-1">場所（選ばなければすべての場所）</div>
+      <div className="flex flex-wrap gap-1 text-[11px] font-bold">
+        {(Object.keys(ADVANCED_BOX_LABELS) as FindBarBoxKey[]).map(b => (
+          <button key={b} type="button" aria-pressed={!!value.boxes?.includes(b)} onClick={() => onChange({ ...value, boxes: toggleIn(value.boxes, b) })} className={pill(!!value.boxes?.includes(b))}>{ADVANCED_BOX_LABELS[b]}</button>
+        ))}
+      </div>
+    </div>
+  );
+
   const ownShown = [...new Set([...ownAddressOptions, ...(value.ownAddresses || [])])];
 
   // OR を使わないとき（検索）：条件セット1つをその場で直接編集する
   if (!allowOr) {
     const only = value.conditionSets[0] || {};
     return (
-      // 入力中の空の語も残す（使う側で cleanConditionSet してから当てる）
-      <ConditionSetForm value={only} onChange={(v) => onChange({ ...value, conditionSets: Object.keys(v).length > 0 ? [v] : [] })} />
+      <div className="space-y-4">
+        {places}
+        {/* 入力中の空の語も残す（使う側で cleanConditionSet してから当てる） */}
+        <ConditionSetForm value={only} onChange={(v) => onChange({ ...value, conditionSets: Object.keys(v).length > 0 ? [v] : [] })} />
+      </div>
     );
   }
 
@@ -213,6 +241,7 @@ export function AdvancedConditionsEditor({ value, onChange, showBoxes, ownAddres
   }
   return (
     <div className="space-y-3">
+      {places}
       <div className="space-y-1.5">
         <div className="text-xs font-bold text-gray-400">条件セット（いずれか1つに一致すれば対象＝OR）</div>
         {value.conditionSets.length === 0 && <div className="text-xs text-gray-500 px-1">条件セットはありません</div>}
@@ -226,16 +255,6 @@ export function AdvancedConditionsEditor({ value, onChange, showBoxes, ownAddres
         <button type="button" disabled={value.conditionSets.length >= MAX_ADVANCED_SETS} onClick={() => open("new")}
           className="w-full text-left px-3 py-2 rounded bg-[#2B2D31] text-xs text-[#5865F2] hover:bg-[#35373C] font-bold disabled:opacity-40">＋ 条件セットを追加（OR）</button>
       </div>
-      {showBoxes && (
-        <div>
-          <div className="text-xs font-bold text-gray-400 mb-1">場所（選ばなければ問わない）</div>
-          <div className="flex flex-wrap gap-1 text-[11px] font-bold">
-            {(Object.keys(ADVANCED_BOX_LABELS) as FindBarBoxKey[]).map(b => (
-              <button key={b} type="button" onClick={() => onChange({ ...value, boxes: toggleIn(value.boxes, b) })} className={pill(!!value.boxes?.includes(b))}>{ADVANCED_BOX_LABELS[b]}</button>
-            ))}
-          </div>
-        </div>
-      )}
       {showOwnAddresses && (ownShown.length >= 2 || (value.ownAddresses?.length ?? 0) > 0) ? (
         <div>
           <div className="text-xs font-bold text-gray-400 mb-1">受け取ったアドレス（選ばなければ問わない）</div>

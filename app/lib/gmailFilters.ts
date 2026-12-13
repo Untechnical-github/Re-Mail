@@ -54,7 +54,8 @@ export function unsupportedConditions(set: ConditionSet): string[] {
   if (set.dateRange) out.push("期間");
   // 検索・タブだけの条件（フィルターの画面には出ないが、念のため）
   if (set.recipientRole || set.datePreset || set.attachmentType || set.attachmentName || set.size || set.isStarred !== undefined || set.isImportant !== undefined
-    || set.isGroup !== undefined || set.isMailingList !== undefined || set.isCalendarInvite !== undefined) out.push("検索・タブだけの条件");
+    || set.isGroup !== undefined || set.isMailingList !== undefined || set.isCalendarInvite !== undefined
+    || set.category !== undefined || set.hasLink !== undefined || set.fromDomain !== undefined) out.push("検索・タブだけの条件");
   for (const r of set.textRules || []) if (r && !cleanKeyword(r.keyword)) out.push("使えない文字だけの語");
   return out;
 }

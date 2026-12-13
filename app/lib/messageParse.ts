@@ -123,6 +123,28 @@ export function extractAttachments(payload: GmailMessagePart | undefined, html?:
   return results;
 }
 
+// 本文の文字の中の URL（http / https、または www. で始まるもの）。前から1回なめるだけの式
+export function containsUrl(text: string): boolean {
+  return /https?:\/\/[^\s<>"]|(?:^|[\s(（<「【])www\.[a-z0-9-]/i.test(text.slice(0, LIMITS.htmlChars));
+}
+// HTML に http / https へのリンク（<a href>）があるか。表示の文字が URL や画像のリンクも数える（extractHtmlLinks は名前の付いたリンクだけ）。
+// タグ1つ分（長くても4000文字）ずつ前へ進むので、壊れた HTML でも後戻りしない
+export function hasHttpAnchor(html: string): boolean {
+  const src = html.slice(0, LIMITS.htmlChars);
+  const lower = src.toLowerCase();
+  let pos = 0;
+  for (;;) {
+    const open = lower.indexOf("<a", pos);
+    if (open === -1) return false;
+    if (!/\s/.test(lower.charAt(open + 2))) { pos = open + 2; continue; }
+    const chunk = lower.slice(open, open + 4000);
+    const end = chunk.indexOf(">");
+    const tag = end === -1 ? chunk : chunk.slice(0, end);
+    if (/\bhref\s*=\s*["']?https?:\/\//.test(tag)) return true;
+    pos = open + Math.max(2, tag.length);
+  }
+}
+
 // カレンダーの招待のパート（text/calendar・application/ics、または .ics の名前）があるか。walkParts の上限の中で見る
 export function hasCalendarPart(payload: GmailMessagePart | undefined): boolean {
   let found = false;
@@ -428,7 +450,8 @@ export function parseMessageDetail(message: GmailMessage) {
   const attachments = extractAttachments(payload, rawHtmlForCheck);
   const hasHtml = !!htmlBodyForLinks;
   const hasCalendar = hasCalendarPart(payload);
-  return { ...h, body: cleansedBody, snippet: message.snippet, htmlLinks, attachments, inReplyTo, isForward, hasHtml, hasCalendar };
+  const hasLink = hasHttpAnchor(htmlBodyForLinks) || containsUrl(cleansedBody);
+  return { ...h, body: cleansedBody, snippet: message.snippet, htmlLinks, attachments, inReplyTo, isForward, hasHtml, hasCalendar, hasLink };
 }
 
 // 一覧の軽い取得（本文の中身を取らない。README §11.1）：Gmail の format=metadata で、必要なヘッダーだけを metadataHeaders で指定する

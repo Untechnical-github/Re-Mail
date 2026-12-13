@@ -52,6 +52,8 @@ export function toCachedEmail(e: Email): Email {
   if (e.inReplyTo) out.inReplyTo = e.inReplyTo;
   if (e.isForward) out.isForward = true;
   if (e.hasHtml) out.hasHtml = true;
+  if (typeof e.sizeEstimate === "number") out.sizeEstimate = e.sizeEstimate;
+  if (typeof e.listId === "string") out.listId = e.listId;
   if (e.accountId) out.accountId = e.accountId;
   return out;
 }
@@ -96,6 +98,11 @@ function readCachedEmail(v: unknown, account: string): Email | null {
   if (receivedAt !== undefined) e.receivedAt = receivedAt;
   if (o.isForward === true) e.isForward = true;
   if (o.hasHtml === true) e.hasHtml = true;
+  const sizeEstimate = num(o.sizeEstimate);
+  if (sizeEstimate !== undefined) e.sizeEstimate = sizeEstimate;
+  // "" は「List-Id が無いと分かっている」
+  const listId = str(o.listId, 320);
+  if (listId !== undefined) e.listId = listId;
   if (Array.isArray(o.attachments)) {
     const atts: EmailAttachment[] = [];
     for (const a of o.attachments.slice(0, 100)) {

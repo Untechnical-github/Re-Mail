@@ -3,6 +3,7 @@
 import type { Email } from "../types/email";
 import { splitAddressList, parseAddress } from "./mime";
 import { receivedRole } from "./composeRecipients";
+import { containsUrl } from "./messageParse";
 
 // 判定に使うフィールドだけを持つメール（テストや送信直後の仮オブジェクトでは一部が欠けている）
 type MatchableEmail = Partial<Email>;
@@ -118,7 +119,14 @@ export type ConditionSet = {
   isMailingList?: boolean;
   // カレンダーの招待（text/calendar のパート・.ics の添付）か。本文を取ったメールだけで判定
   isCalendarInvite?: boolean;
+  // Gmail のカテゴリ（CATEGORY_* ラベル）。メインは CATEGORY_PERSONAL か、どのカテゴリも付いていない受け取ったメール
+  category?: MailCategory;
+  // 本文にリンクがあるか。本文を取ったメールだけで判定
+  hasLink?: boolean;
+  // 差出人のアドレスのドメイン（サブドメインも含む）
+  fromDomain?: string;
 };
+export type MailCategory = "primary" | "promotions" | "social" | "updates" | "forums";
 export type DatePreset = "today" | "yesterday" | "7d" | "30d" | "thisWeek" | "thisMonth" | "thisYear";
 export type AttachmentKind = "image" | "pdf" | "document" | "spreadsheet" | "presentation" | "archive" | "audio" | "video" | "calendar";
 
@@ -353,7 +361,35 @@ function matchesExtraConditions(email: MatchableEmail, set: ConditionSet, isSent
     const has = !!email.hasCalendar || (email.attachments || []).some(a => attachmentKindOf(a) === "calendar");
     if (has !== set.isCalendarInvite) return false;
   }
+  if (set.category && !matchesCategory(email, set.category, isSent)) return false;
+  if (set.hasLink !== undefined) {
+    const has = email.hasLink ?? ((email.htmlLinks?.length ?? 0) > 0 || containsUrl(email.body || ""));
+    if (has !== set.hasLink) return false;
+  }
+  if (set.fromDomain !== undefined) {
+    const want = normalizeDomain(set.fromDomain);
+    const address = parseAddress(email.from || "").address.trim().toLowerCase();
+    const domain = address.slice(address.lastIndexOf("@") + 1);
+    if (!want || !address.includes("@") || (domain !== want && !domain.endsWith(`.${want}`))) return false;
+  }
   return true;
+}
+
+const CATEGORY_LABEL_IDS: Record<MailCategory, string> = {
+  primary: "CATEGORY_PERSONAL", promotions: "CATEGORY_PROMOTIONS", social: "CATEGORY_SOCIAL", updates: "CATEGORY_UPDATES", forums: "CATEGORY_FORUMS",
+};
+export function matchesCategory(email: MatchableEmail, category: MailCategory, isSent: boolean): boolean {
+  if (email.labelIds?.includes(CATEGORY_LABEL_IDS[category])) return true;
+  if (category !== "primary" || isSent) return false;
+  return !Object.values(CATEGORY_LABEL_IDS).some(l => email.labelIds?.includes(l));
+}
+
+// 入力されたドメインを比べる形にする（前後の空白・先頭の @ や . を落として小文字。アドレスを入れたら @ の後ろ）。ドメインにならなければ ""
+export function normalizeDomain(input: string): string {
+  const s = String(input || "").trim().toLowerCase().slice(0, 320);
+  let d = s.slice(s.lastIndexOf("@") + 1);
+  while (d.startsWith(".")) d = d.slice(1);
+  return d.length > 0 && d.length <= 255 && !/[\s<>"(),;:]/.test(d) ? d : "";
 }
 
 // ヘッダー・大きさが分からない（古いキャッシュの）メールでは判定できない条件か。分からないメールは一致させず、取り直す対象にする
@@ -367,7 +403,7 @@ export function criteriaNeedsContent(criteria: FilterCriteria): boolean {
   try {
     return getConditionSets(criteria).some(set => !set || typeof set !== "object"
       || set.hasAttachment !== undefined || set.isReply !== undefined || set.isForward !== undefined || set.format !== undefined
-      || set.attachmentType !== undefined || !!set.attachmentName || set.isCalendarInvite !== undefined
+      || set.attachmentType !== undefined || !!set.attachmentName || set.isCalendarInvite !== undefined || set.hasLink !== undefined
       || (Array.isArray(set.textRules) && set.textRules.some(r => !r || (r.field !== "from" && r.field !== "to" && r.field !== "recipientName" && r.field !== "recipientAddress" && r.field !== "subject"))));
   } catch {
     return true;

@@ -8,7 +8,7 @@ import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo, LabelChoiceList } from "./shared";
 import { EMPTY_SEARCH_MARKS, emailMatchesMarks, hasSearchMarks, toggleSearchLabel, searchAddressOptions, accountsForAddresses, matchesSelectedAddress, type SearchMarks } from "../../lib/searchMarks";
 import { selectableLabels } from "../../lib/gmailLabels";
-import { EMPTY_ADVANCED, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, searchAdvanced, summarizeAdvanced, type AdvancedCriteria } from "../../lib/advancedConditions";
+import { EMPTY_ADVANCED, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, sameBoxes, searchAdvanced, summarizeAdvanced, type AdvancedCriteria } from "../../lib/advancedConditions";
 import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllKeys, toggleKey, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
 import { AdvancedConditionsEditor } from "./AdvancedConditionsEditor";
 import { LabelEditor } from "./LabelEditModal";
@@ -36,9 +36,13 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const [activeTab, setActiveTab] = useState<SearchTab>("all");
   const [sortOrder, setSortOrder] = useState<SearchSort>("newest");
   // 場所の絞り込みの初期値は、表示中の場所にアーカイブを足したもの（アーカイブしたチャットは検索から開くため。visibleBoxes.ts の searchBoxDefaults）
-  const [boxFilter, setBoxFilter] = useState<Record<BoxKey, boolean>>(() => searchBoxDefaults({
-    inbox: checkInbox, archive: checkArchive, sent: checkSent, spam: checkSpam, trash: checkTrash,
-  }));
+  // 場所は「詳細条件」の中で選ぶ（何も選ばなければすべての場所）。初期値から変えたら、語が無くてもそれだけで探せる
+  const defaultBoxes = (): BoxKey[] => {
+    const d = searchBoxDefaults({ inbox: checkInbox, archive: checkArchive, sent: checkSent, spam: checkSpam, trash: checkTrash });
+    return (Object.keys(SEARCH_BOX_LABELS) as BoxKey[]).filter(k => d[k]);
+  };
+  const [boxes, setBoxes] = useState<BoxKey[]>(defaultBoxes);
+  const boxesChanged = !sameBoxes(boxes, defaultBoxes());
   // タブごとに独立させず、検索モーダル内で共有するアカウント別の絞り込み（検索条件。宛先名/アドレス/件名/本文いずれの
   // 絞り込みにも同じ集合を使う）。開くたびに全アカウント表示（空）から始める
   // 自分のアドレスの選択（README §14.7。アカウントのチェックの代わり。主アドレス・sendAs・受信専用をアカウントをまたいで並べる）。
@@ -87,6 +91,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     setMarks(EMPTY_SEARCH_MARKS);
     setShowLabelPicker(false);
     setAdvanced(EMPTY_ADVANCED);
+    setBoxes(defaultBoxes());
     setShowAdvanced(false);
     setSelected(new Set());
     setBulkPanel("none");
@@ -98,7 +103,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
 
   const kwLower = keyword.trim().toLowerCase();
   // 何かで探しているか（語か、スター付き・重要・ラベルの条件）
-  const searching = !!kwLower || marksOn || advOn;
+  const searching = !!kwLower || marksOn || advOn || boxesChanged;
   // 詳細条件に合うか（そのメールの自分のアドレス・送ったメールかは、チャットへの分け方と同じ判定）
   const advOk = (e: Email) => addrOk(e) && (!advOn || emailMatchesAdvanced(e, matchAdvanced, mainEmail, app.actions.ownContextOf(e)));
 
@@ -151,15 +156,15 @@ export function SearchModal({ app }: { app: MailAppHook }) {
 
   // 語が空でスター付き・重要・ラベルの条件だけのときは、条件に合うメールを「件名」の欄に出す
   const subjectMatches = useMemo(() => {
-    if (!kwLower && !marksOn && !advOn) return [];
+    if (!kwLower && !marksOn && !advOn && !boxesChanged) return [];
     return allUniqueEmails.filter((e) => {
       if (kwLower && !(e.subject || "").toLowerCase().includes(kwLower)) return false;
       if (marksOn && !emailMatchesMarks(e, marks, mainEmail)) return false;
       if (!isAccountFilterVisible(e.accountId)) return false;
-      return boxFilter[getSearchBoxInfo(e).key] && advOk(e);
+      return matchesBoxes(getSearchBoxInfo(e).key, boxes) && advOk(e);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allUniqueEmails, kwLower, boxFilter, accountFilter, emailRoomMap, chatConfigs, marks, advanced, addrFilter]);
+  }, [allUniqueEmails, kwLower, boxes, accountFilter, emailRoomMap, chatConfigs, marks, advanced, addrFilter]);
 
   const bodyMatches = useMemo(() => {
     if (!kwLower) return [];
@@ -167,21 +172,21 @@ export function SearchModal({ app }: { app: MailAppHook }) {
       if (!(e.body || "").toLowerCase().includes(kwLower)) return false;
       if (marksOn && !emailMatchesMarks(e, marks, mainEmail)) return false;
       if (!isAccountFilterVisible(e.accountId)) return false;
-      return boxFilter[getSearchBoxInfo(e).key] && advOk(e);
+      return matchesBoxes(getSearchBoxInfo(e).key, boxes) && advOk(e);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allUniqueEmails, kwLower, boxFilter, accountFilter, emailRoomMap, chatConfigs, marks, advanced, addrFilter]);
+  }, [allUniqueEmails, kwLower, boxes, accountFilter, emailRoomMap, chatConfigs, marks, advanced, addrFilter]);
 
   // 本文が要る詳細条件（本文の語・添付・返信・転送・形式）では、本文を取っていないメールは一致させない（README §11.1）。
   // ほかの絞り込み（語・印・アカウント・場所）に合う、本文を取っていないメールを新しい順に上限まで取りにいく（取れたら次の描画で判定される）
   const advBodyPending = useMemo(() => {
     if (!advOn) return [];
-    const candidates = allUniqueEmails.filter(e => isAccountFilterVisible(e.accountId) && addrOk(e) && boxFilter[getSearchBoxInfo(e).key]
+    const candidates = allUniqueEmails.filter(e => isAccountFilterVisible(e.accountId) && addrOk(e) && matchesBoxes(getSearchBoxInfo(e).key, boxes)
       && (!marksOn || emailMatchesMarks(e, marks, mainEmail))
       && (!kwLower || (e.subject || "").toLowerCase().includes(kwLower) || (e.snippet || "").toLowerCase().includes(kwLower) || !!e.partial));
     return emailsNeedingBodyForAdvanced(matchAdvanced, candidates, SEARCH_BODY_LIMIT);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allUniqueEmails, advanced, kwLower, boxFilter, accountFilter, marks, addrFilter]);
+  }, [allUniqueEmails, advanced, kwLower, boxes, accountFilter, marks, addrFilter]);
 
   // Gmail への検索と本文の取得は「検索」ボタン（か Enter）を押したときだけ行う（README §14.7。入力中は読み込み済みのメールを手元で絞るだけで、API は呼ばない）。
   // 探すのは選んだアドレスのアカウントだけ。語は件名と本文の検索式、ラベル・スター付き・重要は labelIds。詳細条件は検索式にしないので、取り込んだメールにも手元で当てる。
@@ -252,7 +257,6 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const TABS: [SearchTab, string][] = [["all", "すべて"], ["recipient", "宛先名"], ["address", "アドレス"], ["subject", "件名"], ["body", "本文"]];
 
   const showKanaSort = activeTab === "recipient" || activeTab === "address";
-  const showBoxFilter = activeTab === "subject" || activeTab === "body";
 
   const renderRoomRow = (info: { room: RoomKeyStr; label: string; address: string | null }, primary: "label" | "address") => (
     <button
@@ -450,16 +454,6 @@ export function SearchModal({ app }: { app: MailAppHook }) {
               <button onClick={() => setSortOrder("kana")} className={`px-2 py-1 rounded ${sortOrder === "kana" ? "bg-[#5865F2] text-white" : "bg-[#313338] text-gray-400 hover:bg-[#3f4147]"}`}>あいうえお順</button>
             )}
           </div>
-          {showBoxFilter && (
-            <div className="flex flex-wrap gap-1 text-[11px] font-bold">
-              {(Object.keys(SEARCH_BOX_LABELS) as BoxKey[]).map(key => (
-                <label key={key} className="flex items-center gap-1 cursor-pointer bg-[#313338] px-2 py-1 rounded hover:bg-[#3f4147]">
-                  <input type="checkbox" checked={boxFilter[key]} onChange={(e) => setBoxFilter(prev => ({ ...prev, [key]: e.target.checked }))} className="accent-[#5865F2]" />
-                  {SEARCH_BOX_LABELS[key]}
-                </label>
-              ))}
-            </div>
-          )}
           {addressOptions.length > 1 && (
             <div className="flex flex-wrap gap-1 text-[11px] font-bold">
               <span className="text-gray-500 font-normal self-center">アドレス：</span>
@@ -507,17 +501,17 @@ export function SearchModal({ app }: { app: MailAppHook }) {
         <div className="px-3 py-2 border-b border-[#1E1F22] flex-shrink-0 bg-[#232428]">
           <div className="flex flex-wrap items-center gap-1 text-[11px] font-bold">
             <button type="button" onClick={() => setShowAdvanced(v => !v)}
-              className={`px-2 py-1 rounded ${advOn ? "bg-[#5865F2] text-white" : "bg-[#313338] text-gray-400 hover:bg-[#3f4147]"}`}>
-              詳細条件{advOn && "（あり）"} {showAdvanced ? "▲" : "▼"}
+              className={`px-2 py-1 rounded ${advOn || boxesChanged ? "bg-[#5865F2] text-white" : "bg-[#313338] text-gray-400 hover:bg-[#3f4147]"}`}>
+              詳細条件（場所・方向など）{(advOn || boxesChanged) && "・指定あり"} {showAdvanced ? "▲" : "▼"}
             </button>
-            {advOn && !showAdvanced && <span className="text-gray-500 font-normal truncate max-w-[60%]">{summarizeAdvanced(matchAdvanced)}</span>}
-            {advOn && <button type="button" onClick={() => setAdvanced(EMPTY_ADVANCED)} className="px-2 py-1 rounded bg-[#313338] text-gray-400 hover:bg-[#3f4147]">詳細条件を消す</button>}
+            {!showAdvanced && <span className="text-gray-500 font-normal truncate max-w-[60%]">{boxes.length === 0 ? "場所: すべて、" : ""}{summarizeAdvanced({ ...matchAdvanced, boxes })}</span>}
+            {(advOn || boxesChanged) && <button type="button" onClick={() => { setAdvanced(EMPTY_ADVANCED); setBoxes(defaultBoxes()); }} className="px-2 py-1 rounded bg-[#313338] text-gray-400 hover:bg-[#3f4147]">詳細条件を消す</button>}
           </div>
           {showAdvanced && (
             <div className="mt-2 max-h-[45dvh] overflow-y-auto">
               {/* 検索は条件セット1つだけ（OR を出さない）。受け取ったアドレスは上のアドレスの選択で選ぶ */}
-              <AdvancedConditionsEditor value={advanced} onChange={setAdvanced} showBoxes={false} allowOr={false} showOwnAddresses={false} ownAddressOptions={[]} />
-              <div className="text-[11px] text-gray-500 mt-1">詳細条件は件名・本文のメールの検索にかかります（宛先名・アドレスのチャットの検索にはかかりません）。場所・アドレスは上の絞り込みで選びます</div>
+              <AdvancedConditionsEditor value={{ ...advanced, boxes }} onChange={({ boxes: b, ...rest }) => { setBoxes((b || []) as BoxKey[]); setAdvanced(rest); }} allowOr={false} showOwnAddresses={false} ownAddressOptions={[]} />
+              <div className="text-[11px] text-gray-500 mt-1">詳細条件は件名・本文のメールの検索にかかります（宛先名・アドレスのチャットの検索にはかかりません）。アドレスは上で選びます</div>
             </div>
           )}
         </div>

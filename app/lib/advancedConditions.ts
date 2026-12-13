@@ -3,7 +3,7 @@
 // フィルター（Gmail のフィルターと同期。gmailFilters.ts）とは別のもので、メールを動かさない。判定はフィルターのときと同じ messageMatchesFilter。
 // 本文を取っていないメール（partial）は、本文が要る条件では一致させない（criteriaNeedsContent。README §11.1）
 import type { Email } from "../types/email";
-import { type ConditionSet, type FilterCriteria, type FindBarBoxKey, type OwnMatchContext, type TextField, type TextRule, type DatePreset, type AttachmentKind, criteriaNeedsContent, messageMatchesFilter, setNeedsHeaderInfo } from "./filterMatch";
+import { type ConditionSet, type FilterCriteria, type FindBarBoxKey, type OwnMatchContext, type TextField, type TextRule, type DatePreset, type AttachmentKind, type MailCategory, criteriaNeedsContent, normalizeDomain, messageMatchesFilter, setNeedsHeaderInfo } from "./filterMatch";
 import { summarizeConditionSet } from "./filterSummary";
 
 export type AdvancedCriteria = {
@@ -50,8 +50,10 @@ export function sanitizeConditionSet(v: unknown): ConditionSet | null {
     const to = typeof d.to === "string" && DATE_RE.test(d.to) ? d.to : undefined;
     if (from || to) set.dateRange = { from, to };
   }
-  for (const k of ["hasAttachment", "isReply", "isForward", "isUnread", "isStarred", "isImportant", "isGroup", "isMailingList", "isCalendarInvite"] as const) if (typeof o[k] === "boolean") set[k] = o[k] as boolean;
+  for (const k of ["hasAttachment", "isReply", "isForward", "isUnread", "isStarred", "isImportant", "isGroup", "isMailingList", "isCalendarInvite", "hasLink"] as const) if (typeof o[k] === "boolean") set[k] = o[k] as boolean;
   if (o.format === "html" || o.format === "text") set.format = o.format;
+  if (typeof o.category === "string" && (MAIL_CATEGORIES as readonly string[]).includes(o.category)) set.category = o.category as MailCategory;
+  if (typeof o.fromDomain === "string" && normalizeDomain(o.fromDomain)) set.fromDomain = normalizeDomain(o.fromDomain);
   if (o.recipientRole === "to" || o.recipientRole === "cc" || o.recipientRole === "bcc") set.recipientRole = o.recipientRole;
   if (typeof o.datePreset === "string" && (DATE_PRESETS as readonly string[]).includes(o.datePreset)) set.datePreset = o.datePreset as DatePreset;
   if (typeof o.attachmentType === "string" && (ATTACHMENT_KINDS as readonly string[]).includes(o.attachmentType)) set.attachmentType = o.attachmentType as AttachmentKind;
@@ -64,6 +66,8 @@ export function sanitizeConditionSet(v: unknown): ConditionSet | null {
   return Object.keys(set).length > 0 ? set : null;
 }
 
+export const MAIL_CATEGORIES: readonly MailCategory[] = ["primary", "promotions", "social", "updates", "forums"];
+export const MAIL_CATEGORY_LABELS: Record<MailCategory, string> = { primary: "メイン", promotions: "プロモーション", social: "ソーシャル", updates: "新着", forums: "フォーラム" };
 export const DATE_PRESETS: readonly DatePreset[] = ["today", "yesterday", "7d", "30d", "thisWeek", "thisMonth", "thisYear"];
 export const DATE_PRESET_LABELS: Record<DatePreset, string> = { today: "今日", yesterday: "昨日", "7d": "直近7日", "30d": "直近30日", thisWeek: "今週", thisMonth: "今月", thisYear: "今年" };
 export const ATTACHMENT_KINDS: readonly AttachmentKind[] = ["image", "pdf", "document", "spreadsheet", "presentation", "archive", "audio", "video", "calendar"];
@@ -77,6 +81,7 @@ export function cleanConditionSet(s: ConditionSet): ConditionSet | null {
   if (rules.length > 0) next.textRules = rules; else delete next.textRules;
   if (next.dateRange && !next.dateRange.from && !next.dateRange.to) delete next.dateRange;
   if (next.attachmentName !== undefined && !next.attachmentName.trim()) delete next.attachmentName;
+  if (next.fromDomain !== undefined && !normalizeDomain(next.fromDomain)) delete next.fromDomain;
   return Object.keys(next).length > 0 ? next : null;
 }
 
@@ -85,6 +90,14 @@ export function cleanConditionSet(s: ConditionSet): ConditionSet | null {
 export function searchAdvanced(c: AdvancedCriteria): AdvancedCriteria {
   const first = c.conditionSets[0] ? cleanConditionSet(c.conditionSets[0]) : null;
   return { ...c, conditionSets: first ? [first] : [] };
+}
+
+// 場所の選択（検索）。何も選ばなければ、すべての場所
+export function matchesBoxes(box: FindBarBoxKey, boxes: readonly FindBarBoxKey[]): boolean {
+  return boxes.length === 0 || boxes.includes(box);
+}
+export function sameBoxes(a: readonly FindBarBoxKey[], b: readonly FindBarBoxKey[]): boolean {
+  return a.length === b.length && a.every(x => b.includes(x));
 }
 
 export function hasAdvanced(c: AdvancedCriteria): boolean {

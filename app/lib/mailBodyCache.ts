@@ -7,7 +7,8 @@
 import localforage from "localforage";
 import type { Email, EmailAttachment } from "../types/email";
 
-export const BODY_CACHE_VERSION = 1;
+// 2：招待の有無（hasCalendar）・リンクの有無（hasLink）・大きさ・List-Id も置く（1 の本文は使わず、次に要るとき取り直す）
+export const BODY_CACHE_VERSION = 2;
 // 置く数と総量（JSON の文字数の合計）の上限。超えたら、最後に使った時刻の古いものから捨てる
 export const BODY_CACHE_MAX_ENTRIES = 400;
 export const BODY_CACHE_MAX_BYTES = 16 * 1024 * 1024;
@@ -67,6 +68,10 @@ export function toBodyEntry(e: Email, owner: string, account: string, now: numbe
   if (typeof e.receivedAt === "number") email.receivedAt = e.receivedAt;
   if (e.isForward) email.isForward = true;
   if (e.hasHtml !== undefined) email.hasHtml = !!e.hasHtml;
+  if (e.hasCalendar !== undefined) email.hasCalendar = e.hasCalendar;
+  if (e.hasLink !== undefined) email.hasLink = e.hasLink;
+  if (typeof e.sizeEstimate === "number") email.sizeEstimate = e.sizeEstimate;
+  if (typeof e.listId === "string") email.listId = e.listId;
   if (e.htmlLinks) email.htmlLinks = e.htmlLinks.slice(0, LINKS_MAX).map(l => ({ text: l.text, href: l.href }));
   if (e.attachments) email.attachments = e.attachments.slice(0, ATTACHMENTS_MAX).map(a => ({ filename: a.filename, mimeType: a.mimeType, size: a.size, attachmentId: a.attachmentId }));
   const entry: BodyCacheEntry = { v: BODY_CACHE_VERSION, owner: accountKey(owner), account: accountKey(account), savedAt: now, usedAt: now, email };
@@ -107,6 +112,10 @@ export function readBodyEntry(v: unknown, owner: string, account: string, id: st
   const receivedAt = num(r.receivedAt); if (receivedAt !== undefined) email.receivedAt = receivedAt;
   if (r.isForward === true) email.isForward = true;
   if (typeof r.hasHtml === "boolean") email.hasHtml = r.hasHtml;
+  if (typeof r.hasCalendar === "boolean") email.hasCalendar = r.hasCalendar;
+  if (typeof r.hasLink === "boolean") email.hasLink = r.hasLink;
+  const sizeEstimate = num(r.sizeEstimate); if (sizeEstimate !== undefined) email.sizeEstimate = sizeEstimate;
+  const listId = str(r.listId, 320); if (listId !== undefined) email.listId = listId;
   if (Array.isArray(r.htmlLinks)) {
     email.htmlLinks = r.htmlLinks.slice(0, LINKS_MAX).flatMap(l => {
       const x = l as Record<string, unknown> | null;

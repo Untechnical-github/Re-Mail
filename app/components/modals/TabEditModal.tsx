@@ -80,7 +80,7 @@ function TabEditBody({ app }: { app: MailAppHook }) {
               <div className="text-xs font-bold text-gray-400 mb-1">タブの名前（条件から自動で付きます）</div>
               <div className="w-full bg-[#1E1F22] text-sm text-white px-3 py-2 rounded truncate">{hasAdvanced(value) ? customTabName(value) : "（条件を入れてください）"}</div>
             </div>
-            <AdvancedConditionsEditor value={value} onChange={setValue} showBoxes ownAddressOptions={ownOptions} />
+            <AdvancedConditionsEditor value={value} onChange={setValue} ownAddressOptions={ownOptions} />
             <div className="text-[11px] text-gray-500">場所は、一覧に出している場所（受信箱・送信済みなど）のメールの中で絞ります</div>
           </div>
         )}
