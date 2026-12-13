@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { ChatConfig } from "../types/mail";
 import {
-  conditionSetToQuery, unsupportedConditions, actionToGmail, gmailToAction, parseGmailFilter, describeGmailCriteria, describeGmailAction,
+  conditionSetToQuery, unsupportedConditions, actionToGmail, actionsToGmail, gmailToActions, parseGmailFilter, describeGmailCriteria, describeGmailAction,
+  sizeToBytes, bytesToSize, extrasToCriteria, criteriaExtras, sanitizeRawCriteria, type FilterActions,
   chatArchiveFilter, chatArchiveOf, filtersToCreate, filterKey, legacyFilterToGmail, criteriaSearchQuery, cleanKeyword,
   afterFilterLoad, markScopeMissing, filtersReadable, type AccountFilters,
 } from "./gmailFilters";
@@ -46,14 +47,44 @@ describe("実行 ↔ Gmail のラベル", () => {
     expect(actionToGmail("move", "TRASH")).toEqual({ addLabelIds: ["TRASH"] });
     expect(actionToGmail("move", "SPAM")).toBeNull();
   });
-  it("戻す：知らない付け外し・転送は null で、説明はそのまま出す", () => {
-    expect(gmailToAction({ removeLabelIds: ["INBOX"] })).toEqual({ action: "archive" });
-    expect(gmailToAction({ addLabelIds: ["STARRED"], removeLabelIds: [] })).toEqual({ action: "star" });
-    expect(gmailToAction({ removeLabelIds: ["SPAM"] })).toEqual({ action: "move", destination: "INBOX" });
-    expect(gmailToAction({ addLabelIds: ["Label_12"] })).toBeNull();
-    expect(gmailToAction({ removeLabelIds: ["INBOX"], forward: "x@example.com" })).toBeNull();
-    expect(describeGmailAction({ addLabelIds: ["Label_12", "IMPORTANT"], forward: "x@example.com" })).toBe("付ける: ラベル Label_12・重要 ／ 転送");
+  it("以前の1つだけの実行（移行用）を戻すと、同じ付け外しの複数実行になる", () => {
+    expect(gmailToActions(actionToGmail("archive")!)).toEqual({ archive: true });
+    expect(gmailToActions(actionToGmail("move", "INBOX")!)).toEqual({ neverSpam: true });
+    expect(gmailToActions(actionToGmail("move", "TRASH")!)).toEqual({ trash: true });
+  });
+});
+
+describe("複数の実行 ↔ Gmail の付け外し（純正の作成画面と同じ項目）", () => {
+  it("すべての項目を1つのフィルターにまとめ、戻すと同じになる（往復）", () => {
+    const all: FilterActions = { archive: true, read: true, star: true, label: "Label_7", forward: "Fwd@Example.com", trash: true, neverSpam: true, important: "always", category: "CATEGORY_UPDATES" };
+    const g = actionsToGmail(all)!;
+    expect(g).toEqual({ addLabelIds: ["STARRED", "Label_7", "TRASH", "IMPORTANT", "CATEGORY_UPDATES"], removeLabelIds: ["INBOX", "UNREAD", "SPAM"], forward: "fwd@example.com" });
+    expect(gmailToActions(g)).toEqual({ ...all, forward: "fwd@example.com" });
+    const never: FilterActions = { unread: true, important: "never" };
+    expect(gmailToActions(actionsToGmail(never)!)).toEqual(never);
+  });
+  it("何も選んでいない・既読と未読の両方・形の正しくないラベルや転送先は作らない", () => {
+    expect(actionsToGmail({})).toBeNull();
+    expect(actionsToGmail({ read: true, unread: true })).toBeNull();
+    expect(actionsToGmail({ label: "INBOX" })).toBeNull();
+    expect(actionsToGmail({ label: "" })).toBeNull();
+    expect(actionsToGmail({ forward: "名前だけ" })).toBeNull();
+    expect(actionsToGmail({ forward: "" })).toBeNull();
+  });
+  it("Gmail で作ったフィルター（ラベル付け・転送・複数実行）も読める。読めないのはほかのシステムラベル・ラベル2つ・矛盾だけ", () => {
+    expect(gmailToActions({ addLabelIds: ["Label_12", "IMPORTANT"], forward: "x@example.com" })).toEqual({ label: "Label_12", important: "always", forward: "x@example.com" });
+    expect(gmailToActions({ removeLabelIds: ["INBOX", "UNREAD"] })).toEqual({ archive: true, read: true });
+    expect(gmailToActions({ addLabelIds: ["SPAM"] })).toBeNull();
+    expect(gmailToActions({ removeLabelIds: ["STARRED"] })).toBeNull();
+    expect(gmailToActions({ addLabelIds: ["Label_1", "Label_2"] })).toBeNull();
+    expect(gmailToActions({ addLabelIds: ["IMPORTANT"], removeLabelIds: ["IMPORTANT"] })).toBeNull();
+    expect(gmailToActions({})).toBeNull();
+  });
+  it("説明：ラベルは名前で。読めない付け外しはそのまま", () => {
+    const g = { addLabelIds: ["Label_12", "IMPORTANT"], removeLabelIds: ["INBOX"], forward: "x@example.com" };
+    expect(describeGmailAction(g, id => (id === "Label_12" ? "仕事" : undefined))).toBe("アーカイブ・ラベル「仕事」を付ける・x@example.com に転送・常に重要マークを付ける");
     expect(describeGmailAction({ removeLabelIds: ["INBOX"] })).toBe("アーカイブ");
+    expect(describeGmailAction({ addLabelIds: ["SPAM", "Label_3"] })).toBe("付ける: 迷惑メール・ラベル Label_3");
   });
 });
 
@@ -61,22 +92,42 @@ describe("Gmail のフィルター → 条件（表せないものは null）", 
   it("Re:Mail が作った式は元の条件に戻る", () => {
     const set = { textRules: [{ field: "from" as const, mode: "contains" as const, keyword: "田中" }, { field: "subject" as const, mode: "contains" as const, keyword: "Re: 見積" }, { field: "body" as const, mode: "not_contains" as const, keyword: "広告" }], hasAttachment: true, isUnread: true };
     const q = conditionSetToQuery(set, ["me@example.com"])!;
-    expect(parseGmailFilter({ criteria: { query: q } })).toEqual({ set, ownAddresses: ["me@example.com"] });
+    expect(parseGmailFilter({ criteria: { query: q } })).toEqual({ set, ownAddresses: ["me@example.com"], extras: {} });
   });
   it("Gmail の画面で作った単純なフィルター（From・件名・含まない語・添付）も読む", () => {
     expect(parseGmailFilter({ criteria: { from: "shop@example.com", subject: "注文", negatedQuery: "広告", hasAttachment: true, excludeChats: true } })).toEqual({
       set: { textRules: [{ field: "from", mode: "contains", keyword: "shop@example.com" }, { field: "subject", mode: "contains", keyword: "注文" }, { field: "body", mode: "not_contains", keyword: "広告" }], hasAttachment: true },
-      ownAddresses: [],
+      ownAddresses: [], extras: { excludeChats: true },
     });
   });
-  it("任意の式（OR・ラベル・期間・大きさなど）は表せないので null。条件はそのまま出せる", () => {
+  it("サイズ・チャットを除外は条件セットとは別に読み、戻すと同じ条件になる", () => {
+    const criteria = { query: 'subject:("請求")', ...extrasToCriteria({ size: { comparison: "larger", bytes: sizeToBytes(5, "MB")! }, excludeChats: true }) };
+    expect(criteria).toEqual({ query: 'subject:("請求")', size: 5242880, sizeComparison: "larger", excludeChats: true });
+    const parsed = parseGmailFilter({ criteria })!;
+    expect(parsed.extras).toEqual({ size: { comparison: "larger", bytes: 5242880 }, excludeChats: true });
+    expect(bytesToSize(5242880)).toEqual({ value: 5, unit: "MB" });
+    expect(bytesToSize(2048)).toEqual({ value: 2, unit: "KB" });
+    expect(bytesToSize(1536)).toEqual({ value: 1536, unit: "B" });
+    expect(sizeToBytes(0, "MB")).toBeNull();
+    expect(sizeToBytes(3000, "MB")).toBeNull();
+    expect(criteriaExtras({ size: 10, sizeComparison: "unspecified" })).toBeNull();
+    expect(criteriaSearchQuery({ subject: "請求", size: 5242880, sizeComparison: "larger" })).toBe("subject:(請求) larger:5242880");
+  });
+  it("任意の式（OR・ラベル・期間など）・サイズだけの条件は条件セットで表せないので null（Gmail の形式で編集する）。条件はそのまま出せる", () => {
     expect(parseGmailFilter({ criteria: { query: "from:(a OR b) label:work" } })).toBeNull();
     expect(parseGmailFilter({ criteria: { from: "a@example.com OR b@example.com" } })).toBeNull();
     expect(parseGmailFilter({ criteria: { query: "older_than:1y" } })).toBeNull();
     expect(parseGmailFilter({ criteria: { size: 1000, sizeComparison: "larger" } })).toBeNull();
     expect(parseGmailFilter({ criteria: { query: 'subject:("unclosed' } })).toBeNull();
     expect(parseGmailFilter({ criteria: {} })).toBeNull();
-    expect(describeGmailCriteria({ from: "a", query: "label:work", size: 10, sizeComparison: "larger" })).toBe("From: a ／ 含む: label:work ／ サイズ larger 10");
+    expect(describeGmailCriteria({ from: "a", query: "label:work", size: 10, sizeComparison: "larger", excludeChats: true })).toBe("From: a ／ 含む: label:work ／ サイズ より大きい 10バイト ／ チャットを除外");
+  });
+  it("Gmail の形式の条件：欄をそのまま使う（改行は空白に）。条件が無い・長すぎる・壊れたサイズは保存しない", () => {
+    expect(sanitizeRawCriteria({ from: " a@example.com OR b@example.com ", query: "label:work\nolder_than:1y", hasAttachment: false, size: 1024, sizeComparison: "smaller" }))
+      .toEqual({ from: "a@example.com OR b@example.com", query: "label:work older_than:1y", size: 1024, sizeComparison: "smaller" });
+    expect(sanitizeRawCriteria({ excludeChats: true })).toBeNull();
+    expect(sanitizeRawCriteria({ query: "x".repeat(1501) })).toBeNull();
+    expect(sanitizeRawCriteria({ query: "a", size: -1, sizeComparison: "larger" })).toBeNull();
   });
 });
 

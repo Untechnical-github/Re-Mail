@@ -12,6 +12,7 @@ import {
 } from "../lib/gmailFilters";
 
 export type { AccountFilters, FilterLoadStatus } from "../lib/gmailFilters";
+export type ForwardingState = { status: "loading" | "ok" | "scope" | "reauth" | "error"; addresses: { email: string; verified: boolean }[] };
 export type FilterWriteResult = { created: number; failed: number; scope: boolean };
 
 export function useGmailFilters({ session, accounts, enabled }: {
@@ -113,5 +114,27 @@ export function useGmailFilters({ session, accounts, enabled }: {
     return { ok: r.ok, count: typeof r.data?.count === "number" ? r.data.count : 0, more: r.data?.more === true };
   };
 
-  return { filtersByAccount: byAccount, loadFilters, createFilters, deleteFilter, applyFilterToExisting };
+  // 転送先のアドレス（フィルターの「転送する」。確認済み〔verified〕のものだけ選べる）。アカウントごとに、フィルターの実行の画面を開いたときに読む
+  const [forwardingByAccount, setForwardingByAccount] = useState<Record<string, ForwardingState>>({});
+  const loadForwarding = async (account: string) => {
+    setForwardingByAccount(prev => ({ ...prev, [account]: { status: "loading", addresses: prev[account]?.addresses || [] } }));
+    let next: ForwardingState;
+    try {
+      const res = await gatedFetch(`/api/emails?forwarding=1${acctParam(account)}`, { cache: "no-store" }, "normal");
+      if (res.ok) {
+        const data = (await res.json()) as { addresses?: { email: string; verified: boolean }[] };
+        next = { status: "ok", addresses: Array.isArray(data.addresses) ? data.addresses : [] };
+      } else {
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        logWarn("forwarding.load", { status: res.status });
+        next = { status: res.status === 403 && data?.error === "SCOPE_MISSING" ? "scope" : res.status === 401 ? "reauth" : "error", addresses: [] };
+      }
+    } catch (e) {
+      logWarn("forwarding.load", {}, e);
+      next = { status: "error", addresses: [] };
+    }
+    setForwardingByAccount(prev => ({ ...prev, [account]: next }));
+  };
+
+  return { filtersByAccount: byAccount, loadFilters, createFilters, deleteFilter, applyFilterToExisting, forwardingByAccount, loadForwarding };
 }

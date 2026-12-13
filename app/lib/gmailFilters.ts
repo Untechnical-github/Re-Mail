@@ -103,42 +103,150 @@ export function actionToGmail(action: FilterRunAction, destination?: string): Gm
   }
 }
 
-// ---- Gmail → 条件・実行（画面に出す・編集する） ----
-
-const sorted = (a?: string[]) => [...new Set(a || [])].sort();
-const sameLabels = (a: string[] | undefined, b: string[]) => { const x = sorted(a); return x.length === b.length && x.every((v, i) => v === b[i]); };
-
-// Gmail のラベルの付け外しが、Re:Mail の実行のどれか。どれでもない（ほかのラベル・転送など）なら null
-export function gmailToAction(a: GmailFilterAction): { action: FilterRunAction; destination?: FilterMoveDestination } | null {
-  if (a.forward) return null;
-  const add = sorted(a.addLabelIds), rem = sorted(a.removeLabelIds);
-  if (add.length === 0 && sameLabels(rem, ["INBOX"])) return { action: "archive" };
-  if (rem.length === 0 && sameLabels(add, ["STARRED"])) return { action: "star" };
-  if (rem.length === 0 && sameLabels(add, ["TRASH"])) return { action: "delete" };
-  if (add.length === 0 && sameLabels(rem, ["UNREAD"])) return { action: "read" };
-  if (rem.length === 0 && sameLabels(add, ["UNREAD"])) return { action: "unread" };
-  if (add.length === 0 && sameLabels(rem, ["SPAM"])) return { action: "move", destination: "INBOX" };
-  return null;
-}
-
-const SYSTEM_LABEL_NAMES: Record<string, string> = {
-  INBOX: "受信箱", STARRED: "スター", TRASH: "ゴミ箱", UNREAD: "未読", SPAM: "迷惑メール", IMPORTANT: "重要", SENT: "送信済み",
+// ---- 実行（複数をまとめて1つのフィルターに。純正 Gmail のフィルターの作成画面と同じ項目） ----
+// Gmail のフィルターの実行は、ラベルの付け外しと転送だけで表す。純正の画面の項目との対応：
+// 受信トレイをスキップ（アーカイブ）＝INBOX を外す、既読にする＝UNREAD を外す、スターを付ける＝STARRED、ラベルを付ける＝ユーザーのラベル（1つまで。Gmail の決まり）、
+// 転送する＝forward（確認済みの転送先だけ）、削除する＝TRASH、迷惑メールにしない＝SPAM を外す、常に重要マークを付ける＝IMPORTANT、
+// 重要マークを付けない＝IMPORTANT を外す、カテゴリを設定＝CATEGORY_*。未読にする（UNREAD を付ける）は Re:Mail の以前の実行で、純正の画面には無いが API では作れる
+export const FILTER_CATEGORIES = ["CATEGORY_PERSONAL", "CATEGORY_SOCIAL", "CATEGORY_PROMOTIONS", "CATEGORY_UPDATES", "CATEGORY_FORUMS"] as const;
+export type FilterCategory = typeof FILTER_CATEGORIES[number];
+export const CATEGORY_NAMES: Record<FilterCategory, string> = {
   CATEGORY_PERSONAL: "メイン", CATEGORY_SOCIAL: "ソーシャル", CATEGORY_PROMOTIONS: "プロモーション", CATEGORY_UPDATES: "新着", CATEGORY_FORUMS: "フォーラム",
 };
-// 実行の説明（表せない実行も、そのまま文字で出す）
-export function describeGmailAction(a: GmailFilterAction): string {
-  const known = gmailToAction(a);
-  if (known) {
-    const labels: Record<FilterRunAction, string> = { archive: "アーカイブ", star: "スターを付ける", delete: "削除", read: "既読にする", unread: "未読にする", move: "移動" };
-    if (known.action === "move") return `移動（${known.destination === "INBOX" ? "受信箱（迷惑メールにしない）" : known.destination === "ARCHIVE" ? "アーカイブ" : "ゴミ箱"}）`;
-    return labels[known.action];
+export type FilterActions = {
+  archive?: boolean; read?: boolean; unread?: boolean; star?: boolean; label?: string; forward?: string;
+  trash?: boolean; neverSpam?: boolean; important?: "always" | "never"; category?: FilterCategory;
+};
+const USER_LABEL = /^Label_[0-9]{1,20}$/;
+const sorted = (a?: string[]) => [...new Set(a || [])].sort();
+
+// 選んだ実行を Gmail の付け外しにする。何も選んでいない・矛盾する（既読と未読）・使えない値（ラベル・転送先の形）なら null
+export function actionsToGmail(a: FilterActions): GmailFilterAction | null {
+  const add: string[] = [], rem: string[] = [];
+  if (a.read && a.unread) return null;
+  if (a.archive) rem.push("INBOX");
+  if (a.read) rem.push("UNREAD");
+  if (a.unread) add.push("UNREAD");
+  if (a.star) add.push("STARRED");
+  if (a.label !== undefined) { if (!USER_LABEL.test(a.label)) return null; add.push(a.label); }
+  if (a.trash) add.push("TRASH");
+  if (a.neverSpam) rem.push("SPAM");
+  if (a.important === "always") add.push("IMPORTANT");
+  if (a.important === "never") rem.push("IMPORTANT");
+  if (a.category !== undefined) { if (!(FILTER_CATEGORIES as readonly string[]).includes(a.category)) return null; add.push(a.category); }
+  let forward: string | undefined;
+  if (a.forward !== undefined) { const f = safeAddress(a.forward); if (!f) return null; forward = f; }
+  if (add.length === 0 && rem.length === 0 && !forward) return null;
+  return { ...(add.length ? { addLabelIds: add } : {}), ...(rem.length ? { removeLabelIds: rem } : {}), ...(forward ? { forward } : {}) };
+}
+
+// Gmail の付け外しを、選べる実行に読む。読めない付け外し（ほかのシステムラベル・ユーザーのラベルが2つ以上など）があれば null
+export function gmailToActions(g: GmailFilterAction): FilterActions | null {
+  const out: FilterActions = {};
+  for (const id of new Set(g.addLabelIds || [])) {
+    if (id === "UNREAD") out.unread = true;
+    else if (id === "STARRED") out.star = true;
+    else if (id === "TRASH") out.trash = true;
+    else if (id === "IMPORTANT") out.important = "always";
+    else if ((FILTER_CATEGORIES as readonly string[]).includes(id)) { if (out.category) return null; out.category = id as FilterCategory; }
+    else if (USER_LABEL.test(id)) { if (out.label) return null; out.label = id; }
+    else return null;
+  }
+  for (const id of new Set(g.removeLabelIds || [])) {
+    if (id === "INBOX") out.archive = true;
+    else if (id === "UNREAD") { if (out.unread) return null; out.read = true; }
+    else if (id === "SPAM") out.neverSpam = true;
+    else if (id === "IMPORTANT") { if (out.important) return null; out.important = "never"; }
+    else return null;
+  }
+  if (g.forward) { const f = safeAddress(g.forward); if (!f) return null; out.forward = f; }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+// 実行がアーカイブだけか（チャットのアーカイブのフィルターの見分け）
+const isArchiveOnly = (g: GmailFilterAction) => { const a = gmailToActions(g); return !!a && a.archive === true && Object.keys(a).length === 1; };
+
+const SYSTEM_LABEL_NAMES: Record<string, string> = {
+  INBOX: "受信箱", STARRED: "スター", TRASH: "ゴミ箱", UNREAD: "未読", SPAM: "迷惑メール", IMPORTANT: "重要", SENT: "送信済み", ...CATEGORY_NAMES,
+};
+// 実行の説明（labelName でユーザーのラベルの名前を引く。読めない実行も、そのまま文字で出す）
+export function describeGmailAction(g: GmailFilterAction, labelName: (id: string) => string | undefined = () => undefined): string {
+  const name = (l: string) => SYSTEM_LABEL_NAMES[l] || labelName(l) || `ラベル ${l}`;
+  const a = gmailToActions(g);
+  if (!a) {
+    const parts: string[] = [];
+    if (g.addLabelIds?.length) parts.push(`付ける: ${g.addLabelIds.map(name).join("・")}`);
+    if (g.removeLabelIds?.length) parts.push(`外す: ${g.removeLabelIds.map(name).join("・")}`);
+    if (g.forward) parts.push(`転送: ${g.forward}`);
+    return parts.join(" ／ ") || "（動作なし）";
   }
   const parts: string[] = [];
-  const name = (l: string) => SYSTEM_LABEL_NAMES[l] || `ラベル ${l}`;
-  if (a.addLabelIds?.length) parts.push(`付ける: ${a.addLabelIds.map(name).join("・")}`);
-  if (a.removeLabelIds?.length) parts.push(`外す: ${a.removeLabelIds.map(name).join("・")}`);
-  if (a.forward) parts.push("転送");
-  return parts.join(" ／ ") || "（動作なし）";
+  if (a.archive) parts.push("アーカイブ");
+  if (a.read) parts.push("既読にする");
+  if (a.unread) parts.push("未読にする");
+  if (a.star) parts.push("スターを付ける");
+  if (a.label) parts.push(`ラベル「${name(a.label)}」を付ける`);
+  if (a.forward) parts.push(`${a.forward} に転送`);
+  if (a.trash) parts.push("削除");
+  if (a.neverSpam) parts.push("迷惑メールにしない");
+  if (a.important === "always") parts.push("常に重要マークを付ける");
+  if (a.important === "never") parts.push("重要マークを付けない");
+  if (a.category) parts.push(`カテゴリ「${CATEGORY_NAMES[a.category]}」`);
+  return parts.join("・");
+}
+
+// ---- サイズ・チャットを除外（純正の作成画面の「サイズ」「チャットを除外」。条件セットとは別に、フィルター全体にかかる） ----
+export type SizeUnit = "MB" | "KB" | "B";
+export type FilterSize = { comparison: "larger" | "smaller"; bytes: number };
+export type FilterExtras = { size?: FilterSize; excludeChats?: boolean };
+const UNIT_BYTES: Record<SizeUnit, number> = { MB: 1024 * 1024, KB: 1024, B: 1 };
+// Gmail の size は32ビットの整数（2GB 未満）
+export const SIZE_MAX_BYTES = 2_147_483_647;
+export function sizeToBytes(value: number, unit: SizeUnit): number | null {
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const b = Math.round(value * UNIT_BYTES[unit]);
+  return b > 0 && b <= SIZE_MAX_BYTES ? b : null;
+}
+// 画面に出す単位（割り切れる大きい単位）
+export function bytesToSize(bytes: number): { value: number; unit: SizeUnit } {
+  if (bytes % UNIT_BYTES.MB === 0) return { value: bytes / UNIT_BYTES.MB, unit: "MB" };
+  if (bytes % UNIT_BYTES.KB === 0) return { value: bytes / UNIT_BYTES.KB, unit: "KB" };
+  return { value: bytes, unit: "B" };
+}
+export function extrasToCriteria(x: FilterExtras): GmailFilterCriteria {
+  const c: GmailFilterCriteria = {};
+  if (x.size && Number.isInteger(x.size.bytes) && x.size.bytes > 0 && x.size.bytes <= SIZE_MAX_BYTES) { c.size = x.size.bytes; c.sizeComparison = x.size.comparison; }
+  if (x.excludeChats) c.excludeChats = true;
+  return c;
+}
+// Gmail のフィルターのサイズ・チャットを除外を読む。読めない値なら null
+export function criteriaExtras(c: GmailFilterCriteria): FilterExtras | null {
+  const x: FilterExtras = {};
+  if (c.size !== undefined || (c.sizeComparison !== undefined && c.sizeComparison !== "unspecified")) {
+    if (!Number.isInteger(c.size) || (c.size as number) <= 0 || (c.sizeComparison !== "larger" && c.sizeComparison !== "smaller")) return null;
+    x.size = { comparison: c.sizeComparison, bytes: c.size as number };
+  }
+  if (c.excludeChats) x.excludeChats = true;
+  return x;
+}
+
+// ---- Gmail の形式（純正の作成画面と同じ欄）で入れた条件 ----
+// Re:Mail の条件セットで表せない Gmail のフィルター（任意の検索式・OR・label: など）は、この形で編集する（そのまま Gmail に送る）
+export const RAW_FIELD_MAX = 1500;
+export function sanitizeRawCriteria(c: GmailFilterCriteria): GmailFilterCriteria | null {
+  const out: GmailFilterCriteria = {};
+  for (const k of ["from", "to", "subject", "query", "negatedQuery"] as const) {
+    // 改行・制御文字は検索式に入れない
+    const v = typeof c[k] === "string" ? (c[k] as string).replace(/[\u0000-\u001f\u007f]/g, " ").trim() : "";
+    if (v.length > RAW_FIELD_MAX) return null;
+    if (v) out[k] = v;
+  }
+  if (c.hasAttachment) out.hasAttachment = true;
+  const extras = criteriaExtras(c);
+  if (!extras) return null;
+  Object.assign(out, extrasToCriteria(extras));
+  const hasCondition = !!(out.from || out.to || out.subject || out.query || out.negatedQuery || out.hasAttachment || out.size);
+  return hasCondition ? out : null;
 }
 
 // 検索式の字句（Re:Mail が作る形と、Gmail の画面で作る単純な形だけを読む）。読めない字句があれば null
@@ -186,12 +294,13 @@ const isPlain = (v: string) => !!v && !/["(){}]/.test(v) && !/(^|\s)(OR|AND)(\s|
 // 引用符でくくった語は、中に「Re:」などがあっても1つの語（演算子として読まない）
 const isPlainToken = (v: string, quoted: boolean) => (quoted ? !!v && !/["(){}]/.test(v) : isPlain(v));
 
-export type ParsedGmailFilter = { set: ConditionSet; ownAddresses: string[] };
+export type ParsedGmailFilter = { set: ConditionSet; ownAddresses: string[]; extras: FilterExtras };
 
 // Gmail のフィルターを、Re:Mail の条件セット1つと受け取ったアドレスに読む。表せないものは null（画面は条件をそのまま出し、削除だけできる）
 export function parseGmailFilter(f: Pick<GmailFilter, "criteria">): ParsedGmailFilter | null {
   const c = f.criteria || {};
-  if (c.size !== undefined || c.sizeComparison !== undefined) return null;
+  const extras = criteriaExtras(c);
+  if (!extras) return null;
   const rules: TextRule[] = [];
   const set: ConditionSet = {};
   const own: string[] = [];
@@ -231,9 +340,17 @@ export function parseGmailFilter(f: Pick<GmailFilter, "criteria">): ParsedGmailF
     }
   }
   if (rules.length > 0) set.textRules = rules;
+  // 条件がサイズだけのものは、条件セットで表せないので Gmail の形式で編集する
   if (Object.keys(set).length === 0 && own.length === 0) return null;
-  return { set, ownAddresses: own };
+  return { set, ownAddresses: own, extras };
 }
+
+function describeSize(c: GmailFilterCriteria): string {
+  if (typeof c.size !== "number") return "";
+  const { value, unit } = bytesToSize(c.size);
+  return `${c.sizeComparison === "smaller" ? "より小さい" : c.sizeComparison === "larger" ? "より大きい" : ""} ${value}${unit === "B" ? "バイト" : unit}`.trim();
+}
+export function describeFilterSize(c: GmailFilterCriteria): string { return describeSize(c); }
 
 // 条件をそのまま文字で出す（表せないフィルター用）
 export function describeGmailCriteria(c: GmailFilterCriteria): string {
@@ -244,7 +361,8 @@ export function describeGmailCriteria(c: GmailFilterCriteria): string {
   if (c.query) parts.push(`含む: ${c.query}`);
   if (c.negatedQuery) parts.push(`含まない: ${c.negatedQuery}`);
   if (c.hasAttachment) parts.push("添付あり");
-  if (c.size !== undefined) parts.push(`サイズ ${c.sizeComparison || ""} ${c.size}`);
+  if (c.size !== undefined) parts.push(`サイズ ${describeSize(c)}`);
+  if (c.excludeChats) parts.push("チャットを除外");
   return parts.join(" ／ ") || "（条件なし）";
 }
 
@@ -256,6 +374,11 @@ export function criteriaSearchQuery(c: GmailFilterCriteria): string | null {
   if (c.query) parts.push(c.query);
   if (c.negatedQuery) { const k = cleanKeyword(c.negatedQuery); if (k) parts.push(`-(${k})`); }
   if (c.hasAttachment) parts.push("has:attachment");
+  // サイズは検索式の larger: / smaller:（バイト）
+  if (typeof c.size === "number" && Number.isInteger(c.size) && c.size > 0) {
+    if (c.sizeComparison === "larger") parts.push(`larger:${c.size}`);
+    else if (c.sizeComparison === "smaller") parts.push(`smaller:${c.size}`);
+  }
   const q = parts.join(" ").trim();
   return q && q.length <= QUERY_MAX ? q : null;
 }
@@ -279,8 +402,7 @@ export function chatArchiveFilter(addresses: string[], ownAddress?: string | nul
 export function chatArchiveOf(f: Pick<GmailFilter, "criteria" | "action">): { addresses: string[]; ownAddress: string | null } | null {
   const c = f.criteria || {};
   if (c.from || c.to || c.subject || c.negatedQuery || c.hasAttachment || c.size !== undefined || !c.query) return null;
-  const a = gmailToAction(f.action || {});
-  if (!a || a.action !== "archive") return null;
+  if (!isArchiveOnly(f.action || {})) return null;
   const tokens = tokenize(c.query);
   if (!tokens || tokens.length < 1 || tokens.length > 2) return null;
   const [fromT, ownT] = tokens;
@@ -301,7 +423,7 @@ export function chatArchiveOf(f: Pick<GmailFilter, "criteria" | "action">): { ad
 export function filterKey(f: NewGmailFilter): string {
   const c = f.criteria || {};
   const crit = ["from", "to", "subject", "query", "negatedQuery"].map(k => String((c as Record<string, unknown>)[k] ?? "").trim().toLowerCase()).join("\u0001");
-  return `${crit}\u0001${c.hasAttachment ? 1 : 0}\u0001${sorted(f.action?.addLabelIds).join(",")}\u0001${sorted(f.action?.removeLabelIds).join(",")}\u0001${f.action?.forward || ""}`;
+  return `${crit}\u0001${c.hasAttachment ? 1 : 0}\u0001${c.size ?? ""}${c.sizeComparison ?? ""}\u0001${c.excludeChats ? 1 : 0}\u0001${sorted(f.action?.addLabelIds).join(",")}\u0001${sorted(f.action?.removeLabelIds).join(",")}\u0001${f.action?.forward || ""}`;
 }
 // まだ Gmail に無いものだけ（同じ条件・同じ実行のものがあれば作らない）
 export function filtersToCreate(wanted: NewGmailFilter[], existing: NewGmailFilter[]): NewGmailFilter[] {

@@ -172,7 +172,9 @@ function sanitizeFilterBody(v: unknown): { criteria: Record<string, unknown>; ac
   return { criteria, action };
 }
 // 既存のメールに一回だけ当てる（フィルターの「一致するスレッドにも適用する」と同じ）。付け外しできるラベルはこれだけ。1回に動かすのは上限まで
-const APPLY_LABELS = new Set(["INBOX", "TRASH", "SPAM", "STARRED", "UNREAD"]);
+// 重要マーク・ユーザーのラベル（isEditableLabelId）・カテゴリも付け外しできる（フィルターの「ラベルを付ける」「常に重要マークを付ける」「カテゴリを設定」）。転送は既存のメールには当てない（純正と同じ）
+const APPLY_LABELS = new Set(["INBOX", "TRASH", "SPAM", "STARRED", "UNREAD", "IMPORTANT", "CATEGORY_PERSONAL", "CATEGORY_SOCIAL", "CATEGORY_PROMOTIONS", "CATEGORY_UPDATES", "CATEGORY_FORUMS"]);
+const isApplyLabel = (l: unknown): l is string => typeof l === "string" && (APPLY_LABELS.has(l) || isEditableLabelId(l));
 const APPLY_MAX = 1000;
 const GMAIL_LABELS_URL = "https://gmail.googleapis.com/gmail/v1/users/me/labels";
 // 画面からの付け外し（スター・重要マーク・ユーザーのラベル）で1回に送るラベルの数
@@ -1335,8 +1337,8 @@ export async function POST(request: Request) {
     // 既存のメールに一回だけ当てる：Gmail の検索で探して、ラベルを付け外しする（迷惑メール・ゴミ箱は探さない）
     if (action === "applyFilter") {
       const q = typeof bodyData.query === "string" ? bodyData.query.trim().slice(0, 1500) : "";
-      const add = (Array.isArray(bodyData.addLabelIds) ? bodyData.addLabelIds : []).filter((l: unknown): l is string => typeof l === "string" && APPLY_LABELS.has(l));
-      const remove = (Array.isArray(bodyData.removeLabelIds) ? bodyData.removeLabelIds : []).filter((l: unknown): l is string => typeof l === "string" && APPLY_LABELS.has(l));
+      const add = (Array.isArray(bodyData.addLabelIds) ? bodyData.addLabelIds : []).filter(isApplyLabel).slice(0, 20);
+      const remove = (Array.isArray(bodyData.removeLabelIds) ? bodyData.removeLabelIds : []).filter(isApplyLabel).slice(0, 20);
       if (!q || (add.length === 0 && remove.length === 0)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
       const ids: string[] = [];
       let pageToken = "";
