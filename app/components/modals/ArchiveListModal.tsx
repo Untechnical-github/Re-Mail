@@ -10,7 +10,7 @@ import {
   ARCHIVE_MAIL_PAGE, MAX_ARCHIVE_SEARCH_LENGTH, archiveSearchQuery, archivedChatRowsFor, filterArchivedChatRows, mergeArchivePage, removeDone,
   toggleSelected, allVisibleSelected, toggleAllVisible,
 } from "../../lib/archiveList";
-import { ModalTabs } from "./shared";
+import { ModalTabs, FilterAccessNotice } from "./shared";
 
 type MailLoad = "idle" | "loading" | "ready" | "error" | "reauth";
 
@@ -41,7 +41,8 @@ const inputClass = "flex-1 min-w-0 bg-[#1E1F22] text-sm text-gray-200 px-3 py-2 
 // タブを切り替えても各タブの検索語と選択は保つ（このコンポーネントの状態）。閉じたら設定画面に戻る
 export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
   const account = modal.archiveAccount || "";
-  const { setModal, roomDisplayName, getRoomAddress, getGroupMembers, unarchiveChats, showErrorToast, showInfoToast } = app.actions;
+  const { setModal, roomDisplayName, getRoomAddress, getGroupMembers, unarchiveRows, loadFilters, showErrorToast, showInfoToast } = app.actions;
+  const filterStatus = app.state.filtersByAccount[account]?.status;
   const sessionEmail = app.auth?.session?.user?.email || "";
   const reauth = ((app.state.reauthNeededAccounts as string[]) || []).includes(account);
   const [tab, setTab] = useState<"chat" | "mail">("chat");
@@ -51,7 +52,7 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
   // ---- チャット ----
   const [chatTerm, setChatTerm] = useState("");
   const [chatSelected, setChatSelected] = useState<string[]>([]);
-  const chatRows = archivedChatRowsFor(account, app.state.archivedRooms, app.state.chatConfigs, (room) => {
+  const chatRows = archivedChatRowsFor(account, app.state.archiveFilterInfos, app.state.archivedRooms, (room) => {
     const { partnerKey } = decodeRoomKey(room);
     const isGroup = !!app.state.chatConfigs[room]?.isGroup || isAutoGroupKey(partnerKey);
     const members = isGroup ? getGroupMembers(room).map(m => m.address) : [];
@@ -61,8 +62,8 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
     return { name: roomDisplayName(room), isGroup, addresses };
   });
   const chatVisible = filterArchivedChatRows(chatRows, chatTerm);
-  // 解除できたチャット（継続ルールが消えたもの）は選択からも外れる
-  const chatTargets = chatSelected.filter(id => chatRows.some(r => r.room === id)) as RoomKeyStr[];
+  // 解除できたチャット（Gmail のフィルター・以前の継続ルールが消えたもの）は選択からも外れる
+  const chatTargets = chatSelected.filter(key => chatRows.some(r => r.key === key));
 
   // ---- メール ----
   const [mailInput, setMailInput] = useState("");
@@ -134,8 +135,8 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
     setConfirm(null);
     setBusy(true);
     try {
-      // 既存のチャットのアーカイブ解除（継続ルールを消し、そのチャットのアーカイブ済みメールをすべて受信箱へ。結果はそちらがトーストで出す）
-      await unarchiveChats(chatTargets);
+      // チャットのアーカイブ解除（Gmail のフィルター〔以前の継続ルール〕を消し、そのチャットのアーカイブ済みメールをすべて受信箱へ。結果はそちらがトーストで出す）
+      await unarchiveRows(chatRows.filter(r => chatTargets.includes(r.key)));
     } finally {
       setBusy(false);
     }
@@ -200,8 +201,8 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
         <div className="bg-[#2B2D31] rounded p-3 mb-3">
           <p className="text-sm text-gray-200 leading-relaxed mb-3">
             {confirm === "chat"
-              ? `選んだ${chatTargets.length}件のチャットのアーカイブを解除します。自動のアーカイブをやめ、そのチャットのアーカイブ済みのメールをすべて Gmail の受信箱に戻します。迷惑メール・ゴミ箱のメールは動かしません。`
-              : `選んだ${mailSelected.length}通のメールだけを Gmail の受信箱に戻します。チャットのアーカイブ・フィルターは解除しないので、アーカイブしたチャットは一覧に出ないままで、これから届くメールも自動でアーカイブされます。`}
+              ? `選んだ${chatTargets.length}件のチャットのアーカイブを解除します。自動でアーカイブする Gmail のフィルターを消し、そのチャットのアーカイブ済みのメールをすべて Gmail の受信箱に戻します。迷惑メール・ゴミ箱のメールは動かしません。`
+              : `選んだ${mailSelected.length}通のメールだけを Gmail の受信箱に戻します。チャットのアーカイブ（Gmail のフィルター）は解除しないので、アーカイブしたチャットは一覧に出ないままで、これから届くメールも Gmail が自動でアーカイブします。`}
           </p>
           <div className="flex justify-end gap-3">
             <button onClick={() => setConfirm(null)} className="px-3 py-1.5 hover:underline text-gray-300 text-sm">キャンセル</button>
@@ -220,14 +221,15 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
             placeholder="チャット名・アドレスで検索"
             className={`${inputClass} w-full mb-2`}
           />
-          {selectBar(chatVisible.map(r => r.room), chatTargets, setChatSelected, () => setConfirm("chat"), chatTargets.length)}
+          <FilterAccessNotice account={account} status={filterStatus} sessionEmail={sessionEmail} onRetry={() => { void loadFilters(account); }} />
+          {selectBar(chatVisible.map(r => r.key), chatTargets, setChatSelected, () => setConfirm("chat"), chatTargets.length)}
           {chatRows.length === 0 ? <Notice text={"アーカイブしているチャットはありません"} />
             : chatVisible.length === 0 ? <Notice text={"見つかりませんでした"} />
             : (
               <div className="space-y-1">
                 {chatVisible.map(r => (
-                  <label key={r.room} className="flex items-start gap-2 bg-[#2B2D31] rounded px-2.5 py-2 cursor-pointer hover:bg-[#35373C]">
-                    <input type="checkbox" className={checkboxClass} disabled={busy} checked={chatSelected.includes(r.room)} onChange={() => setChatSelected(prev => toggleSelected(prev, r.room))} />
+                  <label key={r.key} className="flex items-start gap-2 bg-[#2B2D31] rounded px-2.5 py-2 cursor-pointer hover:bg-[#35373C]">
+                    <input type="checkbox" className={checkboxClass} disabled={busy} checked={chatSelected.includes(r.key)} onChange={() => setChatSelected(prev => toggleSelected(prev, r.key))} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="text-sm font-bold text-gray-200 truncate">{r.name}</span>
@@ -235,7 +237,7 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
                       </div>
                       <div className="text-[11px] text-gray-400 break-all">{r.addresses.join("、")}</div>
                       <div className="text-[11px] text-gray-500 break-all">自分: {r.ownAddress}</div>
-                      {r.archivedAt && <div className="text-[11px] text-gray-500">{dateText(r.archivedAt)}</div>}
+                      {r.ref.kind === "legacy" && <div className="text-[11px] text-[#FEE75C]">以前の Re:Mail のアーカイブ（Gmail のフィルターへ移す前）</div>}
                     </div>
                   </label>
                 ))}

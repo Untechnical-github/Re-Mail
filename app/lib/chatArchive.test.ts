@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { chatArchiveQuery, needsVerification, belongsToArchivedChat, isChatArchiveRule, archivedRoomsOf, newArchiveTargets,
+import { chatArchiveQuery, needsVerification, belongsToArchivedChat, isChatArchiveRule, archivedRoomsOf, archivedRoomsFromFilters,
   EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, chatMoveResultToast, MAX_CHAT_ARCHIVE_IDS } from "./chatArchive";
 import { buildOwnAddressBook } from "./ownAddresses";
 import { asLocalKey, encodeRoomKey, type RoomKeyStr } from "./roomKey";
@@ -77,17 +77,34 @@ describe("継続ルール", () => {
   });
   it("アーカイブしているチャット（同じアカウントの複合キー）からルールの行を引ける", () => {
     const map = archivedRoomsOf(configs);
-    expect([...map.entries()]).toEqual([[room, rule]]);
+    expect([...map.entries()]).toEqual([[room, { kind: "legacy", ruleKey: rule }]]);
   });
-  it("新しく届いたメールに当てる対象は、最後に当てた時刻より新しい受信箱のメールだけ", () => {
-    const cutoff = new Date("2026-01-01T12:00:00.000Z").getTime();
-    expect(newArchiveTargets([
-      mk({ id: "new" }),
-      mk({ id: "old", date: "2026-01-01T00:00:00.000Z" }),
-      mk({ id: "archived", labelIds: [] }),
-      mk({ id: "sent", labelIds: ["SENT"] }),
-      mk({ id: "fake-1" }),
-    ], cutoff)).toEqual(["new"]);
+});
+
+describe("Gmail のチャットのアーカイブのフィルター → アーカイブしているチャット", () => {
+  const OTHER_ACC = "work@example.com";
+  const r1 = encodeRoomKey(ME, asLocalKey("a@example.com"));
+  const r2 = encodeRoomKey(ME, asLocalKey("auto:b@example.com,c@example.com"));
+  const r3 = encodeRoomKey(ME, asLocalKey("a@example.com"), SALES);
+  const r4 = encodeRoomKey(OTHER_ACC, asLocalKey("a@example.com"));
+  const r5 = encodeRoomKey(ME, asLocalKey("d@example.com"));
+  const addrs: Record<string, string[]> = { [r1]: ["a@example.com"], [r2]: ["c@example.com", "b@example.com"], [r3]: ["a@example.com"], [r4]: ["a@example.com"], [r5]: [] };
+  const of = (r: RoomKeyStr) => addrs[r] || [];
+  it("個人は相手のアドレス、グループは参加者の組が同じチャット。同じアカウントだけ。自分のアドレスの無いフィルターはどの自分のアドレスのチャットにも当たる", () => {
+    const map = archivedRoomsFromFilters([r1, r2, r3, r4, r5], [
+      { account: ME, filterId: "f1", addresses: ["A@example.com"], ownAddress: null },
+      { account: ME, filterId: "f2", addresses: ["b@example.com", "c@example.com"], ownAddress: null },
+    ], of);
+    expect([...map.keys()].sort()).toEqual([r1, r2, r3].sort());
+    expect(map.get(r2)).toMatchObject({ kind: "gmail", filterId: "f2" });
+  });
+  it("自分のアドレスのあるフィルターは、そのアドレスのチャットだけ", () => {
+    const map = archivedRoomsFromFilters([r1, r3], [{ account: ME, filterId: "f3", addresses: ["a@example.com"], ownAddress: SALES }], of);
+    expect([...map.keys()]).toEqual([r3]);
+  });
+  it("フィルターが無ければ空。壊れたキーは飛ばす", () => {
+    expect(archivedRoomsFromFilters([r1], [], of).size).toBe(0);
+    expect(archivedRoomsFromFilters(["broken" as RoomKeyStr], [{ account: ME, filterId: "f", addresses: ["a@example.com"], ownAddress: null }], of).size).toBe(0);
   });
 });
 

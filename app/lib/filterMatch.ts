@@ -69,7 +69,11 @@ export function isActionBoxRestricted(action: FilterAction, box: FindBarBoxKey):
   return false;
 }
 
-export type TextField = "recipientName" | "recipientAddress" | "subject" | "body";
+// from（差出人）・to（宛先：To と Cc）・subject（件名）・body（本文）が、条件の画面で選べる項目（Gmail のフィルターで表せるものだけ。2026-12-13）。
+// recipientName / recipientAddress（相手の名前・アドレス。方向で差出人か宛先かが決まる）は以前の条件で、画面では選べない。保存されている分は読めて判定もする
+export type TextField = "from" | "to" | "subject" | "body" | "recipientName" | "recipientAddress";
+// 条件の画面で選べる項目
+export const SELECTABLE_TEXT_FIELDS: readonly TextField[] = ["from", "to", "subject", "body"];
 export type DateDirection = "received" | "sent";
 export type TextRule = {
   field: TextField;
@@ -167,7 +171,9 @@ function matchesTextRule(email: MatchableEmail, rule: TextRule, isSent: boolean,
   if (rule.field === "recipientName" || rule.field === "recipientAddress") {
     const raw = direction ? (direction === "sent" ? (email.to || "") : (email.from || "")) : getPartnerRaw(email, isSent);
     target = rule.field === "recipientName" ? extractName(raw) : extractAddress(raw);
-  } else if (rule.field === "subject") target = email.subject || "";
+  } else if (rule.field === "from") target = email.from || "";
+  else if (rule.field === "to") target = `${email.to || ""}, ${email.cc || ""}`;
+  else if (rule.field === "subject") target = email.subject || "";
   else target = email.body || "";
 
   // 保存データが壊れていて語が無い条件は、どのメールにも一致させない（画面全体を落とさないため）
@@ -228,7 +234,7 @@ export function criteriaNeedsContent(criteria: FilterCriteria): boolean {
   try {
     return getConditionSets(criteria).some(set => !set || typeof set !== "object"
       || set.hasAttachment !== undefined || set.isReply !== undefined || set.isForward !== undefined || set.format !== undefined
-      || (Array.isArray(set.textRules) && set.textRules.some(r => !r || (r.field !== "recipientName" && r.field !== "recipientAddress" && r.field !== "subject"))));
+      || (Array.isArray(set.textRules) && set.textRules.some(r => !r || (r.field !== "from" && r.field !== "to" && r.field !== "recipientName" && r.field !== "recipientAddress" && r.field !== "subject"))));
   } catch {
     return true;
   }

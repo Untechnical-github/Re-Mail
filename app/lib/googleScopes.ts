@@ -4,4 +4,7 @@
 // - openid / email：どのアカウントかを確かめる
 // - profile：名前とプロフィール画像（画面に出すだけ。認証や照合には使わない）
 // - gmail.modify：メールの読み取り・送信・ラベルの付け外し（完全削除はできない）
-export const GOOGLE_OAUTH_SCOPE = "openid email profile https://www.googleapis.com/auth/gmail.modify";
+// - gmail.settings.basic：Gmail のフィルターの一覧・作成・削除（フィルターを Gmail に一本化したため。2026-12-13 本人承認。README §7・§13.11）。
+//   この権限に同意する前にログインしたアカウントはフィルターの画面だけが使えず、再ログイン（同意し直す）を促す
+export const GMAIL_SETTINGS_SCOPE = "https://www.googleapis.com/auth/gmail.settings.basic";
+export const GOOGLE_OAUTH_SCOPE = `openid email profile https://www.googleapis.com/auth/gmail.modify ${GMAIL_SETTINGS_SCOPE}`;

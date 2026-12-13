@@ -8,6 +8,7 @@ import { type RoomKeyStr, keysOf } from "../lib/roomKey";
 import type { SetState } from "./mailAppTypes";
 import { isRenamed } from "../lib/configName";
 import { starredRooms } from "../lib/starred";
+import type { ArchiveRef } from "../lib/chatArchive";
 import { isShownEmail, shouldListChat, type VisibleBoxes } from "../lib/visibleBoxes";
 
 export function useChatList({
@@ -23,7 +24,7 @@ export function useChatList({
   // 表示中の場所（受信箱＋送信済みで固定。app/lib/visibleBoxes.ts）
   visibleBoxes: VisibleBoxes;
   // アーカイブしているチャット → 継続ルールの行（app/lib/chatArchive.ts）。あとから送ったメールがあっても一覧に出さない
-  archivedRooms: Map<RoomKeyStr, RoomKeyStr>;
+  archivedRooms: Map<RoomKeyStr, ArchiveRef>;
   revealedCrossPrompts: string[];
   draftChats: string[];
   hasLoadedOnceRef: MutableRefObject<boolean>;

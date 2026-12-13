@@ -4,7 +4,7 @@ import {
   removeDone, archivedChatRowsFor, filterArchivedChatRows, toggleSelected, allVisibleSelected, toggleAllVisible, type ArchivedChatRow,
 } from "./archiveList";
 import { asLocalKey, encodeRoomKey, type RoomKeyStr } from "./roomKey";
-import type { ChatConfig } from "../types/mail";
+import type { ArchiveRef } from "./chatArchive";
 import type { Email } from "../types/email";
 
 const ME = "me@example.com";
@@ -66,39 +66,42 @@ describe("archivedChatRowsFor / filterArchivedChatRows", () => {
   const rA = room(ME, "a@example.com");
   const rG = room(ME, "auto:b@example.com,c@example.com", "sales@example.com");
   const rOld = room(ME, "d@example.com");
-  const rOther = room(OTHER, "a@example.com");
-  const rule = (acc: string, n: string) => encodeRoomKey(acc, asLocalKey(`filter:archive-${n}`));
-  const archived = new Map<RoomKeyStr, RoomKeyStr>([[rA, rule(ME, "1")], [rG, rule(ME, "2")], [rOld, rule(ME, "3")], [rOther, rule(OTHER, "4")]]);
-  const configs: Record<RoomKeyStr, ChatConfig> = {
-    [rule(ME, "1")]: { filterCreatedAt: "2026-12-01T00:00:00.000Z" },
-    [rule(ME, "2")]: { filterCreatedAt: "2026-12-05T00:00:00.000Z" },
-    [rule(ME, "3")]: {},
-    [rule(OTHER, "4")]: { filterCreatedAt: "2026-12-09T00:00:00.000Z" },
-  } as Record<RoomKeyStr, ChatConfig>;
+  const filters = [
+    { account: ME, filterId: "f1", addresses: ["a@example.com"], ownAddress: null },
+    { account: ME, filterId: "f2", addresses: ["b@example.com", "c@example.com"], ownAddress: "sales@example.com" },
+    { account: ME, filterId: "f3", addresses: ["z@example.com"], ownAddress: null },
+    { account: OTHER, filterId: "f4", addresses: ["a@example.com"], ownAddress: null },
+  ];
+  const archived = new Map<RoomKeyStr, ArchiveRef>([
+    [rA, { kind: "gmail", ...filters[0] }],
+    [rG, { kind: "gmail", ...filters[1] }],
+    [rOld, { kind: "legacy", ruleKey: encodeRoomKey(ME, asLocalKey("filter:archive-3")) }],
+  ]);
   const describeRoom = (r: RoomKeyStr) => r === rG
     ? { name: "Bさん、Cさん", isGroup: true, addresses: ["b@example.com", "c@example.com"] }
     : { name: r === rA ? "Aさん" : "Dさん", isGroup: false, addresses: [r === rA ? "a@example.com" : "d@example.com"] };
-  const rows = archivedChatRowsFor(ME, archived, configs, describeRoom);
+  const rows = archivedChatRowsFor(ME, filters, archived, describeRoom);
 
-  it("そのアカウントのものだけを、アーカイブした日時の新しい順に（日時が無いものは後ろ）", () => {
-    expect(rows.map(r => r.room)).toEqual([rG, rA, rOld]);
-    expect(rows[0]).toMatchObject({ isGroup: true, ownAddress: "sales@example.com", archivedAt: "2026-12-05T00:00:00.000Z" });
-    expect(rows[1].ownAddress).toBe(ME);
-    expect(archivedChatRowsFor(OTHER, archived, configs, describeRoom).map(r => r.room)).toEqual([rOther]);
+  it("そのアカウントの Gmail のチャットのアーカイブのフィルターごとに1行（チャットが分かればその名前、無ければアドレス）と、まだ移していない以前の行", () => {
+    expect(rows.map(r => r.key).sort()).toEqual(["gmail:f1", "gmail:f2", "gmail:f3", `legacy:${rOld}`].sort());
+    expect(rows.find(r => r.key === "gmail:f2")).toMatchObject({ room: rG, isGroup: true, ownAddress: "sales@example.com", name: "Bさん、Cさん" });
+    expect(rows.find(r => r.key === "gmail:f3")).toMatchObject({ room: null, name: "z@example.com", isGroup: false, ownAddress: ME });
+    expect(rows.find(r => r.key === "gmail:f1")?.ownAddress).toBe(ME);
+    expect(archivedChatRowsFor(OTHER, filters, archived, describeRoom).map(r => r.key)).toEqual(["gmail:f4"]);
   });
   it("チャット名・相手／参加者のアドレス・自分のアドレスで、すべての語を含むものに絞る", () => {
-    expect(filterArchivedChatRows(rows, "").map(r => r.room)).toEqual([rG, rA, rOld]);
-    expect(filterArchivedChatRows(rows, "aさん").map(r => r.room)).toEqual([rA]);
-    expect(filterArchivedChatRows(rows, "C@EXAMPLE").map(r => r.room)).toEqual([rG]);
-    expect(filterArchivedChatRows(rows, "sales@").map(r => r.room)).toEqual([rG]);
+    expect(filterArchivedChatRows(rows, "")).toHaveLength(4);
+    expect(filterArchivedChatRows(rows, "aさん").map(r => r.key)).toEqual(["gmail:f1"]);
+    expect(filterArchivedChatRows(rows, "C@EXAMPLE").map(r => r.key)).toEqual(["gmail:f2"]);
+    expect(filterArchivedChatRows(rows, "sales@").map(r => r.key)).toEqual(["gmail:f2"]);
     expect(filterArchivedChatRows(rows, "me@example.com d@").map(r => r.room)).toEqual([rOld]);
     expect(filterArchivedChatRows(rows, "zzz")).toEqual([]);
     // 正規表現の記号でも落ちない
     expect(filterArchivedChatRows(rows, "(.*[")).toEqual([]);
   });
-  it("壊れたキーの行は飛ばす", () => {
-    const broken = new Map<RoomKeyStr, RoomKeyStr>([["broken" as RoomKeyStr, rule(ME, "1")]]);
-    expect(archivedChatRowsFor(ME, broken, configs, describeRoom) as ArchivedChatRow[]).toEqual([]);
+  it("壊れたキーの以前の行は飛ばす", () => {
+    const broken = new Map<RoomKeyStr, ArchiveRef>([["broken" as RoomKeyStr, { kind: "legacy", ruleKey: rOld }]]);
+    expect(archivedChatRowsFor(ME, [], broken, describeRoom) as ArchivedChatRow[]).toEqual([]);
   });
 });
 

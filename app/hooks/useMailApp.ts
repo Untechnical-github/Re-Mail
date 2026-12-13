@@ -8,7 +8,8 @@ import { isComposeBodyEmpty } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
 import type { ComposeEditorApi } from "../components/ComposeEditor";
 import { ChatListTab, chatConfigTab, parseChatListTab } from "../lib/filterMatch";
-import { RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
+import { RoomKeyStr, type LocalKey, decodeRoomKey, encodeRoomKey, keysOf } from "../lib/roomKey";
+import { logWarn } from "../lib/safeLog";
 import { type AccountSettings } from "../lib/syncedSettings";
 
 import { type ComposeRecipient } from "../lib/composeRecipients";
@@ -32,7 +33,9 @@ import { useFindBar } from "./useFindBar";
 import { useRooms } from "./useRooms";
 import { useChatList } from "./useChatList";
 import { useChatArchive } from "./useChatArchive";
-import { archivedRoomsOf } from "../lib/chatArchive";
+import { archivedRoomsOf, archivedRoomsFromFilters, isChatArchiveRule, type ArchiveFilterInfo } from "../lib/chatArchive";
+import { chatArchiveOf, chatArchiveFilter, filtersToCreate, legacyFilterToGmail, type GmailFilter, type NewGmailFilter } from "../lib/gmailFilters";
+import { useGmailFilters } from "./useGmailFilters";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
@@ -690,8 +693,25 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたチャットが変わったとき・タブの並びが変わったときだけ合わせる
   }, [selectedSender, accountTabsKey]);
   const roomVisibilityKey = JSON.stringify([activeAccountTab, accountTabsKey]);
-  // アーカイブしているチャット（継続ルールのあるチャット）。一覧には出さない（app/lib/chatArchive.ts）
-  const archivedRooms = useMemo(() => archivedRoomsOf(roomConfigs), [roomConfigs]);
+  // Gmail のフィルター（アカウントごと。フィルターの保存先・実行は Gmail だけ。useGmailFilters.ts）
+  const allAccountsForFilters = [session?.user?.email || "", ...linkedAccounts].filter(Boolean);
+  const { filtersByAccount, loadFilters, createFilters, deleteFilter, applyFilterToExisting } = useGmailFilters({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
+  // チャットのアーカイブの Gmail のフィルター（その相手・参加者のいずれかからのメールをアーカイブ。gmailFilters.ts の chatArchiveOf）
+  const archiveFilterInfos = useMemo<ArchiveFilterInfo[]>(() => Object.entries(filtersByAccount).flatMap(([account, st]) =>
+    st.status === "ok" ? st.filters.flatMap(f => { const a = chatArchiveOf(f); return a ? [{ account, filterId: f.id, addresses: a.addresses, ownAddress: a.ownAddress }] : []; }) : []), [filtersByAccount]);
+  // チャットの相手（個人）・参加者（グループ）のアドレス（アーカイブのフィルターとチャットを結びつけるのに使う）
+  const roomAddressesOf = (room: RoomKeyStr): string[] => {
+    if (roomConfigs[room]?.isGroup) return getGroupMembers(room).map(m => m.address);
+    const a = getRoomAddress(room);
+    return a ? [a] : [];
+  };
+  // アーカイブしているチャット。一覧には出さない（app/lib/chatArchive.ts）：Gmail のチャットのアーカイブのフィルターに当たるチャットと、まだ移していない以前の継続ルールのチャット
+  const archivedRooms = useMemo(() => {
+    const out = archivedRoomsOf(roomConfigs);
+    archivedRoomsFromFilters(keysOf(groupedEmails), archiveFilterInfos, roomAddressesOf).forEach((ref, room) => { if (!out.has(room)) out.set(room, ref); });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- roomAddressesOf は roomConfigs と groupedEmails から引くだけ（描画ごとに作り直されるため入れない）
+  }, [roomConfigs, groupedEmails, archiveFilterInfos]);
   // チャット一覧（並び・ピン留め／名前を変えたものの一覧・消えたチャットを閉じる）は useChatList.ts
   const { senderList, allTabsSenderList, starredSenderList, pinnedChats, nameChangedChats } = useChatList({
     session, groupedEmails, chatConfigs: roomConfigs, isRoomVisible, roomVisibilityKey,
@@ -852,22 +872,73 @@ export function useMailApp() {
   });
   useEffect(() => { draftSyncResultRef.current = gmailInbound.onSyncResult; });
 
-  // 選択したチャット・メールへの操作と、継続フィルターの自動適用・開いたら既読にする は useMailboxActions.ts
+  // 選択したチャット・メールへの操作と、開いたら既読にする は useMailboxActions.ts
   const {
     applyArchiveToIds, applyStarToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
     enterSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
   } = useMailboxActions({
     session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, starOverridesRef,
-    chatConfigsRef, updateChatConfig, updateChatConfigByRoomKey,
+    chatConfigsRef, updateChatConfigByRoomKey,
     resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
-    showErrorToast, accountSettings, emailModal, ownContextOf, loadBodies,
+    showErrorToast, accountSettings, emailModal,
     selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
   });
 
-  // チャットのアーカイブ／解除（Gmail のアーカイブ＋継続ルール）は useChatArchive.ts
-  const { isArchivedRoom, archiveChats, unarchiveChats } = useChatArchive({
-    session, chatConfigs: roomConfigs, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers, roomDisplayName,
-    updateChatConfig, deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast,
+  // チャットのアーカイブ／解除（Gmail のアーカイブ＋Gmail のフィルター）は useChatArchive.ts
+  const { isArchivedRoom, archiveChats, unarchiveChats, unarchiveRows } = useChatArchive({
+    session, archivedRooms, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers,
+    deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter,
+  });
+
+  // 以前の Re:Mail のフィルター・チャットのアーカイブの継続ルール（D1 の行）を、Gmail のフィルターへ一回だけ移す（README §13.11）。
+  // アカウントごと、Gmail のフィルターの一覧を読めた（権限が揃った）アカウントから行う。作れたものだけ D1 の行を消し、失敗したら残して次の読み込みで試す。
+  // 同じ条件・同じ実行のものがもう Gmail にあれば作らない（filtersToCreate。二重にしない）。表せない条件のものは消さず、フィルターの画面で知らせる
+  const migratingRef = useRef(new Set<string>());
+  const legacyFilterRows = useMemo(() => keysOf(roomConfigs).filter(k => !!roomConfigs[k]?.filterAction && !roomConfigs[k]?.isGroup), [roomConfigs]);
+  const migrateAccount = async (account: string, rows: RoomKeyStr[], initial: GmailFilter[]) => {
+    let existing: NewGmailFilter[] = initial;
+    for (const rowKey of rows) {
+      const cfg = roomConfigs[rowKey];
+      let wanted: NewGmailFilter[] | null = null;
+      if (isChatArchiveRule(cfg)) {
+        const room = encodeRoomKey(account, cfg.filterArchiveRoom as LocalKey);
+        const addresses = roomAddressesOf(room);
+        const { ownAddress } = decodeRoomKey(room);
+        // 相手のアドレスがまだ分からない（メールを読み込む前）ときは、次の読み込みで試す
+        const f = addresses.length > 0 ? chatArchiveFilter(addresses, ownAddress && ownAddress.toLowerCase() !== account.toLowerCase() ? ownAddress : null) : null;
+        if (f) wanted = [f];
+      } else {
+        const conv = legacyFilterToGmail(cfg);
+        if (conv.ok) wanted = conv.filters;
+      }
+      if (!wanted) continue;
+      const toCreate = filtersToCreate(wanted, existing);
+      const r = toCreate.length > 0 ? await createFilters(account, toCreate) : { created: 0, failed: 0, scope: false };
+      // 作れなかったら D1 の行を残して止める（次の読み込みで、もうある分は作らずに続きから試す）
+      if (r.failed > 0) { logWarn("filters.migrate", { count: r.failed }); return; }
+      existing = [...existing, ...toCreate];
+      await deleteChatConfigByRoomKey(rowKey);
+    }
+    // 最後まで進めた（失敗で止まっていない）ときだけ、相手のアドレスがまだ分からず飛ばした行を次の一覧の変化で試せるようにする
+    migratingRef.current.delete(account.toLowerCase());
+  };
+  useEffect(() => {
+    if (!hasLoadedOnceRef.current || legacyFilterRows.length === 0) return;
+    for (const [account, st] of Object.entries(filtersByAccount)) {
+      if (st.status !== "ok" || migratingRef.current.has(account.toLowerCase())) continue;
+      const rows = legacyFilterRows.filter(k => roomAccountEmail(k).toLowerCase() === account.toLowerCase());
+      if (rows.length === 0) continue;
+      migratingRef.current.add(account.toLowerCase());
+      void migrateAccount(account, rows, st.filters);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- フィルターの一覧・以前の行が変わったときだけ（関数は描画ごとに作り直されるため入れない）
+  }, [filtersByAccount, legacyFilterRows]);
+  // 移せない（表せない条件を含む）以前のフィルター。フィルターの画面に出し、消せるようにする
+  const unconvertibleFilters = legacyFilterRows.flatMap(k => {
+    const cfg = roomConfigs[k];
+    if (isChatArchiveRule(cfg)) return [];
+    const conv = legacyFilterToGmail(cfg);
+    return conv.ok ? [] : [{ room: k, account: roomAccountEmail(k), name: cfg.customName || "", reasons: conv.reasons }];
   });
 
   // 検索バーと、検索結果・返信元へのジャンプは useFindBar.ts
@@ -902,7 +973,7 @@ export function useMailApp() {
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
-      revealedCrossPrompts, visibleBoxes, archivedRooms,
+      revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, archiveFilterInfos, unconvertibleFilters,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
       replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, activeTabAccount, activeActionTab,
@@ -918,7 +989,7 @@ export function useMailApp() {
       handleMenuBarClick, handleBackgroundClick, toggleSelection,
       jumpToSearchResult, updateFindBarKeyword, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,
       setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox,
-      addTab, editTab, deleteTab,
+      addTab, editTab, deleteTab, loadFilters, createFilters, deleteFilter, applyFilterToExisting, unarchiveRows,
       handleSend, openGmailDraftOthers: gmailInbound.openOthers, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, exitAfterAction, enterSelectionMode, executeBatchMove,
       setChatCacheLimit,

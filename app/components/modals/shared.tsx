@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { signIn } from "next-auth/react";
 import type { Email } from "../../types/email";
 import { checkPlusAlias, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
@@ -92,6 +93,34 @@ export function SendAsLoadNotice({ status, onRetry }: { status: SendAsLoadStatus
     <div className="text-[11px] text-red-400 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="break-all">{status.failed.join("、")} のエイリアスを読み込めませんでした。登録済みのエイリアスは選択肢に出ていません。</span>
       <button type="button" onClick={() => status.failed.forEach(onRetry)} className="font-bold text-[#5865F2] hover:underline">もう一度読み込む</button>
+    </div>
+  );
+}
+
+// Gmail のフィルターを読み書きできないアカウントの知らせ（README §13.11）。権限（gmail.settings.basic）に同意する前にログインしたアカウントは、
+// 「再ログイン」で同意し直してもらう（ログインのセッションのアカウントはログインし直し、ほかのアカウントは連携をし直す）。ほかの機能はこのまま使える
+export function FilterAccessNotice({ account, status, sessionEmail, onRetry }: { account: string; status: string | undefined; sessionEmail: string; onRetry: () => void }) {
+  if (status === "ok") return null;
+  if (status === undefined || status === "loading") return <div className="text-xs text-gray-500 text-center py-4">Gmail のフィルターを読み込んでいます…</div>;
+  const isSession = account.toLowerCase() === sessionEmail.toLowerCase();
+  const relogin = () => {
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
+    if (isSession) void signIn("google", { callbackUrl: "/" }, { login_hint: account }); else window.location.href = "/api/accounts/connect";
+  };
+  return (
+    <div className="bg-[#2B2D31] rounded p-3 text-xs text-gray-300 space-y-2">
+      {status === "scope" ? (
+        <p>{account} は、Gmail のフィルターの権限（Gmail の設定の読み書き）にまだ同意していないため、フィルターを読み書きできません。「再ログイン」から同意し直してください。メールの読み書きなど、ほかの機能はこのまま使えます。</p>
+      ) : status === "reauth" ? (
+        <p>ログインが切れているため、{account} のフィルターを読めません。「再ログイン」からログインし直してください。</p>
+      ) : (
+        <p>{account} の Gmail のフィルターを読み込めませんでした。時間をおいて「再読み込み」を押してください。</p>
+      )}
+      <div className="flex gap-3">
+        {status === "scope" || status === "reauth"
+          ? <button onClick={relogin} className="font-bold text-[#FEE75C] hover:text-white">再ログイン</button>
+          : <button onClick={onRetry} className="font-bold text-[#5865F2] hover:text-white">再読み込み</button>}
+      </div>
     </div>
   );
 }

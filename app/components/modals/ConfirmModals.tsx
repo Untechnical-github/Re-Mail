@@ -114,10 +114,12 @@ export function ConfirmArchiveModal({ app, modal }: { app: MailAppHook; modal: N
   );
 }
 
-// チャットのアーカイブの確認：今までの受信メールをすべて Gmail でアーカイブし、これから届くメールも自動でアーカイブする（継続ルール）
+// チャットのアーカイブの確認：今までの受信メールをすべて Gmail でアーカイブし、これから届くメールは Gmail のフィルターでアーカイブさせる。
+// グループは「参加者のいずれかから」のフィルターになるので、その参加者から届いた別の話題のメール（1対1のメールも）もアーカイブされることを伝える
 function ChatArchiveConfirm({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
   const { safeBack, exitAfterAction, archiveChats, roomDisplayName } = app.actions;
   const rooms = modal.targets as RoomKeyStr[];
+  const hasGroup = rooms.some(r => !!app.state.chatConfigs[r]?.isGroup);
   return (
     <div className="p-5">
       <h2 className="text-lg font-bold text-white mb-2">チャットをアーカイブ</h2>
@@ -127,8 +129,14 @@ function ChatArchiveConfirm({ app, modal }: { app: MailAppHook; modal: NonNullab
       <ul className="text-xs text-gray-400 mb-6 space-y-1 list-disc pl-5">
         <li>チャットは一覧に出なくなります（検索から開けます。ピン留めしたチャットは出たままです）</li>
         <li>迷惑メール・ゴミ箱のメールは動かしません</li>
-        <li>解除すると、自動のアーカイブをやめて、アーカイブ済みのメールをすべて受信箱に戻します（フィルターの一覧からも解除できます）</li>
+        <li>これから届くメールは、Gmail のフィルター（{hasGroup ? "相手・参加者のいずれか" : "その相手"}から届いたメールをアーカイブ）で Gmail がアーカイブします。Re:Mail を開いていなくても効きます</li>
+        <li>解除すると、そのフィルターを消して、アーカイブ済みのメールをすべて受信箱に戻します（設定のアーカイブリスト・フィルターの一覧から解除できます）</li>
       </ul>
+      {hasGroup && (
+        <p className="text-xs text-[#FEE75C] mb-6 leading-relaxed">
+          グループのフィルターは「参加者のいずれかから届いたメール」をアーカイブします。参加者から届いた、このグループとは別の話題のメール（その人との1対1のメールなど）もアーカイブされます。
+        </p>
+      )}
       <div className="flex justify-end gap-3">
         <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
         <button onClick={() => { exitAfterAction(); void archiveChats(rooms); }} className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]">アーカイブする</button>

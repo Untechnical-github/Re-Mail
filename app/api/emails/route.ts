@@ -142,6 +142,38 @@ async function batchGetMessages(accessToken: string, ids: string[], query: strin
   return result;
 }
 
+// ---- Gmail のフィルター（users.settings.filters。README §9.6・§13.11）。権限 gmail.settings.basic が要る ----
+const GMAIL_FILTERS_URL = "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters";
+// 権限が足りない（gmail.settings.basic に同意する前のアカウント）か。画面は再ログインを促す（ほかの機能は止めない）
+async function isScopeMissing(res: Response): Promise<boolean> {
+  if (res.status !== 403) return false;
+  const body = await res.clone().json().catch(() => null) as { error?: { status?: string; errors?: { reason?: string }[]; details?: { reason?: string }[] } } | null;
+  const reason = gmailErrorReason(body);
+  const detail = body?.error?.details?.find(d => d?.reason)?.reason;
+  return reason === "insufficientPermissions" || detail === "ACCESS_TOKEN_SCOPE_INSUFFICIENT" || body?.error?.status === "PERMISSION_DENIED" && !isRateLimitReason(reason);
+}
+// フィルターの条件・実行の形を整える（決まった項目・長さだけ。ラベルは英数字と _ だけ）
+const LABEL_ID = /^[A-Za-z0-9_]{1,64}$/;
+function sanitizeFilterBody(v: unknown): { criteria: Record<string, unknown>; action: Record<string, unknown> } | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const c = (o.criteria && typeof o.criteria === "object" ? o.criteria : {}) as Record<string, unknown>;
+  const a = (o.action && typeof o.action === "object" ? o.action : {}) as Record<string, unknown>;
+  const criteria: Record<string, unknown> = {};
+  for (const k of ["from", "to", "subject", "query", "negatedQuery"]) if (typeof c[k] === "string" && (c[k] as string).trim()) criteria[k] = (c[k] as string).slice(0, 1500);
+  if (c.hasAttachment === true) criteria.hasAttachment = true;
+  const labels = (x: unknown) => (Array.isArray(x) ? x.filter((l): l is string => typeof l === "string" && LABEL_ID.test(l)).slice(0, 10) : []);
+  const action: Record<string, unknown> = {};
+  const add = labels(a.addLabelIds), rem = labels(a.removeLabelIds);
+  if (add.length) action.addLabelIds = add;
+  if (rem.length) action.removeLabelIds = rem;
+  if (Object.keys(criteria).length === 0 || Object.keys(action).length === 0) return null;
+  return { criteria, action };
+}
+// 既存のメールに一回だけ当てる（フィルターの「一致するスレッドにも適用する」と同じ）。付け外しできるラベルはこれだけ。1回に動かすのは上限まで
+const APPLY_LABELS = new Set(["INBOX", "TRASH", "SPAM", "STARRED", "UNREAD"]);
+const APPLY_MAX = 1000;
+
 const GMAIL_SEND_URL ="https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=multipart";
 // 35MB のアップロードでも十分に終わる長さ。これを超えたら「結果不明」として送信済みと照合する
 const SEND_TIMEOUT_MS = 90_000;
@@ -706,6 +738,22 @@ export async function GET(request: Request) {
   }
 
   // 送信元（自分のアドレスとエイリアス）と署名の設定。返信を純正 Gmail と同じ送信元・署名で送るために使う
+  // Gmail のフィルターの一覧（Gmail で作ったものも出る）。権限が足りなければ 403 SCOPE_MISSING（画面は再ログインを促す）
+  if (searchParams.get("filters") === "1") {
+    try {
+      const res = await fetchWithRetry(GMAIL_FILTERS_URL, { headers: { Authorization: `Bearer ${accessToken}` } });
+      if (res.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      if (await isScopeMissing(res)) return NextResponse.json({ error: "SCOPE_MISSING" }, { status: 403 });
+      if (!res.ok) { logWarn("filters.list", { status: res.status, reason: gmailErrorReason(await res.json().catch(() => null)) }); return NextResponse.json({ error: "FILTERS_FAILED" }, { status: 502 }); }
+      const data = (await res.json()) as { filter?: { id?: unknown; criteria?: unknown; action?: unknown }[] };
+      const filters = (data.filter || []).filter(f => typeof f.id === "string").slice(0, 1000).map(f => ({ id: f.id, criteria: f.criteria || {}, action: f.action || {} }));
+      return NextResponse.json({ filters });
+    } catch (e) {
+      logError("filters.list", {}, e);
+      return NextResponse.json({ error: "FILTERS_FAILED" }, { status: 500 });
+    }
+  }
+
   if (searchParams.get("sendAs") === "1") {
     try {
       const res = await fetchWithRetry("https://gmail.googleapis.com/gmail/v1/users/me/settings/sendAs", { headers: { Authorization: `Bearer ${accessToken}` } });
@@ -1184,6 +1232,66 @@ export async function POST(request: Request) {
 
     // ブラウザと Worker の間の通信が切れて送信の結果を受け取れなかったときに、
     // クライアントから「そのメールが送れていたか」を確かめる（再送はしない）
+    // Gmail のフィルターを作る。作るのは送り直さない（5xx でも作られていることがあり、二重にできるため。画面は一覧を読み直して確かめる）
+    if (action === "filterCreate") {
+      const body = sanitizeFilterBody(bodyData.filter);
+      if (!body) return NextResponse.json({ error: "Invalid filter" }, { status: 400 });
+      const res = await fetch(GMAIL_FILTERS_URL, { method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (res.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      if (await isScopeMissing(res)) return NextResponse.json({ error: "SCOPE_MISSING" }, { status: 403 });
+      if (!res.ok) {
+        const reason = gmailErrorReason(await res.json().catch(() => null));
+        logWarn("filters.create", { status: res.status, reason });
+        return NextResponse.json({ error: "FILTER_CREATE_FAILED", reason }, { status: res.status >= 500 ? 502 : res.status === 429 ? 429 : 400 });
+      }
+      const created = (await res.json()) as { id?: string };
+      return NextResponse.json({ id: created.id || null });
+    }
+    // Gmail のフィルターを消す（何度送っても同じなので送り直してよい。もう無ければ成功とみなす）
+    if (action === "filterDelete") {
+      const id = typeof bodyData.id === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(bodyData.id) ? bodyData.id : null;
+      if (!id) return NextResponse.json({ error: "Invalid filter" }, { status: 400 });
+      const res = await fetchWithRetry(`${GMAIL_FILTERS_URL}/${encodeURIComponent(id)}`, { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } });
+      if (res.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      if (await isScopeMissing(res)) return NextResponse.json({ error: "SCOPE_MISSING" }, { status: 403 });
+      if (!res.ok && res.status !== 404) {
+        logWarn("filters.delete", { status: res.status, reason: gmailErrorReason(await res.json().catch(() => null)) });
+        return NextResponse.json({ error: "FILTER_DELETE_FAILED" }, { status: res.status >= 500 ? 502 : 400 });
+      }
+      return NextResponse.json({ success: true });
+    }
+    // 既存のメールに一回だけ当てる：Gmail の検索で探して、ラベルを付け外しする（迷惑メール・ゴミ箱は探さない）
+    if (action === "applyFilter") {
+      const q = typeof bodyData.query === "string" ? bodyData.query.trim().slice(0, 1500) : "";
+      const add = (Array.isArray(bodyData.addLabelIds) ? bodyData.addLabelIds : []).filter((l: unknown): l is string => typeof l === "string" && APPLY_LABELS.has(l));
+      const remove = (Array.isArray(bodyData.removeLabelIds) ? bodyData.removeLabelIds : []).filter((l: unknown): l is string => typeof l === "string" && APPLY_LABELS.has(l));
+      if (!q || (add.length === 0 && remove.length === 0)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+      const ids: string[] = [];
+      let pageToken = "";
+      let more = false;
+      for (;;) {
+        const params = new URLSearchParams({ q: `${q} -in:drafts`, maxResults: "500", fields: "messages(id),nextPageToken" });
+        if (pageToken) params.set("pageToken", pageToken);
+        const lr = await fetchWithRetry(`https://gmail.googleapis.com/gmail/v1/users/me/messages?${params.toString()}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+        if (lr.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        if (!lr.ok) { logWarn("filters.applyList", { status: lr.status }); return NextResponse.json({ error: "APPLY_FAILED", count: 0 }, { status: 502 }); }
+        const data = (await lr.json()) as { messages?: { id?: string }[]; nextPageToken?: string };
+        for (const m of data.messages || []) if (typeof m.id === "string") ids.push(m.id);
+        if (ids.length >= APPLY_MAX) { more = !!data.nextPageToken || ids.length > APPLY_MAX; break; }
+        if (!data.nextPageToken) break;
+        pageToken = data.nextPageToken;
+      }
+      const target = ids.slice(0, APPLY_MAX);
+      for (const chunk of chunkIds(target)) {
+        const res = await fetchWithRetry("https://gmail.googleapis.com/gmail/v1/users/me/messages/batchModify", {
+          method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ ids: chunk, addLabelIds: add, removeLabelIds: remove }),
+        });
+        if (!res.ok) { logWarn("filters.apply", { status: res.status, count: chunk.length }); return NextResponse.json({ error: "APPLY_FAILED", count: 0 }, { status: 502 }); }
+      }
+      return NextResponse.json({ success: true, count: target.length, more });
+    }
+
     if (action === "verifySent") {
       const { messageId, to, cc, bcc, subject, body, sentAfterMs } = bodyData;
       if (!isValidMessageId(messageId) || typeof sentAfterMs !== "number") {

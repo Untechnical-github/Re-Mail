@@ -3,7 +3,7 @@
 import type { ConditionSet, TextField } from "./filterMatch";
 
 export const TEXT_FIELD_LABELS: Record<TextField, string> = {
-  recipientName: "相手の名前", recipientAddress: "相手のアドレス", subject: "件名", body: "本文",
+  from: "差出人", to: "宛先", subject: "件名", body: "本文", recipientName: "相手の名前", recipientAddress: "相手のアドレス",
 };
 
 // OR一覧画面で、各条件セットの中身を短い日本語で要約する

@@ -1,47 +1,53 @@
 // チャットのアーカイブ／解除（README §13.10）。Re:Mail 独自の非表示の代わりに Gmail のアーカイブに同期させる。
 // - アーカイブ：そのチャットの受信箱のメールを、読み込み済みのものだけでなくすべて Gmail でアーカイブし（ID だけの一覧 idsOnly で
-//   たどる）、これから届くメールも自動でアーカイブする継続ルールを登録する（継続フィルターの行。自動で当てるのは useMailboxActions.ts）
-// - 解除：継続ルールを消し、そのチャットのアーカイブ済みのメールをすべて受信箱に戻す
+//   たどる）、これから届くメールは Gmail のフィルター（その相手〔グループなら参加者のいずれか〕からのメールをアーカイブ）でアーカイブさせる
+//   （2026-12-13 から。Re:Mail が自分で当てる継続ルールは廃止した）
+// - 解除：そのフィルター（または、まだ移していない以前の継続ルールの行）を消し、そのチャットのアーカイブ済みのメールをすべて受信箱に戻す
 // 迷惑メール・ゴミ箱のメールは動かさない。判定と検索式は app/lib/chatArchive.ts
-import { useMemo, type MutableRefObject } from "react";
+import type { MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
-import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey } from "../lib/roomKey";
+import { type RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
 import { getFindBarBoxKey } from "../lib/filterMatch";
 import { mailIdentity } from "../lib/historySync";
 import { chunkIds, type MoveDestination } from "../lib/mailboxOps";
 import { logError, logWarn } from "../lib/safeLog";
 import type { OwnAddressBook } from "../lib/ownAddresses";
 import {
-  ARCHIVE_LIST_PAGE, MAX_CHAT_ARCHIVE_IDS, EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, archivedRoomsOf, belongsToArchivedChat, chatArchiveQuery, chatMoveResultToast,
-  needsVerification, type ChatArchiveSpec, type ChatMoveResult,
+  ARCHIVE_LIST_PAGE, MAX_CHAT_ARCHIVE_IDS, EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, belongsToArchivedChat, chatArchiveQuery, chatMoveResultToast,
+  needsVerification, type ArchiveRef, type ChatArchiveSpec, type ChatMoveResult,
 } from "../lib/chatArchive";
+import { chatArchiveFilter, filtersToCreate } from "../lib/gmailFilters";
+import type { ArchivedChatRow } from "../lib/archiveList";
+import type { AccountFilters, FilterWriteResult } from "./useGmailFilters";
+import type { NewGmailFilter } from "../lib/gmailFilters";
 
 // 詳細を取って確かめるときの1回の数（GET /api/emails?ids= の上限）
 const DETAIL_CHUNK = 50;
 
 export function useChatArchive({
-  session, chatConfigs, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers, roomDisplayName,
-  updateChatConfig, deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast,
+  session, archivedRooms, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers,
+  deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter,
 }: {
   session: Session | null;
-  chatConfigs: Record<RoomKeyStr, ChatConfig>;
+  // アーカイブしているチャット → その元（Gmail のフィルター・以前の継続ルールの行）。useMailApp.ts が作る
+  archivedRooms: Map<RoomKeyStr, ArchiveRef>;
+  // Gmail のフィルター（useGmailFilters.ts）
+  filtersByAccount: Record<string, AccountFilters>;
+  createFilters: (account: string, items: NewGmailFilter[]) => Promise<FilterWriteResult>;
+  deleteFilter: (account: string, id: string) => Promise<{ ok: boolean; scope: boolean }>;
   chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
   groupedEmails: Record<RoomKeyStr, Email[]>;
   allUniqueEmails: Email[];
   ownBookFor: (account: string) => OwnAddressBook;
   getRoomAddress: (room: RoomKeyStr) => string;
   getGroupMembers: (room: RoomKeyStr) => { address: string; name: string }[];
-  roomDisplayName: (room: string) => string;
-  updateChatConfig: (targetId: LocalKey, updates: Partial<ChatConfig>, accountEmail: string) => Promise<void>;
   deleteChatConfigByRoomKey: (room: RoomKeyStr) => Promise<void>;
   moveOnScreen: (groups: { ids: string[]; destination: string }[], accountEmail?: string) => void;
   showErrorToast: (message: string) => void;
   showInfoToast: (message: string | null, durationMs?: number) => void;
 }) {
-  // アーカイブしているチャット → 継続ルールの行
-  const archivedRooms = useMemo(() => archivedRoomsOf(chatConfigs), [chatConfigs]);
   const isArchivedRoom = (room: RoomKeyStr): boolean => archivedRooms.has(room);
 
   // どのメールがそのチャットのものか（個人＝その相手、グループ＝参加者の組み合わせ）
@@ -138,37 +144,88 @@ export function useChatArchive({
     else showInfoToast(t.message, r.truncated ? 6000 : 4000);
   };
 
+  // チャットのアーカイブの Gmail のフィルター（その相手〔グループなら参加者のいずれか〕からのメールをアーカイブ）。
+  // 自分のアドレスが主アドレス以外のチャットは、そのアドレスに届いたものだけ。同じものがもう Gmail にあれば作らない
+  const filterForRoom = (room: RoomKeyStr): NewGmailFilter | null => {
+    const spec = specOf(room);
+    if (!spec) return null;
+    const { accountEmail, ownAddress } = decodeRoomKey(room);
+    const own = ownAddress && ownAddress.toLowerCase() !== accountEmail.toLowerCase() ? ownAddress : null;
+    return chatArchiveFilter(spec.kind === "personal" ? [spec.partner] : spec.members, own);
+  };
+
   const archiveChats = async (rooms: RoomKeyStr[]) => {
     let result: ChatMoveResult = { ...EMPTY_CHAT_MOVE_RESULT };
+    let filterFailed = 0, scopeMissing = false;
     for (const room of rooms) {
       try {
-        const { accountEmail, localKey } = decodeRoomKey(room);
-        // 継続ルールを先に登録する（このあと届いたメールも取りこぼさない）。もうあれば作り直さない
+        const { accountEmail } = decodeRoomKey(room);
+        // フィルターを先に作る（このあと届いたメールも取りこぼさない）。もうアーカイブしていれば作り直さない
         if (!archivedRooms.has(room)) {
-          const now = new Date().toISOString();
-          const ruleId = asLocalKey(`filter:archive-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
-          await updateChatConfig(ruleId, {
-            customName: roomDisplayName(room), filterAction: "archive", filterContinuous: true, filterArchiveRoom: localKey,
-            filterCreatedAt: now, filterLastAppliedAt: now,
-          }, accountEmail);
+          const f = filterForRoom(room);
+          const state = filtersByAccount[accountEmail];
+          if (!f) filterFailed++;
+          else if (state?.status !== "ok") { filterFailed++; if (state?.status === "scope") scopeMissing = true; }
+          else {
+            const toCreate = filtersToCreate([f], state.filters);
+            if (toCreate.length > 0) {
+              const r = await createFilters(accountEmail, toCreate);
+              if (r.failed > 0) { filterFailed++; if (r.scope) scopeMissing = true; }
+            }
+          }
         }
         result = addChatMoveResult(result, await moveChatMail(room, "archive"));
       } catch (e) { logError("chatArchive.archive", {}, e); result = { ...result, errored: true }; }
     }
     showResult("archive", result);
+    if (filterFailed > 0) {
+      showErrorToast(scopeMissing
+        ? "今あるメールはアーカイブしましたが、これから届くメールをアーカイブする Gmail のフィルターを作れませんでした（フィルターの権限に同意していません）。フィルターの画面の「再ログイン」から同意し直してから、もう一度アーカイブしてください。"
+        : "今あるメールはアーカイブしましたが、これから届くメールをアーカイブする Gmail のフィルターを作れませんでした。時間をおいてもう一度アーカイブするか、純正 Gmail でフィルターを作ってください。");
+    }
   };
 
-  const unarchiveChats = async (rooms: RoomKeyStr[]) => {
+  // 元（Gmail のフィルター・以前の継続ルールの行）を消す。消せなければ false
+  const removeRef = async (ref: ArchiveRef): Promise<boolean> => {
+    if (ref.kind === "legacy") { await deleteChatConfigByRoomKey(ref.ruleKey); return true; }
+    const r = await deleteFilter(ref.account, ref.filterId);
+    return r.ok;
+  };
+
+  // チャットが分からない（Gmail で作ったフィルターで、そのチャットが読み込まれていない）行は、フィルターのアドレスから届いたアーカイブ済みのメールを受信箱に戻す
+  const unarchiveByAddresses = async (account: string, addresses: string[], ownAddress: string | null): Promise<ChatMoveResult> => {
+    const f = chatArchiveFilter(addresses, ownAddress);
+    if (!f?.criteria.query) return { ...EMPTY_CHAT_MOVE_RESULT };
+    const listed = await listIds(account, `-in:inbox -in:sent ${f.criteria.query}`);
+    if (!listed) return { ...EMPTY_CHAT_MOVE_RESULT, listFailed: true };
+    const failed = listed.ids.length === 0 ? 0 : await postMove(account, listed.ids, "INBOX");
+    return { ...EMPTY_CHAT_MOVE_RESULT, moved: listed.ids.length - failed, failed, truncated: listed.truncated };
+  };
+
+  // アーカイブリストの行を解除する：フィルター（行）を消し、アーカイブ済みのメールを受信箱に戻す
+  const unarchiveRows = async (rows: ArchivedChatRow[]) => {
     let result: ChatMoveResult = { ...EMPTY_CHAT_MOVE_RESULT };
-    for (const room of rooms) {
+    let refFailed = 0;
+    for (const row of rows) {
       try {
-        const rule = archivedRooms.get(room);
-        if (rule) await deleteChatConfigByRoomKey(rule);
-        result = addChatMoveResult(result, await moveChatMail(room, "unarchive"));
+        if (!(await removeRef(row.ref))) { refFailed++; continue; }
+        const r = row.room ? await moveChatMail(row.room, "unarchive")
+          : row.ref.kind === "gmail" ? await unarchiveByAddresses(row.ref.account, row.ref.addresses, row.ref.ownAddress) : { ...EMPTY_CHAT_MOVE_RESULT };
+        result = addChatMoveResult(result, r);
       } catch (e) { logError("chatArchive.unarchive", {}, e); result = { ...result, errored: true }; }
     }
     showResult("unarchive", result);
+    if (refFailed > 0) showErrorToast(`${refFailed}件のチャットのアーカイブを解除できませんでした（Gmail のフィルターを消せませんでした）。時間をおいてもう一度お試しいただくか、純正 Gmail の設定のフィルターから消してください。`);
   };
 
-  return { archivedRooms, isArchivedRoom, archiveChats, unarchiveChats };
+  const unarchiveChats = async (rooms: RoomKeyStr[]) => {
+    const rows: ArchivedChatRow[] = [];
+    for (const room of rooms) {
+      const ref = archivedRooms.get(room);
+      if (ref) rows.push({ key: room, room, ref, name: "", isGroup: false, addresses: [], ownAddress: "" });
+    }
+    await unarchiveRows(rows);
+  };
+
+  return { isArchivedRoom, archiveChats, unarchiveChats, unarchiveRows };
 }

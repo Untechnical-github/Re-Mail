@@ -15,6 +15,7 @@ export const UNITS = {
   draftGetMetadata: 20,
   draftGetFull: 60,
   sendAs: 1,
+  filtersList: 1,
   send: 100,
 } as const;
 
@@ -41,6 +42,7 @@ export function estimateEmailsApiUsage(url: string): UsageEstimate {
 
   if (q.get("attachmentId")) return done(UNITS.attachment);
   if (q.get("sendAs") === "1") return done(UNITS.sendAs);
+  if (q.get("filters") === "1") return done(UNITS.filtersList);
   if (q.get("drafts") === "1") return done(UNITS.draftsList);
   if (q.get("draft")) return done(q.get("meta") === "1" ? UNITS.draftGetMetadata : UNITS.draftGetFull);
   if (q.get("sync") === "1") return done(q.get("historyId") ? UNITS.history : UNITS.profile);

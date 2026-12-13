@@ -1,7 +1,8 @@
 // チャットのアーカイブ（README §13.10）。Re:Mail 独自の非表示の代わりに、Gmail のアーカイブに同期させる。
-// - アーカイブ：そのチャットの受信箱のメールをすべて Gmail でアーカイブし、これから届くメールも自動でアーカイブする継続ルールを登録する
-//   （継続ルールは継続フィルターの仕組みをそのまま使う：filterAction "archive"・filterContinuous・filterArchiveRoom）
-// - 解除：継続ルールを消し、そのチャットのアーカイブ済みのメールをすべて受信箱に戻す
+// - アーカイブ：そのチャットの受信箱のメールをすべて Gmail でアーカイブし、これから届くメールは Gmail のフィルター
+//   （その相手〔グループなら参加者のいずれか〕からのメールをアーカイブする。gmailFilters.ts の chatArchiveFilter）でアーカイブさせる
+//   （以前の Re:Mail の継続ルール〔filterArchiveRoom〕は 2026-12-13 に廃止し、Gmail のフィルターへ移す）
+// - 解除：そのフィルターを消し、そのチャットのアーカイブ済みのメールをすべて受信箱に戻す
 // 迷惑メール・ゴミ箱のメールはアーカイブの軸に乗らないので、どちらでも動かさない。
 // このファイルは純粋関数だけ（Gmail の検索式・チャットに属するかの判定・継続ルールの読み取り）
 import type { Email } from "../types/email";
@@ -64,33 +65,59 @@ export function belongsToArchivedChat(email: Email, spec: ChatArchiveSpec, accou
   return got.length === want.length && got.every((a, i) => a === want[i]);
 }
 
-// 継続ルール（チャットのアーカイブ）の行か
+// 以前の継続ルール（チャットのアーカイブ。D1 の行）か。2026-12-13 に廃止し、Gmail のフィルターへ移す（useMailApp.ts の移行）。
+// 移し終えるまでは、そのチャットをアーカイブしたものとして扱う（一覧に出さない）が、Re:Mail が自動でアーカイブすることはもう無い
 export function isChatArchiveRule(cfg: ChatConfig | undefined): boolean {
   return !!cfg && cfg.filterAction === "archive" && !!cfg.filterContinuous && typeof cfg.filterArchiveRoom === "string" && !!cfg.filterArchiveRoom;
 }
 
-// アーカイブしているチャット（複合キー）→ その継続ルールの行（複合キー）。ルールは対象のチャットと同じアカウントに置く
-export function archivedRoomsOf(configs: Record<RoomKeyStr, ChatConfig>): Map<RoomKeyStr, RoomKeyStr> {
-  const out = new Map<RoomKeyStr, RoomKeyStr>();
+// アーカイブしているチャットの、その元：Gmail のフィルター（gmail）か、まだ移していない以前の継続ルールの行（legacy）
+export type ArchiveRef =
+  | { kind: "gmail"; account: string; filterId: string; addresses: string[]; ownAddress: string | null }
+  | { kind: "legacy"; ruleKey: RoomKeyStr };
+
+// 以前の継続ルールの行から：アーカイブしているチャット（複合キー）→ その行。ルールは対象のチャットと同じアカウントに置く
+export function archivedRoomsOf(configs: Record<RoomKeyStr, ChatConfig>): Map<RoomKeyStr, ArchiveRef> {
+  const out = new Map<RoomKeyStr, ArchiveRef>();
   keysOf(configs).forEach(ruleKey => {
     const cfg = configs[ruleKey];
     if (!isChatArchiveRule(cfg)) return;
     try {
       const { accountEmail } = decodeRoomKey(ruleKey);
-      out.set(encodeRoomKey(accountEmail, cfg.filterArchiveRoom as LocalKey), ruleKey);
+      out.set(encodeRoomKey(accountEmail, cfg.filterArchiveRoom as LocalKey), { kind: "legacy", ruleKey });
     } catch { /* 複合キーでない古いデータは無視する */ }
   });
   return out;
 }
 
-// 継続ルールが新しく届いたメールに当てる対象：そのチャットのメールのうち、最後に当てた時刻より新しい受信箱のメール
-export function newArchiveTargets(chatEmails: Email[], cutoffMs: number): string[] {
-  return chatEmails
-    .filter(e => {
-      const t = new Date(e.date).getTime();
-      return !isNaN(t) && t > cutoffMs && !!e.labelIds?.includes("INBOX") && !e.id.startsWith("fake-");
-    })
-    .map(e => e.id);
+// Gmail のチャットのアーカイブのフィルター（gmailFilters.ts の chatArchiveOf）から：そのフィルターで届いたメールがアーカイブされるチャット。
+// 個人＝相手のアドレスがフィルターの1つのアドレスと同じ、グループ＝参加者のアドレスの組がフィルターのアドレスの組と同じ。
+// フィルターに自分のアドレス（deliveredto）があれば、そのアドレスのチャットだけ（無ければ、そのアカウントのどの自分のアドレスのチャットも）
+export type ArchiveFilterInfo = { account: string; filterId: string; addresses: string[]; ownAddress: string | null };
+export function archivedRoomsFromFilters(
+  rooms: readonly RoomKeyStr[],
+  filters: readonly ArchiveFilterInfo[],
+  addressesOf: (room: RoomKeyStr) => string[],
+): Map<RoomKeyStr, ArchiveRef> {
+  const out = new Map<RoomKeyStr, ArchiveRef>();
+  if (filters.length === 0) return out;
+  const keyOf = (list: string[]) => [...new Set(list.map(a => a.trim().toLowerCase()).filter(Boolean))].sort().join(",");
+  const byKey = new Map<string, ArchiveFilterInfo[]>();
+  for (const f of filters) {
+    const k = `${f.account.toLowerCase()}|${keyOf(f.addresses)}`;
+    byKey.set(k, [...(byKey.get(k) || []), f]);
+  }
+  for (const room of rooms) {
+    let d: ReturnType<typeof decodeRoomKey>;
+    try { d = decodeRoomKey(room); } catch { continue; }
+    const addrs = addressesOf(room);
+    if (addrs.length === 0) continue;
+    const list = byKey.get(`${d.accountEmail.toLowerCase()}|${keyOf(addrs)}`);
+    const own = (d.ownAddress || d.accountEmail).toLowerCase();
+    const hit = list?.find(f => !f.ownAddress || f.ownAddress === own);
+    if (hit) out.set(room, { kind: "gmail", ...hit });
+  }
+  return out;
 }
 
 // チャットのアーカイブ・解除の結果（1回の操作の全チャット分をまとめる）。

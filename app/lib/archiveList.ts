@@ -1,10 +1,10 @@
 // 設定のアーカイブリスト（README §14.6 の archive_list）の純粋関数。
 // - メール：Gmail の検索式（アーカイブの中だけ。検索語に演算子や引用符が入っても、アーカイブ以外が混ざらないように組み立てる）
 //   と、取得したページを一覧に重ねる処理
-// - チャット：チャットのアーカイブの継続ルールがあるチャットの行（アーカイブした日時の新しい順）と、その絞り込み
+// - チャット：チャットのアーカイブの Gmail のフィルター（と、まだ移していない以前の継続ルール）の行と、その絞り込み
 // - 両方：複数選択・表示中の全選択
 import type { Email } from "../types/email";
-import type { ChatConfig } from "../types/mail";
+import type { ArchiveRef, ArchiveFilterInfo } from "./chatArchive";
 import type { RoomKeyStr } from "./roomKey";
 import { decodeRoomKey } from "./roomKey";
 import { getFindBarBoxKey } from "./filterMatch";
@@ -56,42 +56,49 @@ export function removeDone<T extends { id: string }>(list: T[], selected: string
 }
 
 export type ArchivedChatRow = {
-  room: RoomKeyStr;
+  // 行の見分け（選択に使う）。Gmail のフィルターは `gmail:<フィルターID>`、以前の継続ルールは `legacy:<チャット>`
+  key: string;
+  // 対応するチャット（分からないときは null。Gmail で作ったフィルターで、そのアドレスのチャットがまだ読み込まれていないなど）
+  room: RoomKeyStr | null;
+  ref: ArchiveRef;
   name: string;
   isGroup: boolean;
   // 相手（個人）／参加者（グループ）のアドレス
   addresses: string[];
   ownAddress: string;
-  // アーカイブした日時（継続ルールの filterCreatedAt）。無ければ空
-  archivedAt: string;
 };
 
-const timeOf = (iso: string): number => {
-  const t = new Date(iso).getTime();
-  return isNaN(t) ? -Infinity : t;
-};
-
-// そのアカウントの、チャットのアーカイブの継続ルールがあるチャットの行。アーカイブした日時の新しい順（日時が無いものは後ろ）
+// そのアカウントのアーカイブリストのチャットの行（README §14.6）：チャットのアーカイブの Gmail のフィルターごとに1行と、まだ移していない以前の継続ルールの行。
+// Gmail のフィルターの行は、対応するチャットがあればその名前、無ければアドレスを出す。名前の順
 export function archivedChatRowsFor(
   account: string,
-  archivedRooms: Map<RoomKeyStr, RoomKeyStr>,
-  configs: Record<RoomKeyStr, ChatConfig>,
+  filters: readonly ArchiveFilterInfo[],
+  archivedRooms: Map<RoomKeyStr, ArchiveRef>,
   describe: (room: RoomKeyStr) => { name: string; isGroup: boolean; addresses: string[] },
 ): ArchivedChatRow[] {
   const acc = account.toLowerCase();
   const rows: ArchivedChatRow[] = [];
-  archivedRooms.forEach((ruleKey, room) => {
+  const roomOfFilter = new Map<string, RoomKeyStr>();
+  archivedRooms.forEach((ref, room) => { if (ref.kind === "gmail" && !roomOfFilter.has(ref.filterId)) roomOfFilter.set(ref.filterId, room); });
+  for (const f of filters) {
+    if (f.account.toLowerCase() !== acc) continue;
+    const room = roomOfFilter.get(f.filterId) || null;
+    const d = room ? describe(room) : null;
+    rows.push({
+      key: `gmail:${f.filterId}`, room, ref: { kind: "gmail", ...f },
+      name: d?.name || f.addresses.join("、"), isGroup: d ? d.isGroup : f.addresses.length > 1, addresses: d?.addresses.length ? d.addresses : f.addresses,
+      ownAddress: (f.ownAddress || account).toLowerCase(),
+    });
+  }
+  archivedRooms.forEach((ref, room) => {
+    if (ref.kind !== "legacy") return;
     let decoded: ReturnType<typeof decodeRoomKey>;
     try { decoded = decodeRoomKey(room); } catch { return; }
     if (decoded.accountEmail.toLowerCase() !== acc) return;
     const d = describe(room);
-    rows.push({
-      room, name: d.name, isGroup: d.isGroup, addresses: d.addresses,
-      ownAddress: (decoded.ownAddress || decoded.accountEmail).toLowerCase(),
-      archivedAt: configs[ruleKey]?.filterCreatedAt || "",
-    });
+    rows.push({ key: `legacy:${room}`, room, ref, name: d.name, isGroup: d.isGroup, addresses: d.addresses, ownAddress: (decoded.ownAddress || decoded.accountEmail).toLowerCase() });
   });
-  return rows.sort((a, b) => timeOf(b.archivedAt) - timeOf(a.archivedAt));
+  return rows.sort((a, b) => a.name.localeCompare(b.name, "ja"));
 }
 
 // チャットの行の絞り込み：チャット名・相手／参加者のアドレス・自分のアドレスに、空白で区切ったすべての語が入っているもの（大文字小文字は区別しない）

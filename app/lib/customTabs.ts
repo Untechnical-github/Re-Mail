@@ -37,7 +37,7 @@ export function newTabId(random: () => number = Math.random): string {
 }
 
 // ---- 条件の読み取り（D1 から読んだ値を、決まった形・上限に整える） ----
-const TEXT_FIELDS: readonly TextField[] = ["recipientName", "recipientAddress", "subject", "body"];
+const TEXT_FIELDS: readonly TextField[] = ["from", "to", "subject", "body", "recipientName", "recipientAddress"];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function sanitizeTextRule(v: unknown): TextRule | null {

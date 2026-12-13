@@ -1,0 +1,105 @@
+// Gmail のフィルター（users.settings.filters）の読み込み・作成・削除・既存のメールへの一回だけの適用（README §13.11・§14.8）。
+// フィルターの保存先は Gmail だけで、実行も Gmail だけが行う（Re:Mail 独自の保存・自動適用は 2026-12-13 に廃止）。
+// アカウントごとに一覧を持つ。権限（gmail.settings.basic）に同意する前のアカウントは status が "scope"（フィルターの画面で再ログインを促す。
+// ほかの機能は止めない）。作るのは送り直さない（二重にできるため。失敗・結果が分からないときは一覧を読み直して確かめる）
+import { useEffect, useRef, useState } from "react";
+import type { Session } from "next-auth";
+import { gatedFetch } from "../lib/requestGate";
+import { logWarn } from "../lib/safeLog";
+import { criteriaSearchQuery, type GmailFilter, type GmailFilterAction, type GmailFilterCriteria, type NewGmailFilter } from "../lib/gmailFilters";
+
+export type FilterLoadStatus = "loading" | "ok" | "scope" | "reauth" | "error";
+export type AccountFilters = { status: FilterLoadStatus; filters: GmailFilter[] };
+export type FilterWriteResult = { created: number; failed: number; scope: boolean };
+
+export function useGmailFilters({ session, accounts, enabled }: {
+  session: Session | null;
+  // ログインしているアカウント（主アドレス）
+  accounts: string[];
+  // 一覧を読み始めてよいか（連携アカウントの一覧を読み終えてから）
+  enabled: boolean;
+}) {
+  const [byAccount, setByAccount] = useState<Record<string, AccountFilters>>({});
+  const loadingRef = useRef(new Set<string>());
+  const me = session?.user?.email || "";
+  const acctParam = (account: string) => (account && account !== me ? `&accountEmail=${encodeURIComponent(account)}` : "");
+
+  const loadFilters = async (account: string): Promise<AccountFilters> => {
+    const key = account.toLowerCase();
+    loadingRef.current.add(key);
+    setByAccount(prev => ({ ...prev, [account]: { status: "loading", filters: prev[account]?.filters || [] } }));
+    let next: AccountFilters;
+    try {
+      // 一覧は裏の取得（利用量の配分で待つことがある。requestGate.ts）
+      const res = await gatedFetch(`/api/emails?filters=1${acctParam(account)}`, { cache: "no-store" }, "low");
+      if (res.ok) {
+        const data = (await res.json()) as { filters?: GmailFilter[] };
+        next = { status: "ok", filters: Array.isArray(data.filters) ? data.filters : [] };
+      } else {
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        next = { status: res.status === 403 && data?.error === "SCOPE_MISSING" ? "scope" : res.status === 401 ? "reauth" : "error", filters: [] };
+        logWarn("filters.load", { status: res.status });
+      }
+    } catch (e) {
+      logWarn("filters.load", {}, e);
+      next = { status: "error", filters: [] };
+    } finally {
+      loadingRef.current.delete(key);
+    }
+    setByAccount(prev => ({ ...prev, [account]: next }));
+    return next;
+  };
+
+  // ログインしているアカウントの一覧を、順に一度だけ読む（アカウントが増えたらその分を読む）
+  const accountsKey = accounts.join(",");
+  useEffect(() => {
+    if (!enabled || !session) return;
+    let cancelled = false;
+    void (async () => {
+      for (const a of accounts) {
+        if (cancelled) return;
+        if (byAccount[a] || loadingRef.current.has(a.toLowerCase())) continue;
+        await loadFilters(a);
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- アカウントの顔ぶれが変わったときだけ（読み終えた分は読み直さない）
+  }, [enabled, accountsKey, session]);
+
+  const post = async (body: Record<string, unknown>): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> => {
+    try {
+      const res = await fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return { ok: res.ok, status: res.status, data: (await res.json().catch(() => null)) as Record<string, unknown> | null };
+    } catch {
+      return { ok: false, status: 0, data: null };
+    }
+  };
+
+  // フィルターを作る（1つずつ順に）。作り終えたら一覧を読み直す
+  const createFilters = async (account: string, items: NewGmailFilter[]): Promise<FilterWriteResult> => {
+    let created = 0, failed = 0, scope = false;
+    for (const f of items) {
+      const r = await post({ action: "filterCreate", accountEmail: account, filter: f });
+      if (r.ok) created++;
+      else { failed++; if (r.status === 403 && r.data?.error === "SCOPE_MISSING") scope = true; }
+    }
+    if (items.length > 0) await loadFilters(account);
+    return { created, failed, scope };
+  };
+
+  const deleteFilter = async (account: string, id: string): Promise<{ ok: boolean; scope: boolean }> => {
+    const r = await post({ action: "filterDelete", accountEmail: account, id });
+    await loadFilters(account);
+    return { ok: r.ok, scope: r.status === 403 && r.data?.error === "SCOPE_MISSING" };
+  };
+
+  // 既存のメールに一回だけ当てる（Gmail の「一致するスレッドにも適用する」と同じ。迷惑メール・ゴミ箱は含めない）
+  const applyFilterToExisting = async (account: string, criteria: GmailFilterCriteria, action: GmailFilterAction): Promise<{ ok: boolean; count: number; more: boolean }> => {
+    const query = criteriaSearchQuery(criteria);
+    if (!query) return { ok: false, count: 0, more: false };
+    const r = await post({ action: "applyFilter", accountEmail: account, query, addLabelIds: action.addLabelIds || [], removeLabelIds: action.removeLabelIds || [] });
+    return { ok: r.ok, count: typeof r.data?.count === "number" ? r.data.count : 0, more: r.data?.more === true };
+  };
+
+  return { filtersByAccount: byAccount, loadFilters, createFilters, deleteFilter, applyFilterToExisting };
+}

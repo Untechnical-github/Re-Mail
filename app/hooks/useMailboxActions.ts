@@ -1,12 +1,11 @@
-// 選択したチャット・メールへの操作（アーカイブ・ピン留め・移動・削除・既読／未読）と、継続フィルターの自動適用・開いたら既読にする。
+// 選択したチャット・メールへの操作（アーカイブ・ピン留め・移動・削除・既読／未読）と、開いたら既読にする。
 // useMailApp.ts から分けた（動きは変えない）。Gmail への反映はアカウントごとに1回だけ送る（postMailboxChange）
 import { useState, useEffect, useRef, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { ChatConfig, ModalState, SelectionMode, ModalTargetMode } from "../types/mail";
 import type { Email } from "../types/email";
-import { messageMatchesFilter, criteriaNeedsContent, isActionBoxRestricted, getFindBarBoxKey, type OwnMatchContext } from "../lib/filterMatch";
-import { type LocalKey, type RoomKeyStr, decodeRoomKey, encodeRoomKey, keysOf } from "../lib/roomKey";
-import { isChatArchiveRule, newArchiveTargets } from "../lib/chatArchive";
+import { isActionBoxRestricted, getFindBarBoxKey } from "../lib/filterMatch";
+import { type RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
 import { nameAfterReset } from "../lib/configName";
 import { isShownEmail, type VisibleBoxes } from "../lib/visibleBoxes";
 import { logError, logWarn } from "../lib/safeLog";
@@ -16,15 +15,13 @@ import { emailIdsByAccount, groupIdsByAccount, type MoveDestination, type MoveGr
 import type { AccountSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
-import type { useBodyLoader } from "./useBodyLoader";
 
-type BodyLoaderApi = ReturnType<typeof useBodyLoader>;
 
 export function useMailboxActions({
   session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, starOverridesRef,
-  chatConfigsRef, updateChatConfig, updateChatConfigByRoomKey,
+  chatConfigsRef, updateChatConfigByRoomKey,
   resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
-  showErrorToast, accountSettings, emailModal, ownContextOf, loadBodies,
+  showErrorToast, accountSettings, emailModal,
   selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
 }: {
   session: Session | null;
@@ -38,7 +35,6 @@ export function useMailboxActions({
   // 自分で付け外ししたスターの記録（lib/labelOverrides.ts）
   starOverridesRef: MutableRefObject<StarOverrides>;
   chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
-  updateChatConfig: ConfigsApi["updateChatConfig"];
   updateChatConfigByRoomKey: ConfigsApi["updateChatConfigByRoomKey"];
   resolveMessageAccountEmail: (messageId: string, accountHint?: string) => string;
   modal: ModalState;
@@ -50,10 +46,6 @@ export function useMailboxActions({
   showErrorToast: (message: string) => void;
   accountSettings: Record<string, AccountSettings>;
   emailModal: EmailModalState;
-  // フィルターの「受け取ったアドレス」の条件と送受信の判定に使う、メールごとの自分のアドレス（useRooms.ts）
-  ownContextOf: (e: Email) => OwnMatchContext;
-  // 本文をまだ取っていないメールの本文を取る（useBodyLoader.ts）
-  loadBodies: BodyLoaderApi["loadBodies"];
   selectionMode: SelectionMode;
   setSelectionMode: SetState<SelectionMode>;
   selectedIds: string[];
@@ -90,7 +82,7 @@ export function useMailboxActions({
   // 画面はすぐに変え、Gmail にはアカウントごとに1回だけ送る。失敗したら画面を元に戻して知らせる。
   // 送信直後の仮 ID は Gmail に無いので対象にしない。ゴミ箱・迷惑メールのメールにも付け外しできる（純正 Gmail と同じ）。
   // すでにその状態のメールは送らない（Gmail の呼び出しを増やさないため）。外すときの確認は出さない。
-  // modal状態に依存しないため、モーダルからの実行と継続フィルターの自動適用エンジンの両方から呼べる
+  // modal状態に依存しないため、モーダルからの実行とほかのフックの両方から呼べる
   const applyStarToIds = (ids: string[], starred: boolean, account?: string) => {
     const wanted = new Set(ids);
     const targets = allUniqueEmails.filter(e => wanted.has(e.id) && isTargetCopy(e, account) && !e.id.startsWith("fake-") && isStarred(e) !== starred);
@@ -230,7 +222,7 @@ export function useMailboxActions({
   };
 
   // 削除のコア処理（TRASH・SENT以外の「移動可能なメール」のみをゴミ箱へ移動）。modal状態に依存しないため、
-  // 確認モーダル経由の実行と継続フィルターの自動適用エンジンの両方から呼べる
+  // 確認モーダル経由の実行とほかのフックの両方から呼べる
   const applyDeleteToIds = (ids: string[], account?: string) => {
     const deleteEmails = allUniqueEmails.filter((e) => ids.includes(e.id) && isTargetCopy(e, account));
     const trashIds = deleteEmails.filter(e => !e.labelIds?.includes("TRASH") && !e.labelIds?.includes("SENT") && !e.isMe).map(e => e.id);
@@ -279,7 +271,7 @@ export function useMailboxActions({
 
   // 場所ごとに異なる移動先へバッチ移動
   // 移動のコア処理。modal状態に依存せず exitAfterAction() も呼ばないため、
-  // 継続フィルターの自動適用エンジン（バックグラウンド、モーダルもhistoryも関与しない）からも安全に呼べる
+  // モーダルもhistoryも関与しない呼び出しからも安全に呼べる
   // 画面のメールの場所だけを変える（Gmail には送らない）。accountEmail を渡したときは、そのアカウントのメールだけを変える
   // （チャットのアーカイブは、そのチャットのアカウントで自分で Gmail に送り、結果をまとめて伝える。useChatArchive.ts）
   const moveOnScreen = (groups: MoveGroup[], accountEmail?: string) => {
@@ -311,7 +303,7 @@ export function useMailboxActions({
   };
 
   // メールのアーカイブ（Gmail の「アーカイブ」と同じ。受信箱・迷惑メール・ゴミ箱から外す）。その1通だけを動かし、チャットは一覧に残る。
-  // アーカイブ済み・送信済みのメールは対象にしない（isActionBoxRestricted と同じ決まり）。継続フィルターからも呼ぶ
+  // アーカイブ済み・送信済みのメールは対象にしない（isActionBoxRestricted と同じ決まり）。
   const applyArchiveToIds = (ids: string[], account?: string) => {
     const wanted = new Set(ids);
     const targets = allUniqueEmails
@@ -359,63 +351,7 @@ export function useMailboxActions({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたメールと設定が変わったときだけ確かめる（関数は描画ごとに作り直されるため入れない）
   }, [openedMailId, accountSettings]);
 
-  // 継続フィルター（アーカイブ/ピン留め/移動/削除）の自動適用エンジン。
-  // allUniqueEmails が更新される（新着メール取得・タブ復帰時の再取得など）たびに、各継続フィルターの
-  // filterLastAppliedAt より新しい日時のメールだけを対象に、1回だけ自動的にアクションを適用する
-  // （Gmail自身のフィルター機能と同じ考え方）。手動で元に戻した（受信箱へ戻した等）メッセージは
-  // カットオフより古い日時のまま残るため、次回以降の自動走査で再び対象になることはない
-  useEffect(() => {
-    keysOf(chatConfigsRef.current).forEach(stateKey => {
-      const cfg = chatConfigsRef.current[stateKey];
-      if (!cfg?.filterAction || !cfg.filterContinuous) return;
-      // 廃止した「非表示」の継続フィルターはどのメールにも効かせない（Gmail を変えない。README §13.11）
-      if (cfg.filterAction === "hide") return;
-      const { accountEmail, localKey } = decodeRoomKey(stateKey);
-      const cutoff = new Date(cfg.filterLastAppliedAt || cfg.filterCreatedAt || 0).getTime();
-      // チャットのアーカイブの継続ルール：そのチャットに新しく届いた受信箱のメールをアーカイブする（対象はチャットへの分け方で決まる。
-      // 個人＝その相手、グループ＝参加者の組み合わせ。app/lib/chatArchive.ts）
-      if (isChatArchiveRule(cfg)) {
-        const targets = newArchiveTargets(groupedEmails[encodeRoomKey(accountEmail, cfg.filterArchiveRoom as LocalKey)] || [], cutoff);
-        if (targets.length === 0) return;
-        applyArchiveToIds(targets, accountEmail);
-        updateChatConfig(localKey, { filterLastAppliedAt: new Date().toISOString() }, accountEmail);
-        return;
-      }
-      if (!cfg.filterCriteria) return;
-      // 本文が要る条件のフィルターは、対象になりうるメールの本文をまだ取っていなければ、取ってから判断する。
-      // 取り終えるまでこのフィルターは当てず、適用の時刻（filterLastAppliedAt）も進めない（進めると、取ったあとに対象から外れてしまう）
-      if (criteriaNeedsContent(cfg.filterCriteria)) {
-        const pending = allUniqueEmails.filter((e) => {
-          if (!e.partial || (e.accountId || session?.user?.email || "").toLowerCase() !== accountEmail.toLowerCase()) return false;
-          const t = new Date(e.date).getTime();
-          return !isNaN(t) && t > cutoff;
-        });
-        if (pending.length > 0) { void loadBodies(pending); return; }
-      }
-      const newMatches = allUniqueEmails.filter((e) => {
-        // フィルターはアカウントごと。そのフィルターのアカウントのメールにだけ効かせる（ほかのアカウントのメールを動かさない）
-        if ((e.accountId || session?.user?.email || "").toLowerCase() !== accountEmail.toLowerCase()) return false;
-        const t = new Date(e.date).getTime();
-        return !isNaN(t) && t > cutoff && messageMatchesFilter(e, cfg.filterCriteria!, accountEmail, ownContextOf(e));
-      });
-      if (newMatches.length === 0) return;
-      const ids = newMatches.map((e) => e.id);
-      // 対象はこのフィルターのアカウントのメールだけなので、操作もそのアカウントとして行う（ID だけで引くとほかのアカウントの同じ ID のメールに当たる）
-      if (cfg.filterAction === "archive") {
-        applyArchiveToIds(ids, accountEmail);
-      } else if (cfg.filterAction === "star") {
-        applyStarToIds(ids, true, accountEmail);
-      } else if (cfg.filterAction === "move") {
-        applyMoveToIds([{ ids, destination: cfg.filterDestination!, account: accountEmail }]);
-      } else if (cfg.filterAction === "delete") {
-        applyDeleteToIds(ids, accountEmail);
-      } else if (cfg.filterAction === "read" || cfg.filterAction === "unread") {
-        applyReadToIds(ids, cfg.filterAction === "read", accountEmail);
-      }
-      updateChatConfig(localKey, { filterLastAppliedAt: new Date().toISOString() }, accountEmail);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allUniqueEmails]);
+  // 継続フィルターの Re:Mail での自動適用は 2026-12-13 に廃止した（フィルターは Gmail に保存し、実行も Gmail だけが行う。README §13.11）
 
   // 選択モード（長押し・メニューから入る・選ぶ・抜ける）とメニューバーの操作
   const enterSelectionMode = (type: "chat" | "msg", id: string) => {

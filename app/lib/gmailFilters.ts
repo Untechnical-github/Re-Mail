@@ -1,0 +1,347 @@
+// Gmail のフィルター（users.settings.filters）と、Re:Mail の条件の画面のあいだの変換（README §13.11・§14.8）。2026-12-13 から
+// フィルターの保存先は Gmail だけで、実行も Gmail だけが行う（Re:Mail 独自の保存・自動適用は廃止）。ここは純粋な処理だけ。
+// - 条件（ConditionSet）→ Gmail の検索式（criteria.query）。表せない条件（送信方向・返信・転送・形式・期間・場所）は変換しない
+// - Gmail のフィルター → 条件（表せないもの＝Gmail で任意の式で作ったものは null。画面は条件をそのまま出し、削除だけできる）
+// - 実行（アクション）↔ Gmail のラベルの付け外し
+// - チャットのアーカイブのフィルター（その相手・参加者のいずれかからのメールをアーカイブ）の組み立てと見分け
+// - 以前の Re:Mail のフィルター（D1 の行）を Gmail のフィルターに移す変換と、二重に作らないための見分け
+// 入力の長さ・数には上限を置き、後戻りする正規表現は使わない（前から1回なめる）
+import type { ChatConfig } from "../types/mail";
+import type { ConditionSet, TextField, TextRule } from "./filterMatch";
+
+export type GmailFilterCriteria = {
+  from?: string; to?: string; subject?: string; query?: string; negatedQuery?: string;
+  hasAttachment?: boolean; excludeChats?: boolean; size?: number; sizeComparison?: string;
+};
+export type GmailFilterAction = { addLabelIds?: string[]; removeLabelIds?: string[]; forward?: string };
+export type GmailFilter = { id: string; criteria: GmailFilterCriteria; action: GmailFilterAction };
+export type NewGmailFilter = { criteria: GmailFilterCriteria; action: GmailFilterAction };
+
+// Re:Mail の画面で選べる実行。移動先は受信箱（＝迷惑メールにしない）・アーカイブ・ゴミ箱（Gmail のフィルターは迷惑メールへは移せない）
+export type FilterRunAction = "archive" | "star" | "delete" | "read" | "unread" | "move";
+export type FilterMoveDestination = "INBOX" | "ARCHIVE" | "TRASH";
+export const FILTER_MOVE_DESTINATIONS: readonly FilterMoveDestination[] = ["INBOX", "ARCHIVE", "TRASH"];
+
+const QUERY_MAX = 1500;
+const KEYWORD_MAX = 200;
+const SAFE_ADDRESS = /^[^\s"(){}]{1,320}@[^\s"(){}]{1,255}$/;
+const safeAddress = (a: string): string | null => {
+  const v = (a || "").trim().toLowerCase();
+  return SAFE_ADDRESS.test(v) ? v : null;
+};
+
+// 検索式に入れる語：引用符・括弧・波括弧を除き、空白をまとめる（式を壊さない）。空になったら null
+export function cleanKeyword(k: string): string | null {
+  let out = "";
+  for (const ch of String(k || "").slice(0, KEYWORD_MAX)) {
+    if (ch === '"' || ch === "(" || ch === ")" || ch === "{" || ch === "}") continue;
+    out += ch;
+  }
+  const v = out.replace(/\s+/g, " ").trim();
+  return v ? v : null;
+}
+
+// ---- 条件 → Gmail ----
+
+// その条件セットのうち Gmail のフィルターで表せないもの（日本語の名前）。空なら変換できる。
+// 方向が「受信」は落とせる（フィルターは届いたメールにだけ効くため同じ）。以前の「相手の名前・アドレス」は、届いたメールでは差出人なので from として扱う
+export function unsupportedConditions(set: ConditionSet): string[] {
+  const out: string[] = [];
+  if (set.direction === "sent") out.push("送信メールのみ");
+  if (set.isReply !== undefined) out.push("返信メールか");
+  if (set.isForward !== undefined) out.push("転送メールか");
+  if (set.format !== undefined) out.push("HTML／テキスト");
+  if (set.dateRange) out.push("期間");
+  for (const r of set.textRules || []) if (r && !cleanKeyword(r.keyword)) out.push("使えない文字だけの語");
+  return out;
+}
+
+const FIELD_OP: Partial<Record<TextField, string>> = { from: "from", to: "to", subject: "subject", recipientName: "from", recipientAddress: "from" };
+
+function ruleToken(r: TextRule): string | null {
+  const k = cleanKeyword(r.keyword);
+  if (!k) return null;
+  const neg = r.mode === "not_contains" ? "-" : "";
+  const op = FIELD_OP[r.field];
+  return op ? `${neg}${op}:("${k}")` : `${neg}"${k}"`;
+}
+
+// 条件セット1つ（＋受け取ったアドレス）を Gmail の検索式にする。表せない・条件が空・長すぎるときは null
+export function conditionSetToQuery(set: ConditionSet, ownAddresses: string[] = []): string | null {
+  if (unsupportedConditions(set).length > 0) return null;
+  const tokens: string[] = [];
+  for (const r of set.textRules || []) {
+    const t = ruleToken(r);
+    if (t) tokens.push(t);
+  }
+  if (set.hasAttachment !== undefined) tokens.push(set.hasAttachment ? "has:attachment" : "-has:attachment");
+  if (set.isUnread !== undefined) tokens.push(set.isUnread ? "is:unread" : "-is:unread");
+  const own = [...new Set(ownAddresses.map(a => (a || "").trim().toLowerCase()).filter(Boolean))];
+  if (own.length > 0) {
+    const safe = own.map(safeAddress);
+    if (safe.some(a => !a)) return null;
+    tokens.push(`deliveredto:(${(safe as string[]).join(" OR ")})`);
+  }
+  if (tokens.length === 0) return null;
+  const q = tokens.join(" ");
+  return q.length <= QUERY_MAX ? q : null;
+}
+
+// 実行 → Gmail のラベルの付け外し。移動先が使えないときは null
+export function actionToGmail(action: FilterRunAction, destination?: string): GmailFilterAction | null {
+  switch (action) {
+    case "archive": return { removeLabelIds: ["INBOX"] };
+    case "star": return { addLabelIds: ["STARRED"] };
+    case "delete": return { addLabelIds: ["TRASH"] };
+    case "read": return { removeLabelIds: ["UNREAD"] };
+    case "unread": return { addLabelIds: ["UNREAD"] };
+    case "move":
+      if (destination === "INBOX") return { removeLabelIds: ["SPAM"] };
+      if (destination === "ARCHIVE") return { removeLabelIds: ["INBOX"] };
+      if (destination === "TRASH") return { addLabelIds: ["TRASH"] };
+      return null;
+  }
+}
+
+// ---- Gmail → 条件・実行（画面に出す・編集する） ----
+
+const sorted = (a?: string[]) => [...new Set(a || [])].sort();
+const sameLabels = (a: string[] | undefined, b: string[]) => { const x = sorted(a); return x.length === b.length && x.every((v, i) => v === b[i]); };
+
+// Gmail のラベルの付け外しが、Re:Mail の実行のどれか。どれでもない（ほかのラベル・転送など）なら null
+export function gmailToAction(a: GmailFilterAction): { action: FilterRunAction; destination?: FilterMoveDestination } | null {
+  if (a.forward) return null;
+  const add = sorted(a.addLabelIds), rem = sorted(a.removeLabelIds);
+  if (add.length === 0 && sameLabels(rem, ["INBOX"])) return { action: "archive" };
+  if (rem.length === 0 && sameLabels(add, ["STARRED"])) return { action: "star" };
+  if (rem.length === 0 && sameLabels(add, ["TRASH"])) return { action: "delete" };
+  if (add.length === 0 && sameLabels(rem, ["UNREAD"])) return { action: "read" };
+  if (rem.length === 0 && sameLabels(add, ["UNREAD"])) return { action: "unread" };
+  if (add.length === 0 && sameLabels(rem, ["SPAM"])) return { action: "move", destination: "INBOX" };
+  return null;
+}
+
+const SYSTEM_LABEL_NAMES: Record<string, string> = {
+  INBOX: "受信箱", STARRED: "スター", TRASH: "ゴミ箱", UNREAD: "未読", SPAM: "迷惑メール", IMPORTANT: "重要", SENT: "送信済み",
+  CATEGORY_PERSONAL: "メイン", CATEGORY_SOCIAL: "ソーシャル", CATEGORY_PROMOTIONS: "プロモーション", CATEGORY_UPDATES: "新着", CATEGORY_FORUMS: "フォーラム",
+};
+// 実行の説明（表せない実行も、そのまま文字で出す）
+export function describeGmailAction(a: GmailFilterAction): string {
+  const known = gmailToAction(a);
+  if (known) {
+    const labels: Record<FilterRunAction, string> = { archive: "アーカイブ", star: "スターを付ける", delete: "削除", read: "既読にする", unread: "未読にする", move: "移動" };
+    if (known.action === "move") return `移動（${known.destination === "INBOX" ? "受信箱（迷惑メールにしない）" : known.destination === "ARCHIVE" ? "アーカイブ" : "ゴミ箱"}）`;
+    return labels[known.action];
+  }
+  const parts: string[] = [];
+  const name = (l: string) => SYSTEM_LABEL_NAMES[l] || `ラベル ${l}`;
+  if (a.addLabelIds?.length) parts.push(`付ける: ${a.addLabelIds.map(name).join("・")}`);
+  if (a.removeLabelIds?.length) parts.push(`外す: ${a.removeLabelIds.map(name).join("・")}`);
+  if (a.forward) parts.push("転送");
+  return parts.join(" ／ ") || "（動作なし）";
+}
+
+// 検索式の字句（Re:Mail が作る形と、Gmail の画面で作る単純な形だけを読む）。読めない字句があれば null
+type Token = { neg: boolean; op: string | null; value: string; group: boolean; quoted: boolean };
+function tokenize(q: string): Token[] | null {
+  if (q.length > QUERY_MAX) return null;
+  const out: Token[] = [];
+  let i = 0;
+  while (i < q.length) {
+    if (q[i] === " ") { i++; continue; }
+    let neg = false;
+    if (q[i] === "-") { neg = true; i++; }
+    // op:
+    let op: string | null = null;
+    let j = i;
+    while (j < q.length && /[a-z]/.test(q[j])) j++;
+    if (j > i && q[j] === ":") { op = q.slice(i, j); i = j + 1; }
+    if (q[i] === "(") {
+      const close = q.indexOf(")", i);
+      if (close < 0) return null;
+      const inner = q.slice(i + 1, close).trim();
+      if (inner.includes("(")) return null;
+      out.push({ neg, op, value: inner, group: true, quoted: inner.length >= 2 && inner.startsWith('"') && inner.endsWith('"') });
+      i = close + 1;
+    } else if (q[i] === '"') {
+      const close = q.indexOf('"', i + 1);
+      if (close < 0) return null;
+      out.push({ neg, op, value: q.slice(i + 1, close), group: false, quoted: true });
+      i = close + 1;
+    } else {
+      let k = i;
+      while (k < q.length && q[k] !== " ") k++;
+      const v = q.slice(i, k);
+      if (!v || /["(){}]/.test(v)) return null;
+      out.push({ neg, op, value: v, group: false, quoted: false });
+      i = k;
+    }
+    if (i < q.length && q[i] !== " ") return null;
+  }
+  return out;
+}
+
+const unquote = (v: string) => (v.startsWith('"') && v.endsWith('"') && v.length >= 2 ? v.slice(1, -1) : v);
+const isPlain = (v: string) => !!v && !/["(){}]/.test(v) && !/(^|\s)(OR|AND)(\s|$)/.test(v) && !/[a-z]+:/i.test(v);
+// 引用符でくくった語は、中に「Re:」などがあっても1つの語（演算子として読まない）
+const isPlainToken = (v: string, quoted: boolean) => (quoted ? !!v && !/["(){}]/.test(v) : isPlain(v));
+
+export type ParsedGmailFilter = { set: ConditionSet; ownAddresses: string[] };
+
+// Gmail のフィルターを、Re:Mail の条件セット1つと受け取ったアドレスに読む。表せないものは null（画面は条件をそのまま出し、削除だけできる）
+export function parseGmailFilter(f: Pick<GmailFilter, "criteria">): ParsedGmailFilter | null {
+  const c = f.criteria || {};
+  if (c.size !== undefined || c.sizeComparison !== undefined) return null;
+  const rules: TextRule[] = [];
+  const set: ConditionSet = {};
+  const own: string[] = [];
+  const plainRule = (field: TextField, v: string | undefined, neg = false): boolean => {
+    if (v === undefined || v === "") return true;
+    const x = unquote(v.trim());
+    if (!isPlain(x)) return false;
+    rules.push({ field, mode: neg ? "not_contains" : "contains", keyword: x });
+    return true;
+  };
+  if (!plainRule("from", c.from) || !plainRule("to", c.to) || !plainRule("subject", c.subject) || !plainRule("body", c.negatedQuery, true)) return null;
+  if (c.hasAttachment) set.hasAttachment = true;
+  if (c.query) {
+    const tokens = tokenize(c.query);
+    if (!tokens) return null;
+    for (const t of tokens) {
+      const v = unquote(t.value.trim());
+      if (t.op === null) {
+        if ((t.group && !t.quoted) || !isPlainToken(v, t.quoted)) return null;
+        rules.push({ field: "body", mode: t.neg ? "not_contains" : "contains", keyword: v });
+      } else if (t.op === "from" || t.op === "to" || t.op === "subject") {
+        if (!isPlainToken(v, t.quoted)) return null;
+        rules.push({ field: t.op, mode: t.neg ? "not_contains" : "contains", keyword: v });
+      } else if (t.op === "has" && v === "attachment" && !t.group) {
+        if (set.hasAttachment !== undefined) return null;
+        set.hasAttachment = !t.neg;
+      } else if (t.op === "is" && v === "unread" && !t.group) {
+        if (set.isUnread !== undefined) return null;
+        set.isUnread = !t.neg;
+      } else if (t.op === "deliveredto" && !t.neg) {
+        for (const part of v.split(" OR ")) {
+          const a = safeAddress(part);
+          if (!a) return null;
+          own.push(a);
+        }
+      } else return null;
+    }
+  }
+  if (rules.length > 0) set.textRules = rules;
+  if (Object.keys(set).length === 0 && own.length === 0) return null;
+  return { set, ownAddresses: own };
+}
+
+// 条件をそのまま文字で出す（表せないフィルター用）
+export function describeGmailCriteria(c: GmailFilterCriteria): string {
+  const parts: string[] = [];
+  if (c.from) parts.push(`From: ${c.from}`);
+  if (c.to) parts.push(`To: ${c.to}`);
+  if (c.subject) parts.push(`件名: ${c.subject}`);
+  if (c.query) parts.push(`含む: ${c.query}`);
+  if (c.negatedQuery) parts.push(`含まない: ${c.negatedQuery}`);
+  if (c.hasAttachment) parts.push("添付あり");
+  if (c.size !== undefined) parts.push(`サイズ ${c.sizeComparison || ""} ${c.size}`);
+  return parts.join(" ／ ") || "（条件なし）";
+}
+
+// 既存のメールに一回だけ当てるときの Gmail の検索式（フィルターの条件と同じ。迷惑メール・ゴミ箱は含めない）
+export function criteriaSearchQuery(c: GmailFilterCriteria): string | null {
+  const parts: string[] = [];
+  const wrap = (op: string, v?: string) => { const k = v ? cleanKeyword(v) : null; if (k) parts.push(`${op}:(${k})`); };
+  wrap("from", c.from); wrap("to", c.to); wrap("subject", c.subject);
+  if (c.query) parts.push(c.query);
+  if (c.negatedQuery) { const k = cleanKeyword(c.negatedQuery); if (k) parts.push(`-(${k})`); }
+  if (c.hasAttachment) parts.push("has:attachment");
+  const q = parts.join(" ").trim();
+  return q && q.length <= QUERY_MAX ? q : null;
+}
+
+// ---- チャットのアーカイブ ----
+
+// その相手（グループなら参加者のいずれか）からのメールをアーカイブする Gmail のフィルター。自分のアドレスが主アドレス以外なら、そのアドレスに届いたものだけ
+export function chatArchiveFilter(addresses: string[], ownAddress?: string | null): NewGmailFilter | null {
+  const list = [...new Set(addresses.map(safeAddress))];
+  if (list.length === 0 || list.some(a => !a)) return null;
+  let query = `from:(${(list as string[]).join(" OR ")})`;
+  if (ownAddress) {
+    const own = safeAddress(ownAddress);
+    if (!own) return null;
+    query += ` deliveredto:(${own})`;
+  }
+  return query.length <= QUERY_MAX ? { criteria: { query }, action: { removeLabelIds: ["INBOX"] } } : null;
+}
+
+// チャットのアーカイブのフィルター（from:(アドレス OR …) ［deliveredto:(自分)］ → アーカイブ）か。そうなら相手のアドレスと自分のアドレス
+export function chatArchiveOf(f: Pick<GmailFilter, "criteria" | "action">): { addresses: string[]; ownAddress: string | null } | null {
+  const c = f.criteria || {};
+  if (c.from || c.to || c.subject || c.negatedQuery || c.hasAttachment || c.size !== undefined || !c.query) return null;
+  const a = gmailToAction(f.action || {});
+  if (!a || a.action !== "archive") return null;
+  const tokens = tokenize(c.query);
+  if (!tokens || tokens.length < 1 || tokens.length > 2) return null;
+  const [fromT, ownT] = tokens;
+  if (fromT.op !== "from" || fromT.neg) return null;
+  const addresses: string[] = [];
+  for (const part of fromT.value.split(" OR ")) { const s = safeAddress(part); if (!s) return null; addresses.push(s); }
+  let ownAddress: string | null = null;
+  if (ownT) {
+    if (ownT.op !== "deliveredto" || ownT.neg) return null;
+    ownAddress = safeAddress(ownT.value);
+    if (!ownAddress) return null;
+  }
+  return { addresses, ownAddress };
+}
+
+// ---- 二重に作らないための見分け ----
+
+export function filterKey(f: NewGmailFilter): string {
+  const c = f.criteria || {};
+  const crit = ["from", "to", "subject", "query", "negatedQuery"].map(k => String((c as Record<string, unknown>)[k] ?? "").trim().toLowerCase()).join("\u0001");
+  return `${crit}\u0001${c.hasAttachment ? 1 : 0}\u0001${sorted(f.action?.addLabelIds).join(",")}\u0001${sorted(f.action?.removeLabelIds).join(",")}\u0001${f.action?.forward || ""}`;
+}
+// まだ Gmail に無いものだけ（同じ条件・同じ実行のものがあれば作らない）
+export function filtersToCreate(wanted: NewGmailFilter[], existing: NewGmailFilter[]): NewGmailFilter[] {
+  const have = new Set(existing.map(filterKey));
+  const out: NewGmailFilter[] = [];
+  for (const w of wanted) {
+    const k = filterKey(w);
+    if (have.has(k)) continue;
+    have.add(k);
+    out.push(w);
+  }
+  return out;
+}
+
+// ---- 以前の Re:Mail のフィルター（D1 の行）の移行 ----
+
+export type LegacyConversion = { ok: true; filters: NewGmailFilter[] } | { ok: false; reasons: string[] };
+
+// 以前の継続フィルターの行（チャットのアーカイブの継続ルールを除く）を Gmail のフィルターにする。条件セットごとに1つ。
+// 表せない条件（送信方向・返信・転送・形式・期間・受信箱を含まない場所）・使えない実行（迷惑メールへの移動・廃止した非表示）があれば変換しない
+export function legacyFilterToGmail(cfg: ChatConfig): LegacyConversion {
+  const reasons: string[] = [];
+  const crit = cfg.filterCriteria || {};
+  const raw = cfg.filterAction as string | undefined;
+  const runAction: FilterRunAction | null = raw === "pin" ? "star" : raw === "archive" || raw === "star" || raw === "delete" || raw === "read" || raw === "unread" || raw === "move" ? raw : null;
+  if (!runAction) reasons.push(raw === "hide" ? "非表示（廃止した動作）" : "動作が分からない");
+  const action = runAction ? actionToGmail(runAction, cfg.filterDestination) : null;
+  if (runAction && !action) reasons.push("迷惑メールへの移動");
+  if (Array.isArray(crit.boxes) && crit.boxes.length > 0 && !crit.boxes.includes("inbox")) reasons.push("受信箱以外の場所");
+  const sets = Array.isArray(crit.conditionSets) ? crit.conditionSets : [];
+  const own = Array.isArray(crit.ownAddresses) ? crit.ownAddresses.filter((a): a is string => typeof a === "string") : [];
+  if (sets.length === 0 && own.length === 0) reasons.push("条件が無い");
+  const queries: string[] = [];
+  for (const s of sets.length > 0 ? sets : [{}]) {
+    const u = unsupportedConditions(s);
+    if (u.length > 0) { reasons.push(...u); continue; }
+    const q = conditionSetToQuery(s, own);
+    if (!q) reasons.push("条件が無い・長すぎる");
+    else queries.push(q);
+  }
+  if (reasons.length > 0 || !action) return { ok: false, reasons: [...new Set(reasons)] };
+  return { ok: true, filters: queries.map(query => ({ criteria: { query }, action })) };
+}
