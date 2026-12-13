@@ -359,15 +359,17 @@ export function useMailSync({
   // onlyAccount を渡すと、そのアカウントだけを探す（返信元を選ぶ画面は送信元のアカウントのメールしか選べないため、ほかは撃たない）
   // marks を渡すと、スター付き・重要・ラベルの条件も付けて探す（検索モーダル。語が空でも条件だけで探す。ラベルを選んだアカウントだけ）
   // onlyAccount は1つのアカウント、または探すアカウントの一覧（検索のアドレスの選択で決まったアカウント）
-  const searchServerSide = async (keyword: string, field: "subject" | "body", onlyAccount?: string | string[], marks?: SearchMarks): Promise<Email[]> => {
+  // terms は検索モーダルの詳細条件・場所の検索式（lib/searchQuery.ts）。渡したときは、語も印も無くても探す
+  const searchServerSide = async (keyword: string, field: "subject" | "body", onlyAccount?: string | string[], marks?: SearchMarks, terms?: string): Promise<Email[]> => {
     const trimmed = keyword.trim();
     const withMarks = !!marks && hasSearchMarks(marks);
-    if (!trimmed && !withMarks) return [];
+    if (!trimmed && !withMarks && terms === undefined) return [];
     const myEmail = session?.user?.email || "";
     const baseAccounts = Array.isArray(onlyAccount) ? onlyAccount : onlyAccount ? [onlyAccount] : [myEmail, ...linkedAccountsRef.current];
     const accounts = withMarks ? accountsForMarks(marks, baseAccounts) : baseAccounts;
     const escaped = trimmed.replace(/"/g, '\\"');
-    const q = !trimmed ? "" : field === "subject" ? `subject:"${escaped}"` : `"${escaped}"`;
+    const word = !trimmed ? "" : field === "subject" ? `subject:"${escaped}"` : `"${escaped}"`;
+    const q = [word, terms].filter(Boolean).join(" ");
 
     const results = await mapWithConcurrency(accounts, 3, async (accountEmail) => {
       const params = new URLSearchParams({ maxResults: "50", q, includeTrash: "true" });

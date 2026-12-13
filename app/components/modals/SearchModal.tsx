@@ -11,6 +11,7 @@ import { selectableLabels } from "../../lib/gmailLabels";
 import { EMPTY_ADVANCED, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, sameBoxes, searchAdvanced, summarizeAdvanced, type AdvancedCriteria } from "../../lib/advancedConditions";
 import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllKeys, toggleKey, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
 import { AdvancedConditionsEditor } from "./AdvancedConditionsEditor";
+import { planServerSearch } from "../../lib/searchQuery";
 import { LabelEditor } from "./LabelEditModal";
 
 type SearchTab = "all" | "recipient" | "address" | "subject" | "body";
@@ -103,7 +104,9 @@ export function SearchModal({ app }: { app: MailAppHook }) {
 
   const kwLower = keyword.trim().toLowerCase();
   // 何かで探しているか（語か、スター付き・重要・ラベルの条件）
-  const searching = !!kwLower || marksOn || advOn || boxesChanged;
+  // 「検索」を押せるかと、Gmail で探す式（同じ入力から決める。lib/searchQuery.ts）
+  const serverPlan = planServerSearch({ keyword: kwLower, marks: serverMarks, set: setForServer, boxes, defaultBoxes: defaultBoxes() });
+  const searching = serverPlan.enabled;
   // 詳細条件に合うか（そのメールの自分のアドレス・送ったメールかは、チャットへの分け方と同じ判定）
   const advOk = (e: Email) => addrOk(e) && (!advOn || emailMatchesAdvanced(e, matchAdvanced, mainEmail, app.actions.ownContextOf(e)));
 
@@ -189,18 +192,21 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   }, [allUniqueEmails, advanced, kwLower, boxes, accountFilter, marks, addrFilter]);
 
   // Gmail への検索と本文の取得は「検索」ボタン（か Enter）を押したときだけ行う（README §14.7。入力中は読み込み済みのメールを手元で絞るだけで、API は呼ばない）。
-  // 探すのは選んだアドレスのアカウントだけ。語は件名と本文の検索式、ラベル・スター付き・重要は labelIds。詳細条件は検索式にしないので、取り込んだメールにも手元で当てる。
+  // 探すのは選んだアドレスのアカウントだけ。語は件名と本文の検索式、ラベル・スター付き・重要は labelIds、詳細条件と場所はできるものを検索式に足す（serverPlan）。
+  // 取り込んだメールには手元の判定をもう一度当てる。
   // 本文が要る詳細条件のときは、ほかの絞り込みに合う本文を取っていないメールを上限まで取る
   const [isServerSearching, setIsServerSearching] = useState(false);
   const runGmailSearch = async () => {
     if (isServerSearching) return;
+    if (!serverPlan.enabled) return;
     const withMarks = hasSearchMarks(serverMarks);
-    if (!kwLower && !withMarks && advBodyPending.length === 0) return;
+    const search = (field: "subject" | "body") => app.actions.searchServerSide(keyword, field, activeAccounts, withMarks ? serverMarks : undefined, serverPlan.terms);
     setIsServerSearching(true);
     try {
       const jobs: Promise<unknown>[] = [];
-      if (withMarks) jobs.push(app.actions.searchServerSide(keyword, "body", activeAccounts, serverMarks));
-      else if (kwLower) jobs.push(app.actions.searchServerSide(keyword, "subject", activeAccounts), app.actions.searchServerSide(keyword, "body", activeAccounts));
+      // 語があれば件名と本文の2回（ラベル・スター付き・重要があるときは本文の1回）、語が無ければ条件の式だけで1回
+      if (kwLower && !withMarks) jobs.push(search("subject"), search("body"));
+      else jobs.push(search("body"));
       if (advBodyPending.length > 0) jobs.push(app.actions.loadBodies(advBodyPending));
       await Promise.all(jobs);
     } finally {
@@ -427,12 +433,16 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             className="flex-1 min-w-0 bg-[#1E1F22] text-sm text-gray-200 px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
           />
           {/* Gmail 本体への検索・本文の取得はこのボタン（か Enter）のときだけ。入力中は読み込み済みのメールを手元で絞るだけ */}
-          <button type="button" onClick={() => { void runGmailSearch(); }} disabled={isServerSearching || (!kwLower && !hasSearchMarks(serverMarks) && advBodyPending.length === 0)}
+          <button type="button" onClick={() => { void runGmailSearch(); }} disabled={isServerSearching || !serverPlan.enabled}
             className="px-3 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:bg-[#3f4147] disabled:text-gray-500 flex-shrink-0">
             {isServerSearching ? "検索中…" : "検索"}
           </button>
           <button onClick={handleClose} className="text-gray-400 hover:text-white text-lg font-bold px-1 transition">×</button>
         </div>
+
+        {serverPlan.enabled && !serverPlan.narrowed && (
+          <div className="px-4 py-1.5 text-[11px] text-gray-500 border-b border-[#1E1F22] flex-shrink-0">この条件は Gmail の検索式にできません。「検索」は新しいメール（アカウントごとに50件まで）を取り込み、読み込み済みのメールと合わせて探します</div>
+        )}
 
         <div className="flex gap-1 px-3 pt-2 border-b border-[#1E1F22] flex-shrink-0 overflow-x-auto scrollbar-none">
           {TABS.map(([tab, label]) => (
@@ -531,7 +541,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           }}
         >
           {!searching && (
-            <div className="text-center text-sm text-gray-500 py-10">キーワードを入力するか、スター付き・重要・ラベル・詳細条件を選んでください</div>
+            <div className="text-center text-sm text-gray-500 py-10">キーワードを入力するか、ラベル・詳細条件を選んでください</div>
           )}
           {searching && isServerSearching && (
             <div className="text-center text-xs text-[#5865F2] font-bold pt-2 pb-1 animate-pulse">Gmail全体から検索中...</div>
