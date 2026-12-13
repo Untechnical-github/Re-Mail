@@ -20,7 +20,7 @@ import { gatedFetch, chargeUnits } from "../lib/requestGate";
 import { UNITS } from "../lib/gmailQuota";
 import { SYNC_INTERVAL_MS, LINKED_STATUS_INTERVAL_MS } from "../lib/syncTiming";
 import { mapWithConcurrency, reconcileFakeSentEmails, restorableSelectionMode } from "../lib/mailAppHelpers";
-import type { ChatConfig, MessageConfig } from "../types/mail";
+import type { ChatConfig } from "../types/mail";
 import type { useEmailModals } from "./useEmailModals";
 import type { SetState, ConfigsApi } from "./mailAppTypes";
 import { CHAT_LIST_SCROLL_SELECTOR } from "../lib/accountTabs";
@@ -42,7 +42,7 @@ type FetchListOptions = {
 
 export function useMailSync({
   session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds, setUnloadedIds,
-  syncConfigs, chatConfigsRef, messageConfigsRef, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
+  chatConfigsRef, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
   linkedAccountsRef, setLinkedAccounts, setLinkedAccountsLoaded, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
   checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
   setCurrentNextPageTokens, currentNextPageTokensRef, groupMemberTokensRef, setChatNextPageToken, chatNextPageTokenRef, setChatStatusMessage,
@@ -57,9 +57,7 @@ export function useMailSync({
   signingOutRef: MutableRefObject<boolean>;
   unloadedIds: Record<string, string[]>;
   setUnloadedIds: SetState<Record<string, string[]>>;
-  syncConfigs: ConfigsApi["syncConfigs"];
   chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
-  messageConfigsRef: MutableRefObject<Record<RoomKeyStr, MessageConfig>>;
   loadD1Configs: ConfigsApi["loadD1Configs"];
   applySyncedSettings: ConfigsApi["applySyncedSettings"];
   savedSyncedKeyRef: ConfigsApi["savedSyncedKeyRef"];
@@ -152,7 +150,6 @@ export function useMailSync({
       }
       if (fetched.length > 0) {
         const applyFetched = (list: Email[]) => reconcileFakeSentEmails(applySyncResult(list, { messages: fetched, labelUpdates: [], deleted: [] }, flags, undefined, myEmail)).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-        syncConfigs(applyFetched(emailsRef.current), messageConfigsRef.current);
         setEmails(prev => applyFetched(prev));
       }
       setUnloadedIds(stillFailed);
@@ -327,7 +324,6 @@ export function useMailSync({
       // 呼び出し元（チャットを開いたときの取得の knownEmails など）に返す一覧。画面にはアカウントごとに出し終えている
       const updatedEmails = reconcileFakeSentEmails(mergeEmails(currentEmailsState, newMessages, myEmail)).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-      syncConfigs(updatedEmails, messageConfigsRef.current);
 
       // 絞って取ったときは、そのアカウントの続きの位置だけを入れる
       if (opts.accounts) setCurrentNextPageTokens(prev => ({ ...prev, ...nextTokens }));
@@ -511,7 +507,6 @@ export function useMailSync({
             const fromCache = reconcileFakeSentEmails(cachedAccounts.flatMap(a => cached[a].emails)).sort((x, y) => new Date(y.date).getTime() - new Date(x.date).getTime());
             emailsRef.current = fromCache;
             setEmails(fromCache);
-            syncConfigs(fromCache, messageConfigsRef.current);
             for (const a of cachedAccounts) historyIdsRef.current[a] = cached[a].historyId;
             emailsFilterKeyRef.current = filterKeyRef.current;
             // 開いていたチャットは、一覧の差分を待たずに取りにいく
@@ -817,7 +812,6 @@ export function useMailSync({
         for (const { account, result } of results) updated = applySyncResult(updated, result, flags, account, myEmail);
         return reconcileFakeSentEmails(updated).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
       };
-      syncConfigs(applyAll(emailsRef.current), messageConfigsRef.current);
       // 画面の一覧に重ねる（ref は描画のあとで入れ替わるので、そこから作った一覧で置き換えると、その間に取れた本文などを戻してしまう）。
       // 端末のキャッシュの保存（saveListCaches）が新しい起点と古い一覧を組み合わせないよう、ref も先に入れ替える
       emailsRef.current = applyAll(emailsRef.current);

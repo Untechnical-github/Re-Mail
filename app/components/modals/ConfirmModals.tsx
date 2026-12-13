@@ -10,14 +10,14 @@ function getActionableEmails(app: MailAppHook, targets: string[], targetMode: st
   return app.actions.getActionableEmails(targets, targetMode);
 }
 
-// ピン留めの解除の確認
+// チャットのピン留めの解除の確認（メッセージのスターを外すときは確認を出さない。純正 Gmail と同じ）
 export function ConfirmUnpinModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
   const { executeConfirmedAction, safeBack } = app.actions;
   return (
     <div className="p-5">
       <h2 className="text-lg font-bold text-white mb-2">ピン留めを解除</h2>
       <p className="text-sm text-gray-300 mb-6 leading-relaxed">
-        選択した {modal.targets.length} 件の{modal.targetMode === "chat" ? "チャット" : "メッセージ"}のピン留めを解除しますか？
+        選択した {modal.targets.length} 件のチャットのピン留めを解除しますか？
       </p>
       <div className="flex justify-end gap-3">
         <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>

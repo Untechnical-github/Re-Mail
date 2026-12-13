@@ -1,5 +1,5 @@
 import type { FilterAction, FilterCriteria } from "../lib/filterMatch";
-import type { LocalKey, RoomKeyStr } from "../lib/roomKey";
+import type { LocalKey } from "../lib/roomKey";
 import type { Email } from "./email";
 
 export type ChatConfig = {
@@ -39,22 +39,13 @@ export type ChatConfig = {
   filterLastAppliedAt?: string;
 };
 
-// 個別メッセージ単位の設定（ピン留め）。chatConfigs（room単位）とは別のキー空間・別のマップで持つ
-// （以前は同じ chatConfigs マップに roomId の有無で混在させていたが、roomKey導入にあたって
-// 「roomではないメッセージID」が同じ名前空間に紛れ込むのを避けるため分離した）
-export type MessageConfig = {
-  isPinned?: boolean;
-  // このメッセージがどのroomに属するか（room単位のchatConfigsのキーと同じ空間＝複合キー）
-  roomId?: RoomKeyStr;
-};
-
-export type SelectionMode = "none" | "chat_select" | "msg_select" | "chat_archive" | "chat_delete" | "msg_archive" | "msg_delete" | "chat_pin" | "msg_pin" | "chat_move" | "msg_move";
+export type SelectionMode = "none" | "chat_select" | "msg_select" | "chat_archive" | "chat_delete" | "msg_archive" | "msg_delete" | "chat_pin" | "chat_move" | "msg_move";
 
 export type ModalState = {
-  type: "confirm_delete" | "confirm_archive" | "confirm_unarchive" | "rename" | "confirm_unpin" | "reset_select" | "categorized_action_select" | "select_reply_target" | "select_send_account" | "select_recipients" | "compose_new_chat" | "confirm_delete_group" | "search" | "account_menu" | "filter_tool" | "settings" | "archive_list";
+  type: "confirm_delete" | "confirm_archive" | "confirm_unarchive" | "rename" | "confirm_unpin" | "reset_select" | "categorized_action_select" | "select_reply_target" | "select_send_account" | "select_recipients" | "compose_new_chat" | "confirm_delete_group" | "search" | "account_menu" | "filter_tool" | "settings" | "archive_list" | "tab_edit";
   targetMode: "chat" | "msg" | "all_chats" | "current_chat" | "specific_chat";
   targets: string[];
-  action?: "pin" | "archive" | "delete" | "move";
+  action?: "archive" | "delete" | "move";
   refinedTargets?: string[];
   // compose_new_chat 用: "forward" のとき、宛先選択後のボタンは「転送」になり、
   // forwardMessage を選択した宛先へ転送する（新しいチャットを開いたりグループを作ったりはしない）

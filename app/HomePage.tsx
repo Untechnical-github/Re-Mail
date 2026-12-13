@@ -71,6 +71,7 @@ export default function Home() {
 <Modals app={app} />
 <SearchModal app={app} />
 <FilterToolModal app={app} />
+<FilterToolModal app={app} mode="tab" />
 <EmailModal app={app} />
 <AttachmentModal app={app} />
 {state.replyNotFoundToast && (

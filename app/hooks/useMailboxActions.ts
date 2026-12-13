@@ -2,14 +2,15 @@
 // useMailApp.ts から分けた（動きは変えない）。Gmail への反映はアカウントごとに1回だけ送る（postMailboxChange）
 import { useState, useEffect, useRef, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
-import type { ChatConfig, MessageConfig, ModalState, SelectionMode, ModalTargetMode } from "../types/mail";
+import type { ChatConfig, ModalState, SelectionMode, ModalTargetMode } from "../types/mail";
 import type { Email } from "../types/email";
 import { messageMatchesFilter, criteriaNeedsContent, isActionBoxRestricted, getFindBarBoxKey, type OwnMatchContext } from "../lib/filterMatch";
-import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, encodeRoomKey, keysOf } from "../lib/roomKey";
+import { type LocalKey, type RoomKeyStr, decodeRoomKey, encodeRoomKey, keysOf } from "../lib/roomKey";
 import { isChatArchiveRule, newArchiveTargets } from "../lib/chatArchive";
 import { nameAfterReset } from "../lib/configName";
 import { isShownEmail, type VisibleBoxes } from "../lib/visibleBoxes";
 import { logError, logWarn } from "../lib/safeLog";
+import { applyStarLabels, isStarred } from "../lib/starred";
 import { emailIdsByAccount, groupIdsByAccount, type MoveDestination, type MoveGroup } from "../lib/mailboxOps";
 import type { AccountSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
@@ -19,8 +20,8 @@ import type { useBodyLoader } from "./useBodyLoader";
 type BodyLoaderApi = ReturnType<typeof useBodyLoader>;
 
 export function useMailboxActions({
-  session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, roomOfEmail, allUniqueEmails, setEmails,
-  chatConfigsRef, messageConfigsRef, updateMessageConfig, updateChatConfig, updateChatConfigByRoomKey, syncConfigs,
+  session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails,
+  chatConfigsRef, updateChatConfig, updateChatConfigByRoomKey,
   resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
   showErrorToast, accountSettings, emailModal, ownContextOf, loadBodies,
   selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
@@ -31,15 +32,11 @@ export function useMailboxActions({
   groupedEmails: Record<RoomKeyStr, Email[]>;
   emailRoomMap: Map<string, RoomKeyStr>;
   // メール（アカウント＋ID）のルーム（useRooms.ts）
-  roomOfEmail: (e: Email) => RoomKeyStr | undefined;
   allUniqueEmails: Email[];
   setEmails: SetState<Email[]>;
   chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
-  messageConfigsRef: MutableRefObject<Record<RoomKeyStr, MessageConfig>>;
-  updateMessageConfig: ConfigsApi["updateMessageConfig"];
   updateChatConfig: ConfigsApi["updateChatConfig"];
   updateChatConfigByRoomKey: ConfigsApi["updateChatConfigByRoomKey"];
-  syncConfigs: ConfigsApi["syncConfigs"];
   resolveMessageAccountEmail: (messageId: string, accountHint?: string) => string;
   modal: ModalState;
   exitAfterAction: () => void;
@@ -86,22 +83,38 @@ export function useMailboxActions({
   // メールをアカウントごとに分ける（チャット単位の操作は、選んだチャットのメールの accountId で送る）
   const idsByAccount = (list: Email[]) => emailIdsByAccount(list, session?.user?.email || "");
 
-  // メッセージ単位のピン留めのコア処理。トーク画面のピン留めの帯と印で固定表示するだけ（読み込み済みのメールだけが対象。上限なし）。
-  // modal状態に依存しないため、モーダルからの実行と継続フィルターの自動適用エンジンの両方から呼べる（TRASH/SPAMは対象外）
-  const applyPinToIds = (ids: string[], account?: string) => {
-    ids.forEach((targetId: string) => {
-      const found = messageCopy(targetId, account);
-      if (found && !found.labelIds?.includes("TRASH") && !found.labelIds?.includes("SPAM")) {
-        // フィルターツール等、複数ルームにまたがるメッセージを対象にする場合があるため、
-        // 常に selectedSender を使うのではなく、そのメッセージ自身の本来のルームを優先する
-        const owner = targetAccount(targetId, account);
-        const opened = roomOfMessage(targetId);
-        // 覚えるルームもそのアカウントのものにする（ほかのアカウントのルームを覚えない）
-        let openedOwner = "";
-        try { openedOwner = opened ? decodeRoomKey(opened).accountEmail : ""; } catch { /* 複合キーでない古いデータは使わない */ }
-        const room = opened && openedOwner === owner ? opened : roomOfEmail(found);
-        updateMessageConfig(asLocalKey(targetId), { isPinned: true, roomId: room }, owner);
-      }
+  // メッセージにスターを付ける・外す（Gmail の STARRED ラベル。メッセージのピン留めは廃止してこれに一本化した。README §13.10）。
+  // 画面はすぐに変え、Gmail にはアカウントごとに1回だけ送る。失敗したら画面を元に戻して知らせる。
+  // 送信直後の仮 ID は Gmail に無いので対象にしない。ゴミ箱・迷惑メールのメールにも付け外しできる（純正 Gmail と同じ）。
+  // すでにその状態のメールは送らない（Gmail の呼び出しを増やさないため）。外すときの確認は出さない。
+  // modal状態に依存しないため、モーダルからの実行と継続フィルターの自動適用エンジンの両方から呼べる
+  const applyStarToIds = (ids: string[], starred: boolean, account?: string) => {
+    const wanted = new Set(ids);
+    const targets = allUniqueEmails.filter(e => wanted.has(e.id) && isTargetCopy(e, account) && !e.id.startsWith("fake-") && isStarred(e) !== starred);
+    if (targets.length === 0) return;
+    const myEmail = session?.user?.email || "";
+    const changed = new Set(targets.map(e => e.id));
+    // account ごとの変更（そのアカウントのメールだけを変える）
+    const setStar = (accountEmail: string, accountIds: Set<string>, value: boolean) =>
+      setEmails(prev => prev.map(e => (accountIds.has(e.id) && (e.accountId || myEmail) === accountEmail ? applyStarLabels(e, value) : e)));
+    const groups = groupIdsByAccount([...changed], id => targetAccount(id, account), myEmail);
+    groups.forEach((accountIds, accountEmail) => {
+      const idSet = new Set(accountIds);
+      setStar(accountEmail, idSet, starred);
+      const label = starred ? "スターを付ける" : "スターを外す";
+      const revert = (message: string) => { setStar(accountEmail, idSet, !starred); showErrorToast(message); };
+      fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "markStar", accountEmail, ids: accountIds, starred }) })
+        .then(res => {
+          if (res.ok) return;
+          logWarn("star.request", { status: res.status, count: accountIds.length });
+          revert(res.status === 401
+            ? `${label}操作が Gmail に反映されませんでした（ログインが切れています）。プロフィールのボタンから再ログインしてから、もう一度お試しください。画面は元に戻しました。`
+            : `${label}操作が Gmail に反映されませんでした。画面は元に戻しました。時間をおいてもう一度お試しいただくか、純正 Gmail で操作してください。`);
+        })
+        .catch(e => {
+          logError("star.request", {}, e);
+          revert(`${label}操作が Gmail に反映されなかった可能性があります。画面は元に戻しました。通信状況を確認して、もう一度お試しください。`);
+        });
     });
   };
   // チャットのピン留め：一覧の上に固定するだけ（上限なし。メールを読み込み足すことはしない）
@@ -113,7 +126,7 @@ export function useMailboxActions({
   // カテゴリごとに正しい解除処理へ振り分けて実行する。idの部分にはグループのローカルキー
   // （group:xxxx）自身がコロンを含むため、先頭2つのコロンだけで区切る（split(":")は使わない）
   // account はリセットするアカウント（設定のアカウントのタブ）。同じ ID のメールをほかのアカウントでもピン留めしていても、そちらは外さない
-  const executeResetSelection = (compoundKeys: string[], account?: string) => {
+  const executeResetSelection = (compoundKeys: string[]) => {
     compoundKeys.forEach(key => {
       const firstColon = key.indexOf(":");
       const secondColon = key.indexOf(":", firstColon + 1);
@@ -121,12 +134,9 @@ export function useMailboxActions({
       const category = key.slice(0, firstColon);
       const level = key.slice(firstColon + 1, secondColon);
       const id = key.slice(secondColon + 1);
+      // チャットのピン留めだけが対象（メッセージのスターは Gmail のものなので、リセットの対象にしない）
       if (category === "pin") {
-        if (level === "chat") {
-          updateChatConfigByRoomKey(id as RoomKeyStr, { isPinned: false });
-        } else {
-          updateMessageConfig(asLocalKey(id), { isPinned: false }, resolveMessageAccountEmail(id, account));
-        }
+        if (level === "chat") updateChatConfigByRoomKey(id as RoomKeyStr, { isPinned: false });
       } else if (category === "name") {
         updateChatConfigByRoomKey(id as RoomKeyStr, { customName: nameAfterReset(chatConfigsRef.current[id as RoomKeyStr]) });
       }
@@ -136,13 +146,6 @@ export function useMailboxActions({
   // 名前の変更。空にしたときは名前変更を外す（手動のグループは作成時の名前に戻す。名前を失わない）
   const renameChat = (room: RoomKeyStr, input: string) => {
     updateChatConfigByRoomKey(room, { customName: input.trim() || nameAfterReset(chatConfigsRef.current[room]) });
-  };
-
-  // 場所ごとの選択のモーダルからのピン留め（確認は出さずにその場で行う）
-  const executePin = (targetMode: ModalTargetMode, targets: string[]) => {
-    if (targetMode === "chat") applyPinToRooms(targets as RoomKeyStr[]);
-    else applyPinToIds(targets);
-    exitAfterAction();
   };
 
   const getActionableEmails = (targets: string[], targetMode: string) => {
@@ -234,7 +237,6 @@ export function useMailboxActions({
       };
 
       // 最新の一覧に当てる（moveOnScreen と同じ）
-      syncConfigs(emailsRef.current.map(applyTrashLabels), messageConfigsRef.current);
       setEmails(prev => prev.map(applyTrashLabels));
       setRevealedCrossPrompts(prev => prev.filter(id => !trashIds.includes(id)));
 
@@ -256,11 +258,10 @@ export function useMailboxActions({
       applyArchiveToIds(targets);
     }
     else if (type === "confirm_unpin") {
+      // チャットのピン解除だけ（メッセージのスターを外すときは確認を出さない。handleMenuBarClick の unstar）
       if (targetMode === "chat") {
         const chatTargets = targets as RoomKeyStr[];
         chatTargets.forEach(targetId => updateChatConfigByRoomKey(targetId, { isPinned: false }));
-      } else {
-        (targets as string[]).forEach(targetId => updateMessageConfig(asLocalKey(targetId), { isPinned: false }, targetAccount(targetId)));
       }
     }
 
@@ -288,7 +289,6 @@ export function useMailboxActions({
     };
 
     // 呼んだ時点の描画の emails ではなく最新の一覧に当てる（検索で足したメールや差分取得の結果を、古い一覧で上書きして消さない）
-    syncConfigs(emailsRef.current.map(applyNewLabels), messageConfigsRef.current);
     setEmails(prev => prev.map(applyNewLabels));
     setRevealedCrossPrompts((prev: string[]) => prev.filter(id => !allIds.includes(id)));
   };
@@ -394,8 +394,8 @@ export function useMailboxActions({
       // 対象はこのフィルターのアカウントのメールだけなので、操作もそのアカウントとして行う（ID だけで引くとほかのアカウントの同じ ID のメールに当たる）
       if (cfg.filterAction === "archive") {
         applyArchiveToIds(ids, accountEmail);
-      } else if (cfg.filterAction === "pin") {
-        applyPinToIds(ids, accountEmail);
+      } else if (cfg.filterAction === "star") {
+        applyStarToIds(ids, true, accountEmail);
       } else if (cfg.filterAction === "move") {
         applyMoveToIds([{ ids, destination: cfg.filterDestination!, account: accountEmail }]);
       } else if (cfg.filterAction === "delete") {
@@ -433,17 +433,18 @@ export function useMailboxActions({
 
     if (!inSelection || selectedIds.length === 0) return;
 
-    if (act === "pin") {
-      if (targetMode === "chat") {
-        // 確認は出さずにすぐ行う（一覧の上に固定するだけ）。モーダルを開いていないので、選択の履歴を1つだけ戻して選択を終える
-        applyPinToRooms([...selectedIds] as RoomKeyStr[]);
-        safeBack();
-        return;
-      } else {
-        setModal({ type: "categorized_action_select", targetMode: "msg", targets: [...selectedIds], action: "pin" });
-      }
+    if (act === "star" || act === "unstar") {
+      // メッセージのスター。確認は出さずにすぐ行う（純正 Gmail と同じ。外すときも）。モーダルを開いていないので、選択の履歴を1つだけ戻して選択を終える
+      applyStarToIds([...selectedIds], act === "star");
+      safeBack();
+      return;
+    } else if (act === "pin") {
+      // チャットのピン留め。確認は出さずにすぐ行う（一覧の上に固定するだけ）
+      applyPinToRooms([...selectedIds] as RoomKeyStr[]);
+      safeBack();
+      return;
     } else if (act === "unpin") {
-      setModal({ type: "confirm_unpin", targetMode: targetMode as ModalTargetMode, targets: [...selectedIds] });
+      setModal({ type: "confirm_unpin", targetMode: "chat", targets: [...selectedIds] });
     } else if (act === "unarchive") {
       setModal({ type: "confirm_unarchive", targetMode: "chat", targets: [...selectedIds] });
     } else if (act === "archive") {
@@ -498,7 +499,7 @@ export function useMailboxActions({
   };
 
   return {
-    applyArchiveToIds, applyPinToIds, executeResetSelection, renameChat, executePin, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
+    applyArchiveToIds, applyStarToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
     enterSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
   };
 }

@@ -2,22 +2,21 @@
 // 一覧から消えたチャットを閉じる。useMailApp.ts から分けた（動きは変えない）
 import { useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
-import type { ChatConfig, MessageConfig } from "../types/mail";
+import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
-import { type RoomKeyStr, decodeRoomKey, keysOf } from "../lib/roomKey";
+import { type RoomKeyStr, keysOf } from "../lib/roomKey";
 import type { SetState } from "./mailAppTypes";
 import { isRenamed } from "../lib/configName";
+import { starredRooms } from "../lib/starred";
 import { isShownEmail, shouldListChat, type VisibleBoxes } from "../lib/visibleBoxes";
 
 export function useChatList({
-  session, groupedEmails, allUniqueEmails, chatConfigs, messageConfigs, isRoomVisible, roomVisibilityKey,
+  session, groupedEmails, chatConfigs, isRoomVisible, roomVisibilityKey,
   visibleBoxes, revealedCrossPrompts, draftChats, archivedRooms, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender,
 }: {
   session: Session | null;
   groupedEmails: Record<RoomKeyStr, Email[]>;
-  allUniqueEmails: Email[];
   chatConfigs: Record<RoomKeyStr, ChatConfig>;
-  messageConfigs: Record<RoomKeyStr, MessageConfig>;
   // チャットを出すか（一覧の上の「アカウント＋自分のアドレス」のタブ）。roomVisibilityKey はその判定が変わったら変わる値
   isRoomVisible: (room: RoomKeyStr) => boolean;
   roomVisibilityKey: string;
@@ -74,7 +73,7 @@ export function useChatList({
       const timeB = getLatestValidDate(b);
       return (isNaN(timeB) ? 0 : timeB) - (isNaN(timeA) ? 0 : timeA);
     });
-  }, [groupedEmails, chatConfigs, messageConfigs, visibleBoxes, session, revealedCrossPrompts, draftChats, archivedRooms]);
+  }, [groupedEmails, chatConfigs, visibleBoxes, session, revealedCrossPrompts, draftChats, archivedRooms]);
 
   // ほかのタブ（アカウント・自分のアドレス）のチャットは、下書きだけのチャット・ピン留めしたチャットも出さない
   const senderList = useMemo<RoomKeyStr[]>(
@@ -83,13 +82,16 @@ export function useChatList({
     [allTabsSenderList, roomVisibilityKey],
   );
 
-  // ピン留め一覧・リセット画面（すべてのチャット/メッセージから選ぶ）で使う
+  // 「スター付き」タブのチャット（一覧の上のアカウント・自分のアドレスのタブで絞る前。スターが付いていてゴミ箱・迷惑メールでないメールを含む
+  // チャット。アーカイブしたチャットは出さない。チャットのピン留めが先。lib/starred.ts の starredRooms）。
+  // 表示中の場所（受信箱＋送信済み）の外にある（アーカイブした）スター付きメールだけのチャットも出す
+  const starredSenderList = useMemo<RoomKeyStr[]>(
+    () => starredRooms<RoomKeyStr>(groupedEmails, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
+    [groupedEmails, chatConfigs, archivedRooms],
+  );
+
+  // ピン留めしたチャット・名前を変えたチャットの一覧（設定のリセットの画面で使う）
   const pinnedChats = keysOf(chatConfigs).filter(k => chatConfigs[k]?.isPinned);
-  const pinnedMsgs = keysOf(messageConfigs).filter(k => messageConfigs[k]?.isPinned).map(stateKey => {
-    const { localKey: id, accountEmail } = decodeRoomKey(stateKey);
-    // そのピン留めのアカウントのメール（連携アカウントどうしで同じ ID のメールがあるため、ID だけで引かない）
-    return allUniqueEmails.find(e => e.id === id && (e.accountId || session?.user?.email || "") === accountEmail) || { id, subject: "過去のメッセージ", date: new Date().toISOString() };
-  });
   const nameChangedChats = keysOf(chatConfigs).filter(k => isRenamed(chatConfigs[k]));
 
   // senderList からチャットが消えたら（フィルター変更・アーカイブなど）メッセージ画面を自動クローズ
@@ -113,5 +115,5 @@ export function useChatList({
     prevSenderListRef.current = senderList;
   }, [senderList, isLoading]);
 
-  return { senderList, allTabsSenderList, pinnedChats, pinnedMsgs, nameChangedChats };
+  return { senderList, allTabsSenderList, starredSenderList, pinnedChats, nameChangedChats };
 }

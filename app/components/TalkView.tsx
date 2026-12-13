@@ -3,10 +3,11 @@
 import type { MutableRefObject, ReactNode } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { ChatConfig } from "../types/mail";
-import { HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize, PinIcon, WarningIcon } from "./ui";
+import { HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize, StarIcon, WarningIcon } from "./ui";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
 import { isInVisibleBoxes, isChatViewReady, BOX_LABELS } from "../lib/visibleBoxes";
+import { isStarred } from "../lib/starred";
 import { sentRecipientCounts, receivedRole } from "../lib/composeRecipients";
 import { attachmentCacheKey } from "../lib/attachmentCache";
 
@@ -147,11 +148,11 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
 
               <ActionBar app={app} isChat={false} />
 
-              {computed.pinnedMsgsInChat.length > 0 && (
+              {computed.starredMsgsInChat.length > 0 && (
                 <div className="bg-[#2B2D31] border-b border-[#1E1F22] px-4 py-1.5 flex gap-2 overflow-x-auto scrollbar-none items-center shadow-inner cursor-default">
-                   <PinIcon className="w-3.5 h-3.5 text-[#FEE75C] flex-shrink-0" />
-                   {computed.pinnedMsgsInChat.map((m) => (
-                      <button key={`pin-${m.id}`} onClick={(e) => { e.stopPropagation(); document.getElementById(`msg-${m.id}`)?.scrollIntoView({behavior: 'smooth', block: 'center'}); }} className="text-xs bg-[#1E1F22] text-gray-300 px-3 py-1.5 rounded-full truncate max-w-[200px] hover:text-white border border-[#35373C] flex-shrink-0 transition active:scale-95">
+                   <StarIcon className="w-3.5 h-3.5 text-[#FEE75C] flex-shrink-0" />
+                   {computed.starredMsgsInChat.map((m) => (
+                      <button key={`star-${m.id}`} onClick={(e) => { e.stopPropagation(); document.getElementById(`msg-${m.id}`)?.scrollIntoView({behavior: 'smooth', block: 'center'}); }} className="text-xs bg-[#1E1F22] text-gray-300 px-3 py-1.5 rounded-full truncate max-w-[200px] hover:text-white border border-[#35373C] flex-shrink-0 transition active:scale-95">
                          {m.subject || m.snippet}
                       </button>
                    ))}
@@ -238,17 +239,13 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
 
                     const isSentMailMoveRestricted = state.selectionMode === "msg_move" && isSent;
 
-                    // ★追加: 個別メッセージがゴミ箱または迷惑メールにあるか判定
-                    const isTrashOrSpamMsg = isTrash || isSpam;
-                    // ★修正: ゴミ箱や迷惑メールにあるメッセージ（送信済み含む）はピン留めの選択モード時に強制グレーアウト
-                    const isMsgPinGrayedOut = state.selectionMode === "msg_pin" && (isTrashOrSpamMsg || !(isInbox || isArchive || isSent));
                     // アーカイブ済み・送信済みのメールはアーカイブできない
                     const isMsgArchiveGrayedOut = state.selectionMode === "msg_archive" && (isArchive || isSent);
                     
                     // ★追加: 削除モード時、ゴミ箱にあるメールと送信済みメールはグレーアウトして選択不能にする
                     const isDeleteGrayedOut = state.selectionMode === "msg_delete" && (isTrash || isSent);
                     
-                    const isActionGrayedOut = isMsgPinGrayedOut || isMsgArchiveGrayedOut || isSentMailMoveRestricted || isDeleteGrayedOut;
+                    const isActionGrayedOut = isMsgArchiveGrayedOut || isSentMailMoveRestricted || isDeleteGrayedOut;
                     
                     // 場所は、選択中と、読み込みボタンで出したほかの場所のメールだけ文字で出す（色分けは廃止した）
                     const showBoxName = state.selectionMode.startsWith("msg_") || !isCurrentBox;
@@ -368,7 +365,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                                 if (refs.touchTimer.current) { clearTimeout(refs.touchTimer.current); refs.touchTimer.current = null; }
                               }}
                            >
-                              {state.messageConfigs[actions.messageConfigKey(email.id, email.accountId)]?.isPinned && <PinIcon className="w-3.5 h-3.5 text-[#FEE75C] mr-2 flex-shrink-0 inline-block align-text-bottom" />}
+                              {isStarred(email) && <StarIcon className="w-3.5 h-3.5 text-[#FEE75C] mr-2 flex-shrink-0 inline-block align-text-bottom" />}
                               {hasVisibleSubject && (
                                 <div className="font-bold text-sm mb-1.5 pb-1.5 border-b border-black/10"><HighlightText text={displaySubject} highlight={subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /></div>
                               )}

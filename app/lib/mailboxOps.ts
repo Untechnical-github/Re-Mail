@@ -26,6 +26,12 @@ export function readLabelChange(read: boolean): LabelChange {
   return read ? { addLabelIds: [], removeLabelIds: ["UNREAD"] } : { addLabelIds: ["UNREAD"], removeLabelIds: [] };
 }
 
+// スターを付ける・外す。Gmail のスターは STARRED ラベル（純正 Gmail のスターと同じ。Re:Mail 独自のメッセージのピン留めは 2026-12-13 に廃止してこれに一本化した）
+export const STARRED_LABEL = "STARRED";
+export function starLabelChange(starred: boolean): LabelChange {
+  return starred ? { addLabelIds: [STARRED_LABEL], removeLabelIds: [] } : { addLabelIds: [], removeLabelIds: [STARRED_LABEL] };
+}
+
 // Gmail のメッセージ ID は英数字。送信直後の仮 ID（fake-）は Gmail に無いので外す。重複も外す
 const GMAIL_ID = /^[A-Za-z0-9]{1,64}$/;
 export function sanitizeMessageIds(ids: unknown): string[] {

@@ -1,0 +1,48 @@
+// 条件セットの日本語の要約（フィルターの画面と、「タブを編集」のタブの名前で共通に使う。README §14.8・§14.3）。
+// フィルターの条件の種類が増えたら、ここに足せばフィルターの画面にもタブの名前にも出る
+import type { ConditionSet, TextField } from "./filterMatch";
+
+export const TEXT_FIELD_LABELS: Record<TextField, string> = {
+  recipientName: "相手の名前", recipientAddress: "相手のアドレス", subject: "件名", body: "本文",
+};
+
+// OR一覧画面で、各条件セットの中身を短い日本語で要約する
+export function summarizeConditionSet(set: ConditionSet): string {
+  const parts: string[] = [];
+  if (set.direction) parts.push(set.direction === "sent" ? "送信メールのみ" : "受信メールのみ");
+  (set.textRules || []).forEach(r => {
+    if (!r.keyword.trim()) return;
+    const modeLabel = r.mode === "contains" ? "含む" : "含まない";
+    parts.push(`${TEXT_FIELD_LABELS[r.field]}が「${r.keyword}」を${modeLabel}`);
+  });
+  if (set.dateRange) {
+    const { from, to } = set.dateRange;
+    parts.push(`期間: ${from || "…"}〜${to || "…"}`);
+  }
+  if (set.hasAttachment !== undefined) parts.push(`添付${set.hasAttachment ? "あり" : "なし"}`);
+  if (set.isReply !== undefined) parts.push(`返信メール${set.isReply ? "" : "でない"}`);
+  if (set.isForward !== undefined) parts.push(`転送メール${set.isForward ? "" : "でない"}`);
+  if (set.format !== undefined) parts.push(set.format === "html" ? "HTMLメール" : "テキストメール");
+  if (set.isUnread !== undefined) parts.push(set.isUnread ? "未読" : "既読");
+  return parts.length > 0 ? parts.join("、") : "（条件なし＝すべてのメールに一致）";
+}
+
+// タブの名前に使う、1つの条件セットの短い表現（「請求書」「田中・添付あり」「受信・未読」）。語は「含む」ならそのまま、「含まない」なら「〜以外」
+export function conditionSetLabel(set: ConditionSet): string {
+  const parts: string[] = [];
+  if (set.direction) parts.push(set.direction === "sent" ? "送信" : "受信");
+  (set.textRules || []).forEach(r => {
+    const k = (r.keyword || "").trim();
+    if (k) parts.push(r.mode === "not_contains" ? `${k}以外` : k);
+  });
+  if (set.dateRange) {
+    const { from, to } = set.dateRange;
+    parts.push(`${from || "…"}〜${to || "…"}`);
+  }
+  if (set.hasAttachment !== undefined) parts.push(set.hasAttachment ? "添付あり" : "添付なし");
+  if (set.isReply !== undefined) parts.push(set.isReply ? "返信" : "返信以外");
+  if (set.isForward !== undefined) parts.push(set.isForward ? "転送" : "転送以外");
+  if (set.format !== undefined) parts.push(set.format === "html" ? "HTML" : "テキスト");
+  if (set.isUnread !== undefined) parts.push(set.isUnread ? "未読" : "既読");
+  return parts.join("・");
+}

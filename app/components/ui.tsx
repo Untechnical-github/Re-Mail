@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { chatConfigTab, isActionBoxRestricted, getFindBarBoxKey } from "../lib/filterMatch";
+import { isActionBoxRestricted, getFindBarBoxKey } from "../lib/filterMatch";
+import { isStarred } from "../lib/starred";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
@@ -207,6 +208,15 @@ export function PinIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+// スター（Gmail のスターと同じ星。付いているときは塗りつぶし）
+export function StarIcon({ className = "w-4 h-4", filled = true }: { className?: string; filled?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={filled ? 0 : 2} strokeLinejoin="round" className={className}>
+      <path d="M12 2.5l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.5l-5.9 3.2 1.2-6.6-4.8-4.6 6.6-.9L12 2.5z" />
+    </svg>
+  );
+}
+
 export function PaperclipIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -403,7 +413,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
     if (!hasItems) return false;
     return selectedIds.every((id: string) => {
       if (isChat) {
-        if (action === "pin" || action === "archive") return false;
+        if (action === "pin" || action === "archive" || action === "star") return false;
         const chatEmails: Email[] = app.computed.groupedEmails[id as RoomKeyStr] || [];
         if (chatEmails.length === 0) return false;
         if (action === "delete")
@@ -415,22 +425,15 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
         const msg = app.actions.messageCopy(id);
         if (!msg) return true;
         // 場所ごとの決まりは filterMatch.ts の isActionBoxRestricted（場所は getFindBarBoxKey。ゴミ箱にある送ったメールはゴミ箱として受信箱へ戻せる）。
-        // ピン留めは送信済みメールも対象にできる（ゴミ箱・迷惑メールのみ対象外）。アーカイブはアーカイブ済み・送信済みのメールには使えない
-        if (action === "pin" || action === "archive" || action === "delete" || action === "move") return isActionBoxRestricted(action, getFindBarBoxKey(msg));
+        // スターはどの場所のメールにも付けられる（純正 Gmail と同じ）。アーカイブはアーカイブ済み・送信済みのメールには使えない
+        if (action === "archive" || action === "delete" || action === "move") return isActionBoxRestricted(action, getFindBarBoxKey(msg));
       }
       return false;
     });
   };
 
-  const hasSelectedTarget = selectedIds.some((id: string) => {
-    if (isChat) return true; // チャットは常に対象
-    const msg = app.actions.messageCopy(id);
-    return msg && !msg.labelIds?.includes("TRASH") && !msg.labelIds?.includes("SPAM");
-  });
-
   const isDisabled = (action: string): boolean => {
     if (!isAnySelection || !hasItems) return true;
-    if (action === "pin" && !isChat && !hasSelectedTarget) return true;
     return isActionRestrictedForAll(action);
   };
 
@@ -469,9 +472,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
   const handleSelectAll = () => {
     if (isChat) {
       // 現在表示中のタブ（個人 / グループ / フィルター）に含まれるチャットだけを対象にする
-      const allIds = app.computed.senderList.filter(
-        (id) => chatConfigTab(app.state.chatConfigs[id]) === app.state.activeChatTab
-      );
+      const allIds = app.computed.listForChatTab(app.state.activeChatTab, app.state.activeAccountTab);
       if (!isAnySelection) enterSelectionMode("chat", allIds[0]);
       setSelectedIds(allIds);
     } else {
@@ -485,8 +486,9 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
     ? app.actions.messageCopy(selectedIds[0])
     : null;
 
+  // チャットはピン留め、メッセージは Gmail のスター（選んだものがすべてそうなら「ピン解除」「スター解除」になる）
   const allPinned = isAnySelection && hasItems && selectedIds.every((id: string) =>
-    isChat ? app.state.chatConfigs[id as RoomKeyStr]?.isPinned : app.state.messageConfigs[app.actions.messageConfigKey(id, app.actions.messageCopy(id)?.accountId)]?.isPinned
+    isChat ? app.state.chatConfigs[id as RoomKeyStr]?.isPinned : isStarred(app.actions.messageCopy(id) || { labelIds: [] })
   );
 
   const showBanner = isAnySelection && hasItems;
@@ -605,10 +607,16 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
         {renderLabel(allRead ? "未読" : "既読", <ReadIcon className="w-4 h-4" />, true)}
       </button>
 
-      {/* ピン留め / ピン解除 */}
-      <button onClick={() => handleMenuBarClick(`${modePrefix}_${allPinned ? "unpin" : "pin"}`)} className={getBtnClass("pin")}>
-        {renderLabel(allPinned ? "ピン解除" : "ピン留め", <PinIcon className="w-4 h-4" />, true)}
-      </button>
+      {/* チャットはピン留め / ピン解除、メッセージはスター / スター解除（Gmail のスター。確認は出さない） */}
+      {isChat ? (
+        <button onClick={() => handleMenuBarClick(`${modePrefix}_${allPinned ? "unpin" : "pin"}`)} className={getBtnClass("pin")}>
+          {renderLabel(allPinned ? "ピン解除" : "ピン留め", <PinIcon className="w-4 h-4" />, true)}
+        </button>
+      ) : (
+        <button onClick={() => handleMenuBarClick(`${modePrefix}_${allPinned ? "unstar" : "star"}`)} className={getBtnClass("star")}>
+          {renderLabel(allPinned ? "スター解除" : "スター", <StarIcon className="w-4 h-4" filled={allPinned} />, true)}
+        </button>
+      )}
 
       {/* 移動 */}
       <button onClick={() => handleMenuBarClick(`${modePrefix}_move`)} className={getBtnClass("move")}>

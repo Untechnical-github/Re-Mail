@@ -22,7 +22,7 @@ export function Modals({ app }: { app: MailAppHook }) {
   const [settingsTab, setSettingsTab] = useState<string>("common");
   const { modal } = app.state;
 
-  if (!modal || modal.type === "search" || modal.type === "filter_tool") return null;
+  if (!modal || modal.type === "search" || modal.type === "filter_tool" || modal.type === "tab_edit") return null;
 
   return (
     <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" onClick={(e) => e.stopPropagation()}>

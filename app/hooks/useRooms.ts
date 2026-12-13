@@ -1,22 +1,21 @@
 // ルームの計算：メールを相手ごと・グループごとのチャットに分ける・メッセージからルームとアカウントを引く・相手の名前とアドレス・
 // 宛先の候補・グループの返信元の候補。useMailApp.ts から分けた（動きは変えない。分け方そのものは app/lib/groupEmails.ts）
-import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Session } from "next-auth";
-import type { ChatConfig, MessageConfig } from "../types/mail";
+import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
 import { groupEmailsByOwnAddress, mergeAccountGroups, groupMemberAddresses, roomPartner, isOwnMail, isAutoGroupKey, autoGroupParticipants, autoGroupAddressesFromKey, autoGroupName, type Participant } from "../lib/groupEmails";
 import { type OwnAddressBook, assignOwnAddresses, ownAddressList, buildOwnAddressBook, receivingAddresses, participantSelfAddresses } from "../lib/ownAddresses";
-import { type LocalKey, type RoomKeyStr, encodeRoomKey, decodeRoomKey, keysOf } from "../lib/roomKey";
+import { type LocalKey, type RoomKeyStr, decodeRoomKey, keysOf } from "../lib/roomKey";
 import { mailIdentity } from "../lib/historySync";
 
 export function useRooms({
-  session, chatConfigs, allUniqueEmails, linkedAccounts, messageConfigsRef, ownBooks,
+  session, chatConfigs, allUniqueEmails, linkedAccounts, ownBooks,
 }: {
   session: Session | null;
   chatConfigs: Record<RoomKeyStr, ChatConfig>;
   allUniqueEmails: Email[];
   linkedAccounts: string[];
-  messageConfigsRef: MutableRefObject<Record<RoomKeyStr, MessageConfig>>;
   // アカウントごとの自分のアドレス（useSendAs.ts）。チャットを自分のアドレスごとに分けるのに使う
   ownBooks: Record<string, OwnAddressBook>;
 }) {
@@ -172,10 +171,6 @@ export function useRooms({
   // 両方のアカウントに入ることがあり、ID だけで引くとほかのアカウントの設定を見てしまうため）
   const resolveMessageAccountEmail = (messageId: string, accountHint?: string): string => {
     if (accountHint) return accountHint;
-    const existingKey = keysOf(messageConfigsRef.current).find(k => decodeRoomKey(k).localKey === (messageId as LocalKey));
-    if (existingKey) {
-      try { return decodeRoomKey(existingKey).accountEmail; } catch { /* 複合キーでない古いデータは無視 */ }
-    }
     const room = emailRoomMap.get(messageId);
     if (room) {
       try { return decodeRoomKey(room).accountEmail; } catch { /* 複合キーでない古いデータは無視 */ }
@@ -183,11 +178,6 @@ export function useRooms({
     const found = allUniqueEmails.find((e) => e.id === messageId);
     return found?.accountId || session?.user?.email || "";
   };
-
-  // メッセージ単位の設定（messageConfigs）を引くための複合キーを作る。そのメッセージが
-  // 実際に属するアカウントで複合化するため、連携アカウントをまたいでメッセージIDが
-  // 衝突しても互いのピン留め状態が混ざらない
-  const messageConfigKey = (messageId: string, accountHint?: string): RoomKeyStr => encodeRoomKey(resolveMessageAccountEmail(messageId, accountHint), messageId as LocalKey);
 
   // ルーム内の相手メールアドレスを推定する（「作成」機能での重複チャット判定・検索に使用）。
   // 連携アカウントのルームでは「自分」がメインアカウントとは限らないため、そのルーム自身が
@@ -243,5 +233,5 @@ export function useRooms({
     return pools;
   }, [roomConfigs, groupedEmails]);
 
-  return { roomConfigs, getGroupMembers, roomDisplayName, ownAddressOfEmail, ownContextOf, groupedEmails, groupedEmailsRef, emailRoomMap, roomOfEmail, resolveMessageAccountEmail, messageConfigKey, getRoomPartner, getRoomRecipient, getRoomAddress, contactDirectory, groupReplyPools };
+  return { roomConfigs, getGroupMembers, roomDisplayName, ownAddressOfEmail, ownContextOf, groupedEmails, groupedEmailsRef, emailRoomMap, roomOfEmail, resolveMessageAccountEmail, getRoomPartner, getRoomRecipient, getRoomAddress, contactDirectory, groupReplyPools };
 }

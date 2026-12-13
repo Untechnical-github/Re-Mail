@@ -1,0 +1,56 @@
+// Gmail のスター（STARRED ラベル）まわりの純粋な処理（README §13.10・§14.3）。
+// メッセージのピン留めは廃止し、スターに一本化した（2026-12-13）。チャットのピン留めは今までどおり。
+import type { Email } from "../types/email";
+import { STARRED_LABEL } from "./mailboxOps";
+import type { FilterAction } from "./filterMatch";
+
+export function isStarred(e: Pick<Email, "labelIds">): boolean {
+  return !!e.labelIds?.includes(STARRED_LABEL);
+}
+
+// スターを付けた／外した形のメール（画面の一覧に先に当てる。Gmail が失敗したら applyStarLabels の逆で戻す）
+export function applyStarLabels<E extends Pick<Email, "labelIds">>(e: E, starred: boolean): E {
+  const without = (e.labelIds || []).filter(l => l !== STARRED_LABEL);
+  return { ...e, labelIds: starred ? [...without, STARRED_LABEL] : without };
+}
+
+// 「スター付き」タブに出すメールか。スターが付いていて、ゴミ箱・迷惑メールでないもの
+// （Gmail のスター付きの一覧と同じ。ゴミ箱・迷惑メールに移ったメールのスターは外さないが、一覧には出さない）
+export function isListedStarred(e: Pick<Email, "labelIds" | "id">): boolean {
+  return isStarred(e) && !e.id.startsWith("fake-") && !e.labelIds?.includes("TRASH") && !e.labelIds?.includes("SPAM");
+}
+
+// スター付きメールを含むチャット（スター付きタブに出すチャット）。archived はアーカイブしたチャット（通常の一覧と同じく出さない）。
+// 並びは、チャットのピン留め（pinned）が先、そのあとはチャットのいちばん新しいメールの日時の新しい順
+export function starredRooms<K extends string>(
+  grouped: Readonly<Record<K, readonly Email[]>>,
+  opts: { archived: (room: K) => boolean; pinned: (room: K) => boolean },
+): K[] {
+  const latest = (room: K) => Math.max(0, ...((grouped[room] || []) as readonly Email[]).map(e => new Date(e.date).getTime() || 0));
+  return (Object.keys(grouped) as K[])
+    .filter(room => !opts.archived(room) && (grouped[room] || []).some(isListedStarred))
+    .sort((a, b) => Number(opts.pinned(b)) - Number(opts.pinned(a)) || latest(b) - latest(a));
+}
+
+// 以前のメッセージのピン留めの行（D1 の chat_configs で、roomId を持つ行）を、スターへ移す対象にまとめる。
+// 読み込み時に D1 から来た行のうち、ピン留めが付いているもの（is_pinned が 1）だけ。付いていない行は何もしない（消すだけの行）
+export type LegacyMessagePin = { account: string; messageId: string };
+export function legacyPinsToStar(rows: { chat_id: string; account_email: string | null; is_pinned: number | boolean | null }[], defaultAccount: string): LegacyMessagePin[] {
+  const out: LegacyMessagePin[] = [];
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (!(r.is_pinned === 1 || r.is_pinned === true)) continue;
+    const account = r.account_email || defaultAccount;
+    const key = `${account.toLowerCase()}|${r.chat_id}`;
+    if (!r.chat_id || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ account, messageId: r.chat_id });
+  }
+  return out;
+}
+
+// 継続フィルターの実行の読み替え：以前の「ピン留め」（pin）は「スターを付ける」（star）として動かす（保存値は書き換えず、読み込み時に読み替える。
+// 次にそのフィルターを保存したときに star で保存される）。知らない値はそのまま返す（hide などの廃止した値は呼び出し側で扱う）
+export function normalizeFilterAction<T>(action: T | "pin"): T | FilterAction {
+  return action === "pin" ? "star" : action;
+}

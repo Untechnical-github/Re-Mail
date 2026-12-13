@@ -2,12 +2,13 @@
 // useMailApp.ts から分けた（動きは変えない）。保存はアカウントごとの D1 の置き場所に、失敗したら自動で送り直す（configSaveQueue.ts）
 import { useState, useEffect, useMemo, useRef, type Dispatch, type SetStateAction, type MutableRefObject } from "react";
 import type { useSession } from "next-auth/react";
-import type { ChatConfig, MessageConfig } from "../types/mail";
-import type { Email } from "../types/email";
-import { LocalKey, RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey, keysOf } from "../lib/roomKey";
+import type { ChatConfig } from "../types/mail";
+import { LocalKey, RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey } from "../lib/roomKey";
 import { sanitizeSyncedSettings, sanitizeAccountSettings, legacyAccountSettingsToCopy, syncedSettingsKey, type SyncedSettings, type AccountSettings } from "../lib/syncedSettings";
 import { isLegacyFilterChat } from "../lib/filterMatch";
-import { chatConfigSaveName, messageConfigSaveName } from "../lib/configName";
+import type { CustomTab } from "../lib/customTabs";
+import { chatConfigSaveName } from "../lib/configName";
+import { normalizeFilterAction, legacyPinsToStar, type LegacyMessagePin } from "../lib/starred";
 import { logError, logWarn } from "../lib/safeLog";
 import { createSaveQueue, type SaveQueue } from "../lib/configSaveQueue";
 
@@ -35,18 +36,20 @@ export type UseConfigsParams = {
   selectedSender: RoomKeyStr | null;
   setSelectedSender: SetState<RoomKeyStr | null>;
   setChatConfigs: SetState<Record<RoomKeyStr, ChatConfig>>;
-  setMessageConfigs: SetState<Record<RoomKeyStr, MessageConfig>>;
   chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
-  messageConfigsRef: MutableRefObject<Record<RoomKeyStr, MessageConfig>>;
   accountSettings: Record<string, AccountSettings>;
   setAccountSettings: SetState<Record<string, AccountSettings>>;
   setAccountSettingsLoaded: SetState<boolean>;
   useIconLabels: boolean;
   setUseIconLabels: SetState<boolean>;
+  // 「タブを編集」で足したタブ（共通設定。app/lib/customTabs.ts）と、D1 から読み終えたか
+  customTabs: CustomTab[];
+  setCustomTabs: SetState<CustomTab[]>;
+  setCustomTabsLoaded: SetState<boolean>;
 };
 
 export function useConfigs({
-  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, setMessageConfigs, chatConfigsRef, messageConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels,
+  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels, customTabs, setCustomTabs, setCustomTabsLoaded,
 }: UseConfigsParams) {
   // 設定の保存は、失敗したら自動で送り直す（中身は app/lib/configSaveQueue.ts）。同じ行への保存は新しい値だけを送る。
   // 送り直してもだめなら、画面の表示はもう変わっているので、保存されていないこと（再読み込みで元に戻ること）を伝える（絶対ルール3）
@@ -102,7 +105,8 @@ export function useConfigs({
     let globalSettings: SyncedSettings | null = null;
     let loadedAccountSettings: Record<string, AccountSettings> | null = null;
     const formatted: Record<RoomKeyStr, ChatConfig> = {} as Record<RoomKeyStr, ChatConfig>;
-    const formattedMessages: Record<RoomKeyStr, MessageConfig> = {} as Record<RoomKeyStr, MessageConfig>;
+    // 以前のメッセージのピン留めの行（roomId を持つ行）。スターへ変換して、変換できた分だけ D1 から消す（下の migrateMessagePins）
+    const legacyMessageRows: D1ConfigRow[] = [];
     const legacyFilterChats: { stateKey: RoomKeyStr; chatId: string; account: string }[] = [];
     try {
       const res = await fetch("/api/config");
@@ -141,7 +145,8 @@ export function useConfigs({
               // 非表示にまつわる値（groupHiddenMembers・filterHideOriginal、is_hidden などの列）は、非表示を廃止したので読まない（README §13.10）
               groupMemberAddressesVal = parsed.groupMemberAddresses;
               filterCriteriaVal = parsed.filterCriteria;
-              filterActionVal = parsed.filterAction; filterContinuousVal = parsed.filterContinuous; filterDestinationVal = parsed.filterDestination;
+              // 以前の「ピン留め」の継続フィルターは「スターを付ける」として読む（starred.ts の normalizeFilterAction）
+              filterActionVal = normalizeFilterAction(parsed.filterAction); filterContinuousVal = parsed.filterContinuous; filterDestinationVal = parsed.filterDestination;
               filterCreatedAtVal = parsed.filterCreatedAt; filterLastAppliedAtVal = parsed.filterLastAppliedAt;
               // チャットのアーカイブの継続ルールの対象（ローカルキー）。文字列のときだけ使う
               filterArchiveRoomVal = typeof parsed.filterArchiveRoom === "string" && parsed.filterArchiveRoom ? parsed.filterArchiveRoom : undefined;
@@ -153,7 +158,8 @@ export function useConfigs({
           // stateのキーは常にencodeRoomKey済みの複合roomKeyに揃える（D1のaccount_email列 + chat_id列）
           const stateKey = encodeRoomKey(c.account_email || session?.user?.email || "", c.chat_id as LocalKey);
           if (roomIdVal !== undefined) {
-            formattedMessages[stateKey] = { isPinned: c.is_pinned === 1, roomId: roomIdVal };
+            // メッセージのピン留めは廃止した（スターに一本化）。画面には入れない
+            legacyMessageRows.push(c);
           } else {
             const cfg: ChatConfig = { customName: customNameVal, createdName: createdNameVal, isPinned: c.is_pinned === 1, isGroup: isGroupVal, groupMembers: groupMembersVal, groupMemberAddresses: groupMemberAddressesVal, autoGroup: autoGroupVal, filterCriteria: filterCriteriaVal, filterAction: filterActionVal, filterContinuous: filterContinuousVal, filterDestination: filterDestinationVal, filterCreatedAt: filterCreatedAtVal, filterLastAppliedAt: filterLastAppliedAtVal, filterArchiveRoom: filterArchiveRoomVal };
             // 廃止したフィルターチャット（条件で集めるグループ）は一覧に出さず、D1 の行も消す。中身のメールは個人・グループのチャットに残る。
@@ -162,8 +168,9 @@ export function useConfigs({
             else formatted[stateKey] = cfg;
           }
         });
-        setChatConfigs(formatted); setMessageConfigs(formattedMessages);
+        setChatConfigs(formatted);
         removeLegacyFilterChats(legacyFilterChats);
+        void migrateMessagePins(legacyMessageRows);
       }
       else {
         logWarn("config.load", { status: res.status });
@@ -191,10 +198,14 @@ export function useConfigs({
   // 新しい共通設定を足すときは、ここと下の applySyncedSettings にも足す。アカウントごとの設定は accountSettings に持つ
   const syncedSettings: SyncedSettings = useMemo(() => ({
     iconLabels: useIconLabels,
-  }), [useIconLabels]);
+    customTabs,
+  }), [useIconLabels, customTabs]);
   // D1 から読んだ設定を画面に反映する（D1 に無い設定は、この端末の今の値のまま）
   const applySyncedSettings = (s: SyncedSettings) => {
     if (s.iconLabels !== undefined) setUseIconLabels(s.iconLabels);
+    if (s.customTabs !== undefined) setCustomTabs(s.customTabs);
+    // 読み終えた（D1 に無ければタブは無い）。これより前は、保存してあるタブが消えたと判断しない
+    setCustomTabsLoaded(true);
   };
   // D1 から読み終えるまでは保存しない（読む前のこの端末の値で、ほかの端末で変えた設定を上書きしないため）
   const [syncedSettingsReady, setSyncedSettingsReady] = useState(false);
@@ -248,18 +259,49 @@ export function useConfigs({
     await saveConfigRow({ chat_id: targetId, account_email: accountEmail, custom_name: nameToSave, is_pinned: nextConfig.isPinned });
   };
 
-  // メッセージ単位の設定（ピン留め）。room単位のupdateChatConfigとはstate/キー空間が別
-  // （どちらもD1の chat_configs テーブル自体は共有しており、chat_id列に room名 か メッセージID かの
-  // どちらが入るかだけが違う。custom_name列にroomId等をJSONで詰める形式もroom側と共通）。
-  // targetIdは生のGmailメッセージID、stateキーだけencodeRoomKeyで複合化する
-  const updateMessageConfig = async (targetId: LocalKey, updates: Partial<MessageConfig>, accountEmail: string) => {
-    const stateKey = encodeRoomKey(accountEmail, targetId);
-    const nextConfig = { ...messageConfigsRef.current[stateKey], ...updates };
-    setMessageConfigs(prev => ({ ...prev, [stateKey]: nextConfig }));
-    // メッセージ単位のピン留めは chat_id がメッセージ ID そのものなので、中身は何も保存しない（app/lib/configName.ts）
-    const nameToSave = messageConfigSaveName(nextConfig);
-    await saveConfigRow({ chat_id: targetId, account_email: accountEmail, custom_name: nameToSave, is_pinned: nextConfig.isPinned });
-  };
+  // 以前のメッセージのピン留め（D1 の roomId を持つ行）を、読み込み時に Gmail のスターへ移す（README §8.3・§13.10）。
+  // 付いていた行（is_pinned）をアカウントごとにスターを付け、**付けられた分だけ** D1 の行を消す。付けられなかった分は行を残して次の読み込みで試す。
+  // Gmail に無いメール（404・400）は付けようがないので行だけ消す。付いていない行（ピン留めを外したあとの残り）は消すだけ。
+  // 移したあとはメッセージのピン留めを D1 に保存しない
+  async function migrateMessagePins(rows: D1ConfigRow[]) {
+    if (rows.length === 0) return;
+    const myEmail = session?.user?.email || "";
+    const dropRow = (account: string, chatId: string) => {
+      const url = `/api/config?chat_id=${encodeURIComponent(chatId)}&account_email=${encodeURIComponent(account)}`;
+      return sendConfigRequest("config.deleteLegacyMessagePin", url, { method: "DELETE" }).catch(() => { /* 次回の読み込みで再度 */ });
+    };
+    const star = async (account: string, ids: string[]): Promise<number | null> => {
+      try {
+        const res = await sendConfigRequest("config.migratePins", "/api/emails", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "markStar", accountEmail: account, ids, starred: true }),
+        });
+        return res.status;
+      } catch { return null; }
+    };
+    const pins = legacyPinsToStar(rows, myEmail);
+    const pinnedKeys = new Set(pins.map(p => `${p.account.toLowerCase()}|${p.messageId}`));
+    // ピン留めが付いていない行は、消すだけ
+    for (const r of rows) {
+      const account = r.account_email || myEmail;
+      if (!pinnedKeys.has(`${account.toLowerCase()}|${r.chat_id}`)) void dropRow(account, r.chat_id);
+    }
+    const byAccount = new Map<string, LegacyMessagePin[]>();
+    for (const p of pins) byAccount.set(p.account, [...(byAccount.get(p.account) || []), p]);
+    for (const [account, list] of byAccount) {
+      for (let i = 0; i < list.length; i += 50) {
+        const chunk = list.slice(i, i + 50);
+        const status = await star(account, chunk.map(p => p.messageId));
+        if (status !== null && status >= 200 && status < 300) { for (const p of chunk) await dropRow(account, p.messageId); continue; }
+        // まとめて失敗したときは、1通ずつ試して、付けられたもの・Gmail に無いものだけを消す（1通のせいでほかが残り続けないように）
+        if (status === 401 || status === 429 || status === null || status >= 500) continue;
+        for (const p of chunk) {
+          const one = await star(account, [p.messageId]);
+          if (one !== null && ((one >= 200 && one < 300) || one === 400 || one === 404)) await dropRow(account, p.messageId);
+        }
+      }
+    }
+  }
 
   // 廃止したフィルターチャットの行を D1 から消す（読み込み時。state には最初から入れない）。開いていたら閉じる。
   // 失敗しても一覧には出ないので知らせず、次回の読み込みで再度消す（送り直しのキューは使わない。失敗のトーストが「元に戻る」と誤って伝えるため）
@@ -311,21 +353,7 @@ export function useConfigs({
     return deleteChatConfig(localKey, accountEmail);
   };
 
-  // ピン留めしたメッセージがゴミ箱・迷惑メールへ移ったら、ピン留めを外す（読み込み済みのメールだけを見る）
-  const syncConfigs = (latestEmails: Email[], currentMessageConfigs: Record<RoomKeyStr, MessageConfig>) => {
-    keysOf(currentMessageConfigs).forEach(stateKey => {
-      const config = currentMessageConfigs[stateKey];
-      if (!config?.isPinned) return;
-      const { accountEmail, localKey: targetId } = decodeRoomKey(stateKey);
-      // そのピン留めのアカウントのメールで見る（連携アカウントどうしで同じ ID のメールがあり、ほかのアカウントの写しをゴミ箱に移しても外さない）
-      const msg = latestEmails.find(e => e.id === targetId && (e.accountId || session?.user?.email || "") === accountEmail);
-      if (msg && (msg.labelIds?.includes("TRASH") || msg.labelIds?.includes("SPAM"))) {
-        updateMessageConfig(targetId, { ...config, isPinned: false }, accountEmail);
-      }
-    });
-  };
-
   return {
-    loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, updateChatConfig, updateMessageConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey, syncConfigs,
+    loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, updateChatConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey,
   };
 }

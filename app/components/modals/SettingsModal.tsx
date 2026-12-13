@@ -186,10 +186,10 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
               アーカイブリスト
             </button>
           </div>
-          {/* 設定のリセット（アクションバーから移した）。このアカウントのチャット・メールのピン留め・名前変更を選んで元に戻す */}
+          {/* 設定のリセット（アクションバーから移した）。このアカウントのチャットのピン留め・名前変更を選んで元に戻す（メッセージのスターは対象外） */}
           <div className="bg-[#2B2D31] rounded p-3 mt-3">
             <div className="text-sm font-bold text-gray-200 mb-1">設定のリセット</div>
-            <div className="text-xs text-gray-500 mb-3">このアカウントのチャット・メールのピン留めと名前変更を、選んで元に戻します。Gmail のメールは変わりません</div>
+            <div className="text-xs text-gray-500 mb-3">このアカウントのチャットのピン留めと名前変更を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールは変わりません</div>
             <button
               onClick={() => {
                 app.actions.setSelectedIds([]);

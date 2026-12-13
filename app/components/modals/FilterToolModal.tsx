@@ -7,24 +7,23 @@ import type { ChatConfig } from "../../types/mail";
 import type { Email } from "../../types/email";
 import { mergeEmails } from "../../lib/historySync";
 import { ModalTabs, accountTabLabel } from "./shared";
+import { customTabName, MAX_CUSTOM_TABS, type CustomTab } from "../../lib/customTabs";
+import { TEXT_FIELD_LABELS, summarizeConditionSet } from "../../lib/filterSummary";
 
-type FilterToolAction = "archive" | "pin" | "move" | "delete" | "read" | "unread";
+type FilterToolAction = "archive" | "star" | "move" | "delete" | "read" | "unread";
 type FilterToolScreen = "list" | "conditions" | "orList" | "action" | "confirm";
 type ThreeWay = "any" | "yes" | "no";
 
-const TEXT_FIELD_LABELS: Record<TextField, string> = {
-  recipientName: "相手の名前", recipientAddress: "相手のアドレス", subject: "件名", body: "本文",
-};
 const FILTER_BOX_LABELS: Record<FindBarBoxKey, string> = {
   inbox: "受信箱", archive: "アーカイブ", sent: "送信済み", spam: "迷惑メール", trash: "ゴミ箱",
 };
 const FILTER_ACTIONS: [FilterToolAction, string][] = [
-  ["archive", "アーカイブ"], ["pin", "ピン留め"], ["move", "移動"], ["delete", "削除"], ["read", "既読"], ["unread", "未読"],
+  ["archive", "アーカイブ"], ["star", "スターを付ける"], ["move", "移動"], ["delete", "削除"], ["read", "既読"], ["unread", "未読"],
 ];
 const MOVE_DEST_LABELS: Record<string, string> = { INBOX: "受信箱", ARCHIVE: "アーカイブ", SPAM: "迷惑メール", TRASH: "ゴミ箱" };
 // legacy_hide は廃止した「非表示」の継続フィルター（どのメールにも効かない。消せるように一覧には出す）
-const FILTER_KIND_LABELS: Record<string, string> = { archive: "アーカイブ", chat_archive: "チャットのアーカイブ・継続", legacy_hide: "非表示（廃止したため動作しません）", pin: "ピン留め", move: "移動", delete: "削除", read: "既読", unread: "未読" };
-const FILTER_ACTION_VERB: Record<string, string> = { archive: "アーカイブする", pin: "ピン留めする", move: "移動する", delete: "削除する", read: "既読にする", unread: "未読にする" };
+const FILTER_KIND_LABELS: Record<string, string> = { archive: "アーカイブ", chat_archive: "チャットのアーカイブ・継続", legacy_hide: "非表示（廃止したため動作しません）", star: "スターを付ける", move: "移動", delete: "削除", read: "既読", unread: "未読" };
+const FILTER_ACTION_VERB: Record<string, string> = { archive: "アーカイブする", star: "スターを付ける", move: "移動する", delete: "削除する", read: "既読にする", unread: "未読にする" };
 
 // chatConfigs の1行が継続フィルターか（どのアクションか）を判定する。以前の条件で集めるフィルターチャット（isGroup かつ filterCriteria）は
 // 2026-12-11 に廃止し、設定の読み込み時に消している（filterMatch.ts の isLegacyFilterChat）ので、ここには来ない
@@ -40,27 +39,6 @@ function filterKindOf(cfg: ChatConfig | undefined): FilterToolAction | "legacy_h
 // アクションを選んだときの保存場所の初期値（そのアクションで対象にできる場所すべて）
 function defaultActionBoxes(a: FilterToolAction): FindBarBoxKey[] {
   return (Object.keys(FILTER_BOX_LABELS) as FindBarBoxKey[]).filter(b => !isActionBoxRestricted(a, b));
-}
-
-// OR一覧画面で、各条件セットの中身を短い日本語で要約する
-function summarizeConditionSet(set: ConditionSet): string {
-  const parts: string[] = [];
-  if (set.direction) parts.push(set.direction === "sent" ? "送信メールのみ" : "受信メールのみ");
-  (set.textRules || []).forEach(r => {
-    if (!r.keyword.trim()) return;
-    const modeLabel = r.mode === "contains" ? "含む" : "含まない";
-    parts.push(`${TEXT_FIELD_LABELS[r.field]}が「${r.keyword}」を${modeLabel}`);
-  });
-  if (set.dateRange) {
-    const { from, to } = set.dateRange;
-    parts.push(`期間: ${from || "…"}〜${to || "…"}`);
-  }
-  if (set.hasAttachment !== undefined) parts.push(`添付${set.hasAttachment ? "あり" : "なし"}`);
-  if (set.isReply !== undefined) parts.push(`返信メール${set.isReply ? "" : "でない"}`);
-  if (set.isForward !== undefined) parts.push(`転送メール${set.isForward ? "" : "でない"}`);
-  if (set.format !== undefined) parts.push(set.format === "html" ? "HTMLメール" : "テキストメール");
-  if (set.isUnread !== undefined) parts.push(set.isUnread ? "未読" : "既読");
-  return parts.length > 0 ? parts.join("、") : "（条件なし＝すべてのメールに一致）";
 }
 
 function ThreeWayToggle({ label, value, onChange, yesLabel, noLabel }: {
@@ -80,17 +58,25 @@ function ThreeWayToggle({ label, value, onChange, yesLabel, noLabel }: {
 
 // フィルターツール: 条件（受信/送信・宛先名/アドレス/件名/本文のキーワード・期間・添付有無・
 // 返信/転送・HTML/テキスト）を組み合わせた「条件セット」をいくつでも追加でき（OR結合）、
-// それとは別に保存場所（AND結合）で絞り込んだ上で、アーカイブ/ピン留め/移動/削除/既読/未読を行う。
+// それとは別に保存場所（AND結合）で絞り込んだ上で、アーカイブ/スターを付ける/移動/削除/既読/未読を行う。
 // フィルターはすべて継続（Gmailのフィルターと同様に、保存した時点で一致しているメールにその場で適用し、
 // その後も新着メールに自動で1回だけ適用し続ける）。一回限りの実行と「これまでのメールを含めない」は 2026-12-11 に廃止した。
 // クリックすると、まず保存済みフィルター（継続アクション）の一覧画面が開き、
 // 「作成」または各行の「編集」から、条件→OR一覧→アクション選択→確認、の4画面を進む。
-export function FilterToolModal({ app }: { app: MailAppHook }) {
+// mode="tab" は「タブを編集」：種類タブの右端のボタンから開く。条件の画面（条件・OR一覧）はフィルターと同じ部品で、
+// アクション・確認の画面は無く、保存すると表示専用のタブになる（app/lib/customTabs.ts。フィルターではないのでフィルター一覧には出ない）。
+// タブの名前は条件から自動で付く。アカウント・受け取ったアドレスの指定は無い（アカウントをまたぐタブ。アドレスの絞り込みは上のアドレスのタブで行う）
+export function FilterToolModal({ app, mode = "filter" }: { app: MailAppHook; mode?: "filter" | "tab" }) {
+  const tabMode = mode === "tab";
   const { modal, chatConfigs } = app.state;
-  const active = modal?.type === "filter_tool" ? modal : null;
+  const active = modal?.type === (tabMode ? "tab_edit" : "filter_tool") ? modal : null;
 
   const [screen, setScreen] = useState<FilterToolScreen>("list");
   const [editingId, setEditingId] = useState<RoomKeyStr | null>(null);
+  // タブの編集中のタブ（null は新しく追加）
+  const [editingTabId, setEditingTabId] = useState<string | null>(null);
+  const [tabFull, setTabFull] = useState(false);
+  const [deleteConfirmTabId, setDeleteConfirmTabId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<RoomKeyStr | null>(null);
 
   const [filterName, setFilterName] = useState("");
@@ -188,6 +174,8 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     setScreen("list");
     setEditingId(null);
     setDeleteConfirmId(null);
+    setDeleteConfirmTabId(null);
+    setEditingTabId(null);
     // 選んでいるタブのアカウントのフィルターを開く（「すべて」タブなら先頭のアドレスのタブのアカウント）
     setFilterTab(app.state.activeTabAccount);
   }, [!!active]);
@@ -195,7 +183,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
   // まだ読めていないアカウントの sendAs を読みにいく（読めたら選択肢に足される）
   const sendAsTarget = filterAccountEmail || filterTab || app.state.activeTabAccount || myEmail;
   useEffect(() => {
-    if (!active) return;
+    if (!active || tabMode) return;
     app.actions.ensureSendAs(sendAsTarget);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・対象のアカウントが変わったときだけ読みにいく（関数は描画ごとに作り直されるため入れない）
   }, [!!active, sendAsTarget]);
@@ -206,6 +194,25 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     resetBuilderFields();
     setFilterAccountEmail(account);
     setScreen("conditions");
+  };
+
+  // タブ：追加・編集（条件の画面はフィルターと同じ）・保存・削除
+  const openTabCreate = () => {
+    setEditingTabId(null);
+    setTabFull(false);
+    resetBuilderFields();
+    setScreen("conditions");
+  };
+  const openTabEdit = (tab: CustomTab) => {
+    setEditingTabId(tab.id);
+    setTabFull(false);
+    resetBuilderFields();
+    setConditionSets(tab.conditionSets.map(s => ({ ...s })));
+    setScreen("orList");
+  };
+  const saveTab = () => {
+    const ok = editingTabId ? app.actions.editTab(editingTabId, conditionSets) : app.actions.addTab(conditionSets);
+    if (ok) { setScreen("list"); setEditingTabId(null); } else setTabFull(true);
   };
 
   const openEdit = (id: RoomKeyStr) => {
@@ -301,7 +308,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
   const needsContent = criteriaNeedsContent(criteria);
   const partialOfAccount = (list: Email[]) => list.filter(e => e.partial && (e.accountId || myEmail).toLowerCase() === (filterAccountEmail || myEmail).toLowerCase());
   useEffect(() => {
-    if (!active || !needsContent) return;
+    if (!active || !needsContent || tabMode) return;
     const partial = partialOfAccount(app.computed.allUniqueEmails);
     if (partial.length > 0) void app.actions.loadBodies(partial);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 条件・アカウントが変わったときだけ（読み込みで一覧が変わるたびに取り直さない）
@@ -332,7 +339,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     if (ids.length === 0) return;
     const account = filterAccountEmail || undefined;
     if (action === "archive") app.actions.applyArchiveToIds(ids, account);
-    else if (action === "pin") app.actions.applyPinToIds(ids, account);
+    else if (action === "star") app.actions.applyStarToIds(ids, true, account);
     else if (action === "move") app.actions.applyMoveToIds([{ ids, destination, account }]);
     else if (action === "delete") app.actions.applyDeleteToIds(ids, account);
     else if (action === "read" || action === "unread") app.actions.applyReadToIds(ids, action === "read", account);
@@ -391,6 +398,52 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
   };
 
   if (!active) return null;
+
+  if (tabMode && screen === "list") {
+    return (
+      <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" onClick={handleClose}>
+        <div className="bg-[#313338] rounded-lg shadow-2xl w-full max-w-md flex flex-col border border-[#1E1F22]" style={{ maxHeight: "85dvh" }} onClick={(e) => e.stopPropagation()}>
+          <div className="p-4 border-b border-[#1E1F22] flex-shrink-0">
+            <h2 className="text-lg font-bold text-white">タブを編集</h2>
+            <p className="text-[11px] text-gray-500 mt-1">条件に合うメールを含むチャットだけを出す、表示専用のタブです（フィルターのようにメールを動かしません）。名前は条件から自動で付きます</p>
+          </div>
+          <div className="flex-1 overflow-y-auto p-3 space-y-2">
+            <button
+              onClick={openTabCreate}
+              disabled={app.state.customTabs.length >= MAX_CUSTOM_TABS}
+              className="w-full text-left px-3 py-2.5 rounded bg-[#2B2D31] text-sm text-white hover:bg-[#35373C] transition font-bold disabled:opacity-40 disabled:pointer-events-none"
+            >
+              ＋ 新しいタブを追加{app.state.customTabs.length >= MAX_CUSTOM_TABS ? `（${MAX_CUSTOM_TABS}個まで）` : ""}
+            </button>
+            {app.state.customTabs.length === 0 && <div className="text-xs text-gray-500 text-center py-6">追加したタブはありません</div>}
+            {app.state.customTabs.map(tab => (
+              <div key={tab.id} className="flex items-center justify-between gap-2 bg-[#232428] rounded p-2.5">
+                {deleteConfirmTabId === tab.id ? (
+                  <>
+                    <span className="text-xs text-gray-300 flex-1">このタブを削除しますか？（メールは変わりません）</span>
+                    <button onClick={() => { app.actions.deleteTab(tab.id); setDeleteConfirmTabId(null); }} className="text-xs font-bold text-red-400 hover:text-red-300 px-2 flex-shrink-0">はい</button>
+                    <button onClick={() => setDeleteConfirmTabId(null)} className="text-xs font-bold text-gray-400 hover:text-white px-2 flex-shrink-0">いいえ</button>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-bold text-white truncate">{customTabName(tab)}</div>
+                      <div className="text-[11px] text-gray-500 truncate">{tab.conditionSets.map(summarizeConditionSet).join(" ／ ")}</div>
+                    </div>
+                    <button onClick={() => openTabEdit(tab)} className="text-xs font-bold text-[#5865F2] hover:text-white px-2 flex-shrink-0">編集</button>
+                    <button onClick={() => setDeleteConfirmTabId(tab.id)} className="text-xs font-bold text-red-400 hover:text-red-300 px-2 flex-shrink-0">削除</button>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="p-4 border-t border-[#1E1F22] flex justify-end flex-shrink-0">
+            <button onClick={handleClose} className="px-4 py-2 hover:underline text-gray-300 text-sm">閉じる</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (screen === "list") {
     return (
@@ -476,6 +529,12 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
             <h2 className="text-lg font-bold text-white flex-1">条件（OR）</h2>
           </div>
 
+          {tabMode ? (
+            <div className="px-4 pt-3 flex-shrink-0">
+              <label className="text-xs font-bold text-gray-400 mb-1 block">タブの名前（条件から自動で付きます）</label>
+              <div className="w-full bg-[#1E1F22] text-sm text-white px-3 py-2 rounded truncate">{customTabName({ conditionSets })}</div>
+            </div>
+          ) : (
           <div className="px-4 pt-3 flex-shrink-0">
             <label className="text-xs font-bold text-gray-400 mb-1 block">名前</label>
             <input
@@ -486,14 +545,15 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
               className="w-full bg-[#1E1F22] text-sm text-white px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
             />
           </div>
+          )}
 
           {/* フィルターはアカウントごと。どのアカウントのフィルターかを出す（アカウントが2つ以上のときだけ） */}
-          {linkedAccounts.length > 0 && (
+          {!tabMode && linkedAccounts.length > 0 && (
             <div className="px-4 pt-3 flex-shrink-0 text-[11px] text-gray-500 truncate">{filterAccountEmail} のフィルター（このアカウントのメールにだけ効きます）</div>
           )}
           {/* 受け取ったアドレス：アドレスが2つ以上あるアカウント（か、もう指定してあるとき）だけ出す。
               Gmail 側で消えた・受信専用から外れたアドレスは「見つからないアドレス」と出し、そのアドレスには効かない */}
-          {(() => {
+          {!tabMode && (() => {
             const known = app.actions.ownAddressesFor(filterAccountEmail || myEmail);
             const missing = missingOwnAddresses({ ownAddresses: ownAddrFilter }, known);
             if (known.length < 2 && ownAddrFilter.length === 0) return null;
@@ -551,12 +611,13 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
 
           <div className="p-4 border-t border-[#1E1F22] flex justify-end gap-3 flex-shrink-0">
             <button onClick={handleClose} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
+            {tabMode && tabFull && <span className="text-[11px] text-red-400 self-center">保存できませんでした（条件を1つ以上入れ、タブは{MAX_CUSTOM_TABS}個までです）</span>}
             <button
-              disabled={!filterName.trim()}
-              onClick={() => setScreen("action")}
+              disabled={tabMode ? conditionSets.length === 0 : !filterName.trim()}
+              onClick={() => (tabMode ? saveTab() : setScreen("action"))}
               className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:bg-[#3f4147] disabled:text-gray-500 transition"
             >
-              次へ
+              {tabMode ? "保存" : "次へ"}
             </button>
           </div>
         </div>
@@ -702,7 +763,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {linkedAccounts.length > 0 && (
+          {!tabMode && linkedAccounts.length > 0 && (
             <div className="text-[11px] text-gray-500 truncate">{filterAccountEmail} のフィルター（このアカウントのメールにだけ効きます）</div>
           )}
 

@@ -1,9 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { chatConfigSaveName, messageConfigSaveName, isRenamed, nameAfterReset } from "./configName";
-import type { ChatConfig, MessageConfig } from "../types/mail";
-import { encodeRoomKey, asLocalKey } from "./roomKey";
+import { asLocalKey } from "./roomKey";
+import { chatConfigSaveName, isRenamed, nameAfterReset } from "./configName";
+import type { ChatConfig } from "../types/mail";
 
-const ME = "user@example.com";
 
 describe("chatConfigSaveName（チャットの設定の保存形）", () => {
   it("ピン留めした個人チャットは名前だけで、永続読み込みの値（forceFetch・ids）を書かない", () => {
@@ -26,15 +25,6 @@ describe("chatConfigSaveName（チャットの設定の保存形）", () => {
     const crit = { conditionSets: [{ textRules: [{ field: "subject" as const, mode: "contains" as const, keyword: "報告" }] }] };
     const saved = JSON.parse(chatConfigSaveName({ customName: "F", filterCriteria: crit, filterAction: "archive", filterContinuous: true, filterArchiveRoom: asLocalKey("tanaka@example.com") }, 1));
     expect(saved).toMatchObject({ name: "F", filterCriteria: crit, filterAction: "archive", filterContinuous: true, filterArchiveRoom: "tanaka@example.com" });
-  });
-});
-
-describe("messageConfigSaveName（メッセージのピン留めの保存形）", () => {
-  it("属するチャット（roomId）だけを書き、forceFetch を書かない", () => {
-    const roomId = encodeRoomKey(ME, asLocalKey("田中"));
-    const legacy = { isPinned: true, forceFetch: true, roomId } as MessageConfig;
-    expect(JSON.parse(messageConfigSaveName(legacy))).toEqual({ roomId });
-    expect(messageConfigSaveName({ isPinned: true })).toBe("");
   });
 });
 

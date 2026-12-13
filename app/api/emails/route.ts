@@ -12,7 +12,7 @@ import { summarizeHistory, draftHistory, type GmailHistoryRecord } from "../../l
 import { classifySendStatus, isRateLimitReason, gmailErrorReason, makeMessageId, isValidMessageId, matchSentMessage, addressSet, type SendOutcome, type SentExpectation } from "../../lib/sendVerify";
 import { logError, logWarn, logInfo } from "../../lib/safeLog";
 import { pickSendTrace, type SendTraceFields } from "../../lib/sendTrace";
-import { labelChangeFor, readLabelChange, sanitizeMessageIds, chunkIds } from "../../lib/mailboxOps";
+import { labelChangeFor, readLabelChange, starLabelChange, sanitizeMessageIds, chunkIds } from "../../lib/mailboxOps";
 import { GMAIL_BATCH_URL, BATCH_CHUNK, buildBatchBody, boundaryOf, parseBatchResponse, type BatchItemResult } from "../../lib/gmailBatch";
 import { validateSendHeaders } from "../../lib/composeRecipients";
 import { validateInlineImages } from "../../lib/inlineImages";
@@ -1179,12 +1179,16 @@ export async function POST(request: Request) {
     // 完全削除（batchDelete）は gmail.modify のスコープでは使えないので扱わない（スコープは増やさない：絶対ルール1）。
     // Gmail が失敗したら、そのステータスと理由コードを返す（成功と返して画面だけ移ったように見せない：絶対ルール3）
     // 既読・未読にする（read が true なら既読、false なら未読）も、同じくラベルの付け外しで行う
-    if (action === "move" || action === "delete" || action === "markRead") {
+    // スターを付ける・外す（starred が true なら付ける）も、同じくラベルの付け外し（STARRED）で行う
+    if (action === "move" || action === "delete" || action === "markRead" || action === "markStar") {
       if (action === "delete" && bodyData.permanentIds !== undefined) {
         return NextResponse.json({ error: "Permanent delete is not supported" }, { status: 400 });
       }
       if (action === "markRead" && typeof bodyData.read !== "boolean") return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-      const change = action === "markRead" ? readLabelChange(bodyData.read) : labelChangeFor(action === "delete" ? "TRASH" : bodyData.destination);
+      if (action === "markStar" && typeof bodyData.starred !== "boolean") return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+      const change = action === "markRead" ? readLabelChange(bodyData.read)
+        : action === "markStar" ? starLabelChange(bodyData.starred)
+        : labelChangeFor(action === "delete" ? "TRASH" : bodyData.destination);
       if (!change) return NextResponse.json({ error: "Invalid destination" }, { status: 400 });
       const ids = sanitizeMessageIds(action === "delete" ? bodyData.trashIds : bodyData.ids);
       if (ids.length === 0) return NextResponse.json({ success: true, count: 0 });

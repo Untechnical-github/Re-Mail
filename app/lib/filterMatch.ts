@@ -52,13 +52,15 @@ export const BOX_KEY_TO_LABEL: Record<FindBarBoxKey, string> = {
 
 // "archive" はアーカイブする（受信箱・迷惑メール・ゴミ箱から外す。Gmail の「アーカイブ」と同じ）。
 // 以前の Re:Mail 独自の「非表示」（hide）は廃止した（README §13.10）
-export type FilterAction = "archive" | "pin" | "move" | "delete" | "read" | "unread";
+// "star" はスターを付ける（以前の「ピン留め」pin は読み込み時に star として読み替える。starred.ts の normalizeFilterAction）
+export type FilterAction = "archive" | "star" | "move" | "delete" | "read" | "unread";
 
 // フィルターツールの非グループアクションにおける場所ごとの対象外ルール。
 // 既存の選択モード（CategorizedActionSelect）の isBoxRestricted と同じルールを、
 // FindBarBoxKey（小文字）ベースで使えるようにしたもの
 export function isActionBoxRestricted(action: FilterAction, box: FindBarBoxKey): boolean {
-  if (action === "pin") return box === "trash" || box === "spam";
+  // スターはどの場所のメールにも付けられる（純正 Gmail と同じ。ゴミ箱・迷惑メールのメールも）
+  if (action === "star") return false;
   // アーカイブ済み・送信済みのメールはアーカイブできない（迷惑メール・ゴミ箱のメールはアーカイブへ出せる）
   if (action === "archive") return box === "archive" || box === "sent";
   if (action === "delete") return box === "trash" || box === "sent";
@@ -271,14 +273,18 @@ function messageMatchesFilterUnsafe(email: MatchableEmail, criteria: FilterCrite
 }
 
 // チャット一覧のタブ種別（個人／グループ）。以前の「フィルター」タブ（条件で集めるフィルターチャット）は 2026-12-11 に廃止した
-export type ChatListTab = "individual" | "group";
+// "starred" はスター付きタブ、`custom:<id>` は「タブを編集」で足したタブ（app/lib/customTabs.ts）
+export type ChatListTab = "individual" | "group" | "starred" | `custom:${string}`;
 export function chatConfigTab(cfg: { isGroup?: boolean } | null | undefined): ChatListTab {
   return cfg?.isGroup ? "group" : "individual";
 }
 
 // 端末に保存されたタブの値を読む。旧 "filter"（廃止したフィルターのタブ）や壊れた値は個人タブとして読む
 export function parseChatListTab(saved: string | null | undefined): ChatListTab {
-  return saved === "group" ? "group" : "individual";
+  if (saved === "group" || saved === "starred") return saved;
+  // 追加したタブの値（custom:<id>）。そのタブがいまもあるかは resolveChatTab（customTabs.ts）で確かめる
+  if (typeof saved === "string" && /^custom:[a-z0-9]{4,24}$/.test(saved)) return saved as ChatListTab;
+  return "individual";
 }
 
 // 廃止したフィルターチャット（条件で集めるグループ。isGroup かつ filterCriteria のある設定行）か。
