@@ -12,7 +12,7 @@ import type { ChatListTab } from "../lib/filterMatch";
 import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, splitLocalKey } from "../lib/roomKey";
 import { pendingMembers, aggregateGroupPagingState } from "../lib/groupPaging";
 import { isAutoGroupKey, autoGroupAddressesFromKey } from "../lib/groupEmails";
-import { applySyncResult, idsToFetchForLabelChanges, mergeEmails, type BoxFlags, type SyncResult } from "../lib/historySync";
+import { applySyncResult, idsToFetchForLabelChanges, mergeEmails, stillUnloaded, type BoxFlags, type SyncResult } from "../lib/historySync";
 import { boxSearchTerms } from "../lib/visibleBoxes";
 import { syncedSettingsKey, pickCommonSettings, type SyncedSettings } from "../lib/syncedSettings";
 import { logError, logWarn } from "../lib/safeLog";
@@ -124,7 +124,8 @@ export function useMailSync({
   const retryingUnloadedRef = useRef(false);
   // 押した「再試行」（auto なし）と、裏での自動の取り直し（auto。知らせのトーストは出さない）。target を渡さなければ今の読み込めなかった分
   const retryUnloaded = async (opts: { auto?: boolean; target?: Record<string, string[]> } = {}): Promise<Record<string, string[]>> => {
-    const target = opts.target || unloadedIds;
+    // いまの一覧にもう入っているメール（ほかの取得で読み込めたもの）は取り直さない
+    const target = stillUnloaded(opts.target || unloadedIds, emailsRef.current, session?.user?.email || "");
     if (retryingUnloadedRef.current) return target;
     retryingUnloadedRef.current = true;
     setIsRetryingUnloaded(true);    const myEmail = session?.user?.email || "";
@@ -161,17 +162,21 @@ export function useMailSync({
     }
   };
   // 読み込めなかったメールを裏で取り直す（取れた分を先に出し、残りはあとで。README §11.1）。
-  // 利用上限は十数秒で戻ることが多いので、5秒・15秒・30秒あとの3回だけ。それでも残れば「再試行」ボタンのまま知らせ続ける
-  const UNLOADED_RETRY_DELAYS = [5_000, 15_000, 30_000];
+  // 利用上限は十数秒で戻ることが多いので、5秒・15秒・30秒・1分・2分・3分・5分・5分あとに取り直す（取れたものはバナーから消える）。
+  // それでも残れば「再試行」ボタンのまま知らせ続ける
+  const UNLOADED_RETRY_DELAYS = [5_000, 15_000, 30_000, 60_000, 120_000, 180_000, 300_000, 300_000];
   const unloadedRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // まだ取り直していない分（アカウントを絞った取得が並んで走ったときも、両方の分をまとめて取り直す）
   const pendingUnloadedRef = useRef<Record<string, string[]>>({});
+  // 自動の取り直しが残っているか（バナーに「自動で取り直しています」と出す）
+  const [unloadedAutoRetry, setUnloadedAutoRetry] = useState(false);
   const scheduleUnloadedRetry = (target: Record<string, string[]>, attempt: number) => {
     if (attempt === 0) Object.assign(pendingUnloadedRef.current, target);
     else pendingUnloadedRef.current = { ...target };
     if (unloadedRetryTimerRef.current) clearTimeout(unloadedRetryTimerRef.current);
     unloadedRetryTimerRef.current = null;
-    if (Object.keys(pendingUnloadedRef.current).length === 0 || attempt >= UNLOADED_RETRY_DELAYS.length) return;
+    if (Object.keys(pendingUnloadedRef.current).length === 0 || attempt >= UNLOADED_RETRY_DELAYS.length) { setUnloadedAutoRetry(false); return; }
+    setUnloadedAutoRetry(true);
     unloadedRetryTimerRef.current = setTimeout(async () => {
       unloadedRetryTimerRef.current = null;
       const pending = pendingUnloadedRef.current;
@@ -911,5 +916,5 @@ export function useMailSync({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ログインが変わったときだけ付け直す（中で使う値は ref）
   }, [session]);
 
-  return { searchServerSide, hasLoadedOnceRef, scheduleListCacheSave, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, retryUnloaded };
+  return { searchServerSide, hasLoadedOnceRef, scheduleListCacheSave, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, unloadedAutoRetry, retryUnloaded };
 }

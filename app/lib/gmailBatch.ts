@@ -16,7 +16,8 @@ export type BatchItemResult =
   // 利用上限・一時的な障害・応答が読めない（あとで取り直す）
   | { kind: "retry" }
   // そのほかの失敗（取り直しても変わらない。読み込めなかったものとして知らせる）
-  | { kind: "failed"; status: number }
+  // reason は Gmail のエラー理由コード（ログ用。あれば）
+  | { kind: "failed"; status: number; reason?: string }
   | { kind: "unauthorized" };
 
 export function buildBatchBody(paths: string[], boundary: string): string {
@@ -44,7 +45,7 @@ export function classifyBatchItem(status: number, body: unknown): BatchItemResul
   if (status === 401) return { kind: "unauthorized" };
   if (status === 429 || status >= 500) return { kind: "retry" };
   if (status === 403 && isRateLimitReason(gmailErrorReason(body))) return { kind: "retry" };
-  return { kind: "failed", status };
+  return { kind: "failed", status, reason: gmailErrorReason(body) };
 }
 
 // バッチの応答を、要求した順（Content-ID の番号）に並べて返す。見つからない・読めないものは retry にする

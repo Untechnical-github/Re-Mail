@@ -82,8 +82,11 @@ async function batchGetMessages(accessToken: string, ids: string[], query: strin
         if (res.status === 401) { result.unauthorized = true; return []; }
         const resBoundary = boundaryOf(res.headers.get("Content-Type"));
         if (!res.ok || !resBoundary) {
-          logWarn(`${tag}.batch`, { status: res.status, count: part.length });
-          if (res.status === 429 || res.status === 403 || res.status >= 500) { retry.push(...part); } else { result.failed.push(...part); }
+          const reason = res.ok ? undefined : gmailErrorReason(await res.json().catch(() => null));
+          logWarn(`${tag}.batch`, { status: res.status, reason, count: part.length });
+          if (res.status === 429 || res.status === 403 || res.status >= 500) { retry.push(...part); }
+          // バッチそのものが断られた（利用上限以外）：バッチのせいで全部が取れないことがあるので、1通ずつの取得に切り替える（取れたぶんは取る）
+          else await fetchEach(part);
           continue;
         }
         items = parseBatchResponse(await res.text(), resBoundary, part.length);
@@ -97,11 +100,36 @@ async function batchGetMessages(accessToken: string, ids: string[], query: strin
         if (item.kind === "ok") result.messages.push(item.body as GmailMessage);
         else if (item.kind === "missing") result.missing.push(id);
         else if (item.kind === "unauthorized") result.unauthorized = true;
-        else if (item.kind === "failed") { logWarn(`${tag}.detail`, { status: item.status, messageId: id }); result.failed.push(id); }
+        else if (item.kind === "failed") { logWarn(`${tag}.detail`, { status: item.status, reason: item.reason, messageId: id }); failedOnce.push(id); }
         else retry.push(id);
       });
+      // バッチの中で個別に失敗したメールも、1通ずつの取得でもう一度だけ試す（バッチ特有の失敗なら、ここで取れる）
+      if (failedOnce.length > 0) await fetchEach(failedOnce.splice(0));
     }
     return retry;
+  };
+  const failedOnce: string[] = [];
+  // 1通ずつの取得（バッチの代わり・バッチで失敗したものの取り直し）。1回の呼び出しで試す数に上限を置く（Workers の呼び出しを増やしすぎない）
+  const EACH_LIMIT = 20;
+  const fetchEach = async (list: string[]) => {
+    for (const [n, id] of list.entries()) {
+      if (n >= EACH_LIMIT) { result.failed.push(id); continue; }
+      try {
+        const res = await fetchWithRetry(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(id)}?${query}`, { headers: { Authorization: `Bearer ${accessToken}` } }, 1, true);
+        if (res.status === 401) { result.unauthorized = true; return; }
+        if (res.status === 404 || res.status === 400) { result.missing.push(id); continue; }
+        if (!res.ok) {
+          logWarn(`${tag}.each`, { status: res.status, reason: gmailErrorReason(await res.json().catch(() => null)), messageId: id });
+          if (res.status === 429 || res.status === 403 || res.status >= 500) result.rateLimited = true;
+          result.failed.push(id);
+          continue;
+        }
+        result.messages.push((await res.json()) as GmailMessage);
+      } catch (e) {
+        logWarn(`${tag}.each`, { messageId: id }, e);
+        result.failed.push(id);
+      }
+    }
   };
   const retry = await runPass(ids);
   if (retry.length > 0 && !result.unauthorized) {

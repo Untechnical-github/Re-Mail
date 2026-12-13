@@ -42,7 +42,7 @@ describe("classifyBatchItem", () => {
     expect(classifyBatchItem(429, null)).toEqual({ kind: "retry" });
     expect(classifyBatchItem(503, null)).toEqual({ kind: "retry" });
     expect(classifyBatchItem(403, { error: { errors: [{ reason: "rateLimitExceeded" }] } })).toEqual({ kind: "retry" });
-    expect(classifyBatchItem(403, { error: { errors: [{ reason: "forbidden" }] } })).toEqual({ kind: "failed", status: 403 });
+    expect(classifyBatchItem(403, { error: { errors: [{ reason: "forbidden" }] } })).toEqual({ kind: "failed", status: 403, reason: "forbidden" });
   });
 });
 

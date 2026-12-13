@@ -11,6 +11,7 @@ import { nameAfterReset } from "../lib/configName";
 import { isShownEmail, type VisibleBoxes } from "../lib/visibleBoxes";
 import { logError, logWarn } from "../lib/safeLog";
 import { applyStarLabels, isStarred } from "../lib/starred";
+import { recordStarOverrides, clearStarOverrides, saveStarOverrides, type StarOverrides } from "../lib/labelOverrides";
 import { emailIdsByAccount, groupIdsByAccount, type MoveDestination, type MoveGroup } from "../lib/mailboxOps";
 import type { AccountSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
@@ -20,7 +21,7 @@ import type { useBodyLoader } from "./useBodyLoader";
 type BodyLoaderApi = ReturnType<typeof useBodyLoader>;
 
 export function useMailboxActions({
-  session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails,
+  session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, starOverridesRef,
   chatConfigsRef, updateChatConfig, updateChatConfigByRoomKey,
   resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
   showErrorToast, accountSettings, emailModal, ownContextOf, loadBodies,
@@ -34,6 +35,8 @@ export function useMailboxActions({
   // メール（アカウント＋ID）のルーム（useRooms.ts）
   allUniqueEmails: Email[];
   setEmails: SetState<Email[]>;
+  // 自分で付け外ししたスターの記録（lib/labelOverrides.ts）
+  starOverridesRef: MutableRefObject<StarOverrides>;
   chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
   updateChatConfig: ConfigsApi["updateChatConfig"];
   updateChatConfigByRoomKey: ConfigsApi["updateChatConfigByRoomKey"];
@@ -100,10 +103,16 @@ export function useMailboxActions({
     const groups = groupIdsByAccount([...changed], id => targetAccount(id, account), myEmail);
     groups.forEach((accountIds, accountEmail) => {
       const idSet = new Set(accountIds);
+      // 先に操作を記録する（これ以降の画面の一覧への書き込みは、この間のスターの有無を重ねる。古い取得の結果で戻さないため）
+      const refs = accountIds.map(id => ({ id, accountId: accountEmail }));
+      recordStarOverrides(starOverridesRef.current, refs, starred, myEmail, Date.now());
+      saveStarOverrides(typeof window === "undefined" ? null : window.sessionStorage, starOverridesRef.current, Date.now());
       setStar(accountEmail, idSet, starred);
       const label = starred ? "スターを付ける" : "スターを外す";
-      const revert = (message: string) => { setStar(accountEmail, idSet, !starred); showErrorToast(message); };
-      fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "markStar", accountEmail, ids: accountIds, starred }) })
+      // 失敗したら、記録を消してから画面を戻す（記録が残っていると戻せない）
+      const revert = (message: string) => { clearStarOverrides(starOverridesRef.current, refs, myEmail); saveStarOverrides(typeof window === "undefined" ? null : window.sessionStorage, starOverridesRef.current, Date.now()); setStar(accountEmail, idSet, !starred); showErrorToast(message); };
+      // keepalive：送った直後に再読み込み・タブを閉じても、Gmail への反映を途中で止めない
+      fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true, body: JSON.stringify({ action: "markStar", accountEmail, ids: accountIds, starred }) })
         .then(res => {
           if (res.ok) return;
           logWarn("star.request", { status: res.status, count: accountIds.length });

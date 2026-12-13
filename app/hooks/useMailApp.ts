@@ -1,5 +1,6 @@
 import { useSession } from "next-auth/react";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type SetStateAction } from "react";
+import { applyStarOverrides, loadStarOverrides, type StarOverrides } from "../lib/labelOverrides";
 import { ChatConfig, SelectionMode, ModalState } from "../types/mail";
 import { Email } from "../types/email";
 import { clearDeviceData, clearLegacyPinnedCache, DEVICE_OWNER_KEY } from "../lib/deviceData";
@@ -11,7 +12,7 @@ import { RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
 import { type AccountSettings } from "../lib/syncedSettings";
 
 import { type ComposeRecipient } from "../lib/composeRecipients";
-import { mailIdentity } from "../lib/historySync";
+import { mailIdentity, stillUnloaded } from "../lib/historySync";
 import { normalizeAliasReceived } from "../lib/groupEmails";
 import { useSendAs } from "./useSendAs";
 import { useConfigs } from "./useConfigs";
@@ -57,7 +58,17 @@ export type ComposeDialog =
 
 export function useMailApp() {
   const { data: session, status, update: updateSession } = useSession();
-  const [emails, setEmails] = useState<Email[]>([]);
+  const [emails, setEmailsRaw] = useState<Email[]>([]);
+  // 自分で付け外ししたスターの記録（lib/labelOverrides.ts）。画面の一覧への書き込みは必ずここを通し、古い取得の結果で付けたスターを戻さない。
+  // ログインのアカウントは ref で持つ（古い setEmails を持ったままの処理があっても、同じ判断になるように）
+  // 再読み込みをまたいで sessionStorage に持つ（lib/labelOverrides.ts）
+  const [initialStarOverrides] = useState<StarOverrides>(() => loadStarOverrides(typeof window === "undefined" ? null : window.sessionStorage, Date.now()));
+  const starOverridesRef = useRef<StarOverrides>(initialStarOverrides);
+  const sessionEmailRef = useRef("");
+  useEffect(() => { sessionEmailRef.current = session?.user?.email || ""; }, [session]);
+  const setEmails: Dispatch<SetStateAction<Email[]>> = useCallback((u) => {
+    setEmailsRaw(prev => applyStarOverrides(typeof u === "function" ? (u as (p: Email[]) => Email[])(prev) : u, starOverridesRef.current, sessionEmailRef.current, Date.now()));
+  }, []);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedSender, setSelectedSender] = useState<RoomKeyStr | null>(() => {
     if (typeof window === "undefined") return null;
@@ -195,7 +206,9 @@ export function useMailApp() {
   const [reauthNeededAccounts, setReauthNeededAccounts] = useState<string[]>([]);
   // 一覧の取得で、詳細を読み込めなかったメール（レート制限など）。アカウントごとのメッセージ ID。あれば画面で知らせる
   const [unloadedIds, setUnloadedIds] = useState<Record<string, string[]>>({});
-  const unloadedCount = Object.values(unloadedIds).reduce((n, ids) => n + ids.length, 0);
+  // 読み込めなかったメールのうち、いまの一覧にまだ無いもの（ほかの取得で読み込めたメールは数えない。lib/historySync.ts の stillUnloaded）
+  const unloadedPending = useMemo(() => stillUnloaded(unloadedIds, emails, session?.user?.email || ""), [unloadedIds, emails, session]);
+  const unloadedCount = Object.values(unloadedPending).reduce((n, ids) => n + ids.length, 0);
   // 連携アカウントの表示専用プロフィール（名前・アバター画像）。認証・照合ロジックには一切使わず、
   // アカウントメニューやアイコン表示設定でのアバター表示だけに使う。連携済みでも古いデータや
   // 未再連携のアカウントはキーが無い場合があり、その時はメールアドレスから生成したアバターにフォールバックする
@@ -543,8 +556,8 @@ export function useMailApp() {
   const { loadBodies } = useBodyLoader({ session, setEmails });
 
   // 一覧の取得と差分同期は useMailSync.ts
-  const { searchServerSide, hasLoadedOnceRef, scheduleListCacheSave, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, retryUnloaded } = useMailSync({
-    session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds, setUnloadedIds,
+  const { searchServerSide, hasLoadedOnceRef, scheduleListCacheSave, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, unloadedAutoRetry, retryUnloaded } = useMailSync({
+    session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds: unloadedPending, setUnloadedIds,
     chatConfigsRef, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
     linkedAccountsRef, setLinkedAccounts, setLinkedAccountsLoaded, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
     checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
@@ -844,7 +857,7 @@ export function useMailApp() {
     applyArchiveToIds, applyStarToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
     enterSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
   } = useMailboxActions({
-    session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails,
+    session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, starOverridesRef,
     chatConfigsRef, updateChatConfig, updateChatConfigByRoomKey,
     resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
     showErrorToast, accountSettings, emailModal, ownContextOf, loadBodies,
@@ -892,7 +905,7 @@ export function useMailApp() {
       revealedCrossPrompts, visibleBoxes, archivedRooms,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
-      replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, activeTabAccount, activeActionTab,
+      replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, activeTabAccount, activeActionTab,
       recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount, senderChoiceList, sendAsStatus,
       isDraftReady: draftReadyRoom === selectedSender,
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter,

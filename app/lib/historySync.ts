@@ -81,6 +81,18 @@ export function mergeEmails(base: Email[], incoming: Email[], defaultAccount: st
   return Array.from(map.values());
 }
 
+// 「読み込めなかったメール」のうち、いまの一覧にまだ無いもの（アカウントごと）。ほかの取得（差分同期・本文の取得・スター付きタブの取得・取り直し）で
+// 読み込めたメールは、バナーの数と取り直しの対象から外す（取れたのにバナーが残り続けない。README §11.1）
+export function stillUnloaded(unloaded: Record<string, string[]>, emails: readonly Pick<Email, "id" | "accountId">[], defaultAccount: string): Record<string, string[]> {
+  const loaded = new Set(emails.map(e => mailIdentity(e, defaultAccount)));
+  const out: Record<string, string[]> = {};
+  for (const [account, ids] of Object.entries(unloaded)) {
+    const rest = [...new Set(ids)].filter(id => !loaded.has(mailIdentity({ id, accountId: account }, defaultAccount)));
+    if (rest.length > 0) out[account] = rest;
+  }
+  return out;
+}
+
 // 同じメールの新しい取得を当てる。本文を取ってあるメールを、本文の無い取得（一覧の軽い取得・差分同期）で上書きしない。
 // そのときは変わりうるラベルだけを新しくする。本文の無いものどうし（端末のキャッシュから出したものと軽い取得）のときは新しいほうにして、
 // 軽い取得では分からない値（添付の一覧・HTML かどうか・転送か）は、すでに知っているほうを引き継ぐ（README §11.1）
