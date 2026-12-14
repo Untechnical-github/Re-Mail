@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isOtpEmail, isVerifyUrl, isListedOtp, isListedPromotion } from "./otpDetect";
+import { isOtpEmail, isVerifyUrl, isListedOtp, isListedPromotion, emailsForChatTab } from "./otpDetect";
 
 type Case = [string, { subject: string; body?: string; htmlLinks?: { text: string; href: string }[] }];
 
@@ -122,5 +122,19 @@ describe("タブに出すメール", () => {
     expect(isListedPromotion({ id: "a", labelIds: ["INBOX", "CATEGORY_PROMOTIONS"] })).toBe(true);
     expect(isListedPromotion({ id: "a", labelIds: ["CATEGORY_PROMOTIONS", "SPAM"] })).toBe(false);
     expect(isListedPromotion({ id: "a", labelIds: ["CATEGORY_SOCIAL"] })).toBe(false);
+  });
+});
+
+describe("OTP タブのトークに出すメール", () => {
+  const otp = { id: "a", subject: "確認コード", body: "確認コード 482913", labelIds: ["INBOX"] };
+  const other = { id: "b", subject: "こんにちは", body: "明日の件です", labelIds: ["INBOX"] };
+  const archived = { id: "c", subject: "雑談", body: "了解です", labelIds: [] };
+  const all = [otp, other, archived];
+  it("OTP タブでは OTP のメールだけ（アーカイブ等の別の場所のメールも出さない）", () => {
+    expect(emailsForChatTab("otp", all)).toEqual([otp]);
+    expect(emailsForChatTab("otp", [other, archived])).toEqual([]);
+  });
+  it("ほかのタブでは全メール", () => {
+    for (const tab of ["individual", "group", "promotions", "starred", "important", "custom:abcd1234"]) expect(emailsForChatTab(tab, all)).toEqual(all);
   });
 });

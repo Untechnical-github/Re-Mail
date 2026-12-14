@@ -171,3 +171,8 @@ export function isListedOtpCached(e: OtpInput & Pick<Email, "id"> & Partial<Pick
   cache.set(key, v);
   return v;
 }
+
+// OTP タブから開いたチャットのトークに出すメール：OTP のメールだけ（ほかの種類のメールと、その読み込みボタンは出さない）。ほかのタブから開いたときは全メール
+export function emailsForChatTab<T extends OtpInput & Pick<Email, "id"> & Partial<Pick<Email, "accountId" | "partial">>>(chatTab: string, emails: readonly T[]): readonly T[] {
+  return chatTab === "otp" ? emails.filter(isListedOtpCached) : emails;
+}

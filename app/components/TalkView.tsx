@@ -8,6 +8,7 @@ import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { LinkPreviews } from "./LinkPreviews";
 import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
 import { isInVisibleBoxes, isChatViewReady, BOX_LABELS } from "../lib/visibleBoxes";
+import { emailsForChatTab } from "../lib/otpDetect";
 import { isStarred } from "../lib/starred";
 import { isImportant, messageUserLabels } from "../lib/gmailLabels";
 import { sentRecipientCounts, receivedRole } from "../lib/composeRecipients";
@@ -173,12 +174,12 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                   }
                 }}
               >
-                {(computed.groupedEmails[state.selectedSender!] || []).length === 0 && (
+                {emailsForChatTab(state.activeChatTab, computed.groupedEmails[state.selectedSender!] || []).length === 0 && (
                   <div className="flex-1 flex items-center justify-center text-gray-500 text-sm cursor-default">
                     まだメッセージがありません。最初のメッセージを送信しましょう。
                   </div>
                 )}
-                {(computed.groupedEmails[state.selectedSender!] || []).map((email) => {
+                {emailsForChatTab(state.activeChatTab, computed.groupedEmails[state.selectedSender!] || []).map((email) => {
                     const isTrash = email.labelIds?.includes("TRASH");
                     const isSpam = email.labelIds?.includes("SPAM");
                     const isInbox = email.labelIds?.includes("INBOX");
@@ -252,7 +253,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     // 場所は、選択中と、読み込みボタンで出したほかの場所のメールだけ文字で出す（色分けは廃止した）
                     const showBoxName = state.selectionMode.startsWith("msg_") || !isCurrentBox;
 
-                    const msgIdx = computed.groupedEmails[state.selectedSender!].indexOf(email);
+                    const msgIdx = emailsForChatTab(state.activeChatTab, computed.groupedEmails[state.selectedSender!] || []).indexOf(email);
                     const isCollapsed = state.collapseLinesCount !== null && !state.expandedMsgIds.includes(email.id);
                     // Discord風の「返信先」チップ用: このメッセージがどのメッセージへの返信かを解決する
                     const replyTarget = (email.replyToId || email.inReplyTo)
@@ -276,7 +277,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                               e.stopPropagation();
                               if (isActionGrayedOut) return;
                               if (e.shiftKey && lastMsgIdxRef.current >= 0 && state.selectionMode.startsWith("msg_")) {
-                                const allMsgs = computed.groupedEmails[state.selectedSender!] || [];
+                                const allMsgs = emailsForChatTab(state.activeChatTab, computed.groupedEmails[state.selectedSender!] || []);
                                 const min = Math.min(msgIdx, lastMsgIdxRef.current);
                                 const max = Math.max(msgIdx, lastMsgIdxRef.current);
                                 const rangeIds = allMsgs.slice(min, max + 1).map((m) => m.id);
@@ -331,7 +332,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                                 if (isActionGrayedOut) return;
                                 if (state.selectionMode.startsWith("msg_")) {
                                   if (e.shiftKey && lastMsgIdxRef.current >= 0) {
-                                    const allMsgs = computed.groupedEmails[state.selectedSender!] || [];
+                                    const allMsgs = emailsForChatTab(state.activeChatTab, computed.groupedEmails[state.selectedSender!] || []);
                                     const min = Math.min(msgIdx, lastMsgIdxRef.current);
                                     const max = Math.max(msgIdx, lastMsgIdxRef.current);
                                     const rangeIds = allMsgs.slice(min, max + 1).map((m) => m.id);
