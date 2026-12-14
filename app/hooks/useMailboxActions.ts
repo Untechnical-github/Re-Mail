@@ -424,9 +424,9 @@ export function useMailboxActions({
         setModal({ type: "categorized_action_select", targetMode: "msg", targets: [...selectedIds], action: "archive" });
       }
     } else if (act === "delete") {
-      // 選択がすべて手動のグループの場合は、実メールを一切触らない専用の削除フローにする（グループの設定を消すだけ）。
-      // 自動のグループは設定が無い（メールから毎回作る）ので、個人チャットと同じくメールの削除にする
-      if (targetMode === "chat" && selectedIds.every(id => chatConfigsRef.current[id as RoomKeyStr]?.isGroup && !chatConfigsRef.current[id as RoomKeyStr]?.autoGroup)) {
+      // 選択がすべてグループの場合は、実メールを一切触らない専用の削除フローにする（グループの設定を消すだけ）。
+      // 以前に保存した自動のグループも通常のグループとして同じ（自動のグループは 2026-12-14 に作るのをやめた）
+      if (targetMode === "chat" && selectedIds.every(id => chatConfigsRef.current[id as RoomKeyStr]?.isGroup)) {
         setModal({ type: "confirm_delete_group", targetMode: "chat", targets: [...selectedIds] });
       } else {
         setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets: [...selectedIds], action: "delete" });

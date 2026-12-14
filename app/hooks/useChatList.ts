@@ -59,8 +59,8 @@ export function useChatList({
         boxes: visibleBoxes,
         revealed,
         isPinned: !!config?.isPinned,
-        // 手動で作ったグループ。メールが1通も無いうちはグループタブに出し続ける
-        isManualGroup: !!config?.isGroup && !config.autoGroup,
+        // グループ（手動で作ったもの・以前に保存した自動のグループ）。メールが1通も無いうちはグループタブに出し続ける
+        isManualGroup: !!config?.isGroup,
         // 「作成」で作った未送信の下書きチャットは、送信するまで一覧に表示する
         isDraft: draftChats.includes(sender),
         isArchivedChat: archivedRooms.has(sender),

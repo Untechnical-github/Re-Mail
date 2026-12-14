@@ -178,7 +178,7 @@ export function ComposeEditor(props: Props) {
     } : null;
   }, [ready, apiRef]);
 
-  // 送れないチャット（受信専用など）では編集させない
+  // 下書きの準備ができていない・送信取り消しを待っているあいだは編集させない
   useEffect(() => {
     if (ready) ctrlRef.current?.setEditable(!disabled);
   }, [disabled, ready]);

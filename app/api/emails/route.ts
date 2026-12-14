@@ -6,7 +6,7 @@ import { buildMimeSegments, buildGmailUploadBody, buildDraftUploadBody, decodeMi
 import { type GmailHeader, type GmailMessage, getHeader, getHtmlBody, getTextBody, extractAttachments, extractContentIdParts, referencesContentId, stripHtmlQuote, looksLikeForward, parseMessageDetail, parseMessageLite, liteMessageQuery, parseInternalDate, topReceivedTime } from "../../lib/messageParse";
 import type { MimeInlinePart } from "../../lib/mime";
 import { summarizeHistory, draftHistory, type GmailHistoryRecord } from "../../lib/historySync";
-import { classifySendStatus, isRateLimitReason, gmailErrorReason, makeMessageId, isValidMessageId, matchSentMessage, addressSet, type SendOutcome, type SentExpectation } from "../../lib/sendVerify";
+import { classifySendStatus, gmailErrorReason, makeMessageId, isValidMessageId, matchSentMessage, addressSet, type SendOutcome, type SentExpectation } from "../../lib/sendVerify";
 import { logError, logWarn, logInfo } from "../../lib/safeLog";
 import { pickSendTrace, type SendTraceFields } from "../../lib/sendTrace";
 import { labelChangeFor, readLabelChange, starLabelChange, sanitizeMessageIds, chunkIds } from "../../lib/mailboxOps";

@@ -29,7 +29,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
           {state.selectedSender && isChatViewReady({
             emails: computed.groupedEmails[state.selectedSender],
             isDraft: state.draftChats.includes(state.selectedSender),
-            isManualGroup: !!state.chatConfigs[state.selectedSender]?.isGroup && !state.chatConfigs[state.selectedSender]?.autoGroup,
+            isManualGroup: !!state.chatConfigs[state.selectedSender]?.isGroup,
           }) ? (
             <>
               <header className="px-4 py-3 bg-[#313338] border-b border-[#1E1F22] shadow-sm z-10 flex items-center gap-3 cursor-default">

@@ -163,13 +163,13 @@ export function canSendFrom(book: OwnAddressBook, address: string): boolean {
   return book.sendable.includes(normalizeAddress(address));
 }
 
-// 受信専用アドレスの登録の確かめ。登録できるならそのアドレス（小文字）、できなければ理由
+// 手で足す自分のアドレス（以前の受信専用アドレス。保存の名前は receiveOnlyAddresses のまま）の登録の確かめ。登録できるならそのアドレス（小文字）、できなければ理由
 export function checkReceiveOnlyAddress(input: string, book: OwnAddressBook): { ok: true; address: string } | { ok: false; reason: string } {
   const address = normalizeAddress(input);
   if (!isValidOwnAddress(address)) return { ok: false, reason: "メールアドレスの形になっていません（例：user@example.com）" };
   if (address === book.primary || book.sendAs.includes(address)) return { ok: false, reason: "このアドレスは Gmail の「他のアドレスからメールを送信」にあるので、登録しなくても自分のアドレスになります" };
   if (book.receiveOnly.includes(address)) return { ok: false, reason: "このアドレスはもう登録してあります" };
-  if (book.receiveOnly.length >= MAX_RECEIVE_ONLY_ADDRESSES) return { ok: false, reason: `受信専用アドレスは${MAX_RECEIVE_ONLY_ADDRESSES}件までです` };
+  if (book.receiveOnly.length >= MAX_RECEIVE_ONLY_ADDRESSES) return { ok: false, reason: `手で足せるアドレスは${MAX_RECEIVE_ONLY_ADDRESSES}件までです` };
   return { ok: true, address };
 }
 

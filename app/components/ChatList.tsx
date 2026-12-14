@@ -161,7 +161,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               const showOwnAddress = showsRoomOwnAddress(tab);
               // ピン留めしたチャットは、表示中の場所のメールが無くても出す（いちばん新しいメールを見出しにする）。
               // 手動で作ったばかりのメール0通のグループも出す（senderList と同じ決まり）
-              const isEmptyManualGroup = allEmails.length === 0 && !!config?.isGroup && !config.autoGroup;
+              const isEmptyManualGroup = allEmails.length === 0 && !!config?.isGroup;
               // スター付き・重要タブには、表示中の場所の外（アーカイブ）の印の付いたメールだけのチャットも出るので、そのメールを見出しにする
               const latestEmail = visibleEmails[0] || (config?.isPinned ? allEmails[0] : undefined)
                 || (state.activeChatTab === "starred" ? allEmails.find(isListedStarred) : state.activeChatTab === "important" ? allEmails.find(isListedImportant) : undefined);

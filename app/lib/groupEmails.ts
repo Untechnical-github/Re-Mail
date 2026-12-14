@@ -307,7 +307,8 @@ export function groupEmailsByRoom(
   // グループチャット（README §12.1 の 5）：参加者の組み合わせで集める。メールごとに「自分を除く参加者の集合」
   // （送ったメールは To＋Cc、受け取ったメールは差出人＋To＋Cc。Bcc は数えない）を求め、
   // - その集合とメンバーがちょうど同じ手動のグループ（作成時に確定した groupMemberAddresses）があれば、そのグループに入れる
-  // - 無ければ、参加者が2人以上のときだけ、その組み合わせの自動のグループ（キーは autoGroupKey）に入れる
+  // - 無ければどのグループにも入れない（自動のグループは 2026-12-14 に作るのをやめた。個人チャットへの振り分け〔上の 1〜4〕だけ）。
+  //   以前に名前変更・ピン留めで保存した自動のグループ（autoGroup の印・auto: のキー）は、保存したメンバーで通常のグループとして集める
   // 自分が Bcc で受け取った（To・Cc に自分がいない）メールはどのグループにも入れない（全員に返信すると Bcc だったことが漏れるため）。
   // D1 には何も書かず、毎回メールのヘッダーから判定する。個人チャットへの振り分け（上の 1〜4）はそのまま残す（両方に出る）
   // メンバーに自分のアドレス（エイリアスなど）があるグループは、それを除いたメンバーとメールの参加者（自分を除く）を比べ、
@@ -320,9 +321,8 @@ export function groupEmailsByRoom(
   keysOf(chatConfigs).forEach(room => {
     const cfg = chatConfigs[room];
     if (!cfg?.isGroup) return;
-    // 手動のグループは、メールが無くても空のチャットとして出す（作ったばかりのグループをグループタブに出し続けるため）。
-    // 自動のグループは、その組み合わせのメールがあるときだけ
-    if (!groups[room] && !cfg.autoGroup) groups[room] = [];
+    // グループは、メールが無くても空のチャットとして出す（作ったばかりのグループをグループタブに出し続けるため。以前の自動のグループも同じ）
+    if (!groups[room]) groups[room] = [];
     const members = [...groupMemberAddresses(cfg)];
     const others = members.filter(a => !me.has(a)).sort();
     if (others.length === 0) return;
@@ -357,7 +357,6 @@ export function groupEmailsByRoom(
       });
       return;
     }
-    if (participants.length >= 2) pushOnce(autoGroupKey(addresses), shown);
   });
 
   Object.keys(groups).forEach(sender => groups[sender].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));

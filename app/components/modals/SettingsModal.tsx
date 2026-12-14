@@ -9,8 +9,9 @@ import { GmailAccountSettings } from "./GmailAccountSettings";
 import { TabSettings } from "./TabSettings";
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, ACCOUNT_COLORS, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
 
-// 自分のアドレス（README §7.7）：Gmail の sendAs（自動で読み込む）と、手で登録する受信専用アドレス（sendAs に無い、転送されてくるアドレス）。
-// 受信専用アドレスはアカウント設定に保存する。sendAs の一覧はメモリにだけ持ち、どこにも保存しない
+// 自分のアドレス（README §7.7）：Gmail の sendAs（自動で読み込む）と、手で足したアドレス（sendAs に無い、転送されてくるアドレスなど）を同じ一覧に出す。
+// 受信専用・送信専用の区別は 2026-12-14 に画面から消した（手で足したアドレスもほかと同じ自分のアドレス。保存の名前は receiveOnlyAddresses のまま）。
+// 手で足したアドレスは Gmail の送信元に無いので、そのチャットから送るときは作成画面が実際の差出人を伝える（Composer.tsx。絶対ルール2）
 function OwnAddressesSetting({ app, account }: { app: MailAppHook; account: string }) {
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -24,30 +25,23 @@ function OwnAddressesSetting({ app, account }: { app: MailAppHook; account: stri
     app.actions.setAccountSetting(account, { receiveOnlyAddresses: [...saved, r.address] });
   };
   const remove = (addr: string) => app.actions.setAccountSetting(account, { receiveOnlyAddresses: saved.filter(a => a !== addr) });
-  const others = book.sendAs;
+  const fixed = [account.toLowerCase(), ...book.sendAs.filter(a => !saved.includes(a))];
   return (
     <div className="bg-[#2B2D31] rounded p-3 mt-3">
-      <div className="text-sm font-bold text-gray-200 mb-1">自分のアドレス</div>
-      <div className="text-xs text-gray-500 mb-2">
-        自分のアドレスごとにチャットが分かれます。Gmail の「他のアドレスからメールを送信」に登録したアドレス（エイリアス・プラスアドレスを含む）は自動で入ります。
-        転送されてくるだけのアドレス（Email Routing など）は、下で受信専用アドレスとして登録してください。受信専用アドレスのチャットからは {account} から送信します（{account} の @ の前に +タグ を付けたプラスエイリアスは、そのアドレスから送信します）
+      <div className="text-sm font-bold text-gray-200 mb-2">自分のアドレス</div>
+      <div className="flex flex-col gap-1 mb-2">
+        {[...new Set(fixed)].map(addr => (
+          <div key={addr} className="flex items-center gap-2 bg-[#1E1F22] rounded px-2 py-1 text-xs text-gray-300">
+            <span className="truncate flex-1" title={addr}>{addr}</span>
+          </div>
+        ))}
+        {saved.map(addr => (
+          <div key={addr} className="flex items-center gap-2 bg-[#1E1F22] rounded px-2 py-1 text-xs text-gray-300">
+            <span className="truncate flex-1" title={addr}>{addr}</span>
+            <button onClick={() => remove(addr)} className="text-gray-400 hover:text-white flex-shrink-0">削除</button>
+          </div>
+        ))}
       </div>
-      <div className="text-[11px] text-gray-400 mb-2 break-all">
-        {account}（主アドレス）{others.map(a => `・${a}${book.sendable.includes(a) ? "" : "（確認待ち・受信のみ）"}`).join("")}
-      </div>
-      <div className="text-xs font-bold text-gray-300 mb-1">受信専用アドレス（{saved.length}/{MAX_RECEIVE_ONLY_ADDRESSES}）</div>
-      {saved.length > 0 && (
-        <div className="flex flex-col gap-1 mb-2">
-          {saved.map(addr => (
-            <div key={addr} className="flex items-center gap-2 bg-[#1E1F22] rounded px-2 py-1 text-xs text-gray-300">
-              <span className="truncate flex-1" title={addr}>{addr}</span>
-              {/* sendAs にも入ったアドレスは、受信専用としては使わない（sendAs として扱う） */}
-              {others.includes(addr) && <span className="text-[10px] text-gray-500 flex-shrink-0">Gmail の送信元にあるため不要</span>}
-              <button onClick={() => remove(addr)} className="text-gray-400 hover:text-white flex-shrink-0">削除</button>
-            </div>
-          ))}
-        </div>
-      )}
       <div className="flex gap-2">
         <input
           type="email"
@@ -58,7 +52,7 @@ function OwnAddressesSetting({ app, account }: { app: MailAppHook; account: stri
           placeholder="user@example.com"
           className="flex-1 min-w-0 bg-[#1E1F22] text-sm text-white px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
         />
-        <button onClick={add} disabled={!input.trim()} className="px-3 py-2 rounded text-sm font-bold bg-[#5865F2] text-white disabled:opacity-40">追加</button>
+        <button onClick={add} disabled={!input.trim() || saved.length >= MAX_RECEIVE_ONLY_ADDRESSES} className="px-3 py-2 rounded text-sm font-bold bg-[#5865F2] text-white disabled:opacity-40">追加</button>
       </div>
       {error && <div className="text-[11px] text-red-400 mt-1">{error}</div>}
     </div>

@@ -90,7 +90,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       </button>
                     );
                   })()}
-                  {/* 受信専用アドレス（や確認待ちのアドレス）のチャットでは、そのアドレスからは送れないので主アドレスから送ることを伝える（絶対ルール2）。主アドレスのプラスエイリアスは送れるので出ない */}
+                  {/* Gmail の送信元に無いアドレス（手で足したアドレス・確認待ちのアドレス）のチャットでは、そのアドレスからは送れないので主アドレスから送ることを伝える（絶対ルール2）。主アドレスのプラスエイリアスは送れるので出ない */}
                   {showComposeExtras && computed.sendFrom?.cannotSendFrom && (
                     <div className="text-[11px] text-gray-400 mb-2 px-1">
                       このアドレス（{computed.sendFrom.cannotSendFrom}）からは送信できないため、{computed.sendFrom.address} から送信されます
