@@ -1,4 +1,4 @@
-// 自分で付け外ししたラベル（スター・重要マーク・ユーザーのラベル）を、古い取得の結果で戻さないための「いまの操作の記録」（README §13.10）。
+// 自分で付け外ししたラベル（スター・重要マーク・ユーザーのラベル・既読／未読）を、古い取得の結果で戻さないための「いまの操作の記録」（README §13.10）。
 // 付け外しした直後は、画面を先に変え、Gmail に送る。そのあいだ・送り終えた直後に、操作より前の状態を持った取得の結果
 // （差分同期の「前の変化のときのラベル」・開いたときの本文の取得・一覧の取り直し・端末のキャッシュ）が届くと、付けたラベルが外れた
 // ラベルで上書きされ、消えて見えていた（2026-12-13 にスターで起きた。次の差分で戻る。その間に再読み込みすると端末のキャッシュにも消えたまま入る）。
@@ -9,6 +9,11 @@ import { mailIdentity } from "./historySync";
 import { STARRED_LABEL_ID, isEditableLabelId } from "./gmailLabels";
 
 export const LABEL_OVERRIDE_MS = 2 * 60 * 1000;
+// 記録できるラベル：付け外しできるラベル（スター・重要マーク・ユーザーのラベル）と、既読・未読（UNREAD。2026-12-15）
+export const READ_LABEL_ID = "UNREAD";
+export function isOverridableLabelId(id: unknown): id is string {
+  return isEditableLabelId(id) || id === READ_LABEL_ID;
+}
 // ラベル ID → 付いているべきか
 export type LabelOverride = { labels: Record<string, boolean>; at: number };
 export type LabelOverrides = Map<string, LabelOverride>;
@@ -83,7 +88,7 @@ export function loadLabelOverrides(storage: OverrideStorage | null, now: number)
       if (typeof key !== "string" || !v || typeof v.at !== "number" || !v.labels || typeof v.labels !== "object") continue;
       if (now - v.at > LABEL_OVERRIDE_MS || v.at > now + 60_000) continue;
       const labels: Record<string, boolean> = {};
-      for (const [id, on] of Object.entries(v.labels).slice(0, MAX_LABELS_PER_ENTRY)) if (isEditableLabelId(id) && typeof on === "boolean") labels[id] = on;
+      for (const [id, on] of Object.entries(v.labels).slice(0, MAX_LABELS_PER_ENTRY)) if (isOverridableLabelId(id) && typeof on === "boolean") labels[id] = on;
       if (Object.keys(labels).length > 0) map.set(key, { labels, at: v.at });
     }
   } catch { /* 読めない・壊れた値は無かったことにする */ }

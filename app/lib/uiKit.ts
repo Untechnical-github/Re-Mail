@@ -52,3 +52,20 @@ export function filterOptions<T extends { text?: string }>(options: readonly T[]
   if (!q) return [...options];
   return options.filter(o => (o.text ?? "").toLowerCase().includes(q));
 }
+
+// 選択（Select）の PC の一覧を置く位置（画面に固定して重ねる）。ボタンの下に入らなければ、広いほう（上か下）に出して高さを縮める。
+// 一覧は body に出すので、スクロールする箱（overflow）に切られず、後ろの欄の下にも隠れない（2026-12-15）
+export const POPOVER_GAP = 4;
+export const POPOVER_MARGIN = 8;
+export function popoverPlacement(
+  anchor: { top: number; bottom: number; left: number; width: number },
+  viewportHeight: number,
+  maxHeight: number,
+): { top?: number; bottom?: number; left: number; width: number; maxHeight: number } {
+  const below = viewportHeight - anchor.bottom - POPOVER_GAP - POPOVER_MARGIN;
+  const above = anchor.top - POPOVER_GAP - POPOVER_MARGIN;
+  if (below >= maxHeight || below >= above) {
+    return { top: anchor.bottom + POPOVER_GAP, left: anchor.left, width: anchor.width, maxHeight: Math.max(0, Math.min(maxHeight, below)) };
+  }
+  return { bottom: viewportHeight - anchor.top + POPOVER_GAP, left: anchor.left, width: anchor.width, maxHeight: Math.max(0, Math.min(maxHeight, above)) };
+}

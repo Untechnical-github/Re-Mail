@@ -4,6 +4,7 @@ import type { UndoWindow } from "../lib/sendUndo";
 import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type SetStateAction } from "react";
 import { applyLabelOverrides, loadLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
 import { menuHistory } from "../lib/menuHistory";
+import { modalAfterPop } from "../lib/mailAppHelpers";
 import { useGmailLabels } from "./useGmailLabels";
 import { ChatConfig, SelectionMode, ModalState } from "../types/mail";
 import { Email } from "../types/email";
@@ -564,7 +565,8 @@ export function useMailApp() {
       // メニューを開いたとき積んだ履歴の分は、メニューを閉じるだけ（モーダル・選択モードは触らない）
       if (menuHistory.handlePop()) return;
       const state = e.state;
-      setModal(null);
+      // 検索から開いたフィルターを閉じた（戻った）ときは、検索に戻る（検索語・条件はそのまま。SearchModal の resume）
+      setModal(prev => modalAfterPop(prev, state));
       setEmailModal(null);
       setAttachmentModal(null);
       if (!state || state.action !== "select") { setSelectionMode("none"); setSelectedIds([]); hasPushedSelectRef.current = false; } else { hasPushedSelectRef.current = true; }

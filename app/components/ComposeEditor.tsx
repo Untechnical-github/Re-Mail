@@ -115,6 +115,8 @@ export function ComposeEditor(props: Props) {
   const [fmt, setFmt] = useState<EditorFormatState>(EMPTY_STATE);
   const [folded, setFolded] = useState(true);
   const [hasFoldable, setHasFoldable] = useState(false);
+  // 入力してから中身の通知（onChange）が届くまで。日本語の変換中は onChange が来ないため、bodyEmpty だけで出すとプレースホルダが入力文に重なっていた（2026-12-15 本番）
+  const [typing, setTyping] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [plainAsk, setPlainAsk] = useState<((v: boolean) => void) | null>(null);
@@ -140,6 +142,8 @@ export function ComposeEditor(props: Props) {
             if (!c) return;
             cbRef.current.onChange(c.getHtml(), c.getImages());
             setHasFoldable(c.hasFoldable());
+            // ここからは bodyEmpty（いまの中身から作った値）でプレースホルダを決める
+            setTyping(false);
           }, 250);
         },
         onFormatState: setFmt,
@@ -149,6 +153,7 @@ export function ComposeEditor(props: Props) {
         confirmPlainPaste: () => new Promise<boolean>((resolve) => setPlainAsk(() => resolve)),
         onDropFiles: (files) => cbRef.current.onDropFiles(files),
         onEnterKey: () => !!cbRef.current.onEnterSend?.(),
+        onTyping: () => setTyping(true),
       });
       if (!ctrl.attach()) { cbRef.current.onError("入力欄を準備できませんでした。再読み込みしてください。"); return; }
       ctrlRef.current = ctrl;
@@ -167,6 +172,7 @@ export function ComposeEditor(props: Props) {
     const c = ctrlRef.current;
     if (!ready || !c) return;
     c.setContent(loadHtml, loadImages);
+    setTyping(false);
     setFolded(true);
     c.setFolded(true);
     setHasFoldable(c.hasFoldable());
@@ -245,7 +251,9 @@ export function ComposeEditor(props: Props) {
         </div>
       )}
 
-      <div className="relative">
+      {/* 本文と「…」（引用・署名）を横に並べる。縦に積むと、丸いピルの下に「…」がはみ出していた（2026-12-15 本番） */}
+      <div className="flex items-end min-w-0">
+      <div className="relative flex-1 min-w-0">
         <iframe
           ref={iframeRef}
           title="本文"
@@ -256,17 +264,18 @@ export function ComposeEditor(props: Props) {
           className="block w-full border-0 bg-transparent"
           style={{ height: 32, maxHeight: "min(40dvh, 13rem)" }}
         />
-        {bodyEmpty && (
-          <div className="absolute left-2 top-1 text-[16px] leading-6 text-faint pointer-events-none truncate max-w-[calc(100%-1rem)] px-2">{placeholder}</div>
+        {bodyEmpty && !typing && (
+          <div className="absolute left-0 top-1 text-[16px] leading-6 text-faint pointer-events-none truncate max-w-full px-2">{placeholder}</div>
         )}
       </div>
 
       {/* 引用と署名は「…」にたたむ（押すと開いて中も編集できる） */}
       {hasFoldable && (
-        <button type="button" title={folded ? "引用・署名を表示" : "引用・署名をたたむ"} aria-label={folded ? "引用・署名を表示" : "引用・署名をたたむ"} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); const next = !folded; setFolded(next); run(x => x.setFolded(next)); }} className="ml-2 mt-0.5 px-2 h-5 leading-none rounded bg-control text-fg-2 text-xs font-bold hover:bg-primary">
+        <button type="button" title={folded ? "引用・署名を表示" : "引用・署名をたたむ"} aria-label={folded ? "引用・署名を表示" : "引用・署名をたたむ"} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); const next = !folded; setFolded(next); run(x => x.setFolded(next)); }} className="ml-1 mb-1 flex-shrink-0 px-2 h-6 leading-none rounded-full bg-control text-fg-2 text-xs font-bold hover:bg-primary">
           …
         </button>
       )}
+      </div>
 
       {floating && (
         <div style={floatStyle} className="z-[75] flex items-center gap-0.5 bg-surface border border-line rounded-lg shadow-xl p-1 overflow-x-auto" role="toolbar" aria-label="選んだ文字の書式">

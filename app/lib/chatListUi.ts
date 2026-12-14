@@ -41,6 +41,15 @@ export function isChatActionRestricted(action: "delete" | "move", emails: readon
   return emails.every(e => e.labelIds?.includes("SENT") || e.isMe);
 }
 
+// 一覧の未読の数（バッジと太字）。自分が送ったメール（isOwn。チャットへの分け方と同じ isOwnMail）は数えない。
+// グループやエイリアス・自分あてに送ると、Gmail は送ったメールの写しに受信箱と未読を付けるため、自分の送信でバッジが増えていた（2026-12-15 本番）。
+// 表示の数え方だけで、Gmail の未読（UNREAD）は変えない
+export function unreadCountOf<T extends MailLike>(emails: readonly T[], isOwn: (e: T) => boolean): number {
+  let n = 0;
+  for (const e of emails) if (e.labelIds?.includes("UNREAD") && !isOwn(e)) n++;
+  return n;
+}
+
 export type ChatRowAct = "pin" | "unpin" | "archive" | "unarchive" | "read" | "unread" | "delete" | "move";
 
 // 1件のチャットに出す操作の向き。read は既読／未読にするメールが無ければ null（押せない）

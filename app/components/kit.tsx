@@ -5,7 +5,8 @@
 // タップ領域はタッチ端末で最低44px（min-h-tap）。キーボード操作・フォーカスの印・読み上げのラベルはここで持つ。
 // 判定（矢印キーの移動・3つの状態・バッジの数・選択肢の検索）は app/lib/uiKit.ts、日付選択の判定は app/lib/calendar.ts
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
-import { ariaChecked, badgeLabel, filterOptions, isNavKey, moveIndex, type CheckState } from "../lib/uiKit";
+import { createPortal } from "react-dom";
+import { ariaChecked, badgeLabel, filterOptions, isNavKey, moveIndex, popoverPlacement, type CheckState } from "../lib/uiKit";
 import { WEEKDAY_LABELS, displayDate, formatDateInput, inRange, isCalendarKey, monthGrid, moveDate, parseDateInput, shiftMonth, todayInput, type YMD } from "../lib/calendar";
 import { avatarHue, avatarInitial } from "../lib/chatListUi";
 import { menuHistory } from "../lib/menuHistory";
@@ -297,15 +298,28 @@ export function Select<T extends string>({ value, options, onChange, label, disa
   const listId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
+  // PC の一覧の位置（body に出して画面に固定する。スクロールする箱に切られたり、後ろの欄の下に隠れたりしないように）
+  const [place, setPlace] = useState<ReturnType<typeof popoverPlacement> | null>(null);
   const current = options.find(o => o.value === value);
   const close = () => { setOpen(false); buttonRef.current?.focus(); };
-  const openList = () => { setActive(options.findIndex(o => o.value === value)); setOpen(true); };
+  const openList = () => { setActive(options.findIndex(o => o.value === value)); setPlace(null); setOpen(true); };
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: PointerEvent) => { if (!wrapRef.current?.contains(e.target as Node)) setOpen(false); };
+    const onDown = (e: PointerEvent) => { const t = e.target as Node; if (!wrapRef.current?.contains(t) && !popRef.current?.contains(t)) setOpen(false); };
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);
+  useEffect(() => {
+    if (!open || searchable) return;
+    const update = () => { const r = buttonRef.current?.getBoundingClientRect(); if (r) setPlace(popoverPlacement(r, window.innerHeight, 288)); };
+    update();
+    // 外側の箱をスクロール・画面の大きさを変えたら付いていく（一覧の中のスクロールは除く）
+    const onScroll = (e: Event) => { if (!popRef.current?.contains(e.target as Node)) update(); };
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", update);
+    return () => { window.removeEventListener("scroll", onScroll, true); window.removeEventListener("resize", update); };
+  }, [open, searchable]);
   const pick = (i: number) => { const o = options[i]; if (!o || o.disabled) return; onChange(o.value); close(); };
   const onKeyDown = (e: KeyboardEvent) => {
     if (!open) {
@@ -343,8 +357,12 @@ export function Select<T extends string>({ value, options, onChange, label, disa
       {open && searchable && <OptionSheet label={label} options={options} value={value} onChange={onChange} onClose={close} searchable />}
       {open && !searchable && (
         <>
-          {/* PC：ボタンの下に重ねる */}
-          <div className="hidden sm:block absolute left-0 right-0 top-full mt-1 z-[70] max-h-72 overflow-y-auto bg-app border border-line rounded-xl shadow-pop rm-pop-in">{list}</div>
+          {/* PC：ボタンの下（入らなければ上）に重ねる。body に出すのは、スクロールする箱（送信先の一覧など）に切られて Cc／Bcc が選べなかったため（2026-12-15） */}
+          {place && createPortal(
+            <div ref={popRef} className="hidden sm:block fixed z-[96] overflow-y-auto bg-app border border-line rounded-xl shadow-pop rm-pop-in"
+              style={{ top: place.top, bottom: place.bottom, left: place.left, minWidth: place.width, maxHeight: place.maxHeight }}>{list}</div>,
+            document.body,
+          )}
           {/* スマホ：下からのシート */}
           <div className="sm:hidden"><Sheet onClose={close} label={label} z="z-[95]">{list}</Sheet></div>
         </>

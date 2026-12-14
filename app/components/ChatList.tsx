@@ -11,7 +11,7 @@ import { latestTabEmail } from "../lib/chatTabEmails";
 import { customTabValue, customTabName } from "../lib/customTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
-import { chatRowActions, horizontalSwipeOwner, listTime, LONG_PRESS_MS, movedBeyondSlop, ROW_ACTION_WIDTH, ROW_REVEAL, rowSwipeEnd, rowSwipeOffset, type ChatRowAct } from "../lib/chatListUi";
+import { chatRowActions, unreadCountOf, horizontalSwipeOwner, listTime, LONG_PRESS_MS, movedBeyondSlop, ROW_ACTION_WIDTH, ROW_REVEAL, rowSwipeEnd, rowSwipeOffset, type ChatRowAct } from "../lib/chatListUi";
 import type { ChatListTab } from "../lib/filterMatch";
 
 // 種類のタブ（個人・グループ・スター付き・重要。そのあとに「タブを編集」で足したタブが続く。ラベルは条件から自動で付く。app/lib/customTabs.ts）
@@ -299,8 +299,8 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
     if (!latestEmail && !isDraft && !isEmptyManualGroup) return null;
 
     const isSelected = state.selectedIds.includes(sender);
-    // 表示されているメールに未読があるチャットは、名前と件名を太く・濃く出し、未読の数を紫のバッジで出す（Gmail の未読と同じ）
-    const unreadCount = visibleEmails.filter((e) => e.labelIds?.includes("UNREAD")).length;
+    // 表示されているメールに未読があるチャットは、名前と件名を太く・濃く出し、未読の数を紫のバッジで出す（Gmail の未読と同じ。自分が送ったメールは数えない）
+    const unreadCount = unreadCountOf(visibleEmails, (e) => actions.ownContextOf(e).isOwn);
     const hasUnread = unreadCount > 0;
     const hasStar = visibleEmails.some(isListedStarred);
     const isOpened = state.selectedSender === sender && !state.isMobile;
@@ -330,6 +330,9 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
     const rowActs = showBehind ? rowActionsOf(sender) : null;
     // チェックは選択モード中と、マウスのある端末（押すと選択モードに入る）で出す。タッチ端末は長押しのメニューの「選択」から入る
     const showCheck = inChatSelection || state.hasMouse;
+    // PC（マウス）の行のホバーの操作ボタン。出ている間は時刻・未読の数などを隠し、その位置を置き換える（重ねると時刻・バッジが読めなかった。2026-12-15）
+    const hoverBar = state.hasMouse && canRowSwipe && !isActionGrayedOut;
+    const hideOnHover = hoverBar ? "group-hover:invisible group-focus-within:invisible" : "";
 
     const name = actions.roomDisplayName(sender);
     const stateClass = isActionGrayedOut ? "opacity-30 pointer-events-none grayscale" : "";
@@ -401,7 +404,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
           <div className="flex-1 min-w-0">
             <div className="flex items-baseline justify-between gap-2">
               <span className={`truncate text-[0.9375rem] pointer-coarse:text-[1.0625rem] ${hasUnread ? "font-bold text-fg" : "font-semibold text-fg-2"}`}>{name}</span>
-              <span title={fullDate} className={`flex-shrink-0 text-xs tabular-nums ${hasUnread ? "text-primary font-bold" : "text-faint"}`}>{latestDate}</span>
+              <span title={fullDate} className={`flex-shrink-0 text-xs tabular-nums ${hasUnread ? "text-primary font-bold" : "text-faint"} ${hideOnHover}`}>{latestDate}</span>
             </div>
             {/* 「すべて」タブでは、どのアカウントのどの自分のアドレスで受け取ったチャットかを出す（ログインが切れていれば警告） */}
             {showOwnAddress && (() => {
@@ -426,7 +429,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                 {isDraft ? <span className="text-primary font-bold">新規作成中</span> : isEmptyManualGroup ? "まだメッセージがありません" : previewSubject}
               </span>
               {(config?.isPinned || hasStar || hasUnread) && (
-                <span className="flex-shrink-0 flex items-center gap-1.5">
+                <span className={`flex-shrink-0 flex items-center gap-1.5 ${hideOnHover}`}>
                   {hasStar && <StarIcon className="w-3.5 h-3.5 text-pin" />}
                   {config?.isPinned && <PinIcon className="w-3.5 h-3.5 text-pin" />}
                   <Badge count={unreadCount} />
@@ -435,13 +438,14 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             </div>
           </div>
         </div>
-        {/* PC（マウス）：行にホバー（またはキーボードでフォーカス）すると、時刻の位置に操作ボタン（アーカイブ・既読／未読・その他）。スワイプ・長押しメニューと同じ操作 */}
-        {state.hasMouse && canRowSwipe && !isActionGrayedOut && (
-          <div className="absolute right-3 top-2 hidden group-hover:flex group-focus-within:flex pointer-coarse:!hidden items-center gap-0.5 p-0.5 rounded-full bg-surface border border-line shadow-pop">
+        {/* PC（マウス）：行にホバー（またはキーボードでフォーカス）すると、時刻・未読の数の位置に操作ボタン（アーカイブ・既読／未読・その他）。スワイプ・長押しメニューと同じ操作。
+            行のホバーと同じ背景で、時刻・バッジ（hideOnHover で隠す）を置き換える */}
+        {hoverBar && (
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 hidden group-hover:flex group-focus-within:flex pointer-coarse:!hidden items-center gap-0.5 pl-2 rounded-full bg-hover">
             <IconButton label={actions.isArchivedRoom(sender) ? "アーカイブ解除" : "アーカイブ"} onClick={(e) => { e.stopPropagation(); const a = rowActionsOf(sender); runRowAction(sender, a.archive); }} className="!w-8 !h-8 pointer-coarse:!w-8 pointer-coarse:!h-8">
               <ArchiveIcon className="w-[18px] h-[18px]" />
             </IconButton>
-            <IconButton label={hasUnread ? "既読にする" : "未読にする"} onClick={(e) => { e.stopPropagation(); const a = rowActionsOf(sender); if (a.read) runRowAction(sender, a.read); }} className="!w-8 !h-8 pointer-coarse:!w-8 pointer-coarse:!h-8">
+            <IconButton label={rowActionsOf(sender).read === "read" ? "既読にする" : "未読にする"} onClick={(e) => { e.stopPropagation(); const a = rowActionsOf(sender); if (a.read) runRowAction(sender, a.read); }} className="!w-8 !h-8 pointer-coarse:!w-8 pointer-coarse:!h-8">
               <ReadIcon className="w-[18px] h-[18px]" />
             </IconButton>
             <IconButton label="その他の操作" aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); closeRow(sender); openMenu(sender); }} className="!w-8 !h-8 pointer-coarse:!w-8 pointer-coarse:!h-8">

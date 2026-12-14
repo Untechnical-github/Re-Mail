@@ -8,6 +8,7 @@ import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo, LabelChoiceList } from "./shared";
 import { EMPTY_SEARCH_MARKS, emailMatchesMarks, hasSearchMarks, toggleSearchLabel, searchAddressOptions, accountsForAddresses, matchesSelectedAddress, type SearchMarks } from "../../lib/searchMarks";
 import { selectableLabels } from "../../lib/gmailLabels";
+import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { EMPTY_ADVANCED, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, sameBoxes, searchAdvanced, summarizeAdvanced, type AdvancedCriteria } from "../../lib/advancedConditions";
 import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllKeys, toggleKey, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
 import { AdvancedConditionsEditor } from "./AdvancedConditionsEditor";
@@ -85,6 +86,11 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   // モーダルが開いた瞬間にタブとキーワードを初期化し、入力欄にフォーカスする
   useEffect(() => {
     if (!active) return;
+    // フィルターから戻ったときは、検索語・条件・結果をそのままにする（閉じているあいだもこの部品は残っていて、状態を持っている）
+    if (active.resume) {
+      const t = setTimeout(() => inputRef.current?.focus(), 50);
+      return () => clearTimeout(t);
+    }
     setKeyword("");
     setActiveTab("all");
     setSortOrder("newest");
@@ -423,8 +429,9 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             className="px-5 min-h-11 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint flex-shrink-0">
             {isServerSearching ? "検索中…" : "検索"}
           </button>
-          {/* フィルター（Gmail のフィルター）の入口。検索と設定の両方から開く（実体は1つ。README §14.8）。検索の履歴の上で入れ替えるので、閉じると一覧に戻る */}
-          <button type="button" onClick={() => setModal({ type: "filter_tool", targetMode: "all_chats", targets: [] })}
+          {/* フィルター（Gmail のフィルター）の入口。検索と設定の両方から開く（実体は1つ。README §14.8）。履歴を1つ積み、閉じる・戻るで検索に戻る
+              （以前は検索の履歴の上で入れ替えていたため、閉じると検索ごと閉じて検索語が消えていた。2026-12-15） */}
+          <button type="button" onClick={() => { setModal({ type: "filter_tool", targetMode: "all_chats", targets: [], returnTo: "search" }); window.history.pushState({ action: "modal" }, "", window.location.href); }}
             className="px-4 min-h-11 rounded-full text-sm font-bold bg-sunken text-fg-2 hover:bg-hover flex-shrink-0" title="フィルター">
             フィルター
           </button>
@@ -575,13 +582,16 @@ export function SearchModal({ app }: { app: MailAppHook }) {
               <span>{label}</span><span className="text-xs text-faint">{bulkCount(bulkTargets("move", chosen, mainEmail, d))}件</span>
             </button>
           ))}
+          {/* 送信済みのメールは移動できない（isActionBoxRestricted。アーカイブ・削除はできる）。すべて0件で理由が分からなかったため書く（2026-12-15） */}
+          {chosen.some(e => getFindBarBoxKey(e) === "sent") && <div className="px-3 pt-1 text-xs text-muted">送信済みのメールは移動できないため、件数に入りません（アーカイブ・削除はできます）。</div>}
           <Button variant="ghost" className="w-full mt-1" onClick={() => setBulkPanel("none")}>やめる</Button>
         </div>
       </Sheet>
       {/* 削除の確認 */}
       <Sheet open={bulkPanel === "delete" && chosen.length > 0} onClose={() => setBulkPanel("none")} label="削除の確認" z="z-[60]">
         <div className="p-4 space-y-3">
-          <div className="text-sm text-fg-2">{bulkCount(bulkTargets("delete", chosen, mainEmail))}件をゴミ箱へ移します（ゴミ箱・送信済みのメールは対象外）。よろしいですか？</div>
+          {/* 送信済みのメールも 2026-12-14 から削除できる（isActionBoxRestricted）。対象外はゴミ箱のメールだけ */}
+          <div className="text-sm text-fg-2">{bulkCount(bulkTargets("delete", chosen, mainEmail))}件をゴミ箱へ移します（ゴミ箱のメールは対象外）。よろしいですか？</div>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setBulkPanel("none")}>やめる</Button>
             <Button variant="danger" onClick={() => runBulk("delete")}>削除する</Button>

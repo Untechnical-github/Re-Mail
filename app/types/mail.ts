@@ -55,6 +55,10 @@ export type ModalState = {
   resetAccount?: string;
   // archive_list 用: 対象のアカウント（設定のアカウントのタブから開く。そのアカウントのアーカイブだけを出す）
   archiveAccount?: string;
+  // filter_tool 用: 検索から開いたとき "search"（閉じる・戻るで検索に戻る。2026-12-15）
+  returnTo?: "search";
+  // search 用: フィルターから戻ったとき true（検索語・条件を初期化しない）
+  resume?: boolean;
 } | null;
 
 // モーダルの対象の種類（チャット単位・メッセージ単位など）

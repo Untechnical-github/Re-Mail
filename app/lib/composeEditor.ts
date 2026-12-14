@@ -38,6 +38,8 @@ export type EditorCallbacks = {
   onDropFiles: (files: File[]) => void;
   // Enter（Shift・Ctrl・Alt・⌘ なし、変換中でない）を押したとき。true を返したら改行を入れない（Enter で送信。共通設定 uiPrefs.enterToSend）
   onEnterKey?: () => boolean;
+  // 入力があった（変換中も含む。プレースホルダをすぐ消すため。中身の通知 onChange は変換の確定と250ミリ秒の間をおいてから）
+  onTyping?: () => void;
 };
 
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|bmp)$/;
@@ -50,6 +52,9 @@ export function editorSrcDoc(allowRemoteImages: boolean): string {
   return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${img}; style-src 'unsafe-inline'; font-src data:">`
     + `<meta charset="utf-8"><style>`
     // 本文は16px（iOS Safari は16px未満の入力欄にフォーカスすると画面を拡大するため。行の高さ24pxと placeholder の text-[16px] に合わせる）
+    // color-scheme は画面（globals.css）と同じにする。違うとブラウザが iframe を不透明の白で塗り、ダークの入力欄に白い長方形が出て、
+    // 明るい文字（署名など）が読めなかった（2026-12-15 本番）。ライトは下の html.remail-light
+    + `html{color-scheme:dark}html.remail-light{color-scheme:light}`
     + `html,body{margin:0;background:transparent;color:#DEDAE9;font:16px/24px system-ui,-apple-system,"Segoe UI",sans-serif;caret-color:#fff}`
     + `body{padding:4px 8px;min-height:24px;outline:none;word-break:break-word;overflow-wrap:anywhere}`
     + `a{color:#B9A6FF}img{max-width:100%;height:auto}img.remail-selected{outline:2px solid #8B6DFF}`
@@ -104,9 +109,9 @@ export class ComposeEditorController {
       doc.addEventListener(type, fn as EventListener, true);
       this.listeners.push(() => doc.removeEventListener(type, fn as EventListener, true));
     };
-    on("compositionstart", () => { this.composing = true; });
+    on("compositionstart", () => { this.composing = true; this.cb.onTyping?.(); });
     on("compositionend", () => { this.composing = false; this.afterChange(); });
-    on("input", () => { if (!this.composing) this.afterChange(); else this.resize(); });
+    on("input", () => { this.cb.onTyping?.(); if (!this.composing) this.afterChange(); else this.resize(); });
     on("keydown", (e) => this.onKeyDown(e));
     on("paste", (e) => { void this.onPaste(e); });
     on("drop", (e) => { void this.onDrop(e); });

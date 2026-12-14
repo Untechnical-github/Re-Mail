@@ -299,10 +299,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     const subtitle = (() => {
       if (!full) return null;
       if (selectedGroupConfig?.isGroup) return `グループ・${(selectedGroupConfig.groupMembers || []).length}人`;
-      const firstPartner = (computed.groupedEmails[room] || []).find((e) => !isMineEmail(e, actions.ownAddressesFor(acct)));
-      if (!firstPartner) return null;
-      const addrMatch = firstPartner.from.match(/<([^>]+)>/);
-      return addrMatch ? addrMatch[1].trim() : firstPartner.from.trim();
+      // 相手のアドレスは返信の宛先と同じ決め方（roomPartner）。送ったメールしか無いチャットや、連携アカウントのアドレスを sendAs に持つアカウントで
+      // 届いたメールを「自分のメール」と見て相手が見つからず、自分のアドレスだけが出ていた（2026-12-15 本番）
+      try { return actions.getRoomAddress(room) || null; } catch { return null; }
     })();
     // 自分のアドレスが2つ以上あるアカウントでは、このチャットの自分のアドレスを小さく出す
     const showOwn = full && actions.ownAddressesFor(acct).length > 1;

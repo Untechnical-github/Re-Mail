@@ -298,6 +298,12 @@ describe("roomPartner", () => {
     expect(roomPartner([sent], "別の人", ME)).toEqual({ name: "", address: "x@example.com" });
     expect(roomPartner([], "a@example.com", ME)).toEqual({ name: "", address: "" });
   });
+  it("連携アカウントのアドレスを sendAs に持っていても、受信箱に届いたそのアドレスからのメールの差出人を相手にする（トークのヘッダー。2026-12-15）", () => {
+    const fromLinked = mkEmail({ id: "r", from: "家族 <family@example.com>", to: ME, labelIds: ["INBOX", "SENT"] });
+    const sent = mkEmail({ id: "s", isMe: true, from: ME, to: "家族 <family@example.com>", labelIds: ["SENT"] });
+    expect(roomPartner([sent, fromLinked], "家族", ME, ["family@example.com"])).toEqual({ name: "家族", address: "family@example.com" });
+    expect(roomPartner([sent], "家族", ME, ["family@example.com"]).address).toBe("family@example.com");
+  });
 });
 
 describe("normalizeAliasReceived（検索・削除などで使う一覧の整え方）", () => {

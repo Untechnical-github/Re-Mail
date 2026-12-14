@@ -61,3 +61,20 @@ describe("入力欄の文字の大きさ（iOS で拡大されない16px以上�
     expect(css.slice(0, block!.index)).not.toMatch(/@layer[^{]*\{[^}]*$/);
   });
 });
+
+// 画面と iframe の color-scheme が違うと、ブラウザが iframe を不透明の白で塗る（ダークの入力欄に白い長方形が出た。2026-12-15 本番）
+describe("入力欄の color-scheme（画面と同じにして背景を透かす）", () => {
+  it("既定（ダーク）は dark、ライトの印（remail-light）では light。背景は透明のまま", () => {
+    const html = editorSrcDoc(false);
+    expect(html).toMatch(/html\{color-scheme:dark\}/);
+    expect(html).toMatch(/html\.remail-light\{color-scheme:light\}/);
+    expect(html).toMatch(/html,body\{[^}]*background:transparent/);
+    const css = readFileSync("app/globals.css", "utf8");
+    expect(css).toMatch(/:root[^{]*\{[^}]*color-scheme: dark/);
+    expect(css).toMatch(/html\[data-theme="light"\][^{]*\{[^}]*color-scheme: light/);
+  });
+  it("color-scheme は中の CSP の <meta> より後（CSP は <head> の先頭のまま）", () => {
+    const html = editorSrcDoc(false);
+    expect(html.indexOf('http-equiv="Content-Security-Policy"')).toBeLessThan(html.indexOf("color-scheme"));
+  });
+});

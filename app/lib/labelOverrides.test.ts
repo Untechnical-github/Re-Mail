@@ -123,3 +123,31 @@ describe("stillUnloaded（読み込めなかったメールの表示の残りを
     expect(stillUnloaded({}, [], ME)).toEqual({});
   });
 });
+
+describe("既読・未読の操作の記録（未読に戻したメールを古い差分で既読に戻さない。2026-12-15）", () => {
+  it("未読に戻した直後に、既読のときの古いラベル（差分同期）が届いても未読のまま。既読にした直後の古い未読も既読のまま", () => {
+    const map: LabelOverrides = new Map();
+    recordLabelOverrides(map, [{ id: "s1", accountId: ME }], { UNREAD: true }, ME, NOW);
+    const synced = applySyncResult([mail("s1", ["SENT", "UNREAD"])], { messages: [], labelUpdates: [{ id: "s1", labelIds: ["SENT"] }], deleted: [] }, { inbox: true, archive: false, spam: false, trash: false, sent: true }, ME, ME);
+    expect(applyLabelOverrides(synced, map, ME, NOW + 5000)[0].labelIds).toContain("UNREAD");
+    recordLabelOverrides(map, [{ id: "s1", accountId: ME }], { UNREAD: false }, ME, NOW + 6000);
+    expect(applyLabelOverrides([mail("s1", ["SENT", "UNREAD"])], map, ME, NOW + 7000)[0].labelIds).toEqual(["SENT"]);
+  });
+  it("記録の時間を過ぎたら Gmail の状態に従う（境界：ちょうどまでは効く）", () => {
+    const map: LabelOverrides = new Map();
+    recordLabelOverrides(map, [{ id: "s1", accountId: ME }], { UNREAD: true }, ME, NOW);
+    expect(applyLabelOverrides([mail("s1", ["SENT"])], map, ME, NOW + LABEL_OVERRIDE_MS)[0].labelIds).toContain("UNREAD");
+    expect(applyLabelOverrides([mail("s1", ["SENT"])], map, ME, NOW + LABEL_OVERRIDE_MS + 1)[0].labelIds).toEqual(["SENT"]);
+  });
+  it("失敗したら UNREAD の記録だけ消す。再読み込みをまたいで UNREAD の記録も読める（ほかのシステムのラベルは読まない）", () => {
+    const map: LabelOverrides = new Map();
+    recordLabelOverrides(map, [{ id: "s1", accountId: ME }], { UNREAD: true, STARRED: true }, ME, NOW);
+    const st = memStorage();
+    saveLabelOverrides(st, map, NOW);
+    expect(loadLabelOverrides(st, NOW + 1).get(`${ME}|s1`)?.labels).toEqual({ UNREAD: true, STARRED: true });
+    st.setItem(LABEL_OVERRIDES_STORAGE_KEY, JSON.stringify([[`${ME}|s2`, { labels: { INBOX: false, TRASH: true }, at: NOW }]]));
+    expect(loadLabelOverrides(st, NOW + 1).size).toBe(0);
+    clearLabelOverrides(map, [{ id: "s1", accountId: ME }], ME, ["UNREAD"]);
+    expect(map.get(`${ME}|s1`)?.labels).toEqual({ STARRED: true });
+  });
+});

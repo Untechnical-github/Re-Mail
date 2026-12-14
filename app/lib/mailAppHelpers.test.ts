@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mapWithConcurrency, reconcileFakeSentEmails, parseAddressSet, sameAddressSet, countOccurrences, restorableSelectionMode } from "./mailAppHelpers";
+import { mapWithConcurrency, reconcileFakeSentEmails, parseAddressSet, sameAddressSet, countOccurrences, restorableSelectionMode, modalAfterPop } from "./mailAppHelpers";
 import type { Email } from "../types/email";
 
 const mail = (over: Partial<Email>): Email => ({ id: "x", threadId: "t", subject: "件名", from: "a@example.com", to: "b@example.com", date: "2026-01-01T00:00:00Z", body: "", snippet: "", labelIds: [], ...over } as Email);
@@ -89,5 +89,17 @@ describe("restorableSelectionMode", () => {
     expect(restorableSelectionMode("toString")).toBeNull();
     expect(restorableSelectionMode(null)).toBeNull();
     expect(restorableSelectionMode(1)).toBeNull();
+  });
+});
+
+describe("modalAfterPop（戻ったあとのモーダル）", () => {
+  it("検索から開いたフィルターを閉じたら検索に戻る（検索語は残す）", () => {
+    expect(modalAfterPop({ type: "filter_tool", targetMode: "all_chats", targets: [], returnTo: "search" }, { action: "modal" })).toEqual({ type: "search", targetMode: "all_chats", targets: [], resume: true });
+  });
+  it("設定などから開いたフィルター・検索・ほかの履歴へ戻ったときは閉じる", () => {
+    expect(modalAfterPop({ type: "filter_tool", targetMode: "all_chats", targets: [] }, { action: "modal" })).toBeNull();
+    expect(modalAfterPop({ type: "filter_tool", targetMode: "all_chats", targets: [], returnTo: "search" }, null)).toBeNull();
+    expect(modalAfterPop({ type: "search", targetMode: "all_chats", targets: [] }, { action: "modal" })).toBeNull();
+    expect(modalAfterPop(null, { action: "modal" })).toBeNull();
   });
 });

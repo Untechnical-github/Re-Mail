@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Email } from "../types/email";
+import { getFindBarBoxKey } from "./filterMatch";
 import { selectedEmails, bulkTargets, bulkCount, allStarred, allRead, toggleKey, toggleAllKeys } from "./searchSelection";
 
 const ME = "me@example.com", B = "b@example.com";
@@ -32,5 +33,21 @@ describe("検索結果の選択と一括操作の対象", () => {
     expect([...toggleKey(s, "a")]).toEqual([]);
     expect([...toggleAllKeys(new Set(["a"]), ["a", "b"])].sort()).toEqual(["a", "b"]);
     expect([...toggleAllKeys(new Set(["a", "b", "c"]), ["a", "b"])]).toEqual(["c"]);
+  });
+});
+
+describe("送信済みのメールのアーカイブ・移動（2026-12-15 本番の確認。README §12.1 の isActionBoxRestricted のとおり）", () => {
+  it("受信箱にも入った送ったメールはアーカイブでき（INBOX を外すだけ）、外したあとも場所は送信済みのまま（検索の「アーカイブ」には出ない）", () => {
+    const sentCopy = mail("s1", ["SENT", "INBOX"], ME, { from: ME, isMe: true });
+    expect(getFindBarBoxKey(sentCopy)).toBe("sent");
+    expect(bulkCount(bulkTargets("archive", [sentCopy], ME))).toBe(1);
+    const archived = { ...sentCopy, labelIds: ["SENT"] };
+    expect(getFindBarBoxKey(archived)).toBe("sent");
+  });
+  it("送信済みのメールは移動できないので、どの移動先も0件（受け取ったメールは数える）", () => {
+    const sent = mail("s1", ["SENT"], ME, { from: ME, isMe: true });
+    const received = mail("r1", [], ME);
+    for (const to of ["INBOX", "ARCHIVE", "SPAM", "TRASH"] as const) expect(bulkCount(bulkTargets("move", [sent], ME, to))).toBe(0);
+    expect(bulkCount(bulkTargets("move", [sent, received], ME, "INBOX"))).toBe(1);
   });
 });

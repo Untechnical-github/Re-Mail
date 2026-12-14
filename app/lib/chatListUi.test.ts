@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   avatarInitial, avatarHue, listTime, isChatActionRestricted, chatRowActions, movedBeyondSlop, TAP_SLOP,
-  horizontalSwipeOwner, LIST_EDGE_ZONE, rowSwipeOffset, rowSwipeEnd, ROW_REVEAL,
+  horizontalSwipeOwner, LIST_EDGE_ZONE, rowSwipeOffset, rowSwipeEnd, ROW_REVEAL, unreadCountOf,
 } from "./chatListUi";
+import { isOwnMail } from "./groupEmails";
 
 describe("avatarInitial", () => {
   it("先頭の1文字を大文字で。空・空白だけは「?」", () => {
@@ -144,5 +145,20 @@ describe("rowSwipeEnd", () => {
     expect(rowSwipeEnd(0, w, 1)).toBe("close");
     expect(rowSwipeEnd(NaN, w, 0)).toBe("close");
     expect(rowSwipeEnd(100, 0, 0)).toBe("close");
+  });
+});
+
+describe("unreadCountOf（一覧の未読の数）", () => {
+  const ME = "me@example.com";
+  const isOwn = (e: { from: string; to: string; labelIds: string[]; isMe?: boolean }) => isOwnMail({ cc: undefined, ...e }, [ME]);
+  it("自分が送ったメールの写し（グループ・自分あてで受信箱と未読が付いたもの）は数えない（2026-12-15）", () => {
+    const list = [
+      { from: "家族 <family@example.com>", to: ME, labelIds: ["INBOX", "UNREAD"] },
+      { from: ME, to: "family@example.com", labelIds: ["SENT", "INBOX", "UNREAD"] },
+      { from: "fake", to: "x@example.com", labelIds: ["SENT", "UNREAD"], isMe: true },
+      { from: "家族 <family@example.com>", to: ME, labelIds: ["INBOX"] },
+    ];
+    expect(unreadCountOf(list, isOwn)).toBe(1);
+    expect(unreadCountOf([], isOwn)).toBe(0);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ariaChecked, moveIndex, isNavKey, badgeLabel, BADGE_MAX, filterOptions, MAX_OPTION_SEARCH } from "./uiKit";
+import { ariaChecked, moveIndex, isNavKey, badgeLabel, BADGE_MAX, filterOptions, MAX_OPTION_SEARCH, popoverPlacement, POPOVER_GAP, POPOVER_MARGIN } from "./uiKit";
 
 describe("ariaChecked", () => {
   it("3つの状態と真偽を aria-checked にする", () => {
@@ -80,5 +80,29 @@ describe("filterOptions", () => {
   it("入力は上限で切る", () => {
     const long = [{ text: "a".repeat(MAX_OPTION_SEARCH) }];
     expect(filterOptions(long, "a".repeat(MAX_OPTION_SEARCH + 40))).toHaveLength(1);
+  });
+});
+
+describe("popoverPlacement", () => {
+  const anchor = { top: 100, bottom: 136, left: 20, width: 176 };
+  it("下に入るならボタンの下に出す", () => {
+    expect(popoverPlacement(anchor, 800, 288)).toEqual({ top: 136 + POPOVER_GAP, left: 20, width: 176, maxHeight: 288 });
+  });
+  it("下が狭く上が広いなら上に出し、上の空きに縮める", () => {
+    const low = { top: 600, bottom: 636, left: 0, width: 100 };
+    const r = popoverPlacement(low, 700, 288);
+    expect(r.top).toBeUndefined();
+    expect(r.bottom).toBe(700 - 600 + POPOVER_GAP);
+    expect(r.maxHeight).toBe(288);
+  });
+  it("上下どちらも足りなければ広いほうに出して縮める（境界：ちょうど入る）", () => {
+    const exact = { top: 10, bottom: 40, left: 0, width: 100 };
+    expect(popoverPlacement(exact, 40 + POPOVER_GAP + POPOVER_MARGIN + 288, 288).maxHeight).toBe(288);
+    const r = popoverPlacement({ top: 200, bottom: 230, left: 0, width: 100 }, 400, 288);
+    expect(r.bottom).toBe(400 - 200 + POPOVER_GAP);
+    expect(r.maxHeight).toBe(200 - POPOVER_GAP - POPOVER_MARGIN);
+  });
+  it("画面が極端に狭くても高さは負にしない", () => {
+    expect(popoverPlacement({ top: 0, bottom: 30, left: 0, width: 10 }, 20, 288).maxHeight).toBe(0);
   });
 });

@@ -1,6 +1,6 @@
 // useMailApp.ts から分けた、React に依存しない小さな計算（一覧の取得・グループ・検索バー・画面の状態の復元）
 import type { Email } from "../types/email";
-import type { SelectionMode } from "../types/mail";
+import type { ModalState, SelectionMode } from "../types/mail";
 
 // 同時実行数を制限しつつ配列の各要素に非同期処理を適用する。連携アカウント数が多い場合に
 // 全アカウントを一斉にPromise.allで叩くと、各アカウントのメール取得（内部でさらにメッセージ
@@ -83,4 +83,12 @@ const SELECTION_MODES: Record<SelectionMode, true> = {
 export function restorableSelectionMode(value: unknown): Exclude<SelectionMode, "none"> | null {
   if (typeof value !== "string" || value === "none" || !Object.prototype.hasOwnProperty.call(SELECTION_MODES, value)) return null;
   return value as Exclude<SelectionMode, "none">;
+}
+
+// 戻る（popstate）のあとのモーダル。ふつうは閉じる。検索から開いたフィルター（returnTo: "search"）を閉じて検索の履歴（action: "modal"）に
+// 戻ったときだけ、検索に戻る（resume で検索語・条件を初期化しない）。以前は検索ごと閉じて検索語が消えていた（2026-12-15）
+export function modalAfterPop(prev: ModalState, historyState: unknown): ModalState {
+  const action = historyState && typeof historyState === "object" ? (historyState as { action?: unknown }).action : undefined;
+  if (prev?.type === "filter_tool" && prev.returnTo === "search" && action === "modal") return { type: "search", targetMode: "all_chats", targets: [], resume: true };
+  return null;
 }

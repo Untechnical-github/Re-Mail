@@ -188,7 +188,7 @@ export function useMailboxActions({
   // メールの移動・削除（ゴミ箱へ）を Gmail に反映する。連携アカウントのメールは、そのアカウントとして送る
   // （accountEmail を付けないとメインアカウントのトークンが使われ、連携アカウントのメールには効かないため）。
   // 画面はもう移した表示になっているので、失敗したら再読み込みで元に戻ることと次の行動を伝える（絶対ルール3）
-  const postMailboxChange = (kind: "move" | "delete" | "read" | "unread", ids: string[], destination?: MoveDestination, account?: string) => {
+  const postMailboxChange = (kind: "move" | "delete" | "read" | "unread", ids: string[], destination?: MoveDestination, account?: string, onFail?: (accountEmail: string, accountIds: string[]) => void) => {
     const myEmail = session?.user?.email || "";
     // 送信直後の仮 ID は Gmail に無いので送らない。アカウントは呼ぶ側が渡したもの、無ければ操作した場所（開いているチャット）のもの
     const groups = groupIdsByAccount(ids.filter(id => !id.startsWith("fake-")), id => targetAccount(id, account), myEmail);
@@ -203,6 +203,7 @@ export function useMailboxActions({
         .then(res => {
           if (res.ok) return;
           logWarn(`${kind}.request`, { status: res.status, count: accountIds.length });
+          onFail?.(accountEmail, accountIds);
           showErrorToast(res.status === 401
             ? `${label}がGmailに反映されませんでした（ログインが切れています）。プロフィールのボタンから再ログインしてから、もう一度お試しください。`
             : kind === "read" || kind === "unread"
@@ -212,6 +213,7 @@ export function useMailboxActions({
         })
         .catch(e => {
           logError(`${kind}.request`, {}, e);
+          onFail?.(accountEmail, accountIds);
           showErrorToast(`${label}がGmailに反映されなかった可能性があります。通信状況を確認し、再読み込みして確かめてください。`);
         });
     });
@@ -235,10 +237,20 @@ export function useMailboxActions({
       const labels = (e.labelIds || []).filter(l => l !== "UNREAD");
       return { ...e, labelIds: read ? labels : [...labels, "UNREAD"] };
     };
+    // 既読・未読もスターと同じく操作を記録する（labelOverrides）。記録が無かったため、操作より前の状態を持った差分同期などの結果が
+    // 届くと、未読に戻したメールがすぐ既読に戻って見えていた（2026-12-15 本番）。失敗したら記録だけ消す（画面は再読み込みで戻る）
+    const myEmail = session?.user?.email || "";
+    const storage = typeof window === "undefined" ? null : window.sessionStorage;
+    const refs = allUniqueEmails.filter(e => changedSet.has(e.id) && isTargetCopy(e, account)).map(e => ({ id: e.id, accountId: e.accountId || myEmail }));
+    recordLabelOverrides(labelOverridesRef.current, refs, { UNREAD: !read }, myEmail, Date.now());
+    saveLabelOverrides(storage, labelOverridesRef.current, Date.now());
     setEmails(prev => prev.map(update));
     changed.forEach(id => readInFlightRef.current.add(id));
     if (!read) changed.forEach(id => manualUnreadRef.current.add(id));
-    postMailboxChange(read ? "read" : "unread", changed, undefined, account);
+    postMailboxChange(read ? "read" : "unread", changed, undefined, account, (accountEmail, accountIds) => {
+      clearLabelOverrides(labelOverridesRef.current, accountIds.map(id => ({ id, accountId: accountEmail })), myEmail, ["UNREAD"]);
+      saveLabelOverrides(storage, labelOverridesRef.current, Date.now());
+    });
     // 送り終わったら、自動の既読でもう一度送れるようにする
     setTimeout(() => changed.forEach(id => readInFlightRef.current.delete(id)), 5000);
   };
