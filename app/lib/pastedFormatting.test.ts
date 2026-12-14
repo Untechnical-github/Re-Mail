@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
 import { sanitizeHtml } from "./composeHtml";
 import { finalizeOutgoing, type FinalizeInput } from "./outgoingMail";
@@ -33,5 +35,16 @@ describe("貼り付けた書式を保って送る", () => {
   });
   it("下書きから読み戻すとき（trusted の安全化）も書式は崩れない", () => {
     expect(sanitizeHtml(safe, "trusted")).toBe(safe);
+  });
+});
+
+describe("書式を選ぶ入口（画面の部品）は出さない", () => {
+  it("「Aa」と、文字を選んだときの小さな書式バーは、どちらもオフ（戻すときだけ true にする）", () => {
+    const composer = readFileSync(resolve(__dirname, "../components/Composer.tsx"), "utf8");
+    const editor = readFileSync(resolve(__dirname, "../components/ComposeEditor.tsx"), "utf8");
+    expect(composer).toMatch(/const FORMAT_TOOLBAR_ENABLED = false;/);
+    expect(editor).toMatch(/export const SELECTION_FORMAT_BAR_ENABLED = false;/);
+    // 文字を選んだだけでは出ない（画像を選んだときのバーだけ残る）
+    expect(editor).toMatch(/\(SELECTION_FORMAT_BAR_ENABLED && fmt\.hasSelection\) \|\| fmt\.image/);
   });
 });

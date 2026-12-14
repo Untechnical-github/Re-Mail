@@ -89,6 +89,10 @@ function ColorGrid({ onPick }: { onPick: (kind: "text" | "background", hex: stri
   );
 }
 
+// 文字を選んだときに出す小さな書式バー（太字・斜体・下線・リンク・色・書式をクリア）を出すか。「Aa」（すべての書式）をやめたので、書式を選べる入口を残さない。
+// 部品は残してあり、戻すときはこの値を true にする。貼り付けた書式を保って送る動き・下書きで保つ動きには関係しない
+export const SELECTION_FORMAT_BAR_ENABLED = false;
+
 export function ComposeEditor(props: Props) {
   const { loadSeq, loadHtml, loadImages, allowRemoteImages, disabled, placeholder, bodyEmpty, fullBarOpen, apiRef } = props;
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -184,7 +188,8 @@ export function ComposeEditor(props: Props) {
   );
 
   // 文字を選んだときの小さなバー（スマホでは画面の下＝キーボードの上に出す）
-  const floating = !disabled && (fmt.hasSelection || fmt.image) && fmt.rect;
+  // 文字を選んだときの小さな書式バーは 2026-12-14 に出さないことにした（SELECTION_FORMAT_BAR_ENABLED。README §14.4）。画像を選んだときの大きさ・削除のバーは残す
+  const floating = !disabled && ((SELECTION_FORMAT_BAR_ENABLED && fmt.hasSelection) || fmt.image) && fmt.rect;
   const floatStyle: React.CSSProperties | undefined = floating && fmt.rect ? (() => {
     const vv = typeof window !== "undefined" ? window.visualViewport : null;
     const narrow = typeof window !== "undefined" && window.innerWidth < 768;
