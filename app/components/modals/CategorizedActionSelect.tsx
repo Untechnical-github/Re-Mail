@@ -31,9 +31,9 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   const boxOf = (key: string) => key.slice(key.lastIndexOf(KEY_SEP) + KEY_SEP.length);
 
   const isBoxRestricted = (box: string): boolean => {
-    // アーカイブはアーカイブ済み・送信済みのメールには使えない（filterMatch.ts の isActionBoxRestricted と同じ）
-    if (action === "archive") return box === "ARCHIVE" || box === "SENT";
-    if (action === "delete") return box === "TRASH" || box === "SENT";
+    // アーカイブはアーカイブ済み、削除はゴミ箱のメールには使えない。移動は送信済みでは使えない（filterMatch.ts の isActionBoxRestricted と同じ）
+    if (action === "archive") return box === "ARCHIVE";
+    if (action === "delete") return box === "TRASH";
     if (action === "move") return box === "SENT";
     return false;
   };

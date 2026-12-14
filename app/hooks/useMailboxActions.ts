@@ -247,7 +247,8 @@ export function useMailboxActions({
   // 確認モーダル経由の実行とほかのフックの両方から呼べる
   const applyDeleteToIds = (ids: string[], account?: string) => {
     const deleteEmails = allUniqueEmails.filter((e) => ids.includes(e.id) && isTargetCopy(e, account));
-    const trashIds = deleteEmails.filter(e => !e.labelIds?.includes("TRASH") && !e.labelIds?.includes("SENT") && !e.isMe).map(e => e.id);
+    // ゴミ箱にないメール（送ったメールも 2026-12-14 から削除できる。isActionBoxRestricted と同じ）
+    const trashIds = deleteEmails.filter(e => !isActionBoxRestricted("delete", getFindBarBoxKey(e))).map(e => e.id);
     if (trashIds.length === 0) return;
     try {
       const applyTrashLabels = (e: Email): Email => {
@@ -325,7 +326,7 @@ export function useMailboxActions({
   };
 
   // メールのアーカイブ（Gmail の「アーカイブ」と同じ。受信箱・迷惑メール・ゴミ箱から外す）。その1通だけを動かし、チャットは一覧に残る。
-  // アーカイブ済み・送信済みのメールは対象にしない（isActionBoxRestricted と同じ決まり）。
+  // アーカイブ済みのメールは対象にしない（isActionBoxRestricted と同じ決まり。送ったメールは純正と同じく受信箱から外すだけで送信済みに残る）。
   const applyArchiveToIds = (ids: string[], account?: string) => {
     const wanted = new Set(ids);
     const targets = allUniqueEmails

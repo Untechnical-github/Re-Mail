@@ -32,14 +32,15 @@ export function ConfirmDeleteModal({ app, modal }: { app: MailAppHook; modal: No
   const { executeConfirmedAction, safeBack } = app.actions;
   const targetEmails = getActionableEmails(app, modal.targets, modal.targetMode);
   
-  // ★修正: 対象となるのは「送信済みでもゴミ箱でもない」メールのみ
-  const liveEmails = targetEmails.filter(e => !e.labelIds?.includes("SENT") && !e.isMe && !e.labelIds?.includes("TRASH"));
+  // 対象はゴミ箱にないメール（送ったメールも 2026-12-14 から削除できる。場所の分け方は getFindBarBoxKey）
+  const liveEmails = targetEmails.filter(e => !isActionBoxRestricted("delete", getFindBarBoxKey(e)));
+  const countOf = (box: string) => liveEmails.filter(e => getFindBarBoxKey(e) === box).length;
+  const inboxCount = countOf("inbox");
+  const sentCount = countOf("sent");
+  const spamCount = countOf("spam");
+  const archiveCount = countOf("archive");
   
-  const inboxCount = liveEmails.filter(e => e.labelIds?.includes("INBOX")).length;
-  const spamCount = liveEmails.filter(e => e.labelIds?.includes("SPAM")).length;
-  const archiveCount = liveEmails.filter(e => !e.labelIds?.includes("INBOX") && !e.labelIds?.includes("SPAM")).length;
-  
-  const toTrashCount = inboxCount + archiveCount + spamCount;
+  const toTrashCount = liveEmails.length;
   
   return (
     <div className="p-5">
@@ -51,7 +52,7 @@ export function ConfirmDeleteModal({ app, modal }: { app: MailAppHook; modal: No
         <div className="font-bold text-gray-400 border-b border-[#1E1F22] pb-1 mb-2 text-xs">【処理の内訳】</div>
         {toTrashCount > 0 ? (
           <div>
-            ・受信箱: {inboxCount}件 / アーカイブ: {archiveCount}件 / 迷惑: {spamCount}件 <br/>
+            ・受信箱: {inboxCount}件 / 送信済み: {sentCount}件 / アーカイブ: {archiveCount}件 / 迷惑: {spamCount}件 <br/>
             <span className="text-[#FEE75C] ml-3">→ ゴミ箱へ移動します。</span>
           </div>
         ) : (

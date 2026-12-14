@@ -11,9 +11,9 @@ describe("検索結果の選択と一括操作の対象", () => {
     expect(selectedEmails(new Set([`${B}|1`]), list, ME).map(e => e.accountId)).toEqual([B]);
     expect(selectedEmails(new Set([`${ME}|1`, `${ME}|1`]), list, ME)).toHaveLength(1);
   });
-  it("場所で使えない操作は外す：アーカイブ（アーカイブ済み・送信済み以外）、削除（ゴミ箱・送信済み以外）、移動（送信済み以外・同じ場所以外）。仮 ID は送らない", () => {
-    expect(Object.fromEntries(bulkTargets("archive", list, ME))).toEqual({ [ME]: ["1", "4"], [B]: ["1"] });
-    expect(Object.fromEntries(bulkTargets("delete", list, ME))).toEqual({ [ME]: ["1", "2"], [B]: ["1"] });
+  it("場所で使えない操作は外す：アーカイブ（アーカイブ済み以外。送信済みは使える）、削除（ゴミ箱以外。送信済みは使える）、移動（送信済み以外・同じ場所以外）。仮 ID は送らない", () => {
+    expect(Object.fromEntries(bulkTargets("archive", list, ME))).toEqual({ [ME]: ["1", "3", "4"], [B]: ["1"] });
+    expect(Object.fromEntries(bulkTargets("delete", list, ME))).toEqual({ [ME]: ["1", "2", "3"], [B]: ["1"] });
     expect(Object.fromEntries(bulkTargets("move", list, ME, "INBOX"))).toEqual({ [ME]: ["2", "4"] });
     expect(bulkTargets("move", list, ME).size).toBe(0);
   });

@@ -464,7 +464,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
         const msg = app.actions.messageCopy(id);
         if (!msg) return true;
         // 場所ごとの決まりは filterMatch.ts の isActionBoxRestricted（場所は getFindBarBoxKey。ゴミ箱にある送ったメールはゴミ箱として受信箱へ戻せる）。
-        // スターはどの場所のメールにも付けられる（純正 Gmail と同じ）。アーカイブはアーカイブ済み・送信済みのメールには使えない
+        // スターはどの場所のメールにも付けられる（純正 Gmail と同じ）。アーカイブはアーカイブ済み、削除はゴミ箱、移動は送信済みのメールには使えない（送信済みのアーカイブ・削除は 2026-12-14 から使える）
         if (action === "archive" || action === "delete" || action === "move") return isActionBoxRestricted(action, getFindBarBoxKey(msg));
       }
       return false;

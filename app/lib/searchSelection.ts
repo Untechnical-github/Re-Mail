@@ -1,6 +1,6 @@
 // 検索結果のメールを選んでまとめて操作するときの、アカウントごとの対象（README §14.7）。
 // 選んだメールはアカウント＋ID（mailIdentity）で持つ（連携アカウントどうしで同じ ID のメールがあるため）。
-// 場所で使えない操作（アーカイブ済み・送信済みのアーカイブ、ゴミ箱・送信済みの削除、送信済みの移動。isActionBoxRestricted）と、
+// 場所で使えない操作（アーカイブ済みのアーカイブ、ゴミ箱の削除、送信済みの移動。isActionBoxRestricted）と、
 // 送信直後の仮 ID・すでにその状態のメールは対象から外す。アカウントごとに Gmail へ送る
 import type { Email } from "../types/email";
 import { getFindBarBoxKey, isActionBoxRestricted } from "./filterMatch";

@@ -86,13 +86,16 @@ describe("未読・既読の条件", () => {
       expect(isActionBoxRestricted("unread", box)).toBe(false);
     }
   });
-  it("アーカイブは受信箱・迷惑メール・ゴミ箱のメールにだけ使える（アーカイブ済み・送信済みは対象外）", async () => {
+  it("アーカイブはアーカイブ済み以外に使える（送信済みも 2026-12-14 から。削除はゴミ箱以外、移動は送信済み以外）", async () => {
     const { isActionBoxRestricted } = await import("./filterMatch");
     expect(isActionBoxRestricted("archive", "inbox")).toBe(false);
     expect(isActionBoxRestricted("archive", "spam")).toBe(false);
     expect(isActionBoxRestricted("archive", "trash")).toBe(false);
     expect(isActionBoxRestricted("archive", "archive")).toBe(true);
-    expect(isActionBoxRestricted("archive", "sent")).toBe(true);
+    expect(isActionBoxRestricted("archive", "sent")).toBe(false);
+    expect(isActionBoxRestricted("delete", "sent")).toBe(false);
+    expect(isActionBoxRestricted("delete", "trash")).toBe(true);
+    expect(isActionBoxRestricted("move", "sent")).toBe(true);
   });
 });
 
