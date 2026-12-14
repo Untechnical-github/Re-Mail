@@ -31,6 +31,8 @@ export type UiPrefs = {
   fontSize?: FontSize;
   // Enter で送る（Shift+Enter で改行）。既定はオフ（Enter は改行）
   enterToSend?: boolean;
+  // 本文のリンクのプレビューを出す（サーバーがリンク先に接続する）。既定はオフ（オフのときは一切つながない）
+  linkPreview?: boolean;
   startupTab?: StartupTab;
   // チャット一覧の上のアドレスのタブの並び（タブのキー。無いものは後ろに元の順で）・隠すタブ
   accountTabOrder?: string[];
@@ -58,6 +60,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   const theme = pick(o.theme, THEME_CHOICES); if (theme) out.theme = theme;
   const fontSize = pick(o.fontSize, FONT_SIZE_CHOICES); if (fontSize) out.fontSize = fontSize;
   if (typeof o.enterToSend === "boolean") out.enterToSend = o.enterToSend;
+  if (typeof o.linkPreview === "boolean") out.linkPreview = o.linkPreview;
   const startupTab = pick(o.startupTab, STARTUP_TAB_CHOICES); if (startupTab) out.startupTab = startupTab;
   const order = strList(o.accountTabOrder); if (order) out.accountTabOrder = order;
   const hidden = strList(o.hiddenAccountTabs); if (hidden) out.hiddenAccountTabs = hidden;

@@ -93,6 +93,7 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
           ["テーマ", THEME_CHOICES, app.state.uiPrefs.theme || "dark", (v: string) => app.actions.setUiPrefs({ theme: v as Theme })],
           ["文字サイズ", FONT_SIZE_CHOICES, app.state.uiPrefs.fontSize || "normal", (v: string) => app.actions.setUiPrefs({ fontSize: v as FontSize })],
           ["Enter キーで送信", [{ value: "off", label: "オフ" }, { value: "on", label: "オン" }], app.state.uiPrefs.enterToSend ? "on" : "off", (v: string) => app.actions.setUiPrefs({ enterToSend: v === "on" })],
+          ["リンクプレビュー", [{ value: "off", label: "オフ" }, { value: "on", label: "オン" }], app.state.uiPrefs.linkPreview ? "on" : "off", (v: string) => app.actions.setUiPrefs({ linkPreview: v === "on" })],
         ] as const).map(([label, choices, current, set], i) => (
           <div key={label} className={`bg-[#2B2D31] rounded p-3${i > 0 ? " mt-3" : ""}`}>
             <div className="text-sm font-bold text-gray-200 mb-2">{label}</div>

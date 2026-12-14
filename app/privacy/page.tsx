@@ -25,7 +25,7 @@ export default function PrivacyPage() {
     <main className="min-h-screen bg-[#313338] text-gray-200">
       <div className="mx-auto max-w-3xl px-6 py-10 leading-relaxed break-words">
         <h1 className="mb-4 text-2xl font-extrabold text-[#5865F2] sm:text-3xl">Re:Mail プライバシーポリシー</h1>
-        <p className="mb-6 text-sm text-gray-400">制定日：2026年11月11日</p>
+        <p className="mb-6 text-sm text-gray-400">制定日：2026年11月11日<br />改定日：2026年12月14日</p>
         <p>Re:Mail（以下「本サービス」）は、Gmail を相手ごとのチャットの形で読み書きできるようにする Web アプリです。本サービスは Google アカウントとメールという大切な情報を扱うため、<strong className="text-white">メールを預からないこと、外に出さないこと</strong>を前提に作っています。このページでは、本サービスがどんな情報を、どう扱うかを説明します。</p>
 
         <H2>1. 本サービスが扱う情報</H2>
@@ -76,8 +76,9 @@ export default function PrivacyPage() {
           <li>法令に基づいて開示を求められた場合は、法令の範囲で対応します。</li>
         </List>
 
-        <H2>4. HTML メールの画像</H2>
+        <H2>4. HTML メールの画像とリンクプレビュー</H2>
         <p>HTML メールに含まれる外部の画像（開封を送り手に知らせる「トラッキングピクセル」を含む）は、利用者が表示を選んだとき、または利用者がそう設定したときにだけ読み込みます。</p>
+        <p className="mt-2">「リンクプレビュー」の設定（最初はオフ）を<strong className="text-white">オンにしたときだけ</strong>、メール本文のリンク先に本サービスのサーバーから接続し、ページのタイトル・説明・画像を取得して表示します。オフのあいだは接続しません。接続するときに、利用者の IP アドレス・Cookie・メールの中身は送らず、取得した内容はサーバーに保存しません。ただし、リンク先には、そのリンクが読み込まれたことが伝わります（人ごとに違うリンクでは、誰あてのメールかも分かることがあります）。</p>
 
         <H2>5. Google API から受け取った情報の扱い</H2>
         <p className="mb-2">本サービスが Google API から受け取った情報の使用と、ほかのアプリへの転送は、<Ext href="https://developers.google.com/terms/api-services-user-data-policy">Google API サービスのユーザーデータに関するポリシー</Ext>（限定使用の要件を含む）に従います。具体的には、</p>

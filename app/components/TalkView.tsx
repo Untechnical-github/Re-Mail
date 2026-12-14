@@ -5,6 +5,7 @@ import type { MailAppHook } from "../hooks/useMailApp";
 import type { ChatConfig } from "../types/mail";
 import { HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize, StarIcon, ImportantIcon, WarningIcon } from "./ui";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
+import { LinkPreviews } from "./LinkPreviews";
 import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
 import { isInVisibleBoxes, isChatViewReady, BOX_LABELS } from "../lib/visibleBoxes";
 import { isStarred } from "../lib/starred";
@@ -403,6 +404,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                                 <div className="text-xs mt-1.5 opacity-60">もっと見る...</div>
                               )}
                            </div>
+                           {state.uiPrefs.linkPreview && <LinkPreviews email={email} />}
                            {email.attachments && email.attachments.length > 0 && (
                              <div className={`flex flex-wrap gap-2 mt-2 mx-1 ${isMe ? 'justify-end' : 'justify-start'}`}>
                                {email.attachments.map((att, attIdx) => {

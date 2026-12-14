@@ -5,9 +5,9 @@ const f = (o: Partial<SortFacts>): SortFacts => ({ unread: false, starred: false
 
 describe("sanitizeUiPrefs", () => {
   it("決まった値だけ残す", () => {
-    expect(sanitizeUiPrefs({ chatSort: "unread", theme: "light", fontSize: "large", enterToSend: true, startupTab: "main" }))
-      .toEqual({ chatSort: "unread", theme: "light", fontSize: "large", enterToSend: true, startupTab: "main" });
-    expect(sanitizeUiPrefs({ chatSort: "name", theme: 1, fontSize: "huge", enterToSend: "yes", startupTab: "x", evil: 1 })).toEqual({});
+    expect(sanitizeUiPrefs({ chatSort: "unread", theme: "light", fontSize: "large", enterToSend: true, linkPreview: true, startupTab: "main" }))
+      .toEqual({ chatSort: "unread", theme: "light", fontSize: "large", enterToSend: true, linkPreview: true, startupTab: "main" });
+    expect(sanitizeUiPrefs({ chatSort: "name", theme: 1, fontSize: "huge", enterToSend: "yes", linkPreview: "on", startupTab: "x", evil: 1 })).toEqual({});
     expect(sanitizeUiPrefs(null)).toEqual({});
     expect(sanitizeUiPrefs([1])).toEqual({});
   });
