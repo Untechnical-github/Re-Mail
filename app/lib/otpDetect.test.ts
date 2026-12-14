@@ -56,6 +56,11 @@ const NEGATIVE: Case[] = [
   ["ポイント", { subject: "ポイント", body: "現在のポイント 12345" }],
   ["verify の語だけ（リンクなし）", { subject: "Verify", body: "Please verify your email address in the app." }],
   ["確認の文＋普通のリンク", { subject: "メールアドレスの確認", body: "ご不明点はこちら https://example.com/help" }],
+  ["SBI 型：ログインパスワード無効設定のお知らせ（リンク・コードなし）", { subject: "【重要】ログインパスワード無効設定のお知らせ", body: "お客様のログインパスワードを無効に設定しました。ご本人確認のうえ、再度ログインをお願いいたします。2段階認証の設定もご確認ください。お問い合わせ 0120-104-214 受付 2026年12月14日" }],
+  ["シャープ型：採用担当のマイページ・福利厚生リンク", { subject: "【採用】ご案内とマイページのログインURL", body: "マイページのログインURLはこちらです。https://recruit.example.com/mypage/login\n福利厚生 https://recruit.example.com/benefits\nご確認のうえ、2026年12月20日までにご応募ください。" }],
+  ["Revolut 型：手数料改定のお知らせ", { subject: "手数料改定のお知らせ", body: "手数料が変わります。詳細は https://www.example.com/legal/fees をご確認ください。アカウントの本人確認は不要です。" }],
+  ["X 型：新規ログイン通知（確認してください）", { subject: "新しい端末からのログイン", body: "新しい端末からログインがありました。確認してください。\n場所: 東京 / 端末: ブラウザ\n心当たりがない場合はパスワードを変更してください。 https://x.example.com/settings/password https://x.example.com/login" }],
+  ["ログイン用 URL だけ（確認リンクではない）", { subject: "ログインのご案内", body: "ログイン URL: https://example.com/login\nサインインリンクはこちら https://example.com/sign-in", htmlLinks: [{ text: "ログイン", href: "https://example.com/auth/home" }] }],
   ["配信停止リンク", { subject: "News", body: "To unsubscribe click https://example.com/unsubscribe?u=1" }],
 ];
 
@@ -85,6 +90,8 @@ describe("確認らしい URL", () => {
   it("パスと問い合わせで見る", () => {
     expect(isVerifyUrl("https://example.com/verify?t=1")).toBe(true);
     expect(isVerifyUrl("https://verify.example.com/")).toBe(false);
+    expect(isVerifyUrl("https://example.com/login")).toBe(false);
+    expect(isVerifyUrl("https://example.com/settings/password")).toBe(false);
     expect(isVerifyUrl("javascript:alert(1)")).toBe(false);
     expect(isVerifyUrl("not a url")).toBe(false);
   });

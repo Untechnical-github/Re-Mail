@@ -14,12 +14,15 @@ const NEAR = 90;
 const STRONG: readonly RegExp[] = [
   /確認コード/, /認証コード/, /認証番号/, /承認コード/, /検証コード/, /認証キー/, /確認用コード/, /認証用コード/,
   /セキュリティ\s?コード/, /ワンタイム\s?(?:パスワード|コード|キー|PIN)/i, /ログイン\s?コード/, /サインイン\s?コード/, /パスコード/,
-  /(?:2|二)段階認証/, /本人確認(?:用)?(?:の)?コード/, /ログイン(?:用)?の?(?:確認)?コード/, /PIN\s?コード/i,
+  /本人確認(?:用)?(?:の)?コード/, /ログイン(?:用)?の?(?:確認)?コード/, /PIN\s?コード/i,
   /verification\s+code/i, /security\s+code/i, /one[-\s]?time\s+(?:pass(?:word|code)|code|pin|key)/i, /\botp\b/i, /\bpasscode\b/i,
-  /(?:log[-\s]?in|sign[-\s]?in)\s+code/i, /authentication\s+code/i, /\b2fa\b/i, /two[-\s]?(?:factor|step)/i, /\b2-step\b/i,
+  /(?:log[-\s]?in|sign[-\s]?in)\s+code/i, /authentication\s+code/i, 
   /verify(?:ing)?\s+(?:it'?s\s+)?(?:you|your\s+identity)/i, /your\s+code\s+is/i, /code\s+(?:is|:)\s*$/im,
   /验证码/, /驗證碼/, /인증\s?(?:번호|코드)/,
 ];
+// 話題として出てくるだけの語（「2段階認証を設定しました」）。コードの近くに「入力」「番号」「code」などの手がかりがあるときだけ強い語として数える
+const TOPIC: readonly RegExp[] = [/(?:2|二)段階認証/, /\b2fa\b/i, /two[-\s]?(?:factor|step)/i, /\b2-step\b/i];
+const TOPIC_CLUE = /入力|番号|コード|\bcode\b|\benter\b|\buse\b|\bis\b|[:：]/i;
 // 予約・注文の文脈で「確認番号」「confirmation code」と言うことがあるので、これらは強い語に入れず、時間の手がかりと組むときだけ使う
 const MEDIUM: readonly RegExp[] = [/確認番号/, /confirmation\s+code/i, /\bcode\b/i, /コード/];
 // 有効期限・時間の手がかり（コードのメールによくある）
@@ -32,13 +35,14 @@ const CODE_RE = /(?<![\w¥$€£₩.,:/\-+])(\d{3}[-\s]\d{3}|\d{4,8})(?![\w円%/
 const ALNUM_CODE_RE = /(?<![\w.\-/])(?=[A-Z0-9]{6,8}(?![\w.\-/]))(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{6,8}(?![\w.\-/])/g;
 // 確認の文（リンクと組み合わせる）
 const VERIFY_PHRASES: readonly RegExp[] = [
-  /メール\s?アドレス(?:の|を)?(?:ご)?(?:確認|認証)/, /本人確認/, /(?:ログイン|サインイン)(?:用の?|の)?(?:リンク|URL)/i, /(?:確認|認証)(?:用の?|の)?(?:リンク|URL)/i,
+  /メール\s?アドレス(?:の|を)?(?:ご)?(?:確認|認証)/, /本人確認/, /(?:ログイン|サインイン)用(?:の)?(?:リンク|URL)/i, /(?:ログイン|サインイン)リンク/i, /(?:確認|認証)(?:用の?|の)?(?:リンク|URL)/i,
   /アカウント(?:を|の)?有効化/, /(?:登録|申し込み|申込)(?:を|の)?(?:完了|確認)(?:する|して|させ)/, /パスワード(?:の)?再設定/,
   /verify\s+(?:your\s+)?(?:email|e-mail|account|address|identity)/i, /confirm\s+(?:your\s+)?(?:email|e-mail|account|address|sign[-\s]?up|registration|subscription)/i,
   /(?:magic|sign[-\s]?in|log[-\s]?in|verification)\s+link/i, /activate\s+your\s+account/i, /reset\s+(?:your\s+)?password/i,
 ];
 // 確認らしい URL（ドメインではなく、パスと問い合わせ部分で見る）
-const VERIFY_URL_PATH = /(?:verif|confirm|activat|magic[-_]?link|one[-_]?time|\botp\b|sign[-_]?in|log[-_]?in|auth|token=|code=|reset|password)/i;
+// 通常のログイン・設定ページ（login・sign-in・auth・password だけのパス）は確認リンクではないので入れない
+const VERIFY_URL_PATH = /(?:verif|confirm|activat|magic[-_]?link|one[-_]?time|\botp\b|token=|code=|reset)/i;
 const URL_RE = /https?:\/\/[^\s<>"'()]{1,600}/g;
 
 export type OtpInput = Pick<Email, "subject"> & Partial<Pick<Email, "body" | "snippet" | "htmlLinks" | "labelIds">>;
@@ -89,6 +93,9 @@ export function isOtpEmail(e: OtpInput): boolean {
   const codes = codesIn(text).map(c => c.index);
   // A. 強い語の近くに数字（または英数字）のコード
   if (strong.length > 0 && (near(strong, codes) || near(strong, alnumCodesIn(text)))) return true;
+  // A'. 話題の語（2段階認証など）は、コードの近くに入力・番号などの手がかりもあるときだけ
+  const topic = matchIndexes(text, TOPIC);
+  if (topic.length > 0 && codes.some(c => topic.some(t => Math.abs(t - c) <= NEAR) && TOPIC_CLUE.test(text.slice(Math.max(0, c - 40), c + 40)))) return true;
   // B. 件名に強い語、本文にコード
   if (matchIndexes(subject, STRONG).length > 0 && codesIn(body).length > 0) return true;
   // 確認番号・confirmation code・「コード」だけは、時間の手がかりもあるときだけ（予約・注文の確認番号を除く）
