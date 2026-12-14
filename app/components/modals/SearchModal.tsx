@@ -24,7 +24,7 @@ const SEARCH_BODY_LIMIT = 30;
 // 既に読み込み済みのデータ(allUniqueEmails/groupedEmails)のみを対象にしたクライアント側検索で、
 // Gmailへの再取得は行わない。
 export function SearchModal({ app }: { app: MailAppHook }) {
-  const { modal, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, linkedAccounts, useIconLabels } = app.state;
+  const { modal, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, linkedAccounts } = app.state;
   const { setModal, safeBack, openChat, jumpToSearchResult } = app.actions;
   const { allUniqueEmails, groupedEmails, contactDirectory } = app.computed;
   const { session } = app.auth;
@@ -370,7 +370,8 @@ export function SearchModal({ app }: { app: MailAppHook }) {
 
   const renderBulkBar = () => {
     const keys = visibleEmails.map(e => mailIdentity(e, mainEmail));
-    const iconMode = !!useIconLabels;
+    // ボタンは常にアイコン（文字／アイコンの切り替えは 2026-12-14 に廃止）
+    const iconMode = true;
     const n = chosen.length;
     const sub = "px-2 py-1 rounded bg-[#313338] text-gray-300 hover:bg-[#3f4147]";
     return (

@@ -1,0 +1,69 @@
+import { describe, it, expect } from "vitest";
+import { sanitizeUiPrefs, compareBySort, sortFactsOf, orderAccountTabs, moveTabKey, resolveTheme, ACCOUNT_COLORS, type SortFacts } from "./uiPrefs";
+
+const f = (o: Partial<SortFacts>): SortFacts => ({ unread: false, starred: false, important: false, latest: 0, ...o });
+
+describe("sanitizeUiPrefs", () => {
+  it("決まった値だけ残す", () => {
+    expect(sanitizeUiPrefs({ chatSort: "unread", theme: "light", fontSize: "large", enterToSend: true, startupTab: "main" }))
+      .toEqual({ chatSort: "unread", theme: "light", fontSize: "large", enterToSend: true, startupTab: "main" });
+    expect(sanitizeUiPrefs({ chatSort: "name", theme: 1, fontSize: "huge", enterToSend: "yes", startupTab: "x", evil: 1 })).toEqual({});
+    expect(sanitizeUiPrefs(null)).toEqual({});
+    expect(sanitizeUiPrefs([1])).toEqual({});
+  });
+  it("リストは文字列だけ・重なりなし・上限まで", () => {
+    expect(sanitizeUiPrefs({ accountTabOrder: ["a", "a", 1, "", "b"] }).accountTabOrder).toEqual(["a", "b"]);
+    expect(sanitizeUiPrefs({ hiddenAccountTabs: Array.from({ length: 200 }, (_, i) => `k${i}`) }).hiddenAccountTabs).toHaveLength(64);
+  });
+  it("個人チャットに出さない種類は決まったキーだけ", () => {
+    expect(sanitizeUiPrefs({ hideFromPersonal: ["group", "otp", "custom:abcd1234", "custom:X", "inbox"] }).hideFromPersonal).toEqual(["group", "otp", "custom:abcd1234"]);
+  });
+  it("アカウントの色は決まった色だけ（キーは小文字）", () => {
+    expect(sanitizeUiPrefs({ accountColors: { "Me@Example.com": ACCOUNT_COLORS[1], "x@example.com": "#123456", "y@example.com": 1 } }).accountColors)
+      .toEqual({ "me@example.com": ACCOUNT_COLORS[1] });
+  });
+});
+
+describe("並び順", () => {
+  const a = f({ latest: 100 }), b = f({ latest: 200, unread: true }), c = f({ latest: 50, starred: true, important: true });
+  const sorted = (sort: Parameters<typeof compareBySort>[0]) => [a, b, c].sort((x, y) => compareBySort(sort, x, y));
+  it("日時優先（既定）は新しい順", () => expect(sorted("date")).toEqual([b, a, c]));
+  it("未読優先は未読が先、同じ組は新しい順", () => expect(sorted("unread")).toEqual([b, a, c]));
+  it("スター付き優先", () => expect(sorted("starred")).toEqual([c, b, a]));
+  it("重要ラベル優先", () => expect(sorted("important")).toEqual([c, b, a]));
+  it("印はゴミ箱・迷惑メールのものを数えない", () => {
+    const facts = sortFactsOf([
+      { labelIds: ["UNREAD", "TRASH"], date: "2026-12-01T00:00:00Z" },
+      { labelIds: ["STARRED"], date: "2026-11-01T00:00:00Z" },
+    ]);
+    expect(facts).toMatchObject({ unread: false, starred: true, important: false, latest: Date.parse("2026-12-01T00:00:00Z") });
+    expect(sortFactsOf([])).toEqual({ unread: false, starred: false, important: false, latest: 0 });
+    expect(sortFactsOf([{ labelIds: [], date: "bad" }]).latest).toBe(0);
+  });
+});
+
+describe("アドレスのタブ", () => {
+  const tabs = [{ key: "a" }, { key: "b" }, { key: "c" }];
+  it("保存した順、無いものは後ろに元の順", () => {
+    expect(orderAccountTabs(tabs, ["c", "a"]).map(t => t.key)).toEqual(["c", "a", "b"]);
+    expect(orderAccountTabs(tabs, ["zzz"]).map(t => t.key)).toEqual(["a", "b", "c"]);
+  });
+  it("隠す。全部隠れるなら隠さない", () => {
+    expect(orderAccountTabs(tabs, [], ["b"]).map(t => t.key)).toEqual(["a", "c"]);
+    expect(orderAccountTabs(tabs, [], ["a", "b", "c"]).map(t => t.key)).toEqual(["a", "b", "c"]);
+  });
+  it("上下に動かす（端では動かない）", () => {
+    expect(moveTabKey(["a", "b", "c"], "b", -1)).toEqual(["b", "a", "c"]);
+    expect(moveTabKey(["a", "b", "c"], "c", 1)).toEqual(["a", "b", "c"]);
+    expect(moveTabKey(["a", "b", "c"], "x", 1)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("テーマ", () => {
+  it("自動は端末の明るさに合わせる", () => {
+    expect(resolveTheme("auto", true)).toBe("light");
+    expect(resolveTheme("auto", false)).toBe("dark");
+    expect(resolveTheme(undefined, true)).toBe("dark");
+    expect(resolveTheme("light", false)).toBe("light");
+  });
+});

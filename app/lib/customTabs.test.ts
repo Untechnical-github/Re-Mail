@@ -86,7 +86,7 @@ describe("保存（共通設定）の読み取り", () => {
   });
   it("共通設定の customTabs として保存・読み戻され、フィルター（chat_configs）には入らない", () => {
     expect(COMMON_SETTING_KEYS).toContain("customTabs");
-    const saved = sanitizeSyncedSettings({ iconLabels: true, customTabs: [{ id: "tab11111", conditionSets: [subjectSet("請求書")] }], evil: 1 });
+    const saved = sanitizeSyncedSettings({ sendUndoSeconds: 5, customTabs: [{ id: "tab11111", conditionSets: [subjectSet("請求書")] }], evil: 1 });
     expect(saved.customTabs).toEqual([{ id: "tab11111", conditionSets: [subjectSet("請求書")] }]);
     expect((saved as Record<string, unknown>).evil).toBeUndefined();
     expect(pickCommonSettings(saved).customTabs).toHaveLength(1);

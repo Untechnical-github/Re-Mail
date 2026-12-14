@@ -40,6 +40,7 @@ import { archivedRoomsOf, archivedRoomsFromFilters, isChatArchiveRule, type Arch
 import { chatArchiveOf, filtersReadable, chatArchiveFilter, filtersToCreate, legacyFilterToGmail, type GmailFilter, type NewGmailFilter } from "../lib/gmailFilters";
 import { useGmailFilters } from "./useGmailFilters";
 import { useGmailSettings } from "./useGmailSettings";
+import { sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
@@ -108,15 +109,29 @@ export function useMailApp() {
   });
   const skipFindBarAutoCloseRef = useRef(false);
   const hasPushedFindBarRef = useRef(false);
-  // 設定画面での実験的なトグル: アクションバー・ボックスフィルター・送信ボタンの文字ラベルを
-  // シンプルな単色アイコン表示に切り替える。この端末のブラウザにだけ保存する
-  const [useIconLabels, setUseIconLabels] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    return localStorage.getItem("remail_use_icon_labels") === "true";
-  });
+  // Re:Mail 独自の表示の設定（共通設定。並び順・テーマ・文字サイズ・Enter で送信など。app/lib/uiPrefs.ts）。D1 から読むまでは既定
+  const [uiPrefs, setUiPrefsState] = useState<UiPrefs>({});
+  const setUiPrefs = (patch: Partial<UiPrefs>) => setUiPrefsState(prev => sanitizeUiPrefs({ ...prev, ...patch }));
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("dark");
+  // テーマ・文字サイズを <html> に当てる（自動は端末の明るさの設定に合わせ、変わったら追う）
   useEffect(() => {
-    if (typeof window !== "undefined") localStorage.setItem("remail_use_icon_labels", String(useIconLabels));
-  }, [useIconLabels]);
+    if (typeof window === "undefined") return;
+    const theme = uiPrefs.theme || (localStorage.getItem(THEME_STORAGE_KEY) as Theme | null) || "dark";
+    const fontSize = uiPrefs.fontSize || (localStorage.getItem(FONT_SIZE_STORAGE_KEY) as FontSize | null) || "normal";
+    const mq = window.matchMedia?.("(prefers-color-scheme: light)");
+    const apply = () => {
+      const t = resolveTheme(theme, !!mq?.matches);
+      document.documentElement.dataset.theme = t;
+      setResolvedTheme(t);
+      document.documentElement.style.fontSize = `${FONT_SIZE_PX[fontSize] || 16}px`;
+    };
+    apply();
+    if (uiPrefs.theme) localStorage.setItem(THEME_STORAGE_KEY, uiPrefs.theme);
+    if (uiPrefs.fontSize) localStorage.setItem(FONT_SIZE_STORAGE_KEY, uiPrefs.fontSize);
+    if (theme !== "auto" || !mq) return;
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [uiPrefs.theme, uiPrefs.fontSize]);
   // アカウント設定（アカウントごと。名前と型は app/lib/syncedSettings.ts の ACCOUNT_SETTING_TYPES）。
   // 今は「メールの外部の画像を、押さずに毎回読み込むか」だけ（既定はオフ。読み込むと送り手に開封が伝わる）。
   // そのアカウントの D1 の置き場所に持ち、ログアウトしても変えない。読み込むまでは既定（オフ）のまま
@@ -504,7 +519,7 @@ export function useMailApp() {
   const {
     loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, updateChatConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey,
   } = useConfigs({
-    session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs, sendUndoSeconds, setSendUndoSeconds,
+    session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, uiPrefs, setUiPrefs: setUiPrefsState, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs, sendUndoSeconds, setSendUndoSeconds,
   });
 
   useEffect(() => {
@@ -730,6 +745,7 @@ export function useMailApp() {
   const { senderList, allTabsSenderList, starredSenderList, importantSenderList, pinnedChats, nameChangedChats } = useChatList({
     session, groupedEmails, chatConfigs: roomConfigs, isRoomVisible, roomVisibilityKey,
     visibleBoxes, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender, archivedRooms,
+    chatSort: uiPrefs.chatSort || "date",
   });
 
   // 「スター付き」タブを開いたとき、読み込み範囲の外のスター付きメールも is:starred で取って一覧に当てる（useStarredFetch.ts）
@@ -996,7 +1012,7 @@ export function useMailApp() {
     state: {
       emails, isLoading, selectedSender, chatConfigs: roomConfigs, customTabs, hiddenTabs, sendUndoSeconds, pendingSend,
       notifyStatus: notify.notifyStatus, notifyAccounts: notify.notifyAccounts, notifyBusy: notify.notifyBusy, notifyError: notify.notifyError,
-      isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, useIconLabels, accountSettings,
+      isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, uiPrefs, resolvedTheme, accountSettings,
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
@@ -1009,7 +1025,7 @@ export function useMailApp() {
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter,
     },
     actions: {
-      setUseIconLabels, setAccountSetting, alwaysLoadImagesFor, changeChatTab, changeAccountTab, accountTabScrollTop,
+      setUiPrefs, setAccountSetting, alwaysLoadImagesFor, changeChatTab, changeAccountTab, accountTabScrollTop,
       ownAddressesFor, ownBookFor, roomOwnAddress, ownAddressOfEmail, ownContextOf,
       setReplySubject, onEditorChange, clearReplyTarget, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
       setRevealedCrossPrompts, updateChatConfig, setSelectedSender,

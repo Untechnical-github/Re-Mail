@@ -6,6 +6,7 @@ import { ROLE_HINTS } from "../../lib/composeRecipients";
 import { checkReceiveOnlyAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "../../lib/ownAddresses";
 import { ModalTabs, accountTabLabel } from "./shared";
 import { GmailAccountSettings } from "./GmailAccountSettings";
+import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
 
 // 自分のアドレス（README §7.7）：Gmail の sendAs（自動で読み込む）と、手で登録する受信専用アドレス（sendAs に無い、転送されてくるアドレス）。
 // 受信専用アドレスはアカウント設定に保存する。sendAs の一覧はメモリにだけ持ち、どこにも保存しない
@@ -90,14 +91,20 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
     {tab === "common" && (
       <>
         <div className="text-[11px] text-gray-500 mb-3">どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます</div>
-        <div className="bg-[#2B2D31] rounded p-3">
-          <div className="text-sm font-bold text-gray-200 mb-1">送信ボタン・アクションバーの表示</div>
-          <div className="text-xs text-gray-500 mb-3">送信ボタンや移動・削除などのボタンを、文字ラベルとシンプルなアイコンのどちらで表示するか選べます（実験的な機能です）</div>
-          <div className="flex gap-2">
-            <button onClick={() => app.actions.setUseIconLabels(false)} className={toggleClass(!app.state.useIconLabels)}>文字</button>
-            <button onClick={() => app.actions.setUseIconLabels(true)} className={toggleClass(app.state.useIconLabels)}>アイコン</button>
+        {/* Re:Mail 独自の表示の設定（共通設定 uiPrefs。app/lib/uiPrefs.ts） */}
+        {([
+          ["並び順", CHAT_SORT_CHOICES, app.state.uiPrefs.chatSort || "date", (v: string) => app.actions.setUiPrefs({ chatSort: v as ChatSort })],
+          ["テーマ", THEME_CHOICES, app.state.uiPrefs.theme || "dark", (v: string) => app.actions.setUiPrefs({ theme: v as Theme })],
+          ["文字サイズ", FONT_SIZE_CHOICES, app.state.uiPrefs.fontSize || "normal", (v: string) => app.actions.setUiPrefs({ fontSize: v as FontSize })],
+          ["Enter キーで送信", [{ value: "off", label: "オフ" }, { value: "on", label: "オン" }], app.state.uiPrefs.enterToSend ? "on" : "off", (v: string) => app.actions.setUiPrefs({ enterToSend: v === "on" })],
+        ] as const).map(([label, choices, current, set], i) => (
+          <div key={label} className={`bg-[#2B2D31] rounded p-3${i > 0 ? " mt-3" : ""}`}>
+            <div className="text-sm font-bold text-gray-200 mb-2">{label}</div>
+            <div className="flex flex-wrap gap-2">
+              {choices.map(c => <button key={c.value} onClick={() => set(c.value)} className={toggleClass(current === c.value)}>{c.label}</button>)}
+            </div>
           </div>
-        </div>
+        ))}
         {/* 新着の通知（この端末）。アカウントごとのオン／オフは各アカウントのタブ */}
         <div className="bg-[#2B2D31] rounded p-3 mt-3">
           <div className="text-sm font-bold text-gray-200 mb-1">新着メールの通知（この端末）</div>

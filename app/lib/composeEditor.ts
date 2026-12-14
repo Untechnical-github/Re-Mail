@@ -36,6 +36,8 @@ export type EditorCallbacks = {
   confirmPlainPaste: () => Promise<boolean>;
   // 画像以外のファイルを落としたとき（添付にする）
   onDropFiles: (files: File[]) => void;
+  // Enter（Shift・Ctrl・Alt・⌘ なし、変換中でない）を押したとき。true を返したら改行を入れない（Enter で送信。共通設定 uiPrefs.enterToSend）
+  onEnterKey?: () => boolean;
 };
 
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|bmp)$/;
@@ -55,6 +57,8 @@ export function editorSrcDoc(allowRemoteImages: boolean): string {
     + `body.remail-folded [data-remail-fold]{display:none!important}`
     // 画面の色（暗い背景・明るい文字）は入力欄の見た目だけ。送る HTML には入れない
     + `font[color="#000000"]{color:inherit}`
+    // ライトのテーマ（<html> に remail-light。setLight）
+    + `html.remail-light,html.remail-light body{color:#060607;caret-color:#000}html.remail-light blockquote.gmail_quote{color:#4E5058}html.remail-light td,html.remail-light th{border-color:#C4C9CE}`
     + `</style></head><body></body></html>`;
 }
 
@@ -83,6 +87,11 @@ export class ComposeEditorController {
   }
 
   // iframe の最初の HTML を読み終わったら呼ぶ
+  // ライトのテーマにする（入力欄の文字の色だけ。送る HTML には入らない）
+  setLight(on: boolean): void {
+    this.doc?.documentElement.classList.toggle("remail-light", on);
+  }
+
   attach(): boolean {
     const doc = this.iframe.contentDocument;
     if (!doc || !doc.body) return false;
@@ -356,6 +365,7 @@ export class ComposeEditorController {
     if (e.isComposing || this.composing || e.keyCode === 229) return;
     if ((e.key === "Backspace" || e.key === "Delete") && this.selectedImage) { e.preventDefault(); this.removeSelectedImage(); return; }
     const mod = e.ctrlKey || e.metaKey;
+    if (e.key === "Enter" && !mod && !e.shiftKey && !e.altKey && this.cb.onEnterKey?.()) { e.preventDefault(); return; }
     const key = e.key.toLowerCase();
     if (mod && !e.shiftKey && !e.altKey && (key === "b" || key === "i" || key === "u")) {
       e.preventDefault();

@@ -10,11 +10,14 @@ import { isRenamed } from "../lib/configName";
 import { starredRooms, importantRooms } from "../lib/starred";
 import type { ArchiveRef } from "../lib/chatArchive";
 import { isShownEmail, shouldListChat, type VisibleBoxes } from "../lib/visibleBoxes";
+import { compareBySort, sortFactsOf, type ChatSort, type SortFacts } from "../lib/uiPrefs";
 
 export function useChatList({
   session, groupedEmails, chatConfigs, isRoomVisible, roomVisibilityKey,
-  visibleBoxes, revealedCrossPrompts, draftChats, archivedRooms, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender,
+  visibleBoxes, revealedCrossPrompts, draftChats, archivedRooms, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender, chatSort,
 }: {
+  // ピン留めの次に比べる並び（共通設定 uiPrefs.chatSort。既定は日時。app/lib/uiPrefs.ts）
+  chatSort: ChatSort;
   session: Session | null;
   groupedEmails: Record<RoomKeyStr, Email[]>;
   chatConfigs: Record<RoomKeyStr, ChatConfig>;
@@ -39,9 +42,11 @@ export function useChatList({
     // 表示中の場所（受信箱＋送信済み）のメールと、読み込みボタンで読み込んだメールだけを見る（app/lib/visibleBoxes.ts）
     const revealed = new Set(revealedCrossPrompts);
     const shownEmails = (sender: RoomKeyStr) => (groupedEmails[sender] || []).filter(e => isShownEmail(e, visibleBoxes, revealed));
-    const getLatestValidDate = (sender: RoomKeyStr): number => {
-      const first = shownEmails(sender)[0];
-      return first ? new Date(first.date).getTime() : 0;
+    const factsCache = new Map<RoomKeyStr, SortFacts>();
+    const factsOf = (sender: RoomKeyStr): SortFacts => {
+      let f = factsCache.get(sender);
+      if (!f) { f = sortFactsOf(shownEmails(sender)); factsCache.set(sender, f); }
+      return f;
     };
 
     const allRoomKeys = Array.from(new Set([...keysOf(groupedEmails), ...draftChats])) as RoomKeyStr[];
@@ -70,11 +75,9 @@ export function useChatList({
       const pinB = chatConfigs[b]?.isPinned ? 1 : 0;
       if (pinA !== pinB) return pinB - pinA;
 
-      const timeA = getLatestValidDate(a);
-      const timeB = getLatestValidDate(b);
-      return (isNaN(timeB) ? 0 : timeB) - (isNaN(timeA) ? 0 : timeA);
+      return compareBySort(chatSort, factsOf(a), factsOf(b));
     });
-  }, [groupedEmails, chatConfigs, visibleBoxes, session, revealedCrossPrompts, draftChats, archivedRooms]);
+  }, [groupedEmails, chatConfigs, visibleBoxes, session, revealedCrossPrompts, draftChats, archivedRooms, chatSort]);
 
   // ほかのタブ（アカウント・自分のアドレス）のチャットは、下書きだけのチャット・ピン留めしたチャットも出さない
   const senderList = useMemo<RoomKeyStr[]>(

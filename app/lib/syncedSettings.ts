@@ -5,13 +5,15 @@
 // 新しい設定を足すときは、どちらかの一覧に名前と型を足す（一覧に無い名前の値は保存されずに捨てられる）。
 // 画面の状態（開いているタブ・スクロール位置・開いているチャット）と下書きは設定ではないので、ここに入れず端末に置く
 import { sanitizeCustomTabs, sanitizeHiddenTabs, type CustomTab, type HideableTab } from "./customTabs";
+import { sanitizeUiPrefs, type UiPrefs } from "./uiPrefs";
 import { isValidOwnAddress, normalizeAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "./ownAddresses";
 
 export const SYNCED_SETTING_TYPES = {
   // 場所のチェックボックス（受信箱〜ゴミ箱。inbox / archive / spam / trash / sent）は廃止した（表示中の場所は受信箱＋送信済みで固定。
   // app/lib/visibleBoxes.ts）。D1 に残っている値は読まずに捨て、次に保存したときに消える
-  // 送信ボタン・アクションバーを、文字にするかアイコンにするか
-  iconLabels: "boolean",
+  // 送信ボタン・アクションバーの文字／アイコンの切り替え（iconLabels）は 2026-12-14 に廃止した（常にアイコン）。D1 に残っている値は読まずに捨て、次に保存したときに消える
+  // Re:Mail 独自の表示の設定（並び順・テーマ・文字サイズ・Enter で送信・起動時のタブ・アドレスのタブ・アカウントの色・個人チャットに出す種類。app/lib/uiPrefs.ts）
+  uiPrefs: "uiPrefs",
   // 以前は共通設定だった宛先の表示（今はアカウント設定）。読むだけで、アカウント設定に写すのに使う（新しくは保存しない）
   showSentRecipients: "boolean",
   showReceivedRecipients: "boolean",
@@ -28,7 +30,7 @@ export const SYNCED_SETTING_TYPES = {
 } as const;
 
 // 画面が持って保存する共通設定の名前（updatedAt は含めない）
-export const COMMON_SETTING_KEYS = ["iconLabels", "customTabs", "hiddenTabs", "sendUndoSeconds"] as const;
+export const COMMON_SETTING_KEYS = ["uiPrefs", "customTabs", "hiddenTabs", "sendUndoSeconds"] as const;
 
 // アカウント設定の一覧（アカウントごとに保存する）
 export const ACCOUNT_SETTING_TYPES = {
@@ -51,7 +53,7 @@ type AccountValueOf<T> = T extends "addressList" ? string[] : boolean;
 export type AccountSettings = { -readonly [K in keyof typeof ACCOUNT_SETTING_TYPES]?: AccountValueOf<(typeof ACCOUNT_SETTING_TYPES)[K]> };
 
 type SettingType = (typeof SYNCED_SETTING_TYPES)[keyof typeof SYNCED_SETTING_TYPES];
-type ValueOf<T extends SettingType> = T extends "boolean" ? boolean : T extends "number" ? number : T extends "customTabs" ? CustomTab[] : T extends "hiddenTabs" ? HideableTab[] : never;
+type ValueOf<T extends SettingType> = T extends "boolean" ? boolean : T extends "number" ? number : T extends "customTabs" ? CustomTab[] : T extends "hiddenTabs" ? HideableTab[] : T extends "uiPrefs" ? UiPrefs : never;
 export type SyncedSettings = { -readonly [K in keyof typeof SYNCED_SETTING_TYPES]?: ValueOf<(typeof SYNCED_SETTING_TYPES)[K]> };
 
 // 決まった名前・型の値だけを残す（それ以外は捨てる）
@@ -64,6 +66,7 @@ export function sanitizeSyncedSettings(value: unknown): SyncedSettings {
     if (type === "number" && typeof v === "number" && Number.isFinite(v) && v >= 0) out[key] = v;
     if (type === "customTabs" && Array.isArray(v)) out[key] = sanitizeCustomTabs(v);
     if (type === "hiddenTabs" && Array.isArray(v)) out[key] = sanitizeHiddenTabs(v);
+    if (type === "uiPrefs" && v && typeof v === "object") out[key] = sanitizeUiPrefs(v);
   }
   return out as SyncedSettings;
 }

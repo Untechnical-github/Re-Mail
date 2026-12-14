@@ -29,6 +29,9 @@ type Props = {
   onDropFiles: (files: File[]) => void;
   // 渡さないときは、選んだ範囲の小さなバーに「その他」（すべての書式を開く）を出さない
   onOpenFullBar?: () => void;
+  // Enter で送る（渡したときだけ。送れたら true。Shift+Enter は改行）
+  onEnterSend?: () => boolean;
+  light?: boolean;
 };
 
 const EMPTY_STATE: EditorFormatState = { bold: false, italic: false, underline: false, strike: false, ol: false, ul: false, align: "left", face: null, size: null, link: null, hasSelection: false, rect: null, image: null };
@@ -99,6 +102,9 @@ export function ComposeEditor(props: Props) {
   const ctrlRef = useRef<ComposeEditorController | null>(null);
   const cbRef = useRef(props);
   useEffect(() => { cbRef.current = props; });
+  // テーマ（ライトなら入力欄の文字を暗くする）。iframe を付け直したときにも当てる
+  const lightRef = useRef(!!props.light);
+  useEffect(() => { lightRef.current = !!props.light; ctrlRef.current?.setLight(!!props.light); }, [props.light]);
   const [ready, setReady] = useState(false);
   // iframe の中の document に付け直した回数（付け直したら中身を入れ直す）
   const [attachSeq, setAttachSeq] = useState(0);
@@ -138,9 +144,11 @@ export function ComposeEditor(props: Props) {
         onLinkRequest: () => { setLinkUrl(""); setLinkOpen(true); },
         confirmPlainPaste: () => new Promise<boolean>((resolve) => setPlainAsk(() => resolve)),
         onDropFiles: (files) => cbRef.current.onDropFiles(files),
+        onEnterKey: () => !!cbRef.current.onEnterSend?.(),
       });
       if (!ctrl.attach()) { cbRef.current.onError("入力欄を準備できませんでした。再読み込みしてください。"); return; }
       ctrlRef.current = ctrl;
+      ctrl.setLight(!!lightRef.current);
       setReady(true);
       setAttachSeq(n => n + 1);
     };

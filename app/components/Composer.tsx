@@ -233,7 +233,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                         className="hidden"
                         onChange={(e) => { if (e.target.files && e.target.files.length > 0) actions.addReplyAttachments(e.target.files); e.target.value = ""; }}
                       />
-                      {state.useIconLabels ? <PaperclipIcon className="w-5 h-5" /> : <span className="text-xs font-bold">添付</span>}
+                      <PaperclipIcon className="w-5 h-5" />
                     </label>
                     {/* 書式（送信スペースを開いているときだけ出す） */}
                     {FORMAT_TOOLBAR_ENABLED && showComposeExtras && (
@@ -257,9 +257,16 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       onError={(m) => actions.showErrorToast(m)}
                       onDropFiles={(files) => actions.addReplyAttachments(files)}
                       onOpenFullBar={FORMAT_TOOLBAR_ENABLED ? () => { actions.setComposeActive(true); setFullBarOpen(true); } : undefined}
+                      light={state.resolvedTheme === "light"}
+                      // Enter で送信（共通設定。オフなら Enter は改行のまま）。送信ボタンを押せないとき（本文が空・送信先なし・送信中）は改行にする
+                      onEnterSend={state.uiPrefs.enterToSend ? () => {
+                        if (state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients) return false;
+                        actions.handleSend();
+                        return true;
+                      } : undefined}
                     />
                     <button title={noRecipients ? "送信先がありません" : "送信"} onClick={(e) => { e.stopPropagation(); actions.handleSend(); }} disabled={state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients} className="text-white px-4 py-2 rounded font-bold text-sm bg-[#5865F2] hover:bg-[#4752C4] transition disabled:bg-[#3f4147] disabled:text-gray-500 active:scale-95">
-                      {state.isSending ? "..." : (state.useIconLabels ? <SendIcon className="w-4 h-4" /> : "送信")}
+                      {state.isSending ? "..." : <SendIcon className="w-4 h-4" />}
                     </button>
                   </div>
                 </div>

@@ -484,19 +484,15 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
     return `${btnBase} ${actionBarColorClass(isDisabled(action), danger)}`;
   };
 
-  const useIconLabels = !!app.state.useIconLabels;
-  // withCount=true のボタンは、選択中の件数を末尾に付ける（アイコン表示時は小さな数字バッジとして添える）
+  // ボタンは常にアイコン（文字／アイコンの切り替えは 2026-12-14 に廃止）。withCount=true のボタンは選択中の件数を小さな数字で添える
   const renderLabel = (text: string, icon: React.ReactNode, withCount = false) => {
     const count = withCount && isAnySelection && hasItems ? `(${selectedIds.length})` : "";
-    if (useIconLabels) {
-      return (
-        <span className="flex items-center justify-center gap-1" title={`${text}${count}`}>
-          {icon}
-          {count && <span className="text-[10px]">{count}</span>}
-        </span>
-      );
-    }
-    return `${text}${count}`;
+    return (
+      <span className="flex items-center justify-center gap-1" title={`${text}${count}`}>
+        {icon}
+        {count && <span className="text-[10px]">{count}</span>}
+      </span>
+    );
   };
 
   const containerClass = isChat

@@ -35,3 +35,43 @@ body {
     font-size: 16px;
   }
 }
+
+/* ライトのテーマ（共通設定 uiPrefs.theme。<html data-theme="light">。README §14.1）。暗い色を決め打ちしたクラスを明るい色に置き換える。
+   アクセント（#5865F2）・ピン留め（#FEE75C の背景）・危険（#DA373C）の色はそのまま。@layer の外なので Tailwind のクラスより強い */
+html[data-theme="light"] body { background: #FFFFFF; color: #060607; }
+html[data-theme="light"] .bg-\[\#313338\] { background-color: #FFFFFF; }
+html[data-theme="light"] .hover\:bg-\[\#313338\]:hover { background-color: #FFFFFF; }
+html[data-theme="light"] .bg-\[\#2B2D31\] { background-color: #F2F3F5; }
+html[data-theme="light"] .hover\:bg-\[\#2B2D31\]:hover { background-color: #F2F3F5; }
+html[data-theme="light"] .bg-\[\#232428\] { background-color: #E3E5E8; }
+html[data-theme="light"] .hover\:bg-\[\#232428\]:hover { background-color: #E3E5E8; }
+html[data-theme="light"] .bg-\[\#1E1F22\] { background-color: #E3E5E8; }
+html[data-theme="light"] .hover\:bg-\[\#1E1F22\]:hover { background-color: #E3E5E8; }
+html[data-theme="light"] .bg-\[\#35373C\] { background-color: #E0E1E5; }
+html[data-theme="light"] .hover\:bg-\[\#35373C\]:hover { background-color: #E0E1E5; }
+html[data-theme="light"] .bg-\[\#3f4147\] { background-color: #D4D7DC; }
+html[data-theme="light"] .hover\:bg-\[\#3f4147\]:hover { background-color: #D4D7DC; }
+html[data-theme="light"] .bg-\[\#383A40\] { background-color: #E3E5E8; }
+html[data-theme="light"] .hover\:bg-\[\#383A40\]:hover { background-color: #E3E5E8; }
+html[data-theme="light"] .bg-\[\#404249\] { background-color: #E3E5E8; }
+html[data-theme="light"] .hover\:bg-\[\#404249\]:hover { background-color: #E3E5E8; }
+html[data-theme="light"] .bg-\[\#4E5058\] { background-color: #C4C9CE; }
+html[data-theme="light"] .hover\:bg-\[\#4E5058\]:hover { background-color: #C4C9CE; }
+html[data-theme="light"] .bg-\[\#2f3136\] { background-color: #EBEDEF; }
+html[data-theme="light"] .hover\:bg-\[\#2f3136\]:hover { background-color: #EBEDEF; }
+html[data-theme="light"] .bg-\[\#6D6F78\] { background-color: #B5BAC1; }
+html[data-theme="light"] .hover\:bg-\[\#6D6F78\]:hover { background-color: #B5BAC1; }
+html[data-theme="light"] .border-\[\#1E1F22\], html[data-theme="light"] .border-\[\#35373C\], html[data-theme="light"] .border-\[\#2B2D31\], html[data-theme="light"] .border-\[\#404249\], html[data-theme="light"] .border-\[\#4E5058\] { border-color: #D4D7DC; }
+html[data-theme="light"] .border-\[\#1E1F22\]\/50, html[data-theme="light"] .border-\[\#1E1F22\]\/70 { border-color: #D4D7DC; }
+html[data-theme="light"] .text-white:not([class*="bg-[#5865F2]"]):not([class*="bg-[#DA373C]"]):not([class*="bg-black"]):not([class*="bg-[#4752C4]"]), html[data-theme="light"] .hover\:text-white:not([class*="bg-[#5865F2]"]):not([class*="bg-[#DA373C]"]):not([class*="bg-black"]):not([class*="bg-[#4752C4]"]):hover { color: #060607; }
+html[data-theme="light"] .text-gray-200:not([class*="bg-[#5865F2]"]):not([class*="bg-[#DA373C]"]):not([class*="bg-black"]):not([class*="bg-[#4752C4]"]) { color: #2E3338; }
+html[data-theme="light"] .hover\:text-gray-200:hover { color: #2E3338; }
+html[data-theme="light"] .text-gray-300:not([class*="bg-[#5865F2]"]):not([class*="bg-[#DA373C]"]):not([class*="bg-black"]):not([class*="bg-[#4752C4]"]) { color: #4E5058; }
+html[data-theme="light"] .hover\:text-gray-300:hover { color: #4E5058; }
+html[data-theme="light"] .text-gray-400:not([class*="bg-[#5865F2]"]):not([class*="bg-[#DA373C]"]):not([class*="bg-black"]):not([class*="bg-[#4752C4]"]) { color: #5C5E66; }
+html[data-theme="light"] .hover\:text-gray-400:hover { color: #5C5E66; }
+html[data-theme="light"] .text-gray-500:not([class*="bg-[#5865F2]"]):not([class*="bg-[#DA373C]"]):not([class*="bg-black"]):not([class*="bg-[#4752C4]"]) { color: #6D6F78; }
+html[data-theme="light"] .hover\:text-gray-500:hover { color: #6D6F78; }
+html[data-theme="light"] .text-\[\#FEE75C\] { color: #8A6D00; }
+html[data-theme="light"] .placeholder-gray-500::placeholder, html[data-theme="light"] input::placeholder, html[data-theme="light"] textarea::placeholder { color: #80848E; }
+html[data-theme="light"] [class*="bg-[#5865F2]"] .text-white, html[data-theme="light"] [class*="bg-[#DA373C]"] .text-white { color: #FFFFFF; }

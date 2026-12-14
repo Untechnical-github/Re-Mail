@@ -69,7 +69,7 @@ describe("saveConfig / openConfigs / deleteConfig", () => {
     const fake = createFakeD1(); const db = fake as unknown as Db;
     delete process.env.TOKEN_ENCRYPTION_KEY;
     await expect(store.saveConfig(db, U, { chat_id: "田中太郎", account_email: U, custom_name: "田中さん" })).rejects.toThrow();
-    await expect(store.saveCommonSettings(db, U, [], { iconLabels: true, accounts: { "work@example.com": true } })).rejects.toThrow();
+    await expect(store.saveCommonSettings(db, U, [], { sendUndoSeconds: 5, accounts: { "work@example.com": true } })).rejects.toThrow();
     await expect(store.saveAccountSettings(db, U, { alwaysLoadImages: true })).rejects.toThrow();
     expect(fake.dump("chat_configs")).toHaveLength(0);
   });
@@ -77,7 +77,7 @@ describe("saveConfig / openConfigs / deleteConfig", () => {
 
 describe("共通設定・アカウント設定の中身", () => {
   it("暗号化した中身だけを読み、古い平文の JSON は読まない（空として扱う）", async () => {
-    expect(await store.openGlobalSettings(JSON.stringify({ iconLabels: false }))).toEqual({});
+    expect(await store.openGlobalSettings(JSON.stringify({ sendUndoSeconds: 0 }))).toEqual({});
     expect(await store.openAccountSettings(JSON.stringify({ alwaysLoadImages: true }))).toEqual({});
     expect(await store.openGlobalSettings("encv1:broken")).toEqual({});
     expect(await store.openGlobalSettings(null)).toEqual({});
@@ -85,8 +85,8 @@ describe("共通設定・アカウント設定の中身", () => {
 
   it("共通設定は決まった名前だけを保存し、alwaysLoadImages（今はアカウント設定）・廃止した表示チェックボックス（accounts）は入れない", async () => {
     const fake = createFakeD1(); const db = fake as unknown as Db;
-    const saved = await store.saveCommonSettings(db, U, [], { iconLabels: false, alwaysLoadImages: true, accounts: { "work@example.com": false }, extra: "x" }, 1000);
-    expect(saved).toEqual({ iconLabels: false, updatedAt: 1000 });
+    const saved = await store.saveCommonSettings(db, U, [], { sendUndoSeconds: 0, alwaysLoadImages: true, accounts: { "work@example.com": false }, extra: "x" }, 1000);
+    expect(saved).toEqual({ sendUndoSeconds: 0, updatedAt: 1000 });
     const rows = fake.dump("chat_configs");
     expect(rows).toHaveLength(1);
     expect(String(rows[0].custom_name)).toMatch(/^encv1:/);

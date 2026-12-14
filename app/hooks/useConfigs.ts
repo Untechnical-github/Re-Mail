@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo, useRef, type Dispatch, type SetStateActio
 import type { useSession } from "next-auth/react";
 import type { ChatConfig } from "../types/mail";
 import { LocalKey, RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey } from "../lib/roomKey";
+import type { UiPrefs } from "../lib/uiPrefs";
 import { sanitizeSyncedSettings, sanitizeAccountSettings, legacyAccountSettingsToCopy, syncedSettingsKey, type SyncedSettings, type AccountSettings } from "../lib/syncedSettings";
 import { isLegacyFilterChat } from "../lib/filterMatch";
 import type { CustomTab, HideableTab } from "../lib/customTabs";
@@ -41,8 +42,9 @@ export type UseConfigsParams = {
   accountSettings: Record<string, AccountSettings>;
   setAccountSettings: SetState<Record<string, AccountSettings>>;
   setAccountSettingsLoaded: SetState<boolean>;
-  useIconLabels: boolean;
-  setUseIconLabels: SetState<boolean>;
+  // Re:Mail 独自の表示の設定（共通設定。app/lib/uiPrefs.ts）
+  uiPrefs: UiPrefs;
+  setUiPrefs: SetState<UiPrefs>;
   // 「タブを編集」で足したタブ（共通設定。app/lib/customTabs.ts）と、D1 から読み終えたか
   customTabs: CustomTab[];
   setCustomTabs: SetState<CustomTab[]>;
@@ -56,7 +58,7 @@ export type UseConfigsParams = {
 };
 
 export function useConfigs({
-  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs, sendUndoSeconds, setSendUndoSeconds,
+  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, uiPrefs, setUiPrefs, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs, sendUndoSeconds, setSendUndoSeconds,
 }: UseConfigsParams) {
   // 設定の保存は、失敗したら自動で送り直す（中身は app/lib/configSaveQueue.ts）。同じ行への保存は新しい値だけを送る。
   // 送り直してもだめなら、画面の表示はもう変わっているので、保存されていないこと（再読み込みで元に戻ること）を伝える（絶対ルール3）
@@ -204,14 +206,14 @@ export function useConfigs({
   // 共通設定（どのアカウントでログインしても同じ。名前と型は app/lib/syncedSettings.ts の COMMON_SETTING_KEYS）。
   // 新しい共通設定を足すときは、ここと下の applySyncedSettings にも足す。アカウントごとの設定は accountSettings に持つ
   const syncedSettings: SyncedSettings = useMemo(() => ({
-    iconLabels: useIconLabels,
+    uiPrefs,
     customTabs,
     hiddenTabs,
     sendUndoSeconds,
-  }), [useIconLabels, customTabs, hiddenTabs, sendUndoSeconds]);
+  }), [uiPrefs, customTabs, hiddenTabs, sendUndoSeconds]);
   // D1 から読んだ設定を画面に反映する（D1 に無い設定は、この端末の今の値のまま）
   const applySyncedSettings = (s: SyncedSettings) => {
-    if (s.iconLabels !== undefined) setUseIconLabels(s.iconLabels);
+    if (s.uiPrefs !== undefined) setUiPrefs(s.uiPrefs);
     if (s.customTabs !== undefined) setCustomTabs(s.customTabs);
     if (s.hiddenTabs !== undefined) setHiddenTabs(s.hiddenTabs);
     if (s.sendUndoSeconds !== undefined) setSendUndoSeconds(normalizeUndoSeconds(s.sendUndoSeconds));

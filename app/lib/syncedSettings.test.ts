@@ -4,25 +4,25 @@ import { MAX_RECEIVE_ONLY_ADDRESSES } from "./ownAddresses";
 
 describe("sanitizeSyncedSettings", () => {
   it("決まった名前・型の値だけを残す（知らない名前・違う型・自由な文字列は捨てる）", () => {
-    expect(sanitizeSyncedSettings({ iconLabels: false, note: "user@example.com", limit: 50 })).toEqual({ iconLabels: false });
-    expect(sanitizeSyncedSettings({ iconLabels: "yes" })).toEqual({});
+    expect(sanitizeSyncedSettings({ sendUndoSeconds: 0, note: "user@example.com", limit: 50 })).toEqual({ sendUndoSeconds: 0 });
+    expect(sanitizeSyncedSettings({ sendUndoSeconds: "yes" })).toEqual({});
     expect(sanitizeSyncedSettings(null)).toEqual({});
     expect(sanitizeSyncedSettings([true])).toEqual({});
     expect(sanitizeSyncedSettings("{}")).toEqual({});
     // 外部の画像の設定は今はアカウント設定なので、共通設定には残さない
-    expect(sanitizeSyncedSettings({ alwaysLoadImages: true, iconLabels: true })).toEqual({ iconLabels: true });
+    expect(sanitizeSyncedSettings({ alwaysLoadImages: true, sendUndoSeconds: 5 })).toEqual({ sendUndoSeconds: 5 });
   });
 
   it("廃止した場所のチェックボックス（受信箱〜ゴミ箱）は、D1 に残っていても読まずに捨てる", () => {
-    expect(sanitizeSyncedSettings({ inbox: false, archive: true, spam: true, trash: true, sent: false, iconLabels: true })).toEqual({ iconLabels: true });
+    expect(sanitizeSyncedSettings({ inbox: false, archive: true, spam: true, trash: true, sent: false, sendUndoSeconds: 5 })).toEqual({ sendUndoSeconds: 5 });
   });
 
   it("廃止したアカウント・自分のアドレスの表示チェックボックス（accounts / ownAddresses）は、D1 に残っていても読まずに捨てる", () => {
     expect(sanitizeSyncedSettings({
-      iconLabels: true,
+      sendUndoSeconds: 5,
       accounts: { "a@example.com": false },
       ownAddresses: { "a@example.com sales@example.com": false },
-    })).toEqual({ iconLabels: true });
+    })).toEqual({ sendUndoSeconds: 5 });
     expect(sanitizeSyncedSettings({ accounts: ["a@example.com"], ownAddresses: "broken" })).toEqual({});
   });
 
@@ -34,8 +34,8 @@ describe("sanitizeSyncedSettings", () => {
 
 describe("syncedSettingsKey", () => {
   it("名前の順番が違っても同じ設定なら同じ値になり、値が違えば違う値になる", () => {
-    expect(syncedSettingsKey({ iconLabels: true, updatedAt: 1 })).toBe(syncedSettingsKey({ updatedAt: 1, iconLabels: true }));
-    expect(syncedSettingsKey({ iconLabels: true })).not.toBe(syncedSettingsKey({ iconLabels: false }));
+    expect(syncedSettingsKey({ sendUndoSeconds: 5, updatedAt: 1 })).toBe(syncedSettingsKey({ updatedAt: 1, sendUndoSeconds: 5 }));
+    expect(syncedSettingsKey({ sendUndoSeconds: 5 })).not.toBe(syncedSettingsKey({ sendUndoSeconds: 0 }));
   });
 });
 
@@ -51,13 +51,13 @@ describe("共通設定とアカウント設定", () => {
   it("画面が持つ共通設定だけを取り出す（updatedAt は外す）", async () => {
     const { pickCommonSettings } = await import("./syncedSettings");
     // 宛先の表示は今はアカウント設定なので、共通設定としては保存しない
-    expect(pickCommonSettings({ iconLabels: false, showSentRecipients: true, showReceivedRecipients: false, updatedAt: 9 }))
-      .toEqual({ iconLabels: false });
+    expect(pickCommonSettings({ sendUndoSeconds: 0, showSentRecipients: true, showReceivedRecipients: false, updatedAt: 9 }))
+      .toEqual({ sendUndoSeconds: 0 });
   });
 
   it("アカウント設定は決まった名前の真偽値だけを残す", async () => {
     const { sanitizeAccountSettings } = await import("./syncedSettings");
-    expect(sanitizeAccountSettings({ alwaysLoadImages: true, iconLabels: true, note: "x" })).toEqual({ alwaysLoadImages: true });
+    expect(sanitizeAccountSettings({ alwaysLoadImages: true, sendUndoSeconds: 5, note: "x" })).toEqual({ alwaysLoadImages: true });
     expect(sanitizeAccountSettings({ alwaysLoadImages: "yes" })).toEqual({});
     expect(sanitizeAccountSettings(null)).toEqual({});
     expect(sanitizeAccountSettings({ showSentRecipients: true, showReceivedRecipients: false })).toEqual({ showSentRecipients: true, showReceivedRecipients: false });
@@ -72,15 +72,15 @@ describe("共通設定とアカウント設定", () => {
       "b@example.com": { showReceivedRecipients: true },
     });
     // 共通設定に無い・読めなかったときは何も写さない
-    expect(legacyAccountSettingsToCopy({ iconLabels: true }, accounts)).toEqual({});
+    expect(legacyAccountSettingsToCopy({ sendUndoSeconds: 5 }, accounts)).toEqual({});
     expect(legacyAccountSettingsToCopy(null, accounts)).toEqual({});
     expect(legacyAccountSettingsToCopy({ showSentRecipients: false }, {})).toEqual({});
   });
 
   it("写しのうち一番新しいものを選び、同じ時刻ならログインのセッションを持つアカウントの分を選ぶ", async () => {
     const { newestCommonSettings } = await import("./syncedSettings");
-    expect(newestCommonSettings([{ settings: { iconLabels: true, updatedAt: 10 }, preferred: true }, { settings: { iconLabels: false, updatedAt: 20 }, preferred: false }])).toEqual({ iconLabels: false, updatedAt: 20 });
-    expect(newestCommonSettings([{ settings: { iconLabels: false }, preferred: false }, { settings: { iconLabels: true }, preferred: true }])).toEqual({ iconLabels: true });
+    expect(newestCommonSettings([{ settings: { sendUndoSeconds: 5, updatedAt: 10 }, preferred: true }, { settings: { sendUndoSeconds: 0, updatedAt: 20 }, preferred: false }])).toEqual({ sendUndoSeconds: 0, updatedAt: 20 });
+    expect(newestCommonSettings([{ settings: { sendUndoSeconds: 0 }, preferred: false }, { settings: { sendUndoSeconds: 5 }, preferred: true }])).toEqual({ sendUndoSeconds: 5 });
     expect(newestCommonSettings([])).toEqual({});
   });
 });
@@ -93,5 +93,14 @@ describe("自分のアドレスの設定", () => {
     expect(s.receiveOnlyAddresses?.length).toBe(MAX_RECEIVE_ONLY_ADDRESSES);
     expect(s.receiveOnlyAddresses).not.toContain("bad");
     expect(sanitizeAccountSettings({ receiveOnlyAddresses: "info@example.org" }).receiveOnlyAddresses).toBeUndefined();
+  });
+});
+
+describe("廃止した文字／アイコンの設定と uiPrefs", () => {
+  it("iconLabels は読まずに捨てる", () => {
+    expect(sanitizeSyncedSettings({ iconLabels: true })).toEqual({});
+  });
+  it("uiPrefs は決まった値だけ残す", () => {
+    expect(sanitizeSyncedSettings({ uiPrefs: { chatSort: "unread", theme: "x", evil: 1 } })).toEqual({ uiPrefs: { chatSort: "unread" } });
   });
 });
