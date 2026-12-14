@@ -8,7 +8,7 @@ import { isMineEmail } from "../lib/filterMatch";
 import { type RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
 import { withSignature, withQuote, signatureOf, sameSignature, buildQuoteHtml, hasQuote } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
-import { normalizeRecipients, excludesPartner, pickMoveTarget, replyChoices, recipientsKey, isValidRecipientAddress, displayRecipientName, type ComposeRecipient } from "../lib/composeRecipients";
+import { normalizeRecipients, excludesPartner, pickMoveTarget, replyChoices, recipientsKey, isValidRecipientAddress, displayRecipientName, withRecipientRole, type ComposeRecipient, type RecipientRole } from "../lib/composeRecipients";
 import { replySubjectFor, chatSendAs, formatQuoteHeader, quoteTimeOf, extractHtmlBodyInner } from "../lib/replyCompose";
 import { logWarn } from "../lib/safeLog";
 import type { useSendAs } from "./useSendAs";
@@ -197,6 +197,11 @@ export function useCompose({
     applyRecipients(list);
   };
 
+  // 送信先の1人の立場（To / Cc / Bcc）を変える。顔ぶれは変わらないので、移る確認は要らない
+  const setComposeRecipientRole = (address: string, role: RecipientRole) => {
+    setRecipients(withRecipientRole(effectiveRecipients, address, role));
+  };
+
   // チップを押したとき：確認を挟んで外す。相手が外れて移ることになるときは、移る確認だけを出す
   const removeComposeRecipient = (address: string) => {
     const room = selectedSender;
@@ -380,6 +385,6 @@ export function useCompose({
 
   return {
     MAX_TOTAL_ATTACHMENT_BYTES, addReplyAttachments, removeReplyAttachment, getReplyBase, partnerRecipient, partnerAddressOf, effectiveRecipients, recipientsCustomized, partnerLabel,
-    askMoveForRecipients, addComposeRecipients, removeComposeRecipient, clearReplyTarget, chooseReplyTarget, getSendFrom, fetchOriginalFull,
+    askMoveForRecipients, addComposeRecipients, removeComposeRecipient, setComposeRecipientRole, clearReplyTarget, chooseReplyTarget, getSendFrom, fetchOriginalFull,
   };
 }

@@ -21,12 +21,14 @@ export const SYNCED_SETTING_TYPES = {
   customTabs: "customTabs",
   // 非表示にした種類タブ（スター付き・重要。「タブを編集」。どのアカウントでも同じ）
   hiddenTabs: "hiddenTabs",
+  // 送信取り消しの秒数（0＝オフ・既定。5〜30。app/lib/sendUndo.ts）。どのアカウントでも同じ
+  sendUndoSeconds: "number",
   // 最後に保存した時刻（ミリ秒）。アカウントごとの写しのうち、どれが一番新しいかを決めるのに使う
   updatedAt: "number",
 } as const;
 
 // 画面が持って保存する共通設定の名前（updatedAt は含めない）
-export const COMMON_SETTING_KEYS = ["iconLabels", "customTabs", "hiddenTabs"] as const;
+export const COMMON_SETTING_KEYS = ["iconLabels", "customTabs", "hiddenTabs", "sendUndoSeconds"] as const;
 
 // アカウント設定の一覧（アカウントごとに保存する）
 export const ACCOUNT_SETTING_TYPES = {

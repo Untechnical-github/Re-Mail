@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { headersOf } from "./outgoingMail";
 import {
   uniqueContactsByAddress,
-  normalizeRecipients, recipientsFromHeader, recipientsHeader, summarizeRecipients, pickMoveTarget, excludesPartner,
+  normalizeRecipients, withRecipientRole, recipientsFromHeader, recipientsHeader, summarizeRecipients, pickMoveTarget, excludesPartner,
   replyChoices, originalParticipants, quoteGoesToOutsiders, isValidRecipientAddress, recipientsKey, validateSendHeaders, sentRecipientCounts, receivedRole, MAX_RECIPIENTS,
   type ComposeRecipient,
 } from "./composeRecipients";
@@ -229,5 +230,25 @@ describe("uniqueContactsByAddress", () => {
   it("アドレスの分からない候補は残す・空なら空", () => {
     expect(uniqueContactsByAddress([{ room: "x", address: "" }, { room: "y", address: "" }]).map(c => c.room)).toEqual(["x", "y"]);
     expect(uniqueContactsByAddress([])).toEqual([]);
+  });
+});
+
+describe("宛先ごとの立場（To / Cc / Bcc）", () => {
+  it("立場の無い送信先（以前の下書き）は To として読む。知らない立場は捨てる", () => {
+    const r = normalizeRecipients([{ address: "a@example.com" }, { address: "b@example.com", role: "cc" }, { address: "c@example.com", role: "boss" }]);
+    expect(r.recipients).toEqual([{ address: "a@example.com", role: "to" }, { address: "b@example.com", role: "cc" }]);
+    expect(r.invalid).toBe(1);
+  });
+  it("1人の立場を変える（大文字小文字を区別しない。いない人・知らない立場は変えない）", () => {
+    const list = [{ address: "a@example.com", role: "to" as const }, { address: "B@example.com", name: "B", role: "to" as const }];
+    expect(withRecipientRole(list, "b@EXAMPLE.com", "bcc")).toEqual([list[0], { address: "B@example.com", name: "B", role: "bcc" }]);
+    expect(withRecipientRole(list, "z@example.com", "cc")).toEqual(list);
+    expect(withRecipientRole(list, "a@example.com", "x" as never)).toBe(list);
+  });
+  it("送るときは立場どおりに To / Cc / Bcc のヘッダーへ振り分ける", () => {
+    const list = withRecipientRole(withRecipientRole([
+      { address: "a@example.com", role: "to" }, { address: "b@example.com", name: "B", role: "to" }, { address: "c@example.com", role: "to" },
+    ], "b@example.com", "cc"), "c@example.com", "bcc");
+    expect(headersOf(list)).toEqual({ to: "a@example.com", cc: '"B" <b@example.com>', bcc: "c@example.com" });
   });
 });

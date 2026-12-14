@@ -1,4 +1,5 @@
 import { useSession } from "next-auth/react";
+import type { UndoWindow } from "../lib/sendUndo";
 import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type SetStateAction } from "react";
 import { applyLabelOverrides, loadLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
 import { useGmailLabels } from "./useGmailLabels";
@@ -148,6 +149,11 @@ export function useMailApp() {
   const [customTabsLoaded, setCustomTabsLoaded] = useState(false);
   // 非表示にしたスター付き・重要タブ（共通設定）。選んでいたら個人タブに戻す
   const [hiddenTabs, setHiddenTabs] = useState<HideableTab[]>([]);
+  // 送信取り消しの秒数（共通設定。0＝オフ）と、いま待っている送信（取り消しの窓。lib/sendUndo.ts）
+  const [sendUndoSeconds, setSendUndoSeconds] = useState(0);
+  const [pendingSend, setPendingSend] = useState<{ room: RoomKeyStr; until: number } | null>(null);
+  const pendingSendRef = useRef<UndoWindow | null>(null);
+  const cancelPendingSend = () => { pendingSendRef.current?.cancel(); };
   const activeChatTab: ChatListTab = resolveChatTab(rawChatTab, customTabs, customTabsLoaded, hiddenTabs);
   useEffect(() => {
     if (typeof window !== "undefined") localStorage.setItem("remail_active_chat_tab", activeChatTab);
@@ -496,7 +502,7 @@ export function useMailApp() {
   const {
     loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, updateChatConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey,
   } = useConfigs({
-    session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs,
+    session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs, sendUndoSeconds, setSendUndoSeconds,
   });
 
   useEffect(() => {
@@ -818,7 +824,7 @@ export function useMailApp() {
   // 入力欄まわり（添付・送信先・返信元と引用・送信元と署名）は useCompose.ts
   const {
     MAX_TOTAL_ATTACHMENT_BYTES, addReplyAttachments, removeReplyAttachment, partnerRecipient, partnerAddressOf, effectiveRecipients, recipientsCustomized, partnerLabel,
-    askMoveForRecipients, addComposeRecipients, removeComposeRecipient, clearReplyTarget, chooseReplyTarget, getSendFrom, fetchOriginalFull,
+    askMoveForRecipients, addComposeRecipients, removeComposeRecipient, setComposeRecipientRole, clearReplyTarget, chooseReplyTarget, getSendFrom, fetchOriginalFull,
   } = useCompose({
     session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs: roomConfigs, groupedEmails, getRoomPartner, getGroupMembers, roomAccountEmail, resolveDirectRoom, openChat, ownAddressesFor,
     replyAttachments, setReplyAttachments, setAttachError, replyToMessage, setReplyToMessage, replyToMessageRef, recipients, setRecipients, recipientsBase, setRecipientsBase,
@@ -851,6 +857,7 @@ export function useMailApp() {
     currentCompose, loadCompose, insertedSignatureRef, effectiveRecipients, partnerAddressOf, askMoveForRecipients, fetchOriginalFull, MAX_TOTAL_ATTACHMENT_BYTES,
     replyToMessage, setReplyToMessage, replySubject, setReplySubject, replyAttachments, setReplyAttachments, setAttachError, setRecipients, setRecipientsBase,
     setComposeDialog, setIsSending, setSendConfirm, myAddressesFor, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts, loadBodies,
+    sendUndoSeconds, setPendingSend, pendingSendRef,
   });
   useEffect(() => { prepareOutgoingRef.current = prepareOutgoing; });
 
@@ -981,7 +988,7 @@ export function useMailApp() {
   return {
     auth: { session, status },
     state: {
-      emails, isLoading, selectedSender, chatConfigs: roomConfigs, customTabs, hiddenTabs,
+      emails, isLoading, selectedSender, chatConfigs: roomConfigs, customTabs, hiddenTabs, sendUndoSeconds, pendingSend,
       isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, useIconLabels, accountSettings,
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
@@ -1002,7 +1009,7 @@ export function useMailApp() {
       handleMenuBarClick, handleBackgroundClick, toggleSelection,
       jumpToSearchResult, updateFindBarKeyword, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,
       setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox,
-      addTab, editTab, deleteTab, setBuiltinTabHidden, loadFilters, createFilters, deleteFilter, applyFilterToExisting, unarchiveRows, loadLabels, createLabel, applyLabelsToIds, loadForwarding,
+      addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend, loadFilters, createFilters, deleteFilter, applyFilterToExisting, unarchiveRows, loadLabels, createLabel, applyLabelsToIds, loadForwarding,
       handleSend, openGmailDraftOthers: gmailInbound.openOthers, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, exitAfterAction, enterSelectionMode, executeBatchMove,
       setChatCacheLimit,
@@ -1012,7 +1019,7 @@ export function useMailApp() {
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount,
       unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
       loadBodies,
-      addComposeRecipients, removeComposeRecipient, registerPlusAlias, chooseReplyTarget, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
+      addComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, chooseReplyTarget, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),
     },
     computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, customTabPendingCount: customTabPending.length, pinnedChats, nameChangedChats, starredMsgsInChat, contactDirectory, groupReplyPools, findBarMatches, emailRoomMap, roomOfEmail },

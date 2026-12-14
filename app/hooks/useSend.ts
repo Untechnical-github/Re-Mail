@@ -1,5 +1,6 @@
 // 送る：送信 API の呼び出し（自動で再試行しない。結果が分からなければ送信済みと照合する）・送る前の確認・返信・転送。
 // useMailApp.ts から分けた（動きは変えない。中身は場所を移しただけ）
+import { normalizeUndoSeconds, openUndoWindow, type UndoWindow } from "../lib/sendUndo";
 import type { MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { ChatConfig } from "../types/mail";
@@ -51,6 +52,7 @@ export function useSend({
   currentCompose, loadCompose, insertedSignatureRef, effectiveRecipients, partnerAddressOf, askMoveForRecipients, fetchOriginalFull, MAX_TOTAL_ATTACHMENT_BYTES,
   replyToMessage, setReplyToMessage, replySubject, setReplySubject, replyAttachments, setReplyAttachments, setAttachError, setRecipients, setRecipientsBase,
   setComposeDialog, setIsSending, setSendConfirm, myAddressesFor, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts, loadBodies,
+  sendUndoSeconds, setPendingSend, pendingSendRef,
 }: {
   session: Session | null;
   // アカウントの名前（Google アカウントの名前。プラスエイリアスから送るときの表示名）
@@ -93,6 +95,10 @@ export function useSend({
   setInfoToast: SetState<string | null>;
   showErrorToast: (message: string) => void;
   gmailDrafts: GmailDraftSyncApi;
+  // 送信取り消しの秒数（0＝オフ。共通設定。lib/sendUndo.ts）と、待っているあいだの表示・取り消しの窓
+  sendUndoSeconds: number;
+  setPendingSend: SetState<{ room: RoomKeyStr; until: number } | null>;
+  pendingSendRef: MutableRefObject<UndoWindow | null>;
 }) {
   // 送信 API を呼ぶ。送信は自動で再試行しない（二重送信になるため）。
   // 結果が分からないとき（ブラウザと Worker の通信断、Worker が途中で落ちた）は送信済みフォルダと照合する。
@@ -376,6 +382,20 @@ export function useSend({
       const sentReplyTo = replyToMessage;
       const sentAttachmentsData = replyAttachments;
       const sentRoom = selectedSender;
+
+      // 送信取り消し（設定でオンの人だけ）：確かめがすべて済んだここで、決めた秒数だけ待つ。まだ Gmail には何も送っていない
+      // （Message-ID・送信中の印・下書きの送信はこのあと）ので、取り消したら何も届かず、入力欄も端末の下書きもそのまま残る。
+      // 送信中（isSending）のあいだは送信ボタンを押せないので、待っているあいだにもう一度送ることはない
+      const undoSeconds = normalizeUndoSeconds(sendUndoSeconds);
+      if (undoSeconds > 0) {
+        const w = openUndoWindow(undoSeconds, Date.now());
+        pendingSendRef.current = w;
+        setPendingSend({ room: sentRoom, until: w.until });
+        const outcome = await w.done;
+        pendingSendRef.current = null;
+        setPendingSend(null);
+        if (outcome === "cancelled") { showInfoToast("送信を取り消しました。本文は入力欄に残っています", 3000); return; }
+      }
 
       // 送れた・ほかで送信済みだったときに、入力欄と端末の下書きを空に戻す。送信中に別のチャットへ移っていたら、そちらの入力欄は消さない
       const clearSentCompose = () => {

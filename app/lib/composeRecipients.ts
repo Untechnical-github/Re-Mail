@@ -56,9 +56,10 @@ export function normalizeRecipients(list: unknown): { recipients: ComposeRecipie
   // 入力の件数そのものにも上限を置く（巨大な配列で固まらないように）
   for (const raw of list.slice(0, MAX_RECIPIENTS * 4)) {
     const r = raw as Partial<ComposeRecipient> | null;
-    if (!r || typeof r !== "object" || !isValidRecipientAddress(r.address) || !ROLES.includes(r.role as RecipientRole)) { invalid++; continue; }
+    // 立場の無い送信先（立場を持つ前の下書き）は To として読む。知らない立場の値は壊れたものとして捨てる
+    if (!r || typeof r !== "object" || !isValidRecipientAddress(r.address) || (r.role !== undefined && !ROLES.includes(r.role as RecipientRole))) { invalid++; continue; }
     const address = r.address.trim();
-    const role = r.role as RecipientRole;
+    const role: RecipientRole = r.role === undefined ? "to" : r.role as RecipientRole;
     const name = cleanName(r.name);
     const key = recipientKey(address);
     const at = index.get(key);
@@ -75,6 +76,13 @@ export function normalizeRecipients(list: unknown): { recipients: ComposeRecipie
   }
   if (Array.isArray(list) && list.length > MAX_RECIPIENTS * 4) overLimit += list.length - MAX_RECIPIENTS * 4;
   return { recipients: out, invalid, overLimit };
+}
+
+// 1人の立場（To / Cc / Bcc）を変えた並び（アドレスは大文字小文字を区別しない。いない・知らない立場なら変えない）
+export function withRecipientRole(list: ComposeRecipient[], address: string, role: RecipientRole): ComposeRecipient[] {
+  if (!ROLES.includes(role)) return list;
+  const key = recipientKey(address);
+  return list.map(r => (recipientKey(r.address) === key ? { ...r, role } : r));
 }
 
 // 「表示名 <アドレス>, アドレス」の並びを送信先にする（形が正しくないものは捨てる）

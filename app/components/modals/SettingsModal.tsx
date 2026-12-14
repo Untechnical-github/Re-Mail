@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SEND_UNDO_CHOICES } from "../../lib/sendUndo";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { ROLE_HINTS } from "../../lib/composeRecipients";
 import { checkReceiveOnlyAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "../../lib/ownAddresses";
@@ -93,6 +94,17 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
           <div className="flex gap-2">
             <button onClick={() => app.actions.setUseIconLabels(false)} className={toggleClass(!app.state.useIconLabels)}>文字</button>
             <button onClick={() => app.actions.setUseIconLabels(true)} className={toggleClass(app.state.useIconLabels)}>アイコン</button>
+          </div>
+        </div>
+        {/* 送信取り消し（既定はオフ。lib/sendUndo.ts） */}
+        <div className="bg-[#2B2D31] rounded p-3 mt-3">
+          <div className="text-sm font-bold text-gray-200 mb-1">送信取り消し</div>
+          <div className="text-xs text-gray-500 mb-3">オンにすると、送信ボタンを押してから選んだ秒数だけ実際の送信を待ち、そのあいだに「取り消す」を押せば送らずに入力欄へ戻します（待っているあいだにタブを閉じたら、送られずに下書きとして残ります）</div>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => app.actions.setSendUndoSeconds(0)} className={toggleClass(app.state.sendUndoSeconds === 0)}>オフ</button>
+            {SEND_UNDO_CHOICES.map(sec => (
+              <button key={sec} onClick={() => app.actions.setSendUndoSeconds(sec)} className={toggleClass(app.state.sendUndoSeconds === sec)}>{sec}秒</button>
+            ))}
           </div>
         </div>
       </>

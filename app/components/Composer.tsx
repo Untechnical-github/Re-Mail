@@ -1,10 +1,12 @@
 "use client";
 
 import type { Dispatch, RefObject, SetStateAction } from "react";
+import { useEffect, useState } from "react";
+import { undoSecondsLeft } from "../lib/sendUndo";
 import dynamic from "next/dynamic";
 import type { MailAppHook } from "../hooks/useMailApp";
 import { getFileIcon, formatFileSize, PaperclipIcon, SendIcon } from "./ui";
-import { summarizeRecipients, ROLE_LABELS, ROLE_HINTS } from "../lib/composeRecipients";
+import { summarizeRecipients, ROLE_LABELS, ROLE_HINTS, type RecipientRole } from "../lib/composeRecipients";
 // 書式付きの入力欄は、チャットを開いたときに読み込む（最初の表示を遅くしない）
 const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.ComposeEditor), { ssr: false, loading: () => <div className="flex-1 h-8" /> });
 
@@ -13,6 +15,21 @@ const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.Compos
 // 書式のツールバー（「Aa」で開くすべての書式）を出すか。2026-12-14 に一旦やめた（README §14.4）。部品（ComposeEditor の fullBar）は残してある。
 // 貼り付けた書式（太字・リンク・箇条書きなど）は、今までどおり安全化して残し、HTML パートとして送る
 const FORMAT_TOOLBAR_ENABLED = false;
+
+// 送信取り消しの帯：「n秒後に送信します」と「取り消す」。秒は1秒ごとに数え直す
+function SendUndoBanner({ until, onCancel }: { until: number; onCancel: () => void }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <div role="status" className="flex items-center gap-3 mb-2 px-3 py-2 rounded bg-[#2B2D31] border border-[#4752C4] text-sm text-gray-200">
+      <span className="flex-1">{undoSecondsLeft(until, now)}秒後に送信します</span>
+      <button type="button" onClick={(e) => { e.stopPropagation(); onCancel(); }} className="px-3 py-1 rounded bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-bold">取り消す</button>
+    </div>
+  );
+}
 
 export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRecipientsOpenRoom, fullBarOpen, setFullBarOpen, showComposeExtras, noRecipients }: {
   app: MailAppHook;
@@ -34,6 +51,8 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                 onPointerDown={() => actions.setComposeActive(true)}
                 onFocus={() => actions.setComposeActive(true)}
               >
+                {/* 送信取り消しを待っているあいだ（設定でオンの人だけ）。ほかのチャットを開いていても、送るまで出す */}
+                {state.pendingSend && <SendUndoBanner until={state.pendingSend.until} onCancel={actions.cancelPendingSend} />}
                 <div
                   className="bg-[#383A40] rounded-lg p-3 border border-[#1E1F22]"
                 >
@@ -96,23 +115,37 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       {recipientsOpen && (
                         <div className="px-2 pb-2 flex flex-col gap-1 max-h-[30dvh] overflow-y-auto">
                           {state.recipients.map(r => (
-                            <button
+                            // 1人ずつ：立場（To / Cc / Bcc）をその場で変えられ、× で外す（確認あり）。個人・グループで同じ部品
+                            <div
                               key={r.address}
-                              type="button"
-                              title={`${r.address}（押すと送信先から外します）`}
-                              onClick={(e) => { e.stopPropagation(); actions.removeComposeRecipient(r.address); }}
-                              className="flex items-center gap-2 px-2 py-1.5 rounded bg-black/20 hover:bg-black/30 border border-white/10 text-left transition"
+                              title={r.address}
+                              className="flex items-center gap-2 px-2 py-1.5 rounded bg-black/20 border border-white/10 text-left"
                             >
                               {/* eslint-disable-next-line @next/next/no-img-element -- 名前から作る小さなアイコン（Re:Mail 自身の /api/avatar。外部には通信しない） */}
                               <img src={`/api/avatar?name=${encodeURIComponent(r.name || r.address)}`} alt="" className="w-5 h-5 rounded-full flex-shrink-0" />
                               <span className="min-w-0 flex-1">
                                 <span className="block truncate text-gray-200 font-bold">{r.name || r.address}</span>
-                                <span className="block truncate text-[11px] text-gray-400">
-                                  {ROLE_LABELS[r.role]}{ROLE_HINTS[r.role] && <span className="text-gray-500">：{ROLE_HINTS[r.role]}</span>}
-                                </span>
+                                {ROLE_HINTS[r.role] && <span className="block truncate text-[11px] text-gray-500">{ROLE_HINTS[r.role]}</span>}
                               </span>
-                              <span className="text-gray-400 font-bold px-1 flex-shrink-0">×</span>
-                            </button>
+                              <select
+                                aria-label={`${r.name || r.address}の立場`}
+                                value={r.role}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) => actions.setComposeRecipientRole(r.address, e.target.value as RecipientRole)}
+                                className="bg-[#1E1F22] text-[11px] text-gray-200 rounded px-1.5 py-1 flex-shrink-0 max-w-[11rem]"
+                              >
+                                {(Object.keys(ROLE_LABELS) as RecipientRole[]).map(role => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+                              </select>
+                              <button
+                                type="button"
+                                title={`${r.name || r.address}を送信先から外す`}
+                                aria-label={`${r.name || r.address}を送信先から外す`}
+                                onClick={(e) => { e.stopPropagation(); actions.removeComposeRecipient(r.address); }}
+                                className="text-gray-400 hover:text-white font-bold px-1 flex-shrink-0"
+                              >
+                                ×
+                              </button>
+                            </div>
                           ))}
                           <button
                             type="button"
@@ -213,7 +246,8 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       loadHtml={state.editorLoad.html}
                       loadImages={state.editorLoad.images}
                       allowRemoteImages={actions.alwaysLoadImagesFor(actions.roomAccountEmail(state.selectedSender!))}
-                      disabled={!state.isDraftReady}
+                      // 送信取り消しを待っているあいだは書き換えない（送る中身は押した時点のもの）
+                      disabled={!state.isDraftReady || state.pendingSend?.room === state.selectedSender}
                       placeholder={`Message to ${actions.roomDisplayName(state.selectedSender!)}`}
                       bodyEmpty={state.composeBodyEmpty}
                       fullBarOpen={FORMAT_TOOLBAR_ENABLED && fullBarOpen && showComposeExtras}
