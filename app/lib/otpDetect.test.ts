@@ -27,6 +27,9 @@ const POSITIVE: Case[] = [
   ["magic link", { subject: "Your sign-in link", body: "Click the magic link below to sign in.\nhttps://app.example.com/auth/magic-link?code=xyz" }],
   ["パスワード再設定", { subject: "パスワード再設定のご案内", body: "パスワードの再設定は次のリンクから行ってください https://example.com/password/reset?t=1" }],
   ["アカウント有効化", { subject: "Activate", body: "Activate your account: https://example.com/activate/9f8e7d" }],
+  ["確認の文＋パスが確認の URL（HTML リンク・token 付き）", { subject: "Confirm", body: "Please confirm your email address.", htmlLinks: [{ text: "Confirm", href: "https://example.com/users/confirm?token=abc" }] }],
+  ["本人確認を完了してください＋確認リンク", { subject: "ご案内", body: "本人確認を完了してください。https://example.com/identity/verify/abc" }],
+  ["過去の確認の文と別にコードがある", { subject: "ログイン", body: "前回は確認済みです。\n今回の確認コードは 482913 です。" }],
 ];
 
 // 似ているが OTP ではないメール（誤判定しやすい例）
@@ -62,6 +65,13 @@ const NEGATIVE: Case[] = [
   ["X 型：新規ログイン通知（確認してください）", { subject: "新しい端末からのログイン", body: "新しい端末からログインがありました。確認してください。\n場所: 東京 / 端末: ブラウザ\n心当たりがない場合はパスワードを変更してください。 https://x.example.com/settings/password https://x.example.com/login" }],
   ["ログイン用 URL だけ（確認リンクではない）", { subject: "ログインのご案内", body: "ログイン URL: https://example.com/login\nサインインリンクはこちら https://example.com/sign-in", htmlLinks: [{ text: "ログイン", href: "https://example.com/auth/home" }] }],
   ["配信停止リンク", { subject: "News", body: "To unsubscribe click https://example.com/unsubscribe?u=1" }],
+  ["eBay 型：配送できなかった（追跡・注文番号・商品ID・参照ID・状態を確認するリンク）", { subject: "配送できませんでした", body: "追跡番号 1234567890\n注文番号 12-34567-89012\n商品ID 335566778899\nメール参照ID 998877665544\nお荷物の状態を確認してください。", htmlLinks: [{ text: "状態を確認", href: "https://click.example.com/track/order?token=abc123&code=998877" }] }],
+  ["Zoom 型：宣伝メール（機能紹介・配信停止）", { subject: "新機能のご紹介", body: "メールアドレスの確認は不要です。機能紹介はこちら。配信停止はこちら。", htmlLinks: [{ text: "配信停止", href: "https://example.com/unsubscribe?token=abcdef&code=1" }, { text: "詳細", href: "https://example.com/features?code=promo" }] }],
+  ["Link 型：過去の確認に触れるログイン検出（コードなし）", { subject: "新しいログインを検出しました", body: "2026年12月14日 10:30 に新しいログインを検出しました。メールに送信された1回限りのパスコードで確認済みです。\n心当たりがなければ確認してください。https://example.com/security?token=abc" }],
+  ["Link 型：英語の過去の確認", { subject: "New login", body: "This login was verified with a one-time passcode sent to your email on 2026-12-14 10:30:45. Device ID 20261214." }],
+  ["DMM 型：解約のお知らせ（プラン案内リンク）", { subject: "解約のお知らせ", body: "有効期限を迎えたため解約しました。本人確認は不要です。ご確認ください。", htmlLinks: [{ text: "プランを見る", href: "https://example.com/plans?code=renew&token=xyz" }] }],
+  ["追跡リンクに verify を含むパスだけ（配信停止）", { subject: "Please verify your email", body: "Verify your email preferences.", htmlLinks: [{ text: "x", href: "https://example.com/unsubscribe/confirm?token=1" }] }],
+  ["確認の文と URL の意味が合わない（パスワード再設定の文＋メール確認の URL ではなく無関係）", { subject: "パスワード再設定のご案内", body: "再設定は不要です。パスワードの再設定について https://example.com/news?token=abc" }],
 ];
 
 describe("OTP の判定：集めたいメール", () => {
@@ -91,6 +101,9 @@ describe("確認らしい URL", () => {
     expect(isVerifyUrl("https://example.com/verify?t=1")).toBe(true);
     expect(isVerifyUrl("https://verify.example.com/")).toBe(false);
     expect(isVerifyUrl("https://example.com/login")).toBe(false);
+    expect(isVerifyUrl("https://example.com/page?token=abc&code=1")).toBe(false);
+    expect(isVerifyUrl("https://click.example.com/verify?t=1")).toBe(false);
+    expect(isVerifyUrl("https://example.com/unsubscribe/confirm")).toBe(false);
     expect(isVerifyUrl("https://example.com/settings/password")).toBe(false);
     expect(isVerifyUrl("javascript:alert(1)")).toBe(false);
     expect(isVerifyUrl("not a url")).toBe(false);

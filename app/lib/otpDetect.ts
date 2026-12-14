@@ -2,7 +2,8 @@
 // 1つの弱い手がかり（「確認」「code」という語・数字・リンクだけ）では判定しない。組み合わせ：
 //   A. 強い語（確認コード・認証コード・verification code など）＋ その近くに数字のコードの形
 //   B. 件名に強い語 ＋ 本文に数字のコードの形
-//   C. 確認の文（メールアドレスの確認・verify your email・ログイン用リンクなど）＋ 確認らしい URL（verify・confirm・token など）
+//   C. 確認の文（メールアドレスの確認・verify your email・ログイン用リンクなど）＋ その文に合う確認 URL（パスが verify・confirm・activate・magic-link など。追跡・配信停止リンクと token=/code= だけの URL は除く）
+// 「確認済み」など過去の確認に触れる文は、コードの案内ではないので外す
 // 注文番号・金額・電話番号・日付・郵便番号・予約番号など、コードに見えるが違う数字は除く。
 // 正規表現は後戻りが膨らまない形だけにし、見る長さに上限を置く（ルール3）
 import type { Email } from "../types/email";
@@ -28,22 +29,46 @@ const MEDIUM: readonly RegExp[] = [/確認番号/, /confirmation\s+code/i, /\bco
 // 有効期限・時間の手がかり（コードのメールによくある）
 const EXPIRY = /有効期限|有効期間|(?:\d{1,2})\s?分(?:間|以内|後)|\bexpires?\b|\bvalid\s+for\b|\b\d{1,2}\s?(?:minutes?|mins?)\b|do\s+not\s+share|誰にも(?:教え|伝え)|共有しないで/i;
 // コードに見えても違う数字の文脈（コードのすぐ前を見る）
-const NOT_CODE_BEFORE = /(?:クーポン|coupon|promo|プロモ|割引|discount|注文|オーダー|order|invoice|請求|領収|合計|小計|total|金額|価格|料金|price|amount|税込|税抜|電話|tel|phone|fax|携帯|追跡|伝票|tracking|配送|お問(?:い)?合(?:わ)?せ|ticket|チケット|予約|reservation|booking|会員|member|口座|郵便|〒|zip|postal|ポイント|points?|残高|balance|部屋|room|座席|seat|便名|flight|no\.|#|№)[^\n]{0,14}$/i;
+const NOT_CODE_BEFORE = /(?:クーポン|coupon|promo|プロモ|割引|discount|注文|オーダー|order|invoice|請求|領収|合計|小計|total|金額|価格|料金|price|amount|税込|税抜|電話|tel|phone|fax|携帯|追跡|伝票|tracking|配送|お問(?:い)?合(?:わ)?せ|ticket|チケット|予約|reservation|booking|会員|member|口座|郵便|〒|zip|postal|商品|item|参照|reference|\\bref\\b|\\bids?\\b|案件|受付|case|ポイント|points?|残高|balance|部屋|room|座席|seat|便名|flight|no\.|#|№)[^\n]{0,14}$/i;
 // コードの形：4〜8桁の数字か「123 456」「123-456」。前後が数字・英字・通貨・小数点・桁区切り・ハイフン・スラッシュ・コロンならコードではない（文の終わりの句点は可）
-const CODE_RE = /(?<![\w¥$€£₩.,:/\-+])(\d{3}[-\s]\d{3}|\d{4,8})(?![\w円%/:\-]|[.,]\d)/g;
+const CODE_RE = /(?<![\w¥$€£₩.,:/\-+])(\d{3}[-\s]\d{3}|\d{4,8})(?![\w円%/:\-年月日時分秒]|[.,]\d)/g;
 // 英数字まじりのコード（大文字と数字が両方ある6〜8文字）。強い語のすぐ近くのときだけ使う
 const ALNUM_CODE_RE = /(?<![\w.\-/])(?=[A-Z0-9]{6,8}(?![\w.\-/]))(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z0-9]{6,8}(?![\w.\-/])/g;
-// 確認の文（リンクと組み合わせる）
-const VERIFY_PHRASES: readonly RegExp[] = [
-  /メール\s?アドレス(?:の|を)?(?:ご)?(?:確認|認証)/, /本人確認/, /(?:ログイン|サインイン)用(?:の)?(?:リンク|URL)/i, /(?:ログイン|サインイン)リンク/i, /(?:確認|認証)(?:用の?|の)?(?:リンク|URL)/i,
-  /アカウント(?:を|の)?有効化/, /(?:登録|申し込み|申込)(?:を|の)?(?:完了|確認)(?:する|して|させ)/, /パスワード(?:の)?再設定/,
-  /verify\s+(?:your\s+)?(?:email|e-mail|account|address|identity)/i, /confirm\s+(?:your\s+)?(?:email|e-mail|account|address|sign[-\s]?up|registration|subscription)/i,
-  /(?:magic|sign[-\s]?in|log[-\s]?in|verification)\s+link/i, /activate\s+your\s+account/i, /reset\s+(?:your\s+)?password/i,
+// 確認の文（リンクと組み合わせる）。文の意味に合う URL のときだけ当てる（[文, その文に合う URL のパス]）。
+// 「本人確認」という語だけでは確認の文にしない（「本人確認は不要です」「ご本人確認のうえ」などの案内文に出るため）
+const EMAIL_PATH = /verif|confirm|activat|one[-_]?time|\botp\b/i;
+const LOGIN_PATH = /magic[-_]?link|verif|one[-_]?time|\botp\b|passwordless|email[-_]?login/i;
+const RESET_PATH = /reset|recover/i;
+const ACTIVATE_PATH = /activat|verif|confirm/i;
+const VERIFY_PAIRS: readonly (readonly [RegExp, RegExp])[] = [
+  [/メール\s?アドレス(?:の|を)?(?:ご)?(?:確認|認証)/, EMAIL_PATH],
+  [/本人確認(?:を|の)?(?:完了|お願い|してください|ください)/, EMAIL_PATH],
+  [/(?:確認|認証)(?:用の?|の)?(?:リンク|URL)/i, EMAIL_PATH],
+  [/(?:ログイン|サインイン)用(?:の)?(?:リンク|URL)/i, LOGIN_PATH],
+  [/(?:ログイン|サインイン)リンク/i, LOGIN_PATH],
+  [/アカウント(?:を|の)?有効化/, ACTIVATE_PATH],
+  [/(?:登録|申し込み|申込)(?:を|の)?(?:完了|確認)(?:する|して|させ)/, ACTIVATE_PATH],
+  [/パスワード(?:の)?再設定/, RESET_PATH],
+  [/verify\s+(?:your\s+)?(?:email|e-mail|account|address|identity)/i, EMAIL_PATH],
+  [/confirm\s+(?:your\s+)?(?:email|e-mail|account|address|sign[-\s]?up|registration|subscription)/i, EMAIL_PATH],
+  [/(?:magic|sign[-\s]?in|log[-\s]?in)\s+link/i, LOGIN_PATH],
+  [/verification\s+link/i, EMAIL_PATH],
+  [/activate\s+your\s+account/i, ACTIVATE_PATH],
+  [/reset\s+(?:your\s+)?password/i, RESET_PATH],
 ];
-// 確認らしい URL（ドメインではなく、パスと問い合わせ部分で見る）
+// 確認らしい URL（ドメインではなく、パスだけで見る。token=・code= などの問い合わせだけでは確認リンクにしない：追跡・配信停止リンクにも付くため）
 // 通常のログイン・設定ページ（login・sign-in・auth・password だけのパス）は確認リンクではないので入れない
-const VERIFY_URL_PATH = /(?:verif|confirm|activat|magic[-_]?link|one[-_]?time|\botp\b|token=|code=|reset)/i;
+const VERIFY_URL_PATH = /verif|confirm|activat|magic[-_]?link|one[-_]?time|\botp\b|reset/i;
+// 追跡・クリック計測・配信停止・設定変更のリンク（パスやホスト名の頭で見る）
+const TRACKING_PATH = /unsubscri|opt[-_]?out|optout|preference|manage[-_]?(?:sub|email|notif)|track|click|beacon|pixel|redirect|\/(?:r|c|l|u|o)\/|\/ls\/|\/e\/|\/wf\//i;
+const TRACKING_HOST = /^(?:click|clicks|track|tracking|trk|links?|url\d*|ct|sendgrid|mandrillapp|list-manage)\b/i;
 const URL_RE = /https?:\/\/[^\s<>"'()]{1,600}/g;
+// 過去の確認に触れる文（「1回限りのパスコードで確認済み」）。コードの案内ではないので、その文は判定から外す
+const PAST_VERIFIED = /確認済み|確認が完了しました|で確認(?:し|され)(?:ました|た)|認証済み|認証(?:され|し)ました|(?:was|were|been|already|successfully)\s+(?:verified|confirmed|authenticated)|verified\s+(?:with|using|by|via)|confirmed\s+(?:with|using|by|via)/i;
+function dropPastSentences(t: string): string {
+  if (!PAST_VERIFIED.test(t)) return t;
+  return t.split(/(?<=[。.!！?？\n])/).filter(seg => !PAST_VERIFIED.test(seg)).join("");
+}
 
 export type OtpInput = Pick<Email, "subject"> & Partial<Pick<Email, "body" | "snippet" | "htmlLinks" | "labelIds">>;
 
@@ -85,8 +110,8 @@ function matchIndexes(text: string, res: readonly RegExp[]): number[] {
 const near = (a: number[], b: number[]) => a.some(x => b.some(y => Math.abs(x - y) <= NEAR));
 
 export function isOtpEmail(e: OtpInput): boolean {
-  const subject = (e.subject || "").slice(0, 500);
-  const body = (e.body || e.snippet || "").slice(0, TEXT_MAX);
+  const subject = dropPastSentences((e.subject || "").slice(0, 500));
+  const body = dropPastSentences((e.body || e.snippet || "").slice(0, TEXT_MAX));
   // 件名と本文を1つの文にして近さを見る（件名の語と本文の冒頭のコードも近いとみなせるよう、間は改行1つ）
   const text = `${subject}\n${body}`;
   const strong = matchIndexes(text, STRONG);
@@ -102,18 +127,23 @@ export function isOtpEmail(e: OtpInput): boolean {
   const medium = matchIndexes(text, MEDIUM);
   if (medium.length > 0 && near(medium, codes) && EXPIRY.test(text) && !/予約|reservation|booking|itinerary|搭乗|flight|注文|order/i.test(text)) return true;
   // C. 確認の文 ＋ 確認らしい URL
-  if (VERIFY_PHRASES.some(re => re.test(text))) {
+  const pairs = VERIFY_PAIRS.filter(([re]) => re.test(text));
+  if (pairs.length > 0) {
     const urls = [...(e.htmlLinks || []).map(l => l.href), ...(body.match(URL_RE) || [])].slice(0, 100);
-    if (urls.some(isVerifyUrl)) return true;
+    if (urls.some(u => isVerifyUrl(u) && pairs.some(([, pathRe]) => urlPath(u) && pathRe.test(urlPath(u))))) return true;
   }
   return false;
 }
 
+function urlPath(href: string): string {
+  try { return new URL(href.slice(0, 2000)).pathname; } catch { return ""; }
+}
 export function isVerifyUrl(href: string): boolean {
   try {
     const u = new URL(href.slice(0, 2000));
     if (u.protocol !== "https:" && u.protocol !== "http:") return false;
-    return VERIFY_URL_PATH.test(`${u.pathname}${u.search}`);
+    if (TRACKING_HOST.test(u.hostname) || TRACKING_PATH.test(u.pathname)) return false;
+    return VERIFY_URL_PATH.test(u.pathname);
   } catch {
     return false;
   }
