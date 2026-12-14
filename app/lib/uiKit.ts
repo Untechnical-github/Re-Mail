@@ -1,0 +1,45 @@
+// 内製部品（app/components/kit.tsx）の純粋な判定。README §14.1。
+// 選択・メニューのキーボード操作、チェックボックスの3つの状態、バッジの数の出し方
+
+export type CheckState = "all" | "some" | "none";
+
+// チェックボックスの aria-checked（一部だけ＝"mixed"）
+export function ariaChecked(state: CheckState | boolean): boolean | "mixed" {
+  if (state === "some") return "mixed";
+  return state === true || state === "all";
+}
+
+export type NavKey = "ArrowDown" | "ArrowUp" | "Home" | "End";
+export function isNavKey(key: string): key is NavKey {
+  return key === "ArrowDown" || key === "ArrowUp" || key === "Home" || key === "End";
+}
+
+// 選択・メニューで矢印キー／Home／End を押したときの次の項目。使えない項目は飛ばし、端では反対の端へ回る。
+// 使える項目が無ければ -1。current が範囲外（まだ何も選んでいない）なら、下向きは最初、上向きは最後の使える項目
+export function moveIndex(items: readonly { disabled?: boolean }[], current: number, key: NavKey): number {
+  const n = items.length;
+  const usable = (i: number) => !items[i]?.disabled;
+  if (n === 0) return -1;
+  if (key === "Home" || key === "End") {
+    for (let k = 0; k < n; k++) {
+      const i = key === "Home" ? k : n - 1 - k;
+      if (usable(i)) return i;
+    }
+    return -1;
+  }
+  const step = key === "ArrowDown" ? 1 : -1;
+  const start = current >= 0 && current < n ? current : (step === 1 ? -1 : n);
+  for (let k = 1; k <= n; k++) {
+    const i = (((start + step * k) % n) + n) % n;
+    if (usable(i)) return i;
+  }
+  return -1;
+}
+
+// バッジに出す数（0 以下・数でないときは出さない。上限を超えたら「99+」）
+export const BADGE_MAX = 99;
+export function badgeLabel(count: number, max: number = BADGE_MAX): string {
+  if (!Number.isFinite(count) || count <= 0) return "";
+  const n = Math.floor(count);
+  return n > max ? `${max}+` : String(n);
+}

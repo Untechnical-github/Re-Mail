@@ -5,9 +5,9 @@ import type { AccountTab } from "../../lib/accountTabs";
 import { customTabName, customTabValue, HIDEABLE_TABS, type HideableTab } from "../../lib/customTabs";
 import { STARTUP_TAB_CHOICES, moveTabKey, type StartupTab } from "../../lib/uiPrefs";
 
-const box = "bg-[#2B2D31] rounded p-3 mt-3";
-const row = "flex items-center gap-2 bg-[#1E1F22] rounded px-2 py-1.5 text-xs text-gray-300";
-const small = "px-1.5 text-gray-400 hover:text-white disabled:opacity-30";
+const box = "bg-surface rounded p-3 mt-3";
+const row = "flex items-center gap-2 bg-sunken rounded px-2 py-1.5 text-xs text-fg-3";
+const small = "px-1.5 text-muted hover:text-fg disabled:opacity-30";
 
 export function TabSettings({ app, toggleClass }: { app: MailAppHook; toggleClass: (on: boolean) => string }) {
   const prefs = app.state.uiPrefs;
@@ -29,24 +29,24 @@ export function TabSettings({ app, toggleClass }: { app: MailAppHook; toggleClas
   ];
   return (
     <>
-      <div className="bg-[#2B2D31] rounded p-3">
-        <div className="text-sm font-bold text-gray-200 mb-2">起動時に開くタブ</div>
+      <div className="bg-surface rounded p-3">
+        <div className="text-sm font-bold text-fg-2 mb-2">起動時に開くタブ</div>
         <div className="flex flex-wrap gap-2">
           {STARTUP_TAB_CHOICES.map(c => <button key={c.value} onClick={() => app.actions.setUiPrefs({ startupTab: c.value as StartupTab })} className={toggleClass(startup === c.value)}>{c.label}</button>)}
         </div>
       </div>
       {tabs.length > 1 && (
         <div className={box}>
-          <div className="text-sm font-bold text-gray-200 mb-2">アドレスのタブ</div>
+          <div className="text-sm font-bold text-fg-2 mb-2">アドレスのタブ</div>
           <div className="flex flex-col gap-1">
             {tabs.map((t, i) => (
               <div key={t.key} className={row}>
                 <span className="truncate flex-1" title={t.address}>{t.address}</span>
                 <button aria-label="上へ" disabled={i === 0} onClick={() => app.actions.setUiPrefs({ accountTabOrder: moveTabKey(keys, t.key, -1) })} className={small}>↑</button>
                 <button aria-label="下へ" disabled={i === tabs.length - 1} onClick={() => app.actions.setUiPrefs({ accountTabOrder: moveTabKey(keys, t.key, 1) })} className={small}>↓</button>
-                <label className="flex items-center gap-1 text-gray-400 flex-shrink-0">
+                <label className="flex items-center gap-1 text-muted flex-shrink-0">
                   表示
-                  <input type="checkbox" className="accent-[#5865F2]" checked={!hiddenAcc.includes(t.key)}
+                  <input type="checkbox" className="accent-primary" checked={!hiddenAcc.includes(t.key)}
                     onChange={e => app.actions.setUiPrefs({ hiddenAccountTabs: e.target.checked ? hiddenAcc.filter(k => k !== t.key) : [...hiddenAcc, t.key] })} />
                 </label>
               </div>
@@ -55,28 +55,28 @@ export function TabSettings({ app, toggleClass }: { app: MailAppHook; toggleClas
         </div>
       )}
       <div className={box}>
-        <div className="text-sm font-bold text-gray-200 mb-2">種類のタブ</div>
+        <div className="text-sm font-bold text-fg-2 mb-2">種類のタブ</div>
         <div className="flex flex-col gap-1">
           <div className={row}><span className="truncate flex-1">個人チャット</span></div>
           {kinds.map(k => (
             <div key={k.key} className={row}>
               <span className="truncate flex-1" title={k.label}>{k.label}</span>
               {k.hideable && HIDEABLE_TABS.includes(k.hideable) && (
-                <label className="flex items-center gap-1 text-gray-400 flex-shrink-0">
+                <label className="flex items-center gap-1 text-muted flex-shrink-0">
                   表示
-                  <input type="checkbox" className="accent-[#5865F2]" checked={!hiddenKinds.includes(k.hideable)} onChange={e => app.actions.setBuiltinTabHidden(k.hideable!, !e.target.checked)} />
+                  <input type="checkbox" className="accent-primary" checked={!hiddenKinds.includes(k.hideable)} onChange={e => app.actions.setBuiltinTabHidden(k.hideable!, !e.target.checked)} />
                 </label>
               )}
-              <label className="flex items-center gap-1 text-gray-400 flex-shrink-0">
+              <label className="flex items-center gap-1 text-muted flex-shrink-0">
                 個人チャットに表示
-                <input type="checkbox" className="accent-[#5865F2]" checked={!hideFromPersonal.includes(k.key)} onChange={e => setPersonal(k.key, e.target.checked)} />
+                <input type="checkbox" className="accent-primary" checked={!hideFromPersonal.includes(k.key)} onChange={e => setPersonal(k.key, e.target.checked)} />
               </label>
             </div>
           ))}
         </div>
         <button
           onClick={() => app.actions.setModal({ type: "tab_edit", targetMode: "all_chats", targets: [] })}
-          className="w-full mt-2 py-2 rounded text-sm font-bold bg-[#1E1F22] text-gray-200 hover:bg-[#35373C] transition"
+          className="w-full mt-2 py-2 rounded text-sm font-bold bg-sunken text-fg-2 hover:bg-hover transition"
         >
           タブを追加・編集
         </button>

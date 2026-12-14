@@ -4,6 +4,7 @@ import type { Email } from "../../types/email";
 import { checkPlusAlias, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import type { GmailLabel, LabelState } from "../../lib/gmailLabels";
+import { CheckMark } from "../kit";
 
 // 設定・フィルターの画面のタブ。見た目はチャット一覧のタブ（個人チャット／グループチャット／フィルター）と同じ
 export function ModalTabs({ tabs, active, onChange }: { tabs: { key: string; label: string; title?: string }[]; active: string; onChange: (key: string) => void }) {
@@ -14,7 +15,7 @@ export function ModalTabs({ tabs, active, onChange }: { tabs: { key: string; lab
           key={t.key}
           title={t.title}
           onClick={() => onChange(t.key)}
-          className={`flex-1 min-w-[5rem] px-2 py-1.5 rounded text-xs font-bold transition truncate ${active === t.key ? "bg-[#5865F2] text-white" : "bg-[#2B2D31] text-gray-400 hover:bg-[#3f4147]"}`}
+          className={`flex-1 min-w-[5rem] px-3 min-h-9 pointer-coarse:min-h-tap rounded-full text-xs font-bold transition truncate ${active === t.key ? "bg-primary text-white" : "bg-surface text-muted hover:bg-hover hover:text-fg"}`}
         >
           {t.label}
         </button>
@@ -49,7 +50,7 @@ export function PlusAliasInput({ accounts, onPick, disabled }: { accounts: strin
   const [error, setError] = useState<string | null>(null);
   if (!open || disabled) {
     return (
-      <button type="button" disabled={disabled} onClick={() => setOpen(true)} className="text-xs font-bold px-2.5 py-1 rounded-full border border-dashed border-gray-600 text-gray-400 hover:text-gray-200 transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-gray-400">
+      <button type="button" disabled={disabled} onClick={() => setOpen(true)} className="text-xs font-bold px-2.5 py-1 rounded-full border border-dashed border-line-strong text-muted hover:text-fg-2 transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-muted">
         ＋ エイリアスを指定
       </button>
     );
@@ -73,12 +74,12 @@ export function PlusAliasInput({ accounts, onPick, disabled }: { accounts: strin
           onChange={(e) => { setInput(e.target.value); setError(null); }}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
           placeholder="主アドレスの @ の前に +タグ を付けたアドレス"
-          className="flex-1 min-w-0 bg-[#1E1F22] text-xs text-gray-200 px-2.5 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
+          className="flex-1 min-w-0 bg-sunken text-xs text-fg-2 px-2.5 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-primary"
         />
-        <button type="button" onClick={submit} disabled={!input.trim()} className="text-xs font-bold px-3 py-1 rounded bg-[#5865F2] text-white hover:bg-[#4752C4] disabled:bg-gray-600 disabled:text-gray-400">指定</button>
-        <button type="button" onClick={() => { setOpen(false); setInput(""); setError(null); }} className="text-xs text-gray-400 hover:underline px-1">やめる</button>
+        <button type="button" onClick={submit} disabled={!input.trim()} className="text-xs font-bold px-3 py-1 rounded bg-primary text-white hover:bg-primary-strong disabled:bg-control disabled:text-muted">指定</button>
+        <button type="button" onClick={() => { setOpen(false); setInput(""); setError(null); }} className="text-xs text-muted hover:underline px-1">やめる</button>
       </div>
-      {error && <div className="text-[11px] text-red-400 mt-1 break-all">{error}</div>}
+      {error && <div className="text-[11px] text-danger-fg mt-1 break-all">{error}</div>}
     </div>
   );
 }
@@ -87,13 +88,13 @@ export function PlusAliasInput({ accounts, onPick, disabled }: { accounts: strin
 // もう一度読みにいくボタンを添える（押したときだけ読む。読めないまま送ると、送る前に「署名なし・既定のアドレスで送る」かを確かめる）
 export function SendAsLoadNotice({ status, onRetry }: { status: SendAsLoadStatus; onRetry: (account: string) => void }) {
   if (status.loading.length > 0) {
-    return <div className="text-[11px] text-[#5865F2] font-bold animate-pulse mt-1.5">エイリアス（送信元のアドレス）を読み込み中...</div>;
+    return <div className="text-[11px] text-primary font-bold animate-pulse mt-1.5">エイリアス（送信元のアドレス）を読み込み中...</div>;
   }
   if (status.failed.length === 0) return null;
   return (
-    <div className="text-[11px] text-red-400 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+    <div className="text-[11px] text-danger-fg mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="break-all">{status.failed.join("、")} のエイリアスを読み込めませんでした。登録済みのエイリアスは選択肢に出ていません。</span>
-      <button type="button" onClick={() => status.failed.forEach(onRetry)} className="font-bold text-[#5865F2] hover:underline">もう一度読み込む</button>
+      <button type="button" onClick={() => status.failed.forEach(onRetry)} className="font-bold text-primary hover:underline">もう一度読み込む</button>
     </div>
   );
 }
@@ -102,14 +103,14 @@ export function SendAsLoadNotice({ status, onRetry }: { status: SendAsLoadStatus
 // 「再ログイン」で同意し直してもらう（ログインのセッションのアカウントはログインし直し、ほかのアカウントは連携をし直す）。ほかの機能はこのまま使える
 export function FilterAccessNotice({ account, status, sessionEmail, onRetry }: { account: string; status: string | undefined; sessionEmail: string; onRetry: () => void }) {
   if (status === "ok") return null;
-  if (status === undefined || status === "loading") return <div className="text-xs text-gray-500 text-center py-4">Gmail のフィルターを読み込んでいます…</div>;
+  if (status === undefined || status === "loading") return <div className="text-xs text-faint text-center py-4">Gmail のフィルターを読み込んでいます…</div>;
   const isSession = account.toLowerCase() === sessionEmail.toLowerCase();
   const relogin = () => {
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
     if (isSession) void signIn("google", { callbackUrl: "/" }, { login_hint: account }); else window.location.href = "/api/accounts/connect";
   };
   return (
-    <div className="bg-[#2B2D31] rounded p-3 text-xs text-gray-300 space-y-2">
+    <div className="bg-surface rounded p-3 text-xs text-fg-3 space-y-2">
       {status === "scope" ? (
         <p>{account} は、Gmail のフィルターの権限（Gmail の設定の読み書き）にまだ同意していないため、フィルターの作成・変更・削除（チャットのアーカイブのフィルターも）ができません。下の「再ログイン」から同意し直してください。メールの読み書きなど、ほかの機能はこのまま使えます。</p>
       ) : status === "reauth" ? (
@@ -119,8 +120,8 @@ export function FilterAccessNotice({ account, status, sessionEmail, onRetry }: {
       )}
       <div className="flex gap-3">
         {status === "scope" || status === "reauth"
-          ? <button onClick={relogin} className="font-bold text-[#FEE75C] hover:text-white">再ログイン</button>
-          : <button onClick={onRetry} className="font-bold text-[#5865F2] hover:text-white">再読み込み</button>}
+          ? <button onClick={relogin} className="font-bold text-pin hover:text-fg">再ログイン</button>
+          : <button onClick={onRetry} className="font-bold text-primary hover:text-fg">再読み込み</button>}
       </div>
     </div>
   );
@@ -128,16 +129,12 @@ export function FilterAccessNotice({ account, status, sessionEmail, onRetry }: {
 
 // 3つの状態のチェック（全部＝✓、一部だけ＝−、無し＝空）。複数のメールを選んでいるときの「一部だけ付いている」を見分けるため
 export function TriCheck({ state }: { state: LabelState }) {
-  return (
-    <span className={`inline-flex items-center justify-center w-4 h-4 rounded-sm border flex-shrink-0 text-[11px] font-bold leading-none ${state === "none" ? "border-gray-500" : "border-[#5865F2] bg-[#5865F2] text-white"}`} aria-hidden>
-      {state === "all" ? "✓" : state === "some" ? "−" : ""}
-    </span>
-  );
+  return <CheckMark state={state} />;
 }
 
 // ラベルの色の小さな印（Gmail で色を付けたラベルだけ）
 export function LabelDot({ label }: { label: GmailLabel }) {
-  return <span className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: label.color?.backgroundColor || "#80848E" }} />;
+  return <span className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: label.color?.backgroundColor || "var(--rm-faint)" }} />;
 }
 
 // ユーザーのラベルの一覧（ラベルを選ぶ画面・フィルターの「ラベルを付ける」で共通）。stateOf で各ラベルのチェックの状態、onToggle で押したとき
@@ -149,14 +146,14 @@ export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { label
     <div className="space-y-1">
       {labels.length > 8 && (
         <input value={term} onChange={(e) => setTerm(e.target.value)} maxLength={100} placeholder="ラベルを検索"
-          className="w-full bg-[#1E1F22] text-white text-sm px-2.5 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]" />
+          className="w-full bg-sunken text-fg text-sm px-2.5 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
       )}
-      {labels.length === 0 && <div className="text-xs text-gray-500 py-1">ラベルはまだありません</div>}
-      {labels.length > 0 && shown.length === 0 && <div className="text-xs text-gray-500 py-1">見つかりませんでした</div>}
+      {labels.length === 0 && <div className="text-xs text-faint py-1">ラベルはまだありません</div>}
+      {labels.length > 0 && shown.length === 0 && <div className="text-xs text-faint py-1">見つかりませんでした</div>}
       <div className="max-h-56 overflow-y-auto space-y-0.5">
         {shown.map(l => (
           <button key={l.id} type="button" disabled={disabled} onClick={() => onToggle(l.id)}
-            className="w-full flex items-center gap-2 px-2 py-1.5 rounded text-left text-sm text-gray-200 hover:bg-[#35373C] disabled:opacity-50">
+            className="w-full flex items-center gap-2 px-2 py-1.5 rounded text-left text-sm text-fg-2 hover:bg-hover disabled:opacity-50">
             <TriCheck state={stateOf(l.id)} />
             <LabelDot label={l} />
             <span className="truncate">{l.name}</span>
@@ -185,13 +182,13 @@ export function NewLabelInput({ onCreate, disabled }: { onCreate: (name: string)
       <div className="flex gap-2">
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={225} placeholder="新しいラベルの名前"
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
-          className="flex-1 min-w-0 bg-[#1E1F22] text-white text-sm px-2.5 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]" />
+          className="flex-1 min-w-0 bg-sunken text-fg text-sm px-2.5 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
         <button type="button" onClick={() => { void submit(); }} disabled={disabled || busy || !name.trim()}
-          className="px-3 py-1.5 bg-[#4E5058] text-white rounded text-xs font-bold hover:bg-[#6D6F78] disabled:opacity-40 flex-shrink-0">
+          className="px-3 py-1.5 bg-control text-fg rounded text-xs font-bold hover:bg-control-hover disabled:opacity-40 flex-shrink-0">
           {busy ? "作成中…" : "作成して付ける"}
         </button>
       </div>
-      {error && <div className="text-[11px] text-red-400 mt-1">{error}</div>}
+      {error && <div className="text-[11px] text-danger-fg mt-1">{error}</div>}
     </div>
   );
 }

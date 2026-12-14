@@ -8,7 +8,7 @@ export function RenameModal({ app, modal }: { app: MailAppHook; modal: NonNullab
   const { setRenameInput, renameChat, safeBack } = app.actions;
   return (
     <div className="p-5">
-      <h2 className="text-lg font-bold text-white mb-4">名前の変更</h2>
+      <h2 className="text-lg font-bold text-fg mb-4">名前の変更</h2>
       <input
         type="text"
         value={renameInput}
@@ -19,18 +19,18 @@ export function RenameModal({ app, modal }: { app: MailAppHook; modal: NonNullab
             safeBack();
           }
         }}
-        className="w-full bg-[#1E1F22] text-white px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2] mb-4"
+        className="w-full bg-sunken text-fg px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-primary mb-4"
         autoFocus
         placeholder="カスタム名を入力..."
       />
       <div className="flex justify-end gap-3">
-        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
+        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
         <button
           onClick={() => {
             renameChat(modal.targets[0] as RoomKeyStr, renameInput);
             safeBack();
           }}
-          className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]"
+          className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong"
         >
           変更する
         </button>

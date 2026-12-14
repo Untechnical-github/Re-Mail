@@ -25,24 +25,24 @@ function SizeAndChatsFields({ size, onSize, excludeChats, onExcludeChats }: { si
   return (
     <div className="space-y-2">
       <div>
-        <div className="text-xs font-bold text-gray-400 mb-1">サイズ（空なら指定しない）</div>
+        <div className="text-xs font-bold text-muted mb-1">サイズ（空なら指定しない）</div>
         <div className="flex gap-1.5 items-center">
-          <select value={size.comparison} onChange={(e) => onSize({ ...size, comparison: e.target.value as SizeInput["comparison"] })} className="bg-[#1E1F22] text-white text-sm px-2 py-1.5 rounded focus:outline-none">
+          <select value={size.comparison} onChange={(e) => onSize({ ...size, comparison: e.target.value as SizeInput["comparison"] })} className="bg-sunken text-fg text-sm px-2 py-1.5 rounded focus:outline-none">
             <option value="larger">より大きい</option>
             <option value="smaller">より小さい</option>
           </select>
           <input inputMode="decimal" value={size.value} onChange={(e) => onSize({ ...size, value: e.target.value.slice(0, 12) })} placeholder="数"
-            className="w-24 bg-[#1E1F22] text-white text-sm px-2 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]" />
-          <select value={size.unit} onChange={(e) => onSize({ ...size, unit: e.target.value as SizeUnit })} className="bg-[#1E1F22] text-white text-sm px-2 py-1.5 rounded focus:outline-none">
+            className="w-24 bg-sunken text-fg text-sm px-2 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
+          <select value={size.unit} onChange={(e) => onSize({ ...size, unit: e.target.value as SizeUnit })} className="bg-sunken text-fg text-sm px-2 py-1.5 rounded focus:outline-none">
             <option value="MB">MB</option>
             <option value="KB">KB</option>
             <option value="B">バイト</option>
           </select>
         </div>
-        {invalid && <div className="text-[11px] text-red-400 mt-1">0より大きく、2GB未満の数を入れてください</div>}
+        {invalid && <div className="text-[11px] text-danger-fg mt-1">0より大きく、2GB未満の数を入れてください</div>}
       </div>
-      <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
-        <input type="checkbox" checked={excludeChats} onChange={(e) => onExcludeChats(e.target.checked)} className="accent-[#5865F2]" />チャットを除外
+      <label className="flex items-center gap-2 text-sm text-fg-3 cursor-pointer">
+        <input type="checkbox" checked={excludeChats} onChange={(e) => onExcludeChats(e.target.checked)} className="accent-primary" />チャットを除外
       </label>
     </div>
   );
@@ -53,11 +53,11 @@ function ThreeWayToggle({ label, value, onChange, yesLabel, noLabel }: {
 }) {
   return (
     <div>
-      <div className="text-xs font-bold text-gray-400 mb-1">{label}</div>
+      <div className="text-xs font-bold text-muted mb-1">{label}</div>
       <div className="flex gap-1 text-[11px] font-bold">
-        <button onClick={() => onChange("any")} className={`px-2.5 py-1 rounded ${value === "any" ? "bg-[#5865F2] text-white" : "bg-[#232428] text-gray-400 hover:bg-[#2f3136]"}`}>問わない</button>
-        <button onClick={() => onChange("yes")} className={`px-2.5 py-1 rounded ${value === "yes" ? "bg-[#5865F2] text-white" : "bg-[#232428] text-gray-400 hover:bg-[#2f3136]"}`}>{yesLabel}</button>
-        <button onClick={() => onChange("no")} className={`px-2.5 py-1 rounded ${value === "no" ? "bg-[#5865F2] text-white" : "bg-[#232428] text-gray-400 hover:bg-[#2f3136]"}`}>{noLabel}</button>
+        <button onClick={() => onChange("any")} className={`px-2.5 py-1 rounded ${value === "any" ? "bg-primary text-white" : "bg-surface-2 text-muted hover:bg-surface"}`}>問わない</button>
+        <button onClick={() => onChange("yes")} className={`px-2.5 py-1 rounded ${value === "yes" ? "bg-primary text-white" : "bg-surface-2 text-muted hover:bg-surface"}`}>{yesLabel}</button>
+        <button onClick={() => onChange("no")} className={`px-2.5 py-1 rounded ${value === "no" ? "bg-primary text-white" : "bg-surface-2 text-muted hover:bg-surface"}`}>{noLabel}</button>
       </div>
     </div>
   );
@@ -345,17 +345,17 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     const profiles = app.state.linkedAccountProfiles as Record<string, { name?: string }>;
     const nameOf = (a: string) => a === myEmail ? (app.auth?.session?.user?.name || undefined) : profiles?.[a]?.name;
     return (
-      <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" onClick={handleClose}>
-        <div className="bg-[#313338] rounded-lg shadow-2xl w-full max-w-md flex flex-col border border-[#1E1F22]" style={{ maxHeight: "85dvh" }} onClick={(e) => e.stopPropagation()}>
-          <div className="p-4 border-b border-[#1E1F22] flex-shrink-0">
-            <h2 className="text-lg font-bold text-white">フィルター</h2>
-            <p className="text-[11px] text-gray-500 mt-1">Gmail のフィルターです（Gmail で作ったものも出ます）。保存すると Gmail が、これから届くメールに自動で適用します</p>
+      <div className="fixed inset-0 bg-scrim z-50 flex items-center justify-center p-4" onClick={handleClose}>
+        <div className="bg-app rounded-lg shadow-2xl w-full max-w-md flex flex-col border border-line" style={{ maxHeight: "85dvh" }} onClick={(e) => e.stopPropagation()}>
+          <div className="p-4 border-b border-line flex-shrink-0">
+            <h2 className="text-lg font-bold text-fg">フィルター</h2>
+            <p className="text-[11px] text-faint mt-1">Gmail のフィルターです（Gmail で作ったものも出ます）。保存すると Gmail が、これから届くメールに自動で適用します</p>
           </div>
           <div className="flex-1 overflow-y-auto p-3 space-y-2">
             {accounts.length > 1 && (
               <>
                 <ModalTabs tabs={accounts.map(a => ({ key: a, label: accountTabLabel(a, nameOf(a)), title: a }))} active={acc} onChange={setFilterTab} />
-                <div className="text-[11px] text-gray-500 truncate">{acc} の Gmail のフィルター（このアカウントのメールにだけ効きます）</div>
+                <div className="text-[11px] text-faint truncate">{acc} の Gmail のフィルター（このアカウントのメールにだけ効きます）</div>
               </>
             )}
             <FilterAccessNotice account={acc} status={state?.status} sessionEmail={myEmail} onRetry={() => { void app.actions.loadFilters(acc); }} />
@@ -363,32 +363,32 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
               <>
                 <button
                   onClick={() => openCreate(acc)}
-                  className="w-full text-left px-3 py-2.5 rounded bg-[#2B2D31] text-sm text-white hover:bg-[#35373C] transition font-bold"
+                  className="w-full text-left px-3 py-2.5 rounded bg-surface text-sm text-fg hover:bg-hover transition font-bold"
                 >
                   ＋ 新しいフィルターを作成
                 </button>
-                {filters.length === 0 && <div className="text-xs text-gray-500 text-center py-6">Gmail のフィルターはありません</div>}
+                {filters.length === 0 && <div className="text-xs text-faint text-center py-6">Gmail のフィルターはありません</div>}
                 {filters.map(f => {
                   // 編集できないのは、チャットのアーカイブ（「解除」で扱う）と、純正の画面にも無い付け外し（API で作られたもの）だけ
                   const editable = !chatArchiveOf(f) && !!gmailToActions(f.action || {}) && (!!parseGmailFilter(f) || !!sanitizeRawCriteria(f.criteria || {}));
                   return (
-                    <div key={f.id} className="flex items-center justify-between gap-2 bg-[#232428] rounded p-2.5">
+                    <div key={f.id} className="flex items-center justify-between gap-2 bg-surface-2 rounded p-2.5">
                       {deleteConfirmId === f.id ? (
                         <>
-                          <span className="text-xs text-gray-300 flex-1">この Gmail のフィルターを削除しますか？（すでに動かしたメールは戻りません）</span>
-                          <button onClick={() => { setDeleteConfirmId(null); void deleteFromList(acc, f.id); }} className="text-xs font-bold text-red-400 hover:text-red-300 px-2 flex-shrink-0">はい</button>
-                          <button onClick={() => setDeleteConfirmId(null)} className="text-xs font-bold text-gray-400 hover:text-white px-2 flex-shrink-0">いいえ</button>
+                          <span className="text-xs text-fg-3 flex-1">この Gmail のフィルターを削除しますか？（すでに動かしたメールは戻りません）</span>
+                          <button onClick={() => { setDeleteConfirmId(null); void deleteFromList(acc, f.id); }} className="text-xs font-bold text-danger-fg hover:text-danger-fg px-2 flex-shrink-0">はい</button>
+                          <button onClick={() => setDeleteConfirmId(null)} className="text-xs font-bold text-muted hover:text-fg px-2 flex-shrink-0">いいえ</button>
                         </>
                       ) : (
                         <>
                           <div className="flex-1 min-w-0">
-                            <div className="text-sm font-bold text-white break-all">{gmailFilterName(f)}</div>
-                            <div className="text-[11px] text-gray-500 break-all">{describeGmailAction(f.action || {}, labelNameIn(acc))}</div>
-                            {editable && !parseGmailFilter(f) && <div className="text-[11px] text-gray-500">Gmail の形式で編集します</div>}
-                            {!editable && !chatArchiveOf(f) && <div className="text-[11px] text-gray-500">純正 Gmail の画面にも無い実行・条件を含むため、ここでは削除だけできます</div>}
+                            <div className="text-sm font-bold text-fg break-all">{gmailFilterName(f)}</div>
+                            <div className="text-[11px] text-faint break-all">{describeGmailAction(f.action || {}, labelNameIn(acc))}</div>
+                            {editable && !parseGmailFilter(f) && <div className="text-[11px] text-faint">Gmail の形式で編集します</div>}
+                            {!editable && !chatArchiveOf(f) && <div className="text-[11px] text-faint">純正 Gmail の画面にも無い実行・条件を含むため、ここでは削除だけできます</div>}
                           </div>
-                          {editable && <button onClick={() => openEdit(acc, f)} className="text-xs font-bold text-[#5865F2] hover:text-white px-2 flex-shrink-0">編集</button>}
-                          <button onClick={() => setDeleteConfirmId(f.id)} className="text-xs font-bold text-red-400 hover:text-red-300 px-2 flex-shrink-0">削除</button>
+                          {editable && <button onClick={() => openEdit(acc, f)} className="text-xs font-bold text-primary hover:text-fg px-2 flex-shrink-0">編集</button>}
+                          <button onClick={() => setDeleteConfirmId(f.id)} className="text-xs font-bold text-danger-fg hover:text-danger-fg px-2 flex-shrink-0">削除</button>
                         </>
                       )}
                     </div>
@@ -398,21 +398,21 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
             )}
             {unconvertible.length > 0 && (
               <div className="pt-2 space-y-2">
-                <div className="text-xs font-bold text-[#FEE75C]">Gmail へ移せなかった以前の Re:Mail のフィルター（動いていません）</div>
+                <div className="text-xs font-bold text-pin">Gmail へ移せなかった以前の Re:Mail のフィルター（動いていません）</div>
                 {unconvertible.map(u => (
-                  <div key={u.room} className="flex items-center justify-between gap-2 bg-[#232428] rounded p-2.5">
+                  <div key={u.room} className="flex items-center justify-between gap-2 bg-surface-2 rounded p-2.5">
                     <div className="flex-1 min-w-0">
-                      <div className="text-sm font-bold text-white truncate">{u.name || "（名前なし）"}</div>
-                      <div className="text-[11px] text-gray-500">Gmail で表せない条件があります：{u.reasons.join("、")}。条件を変えて作り直してください</div>
+                      <div className="text-sm font-bold text-fg truncate">{u.name || "（名前なし）"}</div>
+                      <div className="text-[11px] text-faint">Gmail で表せない条件があります：{u.reasons.join("、")}。条件を変えて作り直してください</div>
                     </div>
-                    <button onClick={() => { void app.actions.deleteChatConfigByRoomKey(u.room); }} className="text-xs font-bold text-red-400 hover:text-red-300 px-2 flex-shrink-0">削除</button>
+                    <button onClick={() => { void app.actions.deleteChatConfigByRoomKey(u.room); }} className="text-xs font-bold text-danger-fg hover:text-danger-fg px-2 flex-shrink-0">削除</button>
                   </div>
                 ))}
               </div>
             )}
           </div>
-          <div className="p-4 border-t border-[#1E1F22] flex justify-end flex-shrink-0">
-            <button onClick={handleClose} className="px-4 py-2 hover:underline text-gray-300 text-sm">閉じる</button>
+          <div className="p-4 border-t border-line flex justify-end flex-shrink-0">
+            <button onClick={handleClose} className="px-4 py-2 hover:underline text-fg-3 text-sm">閉じる</button>
           </div>
         </div>
       </div>
@@ -421,21 +421,21 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
 
   if (screen === "orList") {
     return (
-      <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" onClick={handleClose}>
-        <div className="bg-[#313338] rounded-lg shadow-2xl w-full max-w-md flex flex-col border border-[#1E1F22]" style={{ maxHeight: "85dvh" }} onClick={(e) => e.stopPropagation()}>
-          <div className="p-4 border-b border-[#1E1F22] flex items-center gap-3 flex-shrink-0">
-            <button onClick={() => setScreen("list")} className="text-gray-400 hover:text-white font-bold text-lg transition">←</button>
-            <h2 className="text-lg font-bold text-white flex-1">条件（OR）</h2>
+      <div className="fixed inset-0 bg-scrim z-50 flex items-center justify-center p-4" onClick={handleClose}>
+        <div className="bg-app rounded-lg shadow-2xl w-full max-w-md flex flex-col border border-line" style={{ maxHeight: "85dvh" }} onClick={(e) => e.stopPropagation()}>
+          <div className="p-4 border-b border-line flex items-center gap-3 flex-shrink-0">
+            <button onClick={() => setScreen("list")} className="text-muted hover:text-fg font-bold text-lg transition">←</button>
+            <h2 className="text-lg font-bold text-fg flex-1">条件（OR）</h2>
           </div>
 
           <div className="px-4 pt-3 flex-shrink-0">
-            <label className="text-xs font-bold text-gray-400 mb-1 block">{"名前（条件から自動で付きます。Gmail のフィルターに名前はありません）"}</label>
-            <div className="w-full bg-[#1E1F22] text-sm text-white px-3 py-2 rounded truncate">{customTabName({ conditionSets })}</div>
+            <label className="text-xs font-bold text-muted mb-1 block">{"名前（条件から自動で付きます。Gmail のフィルターに名前はありません）"}</label>
+            <div className="w-full bg-sunken text-sm text-fg px-3 py-2 rounded truncate">{customTabName({ conditionSets })}</div>
           </div>
 
           {/* フィルターはアカウントごと。どのアカウントのフィルターかを出す（アカウントが2つ以上のときだけ） */}
           {linkedAccounts.length > 0 && (
-            <div className="px-4 pt-3 flex-shrink-0 text-[11px] text-gray-500 truncate">{filterAccountEmail} の Gmail のフィルター（このアカウントのメールにだけ効きます）</div>
+            <div className="px-4 pt-3 flex-shrink-0 text-[11px] text-faint truncate">{filterAccountEmail} の Gmail のフィルター（このアカウントのメールにだけ効きます）</div>
           )}
           {/* 受け取ったアドレス：アドレスが2つ以上あるアカウント（か、もう指定してあるとき）だけ出す。
               Gmail 側で消えた・受信専用から外れたアドレスは「見つからないアドレス」と出し、押すと条件から外す */}
@@ -446,14 +446,14 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
             const toggle = (addr: string) => setOwnAddrFilter(prev => prev.includes(addr) ? prev.filter(a => a !== addr) : [...prev, addr]);
             return (
               <div className="px-4 pt-3 flex-shrink-0">
-                <div className="text-xs font-bold text-gray-400 mb-1">受け取ったアドレス（選ばなければすべてのアドレス）</div>
+                <div className="text-xs font-bold text-muted mb-1">受け取ったアドレス（選ばなければすべてのアドレス）</div>
                 <div className="flex flex-wrap gap-1 text-[11px] font-bold">
                   {known.map(addr => (
                     <button
                       key={addr}
                       onClick={() => toggle(addr)}
                       title={addr}
-                      className={`px-2 py-1 rounded border transition truncate max-w-[220px] ${ownAddrFilter.includes(addr) ? "bg-[#2B2D31] border-[#4752C4] text-[#5865F2]" : "bg-[#1E1F22] border-[#1E1F22] text-gray-500 hover:text-gray-300"}`}
+                      className={`px-2 py-1 rounded border transition truncate max-w-[220px] ${ownAddrFilter.includes(addr) ? "bg-surface border-primary-strong text-primary" : "bg-sunken border-line text-faint hover:text-fg-3"}`}
                     >
                       {addr}
                     </button>
@@ -463,7 +463,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
                       key={addr}
                       onClick={() => toggle(addr)}
                       title={`${addr}（見つからないアドレス。押すと条件から外します）`}
-                      className="px-2 py-1 rounded border border-red-500/40 bg-red-500/10 text-red-400 truncate max-w-[260px]"
+                      className="px-2 py-1 rounded border border-danger/60 bg-danger/10 text-danger-fg truncate max-w-[260px]"
                     >
                       {addr}（見つからないアドレス）
                     </button>
@@ -475,46 +475,46 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
 
           <div className="flex-1 overflow-y-auto p-4 space-y-2">
             {(
-              <div className="bg-[#232428] rounded p-2.5 mb-2">
+              <div className="bg-surface-2 rounded p-2.5 mb-2">
                 <SizeAndChatsFields size={sizeInput} onSize={setSizeInput} excludeChats={excludeChats} onExcludeChats={setExcludeChats} />
-                <div className="text-[11px] text-gray-500 mt-1">サイズ・チャットを除外は、下のどの条件にもかかります</div>
+                <div className="text-[11px] text-faint mt-1">サイズ・チャットを除外は、下のどの条件にもかかります</div>
               </div>
             )}
-            <div className="text-xs font-bold text-gray-400 mb-1">いずれか1つに一致すれば対象になります（OR）。Gmail には条件ごとに1つずつフィルターを作ります</div>
+            <div className="text-xs font-bold text-muted mb-1">いずれか1つに一致すれば対象になります（OR）。Gmail には条件ごとに1つずつフィルターを作ります</div>
             {conditionSets.length === 0 && (
-              <div className="text-xs text-gray-500 text-center py-4">条件がありません</div>
+              <div className="text-xs text-faint text-center py-4">条件がありません</div>
             )}
             {conditionSets.map((set, i) => (
-              <div key={i} className="flex items-start justify-between gap-2 bg-[#232428] rounded p-2.5">
-                <div className="text-xs text-gray-300 flex-1 min-w-0">
+              <div key={i} className="flex items-start justify-between gap-2 bg-surface-2 rounded p-2.5">
+                <div className="text-xs text-fg-3 flex-1 min-w-0">
                   {summarizeConditionSet(set)}
-                  {unsupportedConditions(set).length > 0 && <div className="text-[11px] text-red-400 mt-1">Gmail のフィルターで表せない条件があります：{unsupportedConditions(set).join("、")}</div>}
+                  {unsupportedConditions(set).length > 0 && <div className="text-[11px] text-danger-fg mt-1">Gmail のフィルターで表せない条件があります：{unsupportedConditions(set).join("、")}</div>}
                 </div>
                 <div className="flex gap-2 flex-shrink-0">
-                  <button onClick={() => openEditConditionSet(i)} className="text-xs font-bold text-[#5865F2] hover:text-white px-1">編集</button>
-                  <button onClick={() => deleteConditionSet(i)} className="text-xs font-bold text-red-400 hover:text-red-300 px-1">削除</button>
+                  <button onClick={() => openEditConditionSet(i)} className="text-xs font-bold text-primary hover:text-fg px-1">編集</button>
+                  <button onClick={() => deleteConditionSet(i)} className="text-xs font-bold text-danger-fg hover:text-danger-fg px-1">削除</button>
                 </div>
               </div>
             ))}
             <button
               onClick={openAddConditionSet}
-              className="w-full text-left px-3 py-2 rounded bg-[#2B2D31] text-xs text-[#5865F2] hover:bg-[#35373C] transition font-bold"
+              className="w-full text-left px-3 py-2 rounded bg-surface text-xs text-primary hover:bg-hover transition font-bold"
             >
               ＋ 別の条件をOR追加
             </button>
             {(
-              <button onClick={switchToRaw} className="w-full text-left px-3 py-2 rounded text-xs text-gray-400 hover:text-white hover:bg-[#35373C] transition">
+              <button onClick={switchToRaw} className="w-full text-left px-3 py-2 rounded text-xs text-muted hover:text-fg hover:bg-hover transition">
                 Gmail の形式で入力する（任意の検索式・OR・ラベルなど、純正の作成画面と同じ欄）
               </button>
             )}
           </div>
 
-          <div className="p-4 border-t border-[#1E1F22] flex justify-end gap-3 flex-shrink-0">
-            <button onClick={handleClose} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
+          <div className="p-4 border-t border-line flex justify-end gap-3 flex-shrink-0">
+            <button onClick={handleClose} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
             <button
               disabled={conditionSets.length === 0 || unsupported.length > 0 || sizeInvalid}
               onClick={() => setScreen("action")}
-              className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:bg-[#3f4147] disabled:text-gray-500 transition"
+              className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint transition"
             >
               次へ
             </button>
@@ -528,36 +528,36 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     const set = (k: keyof GmailFilterCriteria, v: string) => setRawCriteria(prev => ({ ...prev, [k]: v }));
     const field = (k: "from" | "to" | "subject" | "query" | "negatedQuery", label: string, placeholder = "") => (
       <div key={k}>
-        <label className="text-xs font-bold text-gray-400 mb-1 block">{label}</label>
+        <label className="text-xs font-bold text-muted mb-1 block">{label}</label>
         <input value={(rawCriteria[k] as string) || ""} onChange={(e) => set(k, e.target.value.slice(0, 1500))} placeholder={placeholder}
-          className="w-full bg-[#1E1F22] text-white text-sm px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]" />
+          className="w-full bg-sunken text-fg text-sm px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
       </div>
     );
     const empty = !sanitizeRawCriteria({ ...rawCriteria, ...extrasCriteria });
     return (
-      <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" onClick={handleClose}>
-        <div className="bg-[#313338] rounded-lg shadow-2xl w-full max-w-md flex flex-col border border-[#1E1F22]" style={{ maxHeight: "85dvh" }} onClick={(e) => e.stopPropagation()}>
-          <div className="p-4 border-b border-[#1E1F22] flex items-center gap-3 flex-shrink-0">
-            <button onClick={() => { if (editing || conditionSets.length === 0) setScreen("list"); else { setRawMode(false); setScreen("orList"); } }} className="text-gray-400 hover:text-white font-bold text-lg transition">←</button>
-            <h2 className="text-lg font-bold text-white flex-1">条件（Gmail の形式）</h2>
+      <div className="fixed inset-0 bg-scrim z-50 flex items-center justify-center p-4" onClick={handleClose}>
+        <div className="bg-app rounded-lg shadow-2xl w-full max-w-md flex flex-col border border-line" style={{ maxHeight: "85dvh" }} onClick={(e) => e.stopPropagation()}>
+          <div className="p-4 border-b border-line flex items-center gap-3 flex-shrink-0">
+            <button onClick={() => { if (editing || conditionSets.length === 0) setScreen("list"); else { setRawMode(false); setScreen("orList"); } }} className="text-muted hover:text-fg font-bold text-lg transition">←</button>
+            <h2 className="text-lg font-bold text-fg flex-1">条件（Gmail の形式）</h2>
           </div>
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
-            {linkedAccounts.length > 0 && <div className="text-[11px] text-gray-500 truncate">{filterAccountEmail} の Gmail のフィルター</div>}
-            <div className="text-[11px] text-gray-500">純正 Gmail のフィルターの作成画面と同じ欄です。入れた文字は Gmail の検索式としてそのまま使われます（OR・label: なども使えます）</div>
+            {linkedAccounts.length > 0 && <div className="text-[11px] text-faint truncate">{filterAccountEmail} の Gmail のフィルター</div>}
+            <div className="text-[11px] text-faint">純正 Gmail のフィルターの作成画面と同じ欄です。入れた文字は Gmail の検索式としてそのまま使われます（OR・label: なども使えます）</div>
             {field("from", "From")}
             {field("to", "To")}
             {field("subject", "件名")}
             {field("query", "含む")}
             {field("negatedQuery", "含まない")}
-            <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
-              <input type="checkbox" checked={!!rawCriteria.hasAttachment} onChange={(e) => setRawCriteria(prev => ({ ...prev, hasAttachment: e.target.checked || undefined }))} className="accent-[#5865F2]" />添付ファイルあり
+            <label className="flex items-center gap-2 text-sm text-fg-3 cursor-pointer">
+              <input type="checkbox" checked={!!rawCriteria.hasAttachment} onChange={(e) => setRawCriteria(prev => ({ ...prev, hasAttachment: e.target.checked || undefined }))} className="accent-primary" />添付ファイルあり
             </label>
             <SizeAndChatsFields size={sizeInput} onSize={setSizeInput} excludeChats={excludeChats} onExcludeChats={setExcludeChats} />
           </div>
-          <div className="p-4 border-t border-[#1E1F22] flex justify-end gap-3 flex-shrink-0">
-            <button onClick={handleClose} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
+          <div className="p-4 border-t border-line flex justify-end gap-3 flex-shrink-0">
+            <button onClick={handleClose} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
             <button disabled={empty || sizeInvalid} onClick={() => setScreen("action")}
-              className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:bg-[#3f4147] disabled:text-gray-500 transition">次へ</button>
+              className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint transition">次へ</button>
           </div>
         </div>
       </div>
@@ -576,17 +576,17 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
       return next;
     });
     const check = (k: "archive" | "read" | "unread" | "star" | "trash" | "neverSpam", label: string, note?: string) => (
-      <label key={k} className="flex items-start gap-2 text-sm text-gray-200 cursor-pointer py-1">
-        <input type="checkbox" checked={!!actions[k]} onChange={(e) => toggle(k, e.target.checked)} className="accent-[#5865F2] mt-1" />
-        <span>{label}{note && <span className="block text-[11px] text-gray-500">{note}</span>}</span>
+      <label key={k} className="flex items-start gap-2 text-sm text-fg-2 cursor-pointer py-1">
+        <input type="checkbox" checked={!!actions[k]} onChange={(e) => toggle(k, e.target.checked)} className="accent-primary mt-1" />
+        <span>{label}{note && <span className="block text-[11px] text-faint">{note}</span>}</span>
       </label>
     );
     return (
-      <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" onClick={handleClose}>
-        <div className="bg-[#313338] rounded-lg shadow-2xl w-full max-w-md flex flex-col border border-[#1E1F22]" style={{ maxHeight: "85dvh" }} onClick={(e) => e.stopPropagation()}>
-          <div className="p-4 border-b border-[#1E1F22] flex items-center gap-3 flex-shrink-0">
-            <button onClick={() => setScreen(rawMode ? "raw" : "orList")} className="text-gray-400 hover:text-white font-bold text-lg transition">←</button>
-            <h2 className="text-lg font-bold text-white flex-1">実行する処理（複数選べます）</h2>
+      <div className="fixed inset-0 bg-scrim z-50 flex items-center justify-center p-4" onClick={handleClose}>
+        <div className="bg-app rounded-lg shadow-2xl w-full max-w-md flex flex-col border border-line" style={{ maxHeight: "85dvh" }} onClick={(e) => e.stopPropagation()}>
+          <div className="p-4 border-b border-line flex items-center gap-3 flex-shrink-0">
+            <button onClick={() => setScreen(rawMode ? "raw" : "orList")} className="text-muted hover:text-fg font-bold text-lg transition">←</button>
+            <h2 className="text-lg font-bold text-fg flex-1">実行する処理（複数選べます）</h2>
           </div>
           <div className="flex-1 overflow-y-auto p-4 space-y-1">
             {check("archive", "受信トレイをスキップ（アーカイブする）")}
@@ -594,10 +594,10 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
             {canChooseUnread(editing ? gmailToActions(editing.filter.action || {}) : null) && check("unread", "未読にする", "Gmail のフィルターに無い実行です（以前の Re:Mail で作ったもの）。外すことをおすすめします")}
             {check("star", "スターを付ける")}
             <div className="py-1">
-              <label className="flex items-center gap-2 text-sm text-gray-200 cursor-pointer">
+              <label className="flex items-center gap-2 text-sm text-fg-2 cursor-pointer">
                 <input type="checkbox" checked={actions.label !== undefined}
                   onChange={(e) => { if (!e.target.checked) setActions(prev => ({ ...prev, label: undefined })); else { setActions(prev => ({ ...prev, label: userLabels[0]?.id ?? "" })); void app.actions.loadLabels(account); } }}
-                  className="accent-[#5865F2]" />ラベルを付ける（1つまで）
+                  className="accent-primary" />ラベルを付ける（1つまで）
               </label>
               {actions.label !== undefined && (
                 <div className="ml-6 mt-1 space-y-2">
@@ -612,7 +612,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
               )}
             </div>
             <div className="py-1">
-              <label className="flex items-center gap-2 text-sm text-gray-200 cursor-pointer">
+              <label className="flex items-center gap-2 text-sm text-fg-2 cursor-pointer">
                 <input type="checkbox" checked={actions.forward !== undefined}
                   onChange={(e) => {
                     if (!e.target.checked) { setActions(prev => ({ ...prev, forward: undefined })); return; }
@@ -620,20 +620,20 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
                     setActions(prev => ({ ...prev, forward: first || "" }));
                     if (!fwd || fwd.status !== "ok") void app.actions.loadForwarding(account);
                   }}
-                  className="accent-[#5865F2]" />転送する
+                  className="accent-primary" />転送する
               </label>
               {actions.forward !== undefined && (
                 <div className="ml-6 mt-1 space-y-1 text-[11px]">
-                  {(!fwd || fwd.status === "loading") && <div className="text-gray-500">転送先を読み込んでいます…</div>}
-                  {fwd?.status === "scope" && <div className="text-red-400">転送先を読む権限がありません。フィルターの一覧の「再ログイン」から同意し直してください。</div>}
-                  {fwd?.status === "reauth" && <div className="text-red-400">ログインが切れています。プロフィールのボタンから再ログインしてください。</div>}
-                  {fwd?.status === "error" && <div className="text-red-400">転送先を読み込めませんでした。<button type="button" onClick={() => { void app.actions.loadForwarding(account); }} className="font-bold text-[#5865F2] hover:underline">再読み込み</button></div>}
+                  {(!fwd || fwd.status === "loading") && <div className="text-faint">転送先を読み込んでいます…</div>}
+                  {fwd?.status === "scope" && <div className="text-danger-fg">転送先を読む権限がありません。フィルターの一覧の「再ログイン」から同意し直してください。</div>}
+                  {fwd?.status === "reauth" && <div className="text-danger-fg">ログインが切れています。プロフィールのボタンから再ログインしてください。</div>}
+                  {fwd?.status === "error" && <div className="text-danger-fg">転送先を読み込めませんでした。<button type="button" onClick={() => { void app.actions.loadForwarding(account); }} className="font-bold text-primary hover:underline">再読み込み</button></div>}
                   {fwd?.status === "ok" && fwd.addresses.filter(a => a.verified).length === 0 && (
-                    <div className="text-[#FEE75C]">確認済みの転送先がありません。純正 Gmail の「設定 → メール転送と POP/IMAP」で転送先を追加し、確認を済ませてから選んでください（Gmail の決まりで、確認済みのアドレスにだけ転送できます）。</div>
+                    <div className="text-pin">確認済みの転送先がありません。純正 Gmail の「設定 → メール転送と POP/IMAP」で転送先を追加し、確認を済ませてから選んでください（Gmail の決まりで、確認済みのアドレスにだけ転送できます）。</div>
                   )}
                   {fwd?.status === "ok" && fwd.addresses.map(a => (
-                    <label key={a.email} className={`flex items-center gap-2 text-sm ${a.verified ? "text-gray-200 cursor-pointer" : "text-gray-500"}`}>
-                      <input type="radio" name="forward" disabled={!a.verified} checked={actions.forward === a.email} onChange={() => setActions(prev => ({ ...prev, forward: a.email }))} className="accent-[#5865F2]" />
+                    <label key={a.email} className={`flex items-center gap-2 text-sm ${a.verified ? "text-fg-2 cursor-pointer" : "text-faint"}`}>
+                      <input type="radio" name="forward" disabled={!a.verified} checked={actions.forward === a.email} onChange={() => setActions(prev => ({ ...prev, forward: a.email }))} className="accent-primary" />
                       <span className="truncate">{a.email}{!a.verified && "（確認待ち）"}</span>
                     </label>
                   ))}
@@ -643,29 +643,29 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
             {check("trash", "削除する（ゴミ箱へ）")}
             {check("neverSpam", "迷惑メールにしない")}
             <div className="py-1">
-              <div className="text-xs font-bold text-gray-400 mb-1">重要マーク</div>
+              <div className="text-xs font-bold text-muted mb-1">重要マーク</div>
               <div className="flex flex-wrap gap-1 text-[11px] font-bold">
                 {([[undefined, "指定しない"], ["always", "常に重要マークを付ける"], ["never", "重要マークを付けない"]] as const).map(([v, label]) => (
                   <button key={label} onClick={() => setActions(prev => ({ ...prev, important: v }))}
-                    className={`px-2.5 py-1 rounded ${actions.important === v ? "bg-[#5865F2] text-white" : "bg-[#232428] text-gray-400 hover:bg-[#2f3136]"}`}>{label}</button>
+                    className={`px-2.5 py-1 rounded ${actions.important === v ? "bg-primary text-white" : "bg-surface-2 text-muted hover:bg-surface"}`}>{label}</button>
                 ))}
               </div>
             </div>
             <div className="py-1">
-              <div className="text-xs font-bold text-gray-400 mb-1">カテゴリを設定</div>
+              <div className="text-xs font-bold text-muted mb-1">カテゴリを設定</div>
               <select value={actions.category || ""} onChange={(e) => setActions(prev => ({ ...prev, category: (e.target.value || undefined) as FilterCategory | undefined }))}
-                className="bg-[#1E1F22] text-white text-sm px-2 py-1.5 rounded focus:outline-none">
+                className="bg-sunken text-fg text-sm px-2 py-1.5 rounded focus:outline-none">
                 <option value="">指定しない</option>
                 {FILTER_CATEGORIES.map(c => <option key={c} value={c}>{CATEGORY_NAMES[c]}</option>)}
               </select>
             </div>
           </div>
-          <div className="p-4 border-t border-[#1E1F22] flex justify-end gap-3 flex-shrink-0">
-            <button onClick={handleClose} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
+          <div className="p-4 border-t border-line flex justify-end gap-3 flex-shrink-0">
+            <button onClick={handleClose} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
             <button
               disabled={!gmailAction}
               onClick={() => setScreen("confirm")}
-              className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:bg-[#3f4147] disabled:text-gray-500 transition"
+              className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint transition"
             >
               次へ
             </button>
@@ -678,32 +678,32 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
   if (screen === "confirm") {
     const verb = gmailAction ? describeGmailAction(gmailAction, labelNameIn(filterAccountEmail || myEmail)) : "";
     return (
-      <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" onClick={handleClose}>
-        <div className="bg-[#313338] rounded-lg shadow-2xl w-full max-w-md flex flex-col border border-[#1E1F22]" style={{ maxHeight: "85dvh" }} onClick={(e) => e.stopPropagation()}>
-          <div className="p-4 border-b border-[#1E1F22] flex items-center gap-3 flex-shrink-0">
-            <button onClick={() => setScreen("action")} className="text-gray-400 hover:text-white font-bold text-lg transition">←</button>
-            <h2 className="text-lg font-bold text-white flex-1">確認</h2>
+      <div className="fixed inset-0 bg-scrim z-50 flex items-center justify-center p-4" onClick={handleClose}>
+        <div className="bg-app rounded-lg shadow-2xl w-full max-w-md flex flex-col border border-line" style={{ maxHeight: "85dvh" }} onClick={(e) => e.stopPropagation()}>
+          <div className="p-4 border-b border-line flex items-center gap-3 flex-shrink-0">
+            <button onClick={() => setScreen("action")} className="text-muted hover:text-fg font-bold text-lg transition">←</button>
+            <h2 className="text-lg font-bold text-fg flex-1">確認</h2>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs text-gray-300">
+          <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs text-fg-3">
             <div>条件に合う、これから届くメールに Gmail が自動で「{verb}」を行います（Gmail のフィルターとして{filtersToSave ? `${filtersToSave.length}つ` : ""}保存します。Re:Mail を開いていなくても効きます）。</div>
-            {rawMode && rawToSave && <div className="text-gray-400 break-all">条件：{describeGmailCriteria(rawToSave)}</div>}
-            {actions.forward && <div className="text-[#FEE75C]">条件に合うメールは {actions.forward} にも転送されます（すでにあるメールは転送しません）。</div>}
-            {editing && <div className="text-gray-400">編集は、元の Gmail のフィルターを消してから作り直します。</div>}
-            {actions.trash && <div className="text-red-400">削除したメールはゴミ箱へ移ります。</div>}
-            <label className="flex items-start gap-2 cursor-pointer bg-[#232428] rounded p-2.5">
-              <input type="checkbox" checked={applyExisting} onChange={(e) => setApplyExisting(e.target.checked)} className="accent-[#5865F2] mt-0.5" />
+            {rawMode && rawToSave && <div className="text-muted break-all">条件：{describeGmailCriteria(rawToSave)}</div>}
+            {actions.forward && <div className="text-pin">条件に合うメールは {actions.forward} にも転送されます（すでにあるメールは転送しません）。</div>}
+            {editing && <div className="text-muted">編集は、元の Gmail のフィルターを消してから作り直します。</div>}
+            {actions.trash && <div className="text-danger-fg">削除したメールはゴミ箱へ移ります。</div>}
+            <label className="flex items-start gap-2 cursor-pointer bg-surface-2 rounded p-2.5">
+              <input type="checkbox" checked={applyExisting} onChange={(e) => setApplyExisting(e.target.checked)} className="accent-primary mt-0.5" />
               <span>一致する既存のメールにも適用する（Gmail の「一致するスレッドにも適用する」と同じ。迷惑メール・ゴミ箱のメールは含めません。一度に最大1,000通）</span>
             </label>
-            {saveError && <div className="text-red-400">{saveError}</div>}
+            {saveError && <div className="text-danger-fg">{saveError}</div>}
           </div>
 
-          <div className="p-4 border-t border-[#1E1F22] flex justify-end gap-3 flex-shrink-0">
-            <button onClick={handleClose} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
+          <div className="p-4 border-t border-line flex justify-end gap-3 flex-shrink-0">
+            <button onClick={handleClose} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
             <button
               disabled={!filtersToSave || isSaving}
               onClick={() => { void handlePrimary(); }}
-              className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:bg-[#3f4147] disabled:text-gray-500 transition"
+              className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint transition"
             >
               {isSaving ? "Gmail に保存しています…" : "Gmail に保存"}
             </button>
@@ -717,50 +717,50 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
   // 以前の条件の項目（相手の名前・アドレス）のまま開いた語は、その項目も選べるようにしておく（読めなくしない）
   const fieldOptions = (current: TextField): TextField[] => (SELECTABLE_TEXT_FIELDS.includes(current) ? [...SELECTABLE_TEXT_FIELDS] : [...SELECTABLE_TEXT_FIELDS, current]);
   return (
-    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" onClick={handleClose}>
+    <div className="fixed inset-0 bg-scrim z-50 flex items-center justify-center p-4" onClick={handleClose}>
       <div
-        className="bg-[#313338] rounded-lg shadow-2xl w-full max-w-2xl flex flex-col border border-[#1E1F22]"
+        className="bg-app rounded-lg shadow-2xl w-full max-w-2xl flex flex-col border border-line"
         style={{ maxHeight: "85dvh" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-4 border-b border-[#1E1F22] flex items-center gap-3 flex-shrink-0">
-          <button onClick={() => setScreen((conditionSets.length > 0 || editingSetIndex !== null) ? "orList" : "list")} className="text-gray-400 hover:text-white font-bold text-lg transition">←</button>
-          <h2 className="text-lg font-bold text-white flex-1">{editingSetIndex !== null ? "条件を編集" : "条件を追加"}</h2>
+        <div className="p-4 border-b border-line flex items-center gap-3 flex-shrink-0">
+          <button onClick={() => setScreen((conditionSets.length > 0 || editingSetIndex !== null) ? "orList" : "list")} className="text-muted hover:text-fg font-bold text-lg transition">←</button>
+          <h2 className="text-lg font-bold text-fg flex-1">{editingSetIndex !== null ? "条件を編集" : "条件を追加"}</h2>
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {linkedAccounts.length > 0 && (
-            <div className="text-[11px] text-gray-500 truncate">{filterAccountEmail} の Gmail のフィルター（このアカウントのメールにだけ効きます）</div>
+            <div className="text-[11px] text-faint truncate">{filterAccountEmail} の Gmail のフィルター（このアカウントのメールにだけ効きます）</div>
           )}
           {Object.keys(draftHidden).length > 0 && (
-            <div className="text-[11px] text-[#FEE75C]">以前の条件（{summarizeConditionSet(draftHidden)}）が入っています。この画面では変えられません{"（Gmail のフィルターでは表せないため、保存できません。条件を作り直してください）"}</div>
+            <div className="text-[11px] text-pin">以前の条件（{summarizeConditionSet(draftHidden)}）が入っています。この画面では変えられません{"（Gmail のフィルターでは表せないため、保存できません。条件を作り直してください）"}</div>
           )}
 
           {/* テキスト条件 */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-bold text-gray-400">テキスト条件</label>
+              <label className="text-xs font-bold text-muted">テキスト条件</label>
               <button
                 onClick={() => setTextRules(prev => [...prev, { field: "subject", mode: "contains", keyword: "" }])}
-                className="text-xs font-bold text-[#5865F2] hover:text-white transition"
+                className="text-xs font-bold text-primary hover:text-fg transition"
               >
                 ＋条件を追加
               </button>
             </div>
             <div className="space-y-1.5">
               {textRules.map((rule, i) => (
-                <div key={i} className="flex items-center gap-1.5 bg-[#232428] rounded p-2 flex-wrap">
+                <div key={i} className="flex items-center gap-1.5 bg-surface-2 rounded p-2 flex-wrap">
                   <select
                     value={rule.field}
                     onChange={(e) => updateRule(i, { field: e.target.value as TextField })}
-                    className="bg-[#1E1F22] text-xs text-gray-200 rounded px-1.5 py-1.5 flex-shrink-0"
+                    className="bg-sunken text-xs text-fg-2 rounded px-1.5 py-1.5 flex-shrink-0"
                   >
                     {fieldOptions(rule.field).map(f => <option key={f} value={f}>{TEXT_FIELD_LABELS[f]}</option>)}
                   </select>
                   <select
                     value={rule.mode}
                     onChange={(e) => updateRule(i, { mode: e.target.value as TextRule["mode"] })}
-                    className="bg-[#1E1F22] text-xs text-gray-200 rounded px-1.5 py-1.5 flex-shrink-0"
+                    className="bg-sunken text-xs text-fg-2 rounded px-1.5 py-1.5 flex-shrink-0"
                   >
                     <option value="contains">含む</option>
                     <option value="not_contains">含まない</option>
@@ -770,12 +770,12 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
                     value={rule.keyword}
                     onChange={(e) => updateRule(i, { keyword: e.target.value })}
                     placeholder="キーワード"
-                    className="flex-1 min-w-0 bg-[#1E1F22] text-xs text-gray-200 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
+                    className="flex-1 min-w-0 bg-sunken text-xs text-fg-2 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary"
                   />
-                  <button onClick={() => removeRule(i)} className="text-gray-500 hover:text-white font-bold px-1 flex-shrink-0">×</button>
+                  <button onClick={() => removeRule(i)} className="text-faint hover:text-fg font-bold px-1 flex-shrink-0">×</button>
                 </div>
               ))}
-              {textRules.length === 0 && <div className="text-xs text-gray-500 px-1">条件はまだありません</div>}
+              {textRules.length === 0 && <div className="text-xs text-faint px-1">条件はまだありません</div>}
             </div>
           </div>
 
@@ -786,11 +786,11 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
           </div>
         </div>
 
-        <div className="p-4 border-t border-[#1E1F22] flex justify-end gap-3 flex-shrink-0">
-          <button onClick={handleClose} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
+        <div className="p-4 border-t border-line flex justify-end gap-3 flex-shrink-0">
+          <button onClick={handleClose} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
           <button
             onClick={commitDraftAndGoToOrList}
-            className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] transition"
+            className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong transition"
           >
             次へ
           </button>

@@ -6,6 +6,7 @@ import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import { shouldShowActionBar } from "../lib/accountTabs";
+import { Toast } from "./kit";
 
 // field/matchCountBefore/activeField/activeIndex は、メッセージ画面の検索バーで
 // 「今対象として表示されている一致箇所」だけをオレンジにするための仕組み。
@@ -37,7 +38,7 @@ export const HighlightText = ({ text, highlight, field, matchCountBefore = 0, ac
             key={i}
             data-field={field}
             data-match-index={globalIdx}
-            className={isActive ? "bg-[#FFA500] text-black font-bold px-0.5 rounded-sm" : "bg-[#FEE75C] text-black font-bold px-0.5 rounded-sm"}
+            className={isActive ? "bg-highlight-active text-black font-bold px-0.5 rounded-sm" : "bg-highlight text-black font-bold px-0.5 rounded-sm"}
           >
             {part}
           </mark>
@@ -130,7 +131,7 @@ export function BodyWithLinks({ text, highlight, htmlLinks, field, activeField, 
       const url = r.url;
       parts.push(
         <a key={`u-${r.start}`} href={url} target="_blank" rel="noopener noreferrer"
-          className="text-[#5865F2] underline underline-offset-2 hover:text-[#7289DA] break-all"
+          className="text-primary underline underline-offset-2 hover:text-primary-strong break-all"
           onClick={(e) => e.stopPropagation()}
           onMouseEnter={(e) => {
             const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -150,7 +151,7 @@ export function BodyWithLinks({ text, highlight, htmlLinks, field, activeField, 
       const hrefForPreview = r.href;
       parts.push(
         <a key={`h-${r.start}`} href={r.href} target="_blank" rel="noopener noreferrer"
-          className="text-[#5865F2] underline underline-offset-2 hover:text-[#7289DA]"
+          className="text-primary underline underline-offset-2 hover:text-primary-strong"
           onClick={(e) => e.stopPropagation()}
           onMouseEnter={(e) => {
             const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -180,12 +181,12 @@ export function BodyWithLinks({ text, highlight, htmlLinks, field, activeField, 
       {parts}
       {preview && (
         <div className="fixed z-[70] pointer-events-none" style={{ top: preview.y, left: preview.x }}>
-          <div className="bg-[#1E1F22] border border-[#404249] rounded-lg shadow-2xl p-3 w-72">
+          <div className="bg-sunken border border-line rounded-lg shadow-2xl p-3 w-72">
             <div className="flex items-center gap-1.5 mb-1">
               <span className="text-[11px]">🔗</span>
-              <span className="text-xs font-bold text-gray-200 truncate">{domain}</span>
+              <span className="text-xs font-bold text-fg-2 truncate">{domain}</span>
             </div>
-            <div className="text-[11px] text-gray-500 break-all leading-relaxed"
+            <div className="text-[11px] text-faint break-all leading-relaxed"
               style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" } as React.CSSProperties}>
               {preview.url}
             </div>
@@ -416,15 +417,15 @@ export function formatFileSize(bytes: number): string {
 
 // アクションバーのボタンの色（ActionBar と、検索結果のアクションバー〔SearchModal〕で同じ見た目にする）
 export function actionBarColorClass(disabled: boolean, danger = false): string {
-  const hoverClass = danger ? "hover:bg-[#DA373C]" : "hover:bg-[#5865F2]";
+  const hoverClass = danger ? "hover:bg-danger" : "hover:bg-primary";
   const colorClass = !disabled
-    ? `bg-[#2B2D31] text-gray-200 border border-[#4752C4] ${hoverClass} hover:text-white`
-    : "bg-[#1E1F22] text-gray-400";
+    ? `bg-surface text-fg-2 border border-primary-strong ${hoverClass} hover:text-fg`
+    : "bg-sunken text-muted";
   return `${colorClass} ${disabled ? "opacity-30 pointer-events-none grayscale" : ""}`;
 }
 // メッセージのアクションバーのボタン（文字かアイコン。件数を添える）
 export const ACTION_BAR_MSG_BUTTON = "px-2.5 py-1 text-xs font-bold rounded transition";
-export const ACTION_BAR_MSG_CONTAINER = "flex flex-wrap px-3 py-2 gap-1.5 border-b border-[#1E1F22] bg-[#2B2D31] cursor-default";
+export const ACTION_BAR_MSG_CONTAINER = "flex flex-wrap px-3 py-2 gap-1.5 border-b border-line bg-surface cursor-default";
 export function ActionBarButton({ label, icon, count, iconMode, danger, disabled, onClick }: {
   label: string; icon: React.ReactNode; count?: number; iconMode: boolean; danger?: boolean; disabled?: boolean; onClick: () => void;
 }) {
@@ -496,8 +497,8 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
   };
 
   const containerClass = isChat
-    ? "flex flex-wrap p-2 gap-1 border-b border-[#1E1F22] bg-[#2B2D31] cursor-default"
-    : "flex flex-wrap px-3 py-2 gap-1.5 border-b border-[#1E1F22] bg-[#2B2D31] cursor-default";
+    ? "flex flex-wrap p-2 gap-1 border-b border-line bg-surface cursor-default"
+    : "flex flex-wrap px-3 py-2 gap-1.5 border-b border-line bg-surface cursor-default";
 
   const handleSelectAll = () => {
     if (isChat) {
@@ -530,29 +531,25 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
 
   return (
     <>
-      {showCopiedToast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] bg-[#2B2D31] text-white text-sm font-bold px-4 py-2 rounded-full shadow-lg border border-[#4752C4] animate-fade-in pointer-events-none">
-          コピーしました
-        </div>
-      )}
+      {showCopiedToast && <Toast>コピーしました</Toast>}
       {/* アクションバーはチャットかメールを選んでいる間だけ出す（作成は右下の＋ボタン、リセットは設定のアカウントのタブへ移した） */}
       {shouldShowActionBar(selectionMode, isChat) && (
       <div className={containerClass} onClick={(e) => e.stopPropagation()}>
       {showBanner && (
-        <div className="w-full text-center text-[10px] text-[#5865F2] font-bold py-0.5">
+        <div className="w-full text-center text-[10px] text-primary font-bold py-0.5">
           {selectedIds.length}件選択中
         </div>
       )}
 
       {/* 全選択 */}
-      <button onClick={handleSelectAll} className={`${btnBase} bg-[#1E1F22] text-gray-400 hover:bg-[#3f4147] hover:text-gray-200`}>
+      <button onClick={handleSelectAll} className={`${btnBase} bg-sunken text-muted hover:bg-active hover:text-fg-2`}>
         {renderLabel("全選択", <SelectAllIcon className="w-4 h-4" />)}
       </button>
 
       {/* キャンセル */}
       <button
         onClick={() => { if (isAnySelection) safeBack(); }}
-        className={`${btnBase} bg-[#1E1F22] text-gray-400 hover:bg-[#3f4147] hover:text-gray-200 ${!isAnySelection ? "opacity-30 pointer-events-none grayscale" : ""}`}
+        className={`${btnBase} bg-sunken text-muted hover:bg-active hover:text-fg-2 ${!isAnySelection ? "opacity-30 pointer-events-none grayscale" : ""}`}
       >
         {renderLabel("キャンセル", <CloseIcon className="w-4 h-4" />)}
       </button>
@@ -569,7 +566,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
             setModal({ type: "rename", targetMode: "chat", targets: [id] });
             window.history.pushState({ action: "modal" }, "", window.location.href);
           }}
-          className={`${btnBase} bg-[#1E1F22] text-gray-400 hover:bg-[#3f4147] hover:text-gray-200 ${!isAnySelection || selectedIds.length !== 1 ? "opacity-30 pointer-events-none grayscale" : ""}`}
+          className={`${btnBase} bg-sunken text-muted hover:bg-active hover:text-fg-2 ${!isAnySelection || selectedIds.length !== 1 ? "opacity-30 pointer-events-none grayscale" : ""}`}
         >
           {renderLabel("名前変更", <EditIcon className="w-4 h-4" />)}
         </button>
@@ -587,7 +584,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
               setModal({ type: "compose_new_chat", targetMode: "current_chat", targets: [], composeMode: "forward", forwardMessage: selectedMsg });
               window.history.pushState({ action: "modal" }, "", window.location.href);
             }}
-            className={`${btnBase} bg-[#1E1F22] text-gray-400 hover:bg-[#3f4147] hover:text-gray-200 ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
+            className={`${btnBase} bg-sunken text-muted hover:bg-active hover:text-fg-2 ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
           >
             {renderLabel("転送", <ForwardArrowIcon className="w-4 h-4" />)}
           </button>
@@ -600,7 +597,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
               setComposeActive(true);
               if (isAnySelection) safeBack();
             }}
-            className={`${btnBase} bg-[#1E1F22] text-gray-400 hover:bg-[#3f4147] hover:text-gray-200 ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
+            className={`${btnBase} bg-sunken text-muted hover:bg-active hover:text-fg-2 ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
           >
             {renderLabel("リプライ", <ReplyArrowIcon className="w-4 h-4" />)}
           </button>
@@ -620,7 +617,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
                 setTimeout(() => setShowCopiedToast(false), 1500);
               }).catch(() => {});
             }}
-            className={`${btnBase} bg-[#1E1F22] text-gray-400 hover:bg-[#3f4147] hover:text-gray-200 ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
+            className={`${btnBase} bg-sunken text-muted hover:bg-active hover:text-fg-2 ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
           >
             {renderLabel("コピー", <CopyIcon className="w-4 h-4" />)}
           </button>

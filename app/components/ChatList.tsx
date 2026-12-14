@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, ty
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { RoomKeyStr } from "../lib/roomKey";
 import { ActionBar, PinIcon, PlusIcon, WarningIcon } from "./ui";
+import { Logo } from "./kit";
 import { isShownEmail } from "../lib/visibleBoxes";
 import { isListedStarred, isListedImportant } from "../lib/starred";
 import { latestTabEmail } from "../lib/chatTabEmails";
@@ -198,7 +199,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
 
               // 場所の色分けは廃止した（場所は選択時・詳細で文字で出す）
               const wrapperStyle: React.CSSProperties = { borderRadius: '0.5rem', border: '2px solid transparent' };
-              const innerClass = `flex items-center px-2 py-2 rounded cursor-pointer transition ${isActionGrayedOut ? 'opacity-30 pointer-events-none grayscale' : ''} ${state.selectionMode.startsWith("chat_") ? (isSelected ? 'bg-[rgba(88,101,242,0.2)]' : 'hover:bg-[#35373C]') : (isOpened ? 'bg-[#404249] text-white' : 'hover:bg-[#35373C] text-gray-400 hover:text-gray-200')}`;
+              const innerClass = `flex items-center px-2 py-2 rounded cursor-pointer transition ${isActionGrayedOut ? 'opacity-30 pointer-events-none grayscale' : ''} ${state.selectionMode.startsWith("chat_") ? (isSelected ? 'bg-[rgba(88,101,242,0.2)]' : 'hover:bg-hover') : (isOpened ? 'bg-hover text-fg' : 'hover:bg-hover text-muted hover:text-fg-2')}`;
               const innerStyle: React.CSSProperties = {};
 
               const senderIdx = computed.senderList.indexOf(sender);
@@ -246,7 +247,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                     {/* チェックボックス: 常時表示 */}
                     <div
                       className={`flex-shrink-0 w-4 h-4 mr-3 rounded-sm flex items-center justify-center border cursor-pointer flex-shrink-0
-                        ${isSelected ? 'bg-[#5865F2] border-[#5865F2]' : 'border-gray-500'}
+                        ${isSelected ? 'bg-primary border-primary' : 'border-line-strong'}
                       `}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -272,10 +273,10 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                     <div className="flex-1 min-w-0">
                       <div className="flex justify-between items-baseline">
                         <div className="flex items-center gap-1 truncate pr-2">
-                          {config?.isPinned && <PinIcon className="w-3 h-3 text-[#FEE75C] flex-shrink-0" />}
-                          <span className={`text-sm truncate ${hasUnread ? "font-bold text-white" : "font-semibold"}`}>{actions.roomDisplayName(sender)}</span>
+                          {config?.isPinned && <PinIcon className="w-3 h-3 text-pin flex-shrink-0" />}
+                          <span className={`text-sm truncate ${hasUnread ? "font-bold text-fg" : "font-semibold"}`}>{actions.roomDisplayName(sender)}</span>
                         </div>
-                        <span className="text-[10px] text-gray-500 flex-shrink-0">{latestDate}</span>
+                        <span className="text-[10px] text-faint flex-shrink-0">{latestDate}</span>
                       </div>
                       {/* 「すべて」タブでは、どのアカウントのどの自分のアドレスで受け取ったチャットかを出す（ログインが切れていれば警告） */}
                       {showOwnAddress && (() => {
@@ -286,19 +287,19 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                           <div className="flex items-center gap-1 mt-0.5 min-w-0">
                             <span
                               title={needsReauth ? `${acct}（ログインが切れています。再ログインしてください）` : acct}
-                              className={`text-[9px] font-bold px-1 py-0.5 rounded flex-shrink-0 leading-none flex items-center ${needsReauth ? "bg-red-500/25 text-red-400" : "bg-[#5865F2]/25 text-[#5865F2]"}`}
+                              className={`text-[9px] font-bold px-1 py-0.5 rounded flex-shrink-0 leading-none flex items-center ${needsReauth ? "bg-danger/25 text-danger-fg" : "bg-primary/25 text-primary"}`}
                             >
                               {needsReauth ? <WarningIcon className="w-2.5 h-2.5" /> : (acct[0]?.toUpperCase() || "?")}
                             </span>
-                            <span title={own} className="text-[10px] text-gray-500 truncate min-w-0">{own}</span>
+                            <span title={own} className="text-[10px] text-faint truncate min-w-0">{own}</span>
                           </div>
                         );
                       })()}
                       <div className="flex items-baseline gap-2 text-[10px] font-bold mt-0.5">
-                        <span className="text-[#5865F2]">{isDraft ? "新規作成中" : `${count}件のメッセージ`}</span>
-                        {hasDraft && <span className="text-gray-400">下書きあり</span>}
+                        <span className="text-primary">{isDraft ? "新規作成中" : `${count}件のメッセージ`}</span>
+                        {hasDraft && <span className="text-muted">下書きあり</span>}
                       </div>
-                      <div className={`text-xs truncate mt-0.5 ${hasUnread ? "font-semibold text-gray-300" : "text-gray-500"}`}>
+                      <div className={`text-xs truncate mt-0.5 ${hasUnread ? "font-semibold text-fg-3" : "text-faint"}`}>
                         {isDraft || isEmptyManualGroup ? "まだメッセージがありません" : previewSubject}
                       </div>
                     </div>
@@ -308,24 +309,24 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   };
 
   return (
-        <aside className={`${state.isMobile ? 'w-full' : 'w-[320px] border-r'} border-[#1E1F22] bg-[#2B2D31] flex flex-col h-full min-h-0 cursor-pointer`}>
-          <div className="p-4 border-b border-[#1E1F22] shadow-sm flex items-center justify-between cursor-default">
+        <aside className={`${state.isMobile ? 'w-full' : 'w-[320px] border-r'} border-line bg-surface flex flex-col h-full min-h-0 cursor-pointer`}>
+          <div className="p-4 border-b border-line shadow-sm flex items-center justify-between cursor-default">
             <div className="flex items-center gap-2">
               <div className="w-6 h-6 flex items-center justify-center">
                 {state.selectionMode !== "none" && (
-                  <button onClick={(e) => { e.stopPropagation(); actions.safeBack(); }} className="text-gray-400 hover:text-white font-bold text-lg transition active:scale-90">←</button>
+                  <button onClick={(e) => { e.stopPropagation(); actions.safeBack(); }} className="text-muted hover:text-fg font-bold text-lg transition active:scale-90">←</button>
                 )}
               </div>
-              <h1 className="text-xl font-extrabold text-white tracking-wide">Re:Mail</h1>
+              <h1><Logo className="text-2xl" /></h1>
             </div>
             <div className="flex items-center gap-3">
-              <button onClick={(e) => { e.stopPropagation(); actions.setModal({ type: "filter_tool", targetMode: "all_chats", targets: [] }); window.history.pushState({ action: "modal" }, "", window.location.href); }} className="text-gray-400 hover:text-white transition" title="フィルター">
+              <button onClick={(e) => { e.stopPropagation(); actions.setModal({ type: "filter_tool", targetMode: "all_chats", targets: [] }); window.history.pushState({ action: "modal" }, "", window.location.href); }} className="text-muted hover:text-fg transition" title="フィルター">
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 01.628.74v2.288a2.25 2.25 0 01-.659 1.59l-4.682 4.683a2.25 2.25 0 00-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 018 18.25v-5.757a2.25 2.25 0 00-.659-1.591L2.659 6.22A2.25 2.25 0 012 4.629V2.34a.75.75 0 01.628-.74z" clipRule="evenodd" /></svg>
               </button>
-              <button onClick={(e) => { e.stopPropagation(); actions.setModal({ type: "search", targetMode: "all_chats", targets: [] }); window.history.pushState({ action: "modal" }, "", window.location.href); }} className="text-gray-400 hover:text-white transition" title="検索">
+              <button onClick={(e) => { e.stopPropagation(); actions.setModal({ type: "search", targetMode: "all_chats", targets: [] }); window.history.pushState({ action: "modal" }, "", window.location.href); }} className="text-muted hover:text-fg transition" title="検索">
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clipRule="evenodd" /></svg>
               </button>
-              <button onClick={(e) => { e.stopPropagation(); actions.setModal({ type: "settings", targetMode: "all_chats", targets: [] }); window.history.pushState({ action: "modal" }, "", window.location.href); }} className="text-gray-400 hover:text-white transition" title="設定">
+              <button onClick={(e) => { e.stopPropagation(); actions.setModal({ type: "settings", targetMode: "all_chats", targets: [] }); window.history.pushState({ action: "modal" }, "", window.location.href); }} className="text-muted hover:text-fg transition" title="設定">
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor"><path fillRule="evenodd" d="M11.078 2.25c-.917 0-1.699.663-1.85 1.567L9.05 4.889c-.02.12-.115.26-.297.348a7.493 7.493 0 00-.986.57c-.166.115-.334.126-.45.083L6.3 5.508a1.875 1.875 0 00-2.282.819l-.922 1.597a1.875 1.875 0 00.432 2.385l.84.692c.095.078.17.229.154.43a7.598 7.598 0 000 1.139c.015.2-.059.352-.153.43l-.841.692a1.875 1.875 0 00-.432 2.385l.922 1.597a1.875 1.875 0 002.282.818l1.019-.382c.115-.043.283-.031.45.082.312.214.641.405.985.57.182.088.277.228.297.35l.178 1.071c.151.904.933 1.567 1.85 1.567h1.844c.916 0 1.699-.663 1.85-1.567l.178-1.072c.02-.12.114-.26.297-.349.344-.165.673-.356.985-.57.167-.114.335-.125.45-.082l1.02.382a1.875 1.875 0 002.28-.819l.923-1.597a1.875 1.875 0 00-.432-2.385l-.84-.692c-.095-.078-.17-.229-.154-.43a7.614 7.614 0 000-1.139c-.016-.2.059-.352.153-.43l.84-.692c.708-.582.891-1.59.433-2.385l-.922-1.597a1.875 1.875 0 00-2.282-.818l-1.02.382c-.114.043-.282.031-.449-.083a7.49 7.49 0 00-.985-.57c-.183-.087-.277-.227-.297-.348l-.179-1.072a1.875 1.875 0 00-1.85-1.567h-1.843ZM12 15.75a3.75 3.75 0 100-7.5 3.75 3.75 0 000 7.5Z" clipRule="evenodd" /></svg>
               </button>
               <button onClick={(e) => { e.stopPropagation(); actions.setModal({ type: "account_menu", targetMode: "all_chats", targets: [] }); window.history.pushState({ action: "modal" }, "", window.location.href); }} className="flex-shrink-0" title="アカウント">
@@ -341,7 +342,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
 
           {/* 「すべて」とアカウントと自分のアドレスのタブ（アカウントごとに主アドレス → エイリアス。横にスクロールできる1行）。選んでいるタブの下線は滑って移る。選択モード中は切り替えない */}
           {showAccountTabs && (
-            <div ref={tabBarRef} role="tablist" aria-label="アカウント" className="relative flex overflow-x-auto border-b border-[#1E1F22] bg-[#232428] cursor-default [scrollbar-width:none]" onClick={(e) => e.stopPropagation()}>
+            <div ref={tabBarRef} role="tablist" aria-label="アカウント" className="relative flex overflow-x-auto border-b border-line bg-surface-2 cursor-default [scrollbar-width:none]" onClick={(e) => e.stopPropagation()}>
               {tabs.length > accountTabs.length && (
                 <button
                   key={ALL_ACCOUNT_TAB}
@@ -351,7 +352,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                   title="すべてのアカウント・アドレス"
                   disabled={activeTab !== ALL_ACCOUNT_TAB && !canSwitchTab}
                   onClick={() => actions.changeAccountTab(ALL_ACCOUNT_TAB)}
-                  className={`flex-shrink-0 px-3 py-2.5 text-xs font-bold whitespace-nowrap transition-colors ${activeTab === ALL_ACCOUNT_TAB ? "text-white" : canSwitchTab ? "text-gray-400 hover:text-gray-200" : "text-gray-600 cursor-not-allowed"}`}
+                  className={`flex-shrink-0 px-3 py-2.5 text-xs font-bold whitespace-nowrap transition-colors ${activeTab === ALL_ACCOUNT_TAB ? "text-fg" : canSwitchTab ? "text-muted hover:text-fg-2" : "text-dim cursor-not-allowed"}`}
                 >
                   すべて
                 </button>
@@ -369,23 +370,23 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                     title={needsReauth ? `${pair}（ログインが切れています。再ログインしてください）` : pair}
                     disabled={!isActive && !canSwitchTab}
                     onClick={() => actions.changeAccountTab(tab)}
-                    className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-2.5 text-xs font-bold whitespace-nowrap transition-colors ${isActive ? "text-white" : canSwitchTab ? "text-gray-400 hover:text-gray-200" : "text-gray-600 cursor-not-allowed"}`}
+                    className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-2.5 text-xs font-bold whitespace-nowrap transition-colors ${isActive ? "text-fg" : canSwitchTab ? "text-muted hover:text-fg-2" : "text-dim cursor-not-allowed"}`}
                   >
                     {/* ラベルはアドレスだけ（主アドレスもエイリアスも。アバターとアカウント名は出さない）。アカウントの色（設定）があれば前に小さな丸 */}
                     {accountColor(account) && <span aria-hidden="true" className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: accountColor(account) }} />}
                     <span className="max-w-[14rem] truncate">{address}</span>
-                    {needsReauth && <WarningIcon className="w-3 h-3 flex-shrink-0 text-red-400" />}
+                    {needsReauth && <WarningIcon className="w-3 h-3 flex-shrink-0 text-danger-fg" />}
                   </button>
                 );
               })}
-              <div ref={underlineRef} aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] w-0 rounded-full bg-[#5865F2] pointer-events-none" />
+              <div ref={underlineRef} aria-hidden="true" className="absolute bottom-0 left-0 h-[3px] w-0 rounded-full bg-primary pointer-events-none" />
             </div>
           )}
 
           {/* 種類のタブ（アドレスのタブの下。アドレスのタブが出ないときはヘッダーの下）。タップで下線が滑り、一覧も向きに合わせて滑る。
               選択モード中も切り替えられる。一覧の横スワイプはアドレスのタブの切り替えのまま */}
           {/* 種類のタブ。増えて溢れたら横にスクロールできる（一覧の横スワイプとは別の場所なので競合しない）。タブの追加・編集・非表示は設定の「タブ」（2026-12-14 に「タブを編集」のボタンから移した） */}
-          <div className="flex flex-shrink-0 border-b border-[#1E1F22] bg-[#2B2D31] cursor-default" onClick={(e) => e.stopPropagation()}>
+          <div className="flex flex-shrink-0 border-b border-line bg-surface cursor-default" onClick={(e) => e.stopPropagation()}>
             <div role="tablist" aria-label="チャットの種類" className="relative flex flex-1 min-w-0 overflow-x-auto [scrollbar-width:none]">
               {chatTabs.map(([tab, label]) => {
                 const selected = state.activeChatTab === tab;
@@ -396,10 +397,10 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                     aria-selected={selected}
                     title={label}
                     onClick={() => onChatTabTap(tab)}
-                    className={`relative flex-1 flex-shrink-0 whitespace-nowrap px-3 py-2.5 text-xs font-bold transition-colors ${selected ? "text-white" : "text-gray-400 hover:text-gray-200"}`}
+                    className={`relative flex-1 flex-shrink-0 whitespace-nowrap px-3 py-2.5 text-xs font-bold transition-colors ${selected ? "text-fg" : "text-muted hover:text-fg-2"}`}
                   >
                     <span className="block max-w-[10rem] truncate">{label}</span>
-                    {selected && <span aria-hidden="true" className="absolute bottom-0 left-2 right-2 h-[3px] rounded-full bg-[#5865F2] pointer-events-none" />}
+                    {selected && <span aria-hidden="true" className="absolute bottom-0 left-2 right-2 h-[3px] rounded-full bg-primary pointer-events-none" />}
                   </button>
                 );
               })}
@@ -410,11 +411,11 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
 
           {/* 一覧の取得で詳細を読み込めなかったメールがあるとき（レート制限など）。黙って欠けさせずに知らせる */}
           {state.unloadedCount > 0 && (
-            <div role="status" className="flex items-center gap-2 px-3 py-2 text-xs text-gray-300 bg-[#232428] border-b border-[#1E1F22] cursor-default" onClick={(e) => e.stopPropagation()}>
-              <WarningIcon className="w-3.5 h-3.5 flex-shrink-0 text-[#FEE75C]" />
+            <div role="status" className="flex items-center gap-2 px-3 py-2 text-xs text-fg-3 bg-surface-2 border-b border-line cursor-default" onClick={(e) => e.stopPropagation()}>
+              <WarningIcon className="w-3.5 h-3.5 flex-shrink-0 text-pin" />
               <span className="flex-1 min-w-0">{state.unloadedCount} 件のメールを読み込めませんでした{state.unloadedAutoRetry ? "（自動で取り直しています）" : ""}</span>
-              <button onClick={() => { void actions.retryUnloaded(); }} disabled={state.isRetryingUnloaded} className="flex-shrink-0 font-bold text-[#5865F2] hover:text-white disabled:text-gray-500">{state.isRetryingUnloaded ? "取り直し中…" : "再試行"}</button>
-              <a href={gmailOpenUrl(auth.session?.user?.email)} target="_blank" rel="noopener noreferrer" className="flex-shrink-0 font-bold text-[#5865F2] hover:text-white">Gmail で開く</a>
+              <button onClick={() => { void actions.retryUnloaded(); }} disabled={state.isRetryingUnloaded} className="flex-shrink-0 font-bold text-primary hover:text-fg disabled:text-faint">{state.isRetryingUnloaded ? "取り直し中…" : "再試行"}</button>
+              <a href={gmailOpenUrl(auth.session?.user?.email)} target="_blank" rel="noopener noreferrer" className="flex-shrink-0 font-bold text-primary hover:text-fg">Gmail で開く</a>
             </div>
           )}
 
@@ -423,9 +424,9 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             o.noRecipient > 0 ? { key: `${account}-none`, account, text: `宛先のない下書きが${o.noRecipient}件あります` } : null,
             o.more > 0 ? { key: `${account}-more`, account, text: `Re:Mail で扱えない下書きが${o.more}件あります` } : null,
           ]).filter((x): x is { key: string; account: string; text: string } => !!x).map(x => (
-            <a key={x.key} href={gmailDraftsUrl(x.account)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="flex items-center gap-2 px-3 py-1.5 text-[11px] text-gray-400 hover:text-gray-200 bg-[#232428] border-b border-[#1E1F22]">
+            <a key={x.key} href={gmailDraftsUrl(x.account)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="flex items-center gap-2 px-3 py-1.5 text-[11px] text-muted hover:text-fg-2 bg-surface-2 border-b border-line">
               <span className="flex-1 min-w-0 truncate">{x.text}{Object.keys(state.gmailDraftOrphans).length > 1 ? `（${x.account}）` : ""}</span>
-              <span className="flex-shrink-0 font-bold text-[#5865F2]">Gmail で開く</span>
+              <span className="flex-shrink-0 font-bold text-primary">Gmail で開く</span>
             </a>
           ))}
 
@@ -455,20 +456,20 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                   }
                 }}
               >
-                 {state.isLoading && <div className="text-xs text-[#5865F2] font-bold p-2 text-center animate-pulse">読み込み中...</div>}
-                 {computed.customTabPendingCount > 0 && <div className="text-[11px] text-gray-500 p-2 text-center">本文を読み込んで、このタブの条件を確かめています…（{computed.customTabPendingCount}通）</div>}
+                 {state.isLoading && <div className="text-xs text-primary font-bold p-2 text-center animate-pulse">読み込み中...</div>}
+                 {computed.customTabPendingCount > 0 && <div className="text-[11px] text-faint p-2 text-center">本文を読み込んで、このタブの条件を確かめています…（{computed.customTabPendingCount}通）</div>}
                  {listFor(activeTab).map((sender) => renderRow(sender, false, activeTab))}
                  {computed.senderList.length > 0 && (
-                  <div className="flex flex-col items-center p-3 mt-2 border-t border-[#1E1F22]/50">
+                  <div className="flex flex-col items-center p-3 mt-2 border-t border-line">
                     {state.chatStatusMessage ? (
-                      <span className="text-xs text-gray-500 font-medium px-2 py-1 bg-[#232428] rounded text-center">{state.chatStatusMessage}</span>
+                      <span className="text-xs text-faint font-medium px-2 py-1 bg-surface-2 rounded text-center">{state.chatStatusMessage}</span>
                     ) : state.isLoadingMoreChats ? (
-                      <span className="text-xs text-[#5865F2] font-medium animate-pulse">チャットを追加読み込み中...</span>
+                      <span className="text-xs text-primary font-medium animate-pulse">チャットを追加読み込み中...</span>
                     ) : state.isLoading ? (
-                      <span className="text-xs text-[#5865F2] font-medium animate-pulse">初期データ読み込み中...</span>
+                      <span className="text-xs text-primary font-medium animate-pulse">初期データ読み込み中...</span>
                     ) : state.hasMoreChatsToLoad && (state.chatAutoStopped || state.selectedSender) ? (
                       // 画面が埋まらないままの自動の読み込みは途中で止めている（見えていない分で Gmail の利用上限を使わないため）。続きはここかスクロールで読む
-                      <button onClick={() => { void actions.handleLoadMoreChats(); }} className="text-xs text-[#5865F2] font-bold hover:text-white">さらに読み込む</button>
+                      <button onClick={() => { void actions.handleLoadMoreChats(); }} className="text-xs text-primary font-bold hover:text-fg">さらに読み込む</button>
                     ) : null}
                   </div>
                  )}
@@ -485,7 +486,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                 }}
                 title="作成"
                 aria-label="作成"
-                className="absolute right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 w-14 h-14 rounded-full bg-[#5865F2] hover:bg-[#4752C4] text-white shadow-lg flex items-center justify-center transition active:scale-95"
+                className="absolute right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 w-14 h-14 rounded-full bg-primary hover:bg-primary-strong text-white shadow-lg flex items-center justify-center transition active:scale-95"
               >
                 <PlusIcon className="w-6 h-6" />
               </button>

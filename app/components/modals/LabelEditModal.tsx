@@ -51,7 +51,7 @@ export function LabelEditor({ app, emails, onApplied, onCancel }: { app: MailApp
   };
 
   const commonRow = (id: string, label: string, icon: React.ReactNode) => (
-    <button type="button" onClick={() => toggleCommon(id)} className="w-full flex items-center gap-2 px-2 py-2 rounded text-left text-sm text-gray-200 hover:bg-[#35373C]">
+    <button type="button" onClick={() => toggleCommon(id)} className="w-full flex items-center gap-2 px-2 py-2 rounded text-left text-sm text-fg-2 hover:bg-hover">
       <TriCheck state={displayedLabelState(labelState(emails, id), pending[id])} />
       {icon}
       <span>{label}</span>
@@ -60,25 +60,25 @@ export function LabelEditor({ app, emails, onApplied, onCancel }: { app: MailApp
 
   return (
     <div className="p-4 flex flex-col" style={{ maxHeight: "80dvh" }}>
-      <h2 className="text-lg font-bold text-white mb-1">ラベル</h2>
-      <p className="text-[11px] text-gray-500 mb-3">{emails.length}件のメッセージ。Gmail のラベルと同じです（「−」は一部のメッセージにだけ付いています。押すと揃えます）</p>
+      <h2 className="text-lg font-bold text-fg mb-1">ラベル</h2>
+      <p className="text-[11px] text-faint mb-3">{emails.length}件のメッセージ。Gmail のラベルと同じです（「−」は一部のメッセージにだけ付いています。押すと揃えます）</p>
       <div className="flex-1 overflow-y-auto space-y-3">
         <div className="space-y-0.5">
-          {commonRow(STARRED_LABEL_ID, "スター", <StarIcon className="w-4 h-4 text-[#FEE75C]" />)}
-          {commonRow(IMPORTANT_LABEL_ID, "重要マーク", <ImportantIcon className="w-4 h-4 text-[#FEE75C]" />)}
+          {commonRow(STARRED_LABEL_ID, "スター", <StarIcon className="w-4 h-4 text-pin" />)}
+          {commonRow(IMPORTANT_LABEL_ID, "重要マーク", <ImportantIcon className="w-4 h-4 text-pin" />)}
         </div>
         {accounts.map(account => {
           const st = labelsByAccount[account];
           const own = emails.filter(e => (e.accountId || myEmail) === account);
           const list = selectableLabels(st?.labels || []);
           return (
-            <div key={account} className="border-t border-[#1E1F22] pt-2 space-y-2">
-              <div className="text-xs font-bold text-gray-400">ラベル{accounts.length > 1 && <span className="font-normal text-gray-500">（{account}）</span>}</div>
-              {st?.status === "loading" && list.length === 0 && <div className="text-xs text-gray-500">ラベルを読み込んでいます…</div>}
+            <div key={account} className="border-t border-line pt-2 space-y-2">
+              <div className="text-xs font-bold text-muted">ラベル{accounts.length > 1 && <span className="font-normal text-faint">（{account}）</span>}</div>
+              {st?.status === "loading" && list.length === 0 && <div className="text-xs text-faint">ラベルを読み込んでいます…</div>}
               {(st?.status === "error" || st?.status === "reauth") && (
-                <div className="text-[11px] text-red-400">
+                <div className="text-[11px] text-danger-fg">
                   {st.status === "reauth" ? "ログインが切れているため、ラベルを読み込めませんでした。プロフィールのボタンから再ログインしてください。" : "ラベルを読み込めませんでした。"}
-                  {st.status === "error" && <button type="button" onClick={() => { void loadLabels(account); }} className="ml-2 font-bold text-[#5865F2] hover:underline">再読み込み</button>}
+                  {st.status === "error" && <button type="button" onClick={() => { void loadLabels(account); }} className="ml-2 font-bold text-primary hover:underline">再読み込み</button>}
                 </div>
               )}
               <LabelChoiceList labels={list}
@@ -96,8 +96,8 @@ export function LabelEditor({ app, emails, onApplied, onCancel }: { app: MailApp
         })}
       </div>
       <div className="flex justify-end gap-3 pt-3">
-        <button onClick={onCancel} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
-        <button onClick={apply} disabled={!changed || emails.length === 0} className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:opacity-40">適用</button>
+        <button onClick={onCancel} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
+        <button onClick={apply} disabled={!changed || emails.length === 0} className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:opacity-40">適用</button>
       </div>
     </div>
   );

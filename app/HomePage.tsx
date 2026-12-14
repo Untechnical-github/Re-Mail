@@ -8,6 +8,7 @@ import { Composer } from "./components/Composer";
 import { TalkView } from "./components/TalkView";
 import { Modals, EmailModal, AttachmentModal, SearchModal, FilterToolModal, TabEditModal } from "./components/Modals";
 import { WarningIcon } from "./components/ui";
+import { Button, Logo, Sheet, Toast } from "./components/kit";
 
 export default function Home() {
   const app = useMailApp();
@@ -42,12 +43,12 @@ export default function Home() {
   // メッセージ一覧のスクロールが始まったらたたむ（指やホイールで動かしたときだけ。読み込みでの自動のスクロールではたたまない）
   const collapseCompose = () => { setComposeActive(false); setRecipientsOpenRoom(null); setFullBarOpen(false); };
 
-  if (auth.status === "loading") return <div className="flex h-screen items-center justify-center bg-[#313338] text-gray-400 font-bold">読み込み中...</div>;
+  if (auth.status === "loading") return <div className="flex h-[100dvh] items-center justify-center bg-app text-muted font-bold">読み込み中...</div>;
   if (!auth.session || auth.session.error === "RefreshAccessTokenError") return (
-    <div className="flex h-screen flex-col items-center justify-center bg-[#313338] text-white">
-      <h1 className="mb-8 text-5xl font-extrabold text-[#5865F2]">Re:Mail</h1>
-      <button onClick={() => signIn("google", { callbackUrl: "/" })} className="rounded bg-[#5865F2] px-8 py-3 font-bold shadow transition hover:bg-[#4752C4] active:scale-95">Googleでログインして始める</button>
-      <a href="/privacy" className="mt-6 text-sm text-gray-400 underline">プライバシーポリシー</a>
+    <div className="flex h-[100dvh] flex-col items-center justify-center bg-app text-fg px-6">
+      <h1 className="mb-10"><Logo className="text-7xl" /></h1>
+      <Button onClick={() => signIn("google", { callbackUrl: "/" })} className="px-8 min-h-12 text-base">Googleでログインして始める</Button>
+      <a href="/privacy" className="mt-6 min-h-tap inline-flex items-center text-sm text-muted underline">プライバシーポリシー</a>
     </div>
   );
 
@@ -67,112 +68,96 @@ export default function Home() {
   const bodyFindHighlight = state.findBarOpen && state.findBarSearchBody ? state.findBarKeyword : "";
 
   return (
-    <div className="flex h-[100dvh] w-full bg-[#313338] overflow-hidden text-gray-200 relative select-none" onClick={actions.handleBackgroundClick}>
+    <div className="flex h-[100dvh] w-full bg-app overflow-hidden text-fg-2 relative select-none" onClick={actions.handleBackgroundClick}>
 <Modals app={app} />
 <SearchModal app={app} />
 <FilterToolModal app={app} />
 <TabEditModal app={app} />
 <EmailModal app={app} />
 <AttachmentModal app={app} />
-{state.replyNotFoundToast && (
-  <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] bg-[#2B2D31] text-white text-sm font-bold px-4 py-2 rounded-full shadow-lg border border-[#4752C4] pointer-events-none">
-    このメールは存在しません
-  </div>
-)}
+{state.replyNotFoundToast && <Toast>このメールは存在しません</Toast>}
 {state.sendConfirm && (
-  <div className="fixed inset-0 bg-black/70 z-[90] flex items-center justify-center p-4" onClick={(e) => e.stopPropagation()}>
-    <div className="bg-[#313338] rounded-lg shadow-2xl w-full max-w-sm border border-[#1E1F22] p-5">
-      <p className="text-sm text-gray-200 mb-5 leading-relaxed flex items-start gap-1.5">
-        <WarningIcon className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-400" /> {state.sendConfirm.message}
+  <Sheet z="z-[90]" className="p-5">
+      <p className="text-sm text-fg-2 mb-5 leading-relaxed flex items-start gap-1.5">
+        <WarningIcon className="w-4 h-4 flex-shrink-0 mt-0.5 text-danger-fg" /> {state.sendConfirm.message}
       </p>
-      <div className="flex justify-end gap-3">
-        <button onClick={() => actions.setSendConfirm(null)} className="px-4 py-2 hover:underline text-gray-300 text-sm">閉じる</button>
-        <button onClick={() => { void state.sendConfirm?.resend(); }} className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]">{state.sendConfirm.actionLabel || "再送する"}</button>
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={() => actions.setSendConfirm(null)}>閉じる</Button>
+        <Button onClick={() => { void state.sendConfirm?.resend(); }}>{state.sendConfirm.actionLabel || "再送する"}</Button>
       </div>
-    </div>
-  </div>
+  </Sheet>
 )}
 {/* 入力欄の確認画面（送信先を外す・チャットを移る・送信先を置き換える・返信／全員に返信・引用の注意） */}
 {state.composeDialog && (() => {
   const d = state.composeDialog;
   const close = () => actions.setComposeDialog(null);
   return (
-    <div className="fixed inset-0 bg-black/70 z-[90] flex items-center justify-center p-4" onClick={(e) => { e.stopPropagation(); if (d.kind === "confirm") d.onCancel?.(); close(); }}>
-      <div role="dialog" aria-modal="true" className="bg-[#313338] rounded-lg shadow-2xl w-full max-w-sm border border-[#1E1F22] p-5 max-h-[85dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+    <Sheet z="z-[90]" className="p-5" onClose={() => { if (d.kind === "confirm") d.onCancel?.(); close(); }}>
         {d.kind === "confirm" ? (
           <>
-            <p className="text-sm text-gray-200 mb-5 leading-relaxed">{d.message}</p>
+            <p className="text-sm text-fg-2 mb-5 leading-relaxed">{d.message}</p>
             <div className="flex justify-end gap-3">
-              <button onClick={() => { close(); d.onCancel?.(); }} className="px-4 py-2 hover:underline text-gray-300 text-sm">{d.cancelLabel || "やめる"}</button>
-              <button onClick={() => { close(); d.onConfirm(); }} className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]">{d.confirmLabel}</button>
+              <Button variant="ghost" onClick={() => { close(); d.onCancel?.(); }}>{d.cancelLabel || "やめる"}</Button>
+              <Button onClick={() => { close(); d.onConfirm(); }}>{d.confirmLabel}</Button>
             </div>
           </>
         ) : d.kind === "draftConflict" ? (
           <>
-            <h2 className="text-base font-bold text-white mb-2">この下書きは別の場所でも変更されました。どちらを残しますか？</h2>
+            <h2 className="text-base font-bold text-fg mb-2">この下書きは別の場所でも変更されました。どちらを残しますか？</h2>
             {([["Gmail の下書き", d.gmail], ["この画面の入力", d.local]] as const).map(([label, v]) => (
-              <div key={label} className="bg-[#2B2D31] rounded p-3 mb-2">
-                <div className="text-xs font-bold text-gray-300 mb-1">{label}<span className="ml-2 font-normal text-gray-500">{new Date(v.date).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</span></div>
-                <div className="text-xs text-gray-400 break-words">{v.preview || "（本文なし）"}</div>
+              <div key={label} className="bg-surface rounded-xl p-3 mb-2">
+                <div className="text-xs font-bold text-fg-3 mb-1">{label}<span className="ml-2 font-normal text-faint">{new Date(v.date).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</span></div>
+                <div className="text-xs text-muted break-words">{v.preview || "（本文なし）"}</div>
               </div>
             ))}
-            <p className="text-[11px] text-gray-500 mb-3">「Gmail のほうを使う」にしても、今の入力は1度だけ「元に戻す」で戻せます</p>
+            <p className="text-[11px] text-faint mb-3">「Gmail のほうを使う」にしても、今の入力は1度だけ「元に戻す」で戻せます</p>
             <div className="flex flex-wrap justify-end gap-2">
-              <button onClick={() => { close(); d.onUseLocal(); }} className="px-3 py-2 bg-[#4E5058] text-white rounded text-sm font-bold hover:bg-[#6D6F78]">この画面のほうを使う</button>
-              <button onClick={() => { close(); d.onUseGmail(); }} className="px-3 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]">Gmail のほうを使う</button>
+              <Button variant="secondary" onClick={() => { close(); d.onUseLocal(); }}>この画面のほうを使う</Button>
+              <Button onClick={() => { close(); d.onUseGmail(); }}>Gmail のほうを使う</Button>
             </div>
           </>
         ) : d.kind === "draftPicker" ? (
           <>
-            <h2 className="text-lg font-bold text-white mb-1">下書きを選ぶ</h2>
-            <p className="text-xs text-gray-400 mb-3">選んだ下書きを入力欄に出します。今の入力は Gmail の下書きとして残ります</p>
+            <h2 className="text-lg font-bold text-fg mb-1">下書きを選ぶ</h2>
+            <p className="text-xs text-muted mb-3">選んだ下書きを入力欄に出します。今の入力は Gmail の下書きとして残ります</p>
             {d.items.map(it => (
-              <button key={it.key} disabled={it.current} onClick={() => { close(); d.onPick(it.key); }} className={`w-full text-left rounded p-3 mb-2 transition ${it.current ? "bg-[#2B2D31] opacity-70 cursor-default" : "bg-[#2B2D31] hover:bg-[#35373C]"}`}>
-                <div className="flex justify-between gap-2 text-[11px] text-gray-500 mb-0.5">
+              <button key={it.key} disabled={it.current} onClick={() => { close(); d.onPick(it.key); }} className={`w-full text-left rounded-xl p-3 mb-2 transition ${it.current ? "bg-surface opacity-70 cursor-default" : "bg-surface hover:bg-hover"}`}>
+                <div className="flex justify-between gap-2 text-[11px] text-faint mb-0.5">
                   <span className="truncate">{it.current ? "今の入力" : it.to ? `To ${it.to}` : "宛先なし"}</span>
                   <span className="flex-shrink-0">{new Date(it.date).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
                 </div>
-                <div className="text-sm font-bold text-white truncate">{it.subject || "(件名なし)"}</div>
-                <div className="text-xs text-gray-400 truncate">{it.preview}</div>
+                <div className="text-sm font-bold text-fg truncate">{it.subject || "(件名なし)"}</div>
+                <div className="text-xs text-muted truncate">{it.preview}</div>
               </button>
             ))}
             <div className="flex justify-end">
-              <button onClick={close} className="px-4 py-2 hover:underline text-gray-300 text-sm">閉じる</button>
+              <Button variant="ghost" onClick={close}>閉じる</Button>
             </div>
           </>
         ) : (
           <>
-            <h2 className="text-lg font-bold text-white mb-1">返信のしかた</h2>
-            <p className="text-xs text-gray-400 mb-3">返信元のメールには、自分と相手のほかにも宛先があります。どちらで送るか選んでください（あとから送信先の欄で変えられます）</p>
+            <h2 className="text-lg font-bold text-fg mb-1">返信のしかた</h2>
+            <p className="text-xs text-muted mb-3">返信元のメールには、自分と相手のほかにも宛先があります。どちらで送るか選んでください（あとから送信先の欄で変えられます）</p>
             {([["返信", d.reply], ["全員に返信", d.replyAll]] as const).map(([label, list]) => (
-              <button key={label} onClick={() => { close(); d.onPick([...list]); }} className="w-full text-left bg-[#2B2D31] hover:bg-[#35373C] rounded p-3 mb-2 transition">
-                <div className="text-sm font-bold text-white mb-1">{label}</div>
+              <button key={label} onClick={() => { close(); d.onPick([...list]); }} className="w-full text-left bg-surface hover:bg-hover rounded-xl p-3 mb-2 transition">
+                <div className="text-sm font-bold text-fg mb-1">{label}</div>
                 {list.map(r => (
-                  <div key={r.address} className="text-[11px] text-gray-300 truncate">
-                    <span className="text-gray-500">{r.role === "to" ? "To" : r.role === "cc" ? "Cc" : "Bcc"}　</span>{r.name ? `${r.name} <${r.address}>` : r.address}
+                  <div key={r.address} className="text-[11px] text-fg-3 truncate">
+                    <span className="text-faint">{r.role === "to" ? "To" : r.role === "cc" ? "Cc" : "Bcc"}　</span>{r.name ? `${r.name} <${r.address}>` : r.address}
                   </div>
                 ))}
               </button>
             ))}
             <div className="flex justify-end">
-              <button onClick={close} className="px-4 py-2 hover:underline text-gray-300 text-sm">送信先はそのまま</button>
+              <Button variant="ghost" onClick={close}>送信先はそのまま</Button>
             </div>
           </>
         )}
-      </div>
-    </div>
+    </Sheet>
   );
 })()}
-{state.infoToast && !state.errorToast && (
-  <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] bg-[#2B2D31] text-white text-sm font-bold px-4 py-2.5 rounded-lg shadow-lg border border-[#5865F2] max-w-[90vw] text-center pointer-events-none">
-    {state.infoToast}
-  </div>
-)}
-{state.errorToast && (
-  <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] bg-[#2B2D31] text-white text-sm font-bold px-4 py-2.5 rounded-lg shadow-lg border border-red-500/60 max-w-[90vw] text-center flex items-center justify-center gap-1.5">
-    <WarningIcon className="w-4 h-4 flex-shrink-0" /> {state.errorToast}
-  </div>
-)}
+{state.infoToast && !state.errorToast && <Toast>{state.infoToast}</Toast>}
+{state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>{state.errorToast}</Toast>}
 
       {showChatList && (
         <ChatList app={app} lastChatIdxRef={lastChatIdxRef} />

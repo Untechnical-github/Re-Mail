@@ -161,9 +161,9 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
 
   return (
     <div className="flex flex-col max-h-[80vh]">
-      <div className="p-4 border-b border-[#1E1F22]">
-        <h2 className="text-lg font-bold text-white">{actionTitle[action]}</h2>
-        <p className="text-xs text-gray-400 mt-1">
+      <div className="p-4 border-b border-line">
+        <h2 className="text-lg font-bold text-fg">{actionTitle[action]}</h2>
+        <p className="text-xs text-muted mt-1">
           {targetMode === "chat" ? "選択チャット内の読み込み済みメール" : "選択メッセージ"}を場所ごとに表示しています
         </p>
       </div>
@@ -176,7 +176,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
             <div key={account}>
               {/* 対象が複数アカウントにまたがる場合だけアカウント見出しを表示する（単一アカウントなら従来通り） */}
               {accounts.length > 1 && (
-                <div className="text-xs font-bold text-[#5865F2] mb-1.5 px-1 truncate">{account}</div>
+                <div className="text-xs font-bold text-primary mb-1.5 px-1 truncate">{account}</div>
               )}
               <div className="space-y-2">
                 {boxesForAccount.map(box => {
@@ -190,10 +190,10 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
                       key={key}
                       className={`rounded transition border
                         ${restricted
-                          ? "opacity-40 border-transparent bg-[#1E1F22]"
+                          ? "opacity-40 border-transparent bg-sunken"
                           : checked
-                            ? "border-[#5865F2] bg-[#5865F2]/10"
-                            : "border-[#35373C] bg-[#1E1F22]"
+                            ? "border-primary bg-primary/10"
+                            : "border-line bg-sunken"
                         }`}
                     >
                       <label className={`flex items-center justify-between gap-3 p-3 ${restricted ? "cursor-not-allowed" : "cursor-pointer"}`}>
@@ -203,24 +203,24 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
                             checked={checked}
                             disabled={restricted}
                             onChange={() => toggleBox(key)}
-                            className="accent-[#5865F2] w-4 h-4 flex-shrink-0"
+                            className="accent-primary w-4 h-4 flex-shrink-0"
                           />
-                          <span className={`text-sm font-bold ${restricted ? "text-gray-600" : "text-gray-200"}`}>
+                          <span className={`text-sm font-bold ${restricted ? "text-dim" : "text-fg-2"}`}>
                             {BOX_LABELS[box]}
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className={`text-sm font-bold ${restricted ? "text-gray-600" : "text-[#5865F2]"}`}>
+                          <span className={`text-sm font-bold ${restricted ? "text-dim" : "text-primary"}`}>
                             {count}件
                           </span>
-                          {restricted && <span className="text-xs text-gray-600">対象外</span>}
+                          {restricted && <span className="text-xs text-dim">対象外</span>}
                         </div>
                       </label>
 
                       {/* 移動アクションでチェック済みの場合: 移動先ボタンを表示 */}
                       {action === "move" && checked && !restricted && (
                         <div className="px-3 pb-3 flex flex-wrap gap-1.5">
-                          <span className="text-xs text-gray-500 w-full mb-0.5">移動先:</span>
+                          <span className="text-xs text-faint w-full mb-0.5">移動先:</span>
                           {MOVE_DEST_BOXES.map(dest => {
                             const isSame = dest === box;
                             const isSelected = selectedDest === dest;
@@ -231,10 +231,10 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
                                 onClick={() => setBoxDest(key, dest)}
                                 className={`px-2.5 py-1 rounded text-xs font-bold border transition
                                   ${isSame
-                                    ? "bg-[#1E1F22] border-[#1E1F22] text-gray-600 cursor-not-allowed"
+                                    ? "bg-sunken border-line text-dim cursor-not-allowed"
                                     : isSelected
-                                      ? "bg-[#5865F2] border-[#5865F2] text-white"
-                                      : "bg-[#2B2D31] border-[#35373C] text-gray-400 hover:border-[#5865F2] hover:text-white"
+                                      ? "bg-primary border-primary text-white"
+                                      : "bg-surface border-line text-muted hover:border-primary hover:text-fg"
                                   }`}
                               >
                                 {BOX_LABELS[dest]}
@@ -255,16 +255,16 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
         })}
 
         {allAvailableKeys.length === 0 && (
-          <div className="text-gray-500 text-sm text-center py-4">読み込まれたメールがありません</div>
+          <div className="text-faint text-sm text-center py-4">読み込まれたメールがありません</div>
         )}
       </div>
 
-      <div className="p-4 border-t border-[#1E1F22] flex justify-end gap-3">
-        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
+      <div className="p-4 border-t border-line flex justify-end gap-3">
+        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
         <button
           onClick={handleNext}
           disabled={!canProceed}
-          className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:bg-[#3f4147] disabled:text-gray-500 transition"
+          className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint transition"
         >
           {action === "move" ? `移動する (${totalCheckedCount}件)` : `次へ (${totalCheckedCount}件)`}
         </button>

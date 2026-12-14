@@ -306,32 +306,32 @@ export function AttachmentModal({ app }: { app: MailAppHook }) {
   return (
     <div className="fixed inset-0 bg-black/80 z-[60] flex items-center justify-center p-2 sm:p-4" onClick={closeAttachmentModal}>
       <div
-        className="bg-[#2B2D31] rounded-lg shadow-2xl w-full max-w-2xl flex flex-col border border-[#1E1F22]"
+        className="bg-surface rounded-lg shadow-2xl w-full max-w-2xl flex flex-col border border-line"
         style={{ height: canPreview ? '90dvh' : 'auto' }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* ヘッダー */}
-        <div className="flex items-center gap-3 p-4 border-b border-[#1E1F22] flex-shrink-0">
+        <div className="flex items-center gap-3 p-4 border-b border-line flex-shrink-0">
           <span className="flex-shrink-0">{getFileIcon(mimeType, "w-6 h-6")}</span>
           <div className="flex-1 min-w-0">
-            <div className="font-bold text-white text-sm truncate">{filename}</div>
-            <div className="text-[11px] text-gray-400">{formatFileSize(size)} · {mimeType}</div>
+            <div className="font-bold text-fg text-sm truncate">{filename}</div>
+            <div className="text-[11px] text-muted">{formatFileSize(size)} · {mimeType}</div>
           </div>
-          <button onClick={closeAttachmentModal} className="text-gray-400 hover:text-white text-xl font-bold flex-shrink-0 leading-none">×</button>
+          <button onClick={closeAttachmentModal} className="text-muted hover:text-fg text-xl font-bold flex-shrink-0 leading-none">×</button>
         </div>
 
         {/* プレビューエリア */}
         <div className="flex-1 min-h-0 relative overflow-hidden">
           {isLoading && (
-            <div className="absolute inset-0 flex items-center justify-center text-gray-400 text-sm">読み込み中...</div>
+            <div className="absolute inset-0 flex items-center justify-center text-muted text-sm">読み込み中...</div>
           )}
           {!isLoading && !base64 && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-gray-500 text-sm p-4 text-center">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-faint text-sm p-4 text-center">
               <span>{getFileIcon(mimeType, "w-9 h-9")}</span>
               <span>ファイルを読み込めませんでした</span>
               {attachmentModal.attachmentId && (
                 <button onClick={() => retryAttachmentModal(attachmentModal)}
-                  className="mt-1 px-4 py-1.5 bg-[#5865F2] hover:bg-[#4752C4] text-white font-bold rounded text-sm transition">
+                  className="mt-1 px-4 py-1.5 bg-primary hover:bg-primary-strong text-white font-bold rounded text-sm transition">
                   再試行
                 </button>
               )}
@@ -365,7 +365,7 @@ export function AttachmentModal({ app }: { app: MailAppHook }) {
             <iframe src={dataUrl} className="w-full h-full border-none" title={filename} />
           )}
           {!isLoading && dataUrl && isAudio && (
-            <div className="w-full h-full flex items-center justify-center bg-[#1E1F22] p-8">
+            <div className="w-full h-full flex items-center justify-center bg-sunken p-8">
               <audio controls src={dataUrl} className="w-full max-w-md" />
             </div>
           )}
@@ -375,35 +375,35 @@ export function AttachmentModal({ app }: { app: MailAppHook }) {
             </div>
           )}
           {!isLoading && base64 && isTextFile && (
-            <div className="w-full h-full overflow-auto p-4 bg-[#1E1F22]">
-              <pre className="text-gray-200 text-sm whitespace-pre-wrap break-words font-mono leading-relaxed select-text">
+            <div className="w-full h-full overflow-auto p-4 bg-sunken">
+              <pre className="text-fg-2 text-sm whitespace-pre-wrap break-words font-mono leading-relaxed select-text">
                 {textContent ?? '（テキストを読み込めませんでした）'}
               </pre>
             </div>
           )}
           {!isLoading && base64 && !canPreview && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-gray-400 p-8 text-center">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-muted p-8 text-center">
               <span>{getFileIcon(mimeType, "w-16 h-16")}</span>
-              <span className="text-sm font-bold text-gray-300">{filename}</span>
-              <span className="text-xs text-gray-500">このファイル形式はプレビューできません</span>
+              <span className="text-sm font-bold text-fg-3">{filename}</span>
+              <span className="text-xs text-faint">このファイル形式はプレビューできません</span>
             </div>
           )}
         </div>
 
         {/* フッター */}
-        <div className="p-4 border-t border-[#1E1F22] flex gap-3 flex-shrink-0">
+        <div className="p-4 border-t border-line flex gap-3 flex-shrink-0">
           {isPdf && (
             <button onClick={handleOpenPdfInNewTab} disabled={!base64}
-              className="flex-1 py-2.5 bg-[#2B2D31] border border-[#4752C4] hover:bg-[#35373C] disabled:opacity-30 text-gray-200 font-bold rounded text-sm transition">
+              className="flex-1 py-2.5 bg-surface border border-primary-strong hover:bg-hover disabled:opacity-30 text-fg-2 font-bold rounded text-sm transition">
               新しいタブで開く
             </button>
           )}
           <button onClick={handleDownload} disabled={!base64}
-            className="flex-1 py-2.5 bg-[#5865F2] hover:bg-[#4752C4] disabled:bg-[#3f4147] disabled:text-gray-500 text-white font-bold rounded text-sm transition">
+            className="flex-1 py-2.5 bg-primary hover:bg-primary-strong disabled:bg-active disabled:text-faint text-white font-bold rounded text-sm transition">
             ダウンロード
           </button>
           <button onClick={handleShare} disabled={!base64}
-            className="flex-1 py-2.5 bg-[#2B2D31] border border-[#4752C4] hover:bg-[#35373C] disabled:opacity-30 text-gray-200 font-bold rounded text-sm transition">
+            className="flex-1 py-2.5 bg-surface border border-primary-strong hover:bg-hover disabled:opacity-30 text-fg-2 font-bold rounded text-sm transition">
             共有
           </button>
         </div>

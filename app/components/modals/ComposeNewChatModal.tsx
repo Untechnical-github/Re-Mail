@@ -170,8 +170,8 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
   const nameOf = (a: string) => (a === mainEmail ? app.auth?.session?.user?.name : profiles?.[a]?.name) || a;
   const reauth = (app.state.reauthNeededAccounts as string[]) || [];
   const accountPicker = isCreate ? (
-    <div className="px-3 pt-2 pb-2 border-b border-[#1E1F22]">
-      <div className="text-[11px] font-bold text-gray-500 mb-1.5">差出人</div>
+    <div className="px-3 pt-2 pb-2 border-b border-line">
+      <div className="text-[11px] font-bold text-faint mb-1.5">差出人</div>
       <div className="flex flex-wrap gap-1.5">
         {choices.map(c => (
           <button
@@ -179,7 +179,7 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
             title={c.isPrimary ? `${nameOf(c.account)} <${c.address}>` : `${c.address}（${c.account} のエイリアス）`}
             disabled={reauth.includes(c.account)}
             onClick={() => setFromChoice(c.address)}
-            className={`text-xs font-bold px-2.5 py-1 rounded-full border transition truncate max-w-[260px] disabled:opacity-50 disabled:cursor-not-allowed ${fromAddress === c.address ? "bg-[#2B2D31] border-[#4752C4] text-[#5865F2]" : "bg-[#1E1F22] border-[#1E1F22] text-gray-500 hover:text-gray-300"}`}
+            className={`text-xs font-bold px-2.5 py-1 rounded-full border transition truncate max-w-[260px] disabled:opacity-50 disabled:cursor-not-allowed ${fromAddress === c.address ? "bg-surface border-primary-strong text-primary" : "bg-sunken border-line text-faint hover:text-fg-3"}`}
           >
             {c.address}
           </button>
@@ -191,42 +191,42 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
         />
       </div>
       <SendAsLoadNotice status={sendAsStatus} onRetry={app.actions.ensureSendAs} />
-      {accounts.length > 1 && chosen && <div className="text-[11px] text-gray-500 mt-1.5 truncate">{senderNotice(chosen, nameOf(chosen.account))}</div>}
+      {accounts.length > 1 && chosen && <div className="text-[11px] text-faint mt-1.5 truncate">{senderNotice(chosen, nameOf(chosen.account))}</div>}
     </div>
   ) : null;
 
   if (step === "group_setup") {
     return (
       <div className="flex flex-col max-h-[80vh]">
-        <div className="p-4 border-b border-[#1E1F22] flex items-center gap-3">
-          <button onClick={() => setStep("select")} className="text-gray-400 hover:text-white font-bold text-lg transition">←</button>
-          <h2 className="text-lg font-bold text-white">グループチャットの設定</h2>
+        <div className="p-4 border-b border-line flex items-center gap-3">
+          <button onClick={() => setStep("select")} className="text-muted hover:text-fg font-bold text-lg transition">←</button>
+          <h2 className="text-lg font-bold text-fg">グループチャットの設定</h2>
         </div>
         {accountPicker}
 
         <div className="overflow-y-auto flex-1 p-4 space-y-5">
           <div>
-            <label className="text-xs font-bold text-gray-400 mb-1.5 block">チャット名</label>
+            <label className="text-xs font-bold text-muted mb-1.5 block">チャット名</label>
             <input
               type="text"
               autoFocus
               value={groupName}
               onChange={(e) => setGroupName(e.target.value)}
               placeholder="グループ名を入力"
-              className="w-full bg-[#1E1F22] text-sm text-white px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
+              className="w-full bg-sunken text-sm text-fg px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-primary"
             />
           </div>
 
-          <div className="text-xs text-gray-500">メンバー全員とのやり取り（参加者の組み合わせが同じメール）を集めます。送るときは To／Cc／Bcc を変えられます。</div>
+          <div className="text-xs text-faint">メンバー全員とのやり取り（参加者の組み合わせが同じメール）を集めます。送るときは To／Cc／Bcc を変えられます。</div>
 
         </div>
 
-        <div className="p-4 border-t border-[#1E1F22] flex justify-end gap-3">
-          <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
+        <div className="p-4 border-t border-line flex justify-end gap-3">
+          <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
           <button
             disabled={!groupName.trim()}
             onClick={handleCreateGroup}
-            className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:bg-gray-600 disabled:text-gray-400"
+            className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:bg-control disabled:text-muted"
           >
             チャットを作成する
           </button>
@@ -237,16 +237,16 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
 
   return (
     <div className="flex flex-col max-h-[80vh]">
-      <div className="p-4 border-b border-[#1E1F22]">
-        <h2 className="text-lg font-bold text-white">{isRecipients ? "送信先を追加" : isForward ? "メールを転送" : "チャットを作成"}</h2>
-        {isRecipients && <p className="text-xs text-gray-400 mt-1 truncate">{sendAccount} でやり取りした相手から選べます</p>}
+      <div className="p-4 border-b border-line">
+        <h2 className="text-lg font-bold text-fg">{isRecipients ? "送信先を追加" : isForward ? "メールを転送" : "チャットを作成"}</h2>
+        {isRecipients && <p className="text-xs text-muted mt-1 truncate">{sendAccount} でやり取りした相手から選べます</p>}
         {isForward && (
-          <p className="text-xs text-gray-400 mt-1 truncate">
+          <p className="text-xs text-muted mt-1 truncate">
             件名: {modal.forwardMessage?.subject || "(件名なし)"}
           </p>
         )}
         {forwardAttachments.length > 0 && (
-          <p className={`text-xs mt-1 flex items-center gap-1 ${forwardTooLarge ? "text-red-400" : "text-gray-400"}`}>
+          <p className={`text-xs mt-1 flex items-center gap-1 ${forwardTooLarge ? "text-danger-fg" : "text-muted"}`}>
             {forwardTooLarge && <WarningIcon className="w-3.5 h-3.5 flex-shrink-0" />}
             {forwardTooLarge
               ? `添付ファイルが合計25MBを超えるため転送できません（${formatFileSize(forwardAttachmentBytes)}）`
@@ -255,13 +255,13 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
         )}
       </div>
 
-      <div className="p-3 border-b border-[#1E1F22]">
+      <div className="p-3 border-b border-line">
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="宛先を検索、またはメールアドレスを入力"
-          className="w-full bg-[#1E1F22] text-sm text-gray-200 px-3 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
+          className="w-full bg-sunken text-sm text-fg-2 px-3 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-primary"
           autoFocus
         />
       </div>
@@ -278,24 +278,24 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
       >
         {selected.length > 0 && (
           <div>
-            <div className="text-xs font-bold text-gray-400 mb-1.5 px-2">選択中の宛先</div>
+            <div className="text-xs font-bold text-muted mb-1.5 px-2">選択中の宛先</div>
             <div className="flex flex-col gap-1">
               {selected.map((id) => (
                 <div key={id} className="p-2 bg-[rgba(88,101,242,0.15)] rounded">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm text-white truncate">{getLabel(id)}</span>
-                    <button onClick={() => removeSelected(id)} className="text-gray-300 hover:text-white font-bold px-2 flex-shrink-0">×</button>
+                    <span className="text-sm text-fg truncate">{getLabel(id)}</span>
+                    <button onClick={() => removeSelected(id)} className="text-fg-3 hover:text-fg font-bold px-2 flex-shrink-0">×</button>
                   </div>
                   {(isRecipients || isForward) && (
                     <div className="mt-1.5">
                       <select
                         value={roles[id] || "to"}
                         onChange={(e) => setRoles(prev => ({ ...prev, [id]: e.target.value as RecipientRole }))}
-                        className="bg-[#1E1F22] text-xs text-gray-200 rounded px-1.5 py-1.5 max-w-full"
+                        className="bg-sunken text-xs text-fg-2 rounded px-1.5 py-1.5 max-w-full"
                       >
                         {(Object.keys(ROLE_LABELS) as RecipientRole[]).map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                       </select>
-                      {ROLE_HINTS[roles[id] || "to"] && <div className="text-[11px] text-gray-400 mt-1">{ROLE_HINTS[roles[id] || "to"]}</div>}
+                      {ROLE_HINTS[roles[id] || "to"] && <div className="text-[11px] text-muted mt-1">{ROLE_HINTS[roles[id] || "to"]}</div>}
                     </div>
                   )}
                 </div>
@@ -306,16 +306,16 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
 
         {participants.filter(p => !selected.includes(p.address)).length > 0 && (
           <div>
-            <div className="text-xs font-bold text-gray-400 mb-1.5 px-2">元のメールに入っていた人</div>
+            <div className="text-xs font-bold text-muted mb-1.5 px-2">元のメールに入っていた人</div>
             <div className="flex flex-col gap-1">
               {participants.filter(p => !selected.includes(p.address)).map(p => (
                 <button
                   key={p.address}
                   onClick={() => addSelected(p.address, p.role)}
-                  className="flex flex-col items-start p-2 hover:bg-[#2B2D31] rounded text-left transition"
+                  className="flex flex-col items-start p-2 hover:bg-surface rounded text-left transition"
                 >
-                  <span className="text-sm text-gray-200 truncate w-full">{p.name || p.address}</span>
-                  <span className="text-[11px] text-gray-500 truncate w-full">{p.name ? `${p.address}・` : ""}元は {p.role === "cc" ? "Cc" : "To"}</span>
+                  <span className="text-sm text-fg-2 truncate w-full">{p.name || p.address}</span>
+                  <span className="text-[11px] text-faint truncate w-full">{p.name ? `${p.address}・` : ""}元は {p.role === "cc" ? "Cc" : "To"}</span>
                 </button>
               ))}
             </div>
@@ -323,16 +323,16 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
         )}
 
         <div>
-          <div className="text-xs font-bold text-gray-400 mb-1.5 px-2">候補</div>
+          <div className="text-xs font-bold text-muted mb-1.5 px-2">候補</div>
           <div className="flex flex-col gap-1">
             {newAddressCandidate && (
               <button
                 onClick={() => { if (isValidEmail(newAddressCandidate)) addSelected(newAddressCandidate); }}
                 disabled={!isValidEmail(newAddressCandidate)}
-                className={`flex flex-col items-start p-2 rounded text-left transition ${isValidEmail(newAddressCandidate) ? "hover:bg-[#2B2D31]" : "opacity-50 cursor-default"}`}
+                className={`flex flex-col items-start p-2 rounded text-left transition ${isValidEmail(newAddressCandidate) ? "hover:bg-surface" : "opacity-50 cursor-default"}`}
               >
-                <span className="text-sm text-gray-200 truncate w-full">{newAddressCandidate}</span>
-                <span className="text-[11px] text-gray-500 truncate w-full">
+                <span className="text-sm text-fg-2 truncate w-full">{newAddressCandidate}</span>
+                <span className="text-[11px] text-faint truncate w-full">
                   {isValidEmail(newAddressCandidate) ? "クリックしてこの宛先を選択" : "メールアドレスの形式で入力してください"}
                 </span>
               </button>
@@ -341,39 +341,39 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
               <button
                 key={c.room}
                 onClick={() => addSelected(c.room)}
-                className="flex flex-col items-start p-2 hover:bg-[#2B2D31] rounded text-left transition"
+                className="flex flex-col items-start p-2 hover:bg-surface rounded text-left transition"
               >
-                <span className="text-sm text-gray-200 truncate w-full">{c.label}</span>
+                <span className="text-sm text-fg-2 truncate w-full">{c.label}</span>
                 {c.address && c.address !== c.label.toLowerCase() && (
-                  <span className="text-[11px] text-gray-500 truncate w-full">{c.address}</span>
+                  <span className="text-[11px] text-faint truncate w-full">{c.address}</span>
                 )}
               </button>
             ))}
             {filteredContacts.length === 0 && !newAddressCandidate && (
-              <div className="text-gray-500 text-xs p-2 px-2">
+              <div className="text-faint text-xs p-2 px-2">
                 {query ? "一致する宛先が見つかりません" : "やり取りした宛先はありません"}
               </div>
             )}
             {app.state.isLoadingMoreChats && (
               <div className="flex justify-center py-2">
-                <span className="text-xs text-[#5865F2] animate-pulse">読み込み中...</span>
+                <span className="text-xs text-primary animate-pulse">読み込み中...</span>
               </div>
             )}
             {!app.state.isLoadingMoreChats && app.state.chatStatusMessage && (
               <div className="flex justify-center py-2">
-                <span className="text-xs text-gray-500">{app.state.chatStatusMessage}</span>
+                <span className="text-xs text-faint">{app.state.chatStatusMessage}</span>
               </div>
             )}
           </div>
         </div>
       </div>
 
-      <div className="p-4 border-t border-[#1E1F22] flex justify-end gap-3">
-        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
+      <div className="p-4 border-t border-line flex justify-end gap-3">
+        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
         <button
           disabled={selected.length === 0 || forwardTooLarge || waitingSendAs}
           onClick={handleNext}
-          className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:bg-gray-600 disabled:text-gray-400"
+          className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:bg-control disabled:text-muted"
         >
           {isRecipients ? "追加" : isForward ? "転送" : (selected.length > 1 ? "次へ (グループ設定)" : "チャットを作成する")}
         </button>

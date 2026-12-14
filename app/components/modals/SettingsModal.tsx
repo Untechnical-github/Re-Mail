@@ -6,6 +6,7 @@ import { ROLE_HINTS } from "../../lib/composeRecipients";
 import { checkReceiveOnlyAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "../../lib/ownAddresses";
 import { ModalTabs, accountTabLabel } from "./shared";
 import { GmailAccountSettings } from "./GmailAccountSettings";
+import { segmentClass } from "../kit";
 import { TabSettings } from "./TabSettings";
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, ACCOUNT_COLORS, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
 
@@ -27,18 +28,18 @@ function OwnAddressesSetting({ app, account }: { app: MailAppHook; account: stri
   const remove = (addr: string) => app.actions.setAccountSetting(account, { receiveOnlyAddresses: saved.filter(a => a !== addr) });
   const fixed = [account.toLowerCase(), ...book.sendAs.filter(a => !saved.includes(a))];
   return (
-    <div className="bg-[#2B2D31] rounded p-3 mt-3">
-      <div className="text-sm font-bold text-gray-200 mb-2">自分のアドレス</div>
+    <div className="bg-surface rounded p-3 mt-3">
+      <div className="text-sm font-bold text-fg-2 mb-2">自分のアドレス</div>
       <div className="flex flex-col gap-1 mb-2">
         {[...new Set(fixed)].map(addr => (
-          <div key={addr} className="flex items-center gap-2 bg-[#1E1F22] rounded px-2 py-1 text-xs text-gray-300">
+          <div key={addr} className="flex items-center gap-2 bg-sunken rounded px-2 py-1 text-xs text-fg-3">
             <span className="truncate flex-1" title={addr}>{addr}</span>
           </div>
         ))}
         {saved.map(addr => (
-          <div key={addr} className="flex items-center gap-2 bg-[#1E1F22] rounded px-2 py-1 text-xs text-gray-300">
+          <div key={addr} className="flex items-center gap-2 bg-sunken rounded px-2 py-1 text-xs text-fg-3">
             <span className="truncate flex-1" title={addr}>{addr}</span>
-            <button onClick={() => remove(addr)} className="text-gray-400 hover:text-white flex-shrink-0">削除</button>
+            <button onClick={() => remove(addr)} className="text-muted hover:text-fg flex-shrink-0">削除</button>
           </div>
         ))}
       </div>
@@ -50,11 +51,11 @@ function OwnAddressesSetting({ app, account }: { app: MailAppHook; account: stri
           onChange={(e) => { setInput(e.target.value); setError(null); }}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) add(); }}
           placeholder="user@example.com"
-          className="flex-1 min-w-0 bg-[#1E1F22] text-sm text-white px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
+          className="flex-1 min-w-0 bg-sunken text-sm text-fg px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-primary"
         />
-        <button onClick={add} disabled={!input.trim() || saved.length >= MAX_RECEIVE_ONLY_ADDRESSES} className="px-3 py-2 rounded text-sm font-bold bg-[#5865F2] text-white disabled:opacity-40">追加</button>
+        <button onClick={add} disabled={!input.trim() || saved.length >= MAX_RECEIVE_ONLY_ADDRESSES} className="px-3 py-2 rounded text-sm font-bold bg-primary text-white disabled:opacity-40">追加</button>
       </div>
-      {error && <div className="text-[11px] text-red-400 mt-1">{error}</div>}
+      {error && <div className="text-[11px] text-danger-fg mt-1">{error}</div>}
     </div>
   );
 }
@@ -66,7 +67,7 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
   const accounts = [me, ...((app.state.linkedAccounts as string[]) || [])].filter(Boolean);
   const profiles = app.state.linkedAccountProfiles as Record<string, { name?: string; picture?: string }>;
   const profileOf = (a: string) => a === me ? { name: app.auth?.session?.user?.name || undefined, picture: app.auth?.session?.user?.image || undefined } : profiles?.[a];
-  const toggleClass = (on: boolean) => `flex-1 py-2 rounded text-sm font-bold transition ${on ? "bg-[#5865F2] text-white" : "bg-[#2B2D31] text-gray-400 hover:bg-[#35373C]"}`;
+  const toggleClass = segmentClass;
   // ログアウトしたアカウントのタブを開いたままにしない
   const tab = settingsTab === "common" || settingsTab === "tabs" || accounts.includes(settingsTab) ? settingsTab : "common";
   const tabs = [
@@ -77,8 +78,8 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
   return (
   <div className="p-5 overflow-y-auto" style={{ maxHeight: "85dvh" }}>
     <div className="flex items-center justify-between mb-4">
-      <h2 className="text-lg font-bold text-white">設定</h2>
-      <button onClick={() => safeBack()} className="text-gray-400 hover:text-white font-bold text-lg px-1 transition flex-shrink-0">×</button>
+      <h2 className="text-lg font-bold text-fg">設定</h2>
+      <button onClick={() => safeBack()} className="text-muted hover:text-fg font-bold text-lg px-1 transition flex-shrink-0">×</button>
     </div>
 
     <ModalTabs tabs={tabs} active={tab} onChange={setSettingsTab} />
@@ -86,7 +87,7 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
     {/* 共通設定：どのアカウントでログインしても同じ（あとから追加したアカウントにも使われる） */}
     {tab === "common" && (
       <>
-        <div className="text-[11px] text-gray-500 mb-3">どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます</div>
+        <div className="text-[11px] text-faint mb-3">どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます</div>
         {/* Re:Mail 独自の表示の設定（共通設定 uiPrefs。app/lib/uiPrefs.ts） */}
         {([
           ["並び順（個人チャット）", CHAT_SORT_CHOICES, app.state.uiPrefs.chatSort || "date", (v: string) => app.actions.setUiPrefs({ chatSort: v as ChatSort })],
@@ -95,28 +96,28 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
           ["Enter キーで送信", [{ value: "off", label: "オフ" }, { value: "on", label: "オン" }], app.state.uiPrefs.enterToSend ? "on" : "off", (v: string) => app.actions.setUiPrefs({ enterToSend: v === "on" })],
           ["リンクプレビュー", [{ value: "off", label: "オフ" }, { value: "on", label: "オン" }], app.state.uiPrefs.linkPreview ? "on" : "off", (v: string) => app.actions.setUiPrefs({ linkPreview: v === "on" })],
         ] as const).map(([label, choices, current, set], i) => (
-          <div key={label} className={`bg-[#2B2D31] rounded p-3${i > 0 ? " mt-3" : ""}`}>
-            <div className="text-sm font-bold text-gray-200 mb-2">{label}</div>
+          <div key={label} className={`bg-surface rounded p-3${i > 0 ? " mt-3" : ""}`}>
+            <div className="text-sm font-bold text-fg-2 mb-2">{label}</div>
             <div className="flex flex-wrap gap-2">
               {choices.map(c => <button key={c.value} onClick={() => set(c.value)} className={toggleClass(current === c.value)}>{c.label}</button>)}
             </div>
           </div>
         ))}
         {/* 新着の通知（この端末）。アカウントごとのオン／オフは各アカウントのタブ */}
-        <div className="bg-[#2B2D31] rounded p-3 mt-3">
-          <div className="text-sm font-bold text-gray-200 mb-1">新着メールの通知（この端末）</div>
-          <div className="text-xs text-gray-500 mb-2">アカウントごとに、各アカウントのタブでオンにします。通知には差出人と件名だけを出し、本文は出しません</div>
+        <div className="bg-surface rounded p-3 mt-3">
+          <div className="text-sm font-bold text-fg-2 mb-1">新着メールの通知（この端末）</div>
+          <div className="text-xs text-faint mb-2">アカウントごとに、各アカウントのタブでオンにします。通知には差出人と件名だけを出し、本文は出しません</div>
           {(app.state.notifyStatus as NotifyStatus) !== "ready"
-            ? <div className="text-xs text-[#FEE75C]">{NOTIFY_STATUS_TEXT[app.state.notifyStatus as NotifyStatus]}</div>
-            : <div className="text-xs text-gray-400">{(app.state.notifyAccounts as string[]).length > 0 ? `この端末で通知しているアカウント：${(app.state.notifyAccounts as string[]).length}件` : "この端末では、どのアカウントも通知していません"}</div>}
+            ? <div className="text-xs text-pin">{NOTIFY_STATUS_TEXT[app.state.notifyStatus as NotifyStatus]}</div>
+            : <div className="text-xs text-muted">{(app.state.notifyAccounts as string[]).length > 0 ? `この端末で通知しているアカウント：${(app.state.notifyAccounts as string[]).length}件` : "この端末では、どのアカウントも通知していません"}</div>}
           {(app.state.notifyAccounts as string[]).length > 0 && (
-            <button onClick={() => { void app.actions.disableNotificationsOnDevice(); }} className="mt-2 px-3 py-1.5 rounded bg-[#4E5058] hover:bg-[#6D6F78] text-white text-xs font-bold">この端末の通知をすべて止める</button>
+            <button onClick={() => { void app.actions.disableNotificationsOnDevice(); }} className="mt-2 px-3 py-1.5 rounded bg-control hover:bg-control-hover text-fg text-xs font-bold">この端末の通知をすべて止める</button>
           )}
         </div>
         {/* 送信取り消し（既定はオフ。lib/sendUndo.ts） */}
-        <div className="bg-[#2B2D31] rounded p-3 mt-3">
-          <div className="text-sm font-bold text-gray-200 mb-1">送信取り消し</div>
-          <div className="text-xs text-gray-500 mb-3">オンにすると、送信ボタンを押してから選んだ秒数だけ実際の送信を待ち、そのあいだに「取り消す」を押せば送らずに入力欄へ戻します（待っているあいだにタブを閉じたら、送られずに下書きとして残ります）</div>
+        <div className="bg-surface rounded p-3 mt-3">
+          <div className="text-sm font-bold text-fg-2 mb-1">送信取り消し</div>
+          <div className="text-xs text-faint mb-3">オンにすると、送信ボタンを押してから選んだ秒数だけ実際の送信を待ち、そのあいだに「取り消す」を押せば送らずに入力欄へ戻します（待っているあいだにタブを閉じたら、送られずに下書きとして残ります）</div>
           <div className="flex flex-wrap gap-2">
             <button onClick={() => app.actions.setSendUndoSeconds(0)} className={toggleClass(app.state.sendUndoSeconds === 0)}>オフ</button>
             {SEND_UNDO_CHOICES.map(sec => (
@@ -145,8 +146,8 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
               className="w-6 h-6 rounded-full flex-shrink-0"
             />
             <div className="min-w-0">
-              {profile?.name && <div className="text-xs font-bold text-gray-300 truncate">{profile.name}</div>}
-              <div className="text-[11px] text-gray-500 truncate">{a} の設定（このアカウントのメールにだけ使われます）</div>
+              {profile?.name && <div className="text-xs font-bold text-fg-3 truncate">{profile.name}</div>}
+              <div className="text-[11px] text-faint truncate">{a} の設定（このアカウントのメールにだけ使われます）</div>
             </div>
           </div>
           {/* アカウントの色（共通設定 uiPrefs.accountColors。チャット一覧のアドレスのタブの印） */}
@@ -159,20 +160,20 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
               app.actions.setUiPrefs({ accountColors: next });
             };
             return (
-              <div className="bg-[#2B2D31] rounded p-3 mb-3">
-                <div className="text-sm font-bold text-gray-200 mb-2">アカウントの色</div>
+              <div className="bg-surface rounded p-3 mb-3">
+                <div className="text-sm font-bold text-fg-2 mb-2">アカウントの色</div>
                 <div className="flex flex-wrap gap-2 items-center">
-                  <button onClick={() => setColor(null)} aria-pressed={!current} className={`w-7 h-7 rounded-full border-2 text-[10px] text-gray-400 ${!current ? "border-white" : "border-[#4E5058]"}`}>なし</button>
+                  <button onClick={() => setColor(null)} aria-pressed={!current} className={`w-7 h-7 rounded-full border-2 text-[10px] text-muted ${!current ? "border-fg" : "border-line"}`}>なし</button>
                   {ACCOUNT_COLORS.map(c => (
-                    <button key={c} aria-label={c} aria-pressed={current === c} onClick={() => setColor(c)} className={`w-7 h-7 rounded-full border-2 ${current === c ? "border-white" : "border-transparent"}`} style={{ background: c }} />
+                    <button key={c} aria-label={c} aria-pressed={current === c} onClick={() => setColor(c)} className={`w-7 h-7 rounded-full border-2 ${current === c ? "border-fg" : "border-transparent"}`} style={{ background: c }} />
                   ))}
                 </div>
               </div>
             );
           })()}
-          <div className="bg-[#2B2D31] rounded p-3">
-            <div className="text-sm font-bold text-gray-200 mb-1">メールの外部の画像</div>
-            <div className="text-xs text-gray-500 mb-3">「毎回読み込む」にすると、このアカウントのメールを開くたびに「画像を表示」を押さなくても画像が出ます。ただし画像を読み込んだ時点で、送り手に「メールを開いたこと・開いた日時・おおよその場所（IP アドレス）」が伝わることがあります</div>
+          <div className="bg-surface rounded p-3">
+            <div className="text-sm font-bold text-fg-2 mb-1">メールの外部の画像</div>
+            <div className="text-xs text-faint mb-3">「毎回読み込む」にすると、このアカウントのメールを開くたびに「画像を表示」を押さなくても画像が出ます。ただし画像を読み込んだ時点で、送り手に「メールを開いたこと・開いた日時・おおよその場所（IP アドレス）」が伝わることがあります</div>
             <div className="flex gap-2">
               <button onClick={() => app.actions.setAccountSetting(a, { alwaysLoadImages: false })} className={toggleClass(!always)}>押したときだけ</button>
               <button onClick={() => app.actions.setAccountSetting(a, { alwaysLoadImages: true })} className={toggleClass(always)}>毎回読み込む</button>
@@ -184,9 +185,9 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
           {(() => {
             const on = app.state.accountSettings[a]?.gmailDraftSync !== false;
             return (
-              <div className="bg-[#2B2D31] rounded p-3 mt-3">
-                <div className="text-sm font-bold text-gray-200 mb-1">Gmail の下書きと同期する</div>
-                <div className="text-xs text-gray-500 mb-3">Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出します。オフにすると同期をやめるだけで、どちらの下書きも消しません</div>
+              <div className="bg-surface rounded p-3 mt-3">
+                <div className="text-sm font-bold text-fg-2 mb-1">Gmail の下書きと同期する</div>
+                <div className="text-xs text-faint mb-3">Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出します。オフにすると同期をやめるだけで、どちらの下書きも消しません</div>
                 <div className="flex gap-2">
                   <button onClick={() => app.actions.setAccountSetting(a, { gmailDraftSync: false })} className={toggleClass(!on)}>オフ</button>
                   <button onClick={() => app.actions.setAccountSetting(a, { gmailDraftSync: true })} className={toggleClass(on)}>オン</button>
@@ -199,15 +200,15 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
             const on = (app.state.notifyAccounts as string[]).includes(a.toLowerCase());
             const st = app.state.notifyStatus as NotifyStatus;
             return (
-              <div className="bg-[#2B2D31] rounded p-3 mt-3">
-                <div className="text-sm font-bold text-gray-200 mb-1">新着メールの通知（この端末）</div>
-                <div className="text-xs text-gray-500 mb-3">オンにすると、Re:Mail を開いていないときも、このアカウントの受信箱に届いた新着をこの端末に通知します（差出人と件名だけ。本文は出しません）。ほかの端末では、その端末でオンにします</div>
-                {st !== "ready" && <div className="text-xs text-[#FEE75C] mb-2">{NOTIFY_STATUS_TEXT[st]}</div>}
+              <div className="bg-surface rounded p-3 mt-3">
+                <div className="text-sm font-bold text-fg-2 mb-1">新着メールの通知（この端末）</div>
+                <div className="text-xs text-faint mb-3">オンにすると、Re:Mail を開いていないときも、このアカウントの受信箱に届いた新着をこの端末に通知します（差出人と件名だけ。本文は出しません）。ほかの端末では、その端末でオンにします</div>
+                {st !== "ready" && <div className="text-xs text-pin mb-2">{NOTIFY_STATUS_TEXT[st]}</div>}
                 <div className="flex gap-2">
                   <button disabled={app.state.notifyBusy} onClick={() => { void app.actions.setAccountNotify(a, false); }} className={toggleClass(!on)}>オフ</button>
                   <button disabled={app.state.notifyBusy || st !== "ready"} onClick={() => { void app.actions.setAccountNotify(a, true); }} className={`${toggleClass(on)} disabled:opacity-40`}>オン</button>
                 </div>
-                {app.state.notifyError && <div className="text-xs text-red-400 mt-2">{app.state.notifyError}</div>}
+                {app.state.notifyError && <div className="text-xs text-danger-fg mt-2">{app.state.notifyError}</div>}
               </div>
             );
           })()}
@@ -218,9 +219,9 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
           ] as const).map(([key, title, desc]) => {
             const on = !!app.state.accountSettings[a]?.[key];
             return (
-              <div key={key} className="bg-[#2B2D31] rounded p-3 mt-3">
-                <div className="text-sm font-bold text-gray-200 mb-1">{title}</div>
-                <div className="text-xs text-gray-500 mb-3">{desc}</div>
+              <div key={key} className="bg-surface rounded p-3 mt-3">
+                <div className="text-sm font-bold text-fg-2 mb-1">{title}</div>
+                <div className="text-xs text-faint mb-3">{desc}</div>
                 <div className="flex gap-2">
                   <button onClick={() => app.actions.setAccountSetting(a, { [key]: false })} className={toggleClass(!on)}>オフ</button>
                   <button onClick={() => app.actions.setAccountSetting(a, { [key]: true })} className={toggleClass(on)}>オン</button>
@@ -235,10 +236,10 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
           ] as const).map(([key, title, desc]) => {
             const on = !!app.state.accountSettings[a]?.[key];
             return (
-              <div key={key} className="bg-[#2B2D31] rounded p-3 mt-3">
-                <div className="text-sm font-bold text-gray-200 mb-1">{title}</div>
-                <div className="text-xs text-gray-500 mb-1">{desc}</div>
-                <div className="text-[11px] text-gray-500 mb-3">To：宛先 ／ Cc：ほかの人にも見せる（{ROLE_HINTS.cc}）／ Bcc：こっそり送る（{ROLE_HINTS.bcc}）</div>
+              <div key={key} className="bg-surface rounded p-3 mt-3">
+                <div className="text-sm font-bold text-fg-2 mb-1">{title}</div>
+                <div className="text-xs text-faint mb-1">{desc}</div>
+                <div className="text-[11px] text-faint mb-3">To：宛先 ／ Cc：ほかの人にも見せる（{ROLE_HINTS.cc}）／ Bcc：こっそり送る（{ROLE_HINTS.bcc}）</div>
                 <div className="flex gap-2">
                   <button onClick={() => app.actions.setAccountSetting(a, { [key]: false })} className={toggleClass(!on)}>オフ</button>
                   <button onClick={() => app.actions.setAccountSetting(a, { [key]: true })} className={toggleClass(on)}>オン</button>
@@ -247,26 +248,26 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
             );
           })}
           {/* アーカイブリスト：このアカウントのアーカイブ（チャット・メール）を探して解除する。閉じると設定に戻る */}
-          <div className="bg-[#2B2D31] rounded p-3 mt-3">
-            <div className="text-sm font-bold text-gray-200 mb-3">アーカイブ</div>
+          <div className="bg-surface rounded p-3 mt-3">
+            <div className="text-sm font-bold text-fg-2 mb-3">アーカイブ</div>
             <button
               onClick={() => app.actions.setModal({ type: "archive_list", targetMode: "all_chats", targets: [], archiveAccount: a })}
-              className="w-full py-2 rounded text-sm font-bold bg-[#1E1F22] text-gray-200 hover:bg-[#35373C] transition"
+              className="w-full py-2 rounded text-sm font-bold bg-sunken text-fg-2 hover:bg-hover transition"
             >
               アーカイブリスト
             </button>
           </div>
           {/* 設定のリセット（アクションバーから移した）。このアカウントのチャットのピン留め・名前変更を選んで元に戻す（メッセージのスターは対象外） */}
-          <div className="bg-[#2B2D31] rounded p-3 mt-3">
-            <div className="text-sm font-bold text-gray-200 mb-1">設定のリセット</div>
-            <div className="text-xs text-gray-500 mb-3">このアカウントのチャットのピン留めと名前変更を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールは変わりません</div>
+          <div className="bg-surface rounded p-3 mt-3">
+            <div className="text-sm font-bold text-fg-2 mb-1">設定のリセット</div>
+            <div className="text-xs text-faint mb-3">このアカウントのチャットのピン留めと名前変更を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールは変わりません</div>
             <button
               onClick={() => {
                 app.actions.setSelectedIds([]);
                 // 設定の画面の履歴をそのまま使う（閉じると1つ戻るだけで済むように、履歴は積まない）
                 app.actions.setModal({ type: "reset_select", targetMode: "chat", targets: [], resetAccount: a });
               }}
-              className="w-full py-2 rounded text-sm font-bold bg-[#1E1F22] text-gray-200 border border-[#DA373C]/60 hover:bg-[#DA373C] hover:text-white transition"
+              className="w-full py-2 rounded text-sm font-bold bg-sunken text-fg-2 border border-danger/60 hover:bg-danger hover:text-white transition"
             >
               リセットする項目を選ぶ
             </button>

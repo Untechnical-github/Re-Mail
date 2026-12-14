@@ -26,15 +26,15 @@ const fromParts = (from: string): { name: string; address: string } => {
 
 function Notice({ text, onRetry }: { text: string; onRetry?: () => void }) {
   return (
-    <div className="text-sm text-gray-400 text-center py-8">
+    <div className="text-sm text-muted text-center py-8">
       <div>{text}</div>
-      {onRetry && <button onClick={onRetry} className="mt-2 text-xs font-bold px-3 py-1.5 rounded bg-[#2B2D31] text-gray-200 hover:bg-[#35373C]">再読み込み</button>}
+      {onRetry && <button onClick={onRetry} className="mt-2 text-xs font-bold px-3 py-1.5 rounded bg-surface text-fg-2 hover:bg-hover">再読み込み</button>}
     </div>
   );
 }
 
-const checkboxClass = "accent-[#5865F2] mt-1 flex-shrink-0";
-const inputClass = "flex-1 min-w-0 bg-[#1E1F22] text-sm text-gray-200 px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]";
+const checkboxClass = "accent-primary mt-1 flex-shrink-0";
+const inputClass = "flex-1 min-w-0 bg-sunken text-sm text-fg-2 px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-primary";
 
 // 設定のアカウントのタブの「アーカイブリスト」（README §14.6 の archive_list）。そのアカウントのアーカイブだけを、
 // 「チャット」（チャットのアーカイブの継続ルールがあるチャット）と「メール」（場所がアーカイブのメール全部。Gmail で検索・ページ単位）のタブで出す。
@@ -177,11 +177,11 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
 
   const selectBar = (visible: string[], selected: string[], setSelected: (v: string[]) => void, onUnarchive: () => void, count: number) => (
     <div className="flex items-center justify-between gap-2 mb-2">
-      <label className="flex items-center gap-1.5 text-xs text-gray-300">
-        <input type="checkbox" className="accent-[#5865F2]" disabled={visible.length === 0 || busy} checked={allVisibleSelected(selected, visible)} onChange={() => setSelected(toggleAllVisible(selected, visible))} />
+      <label className="flex items-center gap-1.5 text-xs text-fg-3">
+        <input type="checkbox" className="accent-primary" disabled={visible.length === 0 || busy} checked={allVisibleSelected(selected, visible)} onChange={() => setSelected(toggleAllVisible(selected, visible))} />
         表示中をすべて選ぶ
       </label>
-      <button onClick={onUnarchive} disabled={count === 0 || busy} className="text-xs font-bold px-3 py-1.5 rounded bg-[#5865F2] text-white hover:bg-[#4752C4] disabled:bg-gray-600 disabled:text-gray-400">
+      <button onClick={onUnarchive} disabled={count === 0 || busy} className="text-xs font-bold px-3 py-1.5 rounded bg-primary text-white hover:bg-primary-strong disabled:bg-control disabled:text-muted">
         アーカイブを解除{count > 0 ? `（${count}）` : ""}
       </button>
     </div>
@@ -190,23 +190,23 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
   return (
     <div className="p-5 overflow-y-auto" style={{ maxHeight: "85dvh" }}>
       <div className="flex items-center justify-between mb-1">
-        <h2 className="text-lg font-bold text-white">アーカイブリスト</h2>
-        <button onClick={close} className="text-gray-400 hover:text-white font-bold text-lg px-1 transition flex-shrink-0">×</button>
+        <h2 className="text-lg font-bold text-fg">アーカイブリスト</h2>
+        <button onClick={close} className="text-muted hover:text-fg font-bold text-lg px-1 transition flex-shrink-0">×</button>
       </div>
-      <div className="text-[11px] text-gray-500 mb-3 truncate">{account}</div>
+      <div className="text-[11px] text-faint mb-3 truncate">{account}</div>
 
       <ModalTabs tabs={[{ key: "chat", label: "チャット" }, { key: "mail", label: "メール" }]} active={tab} onChange={changeTab} />
 
       {confirm && (
-        <div className="bg-[#2B2D31] rounded p-3 mb-3">
-          <p className="text-sm text-gray-200 leading-relaxed mb-3">
+        <div className="bg-surface rounded p-3 mb-3">
+          <p className="text-sm text-fg-2 leading-relaxed mb-3">
             {confirm === "chat"
               ? `選んだ${chatTargets.length}件のチャットのアーカイブを解除します。自動でアーカイブする Gmail のフィルターを消し、そのチャットのアーカイブ済みのメールをすべて Gmail の受信箱に戻します。迷惑メール・ゴミ箱のメールは動かしません。`
               : `選んだ${mailSelected.length}通のメールだけを Gmail の受信箱に戻します。チャットのアーカイブ（Gmail のフィルター）は解除しないので、アーカイブしたチャットは一覧に出ないままで、これから届くメールも Gmail が自動でアーカイブします。`}
           </p>
           <div className="flex justify-end gap-3">
-            <button onClick={() => setConfirm(null)} className="px-3 py-1.5 hover:underline text-gray-300 text-sm">キャンセル</button>
-            <button onClick={() => void (confirm === "chat" ? runChatUnarchive() : runMailUnarchive())} className="px-3 py-1.5 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]">解除する</button>
+            <button onClick={() => setConfirm(null)} className="px-3 py-1.5 hover:underline text-fg-3 text-sm">キャンセル</button>
+            <button onClick={() => void (confirm === "chat" ? runChatUnarchive() : runMailUnarchive())} className="px-3 py-1.5 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong">解除する</button>
           </div>
         </div>
       )}
@@ -228,16 +228,16 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
             : (
               <div className="space-y-1">
                 {chatVisible.map(r => (
-                  <label key={r.key} className="flex items-start gap-2 bg-[#2B2D31] rounded px-2.5 py-2 cursor-pointer hover:bg-[#35373C]">
+                  <label key={r.key} className="flex items-start gap-2 bg-surface rounded px-2.5 py-2 cursor-pointer hover:bg-hover">
                     <input type="checkbox" className={checkboxClass} disabled={busy} checked={chatSelected.includes(r.key)} onChange={() => setChatSelected(prev => toggleSelected(prev, r.key))} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-sm font-bold text-gray-200 truncate">{r.name}</span>
-                        <span className="text-[10px] px-1.5 rounded bg-[#1E1F22] text-gray-400 flex-shrink-0">{r.isGroup ? "グループ" : "個人"}</span>
+                        <span className="text-sm font-bold text-fg-2 truncate">{r.name}</span>
+                        <span className="text-[10px] px-1.5 rounded bg-sunken text-muted flex-shrink-0">{r.isGroup ? "グループ" : "個人"}</span>
                       </div>
-                      <div className="text-[11px] text-gray-400 break-all">{r.addresses.join("、")}</div>
-                      <div className="text-[11px] text-gray-500 break-all">自分: {r.ownAddress}</div>
-                      {r.ref.kind === "legacy" && <div className="text-[11px] text-[#FEE75C]">以前の Re:Mail のアーカイブ（Gmail のフィルターへ移す前）</div>}
+                      <div className="text-[11px] text-muted break-all">{r.addresses.join("、")}</div>
+                      <div className="text-[11px] text-faint break-all">自分: {r.ownAddress}</div>
+                      {r.ref.kind === "legacy" && <div className="text-[11px] text-pin">以前の Re:Mail のアーカイブ（Gmail のフィルターへ移す前）</div>}
                     </div>
                   </label>
                 ))}
@@ -256,7 +256,7 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
               placeholder="差出人・件名・本文で検索"
               className={inputClass}
             />
-            <button onClick={searchMails} disabled={mailLoad === "loading"} className="text-xs font-bold px-3 rounded bg-[#5865F2] text-white hover:bg-[#4752C4] disabled:bg-gray-600 disabled:text-gray-400">検索</button>
+            <button onClick={searchMails} disabled={mailLoad === "loading"} className="text-xs font-bold px-3 rounded bg-primary text-white hover:bg-primary-strong disabled:bg-control disabled:text-muted">検索</button>
           </div>
           {mailLoad === "reauth" ? <Notice text={"ログインが切れているため、このアカウントのアーカイブを読めません。プロフィールのボタンから再ログインしてください。"} />
             : mailLoad === "error" ? <Notice text={"アーカイブを読み込めませんでした"} onRetry={reloadMails} />
@@ -271,16 +271,16 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
                       const unread = !!m.labelIds?.includes("UNREAD");
                       const f = fromParts(m.from);
                       return (
-                        <label key={m.id} className="flex items-start gap-2 bg-[#2B2D31] rounded px-2.5 py-2 cursor-pointer hover:bg-[#35373C]">
+                        <label key={m.id} className="flex items-start gap-2 bg-surface rounded px-2.5 py-2 cursor-pointer hover:bg-hover">
                           <input type="checkbox" className={checkboxClass} disabled={busy} checked={mailSelected.includes(m.id)} onChange={() => setMailSelected(prev => toggleSelected(prev, m.id))} />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              {unread && <span className="w-2 h-2 rounded-full bg-[#5865F2] flex-shrink-0" title="未読" />}
-                              <span className={`text-sm truncate ${unread ? "font-bold text-white" : "text-gray-300"}`}>{f.name || f.address}</span>
-                              <span className="text-[11px] text-gray-500 ml-auto flex-shrink-0">{dateText(m.date)}</span>
+                              {unread && <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0" title="未読" />}
+                              <span className={`text-sm truncate ${unread ? "font-bold text-fg" : "text-fg-3"}`}>{f.name || f.address}</span>
+                              <span className="text-[11px] text-faint ml-auto flex-shrink-0">{dateText(m.date)}</span>
                             </div>
-                            {f.name && <div className="text-[11px] text-gray-500 truncate">{f.address}</div>}
-                            <div className={`text-xs truncate ${unread ? "font-bold text-gray-200" : "text-gray-400"}`}>{m.subject || "(件名なし)"}</div>
+                            {f.name && <div className="text-[11px] text-faint truncate">{f.address}</div>}
+                            <div className={`text-xs truncate ${unread ? "font-bold text-fg-2" : "text-muted"}`}>{m.subject || "(件名なし)"}</div>
                           </div>
                         </label>
                       );
@@ -288,7 +288,7 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
                   </div>
                 )}
                 {nextToken && (
-                  <button onClick={() => void fetchPage(mailTerm, nextToken, true)} disabled={loadingMore} className="w-full mt-2 py-2 rounded text-xs font-bold bg-[#2B2D31] text-gray-300 hover:bg-[#35373C] disabled:opacity-50">
+                  <button onClick={() => void fetchPage(mailTerm, nextToken, true)} disabled={loadingMore} className="w-full mt-2 py-2 rounded text-xs font-bold bg-surface text-fg-3 hover:bg-hover disabled:opacity-50">
                     {loadingMore ? "読み込み中…" : "もっと読み込む"}
                   </button>
                 )}

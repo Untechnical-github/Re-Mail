@@ -49,7 +49,7 @@ function Btn({ label, active, onClick, children, wide }: { label: string; active
       onPointerDown={keep}
       onMouseDown={keep}
       onClick={(e) => { e.stopPropagation(); onClick(); }}
-      className={`${wide ? "px-2" : "w-8"} h-8 flex items-center justify-center rounded text-sm transition flex-shrink-0 ${active ? "bg-[#5865F2] text-white" : "text-gray-300 hover:bg-[#3f4147] hover:text-white"}`}
+      className={`${wide ? "px-2" : "w-8"} h-8 flex items-center justify-center rounded text-sm transition flex-shrink-0 ${active ? "bg-primary text-white" : "text-fg-3 hover:bg-active hover:text-fg"}`}
     >
       {children}
     </button>
@@ -60,11 +60,11 @@ function Menu({ label, current, children }: { label: string; current: string; ch
   const [open, setOpen] = useState(false);
   return (
     <div className="relative flex-shrink-0">
-      <button type="button" title={label} aria-label={label} aria-expanded={open} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); setOpen(!open); }} className="h-8 px-2 rounded text-xs text-gray-300 hover:bg-[#3f4147] hover:text-white max-w-[9rem] truncate">
+      <button type="button" title={label} aria-label={label} aria-expanded={open} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); setOpen(!open); }} className="h-8 px-2 rounded text-xs text-fg-3 hover:bg-active hover:text-fg max-w-[9rem] truncate">
         {current} ▾
       </button>
       {open && (
-        <div role="menu" className="absolute bottom-9 left-0 z-[70] bg-[#2B2D31] border border-[#1E1F22] rounded shadow-xl p-1 max-h-64 overflow-y-auto min-w-[10rem]">
+        <div role="menu" className="absolute bottom-9 left-0 z-[70] bg-surface border border-line rounded shadow-xl p-1 max-h-64 overflow-y-auto min-w-[10rem]">
           {children(() => setOpen(false))}
         </div>
       )}
@@ -78,7 +78,7 @@ function ColorGrid({ onPick }: { onPick: (kind: "text" | "background", hex: stri
     <div className="p-1 w-[15.5rem]">
       <div className="flex gap-1 mb-2">
         {(["text", "background"] as const).map(k => (
-          <button key={k} type="button" onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); setKind(k); }} className={`flex-1 text-xs font-bold rounded py-1 ${kind === k ? "bg-[#5865F2] text-white" : "bg-[#1E1F22] text-gray-300"}`}>
+          <button key={k} type="button" onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); setKind(k); }} className={`flex-1 text-xs font-bold rounded py-1 ${kind === k ? "bg-primary text-white" : "bg-sunken text-fg-3"}`}>
             {k === "text" ? "文字の色" : "背景の色"}
           </button>
         ))}
@@ -214,15 +214,15 @@ export function ComposeEditor(props: Props) {
     <div className="flex-1 min-w-0 relative" onClick={(e) => e.stopPropagation()}>
       {/* すべての書式（「Aa」で開く。送信スペースを開いているときだけ） */}
       {fullBarOpen && !disabled && (
-        <div className="flex flex-wrap items-center gap-0.5 mb-1 pb-1 border-b border-[#2B2D31]" role="toolbar" aria-label="書式">
+        <div className="flex flex-wrap items-center gap-0.5 mb-1 pb-1 border-b border-line" role="toolbar" aria-label="書式">
           <Menu label="フォント" current={currentFont}>
             {(close) => GMAIL_FONTS.map(f => (
-              <button key={f.label} type="button" role="menuitemradio" aria-checked={currentFont === f.label} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); run(x => x.setFont(f.face)); close(); }} className="block w-full text-left px-2 py-1 rounded text-sm text-gray-200 hover:bg-[#3f4147]" style={{ fontFamily: f.face }}>{f.label}</button>
+              <button key={f.label} type="button" role="menuitemradio" aria-checked={currentFont === f.label} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); run(x => x.setFont(f.face)); close(); }} className="block w-full text-left px-2 py-1 rounded text-sm text-fg-2 hover:bg-active" style={{ fontFamily: f.face }}>{f.label}</button>
             ))}
           </Menu>
           <Menu label="文字の大きさ" current={currentSize}>
             {(close) => GMAIL_SIZES.map(s => (
-              <button key={s.label} type="button" role="menuitemradio" aria-checked={currentSize === s.label} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); run(x => x.setSize(s.size)); close(); }} className="block w-full text-left px-2 py-1 rounded text-gray-200 hover:bg-[#3f4147]">{s.label}</button>
+              <button key={s.label} type="button" role="menuitemradio" aria-checked={currentSize === s.label} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); run(x => x.setSize(s.size)); close(); }} className="block w-full text-left px-2 py-1 rounded text-fg-2 hover:bg-active">{s.label}</button>
             ))}
           </Menu>
           <Btn label="太字（Ctrl+B）" active={fmt.bold} onClick={() => run(x => x.exec("bold"))}><b>B</b></Btn>
@@ -257,25 +257,25 @@ export function ComposeEditor(props: Props) {
           style={{ height: 32, maxHeight: "min(40dvh, 13rem)" }}
         />
         {bodyEmpty && (
-          <div className="absolute left-2 top-1 text-[16px] leading-6 text-gray-500 pointer-events-none truncate max-w-[calc(100%-1rem)] px-2">{placeholder}</div>
+          <div className="absolute left-2 top-1 text-[16px] leading-6 text-faint pointer-events-none truncate max-w-[calc(100%-1rem)] px-2">{placeholder}</div>
         )}
       </div>
 
       {/* 引用と署名は「…」にたたむ（押すと開いて中も編集できる） */}
       {hasFoldable && (
-        <button type="button" title={folded ? "引用・署名を表示" : "引用・署名をたたむ"} aria-label={folded ? "引用・署名を表示" : "引用・署名をたたむ"} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); const next = !folded; setFolded(next); run(x => x.setFolded(next)); }} className="ml-2 mt-0.5 px-2 h-5 leading-none rounded bg-[#4E5058] text-gray-200 text-xs font-bold hover:bg-[#5865F2]">
+        <button type="button" title={folded ? "引用・署名を表示" : "引用・署名をたたむ"} aria-label={folded ? "引用・署名を表示" : "引用・署名をたたむ"} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); const next = !folded; setFolded(next); run(x => x.setFolded(next)); }} className="ml-2 mt-0.5 px-2 h-5 leading-none rounded bg-control text-fg-2 text-xs font-bold hover:bg-primary">
           …
         </button>
       )}
 
       {floating && (
-        <div style={floatStyle} className="z-[75] flex items-center gap-0.5 bg-[#2B2D31] border border-[#1E1F22] rounded-lg shadow-xl p-1 overflow-x-auto" role="toolbar" aria-label="選んだ文字の書式">
+        <div style={floatStyle} className="z-[75] flex items-center gap-0.5 bg-surface border border-line rounded-lg shadow-xl p-1 overflow-x-auto" role="toolbar" aria-label="選んだ文字の書式">
           {fmt.image ? (
             <>
               {([["small", "小"], ["best", "最適"], ["original", "元のサイズ"]] as [ImageSizeMode, string][]).map(([m, l]) => (
                 <Btn key={m} label={`画像の大きさ：${l}`} wide onClick={() => run(x => { void x.setImageSize(m); })}><span className="text-xs">{l}</span></Btn>
               ))}
-              <Btn label="画像を削除" wide onClick={() => run(x => x.removeSelectedImage())}><span className="text-xs text-red-300">削除</span></Btn>
+              <Btn label="画像を削除" wide onClick={() => run(x => x.removeSelectedImage())}><span className="text-xs text-danger-fg">削除</span></Btn>
             </>
           ) : (
             <>
@@ -293,15 +293,15 @@ export function ComposeEditor(props: Props) {
 
       {/* リンクの入力（http・https・mailto だけ） */}
       {linkOpen && (
-        <div className="fixed inset-0 bg-black/70 z-[90] flex items-center justify-center p-4" onClick={(e) => { e.stopPropagation(); setLinkOpen(false); }}>
-          <div role="dialog" aria-modal="true" aria-label="リンク" className="bg-[#313338] rounded-lg shadow-2xl w-full max-w-sm border border-[#1E1F22] p-5" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-lg font-bold text-white mb-3">リンク</h2>
-            <input autoFocus type="url" inputMode="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://" onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); } }} className="w-full bg-[#1E1F22] text-sm text-gray-200 px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]" />
-            <p className="text-[11px] text-gray-400 mt-2">http・https・mailto のアドレスだけ使えます</p>
+        <div className="fixed inset-0 bg-scrim z-[90] flex items-center justify-center p-4" onClick={(e) => { e.stopPropagation(); setLinkOpen(false); }}>
+          <div role="dialog" aria-modal="true" aria-label="リンク" className="bg-app rounded-lg shadow-2xl w-full max-w-sm border border-line p-5" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-lg font-bold text-fg mb-3">リンク</h2>
+            <input autoFocus type="url" inputMode="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://" onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); } }} className="w-full bg-sunken text-sm text-fg-2 px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
+            <p className="text-[11px] text-muted mt-2">http・https・mailto のアドレスだけ使えます</p>
             <div className="flex justify-end gap-3 mt-4">
-              {fmt.link && <button type="button" onClick={() => { run(x => x.exec("unlink")); setLinkOpen(false); }} className="px-4 py-2 hover:underline text-gray-300 text-sm">リンクを外す</button>}
-              <button type="button" onClick={() => setLinkOpen(false)} className="px-4 py-2 hover:underline text-gray-300 text-sm">キャンセル</button>
-              <button type="button" onClick={() => { if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); }} className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]">リンクにする</button>
+              {fmt.link && <button type="button" onClick={() => { run(x => x.exec("unlink")); setLinkOpen(false); }} className="px-4 py-2 hover:underline text-fg-3 text-sm">リンクを外す</button>}
+              <button type="button" onClick={() => setLinkOpen(false)} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
+              <button type="button" onClick={() => { if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); }} className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong">リンクにする</button>
             </div>
           </div>
         </div>
@@ -309,12 +309,12 @@ export function ComposeEditor(props: Props) {
 
       {/* 50万文字を超える貼り付け */}
       {plainAsk && (
-        <div className="fixed inset-0 bg-black/70 z-[90] flex items-center justify-center p-4" onClick={(e) => { e.stopPropagation(); plainAsk(false); setPlainAsk(null); }}>
-          <div role="dialog" aria-modal="true" className="bg-[#313338] rounded-lg shadow-2xl w-full max-w-sm border border-[#1E1F22] p-5" onClick={(e) => e.stopPropagation()}>
-            <p className="text-sm text-gray-200 mb-5 leading-relaxed">貼り付ける内容が大きすぎるため（50万文字まで）、書式付きでは貼り付けられません。文字だけで貼り付けますか？</p>
+        <div className="fixed inset-0 bg-scrim z-[90] flex items-center justify-center p-4" onClick={(e) => { e.stopPropagation(); plainAsk(false); setPlainAsk(null); }}>
+          <div role="dialog" aria-modal="true" className="bg-app rounded-lg shadow-2xl w-full max-w-sm border border-line p-5" onClick={(e) => e.stopPropagation()}>
+            <p className="text-sm text-fg-2 mb-5 leading-relaxed">貼り付ける内容が大きすぎるため（50万文字まで）、書式付きでは貼り付けられません。文字だけで貼り付けますか？</p>
             <div className="flex justify-end gap-3">
-              <button type="button" onClick={() => { plainAsk(false); setPlainAsk(null); }} className="px-4 py-2 hover:underline text-gray-300 text-sm">やめる</button>
-              <button type="button" onClick={() => { plainAsk(true); setPlainAsk(null); }} className="px-4 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4]">文字だけで貼り付ける</button>
+              <button type="button" onClick={() => { plainAsk(false); setPlainAsk(null); }} className="px-4 py-2 hover:underline text-fg-3 text-sm">やめる</button>
+              <button type="button" onClick={() => { plainAsk(true); setPlainAsk(null); }} className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong">文字だけで貼り付ける</button>
             </div>
           </div>
         </div>

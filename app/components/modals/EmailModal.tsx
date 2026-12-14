@@ -299,24 +299,24 @@ export function EmailModal({ app }: { app: MailAppHook }) {
       onClick={closeEmailModal}
     >
       <div
-        className="bg-[#2B2D31] rounded-lg shadow-2xl w-full max-w-3xl flex flex-col border border-[#1E1F22]"
+        className="bg-surface rounded-lg shadow-2xl w-full max-w-3xl flex flex-col border border-line"
         style={{ height: "92dvh" }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* ヘッダー */}
-        <div className="flex items-start gap-3 p-4 border-b border-[#1E1F22] flex-shrink-0">
+        <div className="flex items-start gap-3 p-4 border-b border-line flex-shrink-0">
           <div className="flex-1 min-w-0">
-            <div className="font-bold text-white text-sm leading-snug break-words">
+            <div className="font-bold text-fg text-sm leading-snug break-words">
               {email.subject || "(件名なし)"}
             </div>
-            <div className="text-[11px] text-gray-400 mt-1 truncate">{email.from}</div>
+            <div className="text-[11px] text-muted mt-1 truncate">{email.from}</div>
             {/* 宛先は設定に関係なく出す。Bcc は自分が送ったメール（送信済み）にだけ残っている */}
             {([["To", email.to], ["Cc", email.cc], ["Bcc", email.bcc]] as const).map(([label, value]) => value ? (
-              <div key={label} className="text-[11px] text-gray-400 truncate" title={value}>
-                <span className="text-gray-500">{label}: </span>{value}
+              <div key={label} className="text-[11px] text-muted truncate" title={value}>
+                <span className="text-faint">{label}: </span>{value}
               </div>
             ) : null)}
-            <div className="text-[11px] text-gray-500">
+            <div className="text-[11px] text-faint">
               {new Date(email.date).toLocaleString("ja-JP")}
               {/* 場所は色ではなく文字で出す（場所の色分けは廃止した） */}
               <span className="ml-2">場所: {BOX_LABELS[getFindBarBoxKey(email)]}</span>
@@ -327,13 +327,13 @@ export function EmailModal({ app }: { app: MailAppHook }) {
             href={gmailOpenUrl(email.accountId || app.auth.session?.user?.email, email.threadId)}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-xs font-bold text-[#5865F2] hover:text-white flex-shrink-0 px-1 pt-0.5"
+            className="text-xs font-bold text-primary hover:text-fg flex-shrink-0 px-1 pt-0.5"
           >
             Gmail で開く
           </a>
           <button
             onClick={closeEmailModal}
-            className="text-gray-400 hover:text-white text-xl font-bold flex-shrink-0 leading-none"
+            className="text-muted hover:text-fg text-xl font-bold flex-shrink-0 leading-none"
           >
             ×
           </button>
@@ -341,9 +341,9 @@ export function EmailModal({ app }: { app: MailAppHook }) {
 
         {/* 外部の画像は既定で読み込まない（読み込むと送信者に開封が伝わるため） */}
         {remoteBlocked && (
-          <div className="flex items-center gap-2 px-4 py-2 text-xs text-gray-300 bg-[#1E1F22] border-b border-[#1E1F22] flex-shrink-0">
+          <div className="flex items-center gap-2 px-4 py-2 text-xs text-fg-3 bg-sunken border-b border-line flex-shrink-0">
             <span className="flex-1 min-w-0">外部の画像を読み込んでいません</span>
-            <button onClick={() => setRemoteAllowedFor(email.id)} className="flex-shrink-0 font-bold px-2 py-0.5 rounded border border-[#4E5058] text-gray-200 hover:text-white">
+            <button onClick={() => setRemoteAllowedFor(email.id)} className="flex-shrink-0 font-bold px-2 py-0.5 rounded border border-line text-fg-2 hover:text-fg">
               画像を表示
             </button>
           </div>
@@ -352,7 +352,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
         {/* コンテンツ - 両モードとも h-full で同一高さ */}
         <div className="relative flex-1 min-h-0">
           {isLoading && (
-            <div className="flex items-center justify-center h-full text-gray-400 text-sm">
+            <div className="flex items-center justify-center h-full text-muted text-sm">
               読み込み中...
             </div>
           )}

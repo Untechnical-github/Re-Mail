@@ -50,7 +50,7 @@ export function InlineAttachmentImage({ attachment, messageId, accountId, cacheK
 
   if (loading) return (
     <div className="w-40 h-24 rounded-xl bg-black/20 flex items-center justify-center">
-      <div className="w-4 h-4 border-2 border-gray-500 border-t-white rounded-full animate-spin" />
+      <div className="w-4 h-4 border-2 border-line-strong border-t-white rounded-full animate-spin" />
     </div>
   );
   if (!base64) return null;

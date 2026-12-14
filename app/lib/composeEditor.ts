@@ -50,15 +50,15 @@ export function editorSrcDoc(allowRemoteImages: boolean): string {
   return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${img}; style-src 'unsafe-inline'; font-src data:">`
     + `<meta charset="utf-8"><style>`
     // 本文は16px（iOS Safari は16px未満の入力欄にフォーカスすると画面を拡大するため。行の高さ24pxと placeholder の text-[16px] に合わせる）
-    + `html,body{margin:0;background:transparent;color:#DBDEE1;font:16px/24px system-ui,-apple-system,"Segoe UI",sans-serif;caret-color:#fff}`
+    + `html,body{margin:0;background:transparent;color:#DEDAE9;font:16px/24px system-ui,-apple-system,"Segoe UI",sans-serif;caret-color:#fff}`
     + `body{padding:4px 8px;min-height:24px;outline:none;word-break:break-word;overflow-wrap:anywhere}`
-    + `a{color:#00A8FC}img{max-width:100%;height:auto}img.remail-selected{outline:2px solid #5865F2}`
-    + `blockquote.gmail_quote{color:#B5BAC1}table{border-collapse:collapse}td,th{border:1px solid #4E5058}`
+    + `a{color:#B9A6FF}img{max-width:100%;height:auto}img.remail-selected{outline:2px solid #8B6DFF}`
+    + `blockquote.gmail_quote{color:#9D97B1}table{border-collapse:collapse}td,th{border:1px solid #474058}`
     + `body.remail-folded [data-remail-fold]{display:none!important}`
-    // 画面の色（暗い背景・明るい文字）は入力欄の見た目だけ。送る HTML には入れない
+    // 画面の色（暗い背景・明るい文字。globals.css のトークンと同じ値）は入力欄の見た目だけ。送る HTML には入れない
     + `font[color="#000000"]{color:inherit}`
     // ライトのテーマ（<html> に remail-light。setLight）
-    + `html.remail-light,html.remail-light body{color:#060607;caret-color:#000}html.remail-light blockquote.gmail_quote{color:#4E5058}html.remail-light td,html.remail-light th{border-color:#C4C9CE}`
+    + `html.remail-light,html.remail-light body{color:#16131F;caret-color:#000}html.remail-light a{color:#6747EE}html.remail-light img.remail-selected{outline-color:#7C5CFF}html.remail-light blockquote.gmail_quote{color:#5E5870}html.remail-light td,html.remail-light th{border-color:#CEC6E6}`
     + `</style></head><body></body></html>`;
 }
 

@@ -1,28 +1,164 @@
 @import "tailwindcss";
 
+/* デザイントークン（README §14.1）。色・角丸・影・動き・タップ領域はここだけで決め、画面はトークンのクラス（bg-app・text-fg・bg-primary など）で使う。
+   ライト／ダークは <html data-theme>（共通設定 uiPrefs.theme）で、下の変数の値だけを切り替える（クラス名ごとの色の上書きはしない）。
+   ダークが既定（data-theme が付く前の一瞬もダークで描く） */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: dark;
+  /* 面（明るい順。app がいちばん広い面、sunken は入力欄など一段沈んだ面） */
+  --rm-app: #24212E;
+  --rm-surface: #1E1B27;
+  --rm-surface-2: #1A1722;
+  --rm-sunken: #15131C;
+  --rm-hover: #2F2A3C;
+  --rm-active: #3A3449;
+  --rm-control: #474058;
+  --rm-control-hover: #574F6B;
+  /* 境界（髪の毛ほどの薄い線） */
+  --rm-line: rgb(255 255 255 / 0.08);
+  --rm-line-strong: rgb(255 255 255 / 0.22);
+  /* 文字（濃い順） */
+  --rm-fg: #F5F3FA;
+  --rm-fg-2: #DEDAE9;
+  --rm-fg-3: #C4BFD4;
+  --rm-muted: #9D97B1;
+  --rm-faint: #7E7893;
+  --rm-dim: #5F5972;
+  /* アクセント（紫）・危険・ピン留め・検索の強調 */
+  --rm-primary: #8B6DFF;
+  --rm-primary-strong: #7C5CFF;
+  --rm-on-primary: #FFFFFF;
+  --rm-danger: #E5484D;
+  --rm-danger-strong: #C13A3F;
+  --rm-danger-fg: #FF8B8F;
+  --rm-pin: #FFD866;
+  --rm-highlight: #FFE27A;
+  --rm-highlight-active: #FFB020;
+  /* 影（最小限）・ヘッダーの半透明 */
+  --rm-shadow-pop: 0 8px 24px rgb(0 0 0 / 0.35);
+  --rm-shadow-sheet: 0 -8px 32px rgb(0 0 0 / 0.4);
+  --rm-glass: rgb(36 33 46 / 0.78);
+  --rm-scrim: rgb(8 6 14 / 0.6);
 }
 
+html[data-theme="light"] {
+  color-scheme: light;
+  --rm-app: #FFFFFF;
+  --rm-surface: #F7F5FD;
+  --rm-surface-2: #F0EDF9;
+  --rm-sunken: #EFECF8;
+  --rm-hover: #EBE7F7;
+  --rm-active: #E1DBF4;
+  --rm-control: #DDD7EE;
+  --rm-control-hover: #CEC6E6;
+  --rm-line: rgb(40 24 96 / 0.10);
+  --rm-line-strong: rgb(40 24 96 / 0.28);
+  --rm-fg: #16131F;
+  --rm-fg-2: #2B2738;
+  --rm-fg-3: #484357;
+  --rm-muted: #5E5870;
+  --rm-faint: #777189;
+  --rm-dim: #A6A1B5;
+  --rm-primary: #7C5CFF;
+  --rm-primary-strong: #6747EE;
+  --rm-danger: #DC3A40;
+  --rm-danger-strong: #B32D33;
+  --rm-danger-fg: #C92A30;
+  --rm-pin: #A07800;
+  --rm-highlight: #FFE27A;
+  --rm-highlight-active: #FFB020;
+  --rm-shadow-pop: 0 8px 24px rgb(40 24 96 / 0.14);
+  --rm-shadow-sheet: 0 -8px 32px rgb(40 24 96 / 0.16);
+  --rm-glass: rgb(255 255 255 / 0.8);
+  --rm-scrim: rgb(22 19 31 / 0.4);
+}
+
+/* Tailwind のクラス名にする（bg-app・text-fg・border-line・bg-primary・text-danger-fg など） */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-app: var(--rm-app);
+  --color-surface: var(--rm-surface);
+  --color-surface-2: var(--rm-surface-2);
+  --color-sunken: var(--rm-sunken);
+  --color-hover: var(--rm-hover);
+  --color-active: var(--rm-active);
+  --color-control: var(--rm-control);
+  --color-control-hover: var(--rm-control-hover);
+  --color-line: var(--rm-line);
+  --color-line-strong: var(--rm-line-strong);
+  --color-fg: var(--rm-fg);
+  --color-fg-2: var(--rm-fg-2);
+  --color-fg-3: var(--rm-fg-3);
+  --color-muted: var(--rm-muted);
+  --color-faint: var(--rm-faint);
+  --color-dim: var(--rm-dim);
+  --color-primary: var(--rm-primary);
+  --color-primary-strong: var(--rm-primary-strong);
+  --color-on-primary: var(--rm-on-primary);
+  --color-danger: var(--rm-danger);
+  --color-danger-strong: var(--rm-danger-strong);
+  --color-danger-fg: var(--rm-danger-fg);
+  --color-pin: var(--rm-pin);
+  --color-highlight: var(--rm-highlight);
+  --color-highlight-active: var(--rm-highlight-active);
+  --color-glass: var(--rm-glass);
+  --color-scrim: var(--rm-scrim);
+  --shadow-pop: var(--rm-shadow-pop);
+  --shadow-sheet: var(--rm-shadow-sheet);
 }
 
-@media (prefers-color-scheme: dark) {
+/* 角丸・タップ領域・動き。余白は Tailwind の 4px 刻み（p-1 = 4px、p-2 = 8px）をそのまま使う */
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Segoe UI", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  --radius: 0.5rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.125rem;
+  --radius-2xl: 1.25rem;
+  --radius-card: 1rem;
+  --radius-bubble: 1.25rem;
+  --spacing-tap: 2.75rem;
+  --default-transition-duration: 220ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-smooth: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* スマホ（タッチ）を先に考えた文字の大きさ：本文（text-sm）16px・補足（text-xs）13px。PC（マウス）は今までどおり。
+   rem なので文字サイズの設定（小／標準／大。<html> の font-size）にそのまま合わせて変わる */
+@media (any-pointer: coarse) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --text-sm: 1rem;
+    --text-sm--line-height: 1.5;
+    --text-xs: 0.8125rem;
+    --text-xs--line-height: 1.4;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+html, body {
+  background: var(--rm-app);
+  color: var(--rm-fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* アクセント・危険の色の面の上では、文字の色のトークンを白に寄せる（ボタンの中のアイコン・件数などがライトのテーマで暗くならないように） */
+.bg-primary, .bg-primary-strong, .bg-danger, .bg-danger-strong {
+  --rm-fg: #FFFFFF;
+  --rm-fg-2: #FFFFFF;
+  --rm-fg-3: rgb(255 255 255 / 0.9);
+}
+
+/* キーボードで動かしたときのフォーカスの印（内製部品と同じ紫の輪）と placeholder の色。
+   @layer base に置き、各画面の focus:outline-none・placeholder-* のクラスのほうを優先する */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--rm-primary);
+    outline-offset: 2px;
+  }
+  input::placeholder, textarea::placeholder {
+    color: var(--rm-faint);
+  }
 }
 
 /* iOS Safari は文字の大きさが16px未満の入力欄にフォーカスすると画面を拡大するので、タッチ端末では入力欄をすべて16pxにする。
@@ -36,42 +172,25 @@ body {
   }
 }
 
-/* ライトのテーマ（共通設定 uiPrefs.theme。<html data-theme="light">。README §14.1）。暗い色を決め打ちしたクラスを明るい色に置き換える。
-   アクセント（#5865F2）・ピン留め（#FEE75C の背景）・危険（#DA373C）の色はそのまま。@layer の外なので Tailwind のクラスより強い */
-html[data-theme="light"] body { background: #FFFFFF; color: #060607; }
-html[data-theme="light"] .bg-\[\#313338\] { background-color: #FFFFFF; }
-html[data-theme="light"] .hover\:bg-\[\#313338\]:hover { background-color: #FFFFFF; }
-html[data-theme="light"] .bg-\[\#2B2D31\] { background-color: #F2F3F5; }
-html[data-theme="light"] .hover\:bg-\[\#2B2D31\]:hover { background-color: #F2F3F5; }
-html[data-theme="light"] .bg-\[\#232428\] { background-color: #E3E5E8; }
-html[data-theme="light"] .hover\:bg-\[\#232428\]:hover { background-color: #E3E5E8; }
-html[data-theme="light"] .bg-\[\#1E1F22\] { background-color: #E3E5E8; }
-html[data-theme="light"] .hover\:bg-\[\#1E1F22\]:hover { background-color: #E3E5E8; }
-html[data-theme="light"] .bg-\[\#35373C\] { background-color: #E0E1E5; }
-html[data-theme="light"] .hover\:bg-\[\#35373C\]:hover { background-color: #E0E1E5; }
-html[data-theme="light"] .bg-\[\#3f4147\] { background-color: #D4D7DC; }
-html[data-theme="light"] .hover\:bg-\[\#3f4147\]:hover { background-color: #D4D7DC; }
-html[data-theme="light"] .bg-\[\#383A40\] { background-color: #E3E5E8; }
-html[data-theme="light"] .hover\:bg-\[\#383A40\]:hover { background-color: #E3E5E8; }
-html[data-theme="light"] .bg-\[\#404249\] { background-color: #E3E5E8; }
-html[data-theme="light"] .hover\:bg-\[\#404249\]:hover { background-color: #E3E5E8; }
-html[data-theme="light"] .bg-\[\#4E5058\] { background-color: #C4C9CE; }
-html[data-theme="light"] .hover\:bg-\[\#4E5058\]:hover { background-color: #C4C9CE; }
-html[data-theme="light"] .bg-\[\#2f3136\] { background-color: #EBEDEF; }
-html[data-theme="light"] .hover\:bg-\[\#2f3136\]:hover { background-color: #EBEDEF; }
-html[data-theme="light"] .bg-\[\#6D6F78\] { background-color: #B5BAC1; }
-html[data-theme="light"] .hover\:bg-\[\#6D6F78\]:hover { background-color: #B5BAC1; }
-html[data-theme="light"] .border-\[\#1E1F22\], html[data-theme="light"] .border-\[\#35373C\], html[data-theme="light"] .border-\[\#2B2D31\], html[data-theme="light"] .border-\[\#404249\], html[data-theme="light"] .border-\[\#4E5058\] { border-color: #D4D7DC; }
-html[data-theme="light"] .border-\[\#1E1F22\]\/50, html[data-theme="light"] .border-\[\#1E1F22\]\/70 { border-color: #D4D7DC; }
-html[data-theme="light"] .text-white:not([class*="bg-[#5865F2]"]):not([class*="bg-[#DA373C]"]):not([class*="bg-black"]):not([class*="bg-[#4752C4]"]), html[data-theme="light"] .hover\:text-white:not([class*="bg-[#5865F2]"]):not([class*="bg-[#DA373C]"]):not([class*="bg-black"]):not([class*="bg-[#4752C4]"]):hover { color: #060607; }
-html[data-theme="light"] .text-gray-200:not([class*="bg-[#5865F2]"]):not([class*="bg-[#DA373C]"]):not([class*="bg-black"]):not([class*="bg-[#4752C4]"]) { color: #2E3338; }
-html[data-theme="light"] .hover\:text-gray-200:hover { color: #2E3338; }
-html[data-theme="light"] .text-gray-300:not([class*="bg-[#5865F2]"]):not([class*="bg-[#DA373C]"]):not([class*="bg-black"]):not([class*="bg-[#4752C4]"]) { color: #4E5058; }
-html[data-theme="light"] .hover\:text-gray-300:hover { color: #4E5058; }
-html[data-theme="light"] .text-gray-400:not([class*="bg-[#5865F2]"]):not([class*="bg-[#DA373C]"]):not([class*="bg-black"]):not([class*="bg-[#4752C4]"]) { color: #5C5E66; }
-html[data-theme="light"] .hover\:text-gray-400:hover { color: #5C5E66; }
-html[data-theme="light"] .text-gray-500:not([class*="bg-[#5865F2]"]):not([class*="bg-[#DA373C]"]):not([class*="bg-black"]):not([class*="bg-[#4752C4]"]) { color: #6D6F78; }
-html[data-theme="light"] .hover\:text-gray-500:hover { color: #6D6F78; }
-html[data-theme="light"] .text-\[\#FEE75C\] { color: #8A6D00; }
-html[data-theme="light"] .placeholder-gray-500::placeholder, html[data-theme="light"] input::placeholder, html[data-theme="light"] textarea::placeholder { color: #80848E; }
-html[data-theme="light"] [class*="bg-[#5865F2]"] .text-white, html[data-theme="light"] [class*="bg-[#DA373C]"] .text-white { color: #FFFFFF; }
+/* 動きを減らす設定の端末では、遷移・アニメーションを止める（色・位置はすぐ切り替わる） */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* 内製部品の出入り（シートは下から、ポップオーバー・トーストはふわっと） */
+@keyframes rm-sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes rm-pop-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+@keyframes rm-fade-in { from { opacity: 0; } to { opacity: 1; } }
+/* トーストは translate（-translate-x-1/2）で中央に寄せているので、transform は縦の動きだけにする */
+@keyframes rm-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rm-sheet-in { animation: rm-sheet-in 260ms var(--ease-smooth); }
+/* PC ではシートを中央のダイアログとして出すので、下からではなくふわっと */
+@media (min-width: 640px) { .rm-sheet-in { animation: rm-pop-in 200ms var(--ease-smooth); } }
+.rm-pop-in { animation: rm-pop-in 200ms var(--ease-smooth); }
+.rm-fade-in { animation: rm-fade-in 200ms var(--ease-smooth); }
+.rm-toast-in { animation: rm-toast-in 220ms var(--ease-smooth); }

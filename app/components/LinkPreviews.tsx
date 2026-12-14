@@ -59,11 +59,11 @@ function PreviewCard({ url }: { url: string }) {
     <div ref={ref} className="min-h-px min-w-px max-w-full">
       {preview && (
         <a href={url} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
-          className="flex gap-3 w-80 max-w-full mt-2 p-3 rounded-lg bg-[#2B2D31] border-l-4 border-[#5865F2] hover:bg-[#35373C] transition">
+          className="flex gap-3 w-80 max-w-full mt-2 p-3 rounded-lg bg-surface border-l-4 border-primary hover:bg-hover transition">
           <span className="flex-1 min-w-0 block">
-            <span className="block text-[11px] text-gray-400 truncate">{preview.host}</span>
-            <span className="text-sm font-bold text-gray-200 line-clamp-2 break-words">{preview.title}</span>
-            {preview.description && <span className="text-xs text-gray-400 line-clamp-2 break-words">{preview.description}</span>}
+            <span className="block text-[11px] text-muted truncate">{preview.host}</span>
+            <span className="text-sm font-bold text-fg-2 line-clamp-2 break-words">{preview.title}</span>
+            {preview.description && <span className="text-xs text-muted line-clamp-2 break-words">{preview.description}</span>}
           </span>
           {preview.image && (
             // eslint-disable-next-line @next/next/no-img-element -- サーバーが取った data: の画像。next/image は使えない

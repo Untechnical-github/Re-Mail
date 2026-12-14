@@ -11,6 +11,7 @@ import { ResetSelectModal } from "./modals/ResetSelectModal";
 import { RenameModal } from "./modals/RenameModal";
 import { SelectSendAccountModal } from "./modals/SelectSendAccountModal";
 import { LabelEditModal } from "./modals/LabelEditModal";
+import { Sheet } from "./kit";
 export { EmailModal } from "./modals/EmailModal";
 export { AttachmentModal } from "./modals/AttachmentModal";
 export { SearchModal } from "./modals/SearchModal";
@@ -27,8 +28,7 @@ export function Modals({ app }: { app: MailAppHook }) {
   if (!modal || modal.type === "search" || modal.type === "filter_tool" || modal.type === "tab_edit") return null;
 
   return (
-    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" onClick={(e) => e.stopPropagation()}>
-      <div className="bg-[#313338] rounded-md shadow-2xl w-full max-w-sm border border-[#1E1F22]">
+    <Sheet>
 
         {modal.type === "categorized_action_select" && (
           <CategorizedActionSelect app={app} modal={modal} />
@@ -65,7 +65,6 @@ export function Modals({ app }: { app: MailAppHook }) {
 
         {modal.type === "reset_select" && <ResetSelectModal app={app} modal={modal} />}
 
-      </div>
-    </div>
+    </Sheet>
   );
 }

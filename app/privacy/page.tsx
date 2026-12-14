@@ -8,25 +8,25 @@ export const metadata = { title: "プライバシーポリシー | Re:Mail" };
 export const dynamic = "force-dynamic";
 
 function H2({ children }: { children: ReactNode }) {
-  return <h2 className="mt-10 mb-4 text-xl font-bold text-[#5865F2]">{children}</h2>;
+  return <h2 className="mt-10 mb-4 text-xl font-bold text-primary">{children}</h2>;
 }
 function Sub({ children }: { children: ReactNode }) {
-  return <p className="mt-5 mb-2 font-bold text-white">{children}</p>;
+  return <p className="mt-5 mb-2 font-bold text-fg">{children}</p>;
 }
 function List({ children }: { children: ReactNode }) {
   return <ul className="list-disc space-y-1 pl-6">{children}</ul>;
 }
 function Ext({ href, children }: { href: string; children: ReactNode }) {
-  return <a href={href} target="_blank" rel="noopener noreferrer" className="text-[#5865F2] underline hover:text-[#7983F5]">{children}</a>;
+  return <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline hover:text-primary-strong">{children}</a>;
 }
 
 export default function PrivacyPage() {
   return (
-    <main className="min-h-screen bg-[#313338] text-gray-200">
+    <main className="min-h-screen bg-app text-fg-2">
       <div className="mx-auto max-w-3xl px-6 py-10 leading-relaxed break-words">
-        <h1 className="mb-4 text-2xl font-extrabold text-[#5865F2] sm:text-3xl">Re:Mail プライバシーポリシー</h1>
-        <p className="mb-6 text-sm text-gray-400">制定日：2026年11月11日<br />改定日：2026年12月14日</p>
-        <p>Re:Mail（以下「本サービス」）は、Gmail を相手ごとのチャットの形で読み書きできるようにする Web アプリです。本サービスは Google アカウントとメールという大切な情報を扱うため、<strong className="text-white">メールを預からないこと、外に出さないこと</strong>を前提に作っています。このページでは、本サービスがどんな情報を、どう扱うかを説明します。</p>
+        <h1 className="mb-4 text-2xl font-extrabold text-primary sm:text-3xl">Re:Mail プライバシーポリシー</h1>
+        <p className="mb-6 text-sm text-muted">制定日：2026年11月11日<br />改定日：2026年12月14日</p>
+        <p>Re:Mail（以下「本サービス」）は、Gmail を相手ごとのチャットの形で読み書きできるようにする Web アプリです。本サービスは Google アカウントとメールという大切な情報を扱うため、<strong className="text-fg">メールを預からないこと、外に出さないこと</strong>を前提に作っています。このページでは、本サービスがどんな情報を、どう扱うかを説明します。</p>
 
         <H2>1. 本サービスが扱う情報</H2>
         <Sub>Google アカウントの基本情報</Sub>
@@ -35,7 +35,7 @@ export default function PrivacyPage() {
           <li>ログインと、アカウントの見分け・表示に使います。</li>
         </List>
         <Sub>Gmail のデータ</Sub>
-        <p className="mb-2">本サービスは、Google に <code className="rounded bg-[#2B2D31] px-1">gmail.modify</code> の権限を求めます。この権限で次のことを行います。</p>
+        <p className="mb-2">本サービスは、Google に <code className="rounded bg-surface px-1">gmail.modify</code> の権限を求めます。この権限で次のことを行います。</p>
         <List>
           <li>メール（本文・件名・宛先・添付・ラベル）を読み、チャットの形で表示する</li>
           <li>利用者が書いたメールを、利用者のアカウントから送る</li>
@@ -43,14 +43,14 @@ export default function PrivacyPage() {
           <li>既読・ボックスの移動・ゴミ箱への移動・完全な削除など、利用者が本サービスで行った操作を Gmail に反映する</li>
           <li>送信元のアドレス（エイリアス）や署名の設定を読む</li>
         </List>
-        <p className="mt-2">これらはすべて、<strong className="text-white">利用者が画面で操作したとき、または表示に必要なときにだけ</strong>行います。</p>
+        <p className="mt-2">これらはすべて、<strong className="text-fg">利用者が画面で操作したとき、または表示に必要なときにだけ</strong>行います。</p>
         <Sub>本サービスでの設定</Sub>
         <List>
           <li>チャットのピン留め・名前の変更・グループ・フィルター、共通の設定、アカウントごとの設定</li>
         </List>
 
         <H2>2. 情報の保存場所</H2>
-        <p><strong className="text-white">メールの中身は、本サービスのサーバーに保存しません。</strong><br />本文・件名・宛先・添付は、Gmail と利用者のブラウザのあいだを中継するだけで、サーバーには残りません。メールの正本は常に Gmail にあります。</p>
+        <p><strong className="text-fg">メールの中身は、本サービスのサーバーに保存しません。</strong><br />本文・件名・宛先・添付は、Gmail と利用者のブラウザのあいだを中継するだけで、サーバーには残りません。メールの正本は常に Gmail にあります。</p>
         <Sub>サーバー（Cloudflare D1）に保存するもの</Sub>
         <List>
           <li>本サービスでの設定</li>
@@ -70,7 +70,7 @@ export default function PrivacyPage() {
 
         <H2>3. 第三者への提供</H2>
         <List>
-          <li>本サービスは、利用者の情報を第三者に<strong className="text-white">提供・販売しません</strong>。</li>
+          <li>本サービスは、利用者の情報を第三者に<strong className="text-fg">提供・販売しません</strong>。</li>
           <li>広告・アクセス解析・外部の CDN・外部のフォントは使っていません。</li>
           <li>本サービスは Cloudflare（Workers・D1）の上で動いています。Cloudflare は本サービスの基盤として通信と保存を担いますが、上のとおり保存する情報は暗号化しています。</li>
           <li>法令に基づいて開示を求められた場合は、法令の範囲で対応します。</li>
@@ -78,7 +78,7 @@ export default function PrivacyPage() {
 
         <H2>4. HTML メールの画像とリンクプレビュー</H2>
         <p>HTML メールに含まれる外部の画像（開封を送り手に知らせる「トラッキングピクセル」を含む）は、利用者が表示を選んだとき、または利用者がそう設定したときにだけ読み込みます。</p>
-        <p className="mt-2">「リンクプレビュー」の設定（最初はオフ）を<strong className="text-white">オンにしたときだけ</strong>、メール本文のリンク先に本サービスのサーバーから接続し、ページのタイトル・説明・画像を取得して表示します。オフのあいだは接続しません。接続するときに、利用者の IP アドレス・Cookie・メールの中身は送らず、取得した内容はサーバーに保存しません。ただし、リンク先には、そのリンクが読み込まれたことが伝わります（人ごとに違うリンクでは、誰あてのメールかも分かることがあります）。</p>
+        <p className="mt-2">「リンクプレビュー」の設定（最初はオフ）を<strong className="text-fg">オンにしたときだけ</strong>、メール本文のリンク先に本サービスのサーバーから接続し、ページのタイトル・説明・画像を取得して表示します。オフのあいだは接続しません。接続するときに、利用者の IP アドレス・Cookie・メールの中身は送らず、取得した内容はサーバーに保存しません。ただし、リンク先には、そのリンクが読み込まれたことが伝わります（人ごとに違うリンクでは、誰あてのメールかも分かることがあります）。</p>
 
         <H2>5. Google API から受け取った情報の扱い</H2>
         <p className="mb-2">本サービスが Google API から受け取った情報の使用と、ほかのアプリへの転送は、<Ext href="https://developers.google.com/terms/api-services-user-data-policy">Google API サービスのユーザーデータに関するポリシー</Ext>（限定使用の要件を含む）に従います。具体的には、</p>
@@ -91,9 +91,9 @@ export default function PrivacyPage() {
 
         <H2>6. 利用をやめるとき・情報を消すとき</H2>
         <List>
-          <li><strong className="text-white">端末のデータ</strong>：本サービスでログアウトすると消えます。</li>
-          <li><strong className="text-white">本サービスのアクセス権</strong>：Google アカウントの「<Ext href="https://myaccount.google.com/connections">サードパーティ製のアプリとサービス</Ext>」から Re:Mail のアクセスを取り消すと、本サービスは Gmail に一切アクセスできなくなります。サーバーに暗号化したトークンが残っていた場合も、そのトークンは使えなくなります。</li>
-          <li><strong className="text-white">サーバーに残る設定・トークン</strong>：ログアウトしても、もう一度ログインしたときに元どおり使えるよう、設定は残ります。設定やトークンをすべて消したい場合は、下のお問い合わせ先にご連絡ください。確認のうえ削除します。</li>
+          <li><strong className="text-fg">端末のデータ</strong>：本サービスでログアウトすると消えます。</li>
+          <li><strong className="text-fg">本サービスのアクセス権</strong>：Google アカウントの「<Ext href="https://myaccount.google.com/connections">サードパーティ製のアプリとサービス</Ext>」から Re:Mail のアクセスを取り消すと、本サービスは Gmail に一切アクセスできなくなります。サーバーに暗号化したトークンが残っていた場合も、そのトークンは使えなくなります。</li>
+          <li><strong className="text-fg">サーバーに残る設定・トークン</strong>：ログアウトしても、もう一度ログインしたときに元どおり使えるよう、設定は残ります。設定やトークンをすべて消したい場合は、下のお問い合わせ先にご連絡ください。確認のうえ削除します。</li>
         </List>
 
         <H2>7. 安全のための取り組み</H2>

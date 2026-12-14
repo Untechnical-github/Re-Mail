@@ -29,8 +29,8 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
   };
   return (
     <div className="p-5">
-      <h2 className="text-lg font-bold text-white mb-1">送信元のアドレス</h2>
-      <div className="text-xs text-gray-500 mb-4">選んだアドレスで、この相手とのチャットを開きます（やり取りが無ければ新しいチャットになります）。入力中の本文・添付・送信先は引き継ぎ、返信元は外します（スレッドはアドレスごとのチャットにあるため）</div>
+      <h2 className="text-lg font-bold text-fg mb-1">送信元のアドレス</h2>
+      <div className="text-xs text-faint mb-4">選んだアドレスで、この相手とのチャットを開きます（やり取りが無ければ新しいチャットになります）。入力中の本文・添付・送信先は引き継ぎ、返信元は外します（スレッドはアドレスごとのチャットにあるため）</div>
       <div className="flex flex-col gap-1 mb-3 max-h-[50dvh] overflow-y-auto">
         {choices.map((c) => {
           const isCurrent = c.account.toLowerCase() === currentAccount.toLowerCase() && c.address === currentAddress;
@@ -41,16 +41,16 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
               key={c.address}
               disabled={isCurrent || needsReauth}
               onClick={() => pick(c.account, c.address)}
-              className={`w-full flex items-center gap-2 px-3 py-2 rounded text-left transition ${isCurrent ? "bg-[#5865F2]/20 border border-[#5865F2]" : needsReauth ? "bg-[#1E1F22] opacity-50 cursor-not-allowed" : "bg-[#2B2D31] hover:bg-[#35373C]"}`}
+              className={`w-full flex items-center gap-2 px-3 py-2 rounded text-left transition ${isCurrent ? "bg-primary/20 border border-primary" : needsReauth ? "bg-sunken opacity-50 cursor-not-allowed" : "bg-surface hover:bg-hover"}`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ） */}
               <img src={profile?.picture || `/api/avatar?name=${encodeURIComponent(profile?.name || c.account)}`} alt="" referrerPolicy="no-referrer" className="w-7 h-7 rounded-full flex-shrink-0" />
               <div className="min-w-0 flex-1">
-                {profile?.name && <div className="text-sm font-bold text-gray-200 truncate">{profile.name}</div>}
-                <div className={`truncate ${profile?.name ? "text-[11px] text-gray-400" : "text-sm text-gray-200"}`} title={c.address}>{c.address}</div>
-                {!c.isPrimary && <div className="text-[11px] text-gray-500 truncate">{c.account} のエイリアス</div>}
+                {profile?.name && <div className="text-sm font-bold text-fg-2 truncate">{profile.name}</div>}
+                <div className={`truncate ${profile?.name ? "text-[11px] text-muted" : "text-sm text-fg-2"}`} title={c.address}>{c.address}</div>
+                {!c.isPrimary && <div className="text-[11px] text-faint truncate">{c.account} のエイリアス</div>}
               </div>
-              <span className="text-[11px] font-bold flex-shrink-0 text-gray-400">{isCurrent ? "使用中" : needsReauth ? "再ログインが必要" : ""}</span>
+              <span className="text-[11px] font-bold flex-shrink-0 text-muted">{isCurrent ? "使用中" : needsReauth ? "再ログインが必要" : ""}</span>
             </button>
           );
         })}
@@ -60,7 +60,7 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
         <PlusAliasInput accounts={accounts} onPick={pick} disabled={sendAsStatus.loading.length > 0} />
         <SendAsLoadNotice status={sendAsStatus} onRetry={app.actions.ensureSendAs} />
       </div>
-      <button onClick={() => safeBack()} className="w-full py-2 hover:underline text-gray-400 text-sm">キャンセル</button>
+      <button onClick={() => safeBack()} className="w-full py-2 hover:underline text-muted text-sm">キャンセル</button>
     </div>
   );
 }

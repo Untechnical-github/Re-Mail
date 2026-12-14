@@ -268,17 +268,17 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     <button
       key={info.room}
       onClick={() => handleOpenChat(info.room)}
-      className="w-full text-left px-3 py-2.5 rounded hover:bg-[#35373C] transition border-b border-[#1E1F22]/50 last:border-0 flex items-center justify-between gap-2"
+      className="w-full text-left px-3 py-2.5 rounded hover:bg-hover transition border-b border-line last:border-0 flex items-center justify-between gap-2"
     >
       {primary === "label" ? (
         <>
-          <span className="font-bold text-sm text-white truncate"><HighlightText text={info.label} highlight={keyword} /></span>
-          {info.address && <span className="text-xs text-gray-500 truncate flex-shrink-0">{info.address}</span>}
+          <span className="font-bold text-sm text-fg truncate"><HighlightText text={info.label} highlight={keyword} /></span>
+          {info.address && <span className="text-xs text-faint truncate flex-shrink-0">{info.address}</span>}
         </>
       ) : (
         <>
-          <span className="font-bold text-sm text-white truncate"><HighlightText text={info.address || ""} highlight={keyword} /></span>
-          <span className="text-xs text-gray-500 truncate flex-shrink-0">{info.label}</span>
+          <span className="font-bold text-sm text-fg truncate"><HighlightText text={info.address || ""} highlight={keyword} /></span>
+          <span className="text-xs text-faint truncate flex-shrink-0">{info.label}</span>
         </>
       )}
     </button>
@@ -292,23 +292,23 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     const key = mailIdentity(email, mainEmail);
     const isSel = selected.has(key);
     return (
-      <div key={key} className={`flex items-start gap-2 px-3 py-2.5 rounded hover:bg-[#35373C] transition border-b border-[#1E1F22]/50 last:border-0 ${isSel ? "bg-[#5865F2]/20" : ""}`}>
+      <div key={key} className={`flex items-start gap-2 px-3 py-2.5 rounded hover:bg-hover transition border-b border-line last:border-0 ${isSel ? "bg-primary/20" : ""}`}>
       {/* 左端のチェック：付けたらアクションバーを出す（行を押すと今までどおりトークへ飛ぶ） */}
       <input type="checkbox" checked={isSel} onChange={() => { setSelected(prev => toggleKey(prev, key)); setBulkPanel("none"); }}
-        aria-label="このメールを選ぶ" className="accent-[#5865F2] flex-shrink-0 mt-1 w-4 h-4 cursor-pointer" />
+        aria-label="このメールを選ぶ" className="accent-primary flex-shrink-0 mt-1 w-4 h-4 cursor-pointer" />
       <button
         onClick={() => { if (room) handleJumpToMessage(room, email.id, field); }}
         className="flex-1 min-w-0 text-left"
       >
-        <div className="font-bold text-sm text-white truncate">
+        <div className="font-bold text-sm text-fg truncate">
           <HighlightText text={email.subject || "(件名なし)"} highlight={keyword} />
         </div>
         {email.body && (
-          <div className="text-xs text-gray-400 truncate mt-0.5">
+          <div className="text-xs text-muted truncate mt-0.5">
             <HighlightText text={getBodySnippet(email.body)} highlight={keyword} />
           </div>
         )}
-        <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[11px] text-gray-500">
+        <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[11px] text-faint">
           <span className="truncate max-w-[150px]">{info?.label || (room ? app.actions.roomDisplayName(room) : "")}</span>
           {info?.address && <span className="truncate max-w-[150px]">{info.address}</span>}
           <span>{dateStr}</span>
@@ -328,13 +328,13 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     const hiddenCount = items.length - ALL_TAB_COLLAPSE_LIMIT;
     return (
       <div className="mb-4">
-        <div className="text-xs font-bold text-gray-400 px-1 mb-1">{title} ({items.length}件)</div>
-        <div className="bg-[#232428] rounded">
+        <div className="text-xs font-bold text-muted px-1 mb-1">{title} ({items.length}件)</div>
+        <div className="bg-surface-2 rounded">
           {visibleItems.map(renderItem)}
           {hiddenCount > 0 && (
             <button
               onClick={() => setExpandedAllSections(prev => ({ ...prev, [key]: !isExpanded }))}
-              className="w-full text-center py-2 text-xs font-bold text-[#5865F2] hover:bg-[#2B2D31] transition border-t border-[#1E1F22]/50"
+              className="w-full text-center py-2 text-xs font-bold text-primary hover:bg-surface transition border-t border-line"
             >
               {isExpanded ? "折りたたむ" : `もっと見る（他${hiddenCount}件）`}
             </button>
@@ -373,11 +373,11 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     // ボタンは常にアイコン（文字／アイコンの切り替えは 2026-12-14 に廃止）
     const iconMode = true;
     const n = chosen.length;
-    const sub = "px-2 py-1 rounded bg-[#313338] text-gray-300 hover:bg-[#3f4147]";
+    const sub = "px-2 py-1 rounded bg-app text-fg-3 hover:bg-active";
     return (
       <div className="flex-shrink-0">
         <div className={ACTION_BAR_MSG_CONTAINER}>
-          <div className="w-full text-center text-[10px] text-[#5865F2] font-bold py-0.5">{n}件選択中</div>
+          <div className="w-full text-center text-[10px] text-primary font-bold py-0.5">{n}件選択中</div>
           <ActionBarButton label="全選択" icon={<SelectAllIcon className="w-4 h-4" />} iconMode={iconMode} disabled={keys.length === 0} onClick={() => setSelected(prev => toggleAllKeys(prev, keys))} />
           <ActionBarButton label="キャンセル" icon={<CloseIcon className="w-4 h-4" />} iconMode={iconMode} onClick={() => { setSelected(new Set()); setBulkPanel("none"); }} />
           <ActionBarButton label={allRead(chosen) ? "未読" : "既読"} icon={<ReadIcon className="w-4 h-4" />} count={n} iconMode={iconMode} onClick={() => runBulk(allRead(chosen) ? "unread" : "read")} />
@@ -388,18 +388,18 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           <ActionBarButton label="削除" icon={<TrashIcon className="w-4 h-4" />} count={n} iconMode={iconMode} danger onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} />
         </div>
         {bulkPanel === "move" && (
-          <div className="flex flex-wrap items-center gap-1 text-[11px] font-bold px-3 py-2 bg-[#2B2D31] border-b border-[#1E1F22]">
-            <span className="text-gray-400 font-normal">移動先：</span>
+          <div className="flex flex-wrap items-center gap-1 text-[11px] font-bold px-3 py-2 bg-surface border-b border-line">
+            <span className="text-muted font-normal">移動先：</span>
             {([["INBOX", "受信箱"], ["ARCHIVE", "アーカイブ"], ["SPAM", "迷惑メール"], ["TRASH", "ゴミ箱"]] as const).map(([d, label]) => (
               <button key={d} type="button" onClick={() => runBulk("move", d)} className={sub}>{label}（{bulkCount(bulkTargets("move", chosen, mainEmail, d))}件）</button>
             ))}
           </div>
         )}
         {bulkPanel === "delete" && (
-          <div className="flex flex-wrap items-center gap-2 text-[11px] px-3 py-2 bg-[#2B2D31] border-b border-[#1E1F22]">
-            <span className="text-gray-300">{bulkCount(bulkTargets("delete", chosen, mainEmail))}件をゴミ箱へ移します（ゴミ箱・送信済みのメールは対象外）。よろしいですか？</span>
-            <button type="button" onClick={() => runBulk("delete")} className="px-2 py-1 rounded bg-red-500/80 text-white font-bold">削除する</button>
-            <button type="button" onClick={() => setBulkPanel("none")} className="px-2 py-1 text-gray-400 hover:underline">やめる</button>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] px-3 py-2 bg-surface border-b border-line">
+            <span className="text-fg-3">{bulkCount(bulkTargets("delete", chosen, mainEmail))}件をゴミ箱へ移します（ゴミ箱・送信済みのメールは対象外）。よろしいですか？</span>
+            <button type="button" onClick={() => runBulk("delete")} className="px-2 py-1 rounded bg-danger/80 text-white font-bold">削除する</button>
+            <button type="button" onClick={() => setBulkPanel("none")} className="px-2 py-1 text-muted hover:underline">やめる</button>
           </div>
         )}
       </div>
@@ -417,13 +417,13 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const noResults = searching && currentTabCount === 0;
 
   return (
-    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" onClick={handleClose}>
+    <div className="fixed inset-0 bg-scrim z-50 flex items-center justify-center p-4" onClick={handleClose}>
       <div
-        className="bg-[#313338] rounded-lg shadow-2xl w-full max-w-2xl flex flex-col border border-[#1E1F22]"
+        className="bg-app rounded-lg shadow-2xl w-full max-w-2xl flex flex-col border border-line"
         style={{ maxHeight: "85dvh" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-4 border-b border-[#1E1F22] flex items-center gap-3 flex-shrink-0">
+        <div className="p-4 border-b border-line flex items-center gap-3 flex-shrink-0">
           <input
             ref={inputRef}
             type="text"
@@ -431,48 +431,48 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             onChange={(e) => setKeyword(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runGmailSearch(); } }}
             placeholder="キーワードを入力..."
-            className="flex-1 min-w-0 bg-[#1E1F22] text-sm text-gray-200 px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-[#5865F2]"
+            className="flex-1 min-w-0 bg-sunken text-sm text-fg-2 px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-primary"
           />
           {/* Gmail 本体への検索・本文の取得はこのボタン（か Enter）のときだけ。入力中は読み込み済みのメールを手元で絞るだけ */}
           <button type="button" onClick={() => { void runGmailSearch(); }} disabled={isServerSearching || !serverPlan.enabled}
-            className="px-3 py-2 bg-[#5865F2] text-white rounded text-sm font-bold hover:bg-[#4752C4] disabled:bg-[#3f4147] disabled:text-gray-500 flex-shrink-0">
+            className="px-3 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint flex-shrink-0">
             {isServerSearching ? "検索中…" : "検索"}
           </button>
-          <button onClick={handleClose} className="text-gray-400 hover:text-white text-lg font-bold px-1 transition">×</button>
+          <button onClick={handleClose} className="text-muted hover:text-fg text-lg font-bold px-1 transition">×</button>
         </div>
 
         {serverPlan.enabled && !serverPlan.narrowed && (
-          <div className="px-4 py-1.5 text-[11px] text-gray-500 border-b border-[#1E1F22] flex-shrink-0">この条件は Gmail の検索式にできません。「検索」は新しいメール（アカウントごとに50件まで）を取り込み、読み込み済みのメールと合わせて探します</div>
+          <div className="px-4 py-1.5 text-[11px] text-faint border-b border-line flex-shrink-0">この条件は Gmail の検索式にできません。「検索」は新しいメール（アカウントごとに50件まで）を取り込み、読み込み済みのメールと合わせて探します</div>
         )}
 
-        <div className="flex gap-1 px-3 pt-2 border-b border-[#1E1F22] flex-shrink-0 overflow-x-auto scrollbar-none">
+        <div className="flex gap-1 px-3 pt-2 border-b border-line flex-shrink-0 overflow-x-auto scrollbar-none">
           {TABS.map(([tab, label]) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`px-3 py-1.5 mb-2 rounded text-xs font-bold transition flex-shrink-0 ${activeTab === tab ? "bg-[#5865F2] text-white" : "bg-[#232428] text-gray-400 hover:bg-[#3f4147]"}`}
+              className={`px-3 py-1.5 mb-2 rounded text-xs font-bold transition flex-shrink-0 ${activeTab === tab ? "bg-primary text-white" : "bg-surface-2 text-muted hover:bg-active"}`}
             >
               {label}
             </button>
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 px-3 py-2 border-b border-[#1E1F22] flex-shrink-0 bg-[#232428]">
+        <div className="flex flex-wrap items-center gap-3 px-3 py-2 border-b border-line flex-shrink-0 bg-surface-2">
           <div className="flex gap-1 text-[11px] font-bold">
-            <button onClick={() => setSortOrder("newest")} className={`px-2 py-1 rounded ${sortOrder === "newest" ? "bg-[#5865F2] text-white" : "bg-[#313338] text-gray-400 hover:bg-[#3f4147]"}`}>新しい順</button>
-            <button onClick={() => setSortOrder("oldest")} className={`px-2 py-1 rounded ${sortOrder === "oldest" ? "bg-[#5865F2] text-white" : "bg-[#313338] text-gray-400 hover:bg-[#3f4147]"}`}>古い順</button>
+            <button onClick={() => setSortOrder("newest")} className={`px-2 py-1 rounded ${sortOrder === "newest" ? "bg-primary text-white" : "bg-app text-muted hover:bg-active"}`}>新しい順</button>
+            <button onClick={() => setSortOrder("oldest")} className={`px-2 py-1 rounded ${sortOrder === "oldest" ? "bg-primary text-white" : "bg-app text-muted hover:bg-active"}`}>古い順</button>
             {showKanaSort && (
-              <button onClick={() => setSortOrder("kana")} className={`px-2 py-1 rounded ${sortOrder === "kana" ? "bg-[#5865F2] text-white" : "bg-[#313338] text-gray-400 hover:bg-[#3f4147]"}`}>あいうえお順</button>
+              <button onClick={() => setSortOrder("kana")} className={`px-2 py-1 rounded ${sortOrder === "kana" ? "bg-primary text-white" : "bg-app text-muted hover:bg-active"}`}>あいうえお順</button>
             )}
           </div>
           {addressOptions.length > 1 && (
             <div className="flex flex-wrap gap-1 text-[11px] font-bold">
-              <span className="text-gray-500 font-normal self-center">アドレス：</span>
-              <button type="button" onClick={() => setAddrFilter([])} className={`px-2 py-1 rounded ${addrFilter.length === 0 ? "bg-[#5865F2] text-white" : "bg-[#313338] text-gray-400 hover:bg-[#3f4147]"}`}>すべて</button>
+              <span className="text-faint font-normal self-center">アドレス：</span>
+              <button type="button" onClick={() => setAddrFilter([])} className={`px-2 py-1 rounded ${addrFilter.length === 0 ? "bg-primary text-white" : "bg-app text-muted hover:bg-active"}`}>すべて</button>
               {addressOptions.map(o => (
                 <button key={o.address} type="button" title={`${o.address}（${o.account}）`}
                   onClick={() => setAddrFilter(prev => (prev.includes(o.address) ? prev.filter(a => a !== o.address) : [...prev, o.address]))}
-                  className={`px-2 py-1 rounded truncate max-w-[220px] ${addrFilter.includes(o.address) ? "bg-[#5865F2] text-white" : "bg-[#313338] text-gray-400 hover:bg-[#3f4147]"}`}>
+                  className={`px-2 py-1 rounded truncate max-w-[220px] ${addrFilter.includes(o.address) ? "bg-primary text-white" : "bg-app text-muted hover:bg-active"}`}>
                   {o.address}
                 </button>
               ))}
@@ -481,10 +481,10 @@ export function SearchModal({ app }: { app: MailAppHook }) {
         </div>
 
         {/* ラベル（アカウントごと。選んだアドレスのアカウントのラベルを出す。件名・本文のメールの検索に効く。スター付き・重要は詳細条件の方） */}
-        <div className="px-3 py-2 border-b border-[#1E1F22] flex-shrink-0 bg-[#232428]">
+        <div className="px-3 py-2 border-b border-line flex-shrink-0 bg-surface-2">
           <div className="flex flex-wrap gap-1 text-[11px] font-bold">
             <button type="button" onClick={() => setShowLabelPicker(v => !v)}
-              className={`px-2 py-1 rounded ${Object.values(marks.labels).some(l => l.length > 0) ? "bg-[#5865F2] text-white" : "bg-[#313338] text-gray-400 hover:bg-[#3f4147]"}`}>
+              className={`px-2 py-1 rounded ${Object.values(marks.labels).some(l => l.length > 0) ? "bg-primary text-white" : "bg-app text-muted hover:bg-active"}`}>
               ラベル{Object.values(marks.labels).reduce((n, l) => n + l.length, 0) > 0 && `（${Object.values(marks.labels).reduce((n, l) => n + l.length, 0)}）`} {showLabelPicker ? "▲" : "▼"}
             </button>
           </div>
@@ -496,33 +496,33 @@ export function SearchModal({ app }: { app: MailAppHook }) {
                 const picked = Object.entries(marks.labels).find(([k]) => k.toLowerCase() === acct.toLowerCase())?.[1] || [];
                 return (
                   <div key={acct}>
-                    {searchAccountList.length > 1 && <div className="text-[11px] text-gray-500 mb-0.5 truncate">{acct}</div>}
-                    {st?.status === "loading" && list.length === 0 ? <div className="text-[11px] text-gray-500">ラベルを読み込んでいます…</div>
-                      : (st?.status === "error" || st?.status === "reauth") && list.length === 0 ? <div className="text-[11px] text-red-400">ラベルを読み込めませんでした</div>
+                    {searchAccountList.length > 1 && <div className="text-[11px] text-faint mb-0.5 truncate">{acct}</div>}
+                    {st?.status === "loading" && list.length === 0 ? <div className="text-[11px] text-faint">ラベルを読み込んでいます…</div>
+                      : (st?.status === "error" || st?.status === "reauth") && list.length === 0 ? <div className="text-[11px] text-danger-fg">ラベルを読み込めませんでした</div>
                       : <LabelChoiceList labels={list} stateOf={(id) => (picked.includes(id) ? "all" : "none")} onToggle={(id) => setMarks(m => toggleSearchLabel(m, acct, id))} />}
                   </div>
                 );
               })}
-              <div className="text-[11px] text-gray-500">選んだラベルがすべて付いたメールを探します。ラベルを選んだアカウントのメールだけが対象です（アドレスを選ぶと、そのアカウントのラベルだけを出します）。</div>
+              <div className="text-[11px] text-faint">選んだラベルがすべて付いたメールを探します。ラベルを選んだアカウントのメールだけが対象です（アドレスを選ぶと、そのアカウントのラベルだけを出します）。</div>
             </div>
           )}
         </div>
 
         {/* 詳細条件（タブと共通の部品）と、検索結果の選択 */}
-        <div className="px-3 py-2 border-b border-[#1E1F22] flex-shrink-0 bg-[#232428]">
+        <div className="px-3 py-2 border-b border-line flex-shrink-0 bg-surface-2">
           <div className="flex flex-wrap items-center gap-1 text-[11px] font-bold">
             <button type="button" onClick={() => setShowAdvanced(v => !v)}
-              className={`px-2 py-1 rounded ${advOn || boxesChanged ? "bg-[#5865F2] text-white" : "bg-[#313338] text-gray-400 hover:bg-[#3f4147]"}`}>
+              className={`px-2 py-1 rounded ${advOn || boxesChanged ? "bg-primary text-white" : "bg-app text-muted hover:bg-active"}`}>
               詳細条件（場所・方向など）{(advOn || boxesChanged) && "・指定あり"} {showAdvanced ? "▲" : "▼"}
             </button>
-            {!showAdvanced && <span className="text-gray-500 font-normal truncate max-w-[60%]">{boxes.length === 0 ? "場所: すべて、" : ""}{summarizeAdvanced({ ...matchAdvanced, boxes })}</span>}
-            {(advOn || boxesChanged) && <button type="button" onClick={() => { setAdvanced(EMPTY_ADVANCED); setBoxes(defaultBoxes()); }} className="px-2 py-1 rounded bg-[#313338] text-gray-400 hover:bg-[#3f4147]">詳細条件を消す</button>}
+            {!showAdvanced && <span className="text-faint font-normal truncate max-w-[60%]">{boxes.length === 0 ? "場所: すべて、" : ""}{summarizeAdvanced({ ...matchAdvanced, boxes })}</span>}
+            {(advOn || boxesChanged) && <button type="button" onClick={() => { setAdvanced(EMPTY_ADVANCED); setBoxes(defaultBoxes()); }} className="px-2 py-1 rounded bg-app text-muted hover:bg-active">詳細条件を消す</button>}
           </div>
           {showAdvanced && (
             <div className="mt-2 max-h-[45dvh] overflow-y-auto">
               {/* 検索は条件セット1つだけ（OR を出さない）。受け取ったアドレスは上のアドレスの選択で選ぶ */}
               <AdvancedConditionsEditor value={{ ...advanced, boxes }} onChange={({ boxes: b, ...rest }) => { setBoxes((b || []) as BoxKey[]); setAdvanced(rest); }} allowOr={false} showOwnAddresses={false} ownAddressOptions={[]} />
-              <div className="text-[11px] text-gray-500 mt-1">詳細条件は件名・本文のメールの検索にかかります（宛先名・アドレスのチャットの検索にはかかりません）。アドレスは上で選びます</div>
+              <div className="text-[11px] text-faint mt-1">詳細条件は件名・本文のメールの検索にかかります（宛先名・アドレスのチャットの検索にはかかりません）。アドレスは上で選びます</div>
             </div>
           )}
         </div>
@@ -542,13 +542,13 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           }}
         >
           {!searching && (
-            <div className="text-center text-sm text-gray-500 py-10">キーワードを入力するか、ラベル・詳細条件を選んでください</div>
+            <div className="text-center text-sm text-faint py-10">キーワードを入力するか、ラベル・詳細条件を選んでください</div>
           )}
           {searching && isServerSearching && (
-            <div className="text-center text-xs text-[#5865F2] font-bold pt-2 pb-1 animate-pulse">Gmail全体から検索中...</div>
+            <div className="text-center text-xs text-primary font-bold pt-2 pb-1 animate-pulse">Gmail全体から検索中...</div>
           )}
           {searching && noResults && !isServerSearching && (
-            <div className="text-center text-sm text-gray-500 py-10">見つかりませんでした</div>
+            <div className="text-center text-sm text-faint py-10">見つかりませんでした</div>
           )}
           {searching && activeTab === "all" && (
             <>
@@ -559,33 +559,33 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             </>
           )}
           {searching && activeTab === "recipient" && (
-            <div className="bg-[#232428] rounded">{sortedRecipients.map(r => renderRoomRow(r, "label"))}</div>
+            <div className="bg-surface-2 rounded">{sortedRecipients.map(r => renderRoomRow(r, "label"))}</div>
           )}
           {searching && activeTab === "address" && (
-            <div className="bg-[#232428] rounded">{sortedAddresses.map(r => renderRoomRow(r, "address"))}</div>
+            <div className="bg-surface-2 rounded">{sortedAddresses.map(r => renderRoomRow(r, "address"))}</div>
           )}
           {searching && activeTab === "subject" && (
-            <div className="bg-[#232428] rounded">{sortedSubjects.map(e => renderEmailRow(e, "subject"))}</div>
+            <div className="bg-surface-2 rounded">{sortedSubjects.map(e => renderEmailRow(e, "subject"))}</div>
           )}
           {searching && activeTab === "body" && (
-            <div className="bg-[#232428] rounded">{sortedBodies.map(e => renderEmailRow(e, "body"))}</div>
+            <div className="bg-surface-2 rounded">{sortedBodies.map(e => renderEmailRow(e, "body"))}</div>
           )}
           {searching && app.state.isLoadingMoreChats && (
             <div className="flex justify-center py-2">
-              <span className="text-xs text-[#5865F2] animate-pulse">読み込み中...</span>
+              <span className="text-xs text-primary animate-pulse">読み込み中...</span>
             </div>
           )}
           {searching && !app.state.isLoadingMoreChats && app.state.chatStatusMessage && (
             <div className="flex justify-center py-2">
-              <span className="text-xs text-gray-500">{app.state.chatStatusMessage}</span>
+              <span className="text-xs text-faint">{app.state.chatStatusMessage}</span>
             </div>
           )}
         </div>
       </div>
       {/* 選んだメールのラベル（トークの「ラベル」と同じ中身。LabelEditor） */}
       {bulkPanel === "labels" && chosen.length > 0 && (
-        <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4" onClick={(e) => { e.stopPropagation(); setBulkPanel("none"); }}>
-          <div className="bg-[#313338] rounded-md shadow-2xl w-full max-w-sm border border-[#1E1F22]" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-scrim z-[60] flex items-center justify-center p-4" onClick={(e) => { e.stopPropagation(); setBulkPanel("none"); }}>
+          <div className="bg-app rounded-md shadow-2xl w-full max-w-sm border border-line" onClick={(e) => e.stopPropagation()}>
             <LabelEditor app={app} emails={chosen.filter(e => !e.id.startsWith("fake-"))} onApplied={() => { setBulkPanel("none"); setSelected(new Set()); }} onCancel={() => setBulkPanel("none")} />
           </div>
         </div>
