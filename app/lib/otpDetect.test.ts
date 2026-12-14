@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isOtpEmail, isVerifyUrl, isListedOtp, isListedPromotion, emailsForChatTab } from "./otpDetect";
+import { isOtpEmail, isListedOtp, isListedPromotion, emailsForChatTab, latestOtpEmail } from "./otpDetect";
 
 type Case = [string, { subject: string; body?: string; htmlLinks?: { text: string; href: string }[] }];
 
@@ -22,6 +22,11 @@ const POSITIVE: Case[] = [
   ["中国語", { subject: "验证码", body: "您的验证码是 582913，5分钟内有效。" }],
   ["韓国語", { subject: "인증번호 안내", body: "인증번호 [482913] 를 입력하세요" }],
   ["確認番号＋有効期限（予約ではない）", { subject: "ログインの確認", body: "確認番号 5821 を入力してください。有効期限は10分です。" }],
+  ["過去の確認の文と別にコードがある", { subject: "ログイン", body: "前回は確認済みです。\n今回の確認コードは 482913 です。" }],
+];
+
+// 似ているが OTP ではないメール（誤判定しやすい例）。確認リンク・ログインリンクだけのメールも入れない
+const NEGATIVE: Case[] = [
   ["メールアドレスの確認リンク", { subject: "メールアドレスの確認", body: "以下のURLからメールアドレスの確認を完了してください。\nhttps://example.com/account/verify?token=abc123" }],
   ["verify your email（HTML のリンク）", { subject: "Welcome to Example", body: "Please verify your email address to get started.", htmlLinks: [{ text: "Verify", href: "https://example.com/email/confirm/abcdef" }] }],
   ["magic link", { subject: "Your sign-in link", body: "Click the magic link below to sign in.\nhttps://app.example.com/auth/magic-link?code=xyz" }],
@@ -29,11 +34,9 @@ const POSITIVE: Case[] = [
   ["アカウント有効化", { subject: "Activate", body: "Activate your account: https://example.com/activate/9f8e7d" }],
   ["確認の文＋パスが確認の URL（HTML リンク・token 付き）", { subject: "Confirm", body: "Please confirm your email address.", htmlLinks: [{ text: "Confirm", href: "https://example.com/users/confirm?token=abc" }] }],
   ["本人確認を完了してください＋確認リンク", { subject: "ご案内", body: "本人確認を完了してください。https://example.com/identity/verify/abc" }],
-  ["過去の確認の文と別にコードがある", { subject: "ログイン", body: "前回は確認済みです。\n今回の確認コードは 482913 です。" }],
-];
-
-// 似ているが OTP ではないメール（誤判定しやすい例）
-const NEGATIVE: Case[] = [
+  ["パスコードを変更してください（コードなしのログイン通知）", { subject: "パスコードを変更してください", body: "セキュリティのため、パスコードの変更をお願いします。\n2026年12月14日 10時30分にログインされました。" }],
+  ["ログイン通知（パスコード変更の案内＋サポート番号）", { subject: "Security alert", body: "New sign-in detected. Please change your passcode. Support 1234567" }],
+  ["ログイン通知（IP アドレス・パスコード変更）", { subject: "新しいログインがありました", body: "新しい端末からログインがありました。心当たりがない場合はパスコードを変更してください。IP 203.0.113.45" }],
   ["注文番号", { subject: "ご注文の確認", body: "ご注文番号：123456789\nご注文ありがとうございます。" }],
   ["注文番号（6桁）", { subject: "注文確認", body: "注文番号 482913 の商品を発送しました。" }],
   ["order number", { subject: "Your order", body: "Order #482913 has shipped. Track: https://example.com/track/1" }],
@@ -96,20 +99,6 @@ describe("精度", () => {
   });
 });
 
-describe("確認らしい URL", () => {
-  it("パスと問い合わせで見る", () => {
-    expect(isVerifyUrl("https://example.com/verify?t=1")).toBe(true);
-    expect(isVerifyUrl("https://verify.example.com/")).toBe(false);
-    expect(isVerifyUrl("https://example.com/login")).toBe(false);
-    expect(isVerifyUrl("https://example.com/page?token=abc&code=1")).toBe(false);
-    expect(isVerifyUrl("https://click.example.com/verify?t=1")).toBe(false);
-    expect(isVerifyUrl("https://example.com/unsubscribe/confirm")).toBe(false);
-    expect(isVerifyUrl("https://example.com/settings/password")).toBe(false);
-    expect(isVerifyUrl("javascript:alert(1)")).toBe(false);
-    expect(isVerifyUrl("not a url")).toBe(false);
-  });
-});
-
 describe("タブに出すメール", () => {
   it("OTP：ゴミ箱・迷惑メール・送ったメール・送信直後の仮のメールは除く", () => {
     const m = { id: "a", subject: "確認コード", body: "確認コード 482913", labelIds: ["INBOX"] };
@@ -136,5 +125,19 @@ describe("OTP タブのトークに出すメール", () => {
   });
   it("ほかのタブでは全メール", () => {
     for (const tab of ["individual", "group", "promotions", "starred", "important", "custom:abcd1234"]) expect(emailsForChatTab(tab, all)).toEqual(all);
+  });
+});
+
+describe("OTP タブの一覧に出すメール", () => {
+  const otpNew = { id: "n", subject: "確認コード（新）", body: "確認コード 482913", labelIds: ["INBOX"] };
+  const otpOld = { id: "o", subject: "確認コード（旧）", body: "確認コード 111222", labelIds: ["INBOX"] };
+  const chat = { id: "c", subject: "雑談", body: "了解です", labelIds: ["INBOX"] };
+  const archivedOtp = { id: "a", subject: "確認コード（アーカイブ）", body: "確認コード 333444", labelIds: [] };
+  it("最新のメールが OTP でなくても、最新の OTP メールを出す", () => {
+    expect(latestOtpEmail([chat, otpNew, otpOld], [chat, otpNew, otpOld])).toBe(otpNew);
+  });
+  it("表示中の場所に OTP がなければ、別の場所の最新の OTP メール", () => {
+    expect(latestOtpEmail([chat], [chat, archivedOtp])).toBe(archivedOtp);
+    expect(latestOtpEmail([], [chat])).toBeUndefined();
   });
 });

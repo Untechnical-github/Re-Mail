@@ -6,6 +6,7 @@ import type { RoomKeyStr } from "../lib/roomKey";
 import { ActionBar, PinIcon, PlusIcon, WarningIcon } from "./ui";
 import { isShownEmail } from "../lib/visibleBoxes";
 import { isListedStarred, isListedImportant } from "../lib/starred";
+import { latestOtpEmail } from "../lib/otpDetect";
 import { customTabValue, customTabName } from "../lib/customTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
@@ -163,7 +164,10 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               // 手動で作ったばかりのメール0通のグループも出す（senderList と同じ決まり）
               const isEmptyManualGroup = allEmails.length === 0 && !!config?.isGroup;
               // スター付き・重要タブには、表示中の場所の外（アーカイブ）の印の付いたメールだけのチャットも出るので、そのメールを見出しにする
-              const latestEmail = visibleEmails[0] || (config?.isPinned ? allEmails[0] : undefined)
+              // OTP タブでは、そのチャットの最新の OTP メールを見出しにする（最新のメールが OTP でなくても、その件名・時刻は出さない）
+              const latestEmail = state.activeChatTab === "otp"
+                ? latestOtpEmail(visibleEmails, allEmails)
+                : visibleEmails[0] || (config?.isPinned ? allEmails[0] : undefined)
                 || (state.activeChatTab === "starred" ? allEmails.find(isListedStarred) : state.activeChatTab === "important" ? allEmails.find(isListedImportant) : undefined);
               if (!latestEmail && !isDraft && !isEmptyManualGroup) return null;
 
