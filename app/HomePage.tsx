@@ -9,6 +9,7 @@ import { TalkView } from "./components/TalkView";
 import { Modals, EmailModal, AttachmentModal, SearchModal, FilterToolModal, TabEditModal } from "./components/Modals";
 import { WarningIcon } from "./components/ui";
 import { Button, Logo, Sheet, Toast } from "./components/kit";
+import { isInsideComposeKeepOpen } from "./lib/composeKeepOpen";
 
 export default function Home() {
   const app = useMailApp();
@@ -32,7 +33,7 @@ export default function Home() {
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Element | null;
       if (!target || composeRef.current?.contains(target)) return;
-      if (target.closest?.('[role="dialog"], .fixed.inset-0')) return;
+      if (isInsideComposeKeepOpen(target)) return;
       setComposeActive(false);
       setRecipientsOpenRoom(null);
       setFullBarOpen(false);

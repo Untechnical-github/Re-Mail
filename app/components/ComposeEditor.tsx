@@ -141,7 +141,10 @@ export function ComposeEditor(props: Props) {
             const c = ctrlRef.current;
             if (!c) return;
             cbRef.current.onChange(c.getHtml(), c.getImages());
-            setHasFoldable(c.hasFoldable());
+            const foldable = c.hasFoldable();
+            setHasFoldable(foldable);
+            // 開いたまま引用・署名を消したら、たたんだ状態に戻す（あとで引用・署名が入ったとき、開いた表示のまま「…」が出ないように）
+            if (!foldable) { setFolded(true); c.setFolded(true); }
             // ここからは bodyEmpty（いまの中身から作った値）でプレースホルダを決める
             setTyping(false);
           }, 250);
