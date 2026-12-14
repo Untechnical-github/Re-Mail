@@ -27,13 +27,14 @@ export function isListedImportant(e: Pick<Email, "labelIds" | "id">): boolean {
 }
 
 // 印の付いたメール（listed）を含むチャット。archived はアーカイブしたチャット（通常の一覧と同じく出さない）。
-// 並びは、チャットのピン留め（pinned）が先、そのあとはチャットのいちばん新しいメールの日時の新しい順
+// 並びは、チャットのピン留め（pinned）が先、そのあとはチャットのいちばん新しいメールの日時の新しい順。
+// byListed を付けると、日時は印の付いたメール（OTP タブでは最新の OTP メール）だけで比べる（ほかのタブは付けない）
 export function markedRooms<K extends string>(
   grouped: Readonly<Record<K, readonly Email[]>>,
   listed: (e: Email) => boolean,
-  opts: { archived: (room: K) => boolean; pinned: (room: K) => boolean },
+  opts: { archived: (room: K) => boolean; pinned: (room: K) => boolean; byListed?: boolean },
 ): K[] {
-  const latest = (room: K) => Math.max(0, ...((grouped[room] || []) as readonly Email[]).map(e => new Date(e.date).getTime() || 0));
+  const latest = (room: K) => Math.max(0, ...((grouped[room] || []) as readonly Email[]).filter(e => !opts.byListed || listed(e)).map(e => new Date(e.date).getTime() || 0));
   return (Object.keys(grouped) as K[])
     .filter(room => !opts.archived(room) && (grouped[room] || []).some(listed))
     .sort((a, b) => Number(opts.pinned(b)) - Number(opts.pinned(a)) || latest(b) - latest(a));

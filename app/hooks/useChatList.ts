@@ -106,7 +106,7 @@ export function useChatList({
     [groupedEmails, chatConfigs, archivedRooms],
   );
   const otpSenderList = useMemo<RoomKeyStr[]>(
-    () => markedRooms<RoomKeyStr>(groupedEmails, isListedOtpCached, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
+    () => markedRooms<RoomKeyStr>(groupedEmails, isListedOtpCached, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned, byListed: true }),
     [groupedEmails, chatConfigs, archivedRooms],
   );
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Email } from "../types/email";
-import { isStarred, applyStarLabels, isListedStarred, starredRooms, importantRooms, isListedImportant, legacyPinsToStar, normalizeFilterAction } from "./starred";
+import { isStarred, applyStarLabels, isListedStarred, starredRooms, importantRooms, isListedImportant, legacyPinsToStar, normalizeFilterAction, markedRooms } from "./starred";
 import { starLabelChange } from "./mailboxOps";
 import { isActionBoxRestricted, parseChatListTab } from "./filterMatch";
 
@@ -50,6 +50,23 @@ describe("starredRooms（スター付きタブのチャット）", () => {
   });
   it("スター付きが1通も無ければ空", () => {
     expect(starredRooms({ X: [mail("9", ["INBOX"])] } as Record<string, Email[]>, { archived: () => false, pinned: () => false })).toEqual([]);
+  });
+});
+
+describe("markedRooms の byListed（OTP タブの並び：最新の印付きメールの日時）", () => {
+  const grouped = {
+    // A: 最新のメールは新しいが OTP ではない（OTP は古い）。B: OTP が新しい
+    A: [mail("1", ["INBOX"], "Fri, 5 Dec 2026 10:00:00 +0900"), mail("2", ["STARRED"], "Mon, 1 Dec 2026 10:00:00 +0900")],
+    B: [mail("3", ["STARRED"], "Wed, 3 Dec 2026 10:00:00 +0900")],
+    C: [mail("4", ["STARRED"], "Tue, 2 Dec 2026 10:00:00 +0900")],
+  } as Record<string, Email[]>;
+  const none = { archived: () => false, pinned: () => false };
+  it("byListed なしはチャットの最新メール順（今までどおり）", () => {
+    expect(markedRooms(grouped, isListedStarred, none)).toEqual(["A", "B", "C"]);
+  });
+  it("byListed ありは印付きメールの最新の日時の新しい順。ピン留めは先", () => {
+    expect(markedRooms(grouped, isListedStarred, { ...none, byListed: true })).toEqual(["B", "C", "A"]);
+    expect(markedRooms(grouped, isListedStarred, { ...none, byListed: true, pinned: r => r === "A" })).toEqual(["A", "B", "C"]);
   });
 });
 
