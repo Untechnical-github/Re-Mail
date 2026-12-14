@@ -7,7 +7,7 @@ import { selectableLabels } from "../../lib/gmailLabels";
 import { customTabName } from "../../lib/customTabs";
 import { TEXT_FIELD_LABELS, summarizeConditionSet, conditionSetLabel } from "../../lib/filterSummary";
 import {
-  CATEGORY_NAMES, FILTER_CATEGORIES, actionsToGmail, bytesToSize, chatArchiveOf, conditionSetToQuery, criteriaExtras, describeFilterSize, describeGmailAction, describeGmailCriteria,
+  CATEGORY_NAMES, FILTER_CATEGORIES, actionsToGmail, canChooseUnread, bytesToSize, chatArchiveOf, conditionSetToQuery, criteriaExtras, describeFilterSize, describeGmailAction, describeGmailCriteria,
   extrasToCriteria, filtersReadable, gmailToActions, parseGmailFilter, sanitizeRawCriteria, sizeToBytes, unsupportedConditions,
   type FilterActions, type FilterCategory, type FilterExtras, type GmailFilter, type GmailFilterCriteria, type NewGmailFilter, type SizeUnit,
 } from "../../lib/gmailFilters";
@@ -591,7 +591,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
           <div className="flex-1 overflow-y-auto p-4 space-y-1">
             {check("archive", "受信トレイをスキップ（アーカイブする）")}
             {check("read", "既読にする")}
-            {check("unread", "未読にする", "純正の画面には無い項目です（以前の Re:Mail のフィルター）")}
+            {canChooseUnread(editing ? gmailToActions(editing.filter.action || {}) : null) && check("unread", "未読にする", "Gmail のフィルターに無い実行です（以前の Re:Mail で作ったもの）。外すことをおすすめします")}
             {check("star", "スターを付ける")}
             <div className="py-1">
               <label className="flex items-center gap-2 text-sm text-gray-200 cursor-pointer">

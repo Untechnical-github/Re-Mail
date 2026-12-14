@@ -125,6 +125,12 @@ const USER_LABEL = /^Label_[0-9]{1,20}$/;
 const sorted = (a?: string[]) => [...new Set(a || [])].sort();
 
 // 選んだ実行を Gmail の付け外しにする。何も選んでいない・矛盾する（既読と未読）・使えない値（ラベル・転送先の形）なら null
+// 「未読にする」を選べるか。Gmail のフィルターの実行に無い（純正の作成画面にも、Gmail API の説明の実行の表にも無い）ので、新しくは選ばせない。
+// 以前の Re:Mail が API で作ったフィルターに付いているときだけ、外せるように出す（2026-12-14 の監査。README §13.11）
+export function canChooseUnread(original: FilterActions | null | undefined): boolean {
+  return !!original?.unread;
+}
+
 export function actionsToGmail(a: FilterActions): GmailFilterAction | null {
   const add: string[] = [], rem: string[] = [];
   if (a.read && a.unread) return null;
@@ -454,6 +460,8 @@ export function legacyFilterToGmail(cfg: ChatConfig): LegacyConversion {
   const raw = cfg.filterAction as string | undefined;
   const runAction: FilterRunAction | null = raw === "pin" ? "star" : raw === "archive" || raw === "star" || raw === "delete" || raw === "read" || raw === "unread" || raw === "move" ? raw : null;
   if (!runAction) reasons.push(raw === "hide" ? "非表示（廃止した動作）" : "動作が分からない");
+  // 「未読にする」は Gmail のフィルターの実行に無い（純正の画面にも、Gmail API のフィルターの説明にも無い。2026-12-14 の監査）
+  if (runAction === "unread") reasons.push("未読にする（Gmail のフィルターに無い実行）");
   const action = runAction ? actionToGmail(runAction, cfg.filterDestination) : null;
   if (runAction && !action) reasons.push("迷惑メールへの移動");
   if (Array.isArray(crit.boxes) && crit.boxes.length > 0 && !crit.boxes.includes("inbox")) reasons.push("受信箱以外の場所");

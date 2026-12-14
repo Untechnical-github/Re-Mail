@@ -41,7 +41,7 @@ import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
 import { isListedStarred } from "../lib/starred";
-import { resolveChatTab, customTabRooms, emailsNeedingBodyForTab, customTabValue, customTabIdOf, addCustomTab, updateCustomTab, removeCustomTab, type CustomTab, type TabConditions } from "../lib/customTabs";
+import { resolveChatTab, customTabRooms, emailsNeedingBodyForTab, customTabValue, customTabIdOf, addCustomTab, updateCustomTab, removeCustomTab, setTabHidden, type CustomTab, type TabConditions, type HideableTab } from "../lib/customTabs";
 
 // 追加したタブの条件が本文を要するとき、一度に本文を取る最大の通数（新しい順）。古いメールは「さらに読み込む」・チャットを開いたときに揃う
 const CUSTOM_TAB_BODY_LIMIT = 200;
@@ -146,7 +146,9 @@ export function useMailApp() {
   // 「タブを編集」で足したタブ（共通設定）。タブを消したあとに、そのタブを選んだままにならないよう、読み終えたあとは個人タブへ戻す
   const [customTabs, setCustomTabs] = useState<CustomTab[]>([]);
   const [customTabsLoaded, setCustomTabsLoaded] = useState(false);
-  const activeChatTab: ChatListTab = resolveChatTab(rawChatTab, customTabs, customTabsLoaded);
+  // 非表示にしたスター付き・重要タブ（共通設定）。選んでいたら個人タブに戻す
+  const [hiddenTabs, setHiddenTabs] = useState<HideableTab[]>([]);
+  const activeChatTab: ChatListTab = resolveChatTab(rawChatTab, customTabs, customTabsLoaded, hiddenTabs);
   useEffect(() => {
     if (typeof window !== "undefined") localStorage.setItem("remail_active_chat_tab", activeChatTab);
   }, [activeChatTab]);
@@ -494,7 +496,7 @@ export function useMailApp() {
   const {
     loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, updateChatConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey,
   } = useConfigs({
-    session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels, customTabs, setCustomTabs, setCustomTabsLoaded,
+    session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs,
   });
 
   useEffect(() => {
@@ -781,6 +783,11 @@ export function useMailApp() {
     return true;
   };
   const deleteTab = (id: string) => setCustomTabs(prev => removeCustomTab(prev, id));
+  // スター付き・重要タブの表示／非表示（削除ではない）。非表示にしたタブを選んでいたら個人タブへ
+  const setBuiltinTabHidden = (tab: HideableTab, hide: boolean) => {
+    setHiddenTabs(prev => setTabHidden(prev, tab, hide));
+    if (hide && rawChatTab === tab) setActiveChatTab("individual");
+  };
 
   // 開いているチャットが個人/グループのどちらかに応じて、チャット一覧のタブも合わせる（一覧から今開いているチャットが消えないように）。
   // 合わせるのは、開いているチャットが変わったときと、そのチャットの種類が変わった（読み込みで分かった）ときだけ。
@@ -974,7 +981,7 @@ export function useMailApp() {
   return {
     auth: { session, status },
     state: {
-      emails, isLoading, selectedSender, chatConfigs: roomConfigs, customTabs,
+      emails, isLoading, selectedSender, chatConfigs: roomConfigs, customTabs, hiddenTabs,
       isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, useIconLabels, accountSettings,
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
@@ -995,7 +1002,7 @@ export function useMailApp() {
       handleMenuBarClick, handleBackgroundClick, toggleSelection,
       jumpToSearchResult, updateFindBarKeyword, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,
       setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox,
-      addTab, editTab, deleteTab, loadFilters, createFilters, deleteFilter, applyFilterToExisting, unarchiveRows, loadLabels, createLabel, applyLabelsToIds, loadForwarding,
+      addTab, editTab, deleteTab, setBuiltinTabHidden, loadFilters, createFilters, deleteFilter, applyFilterToExisting, unarchiveRows, loadLabels, createLabel, applyLabelsToIds, loadForwarding,
       handleSend, openGmailDraftOthers: gmailInbound.openOthers, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, exitAfterAction, enterSelectionMode, executeBatchMove,
       setChatCacheLimit,

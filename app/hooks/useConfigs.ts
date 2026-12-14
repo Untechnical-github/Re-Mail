@@ -6,7 +6,7 @@ import type { ChatConfig } from "../types/mail";
 import { LocalKey, RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey } from "../lib/roomKey";
 import { sanitizeSyncedSettings, sanitizeAccountSettings, legacyAccountSettingsToCopy, syncedSettingsKey, type SyncedSettings, type AccountSettings } from "../lib/syncedSettings";
 import { isLegacyFilterChat } from "../lib/filterMatch";
-import type { CustomTab } from "../lib/customTabs";
+import type { CustomTab, HideableTab } from "../lib/customTabs";
 import { chatConfigSaveName } from "../lib/configName";
 import { normalizeFilterAction, legacyPinsToStar, type LegacyMessagePin } from "../lib/starred";
 import { logError, logWarn } from "../lib/safeLog";
@@ -46,10 +46,13 @@ export type UseConfigsParams = {
   customTabs: CustomTab[];
   setCustomTabs: SetState<CustomTab[]>;
   setCustomTabsLoaded: SetState<boolean>;
+  // 非表示にしたスター付き・重要タブ（共通設定）
+  hiddenTabs: HideableTab[];
+  setHiddenTabs: SetState<HideableTab[]>;
 };
 
 export function useConfigs({
-  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels, customTabs, setCustomTabs, setCustomTabsLoaded,
+  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, useIconLabels, setUseIconLabels, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs,
 }: UseConfigsParams) {
   // 設定の保存は、失敗したら自動で送り直す（中身は app/lib/configSaveQueue.ts）。同じ行への保存は新しい値だけを送る。
   // 送り直してもだめなら、画面の表示はもう変わっているので、保存されていないこと（再読み込みで元に戻ること）を伝える（絶対ルール3）
@@ -199,11 +202,13 @@ export function useConfigs({
   const syncedSettings: SyncedSettings = useMemo(() => ({
     iconLabels: useIconLabels,
     customTabs,
-  }), [useIconLabels, customTabs]);
+    hiddenTabs,
+  }), [useIconLabels, customTabs, hiddenTabs]);
   // D1 から読んだ設定を画面に反映する（D1 に無い設定は、この端末の今の値のまま）
   const applySyncedSettings = (s: SyncedSettings) => {
     if (s.iconLabels !== undefined) setUseIconLabels(s.iconLabels);
     if (s.customTabs !== undefined) setCustomTabs(s.customTabs);
+    if (s.hiddenTabs !== undefined) setHiddenTabs(s.hiddenTabs);
     // 読み終えた（D1 に無ければタブは無い）。これより前は、保存してあるタブが消えたと判断しない
     setCustomTabsLoaded(true);
   };

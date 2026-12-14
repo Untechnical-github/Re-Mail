@@ -4,7 +4,7 @@
 // - アカウント設定（ACCOUNT_SETTING_TYPES）：アカウントごと。そのアカウントの __ACCOUNT_SETTINGS__ に書く
 // 新しい設定を足すときは、どちらかの一覧に名前と型を足す（一覧に無い名前の値は保存されずに捨てられる）。
 // 画面の状態（開いているタブ・スクロール位置・開いているチャット）と下書きは設定ではないので、ここに入れず端末に置く
-import { sanitizeCustomTabs, type CustomTab } from "./customTabs";
+import { sanitizeCustomTabs, sanitizeHiddenTabs, type CustomTab, type HideableTab } from "./customTabs";
 import { isValidOwnAddress, normalizeAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "./ownAddresses";
 
 export const SYNCED_SETTING_TYPES = {
@@ -19,12 +19,14 @@ export const SYNCED_SETTING_TYPES = {
   // タブで分ける。app/lib/accountTabs.ts）。D1 に残っている値は読まずに捨て、次に保存したときに消える
   // 「タブを編集」で足した表示専用のタブ（条件だけを持つ。名前は条件から自動で付ける。app/lib/customTabs.ts）。どのアカウントでも同じ
   customTabs: "customTabs",
+  // 非表示にした種類タブ（スター付き・重要。「タブを編集」。どのアカウントでも同じ）
+  hiddenTabs: "hiddenTabs",
   // 最後に保存した時刻（ミリ秒）。アカウントごとの写しのうち、どれが一番新しいかを決めるのに使う
   updatedAt: "number",
 } as const;
 
 // 画面が持って保存する共通設定の名前（updatedAt は含めない）
-export const COMMON_SETTING_KEYS = ["iconLabels", "customTabs"] as const;
+export const COMMON_SETTING_KEYS = ["iconLabels", "customTabs", "hiddenTabs"] as const;
 
 // アカウント設定の一覧（アカウントごとに保存する）
 export const ACCOUNT_SETTING_TYPES = {
@@ -47,7 +49,7 @@ type AccountValueOf<T> = T extends "addressList" ? string[] : boolean;
 export type AccountSettings = { -readonly [K in keyof typeof ACCOUNT_SETTING_TYPES]?: AccountValueOf<(typeof ACCOUNT_SETTING_TYPES)[K]> };
 
 type SettingType = (typeof SYNCED_SETTING_TYPES)[keyof typeof SYNCED_SETTING_TYPES];
-type ValueOf<T extends SettingType> = T extends "boolean" ? boolean : T extends "number" ? number : T extends "customTabs" ? CustomTab[] : never;
+type ValueOf<T extends SettingType> = T extends "boolean" ? boolean : T extends "number" ? number : T extends "customTabs" ? CustomTab[] : T extends "hiddenTabs" ? HideableTab[] : never;
 export type SyncedSettings = { -readonly [K in keyof typeof SYNCED_SETTING_TYPES]?: ValueOf<(typeof SYNCED_SETTING_TYPES)[K]> };
 
 // 決まった名前・型の値だけを残す（それ以外は捨てる）
@@ -59,6 +61,7 @@ export function sanitizeSyncedSettings(value: unknown): SyncedSettings {
     if (type === "boolean" && typeof v === "boolean") out[key] = v;
     if (type === "number" && typeof v === "number" && Number.isFinite(v) && v >= 0) out[key] = v;
     if (type === "customTabs" && Array.isArray(v)) out[key] = sanitizeCustomTabs(v);
+    if (type === "hiddenTabs" && Array.isArray(v)) out[key] = sanitizeHiddenTabs(v);
   }
   return out as SyncedSettings;
 }

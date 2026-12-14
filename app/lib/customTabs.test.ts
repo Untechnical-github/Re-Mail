@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { Email } from "../types/email";
 import type { ConditionSet } from "./filterMatch";
 import {
-  sanitizeCustomTabs, sanitizeConditionSet, customTabName, addCustomTab, updateCustomTab, removeCustomTab, resolveChatTab, customTabValue, customTabIdOf,
+  sanitizeCustomTabs, sanitizeConditionSet, customTabName, addCustomTab, updateCustomTab, removeCustomTab, resolveChatTab, customTabValue, customTabIdOf, setTabHidden, sanitizeHiddenTabs,
   emailMatchesTab, customTabRooms, emailsNeedingBodyForTab, tabNeedsContent, newTabId, MAX_CUSTOM_TABS, TAB_NAME_MAX_CHARS, type CustomTab,
 } from "./customTabs";
 import { sanitizeSyncedSettings, COMMON_SETTING_KEYS, pickCommonSettings } from "./syncedSettings";
@@ -146,5 +146,20 @@ describe("条件に合うチャットの絞り込み（フィルターと同じ�
     expect(emailsNeedingBodyForTab(body, list, shown, 10).map(e => e.id)).toEqual(["b", "a"]);
     expect(emailsNeedingBodyForTab(body, list, shown, 1).map(e => e.id)).toEqual(["b"]);
     expect(emailsNeedingBodyForTab(tab, list, shown, 10)).toEqual([]);
+  });
+});
+
+describe("スター付き・重要タブの非表示（共通設定 hiddenTabs）", () => {
+  it("非表示にしたタブを選んでいたら個人タブ。表示に戻せば戻る", () => {
+    expect(resolveChatTab("starred", [], true, ["starred"])).toBe("individual");
+    expect(resolveChatTab("important", [], true, ["starred"])).toBe("important");
+    expect(resolveChatTab("starred", [], true, [])).toBe("starred");
+  });
+  it("付け外しと、読み戻すときの整え方（知らない値・重なりは捨てる）", () => {
+    expect(setTabHidden([], "important", true)).toEqual(["important"]);
+    expect(setTabHidden(["starred", "important"], "starred", false)).toEqual(["important"]);
+    expect(sanitizeHiddenTabs(["important", "x", "important", "starred", 3])).toEqual(["starred", "important"]);
+    expect(sanitizeHiddenTabs("starred")).toEqual([]);
+    expect(sanitizeSyncedSettings({ hiddenTabs: ["important", "group"] }).hiddenTabs).toEqual(["important"]);
   });
 });

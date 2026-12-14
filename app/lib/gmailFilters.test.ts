@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { ChatConfig } from "../types/mail";
 import {
   conditionSetToQuery, unsupportedConditions, actionToGmail, actionsToGmail, gmailToActions, parseGmailFilter, describeGmailCriteria, describeGmailAction,
-  sizeToBytes, bytesToSize, extrasToCriteria, criteriaExtras, sanitizeRawCriteria, type FilterActions,
+  sizeToBytes, bytesToSize, extrasToCriteria, criteriaExtras, sanitizeRawCriteria, canChooseUnread, type FilterActions,
   chatArchiveFilter, chatArchiveOf, filtersToCreate, filterKey, legacyFilterToGmail, criteriaSearchQuery, cleanKeyword,
   afterFilterLoad, markScopeMissing, filtersReadable, type AccountFilters,
 } from "./gmailFilters";
@@ -195,5 +195,21 @@ describe("権限（gmail.settings.basic）に同意していないアカウン�
     expect(filtersReadable({ status: "loading", filters: [f] })).toBe(false);
     expect(filtersReadable({ status: "error", filters: [] })).toBe(false);
     expect(filtersReadable(undefined)).toBe(false);
+  });
+});
+
+describe("Gmail と同じに設定できるか（2026-12-14 の監査）", () => {
+  it("「未読にする」は Gmail のフィルターに無いので、新しくは選ばせず、以前の D1 のフィルターも移さない", () => {
+    expect(canChooseUnread(null)).toBe(false);
+    expect(canChooseUnread({ archive: true })).toBe(false);
+    expect(canChooseUnread(gmailToActions({ addLabelIds: ["UNREAD"] }))).toBe(true);
+    const r = legacyFilterToGmail({ filterAction: "unread", filterContinuous: true, filterCriteria: { accountEmail: "me@example.com", conditionSets: [{ hasAttachment: true }] } });
+    expect(r).toEqual({ ok: false, reasons: ["未読にする（Gmail のフィルターに無い実行）"] });
+  });
+  it("純正の作成画面の実行はすべて表せる（アーカイブ・既読・スター・ラベル1つ・転送・削除・迷惑メールにしない・重要マーク常に／付けない・カテゴリ）", () => {
+    const all: FilterActions = { archive: true, read: true, star: true, label: "Label_1", forward: "fwd@example.com", trash: true, neverSpam: true, important: "never", category: "CATEGORY_FORUMS" };
+    expect(gmailToActions(actionsToGmail(all)!)).toEqual(all);
+    // ユーザーのラベルは1つまで（Gmail の決まり）
+    expect(gmailToActions({ addLabelIds: ["Label_1", "Label_2"] })).toBeNull();
   });
 });

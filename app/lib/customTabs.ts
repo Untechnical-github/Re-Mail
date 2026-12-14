@@ -93,11 +93,25 @@ export function removeCustomTab(tabs: readonly CustomTab[], id: string): CustomT
 // 保存してある種類タブの値を、いまあるタブに照らして使える値にする（消したタブ・壊れた値は個人タブ）。
 // loaded が false（タブをまだ読んでいない）のときは、追加したタブの値をそのまま返す（読んだあとに消えていたら個人タブへ戻す）
 export type ChatTabValue = "individual" | "group" | "starred" | "important" | CustomTabValue;
-export function resolveChatTab(saved: string | null | undefined, tabs: readonly CustomTab[], loaded: boolean): ChatTabValue {
+export function resolveChatTab(saved: string | null | undefined, tabs: readonly CustomTab[], loaded: boolean, hidden: readonly HideableTab[] = []): ChatTabValue {
+  // 非表示にしたスター付き・重要タブを選んでいたら個人タブ
+  if ((saved === "starred" || saved === "important") && hidden.includes(saved)) return "individual";
   if (saved === "group" || saved === "starred" || saved === "important") return saved;
   const id = customTabIdOf(saved);
   if (id && (!loaded || tabs.some(t => t.id === id))) return customTabValue(id);
   return "individual";
+}
+
+// ---- スター付き・重要タブの非表示（「タブを編集」。共通設定 hiddenTabs。削除ではなく、戻せる） ----
+export type HideableTab = "starred" | "important";
+export const HIDEABLE_TABS: readonly HideableTab[] = ["starred", "important"];
+export const HIDEABLE_TAB_LABELS: Record<HideableTab, string> = { starred: "スター付き", important: "重要" };
+export function sanitizeHiddenTabs(v: unknown): HideableTab[] {
+  if (!Array.isArray(v)) return [];
+  return HIDEABLE_TABS.filter(t => v.includes(t));
+}
+export function setTabHidden(hidden: readonly HideableTab[], tab: HideableTab, hide: boolean): HideableTab[] {
+  return HIDEABLE_TABS.filter(t => (t === tab ? hide : hidden.includes(t)));
 }
 
 // ---- 判定（フィルターと同じ messageMatchesFilter。タブは複数のアカウントにまたがるので、メール自身のアカウントのフィルターとして見る） ----

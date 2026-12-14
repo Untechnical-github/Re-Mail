@@ -28,7 +28,8 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   const activeTab = state.activeAccountTab;
   const prevTab = adjacentTab(tabs, activeTab, -1);
   const nextTab = adjacentTab(tabs, activeTab, 1);
-  const chatTabs: (readonly [ChatListTab, string])[] = [...BASE_CHAT_TABS, ...state.customTabs.map(t => [customTabValue(t.id), customTabName(t)] as const)];
+  // スター付き・重要は「タブを編集」で非表示にできる（共通設定 hiddenTabs）
+  const chatTabs: (readonly [ChatListTab, string])[] = [...BASE_CHAT_TABS.filter(([k]) => !(state.hiddenTabs as string[]).includes(k)), ...state.customTabs.map(t => [customTabValue(t.id), customTabName(t)] as const)];
   // 今の種類のタブ（個人／グループ／スター付き／追加したタブ）で、そのアカウント・自分のアドレスのタブに出すチャット（app/hooks/useMailApp.ts の listForChatTab）
   const listFor = (accountTab: string) => computed.listForChatTab(state.activeChatTab, accountTab);
   const overlayOpen = !!(state.modal || state.emailModal || state.attachmentModal || state.composeDialog || state.sendConfirm);

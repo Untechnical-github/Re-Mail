@@ -10,6 +10,10 @@ const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.Compos
 
 // 入力欄（送信スペース：送信元・送信先・返信元・件名・添付・書式・本文・送信ボタン）。page.tsx から分けたもの（動きは同じ）。
 // 送信スペースの開閉の状態（送信先の欄・書式のバー）と、外を押したらたたむ処理は、チャットを移っても続くよう page.tsx に置いたまま
+// 書式のツールバー（「Aa」で開くすべての書式）を出すか。2026-12-14 に一旦やめた（README §14.4）。部品（ComposeEditor の fullBar）は残してある。
+// 貼り付けた書式（太字・リンク・箇条書きなど）は、今までどおり安全化して残し、HTML パートとして送る
+const FORMAT_TOOLBAR_ENABLED = false;
+
 export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRecipientsOpenRoom, fullBarOpen, setFullBarOpen, showComposeExtras, noRecipients }: {
   app: MailAppHook;
   composeRef: RefObject<HTMLDivElement | null>;
@@ -199,7 +203,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       {state.useIconLabels ? <PaperclipIcon className="w-5 h-5" /> : <span className="text-xs font-bold">添付</span>}
                     </label>
                     {/* 書式（送信スペースを開いているときだけ出す） */}
-                    {showComposeExtras && (
+                    {FORMAT_TOOLBAR_ENABLED && showComposeExtras && (
                       <button type="button" title="書式" aria-label="書式" aria-pressed={fullBarOpen} onPointerDown={(e) => e.preventDefault()} onClick={(e) => { e.stopPropagation(); setFullBarOpen(!fullBarOpen); }} className={`flex-shrink-0 px-1.5 py-2 rounded text-sm font-bold transition ${fullBarOpen ? "text-white bg-[#5865F2]" : "text-gray-400 hover:text-white"}`}>
                         Aa
                       </button>
@@ -212,13 +216,13 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       disabled={!state.isDraftReady}
                       placeholder={`Message to ${actions.roomDisplayName(state.selectedSender!)}`}
                       bodyEmpty={state.composeBodyEmpty}
-                      fullBarOpen={fullBarOpen && showComposeExtras}
+                      fullBarOpen={FORMAT_TOOLBAR_ENABLED && fullBarOpen && showComposeExtras}
                       apiRef={refs.editorApiRef}
                       onChange={actions.onEditorChange}
                       onFocus={() => actions.setComposeActive(true)}
                       onError={(m) => actions.showErrorToast(m)}
                       onDropFiles={(files) => actions.addReplyAttachments(files)}
-                      onOpenFullBar={() => { actions.setComposeActive(true); setFullBarOpen(true); }}
+                      onOpenFullBar={FORMAT_TOOLBAR_ENABLED ? () => { actions.setComposeActive(true); setFullBarOpen(true); } : undefined}
                     />
                     <button title={noRecipients ? "送信先がありません" : "送信"} onClick={(e) => { e.stopPropagation(); actions.handleSend(); }} disabled={state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients} className="text-white px-4 py-2 rounded font-bold text-sm bg-[#5865F2] hover:bg-[#4752C4] transition disabled:bg-[#3f4147] disabled:text-gray-500 active:scale-95">
                       {state.isSending ? "..." : (state.useIconLabels ? <SendIcon className="w-4 h-4" /> : "送信")}

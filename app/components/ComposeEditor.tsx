@@ -27,7 +27,8 @@ type Props = {
   onFocus: () => void;
   onError: (message: string) => void;
   onDropFiles: (files: File[]) => void;
-  onOpenFullBar: () => void;
+  // 渡さないときは、選んだ範囲の小さなバーに「その他」（すべての書式を開く）を出さない
+  onOpenFullBar?: () => void;
 };
 
 const EMPTY_STATE: EditorFormatState = { bold: false, italic: false, underline: false, strike: false, ol: false, ul: false, align: "left", face: null, size: null, link: null, hasSelection: false, rect: null, image: null };
@@ -267,7 +268,7 @@ export function ComposeEditor(props: Props) {
               {linkButton}
               {colorMenu}
               <Btn label="書式をクリア（Ctrl+\）" onClick={() => run(x => { x.exec("removeFormat"); x.exec("unlink"); })}>Tx</Btn>
-              <Btn label="その他の書式" wide onClick={() => props.onOpenFullBar()}><span className="text-xs">その他</span></Btn>
+              {props.onOpenFullBar && <Btn label="その他の書式" wide onClick={() => props.onOpenFullBar?.()}><span className="text-xs">その他</span></Btn>}
             </>
           )}
         </div>
