@@ -6,6 +6,7 @@
 // 判定（矢印キーの移動・3つの状態・バッジの数）は app/lib/uiKit.ts
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { ariaChecked, badgeLabel, isNavKey, moveIndex, type CheckState } from "../lib/uiKit";
+import { avatarHue, avatarInitial } from "../lib/chatListUi";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
@@ -15,6 +16,17 @@ export function Logo({ className = "text-xl" }: { className?: string }) {
     <span className={cx("font-extrabold tracking-tight text-fg select-none", className)}>
       <span aria-hidden="true">Re<span className="text-primary">:</span></span>
       <span className="sr-only">Re:Mail</span>
+    </span>
+  );
+}
+
+// ---- アバター（名前の頭文字と色。/api/avatar と同じ見た目を、通信せずに描く。app/lib/chatListUi.ts） ----
+// 大きさは className で決める（一覧の行は48px／タッチ端末52px、トークのヘッダー40px、吹き出しの横32px）
+export function Avatar({ name, className = "w-12 h-12 text-lg" }: { name: string; className?: string }) {
+  return (
+    <span aria-hidden="true" className={cx("flex-shrink-0 rounded-full flex items-center justify-center text-white font-bold select-none", className)}
+      style={{ background: `hsl(${avatarHue(name)}, 55%, 45%)` }}>
+      {avatarInitial(name)}
     </span>
   );
 }

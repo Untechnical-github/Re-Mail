@@ -4,14 +4,14 @@ import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, ty
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { RoomKeyStr } from "../lib/roomKey";
 import { ActionBar, ArchiveIcon, EditIcon, FolderIcon, PinIcon, ReadIcon, SelectAllIcon, StarIcon, TrashIcon, WarningIcon } from "./ui";
-import { Badge, Chip, CheckMark, IconButton, Logo, Menu, type MenuItem } from "./kit";
+import { Avatar, Badge, Chip, CheckMark, IconButton, Logo, Menu, type MenuItem } from "./kit";
 import { isShownEmail } from "../lib/visibleBoxes";
 import { isListedStarred } from "../lib/starred";
 import { latestTabEmail } from "../lib/chatTabEmails";
 import { customTabValue, customTabName } from "../lib/customTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
-import { avatarHue, avatarInitial, chatRowActions, horizontalSwipeOwner, listTime, LONG_PRESS_MS, movedBeyondSlop, ROW_ACTION_WIDTH, ROW_REVEAL, rowSwipeEnd, rowSwipeOffset, type ChatRowAct } from "../lib/chatListUi";
+import { chatRowActions, horizontalSwipeOwner, listTime, LONG_PRESS_MS, movedBeyondSlop, ROW_ACTION_WIDTH, ROW_REVEAL, rowSwipeEnd, rowSwipeOffset, type ChatRowAct } from "../lib/chatListUi";
 import type { ChatListTab } from "../lib/filterMatch";
 
 // 種類のタブ（個人・グループ・スター付き・重要。そのあとに「タブを編集」で足したタブが続く。ラベルは条件から自動で付く。app/lib/customTabs.ts）
@@ -22,16 +22,6 @@ const SWIPE_SETTLE_MS = 200;
 
 // 押せる範囲を上下に4pxずつ広げる（見た目36pxのピル・チップを、タッチ端末で44pxの的にする）
 const TAP_EXTEND = "before:absolute before:inset-x-0 before:-inset-y-1";
-
-// 名前の頭文字と色のアバター（/api/avatar と同じ見た目を、通信せずに描く。app/lib/chatListUi.ts）
-function RowAvatar({ name }: { name: string }) {
-  return (
-    <span aria-hidden="true" className="flex-shrink-0 w-12 h-12 pointer-coarse:w-[52px] pointer-coarse:h-[52px] rounded-full flex items-center justify-center text-white text-lg font-bold select-none"
-      style={{ background: `hsl(${avatarHue(name)}, 55%, 45%)` }}>
-      {avatarInitial(name)}
-    </span>
-  );
-}
 
 // 指の動き（一覧の横スワイプ＝アドレスのタブの切り替え、行の横スワイプ＝アーカイブ・既読など、長押し）の途中の値。
 // 指の動きごとに描き直さないよう、一覧・下線・行は DOM の style を直接動かす
@@ -403,7 +393,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               <CheckMark state={isSelected} />
             </button>
           )}
-          <RowAvatar name={name} />
+          <Avatar name={name} className="w-12 h-12 pointer-coarse:w-[52px] pointer-coarse:h-[52px] text-lg" />
           <div className="flex-1 min-w-0">
             <div className="flex items-baseline justify-between gap-2">
               <span className={`truncate text-[0.9375rem] pointer-coarse:text-[1.0625rem] ${hasUnread ? "font-bold text-fg" : "font-semibold text-fg-2"}`}>{name}</span>

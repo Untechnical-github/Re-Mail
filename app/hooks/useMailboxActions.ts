@@ -462,6 +462,12 @@ export function useMailboxActions({
     runAction("chat", act, [room], false);
   };
 
+  // トーク画面の吹き出しの長押しメニューから、1通のメッセージに選択モードと同じ操作をする（README §14.4。選択の履歴は積まない）
+  const runMessageAction = (id: string, act: "labels" | "read" | "unread" | "archive" | "delete" | "move") => {
+    if (selectionMode !== "none") return;
+    runAction("msg", act, [id], false);
+  };
+
   const handleBackgroundClick = () => {
     if (selectionMode !== "none") safeBack();
   };
@@ -488,6 +494,6 @@ export function useMailboxActions({
 
   return {
     applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
-    enterSelectionMode, handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
+    enterSelectionMode, handleMenuBarClick, runChatAction, runMessageAction, handleBackgroundClick, toggleSelection,
   };
 }

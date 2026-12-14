@@ -7,10 +7,15 @@ import dynamic from "next/dynamic";
 import type { MailAppHook } from "../hooks/useMailApp";
 import { getFileIcon, formatFileSize, PaperclipIcon, SendIcon } from "./ui";
 import { summarizeRecipients, ROLE_LABELS, ROLE_HINTS, type RecipientRole } from "../lib/composeRecipients";
+import { Button, Select } from "./kit";
+
+// 送信先の立場の選択肢（宛先・Cc・Bcc）
+const ROLE_OPTIONS = (Object.keys(ROLE_LABELS) as RecipientRole[]).map(role => ({ value: role, label: ROLE_LABELS[role] }));
 // 書式付きの入力欄は、チャットを開いたときに読み込む（最初の表示を遅くしない）
 const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.ComposeEditor), { ssr: false, loading: () => <div className="flex-1 h-8" /> });
 
 // 入力欄（送信スペース：送信元・送信先・返信元・件名・添付・書式・本文・送信ボタン）。page.tsx から分けたもの（動きは同じ）。
+// 見た目（2026-12-15 UI刷新の段階3）：下の行は左に添付、真ん中に丸いピル型の本文、右に紫の丸い送信ボタン。下はセーフエリアの分だけ空ける
 // 送信スペースの開閉の状態（送信先の欄・書式のバー）と、外を押したらたたむ処理は、チャットを移っても続くよう page.tsx に置いたまま
 // 書式のツールバー（「Aa」で開くすべての書式）を出すか。2026-12-14 に一旦やめた（README §14.4）。部品（ComposeEditor の fullBar）は残してある。
 // 貼り付けた書式（太字・リンク・箇条書きなど）は、今までどおり安全化して残し、HTML パートとして送る
@@ -24,9 +29,9 @@ function SendUndoBanner({ until, onCancel }: { until: number; onCancel: () => vo
     return () => clearInterval(t);
   }, []);
   return (
-    <div role="status" className="flex items-center gap-3 mb-2 px-3 py-2 rounded bg-surface border border-primary-strong text-sm text-fg-2">
+    <div role="status" className="flex items-center gap-3 mb-2 pl-4 pr-1.5 py-1.5 rounded-card bg-surface border border-line text-sm text-fg-2">
       <span className="flex-1">{undoSecondsLeft(until, now)}秒後に送信します</span>
-      <button type="button" onClick={(e) => { e.stopPropagation(); onCancel(); }} className="px-3 py-1 rounded bg-primary hover:bg-primary-strong text-white text-xs font-bold">取り消す</button>
+      <Button size="sm" onClick={(e) => { e.stopPropagation(); onCancel(); }}>取り消す</Button>
     </div>
   );
 }
@@ -46,16 +51,14 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
   return (
               <div
                 ref={composeRef}
-                className="p-4 bg-app cursor-default"
+                className="px-2 pointer-fine:px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] bg-app border-t border-line cursor-default"
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={() => actions.setComposeActive(true)}
                 onFocus={() => actions.setComposeActive(true)}
               >
                 {/* 送信取り消しを待っているあいだ（設定でオンの人だけ）。ほかのチャットを開いていても、送るまで出す */}
                 {state.pendingSend && <SendUndoBanner until={state.pendingSend.until} onCancel={actions.cancelPendingSend} />}
-                <div
-                  className="bg-hover rounded-lg p-3 border border-line"
-                >
+                <div>
                   {/* 送信元：実際に使う From（元のメールが自分のエイリアス宛てなら、そのエイリアス）を、アカウントのアイコン・名前と一緒に出す（送り間違えを防ぐ）。
                       押すと送信元のアドレスを選ぶ画面を開く。差出人に使えるアドレスが全アカウントで1つだけなら押せない */}
                   {showComposeExtras && computed.sendFrom && (() => {
@@ -76,7 +79,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                           actions.setModal({ type: "select_send_account", targetMode: "current_chat", targets: [] });
                           window.history.pushState({ action: "modal" }, "", window.location.href);
                         }}
-                        className={`w-full flex items-center gap-2 bg-surface text-fg-3 p-2 rounded text-xs mb-2 border-l-4 border-primary text-left transition ${canSwitch ? "hover:bg-hover" : "cursor-default"}`}
+                        className={`w-full flex items-center gap-2 bg-surface text-fg-3 min-h-10 px-3 py-1.5 rounded-xl text-xs mb-1.5 border border-line text-left transition ${canSwitch ? "hover:bg-hover" : "cursor-default"}`}
                       >
                         <span className="text-muted flex-shrink-0">送信元:</span>
                         {/* eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ） */}
@@ -92,18 +95,18 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                   })()}
                   {/* Gmail の送信元に無いアドレス（手で足したアドレス・確認待ちのアドレス）のチャットでは、そのアドレスからは送れないので主アドレスから送ることを伝える（絶対ルール2）。主アドレスのプラスエイリアスは送れるので出ない */}
                   {showComposeExtras && computed.sendFrom?.cannotSendFrom && (
-                    <div className="text-[11px] text-muted mb-2 px-1">
+                    <div className="text-[11px] text-muted mb-1.5 px-2">
                       このアドレス（{computed.sendFrom.cannotSendFrom}）からは送信できないため、{computed.sendFrom.address} から送信されます
                     </div>
                   )}
                   {/* 送信先：たたんでいるときは1行の要約。開くと1人ずつのチップ（押すと確認を挟んで外す）と「＋ 送信先を追加」 */}
                   {/* グループでも個人チャットと同じく To／Cc／Bcc を編集できる（初期値はメンバー全員の To。送った宛先の組み合わせでチャットに振り分ける） */}
                   {showComposeExtras && (
-                    <div className="bg-surface text-fg-3 rounded text-xs mb-2 border-l-4 border-primary">
+                    <div className="bg-surface text-fg-3 rounded-xl text-xs mb-1.5 border border-line">
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); setRecipientsOpenRoom(recipientsOpen ? null : selectedRoom); }}
-                        className="w-full flex items-center gap-2 p-2 text-left hover:bg-hover rounded transition"
+                        className="w-full flex items-center gap-2 min-h-10 px-3 py-1.5 text-left hover:bg-hover rounded-xl transition"
                         aria-expanded={recipientsOpen}
                         title={recipientsOpen ? "押すと送信先をたたみます" : "押すと送信先を1人ずつ表示します"}
                       >
@@ -119,7 +122,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                             <div
                               key={r.address}
                               title={r.address}
-                              className="flex items-center gap-2 px-2 py-1.5 rounded bg-black/20 border border-white/10 text-left"
+                              className="flex items-center gap-2 px-2 py-1.5 rounded-xl bg-sunken text-left"
                             >
                               {/* eslint-disable-next-line @next/next/no-img-element -- 名前から作る小さなアイコン（Re:Mail 自身の /api/avatar。外部には通信しない） */}
                               <img src={`/api/avatar?name=${encodeURIComponent(r.name || r.address)}`} alt="" className="w-5 h-5 rounded-full flex-shrink-0" />
@@ -127,21 +130,19 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                                 <span className="block truncate text-fg-2 font-bold">{r.name || r.address}</span>
                                 {ROLE_HINTS[r.role] && <span className="block truncate text-[11px] text-faint">{ROLE_HINTS[r.role]}</span>}
                               </span>
-                              <select
-                                aria-label={`${r.name || r.address}の立場`}
+                              <Select
+                                label={`${r.name || r.address}の立場`}
                                 value={r.role}
-                                onClick={(e) => e.stopPropagation()}
-                                onChange={(e) => actions.setComposeRecipientRole(r.address, e.target.value as RecipientRole)}
-                                className="bg-sunken text-[11px] text-fg-2 rounded px-1.5 py-1 flex-shrink-0 max-w-[11rem]"
-                              >
-                                {(Object.keys(ROLE_LABELS) as RecipientRole[]).map(role => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
-                              </select>
+                                options={ROLE_OPTIONS}
+                                onChange={(role) => actions.setComposeRecipientRole(r.address, role)}
+                                className="flex-shrink-0 w-[11rem] max-w-[45%]"
+                              />
                               <button
                                 type="button"
                                 title={`${r.name || r.address}を送信先から外す`}
                                 aria-label={`${r.name || r.address}を送信先から外す`}
                                 onClick={(e) => { e.stopPropagation(); actions.removeComposeRecipient(r.address); }}
-                                className="text-muted hover:text-fg font-bold px-1 flex-shrink-0"
+                                className="text-muted hover:text-fg font-bold w-9 h-9 pointer-coarse:w-tap pointer-coarse:h-tap rounded-full hover:bg-hover flex-shrink-0"
                               >
                                 ×
                               </button>
@@ -154,7 +155,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                               actions.setModal({ type: "select_recipients", targetMode: "current_chat", targets: [] });
                               window.history.pushState({ action: "modal" }, "", window.location.href);
                             }}
-                            className="font-bold px-2 py-1.5 text-left text-primary hover:text-fg"
+                            className="font-bold px-2 min-h-10 text-left text-primary hover:text-fg"
                           >
                             ＋ 送信先を追加
                           </button>
@@ -163,7 +164,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                     </div>
                   )}
                   {showComposeExtras && (
-                  <div className="flex items-center bg-surface text-fg-3 rounded text-xs mb-2 border-l-4 border-primary">
+                  <div className="flex items-center bg-surface text-fg-3 rounded-xl text-xs mb-1.5 border border-line">
                     {/* 欄を押すと返信元を選ぶ画面を開く */}
                     <button
                       type="button"
@@ -173,7 +174,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                         actions.setModal({ type: "select_reply_target", targetMode: "current_chat", targets: [] });
                         window.history.pushState({ action: "modal" }, "", window.location.href);
                       }}
-                      className="flex-1 min-w-0 flex items-center gap-2 p-2 text-left hover:bg-hover rounded transition"
+                      className="flex-1 min-w-0 flex items-center gap-2 min-h-10 px-3 py-1.5 text-left hover:bg-hover rounded-xl transition"
                     >
                       <span className="text-muted flex-shrink-0">返信元:</span>
                       <span className={`truncate flex-1 ${state.replyToMessage ? "" : "text-faint"}`}>
@@ -185,22 +186,22 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                         e.stopPropagation();
                         // 引用と、返信元を選んだときに自動で入れた件名（Re: 元の件名）も一緒に消す。自分で書き換えた件名は残す
                         actions.clearReplyTarget();
-                      }} className="font-bold px-2 py-2 hover:text-fg flex-shrink-0">×</button>
+                      }} aria-label="返信元を外す" className="font-bold w-10 h-10 rounded-full hover:bg-hover hover:text-fg flex-shrink-0">×</button>
                     )}
                   </div>
                   )}
                   {/* 件名は返信元が無いとき（新しいメール）だけ。返信の件名はスレッドが分かれないよう元の件名に揃える */}
-                  {showComposeExtras && !state.replyToMessage && <input type="text" placeholder="件名 (省略可)" value={state.replySubject} onChange={(e) => actions.setReplySubject(e.target.value)} onClick={(e) => e.stopPropagation()} className="w-full text-sm px-2 py-1 mb-2 bg-transparent text-fg focus:outline-none placeholder-faint font-medium border-b border-line" />}
+                  {showComposeExtras && !state.replyToMessage && <input type="text" placeholder="件名 (省略可)" value={state.replySubject} onChange={(e) => actions.setReplySubject(e.target.value)} onClick={(e) => e.stopPropagation()} className="w-full text-sm px-3 min-h-10 mb-1.5 bg-surface rounded-xl border border-line text-fg focus:outline-none focus:border-primary placeholder-faint font-medium" />}
                   {state.replyAttachments.length > 0 && (
                     <div className="flex flex-wrap gap-2 mb-2">
                       {state.replyAttachments.map((att, idx) => (
-                        <div key={`${att.filename}-${idx}`} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-black/20 border border-white/10 max-w-[220px]">
-                          <span className="flex-shrink-0">{getFileIcon(att.mimeType, "w-4 h-4")}</span>
+                        <div key={`${att.filename}-${idx}`} className="flex items-center gap-2 pl-2 pr-1 py-1.5 rounded-card bg-surface border border-line max-w-[240px]">
+                          <span className="flex-shrink-0 w-8 h-8 rounded-lg bg-sunken flex items-center justify-center">{getFileIcon(att.mimeType, "w-4 h-4")}</span>
                           <div className="min-w-0">
                             <div className="text-xs font-bold truncate text-fg-2">{att.filename}</div>
                             <div className="text-[10px] text-muted">{formatFileSize(att.size)}</div>
                           </div>
-                          <button onClick={(e) => { e.stopPropagation(); actions.removeReplyAttachment(idx); }} className="text-muted hover:text-fg font-bold px-1 flex-shrink-0">×</button>
+                          <button aria-label={`${att.filename}を外す`} onClick={(e) => { e.stopPropagation(); actions.removeReplyAttachment(idx); }} className="text-muted hover:text-fg hover:bg-hover font-bold w-9 h-9 rounded-full flex-shrink-0">×</button>
                         </div>
                       ))}
                     </div>
@@ -221,10 +222,11 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                   {state.gmailDraftOthers > 0 && (
                     <button onClick={(e) => { e.stopPropagation(); actions.openGmailDraftOthers(); }} className="text-[11px] text-muted hover:text-fg-2 hover:underline mb-1 block">ほかに下書きが{state.gmailDraftOthers}件</button>
                   )}
-                  <div className="flex items-end gap-2">
+                  <div className="flex items-end gap-1.5">
                     <label
                       title="ファイルを添付"
-                      className="flex-shrink-0 text-muted hover:text-fg transition p-2 rounded cursor-pointer"
+                      aria-label="ファイルを添付"
+                      className="flex-shrink-0 w-tap h-tap rounded-full flex items-center justify-center text-muted hover:text-fg hover:bg-hover transition cursor-pointer"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <input
@@ -233,7 +235,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                         className="hidden"
                         onChange={(e) => { if (e.target.files && e.target.files.length > 0) actions.addReplyAttachments(e.target.files); e.target.value = ""; }}
                       />
-                      <PaperclipIcon className="w-5 h-5" />
+                      <PaperclipIcon className="w-6 h-6" />
                     </label>
                     {/* 書式（送信スペースを開いているときだけ出す） */}
                     {FORMAT_TOOLBAR_ENABLED && showComposeExtras && (
@@ -241,6 +243,8 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                         Aa
                       </button>
                     )}
+                    {/* 本文の丸いピル（複数行で伸びる。高さの上限は ComposeEditor の iframe が持つ） */}
+                    <div className="flex-1 min-w-0 flex items-center min-h-tap px-2 py-1.5 rounded-[22px] bg-sunken border border-line focus-within:border-primary transition-colors">
                     <ComposeEditor
                       loadSeq={state.editorLoad.seq}
                       loadHtml={state.editorLoad.html}
@@ -265,8 +269,9 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                         return true;
                       } : undefined}
                     />
-                    <button title={noRecipients ? "送信先がありません" : "送信"} onClick={(e) => { e.stopPropagation(); actions.handleSend(); }} disabled={state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients} className="text-white px-4 py-2 rounded font-bold text-sm bg-primary hover:bg-primary-strong transition disabled:bg-active disabled:text-faint active:scale-95">
-                      {state.isSending ? "..." : <SendIcon className="w-4 h-4" />}
+                    </div>
+                    <button title={noRecipients ? "送信先がありません" : "送信"} aria-label={noRecipients ? "送信先がありません" : "送信"} onClick={(e) => { e.stopPropagation(); actions.handleSend(); }} disabled={state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients} className="flex-shrink-0 w-tap h-tap rounded-full flex items-center justify-center text-white font-bold text-sm bg-primary hover:bg-primary-strong transition disabled:bg-control disabled:text-faint active:scale-95">
+                      {state.isSending ? "..." : <SendIcon className="w-5 h-5" />}
                     </button>
                   </div>
                 </div>

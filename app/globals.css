@@ -38,6 +38,8 @@
   --rm-shadow-pop: 0 8px 24px rgb(0 0 0 / 0.35);
   --rm-shadow-sheet: 0 -8px 32px rgb(0 0 0 / 0.4);
   --rm-glass: rgb(36 33 46 / 0.78);
+  /* 相手の吹き出し（ダークは濃いグレー） */
+  --rm-bubble: #363241;
   --rm-scrim: rgb(8 6 14 / 0.6);
 }
 
@@ -70,6 +72,8 @@ html[data-theme="light"] {
   --rm-shadow-pop: 0 8px 24px rgb(40 24 96 / 0.14);
   --rm-shadow-sheet: 0 -8px 32px rgb(40 24 96 / 0.16);
   --rm-glass: rgb(255 255 255 / 0.8);
+  /* 相手の吹き出し（ライトは薄いグレー） */
+  --rm-bubble: #EEEDF2;
   --rm-scrim: rgb(22 19 31 / 0.4);
 }
 
@@ -101,6 +105,7 @@ html[data-theme="light"] {
   --color-highlight: var(--rm-highlight);
   --color-highlight-active: var(--rm-highlight-active);
   --color-glass: var(--rm-glass);
+  --color-bubble: var(--rm-bubble);
   --color-scrim: var(--rm-scrim);
   --shadow-pop: var(--rm-shadow-pop);
   --shadow-sheet: var(--rm-shadow-sheet);

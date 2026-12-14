@@ -438,6 +438,18 @@ export function ActionBarButton({ label, icon, count, iconMode, danger, disabled
   );
 }
 
+// メッセージの本文をコピーする（アクションバーの「コピー」と、トークの吹き出しの長押しメニューで同じ）。
+// 本文をまだ取っていない（冒頭だけの）メールは、本文を取ってからコピーする（冒頭だけをコピーしない）。コピーできたら true
+export async function copyMessageBody(app: MailAppHook, msg: Email): Promise<boolean> {
+  let text = msg.body || "";
+  if (msg.partial) {
+    const { loaded } = await app.actions.loadBodies([msg], { force: true });
+    if (!loaded[0]) { app.actions.showErrorToast("本文を読み込めなかったため、コピーできませんでした。少し待ってからもう一度お試しください。"); return false; }
+    text = loaded[0].body || "";
+  }
+  return navigator.clipboard.writeText(text).then(() => true, () => false);
+}
+
 export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }) {
   const modePrefix = isChat ? "chat" : "msg";
   const { selectionMode, selectedIds } = app.state;
@@ -475,45 +487,29 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
     return isActionRestrictedForAll(action);
   };
 
-  // チャットのバーは、アイコンの下に名前を出した大きいボタン（タッチ端末で高さ44px以上）を1列に並べる（2026-12-15 UI刷新の段階2）。
-  // メッセージのバーはトーク画面の刷新（段階3）までこのまま
-  const btnBase = isChat
-    ? "flex-1 min-w-[52px] min-h-12 pointer-coarse:min-h-14 px-1 rounded-xl text-[11px] font-bold transition active:scale-[0.97]"
-    : "px-2.5 py-1 text-xs font-bold rounded transition";
-  const plainBtn = isChat ? "bg-transparent text-fg-3 hover:bg-hover hover:text-fg" : "bg-sunken text-muted hover:bg-active hover:text-fg-2";
+  // アイコンの下に名前を出した大きいボタン（タッチ端末で高さ56px）を並べる（チャットは 2026-12-15 UI刷新の段階2、メッセージは段階3から）
+  const btnBase = "flex-1 min-w-[52px] min-h-12 pointer-coarse:min-h-14 px-1 rounded-xl text-[11px] font-bold transition active:scale-[0.97]";
+  const plainBtn = "bg-transparent text-fg-3 hover:bg-hover hover:text-fg";
 
   const getBtnClass = (action: string, danger = false) => {
-    if (isChat) {
-      const off = isDisabled(action);
-      return `${btnBase} ${off ? "opacity-30 pointer-events-none" : danger ? "text-danger-fg hover:bg-danger/15" : "text-fg-2 hover:bg-hover hover:text-fg"}`;
-    }
-    return `${btnBase} ${actionBarColorClass(isDisabled(action), danger)}`;
+    const off = isDisabled(action);
+    return `${btnBase} ${off ? "opacity-30 pointer-events-none" : danger ? "text-danger-fg hover:bg-danger/15" : "text-fg-2 hover:bg-hover hover:text-fg"}`;
   };
 
-  // ボタンは常にアイコン（文字／アイコンの切り替えは 2026-12-14 に廃止）。チャットのバーはアイコンの下に名前も出す。
-  // withCount=true のボタンは選択中の件数を小さな数字で添える
+  // ボタンは常にアイコン（文字／アイコンの切り替えは 2026-12-14 に廃止）で、アイコンの下に名前も出す。
+  // withCount=true のボタンは選択中の件数をツールチップに添える（件数は上の「n件選択中」でも出す）
   const renderLabel = (text: string, icon: React.ReactNode, withCount = false) => {
     const count = withCount && isAnySelection && hasItems ? `(${selectedIds.length})` : "";
-    if (isChat) {
-      return (
-        <span className="flex flex-col items-center justify-center gap-0.5" title={`${text}${count}`}>
-          {icon}
-          <span className="leading-tight whitespace-nowrap">{text}</span>
-        </span>
-      );
-    }
     return (
-      <span className="flex items-center justify-center gap-1" title={`${text}${count}`}>
+      <span className="flex flex-col items-center justify-center gap-0.5" title={`${text}${count}`}>
         {icon}
-        {count && <span className="text-[10px]">{count}</span>}
+        <span className="leading-tight whitespace-nowrap">{text}</span>
       </span>
     );
   };
-  const iconSize = isChat ? "w-5 h-5" : "w-4 h-4";
+  const iconSize = "w-5 h-5";
 
-  const containerClass = isChat
-    ? "flex flex-wrap px-2 pt-1 pb-2 gap-0.5 border-b border-line bg-surface cursor-default"
-    : "flex flex-wrap px-3 py-2 gap-1.5 border-b border-line bg-surface cursor-default";
+  const containerClass = "flex flex-wrap px-2 pt-1 pb-2 gap-0.5 border-b border-line bg-surface cursor-default";
 
   const handleSelectAll = () => {
     if (isChat) {
@@ -551,7 +547,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
       {shouldShowActionBar(selectionMode, isChat) && (
       <div className={containerClass} onClick={(e) => e.stopPropagation()}>
       {showBanner && (
-        <div className={`w-full text-center font-bold py-0.5 text-primary ${isChat ? "text-xs" : "text-[10px]"}`}>
+        <div className="w-full text-center font-bold py-0.5 text-primary text-xs">
           {selectedIds.length}件選択中
         </div>
       )}
@@ -619,18 +615,11 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
           <button
             onClick={async () => {
               if (!selectedMsg) return;
-              let text = selectedMsg.body || "";
               if (isAnySelection) safeBack();
-              // 本文をまだ取っていない（冒頭だけの）メールは、本文を取ってからコピーする（冒頭だけをコピーしない）
-              if (selectedMsg.partial) {
-                const { loaded } = await app.actions.loadBodies([selectedMsg], { force: true });
-                if (!loaded[0]) { app.actions.showErrorToast("本文を読み込めなかったため、コピーできませんでした。少し待ってからもう一度お試しください。"); return; }
-                text = loaded[0].body || "";
-              }
-              navigator.clipboard.writeText(text).then(() => {
+              if (await copyMessageBody(app, selectedMsg)) {
                 setShowCopiedToast(true);
                 setTimeout(() => setShowCopiedToast(false), 1500);
-              }).catch(() => {});
+              }
             }}
             className={`${btnBase} ${plainBtn} ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
           >

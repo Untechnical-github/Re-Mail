@@ -59,7 +59,7 @@ function PreviewCard({ url }: { url: string }) {
     <div ref={ref} className="min-h-px min-w-px max-w-full">
       {preview && (
         <a href={url} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
-          className="flex gap-3 w-80 max-w-full mt-2 p-3 rounded-lg bg-surface border-l-4 border-primary hover:bg-hover transition">
+          className="flex gap-3 w-80 max-w-full mt-1.5 p-3 rounded-card bg-surface border border-line hover:bg-hover transition">
           <span className="flex-1 min-w-0 block">
             <span className="block text-[11px] text-muted truncate">{preview.host}</span>
             <span className="text-sm font-bold text-fg-2 line-clamp-2 break-words">{preview.title}</span>
@@ -67,7 +67,7 @@ function PreviewCard({ url }: { url: string }) {
           </span>
           {preview.image && (
             // eslint-disable-next-line @next/next/no-img-element -- サーバーが取った data: の画像。next/image は使えない
-            <img src={preview.image} alt="" className="w-16 h-16 rounded object-cover flex-shrink-0" />
+            <img src={preview.image} alt="" className="w-16 h-16 rounded-xl object-cover flex-shrink-0" />
           )}
         </a>
       )}
@@ -81,7 +81,7 @@ export function LinkPreviews({ email }: { email: Email }) {
   const urls = useMemo(() => (skip ? [] : previewCandidates(email.body, email.htmlLinks)), [skip, email.body, email.htmlLinks]);
   if (urls.length === 0) return null;
   return (
-    <div className="flex flex-col max-w-full mx-1">
+    <div className="flex flex-col max-w-full">
       {urls.map(url => <PreviewCard key={url} url={url} />)}
     </div>
   );
