@@ -125,5 +125,13 @@ export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, ac
       if (list) setSendAsByAccount(prev => (prev[account] ? prev : { ...prev, [account]: list }));
     });
   };
-  return { sendAsByAccount, setSendAsByAccount, sendAsFailed, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor };
+  // 設定画面で Gmail の送信元の名前・署名を書き換えたあと、保存された値を持っている一覧と10分のキャッシュに入れる
+  // （作成画面の署名は sendAsByAccount から決まるので、開いている入力欄の署名もこれで入れ替わる。useCompose.ts）
+  const applySendAsPatch = (account: string, sendAsEmail: string, patch: { displayName?: string; signature?: string }) => {
+    const update = (list: SendAsInfo[]) => list.map(s => (s.sendAsEmail.toLowerCase() === sendAsEmail.toLowerCase() ? { ...s, ...patch } : s));
+    setSendAsByAccount(prev => (prev[account] ? { ...prev, [account]: update(prev[account]) } : prev));
+    const cached = sendAsCacheRef.current.get(account);
+    if (cached) sendAsCacheRef.current.set(account, { promise: cached.promise.then(v => (v ? update(v) : v)), at: cached.at });
+  };
+  return { sendAsByAccount, setSendAsByAccount, sendAsFailed, applySendAsPatch, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor };
 }

@@ -39,6 +39,7 @@ import { useChatArchive } from "./useChatArchive";
 import { archivedRoomsOf, archivedRoomsFromFilters, isChatArchiveRule, type ArchiveFilterInfo } from "../lib/chatArchive";
 import { chatArchiveOf, filtersReadable, chatArchiveFilter, filtersToCreate, legacyFilterToGmail, type GmailFilter, type NewGmailFilter } from "../lib/gmailFilters";
 import { useGmailFilters } from "./useGmailFilters";
+import { useGmailSettings } from "./useGmailSettings";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
@@ -284,7 +285,7 @@ export function useMailApp() {
 
   const openRoomAccount = selectedSender ? roomAccountEmail(selectedSender) : "";
   const sendAsAccountsKey = [session?.user?.email || "", ...((linkedAccounts as string[]) || [])].filter(Boolean).join(",");
-  const { sendAsByAccount, setSendAsByAccount, sendAsFailed, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor } = useSendAs({ sessionEmail: session?.user?.email || "", openRoomAccount, sendAsAccountsKey, accountSettings, linkedAccountsLoaded });
+  const { sendAsByAccount, setSendAsByAccount, sendAsFailed, applySendAsPatch, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor } = useSendAs({ sessionEmail: session?.user?.email || "", openRoomAccount, sendAsAccountsKey, accountSettings, linkedAccountsLoaded });
   // チャット一覧の上のタブの並び（アカウントごとに主アドレス → sendAs の別名・受信専用アドレス。app/lib/accountTabs.ts）
   const accountTabs = accountTabList(allAccountEmails.map(account => ({ account, addresses: ownAddressesFor(account) })));
   const accountTabsKey = accountTabs.map(t => t.key).join(",");
@@ -702,6 +703,8 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたチャットが変わったとき・タブの並びが変わったときだけ合わせる
   }, [selectedSender, accountTabsKey]);
   const roomVisibilityKey = JSON.stringify([activeAccountTab, accountTabsKey]);
+  // Gmail の設定（自動返信・言語・送信元の名前と署名。設定画面で読む。useGmailSettings.ts）
+  const gmailSettings = useGmailSettings({ session, onSendAsSaved: applySendAsPatch });
   // Gmail のフィルター（アカウントごと。フィルターの保存先・実行は Gmail だけ。useGmailFilters.ts）
   const allAccountsForFilters = [session?.user?.email || "", ...linkedAccounts].filter(Boolean);
   const { filtersByAccount, loadFilters, createFilters, deleteFilter, applyFilterToExisting, forwardingByAccount, loadForwarding } = useGmailFilters({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
@@ -997,7 +1000,7 @@ export function useMailApp() {
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
-      revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, archiveFilterInfos, unconvertibleFilters, labelsByAccount, forwardingByAccount,
+      revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, vacationByAccount: gmailSettings.vacationByAccount, languageByAccount: gmailSettings.languageByAccount, archiveFilterInfos, unconvertibleFilters, labelsByAccount, forwardingByAccount,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
       replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, activeTabAccount, activeActionTab,
@@ -1014,6 +1017,7 @@ export function useMailApp() {
       jumpToSearchResult, updateFindBarKeyword, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,
       setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox,
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
+      loadVacation: gmailSettings.loadVacation, loadLanguage: gmailSettings.loadLanguage, saveVacation: gmailSettings.saveVacation, saveLanguage: gmailSettings.saveLanguage, saveSendAs: gmailSettings.saveSendAs,
       setAccountNotify: notify.setAccountNotify, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, applyFilterToExisting, unarchiveRows, loadLabels, createLabel, applyLabelsToIds, loadForwarding,
       handleSend, openGmailDraftOthers: gmailInbound.openOthers, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, exitAfterAction, enterSelectionMode, executeBatchMove,

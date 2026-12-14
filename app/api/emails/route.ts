@@ -14,6 +14,7 @@ import { GMAIL_BATCH_URL, BATCH_CHUNK, buildBatchBody, boundaryOf, parseBatchRes
 import { validateSendHeaders } from "../../lib/composeRecipients";
 import { validateInlineImages } from "../../lib/inlineImages";
 import { sanitizeLabels, cleanLabelName, isEditableLabelId } from "../../lib/gmailLabels";
+import { isScopeMissing } from "../../lib/gmailScopeError";
 
 
 // Gmail API の生データ（必要なフィールドだけ）
@@ -106,14 +107,6 @@ async function batchGetMessages(accessToken: string, ids: string[], query: strin
 
 // ---- Gmail のフィルター（users.settings.filters。README §9.6・§13.11）。権限 gmail.settings.basic が要る ----
 const GMAIL_FILTERS_URL = "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters";
-// 権限が足りない（gmail.settings.basic に同意する前のアカウント）か。画面は再ログインを促す（ほかの機能は止めない）
-async function isScopeMissing(res: Response): Promise<boolean> {
-  if (res.status !== 403) return false;
-  const body = await res.clone().json().catch(() => null) as { error?: { status?: string; errors?: { reason?: string }[]; details?: { reason?: string }[] } } | null;
-  const reason = gmailErrorReason(body);
-  const detail = body?.error?.details?.find(d => d?.reason)?.reason;
-  return reason === "insufficientPermissions" || detail === "ACCESS_TOKEN_SCOPE_INSUFFICIENT" || body?.error?.status === "PERMISSION_DENIED" && !isRateLimitReason(reason);
-}
 // フィルターの条件・実行の形を整える（決まった項目・長さだけ。ラベルは英数字と _ だけ）
 const LABEL_ID = /^[A-Za-z0-9_]{1,64}$/;
 function sanitizeFilterBody(v: unknown): { criteria: Record<string, unknown>; action: Record<string, unknown> } | null {

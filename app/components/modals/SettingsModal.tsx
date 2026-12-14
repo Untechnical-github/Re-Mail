@@ -5,6 +5,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import { ROLE_HINTS } from "../../lib/composeRecipients";
 import { checkReceiveOnlyAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "../../lib/ownAddresses";
 import { ModalTabs, accountTabLabel } from "./shared";
+import { GmailAccountSettings } from "./GmailAccountSettings";
 
 // 自分のアドレス（README §7.7）：Gmail の sendAs（自動で読み込む）と、手で登録する受信専用アドレス（sendAs に無い、転送されてくるアドレス）。
 // 受信専用アドレスはアカウント設定に保存する。sendAs の一覧はメモリにだけ持ち、どこにも保存しない
@@ -151,6 +152,7 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
             </div>
           </div>
           <OwnAddressesSetting key={a} app={app} account={a} />
+          <GmailAccountSettings key={`gmail-${a}`} app={app} account={a} />
           {/* Gmail の下書きとの同期。既定はオン（保存していない＝オン）。オフにしても、どちらの下書きも消さない */}
           {(() => {
             const on = app.state.accountSettings[a]?.gmailDraftSync !== false;
