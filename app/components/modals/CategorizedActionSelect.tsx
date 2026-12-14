@@ -5,6 +5,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
 import type { MoveGroup } from "../../lib/mailboxOps";
+import { CheckMark } from "../kit";
 import { BOX_KEY_TO_LABEL, getFindBarBoxKey } from "../../lib/filterMatch";
 
 // 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル
@@ -196,26 +197,21 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
                             : "border-line bg-sunken"
                         }`}
                     >
-                      <label className={`flex items-center justify-between gap-3 p-3 ${restricted ? "cursor-not-allowed" : "cursor-pointer"}`}>
-                        <div className="flex items-center gap-3">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            disabled={restricted}
-                            onChange={() => toggleBox(key)}
-                            className="accent-primary w-4 h-4 flex-shrink-0"
-                          />
+                      <button type="button" role="checkbox" aria-checked={checked} disabled={restricted} onClick={() => toggleBox(key)}
+                        className={`w-full text-left flex items-center justify-between gap-3 p-3 min-h-tap ${restricted ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                        <span className="flex items-center gap-3">
+                          <CheckMark state={checked} />
                           <span className={`text-sm font-bold ${restricted ? "text-dim" : "text-fg-2"}`}>
                             {BOX_LABELS[box]}
                           </span>
-                        </div>
-                        <div className="flex items-center gap-2">
+                        </span>
+                        <span className="flex items-center gap-2">
                           <span className={`text-sm font-bold ${restricted ? "text-dim" : "text-primary"}`}>
                             {count}件
                           </span>
                           {restricted && <span className="text-xs text-dim">対象外</span>}
-                        </div>
-                      </label>
+                        </span>
+                      </button>
 
                       {/* 移動アクションでチェック済みの場合: 移動先ボタンを表示 */}
                       {action === "move" && checked && !restricted && (
@@ -229,7 +225,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
                                 key={dest}
                                 disabled={isSame}
                                 onClick={() => setBoxDest(key, dest)}
-                                className={`px-2.5 py-1 rounded text-xs font-bold border transition
+                                className={`px-3 min-h-9 pointer-coarse:min-h-tap rounded-full text-xs font-bold border transition
                                   ${isSame
                                     ? "bg-sunken border-line text-dim cursor-not-allowed"
                                     : isSelected

@@ -37,10 +37,10 @@ function TabEditBody({ app }: { app: MailAppHook }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-scrim z-50 flex items-center justify-center p-4" onClick={handleClose}>
-      <div className="bg-app rounded-lg shadow-2xl w-full max-w-lg flex flex-col border border-line" style={{ maxHeight: "85dvh" }} onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 bg-scrim z-50 flex items-end justify-center sm:items-center sm:p-4 rm-fade-in" onClick={handleClose}>
+      <div className="bg-app rounded-t-[20px] sm:rounded-card shadow-sheet sm:shadow-pop w-full sm:max-w-lg max-h-[92dvh] sm:max-h-[85dvh] flex flex-col border border-line rm-sheet-in pb-[env(safe-area-inset-bottom)] sm:pb-0" onClick={(e) => e.stopPropagation()}>
         <div className="p-4 border-b border-line flex items-center gap-3 flex-shrink-0">
-          {editingId !== null && <button onClick={() => setEditingId(null)} className="text-muted hover:text-fg font-bold text-lg transition">←</button>}
+          {editingId !== null && <button onClick={() => setEditingId(null)} className="text-muted hover:text-fg font-bold text-lg transition w-11 h-11 -ml-2 flex items-center justify-center flex-shrink-0" aria-label="戻る">←</button>}
           <div className="flex-1 min-w-0">
             <h2 className="text-lg font-bold text-fg">{editingId === null ? "タブを編集" : editingId === "new" ? "タブを追加" : "タブの条件"}</h2>
             {editingId === null && <p className="text-[11px] text-faint mt-1">条件に合うメールを含むチャットだけを出す、表示専用のタブです（メールは動かしません）。名前は条件から自動で付きます</p>}
@@ -50,7 +50,7 @@ function TabEditBody({ app }: { app: MailAppHook }) {
         {editingId === null ? (
           <div className="flex-1 overflow-y-auto p-3 space-y-2">
             <button onClick={() => openEdit(null)} disabled={tabs.length >= MAX_CUSTOM_TABS}
-              className="w-full text-left px-3 py-2.5 rounded bg-surface text-sm text-fg hover:bg-hover transition font-bold disabled:opacity-40 disabled:pointer-events-none">
+              className="w-full text-left px-3 min-h-tap rounded-xl bg-surface text-sm text-fg hover:bg-hover transition font-bold disabled:opacity-40 disabled:pointer-events-none">
               ＋ 新しいタブを追加{tabs.length >= MAX_CUSTOM_TABS ? `（${MAX_CUSTOM_TABS}個まで）` : ""}
             </button>
             {tabs.length === 0 && <div className="text-xs text-faint text-center py-6">追加したタブはありません</div>}
@@ -59,8 +59,8 @@ function TabEditBody({ app }: { app: MailAppHook }) {
                 {deleteConfirm === tab.id ? (
                   <>
                     <span className="text-xs text-fg-3 flex-1">このタブを削除しますか？（メールは変わりません）</span>
-                    <button onClick={() => { app.actions.deleteTab(tab.id); setDeleteConfirm(null); }} className="text-xs font-bold text-danger-fg hover:text-danger-fg px-2 flex-shrink-0">はい</button>
-                    <button onClick={() => setDeleteConfirm(null)} className="text-xs font-bold text-muted hover:text-fg px-2 flex-shrink-0">いいえ</button>
+                    <button onClick={() => { app.actions.deleteTab(tab.id); setDeleteConfirm(null); }} className="text-xs font-bold text-danger-fg hover:text-danger-fg px-3 min-h-9 pointer-coarse:min-h-tap flex-shrink-0">はい</button>
+                    <button onClick={() => setDeleteConfirm(null)} className="text-xs font-bold text-muted hover:text-fg px-3 min-h-9 pointer-coarse:min-h-tap flex-shrink-0">いいえ</button>
                   </>
                 ) : (
                   <>
@@ -68,8 +68,8 @@ function TabEditBody({ app }: { app: MailAppHook }) {
                       <div className="text-sm font-bold text-fg truncate">{customTabName(tab)}</div>
                       <div className="text-[11px] text-faint truncate">{summarizeAdvanced(tab)}</div>
                     </div>
-                    <button onClick={() => openEdit(tab)} className="text-xs font-bold text-primary hover:text-fg px-2 flex-shrink-0">編集</button>
-                    <button onClick={() => setDeleteConfirm(tab.id)} className="text-xs font-bold text-danger-fg hover:text-danger-fg px-2 flex-shrink-0">削除</button>
+                    <button onClick={() => openEdit(tab)} className="text-xs font-bold text-primary hover:text-fg px-3 min-h-9 pointer-coarse:min-h-tap flex-shrink-0">編集</button>
+                    <button onClick={() => setDeleteConfirm(tab.id)} className="text-xs font-bold text-danger-fg hover:text-danger-fg px-3 min-h-9 pointer-coarse:min-h-tap flex-shrink-0">削除</button>
                   </>
                 )}
               </div>
@@ -88,9 +88,9 @@ function TabEditBody({ app }: { app: MailAppHook }) {
 
         <div className="p-4 border-t border-line flex justify-end items-center gap-3 flex-shrink-0">
           {editingId !== null && saveFailed && <span className="text-[11px] text-danger-fg">保存できませんでした（条件を1つ以上入れ、タブは{MAX_CUSTOM_TABS}個までです）</span>}
-          <button onClick={handleClose} className="px-4 py-2 hover:underline text-fg-3 text-sm">{editingId === null ? "閉じる" : "キャンセル"}</button>
+          <button onClick={handleClose} className="px-4 min-h-11 hover:underline text-fg-3 text-sm">{editingId === null ? "閉じる" : "キャンセル"}</button>
           {editingId !== null && (
-            <button onClick={save} disabled={!hasAdvanced(value)} className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint transition">保存</button>
+            <button onClick={save} disabled={!hasAdvanced(value)} className="px-5 min-h-11 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint transition">保存</button>
           )}
         </div>
       </div>

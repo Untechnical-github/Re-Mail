@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
+import { Select } from "../kit";
 import { PlusAliasInput, SendAsLoadNotice } from "./shared";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
@@ -179,7 +180,7 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
             title={c.isPrimary ? `${nameOf(c.account)} <${c.address}>` : `${c.address}（${c.account} のエイリアス）`}
             disabled={reauth.includes(c.account)}
             onClick={() => setFromChoice(c.address)}
-            className={`text-xs font-bold px-2.5 py-1 rounded-full border transition truncate max-w-[260px] disabled:opacity-50 disabled:cursor-not-allowed ${fromAddress === c.address ? "bg-surface border-primary-strong text-primary" : "bg-sunken border-line text-faint hover:text-fg-3"}`}
+            className={`text-xs font-bold px-3 min-h-9 pointer-coarse:min-h-tap rounded-full border transition truncate max-w-[260px] disabled:opacity-50 disabled:cursor-not-allowed ${fromAddress === c.address ? "bg-surface border-primary-strong text-primary" : "bg-sunken border-line text-faint hover:text-fg-3"}`}
           >
             {c.address}
           </button>
@@ -261,7 +262,7 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="宛先を検索、またはメールアドレスを入力"
-          className="w-full bg-sunken text-sm text-fg-2 px-3 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-primary"
+          className="w-full bg-sunken text-sm text-fg-2 px-3 min-h-9 pointer-coarse:min-h-tap rounded-xl focus:outline-none focus:ring-1 focus:ring-primary"
           autoFocus
         />
       </div>
@@ -281,20 +282,15 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
             <div className="text-xs font-bold text-muted mb-1.5 px-2">選択中の宛先</div>
             <div className="flex flex-col gap-1">
               {selected.map((id) => (
-                <div key={id} className="p-2 bg-[rgba(88,101,242,0.15)] rounded">
+                <div key={id} className="p-2 bg-primary/15 rounded">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm text-fg truncate">{getLabel(id)}</span>
-                    <button onClick={() => removeSelected(id)} className="text-fg-3 hover:text-fg font-bold px-2 flex-shrink-0">×</button>
+                    <button type="button" aria-label="この宛先を外す" onClick={() => removeSelected(id)} className="text-fg-3 hover:text-fg font-bold min-w-9 min-h-9 pointer-coarse:min-w-tap pointer-coarse:min-h-tap flex-shrink-0">×</button>
                   </div>
                   {(isRecipients || isForward) && (
                     <div className="mt-1.5">
-                      <select
-                        value={roles[id] || "to"}
-                        onChange={(e) => setRoles(prev => ({ ...prev, [id]: e.target.value as RecipientRole }))}
-                        className="bg-sunken text-xs text-fg-2 rounded px-1.5 py-1.5 max-w-full"
-                      >
-                        {(Object.keys(ROLE_LABELS) as RecipientRole[]).map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
-                      </select>
+                      <Select label="宛先の種類（To／Cc／Bcc）" className="w-48 max-w-full" value={roles[id] || "to"} onChange={(v) => setRoles(prev => ({ ...prev, [id]: v }))}
+                        options={(Object.keys(ROLE_LABELS) as RecipientRole[]).map(r => ({ value: r, label: ROLE_LABELS[r] }))} />
                       {ROLE_HINTS[roles[id] || "to"] && <div className="text-[11px] text-muted mt-1">{ROLE_HINTS[roles[id] || "to"]}</div>}
                     </div>
                   )}

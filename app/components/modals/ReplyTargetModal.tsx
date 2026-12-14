@@ -4,6 +4,7 @@ import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
+import { Button, Chip } from "../kit";
 
 // 入力欄の「返信元を選択」。上に検索モーダルと同じ形の検索（タブ・並び替え・場所の絞り込み。入力中は読み込み済みのメールを絞るだけで、
 // Gmail は「検索」ボタンか Enter のときだけ探す）を置き、その下に今のチャットのメールを出す。選べるのは送信元と同じアカウントのメールだけ
@@ -85,11 +86,11 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
         <button
           disabled={!selectable}
           onClick={() => { chooseReplyTarget(m); safeBack(); }}
-          className="px-3 py-1.5 bg-primary hover:bg-primary-strong text-white text-xs font-bold rounded flex-shrink-0 disabled:bg-control disabled:text-muted"
+          className="px-4 min-h-9 pointer-coarse:min-h-tap bg-primary hover:bg-primary-strong text-white text-xs font-bold rounded-full flex-shrink-0 disabled:bg-control disabled:text-muted"
         >
           選択
         </button>
-        <button onClick={() => openEmailModal(m)} className="px-3 py-1.5 bg-sunken hover:bg-active text-fg-2 text-xs font-bold rounded flex-shrink-0">詳細</button>
+        <button onClick={() => openEmailModal(m)} className="px-4 min-h-9 pointer-coarse:min-h-tap bg-sunken hover:bg-active text-fg-2 text-xs font-bold rounded-full flex-shrink-0">詳細</button>
       </div>
     );
   };
@@ -107,28 +108,23 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
             onChange={(e) => setKeyword(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runGmailSearch(); } }}
             placeholder="ほかのチャットのメールを検索..."
-            className="flex-1 min-w-0 bg-sunken text-sm text-fg-2 px-3 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-primary"
+            className="flex-1 min-w-0 bg-sunken text-base text-fg-2 px-4 min-h-11 rounded-full focus:outline-none focus:ring-2 focus:ring-primary"
           />
           <button type="button" onClick={() => { void runGmailSearch(); }} disabled={!kw || isServerSearching}
-            className="px-3 py-1.5 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint flex-shrink-0">
+            className="px-5 min-h-11 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint flex-shrink-0">
             {isServerSearching ? "検索中…" : "検索"}
           </button>
         </div>
         {kw && (
           <>
             <div className="flex gap-1 mt-2 overflow-x-auto scrollbar-none">
-              {TABS.map(([t, label]) => (
-                <button key={t} onClick={() => setTab(t)} className={`px-2.5 py-1 rounded text-xs font-bold transition flex-shrink-0 ${tab === t ? "bg-primary text-white" : "bg-surface-2 text-muted hover:bg-active"}`}>{label}</button>
-              ))}
+              {TABS.map(([t, label]) => <Chip key={t} selected={tab === t} onClick={() => setTab(t)}>{label}</Chip>)}
             </div>
-            <div className="flex flex-wrap items-center gap-1 mt-2 text-[11px] font-bold">
-              <button onClick={() => setSortOrder("newest")} className={`px-2 py-1 rounded ${sortOrder === "newest" ? "bg-primary text-white" : "bg-surface-2 text-muted hover:bg-active"}`}>新しい順</button>
-              <button onClick={() => setSortOrder("oldest")} className={`px-2 py-1 rounded ${sortOrder === "oldest" ? "bg-primary text-white" : "bg-surface-2 text-muted hover:bg-active"}`}>古い順</button>
+            <div className="flex flex-wrap items-center gap-1.5 mt-2">
+              <Chip selected={sortOrder === "newest"} onClick={() => setSortOrder("newest")}>新しい順</Chip>
+              <Chip selected={sortOrder === "oldest"} onClick={() => setSortOrder("oldest")}>古い順</Chip>
               {(Object.keys(SEARCH_BOX_LABELS) as BoxKey[]).map(key => (
-                <label key={key} className="flex items-center gap-1 cursor-pointer bg-surface-2 px-2 py-1 rounded hover:bg-active">
-                  <input type="checkbox" checked={boxFilter[key]} onChange={(e) => setBoxFilter(prev => ({ ...prev, [key]: e.target.checked }))} className="accent-primary" />
-                  {SEARCH_BOX_LABELS[key]}
-                </label>
+                <Chip key={key} selected={boxFilter[key]} onClick={() => setBoxFilter(prev => ({ ...prev, [key]: !prev[key] }))}>{SEARCH_BOX_LABELS[key]}</Chip>
               ))}
             </div>
           </>
@@ -149,7 +145,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
         {currentMsgs.length === 0 && <div className="text-faint text-sm p-4 text-center">このチャットにはまだメッセージがありません</div>}
       </div>
       <div className="p-4 border-t border-line flex justify-end">
-        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
+        <Button variant="ghost" onClick={() => safeBack()}>キャンセル</Button>
       </div>
     </div>
   );

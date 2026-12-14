@@ -51,7 +51,7 @@ export function LabelEditor({ app, emails, onApplied, onCancel }: { app: MailApp
   };
 
   const commonRow = (id: string, label: string, icon: React.ReactNode) => (
-    <button type="button" onClick={() => toggleCommon(id)} className="w-full flex items-center gap-2 px-2 py-2 rounded text-left text-sm text-fg-2 hover:bg-hover">
+    <button type="button" onClick={() => toggleCommon(id)} className="w-full flex items-center gap-2 px-2 min-h-tap rounded-xl text-left text-sm text-fg-2 hover:bg-hover">
       <TriCheck state={displayedLabelState(labelState(emails, id), pending[id])} />
       {icon}
       <span>{label}</span>
