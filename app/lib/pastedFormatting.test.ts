@@ -44,7 +44,8 @@ describe("書式を選ぶ入口（画面の部品）は出さない", () => {
     const editor = readFileSync(resolve(__dirname, "../components/ComposeEditor.tsx"), "utf8");
     expect(composer).toMatch(/const FORMAT_TOOLBAR_ENABLED = false;/);
     expect(editor).toMatch(/export const SELECTION_FORMAT_BAR_ENABLED = false;/);
-    // 文字を選んだだけでは出ない（画像を選んだときのバーだけ残る）
-    expect(editor).toMatch(/\(SELECTION_FORMAT_BAR_ENABLED && fmt\.hasSelection\) \|\| fmt\.image/);
+    expect(editor).toMatch(/export const IMAGE_SIZE_BAR_ENABLED = false;/);
+    // 文字を選んでも画像を選んでも出ない
+    expect(editor).toMatch(/\(SELECTION_FORMAT_BAR_ENABLED && fmt\.hasSelection\) \|\| \(IMAGE_SIZE_BAR_ENABLED && fmt\.image\)/);
   });
 });

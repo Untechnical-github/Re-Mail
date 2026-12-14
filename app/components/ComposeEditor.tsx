@@ -96,6 +96,10 @@ function ColorGrid({ onPick }: { onPick: (kind: "text" | "background", hex: stri
 // 部品は残してあり、戻すときはこの値を true にする。貼り付けた書式を保って送る動き・下書きで保つ動きには関係しない
 export const SELECTION_FORMAT_BAR_ENABLED = false;
 
+// 画像を選んだときに出すバー（小・最適・元のサイズ・削除）を出すか。2026-12-15 に出さないことにした。部品は残してあり、戻すときはこの値を true にする。
+// 画像の選択・Backspace/Delete での削除・挿入時の大きさ（最適）には関係しない
+export const IMAGE_SIZE_BAR_ENABLED = false;
+
 export function ComposeEditor(props: Props) {
   const { loadSeq, loadHtml, loadImages, allowRemoteImages, disabled, placeholder, bodyEmpty, fullBarOpen, apiRef } = props;
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -196,8 +200,8 @@ export function ComposeEditor(props: Props) {
   );
 
   // 文字を選んだときの小さなバー（スマホでは画面の下＝キーボードの上に出す）
-  // 文字を選んだときの小さな書式バーは 2026-12-14 に出さないことにした（SELECTION_FORMAT_BAR_ENABLED。README §14.4）。画像を選んだときの大きさ・削除のバーは残す
-  const floating = !disabled && ((SELECTION_FORMAT_BAR_ENABLED && fmt.hasSelection) || fmt.image) && fmt.rect;
+  // 文字を選んだときの小さな書式バーは 2026-12-14 に出さないことにした（SELECTION_FORMAT_BAR_ENABLED。README §14.4）。画像を選んだときのバーも 2026-12-15 に出さないことにした（IMAGE_SIZE_BAR_ENABLED）
+  const floating = !disabled && ((SELECTION_FORMAT_BAR_ENABLED && fmt.hasSelection) || (IMAGE_SIZE_BAR_ENABLED && fmt.image)) && fmt.rect;
   const floatStyle: React.CSSProperties | undefined = floating && fmt.rect ? (() => {
     const vv = typeof window !== "undefined" ? window.visualViewport : null;
     const narrow = typeof window !== "undefined" && window.innerWidth < 768;
