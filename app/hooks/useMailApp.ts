@@ -41,6 +41,7 @@ import { chatArchiveOf, filtersReadable, chatArchiveFilter, filtersToCreate, leg
 import { useGmailFilters } from "./useGmailFilters";
 import { useGmailSettings } from "./useGmailSettings";
 import { isListedOtpCached, isListedPromotion } from "../lib/otpDetect";
+import { sortRoomsByTabLatest } from "../lib/chatTabEmails";
 import { roomHiddenFromPersonal, orderAccountTabs, startupAccountTab, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
@@ -814,14 +815,30 @@ export function useMailApp() {
   // 種類のタブ（chatTab）と、一覧の上のアカウント・自分のアドレスのタブ（accountTab）に出すチャット
   const markedListOf = (chatTab: string): RoomKeyStr[] | null =>
     chatTab === "starred" ? starredSenderList : chatTab === "important" ? importantSenderList : chatTab === "promotions" ? promotionSenderList : chatTab === "otp" ? otpSenderList : null;
+  // 種類のタブの「対象メール」の判定（lib/chatTabEmails.ts）。個人チャット・グループは null（全メールが対象）
+  const tabEmailFilter = (chatTab: string): ((e: Email) => boolean) | null => {
+    if (chatTab === "starred") return isListedStarred;
+    if (chatTab === "important") return isListedImportant;
+    if (chatTab === "promotions") return isListedPromotion;
+    if (chatTab === "otp") return isListedOtpCached;
+    const tab = customTabs.find(t => customTabValue(t.id) === chatTab);
+    if (!tab) return null;
+    const me = session?.user?.email || "";
+    return e => emailMatchesTab(e, tab, me, ownContextOf(e));
+  };
   const listForChatTab = (chatTab: string, accountTab: string): RoomKeyStr[] => {
     const marked = markedListOf(chatTab);
     if (marked) return marked.filter(r => isRoomVisibleIn(accountTab, r));
     const customId = customTabIdOf(chatTab);
     const rooms = allTabsSenderList.filter(r => isRoomVisibleIn(accountTab, r));
-    if (customId) { const set = customRoomSets[customId]; return set ? rooms.filter(r => set.has(r)) : []; }
+    // 個人チャット以外のタブの並びは、共通設定の「並び順」を使わず、対象メールのうち最新のものの受信順（新しい順）
+    const byTabLatest = (list: RoomKeyStr[]) => sortRoomsByTabLatest(list, r => groupedEmails[r] || [], tabEmailFilter(chatTab), {
+      pinned: r => !!roomConfigs[r]?.isPinned,
+      draft: r => draftChats.includes(r) && (groupedEmails[r] || []).length === 0,
+    });
+    if (customId) { const set = customRoomSets[customId]; return set ? byTabLatest(rooms.filter(r => set.has(r))) : []; }
     if (chatTab === "individual") return rooms.filter(r => chatConfigTab(roomConfigs[r]) === "individual" && !hiddenPersonalRooms.has(r));
-    return rooms.filter(r => chatConfigTab(roomConfigs[r]) === chatTab);
+    return byTabLatest(rooms.filter(r => chatConfigTab(roomConfigs[r]) === chatTab));
   };
   // そのチャットが、その種類のタブに出るか（開いたチャットに合わせてタブを切り替えるかの判断）
   function chatTabContains(chatTab: string, room: RoomKeyStr): boolean {
@@ -1097,7 +1114,7 @@ export function useMailApp() {
       addComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, chooseReplyTarget, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),
     },
-    computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, customTabPendingCount: customTabPending.length, pinnedChats, nameChangedChats, starredMsgsInChat, contactDirectory, groupReplyPools, findBarMatches, emailRoomMap, roomOfEmail },
+    computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, tabEmailFilter, customTabPendingCount: customTabPending.length, pinnedChats, nameChangedChats, starredMsgsInChat, contactDirectory, groupReplyPools, findBarMatches, emailRoomMap, roomOfEmail },
     refs: { touchTimer, hasPushedSelectRef, activeLoadRef, searchTimeoutRef, editorApiRef }
   };
 }

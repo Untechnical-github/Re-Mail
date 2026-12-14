@@ -125,13 +125,3 @@ export function isListedOtpCached(e: OtpInput & Pick<Email, "id"> & Partial<Pick
   cache.set(key, v);
   return v;
 }
-
-// OTP タブから開いたチャットのトークに出すメール：OTP のメールだけ（ほかの種類のメールと、その読み込みボタンは出さない）。ほかのタブから開いたときは全メール
-export function emailsForChatTab<T extends OtpInput & Pick<Email, "id"> & Partial<Pick<Email, "accountId" | "partial">>>(chatTab: string, emails: readonly T[]): readonly T[] {
-  return chatTab === "otp" ? emails.filter(isListedOtpCached) : emails;
-}
-
-// OTP タブの一覧の行に出すメール：表示中の場所の最新の OTP メール、なければ別の場所を含めた最新の OTP メール（emails は新しい順）。最新のメールが OTP でなくても、その件名・時刻は出さない
-export function latestOtpEmail<T extends OtpInput & Pick<Email, "id"> & Partial<Pick<Email, "accountId" | "partial">>>(visible: readonly T[], all: readonly T[]): T | undefined {
-  return visible.find(isListedOtpCached) || all.find(isListedOtpCached);
-}

@@ -6,7 +6,7 @@ import type { RoomKeyStr } from "../lib/roomKey";
 import { ActionBar, PinIcon, PlusIcon, WarningIcon } from "./ui";
 import { isShownEmail } from "../lib/visibleBoxes";
 import { isListedStarred, isListedImportant } from "../lib/starred";
-import { latestOtpEmail } from "../lib/otpDetect";
+import { latestTabEmail } from "../lib/chatTabEmails";
 import { customTabValue, customTabName } from "../lib/customTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
@@ -163,12 +163,11 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               // ピン留めしたチャットは、表示中の場所のメールが無くても出す（いちばん新しいメールを見出しにする）。
               // 手動で作ったばかりのメール0通のグループも出す（senderList と同じ決まり）
               const isEmptyManualGroup = allEmails.length === 0 && !!config?.isGroup;
-              // スター付き・重要タブには、表示中の場所の外（アーカイブ）の印の付いたメールだけのチャットも出るので、そのメールを見出しにする
-              // OTP タブでは、そのチャットの最新の OTP メールを見出しにする（最新のメールが OTP でなくても、その件名・時刻は出さない）
-              const latestEmail = state.activeChatTab === "otp"
-                ? latestOtpEmail(visibleEmails, allEmails)
-                : visibleEmails[0] || (config?.isPinned ? allEmails[0] : undefined)
-                || (state.activeChatTab === "starred" ? allEmails.find(isListedStarred) : state.activeChatTab === "important" ? allEmails.find(isListedImportant) : undefined);
+              // 個人チャット・グループ以外のタブでは、そのタブの対象メール（OTP タブなら OTP のメール）のうち最新のものを見出しにする（最新のメールが対象でなくても、その件名・時刻は出さない）
+              const tabFilter = computed.tabEmailFilter(state.activeChatTab);
+              const latestEmail = tabFilter
+                ? latestTabEmail(tabFilter, visibleEmails, allEmails)
+                : visibleEmails[0] || (config?.isPinned ? allEmails[0] : undefined);
               if (!latestEmail && !isDraft && !isEmptyManualGroup) return null;
 
               const isSelected = state.selectedIds.includes(sender);

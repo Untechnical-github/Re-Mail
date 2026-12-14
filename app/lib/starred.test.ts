@@ -43,7 +43,8 @@ describe("starredRooms（スター付きタブのチャット）", () => {
   } as Record<string, Email[]>;
   it("スター付きでゴミ箱・迷惑メールでないメールを含むチャットだけ。アーカイブしたチャットは出さない。表示中の場所の外（アーカイブ）のメールだけのチャットも出す", () => {
     const rooms = starredRooms(grouped, { archived: r => r === "F", pinned: () => false });
-    expect(rooms).toEqual(["E", "C", "A"]);
+    expect(rooms).toEqual(["E", "A", "C"]);
+    // C は最新のメールがスター付きでなくても、並びはスター付きメールの日時（C は 12/1、A は 12/2）で決まる
   });
   it("チャットのピン留めが先、そのあとは新しい順（個人・グループの区別なく同じ扱い）", () => {
     expect(starredRooms(grouped, { archived: () => false, pinned: r => r === "A" })).toEqual(["A", "F", "E", "C"]);
@@ -53,7 +54,7 @@ describe("starredRooms（スター付きタブのチャット）", () => {
   });
 });
 
-describe("markedRooms の byListed（OTP タブの並び：最新の印付きメールの日時）", () => {
+describe("markedRooms（各タブの並び：最新の印付きメールの日時）", () => {
   const grouped = {
     // A: 最新のメールは新しいが OTP ではない（OTP は古い）。B: OTP が新しい
     A: [mail("1", ["INBOX"], "Fri, 5 Dec 2026 10:00:00 +0900"), mail("2", ["STARRED"], "Mon, 1 Dec 2026 10:00:00 +0900")],
@@ -61,12 +62,9 @@ describe("markedRooms の byListed（OTP タブの並び：最新の印付きメ
     C: [mail("4", ["STARRED"], "Tue, 2 Dec 2026 10:00:00 +0900")],
   } as Record<string, Email[]>;
   const none = { archived: () => false, pinned: () => false };
-  it("byListed なしはチャットの最新メール順（今までどおり）", () => {
-    expect(markedRooms(grouped, isListedStarred, none)).toEqual(["A", "B", "C"]);
-  });
-  it("byListed ありは印付きメールの最新の日時の新しい順。ピン留めは先", () => {
-    expect(markedRooms(grouped, isListedStarred, { ...none, byListed: true })).toEqual(["B", "C", "A"]);
-    expect(markedRooms(grouped, isListedStarred, { ...none, byListed: true, pinned: r => r === "A" })).toEqual(["A", "B", "C"]);
+  it("印付きメールの最新の日時の新しい順（印の付いていない新しいメールは並びに使わない）。ピン留めは先", () => {
+    expect(markedRooms(grouped, isListedStarred, none)).toEqual(["B", "C", "A"]);
+    expect(markedRooms(grouped, isListedStarred, { ...none, pinned: r => r === "A" })).toEqual(["A", "B", "C"]);
   });
 });
 

@@ -8,7 +8,7 @@ import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { LinkPreviews } from "./LinkPreviews";
 import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
 import { isInVisibleBoxes, isChatViewReady, BOX_LABELS } from "../lib/visibleBoxes";
-import { emailsForChatTab } from "../lib/otpDetect";
+import { emailsForChatTab } from "../lib/chatTabEmails";
 import { isStarred } from "../lib/starred";
 import { isImportant, messageUserLabels } from "../lib/gmailLabels";
 import { sentRecipientCounts, receivedRole } from "../lib/composeRecipients";
@@ -25,6 +25,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   composer: ReactNode;
 }) {
   const { auth, state, actions, computed, refs } = app;
+  // 開いているチャットのトークに出すメール：個人チャット・グループは全メール、ほかのタブはそのタブの対象メールだけ（lib/chatTabEmails.ts）
+  const chatEmails = state.selectedSender ? emailsForChatTab(computed.tabEmailFilter(state.activeChatTab), computed.groupedEmails[state.selectedSender] || []) : [];
   return (
         <main className={`${state.isMobile ? 'w-full' : 'flex-1'} flex flex-col bg-[#313338] relative cursor-pointer`}>
           {/* メールがあるチャット・新規作成中の下書きチャット・手動で作ったメール0通のグループはトーク画面と入力欄を出す（visibleBoxes.ts の isChatViewReady） */}
@@ -174,12 +176,12 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                   }
                 }}
               >
-                {emailsForChatTab(state.activeChatTab, computed.groupedEmails[state.selectedSender!] || []).length === 0 && (
+                {chatEmails.length === 0 && (
                   <div className="flex-1 flex items-center justify-center text-gray-500 text-sm cursor-default">
                     まだメッセージがありません。最初のメッセージを送信しましょう。
                   </div>
                 )}
-                {emailsForChatTab(state.activeChatTab, computed.groupedEmails[state.selectedSender!] || []).map((email) => {
+                {chatEmails.map((email) => {
                     const isTrash = email.labelIds?.includes("TRASH");
                     const isSpam = email.labelIds?.includes("SPAM");
                     const isInbox = email.labelIds?.includes("INBOX");
@@ -253,7 +255,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     // 場所は、選択中と、読み込みボタンで出したほかの場所のメールだけ文字で出す（色分けは廃止した）
                     const showBoxName = state.selectionMode.startsWith("msg_") || !isCurrentBox;
 
-                    const msgIdx = emailsForChatTab(state.activeChatTab, computed.groupedEmails[state.selectedSender!] || []).indexOf(email);
+                    const msgIdx = chatEmails.indexOf(email);
                     const isCollapsed = state.collapseLinesCount !== null && !state.expandedMsgIds.includes(email.id);
                     // Discord風の「返信先」チップ用: このメッセージがどのメッセージへの返信かを解決する
                     const replyTarget = (email.replyToId || email.inReplyTo)
@@ -277,7 +279,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                               e.stopPropagation();
                               if (isActionGrayedOut) return;
                               if (e.shiftKey && lastMsgIdxRef.current >= 0 && state.selectionMode.startsWith("msg_")) {
-                                const allMsgs = emailsForChatTab(state.activeChatTab, computed.groupedEmails[state.selectedSender!] || []);
+                                const allMsgs = chatEmails;
                                 const min = Math.min(msgIdx, lastMsgIdxRef.current);
                                 const max = Math.max(msgIdx, lastMsgIdxRef.current);
                                 const rangeIds = allMsgs.slice(min, max + 1).map((m) => m.id);
@@ -332,7 +334,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                                 if (isActionGrayedOut) return;
                                 if (state.selectionMode.startsWith("msg_")) {
                                   if (e.shiftKey && lastMsgIdxRef.current >= 0) {
-                                    const allMsgs = emailsForChatTab(state.activeChatTab, computed.groupedEmails[state.selectedSender!] || []);
+                                    const allMsgs = chatEmails;
                                     const min = Math.min(msgIdx, lastMsgIdxRef.current);
                                     const max = Math.max(msgIdx, lastMsgIdxRef.current);
                                     const rangeIds = allMsgs.slice(min, max + 1).map((m) => m.id);

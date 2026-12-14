@@ -89,7 +89,7 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
         <div className="text-[11px] text-gray-500 mb-3">どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます</div>
         {/* Re:Mail 独自の表示の設定（共通設定 uiPrefs。app/lib/uiPrefs.ts） */}
         {([
-          ["並び順", CHAT_SORT_CHOICES, app.state.uiPrefs.chatSort || "date", (v: string) => app.actions.setUiPrefs({ chatSort: v as ChatSort })],
+          ["並び順（個人チャット）", CHAT_SORT_CHOICES, app.state.uiPrefs.chatSort || "date", (v: string) => app.actions.setUiPrefs({ chatSort: v as ChatSort })],
           ["テーマ", THEME_CHOICES, app.state.uiPrefs.theme || "dark", (v: string) => app.actions.setUiPrefs({ theme: v as Theme })],
           ["文字サイズ", FONT_SIZE_CHOICES, app.state.uiPrefs.fontSize || "normal", (v: string) => app.actions.setUiPrefs({ fontSize: v as FontSize })],
           ["Enter キーで送信", [{ value: "off", label: "オフ" }, { value: "on", label: "オン" }], app.state.uiPrefs.enterToSend ? "on" : "off", (v: string) => app.actions.setUiPrefs({ enterToSend: v === "on" })],
