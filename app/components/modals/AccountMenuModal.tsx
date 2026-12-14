@@ -1,5 +1,6 @@
 import { signOut } from "next-auth/react";
 import { WarningIcon } from "../ui";
+import { Button, IconButton, RowIcon, SettingsGroup, SettingsRow } from "../kit";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { clearDeviceData } from "../../lib/deviceData";
 
@@ -12,88 +13,80 @@ export function AccountMenuModal({ app, logoutConfirm, setLogoutConfirm }: { app
   const profiles = app.state.linkedAccountProfiles as Record<string, { name?: string; picture?: string }>;
   const reauth = (app.state.reauthNeededAccounts as string[]) || [];
   return (
-  <div className="p-5">
-    <div className="flex items-center justify-between mb-4">
+  <div className="px-4 pb-5 pt-2">
+    <div className="flex items-center justify-between mb-4 min-h-tap">
       <h2 className="text-lg font-bold text-fg">ログイン中のアカウント</h2>
-      <button onClick={() => { setLogoutConfirm(null); safeBack(); }} className="text-muted hover:text-fg font-bold text-lg px-1 transition flex-shrink-0">×</button>
+      <IconButton label="閉じる" onClick={() => { setLogoutConfirm(null); safeBack(); }} className="-mr-2 text-lg font-bold">×</IconButton>
     </div>
 
-    <div className="flex flex-col gap-1 mb-4">
+    <SettingsGroup className="mb-4">
       {accounts.map((a) => {
         const needsReauth = reauth.includes(a);
         const profile = a === me ? { name: app.auth?.session?.user?.name || undefined, picture: app.auth?.session?.user?.image || undefined } : profiles?.[a];
         return (
-          <div key={a} className="bg-surface rounded px-3 py-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
+          <div key={a} className="px-4 py-3">
+            <div className="flex items-center justify-between gap-2 min-h-10">
+              <div className="flex items-center gap-3 min-w-0">
                 {/* eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ） */}
                 <img
                   src={profile?.picture || `/api/avatar?name=${encodeURIComponent(profile?.name || a)}`}
                   alt=""
                   referrerPolicy="no-referrer"
-                  className="w-8 h-8 rounded-full flex-shrink-0"
+                  className="w-10 h-10 rounded-full flex-shrink-0"
                 />
                 <div className="min-w-0">
-                  {profile?.name && <div className="text-sm font-bold text-fg-2 truncate">{profile.name}</div>}
-                  <div className={`truncate ${profile?.name ? "text-[11px] text-muted" : "text-sm text-fg-2"}`}>{a}</div>
+                  {profile?.name && <div className="text-sm font-bold text-fg truncate">{profile.name}</div>}
+                  <div className={`truncate ${profile?.name ? "text-xs text-muted" : "text-sm text-fg-2"}`}>{a}</div>
                 </div>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex items-center gap-1 flex-shrink-0">
                 {logoutConfirm === a ? (
                   <>
-                    <button onClick={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }} className="text-xs font-bold text-danger-fg hover:text-danger-fg px-1">はい</button>
-                    <button onClick={() => setLogoutConfirm(null)} className="text-xs font-bold text-muted hover:text-fg px-1">いいえ</button>
+                    <Button size="sm" variant="danger" onClick={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }}>はい</Button>
+                    <Button size="sm" variant="secondary" onClick={() => setLogoutConfirm(null)}>いいえ</Button>
                   </>
                 ) : (
                   <>
                     {needsReauth && (
-                      <button
+                      <Button size="sm" variant="secondary" className="text-pin"
                         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
                         onClick={() => { window.location.href = "/api/accounts/connect"; }}
-                        className="text-xs font-bold text-pin hover:text-fg px-2 flex items-center gap-1"
                         title="ログインが切れています。再ログインしてください"
                       >
                         <WarningIcon className="w-3.5 h-3.5" /> 再ログイン
-                      </button>
+                      </Button>
                     )}
-                    <button onClick={() => setLogoutConfirm(a)} className="text-xs font-bold text-danger-fg hover:text-danger-fg px-2">ログアウト</button>
+                    <Button size="sm" variant="ghost" className="text-danger-fg" onClick={() => setLogoutConfirm(a)}>ログアウト</Button>
                   </>
                 )}
               </div>
             </div>
             {logoutConfirm === a && (
-              <div className="text-[11px] text-muted mt-1">このアカウントだけログアウトします。ほかのアカウントはそのまま使えます。このアカウントの設定は残り、もう一度ログインすれば元どおりに使えます</div>
+              <div className="text-xs text-muted mt-1.5">このアカウントだけログアウトします。ほかのアカウントはそのまま使えます。このアカウントの設定は残り、もう一度ログインすれば元どおりに使えます</div>
             )}
             {needsReauth && logoutConfirm !== a && (
-              <div className="text-[11px] text-pin mt-1">
+              <div className="text-xs text-pin mt-1.5">
                 ログインが切れているため、このアカウントのメールが読み込めていません。「再ログイン」からログインし直してください。
               </div>
             )}
           </div>
         );
       })}
-    </div>
+    </SettingsGroup>
 
-    <div className="flex flex-col gap-2">
-      <button
+    <SettingsGroup>
+      <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="別のアカウントでもログイン" chevron={false}
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
-        onClick={() => { window.location.href = "/api/accounts/connect"; }}
-        className="w-full text-left px-3 py-2.5 rounded bg-surface text-sm text-fg-2 hover:bg-hover transition font-bold"
-      >
-        + 別のアカウントでもログイン
-      </button>
-      <button
+        onClick={() => { window.location.href = "/api/accounts/connect"; }} />
+      <SettingsRow icon={<RowIcon name="logout" color="red" />} danger chevron={false}
+        title={accounts.length > 1 ? "すべてのアカウントからログアウト" : "ログアウト"}
         onClick={async () => {
           // ログアウトの前に、この端末の新着通知を止め、端末に残したメールの中身・下書き・添付を消す（共有の PC で次の人に見られないように）
           await app.actions.disableNotificationsOnDevice();
           await clearDeviceData();
           await signOut({ callbackUrl: "/" });
-        }}
-        className="w-full text-left px-3 py-2.5 rounded bg-surface text-sm text-danger-fg hover:bg-hover transition font-bold"
-      >
-        {accounts.length > 1 ? "すべてのアカウントからログアウト" : "ログアウト"}
-      </button>
-    </div>
+        }} />
+    </SettingsGroup>
   </div>
   );
 }

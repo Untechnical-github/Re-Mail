@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ariaChecked, moveIndex, isNavKey, badgeLabel, BADGE_MAX } from "./uiKit";
+import { ariaChecked, moveIndex, isNavKey, badgeLabel, BADGE_MAX, filterOptions, MAX_OPTION_SEARCH } from "./uiKit";
 
 describe("ariaChecked", () => {
   it("3つの状態と真偽を aria-checked にする", () => {
@@ -63,5 +63,22 @@ describe("badgeLabel", () => {
     expect(badgeLabel(BADGE_MAX + 1)).toBe("99+");
     expect(badgeLabel(12, 9)).toBe("9+");
     expect(badgeLabel(2.7)).toBe("2");
+  });
+});
+
+describe("filterOptions", () => {
+  const opts = [{ text: "日本語" }, { text: "English (US)" }, { text: "Français" }, {}];
+  it("空・空白だけなら全部", () => {
+    expect(filterOptions(opts, "")).toHaveLength(4);
+    expect(filterOptions(opts, "   ")).toHaveLength(4);
+  });
+  it("大文字小文字と前後の空白を無視して含むものだけ", () => {
+    expect(filterOptions(opts, " english ")).toEqual([{ text: "English (US)" }]);
+    expect(filterOptions(opts, "語")).toEqual([{ text: "日本語" }]);
+    expect(filterOptions(opts, "zzz")).toEqual([]);
+  });
+  it("入力は上限で切る", () => {
+    const long = [{ text: "a".repeat(MAX_OPTION_SEARCH) }];
+    expect(filterOptions(long, "a".repeat(MAX_OPTION_SEARCH + 40))).toHaveLength(1);
   });
 });

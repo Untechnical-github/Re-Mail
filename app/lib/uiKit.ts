@@ -43,3 +43,12 @@ export function badgeLabel(count: number, max: number = BADGE_MAX): string {
   const n = Math.floor(count);
   return n > max ? `${max}+` : String(n);
 }
+
+// 検索できる選択（Select の searchable）：選択肢の文字に、入力を含むものだけ残す（大文字小文字・前後の空白は無視。空なら全部）。
+// 入力の長さには上限を置く（MAX_OPTION_SEARCH）
+export const MAX_OPTION_SEARCH = 60;
+export function filterOptions<T extends { text?: string }>(options: readonly T[], query: string): T[] {
+  const q = query.trim().slice(0, MAX_OPTION_SEARCH).toLowerCase();
+  if (!q) return [...options];
+  return options.filter(o => (o.text ?? "").toLowerCase().includes(q));
+}

@@ -1,7 +1,7 @@
 // 設定画面のアカウントのタブに出す Gmail の設定（README §14.6）。値は Gmail が正で、開いたときに読み、保存で Gmail に書く。
 // 送信元の名前と署名（sendAs ごと）・自動返信・言語・ブロック（Gmail のフィルター。gmailSettings.ts）
 import { useEffect, useState } from "react";
-import { segmentClass } from "../kit";
+import { Button, Checkbox, DatePicker, Select, SettingsGroup, ToggleRow } from "../kit";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { GmailSettingsLoad, GmailSettingsSaveResult } from "../../hooks/useGmailSettings";
 import type { SendAsInfo } from "../../lib/replyCompose";
@@ -12,11 +12,8 @@ import {
   dateInputToStart, dateInputToEnd, startToDateInput, endToDateInput,
 } from "../../lib/gmailSettings";
 
-const box = "bg-surface rounded p-3 mt-3";
-const title = "text-sm font-bold text-fg-2 mb-2";
-const input = "w-full min-w-0 bg-sunken text-sm text-fg px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-primary";
-const saveBtn = "px-3 py-2 rounded text-sm font-bold bg-primary text-white disabled:opacity-40";
-const toggleClass = segmentClass;
+const pad = "px-4 py-3";
+const input = "w-full min-w-0 min-h-tap bg-sunken text-sm text-fg px-4 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary";
 
 function LoadNote({ status }: { status: GmailSettingsLoad<unknown>["status"] | AccountFilters["status"] | undefined }) {
   if (status === "loading" || status === undefined) return <div className="text-xs text-faint">読み込み中…</div>;
@@ -45,14 +42,14 @@ function SendAsRow({ app, account, s }: { app: MailAppHook; account: string; s: 
     else { setError(r.message); app.actions.showErrorToast(r.message); }
   };
   return (
-    <div className="bg-sunken/40 rounded p-2 mt-2">
-      <div className="text-xs font-bold text-fg-3 mb-1 break-all">{s.sendAsEmail}</div>
+    <div className={pad}>
+      <div className="text-xs font-bold text-fg-3 mb-1.5 break-all">{s.sendAsEmail}</div>
       <input value={name} maxLength={DISPLAY_NAME_MAX} onChange={e => setName(e.target.value)} placeholder="名前" className={`${input} mb-2`} />
       <textarea value={sig} maxLength={SIGNATURE_MAX} rows={3} onChange={e => setSig(e.target.value)} placeholder="署名" className={`${input} resize-y`} />
-      {sigChanged && signatureHasFormatting(s.signature) && <div className="text-[11px] text-pin mt-1">保存すると署名のリンク・画像・書式が外れます</div>}
-      {error && <div className="text-[11px] text-danger-fg mt-1">{error}</div>}
+      {sigChanged && signatureHasFormatting(s.signature) && <div className="text-xs text-pin mt-1">保存すると署名のリンク・画像・書式が外れます</div>}
+      {error && <div className="text-xs text-danger-fg mt-1">{error}</div>}
       <div className="flex justify-end mt-2">
-        <button disabled={busy || (!nameChanged && !sigChanged)} onClick={() => { void save(); }} className={saveBtn}>保存</button>
+        <Button disabled={busy || (!nameChanged && !sigChanged)} onClick={() => { void save(); }}>保存</Button>
       </div>
     </div>
   );
@@ -74,25 +71,21 @@ function VacationForm({ app, account, initial }: { app: MailAppHook; account: st
   };
   return (
     <>
-      <div className="flex gap-2 mb-2">
-        <button onClick={() => setV({ ...v, enableAutoReply: false })} className={toggleClass(!v.enableAutoReply)}>オフ</button>
-        <button onClick={() => setV({ ...v, enableAutoReply: true })} className={toggleClass(v.enableAutoReply)}>オン</button>
-      </div>
-      <div className="flex gap-2 mb-2 items-center text-xs text-muted">
-        <span className="flex-shrink-0">開始</span>
-        <input type="date" value={start} onChange={e => setStart(e.target.value)} className={input} />
-        <span className="flex-shrink-0">終了</span>
-        <input type="date" value={end} onChange={e => setEnd(e.target.value)} className={input} />
-      </div>
-      <input value={v.responseSubject} maxLength={VACATION_SUBJECT_MAX} onChange={e => setV({ ...v, responseSubject: e.target.value })} placeholder="件名" className={`${input} mb-2`} />
-      <textarea value={v.bodyText} maxLength={VACATION_BODY_MAX} rows={4} onChange={e => setV({ ...v, bodyText: e.target.value })} placeholder="本文" className={`${input} resize-y mb-2`} />
-      <label className="flex items-center gap-2 text-xs text-fg-3 mb-2">
-        <input type="checkbox" checked={v.restrictToContacts} onChange={e => setV({ ...v, restrictToContacts: e.target.checked })} />
-        連絡先にだけ返信する
-      </label>
-      {error && <div className="text-[11px] text-danger-fg mb-1">{error}</div>}
-      <div className="flex justify-end">
-        <button disabled={busy} onClick={() => { void save(); }} className={saveBtn}>保存</button>
+      <ToggleRow title="自動返信をオンにする" checked={v.enableAutoReply} onChange={on => setV({ ...v, enableAutoReply: on })} />
+      <div className={pad}>
+        <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 items-center mb-3 text-xs text-muted">
+          <span>開始</span>
+          <DatePicker label="開始日" value={start} onChange={setStart} />
+          <span>終了</span>
+          <DatePicker label="終了日" value={end} onChange={setEnd} />
+        </div>
+        <input value={v.responseSubject} maxLength={VACATION_SUBJECT_MAX} onChange={e => setV({ ...v, responseSubject: e.target.value })} placeholder="件名" className={`${input} mb-2`} />
+        <textarea value={v.bodyText} maxLength={VACATION_BODY_MAX} rows={4} onChange={e => setV({ ...v, bodyText: e.target.value })} placeholder="本文" className={`${input} resize-y mb-2`} />
+        <Checkbox label="連絡先にだけ返信する" checked={v.restrictToContacts} onChange={on => setV({ ...v, restrictToContacts: on })} className="mb-1" />
+        {error && <div className="text-xs text-danger-fg mb-1">{error}</div>}
+        <div className="flex justify-end">
+          <Button disabled={busy} onClick={() => { void save(); }}>保存</Button>
+        </div>
       </div>
     </>
   );
@@ -123,14 +116,14 @@ function BlockList({ app, account }: { app: MailAppHook; account: string }) {
     if (!r.ok) app.actions.showErrorToast(r.scope ? "Gmail のフィルターを変える権限がありません。このアカウントで再ログインしてください" : "解除できませんでした。通信を確かめて、もう一度押してください");
   };
   return (
-    <>
+    <div className={pad}>
       {(!st || st.status === "loading" || st.status === "error" || st.status === "reauth") && <LoadNote status={st?.status} />}
       {list.length > 0 && (
-        <div className="flex flex-col gap-1 mb-2">
+        <div className="flex flex-col gap-1.5 mb-2">
           {list.map(b => (
-            <div key={b.id} className="flex items-center gap-2 bg-sunken rounded px-2 py-1 text-xs text-fg-3">
+            <div key={b.id} className="flex items-center gap-2 bg-sunken rounded-xl px-3 min-h-9 pointer-coarse:min-h-tap text-xs text-fg-3">
               <span className="truncate flex-1" title={b.address}>{b.address}</span>
-              <button disabled={busy} onClick={() => { void remove(b.id); }} className="text-muted hover:text-fg flex-shrink-0 disabled:opacity-40">解除</button>
+              <button disabled={busy} onClick={() => { void remove(b.id); }} className="text-muted hover:text-fg flex-shrink-0 min-h-9 px-2 font-bold disabled:opacity-40">解除</button>
             </div>
           ))}
         </div>
@@ -140,12 +133,12 @@ function BlockList({ app, account }: { app: MailAppHook; account: string }) {
           type="email" value={text} maxLength={MAX_BLOCK_INPUT} placeholder="user@example.com"
           onChange={e => { setText(e.target.value); setError(null); }}
           onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing && !busy) void add(); }}
-          className={`${input} flex-1`}
+          className={`${input} flex-1 rounded-full px-4`}
         />
-        <button disabled={busy || !text.trim()} onClick={() => { void add(); }} className={saveBtn}>追加</button>
+        <Button disabled={busy || !text.trim()} onClick={() => { void add(); }}>追加</Button>
       </div>
-      {error && <div className="text-[11px] text-danger-fg mt-1">{error}</div>}
-    </>
+      {error && <div className="text-xs text-danger-fg mt-1">{error}</div>}
+    </div>
   );
 }
 
@@ -173,31 +166,28 @@ export function GmailAccountSettings({ app, account }: { app: MailAppHook; accou
   const langOptions = langValue && !GMAIL_LANGUAGES.some(l => l.code === langValue) ? [{ code: langValue, label: langValue }, ...GMAIL_LANGUAGES] : GMAIL_LANGUAGES;
   return (
     <>
-      <div className={box}>
-        <div className={title}>名前と署名</div>
-        {!sendAs ? <div className="text-xs text-faint">読み込み中…</div> : sendAs.map(s => <SendAsRow key={`${s.sendAsEmail}\n${s.displayName || ""}\n${s.signature || ""}`} app={app} account={account} s={s} />)}
-      </div>
-      <div className={box}>
-        <div className={title}>自動返信</div>
+      <SettingsGroup title="名前と署名">
+        {!sendAs ? <div className={`${pad} text-xs text-faint`}>読み込み中…</div> : sendAs.map(s => <SendAsRow key={`${s.sendAsEmail}\n${s.displayName || ""}\n${s.signature || ""}`} app={app} account={account} s={s} />)}
+      </SettingsGroup>
+      <SettingsGroup title="自動返信">
         {vacation?.status === "ok" && vacation.value
           ? <VacationForm key={JSON.stringify(vacation.value)} app={app} account={account} initial={vacation.value} />
-          : <LoadNote status={vacation?.status} />}
-      </div>
-      <div className={box}>
-        <div className={title}>言語</div>
+          : <div className={pad}><LoadNote status={vacation?.status} /></div>}
+      </SettingsGroup>
+      <SettingsGroup title="言語">
         {language?.status === "ok"
           ? (
-            <select value={langValue} disabled={langBusy} onChange={e => { void saveLanguage(e.target.value); }} className={input}>
-              {!langValue && <option value="" />}
-              {langOptions.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
-            </select>
+            <div className={pad}>
+              <Select searchable label="言語" value={langValue} disabled={langBusy}
+                options={langOptions.map(l => ({ value: l.code, label: l.label }))}
+                onChange={v => { void saveLanguage(v); }} />
+            </div>
           )
-          : <LoadNote status={language?.status} />}
-      </div>
-      <div className={box}>
-        <div className={title}>ブロック</div>
+          : <div className={pad}><LoadNote status={language?.status} /></div>}
+      </SettingsGroup>
+      <SettingsGroup title="ブロック">
         <BlockList app={app} account={account} />
-      </div>
+      </SettingsGroup>
     </>
   );
 }

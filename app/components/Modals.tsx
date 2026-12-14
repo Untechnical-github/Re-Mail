@@ -22,7 +22,7 @@ export function Modals({ app }: { app: MailAppHook }) {
   // アカウントメニューで「ログアウト」を押したアカウント（確認を出している間だけ）
   const [logoutConfirm, setLogoutConfirm] = useState<string | null>(null);
   // 設定画面で開いているタブ（"common" か、アカウントのアドレス）
-  const [settingsTab, setSettingsTab] = useState<string>("common");
+  const [settingsTab, setSettingsTab] = useState<string>("root");
   const { modal } = app.state;
 
   if (!modal || modal.type === "search" || modal.type === "filter_tool" || modal.type === "tab_edit") return null;

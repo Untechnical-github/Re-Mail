@@ -3,9 +3,10 @@
 // 内製部品（README §14.1）。OS 標準の見た目の部品の代わりに、ここの部品を使う。
 // 色・角丸・動きは globals.css のトークン（bg-app・text-fg・bg-primary・rounded-card など）だけで決め、ライト／ダークはトークンで切り替わる。
 // タップ領域はタッチ端末で最低44px（min-h-tap）。キーボード操作・フォーカスの印・読み上げのラベルはここで持つ。
-// 判定（矢印キーの移動・3つの状態・バッジの数）は app/lib/uiKit.ts
+// 判定（矢印キーの移動・3つの状態・バッジの数・選択肢の検索）は app/lib/uiKit.ts、日付選択の判定は app/lib/calendar.ts
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
-import { ariaChecked, badgeLabel, isNavKey, moveIndex, type CheckState } from "../lib/uiKit";
+import { ariaChecked, badgeLabel, filterOptions, isNavKey, moveIndex, type CheckState } from "../lib/uiKit";
+import { WEEKDAY_LABELS, displayDate, formatDateInput, inRange, isCalendarKey, monthGrid, moveDate, parseDateInput, shiftMonth, todayInput, type YMD } from "../lib/calendar";
 import { avatarHue, avatarInitial } from "../lib/chatListUi";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
@@ -97,6 +98,14 @@ export function Toggle({ checked, onChange, label, disabled, className }: { chec
     </button>
   );
 }
+// 見た目だけのスイッチ（押せる行の中に置く）
+export function SwitchMark({ checked, disabled }: { checked: boolean; disabled?: boolean }) {
+  return (
+    <span aria-hidden="true" className={cx("relative inline-flex flex-shrink-0 items-center w-[52px] h-8 rounded-full transition-colors", checked ? "bg-primary" : "bg-control", disabled && "opacity-40")}>
+      <span className={cx("absolute left-1 w-6 h-6 rounded-full bg-white shadow-sm transition-transform", checked && "translate-x-5")} />
+    </span>
+  );
+}
 
 // ---- チェックボックス ----
 // 見た目だけの印（押せる行の中に置く。全部＝✓、一部だけ＝−、無し＝空）
@@ -122,7 +131,8 @@ export function Checkbox({ checked, onChange, label, disabled, className }: { ch
 }
 
 // ---- ラジオ ----
-export type ChoiceOption<T extends string> = { value: T; label: ReactNode; disabled?: boolean };
+// text は検索できる選択（searchable）で、入力と照らす文字（label が文字列でないときに付ける）
+export type ChoiceOption<T extends string> = { value: T; label: ReactNode; disabled?: boolean; text?: string };
 export function RadioGroup<T extends string>({ value, options, onChange, label, className }: { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label: string; className?: string }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const current = options.findIndex(o => o.value === value);
@@ -218,8 +228,62 @@ export function Menu({ open = true, onClose, items, label }: { open?: boolean; o
   );
 }
 
-// ---- 選択（ドロップダウンの代わり。押すとスマホは下からのシート、PC はボタンの下に一覧を出す） ----
-export function Select<T extends string>({ value, options, onChange, label, disabled, className }: { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label: string; disabled?: boolean; className?: string }) {
+// ---- 選択肢のシート（選択の押した先。スマホは下から、PC は中央。searchable なら上に検索欄を出す〔言語など選択肢が多いもの〕） ----
+const optionText = <T extends string>(o: ChoiceOption<T>): string => o.text ?? (typeof o.label === "string" ? o.label : "");
+export function OptionSheet<T extends string>({ onClose, label, options, value, onChange, searchable = false, z = "z-[95]" }: { onClose: () => void; label: string; options: readonly ChoiceOption<T>[]; value: T; onChange: (v: T) => void; searchable?: boolean; z?: string }) {
+  const [query, setQuery] = useState("");
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const shown = searchable ? filterOptions(options.map(o => ({ ...o, text: optionText(o) })), query) : options;
+  useEffect(() => {
+    // 検索欄は、キーボードで使う端末だけ最初から入力できる状態にする（スマホでは勝手にキーボードを出さない）
+    if (searchable && window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus();
+    else refs.current.find(el => el?.getAttribute("aria-selected") === "true")?.scrollIntoView({ block: "center" });
+  }, [searchable]);
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const current = refs.current.findIndex(el => el === document.activeElement);
+    const next = moveIndex(shown, current, e.key);
+    if (next >= 0) refs.current[next]?.focus();
+  };
+  return (
+    <Sheet onClose={onClose} label={label} z={z}>
+      <div onKeyDown={onKeyDown}>
+        <div className="flex items-center justify-between gap-2 px-4 pt-2 pb-1">
+          <h2 className="text-base font-bold text-fg truncate">{label}</h2>
+          <button type="button" onClick={onClose} className="min-h-9 pointer-coarse:min-h-tap px-2 text-sm font-bold text-muted hover:text-fg transition flex-shrink-0">閉じる</button>
+        </div>
+        {searchable && (
+          <div className="px-3 pb-2">
+            <input ref={inputRef} type="search" value={query} maxLength={MAX_OPTION_SEARCH_INPUT} onChange={e => setQuery(e.target.value)} placeholder="検索" aria-label={`${label}を検索`}
+              className="w-full min-h-tap bg-sunken text-sm text-fg px-4 rounded-full focus:outline-none focus:ring-2 focus:ring-primary" />
+          </div>
+        )}
+        <ul role="listbox" aria-label={label} className="p-1.5">
+          {shown.map((o, i) => {
+            const on = o.value === value;
+            return (
+              <li key={o.value} role="presentation">
+                <button ref={el => { refs.current[i] = el; }} type="button" role="option" aria-selected={on} disabled={o.disabled}
+                  onClick={() => { onChange(o.value); onClose(); }}
+                  className={cx("w-full flex items-center justify-between gap-3 min-h-tap px-3 rounded-xl text-sm text-left transition hover:bg-hover focus-visible:bg-hover disabled:opacity-40", on ? "text-primary font-bold" : "text-fg-2")}>
+                  <span className="min-w-0 truncate">{o.label}</span>
+                  {on && <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 8.5l3 3 6-7" /></svg>}
+                </button>
+              </li>
+            );
+          })}
+          {shown.length === 0 && <li role="presentation" className="px-3 py-6 text-sm text-faint text-center">見つかりませんでした</li>}
+        </ul>
+      </div>
+    </Sheet>
+  );
+}
+const MAX_OPTION_SEARCH_INPUT = 60;
+
+// ---- 選択（ドロップダウンの代わり。押すとスマホは下からのシート、PC はボタンの下に一覧を出す。searchable なら両方とも検索できるシート） ----
+export function Select<T extends string>({ value, options, onChange, label, disabled, className, searchable = false }: { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label: string; disabled?: boolean; className?: string; searchable?: boolean }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const listId = useId();
@@ -268,7 +332,8 @@ export function Select<T extends string>({ value, options, onChange, label, disa
         <span className="min-w-0 truncate">{current?.label ?? ""}</span>
         <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("w-4 h-4 flex-shrink-0 text-muted transition-transform", open && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4" /></svg>
       </button>
-      {open && (
+      {open && searchable && <OptionSheet label={label} options={options} value={value} onChange={onChange} onClose={close} searchable />}
+      {open && !searchable && (
         <>
           {/* PC：ボタンの下に重ねる */}
           <div className="hidden sm:block absolute left-0 right-0 top-full mt-1 z-[70] max-h-72 overflow-y-auto bg-app border border-line rounded-xl shadow-pop rm-pop-in">{list}</div>
@@ -288,5 +353,198 @@ export function Toast({ kind = "info", icon, children }: { kind?: "info" | "erro
         kind === "error" ? "border-danger/60" : "border-line pointer-events-none")}>
       {icon}{children}
     </div>
+  );
+}
+
+// ---- 設定のグループ化リスト（iOS 風。README §14.6） ----
+// グループ＝角丸のカードに行を縦に並べ、行のあいだに細い線を引く。title はカードの上、footer は下の小さな説明
+export function SettingsGroup({ title, footer, className, children }: { title?: ReactNode; footer?: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <section className={cx("mt-6 first:mt-0", className)}>
+      {title && <h3 className="px-4 mb-1.5 text-xs font-bold text-muted">{title}</h3>}
+      <div className="bg-surface rounded-card border border-line overflow-hidden divide-y divide-line">{children}</div>
+      {footer && <p className="px-4 mt-1.5 text-xs text-faint leading-relaxed">{footer}</p>}
+    </section>
+  );
+}
+
+// 行の左の色付き丸角アイコン
+const ROW_ICON_PATHS = {
+  sort: "M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3",
+  theme: "M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4M12 8a4 4 0 100 8 4 4 0 000-8z",
+  text: "M4 19l5-14 5 14M6 14h6M16 19l3-8 2 8M17 17h4",
+  enter: "M20 5v7a3 3 0 01-3 3H5M5 15l4-4M5 15l4 4",
+  link: "M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1",
+  bell: "M6 16V11a6 6 0 1112 0v5l2 2H4zM10 20a2 2 0 004 0",
+  undo: "M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3",
+  filter: "M4 5h16l-6 8v6l-4-2v-4z",
+  tabs: "M4 6h16M4 12h16M4 18h10",
+  user: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 20a8 8 0 0116 0",
+  mail: "M4 6h16v12H4zM4 7l8 6 8-6",
+  image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9h.01",
+  pen: "M4 20l4-1 11-11-3-3L5 16zM14 6l3 3",
+  archive: "M4 5h16v4H4zM6 9v10h12V9M10 13h4",
+  globe: "M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
+  block: "M12 3a9 9 0 100 18 9 9 0 000-18zM6 6l12 12",
+  palette: "M12 3a9 9 0 100 18c1.5 0 2-1 1.5-2s0-2 1.5-2h2a3 3 0 003-3c0-6-4-11-8-11zM8 11h.01M12 8h.01M16 11h.01",
+  trash: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
+  reset: "M4 4v6h6M4 10a8 8 0 112 8",
+  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z",
+  check: "M4 12l5 5L20 6",
+  signal: "M5 12a10 10 0 0114 0M8 15a6 6 0 018 0M12 19h.01",
+  calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  plus: "M12 5v14M5 12h14",
+  logout: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
+  reauth: "M12 4l9 16H3zM12 10v4M12 17h.01",
+} as const;
+export type RowIconName = keyof typeof ROW_ICON_PATHS;
+const ROW_ICON_COLORS = { purple: "#7C5CFF", blue: "#3B82F6", green: "#22A06B", orange: "#F08A24", red: "#E5484D", pink: "#E5589B", gray: "#7E7893", teal: "#14A3A3" } as const;
+export type RowIconColor = keyof typeof ROW_ICON_COLORS;
+export function RowIcon({ name, color = "purple" }: { name: RowIconName; color?: RowIconColor }) {
+  return (
+    <span aria-hidden="true" className="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-white" style={{ background: ROW_ICON_COLORS[color] }}>
+      <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ROW_ICON_PATHS[name]} /></svg>
+    </span>
+  );
+}
+
+const Chevron = () => <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0 text-faint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3l5 5-5 5" /></svg>;
+
+type RowBase = { icon?: ReactNode; title: ReactNode; desc?: ReactNode; danger?: boolean; disabled?: boolean; className?: string };
+const ROW_BODY = "w-full flex items-center gap-3 min-h-[56px] px-4 py-2 text-left";
+function RowText({ title, desc, danger }: Pick<RowBase, "title" | "desc" | "danger">) {
+  return (
+    <span className="min-w-0 flex-1">
+      <span className={cx("block text-sm font-medium", danger ? "text-danger-fg" : "text-fg")}>{title}</span>
+      {desc && <span className="block text-xs text-faint leading-relaxed mt-0.5">{desc}</span>}
+    </span>
+  );
+}
+// 値と矢印の行（押すと onClick）。onClick が無いときは、押せない説明の行
+export function SettingsRow({ icon, title, desc, value, onClick, chevron = true, danger, disabled, className, right }: RowBase & { value?: ReactNode; onClick?: () => void; chevron?: boolean; right?: ReactNode }) {
+  const body = (
+    <>
+      {icon}
+      <RowText title={title} desc={desc} danger={danger} />
+      {value !== undefined && value !== "" && <span className="text-sm text-muted truncate max-w-[45%] text-right">{value}</span>}
+      {right}
+      {onClick && chevron && <Chevron />}
+    </>
+  );
+  if (!onClick) return <div className={cx(ROW_BODY, className)}>{body}</div>;
+  return <button type="button" onClick={onClick} disabled={disabled} className={cx(ROW_BODY, "transition hover:bg-hover focus-visible:bg-hover disabled:opacity-40", className)}>{body}</button>;
+}
+// オン／オフの行（行全体が押せるスイッチ）
+export function ToggleRow({ icon, title, desc, checked, onChange, disabled, className }: RowBase & { checked: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
+      className={cx(ROW_BODY, "transition hover:bg-hover focus-visible:bg-hover disabled:cursor-default", className)}>
+      {icon}
+      <RowText title={title} desc={desc} />
+      <SwitchMark checked={checked} disabled={disabled} />
+    </button>
+  );
+}
+// 選ぶ行（右に今の値。押すと選択肢のシート。searchable なら検索できる）
+export function SelectRow<T extends string>({ icon, title, desc, value, options, onChange, label, disabled, searchable, className }: RowBase & { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label?: string; searchable?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const current = options.find(o => o.value === value);
+  return (
+    <>
+      <SettingsRow icon={icon} title={title} desc={desc} value={current?.label ?? ""} disabled={disabled} className={className} onClick={() => setOpen(true)} />
+      {open && <OptionSheet label={label ?? (typeof title === "string" ? title : "選択")} options={options} value={value} onChange={onChange} onClose={() => setOpen(false)} searchable={searchable} />}
+    </>
+  );
+}
+
+// ---- 日付選択（<input type="date"> の代わり。月送り・今日・クリア・矢印キー操作。値は "YYYY-MM-DD"、空は未設定） ----
+function Calendar({ value, min, max, onPick, onClear, onClose }: { value: string; min?: string; max?: string; onPick: (date: string) => void; onClear: () => void; onClose: () => void }) {
+  const today = todayInput();
+  const initial = parseDateInput(value) ?? parseDateInput(today)!;
+  const [focus, setFocus] = useState<YMD>(initial);
+  const [view, setView] = useState({ y: initial.y, m: initial.m });
+  const gridRef = useRef<HTMLDivElement>(null);
+  const moved = useRef(true); // 開いたとき、選んでいる日（なければ今日）にキーボードの印を置く
+  const focusStr = formatDateInput(focus);
+  const cells = monthGrid(view.y, view.m);
+  const tabTarget = cells.some(c => c.date === focusStr) ? focusStr : cells.find(c => c.inMonth)?.date;
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    gridRef.current?.querySelector<HTMLButtonElement>(`[data-date="${focusStr}"]`)?.focus();
+  }, [focusStr, view]);
+  const go = (delta: number) => setView(v => shiftMonth(v.y, v.m, delta));
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!isCalendarKey(e.key)) return;
+    e.preventDefault();
+    const next = moveDate(parseDateInput(document.activeElement?.getAttribute("data-date") ?? "") ?? focus, e.key);
+    if (!inRange(formatDateInput(next), min, max)) return;
+    moved.current = true;
+    setFocus(next);
+    setView({ y: next.y, m: next.m });
+  };
+  const weeks = [0, 1, 2, 3, 4, 5].map(w => cells.slice(w * 7, w * 7 + 7));
+  const nav = "w-10 h-10 pointer-coarse:w-tap pointer-coarse:h-tap inline-flex items-center justify-center rounded-full text-fg-3 hover:bg-hover transition";
+  return (
+    <div className="p-3">
+      <div className="flex items-center justify-between mb-1">
+        <button type="button" aria-label="前の月" onClick={() => go(-1)} className={nav}>
+          <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 3L5 8l5 5" /></svg>
+        </button>
+        <div aria-live="polite" className="text-base font-bold text-fg">{view.y}年{view.m}月</div>
+        <button type="button" aria-label="次の月" onClick={() => go(1)} className={nav}>
+          <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3l5 5-5 5" /></svg>
+        </button>
+      </div>
+      <div role="grid" aria-label={`${view.y}年${view.m}月`} ref={gridRef} onKeyDown={onKeyDown}>
+        <div role="row" className="grid grid-cols-7 text-center text-xs text-muted mb-1">
+          {WEEKDAY_LABELS.map(d => <div key={d} role="columnheader" className="py-1">{d}</div>)}
+        </div>
+        {weeks.map((week, wi) => (
+          <div key={wi} role="row" className="grid grid-cols-7">
+            {week.map(c => {
+              const on = c.date === value;
+              const ok = inRange(c.date, min, max);
+              return (
+                <button key={c.date} type="button" role="gridcell" data-date={c.date} aria-selected={on} aria-current={c.date === today ? "date" : undefined}
+                  aria-label={displayDate(c.date)} disabled={!ok} tabIndex={c.date === tabTarget ? 0 : -1}
+                  onClick={() => onPick(c.date)}
+                  className={cx("h-10 pointer-coarse:h-11 m-0.5 rounded-full text-sm tabular-nums transition disabled:opacity-30",
+                    on ? "bg-primary text-white font-bold" : cx("hover:bg-hover", c.inMonth ? "text-fg-2" : "text-faint", c.date === today && "ring-1 ring-primary text-primary font-bold"))}>
+                  {c.day}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center justify-between gap-2 mt-2">
+        <Button variant="ghost" size="sm" onClick={onClear}>クリア</Button>
+        <div className="flex gap-2">
+          <Button variant="secondary" size="sm" disabled={!inRange(today, min, max)} onClick={() => onPick(today)}>今日</Button>
+          <Button variant="ghost" size="sm" onClick={onClose}>閉じる</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+export function DatePicker({ value, onChange, label, min, max, placeholder = "未設定", disabled, className }: { value: string; onChange: (next: string) => void; label: string; min?: string; max?: string; placeholder?: string; disabled?: boolean; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const close = () => { setOpen(false); buttonRef.current?.focus(); };
+  const text = displayDate(value);
+  return (
+    <>
+      <button ref={buttonRef} type="button" disabled={disabled} aria-haspopup="dialog" aria-label={`${label}：${text || placeholder}`} onClick={() => setOpen(true)}
+        className={cx("w-full flex items-center justify-between gap-2 min-h-9 pointer-coarse:min-h-tap px-3 rounded-xl bg-sunken text-sm text-left transition hover:bg-hover disabled:opacity-40", text ? "text-fg-2" : "text-faint", className)}>
+        <span className="min-w-0 truncate">{text || placeholder}</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 flex-shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ROW_ICON_PATHS.calendar} /></svg>
+      </button>
+      {open && (
+        <Sheet onClose={close} label={label} z="z-[95]">
+          <Calendar value={value} min={min} max={max} onPick={d => { onChange(d); close(); }} onClear={() => { onChange(""); close(); }} onClose={close} />
+        </Sheet>
+      )}
+    </>
   );
 }

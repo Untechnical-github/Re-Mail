@@ -4,12 +4,11 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { AccountTab } from "../../lib/accountTabs";
 import { customTabName, customTabValue, HIDEABLE_TABS, type HideableTab } from "../../lib/customTabs";
 import { STARTUP_TAB_CHOICES, moveTabKey, type StartupTab } from "../../lib/uiPrefs";
+import { Checkbox, IconButton, RowIcon, SelectRow, SettingsGroup, SettingsRow } from "../kit";
 
-const box = "bg-surface rounded p-3 mt-3";
-const row = "flex items-center gap-2 bg-sunken rounded px-2 py-1.5 text-xs text-fg-3";
-const small = "px-1.5 text-muted hover:text-fg disabled:opacity-30";
+const arrow = (d: string) => <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 
-export function TabSettings({ app, toggleClass }: { app: MailAppHook; toggleClass: (on: boolean) => string }) {
+export function TabSettings({ app }: { app: MailAppHook }) {
   const prefs = app.state.uiPrefs;
   const tabs = app.state.accountTabs as AccountTab[];
   const hiddenAcc = prefs.hiddenAccountTabs || [];
@@ -29,58 +28,39 @@ export function TabSettings({ app, toggleClass }: { app: MailAppHook; toggleClas
   ];
   return (
     <>
-      <div className="bg-surface rounded p-3">
-        <div className="text-sm font-bold text-fg-2 mb-2">起動時に開くタブ</div>
-        <div className="flex flex-wrap gap-2">
-          {STARTUP_TAB_CHOICES.map(c => <button key={c.value} onClick={() => app.actions.setUiPrefs({ startupTab: c.value as StartupTab })} className={toggleClass(startup === c.value)}>{c.label}</button>)}
-        </div>
-      </div>
+      <SettingsGroup>
+        <SelectRow icon={<RowIcon name="tabs" color="blue" />} title="起動時に開くタブ" value={startup} options={STARTUP_TAB_CHOICES} onChange={(v) => app.actions.setUiPrefs({ startupTab: v as StartupTab })} />
+      </SettingsGroup>
       {tabs.length > 1 && (
-        <div className={box}>
-          <div className="text-sm font-bold text-fg-2 mb-2">アドレスのタブ</div>
-          <div className="flex flex-col gap-1">
-            {tabs.map((t, i) => (
-              <div key={t.key} className={row}>
-                <span className="truncate flex-1" title={t.address}>{t.address}</span>
-                <button aria-label="上へ" disabled={i === 0} onClick={() => app.actions.setUiPrefs({ accountTabOrder: moveTabKey(keys, t.key, -1) })} className={small}>↑</button>
-                <button aria-label="下へ" disabled={i === tabs.length - 1} onClick={() => app.actions.setUiPrefs({ accountTabOrder: moveTabKey(keys, t.key, 1) })} className={small}>↓</button>
-                <label className="flex items-center gap-1 text-muted flex-shrink-0">
-                  表示
-                  <input type="checkbox" className="accent-primary" checked={!hiddenAcc.includes(t.key)}
-                    onChange={e => app.actions.setUiPrefs({ hiddenAccountTabs: e.target.checked ? hiddenAcc.filter(k => k !== t.key) : [...hiddenAcc, t.key] })} />
-                </label>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-      <div className={box}>
-        <div className="text-sm font-bold text-fg-2 mb-2">種類のタブ</div>
-        <div className="flex flex-col gap-1">
-          <div className={row}><span className="truncate flex-1">個人チャット</span></div>
-          {kinds.map(k => (
-            <div key={k.key} className={row}>
-              <span className="truncate flex-1" title={k.label}>{k.label}</span>
-              {k.hideable && HIDEABLE_TABS.includes(k.hideable) && (
-                <label className="flex items-center gap-1 text-muted flex-shrink-0">
-                  表示
-                  <input type="checkbox" className="accent-primary" checked={!hiddenKinds.includes(k.hideable)} onChange={e => app.actions.setBuiltinTabHidden(k.hideable!, !e.target.checked)} />
-                </label>
-              )}
-              <label className="flex items-center gap-1 text-muted flex-shrink-0">
-                個人チャットに表示
-                <input type="checkbox" className="accent-primary" checked={!hideFromPersonal.includes(k.key)} onChange={e => setPersonal(k.key, e.target.checked)} />
-              </label>
+        <SettingsGroup title="アドレスのタブ">
+          {tabs.map((t, i) => (
+            <div key={t.key} className="flex items-center gap-1 min-h-[56px] px-4 py-1">
+              <span className="truncate flex-1 text-sm text-fg" title={t.address}>{t.address}</span>
+              <IconButton label="上へ" disabled={i === 0} onClick={() => app.actions.setUiPrefs({ accountTabOrder: moveTabKey(keys, t.key, -1) })}>{arrow("M3 10l5-5 5 5")}</IconButton>
+              <IconButton label="下へ" disabled={i === tabs.length - 1} onClick={() => app.actions.setUiPrefs({ accountTabOrder: moveTabKey(keys, t.key, 1) })}>{arrow("M3 6l5 5 5-5")}</IconButton>
+              <Checkbox className="ml-2 flex-shrink-0" label="表示" checked={!hiddenAcc.includes(t.key)}
+                onChange={on => app.actions.setUiPrefs({ hiddenAccountTabs: on ? hiddenAcc.filter(k => k !== t.key) : [...hiddenAcc, t.key] })} />
             </div>
           ))}
-        </div>
-        <button
-          onClick={() => app.actions.setModal({ type: "tab_edit", targetMode: "all_chats", targets: [] })}
-          className="w-full mt-2 py-2 rounded text-sm font-bold bg-sunken text-fg-2 hover:bg-hover transition"
-        >
-          タブを追加・編集
-        </button>
-      </div>
+        </SettingsGroup>
+      )}
+      <SettingsGroup title="種類のタブ">
+        <SettingsRow title="個人チャット" />
+        {kinds.map(k => (
+          <div key={k.key} className="px-4 py-2 min-h-[56px]">
+            <div className="text-sm font-medium text-fg truncate" title={k.label}>{k.label}</div>
+            <div className="flex flex-wrap gap-x-5">
+              {k.hideable && HIDEABLE_TABS.includes(k.hideable) && (
+                <Checkbox label="タブに表示" checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
+              )}
+              <Checkbox label="個人チャットに表示" checked={!hideFromPersonal.includes(k.key)} onChange={on => setPersonal(k.key, on)} />
+            </div>
+          </div>
+        ))}
+      </SettingsGroup>
+      <SettingsGroup>
+        <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="タブを追加・編集" onClick={() => app.actions.setModal({ type: "tab_edit", targetMode: "all_chats", targets: [] })} />
+      </SettingsGroup>
     </>
   );
 }

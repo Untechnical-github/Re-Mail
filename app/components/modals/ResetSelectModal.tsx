@@ -1,6 +1,7 @@
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
 import { sameAccount } from "../../lib/accountTabs";
+import { Button, Checkbox } from "../kit";
 
 // 設定のリセット（チャットのピン留め・名前変更を元に戻す）の項目選び。設定のアカウントのタブから開き、そのアカウントのチャットだけが対象。メッセージのスター（Gmail のスター）は対象にしない
 export function ResetSelectModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
@@ -17,10 +18,8 @@ export function ResetSelectModal({ app, modal }: { app: MailAppHook; modal: NonN
   const totalCount = pinChatItems.length + nameChatItems.length;
 
   const renderChatRow = (category: string, c: string) => (
-    <label key={key(category, "chat", c)} className="flex items-center gap-3 p-2 hover:bg-surface rounded cursor-pointer">
-      <input type="checkbox" checked={selectedIds.includes(key(category, "chat", c))} onChange={() => app.actions.toggleSelection(key(category, "chat", c))} className="accent-primary" />
-      <span className="text-sm truncate">{app.actions.roomDisplayName(c)}</span>
-    </label>
+    <Checkbox key={key(category, "chat", c)} className="w-full px-3 rounded-xl hover:bg-hover" label={<span className="truncate block">{app.actions.roomDisplayName(c)}</span>}
+      checked={selectedIds.includes(key(category, "chat", c))} onChange={() => app.actions.toggleSelection(key(category, "chat", c))} />
   );
   return (
     <div className="flex flex-col max-h-[80vh]">
@@ -44,14 +43,10 @@ export function ResetSelectModal({ app, modal }: { app: MailAppHook; modal: NonN
         {totalCount === 0 && <div className="text-faint text-sm p-4 text-center">リセットできる項目がありません</div>}
       </div>
       <div className="p-4 border-t border-line flex justify-end gap-3">
-        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
-        <button
-          disabled={selectedIds.length === 0}
-          onClick={() => { app.actions.executeResetSelection(selectedIds); exitAfterAction(); }}
-          className="px-4 py-2 bg-danger text-white rounded text-sm font-bold hover:bg-danger-strong disabled:bg-active disabled:text-faint"
-        >
+        <Button variant="ghost" onClick={() => safeBack()}>キャンセル</Button>
+        <Button variant="danger" disabled={selectedIds.length === 0} onClick={() => { app.actions.executeResetSelection(selectedIds); exitAfterAction(); }}>
           リセットする ({selectedIds.length})
-        </button>
+        </Button>
       </div>
     </div>
   );
