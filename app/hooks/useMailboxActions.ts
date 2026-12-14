@@ -394,55 +394,72 @@ export function useMailboxActions({
     }
   };
 
+  // 操作の本体（選択モードのアクションバーと、一覧の行のスワイプ・長押しメニューで同じ）。
+  // fromSelection のときだけ、確認なしの操作のあとに選択の履歴を1つ戻して選択を終える（行からは選択モードに入っていないので戻さない）
+  const runAction = (targetMode: "chat" | "msg", act: string, targets: string[], fromSelection: boolean) => {
+    const done = () => { if (fromSelection) safeBack(); };
+    if (act === "star" || act === "unstar") {
+      // メッセージのスター。確認は出さずにすぐ行う（純正 Gmail と同じ。外すときも）。モーダルを開いていないので、選択の履歴を1つだけ戻して選択を終える
+      applyStarToIds(targets, act === "star");
+      done();
+      return;
+    } else if (act === "labels") {
+      // メッセージのラベル（スター・重要マーク・ユーザーのラベル）を選ぶ画面。適用で選択も終える（exitAfterAction）
+      setModal({ type: "label_edit", targetMode: "msg", targets });
+    } else if (act === "pin") {
+      // チャットのピン留め。確認は出さずにすぐ行う（一覧の上に固定するだけ）
+      applyPinToRooms(targets as RoomKeyStr[]);
+      done();
+      return;
+    } else if (act === "unpin") {
+      setModal({ type: "confirm_unpin", targetMode: "chat", targets });
+    } else if (act === "unarchive") {
+      setModal({ type: "confirm_unarchive", targetMode: "chat", targets });
+    } else if (act === "archive") {
+      if (targetMode === "chat") {
+        setModal({ type: "confirm_archive", targetMode: "chat", targets });
+      } else {
+        setModal({ type: "categorized_action_select", targetMode: "msg", targets, action: "archive" });
+      }
+    } else if (act === "delete") {
+      // 選択がすべてグループの場合は、実メールを一切触らない専用の削除フローにする（グループの設定を消すだけ）。
+      // 以前に保存した自動のグループも通常のグループとして同じ（自動のグループは 2026-12-14 に作るのをやめた）
+      if (targetMode === "chat" && targets.every(id => chatConfigsRef.current[id as RoomKeyStr]?.isGroup)) {
+        setModal({ type: "confirm_delete_group", targetMode: "chat", targets });
+      } else {
+        setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets, action: "delete" });
+      }
+    } else if (act === "move") {
+      setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets, action: "move" });
+    } else if (act === "read" || act === "unread") {
+      // 確認の画面は出さずにすぐ行う（いつでも戻せる操作のため）。チャットなら、そのチャットに表示されているメールすべて（チャットのアカウントごとに送る）
+      if (targetMode === "chat") idsByAccount(getActionableEmails(targets, targetMode)).forEach((ids, account) => applyReadToIds(ids, act === "read", account));
+      else applyReadToIds(targets, act === "read");
+      // モーダルを開いていないので、選択の履歴を1つだけ戻して選択を終える（exitAfterAction はモーダルの分まで戻り、ページから出てしまう）
+      done();
+      return;
+    } else {
+      return;
+    }
+    window.history.pushState({ action: "modal" }, "", window.location.href);
+  };
+
   const handleMenuBarClick = (mode: string) => {
     const targetMode = mode.startsWith("chat") ? "chat" : "msg";
     const act = mode.replace("chat_", "").replace("msg_", "");
     const inSelection = selectionMode === `${targetMode}_select`;
 
     if (!inSelection || selectedIds.length === 0) return;
+    runAction(targetMode, act, [...selectedIds], true);
+  };
 
-    if (act === "star" || act === "unstar") {
-      // メッセージのスター。確認は出さずにすぐ行う（純正 Gmail と同じ。外すときも）。モーダルを開いていないので、選択の履歴を1つだけ戻して選択を終える
-      applyStarToIds([...selectedIds], act === "star");
-      safeBack();
-      return;
-    } else if (act === "labels") {
-      // メッセージのラベル（スター・重要マーク・ユーザーのラベル）を選ぶ画面。適用で選択も終える（exitAfterAction）
-      setModal({ type: "label_edit", targetMode: "msg", targets: [...selectedIds] });
-    } else if (act === "pin") {
-      // チャットのピン留め。確認は出さずにすぐ行う（一覧の上に固定するだけ）
-      applyPinToRooms([...selectedIds] as RoomKeyStr[]);
-      safeBack();
-      return;
-    } else if (act === "unpin") {
-      setModal({ type: "confirm_unpin", targetMode: "chat", targets: [...selectedIds] });
-    } else if (act === "unarchive") {
-      setModal({ type: "confirm_unarchive", targetMode: "chat", targets: [...selectedIds] });
-    } else if (act === "archive") {
-      if (targetMode === "chat") {
-        setModal({ type: "confirm_archive", targetMode: "chat", targets: [...selectedIds] });
-      } else {
-        setModal({ type: "categorized_action_select", targetMode: "msg", targets: [...selectedIds], action: "archive" });
-      }
-    } else if (act === "delete") {
-      // 選択がすべてグループの場合は、実メールを一切触らない専用の削除フローにする（グループの設定を消すだけ）。
-      // 以前に保存した自動のグループも通常のグループとして同じ（自動のグループは 2026-12-14 に作るのをやめた）
-      if (targetMode === "chat" && selectedIds.every(id => chatConfigsRef.current[id as RoomKeyStr]?.isGroup)) {
-        setModal({ type: "confirm_delete_group", targetMode: "chat", targets: [...selectedIds] });
-      } else {
-        setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets: [...selectedIds], action: "delete" });
-      }
-    } else if (act === "move") {
-      setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets: [...selectedIds], action: "move" });
-    } else if (act === "read" || act === "unread") {
-      // 確認の画面は出さずにすぐ行う（いつでも戻せる操作のため）。チャットなら、そのチャットに表示されているメールすべて（チャットのアカウントごとに送る）
-      if (targetMode === "chat") idsByAccount(getActionableEmails([...selectedIds], targetMode)).forEach((ids, account) => applyReadToIds(ids, act === "read", account));
-      else applyReadToIds([...selectedIds], act === "read");
-      // モーダルを開いていないので、選択の履歴を1つだけ戻して選択を終える（exitAfterAction はモーダルの分まで戻り、ページから出てしまう）
-      safeBack();
-      return;
-    }
-    window.history.pushState({ action: "modal" }, "", window.location.href);
+  // 一覧の行のスワイプ・長押しメニューから、1件のチャットに選択モードと同じ操作をする（README §14.3）。
+  // 選択モードに入ったときと同じく、そのチャットのほかの場所のメールを先に取りにいく（確認画面の場所ごとの件数のため。新しい取得ではない）
+  const runChatAction = (room: RoomKeyStr, act: "pin" | "unpin" | "archive" | "unarchive" | "read" | "unread" | "delete" | "move") => {
+    if (selectionMode !== "none") return;
+    const { accountEmail, localKey } = decodeRoomKey(room);
+    fetchChatCrossbox(localKey, accountEmail, false, emailsRef.current, true);
+    runAction("chat", act, [room], false);
   };
 
   const handleBackgroundClick = () => {
@@ -471,6 +488,6 @@ export function useMailboxActions({
 
   return {
     applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
-    enterSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
+    enterSelectionMode, handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
   };
 }

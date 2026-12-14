@@ -6,6 +6,7 @@ import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import { shouldShowActionBar } from "../lib/accountTabs";
+import { isChatActionRestricted } from "../lib/chatListUi";
 import { Toast } from "./kit";
 
 // field/matchCountBefore/activeField/activeIndex は、メッセージ画面の検索バーで
@@ -454,12 +455,9 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
     return selectedIds.every((id: string) => {
       if (isChat) {
         if (action === "pin" || action === "archive" || action === "star") return false;
+        // 一覧の行の長押しメニューと同じ決まり（app/lib/chatListUi.ts）
         const chatEmails: Email[] = app.computed.groupedEmails[id as RoomKeyStr] || [];
-        if (chatEmails.length === 0) return false;
-        if (action === "delete")
-          return chatEmails.every((e) => e.labelIds?.includes("TRASH") || e.labelIds?.includes("SENT") || e.isMe);
-        if (action === "move")
-          return chatEmails.every((e) => e.labelIds?.includes("SENT") || e.isMe);
+        if (action === "delete" || action === "move") return isChatActionRestricted(action, chatEmails);
       } else {
         // 開いているチャットのアカウントの写しで判定する（連携アカウントどうしで同じ ID のメールがあり、ID だけだとほかのアカウントの写しを見る）
         const msg = app.actions.messageCopy(id);
@@ -477,17 +475,33 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
     return isActionRestrictedForAll(action);
   };
 
+  // チャットのバーは、アイコンの下に名前を出した大きいボタン（タッチ端末で高さ44px以上）を1列に並べる（2026-12-15 UI刷新の段階2）。
+  // メッセージのバーはトーク画面の刷新（段階3）までこのまま
   const btnBase = isChat
-    ? "flex-1 min-w-[54px] py-1.5 text-[10px] font-bold rounded transition"
+    ? "flex-1 min-w-[52px] min-h-12 pointer-coarse:min-h-14 px-1 rounded-xl text-[11px] font-bold transition active:scale-[0.97]"
     : "px-2.5 py-1 text-xs font-bold rounded transition";
+  const plainBtn = isChat ? "bg-transparent text-fg-3 hover:bg-hover hover:text-fg" : "bg-sunken text-muted hover:bg-active hover:text-fg-2";
 
   const getBtnClass = (action: string, danger = false) => {
+    if (isChat) {
+      const off = isDisabled(action);
+      return `${btnBase} ${off ? "opacity-30 pointer-events-none" : danger ? "text-danger-fg hover:bg-danger/15" : "text-fg-2 hover:bg-hover hover:text-fg"}`;
+    }
     return `${btnBase} ${actionBarColorClass(isDisabled(action), danger)}`;
   };
 
-  // ボタンは常にアイコン（文字／アイコンの切り替えは 2026-12-14 に廃止）。withCount=true のボタンは選択中の件数を小さな数字で添える
+  // ボタンは常にアイコン（文字／アイコンの切り替えは 2026-12-14 に廃止）。チャットのバーはアイコンの下に名前も出す。
+  // withCount=true のボタンは選択中の件数を小さな数字で添える
   const renderLabel = (text: string, icon: React.ReactNode, withCount = false) => {
     const count = withCount && isAnySelection && hasItems ? `(${selectedIds.length})` : "";
+    if (isChat) {
+      return (
+        <span className="flex flex-col items-center justify-center gap-0.5" title={`${text}${count}`}>
+          {icon}
+          <span className="leading-tight whitespace-nowrap">{text}</span>
+        </span>
+      );
+    }
     return (
       <span className="flex items-center justify-center gap-1" title={`${text}${count}`}>
         {icon}
@@ -495,9 +509,10 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
       </span>
     );
   };
+  const iconSize = isChat ? "w-5 h-5" : "w-4 h-4";
 
   const containerClass = isChat
-    ? "flex flex-wrap p-2 gap-1 border-b border-line bg-surface cursor-default"
+    ? "flex flex-wrap px-2 pt-1 pb-2 gap-0.5 border-b border-line bg-surface cursor-default"
     : "flex flex-wrap px-3 py-2 gap-1.5 border-b border-line bg-surface cursor-default";
 
   const handleSelectAll = () => {
@@ -536,22 +551,22 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
       {shouldShowActionBar(selectionMode, isChat) && (
       <div className={containerClass} onClick={(e) => e.stopPropagation()}>
       {showBanner && (
-        <div className="w-full text-center text-[10px] text-primary font-bold py-0.5">
+        <div className={`w-full text-center font-bold py-0.5 text-primary ${isChat ? "text-xs" : "text-[10px]"}`}>
           {selectedIds.length}件選択中
         </div>
       )}
 
       {/* 全選択 */}
-      <button onClick={handleSelectAll} className={`${btnBase} bg-sunken text-muted hover:bg-active hover:text-fg-2`}>
-        {renderLabel("全選択", <SelectAllIcon className="w-4 h-4" />)}
+      <button onClick={handleSelectAll} className={`${btnBase} ${plainBtn}`}>
+        {renderLabel("全選択", <SelectAllIcon className={iconSize} />)}
       </button>
 
       {/* キャンセル */}
       <button
         onClick={() => { if (isAnySelection) safeBack(); }}
-        className={`${btnBase} bg-sunken text-muted hover:bg-active hover:text-fg-2 ${!isAnySelection ? "opacity-30 pointer-events-none grayscale" : ""}`}
+        className={`${btnBase} ${plainBtn} ${!isAnySelection ? "opacity-30 pointer-events-none grayscale" : ""}`}
       >
-        {renderLabel("キャンセル", <CloseIcon className="w-4 h-4" />)}
+        {renderLabel("キャンセル", <CloseIcon className={iconSize} />)}
       </button>
 
       {/* チャット: 名前変更（チャット選択モードで1件選択時のみ有効。selectedIds はメッセージ選択と
@@ -566,9 +581,9 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
             setModal({ type: "rename", targetMode: "chat", targets: [id] });
             window.history.pushState({ action: "modal" }, "", window.location.href);
           }}
-          className={`${btnBase} bg-sunken text-muted hover:bg-active hover:text-fg-2 ${!isAnySelection || selectedIds.length !== 1 ? "opacity-30 pointer-events-none grayscale" : ""}`}
+          className={`${btnBase} ${plainBtn} ${!isAnySelection || selectedIds.length !== 1 ? "opacity-30 pointer-events-none grayscale" : ""}`}
         >
-          {renderLabel("名前変更", <EditIcon className="w-4 h-4" />)}
+          {renderLabel("名前変更", <EditIcon className={iconSize} />)}
         </button>
       )}
 
@@ -584,9 +599,9 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
               setModal({ type: "compose_new_chat", targetMode: "current_chat", targets: [], composeMode: "forward", forwardMessage: selectedMsg });
               window.history.pushState({ action: "modal" }, "", window.location.href);
             }}
-            className={`${btnBase} bg-sunken text-muted hover:bg-active hover:text-fg-2 ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
+            className={`${btnBase} ${plainBtn} ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
           >
-            {renderLabel("転送", <ForwardArrowIcon className="w-4 h-4" />)}
+            {renderLabel("転送", <ForwardArrowIcon className={iconSize} />)}
           </button>
           <button
             onClick={() => {
@@ -597,9 +612,9 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
               setComposeActive(true);
               if (isAnySelection) safeBack();
             }}
-            className={`${btnBase} bg-sunken text-muted hover:bg-active hover:text-fg-2 ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
+            className={`${btnBase} ${plainBtn} ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
           >
-            {renderLabel("リプライ", <ReplyArrowIcon className="w-4 h-4" />)}
+            {renderLabel("リプライ", <ReplyArrowIcon className={iconSize} />)}
           </button>
           <button
             onClick={async () => {
@@ -617,9 +632,9 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
                 setTimeout(() => setShowCopiedToast(false), 1500);
               }).catch(() => {});
             }}
-            className={`${btnBase} bg-sunken text-muted hover:bg-active hover:text-fg-2 ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
+            className={`${btnBase} ${plainBtn} ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
           >
-            {renderLabel("コピー", <CopyIcon className="w-4 h-4" />)}
+            {renderLabel("コピー", <CopyIcon className={iconSize} />)}
           </button>
         </>
       )}
@@ -629,34 +644,34 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
         onClick={() => { if (readTargets.length > 0) handleMenuBarClick(`${modePrefix}_${allRead ? "unread" : "read"}`); }}
         className={`${getBtnClass("read")} ${readTargets.length === 0 ? "opacity-30 pointer-events-none grayscale" : ""}`}
       >
-        {renderLabel(allRead ? "未読" : "既読", <ReadIcon className="w-4 h-4" />, true)}
+        {renderLabel(allRead ? "未読" : "既読", <ReadIcon className={iconSize} />, true)}
       </button>
 
       {/* チャットはピン留め / ピン解除、メッセージはラベル（スター・重要マーク・Gmail のラベルを選ぶ画面 label_edit を開く） */}
       {isChat ? (
         <button onClick={() => handleMenuBarClick(`${modePrefix}_${allPinned ? "unpin" : "pin"}`)} className={getBtnClass("pin")}>
-          {renderLabel(allPinned ? "ピン解除" : "ピン留め", <PinIcon className="w-4 h-4" />, true)}
+          {renderLabel(allPinned ? "ピン解除" : "ピン留め", <PinIcon className={iconSize} />, true)}
         </button>
       ) : (
         <button onClick={() => handleMenuBarClick(`${modePrefix}_labels`)} className={getBtnClass("star")}>
-          {renderLabel("ラベル", <LabelIcon className="w-4 h-4" />, true)}
+          {renderLabel("ラベル", <LabelIcon className={iconSize} />, true)}
         </button>
       )}
 
       {/* 移動 */}
       <button onClick={() => handleMenuBarClick(`${modePrefix}_move`)} className={getBtnClass("move")}>
-        {renderLabel("移動", <FolderIcon className="w-4 h-4" />, true)}
+        {renderLabel("移動", <FolderIcon className={iconSize} />, true)}
       </button>
 
       {/* アーカイブ（Gmail のアーカイブ。Re:Mail 独自の非表示は廃止した）。メールはその1通だけ、チャットは今までのメールすべて＋これから届くメール。
           選んだチャットがすべてアーカイブ済みなら「アーカイブ解除」 */}
       <button onClick={() => handleMenuBarClick(`${modePrefix}_${allChatsArchived ? "unarchive" : "archive"}`)} className={getBtnClass("archive")}>
-        {renderLabel(allChatsArchived ? "アーカイブ解除" : "アーカイブ", <ArchiveIcon className="w-4 h-4" />, true)}
+        {renderLabel(allChatsArchived ? "アーカイブ解除" : "アーカイブ", <ArchiveIcon className={iconSize} />, true)}
       </button>
 
       {/* 削除 */}
       <button onClick={() => handleMenuBarClick(`${modePrefix}_delete`)} className={getBtnClass("delete", true)}>
-        {renderLabel("削除", <TrashIcon className="w-4 h-4" />, true)}
+        {renderLabel("削除", <TrashIcon className={iconSize} />, true)}
       </button>
 
       </div>

@@ -1,3 +1,4 @@
+import { avatarHue } from "../../lib/chatListUi";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -6,14 +7,8 @@ export async function GET(request: Request) {
   // 表示用の頭文字を1文字抽出
   const initial = name.charAt(0).toUpperCase();
 
-  // 名前の文字列から一貫したハッシュ値を計算（毎回同じ名前には同じ色が割り当てられる）
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = name.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  
-  // チャット画面（ダークテーマ）に馴染むミドル〜ダークトーンのHSLカラーに調整
-  const h = Math.abs(hash) % 360;
+  // 名前から一貫した色相を計算（毎回同じ名前には同じ色。チャット一覧の行のアバターも同じ計算。app/lib/chatListUi.ts）
+  const h = avatarHue(name);
   const s = 55; // 鮮やかさ
   const l = 45; // 明るさ
   const backgroundColor = `hsl(${h}, ${s}%, ${l}%)`;

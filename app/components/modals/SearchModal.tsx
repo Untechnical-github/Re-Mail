@@ -438,6 +438,11 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             className="px-3 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint flex-shrink-0">
             {isServerSearching ? "検索中…" : "検索"}
           </button>
+          {/* フィルター（Gmail のフィルター）の入口。検索と設定の両方から開く（実体は1つ。README §14.8）。検索の履歴の上で入れ替えるので、閉じると一覧に戻る */}
+          <button type="button" onClick={() => setModal({ type: "filter_tool", targetMode: "all_chats", targets: [] })}
+            className="px-3 py-2 rounded text-sm font-bold bg-sunken text-fg-2 hover:bg-hover flex-shrink-0" title="フィルター">
+            フィルター
+          </button>
           <button onClick={handleClose} className="text-muted hover:text-fg text-lg font-bold px-1 transition">×</button>
         </div>
 

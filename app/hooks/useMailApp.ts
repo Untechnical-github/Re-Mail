@@ -984,7 +984,7 @@ export function useMailApp() {
   // 選択したチャット・メールへの操作と、開いたら既読にする は useMailboxActions.ts
   const {
     applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
-    enterSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
+    enterSelectionMode, handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
   } = useMailboxActions({
     session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, labelOverridesRef,
     chatConfigsRef, updateChatConfigByRoomKey,
@@ -1096,7 +1096,7 @@ export function useMailApp() {
       ownAddressesFor, ownBookFor, roomOwnAddress, ownAddressOfEmail, ownContextOf,
       setReplySubject, onEditorChange, clearReplyTarget, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
       setRevealedCrossPrompts, updateChatConfig, setSelectedSender,
-      handleMenuBarClick, handleBackgroundClick, toggleSelection,
+      handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
       jumpToSearchResult, updateFindBarKeyword, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,
       setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox,
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,

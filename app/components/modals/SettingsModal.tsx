@@ -88,6 +88,17 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
     {tab === "common" && (
       <>
         <div className="text-[11px] text-faint mb-3">どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます</div>
+        {/* フィルター（Gmail のフィルター。アカウントごと）の入口。検索の画面からも開ける（実体は1つ。README §14.8）。設定の履歴の上で入れ替えるので、閉じると一覧に戻る */}
+        <div className="bg-surface rounded p-3 mb-3">
+          <div className="text-sm font-bold text-fg-2 mb-1">フィルター</div>
+          <div className="text-xs text-faint mb-3">Gmail のフィルター（届いたメールの自動の振り分け）を作る・直す・消す</div>
+          <button
+            onClick={() => app.actions.setModal({ type: "filter_tool", targetMode: "all_chats", targets: [] })}
+            className="w-full py-2 rounded text-sm font-bold bg-sunken text-fg-2 hover:bg-hover transition"
+          >
+            フィルターを開く
+          </button>
+        </div>
         {/* Re:Mail 独自の表示の設定（共通設定 uiPrefs。app/lib/uiPrefs.ts） */}
         {([
           ["並び順（個人チャット）", CHAT_SORT_CHOICES, app.state.uiPrefs.chatSort || "date", (v: string) => app.actions.setUiPrefs({ chatSort: v as ChatSort })],
