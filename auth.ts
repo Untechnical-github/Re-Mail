@@ -110,6 +110,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     async session({ session, token }) {
       // セッションオブジェクトにアクセストークンとエラー状態を乗せてAPIルートで使えるようにする
       session.accessToken = token.accessToken as string | undefined;
+      // 新着通知の watch の更新に使う（サーバーだけ。ブラウザに返すセッションからは publicSession.ts が取り除く）
+      session.refreshToken = token.refreshToken as string | undefined;
       session.error = token.error as string | undefined;
       return session;
     },

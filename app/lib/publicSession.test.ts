@@ -13,3 +13,10 @@ describe("toPublicSession", () => {
     expect(toPublicSession([1])).toEqual([1]);
   });
 });
+
+describe("新着通知のために足したリフレッシュトークン", () => {
+  it("サーバーのセッションに載せても、ブラウザに返すセッションには出さない", () => {
+    const s = { user: { email: "user@example.com" }, expires: "2027-01-01", accessToken: "ya29.x", refreshToken: "1//secret" };
+    expect(toPublicSession(s)).toEqual({ user: { email: "user@example.com" }, expires: "2027-01-01" });
+  });
+});

@@ -11,7 +11,7 @@ import type { SetState } from "./mailAppTypes";
 
 export function useAccounts({
   session, updateSession, linkedAccountsRef, setLinkedAccounts, reauthNeededAccounts, setReauthNeededAccounts, setLinkedAccountProfiles,
-  setEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showInfoToast, showErrorToast,
+  setEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showInfoToast, showErrorToast, disableNotificationsOnDevice,
 }: {
   session: Session | null;
   updateSession: ReturnType<typeof useSession>["update"];
@@ -26,6 +26,8 @@ export function useAccounts({
   setSelectedSender: SetState<RoomKeyStr | null>;
   showInfoToast: (message: string | null, durationMs?: number) => void;
   showErrorToast: (message: string) => void;
+  // すべてログアウトする前に、この端末の新着通知を止める（README §13.16）
+  disableNotificationsOnDevice: () => Promise<void>;
 }) {
   // アカウント連携の解除。D1のlinked_accounts行だけを消す（chat_configsは再連携時に復元できるようあえて残す。
   // /api/accounts のDELETEハンドラ自体の方針と同じ）。ローカル側はそのアカウント分のメールを一覧から
@@ -42,6 +44,7 @@ export function useAccounts({
     }
     const next = linkedAccountsRef.current.find(a => !reauthNeededAccounts.includes(a));
     if (!next) {
+      await disableNotificationsOnDevice();
       await clearDeviceData();
       await signOut({ callbackUrl: "/" });
       return;

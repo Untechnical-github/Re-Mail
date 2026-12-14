@@ -9,7 +9,7 @@ type SqliteDb = { exec: (sql: string) => void; prepare: (sql: string) => SqliteS
 export type FakeStatement = { bind: (...args: unknown[]) => FakeStatement; all: () => Promise<{ results: unknown[] }>; run: () => Promise<{ success: boolean }>; exec: () => void };
 export type FakeD1 = { prepare: (sql: string) => FakeStatement; batch: (stmts: FakeStatement[]) => Promise<unknown[]>; dump: (table: string) => Record<string, unknown>[]; applyMigration: (file: string) => void };
 
-export const MIGRATIONS = ["0001_initial.sql", "0002_linked_accounts_account_enc.sql", "0003_drop_legacy_rows.sql"];
+export const MIGRATIONS = ["0001_initial.sql", "0002_linked_accounts_account_enc.sql", "0003_drop_legacy_rows.sql", "0004_push_notifications.sql"];
 const readMigration = (f: string) => readFileSync(new URL(`../../migrations/${f}`, import.meta.url), "utf8");
 
 // migrations に当てるマイグレーションを渡せる（途中まで当て、データを入れてから残りを当てる、を確かめるため）

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { NOTIFY_STATUS_TEXT, type NotifyStatus } from "../../lib/notifyClient";
 import { SEND_UNDO_CHOICES } from "../../lib/sendUndo";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { ROLE_HINTS } from "../../lib/composeRecipients";
@@ -96,6 +97,17 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
             <button onClick={() => app.actions.setUseIconLabels(true)} className={toggleClass(app.state.useIconLabels)}>アイコン</button>
           </div>
         </div>
+        {/* 新着の通知（この端末）。アカウントごとのオン／オフは各アカウントのタブ */}
+        <div className="bg-[#2B2D31] rounded p-3 mt-3">
+          <div className="text-sm font-bold text-gray-200 mb-1">新着メールの通知（この端末）</div>
+          <div className="text-xs text-gray-500 mb-2">アカウントごとに、各アカウントのタブでオンにします。通知には差出人と件名だけを出し、本文は出しません</div>
+          {(app.state.notifyStatus as NotifyStatus) !== "ready"
+            ? <div className="text-xs text-[#FEE75C]">{NOTIFY_STATUS_TEXT[app.state.notifyStatus as NotifyStatus]}</div>
+            : <div className="text-xs text-gray-400">{(app.state.notifyAccounts as string[]).length > 0 ? `この端末で通知しているアカウント：${(app.state.notifyAccounts as string[]).length}件` : "この端末では、どのアカウントも通知していません"}</div>}
+          {(app.state.notifyAccounts as string[]).length > 0 && (
+            <button onClick={() => { void app.actions.disableNotificationsOnDevice(); }} className="mt-2 px-3 py-1.5 rounded bg-[#4E5058] hover:bg-[#6D6F78] text-white text-xs font-bold">この端末の通知をすべて止める</button>
+          )}
+        </div>
         {/* 送信取り消し（既定はオフ。lib/sendUndo.ts） */}
         <div className="bg-[#2B2D31] rounded p-3 mt-3">
           <div className="text-sm font-bold text-gray-200 mb-1">送信取り消し</div>
@@ -150,6 +162,23 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
                   <button onClick={() => app.actions.setAccountSetting(a, { gmailDraftSync: false })} className={toggleClass(!on)}>オフ</button>
                   <button onClick={() => app.actions.setAccountSetting(a, { gmailDraftSync: true })} className={toggleClass(on)}>オン</button>
                 </div>
+              </div>
+            );
+          })()}
+          {/* 新着の通知（この端末だけ。README §13.16）。状態が使えないときは理由を出す */}
+          {(() => {
+            const on = (app.state.notifyAccounts as string[]).includes(a.toLowerCase());
+            const st = app.state.notifyStatus as NotifyStatus;
+            return (
+              <div className="bg-[#2B2D31] rounded p-3 mt-3">
+                <div className="text-sm font-bold text-gray-200 mb-1">新着メールの通知（この端末）</div>
+                <div className="text-xs text-gray-500 mb-3">オンにすると、Re:Mail を開いていないときも、このアカウントの受信箱に届いた新着をこの端末に通知します（差出人と件名だけ。本文は出しません）。ほかの端末では、その端末でオンにします</div>
+                {st !== "ready" && <div className="text-xs text-[#FEE75C] mb-2">{NOTIFY_STATUS_TEXT[st]}</div>}
+                <div className="flex gap-2">
+                  <button disabled={app.state.notifyBusy} onClick={() => { void app.actions.setAccountNotify(a, false); }} className={toggleClass(!on)}>オフ</button>
+                  <button disabled={app.state.notifyBusy || st !== "ready"} onClick={() => { void app.actions.setAccountNotify(a, true); }} className={`${toggleClass(on)} disabled:opacity-40`}>オン</button>
+                </div>
+                {app.state.notifyError && <div className="text-xs text-red-400 mt-2">{app.state.notifyError}</div>}
               </div>
             );
           })()}

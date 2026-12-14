@@ -42,6 +42,8 @@ export async function clearDeviceData(): Promise<void> {
     // 本文の端末キャッシュ（mailBodyCache.ts）
     clearBodyCaches(),
     localforage.clear().catch(() => {}),
+    // 新着通知の「ここまで通知した」時刻（Service Worker の Cache Storage。/sw.js）
+    typeof caches !== "undefined" ? caches.delete("remail-notify-v1").catch(() => false) : Promise.resolve(false),
   ]);
 }
 

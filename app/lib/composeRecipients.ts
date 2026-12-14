@@ -78,6 +78,12 @@ export function normalizeRecipients(list: unknown): { recipients: ComposeRecipie
   return { recipients: out, invalid, overLimit };
 }
 
+// 立場ごとにヘッダーの値（「表示名 <アドレス>」）を分ける（転送の宛先。空の値は捨てる。立場が分からなければ To）
+export function splitByRole(entries: { header: string; role?: RecipientRole }[]): { to: string; cc: string; bcc: string } {
+  const pick = (role: RecipientRole) => entries.filter(e => e.header && (ROLES.includes(e.role as RecipientRole) ? e.role : "to") === role).map(e => e.header).join(", ");
+  return { to: pick("to"), cc: pick("cc"), bcc: pick("bcc") };
+}
+
 // 1人の立場（To / Cc / Bcc）を変えた並び（アドレスは大文字小文字を区別しない。いない・知らない立場なら変えない）
 export function withRecipientRole(list: ComposeRecipient[], address: string, role: RecipientRole): ComposeRecipient[] {
   if (!ROLES.includes(role)) return list;

@@ -435,6 +435,14 @@ Re-Mail/
   - `promoteLinkedAccount(db, from, to)`：セッションを持つアカウント（from）だけをログアウトし、to に引き継ぐ（§7.4）。to が from に付いていない・再ログインが必要なら `null`（何も変えない）。
   - `listLinkedAccountEmails`：設定の読み書きのたびに使う、アドレスだけの一覧（`account_enc` だけを復号する）。
 
+### 8.4.1 新着通知の表（`migrations/0004_push_notifications.sql`。§13.16）
+アドレス・プッシュの受け口・トークンは平文で置かない（キーは `hmacId`、中身は `encryptSecret`）。メールの中身・差出人・件名は置かない。
+| 表 | 列 | 中身 |
+| --- | --- | --- |
+| `push_subscriptions` | `sub_key`（受け口の HMAC）・`owner_key`（登録したログインのアカウントの HMAC）・`endpoint_enc`（受け口を暗号化）・`updated_at` | 端末（ブラウザ）ごとのプッシュの登録 |
+| `push_targets` | `sub_key`・`account_key`（アカウントのアドレスの HMAC）・`account_enc`（アドレスを暗号化） | その端末で通知するアカウント |
+| `gmail_watches` | `account_key`・`account_enc`・`refresh_enc`（そのアカウントのリフレッシュトークンを暗号化。watch の更新だけに使う）・`expiration`・`last_push`・`updated_at` | 通知する端末があるアカウントの Gmail watch |
+
 ### 8.5 鍵の扱い
 - 鍵は **`TOKEN_ENCRYPTION_KEY` の1本だけ**。HMAC の鍵はそこから HKDF で用途別に派生させる（シークレットを増やさないため）。
 - **この鍵を変える・消す・失くすと、トークンだけでなく D1 の設定もすべて読めなくなる**（HMAC のキーも作り直せない）。鍵を更新するときは、新旧どちらでも読める期間を作る。値に鍵の版を埋め込んであるので（`encv1:` → `encv2:`、`a1:` / `h1:` の数字）、それを使う。
@@ -578,6 +586,19 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 
 ---
 
+### 9.8 `/api/notify`・`/api/notify/gmail`（新着通知。§13.16）
+| 呼び方 | 中身 |
+| --- | --- |
+| `GET /api/notify` | `{ configured, vapidPublicKey }`。サーバーの設定（下の環境変数）が無ければ `configured: false`（通知だけ使えない） |
+| `POST /api/notify` `{ action: "subscribe", endpoint, accounts }` | この端末（受け口）で通知するアカウントを置き換える（ログインしている本人のアカウントだけ。20まで）。受け口はブラウザのプッシュの受け口だけ（`isAllowedPushEndpoint`）。通知するアカウントの watch が無い・期限が2日を切っていれば付け直し、この端末から外れて通知する端末が無くなったアカウントの watch は止める。画面は開くたびにも送る。`{ ok, accounts, failed }` |
+| `POST /api/notify` `{ action: "unsubscribe", endpoint }` | この端末の登録を消す（本人の登録だけ）。通知する端末が無くなったアカウントの watch を止める |
+| `POST /api/notify` `{ action: "removeAccount", account }` | 本人のどの端末からも、そのアカウントの通知を外す |
+| `POST /api/notify` `{ action: "peek", endpoint, since }` | Service Worker が起こされたときに呼ぶ。その端末で通知するアカウントごとに、`since`（アカウントごとの「ここまで通知した」時刻）より後に届いた受信箱の未読を5通まで、差出人・件名だけ取り（`format=metadata`）、通知の文（`buildNotification`）と次の `cursors` を返す。本文は取らない |
+| `POST /api/notify/gmail?token=<合言葉>` | Pub/Sub の push の受け口。合言葉（`PUBSUB_VERIFICATION_TOKEN`）が違えば 403。届くのはアドレスと historyId だけで、**Gmail API は呼ばない**。watch の無いアカウント・20秒以内に続けて届いた知らせは何もしない。そのアカウントを通知する端末に中身の無い Web Push を送り（VAPID。`sendEmptyPush`）、受け口が無くなった（404・410）端末の登録を消す。いつも 204（Pub/Sub に送り直させない） |
+| `GET /sw.js`・`/manifest.webmanifest`・`/icon.svg` | Service Worker・PWA のマニフェスト・アイコン |
+
+環境変数（Worker のシークレット。値はどこにも書かない。どれかが無ければ通知だけが使えず、ほかの機能は変わらない）：`VAPID_PUBLIC_KEY`・`VAPID_PRIVATE_KEY`・`VAPID_SUBJECT`（`mailto:` か `https://`）・`GMAIL_PUBSUB_TOPIC`（`projects/<プロジェクト>/topics/<名前>`）・`PUBSUB_VERIFICATION_TOKEN`（16文字以上）。
+
 ## 10. 送信の仕様（純正 Gmail と同じにする）
 
 ### 10.1 再試行の規則
@@ -636,7 +657,7 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 - **sendAs の読み込み**：10分キャッシュする。失敗したら4秒待って1回だけ取り直す。それでもだめなら、**送る前に「署名なし・既定のアドレスで送りますか」と確かめる**（ボタン「このまま送る」）。黙って署名なしで送らない。
 
 ### 10.5 転送
-- 宛先選びは新規作成と同じモーダル（`compose_new_chat` の `composeMode: "forward"`）。ボタンは「転送」。
+- 宛先選びは新規作成と同じモーダル（`compose_new_chat` の `composeMode: "forward"`）。ボタンは「転送」。選んだ宛先ごとに立場（宛先〔To〕・Cc・Bcc。既定は To）を選べ、そのとおりに To / Cc / Bcc のヘッダーへ振り分けて送る（2026-12-14。`splitByRole`。送信先を追加する画面〔`select_recipients`〕と同じ選び方）。
 - 送信元は元のメールのアカウントから、`pickSendAs`（§10.4。自分の送ったメールの転送は送ったアドレスから）で決める。
 - 件名は「Fwd: 元の件名」（すでに `Fwd:` / `Fw:` で始まっていれば付け足さない）。本文は純正と同じ見出し `---------- Forwarded message ---------` に、From・Date・Subject・To（・Cc）を並べ、元の HTML・テキストを続ける（`composeForwardBodies`）。
 - **元のメールの添付と本文中の画像（cid:）は、サーバーで元のメールから取り直して一緒に送る**（`forwardAttachmentsFrom` に元のメッセージ ID）。本文から参照されている cid: 画像は `multipart/related` のインライン画像に、それ以外は添付にする。
@@ -827,6 +848,12 @@ type FilterCriteria = {
 | `staticPage.ts` | §15.1。トップページを静的に配るための `extractInlineScripts`（src の無い `<script>` の中身）・`assertStaticPageHtml`・`buildHeadersFile`（`_headers` の中身。改行・2,000文字を超える行は失敗） |
 | `advancedConditions.ts` | §14.7・§14.3。検索とタブの詳細条件（以前の Re:Mail 独自フィルターの条件）：`AdvancedCriteria`（条件セットの OR・場所・受け取ったアドレス）・`emailMatchesAdvanced`（`messageMatchesFilter` をメール自身のアカウントの条件として）・`advancedNeedsContent` / `emailsNeedingBodyForAdvanced`（本文が要る条件と、判定のために本文を取るメール）・`sanitizeAdvanced` / `sanitizeConditionSet`（決まった形と上限）・`summarizeAdvanced`・`matchesBoxes` / `sameBoxes`（検索の場所の選択） |
 | `searchSelection.ts` | §14.7。検索結果の選択と一括操作：`selectedEmails`（アカウント＋ID で引く）・`bulkTargets`（アカウントごとの対象。場所で使えない・すでにその状態・仮 ID を除く）・`allStarred` / `allRead`（ボタンの向き）・`toggleKey` / `toggleAllKeys` |
+| `webPush.ts` | §13.16。`isAllowedPushEndpoint`（送り先はブラウザのプッシュの受け口だけ）・`vapidJwt`（ES256。Web Crypto）・`sendEmptyPush`（中身の無いプッシュ） |
+| `notifyCore.ts` | §13.16。`parsePubSubPush`・`watchNeedsRenewal`・`shouldPushNow`（20秒の間引き）・`sameSecret`・`notifyConfigured`・`buildNotification`（差出人・件名だけ）・`peekSince` |
+| `notifyStore.ts` | §8.4.1。通知の D1 の読み書き（HMAC のキー・暗号化した中身）と、watch を止める判断（`orphanedAccountKeys`） |
+| `gmailWatch.ts` | §13.16。`startWatch` / `stopWatch` / `ensureWatch` / `renewWatches`（Cron Trigger） |
+| `notifyClient.ts` | §13.16。端末側：この端末で通知するアカウントの読み書き・画面に出す状態（`notifyStatus`） |
+| `serverAccessToken.ts`・`gmailFetch.ts` | `/api/emails` と `/api/notify` で共通に使う、アカウントのアクセストークン（`resolveAccessToken`）と Gmail の読み取りの取得（`fetchWithRetry`） |
 | `searchQuery.ts` | §14.7。検索の「検索」ボタン：`planServerSearch`（押せるか・Gmail の検索式・Gmail 側で絞れているか）・`conditionQueryTerms`（詳細条件→式）・`boxQueryTerm`（場所→式） |
 | `searchMarks.ts` | §14.7。検索のラベルの条件と自分のアドレスの選択（`searchAddressOptions`・`accountsForAddresses`・`matchesSelectedAddress`）。ラベル：`emailMatchesMarks`（ラベルはアカウントごと・すべて付いたもの）・`accountsForMarks`・`marksLabelIds`（Gmail の `labelIds`）・`marksKey`（同じ条件で二度探さない）・`toggleSearchLabel`（10個まで） |
 | `gmailLabels.ts` | §13.10・§14.6。Gmail のラベル（スター・重要マーク・ユーザーのラベル）：`sanitizeLabels`（labels.list の結果を整える。色は `#rrggbb` だけ）・`selectableLabels`（選べるのはユーザーのラベルだけ）・`cleanLabelName`（新しいラベルの名前。225文字まで・Gmail の決まった名前は不可）・`labelState` / `cycleLabelPending` / `displayedLabelState`（複数選んだときの全部／一部／無しと、押したときの変わり方）・`labelChangeFromSelection`（送れるのは `STARRED` / `IMPORTANT` / `Label_<数字>` だけ）・`applyLabelChange` / `labelChangeAffects` / `restoreLabels`・`messageUserLabels`・`isImportant` |
@@ -1014,6 +1041,14 @@ type FilterCriteria = {
 
 ---
 
+### 13.16 新着通知（`useNotifications.ts`・`/sw.js`・`/api/notify`・`gmailWatch.ts`。2026-12-14）
+- **本人の指示（2026-12-14）による、絶対ルール1「外部通信を増やさない」の例外**：増やす外部の通信は、Gmail の watch／stop（Pub/Sub の topic へ知らせてもらう登録）と、Web Push の送信先（ブラウザのプッシュの受け口：FCM・Mozilla・Apple・Windows）だけ。それ以外は増やさない。
+- **流れ**：Gmail（watch）→ Pub/Sub の topic → push の購読 → `POST /api/notify/gmail` → 中身の無い Web Push → 端末の Service Worker が起きる → その端末が `peek` で差出人・件名を取る → 通知を出す。**サーバーは差出人・件名・本文を取りにいかない**（Pub/Sub の受け口は Gmail API を呼ばない。`peek` は起こされた端末のログインで、その端末が取る。本文は今までどおり開いた端末がそのとき取る）。プッシュに中身を入れないので、プッシュのサービスにもメールの情報は渡らない。
+- **新着の知り方は Gmail watch＋Pub/Sub**（全アカウントをサーバーが定期的に見にいく方式は採らない。費用が利用者の数ではなく新着の数に比例するため）。watch は**通知をオンにしたアカウントだけ**に付け（受信箱の変化だけ。`labelIds: ["INBOX"]`）、期限（7日）の2日前から付け直す（6時間ごとの Cron Trigger〔`wrangler.json` の `triggers.crons`、`worker.ts` の `scheduled`、`renewWatches`〕と、画面を開いたときの `subscribe`）。通知する端末が無くなったアカウントの watch は止めて消す（オフにした・端末の登録を消した・そのアカウントからログアウトした・ブラウザが受け口を消した）。watch の付け直しには、そのアカウントのリフレッシュトークンを暗号化して `gmail_watches` に持つ（ログインのアカウントのものはセッションから。サーバーのセッションにだけ載せ、ブラウザに返すセッションからは取り除く〔`publicSession.ts`〕）。
+- **通知の中身**：1通なら差出人の名前と件名（80文字まで）、2通以上なら「n件の新着メール」と差出人の名前（3人まで）。**本文は出さない**。差出人・件名を出すのは、何のメールか分からない通知では開くかどうか決められない（実用）ためで、ロック画面に出したくない人は端末の通知の設定で中身を隠す。取りにいけなかった（ログインが切れた・通信できない）ときは「新着メールがあります」だけ。画面を見ているときは出さない。押すと Re:Mail を開く。同じアカウントへのプッシュは20秒より詰めない（既読などの変化でも Gmail は知らせてくるため。その間に届いた新着は次に起きたときに拾う）。新着が無い知らせ（既読の変化など）では何も出さない。
+- **設定**：アカウントごとに「新着メールの通知（この端末）」のオン／オフ（設定のアカウントのタブ）。どのアカウントをどの端末で通知するかは端末ごと（`remail_notify_accounts`。ログアウトで消える）。オンにするとき通知の許可を聞く。共通のタブに状態（使えない理由）と「この端末の通知をすべて止める」。状態：このブラウザは使えない／iPhone・iPad は「ホーム画面に追加」して、ホーム画面の Re:Mail から開く必要がある（案内を出す）／サーバーの設定が無い／通知が拒否されている（サイトの設定で許可し直すよう出す）。すべてログアウトするときは、先にこの端末の登録を消す。1つのアカウントからログアウトしたら、サーバーが本人のどの端末からもそのアカウントを外す（`DELETE /api/accounts`）。
+- **PWA**：`/manifest.webmanifest`（`app/manifest.ts`）と `/sw.js`（`app/sw.js/route.ts`）でインストールできる。Service Worker はオフラインのキャッシュを持たない（メールを端末の別の場所に置かない）。持つのは「ここまで通知した」時刻だけ（Cache Storage の `remail-notify-v1`。ログアウトで消す）。
+
 ## 14. 画面仕様
 
 ### 14.1 色
@@ -1111,7 +1146,7 @@ type FilterCriteria = {
 | 種類 | 中身 |
 | --- | --- |
 | `account_menu` | 見出し「ログイン中のアカウント」。全アカウントを同じ形で並べ（名前・アドレス・画像、セッションのものに「使用中」、切れていれば「再ログインが必要」）、各アカウントに「ログアウト」（確認：「このアカウントだけログアウトします…」と「はい」「いいえ」）、切れていれば「再ログイン」（`/api/accounts/connect`）。「+ 別のアカウントでもログイン」（`/api/accounts/connect`）、「すべてのアカウントからログアウト」（1つだけなら「ログアウト」。`clearDeviceData` してから `signOut`） |
-| `settings` | タブで分ける：「共通」（どのアカウントでも同じ設定）と、アカウントごとのタブ。**共通**：「送信ボタン・アクションバーの表示」の「文字」／「アイコン」（実験的）、「送信取り消し」の「オフ」（既定）／「5秒」「10秒」「20秒」「30秒」（§10.6）。「どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます」。**アカウント**：「メールの外部の画像」の「押したときだけ」（既定）／「毎回読み込む」（「画像を読み込んだ時点で、送り手に『メールを開いたこと・開いた日時・おおよその場所（IP アドレス）』が伝わることがあります」）、「チャットを開いたら既読にする」「メールを開いたら既読にする」のオン／オフ（既定はオフ）、「Gmail の下書きと同期する」のオン（既定）／オフ（「Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出します。オフにすると同期をやめるだけで、どちらの下書きも消しません」）、「送ったメールに宛先の人数を表示する」「受け取ったメールに、自分がどの欄で受け取ったかを表示する」のオン／オフ（既定はオフ。説明に To / Cc / Bcc の一言説明。以前の共通設定の値は、まだ決めていないアカウントに写す）、「アーカイブリスト」（→ `archive_list`）、「設定のリセット」（「リセットする項目を選ぶ」→ `reset_select`。対象はそのアカウントのチャット・メールだけ） |
+| `settings` | タブで分ける：「共通」（どのアカウントでも同じ設定）と、アカウントごとのタブ。**共通**：「送信ボタン・アクションバーの表示」の「文字」／「アイコン」（実験的）、「送信取り消し」の「オフ」（既定）／「5秒」「10秒」「20秒」「30秒」（§10.6）、「新着メールの通知（この端末）」の状態と「この端末の通知をすべて止める」（§13.16）。アカウントのタブに「新着メールの通知（この端末）」のオフ／オン。「どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます」。**アカウント**：「メールの外部の画像」の「押したときだけ」（既定）／「毎回読み込む」（「画像を読み込んだ時点で、送り手に『メールを開いたこと・開いた日時・おおよその場所（IP アドレス）』が伝わることがあります」）、「チャットを開いたら既読にする」「メールを開いたら既読にする」のオン／オフ（既定はオフ）、「Gmail の下書きと同期する」のオン（既定）／オフ（「Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出します。オフにすると同期をやめるだけで、どちらの下書きも消しません」）、「送ったメールに宛先の人数を表示する」「受け取ったメールに、自分がどの欄で受け取ったかを表示する」のオン／オフ（既定はオフ。説明に To / Cc / Bcc の一言説明。以前の共通設定の値は、まだ決めていないアカウントに写す）、「アーカイブリスト」（→ `archive_list`）、「設定のリセット」（「リセットする項目を選ぶ」→ `reset_select`。対象はそのアカウントのチャット・メールだけ） |
 | `archive_list` | アーカイブリスト（`ArchiveListModal.tsx`・`archiveList.ts`）：設定のアカウントのタブの「アーカイブリスト」から開く、そのアカウント（`archiveAccount`）だけのアーカイブ。見出しの下にアカウントのアドレス。「チャット」（開いたとき）と「メール」のタブ（`ModalTabs`）に分け、タブを切り替えても各タブの検索語と選択は保つ。×で設定画面に戻る（`settings` に戻すだけで、履歴は積まない）。再ログインが必要なアカウントでは、読めないことだけを出す（ほかのアカウントで代用しない）。どちらも「表示中をすべて選ぶ」と「アーカイブを解除（選んだ数）」があり、解除はモーダルの中で効果と数を確かめてから行い、モーダルは開いたまま。空・見つからない・読み込めなかった（「再読み込み」）をそれぞれ出す。**チャット**：そのアカウントのチャットのアーカイブの Gmail のフィルター（§13.10。Gmail のフィルターの一覧から）と、まだ移していない以前の継続ルール（「以前の Re:Mail のルール」と出す）を、名前の順に。各行にチャット名（チャットが一覧に無ければ相手のアドレス）・個人／グループ・相手／参加者のアドレス・自分のアドレス。フィルターの権限に同意していないアカウントでは、このタブに再ログインを促す（`FilterAccessNotice`）。入力に合わせてその場で絞る。解除は `unarchiveRows`（その Gmail のフィルター〔以前のものは D1 の行〕を消し、相手のアドレスからのアーカイブ済みのメールをすべて受信箱へ。結果のトーストもそちら）。解除できたチャットはフィルターが消えるので一覧から消え、読み込み済みなら「メール」タブを読み直す（戻せなかったメールは残る）。**メール**：場所がアーカイブのメール全部（経路は問わない。受信箱・送信済み・迷惑メール・ゴミ箱・下書きは含めない）を1通ずつ、新しい順に30通ずつ読み（初めて「メール」タブを開いたとき・検索したとき・「もっと読み込む」のときだけ。`GET /api/emails` の `q`〔`archiveSearchQuery`〕と `pageToken`、連携アカウントは `accountEmail`）、通常の一覧の状態には混ぜない（チャット一覧・未読数は変わらない）。検索は「検索」か Enter で Gmail 側に（差出人の名前・アドレス・件名・本文）。検索語を変えたら選択を外し、「もっと読み込む」では保つ。各行に差出人・件名・日時・未読（印と太字）。解除は選んだメールだけを `move` の `INBOX`（アカウントを明示、1000件ごと）で受信箱へ戻す。Gmail のフィルター（チャットのアーカイブのものも）は消さない（アーカイブしたチャットは一覧に出ないままで、これから届くメールも自動でアーカイブされることを確認に出す）。戻せたものは一覧と選択から外し、戻せなかったものは残して `showErrorToast`（401 は再ログイン、通信できなかったときは「再読み込み」で確かめる） |
 | `select_send_account` | 見出し「送信元のアドレス」。全アカウントの差出人に使えるアドレス（§7.7 の `senderChoices`）を1行ずつ、アカウントのアイコン・名前とアドレスで出す（エイリアスなら「（アカウント） のエイリアス」）。今のチャットの差出人の行は「使用中」、再ログインが必要なアカウントの行は「再ログインが必要」で押せない。選ぶと、そのアドレスで同じ相手とのチャットを開く（「…入力中の本文・添付・送信先は引き継ぎ、返信元は外します（スレッドはアドレスごとのチャットにあるため）」）。下に「＋ エイリアスを指定」（主アドレスのプラスエイリアスを入力して選ぶ）。開いたときに sendAs を読みにいき、読み込み中・読めなかったことを出す（読み込み中は「＋ エイリアスを指定」を押せない。§7.7） |
 | `select_recipients` | 入力欄の「＋ 送信先を追加」。`compose_new_chat` の相手選び（既存の相手＋新しいアドレス、検索つき）を使い回す。候補は送信元と同じアカウントのチャットの相手だけで、もう送信先にいる人は出さない。複数選べ、選んだ人ごとに立場（宛先／ほかの人にも見せる（Cc）／こっそり送る（Bcc）。既定は To）を選べる。返信元が選ばれていれば、一番上に「元のメールに入っていた人」（差出人〔Reply-To 優先〕・To・Cc、自分とエイリアスを除く）を元の立場付きで出す。ボタンは「追加」 |

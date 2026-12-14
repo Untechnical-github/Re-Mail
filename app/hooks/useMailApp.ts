@@ -1,4 +1,5 @@
 import { useSession } from "next-auth/react";
+import { useNotifications } from "./useNotifications";
 import type { UndoWindow } from "../lib/sendUndo";
 import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type SetStateAction } from "react";
 import { applyLabelOverrides, loadLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
@@ -808,9 +809,11 @@ export function useMailApp() {
   }, [selectedSender, selectedChatTab]);
 
   // アカウントを1つだけログアウトする・連携を外すは useAccounts.ts
+  // 新着通知（この端末で通知するアカウント。PWA の Service Worker の登録も。useNotifications.ts）
+  const notify = useNotifications({ session, loggedInAccounts: allAccountsForFilters, ready: linkedAccountsLoaded });
   const { logoutAccount, unlinkAccount } = useAccounts({
     session, updateSession, linkedAccountsRef, setLinkedAccounts, reauthNeededAccounts, setReauthNeededAccounts, setLinkedAccountProfiles,
-    setEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showInfoToast, showErrorToast,
+    setEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showInfoToast, showErrorToast, disableNotificationsOnDevice: notify.disableNotificationsOnDevice,
   });
 
   // チャットを開く・作る・戻る・送信元のアドレスの切り替えは useChatNavigation.ts
@@ -989,6 +992,7 @@ export function useMailApp() {
     auth: { session, status },
     state: {
       emails, isLoading, selectedSender, chatConfigs: roomConfigs, customTabs, hiddenTabs, sendUndoSeconds, pendingSend,
+      notifyStatus: notify.notifyStatus, notifyAccounts: notify.notifyAccounts, notifyBusy: notify.notifyBusy, notifyError: notify.notifyError,
       isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, useIconLabels, accountSettings,
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
@@ -1009,7 +1013,8 @@ export function useMailApp() {
       handleMenuBarClick, handleBackgroundClick, toggleSelection,
       jumpToSearchResult, updateFindBarKeyword, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,
       setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox,
-      addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend, loadFilters, createFilters, deleteFilter, applyFilterToExisting, unarchiveRows, loadLabels, createLabel, applyLabelsToIds, loadForwarding,
+      addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
+      setAccountNotify: notify.setAccountNotify, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, applyFilterToExisting, unarchiveRows, loadLabels, createLabel, applyLabelsToIds, loadForwarding,
       handleSend, openGmailDraftOthers: gmailInbound.openOthers, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, exitAfterAction, enterSelectionMode, executeBatchMove,
       setChatCacheLimit,

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { headersOf } from "./outgoingMail";
 import {
   uniqueContactsByAddress,
-  normalizeRecipients, withRecipientRole, recipientsFromHeader, recipientsHeader, summarizeRecipients, pickMoveTarget, excludesPartner,
+  normalizeRecipients, withRecipientRole, splitByRole, recipientsFromHeader, recipientsHeader, summarizeRecipients, pickMoveTarget, excludesPartner,
   replyChoices, originalParticipants, quoteGoesToOutsiders, isValidRecipientAddress, recipientsKey, validateSendHeaders, sentRecipientCounts, receivedRole, MAX_RECIPIENTS,
   type ComposeRecipient,
 } from "./composeRecipients";
@@ -250,5 +250,15 @@ describe("宛先ごとの立場（To / Cc / Bcc）", () => {
       { address: "a@example.com", role: "to" }, { address: "b@example.com", name: "B", role: "to" }, { address: "c@example.com", role: "to" },
     ], "b@example.com", "cc"), "c@example.com", "bcc");
     expect(headersOf(list)).toEqual({ to: "a@example.com", cc: '"B" <b@example.com>', bcc: "c@example.com" });
+  });
+});
+
+describe("転送の宛先の立場（splitByRole）", () => {
+  it("選んだ立場どおりに To / Cc / Bcc に分け、立場が無い・知らないものは To。空の宛先は捨てる", () => {
+    expect(splitByRole([
+      { header: '"A" <a@example.com>', role: "to" }, { header: "b@example.com", role: "cc" }, { header: "c@example.com", role: "bcc" },
+      { header: "d@example.com" }, { header: "e@example.com", role: "boss" as never }, { header: "", role: "cc" },
+    ])).toEqual({ to: '"A" <a@example.com>, d@example.com, e@example.com', cc: "b@example.com", bcc: "c@example.com" });
+    expect(splitByRole([{ header: "x@example.com", role: "bcc" }])).toEqual({ to: "", cc: "", bcc: "x@example.com" });
   });
 });

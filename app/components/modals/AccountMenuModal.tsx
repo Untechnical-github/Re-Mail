@@ -84,7 +84,8 @@ export function AccountMenuModal({ app, logoutConfirm, setLogoutConfirm }: { app
       </button>
       <button
         onClick={async () => {
-          // ログアウトの前に、端末に残したメールの中身・下書き・添付を消す（共有の PC で次の人に見られないように）
+          // ログアウトの前に、この端末の新着通知を止め、端末に残したメールの中身・下書き・添付を消す（共有の PC で次の人に見られないように）
+          await app.actions.disableNotificationsOnDevice();
           await clearDeviceData();
           await signOut({ callbackUrl: "/" });
         }}

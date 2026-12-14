@@ -4,6 +4,8 @@ import { errorMessage } from "../../lib/errorMessage";
 import { auth } from "../../../auth";
 import { logError } from "../../lib/safeLog";
 import { listLinkedAccounts, deleteLinkedAccount } from "../../lib/linkedAccountsStore";
+import { removeAccountForOwner, watchesByKeys } from "../../lib/notifyStore";
+import { stopWatches } from "../../lib/gmailWatch";
 
 
 export async function GET() {
@@ -33,6 +35,8 @@ export async function DELETE(request: Request) {
     // 連携解除は linked_accounts のみ削除する。関連する chat_configs はあえて残す
     // （再連携すればそのまま復元されるため、ここで一緒に消す必要はない）
     await deleteLinkedAccount(db, session.user.email, accountEmail);
+    // 新着通知：本人のどの端末からも、このアカウントの通知を外し、通知する端末が無くなったら watch を止める（README §13.16）
+    await stopWatches(db, await watchesByKeys(db, await removeAccountForOwner(db, session.user.email, accountEmail))).catch((e: unknown) => logError("notify.unlink", {}, e));
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {

@@ -1,9 +1,16 @@
+import type { Metadata } from "next";
 import Providers from "./providers";
 import "./globals.css";
 
 // 描き方はページごとに決める（README §15.1）。トップページ（page.tsx）はビルドのときに描いて静的なファイルで配り、CSP はハッシュで許す。
 // そのほかのページ（/privacy など）は開くたびにサーバーで描き、worker.ts が作る nonce を起動用のスクリプトに付ける
 // （ビルド時に作った HTML〔nonce が無い〕を nonce の CSP で返すと、スクリプトが止まって画面が動かなくなるため。各ページの force-dynamic）
+
+// iPhone でホーム画面に追加したときに、アプリとして開く（新着通知はホーム画面に追加したときだけ使える。README §13.16）
+export const metadata: Metadata = {
+  title: "Re:Mail",
+  appleWebApp: { capable: true, title: "Re:Mail", statusBarStyle: "black-translucent" },
+};
 
 export default function RootLayout({
   children,

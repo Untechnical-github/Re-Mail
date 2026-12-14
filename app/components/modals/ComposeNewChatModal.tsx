@@ -129,7 +129,7 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
     if (isForward && modal.forwardMessage) {
       // 履歴の戻し方はメッセージ選択モードの終了も兼ねる exitAfterAction に統一する
       exitAfterAction();
-      forwardMessageTo(modal.forwardMessage, selected);
+      forwardMessageTo(modal.forwardMessage, selected, { roles });
       return;
     }
     if (selected.length === 1) {
@@ -286,7 +286,7 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
                     <span className="text-sm text-white truncate">{getLabel(id)}</span>
                     <button onClick={() => removeSelected(id)} className="text-gray-300 hover:text-white font-bold px-2 flex-shrink-0">×</button>
                   </div>
-                  {isRecipients && (
+                  {(isRecipients || isForward) && (
                     <div className="mt-1.5">
                       <select
                         value={roles[id] || "to"}

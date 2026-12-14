@@ -11,7 +11,7 @@ import { isComposeBodyEmpty, withSignature, withQuote, signatureOf, buildQuoteHt
 import type { InlineImage } from "../lib/composeEditor";
 import { type RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey } from "../lib/roomKey";
 import { makeMessageId, isRateLimitReason } from "../lib/sendVerify";
-import { excludesPartner, quoteGoesToOutsiders, type ComposeRecipient } from "../lib/composeRecipients";
+import { excludesPartner, quoteGoesToOutsiders, splitByRole, type ComposeRecipient, type RecipientRole } from "../lib/composeRecipients";
 import { buildReferences, pickSendAs, chatSendAs, formatQuoteHeader, quoteTimeOf, extractHtmlBodyInner, forwardSubjectFor, composeForwardBodies } from "../lib/replyCompose";
 import { finalizeOutgoing, headersOf, fromHeaderOf, type SendApiPayload } from "../lib/outgoingMail";
 import { judgeDraftSend, type DraftSendVerdict } from "../lib/gmailDrafts";
@@ -475,7 +475,8 @@ export function useSend({
   // 転送は元のメールの HTML や添付を取り直すので数秒〜十数秒かかる。終わったか分かるよう、
   // その間「転送しています…」を出し、送れたら「転送しました」に変える
   const FORWARDING_MESSAGE = "転送しています…";
-  const forwardMessageTo = async (message: Email, recipientIds: string[], opts: { allowNoSendAs?: boolean } = {}) => {
+  // roles は宛先ごとの立場（転送の宛先を選ぶ画面で選んだもの。無ければ To）
+  const forwardMessageTo = async (message: Email, recipientIds: string[], opts: { allowNoSendAs?: boolean; roles?: Record<string, RecipientRole> } = {}) => {
     if (!message || recipientIds.length === 0) return;
     showInfoToast(FORWARDING_MESSAGE);
     try {
@@ -493,7 +494,7 @@ export function useSend({
     }
   };
 
-  const forwardMessageToInner = async (message: Email, recipientIds: string[], opts: { allowNoSendAs?: boolean }) => {
+  const forwardMessageToInner = async (message: Email, recipientIds: string[], opts: { allowNoSendAs?: boolean; roles?: Record<string, RecipientRole> }) => {
     const myEmail = session?.user?.email || "";
     // 転送は元メッセージを受信したのと同じアカウントから送る（reply同様、相手から見て自然な送信元にするため）
     const sendAccountEmail = message.accountId || myEmail;
@@ -503,11 +504,12 @@ export function useSend({
     };
     const recipientRoomKeys = recipientIds.map(toRoomKey);
     // 既存のチャットの相手には、純正 Gmail と同じく表示名を付けて送る（「髙澤家 <a@example.com>」）
-    const addresses = recipientRoomKeys
-      .map((room, i) => (groupedEmails[room] ? getRoomRecipient(room) : recipientIds[i].trim().toLowerCase()))
-      .filter(Boolean);
-    const to = addresses.join(", ");
-    if (!to) return;
+    // 宛先ごとの立場どおりに To / Cc / Bcc に分ける（選んでいなければ To）
+    const { to, cc, bcc } = splitByRole(recipientRoomKeys.map((room, i) => ({
+      header: groupedEmails[room] ? getRoomRecipient(room) : recipientIds[i].trim().toLowerCase(),
+      role: opts.roles?.[recipientIds[i]],
+    })));
+    if (!to && !cc && !bcc) return;
 
     const subject = forwardSubjectFor(message.subject || "");
 
@@ -525,7 +527,7 @@ export function useSend({
       setSendConfirm({
         message: "署名と送信元の設定を読み込めませんでした。純正 Gmail と違い、署名なし・既定のアドレスで送ることになります。このまま送りますか？",
         actionLabel: "このまま送る",
-        resend: async () => { setSendConfirm(null); await forwardMessageTo(message, recipientIds, { allowNoSendAs: true }); },
+        resend: async () => { setSendConfirm(null); await forwardMessageTo(message, recipientIds, { allowNoSendAs: true, roles: opts.roles }); },
       });
       return;
     }
@@ -548,7 +550,7 @@ export function useSend({
     // 純正 Gmail の転送は、元のメールへの In-Reply-To / References を付け、送った側では同じスレッドに入れる
     const isRealMessage = !message.id.startsWith("fake-");
     await sendWithConfirm({
-      to, subject, body: bodyText, bodyHtml, accountEmail: sendAccountEmail,
+      to, cc: cc || undefined, bcc: bcc || undefined, subject, body: bodyText, bodyHtml, accountEmail: sendAccountEmail,
       from: fromHeader, replyTo: alias?.replyToAddress || undefined,
       inReplyTo: message.messageIdHeader,
       references: buildReferences(message.references, message.messageIdHeader) || undefined,
@@ -563,7 +565,7 @@ export function useSend({
         const sentFake = {
           id: sentData.id || `fake-${Date.now()}`,
           threadId: sentData.threadId || "",
-          subject, from: sendAccountEmail || "自分", to,
+          subject, from: sendAccountEmail || "自分", to, cc: cc || undefined, bcc: bcc || undefined,
           date: new Date().toUTCString(), body: bodyText, snippet: bodyText.slice(0, 60),
           senderRoom: decodeRoomKey(room).localKey, isMe: true, labelIds: ["SENT"],
           accountId: sendAccountEmail,

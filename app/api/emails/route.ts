@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
-import type { Session } from "next-auth";
-import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { auth } from "../../../auth";
-import { getValidAccessToken } from "../../lib/googleToken";
-import { encryptSecret, decryptSecret, EncryptionKeyMissingError } from "../../lib/tokenCrypto";
-import { findLinkedAccount } from "../../lib/linkedAccountsStore";
+import { resolveAccessToken } from "../../lib/serverAccessToken";
+import { fetchWithRetry } from "../../lib/gmailFetch";
 import { buildMimeSegments, buildGmailUploadBody, buildDraftUploadBody, decodeMimeHeader, type MimeSegment } from "../../lib/mime";
 import { type GmailHeader, type GmailMessage, getHeader, getHtmlBody, getTextBody, extractAttachments, extractContentIdParts, referencesContentId, stripHtmlQuote, looksLikeForward, parseMessageDetail, parseMessageLite, liteMessageQuery, parseInternalDate, topReceivedTime } from "../../lib/messageParse";
 import type { MimeInlinePart } from "../../lib/mime";
@@ -20,42 +17,6 @@ import { sanitizeLabels, cleanLabelName, isEditableLabelId } from "../../lib/gma
 
 
 // Gmail API の生データ（必要なフィールドだけ）
-
-// Gmail APIが429（レート制限）や一時的な5xxを返した場合に、指数バックオフ＋ジッターで
-// 数回だけ再試行する。特に多アカウント連携時・大きなメールボックスでの一括取得（メッセージ
-// 一覧・メッセージ詳細の並列取得）でクォータに触れやすいため、ここで吸収して黙って失敗しないようにする
-// fast を付けたときは、待つのは短く1回だけにする（画面の一覧の取得。長く待つより取れた分を先に返し、残りは画面が裏で取り直す）
-async function fetchWithRetry(url: string, init: RequestInit, maxRetries = 3, fast = false): Promise<Response> {
-  let lastRes: Response | null = null;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    const res = await fetch(url, init);
-    // Gmail はレート制限を 403（rateLimitExceeded など）でも返すので、それも待ってから取り直す
-    const rateLimited403 = res.status === 403 && await isRateLimited403(res);
-    if (res.status !== 429 && res.status < 500 && !rateLimited403) return res;
-    lastRes = res;
-    if (attempt === maxRetries) return res;
-    // 実機テストでは、画面を開いたときの一括取得（詳細 約100件）で利用上限に触れ、15秒ほどで戻った。
-    // レート制限のときはそれをまたげるよう 2秒 → 4秒 → 8秒 と待つ（Retry-After があればそれに従う、最大10秒）。
-    // Workers は待っている間 CPU 時間を使わないので、費用はほぼ増えない
-    const retryAfterSec = Number(res.headers.get("Retry-After"));
-    const backoffMs = fast
-      ? 600 + Math.random() * 400
-      : res.status >= 500
-      ? 300 * Math.pow(2, attempt) + Math.random() * 200
-      : Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? Math.min(retryAfterSec * 1000, 10_000) : 2000 * Math.pow(2, attempt) + Math.random() * 500;
-    await new Promise(r => setTimeout(r, backoffMs));
-  }
-  return lastRes!;
-}
-
-// 403 がレート制限によるものか。本文は呼び出し側でも読むので、複製を読む
-async function isRateLimited403(res: Response): Promise<boolean> {
-  try {
-    return isRateLimitReason(gmailErrorReason(await res.clone().json()));
-  } catch {
-    return false;
-  }
-}
 
 // メールの詳細をバッチ（gmailBatch.ts）でまとめて取る。利用上限・一時的な障害で取れなかったものは、少し待って1回だけ取り直し、
 // それでも取れないものは failed で返す（画面が裏で取り直す。2→4→8秒と待って一覧の表示を遅らせない）。404・400 は missing
@@ -559,68 +520,6 @@ async function prepareSendMime(bodyData: Record<string, unknown>, accessToken: s
     threadId: typeof threadId === "string" && threadId ? threadId : undefined,
     exp: { messageId, subject: typeof subject === "string" ? subject : "", to, cc, bcc, body: text, sentAfterMs },
   };
-}
-
-// accountEmail が未指定、またはメインアカウント自身の場合はNextAuthのセッションが持つ
-// トークンをそのまま使う。追加連携アカウントの場合は linked_accounts からリフレッシュトークンを引き、
-// フェーズ2の getValidAccessToken で有効なアクセストークンを得る（必要ならD1に書き戻す）
-async function resolveAccessToken(session: Session, accountEmail: string | null): Promise<string | null> {
-  if (!accountEmail || accountEmail === session.user?.email) {
-    return session.accessToken || null;
-  }
-
-  const db = getCloudflareContext().env.DB;
-  // D1 ではアドレスを置き換えて保存している。更新は見つかった行に対して行う。
-  // 暗号化の鍵が無いときは例外のまま上に返す（呼び出し側が 500 にする。再連携の問題ではないため）
-  const row = await findLinkedAccount(db, session.user?.email || "", accountEmail);
-  if (!row?.refresh_token) return null;
-
-  // refresh_token/access_token は D1 に暗号化して保存している（tokenCrypto.ts）。
-  // 壊れて復号できない値は再連携が必要なものとして扱う（null）。鍵が無いのは運用の問題なので例外のまま返す
-  let storedRefreshToken: string;
-  let storedAccessToken: string | null;
-  try {
-    storedRefreshToken = await decryptSecret(row.refresh_token);
-    storedAccessToken = row.access_token ? await decryptSecret(row.access_token) : null;
-  } catch (error) {
-    if (error instanceof EncryptionKeyMissingError) throw error;
-    logError("token.decrypt", {}, error);
-    return null;
-  }
-
-  try {
-    const result = await getValidAccessToken(accountEmail, storedAccessToken, row.expires_at ?? null, storedRefreshToken);
-    const tokenChanged = result.accessToken !== storedAccessToken || result.expiresAt !== row.expires_at || !!result.refreshToken;
-    if (tokenChanged || row.needs_reauth) {
-      // Googleがリフレッシュトークンをローテーションした場合（result.refreshTokenが返る場合）は
-      // 必ずD1側も更新する。ここを怠ると古いrefresh_tokenが残り続け、次回のリフレッシュ時に
-      // invalid_grantで失効する（auth.tsのメインアカウント側と同じ理由でrefreshToken ?? 旧値を使う）。
-      // 成功した以上、以前 needs_reauth が立っていてもここで解除する
-      const nextRefreshToken = result.refreshToken ?? storedRefreshToken;
-      const [encryptedAccessToken, encryptedRefreshToken] = await Promise.all([
-        encryptSecret(result.accessToken),
-        encryptSecret(nextRefreshToken),
-      ]);
-      await db.prepare(
-        "UPDATE linked_accounts SET access_token = ?, expires_at = ?, refresh_token = ?, needs_reauth = 0 WHERE user_email = ? AND account_email = ?"
-      ).bind(encryptedAccessToken, result.expiresAt, encryptedRefreshToken, row.user_email, row.account_email).run();
-    }
-    return result.accessToken;
-  } catch (error: unknown) {
-    logError("token.refresh.linked", {}, error);
-    // invalid_grant/invalid_client はリフレッシュトークン自体が失効した恒久的なエラー
-    // （auth.tsのメインアカウント側と同じ判定基準）。ネットワーク瞬断等の一時的な失敗まで
-    // 再連携要求にしてしまうと、ユーザーに不要な再連携を何度も求めることになるため、
-    // 恒久的なエラーのときだけ needs_reauth を立てる
-    const code = (error as { error?: string } | null)?.error;
-    const isPermanent = code === "invalid_grant" || code === "invalid_client";
-    if (isPermanent) {
-      await db.prepare(
-        "UPDATE linked_accounts SET needs_reauth = 1 WHERE user_email = ? AND account_email = ?"
-      ).bind(row.user_email, row.account_email).run().catch((e: unknown) => logError("token.markReauth", {}, e));
-    }
-    return null;
-  }
 }
 
 export async function GET(request: Request) {

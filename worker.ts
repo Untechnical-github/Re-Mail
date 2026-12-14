@@ -5,6 +5,7 @@
 // @ts-expect-error -- ビルドしたときにできるファイル
 import { default as handler } from "./.open-next/worker.js";
 import { generateNonce, withNonceRequest, withNonceResponse } from "./app/lib/securityHeaders";
+import { renewWatches } from "./app/lib/gmailWatch";
 
 type Ctx = { waitUntil: (p: Promise<unknown>) => void };
 
@@ -15,6 +16,11 @@ const worker = {
     const nonce = generateNonce();
     const res = await handler.fetch(withNonceRequest(request, nonce), env, ctx);
     return withNonceResponse(res, nonce);
+  },
+  // 定期の処理（wrangler.json の triggers.crons）：新着通知の Gmail watch を期限の前に更新し、通知する端末が無いものを止める（README §13.16）。
+  // 通知の設定が無ければ、止めるだけ（付ける先の topic が無い）。失敗しても次の回にもう一度試す
+  async scheduled(_event: unknown, env: CloudflareEnv, ctx: Ctx) {
+    ctx.waitUntil(renewWatches(env.DB, env.GMAIL_PUBSUB_TOPIC, Date.now()).catch(() => {}));
   },
 };
 
