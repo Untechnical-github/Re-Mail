@@ -1,0 +1,106 @@
+import { describe, it, expect } from "vitest";
+import { isOtpEmail, isVerifyUrl, isListedOtp, isListedPromotion } from "./otpDetect";
+
+type Case = [string, { subject: string; body?: string; htmlLinks?: { text: string; href: string }[] }];
+
+// OTP・確認リンクとして集めたいメール
+const POSITIVE: Case[] = [
+  ["日本語の確認コード", { subject: "確認コードのお知らせ", body: "あなたの確認コードは 482913 です。10分間有効です。" }],
+  ["認証コード（コロン）", { subject: "ログインのご確認", body: "認証コード：735102\nこのコードは誰にも教えないでください。" }],
+  ["ワンタイムパスワード", { subject: "【サービス】ワンタイムパスワード", body: "ワンタイムパスワード 9081 を入力してください" }],
+  ["件名に強い語・本文の先頭にコード", { subject: "Your verification code", body: "552019\n\nIf you didn't request this, ignore this email." }],
+  ["英語 verification code", { subject: "Sign in to Example", body: "Your verification code is 123456. It expires in 10 minutes." }],
+  ["コードが先、語が後", { subject: "Example", body: "481920 is your Example security code. Don't share it." }],
+  ["3桁-3桁の形", { subject: "Example sign-in", body: "Your login code: 482-913" }],
+  ["3桁 3桁の形", { subject: "Example", body: "Enter this one-time code: 482 913" }],
+  ["英数字のコード", { subject: "Example account", body: "Your verification code is K7Q2ZP" }],
+  ["2段階認証", { subject: "2段階認証", body: "2段階認証の番号は 30481 です" }],
+  ["OTP の語", { subject: "OTP for your transaction", body: "Your OTP is 772341. Valid for 5 minutes." }],
+  ["passcode", { subject: "Example", body: "Use passcode 9921 to continue." }],
+  ["パスコード", { subject: "パスコードの送付", body: "パスコード: 66721" }],
+  ["セキュリティコード", { subject: "Microsoft アカウントのセキュリティ コード", body: "セキュリティ コード: 4821" }],
+  ["中国語", { subject: "验证码", body: "您的验证码是 582913，5分钟内有效。" }],
+  ["韓国語", { subject: "인증번호 안내", body: "인증번호 [482913] 를 입력하세요" }],
+  ["確認番号＋有効期限（予約ではない）", { subject: "ログインの確認", body: "確認番号 5821 を入力してください。有効期限は10分です。" }],
+  ["メールアドレスの確認リンク", { subject: "メールアドレスの確認", body: "以下のURLからメールアドレスの確認を完了してください。\nhttps://example.com/account/verify?token=abc123" }],
+  ["verify your email（HTML のリンク）", { subject: "Welcome to Example", body: "Please verify your email address to get started.", htmlLinks: [{ text: "Verify", href: "https://example.com/email/confirm/abcdef" }] }],
+  ["magic link", { subject: "Your sign-in link", body: "Click the magic link below to sign in.\nhttps://app.example.com/auth/magic-link?code=xyz" }],
+  ["パスワード再設定", { subject: "パスワード再設定のご案内", body: "パスワードの再設定は次のリンクから行ってください https://example.com/password/reset?t=1" }],
+  ["アカウント有効化", { subject: "Activate", body: "Activate your account: https://example.com/activate/9f8e7d" }],
+];
+
+// 似ているが OTP ではないメール（誤判定しやすい例）
+const NEGATIVE: Case[] = [
+  ["注文番号", { subject: "ご注文の確認", body: "ご注文番号：123456789\nご注文ありがとうございます。" }],
+  ["注文番号（6桁）", { subject: "注文確認", body: "注文番号 482913 の商品を発送しました。" }],
+  ["order number", { subject: "Your order", body: "Order #482913 has shipped. Track: https://example.com/track/1" }],
+  ["金額", { subject: "ご請求", body: "今月のご請求金額は 12,800 円です。お支払い期限 2026/12/31" }],
+  ["金額（円）", { subject: "領収書", body: "合計 4500円 を受け付けました" }],
+  ["ドル", { subject: "Receipt", body: "You paid $1250 to Example." }],
+  ["電話番号", { subject: "お問い合わせ", body: "お電話は 03-1234-5678 まで。受付 10:00〜18:00" }],
+  ["電話番号（国際）", { subject: "Contact", body: "Call us at +81 90 1234 5678" }],
+  ["郵便番号", { subject: "住所変更", body: "〒1500001 東京都渋谷区" }],
+  ["年", { subject: "2026年のお知らせ", body: "2026 年もよろしくお願いします" }],
+  ["日付・時刻", { subject: "打ち合わせ", body: "2026/12/14 13:30 から会議室で" }],
+  ["予約の確認番号", { subject: "ご予約の確認", body: "ご予約確認番号: 582913\nチェックイン 15:00" }],
+  ["航空券の confirmation code", { subject: "Your flight itinerary", body: "Confirmation code: K7Q2ZP. Flight NH123 departs 10:30." }],
+  ["クーポンコード", { subject: "限定クーポン", body: "クーポンコード 1234 で10%オフ！有効期限は12/31まで" }],
+  ["promo code", { subject: "Sale", body: "Use promo code 5521 at checkout. Expires in 3 days." }],
+  ["普通のリンク", { subject: "ニュースレター", body: "最新記事はこちら https://example.com/blog/2026/12/post" }],
+  ["確認という語だけ", { subject: "資料のご確認", body: "添付の資料をご確認ください。" }],
+  ["数字だけ", { subject: "Re: 件", body: "部屋番号は 4021 です" }],
+  ["code という語だけ", { subject: "Code review", body: "Please review the code in PR 4821 when you can." }],
+  ["2段階認証の案内（コードなし）", { subject: "2段階認証を有効にしました", body: "アカウントの2段階認証が有効になりました。" }],
+  ["追跡番号", { subject: "発送のお知らせ", body: "追跡番号 123456789012 でご確認いただけます" }],
+  ["会員番号", { subject: "会員登録", body: "会員番号: 48291355" }],
+  ["ポイント", { subject: "ポイント", body: "現在のポイント 12345" }],
+  ["verify の語だけ（リンクなし）", { subject: "Verify", body: "Please verify your email address in the app." }],
+  ["確認の文＋普通のリンク", { subject: "メールアドレスの確認", body: "ご不明点はこちら https://example.com/help" }],
+  ["配信停止リンク", { subject: "News", body: "To unsubscribe click https://example.com/unsubscribe?u=1" }],
+];
+
+describe("OTP の判定：集めたいメール", () => {
+  for (const [name, mail] of POSITIVE) it(name, () => expect(isOtpEmail(mail)).toBe(true));
+});
+describe("OTP の判定：集めないメール", () => {
+  for (const [name, mail] of NEGATIVE) it(name, () => expect(isOtpEmail(mail)).toBe(false));
+});
+
+describe("精度", () => {
+  it("用意した例をすべて正しく分ける", () => {
+    const tp = POSITIVE.filter(([, m]) => isOtpEmail(m)).length;
+    const fp = NEGATIVE.filter(([, m]) => isOtpEmail(m)).length;
+    expect({ recall: tp / POSITIVE.length, falsePositives: fp }).toEqual({ recall: 1, falsePositives: 0 });
+  });
+  it("長い本文・壊れた値でも止まらない", () => {
+    const t0 = Date.now();
+    expect(isOtpEmail({ subject: "x", body: "1".repeat(200_000) })).toBe(false);
+    expect(isOtpEmail({ subject: "認証コード", body: "a-".repeat(100_000) })).toBe(false);
+    expect(isOtpEmail({ subject: "" })).toBe(false);
+    expect(Date.now() - t0).toBeLessThan(1000);
+  });
+});
+
+describe("確認らしい URL", () => {
+  it("パスと問い合わせで見る", () => {
+    expect(isVerifyUrl("https://example.com/verify?t=1")).toBe(true);
+    expect(isVerifyUrl("https://verify.example.com/")).toBe(false);
+    expect(isVerifyUrl("javascript:alert(1)")).toBe(false);
+    expect(isVerifyUrl("not a url")).toBe(false);
+  });
+});
+
+describe("タブに出すメール", () => {
+  it("OTP：ゴミ箱・迷惑メール・送ったメール・送信直後の仮のメールは除く", () => {
+    const m = { id: "a", subject: "確認コード", body: "確認コード 482913", labelIds: ["INBOX"] };
+    expect(isListedOtp(m)).toBe(true);
+    expect(isListedOtp({ ...m, labelIds: ["TRASH"] })).toBe(false);
+    expect(isListedOtp({ ...m, labelIds: ["SENT"] })).toBe(false);
+    expect(isListedOtp({ ...m, id: "fake-1" })).toBe(false);
+  });
+  it("プロモーション：Gmail のカテゴリ", () => {
+    expect(isListedPromotion({ id: "a", labelIds: ["INBOX", "CATEGORY_PROMOTIONS"] })).toBe(true);
+    expect(isListedPromotion({ id: "a", labelIds: ["CATEGORY_PROMOTIONS", "SPAM"] })).toBe(false);
+    expect(isListedPromotion({ id: "a", labelIds: ["CATEGORY_SOCIAL"] })).toBe(false);
+  });
+});

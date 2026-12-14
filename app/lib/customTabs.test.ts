@@ -163,3 +163,12 @@ describe("スター付き・重要タブの非表示（共通設定 hiddenTabs�
     expect(sanitizeSyncedSettings({ hiddenTabs: ["important", "group"] }).hiddenTabs).toEqual(["important"]);
   });
 });
+
+describe("プロモーション・OTP のタブ（2026-12-14）", () => {
+  it("選べて、非表示にしたら個人タブ", () => {
+    expect(resolveChatTab("promotions", [], true)).toBe("promotions");
+    expect(resolveChatTab("otp", [], true)).toBe("otp");
+    expect(resolveChatTab("otp", [], true, ["otp"])).toBe("individual");
+    expect(sanitizeHiddenTabs(["promotions", "otp", "x"])).toEqual(["promotions", "otp"]);
+  });
+});

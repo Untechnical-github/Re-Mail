@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeUiPrefs, compareBySort, sortFactsOf, orderAccountTabs, moveTabKey, resolveTheme, ACCOUNT_COLORS, type SortFacts } from "./uiPrefs";
+import { roomHiddenFromPersonal, startupAccountTab, sanitizeUiPrefs, compareBySort, sortFactsOf, orderAccountTabs, moveTabKey, resolveTheme, ACCOUNT_COLORS, type SortFacts } from "./uiPrefs";
 
 const f = (o: Partial<SortFacts>): SortFacts => ({ unread: false, starred: false, important: false, latest: 0, ...o });
 
@@ -65,5 +65,30 @@ describe("テーマ", () => {
     expect(resolveTheme("auto", false)).toBe("dark");
     expect(resolveTheme(undefined, true)).toBe("dark");
     expect(resolveTheme("light", false)).toBe("light");
+  });
+});
+
+describe("起動時のタブ", () => {
+  it("前回（既定）・すべて・メインのアドレス。起動のあとに選んだら選んだタブ", () => {
+    expect(startupAccountTab(undefined, "a@example.com b@example.com", "a@example.com", false)).toBe("a@example.com b@example.com");
+    expect(startupAccountTab("last", "x", "a@example.com", false)).toBe("x");
+    expect(startupAccountTab("all", "x", "a@example.com", false)).toBe("all");
+    expect(startupAccountTab("main", "x", "A@Example.com", false)).toBe("a@example.com a@example.com");
+    expect(startupAccountTab("main", "x", "", false)).toBe("x");
+    expect(startupAccountTab("all", "x", "a@example.com", true)).toBe("x");
+  });
+});
+
+describe("個人チャットに出さない種類", () => {
+  const isPromo = (k: string, e: { tags: string[] }) => e.tags.includes(k);
+  it("表示中のメールがすべて出さない種類なら隠す", () => {
+    expect(roomHiddenFromPersonal([{ tags: ["promotions"] }, { tags: ["promotions", "starred"] }], ["promotions"], isPromo)).toBe(true);
+  });
+  it("1通でも当たらないメールがあれば出す（グループ全員あてではないメールなど）", () => {
+    expect(roomHiddenFromPersonal([{ tags: ["group"] }, { tags: [] }], ["group"], isPromo)).toBe(false);
+  });
+  it("設定が無い・メールが無いなら出す", () => {
+    expect(roomHiddenFromPersonal([{ tags: ["group"] }], [], isPromo)).toBe(false);
+    expect(roomHiddenFromPersonal([], ["group"], isPromo)).toBe(false);
   });
 });

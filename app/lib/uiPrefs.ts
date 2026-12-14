@@ -128,3 +128,21 @@ export function resolveTheme(theme: Theme | undefined, prefersLight: boolean): "
 // 次に開いたとき、D1 から読む前に一瞬いつもと違う見た目にならないよう、この端末にも写しを置く（ログアウトで消える。deviceData.ts）
 export const THEME_STORAGE_KEY = "remail_theme";
 export const FONT_SIZE_STORAGE_KEY = "remail_font_size";
+
+// ---- 個人チャットに出さない種類（hideFromPersonal） ----
+// 個人チャットのうち、表示中のメールがすべて「出さない種類」に当たるチャットは、個人チャットのタブに出さない（その種類のタブには出る）。
+// 1通でも当たらないメール（グループ全員あてではないメールなど）があれば出す。メールの無い（下書きだけの）チャットは出す
+export function roomHiddenFromPersonal<E>(emails: readonly E[], kinds: readonly string[], matches: (kind: string, e: E) => boolean): boolean {
+  if (kinds.length === 0 || emails.length === 0) return false;
+  return emails.every(e => kinds.some(k => matches(k, e)));
+}
+
+// ---- 起動時のタブ ----
+// 起動のあと、まだタブを選んでいないあいだに使うタブの値（accountTabs.ts の resolveAccountTab に渡す）。
+// 「前回のタブ」（既定）はこの端末に保存したタブ、「すべて」は "all"、「メインのアドレス」はログインのアカウントの主アドレスのタブ
+export function startupAccountTab(startup: StartupTab | undefined, saved: string, mainAccount: string, userChose: boolean): string {
+  if (userChose || !startup || startup === "last") return saved;
+  if (startup === "all") return "all";
+  const main = mainAccount.trim().toLowerCase();
+  return main ? `${main} ${main}` : saved;
+}

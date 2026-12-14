@@ -12,7 +12,7 @@ import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, sh
 import type { ChatListTab } from "../lib/filterMatch";
 
 // 種類のタブ（個人・グループ・スター付き・重要。そのあとに「タブを編集」で足したタブが続く。ラベルは条件から自動で付く。app/lib/customTabs.ts）
-const BASE_CHAT_TABS: readonly (readonly [ChatListTab, string])[] = [["individual", "個人チャット"], ["group", "グループチャット"], ["starred", "スター付き"], ["important", "重要"]];
+const BASE_CHAT_TABS: readonly (readonly [ChatListTab, string])[] = [["individual", "個人チャット"], ["group", "グループチャット"], ["promotions", "プロモーション"], ["otp", "OTP"], ["starred", "スター付き"], ["important", "重要"]];
 
 // 横スワイプで指を離したあと、一覧が切り替え先（または元の位置）へ滑る時間
 const SWIPE_SETTLE_MS = 200;
@@ -22,13 +22,15 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   const { auth, state, actions, computed, refs } = app;
   // いちばん左の「すべて」と、アカウントと自分のアドレスを1列に並べたタブ（README §14.3。app/lib/accountTabs.ts）。
   // アドレスのタブが2つ以上のときだけ出す（そのときだけ「すべて」も並ぶ）
-  const accountTabs = state.accountTabs;
+  // 並び替え・隠したタブは設定（共通設定 uiPrefs）。隠したタブのチャットは「すべて」に出る
+  const accountTabs = state.barAccountTabs;
   const tabs = tabBarKeys(accountTabs);
+  const accountColor = (account: string): string | undefined => state.uiPrefs.accountColors?.[account.toLowerCase()];
   const showAccountTabs = tabs.length > 1;
   const activeTab = state.activeAccountTab;
   const prevTab = adjacentTab(tabs, activeTab, -1);
   const nextTab = adjacentTab(tabs, activeTab, 1);
-  // スター付き・重要は「タブを編集」で非表示にできる（共通設定 hiddenTabs）
+  // プロモーション・OTP・スター付き・重要は設定の「タブ」で非表示にできる（共通設定 hiddenTabs）
   const chatTabs: (readonly [ChatListTab, string])[] = [...BASE_CHAT_TABS.filter(([k]) => !(state.hiddenTabs as string[]).includes(k)), ...state.customTabs.map(t => [customTabValue(t.id), customTabName(t)] as const)];
   // 今の種類のタブ（個人／グループ／スター付き／追加したタブ）で、そのアカウント・自分のアドレスのタブに出すチャット（app/hooks/useMailApp.ts の listForChatTab）
   const listFor = (accountTab: string) => computed.listForChatTab(state.activeChatTab, accountTab);
@@ -366,7 +368,8 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                     onClick={() => actions.changeAccountTab(tab)}
                     className={`flex-shrink-0 flex items-center gap-1.5 px-3 py-2.5 text-xs font-bold whitespace-nowrap transition-colors ${isActive ? "text-white" : canSwitchTab ? "text-gray-400 hover:text-gray-200" : "text-gray-600 cursor-not-allowed"}`}
                   >
-                    {/* ラベルはアドレスだけ（主アドレスもエイリアスも。アバターとアカウント名は出さない） */}
+                    {/* ラベルはアドレスだけ（主アドレスもエイリアスも。アバターとアカウント名は出さない）。アカウントの色（設定）があれば前に小さな丸 */}
+                    {accountColor(account) && <span aria-hidden="true" className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: accountColor(account) }} />}
                     <span className="max-w-[14rem] truncate">{address}</span>
                     {needsReauth && <WarningIcon className="w-3 h-3 flex-shrink-0 text-red-400" />}
                   </button>
@@ -378,7 +381,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
 
           {/* 種類のタブ（アドレスのタブの下。アドレスのタブが出ないときはヘッダーの下）。タップで下線が滑り、一覧も向きに合わせて滑る。
               選択モード中も切り替えられる。一覧の横スワイプはアドレスのタブの切り替えのまま */}
-          {/* 種類のタブ。増えて溢れたら横にスクロールできる（一覧の横スワイプとは別の場所なので競合しない）。右端の「タブを編集」でタブを足す・直す・消す */}
+          {/* 種類のタブ。増えて溢れたら横にスクロールできる（一覧の横スワイプとは別の場所なので競合しない）。タブの追加・編集・非表示は設定の「タブ」（2026-12-14 に「タブを編集」のボタンから移した） */}
           <div className="flex flex-shrink-0 border-b border-[#1E1F22] bg-[#2B2D31] cursor-default" onClick={(e) => e.stopPropagation()}>
             <div role="tablist" aria-label="チャットの種類" className="relative flex flex-1 min-w-0 overflow-x-auto [scrollbar-width:none]">
               {chatTabs.map(([tab, label]) => {
@@ -398,14 +401,6 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                 );
               })}
             </div>
-            <button
-              onClick={(e) => { e.stopPropagation(); actions.setModal({ type: "tab_edit", targetMode: "all_chats", targets: [] }); window.history.pushState({ action: "modal" }, "", window.location.href); }}
-              title="タブを編集"
-              aria-label="タブを編集"
-              className="flex-shrink-0 px-3 text-gray-400 hover:text-white transition border-l border-[#1E1F22]"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" /></svg>
-            </button>
           </div>
 
           <ActionBar app={app} isChat={true} />

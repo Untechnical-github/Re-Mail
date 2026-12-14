@@ -1,10 +1,10 @@
 import { useState } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
-import { customTabName, MAX_CUSTOM_TABS, HIDEABLE_TABS, HIDEABLE_TAB_LABELS, type CustomTab, type HideableTab } from "../../lib/customTabs";
+import { customTabName, MAX_CUSTOM_TABS, type CustomTab } from "../../lib/customTabs";
 import { EMPTY_ADVANCED, hasAdvanced, summarizeAdvanced, type AdvancedCriteria } from "../../lib/advancedConditions";
 import { AdvancedConditionsEditor } from "./AdvancedConditionsEditor";
 
-// 「タブを編集」（README §14.3）：条件に合うメールを含むチャットだけを出す、表示専用のタブを足す・直す・消す。
+// 「タブを編集」（README §14.3。設定の「タブ」から開く。種類タブの表示・個人チャットに出すかは設定の画面）：条件に合うメールを含むチャットだけを出す、表示専用のタブを足す・直す・消す。
 // 条件は検索と同じ詳細条件（AdvancedConditionsEditor。以前の Re:Mail 独自フィルターの条件）。Gmail のフィルターとは別もので、メールは動かさない。
 // 2026-12-13 まではフィルターの条件画面（Gmail で表せる条件だけ）を使っていた。そのとき保存したタブもそのまま読める（customTabs.ts）
 export function TabEditModal({ app }: { app: MailAppHook }) {
@@ -19,7 +19,8 @@ function TabEditBody({ app }: { app: MailAppHook }) {
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const tabs: CustomTab[] = app.state.customTabs;
-  const handleClose = () => app.actions.safeBack();
+  // 設定の「タブ」から開く。閉じたら設定に戻る（アーカイブリストと同じく、履歴は積まない）
+  const handleClose = () => app.actions.setModal({ type: "settings", targetMode: "all_chats", targets: [] });
   // 受け取ったアドレスの選択肢：ログインしている全アカウントの自分のアドレス（タブはアカウントをまたぐ）
   const myEmail = app.auth?.session?.user?.email || "";
   const accounts = [myEmail, ...(app.state.linkedAccounts || [])].filter(Boolean);
@@ -48,24 +49,6 @@ function TabEditBody({ app }: { app: MailAppHook }) {
 
         {editingId === null ? (
           <div className="flex-1 overflow-y-auto p-3 space-y-2">
-            {/* スター付き・重要タブの表示／非表示（削除ではなく、いつでも戻せる。共通設定なのでほかの端末でも同じ） */}
-            <div className="bg-[#232428] rounded p-2.5">
-              <div className="text-xs font-bold text-gray-400 mb-1.5">標準のタブ</div>
-              <div className="space-y-1">
-                {HIDEABLE_TABS.map(t => {
-                  const hidden = (app.state.hiddenTabs as HideableTab[]).includes(t);
-                  return (
-                    <label key={t} className="flex items-center justify-between gap-2 text-sm text-gray-200 cursor-pointer">
-                      <span>{HIDEABLE_TAB_LABELS[t]}{hidden && <span className="text-[11px] text-gray-500 ml-2">（非表示）</span>}</span>
-                      <span className="flex items-center gap-1.5 text-xs text-gray-400">
-                        表示
-                        <input type="checkbox" checked={!hidden} onChange={(e) => app.actions.setBuiltinTabHidden(t, !e.target.checked)} className="accent-[#5865F2]" />
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
             <button onClick={() => openEdit(null)} disabled={tabs.length >= MAX_CUSTOM_TABS}
               className="w-full text-left px-3 py-2.5 rounded bg-[#2B2D31] text-sm text-white hover:bg-[#35373C] transition font-bold disabled:opacity-40 disabled:pointer-events-none">
               ＋ 新しいタブを追加{tabs.length >= MAX_CUSTOM_TABS ? `（${MAX_CUSTOM_TABS}個まで）` : ""}

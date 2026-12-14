@@ -40,12 +40,13 @@ import { archivedRoomsOf, archivedRoomsFromFilters, isChatArchiveRule, type Arch
 import { chatArchiveOf, filtersReadable, chatArchiveFilter, filtersToCreate, legacyFilterToGmail, type GmailFilter, type NewGmailFilter } from "../lib/gmailFilters";
 import { useGmailFilters } from "./useGmailFilters";
 import { useGmailSettings } from "./useGmailSettings";
-import { sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
+import { isListedOtpCached, isListedPromotion } from "../lib/otpDetect";
+import { roomHiddenFromPersonal, orderAccountTabs, startupAccountTab, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
-import { isListedStarred } from "../lib/starred";
-import { resolveChatTab, customTabRooms, emailsNeedingBodyForTab, customTabValue, customTabIdOf, addCustomTab, updateCustomTab, removeCustomTab, setTabHidden, type CustomTab, type TabConditions, type HideableTab } from "../lib/customTabs";
+import { isListedStarred, isListedImportant } from "../lib/starred";
+import { resolveChatTab, customTabRooms, emailMatchesTab, emailsNeedingBodyForTab, customTabValue, customTabIdOf, addCustomTab, updateCustomTab, removeCustomTab, setTabHidden, type CustomTab, type TabConditions, type HideableTab } from "../lib/customTabs";
 
 // 追加したタブの条件が本文を要するとき、一度に本文を取る最大の通数（新しい順）。古いメールは「さらに読み込む」・チャットを開いたときに揃う
 const CUSTOM_TAB_BODY_LIMIT = 200;
@@ -112,26 +113,30 @@ export function useMailApp() {
   // Re:Mail 独自の表示の設定（共通設定。並び順・テーマ・文字サイズ・Enter で送信など。app/lib/uiPrefs.ts）。D1 から読むまでは既定
   const [uiPrefs, setUiPrefsState] = useState<UiPrefs>({});
   const setUiPrefs = (patch: Partial<UiPrefs>) => setUiPrefsState(prev => sanitizeUiPrefs({ ...prev, ...patch }));
-  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("dark");
-  // テーマ・文字サイズを <html> に当てる（自動は端末の明るさの設定に合わせ、変わったら追う）
+  // テーマ・文字サイズ（D1 から読むまではこの端末の写し）。自動は端末の明るさの設定に合わせ、変わったら追う
+  const [storedLook] = useState<{ theme: Theme | null; fontSize: FontSize | null }>(() => {
+    if (typeof window === "undefined") return { theme: null, fontSize: null };
+    try { return { theme: localStorage.getItem(THEME_STORAGE_KEY) as Theme | null, fontSize: localStorage.getItem(FONT_SIZE_STORAGE_KEY) as FontSize | null }; } catch { return { theme: null, fontSize: null }; }
+  });
+  const [prefersLight, setPrefersLight] = useState<boolean>(() => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-color-scheme: light)").matches);
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const theme = uiPrefs.theme || (localStorage.getItem(THEME_STORAGE_KEY) as Theme | null) || "dark";
-    const fontSize = uiPrefs.fontSize || (localStorage.getItem(FONT_SIZE_STORAGE_KEY) as FontSize | null) || "normal";
-    const mq = window.matchMedia?.("(prefers-color-scheme: light)");
-    const apply = () => {
-      const t = resolveTheme(theme, !!mq?.matches);
-      document.documentElement.dataset.theme = t;
-      setResolvedTheme(t);
-      document.documentElement.style.fontSize = `${FONT_SIZE_PX[fontSize] || 16}px`;
-    };
-    apply();
-    if (uiPrefs.theme) localStorage.setItem(THEME_STORAGE_KEY, uiPrefs.theme);
-    if (uiPrefs.fontSize) localStorage.setItem(FONT_SIZE_STORAGE_KEY, uiPrefs.fontSize);
-    if (theme !== "auto" || !mq) return;
-    mq.addEventListener("change", apply);
-    return () => mq.removeEventListener("change", apply);
-  }, [uiPrefs.theme, uiPrefs.fontSize]);
+    const mq = typeof window !== "undefined" ? window.matchMedia?.("(prefers-color-scheme: light)") : undefined;
+    if (!mq) return;
+    const onChange = () => setPrefersLight(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  const resolvedTheme = resolveTheme(uiPrefs.theme || storedLook.theme || "dark", prefersLight);
+  const fontSizePref: FontSize = uiPrefs.fontSize || storedLook.fontSize || "normal";
+  // <html> に当てる（色の置き換えは globals.css）
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolvedTheme;
+    document.documentElement.style.fontSize = `${FONT_SIZE_PX[fontSizePref] || 16}px`;
+    try {
+      if (uiPrefs.theme) localStorage.setItem(THEME_STORAGE_KEY, uiPrefs.theme);
+      if (uiPrefs.fontSize) localStorage.setItem(FONT_SIZE_STORAGE_KEY, uiPrefs.fontSize);
+    } catch { /* 保存できない環境では、この画面の間だけ */ }
+  }, [resolvedTheme, fontSizePref, uiPrefs.theme, uiPrefs.fontSize]);
   // アカウント設定（アカウントごと。名前と型は app/lib/syncedSettings.ts の ACCOUNT_SETTING_TYPES）。
   // 今は「メールの外部の画像を、押さずに毎回読み込むか」だけ（既定はオフ。読み込むと送り手に開封が伝わる）。
   // そのアカウントの D1 の置き場所に持ち、ログアウトしても変えない。読み込むまでは既定（オフ）のまま
@@ -227,6 +232,8 @@ export function useMailApp() {
     if (typeof window === "undefined") return "";
     try { return localStorage.getItem(ACCOUNT_TAB_STORAGE_KEY) || ""; } catch { return ""; }
   });
+  // 起動のあとにタブを選んだか（選んだら、起動時のタブの設定ではなく選んだタブを使う）
+  const [startupChosen, setStartupChosen] = useState(false);
   const allAccountEmails = [session?.user?.email || "", ...linkedAccounts].filter(Boolean);
   // リフレッシュトークンが失効し再連携が必要な連携アカウント（linkedAccountsの部分集合）。
   // トークンリフレッシュに失敗しても連携アカウントのフェッチは黙ってスキップされるだけなので、
@@ -302,9 +309,14 @@ export function useMailApp() {
   const sendAsAccountsKey = [session?.user?.email || "", ...((linkedAccounts as string[]) || [])].filter(Boolean).join(",");
   const { sendAsByAccount, setSendAsByAccount, sendAsFailed, applySendAsPatch, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor } = useSendAs({ sessionEmail: session?.user?.email || "", openRoomAccount, sendAsAccountsKey, accountSettings, linkedAccountsLoaded });
   // チャット一覧の上のタブの並び（アカウントごとに主アドレス → sendAs の別名・受信専用アドレス。app/lib/accountTabs.ts）
-  const accountTabs = accountTabList(allAccountEmails.map(account => ({ account, addresses: ownAddressesFor(account) })));
+  // 並びは共通設定 uiPrefs.accountTabOrder の順（無いタブは後ろに元の順）。隠したタブ（hiddenAccountTabs）はタブバーにだけ出さない（「すべて」には入る）
+  const accountTabs = orderAccountTabs(accountTabList(allAccountEmails.map(account => ({ account, addresses: ownAddressesFor(account) }))), uiPrefs.accountTabOrder);
+  const barAccountTabs = orderAccountTabs(accountTabs, [], uiPrefs.hiddenAccountTabs);
   const accountTabsKey = accountTabs.map(t => t.key).join(",");
-  const activeAccountTab = resolveAccountTab(savedAccountTab, accountTabs);
+  // 起動時のタブ（共通設定 uiPrefs.startupTab。前回のタブ＝この端末に保存したタブ〔既定〕・すべて・メインのアドレス）。隠したタブなら「すべて」
+  const startupSaved = startupAccountTab(uiPrefs.startupTab, savedAccountTab, session?.user?.email || "", startupChosen);
+  const resolvedTab = resolveAccountTab(startupSaved, accountTabs);
+  const activeAccountTab = barAccountTabs.some(t => t.key === resolvedTab) ? resolvedTab : resolveAccountTab("all", barAccountTabs);
   // 作成・フィルターツールの対象のタブ（「すべて」なら右隣＝先頭のアドレスのタブ）とそのアカウント
   const activeActionTab = actionTabOf(accountTabs, activeAccountTab);
   const activeTabAccount = accountOfTab(accountTabs, activeAccountTab);
@@ -685,6 +697,7 @@ export function useMailApp() {
     const el = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
     if (el) accountTabScrollRef.current[`${activeAccountTab}\n${activeChatTab}`] = el.scrollTop;
     setSavedAccountTab(next);
+    setStartupChosen(true);
     try { localStorage.setItem(ACCOUNT_TAB_STORAGE_KEY, next); } catch { /* 保存できない環境では、この画面の間だけ覚える */ }
     if (!keepSelected && selectedSender && !isRoomVisibleIn(next, selectedSender)) {
       setSelectedSender(null);
@@ -742,7 +755,7 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- roomAddressesOf は roomConfigs と groupedEmails から引くだけ（描画ごとに作り直されるため入れない）
   }, [roomConfigs, groupedEmails, archiveFilterInfos]);
   // チャット一覧（並び・ピン留め／名前を変えたものの一覧・消えたチャットを閉じる）は useChatList.ts
-  const { senderList, allTabsSenderList, starredSenderList, importantSenderList, pinnedChats, nameChangedChats } = useChatList({
+  const { senderList, allTabsSenderList, starredSenderList, importantSenderList, promotionSenderList, otpSenderList, pinnedChats, nameChangedChats } = useChatList({
     session, groupedEmails, chatConfigs: roomConfigs, isRoomVisible, roomVisibilityKey,
     visibleBoxes, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender, archivedRooms,
     chatSort: uiPrefs.chatSort || "date",
@@ -765,21 +778,58 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ownContextOf は ownBooks から引くだけ（描画ごとに作り直されるため入れない。自分のアドレスが変わったら groupedEmails も変わる）
   }, [customTabs, allTabsSenderList, groupedEmails, visibleBoxes, revealedCrossPrompts, session]);
 
+  // 個人チャットのタブに出さない個人チャット（共通設定 uiPrefs.hideFromPersonal。表示中のメールがすべて「出さない種類」のもの。uiPrefs.ts の roomHiddenFromPersonal）。
+  // 種類：グループ（グループのチャットにも入ったメール＝グループ全員あてのメール）・プロモーション・OTP・スター付き・重要・追加したタブ。ピン留めしたチャットは隠さない
+  const hideFromPersonalKey = (uiPrefs.hideFromPersonal || []).join(",");
+  const hiddenPersonalRooms = useMemo(() => {
+    const hideFromPersonal = hideFromPersonalKey ? hideFromPersonalKey.split(",") : [];
+    const out = new Set<RoomKeyStr>();
+    if (hideFromPersonal.length === 0) return out;
+    const revealed = new Set(revealedCrossPrompts);
+    const me = session?.user?.email || "";
+    const idOf = (e: Email) => `${e.accountId || me}|${e.id}`;
+    const groupMail = new Set<string>();
+    if (hideFromPersonal.includes("group")) {
+      for (const r of keysOf(groupedEmails)) if (roomConfigs[r]?.isGroup) for (const e of groupedEmails[r] || []) groupMail.add(idOf(e));
+    }
+    const tabById = new Map(customTabs.map(t => [t.id, t]));
+    const matches = (kind: string, e: Email): boolean => {
+      if (kind === "group") return groupMail.has(idOf(e));
+      if (kind === "promotions") return isListedPromotion(e);
+      if (kind === "otp") return isListedOtpCached(e);
+      if (kind === "starred") return isListedStarred(e);
+      if (kind === "important") return isListedImportant(e);
+      const tab = tabById.get(customTabIdOf(kind) || "");
+      return !!tab && emailMatchesTab(e, tab, me, ownContextOf(e));
+    };
+    for (const r of allTabsSenderList) {
+      if (roomConfigs[r]?.isGroup || roomConfigs[r]?.isPinned) continue;
+      const shown = (groupedEmails[r] || []).filter(e => isShownEmail(e, visibleBoxes, revealed));
+      if (roomHiddenFromPersonal(shown, hideFromPersonal, matches)) out.add(r);
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ownContextOf は ownBooks から引くだけ（customRoomSets と同じ）
+  }, [hideFromPersonalKey, allTabsSenderList, groupedEmails, roomConfigs, customTabs, visibleBoxes, revealedCrossPrompts, session]);
+
   // 種類のタブ（chatTab）と、一覧の上のアカウント・自分のアドレスのタブ（accountTab）に出すチャット
+  const markedListOf = (chatTab: string): RoomKeyStr[] | null =>
+    chatTab === "starred" ? starredSenderList : chatTab === "important" ? importantSenderList : chatTab === "promotions" ? promotionSenderList : chatTab === "otp" ? otpSenderList : null;
   const listForChatTab = (chatTab: string, accountTab: string): RoomKeyStr[] => {
-    if (chatTab === "starred") return starredSenderList.filter(r => isRoomVisibleIn(accountTab, r));
-    if (chatTab === "important") return importantSenderList.filter(r => isRoomVisibleIn(accountTab, r));
+    const marked = markedListOf(chatTab);
+    if (marked) return marked.filter(r => isRoomVisibleIn(accountTab, r));
     const customId = customTabIdOf(chatTab);
     const rooms = allTabsSenderList.filter(r => isRoomVisibleIn(accountTab, r));
     if (customId) { const set = customRoomSets[customId]; return set ? rooms.filter(r => set.has(r)) : []; }
+    if (chatTab === "individual") return rooms.filter(r => chatConfigTab(roomConfigs[r]) === "individual" && !hiddenPersonalRooms.has(r));
     return rooms.filter(r => chatConfigTab(roomConfigs[r]) === chatTab);
   };
   // そのチャットが、その種類のタブに出るか（開いたチャットに合わせてタブを切り替えるかの判断）
   function chatTabContains(chatTab: string, room: RoomKeyStr): boolean {
-    if (chatTab === "starred") return starredSenderList.includes(room);
-    if (chatTab === "important") return importantSenderList.includes(room);
+    const marked = markedListOf(chatTab);
+    if (marked) return marked.includes(room);
     const customId = customTabIdOf(chatTab);
     if (customId) return !!customRoomSets[customId]?.has(room);
+    if (chatTab === "individual" && hiddenPersonalRooms.has(room)) return false;
     return chatConfigTab(roomConfigs[room]) === chatTab;
   }
 
@@ -1019,7 +1069,7 @@ export function useMailApp() {
       revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, vacationByAccount: gmailSettings.vacationByAccount, languageByAccount: gmailSettings.languageByAccount, archiveFilterInfos, unconvertibleFilters, labelsByAccount, forwardingByAccount,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
-      replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, activeTabAccount, activeActionTab,
+      replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
       recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount, senderChoiceList, sendAsStatus,
       isDraftReady: draftReadyRoom === selectedSender,
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter,

@@ -6,7 +6,8 @@ import { ROLE_HINTS } from "../../lib/composeRecipients";
 import { checkReceiveOnlyAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "../../lib/ownAddresses";
 import { ModalTabs, accountTabLabel } from "./shared";
 import { GmailAccountSettings } from "./GmailAccountSettings";
-import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
+import { TabSettings } from "./TabSettings";
+import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, ACCOUNT_COLORS, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
 
 // 自分のアドレス（README §7.7）：Gmail の sendAs（自動で読み込む）と、手で登録する受信専用アドレス（sendAs に無い、転送されてくるアドレス）。
 // 受信専用アドレスはアカウント設定に保存する。sendAs の一覧はメモリにだけ持ち、どこにも保存しない
@@ -73,9 +74,10 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
   const profileOf = (a: string) => a === me ? { name: app.auth?.session?.user?.name || undefined, picture: app.auth?.session?.user?.image || undefined } : profiles?.[a];
   const toggleClass = (on: boolean) => `flex-1 py-2 rounded text-sm font-bold transition ${on ? "bg-[#5865F2] text-white" : "bg-[#2B2D31] text-gray-400 hover:bg-[#35373C]"}`;
   // ログアウトしたアカウントのタブを開いたままにしない
-  const tab = settingsTab === "common" || accounts.includes(settingsTab) ? settingsTab : "common";
+  const tab = settingsTab === "common" || settingsTab === "tabs" || accounts.includes(settingsTab) ? settingsTab : "common";
   const tabs = [
     { key: "common", label: "共通", title: "どのアカウントでも同じ設定" },
+    { key: "tabs", label: "タブ", title: "チャット一覧のタブ（どのアカウントでも同じ設定）" },
     ...accounts.map(a => ({ key: a, label: accountTabLabel(a, profileOf(a)?.name), title: a })),
   ];
   return (
@@ -130,8 +132,10 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
       </>
     )}
 
+    {tab === "tabs" && <TabSettings app={app} toggleClass={toggleClass} />}
+
     {/* アカウントごとの設定：そのアカウントのメールにだけ使われる。そのアカウントだけでログインしたときも同じ */}
-    {tab !== "common" && (() => {
+    {tab !== "common" && tab !== "tabs" && (() => {
       const a = tab;
       const profile = profileOf(a);
       const always = app.actions.alwaysLoadImagesFor(a);
@@ -150,6 +154,27 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
               <div className="text-[11px] text-gray-500 truncate">{a} の設定（このアカウントのメールにだけ使われます）</div>
             </div>
           </div>
+          {/* アカウントの色（共通設定 uiPrefs.accountColors。チャット一覧のアドレスのタブの印） */}
+          {(() => {
+            const colors = app.state.uiPrefs.accountColors || {};
+            const current = colors[a.toLowerCase()];
+            const setColor = (c: string | null) => {
+              const next = { ...colors };
+              if (c) next[a.toLowerCase()] = c; else delete next[a.toLowerCase()];
+              app.actions.setUiPrefs({ accountColors: next });
+            };
+            return (
+              <div className="bg-[#2B2D31] rounded p-3 mb-3">
+                <div className="text-sm font-bold text-gray-200 mb-2">アカウントの色</div>
+                <div className="flex flex-wrap gap-2 items-center">
+                  <button onClick={() => setColor(null)} aria-pressed={!current} className={`w-7 h-7 rounded-full border-2 text-[10px] text-gray-400 ${!current ? "border-white" : "border-[#4E5058]"}`}>なし</button>
+                  {ACCOUNT_COLORS.map(c => (
+                    <button key={c} aria-label={c} aria-pressed={current === c} onClick={() => setColor(c)} className={`w-7 h-7 rounded-full border-2 ${current === c ? "border-white" : "border-transparent"}`} style={{ background: c }} />
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
           <div className="bg-[#2B2D31] rounded p-3">
             <div className="text-sm font-bold text-gray-200 mb-1">メールの外部の画像</div>
             <div className="text-xs text-gray-500 mb-3">「毎回読み込む」にすると、このアカウントのメールを開くたびに「画像を表示」を押さなくても画像が出ます。ただし画像を読み込んだ時点で、送り手に「メールを開いたこと・開いた日時・おおよその場所（IP アドレス）」が伝わることがあります</div>
