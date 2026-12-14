@@ -26,7 +26,7 @@
   --rm-dim: #5F5972;
   /* アクセント（紫）・危険・ピン留め・検索の強調 */
   --rm-primary: #8B6DFF;
-  --rm-primary-strong: #7C5CFF;
+  --rm-primary-strong: #7656F8;
   --rm-on-primary: #FFFFFF;
   --rm-danger: #E5484D;
   --rm-danger-strong: #C13A3F;
@@ -128,8 +128,12 @@ html[data-theme="light"] {
   --ease-smooth: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* スマホ（タッチ）を先に考えた文字の大きさ：本文（text-sm）16px・補足（text-xs）13px。PC（マウス）は今までどおり。
+/* 文字の大きさ：PC（マウス）は本文（text-sm）15px・補足（text-xs）12px と少し詰め、スマホ（タッチ）は下の 16px・13px。
    rem なので文字サイズの設定（小／標準／大。<html> の font-size）にそのまま合わせて変わる */
+:root {
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.4;
+}
 @media (any-pointer: coarse) {
   :root {
     --text-sm: 1rem;

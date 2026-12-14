@@ -9,6 +9,7 @@ import { type RoomKeyStr, keysOf } from "../lib/roomKey";
 import { countOccurrences } from "../lib/mailAppHelpers";
 import type { ComposeDialog } from "./useMailApp";
 import type { SetState } from "./mailAppTypes";
+import { smoothScrollBehavior } from "../lib/motion";
 
 type BoxKey = "inbox" | "archive" | "sent" | "spam" | "trash";
 
@@ -68,7 +69,7 @@ export function useFindBar({
         } else {
           target = container?.querySelector("mark") || container;
         }
-        target?.scrollIntoView({ behavior: "smooth", block: "center" });
+        target?.scrollIntoView({ behavior: smoothScrollBehavior(), block: "center" });
       });
     });
   };

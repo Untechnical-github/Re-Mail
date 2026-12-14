@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
+import { smoothScrollBehavior } from "../lib/motion";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
@@ -193,6 +194,19 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
       if (msg) setMsgMenu({ title: msg.subject || msg.snippet || "メッセージ", items: messageMenuItems(msg) });
     } else if (inMsgSelection) actions.toggleSelection(msgId);
     else actions.enterSelectionMode("msg", msgId);
+  };
+
+  // 右クリック（PC）：長押しと同じメニュー。文字を選んでいるとき・リンクの上・選択モード中・入力欄などは、ブラウザ標準のメニューのままにする
+  const onBubbleContextMenu = (e: MouseEvent<HTMLElement>, msgId: string) => {
+    if (!gestures || !state.hasMouse) return;
+    const target = e.target as Element;
+    if (target.closest("a, button, input, textarea, [contenteditable]")) return;
+    const bubbleEl = e.currentTarget;
+    if (hasTextSelectionIn(bubbleEl)) return;
+    const msg = actions.messageCopy(msgId, state.selectedSender ? actions.roomAccountEmail(state.selectedSender) : undefined);
+    if (!msg) return;
+    e.preventDefault();
+    setMsgMenu({ title: msg.subject || msg.snippet || "メッセージ", items: messageMenuItems(msg) });
   };
 
   const onTouchStart = (e: TouchEvent) => {
@@ -413,7 +427,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                 <div className="bg-surface border-b border-line px-3 py-1.5 flex gap-1.5 overflow-x-auto scrollbar-none items-center cursor-default">
                    <StarIcon className="w-4 h-4 text-pin flex-shrink-0 mx-1" />
                    {computed.starredMsgsInChat.map((m) => (
-                      <Chip key={`star-${m.id}`} className="max-w-[200px]" onClick={(e) => { e.stopPropagation(); document.getElementById(`msg-${m.id}`)?.scrollIntoView({behavior: 'smooth', block: 'center'}); }}>
+                      <Chip key={`star-${m.id}`} className="max-w-[200px]" onClick={(e) => { e.stopPropagation(); document.getElementById(`msg-${m.id}`)?.scrollIntoView({behavior: smoothScrollBehavior(), block: 'center'}); }}>
                          <span className="truncate">{m.subject || m.snippet}</span>
                       </Chip>
                    ))}
@@ -544,7 +558,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                         )}
                         {partnerAvatar}
 
-                        <div data-bubble-id={email.id} className={`flex flex-col max-w-[78%] min-w-0 ${isMe ? 'items-end' : 'items-start'}`}>
+                        <div data-bubble-id={email.id} onContextMenu={(e) => onBubbleContextMenu(e, email.id)} className={`flex flex-col max-w-[78%] min-w-0 ${isMe ? 'items-end' : 'items-start'}`}>
                            {(email.replyToId || email.inReplyTo) && (
                              <button
                                type="button"

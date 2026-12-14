@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type Key
 import { ariaChecked, badgeLabel, filterOptions, isNavKey, moveIndex, type CheckState } from "../lib/uiKit";
 import { WEEKDAY_LABELS, displayDate, formatDateInput, inRange, isCalendarKey, monthGrid, moveDate, parseDateInput, shiftMonth, todayInput, type YMD } from "../lib/calendar";
 import { avatarHue, avatarInitial } from "../lib/chatListUi";
+import { menuHistory } from "../lib/menuHistory";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
@@ -204,6 +205,13 @@ export function Menu({ open = true, onClose, items, label }: { open?: boolean; o
     const first = moveIndex(items, -1, "ArrowDown");
     if (first >= 0) refs.current[first]?.focus();
   }, [open, items]);
+  // 端末の「戻る」キーでメニューだけ閉じる（app/lib/menuHistory.ts）
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+  useEffect(() => {
+    if (!open) return;
+    return menuHistory.enter(() => closeRef.current());
+  }, [open]);
   const onKeyDown = (e: KeyboardEvent) => {
     if (!isNavKey(e.key)) return;
     e.preventDefault();

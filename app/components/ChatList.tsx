@@ -353,7 +353,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
       }
     };
     return (
-      <div key={sender} className="relative overflow-hidden" data-chat-id={preview ? undefined : sender} data-row-room={preview ? undefined : sender}>
+      <div key={sender} className="group relative overflow-hidden" data-chat-id={preview ? undefined : sender} data-row-room={preview ? undefined : sender}>
         {/* 行の後ろ（スワイプで見える）。左側＝右スワイプのアーカイブ、右側＝左スワイプで開く既読／未読・その他 */}
         {showBehind && rowActs && (
           <div className="absolute inset-0 flex">
@@ -383,7 +383,11 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             if (inChatSelection) onCheck(e.shiftKey);
             else actions.openChat(sender);
           }}
-          onContextMenu={(e) => { e.preventDefault(); }}
+          onContextMenu={(e) => {
+            // 右クリック：長押しと同じメニュー（選択モード中・メールの無い行・隣のタブの見せるだけの行では出さない）
+            e.preventDefault();
+            if (!preview && rowGestures) { suppressClickRef.current = false; if (openRow) closeRow(openRow); openMenu(sender); }
+          }}
           className={`relative flex items-center gap-3 px-4 py-2.5 min-h-[68px] pointer-coarse:min-h-[72px] cursor-pointer transition-colors select-none [-webkit-touch-callout:none] ${bgClass} ${stateClass}`}
         >
           {showCheck && (
@@ -431,6 +435,20 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             </div>
           </div>
         </div>
+        {/* PC（マウス）：行にホバー（またはキーボードでフォーカス）すると、時刻の位置に操作ボタン（アーカイブ・既読／未読・その他）。スワイプ・長押しメニューと同じ操作 */}
+        {state.hasMouse && canRowSwipe && !isActionGrayedOut && (
+          <div className="absolute right-3 top-2 hidden group-hover:flex group-focus-within:flex pointer-coarse:!hidden items-center gap-0.5 p-0.5 rounded-full bg-surface border border-line shadow-pop">
+            <IconButton label={actions.isArchivedRoom(sender) ? "アーカイブ解除" : "アーカイブ"} onClick={(e) => { e.stopPropagation(); const a = rowActionsOf(sender); runRowAction(sender, a.archive); }} className="!w-8 !h-8 pointer-coarse:!w-8 pointer-coarse:!h-8">
+              <ArchiveIcon className="w-[18px] h-[18px]" />
+            </IconButton>
+            <IconButton label={hasUnread ? "既読にする" : "未読にする"} onClick={(e) => { e.stopPropagation(); const a = rowActionsOf(sender); if (a.read) runRowAction(sender, a.read); }} className="!w-8 !h-8 pointer-coarse:!w-8 pointer-coarse:!h-8">
+              <ReadIcon className="w-[18px] h-[18px]" />
+            </IconButton>
+            <IconButton label="その他の操作" aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); closeRow(sender); openMenu(sender); }} className="!w-8 !h-8 pointer-coarse:!w-8 pointer-coarse:!h-8">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="w-[18px] h-[18px]"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+            </IconButton>
+          </div>
+        )}
       </div>
     );
   };
@@ -441,7 +459,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   };
 
   return (
-        <aside className={`${state.isMobile ? 'w-full' : 'w-[320px] border-r'} border-line bg-surface flex flex-col h-full min-h-0 cursor-pointer`}>
+        <aside className={`${state.isMobile ? 'w-full' : 'w-[380px] border-r'} border-line bg-surface flex flex-col h-full min-h-0 cursor-pointer`}>
           {/* ヘッダー：左にロゴ（選択モード中は戻る）、右に検索・設定・アカウント。フィルターは検索と設定から開く */}
           <header className="flex items-center justify-between gap-2 pl-2 pr-2 min-h-14 bg-glass backdrop-blur-xl backdrop-saturate-150 cursor-default" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-1 min-w-0">

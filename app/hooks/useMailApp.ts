@@ -3,6 +3,7 @@ import { useNotifications } from "./useNotifications";
 import type { UndoWindow } from "../lib/sendUndo";
 import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type SetStateAction } from "react";
 import { applyLabelOverrides, loadLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
+import { menuHistory } from "../lib/menuHistory";
 import { useGmailLabels } from "./useGmailLabels";
 import { ChatConfig, SelectionMode, ModalState } from "../types/mail";
 import { Email } from "../types/email";
@@ -560,6 +561,8 @@ export function useMailApp() {
 
   useEffect(() => {
     const handlePopState = (e: PopStateEvent) => {
+      // メニューを開いたとき積んだ履歴の分は、メニューを閉じるだけ（モーダル・選択モードは触らない）
+      if (menuHistory.handlePop()) return;
       const state = e.state;
       setModal(null);
       setEmailModal(null);
