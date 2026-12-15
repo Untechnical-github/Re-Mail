@@ -128,25 +128,17 @@ describe("ブロック（Gmail のフィルター）", () => {
       { id: "x", criteria: { subject: "s" }, action: { addLabelIds: ["TRASH"] } },
       { id: "1", criteria: { from: "a@example.com" }, action: { addLabelIds: ["TRASH"] } },
     ]);
-    expect(list).toEqual([{ id: "1", address: "a@example.com", destination: "trash" }, { id: "2", address: "b@example.com", destination: "trash" }]);
+    expect(list).toEqual([{ id: "1", address: "a@example.com" }, { id: "2", address: "b@example.com" }]);
   });
-  it("行き先：ゴミ箱は TRASH、迷惑メールは SPAM のフィルターになり、一覧に行き先が出る", () => {
-    expect(blockFilterFor("a@example.com", "spam")).toEqual({ criteria: { from: "a@example.com" }, action: { addLabelIds: ["SPAM"] } });
-    expect(blockFilterFor("a@example.com")).toEqual(blockFilterFor("a@example.com", "trash"));
-    expect(blockOf({ criteria: { from: "a@example.com" }, action: { addLabelIds: ["SPAM"] } })).toEqual({ address: "a@example.com", destination: "spam" });
-    expect(blockOf({ criteria: { from: "a@example.com" }, action: { addLabelIds: ["TRASH"] } })?.destination).toBe("trash");
-    // 行き先が2つ・ほかのラベル・迷惑メールにしない（SPAM を外す）はブロックではない
+  it("行き先はゴミ箱だけ：TRASH のフィルターを作り、SPAM などはブロックとして扱わない", () => {
+    expect(blockFilterFor("a@example.com")).toEqual({ criteria: { from: "a@example.com" }, action: { addLabelIds: ["TRASH"] } });
+    expect(blockOf({ criteria: { from: "a@example.com" }, action: { addLabelIds: ["TRASH"] } })).toEqual({ address: "a@example.com" });
+    expect(blockOf({ criteria: { from: "a@example.com" }, action: { addLabelIds: ["SPAM"] } })).toBeNull();
     expect(blockOf({ criteria: { from: "a@example.com" }, action: { addLabelIds: ["SPAM", "TRASH"] } })).toBeNull();
     expect(blockOf({ criteria: { from: "a@example.com" }, action: { removeLabelIds: ["SPAM"] } })).toBeNull();
-    expect(blockOf({ criteria: { from: "a@example.com" }, action: { addLabelIds: ["SPAM"], removeLabelIds: ["INBOX"] } })).toBeNull();
-    const list = blockedList([
-      { id: "1", criteria: { from: "b@example.com" }, action: { addLabelIds: ["SPAM"] } },
-      { id: "2", criteria: { from: "a@example.com" }, action: { addLabelIds: ["TRASH"] } },
-    ]);
-    expect(list.map(b => `${b.address}:${b.destination}`)).toEqual(["a@example.com:trash", "b@example.com:spam"]);
+    expect(blockedList([{ id: "1", criteria: { from: "b@example.com" }, action: { addLabelIds: ["SPAM"] } }])).toEqual([]);
   });
-  it("これまでのメールへの適用：ゴミ箱は TRASH を付け、迷惑メールは SPAM を付けて受信箱を外す", () => {
-    expect(blockApplyAction("trash")).toEqual({ addLabelIds: ["TRASH"] });
-    expect(blockApplyAction("spam")).toEqual({ addLabelIds: ["SPAM"], removeLabelIds: ["INBOX"] });
+  it("これまでのメールへの適用：TRASH を付ける", () => {
+    expect(blockApplyAction()).toEqual({ addLabelIds: ["TRASH"] });
   });
 });

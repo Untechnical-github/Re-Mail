@@ -9,7 +9,7 @@ import type { AccountFilters } from "../../lib/gmailFilters";
 import { BlockOptions, DEFAULT_BLOCK_CHOICE, type BlockChoice } from "./shared";
 import {
   type VacationSettings, GMAIL_LANGUAGES, SIGNATURE_MAX, DISPLAY_NAME_MAX, VACATION_SUBJECT_MAX, VACATION_BODY_MAX, MAX_BLOCK_INPUT,
-  signatureToText, textToSignatureHtml, signatureHasFormatting, blockedList, blockFilterFor, blockApplyAction, cleanBlockAddress, BLOCK_DESTINATION_LABELS,
+  signatureToText, textToSignatureHtml, signatureHasFormatting, blockedList, blockFilterFor, blockApplyAction, cleanBlockAddress,
   dateInputToStart, dateInputToEnd, startToDateInput, endToDateInput,
 } from "../../lib/gmailSettings";
 
@@ -104,7 +104,7 @@ export function BlockListPage({ app, account, onBack }: { app: MailAppHook; acco
   return (
     <SheetPage title="ブロック" onBack={onBack}>
       <div className="text-[11px] text-faint mb-1 truncate">{account}</div>
-      <SettingsGroup footer="ブロックしたアドレスからのメールは、Gmail のフィルターで届いたときに選んだ行き先（ゴミ箱か迷惑メール）へ移ります。解除するとフィルターを消します（すでに移したメールは戻りません）">
+      <SettingsGroup footer="ブロックしたアドレスからのメールは、Gmail のフィルターで届いたときにゴミ箱へ移ります。解除するとフィルターを消します（すでに移したメールは戻りません）">
         <BlockList app={app} account={account} />
       </SettingsGroup>
     </SheetPage>
@@ -119,7 +119,7 @@ function BlockList({ app, account }: { app: MailAppHook; account: string }) {
   const [choice, setChoice] = useState<BlockChoice>(DEFAULT_BLOCK_CHOICE);
   const list = st && (st.status === "ok" || st.status === "scope") ? blockedList(st.filters) : [];
   const add = async () => {
-    const f = blockFilterFor(text, choice.destination);
+    const f = blockFilterFor(text);
     if (!f) { setError("アドレスの形が正しくありません"); return; }
     if (list.some(b => b.address === cleanBlockAddress(text))) { setError("すでにブロックしています"); return; }
     setBusy(true);
@@ -127,9 +127,9 @@ function BlockList({ app, account }: { app: MailAppHook; account: string }) {
     if (r.created === 1) {
       // これまでのメールも対象にするときは、フィルターの既存適用と同じ仕組みで一回だけ当てる（失敗してもブロックは設定済み）
       if (choice.applyExisting) {
-        const a = await app.actions.applyFilterToExisting(account, f.criteria, blockApplyAction(choice.destination));
-        if (!a.ok) app.actions.showErrorToast(`ブロックは設定しましたが、これまでのメールを${BLOCK_DESTINATION_LABELS[choice.destination]}へ移せませんでした。時間をおいて、一度解除してからもう一度追加してください。`);
-        else app.actions.showInfoToast(`これまでのメール${a.count}通を${BLOCK_DESTINATION_LABELS[choice.destination]}へ移しました${a.more ? "（多いため一部だけ）" : ""}`, 4000);
+        const a = await app.actions.applyFilterToExisting(account, f.criteria, blockApplyAction());
+        if (!a.ok) app.actions.showErrorToast(`ブロックは設定しましたが、これまでのメールをゴミ箱へ移せませんでした。時間をおいて、一度解除してからもう一度追加してください。`);
+        else app.actions.showInfoToast(`これまでのメール${a.count}通をゴミ箱へ移しました${a.more ? "（多いため一部だけ）" : ""}`, 4000);
       }
       setBusy(false); setText(""); setError(null); return;
     }
@@ -152,7 +152,6 @@ function BlockList({ app, account }: { app: MailAppHook; account: string }) {
           {list.map(b => (
             <div key={b.id} className="flex items-center gap-2 bg-sunken rounded-xl px-3 min-h-9 pointer-coarse:min-h-tap text-xs text-fg-3">
               <span className="truncate flex-1" title={b.address}>{b.address}</span>
-              <span className="flex-shrink-0 text-[11px] text-faint">{BLOCK_DESTINATION_LABELS[b.destination]}へ</span>
               <button disabled={busy} aria-label={`${b.address}のブロックを解除`} onClick={() => { void remove(b.id); }} className="text-muted hover:text-fg flex-shrink-0 min-h-9 px-2 font-bold disabled:opacity-40">解除</button>
             </div>
           ))}

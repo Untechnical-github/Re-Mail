@@ -5,7 +5,6 @@ import { checkPlusAlias, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import type { GmailLabel, LabelState } from "../../lib/gmailLabels";
 import { Checkbox, CheckMark, RadioGroup } from "../kit";
-import { BLOCK_DESTINATIONS, BLOCK_DESTINATION_LABELS, type BlockDestination } from "../../lib/gmailSettings";
 
 // 設定・フィルターの画面のタブ。見た目はチャット一覧のタブ（個人チャット／グループチャット／フィルター）と同じ
 export function ModalTabs({ tabs, active, onChange }: { tabs: { key: string; label: string; title?: string }[]; active: string; onChange: (key: string) => void }) {
@@ -194,20 +193,15 @@ export function NewLabelInput({ onCreate, disabled }: { onCreate: (name: string)
   );
 }
 
-// ブロックの選択（行き先：ゴミ箱か迷惑メール、これまでのメールも対象にするか）。チャットのブロックの確認・検索結果のブロック・設定のブロックの追加で共通
+// ブロックの選択（これまでのメールも対象にするか。行き先はゴミ箱だけ）。チャットのブロックの確認・検索結果のブロック・設定のブロックの追加で共通
 // （Gmail のフィルターとして作る。これまでのメールへは、フィルターの「一致するスレッドにも適用する」と同じ仕組みで一回だけ当てる）
-export type BlockChoice = { destination: BlockDestination; applyExisting: boolean };
-export const DEFAULT_BLOCK_CHOICE: BlockChoice = { destination: "trash", applyExisting: false };
+export type BlockChoice = { applyExisting: boolean };
+export const DEFAULT_BLOCK_CHOICE: BlockChoice = { applyExisting: false };
 export function BlockOptions({ value, onChange }: { value: BlockChoice; onChange: (next: BlockChoice) => void }) {
   return (
     <div className="flex flex-col gap-3">
-      <div>
-        <div className="text-xs font-bold text-muted mb-1">届いたメールの行き先</div>
-        <RadioGroup label="ブロックしたメールの行き先" value={value.destination} onChange={destination => onChange({ ...value, destination })}
-          options={BLOCK_DESTINATIONS.map(d => ({ value: d, label: BLOCK_DESTINATION_LABELS[d] }))} />
-      </div>
       <Checkbox checked={value.applyExisting} onChange={applyExisting => onChange({ ...value, applyExisting })}
-        label={`これまでのメールも${BLOCK_DESTINATION_LABELS[value.destination]}へ移す`} />
+        label={`これまでのメールもゴミ箱へ移す`} />
     </div>
   );
 }

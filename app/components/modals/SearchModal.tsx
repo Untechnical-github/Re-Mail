@@ -15,7 +15,6 @@ import { ConditionSetForm, DetailConditions, KeywordFields } from "./AdvancedCon
 import { planServerSearch, targetQueryTerm } from "../../lib/searchQuery";
 import { SEARCH_TARGETS, SEARCH_TARGET_LABELS, SEARCH_MODE_LABELS, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
 import { BlockOptions, DEFAULT_BLOCK_CHOICE, type BlockChoice } from "./shared";
-import { BLOCK_DESTINATION_LABELS } from "../../lib/gmailSettings";
 import { LabelEditor } from "./LabelEditModal";
 import { Button, CheckMark, Chip, FIELD_INPUT, Select, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
@@ -708,7 +707,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
       <SubSheet open={bulkPanel === "block" && kind === "room"} onClose={() => setBulkPanel("none")} label="チャットをブロック"
         footer={<SheetFooter onCancel={() => setBulkPanel("none")}><Button variant="danger" onClick={() => runRoomAction("block")}>ブロックする</Button></SheetFooter>}>
         <div className="text-sm text-fg-2 leading-relaxed mb-3">
-          選んだチャットの相手からこれから届くメールを、Gmail のフィルターで{BLOCK_DESTINATION_LABELS[blockChoice.destination]}へ移します（グループなどブロックできないチャットは対象外です）。解除は設定のアカウントの「ブロック」からできます。
+          選んだチャットの相手からこれから届くメールを、Gmail のフィルターでゴミ箱へ移します（グループなどブロックできないチャットは対象外です）。解除は設定のアカウントの「ブロック」からできます。
         </div>
         <BlockOptions value={blockChoice} onChange={setBlockChoice} />
       </SubSheet>

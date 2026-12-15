@@ -34,12 +34,11 @@ describe("チャットのブロック", () => {
     // フィルターを読めていないアカウントでも計画は立てる（作るかどうかは呼ぶ側が読めたアカウントで決める）
     expect(planChatBlock([A], isGroup, partner, {}).items).toHaveLength(1);
   });
-  it("行き先を選ぶ：迷惑メールなら SPAM のフィルターを作り、もうブロック済みの相手は適用だけの一覧に入れる", () => {
-    const plan = planChatBlock([A, B], isGroup, partner, {}, "spam");
-    expect(plan.items.map(i => i.filter.action)).toEqual([{ addLabelIds: ["SPAM"] }, { addLabelIds: ["SPAM"] }]);
-    expect(planChatBlock([A], isGroup, partner, {}).items[0].filter.action).toEqual({ addLabelIds: ["TRASH"] });
-    const f = blockFilterFor("a@example.com", "spam")!;
-    const again = planChatBlock([A, B], isGroup, partner, { [ACC]: [{ id: "f1", criteria: f.criteria, action: f.action } as GmailFilter] }, "trash");
+  it("ゴミ箱行きの TRASH のフィルターだけを作り、もうブロック済みの相手は適用だけの一覧に入れる", () => {
+    const plan = planChatBlock([A, B], isGroup, partner, {});
+    expect(plan.items.map(i => i.filter.action)).toEqual([{ addLabelIds: ["TRASH"] }, { addLabelIds: ["TRASH"] }]);
+    const f = blockFilterFor("a@example.com")!;
+    const again = planChatBlock([A, B], isGroup, partner, { [ACC]: [{ id: "f1", criteria: f.criteria, action: f.action } as GmailFilter] });
     expect(again.items.map(i => i.address)).toEqual(["b@example.com"]);
     expect(again.alreadyItems).toEqual([{ account: ACC, address: "a@example.com" }]);
   });

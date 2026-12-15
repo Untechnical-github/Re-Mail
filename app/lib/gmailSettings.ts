@@ -191,41 +191,37 @@ export function cleanBlockAddress(v: string): string | null {
   if (!a || a.length > ADDRESS_MAX) return null;
   return /^[^\s@<>"(){}|,;]+@[^\s@<>"(){}|,;]+\.[^\s@<>"(){}|,;]+$/.test(a) ? a : null;
 }
-// ブロックの行き先：ゴミ箱（Gmail のフィルターの「削除する」＝TRASH を付ける。純正の「ブロック」と同じ）か、迷惑メール（SPAM を付ける）
-export type BlockDestination = "trash" | "spam";
-export const BLOCK_DESTINATIONS: readonly BlockDestination[] = ["trash", "spam"];
-export const BLOCK_DESTINATION_LABELS: Record<BlockDestination, string> = { trash: "ゴミ箱", spam: "迷惑メール" };
-const BLOCK_LABEL_ID: Record<BlockDestination, string> = { trash: "TRASH", spam: "SPAM" };
-// ブロックのフィルター（純正の「ブロック」と同じ形：From が一致したら、ゴミ箱は削除〔TRASH〕、迷惑メールは迷惑メール〔SPAM〕）
-export function blockFilterFor(address: string, destination: BlockDestination = "trash"): NewGmailFilter | null {
+// ブロックの行き先はゴミ箱だけ（Gmail のフィルターの「削除する」＝TRASH を付ける。純正の「ブロック」と同じ。
+// フィルターは SPAM を付けられず、純正のブロック機能も API で呼べないため、迷惑メール行きはない）
+const BLOCK_LABEL_ID = "TRASH";
+// ブロックのフィルター（純正の「ブロック」と同じ形：From が一致したら削除〔TRASH〕）
+export function blockFilterFor(address: string): NewGmailFilter | null {
   const a = cleanBlockAddress(address);
-  return a ? { criteria: { from: a }, action: { addLabelIds: [BLOCK_LABEL_ID[destination]] } } : null;
+  return a ? { criteria: { from: a }, action: { addLabelIds: [BLOCK_LABEL_ID] } } : null;
 }
-// これまでのメールにも当てるときのラベルの付け外し（フィルターの「一致するスレッドにも適用する」と同じ仕組み。迷惑メールは受信箱からも外す）
-export function blockApplyAction(destination: BlockDestination): GmailFilterAction {
-  return destination === "spam" ? { addLabelIds: ["SPAM"], removeLabelIds: ["INBOX"] } : { addLabelIds: ["TRASH"] };
+// これまでのメールにも当てるときのラベルの付け外し（フィルターの「一致するスレッドにも適用する」と同じ仕組み）
+export function blockApplyAction(): GmailFilterAction {
+  return { addLabelIds: [BLOCK_LABEL_ID] };
 }
-// ブロックのフィルターなら、ブロックしているアドレス（小文字）と行き先。条件が From だけ（アドレス1つ）で、実行が「削除」か「迷惑メール」だけのもの
-export function blockOf(f: Pick<GmailFilter, "criteria" | "action">): { address: string; destination: BlockDestination } | null {
+// ブロックのフィルターなら、ブロックしているアドレス（小文字）。条件が From だけ（アドレス1つ）で、実行が「削除」だけのもの
+export function blockOf(f: Pick<GmailFilter, "criteria" | "action">): { address: string } | null {
   const c = f.criteria || {};
   const keys = Object.keys(c).filter(k => (c as Record<string, unknown>)[k] !== undefined && (c as Record<string, unknown>)[k] !== "" && (c as Record<string, unknown>)[k] !== false);
   if (keys.length !== 1 || keys[0] !== "from" || typeof c.from !== "string") return null;
   const a = f.action || {};
   if (a.forward || (a.removeLabelIds && a.removeLabelIds.length > 0)) return null;
   const add = a.addLabelIds || [];
-  if (add.length !== 1) return null;
-  const destination = BLOCK_DESTINATIONS.find(d => BLOCK_LABEL_ID[d] === add[0]);
-  if (!destination) return null;
+  if (add.length !== 1 || add[0] !== BLOCK_LABEL_ID) return null;
   // 純正は「from:(a@example.com)」や「a@example.com」の形で入れる。括弧を外して1つのアドレスなら使う
   const raw = c.from.trim().replace(/^\((.*)\)$/, "$1").trim();
   const address = cleanBlockAddress(raw);
-  return address ? { address, destination } : null;
+  return address ? { address } : null;
 }
 export function blockedAddressOf(f: Pick<GmailFilter, "criteria" | "action">): string | null {
   return blockOf(f)?.address ?? null;
 }
-export function blockedList(filters: readonly GmailFilter[]): { id: string; address: string; destination: BlockDestination }[] {
-  const out: { id: string; address: string; destination: BlockDestination }[] = [];
+export function blockedList(filters: readonly GmailFilter[]): { id: string; address: string }[] {
+  const out: { id: string; address: string }[] = [];
   for (const f of filters) {
     const b = blockOf(f);
     if (b) out.push({ id: f.id, ...b });

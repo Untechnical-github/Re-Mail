@@ -50,18 +50,18 @@ describe("アクションバーの共通化と大きさ", () => {
 });
 
 describe("ブロックの選択", () => {
-  it("チャットのアクションバー・検索結果・設定のブロック追加の3か所に、同じ選択（行き先・これまでのメール）を当てる", () => {
+  it("チャットのアクションバー・検索結果・設定のブロック追加の3か所に、同じ選択（これまでのメールも対象にするか。行き先はゴミ箱だけ）を当てる", () => {
     expect(read("app/components/modals/ConfirmModals.tsx")).toContain("<BlockOptions value={choice} onChange={setChoice} />");
     expect(search).toContain("<BlockOptions value={blockChoice} onChange={setBlockChoice} />");
     expect(read("app/components/modals/GmailAccountSettings.tsx")).toContain("<BlockOptions value={choice} onChange={setChoice} />");
   });
-  it("選んだ行き先でフィルターを作り、これまでのメールは既存適用（applyFilterToExisting）で当てる", () => {
+  it("ゴミ箱行きのフィルターを作り、これまでのメールは既存適用（applyFilterToExisting）で当てる", () => {
     const h = read("app/hooks/useChatArchive.ts");
-    expect(h).toContain("planChatBlock(rooms, r => !!chatConfigsRef.current[r]?.isGroup, getRoomAddress, existing, destination)");
-    expect(h).toContain("applyFilterToExisting(t.account, { from: t.address }, blockApplyAction(destination))");
-    expect(read("app/components/modals/GmailAccountSettings.tsx")).toContain("blockFilterFor(text, choice.destination)");
+    expect(h).toContain("planChatBlock(rooms, r => !!chatConfigsRef.current[r]?.isGroup, getRoomAddress, existing)");
+    expect(h).toContain("applyFilterToExisting(t.account, { from: t.address }, blockApplyAction())");
+    expect(read("app/components/modals/GmailAccountSettings.tsx")).toContain("blockFilterFor(text)");
   });
-  it("ブロック一覧に行き先が出る", () => {
-    expect(read("app/components/modals/GmailAccountSettings.tsx")).toContain("BLOCK_DESTINATION_LABELS[b.destination]");
+  it("行き先の選択も表示もない（迷惑メール行きはない）", () => {
+    for (const f of ["shared.tsx", "ConfirmModals.tsx", "GmailAccountSettings.tsx", "SearchModal.tsx"]) expect(read(`app/components/modals/${f}`)).not.toContain("BLOCK_DESTINATION");
   });
 });

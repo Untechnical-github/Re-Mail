@@ -23,7 +23,7 @@ import { planChatBlock } from "../lib/chatBlock";
 import type { ArchivedChatRow } from "../lib/archiveList";
 import type { AccountFilters, FilterWriteResult } from "./useGmailFilters";
 import type { GmailFilter, GmailFilterAction, GmailFilterCriteria, NewGmailFilter } from "../lib/gmailFilters";
-import { blockApplyAction, BLOCK_DESTINATION_LABELS, type BlockDestination } from "../lib/gmailSettings";
+import { blockApplyAction } from "../lib/gmailSettings";
 
 // 詳細を取って確かめるときの1回の数（GET /api/emails?ids= の上限）
 const DETAIL_CHUNK = 50;
@@ -234,12 +234,11 @@ export function useChatArchive({
 
   // チャットのブロック（設定のブロックと同じ Gmail のフィルター。今あるメールは動かさず、これから届くメールをゴミ箱へ送る。個人チャットだけ。app/lib/chatBlock.ts）。
   // フィルターを読めていないアカウントは作らない（二重に作らないため）。失敗は次の行動を添えて伝える
-  // チャットのブロック。行き先（ゴミ箱・迷惑メール）はフィルターの実行になる。これまでのメールも対象にするときは、作れた・もうあるブロックの相手ごとに既存適用を一回だけ行う
-  const blockChats = async (rooms: RoomKeyStr[], opts: { destination?: BlockDestination; applyExisting?: boolean } = {}) => {
-    const destination = opts.destination ?? "trash";
+  // チャットのブロック（行き先はゴミ箱だけ）。これまでのメールも対象にするときは、作れた・もうあるブロックの相手ごとに既存適用を一回だけ行う
+  const blockChats = async (rooms: RoomKeyStr[], opts: { applyExisting?: boolean } = {}) => {
     const existing: Record<string, readonly GmailFilter[] | undefined> = {};
     for (const [account, st] of Object.entries(filtersByAccount)) if (st.status === "ok") existing[account] = st.filters;
-    const plan = planChatBlock(rooms, r => !!chatConfigsRef.current[r]?.isGroup, getRoomAddress, existing, destination);
+    const plan = planChatBlock(rooms, r => !!chatConfigsRef.current[r]?.isGroup, getRoomAddress, existing);
     let done = 0, failed = 0, scopeMissing = false;
     const toApply: { account: string; address: string }[] = [...plan.alreadyItems];
     for (const it of plan.items) {
@@ -253,12 +252,12 @@ export function useChatArchive({
     if (opts.applyExisting) {
       for (const t of toApply) {
         try {
-          const a = await applyFilterToExisting(t.account, { from: t.address }, blockApplyAction(destination));
+          const a = await applyFilterToExisting(t.account, { from: t.address }, blockApplyAction());
           if (a.ok) moved += a.count; else applyFailed++;
         } catch (e) { logError("chatBlock.apply", {}, e); applyFailed++; }
       }
     }
-    const where = BLOCK_DESTINATION_LABELS[destination];
+    const where = "ゴミ箱";
     if (failed > 0) {
       showErrorToast(scopeMissing
         ? `${failed}件のチャットをブロックできませんでした（Gmail のフィルターを変える権限がありません）。設定のアカウントで再ログインしてから、もう一度お試しください。`

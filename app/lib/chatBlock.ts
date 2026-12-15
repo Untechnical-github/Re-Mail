@@ -3,7 +3,7 @@
 // これまでのメールも対象にするかも選べ、選んだときはフィルターの既存適用〔applyFilterToExisting〕と同じ仕組みで動かす）。
 // 個人チャットだけが対象（グループは参加者のうち誰を止めるか決められず、無関係の人まで止めてしまうため）。このファイルは純粋関数だけ
 import { type RoomKeyStr, decodeRoomKey } from "./roomKey";
-import { blockFilterFor, cleanBlockAddress, blockedList, type BlockDestination } from "./gmailSettings";
+import { blockFilterFor, cleanBlockAddress, blockedList } from "./gmailSettings";
 import type { GmailFilter, NewGmailFilter } from "./gmailFilters";
 
 export type ChatBlockPlan = {
@@ -34,7 +34,6 @@ export function canBlockAny(rooms: readonly RoomKeyStr[], isGroup: (r: RoomKeySt
 export function planChatBlock(
   rooms: readonly RoomKeyStr[], isGroup: (r: RoomKeyStr) => boolean, partnerOf: (r: RoomKeyStr) => string,
   existing: Record<string, readonly GmailFilter[] | undefined>,
-  destination: BlockDestination = "trash",
 ): ChatBlockPlan {
   const plan: ChatBlockPlan = { items: [], alreadyItems: [], already: 0, unavailable: 0 };
   const seen = new Set<string>();
@@ -46,7 +45,7 @@ export function planChatBlock(
     if (seen.has(key)) continue;
     seen.add(key);
     if (blockedList(existing[account] || []).some(b => b.address === address)) { plan.already++; plan.alreadyItems.push({ account, address }); continue; }
-    const filter = blockFilterFor(address, destination);
+    const filter = blockFilterFor(address);
     if (!filter) { plan.unavailable++; continue; }
     plan.items.push({ account, address, filter });
   }
