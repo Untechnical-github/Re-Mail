@@ -427,7 +427,11 @@ export function actionBarColorClass(disabled: boolean, danger = false): string {
 }
 // メッセージのアクションバーのボタン（文字かアイコン。件数を添える）
 export const ACTION_BAR_MSG_BUTTON = "px-2.5 py-1 text-xs font-bold rounded transition";
-export const ACTION_BAR_MSG_CONTAINER = "flex flex-wrap px-3 py-2 gap-1.5 border-b border-line bg-surface cursor-default";
+export const ACTION_BAR_MSG_CONTAINER = "relative flex flex-wrap px-3 py-2 gap-1.5 border-b border-line bg-surface cursor-default";
+// 「n件選択中」：アクションバーのアイコンの下・中央（一覧・トーク・検索結果で共通。場所を取らず、バーの高さを変えない）
+export function SelectedCountLabel({ n }: { n: number }) {
+  return <div className="absolute bottom-0.5 inset-x-0 text-center text-[10px] leading-none font-bold text-primary pointer-events-none">{n}件選択中</div>;
+}
 export function ActionBarButton({ label, icon, count, iconMode, danger, disabled, onClick }: {
   label: string; icon: React.ReactNode; count?: number; iconMode: boolean; danger?: boolean; disabled?: boolean; onClick: () => void;
 }) {
@@ -501,7 +505,7 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
   };
 
   // ボタンは常にアイコン（文字／アイコンの切り替えは 2026-12-14 に廃止）で、アイコンの下に名前も出す。
-  // withCount=true のボタンは選択中の件数をツールチップに添える（件数は上の「n件選択中」でも出す）
+  // withCount=true のボタンは選択中の件数をツールチップに添える（件数はアイコンの下の「n件選択中」でも出す）
   const renderLabel = (text: string, icon: React.ReactNode, withCount = false) => {
     const count = withCount && isAnySelection && hasItems ? `(${selectedIds.length})` : "";
     return (
@@ -514,10 +518,10 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
   const iconSize = "w-5 h-5";
 
   const containerClass = overlay === "float"
-    ? "absolute top-0 inset-x-0 z-20 flex flex-nowrap items-center overflow-x-auto px-2 py-1 gap-0.5 border-b border-line bg-surface shadow-md cursor-default [scrollbar-width:none]"
+    ? "absolute top-0 inset-x-0 z-20 flex flex-nowrap items-center overflow-x-auto px-2 pt-1 pb-4 gap-0.5 border-b border-line bg-surface shadow-md cursor-default [scrollbar-width:none]"
     : overlay
-    ? "absolute inset-0 z-20 flex flex-nowrap items-center overflow-x-auto px-2 gap-0.5 border-b border-line bg-surface cursor-default [scrollbar-width:none]"
-    : "flex flex-wrap px-2 pt-1 pb-2 gap-0.5 border-b border-line bg-surface cursor-default";
+    ? "absolute inset-0 z-20 flex flex-nowrap items-center overflow-x-auto px-2 pb-3.5 gap-0.5 border-b border-line bg-surface cursor-default [scrollbar-width:none]"
+    : "relative flex flex-wrap px-2 pt-1 pb-4 gap-0.5 border-b border-line bg-surface cursor-default";
 
   // 全選択のトグル：表示中がすべて選ばれている状態で押したら選択を解除し、選択モードを抜ける（キャンセルボタンは廃止）
   const handleSelectAll = () => {
@@ -557,11 +561,7 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
       {/* アクションバーはチャットかメールを選んでいる間だけ出す（作成は右下の＋ボタン、リセットは設定のアカウントのタブへ移した） */}
       {shouldShowActionBar(selectionMode, isChat) && (
       <div className={containerClass} onClick={(e) => e.stopPropagation()}>
-      {showBanner && (
-        <div className={overlay ? "shrink-0 px-2 text-center font-bold text-primary text-xs" : "w-full text-center font-bold py-0.5 text-primary text-xs"}>
-          {selectedIds.length}件選択中
-        </div>
-      )}
+      {showBanner && <SelectedCountLabel n={selectedIds.length} />}
 
       {/* 全選択 */}
       <button onClick={handleSelectAll} className={`${btnBase} ${plainBtn}`}>

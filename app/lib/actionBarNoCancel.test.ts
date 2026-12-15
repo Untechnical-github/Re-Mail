@@ -23,3 +23,11 @@ describe("アクションバーのキャンセル廃止", () => {
     expect(read("app/components/TalkView.tsx")).toContain('<ActionBar app={app} isChat={false} overlay="float" />');
   });
 });
+
+describe("「n件選択中」の位置", () => {
+  it("一覧・トーク・検索結果は共通部品 SelectedCountLabel でアイコンの下に出す", () => {
+    expect(read("app/components/ui.tsx")).toContain("<SelectedCountLabel n={selectedIds.length} />");
+    expect(read("app/components/modals/SearchModal.tsx")).toContain("<SelectedCountLabel n={n} />");
+    expect(read("app/components/modals/SearchModal.tsx")).not.toContain("py-0.5\">{n}件選択中");
+  });
+});
