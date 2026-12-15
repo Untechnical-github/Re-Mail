@@ -1,19 +1,20 @@
 import { useState, useEffect } from "react";
-import { Checkbox, RadioGroup, Select } from "../kit";
+import { Button, Checkbox, RadioGroup, Select, SheetFooter, SheetPage } from "../kit";
 import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type TextField, type TextRule } from "../../lib/filterMatch";
 import type { RoomKeyStr } from "../../lib/roomKey";
+import type { FilterStep } from "../../types/mail";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { ModalTabs, accountTabLabel, FilterAccessNotice, LabelChoiceList, NewLabelInput } from "./shared";
 import { selectableLabels } from "../../lib/gmailLabels";
 import { customTabName } from "../../lib/customTabs";
-import { TEXT_FIELD_LABELS, summarizeConditionSet, conditionSetLabel } from "../../lib/filterSummary";
+import { summarizeConditionSet, conditionSetLabel } from "../../lib/filterSummary";
+import { TextRulesEditor } from "./AdvancedConditionsEditor";
 import {
   CATEGORY_NAMES, FILTER_CATEGORIES, actionsToGmail, canChooseUnread, bytesToSize, chatArchiveOf, conditionSetToQuery, criteriaExtras, describeFilterSize, describeGmailAction, describeGmailCriteria,
   extrasToCriteria, filtersReadable, gmailToActions, parseGmailFilter, sanitizeRawCriteria, sizeToBytes, unsupportedConditions,
   type FilterActions, type FilterCategory, type FilterExtras, type GmailFilter, type GmailFilterCriteria, type NewGmailFilter, type SizeUnit,
 } from "../../lib/gmailFilters";
 
-type FilterToolScreen = "list" | "conditions" | "orList" | "raw" | "action" | "confirm";
 type ThreeWay = "any" | "yes" | "no";
 // サイズの入力（純正の作成画面の「サイズ」と同じ。空なら指定しない）
 type SizeInput = { comparison: "larger" | "smaller"; value: string; unit: SizeUnit };
@@ -74,12 +75,14 @@ function gmailFilterName(f: GmailFilter): string {
 // Gmail のフィルターを条件セットごとに作って表す。条件セットで表せない Gmail のフィルター（任意の検索式など）は「Gmail の形式」（純正の作成画面と同じ欄）で編集する。
 // 実行は純正と同じ項目を複数まとめて選べる（アーカイブ・既読・スター・ラベル・転送・削除・迷惑メールにしない・重要マーク・カテゴリ）。編集は削除＋作り直し（Gmail に更新が無いため）。
 // 保存した時点の既存のメールへは、「一致する既存のメールにも適用する」（既定オフ）を選んだときだけ一回当てる。
-// 「タブを編集」は 2026-12-13 から別の画面（TabEditModal.tsx。検索と同じ詳細条件）。この画面は Gmail のフィルターだけ
-export function FilterToolModal({ app }: { app: MailAppHook }) {
-  const { modal } = app.state;
-  const active = modal?.type === "filter_tool" ? modal : null;
-
-  const [screen, setScreen] = useState<FilterToolScreen>("list");
+// 「タブを編集」は 2026-12-13 から別の画面（TabEdit.tsx。検索と同じ詳細条件）。この画面は Gmail のフィルターだけ。
+// 入口は設定の「フィルター」だけ（2026-12-15。検索のフィルターボタンは無くした）。設定の中の画面で、段階（一覧 → 条件 → 条件（OR）／Gmail の形式 → 実行 → 確認）を
+// 1画面ずつ設定の画面の積み重ねに積む（steps：積んであるフィルターの段階。いちばん後ろが今の画面）。← とブラウザの戻るで1つずつ戻り、入力中の値はこの部品が持つ
+export type FilterNav = { push: (step: FilterStep) => void; replace: (step: FilterStep) => void; back: () => void; backToList: () => void };
+export function FilterTool({ app, steps, nav }: { app: MailAppHook; steps: FilterStep[]; nav: FilterNav }) {
+  const screen: FilterStep = steps[steps.length - 1] || "list";
+  // Gmail の形式で編集しているか（条件セットで表せないフィルター・任意の検索式）。その画面を積んでいるあいだ（その先の実行・確認も）
+  const rawMode = steps.includes("raw");
   const [editing, setEditing] = useState<{ account: string; filter: GmailFilter } | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
@@ -88,8 +91,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
   // フィルター全体にかかるサイズ・チャットを除外
   const [sizeInput, setSizeInput] = useState<SizeInput>(EMPTY_SIZE);
   const [excludeChats, setExcludeChats] = useState(false);
-  // Gmail の形式で編集しているか（条件セットで表せないフィルター・任意の検索式）と、その欄
-  const [rawMode, setRawMode] = useState(false);
+  // Gmail の形式の欄
   const [rawCriteria, setRawCriteria] = useState<GmailFilterCriteria>({});
   const [applyExisting, setApplyExisting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -109,8 +111,8 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
   const [filterAccountEmail, setFilterAccountEmail] = useState("");
   // 受け取ったアドレスの条件（そのアカウントの自分のアドレスから複数選ぶ。空＝全アドレス。README §7.7）
   const [ownAddrFilter, setOwnAddrFilter] = useState<string[]>([]);
-  // フィルターの一覧で開いているアカウントのタブ（空なら最初のアカウント）
-  const [filterTab, setFilterTab] = useState("");
+  // フィルターの一覧で開いているアカウントのタブ。開いたときは、選んでいるタブのアカウント（「すべて」タブなら先頭のアドレスのタブのアカウント）
+  const [filterTab, setFilterTab] = useState<string>(app.state.activeTabAccount);
 
   const myEmail = app.auth?.session?.user?.email || "";
   const linkedAccounts: string[] = app.state.linkedAccounts || [];
@@ -144,7 +146,6 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     setActions({});
     setSizeInput(EMPTY_SIZE);
     setExcludeChats(false);
-    setRawMode(false);
     setRawCriteria({});
     setApplyExisting(false);
     setSaveError(null);
@@ -155,39 +156,29 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     setOwnAddrFilter([]);
   };
 
-  useEffect(() => {
-    if (!active) return;
-    setScreen("list");
-    setEditing(null);
-    setDeleteConfirmId(null);
-    // 選んでいるタブのアカウントのフィルターを開く（「すべて」タブなら先頭のアドレスのタブのアカウント）
-    setFilterTab(app.state.activeTabAccount);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたときだけ
-  }, [!!active]);
   // 「受け取ったアドレス」の選択肢にエイリアス（sendAs）を含めるため、開いたとき・対象のアカウントを切り替えたときに、
   // まだ読めていないアカウントの sendAs を読みにいく（読めたら選択肢に足される）
   const sendAsTarget = filterAccountEmail || filterTab || app.state.activeTabAccount || myEmail;
   useEffect(() => {
-    if (!active) return;
     app.actions.ensureSendAs(sendAsTarget);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・対象のアカウントが変わったときだけ読みにいく（関数は描画ごとに作り直されるため入れない）
-  }, [!!active, sendAsTarget]);
+  }, [sendAsTarget]);
 
   // 実行の画面に入ったとき、転送を選んでいれば（編集で開いたときなど）転送先を読む
   const forwardAccount = filterAccountEmail || myEmail;
   useEffect(() => {
-    if (!active || screen !== "action" || actions.forward === undefined) return;
+    if (screen !== "action" || actions.forward === undefined) return;
     const st = app.state.forwardingByAccount[forwardAccount];
     if (!st || st.status === "error") void app.actions.loadForwarding(forwardAccount);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 実行の画面に入ったときだけ（関数は描画ごとに作り直されるため入れない）
-  }, [!!active, screen, forwardAccount]);
+  }, [screen, forwardAccount]);
 
   // account：このフィルターを作るアカウント（フィルターの一覧で、どのアカウントの欄から作ったか）
   const openCreate = (account: string) => {
     setEditing(null);
     resetBuilderFields();
     setFilterAccountEmail(account);
-    setScreen("conditions");
+    nav.push("conditions");
   };
 
   // サイズ・チャットを除外を入力欄に戻す
@@ -209,24 +200,22 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
       setConditionSets([parsed.set]);
       setOwnAddrFilter(parsed.ownAddresses);
       loadExtras(parsed.extras);
-      setScreen("orList");
+      nav.push("orList");
     } else {
       const c = f.criteria || {};
-      setRawMode(true);
       setRawCriteria({ from: c.from, to: c.to, subject: c.subject, query: c.query, negatedQuery: c.negatedQuery, hasAttachment: c.hasAttachment });
       loadExtras(criteriaExtras(c) || {});
-      setScreen("raw");
+      nav.push("raw");
     }
   };
   // 条件セットの画面から Gmail の形式へ（条件セットが1つなら、その検索式を「含む」に入れる）
   const switchToRaw = () => {
     const q = conditionSets.length === 1 ? conditionSetToQuery(conditionSets[0], ownAddrFilter) : null;
     setRawCriteria(q ? { query: q } : {});
-    setRawMode(true);
-    setScreen("raw");
+    nav.push("raw");
   };
 
-  // 「条件」画面の「次へ」: 編集中のドラフトを確定してOR一覧画面へ
+  // 「条件」画面の「次へ」: 編集中のドラフトを確定してOR一覧画面へ（OR一覧から来たなら戻る。新しく作るときは条件の画面を OR一覧に置き換え、← で一覧へ戻るようにする）
   const commitDraftAndGoToOrList = () => {
     const set = draftToConditionSet();
     const empty = isDraftEmpty();
@@ -241,27 +230,22 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
       return next;
     });
     setEditingSetIndex(null);
-    setScreen("orList");
+    if (steps[steps.length - 2] === "orList") nav.back(); else nav.replace("orList");
   };
 
   const openAddConditionSet = () => {
     clearDraft();
     setEditingSetIndex(null);
-    setScreen("conditions");
+    nav.push("conditions");
   };
   const openEditConditionSet = (index: number) => {
     loadDraftFromSet(conditionSets[index]);
     setEditingSetIndex(index);
-    setScreen("conditions");
+    nav.push("conditions");
   };
   const deleteConditionSet = (index: number) => {
     setConditionSets(prev => prev.filter((_, i) => i !== index));
   };
-
-  const updateRule = (index: number, updates: Partial<TextRule>) => {
-    setTextRules(prev => prev.map((r, i) => (i === index ? { ...r, ...updates } : r)));
-  };
-  const removeRule = (index: number) => setTextRules(prev => prev.filter((_, i) => i !== index));
 
   // 保存する Gmail のフィルター。条件セットごとに1つ（サイズ・チャットを除外はどれにも付ける）、Gmail の形式なら1つ。表せない・空の条件があれば作らない
   const gmailAction = actionsToGmail(actions);
@@ -318,15 +302,11 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
         app.actions.showInfoToast("フィルターを Gmail に保存しました。これから届くメールに Gmail が適用します", 3000);
       }
       setEditing(null);
-      setScreen("list");
+      nav.backToList();
     } finally {
       setIsSaving(false);
     }
   };
-
-  const handleClose = () => app.actions.safeBack();
-
-  if (!active) return null;
 
   if (screen === "list") {
     const sameAcc = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
@@ -339,13 +319,9 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     const profiles = app.state.linkedAccountProfiles as Record<string, { name?: string }>;
     const nameOf = (a: string) => a === myEmail ? (app.auth?.session?.user?.name || undefined) : profiles?.[a]?.name;
     return (
-      <div className="fixed inset-0 bg-scrim z-50 flex items-end justify-center sm:items-center sm:p-4 rm-fade-in" onClick={handleClose}>
-        <div className="bg-app rounded-t-[20px] sm:rounded-card shadow-sheet sm:shadow-pop w-full sm:max-w-md max-h-[92dvh] sm:max-h-[85dvh] flex flex-col border border-line rm-sheet-in pb-[env(safe-area-inset-bottom)] sm:pb-0" onClick={(e) => e.stopPropagation()}>
-          <div className="p-4 border-b border-line flex-shrink-0">
-            <h2 className="text-lg font-bold text-fg">フィルター</h2>
-            <p className="text-[11px] text-faint mt-1">Gmail のフィルターです（Gmail で作ったものも出ます）。保存すると Gmail が、これから届くメールに自動で適用します</p>
-          </div>
-          <div className="flex-1 overflow-y-auto p-3 space-y-2">
+      <SheetPage title="フィルター" onBack={nav.back}>
+          <p className="text-[11px] text-faint mb-3">Gmail のフィルターです（Gmail で作ったものも出ます）。保存すると Gmail が、これから届くメールに自動で適用します</p>
+          <div className="space-y-2">
             {accounts.length > 1 && (
               <>
                 <ModalTabs tabs={accounts.map(a => ({ key: a, label: accountTabLabel(a, nameOf(a)), title: a }))} active={acc} onChange={setFilterTab} />
@@ -370,8 +346,8 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
                       {deleteConfirmId === f.id ? (
                         <>
                           <span className="text-xs text-fg-3 flex-1">この Gmail のフィルターを削除しますか？（すでに動かしたメールは戻りません）</span>
-                          <button onClick={() => { setDeleteConfirmId(null); void deleteFromList(acc, f.id); }} className="text-xs font-bold text-danger-fg hover:text-danger-fg px-2 flex-shrink-0">はい</button>
-                          <button onClick={() => setDeleteConfirmId(null)} className="text-xs font-bold text-muted hover:text-fg px-2 flex-shrink-0">いいえ</button>
+                          <button onClick={() => setDeleteConfirmId(null)} className="text-xs font-bold text-muted hover:text-fg px-2 min-h-9 pointer-coarse:min-h-tap flex-shrink-0">いいえ</button>
+                          <button onClick={() => { setDeleteConfirmId(null); void deleteFromList(acc, f.id); }} className="text-xs font-bold text-danger-fg hover:text-danger-fg px-2 min-h-9 pointer-coarse:min-h-tap flex-shrink-0">はい</button>
                         </>
                       ) : (
                         <>
@@ -405,31 +381,25 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
               </div>
             )}
           </div>
-          <div className="p-4 border-t border-line flex justify-end flex-shrink-0">
-            <button onClick={handleClose} className="px-4 py-2 hover:underline text-fg-3 text-sm">閉じる</button>
-          </div>
-        </div>
-      </div>
+      </SheetPage>
     );
   }
 
   if (screen === "orList") {
     return (
-      <div className="fixed inset-0 bg-scrim z-50 flex items-end justify-center sm:items-center sm:p-4 rm-fade-in" onClick={handleClose}>
-        <div className="bg-app rounded-t-[20px] sm:rounded-card shadow-sheet sm:shadow-pop w-full sm:max-w-md max-h-[92dvh] sm:max-h-[85dvh] flex flex-col border border-line rm-sheet-in pb-[env(safe-area-inset-bottom)] sm:pb-0" onClick={(e) => e.stopPropagation()}>
-          <div className="p-4 border-b border-line flex items-center gap-3 flex-shrink-0">
-            <button onClick={() => setScreen("list")} aria-label="戻る" className="text-muted hover:text-fg font-bold text-lg transition w-11 h-11 -ml-2 flex items-center justify-center flex-shrink-0">←</button>
-            <h2 className="text-lg font-bold text-fg flex-1">条件（OR）</h2>
-          </div>
-
-          <div className="px-4 pt-3 flex-shrink-0">
+      <SheetPage title="条件（OR）" onBack={nav.back} footer={
+        <SheetFooter onCancel={nav.back}>
+          <Button disabled={conditionSets.length === 0 || unsupported.length > 0 || sizeInvalid} onClick={() => nav.push("action")}>次へ</Button>
+        </SheetFooter>
+      }>
+          <div>
             <label className="text-xs font-bold text-muted mb-1 block">{"名前（条件から自動で付きます。Gmail のフィルターに名前はありません）"}</label>
             <div className="w-full bg-sunken text-sm text-fg px-3 py-2 rounded truncate">{customTabName({ conditionSets })}</div>
           </div>
 
           {/* フィルターはアカウントごと。どのアカウントのフィルターかを出す（アカウントが2つ以上のときだけ） */}
           {linkedAccounts.length > 0 && (
-            <div className="px-4 pt-3 flex-shrink-0 text-[11px] text-faint truncate">{filterAccountEmail} の Gmail のフィルター（このアカウントのメールにだけ効きます）</div>
+            <div className="pt-3 text-[11px] text-faint truncate">{filterAccountEmail} の Gmail のフィルター（このアカウントのメールにだけ効きます）</div>
           )}
           {/* 受け取ったアドレス：アドレスが2つ以上あるアカウント（か、もう指定してあるとき）だけ出す。
               Gmail 側で消えた・受信専用から外れたアドレスは「見つからないアドレス」と出し、押すと条件から外す */}
@@ -439,7 +409,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
             if (known.length < 2 && ownAddrFilter.length === 0) return null;
             const toggle = (addr: string) => setOwnAddrFilter(prev => prev.includes(addr) ? prev.filter(a => a !== addr) : [...prev, addr]);
             return (
-              <div className="px-4 pt-3 flex-shrink-0">
+              <div className="pt-3">
                 <div className="text-xs font-bold text-muted mb-1">受け取ったアドレス（選ばなければすべてのアドレス）</div>
                 <div className="flex flex-wrap gap-1 text-[11px] font-bold">
                   {known.map(addr => (
@@ -467,7 +437,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
             );
           })()}
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-2">
+          <div className="pt-4 space-y-2">
             {(
               <div className="bg-surface-2 rounded p-2.5 mb-2">
                 <SizeAndChatsFields size={sizeInput} onSize={setSizeInput} excludeChats={excludeChats} onExcludeChats={setExcludeChats} />
@@ -502,19 +472,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
               </button>
             )}
           </div>
-
-          <div className="p-4 border-t border-line flex justify-end gap-3 flex-shrink-0">
-            <button onClick={handleClose} className="px-4 min-h-11 hover:underline text-fg-3 text-sm">キャンセル</button>
-            <button
-              disabled={conditionSets.length === 0 || unsupported.length > 0 || sizeInvalid}
-              onClick={() => setScreen("action")}
-              className="px-5 min-h-11 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint transition"
-            >
-              次へ
-            </button>
-          </div>
-        </div>
-      </div>
+      </SheetPage>
     );
   }
 
@@ -529,13 +487,12 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
     );
     const empty = !sanitizeRawCriteria({ ...rawCriteria, ...extrasCriteria });
     return (
-      <div className="fixed inset-0 bg-scrim z-50 flex items-end justify-center sm:items-center sm:p-4 rm-fade-in" onClick={handleClose}>
-        <div className="bg-app rounded-t-[20px] sm:rounded-card shadow-sheet sm:shadow-pop w-full sm:max-w-md max-h-[92dvh] sm:max-h-[85dvh] flex flex-col border border-line rm-sheet-in pb-[env(safe-area-inset-bottom)] sm:pb-0" onClick={(e) => e.stopPropagation()}>
-          <div className="p-4 border-b border-line flex items-center gap-3 flex-shrink-0">
-            <button onClick={() => { if (editing || conditionSets.length === 0) setScreen("list"); else { setRawMode(false); setScreen("orList"); } }} aria-label="戻る" className="text-muted hover:text-fg font-bold text-lg transition w-11 h-11 -ml-2 flex items-center justify-center flex-shrink-0">←</button>
-            <h2 className="text-lg font-bold text-fg flex-1">条件（Gmail の形式）</h2>
-          </div>
-          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <SheetPage title="条件（Gmail の形式）" onBack={nav.back} footer={
+        <SheetFooter onCancel={nav.back}>
+          <Button disabled={empty || sizeInvalid} onClick={() => nav.push("action")}>次へ</Button>
+        </SheetFooter>
+      }>
+          <div className="space-y-3">
             {linkedAccounts.length > 0 && <div className="text-[11px] text-faint truncate">{filterAccountEmail} の Gmail のフィルター</div>}
             <div className="text-[11px] text-faint">純正 Gmail のフィルターの作成画面と同じ欄です。入れた文字は Gmail の検索式としてそのまま使われます（OR・label: なども使えます）</div>
             {field("from", "From")}
@@ -546,13 +503,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
             <Checkbox checked={!!rawCriteria.hasAttachment} onChange={(on) => setRawCriteria(prev => ({ ...prev, hasAttachment: on || undefined }))} label="添付ファイルあり" />
             <SizeAndChatsFields size={sizeInput} onSize={setSizeInput} excludeChats={excludeChats} onExcludeChats={setExcludeChats} />
           </div>
-          <div className="p-4 border-t border-line flex justify-end gap-3 flex-shrink-0">
-            <button onClick={handleClose} className="px-4 min-h-11 hover:underline text-fg-3 text-sm">キャンセル</button>
-            <button disabled={empty || sizeInvalid} onClick={() => setScreen("action")}
-              className="px-5 min-h-11 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint transition">次へ</button>
-          </div>
-        </div>
-      </div>
+      </SheetPage>
     );
   }
 
@@ -572,13 +523,12 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
         label={<span>{label}{note && <span className="block text-[11px] text-faint">{note}</span>}</span>} />
     );
     return (
-      <div className="fixed inset-0 bg-scrim z-50 flex items-end justify-center sm:items-center sm:p-4 rm-fade-in" onClick={handleClose}>
-        <div className="bg-app rounded-t-[20px] sm:rounded-card shadow-sheet sm:shadow-pop w-full sm:max-w-md max-h-[92dvh] sm:max-h-[85dvh] flex flex-col border border-line rm-sheet-in pb-[env(safe-area-inset-bottom)] sm:pb-0" onClick={(e) => e.stopPropagation()}>
-          <div className="p-4 border-b border-line flex items-center gap-3 flex-shrink-0">
-            <button onClick={() => setScreen(rawMode ? "raw" : "orList")} aria-label="戻る" className="text-muted hover:text-fg font-bold text-lg transition w-11 h-11 -ml-2 flex items-center justify-center flex-shrink-0">←</button>
-            <h2 className="text-lg font-bold text-fg flex-1">実行する処理（複数選べます）</h2>
-          </div>
-          <div className="flex-1 overflow-y-auto p-4 space-y-1">
+      <SheetPage title="実行する処理（複数選べます）" onBack={nav.back} footer={
+        <SheetFooter onCancel={nav.back}>
+          <Button disabled={!gmailAction} onClick={() => nav.push("confirm")}>次へ</Button>
+        </SheetFooter>
+      }>
+          <div className="space-y-1">
             {check("archive", "受信トレイをスキップ（アーカイブする）")}
             {check("read", "既読にする")}
             {canChooseUnread(editing ? gmailToActions(editing.filter.action || {}) : null) && check("unread", "未読にする", "Gmail のフィルターに無い実行です（以前の Re:Mail で作ったもの）。外すことをおすすめします")}
@@ -639,32 +589,19 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
                 options={[{ value: "", label: "指定しない" }, ...FILTER_CATEGORIES.map(c => ({ value: c, label: CATEGORY_NAMES[c] }))]} />
             </div>
           </div>
-          <div className="p-4 border-t border-line flex justify-end gap-3 flex-shrink-0">
-            <button onClick={handleClose} className="px-4 min-h-11 hover:underline text-fg-3 text-sm">キャンセル</button>
-            <button
-              disabled={!gmailAction}
-              onClick={() => setScreen("confirm")}
-              className="px-5 min-h-11 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint transition"
-            >
-              次へ
-            </button>
-          </div>
-        </div>
-      </div>
+      </SheetPage>
     );
   }
 
   if (screen === "confirm") {
     const verb = gmailAction ? describeGmailAction(gmailAction, labelNameIn(filterAccountEmail || myEmail)) : "";
     return (
-      <div className="fixed inset-0 bg-scrim z-50 flex items-end justify-center sm:items-center sm:p-4 rm-fade-in" onClick={handleClose}>
-        <div className="bg-app rounded-t-[20px] sm:rounded-card shadow-sheet sm:shadow-pop w-full sm:max-w-md max-h-[92dvh] sm:max-h-[85dvh] flex flex-col border border-line rm-sheet-in pb-[env(safe-area-inset-bottom)] sm:pb-0" onClick={(e) => e.stopPropagation()}>
-          <div className="p-4 border-b border-line flex items-center gap-3 flex-shrink-0">
-            <button onClick={() => setScreen("action")} aria-label="戻る" className="text-muted hover:text-fg font-bold text-lg transition w-11 h-11 -ml-2 flex items-center justify-center flex-shrink-0">←</button>
-            <h2 className="text-lg font-bold text-fg flex-1">確認</h2>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs text-fg-3">
+      <SheetPage title="確認" onBack={nav.back} footer={
+        <SheetFooter onCancel={nav.back}>
+          <Button disabled={!filtersToSave || isSaving} onClick={() => { void handlePrimary(); }}>{isSaving ? "Gmail に保存しています…" : "Gmail に保存"}</Button>
+        </SheetFooter>
+      }>
+          <div className="space-y-4 text-xs text-fg-3">
             <div>条件に合う、これから届くメールに Gmail が自動で「{verb}」を行います（Gmail のフィルターとして{filtersToSave ? `${filtersToSave.length}つ` : ""}保存します。Re:Mail を開いていなくても効きます）。</div>
             {rawMode && rawToSave && <div className="text-muted break-all">条件：{describeGmailCriteria(rawToSave)}</div>}
             {actions.forward && <div className="text-pin">条件に合うメールは {actions.forward} にも転送されます（すでにあるメールは転送しません）。</div>}
@@ -674,19 +611,7 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
               label={<span className="text-xs text-fg-3">一致する既存のメールにも適用する（Gmail の「一致するスレッドにも適用する」と同じ。迷惑メール・ゴミ箱のメールは含めません。一度に最大1,000通）</span>} />
             {saveError && <div className="text-danger-fg">{saveError}</div>}
           </div>
-
-          <div className="p-4 border-t border-line flex justify-end gap-3 flex-shrink-0">
-            <button onClick={handleClose} className="px-4 min-h-11 hover:underline text-fg-3 text-sm">キャンセル</button>
-            <button
-              disabled={!filtersToSave || isSaving}
-              onClick={() => { void handlePrimary(); }}
-              className="px-5 min-h-11 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint transition"
-            >
-              {isSaving ? "Gmail に保存しています…" : "Gmail に保存"}
-            </button>
-          </div>
-        </div>
-      </div>
+      </SheetPage>
     );
   }
 
@@ -694,17 +619,12 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
   // 以前の条件の項目（相手の名前・アドレス）のまま開いた語は、その項目も選べるようにしておく（読めなくしない）
   const fieldOptions = (current: TextField): TextField[] => (SELECTABLE_TEXT_FIELDS.includes(current) ? [...SELECTABLE_TEXT_FIELDS] : [...SELECTABLE_TEXT_FIELDS, current]);
   return (
-    <div className="fixed inset-0 bg-scrim z-50 flex items-end justify-center sm:items-center sm:p-4 rm-fade-in" onClick={handleClose}>
-      <div
-        className="bg-app rounded-t-[20px] sm:rounded-card shadow-sheet sm:shadow-pop w-full sm:max-w-2xl max-h-[92dvh] sm:max-h-[85dvh] flex flex-col border border-line rm-sheet-in pb-[env(safe-area-inset-bottom)] sm:pb-0"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="p-4 border-b border-line flex items-center gap-3 flex-shrink-0">
-          <button onClick={() => setScreen((conditionSets.length > 0 || editingSetIndex !== null) ? "orList" : "list")} aria-label="戻る" className="text-muted hover:text-fg font-bold text-lg transition w-11 h-11 -ml-2 flex items-center justify-center flex-shrink-0">←</button>
-          <h2 className="text-lg font-bold text-fg flex-1">{editingSetIndex !== null ? "条件を編集" : "条件を追加"}</h2>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+    <SheetPage title={editingSetIndex !== null ? "条件を編集" : "条件を追加"} onBack={nav.back} footer={
+      <SheetFooter onCancel={nav.back}>
+        <Button onClick={commitDraftAndGoToOrList}>次へ</Button>
+      </SheetFooter>
+    }>
+        <div className="space-y-4">
           {linkedAccounts.length > 0 && (
             <div className="text-[11px] text-faint truncate">{filterAccountEmail} の Gmail のフィルター（このアカウントのメールにだけ効きます）</div>
           )}
@@ -712,37 +632,9 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
             <div className="text-[11px] text-pin">以前の条件（{summarizeConditionSet(draftHidden)}）が入っています。この画面では変えられません{"（Gmail のフィルターでは表せないため、保存できません。条件を作り直してください）"}</div>
           )}
 
-          {/* テキスト条件 */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-bold text-muted">テキスト条件</label>
-              <button
-                onClick={() => setTextRules(prev => [...prev, { field: "subject", mode: "contains", keyword: "" }])}
-                className="text-xs font-bold text-primary hover:text-fg transition"
-              >
-                ＋条件を追加
-              </button>
-            </div>
-            <div className="space-y-1.5">
-              {textRules.map((rule, i) => (
-                <div key={i} className="flex items-center gap-1.5 bg-surface-2 rounded p-2 flex-wrap">
-                  <Select label="対象" className="w-36 flex-shrink-0" value={rule.field} onChange={(v) => updateRule(i, { field: v })}
-                    options={fieldOptions(rule.field).map(f => ({ value: f, label: TEXT_FIELD_LABELS[f] }))} />
-                  <Select label="含む／含まない" className="w-32 flex-shrink-0" value={rule.mode} onChange={(v) => updateRule(i, { mode: v })}
-                    options={[{ value: "contains", label: "含む" }, { value: "not_contains", label: "含まない" }]} />
-                  <input
-                    type="text"
-                    value={rule.keyword}
-                    onChange={(e) => updateRule(i, { keyword: e.target.value })}
-                    placeholder="キーワード"
-                    className="flex-1 min-w-0 bg-sunken text-xs text-fg-2 rounded-xl px-3 min-h-9 pointer-coarse:min-h-tap focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                  <button type="button" aria-label="この条件を削除" onClick={() => removeRule(i)} className="text-faint hover:text-fg font-bold min-w-9 min-h-9 pointer-coarse:min-w-tap pointer-coarse:min-h-tap flex-shrink-0">×</button>
-                </div>
-              ))}
-              {textRules.length === 0 && <div className="text-xs text-faint px-1">条件はまだありません</div>}
-            </div>
-          </div>
+          {/* テキスト条件（検索・タブと同じ部品。キーワードの欄は検索のキーワードの欄と同じ見た目） */}
+          <TextRulesEditor rules={textRules} onChange={setTextRules} fieldOptions={fieldOptions} max={Infinity} />
+          {textRules.length === 0 && <div className="text-xs text-faint px-1 -mt-2">条件はまだありません</div>}
 
           {/* 添付ファイル・未読 */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -750,17 +642,6 @@ export function FilterToolModal({ app }: { app: MailAppHook }) {
             <ThreeWayToggle label="未読・既読" value={unreadChoice} onChange={setUnreadChoice} yesLabel="未読" noLabel="既読" />
           </div>
         </div>
-
-        <div className="p-4 border-t border-line flex justify-end gap-3 flex-shrink-0">
-          <button onClick={handleClose} className="px-4 min-h-11 hover:underline text-fg-3 text-sm">キャンセル</button>
-          <button
-            onClick={commitDraftAndGoToOrList}
-            className="px-5 min-h-11 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong transition"
-          >
-            次へ
-          </button>
-        </div>
-      </div>
-    </div>
+    </SheetPage>
   );
 }

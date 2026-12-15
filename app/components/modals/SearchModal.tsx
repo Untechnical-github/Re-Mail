@@ -9,19 +9,23 @@ import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo, LabelChoiceList } fro
 import { EMPTY_SEARCH_MARKS, emailMatchesMarks, hasSearchMarks, toggleSearchLabel, searchAddressOptions, accountsForAddresses, matchesSelectedAddress, type SearchMarks } from "../../lib/searchMarks";
 import { selectableLabels } from "../../lib/gmailLabels";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
-import { EMPTY_ADVANCED, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, sameBoxes, searchAdvanced, summarizeAdvanced, type AdvancedCriteria } from "../../lib/advancedConditions";
+import { EMPTY_ADVANCED, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, sameBoxes, searchAdvanced, summarizeAdvancedSet, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
 import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllKeys, toggleKey, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
-import { AdvancedConditionsEditor } from "./AdvancedConditionsEditor";
+import { ConditionSetForm, TextRulesEditor } from "./AdvancedConditionsEditor";
 import { planServerSearch } from "../../lib/searchQuery";
 import { LabelEditor } from "./LabelEditModal";
-import { Button, CheckMark, Chip, Sheet } from "../kit";
+import { Button, CheckMark, Chip, FIELD_INPUT, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
+import { menuHistory } from "../../lib/menuHistory";
+import type { TextRule } from "../../lib/filterMatch";
 
 type SearchTab = "all" | "recipient" | "address" | "subject" | "body";
 type SearchSort = "newest" | "oldest" | "kana";
 // 詳細条件の判定のために一度に本文を取るメールの数
 const SEARCH_BODY_LIMIT = 30;
 
-// 検索結果一覧: チャット画面の検索ボタンから開かれる（すべて/宛先名/アドレス/件名/本文の5タブ）。
+// 検索結果一覧: チャット画面の検索ボタンから開かれる（すべて/宛先名/アドレス/件名/本文の5タブ）。設定と同じシート（Sheet。スマホは下から、PC は中央）で、
+// 右上の × で検索全体を閉じる（README §14.7）。キーワードの欄の下にテキスト条件、その下に「詳細条件」（アドレス・ラベル・場所・方向など）をその場で展開する。
+// フィルターの入口は設定だけ（2026-12-15 に検索のフィルターボタンを無くした）。
 // メッセージ画面の検索は、このモーダルを経由せずメッセージ画面上部の検索バー（Ctrl+F風）で直接行う。
 // 既に読み込み済みのデータ(allUniqueEmails/groupedEmails)のみを対象にしたクライアント側検索で、
 // Gmailへの再取得は行わない。
@@ -60,11 +64,19 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const [expandedAllSections, setExpandedAllSections] = useState<Record<string, boolean>>({});
   // スター付き・重要・ラベルの条件（README §14.7。lib/searchMarks.ts）。件名・本文のメールの検索に効く。語が空でも条件だけで探せる
   const [marks, setMarks] = useState<SearchMarks>(EMPTY_SEARCH_MARKS);
+  // 詳細条件の中のアドレス・ラベルの展開（押して開く）
+  const [showAddrPicker, setShowAddrPicker] = useState(false);
   const [showLabelPicker, setShowLabelPicker] = useState(false);
   const marksOn = hasSearchMarks(marks);
   // 詳細条件（README §14.7。以前の Re:Mail 独自フィルターの条件。タブと共通の部品）。件名・本文のメールの検索に効く
+  // テキスト条件（キーワードの欄の下）も、この条件セット1つの textRules（詳細条件として AND で効く。意味は以前の詳細条件の中のテキスト条件と同じ）
   const [advanced, setAdvanced] = useState<AdvancedCriteria>(EMPTY_ADVANCED);
+  // 詳細条件の展開（検索の画面の中で開く）
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const set0: AdvancedSet = advanced.conditionSets[0] || {};
+  const putSet0 = (next: AdvancedSet) => setAdvanced({ conditionSets: Object.keys(next).length > 0 ? [next] : [] });
+  const textRules: TextRule[] = set0.textRules || [];
+  const setTextRules = (r: TextRule[]) => { const next = { ...set0 }; if (r.length > 0) next.textRules = r; else delete next.textRules; putSet0(next); };
   // 検索は条件セット1つだけ（OR を使わない）。入力中の空の語は落として当てる
   const matchAdvanced = searchAdvanced(advanced);
   const advOn = hasAdvanced(matchAdvanced);
@@ -86,17 +98,13 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   // モーダルが開いた瞬間にタブとキーワードを初期化し、入力欄にフォーカスする
   useEffect(() => {
     if (!active) return;
-    // フィルターから戻ったときは、検索語・条件・結果をそのままにする（閉じているあいだもこの部品は残っていて、状態を持っている）
-    if (active.resume) {
-      const t = setTimeout(() => inputRef.current?.focus(), 50);
-      return () => clearTimeout(t);
-    }
     setKeyword("");
     setActiveTab("all");
     setSortOrder("newest");
     setExpandedAllSections({});
     setAddrFilter([]);
     setMarks(EMPTY_SEARCH_MARKS);
+    setShowAddrPicker(false);
     setShowLabelPicker(false);
     setAdvanced(EMPTY_ADVANCED);
     setBoxes(defaultBoxes());
@@ -250,7 +258,11 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     return (start > 0 ? "…" : "") + body.slice(start, end).replace(/\s+/g, " ") + (end < body.length ? "…" : "");
   };
 
-  const handleClose = () => safeBack();
+  // × ・外側・Esc：検索全体を閉じる（開いている選択シートの履歴も含めて一度に戻る）
+  const handleClose = () => {
+    const extra = menuHistory.discardAll();
+    if (extra > 0) window.history.go(-(1 + extra)); else safeBack();
+  };
 
   // 注意: ここでは exitAfterAction()（内部で history.go(-N) を使う）を使わない。
   // go()/back() は非同期に処理されるため、直後に openChat 側の pushState が同期的に走ると
@@ -382,7 +394,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     const n = chosen.length;
     return (
       <div className="flex-shrink-0">
-        <div className={`${ACTION_BAR_MSG_CONTAINER} border-t border-b-0 pb-[max(0.5rem,env(safe-area-inset-bottom))]`}>
+        <div className={`${ACTION_BAR_MSG_CONTAINER} border-t border-b-0 pb-2`}>
           <div className="w-full text-center text-[10px] text-primary font-bold py-0.5">{n}件選択中</div>
           <ActionBarButton label="全選択" icon={<SelectAllIcon className="w-4 h-4" />} iconMode={iconMode} disabled={keys.length === 0} onClick={() => setSelected(prev => toggleAllKeys(prev, keys))} />
           <ActionBarButton label="キャンセル" icon={<CloseIcon className="w-4 h-4" />} iconMode={iconMode} onClick={() => { setSelected(new Set()); setBulkPanel("none"); }} />
@@ -407,14 +419,39 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     : sortedBodies.length;
   const noResults = searching && currentTabCount === 0;
 
+  // 詳細条件の「指定あり」：アドレス・ラベル・場所（初期値から変えたとき）・テキスト条件以外の条件（テキスト条件はキーワードの下に出ている）
+  const detailSet: AdvancedSet = { ...(matchAdvanced.conditionSets[0] || {}) };
+  delete detailSet.textRules;
+  const labelCount = Object.values(marks.labels).reduce((n, l) => n + l.length, 0);
+  const detailOn = Object.keys(detailSet).length > 0 || boxesChanged || addrFilter.length > 0 || labelCount > 0;
+  const detailSummary = [
+    addrFilter.length > 0 ? `アドレス: ${addrFilter.join("・")}` : "",
+    labelCount > 0 ? `ラベル${labelCount}件` : "",
+    boxes.length === 0 ? "場所: すべて" : "",
+    summarizeAdvancedSet({ ...detailSet, boxes }),
+  ].filter(Boolean).join("、");
+  const clearDetail = () => {
+    putSet0(textRules.length > 0 ? { textRules } : {});
+    setBoxes(defaultBoxes());
+    setAddrFilter([]);
+    setMarks(EMPTY_SEARCH_MARKS);
+  };
+  const expandRow = (label: string, value: string, open: boolean, onToggle: () => void) => (
+    <button type="button" aria-expanded={open} onClick={onToggle}
+      className="w-full flex items-center justify-between gap-2 min-h-tap px-3 rounded-xl bg-surface-2 text-sm text-fg-2 hover:bg-hover transition">
+      <span className="font-bold">{label}</span>
+      <span className="flex items-center gap-2 min-w-0 text-xs text-muted">
+        <span className="truncate">{value}</span>
+        <svg aria-hidden="true" viewBox="0 0 16 16" className={`w-4 h-4 flex-shrink-0 transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4" /></svg>
+      </span>
+    </button>
+  );
+
   return (
-    <div className="fixed inset-0 bg-scrim z-50 flex sm:items-center sm:justify-center sm:p-4" onClick={handleClose}>
-      {/* スマホは全画面、PC は中央のダイアログ */}
-      <div
-        className="bg-app w-full h-full sm:h-auto sm:max-h-[85dvh] sm:max-w-2xl sm:rounded-card sm:shadow-pop flex flex-col sm:border border-line"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-3 py-3 sm:p-4 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-4 border-b border-line flex flex-wrap items-center gap-2 flex-shrink-0">
+    <SheetNavContext.Provider value={{ closeAll: handleClose }}>
+    <Sheet page onClose={handleClose} label="検索" className="sm:max-w-2xl min-h-[60dvh]">
+        <SheetHeader title="検索" />
+        <div className="px-3 pb-2 border-b border-line flex items-center gap-2 flex-shrink-0">
           <input
             ref={inputRef}
             type="text"
@@ -422,91 +459,18 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             onChange={(e) => setKeyword(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runGmailSearch(); } }}
             placeholder="キーワードを入力..."
-            className="flex-1 min-w-[10rem] bg-sunken text-base text-fg-2 px-4 min-h-12 rounded-full focus:outline-none focus:ring-2 focus:ring-primary"
+            aria-label="キーワード"
+            className={`${FIELD_INPUT} flex-1`}
           />
           {/* Gmail 本体への検索・本文の取得はこのボタン（か Enter）のときだけ。入力中は読み込み済みのメールを手元で絞るだけ */}
           <button type="button" onClick={() => { void runGmailSearch(); }} disabled={isServerSearching || !serverPlan.enabled}
-            className="px-5 min-h-11 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint flex-shrink-0">
+            className="px-5 min-h-12 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint flex-shrink-0">
             {isServerSearching ? "検索中…" : "検索"}
           </button>
-          {/* フィルター（Gmail のフィルター）の入口。検索と設定の両方から開く（実体は1つ。README §14.8）。履歴を1つ積み、閉じる・戻るで検索に戻る
-              （以前は検索の履歴の上で入れ替えていたため、閉じると検索ごと閉じて検索語が消えていた。2026-12-15） */}
-          <button type="button" onClick={() => { setModal({ type: "filter_tool", targetMode: "all_chats", targets: [], returnTo: "search" }); window.history.pushState({ action: "modal" }, "", window.location.href); }}
-            className="px-4 min-h-11 rounded-full text-sm font-bold bg-sunken text-fg-2 hover:bg-hover flex-shrink-0" title="フィルター">
-            フィルター
-          </button>
-          <button type="button" onClick={handleClose} aria-label="検索を閉じる" className="text-muted hover:text-fg text-xl font-bold w-11 h-11 flex-shrink-0 transition">×</button>
-        </div>
-
-        {serverPlan.enabled && !serverPlan.narrowed && (
-          <div className="px-4 py-1.5 text-[11px] text-faint border-b border-line flex-shrink-0">この条件は Gmail の検索式にできません。「検索」は新しいメール（アカウントごとに50件まで）を取り込み、読み込み済みのメールと合わせて探します</div>
-        )}
-
-        <div className="flex gap-1.5 px-3 pt-2 border-b border-line flex-shrink-0 overflow-x-auto scrollbar-none">
-          {TABS.map(([tab, label]) => (
-            <Chip key={tab} selected={activeTab === tab} onClick={() => setActiveTab(tab)} className="mb-2">{label}</Chip>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 px-3 py-2 border-b border-line flex-shrink-0 bg-surface-2">
-          <div className="flex flex-wrap gap-1.5">
-            <Chip selected={sortOrder === "newest"} onClick={() => setSortOrder("newest")}>新しい順</Chip>
-            <Chip selected={sortOrder === "oldest"} onClick={() => setSortOrder("oldest")}>古い順</Chip>
-            {showKanaSort && <Chip selected={sortOrder === "kana"} onClick={() => setSortOrder("kana")}>あいうえお順</Chip>}
-          </div>
-          {addressOptions.length > 1 && (
-            <div className="flex flex-wrap gap-1.5">
-              <span className="text-faint text-[11px] self-center">アドレス：</span>
-              <Chip selected={addrFilter.length === 0} onClick={() => setAddrFilter([])}>すべて</Chip>
-              {addressOptions.map(o => (
-                <Chip key={o.address} title={`${o.address}（${o.account}）`} selected={addrFilter.includes(o.address)}
-                  onClick={() => setAddrFilter(prev => (prev.includes(o.address) ? prev.filter(a => a !== o.address) : [...prev, o.address]))}
-                  className="truncate max-w-[220px]">{o.address}</Chip>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* ラベル（アカウントごと。選んだアドレスのアカウントのラベルを出す。件名・本文のメールの検索に効く。スター付き・重要は詳細条件の方） */}
-        <div className="px-3 py-2 border-b border-line flex-shrink-0 bg-surface-2">
-          <div className="flex flex-wrap gap-1.5">
-            <Chip selected={Object.values(marks.labels).some(l => l.length > 0)} aria-expanded={showLabelPicker} onClick={() => setShowLabelPicker(v => !v)}>
-              ラベル{Object.values(marks.labels).reduce((n, l) => n + l.length, 0) > 0 && `（${Object.values(marks.labels).reduce((n, l) => n + l.length, 0)}）`} {showLabelPicker ? "▲" : "▼"}
-            </Chip>
-          </div>
-          {showLabelPicker && (
-            <div className="mt-2 space-y-2 max-h-60 overflow-y-auto">
-              {searchAccountList.filter(a => isAccountFilterVisible(a)).map(acct => {
-                const st = app.state.labelsByAccount[acct];
-                const list = selectableLabels(st?.labels || []);
-                const picked = Object.entries(marks.labels).find(([k]) => k.toLowerCase() === acct.toLowerCase())?.[1] || [];
-                return (
-                  <div key={acct}>
-                    {searchAccountList.length > 1 && <div className="text-[11px] text-faint mb-0.5 truncate">{acct}</div>}
-                    {st?.status === "loading" && list.length === 0 ? <div className="text-[11px] text-faint">ラベルを読み込んでいます…</div>
-                      : (st?.status === "error" || st?.status === "reauth") && list.length === 0 ? <div className="text-[11px] text-danger-fg">ラベルを読み込めませんでした</div>
-                      : <LabelChoiceList labels={list} stateOf={(id) => (picked.includes(id) ? "all" : "none")} onToggle={(id) => setMarks(m => toggleSearchLabel(m, acct, id))} />}
-                  </div>
-                );
-              })}
-              <div className="text-[11px] text-faint">選んだラベルがすべて付いたメールを探します。ラベルを選んだアカウントのメールだけが対象です（アドレスを選ぶと、そのアカウントのラベルだけを出します）。</div>
-            </div>
-          )}
-        </div>
-
-        {/* 詳細条件（タブと共通の部品）と、検索結果の選択 */}
-        <div className="px-3 py-2 border-b border-line flex-shrink-0 bg-surface-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Chip selected={advOn || boxesChanged} onClick={() => setShowAdvanced(true)} aria-haspopup="dialog">
-              詳細条件（場所・方向など）{(advOn || boxesChanged) && "・指定あり"} ▲
-            </Chip>
-            <span className="text-faint text-[11px] truncate max-w-[60%]">{boxes.length === 0 ? "場所: すべて、" : ""}{summarizeAdvanced({ ...matchAdvanced, boxes })}</span>
-            {(advOn || boxesChanged) && <Chip onClick={() => { setAdvanced(EMPTY_ADVANCED); setBoxes(defaultBoxes()); }}>詳細条件を消す</Chip>}
-          </div>
         </div>
 
         <div
-          className="flex-1 overflow-y-auto p-3 min-h-0"
+          className="flex-1 overflow-y-auto overscroll-contain min-h-0"
           onScroll={(e) => {
             // 宛先・アドレス・件名・本文いずれも、まだ読み込んでいないチャットが残っていると
             // 検索対象に含まれないため、下までスクロールしたら追加読み込みする
@@ -516,8 +480,92 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             }
           }}
         >
+          {/* テキスト条件（キーワードの欄の下に常に置く。対象・含む／含まない・キーワード。詳細条件として AND で効く） */}
+          <div className="px-3 pt-2">
+            <TextRulesEditor rules={textRules} onChange={setTextRules} title="テキスト条件（件名・本文のメールの検索に AND でかかります）" />
+          </div>
+
+          {serverPlan.enabled && !serverPlan.narrowed && (
+            <div className="px-4 pt-1.5 text-[11px] text-faint">この条件は Gmail の検索式にできません。「検索」は新しいメール（アカウントごとに50件まで）を取り込み、読み込み済みのメールと合わせて探します</div>
+          )}
+
+          {/* 詳細条件（その場で展開。アドレス・ラベル・場所・方向など。タブと共通の部品） */}
+          <div className="px-3 py-2 border-b border-line">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Chip selected={detailOn} aria-expanded={showAdvanced} onClick={() => setShowAdvanced(v => !v)}>
+                詳細条件（アドレス・ラベル・場所など）{detailOn && "・指定あり"} {showAdvanced ? "▲" : "▼"}
+              </Chip>
+              {!showAdvanced && <span className="text-faint text-[11px] truncate max-w-[60%]">{detailSummary}</span>}
+            </div>
+            {showAdvanced && (
+              <div className="mt-3 space-y-3">
+                {addressOptions.length > 1 && (
+                  <div>
+                    {expandRow("アドレス", addrFilter.length === 0 ? "すべて" : addrFilter.join("・"), showAddrPicker, () => setShowAddrPicker(v => !v))}
+                    {showAddrPicker && (
+                      <div className="mt-2 px-1">
+                        <div className="flex flex-wrap gap-1.5">
+                          <Chip selected={addrFilter.length === 0} onClick={() => setAddrFilter([])}>すべて</Chip>
+                          {addressOptions.map(o => (
+                            <Chip key={o.address} title={`${o.address}（${o.account}）`} selected={addrFilter.includes(o.address)}
+                              onClick={() => setAddrFilter(prev => (prev.includes(o.address) ? prev.filter(a => a !== o.address) : [...prev, o.address]))}
+                              className="truncate max-w-[220px]">{o.address}</Chip>
+                          ))}
+                        </div>
+                        <div className="text-[11px] text-faint mt-1">選んだアドレスで受け取った・送ったメールだけを、そのアドレスのアカウントで探します</div>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {/* ラベル（アカウントごと。選んだアドレスのアカウントのラベルを出す。件名・本文のメールの検索に効く。スター付き・重要は下の条件の方） */}
+                <div>
+                  {expandRow("ラベル", labelCount > 0 ? `${labelCount}件` : "指定しない", showLabelPicker, () => setShowLabelPicker(v => !v))}
+                  {showLabelPicker && (
+                    <div className="mt-2 px-1 space-y-2 max-h-60 overflow-y-auto">
+                      {searchAccountList.filter(a => isAccountFilterVisible(a)).map(acct => {
+                        const st = app.state.labelsByAccount[acct];
+                        const list = selectableLabels(st?.labels || []);
+                        const picked = Object.entries(marks.labels).find(([k]) => k.toLowerCase() === acct.toLowerCase())?.[1] || [];
+                        return (
+                          <div key={acct}>
+                            {searchAccountList.length > 1 && <div className="text-[11px] text-faint mb-0.5 truncate">{acct}</div>}
+                            {st?.status === "loading" && list.length === 0 ? <div className="text-[11px] text-faint">ラベルを読み込んでいます…</div>
+                              : (st?.status === "error" || st?.status === "reauth") && list.length === 0 ? <div className="text-[11px] text-danger-fg">ラベルを読み込めませんでした</div>
+                              : <LabelChoiceList labels={list} stateOf={(id) => (picked.includes(id) ? "all" : "none")} onToggle={(id) => setMarks(m => toggleSearchLabel(m, acct, id))} />}
+                          </div>
+                        );
+                      })}
+                      <div className="text-[11px] text-faint">選んだラベルがすべて付いたメールを探します。ラベルを選んだアカウントのメールだけが対象です（アドレスを選ぶと、そのアカウントのラベルだけを出します）。</div>
+                    </div>
+                  )}
+                </div>
+                {/* 条件セット1つ（場所も中。OR は出さない。テキスト条件は上のキーワードの下、受け取ったアドレスは上のアドレスで選ぶ） */}
+                <ConditionSetForm value={{ ...set0, boxes }} showText={false} placesNote="選ばなければすべての場所。初めは一覧に出している場所とアーカイブ"
+                  onChange={({ boxes: b, ...rest }) => { setBoxes((b || []) as BoxKey[]); putSet0(rest); }} />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] text-faint flex-1 min-w-[12rem]">詳細条件は件名・本文のメールの検索にかかります（宛先名・アドレスのチャットの検索にはかかりません）</div>
+                  {detailOn && <Button variant="secondary" size="sm" onClick={clearDetail}>詳細条件を消す</Button>}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="sticky top-0 z-10 bg-app border-b border-line">
+            <div className="flex gap-1.5 px-3 pt-2 overflow-x-auto scrollbar-none">
+              {TABS.map(([tab, label]) => (
+                <Chip key={tab} selected={activeTab === tab} onClick={() => setActiveTab(tab)} className="mb-2">{label}</Chip>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-1.5 px-3 pb-2">
+              <Chip selected={sortOrder === "newest"} onClick={() => setSortOrder("newest")}>新しい順</Chip>
+              <Chip selected={sortOrder === "oldest"} onClick={() => setSortOrder("oldest")}>古い順</Chip>
+              {showKanaSort && <Chip selected={sortOrder === "kana"} onClick={() => setSortOrder("kana")}>あいうえお順</Chip>}
+            </div>
+          </div>
+
+          <div className="p-3">
           {!searching && (
-            <div className="text-center text-sm text-faint py-10">キーワードを入力するか、ラベル・詳細条件を選んでください</div>
+            <div className="text-center text-sm text-faint py-10">キーワード・テキスト条件を入れるか、詳細条件（アドレス・ラベル・場所など）を選んでください</div>
           )}
           {searching && isServerSearching && (
             <div className="text-center text-xs text-primary font-bold pt-2 pb-1 animate-pulse">Gmail全体から検索中...</div>
@@ -555,27 +603,12 @@ export function SearchModal({ app }: { app: MailAppHook }) {
               <span className="text-xs text-faint">{app.state.chatStatusMessage}</span>
             </div>
           )}
+          </div>
         </div>
         {/* 選んだメールがあるときだけ、下部のアクションバー */}
         {chosen.length > 0 && renderBulkBar()}
-      </div>
-      {/* 詳細条件（下からのシート。タブと共通の部品） */}
-      <Sheet open={showAdvanced} onClose={() => setShowAdvanced(false)} label="詳細条件" className="sm:max-w-lg">
-        <div className="p-4 space-y-3">
-          <div className="text-base font-bold text-fg">詳細条件</div>
-          {/* 検索は条件セット1つだけ（OR を出さない）。受け取ったアドレスは上のアドレスの選択で選ぶ */}
-          <AdvancedConditionsEditor value={{ ...advanced, boxes }} onChange={({ boxes: b, ...rest }) => { setBoxes((b || []) as BoxKey[]); setAdvanced(rest); }} allowOr={false} showOwnAddresses={false} ownAddressOptions={[]} />
-          <div className="text-[11px] text-faint">詳細条件は件名・本文のメールの検索にかかります（宛先名・アドレスのチャットの検索にはかかりません）。アドレスは上で選びます</div>
-          <div className="flex justify-end gap-2">
-            {(advOn || boxesChanged) && <Button variant="secondary" onClick={() => { setAdvanced(EMPTY_ADVANCED); setBoxes(defaultBoxes()); }}>詳細条件を消す</Button>}
-            <Button onClick={() => setShowAdvanced(false)}>閉じる</Button>
-          </div>
-        </div>
-      </Sheet>
-      {/* 移動先（下からのシート） */}
-      <Sheet open={bulkPanel === "move" && chosen.length > 0} onClose={() => setBulkPanel("none")} label="移動先" z="z-[60]">
-        <div className="p-3">
-          <div className="px-2 py-2 text-sm font-bold text-fg">移動先</div>
+      {/* 移動先（選ぶとそのまま移す。主ボタンが無いので、フッターのボタンは置かない。← で検索に戻る） */}
+      <SubSheet open={bulkPanel === "move" && chosen.length > 0} onClose={() => setBulkPanel("none")} label="移動先">
           {([["INBOX", "受信箱"], ["ARCHIVE", "アーカイブ"], ["SPAM", "迷惑メール"], ["TRASH", "ゴミ箱"]] as const).map(([d, label]) => (
             <button key={d} type="button" onClick={() => runBulk("move", d)}
               className="w-full flex items-center justify-between min-h-tap px-3 rounded-xl text-left text-sm text-fg-2 hover:bg-hover">
@@ -584,24 +617,18 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           ))}
           {/* 送信済みのメールは移動できない（isActionBoxRestricted。アーカイブ・削除はできる）。すべて0件で理由が分からなかったため書く（2026-12-15） */}
           {chosen.some(e => getFindBarBoxKey(e) === "sent") && <div className="px-3 pt-1 text-xs text-muted">送信済みのメールは移動できないため、件数に入りません（アーカイブ・削除はできます）。</div>}
-          <Button variant="ghost" className="w-full mt-1" onClick={() => setBulkPanel("none")}>やめる</Button>
-        </div>
-      </Sheet>
-      {/* 削除の確認 */}
-      <Sheet open={bulkPanel === "delete" && chosen.length > 0} onClose={() => setBulkPanel("none")} label="削除の確認" z="z-[60]">
-        <div className="p-4 space-y-3">
+      </SubSheet>
+      {/* 削除の確認（キャンセルは左下、削除するは右下） */}
+      <SubSheet open={bulkPanel === "delete" && chosen.length > 0} onClose={() => setBulkPanel("none")} label="削除の確認"
+        footer={<SheetFooter onCancel={() => setBulkPanel("none")}><Button variant="danger" onClick={() => runBulk("delete")}>削除する</Button></SheetFooter>}>
           {/* 送信済みのメールも 2026-12-14 から削除できる（isActionBoxRestricted）。対象外はゴミ箱のメールだけ */}
           <div className="text-sm text-fg-2">{bulkCount(bulkTargets("delete", chosen, mainEmail))}件をゴミ箱へ移します（ゴミ箱のメールは対象外）。よろしいですか？</div>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setBulkPanel("none")}>やめる</Button>
-            <Button variant="danger" onClick={() => runBulk("delete")}>削除する</Button>
-          </div>
-        </div>
-      </Sheet>
-      {/* 選んだメールのラベル（トークの「ラベル」と同じ中身。LabelEditor） */}
-      <Sheet open={bulkPanel === "labels" && chosen.length > 0} onClose={() => setBulkPanel("none")} label="ラベル" z="z-[60]">
-        <LabelEditor app={app} emails={chosen.filter(e => !e.id.startsWith("fake-"))} onApplied={() => { setBulkPanel("none"); setSelected(new Set()); }} onCancel={() => setBulkPanel("none")} />
-      </Sheet>
-    </div>
+      </SubSheet>
+      {/* 選んだメールのラベル（トークの「ラベル」と同じ中身。LabelEditor。キャンセルは左下、適用は右下） */}
+      <SubSheet open={bulkPanel === "labels" && chosen.length > 0} onClose={() => setBulkPanel("none")} label="ラベル" bare>
+        <LabelEditor app={app} emails={chosen.filter(e => !e.id.startsWith("fake-"))} inSheet onApplied={() => { setBulkPanel("none"); setSelected(new Set()); }} onCancel={() => setBulkPanel("none")} />
+      </SubSheet>
+    </Sheet>
+    </SheetNavContext.Provider>
   );
 }

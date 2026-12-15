@@ -6,6 +6,8 @@ export type ChatSort = "date" | "unread" | "starred" | "important";
 export type Theme = "dark" | "light" | "auto";
 export type FontSize = "small" | "normal" | "large";
 export type StartupTab = "all" | "last" | "main";
+// 一覧の横スライドで動かすタブ：アドレスタブ（既定）／種類タブ／どちらも動かさない
+export type SwipeTabs = "address" | "kind" | "none";
 
 export const CHAT_SORT_CHOICES: readonly { value: ChatSort; label: string }[] = [
   { value: "unread", label: "未読優先" },
@@ -22,6 +24,9 @@ export const FONT_SIZE_CHOICES: readonly { value: FontSize; label: string }[] = 
 export const STARTUP_TAB_CHOICES: readonly { value: StartupTab; label: string }[] = [
   { value: "all", label: "すべて" }, { value: "last", label: "前回のタブ" }, { value: "main", label: "メインのアドレス" },
 ];
+export const SWIPE_TABS_CHOICES: readonly { value: SwipeTabs; label: string }[] = [
+  { value: "address", label: "アドレスタブ" }, { value: "kind", label: "種類タブ" }, { value: "none", label: "どちらも動かさない" },
+];
 // アカウントの色（チャット一覧のアドレスのタブの印）。決まった色だけ選べる
 export const ACCOUNT_COLORS = ["#5865F2", "#3BA55D", "#FEE75C", "#ED4245", "#EB459E", "#F0B232", "#00A8FC", "#9B84EE"] as const;
 
@@ -34,6 +39,7 @@ export type UiPrefs = {
   // 本文のリンクのプレビューを出す（サーバーがリンク先に接続する）。既定はオフ（オフのときは一切つながない）
   linkPreview?: boolean;
   startupTab?: StartupTab;
+  swipeTabs?: SwipeTabs;
   // チャット一覧の上のアドレスのタブの並び（タブのキー。無いものは後ろに元の順で）・隠すタブ
   accountTabOrder?: string[];
   hiddenAccountTabs?: string[];
@@ -62,6 +68,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   if (typeof o.enterToSend === "boolean") out.enterToSend = o.enterToSend;
   if (typeof o.linkPreview === "boolean") out.linkPreview = o.linkPreview;
   const startupTab = pick(o.startupTab, STARTUP_TAB_CHOICES); if (startupTab) out.startupTab = startupTab;
+  const swipeTabs = pick(o.swipeTabs, SWIPE_TABS_CHOICES); if (swipeTabs) out.swipeTabs = swipeTabs;
   const order = strList(o.accountTabOrder); if (order) out.accountTabOrder = order;
   const hidden = strList(o.hiddenAccountTabs); if (hidden) out.hiddenAccountTabs = hidden;
   const hide = strList(o.hideFromPersonal, isHideKey); if (hide) out.hideFromPersonal = hide;

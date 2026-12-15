@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   avatarInitial, avatarHue, listTime, isChatActionRestricted, chatRowActions, movedBeyondSlop, TAP_SLOP,
-  horizontalSwipeOwner, LIST_EDGE_ZONE, rowSwipeOffset, rowSwipeEnd, ROW_REVEAL, unreadCountOf,
+  swipeTabKeys, unreadCountOf,
 } from "./chatListUi";
 import { isOwnMail } from "./groupEmails";
 
@@ -81,70 +81,20 @@ describe("movedBeyondSlop", () => {
   });
 });
 
-describe("horizontalSwipeOwner", () => {
-  const w = 400;
-  it("両方使えるとき：端はタブ、内側は行（境界ちょうどは行）", () => {
-    expect(horizontalSwipeOwner({ startX: 5, width: w, onRow: true, rowSwipe: true, tabSwipe: true })).toBe("tabs");
-    expect(horizontalSwipeOwner({ startX: w - 5, width: w, onRow: true, rowSwipe: true, tabSwipe: true })).toBe("tabs");
-    expect(horizontalSwipeOwner({ startX: LIST_EDGE_ZONE, width: w, onRow: true, rowSwipe: true, tabSwipe: true })).toBe("row");
-    expect(horizontalSwipeOwner({ startX: LIST_EDGE_ZONE - 1, width: w, onRow: true, rowSwipe: true, tabSwipe: true })).toBe("tabs");
-    expect(horizontalSwipeOwner({ startX: 200, width: w, onRow: true, rowSwipe: true, tabSwipe: true })).toBe("row");
+describe("swipeTabKeys（横スライドで動かすタブ）", () => {
+  const address = ["all", "a@example.com", "b@example.com"];
+  const kind = ["personal", "group"];
+  it("アドレスタブ・種類タブを選んだ並びを返す", () => {
+    expect(swipeTabKeys("address", address, kind)).toBe(address);
+    expect(swipeTabKeys("kind", address, kind)).toBe(kind);
   });
-  it("行の外・行のスワイプが使えない（選択モード中など）ときはタブ、タブも使えなければ無し", () => {
-    expect(horizontalSwipeOwner({ startX: 200, width: w, onRow: false, rowSwipe: true, tabSwipe: true })).toBe("tabs");
-    expect(horizontalSwipeOwner({ startX: 200, width: w, onRow: true, rowSwipe: false, tabSwipe: true })).toBe("tabs");
-    expect(horizontalSwipeOwner({ startX: 200, width: w, onRow: true, rowSwipe: false, tabSwipe: false })).toBeNull();
+  it("どちらも動かさないときは null", () => {
+    expect(swipeTabKeys("none", address, kind)).toBeNull();
   });
-  it("タブが1つ（タブの切り替えが無い）なら端でも行", () => {
-    expect(horizontalSwipeOwner({ startX: 5, width: w, onRow: true, rowSwipe: true, tabSwipe: false })).toBe("row");
-  });
-  it("狭い一覧では端の幅を4分の1までにする", () => {
-    expect(horizontalSwipeOwner({ startX: 30, width: 100, onRow: true, rowSwipe: true, tabSwipe: true })).toBe("row");
-  });
-});
-
-describe("rowSwipeOffset", () => {
-  const w = 400;
-  it("右は行の幅まで", () => {
-    expect(rowSwipeOffset(100, w, false)).toBe(100);
-    expect(rowSwipeOffset(1000, w, false)).toBe(w);
-  });
-  it("左はボタンの幅まではそのまま、超えた分は抵抗をつけ、幅を超えない", () => {
-    expect(rowSwipeOffset(-ROW_REVEAL, w, false)).toBe(-ROW_REVEAL);
-    expect(rowSwipeOffset(-ROW_REVEAL - 100, w, false)).toBeCloseTo(-ROW_REVEAL - 30);
-    expect(rowSwipeOffset(-100000, w, false)).toBe(-w);
-  });
-  it("開いた状態からは、開いた位置を起点にする", () => {
-    expect(rowSwipeOffset(0, w, true)).toBe(-ROW_REVEAL);
-    expect(rowSwipeOffset(ROW_REVEAL, w, true)).toBe(0);
-  });
-  it("読めない値・幅0は動かさない", () => {
-    expect(rowSwipeOffset(NaN, w, false)).toBe(0);
-    expect(rowSwipeOffset(50, 0, true)).toBe(-ROW_REVEAL);
-  });
-});
-
-describe("rowSwipeEnd", () => {
-  const w = 400;
-  it("右：幅の35％を超えたらアーカイブ（ちょうどは戻す）、速く払えば短くてもアーカイブ", () => {
-    expect(rowSwipeEnd(w * 0.35, w, 0)).toBe("close");
-    expect(rowSwipeEnd(w * 0.35 + 1, w, 0)).toBe("archive");
-    expect(rowSwipeEnd(41, w, 0.6)).toBe("archive");
-    expect(rowSwipeEnd(40, w, 0.6)).toBe("close");
-  });
-  it("左：ボタンの半分を超えたら開く、速く払えば短くても開く", () => {
-    expect(rowSwipeEnd(-ROW_REVEAL / 2, w, 0)).toBe("close");
-    expect(rowSwipeEnd(-ROW_REVEAL / 2 - 1, w, 0)).toBe("open");
-    expect(rowSwipeEnd(-21, w, -0.6)).toBe("open");
-  });
-  it("戻す向きに速く払ったら戻す", () => {
-    expect(rowSwipeEnd(-ROW_REVEAL, w, 0.6)).toBe("close");
-    expect(rowSwipeEnd(w * 0.5, w, -0.6)).toBe("close");
-  });
-  it("0・読めない値は戻す", () => {
-    expect(rowSwipeEnd(0, w, 1)).toBe("close");
-    expect(rowSwipeEnd(NaN, w, 0)).toBe("close");
-    expect(rowSwipeEnd(100, 0, 0)).toBe("close");
+  it("切り替え先が2つ未満なら null", () => {
+    expect(swipeTabKeys("address", ["all"], kind)).toBeNull();
+    expect(swipeTabKeys("kind", address, [])).toBeNull();
+    expect(swipeTabKeys("kind", address, ["personal", "group"])).not.toBeNull();
   });
 });
 

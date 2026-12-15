@@ -4,7 +4,7 @@
 // 色・角丸・動きは globals.css のトークン（bg-app・text-fg・bg-primary・rounded-card など）だけで決め、ライト／ダークはトークンで切り替わる。
 // タップ領域はタッチ端末で最低44px（min-h-tap）。キーボード操作・フォーカスの印・読み上げのラベルはここで持つ。
 // 判定（矢印キーの移動・3つの状態・バッジの数・選択肢の検索）は app/lib/uiKit.ts、日付選択の判定は app/lib/calendar.ts
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ariaChecked, badgeLabel, filterOptions, isNavKey, moveIndex, popoverPlacement, type CheckState } from "../lib/uiKit";
 import { WEEKDAY_LABELS, displayDate, formatDateInput, inRange, isCalendarKey, monthGrid, moveDate, parseDateInput, shiftMonth, todayInput, type YMD } from "../lib/calendar";
@@ -167,8 +167,12 @@ export function RadioGroup<T extends string>({ value, options, onChange, label, 
 }
 
 // ---- シート（スマホは下から、PC は中央のダイアログ） ----
-// onClose を渡したときだけ、外側を押す・Esc で閉じる（渡さないときは中の「閉じる」だけで閉じる）
-export function Sheet({ open = true, onClose, label, className, children, z = "z-50" }: { open?: boolean; onClose?: () => void; label?: string; className?: string; children: ReactNode; z?: string }) {
+// Esc で閉じられる開いているシート（後ろほど上）
+const escapeStack: object[] = [];
+// onClose を渡したときだけ、外側を押す・Esc で閉じる（渡さないときは中の「閉じる」だけで閉じる）。
+// 高さの上限は、メイン画面のヘッダーの下端（3.5rem）まで（シートの上端がヘッダーとタブの境界に来る）。
+// page のときは中を SheetPage（見出し・スクロールする中身・フッター）で組む（見出しとフッターは動かず、中身だけスクロールする）
+export function Sheet({ open = true, onClose, label, className, children, z = "z-50", page = false }: { open?: boolean; onClose?: () => void; label?: string; className?: string; children: ReactNode; z?: string; page?: boolean }) {
   const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -178,23 +182,97 @@ export function Sheet({ open = true, onClose, label, className, children, z = "z
   }, [open]);
   useEffect(() => {
     if (!open || !onClose) return;
-    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
+    // Esc はいちばん上のシートだけを閉じる（設定の中の選択シートで Esc を押して、設定まで閉じないように）
+    const me = {};
+    escapeStack.push(me);
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape" && escapeStack[escapeStack.length - 1] === me) { e.stopPropagation(); onClose(); } };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => { window.removeEventListener("keydown", onKey); const i = escapeStack.lastIndexOf(me); if (i >= 0) escapeStack.splice(i, 1); };
   }, [open, onClose]);
   if (!open) return null;
   return (
     <div className={cx("fixed inset-0 bg-scrim flex items-end justify-center sm:items-center sm:p-4 rm-fade-in", z)}
       onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose?.(); }}>
       <div ref={panelRef} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
-        className={cx("relative w-full sm:max-w-sm max-h-[92dvh] overflow-y-auto overscroll-contain bg-app text-fg-2 border border-line shadow-sheet sm:shadow-pop outline-none",
+        className={cx("relative w-full sm:max-w-sm max-h-[calc(100dvh-3.5rem)] overscroll-contain bg-app", page ? "flex flex-col overflow-hidden" : "overflow-y-auto", " text-fg-2 border border-line shadow-sheet sm:shadow-pop outline-none",
           "rounded-t-[20px] sm:rounded-card pb-[env(safe-area-inset-bottom)] sm:pb-0 rm-sheet-in", className)}
         onClick={(e) => e.stopPropagation()}>
-        <div aria-hidden="true" className="sm:hidden mx-auto mt-2 mb-1 w-9 h-1 rounded-full bg-line-strong" />
+        <div aria-hidden="true" className="sm:hidden mx-auto mt-2 mb-1 w-9 h-1 rounded-full bg-line-strong flex-shrink-0" />
         {children}
       </div>
     </div>
   );
+}
+
+// ---- 画面の見出し・フッター（設定・検索とその中の画面・選択シート・日付で共通。README §14.1） ----
+// 右上の × は常に出し、その画面全体（設定なら設定全体、検索なら検索全体）を閉じる。左上の ← は戻る画面があるときだけ出し、1つ前の画面へ戻る。
+// × と ← は同じ大きさ（44px の丸いボタン・20px のアイコン）。設定・検索は SheetNavContext で「全体を閉じる」を渡し、
+// 中で開く選択シート・日付は ← でそのシートだけを閉じて親に戻り、× で全体を閉じる（範囲の外で開いたシートは × でそのシートを閉じる）
+export type SheetNav = { closeAll: () => void };
+export const SheetNavContext = createContext<SheetNav | null>(null);
+const NAV_BUTTON = "w-11 h-11 inline-flex items-center justify-center rounded-full text-muted hover:text-fg hover:bg-hover focus-visible:bg-hover transition flex-shrink-0";
+const NavBackIcon = () => <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.5 4L6.5 10l6 6" /></svg>;
+const NavCloseIcon = () => <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 5l10 10M15 5L5 15" /></svg>;
+export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }: { title: ReactNode; onBack?: () => void; onClose?: () => void; closeLabel?: string }) {
+  const nav = useContext(SheetNavContext);
+  const close = onClose ?? nav?.closeAll;
+  return (
+    <div className="flex items-center gap-1 px-2 py-1.5 flex-shrink-0">
+      {onBack ? <button type="button" aria-label="戻る" title="戻る" onClick={onBack} className={NAV_BUTTON}><NavBackIcon /></button> : <span aria-hidden="true" className="w-2" />}
+      <h2 className="flex-1 min-w-0 truncate text-lg font-bold text-fg">{title}</h2>
+      {close && <button type="button" aria-label={closeLabel} title={closeLabel} onClick={close} className={NAV_BUTTON}><NavCloseIcon /></button>}
+    </div>
+  );
+}
+// 選択シート・日付など、画面の上に重ねるシートの ← と ×（設定・検索の中なら ← で親へ戻り × で全体を閉じる。外なら × でシートを閉じる）
+export function useSubSheetNav(close: () => void): { onBack?: () => void; onClose: () => void } {
+  const nav = useContext(SheetNavContext);
+  return nav ? { onBack: close, onClose: nav.closeAll } : { onClose: close };
+}
+// 1画面（見出し・スクロールする中身・フッター）。Sheet の page と組む
+export function SheetPage({ title, onBack, onClose, footer, children, bodyClassName }: { title: ReactNode; onBack?: () => void; onClose?: () => void; footer?: ReactNode; children: ReactNode; bodyClassName?: string }) {
+  return (
+    <>
+      <SheetHeader title={title} onBack={onBack} onClose={onClose} />
+      <div className={cx("flex-1 min-h-0 overflow-y-auto overscroll-contain", bodyClassName ?? "px-4 pb-4")}>{children}</div>
+      {footer}
+    </>
+  );
+}
+// フッター：主ボタン（保存・次へ・決定・適用・削除する など）は右下、キャンセルは左下（← と同じ動き）。主ボタンの無い画面には置かない
+export function SheetFooter({ onCancel, children }: { onCancel?: () => void; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-line flex-shrink-0">
+      {onCancel ? <Button variant="ghost" onClick={onCancel}>キャンセル</Button> : <span />}
+      <div className="flex items-center gap-2 min-w-0">{children}</div>
+    </div>
+  );
+}
+
+// 画面の上に重ねるシート（検索結果の移動先・削除の確認・ラベルなど）。見出しは ← でこのシートを閉じて親に戻り、× で全体を閉じる。
+// 端末の「戻る」キーでも、このシートだけを閉じる（設定・検索の中のとき）。footer は SheetFooter（主ボタンがあるときだけ）。
+// bare のときは、見出しの下に children をそのまま置く（中身が自分でスクロールとフッターを持つとき）
+export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]", className, bare = false }: { open: boolean; onClose: () => void; label: string; footer?: ReactNode; children: ReactNode; z?: string; className?: string; bare?: boolean }) {
+  const subNav = useSubSheetNav(onClose);
+  useBackCloses(open, onClose, !!useContext(SheetNavContext));
+  return (
+    <Sheet open={open} onClose={onClose} label={label} z={z} page className={className}>
+      {bare ? <><SheetHeader title={label} {...subNav} />{children}</> : <SheetPage title={label} {...subNav} footer={footer}>{children}</SheetPage>}
+    </Sheet>
+  );
+}
+
+// 入力欄の見た目（検索のキーワード・テキスト条件のキーワード〔検索・フィルター・タブ〕で共通。高さ48px・文字16px・丸い角・フォーカスの輪）
+export const FIELD_INPUT = "w-full min-w-0 bg-sunken text-base text-fg-2 px-4 min-h-12 rounded-full focus:outline-none focus:ring-2 focus:ring-primary";
+
+// 端末の「戻る」キーで、開いているメニュー・シートだけを閉じる（app/lib/menuHistory.ts。開くと履歴を1つ積み、閉じたら戻す）
+function useBackCloses(open: boolean, onClose: () => void, enabled = true) {
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+  useEffect(() => {
+    if (!open || !enabled) return;
+    return menuHistory.enter(() => closeRef.current());
+  }, [open, enabled]);
 }
 
 // ---- メニュー（シートの中に縦に並べる。矢印キーで移動、Enter で実行） ----
@@ -207,12 +285,7 @@ export function Menu({ open = true, onClose, items, label }: { open?: boolean; o
     if (first >= 0) refs.current[first]?.focus();
   }, [open, items]);
   // 端末の「戻る」キーでメニューだけ閉じる（app/lib/menuHistory.ts）
-  const closeRef = useRef(onClose);
-  useEffect(() => { closeRef.current = onClose; }, [onClose]);
-  useEffect(() => {
-    if (!open) return;
-    return menuHistory.enter(() => closeRef.current());
-  }, [open]);
+  useBackCloses(open, onClose);
   const onKeyDown = (e: KeyboardEvent) => {
     if (!isNavKey(e.key)) return;
     e.preventDefault();
@@ -243,6 +316,9 @@ export function OptionSheet<T extends string>({ onClose, label, options, value, 
   const [query, setQuery] = useState("");
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const subNav = useSubSheetNav(onClose);
+  // 設定・検索の中では、端末の「戻る」キーでこのシートだけを閉じる（← と同じ）
+  useBackCloses(true, onClose, !!useContext(SheetNavContext));
   const shown = searchable ? filterOptions(options.map(o => ({ ...o, text: optionText(o) })), query) : options;
   useEffect(() => {
     // 検索欄は、キーボードで使う端末だけ最初から入力できる状態にする（スマホでは勝手にキーボードを出さない）
@@ -259,10 +335,7 @@ export function OptionSheet<T extends string>({ onClose, label, options, value, 
   return (
     <Sheet onClose={onClose} label={label} z={z}>
       <div onKeyDown={onKeyDown}>
-        <div className="flex items-center justify-between gap-2 px-4 pt-2 pb-1">
-          <h2 className="text-base font-bold text-fg truncate">{label}</h2>
-          <button type="button" onClick={onClose} className="min-h-9 pointer-coarse:min-h-tap px-2 text-sm font-bold text-muted hover:text-fg transition flex-shrink-0">閉じる</button>
-        </div>
+        <SheetHeader title={label} {...subNav} />
         {searchable && (
           <div className="px-3 pb-2">
             <input ref={inputRef} type="search" value={query} maxLength={MAX_OPTION_SEARCH_INPUT} onChange={e => setQuery(e.target.value)} placeholder="検索" aria-label={`${label}を検索`}
@@ -292,7 +365,8 @@ export function OptionSheet<T extends string>({ onClose, label, options, value, 
 const MAX_OPTION_SEARCH_INPUT = 60;
 
 // ---- 選択（ドロップダウンの代わり。押すとスマホは下からのシート、PC はボタンの下に一覧を出す。searchable なら両方とも検索できるシート） ----
-export function Select<T extends string>({ value, options, onChange, label, disabled, className, searchable = false }: { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label: string; disabled?: boolean; className?: string; searchable?: boolean }) {
+// size が "field" のときは、入力欄（FIELD_INPUT）と同じ高さ・丸み・文字の大きさ（テキスト条件の対象・含む／含まない）
+export function Select<T extends string>({ value, options, onChange, label, disabled, className, searchable = false, size = "md" }: { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label: string; disabled?: boolean; className?: string; searchable?: boolean; size?: "md" | "field" }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const listId = useId();
@@ -304,6 +378,9 @@ export function Select<T extends string>({ value, options, onChange, label, disa
   const current = options.find(o => o.value === value);
   const close = () => { setOpen(false); buttonRef.current?.focus(); };
   const openList = () => { setActive(options.findIndex(o => o.value === value)); setPlace(null); setOpen(true); };
+  const subNav = useSubSheetNav(close);
+  // 設定・検索の中では、端末の「戻る」キーで一覧だけを閉じる（検索できる一覧は OptionSheet の側で積む）
+  useBackCloses(open && !searchable, close, !!useContext(SheetNavContext));
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => { const t = e.target as Node; if (!wrapRef.current?.contains(t) && !popRef.current?.contains(t)) setOpen(false); };
@@ -350,7 +427,8 @@ export function Select<T extends string>({ value, options, onChange, label, disa
     <div ref={wrapRef} className={cx("relative", className)}>
       <button ref={buttonRef} type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-label={label}
         onClick={() => (open ? close() : openList())} onKeyDown={onKeyDown}
-        className="w-full flex items-center justify-between gap-2 min-h-9 pointer-coarse:min-h-tap px-3 rounded-xl bg-sunken text-sm text-fg-2 text-left transition hover:bg-hover disabled:opacity-40">
+        className={cx("w-full flex items-center justify-between gap-2 bg-sunken text-fg-2 text-left transition hover:bg-hover disabled:opacity-40",
+          size === "field" ? "min-h-12 px-4 rounded-full text-base focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" : "min-h-9 pointer-coarse:min-h-tap px-3 rounded-xl text-sm")}>
         <span className="min-w-0 truncate">{current?.label ?? ""}</span>
         <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("w-4 h-4 flex-shrink-0 text-muted transition-transform", open && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4" /></svg>
       </button>
@@ -364,7 +442,7 @@ export function Select<T extends string>({ value, options, onChange, label, disa
             document.body,
           )}
           {/* スマホ：下からのシート */}
-          <div className="sm:hidden"><Sheet onClose={close} label={label} z="z-[95]">{list}</Sheet></div>
+          <div className="sm:hidden"><Sheet onClose={close} label={label} z="z-[95]"><SheetHeader title={label} {...subNav} />{list}</Sheet></div>
         </>
       )}
     </div>
@@ -484,7 +562,7 @@ export function SelectRow<T extends string>({ icon, title, desc, value, options,
 }
 
 // ---- 日付選択（<input type="date"> の代わり。月送り・今日・クリア・矢印キー操作。値は "YYYY-MM-DD"、空は未設定） ----
-function Calendar({ value, min, max, onPick, onClear, onClose }: { value: string; min?: string; max?: string; onPick: (date: string) => void; onClear: () => void; onClose: () => void }) {
+function Calendar({ value, min, max, onPick, onClear }: { value: string; min?: string; max?: string; onPick: (date: string) => void; onClear: () => void }) {
   const today = todayInput();
   const initial = parseDateInput(value) ?? parseDateInput(today)!;
   const [focus, setFocus] = useState<YMD>(initial);
@@ -546,10 +624,7 @@ function Calendar({ value, min, max, onPick, onClear, onClose }: { value: string
       </div>
       <div className="flex items-center justify-between gap-2 mt-2">
         <Button variant="ghost" size="sm" onClick={onClear}>クリア</Button>
-        <div className="flex gap-2">
-          <Button variant="secondary" size="sm" disabled={!inRange(today, min, max)} onClick={() => onPick(today)}>今日</Button>
-          <Button variant="ghost" size="sm" onClick={onClose}>閉じる</Button>
-        </div>
+        <Button variant="secondary" size="sm" disabled={!inRange(today, min, max)} onClick={() => onPick(today)}>今日</Button>
       </div>
     </div>
   );
@@ -558,6 +633,8 @@ export function DatePicker({ value, onChange, label, min, max, placeholder = "�
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const close = () => { setOpen(false); buttonRef.current?.focus(); };
+  const subNav = useSubSheetNav(close);
+  useBackCloses(open, close, !!useContext(SheetNavContext));
   const text = displayDate(value);
   return (
     <>
@@ -568,7 +645,8 @@ export function DatePicker({ value, onChange, label, min, max, placeholder = "�
       </button>
       {open && (
         <Sheet onClose={close} label={label} z="z-[95]">
-          <Calendar value={value} min={min} max={max} onPick={d => { onChange(d); close(); }} onClear={() => { onChange(""); close(); }} onClose={close} />
+          <SheetHeader title={label} {...subNav} />
+          <Calendar value={value} min={min} max={max} onPick={d => { onChange(d); close(); }} onClear={() => { onChange(""); close(); }} />
         </Sheet>
       )}
     </>

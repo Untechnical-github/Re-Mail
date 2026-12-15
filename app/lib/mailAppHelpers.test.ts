@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { mapWithConcurrency, reconcileFakeSentEmails, parseAddressSet, sameAddressSet, countOccurrences, restorableSelectionMode, modalAfterPop } from "./mailAppHelpers";
+import { mapWithConcurrency, reconcileFakeSentEmails, parseAddressSet, sameAddressSet, countOccurrences, restorableSelectionMode, modalAfterPop, settingsDepthOf } from "./mailAppHelpers";
+import type { ModalState, SettingsPage } from "../types/mail";
 import type { Email } from "../types/email";
 
 const mail = (over: Partial<Email>): Email => ({ id: "x", threadId: "t", subject: "件名", from: "a@example.com", to: "b@example.com", date: "2026-01-01T00:00:00Z", body: "", snippet: "", labelIds: [], ...over } as Email);
@@ -92,14 +93,33 @@ describe("restorableSelectionMode", () => {
   });
 });
 
-describe("modalAfterPop（戻ったあとのモーダル）", () => {
-  it("検索から開いたフィルターを閉じたら検索に戻る（検索語は残す）", () => {
-    expect(modalAfterPop({ type: "filter_tool", targetMode: "all_chats", targets: [], returnTo: "search" }, { action: "modal" })).toEqual({ type: "search", targetMode: "all_chats", targets: [], resume: true });
+describe("modalAfterPop（戻ったあとのモーダル）・設定の画面の履歴", () => {
+  const settings = (stack: SettingsPage[]): ModalState => ({ type: "settings", targetMode: "all_chats", targets: [], settingsStack: stack });
+  const deep: SettingsPage[] = [{ page: "root" }, { page: "filter", step: "list" }, { page: "filter", step: "orList" }, { page: "filter", step: "action" }];
+  it("履歴の深さ：設定を開いた履歴・メニューの履歴は 0、設定の外は -1", () => {
+    expect(settingsDepthOf({ action: "modal", settingsDepth: 3 })).toBe(3);
+    expect(settingsDepthOf({ action: "modal" })).toBe(0);
+    expect(settingsDepthOf({ action: "menu" })).toBe(0);
+    expect(settingsDepthOf({ action: "modal", settingsDepth: -1 })).toBe(0);
+    expect(settingsDepthOf({ action: "modal", settingsDepth: 1.5 })).toBe(0);
+    expect(settingsDepthOf({ chat: "x" })).toBe(-1);
+    expect(settingsDepthOf({ action: "select" })).toBe(-1);
+    expect(settingsDepthOf(null)).toBe(-1);
   });
-  it("設定などから開いたフィルター・検索・ほかの履歴へ戻ったときは閉じる", () => {
-    expect(modalAfterPop({ type: "filter_tool", targetMode: "all_chats", targets: [] }, { action: "modal" })).toBeNull();
-    expect(modalAfterPop({ type: "filter_tool", targetMode: "all_chats", targets: [], returnTo: "search" }, null)).toBeNull();
+  it("ブラウザの戻るは ← と同じ：戻った先の深さまで設定の画面を戻す（go(-n) で何段も戻っても1回で揃う）", () => {
+    expect(modalAfterPop(settings(deep), { action: "modal", settingsDepth: 2 })).toEqual(settings(deep.slice(0, 3)));
+    expect(modalAfterPop(settings(deep), { action: "modal", settingsDepth: 1 })).toEqual(settings(deep.slice(0, 2)));
+    expect(modalAfterPop(settings(deep), { action: "modal" })).toEqual(settings([{ page: "root" }]));
+    // 画面の積み重ねが無い（開いたばかり）なら最初の画面
+    expect(modalAfterPop({ type: "settings", targetMode: "all_chats", targets: [] }, { action: "modal" })).toEqual(settings([{ page: "root" }]));
+  });
+  it("設定の最初の画面より前へ戻ったら閉じる（× は設定を開く前の履歴まで一度に戻る）", () => {
+    expect(modalAfterPop(settings(deep), null)).toBeNull();
+    expect(modalAfterPop(settings(deep), { chat: "room" })).toBeNull();
+  });
+  it("設定以外のモーダルは戻ったら閉じる", () => {
     expect(modalAfterPop({ type: "search", targetMode: "all_chats", targets: [] }, { action: "modal" })).toBeNull();
+    expect(modalAfterPop({ type: "account_menu", targetMode: "all_chats", targets: [] }, { action: "modal", settingsDepth: 1 })).toBeNull();
     expect(modalAfterPop(null, { action: "modal" })).toBeNull();
   });
 });

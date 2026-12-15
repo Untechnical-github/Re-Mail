@@ -3,12 +3,12 @@
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { AccountTab } from "../../lib/accountTabs";
 import { customTabName, customTabValue, HIDEABLE_TABS, type HideableTab } from "../../lib/customTabs";
-import { STARTUP_TAB_CHOICES, moveTabKey, type StartupTab } from "../../lib/uiPrefs";
+import { STARTUP_TAB_CHOICES, SWIPE_TABS_CHOICES, moveTabKey, type StartupTab, type SwipeTabs } from "../../lib/uiPrefs";
 import { Checkbox, IconButton, RowIcon, SelectRow, SettingsGroup, SettingsRow } from "../kit";
 
 const arrow = (d: string) => <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 
-export function TabSettings({ app }: { app: MailAppHook }) {
+export function TabSettings({ app, onEditTabs }: { app: MailAppHook; onEditTabs: () => void }) {
   const prefs = app.state.uiPrefs;
   const tabs = app.state.accountTabs as AccountTab[];
   const hiddenAcc = prefs.hiddenAccountTabs || [];
@@ -30,6 +30,7 @@ export function TabSettings({ app }: { app: MailAppHook }) {
     <>
       <SettingsGroup>
         <SelectRow icon={<RowIcon name="tabs" color="blue" />} title="起動時に開くタブ" value={startup} options={STARTUP_TAB_CHOICES} onChange={(v) => app.actions.setUiPrefs({ startupTab: v as StartupTab })} />
+        <SelectRow icon={<RowIcon name="tabs" color="blue" />} title="横スライドで動かすタブ" value={prefs.swipeTabs || "address"} options={SWIPE_TABS_CHOICES} onChange={(v) => app.actions.setUiPrefs({ swipeTabs: v as SwipeTabs })} />
       </SettingsGroup>
       {tabs.length > 1 && (
         <SettingsGroup title="アドレスのタブ">
@@ -59,7 +60,7 @@ export function TabSettings({ app }: { app: MailAppHook }) {
         ))}
       </SettingsGroup>
       <SettingsGroup>
-        <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="タブを追加・編集" onClick={() => app.actions.setModal({ type: "tab_edit", targetMode: "all_chats", targets: [] })} />
+        <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="タブを追加・編集" onClick={onEditTabs} />
       </SettingsGroup>
     </>
   );

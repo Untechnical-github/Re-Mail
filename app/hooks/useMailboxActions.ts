@@ -145,7 +145,7 @@ export function useMailboxActions({
     rooms.forEach(room => updateChatConfigByRoomKey(room, { isPinned: true }));
   };
 
-  // reset_select画面で選択された項目（"カテゴリ:chat|msg:id" の複合キー）を、
+  // 設定のリセットの画面（ResetSelect.tsx）で選択された項目（"カテゴリ:chat|msg:id" の複合キー）を、
   // カテゴリごとに正しい解除処理へ振り分けて実行する。idの部分にはグループのローカルキー
   // （group:xxxx）自身がコロンを含むため、先頭2つのコロンだけで区切る（split(":")は使わない）
   // account はリセットするアカウント（設定のアカウントのタブ）。同じ ID のメールをほかのアカウントでもピン留めしていても、そちらは外さない

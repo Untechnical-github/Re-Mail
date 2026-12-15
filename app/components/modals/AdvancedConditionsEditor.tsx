@@ -1,17 +1,22 @@
-import { useState } from "react";
-import { Checkbox, DatePicker, Select } from "../kit";
-import type { ConditionSet, FindBarBoxKey, TextField, TextRule } from "../../lib/filterMatch";
-import { TEXT_FIELD_LABELS, summarizeConditionSet } from "../../lib/filterSummary";
-import { ADVANCED_BOX_LABELS, MAX_ADVANCED_SETS, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, cleanConditionSet, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS, type AdvancedCriteria } from "../../lib/advancedConditions";
+import { Checkbox, DatePicker, FIELD_INPUT, Select } from "../kit";
+import type { FindBarBoxKey, TextField, TextRule } from "../../lib/filterMatch";
+import { TEXT_FIELD_LABELS } from "../../lib/filterSummary";
+import { ADVANCED_BOX_LABELS, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
 import type { AttachmentKind, DatePreset, MailCategory } from "../../lib/filterMatch";
 
-// 検索とタブで共通の「詳細条件」の画面（README §14.7・§14.3）。以前の Re:Mail 独自フィルターの条件画面を、絞り込み用の部品にしたもの。
-// Gmail のフィルターの条件画面（FilterToolModal。Gmail で表せる条件だけ）とは別。条件セット（AND）を OR でいくつでも足せ、場所・受け取ったアドレスも選べる
+// 検索とタブで共通の「詳細条件」の部品（README §14.7・§14.3）。以前の Re:Mail 独自フィルターの条件画面を、絞り込み用の部品にしたもの。
+// Gmail のフィルターの条件画面（FilterTool。Gmail で表せる条件だけ）とは別。条件セット（AND）に場所・受け取ったアドレスも入る（2026-12-15。OR のセットごとに違う指定ができる）。
+// 条件セットの一覧・編集の画面の移り変わりは使う側（タブは設定の中の画面、検索は画面の中に展開）が持つ
 
 type ThreeWay = "any" | "yes" | "no";
 const pill = (on: boolean) => `inline-flex items-center min-h-9 pointer-coarse:min-h-tap px-3 rounded-full ${on ? "bg-primary text-white" : "bg-surface-2 text-muted hover:bg-surface"}`;
 const toThree = (v: boolean | undefined): ThreeWay => (v === undefined ? "any" : v ? "yes" : "no");
 const fromThree = (v: ThreeWay): boolean | undefined => (v === "any" ? undefined : v === "yes");
+const toggleIn = <T,>(list: T[] | undefined, x: T): T[] | undefined => {
+  const cur = list || [];
+  const next = cur.includes(x) ? cur.filter(y => y !== x) : [...cur, x];
+  return next.length > 0 ? next : undefined;
+};
 
 function ThreeWayToggle({ label, value, onChange, yesLabel, noLabel }: { label: string; value: ThreeWay; onChange: (v: ThreeWay) => void; yesLabel: string; noLabel: string }) {
   return (
@@ -26,19 +31,85 @@ function ThreeWayToggle({ label, value, onChange, yesLabel, noLabel }: { label: 
   );
 }
 
-// 条件セット1つの入力（方向・テキスト条件・期間・添付・返信・転送・未読・形式。どれも AND）
-export function ConditionSetForm({ value, onChange }: { value: ConditionSet; onChange: (v: ConditionSet) => void }) {
-  const set = <K extends keyof ConditionSet>(k: K, v: ConditionSet[K] | undefined) => {
+// テキスト条件の行（対象・含む／含まない・キーワード・削除）。検索（キーワードの下）・フィルター・タブで同じ部品。
+// キーワードの欄は検索のキーワードの欄と同じ見た目（FIELD_INPUT）、対象・含む／含まないの選択も同じ高さ
+export function TextRulesEditor({ rules, onChange, fieldOptions, max = MAX_TEXT_RULES, addLabel = "＋条件を追加", title = "テキスト条件" }: {
+  rules: TextRule[]; onChange: (r: TextRule[]) => void;
+  // その行で選べる対象（以前の項目のまま開いた語は、その項目も選べるようにする）
+  fieldOptions?: (current: TextField) => TextField[];
+  max?: number; addLabel?: string; title?: string;
+}) {
+  const fields = fieldOptions ?? (() => Object.keys(TEXT_FIELD_LABELS) as TextField[]);
+  const update = (i: number, u: Partial<TextRule>) => onChange(rules.map((r, j) => (j === i ? { ...r, ...u } : r)));
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-1.5">
+        <span className="text-xs font-bold text-muted">{title}</span>
+        <button type="button" disabled={rules.length >= max}
+          onClick={() => onChange([...rules, { field: "subject", mode: "contains", keyword: "" }])}
+          className="text-xs font-bold text-primary hover:text-fg disabled:opacity-40 px-2 min-h-9 pointer-coarse:min-h-tap">{addLabel}</button>
+      </div>
+      <div className="space-y-2">
+        {rules.map((rule, i) => (
+          <div key={i} className="flex flex-wrap items-center gap-1.5">
+            <Select size="field" label="対象" className="flex-1 min-w-[8rem]" value={rule.field} onChange={(v) => update(i, { field: v })}
+              options={fields(rule.field).map(f => ({ value: f, label: TEXT_FIELD_LABELS[f] }))} />
+            <Select size="field" label="含む／含まない" className="w-32 flex-shrink-0" value={rule.mode} onChange={(v) => update(i, { mode: v })}
+              options={[{ value: "contains", label: "含む" }, { value: "not_contains", label: "含まない" }]} />
+            <button type="button" aria-label="この条件を削除" title="この条件を削除" onClick={() => onChange(rules.filter((_, j) => j !== i))}
+              className="w-11 h-11 inline-flex items-center justify-center rounded-full text-faint hover:text-fg hover:bg-hover flex-shrink-0">
+              <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 5l10 10M15 5L5 15" /></svg>
+            </button>
+            <input type="text" value={rule.keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => update(i, { keyword: e.target.value })} placeholder="キーワード" aria-label="キーワード"
+              className={`${FIELD_INPUT} basis-full`} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// 場所の選択（選ばなければすべての場所）
+export function PlacesPicker({ value, onChange, note = "選ばなければすべての場所" }: { value: FindBarBoxKey[] | undefined; onChange: (v: FindBarBoxKey[] | undefined) => void; note?: string }) {
+  return (
+    <div>
+      <div className="text-xs font-bold text-muted mb-1">場所（{note}）</div>
+      <div className="flex flex-wrap gap-1.5 text-xs font-bold">
+        {(Object.keys(ADVANCED_BOX_LABELS) as FindBarBoxKey[]).map(b => (
+          <button key={b} type="button" aria-pressed={!!value?.includes(b)} onClick={() => onChange(toggleIn(value, b))} className={pill(!!value?.includes(b))}>{ADVANCED_BOX_LABELS[b]}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// 条件セット1つの入力（場所・受け取ったアドレス・方向・テキスト条件・期間・添付・返信・転送・未読・形式。どれも AND）。
+// showText が false なら、テキスト条件を出さない（検索はキーワードの欄の下に出すので、ここでは重ねない）。
+// ownAddressOptions は受け取ったアドレスの選択肢（2つ以上あるか、もう選んであるときだけ出す。検索はアドレスの選択が別にあるので渡さない）
+export function ConditionSetForm({ value, onChange, showText = true, ownAddressOptions, placesNote }: {
+  value: AdvancedSet; onChange: (v: AdvancedSet) => void; showText?: boolean; ownAddressOptions?: string[]; placesNote?: string;
+}) {
+  const set = <K extends keyof AdvancedSet>(k: K, v: AdvancedSet[K] | undefined) => {
     const next = { ...value };
     if (v === undefined) delete next[k]; else next[k] = v;
     onChange(next);
   };
   const rules = value.textRules || [];
-  const setRules = (r: TextRule[]) => set("textRules", r.length > 0 ? r : undefined);
-  const updateRule = (i: number, u: Partial<TextRule>) => setRules(rules.map((r, j) => (j === i ? { ...r, ...u } : r)));
   const dateOn = !!value.dateRange;
+  const ownShown = [...new Set([...(ownAddressOptions || []), ...(value.ownAddresses || [])])];
   return (
     <div className="space-y-4">
+      <PlacesPicker value={value.boxes} onChange={(b) => set("boxes", b)} note={placesNote} />
+      {ownAddressOptions && (ownShown.length >= 2 || (value.ownAddresses?.length ?? 0) > 0) && (
+        <div>
+          <div className="text-xs font-bold text-muted mb-1">受け取ったアドレス（選ばなければ問わない）</div>
+          <div className="flex flex-wrap gap-1.5 text-xs font-bold">
+            {ownShown.map(a => (
+              <button key={a} type="button" title={a} aria-pressed={!!value.ownAddresses?.includes(a)} onClick={() => set("ownAddresses", toggleIn(value.ownAddresses, a))} className={`${pill(!!value.ownAddresses?.includes(a))} truncate max-w-[220px]`}>{a}</button>
+            ))}
+          </div>
+        </div>
+      )}
       <div>
         <div className="text-xs font-bold text-muted mb-1.5">方向（受信／送信）</div>
         <div className="flex flex-wrap gap-1.5 text-xs font-bold">
@@ -60,31 +131,10 @@ export function ConditionSetForm({ value, onChange }: { value: ConditionSet; onC
       <div>
         <div className="text-xs font-bold text-muted mb-1">差出人のドメイン</div>
         <input type="text" value={value.fromDomain || ""} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => set("fromDomain", e.target.value || undefined)} placeholder="例 example.com（サブドメインも含む）"
-          className="w-full bg-sunken text-xs text-fg-2 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary" />
+          className="w-full bg-sunken text-sm text-fg-2 rounded-xl px-3 min-h-9 pointer-coarse:min-h-tap focus:outline-none focus:ring-2 focus:ring-primary" />
       </div>
 
-      <div>
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-xs font-bold text-muted">テキスト条件</span>
-          <button type="button" disabled={rules.length >= MAX_TEXT_RULES}
-            onClick={() => setRules([...rules, { field: "subject", mode: "contains", keyword: "" }])}
-            className="text-xs font-bold text-primary hover:text-fg disabled:opacity-40 px-2 min-h-9 pointer-coarse:min-h-tap">＋条件を追加</button>
-        </div>
-        <div className="space-y-1.5">
-          {rules.map((rule, i) => (
-            <div key={i} className="flex items-center gap-1.5 bg-surface-2 rounded p-2 flex-wrap">
-              <Select label="対象" className="w-36 flex-shrink-0" value={rule.field} onChange={(v) => updateRule(i, { field: v })}
-                options={(Object.keys(TEXT_FIELD_LABELS) as TextField[]).map(f => ({ value: f, label: TEXT_FIELD_LABELS[f] }))} />
-              <Select label="含む／含まない" className="w-32 flex-shrink-0" value={rule.mode} onChange={(v) => updateRule(i, { mode: v })}
-                options={[{ value: "contains", label: "含む" }, { value: "not_contains", label: "含まない" }]} />
-              <input type="text" value={rule.keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => updateRule(i, { keyword: e.target.value })} placeholder="キーワード"
-                className="flex-1 min-w-0 bg-sunken text-xs text-fg-2 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary" />
-              <button type="button" aria-label="この条件を削除" onClick={() => setRules(rules.filter((_, j) => j !== i))} className="text-faint hover:text-fg font-bold min-w-9 min-h-9 pointer-coarse:min-w-tap pointer-coarse:min-h-tap flex-shrink-0">×</button>
-            </div>
-          ))}
-          {rules.length === 0 && <div className="text-xs text-faint px-1">条件はまだありません</div>}
-        </div>
-      </div>
+      {showText && <TextRulesEditor rules={rules} onChange={(r) => set("textRules", r.length > 0 ? r : undefined)} />}
 
       <div>
         <div className="text-xs font-bold text-muted mb-1">期間（方向が受信なら受け取った期間、送信なら送った期間）</div>
@@ -139,7 +189,7 @@ export function ConditionSetForm({ value, onChange }: { value: ConditionSet; onC
           <Select label="添付の種類" className="w-44" value={(value.attachmentType || "") as AttachmentKind | ""} onChange={(v) => set("attachmentType", v || undefined)}
             options={[{ value: "", label: "種類を問わない" }, ...ATTACHMENT_KINDS.map(k => ({ value: k, label: ATTACHMENT_KIND_LABELS[k] }))]} />
           <input type="text" value={value.attachmentName || ""} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => set("attachmentName", e.target.value || undefined)} placeholder="名前の語・拡張子（例 .pdf）"
-            className="flex-1 min-w-[140px] bg-sunken text-xs text-fg-2 rounded px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-primary" />
+            className="flex-1 min-w-[140px] bg-sunken text-sm text-fg-2 rounded-xl px-3 min-h-9 pointer-coarse:min-h-tap focus:outline-none focus:ring-2 focus:ring-primary" />
         </div>
       </div>
 
@@ -164,98 +214,21 @@ export function ConditionSetForm({ value, onChange }: { value: ConditionSet; onC
   );
 }
 
-const cleanSet = cleanConditionSet;
-
-// 詳細条件の全体（条件セットの OR の一覧・場所・受け取ったアドレス）。条件セットはその場で開いて編集する
-export function AdvancedConditionsEditor({ value, onChange, ownAddressOptions, allowOr = true, showOwnAddresses = true }: {
-  value: AdvancedCriteria; onChange: (v: AdvancedCriteria) => void;
-  // 条件セットの OR を使うか（タブは使う。検索は条件セット1つだけで、OR の画面を出さない）
-  allowOr?: boolean;
-  // 受け取ったアドレスを出すか（検索は自分のアドレスの選択が別にあるので出さない）
-  showOwnAddresses?: boolean;
-  // 受け取ったアドレスの選択肢（2つ以上あるときだけ出す）
-  ownAddressOptions: string[];
-}) {
-  const [editing, setEditing] = useState<number | "new" | null>(null);
-  const [draft, setDraft] = useState<ConditionSet>({});
-  const open = (i: number | "new") => { setDraft(i === "new" ? {} : { ...value.conditionSets[i] }); setEditing(i); };
-  const commit = () => {
-    const s = cleanSet(draft);
-    const sets = [...value.conditionSets];
-    if (editing === "new") { if (s) sets.push(s); }
-    else if (editing !== null) { if (s) sets[editing] = s; else sets.splice(editing, 1); }
-    onChange({ ...value, conditionSets: sets });
-    setEditing(null);
-  };
-  const toggleIn = <T,>(list: T[] | undefined, x: T): T[] | undefined => {
-    const cur = list || [];
-    const next = cur.includes(x) ? cur.filter(y => y !== x) : [...cur, x];
-    return next.length > 0 ? next : undefined;
-  };
-  // 場所（検索・タブで同じ部品。いちばん上に出して、方向とまとめて見つけやすくする）
-  const places = (
-    <div>
-      <div className="text-xs font-bold text-muted mb-1">場所（選ばなければすべての場所）</div>
-      <div className="flex flex-wrap gap-1.5 text-xs font-bold">
-        {(Object.keys(ADVANCED_BOX_LABELS) as FindBarBoxKey[]).map(b => (
-          <button key={b} type="button" aria-pressed={!!value.boxes?.includes(b)} onClick={() => onChange({ ...value, boxes: toggleIn(value.boxes, b) })} className={pill(!!value.boxes?.includes(b))}>{ADVANCED_BOX_LABELS[b]}</button>
-        ))}
-      </div>
-    </div>
-  );
-
-  const ownShown = [...new Set([...ownAddressOptions, ...(value.ownAddresses || [])])];
-
-  // OR を使わないとき（検索）：条件セット1つをその場で直接編集する
-  if (!allowOr) {
-    const only = value.conditionSets[0] || {};
-    return (
-      <div className="space-y-4">
-        {places}
-        {/* 入力中の空の語も残す（使う側で cleanConditionSet してから当てる） */}
-        <ConditionSetForm value={only} onChange={(v) => onChange({ ...value, conditionSets: Object.keys(v).length > 0 ? [v] : [] })} />
-      </div>
-    );
-  }
-
-  if (editing !== null) {
-    return (
-      <div className="space-y-3">
-        <div className="text-xs font-bold text-fg">{editing === "new" ? "条件セットを追加" : "条件セットを編集"}（中の条件はすべて満たすもの）</div>
-        <ConditionSetForm value={draft} onChange={setDraft} />
-        <div className="flex justify-end gap-2">
-          <button type="button" onClick={() => setEditing(null)} className="px-4 text-sm text-fg-3 hover:underline min-h-9 pointer-coarse:min-h-tap">キャンセル</button>
-          <button type="button" onClick={commit} className="px-5 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong min-h-9 pointer-coarse:min-h-tap">決定</button>
-        </div>
-      </div>
-    );
-  }
+// 条件セットの一覧（OR。タブの条件の画面）。セットごとの要約（場所・受け取ったアドレスも）と、編集・削除・追加
+export function ConditionSetList({ sets, onEdit, onDelete, onAdd, max }: { sets: AdvancedSet[]; onEdit: (i: number) => void; onDelete: (i: number) => void; onAdd: () => void; max: number }) {
   return (
-    <div className="space-y-3">
-      {places}
-      <div className="space-y-1.5">
-        <div className="text-xs font-bold text-muted">条件セット（いずれか1つに一致すれば対象＝OR）</div>
-        {value.conditionSets.length === 0 && <div className="text-xs text-faint px-1">条件セットはありません</div>}
-        {value.conditionSets.map((s, i) => (
-          <div key={i} className="flex items-start justify-between gap-2 bg-surface-2 rounded p-2">
-            <div className="text-xs text-fg-3 flex-1 min-w-0 break-all">{i > 0 && <span className="text-primary font-bold mr-1">または</span>}{summarizeConditionSet(s)}</div>
-            <button type="button" onClick={() => open(i)} className="text-xs font-bold text-primary hover:text-fg px-2 flex-shrink-0 min-h-9 pointer-coarse:min-h-tap">編集</button>
-            <button type="button" onClick={() => onChange({ ...value, conditionSets: value.conditionSets.filter((_, j) => j !== i) })} className="text-xs font-bold text-danger-fg px-2 flex-shrink-0 min-h-9 pointer-coarse:min-h-tap">削除</button>
-          </div>
-        ))}
-        <button type="button" disabled={value.conditionSets.length >= MAX_ADVANCED_SETS} onClick={() => open("new")}
-          className="w-full text-left px-3 rounded-xl bg-surface text-sm text-primary hover:bg-hover font-bold disabled:opacity-40 min-h-9 pointer-coarse:min-h-tap">＋ 条件セットを追加（OR）</button>
-      </div>
-      {showOwnAddresses && (ownShown.length >= 2 || (value.ownAddresses?.length ?? 0) > 0) ? (
-        <div>
-          <div className="text-xs font-bold text-muted mb-1">受け取ったアドレス（選ばなければ問わない）</div>
-          <div className="flex flex-wrap gap-1.5 text-xs font-bold">
-            {ownShown.map(a => (
-              <button key={a} type="button" title={a} onClick={() => onChange({ ...value, ownAddresses: toggleIn(value.ownAddresses, a) })} className={`${pill(!!value.ownAddresses?.includes(a))} truncate max-w-[220px]`}>{a}</button>
-            ))}
-          </div>
+    <div className="space-y-1.5">
+      <div className="text-xs font-bold text-muted">条件セット（いずれか1つに一致すれば対象＝OR。場所・受け取ったアドレスもセットごと）</div>
+      {sets.length === 0 && <div className="text-xs text-faint px-1">条件セットはありません</div>}
+      {sets.map((s, i) => (
+        <div key={i} className="flex items-start justify-between gap-2 bg-surface-2 rounded p-2">
+          <div className="text-xs text-fg-3 flex-1 min-w-0 break-all">{i > 0 && <span className="text-primary font-bold mr-1">または</span>}{summarizeAdvancedSet(s)}</div>
+          <button type="button" onClick={() => onEdit(i)} className="text-xs font-bold text-primary hover:text-fg px-2 flex-shrink-0 min-h-9 pointer-coarse:min-h-tap">編集</button>
+          <button type="button" onClick={() => onDelete(i)} className="text-xs font-bold text-danger-fg px-2 flex-shrink-0 min-h-9 pointer-coarse:min-h-tap">削除</button>
         </div>
-      ) : null}
+      ))}
+      <button type="button" disabled={sets.length >= max} onClick={onAdd}
+        className="w-full text-left px-3 rounded-xl bg-surface text-sm text-primary hover:bg-hover font-bold disabled:opacity-40 min-h-9 pointer-coarse:min-h-tap">＋ 条件セットを追加（OR）</button>
     </div>
   );
 }

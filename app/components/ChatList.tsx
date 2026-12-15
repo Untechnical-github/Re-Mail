@@ -11,7 +11,7 @@ import { latestTabEmail } from "../lib/chatTabEmails";
 import { customTabValue, customTabName } from "../lib/customTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
-import { chatRowActions, unreadCountOf, horizontalSwipeOwner, listTime, LONG_PRESS_MS, movedBeyondSlop, ROW_ACTION_WIDTH, ROW_REVEAL, rowSwipeEnd, rowSwipeOffset, type ChatRowAct } from "../lib/chatListUi";
+import { chatRowActions, unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, type ChatRowAct } from "../lib/chatListUi";
 import type { ChatListTab } from "../lib/filterMatch";
 
 // 種類のタブ（個人・グループ・スター付き・重要。そのあとに「タブを編集」で足したタブが続く。ラベルは条件から自動で付く。app/lib/customTabs.ts）
@@ -23,12 +23,11 @@ const SWIPE_SETTLE_MS = 200;
 // 押せる範囲を上下に4pxずつ広げる（見た目36pxのピル・チップを、タッチ端末で44pxの的にする）
 const TAP_EXTEND = "before:absolute before:inset-x-0 before:-inset-y-1";
 
-// 指の動き（一覧の横スワイプ＝アドレスのタブの切り替え、行の横スワイプ＝アーカイブ・既読など、長押し）の途中の値。
-// 指の動きごとに描き直さないよう、一覧・下線・行は DOM の style を直接動かす
+// 指の動き（一覧の横スライド＝設定で選んだタブの切り替え、長押し）の途中の値。
+// 指の動きごとに描き直さないよう、一覧・下線は DOM の style を直接動かす（行のスワイプは2026-12-15に廃止）
 type Gesture = {
-  x: number; y: number; left: number; dx: number; axis: "x" | "y" | null; owner: "row" | "tabs" | null;
+  x: number; y: number; dx: number; axis: "x" | "y" | null;
   lastX: number; lastT: number; velocity: number;
-  room: RoomKeyStr | null; rowEl: HTMLElement | null; rowOpen: boolean; rowSwipe: boolean; offset: number;
 };
 
 // チャット一覧（左の列。スマホではチャットを開いていないときの全画面）。page.tsx から分けたもの（動きは同じ）
@@ -42,8 +41,6 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   const accountColor = (account: string): string | undefined => state.uiPrefs.accountColors?.[account.toLowerCase()];
   const showAccountTabs = tabs.length > 1;
   const activeTab = state.activeAccountTab;
-  const prevTab = adjacentTab(tabs, activeTab, -1);
-  const nextTab = adjacentTab(tabs, activeTab, 1);
   // プロモーション・OTP・スター付き・重要は設定の「タブ」で非表示にできる（共通設定 hiddenTabs）
   const chatTabs: (readonly [ChatListTab, string])[] = [...BASE_CHAT_TABS.filter(([k]) => !(state.hiddenTabs as string[]).includes(k)), ...state.customTabs.map(t => [customTabValue(t.id), customTabName(t)] as const)];
   // 今の種類のタブ（個人／グループ／スター付き／追加したタブ）で、そのアカウント・自分のアドレスのタブに出すチャット（app/hooks/useMailApp.ts の listForChatTab）
@@ -51,6 +48,13 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   const overlayOpen = !!(state.modal || state.emailModal || state.attachmentModal || state.composeDialog || state.sendConfirm);
   const showComposeFab = shouldShowComposeFab({ isMobile: state.isMobile, selectedSender: state.selectedSender, selectionMode: state.selectionMode, overlayOpen });
   const inChatSelection = state.selectionMode.startsWith("chat_");
+  // 一覧の横スライドで動かすタブ（共通設定 uiPrefs.swipeTabs。既定はアドレスタブ）。種類タブを選んだときは種類のタブ（個人／グループ…）が切り替わる
+  const swipeMode = state.uiPrefs.swipeTabs ?? "address";
+  const chatTabKeys = chatTabs.map(([key]) => key);
+  const swipeKeys = swipeTabKeys(swipeMode, showAccountTabs ? tabs : [], chatTabKeys);
+  const swipeCurrent = swipeMode === "kind" ? state.activeChatTab : activeTab;
+  const prevTab = swipeKeys ? adjacentTab([...swipeKeys], swipeCurrent, -1) : null;
+  const nextTab = swipeKeys ? adjacentTab([...swipeKeys], swipeCurrent, 1) : null;
 
   const tabBarRef = useRef<HTMLDivElement>(null);
   const underlineRef = useRef<HTMLDivElement>(null);
@@ -60,25 +64,21 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   const gestureRef = useRef<Gesture | null>(null);
   const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const rowSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 長押し・スワイプのあとに来るクリックでチャットを開かない
   const suppressClickRef = useRef(false);
   // 横に動かしている間（と離して滑っている間）だけ、隣のタブの一覧を描く
   const [swiping, setSwiping] = useState(false);
-  // 横に動かしている行（後ろのボタンを描く）と、左スワイプでボタンを開いたままの行
-  const [swipeRoom, setSwipeRoom] = useState<RoomKeyStr | null>(null);
-  const [openRowState, setOpenRow] = useState<RoomKeyStr | null>(null);
-  // 長押し・「その他」で開く下からのメニュー（開いた時点の項目。一覧の再描画のたびに作り直してフォーカスを先頭に戻さない）
+  // 「その他」・右クリックで開くメニュー（開いた時点の項目。一覧の再描画のたびに作り直してフォーカスを先頭に戻さない）
   const [menu, setMenu] = useState<{ room: RoomKeyStr; items: MenuItem[] } | null>(null);
   // 選択モード中は横スワイプで切り替えない（選んだチャットがほかのタブに隠れないように）
   const canSwitchTab = canSwitchAccountTab(state.selectionMode);
-  const canSwipe = showAccountTabs && canSwitchTab;
-  // 行のスワイプ・メニューは選択モード中は効かせない（開いていた行・メニューも選択モードに入ったら閉じたものとして扱う）
+  const canSwipe = !!swipeKeys && canSwitchTab;
+  // 行のメニュー・ホバーの操作ボタンは選択モード中は効かせない（メニューも選択モードに入ったら閉じたものとして扱う）
   const rowGestures = state.selectionMode === "none";
-  const openRow = rowGestures ? openRowState : null;
 
   // 選んでいるタブの紫のピルを、今のタブから dir の向きの隣のタブへ progress（0〜1）だけ寄せた位置に置く
   const placeUnderline = (dir: -1 | 1, progress: number, animate: boolean) => {
+    if (swipeMode === "kind" && progress > 0) return; // 種類タブを動かすときは、アドレスの下線は動かさない
     const line = underlineRef.current;
     const from = tabButtonRefs.current[activeTab];
     if (!line || !from) return;
@@ -95,19 +95,6 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
     track.style.transition = animate ? `transform ${SWIPE_SETTLE_MS}ms ease-out` : "none";
     track.style.transform = offset ? `translateX(${offset}px)` : "";
   };
-  const moveRow = (el: HTMLElement | null, offset: number, animate: boolean) => {
-    if (!el) return;
-    el.style.transition = animate ? `transform ${SWIPE_SETTLE_MS}ms ease-out` : "none";
-    el.style.transform = offset ? `translateX(${offset}px)` : "";
-  };
-  const rowContentOf = (room: RoomKeyStr) => listAreaRef.current?.querySelector<HTMLElement>(`[data-row-content="${CSS.escape(room)}"]`) || null;
-  // 開いた行（と動かしていた行）を元の位置に戻す。後ろのボタンは戻りきってから消す
-  const closeRow = (room: RoomKeyStr | null) => {
-    if (room) moveRow(rowContentOf(room), 0, true);
-    setOpenRow(null);
-    if (rowSettleTimerRef.current) clearTimeout(rowSettleTimerRef.current);
-    rowSettleTimerRef.current = setTimeout(() => { rowSettleTimerRef.current = null; setSwipeRoom(null); }, SWIPE_SETTLE_MS);
-  };
 
   // タブが変わったら：一覧を元の位置に戻し（スワイプで切り替えたとき）、そのタブのスクロール位置に戻して、下線を滑らせる。
   // 描く前に済ませて、切り替えの瞬間に前の位置が一瞬見えないようにする
@@ -118,6 +105,8 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
     if (list) list.scrollTop = actions.accountTabScrollTop(activeTab);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- タブが変わったときだけ戻す
   }, [activeTab]);
+  // 種類タブを横スライドで切り替えたときも、一覧を元の位置に戻す（スクロール位置は useMailApp.ts が戻す）
+  useLayoutEffect(() => { moveTrack(0, false); }, [state.activeChatTab]);
   useLayoutEffect(() => {
     placeUnderline(1, 0, true);
     tabButtonRefs.current[activeTab]?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -125,7 +114,6 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   }, [activeTab, tabsKey, showAccountTabs, state.linkedAccountProfiles]);
   useEffect(() => () => {
     if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
-    if (rowSettleTimerRef.current) clearTimeout(rowSettleTimerRef.current);
   }, []);
   // 種類のタブ（個人／グループ）をタップで切り替えたら、新しい一覧を向きに合わせて横から滑り込ませる（個人は左、グループは右から）。
   // 一覧のスクロール位置（種類のタブごと）は useMailApp.ts が戻す。transform で動かすだけなのでスクロール位置は変わらない
@@ -146,12 +134,10 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   const clearLongPress = () => {
     if (longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; }
   };
-  // 長押し：選択モードでなければ下からのメニュー、チャットの選択モード中は選ぶ／外す（今までどおり）
+  // 長押し：メニューは出さず、そのまま選択モードに入る（長押しした行は選ばれた状態。2026-12-15）。チャットの選択モード中は選ぶ／外す
   const onLongPress = (room: RoomKeyStr) => {
     suppressClickRef.current = true;
-    if (openRow) closeRow(openRow);
-    if (state.selectionMode === "none") openMenu(room);
-    else if (inChatSelection) actions.toggleSelection(room);
+    if (inChatSelection) actions.toggleSelection(room);
     else actions.enterSelectionMode("chat", room);
   };
 
@@ -164,15 +150,9 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
     const target = e.target as Element;
     const room = (target.closest<HTMLElement>("[data-row-room]")?.dataset.rowRoom || null) as RoomKeyStr | null;
     const rowEl = target.closest<HTMLElement>("[data-row-content]");
-    // ボタンを開いた行があれば、ほかを触ったら閉じるだけにする（開いた行の後ろのボタン・その行は除く）
-    if (openRow && room !== openRow) { closeRow(openRow); suppressClickRef.current = true; return; }
     if (rowEl && room && !state.hasMouse) longPressRef.current = setTimeout(() => { longPressRef.current = null; onLongPress(room); }, LONG_PRESS_MS);
-    if (settleTimerRef.current) return;
-    const left = listAreaRef.current?.getBoundingClientRect().left || 0;
-    gestureRef.current = {
-      x: t.clientX, y: t.clientY, left, dx: 0, axis: null, owner: null, lastX: t.clientX, lastT: performance.now(), velocity: 0,
-      room, rowEl, rowOpen: !!room && room === openRow, rowSwipe: !!rowEl && rowEl.dataset.rowSwipe === "1", offset: 0,
-    };
+    if (settleTimerRef.current || !canSwipe) return;
+    gestureRef.current = { x: t.clientX, y: t.clientY, dx: 0, axis: null, lastX: t.clientX, lastT: performance.now(), velocity: 0 };
   };
   const onTouchMove = (e: TouchEvent) => {
     const g = gestureRef.current;
@@ -186,25 +166,14 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
       g.axis = swipeAxis(dx, dy);
       if (!g.axis) return;
       if (g.axis === "y") { gestureRef.current = null; return; }
-      g.owner = horizontalSwipeOwner({ startX: g.x - g.left, width, onRow: !!g.rowEl, rowSwipe: rowGestures && g.rowSwipe, tabSwipe: canSwipe });
-      if (!g.owner) { gestureRef.current = null; return; }
-      // 横に決まったら、タブなら隣のタブの一覧を、行なら行の後ろのボタンを描く
-      if (g.owner === "tabs") setSwiping(true);
-      else {
-        if (rowSettleTimerRef.current) { clearTimeout(rowSettleTimerRef.current); rowSettleTimerRef.current = null; }
-        setSwipeRoom(g.room);
-      }
+      // 横に決まったら、隣のタブの一覧を描く
+      setSwiping(true);
     }
     const now = performance.now();
     if (now > g.lastT) g.velocity = (t.clientX - g.lastX) / (now - g.lastT);
     g.lastX = t.clientX;
     g.lastT = now;
     g.dx = dx;
-    if (g.owner === "row") {
-      g.offset = rowSwipeOffset(dx, width, g.rowOpen);
-      moveRow(g.rowEl, g.offset, false);
-      return;
-    }
     const offset = swipeOffset(dx, width, !!prevTab, !!nextTab);
     moveTrack(offset, false);
     if (width > 0) placeUnderline(offset < 0 ? 1 : -1, Math.abs(offset) / width, false);
@@ -213,31 +182,17 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
     clearLongPress();
     const g = gestureRef.current;
     gestureRef.current = null;
-    if (!g || g.axis !== "x" || !g.owner) return;
+    if (!g || g.axis !== "x") return;
     suppressClickRef.current = true;
     const width = listAreaRef.current?.clientWidth || 0;
-    if (g.owner === "row") {
-      const room = g.room;
-      const result = rowSwipeEnd(g.offset, width, g.velocity);
-      if (result === "open" && room) {
-        moveRow(g.rowEl, -ROW_REVEAL, true);
-        setOpenRow(room);
-        return;
-      }
-      closeRow(null);
-      moveRow(g.rowEl, 0, true);
-      // 右スワイプ：アーカイブ（アーカイブ済みならアーカイブ解除）。確認の画面は選択モードから行うときと同じ
-      if (result === "archive" && room) actions.runChatAction(room, actions.isArchivedRoom(room) ? "unarchive" : "archive");
-      return;
-    }
     const result = swipeResult(g.dx, width, g.velocity, !!prevTab, !!nextTab);
-    const target = result === 0 ? null : adjacentTab(tabs, activeTab, result);
+    const target = result === 0 ? null : result < 0 ? prevTab : nextTab;
     moveTrack(target ? -result * width : 0, true);
     placeUnderline(result === 0 ? 1 : result, target ? 1 : 0, true);
     settleTimerRef.current = setTimeout(() => {
       settleTimerRef.current = null;
       // タブの切り替えと一覧を戻すのは同じ描き直しで行う（useLayoutEffect）
-      if (target) actions.changeAccountTab(target);
+      if (target) { if (swipeMode === "kind") actions.changeChatTab(target as ChatListTab); else actions.changeAccountTab(target); }
       else moveTrack(0, false);
       setSwiping(false);
     }, SWIPE_SETTLE_MS);
@@ -251,7 +206,6 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
     archived: actions.isArchivedRoom(room),
   });
   const runRowAction = (room: RoomKeyStr, act: ChatRowAct) => {
-    if (openRow) closeRow(openRow);
     actions.runChatAction(room, act);
   };
   const openRename = (room: RoomKeyStr) => {
@@ -324,14 +278,12 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
 
     const isActionGrayedOut = isMoveGrayedOut || isPinGrayedOut || isDeleteGrayedOut;
 
-    // 行のスワイプ（右でアーカイブ、左で既読／未読とその他）。メールの無い行（新規作成中・空のグループ）は長押しのメニューだけ
-    const canRowSwipe = !preview && rowGestures && allEmails.length > 0;
-    const showBehind = canRowSwipe && (swipeRoom === sender || openRow === sender);
-    const rowActs = showBehind ? rowActionsOf(sender) : null;
-    // チェックは選択モード中と、マウスのある端末（押すと選択モードに入る）で出す。タッチ端末は長押しのメニューの「選択」から入る
+    // 行の操作（PC のホバーのボタン・右クリックのメニュー）。メールの無い行（新規作成中・空のグループ）は出さない
+    const canRowActions = !preview && rowGestures && allEmails.length > 0;
+    // チェックは選択モード中と、マウスのある端末（押すと選択モードに入る）で出す。タッチ端末は長押しで選択モードに入る
     const showCheck = inChatSelection || state.hasMouse;
     // PC（マウス）の行のホバーの操作ボタン。出ている間は時刻・未読の数などを隠し、その位置を置き換える（重ねると時刻・バッジが読めなかった。2026-12-15）
-    const hoverBar = state.hasMouse && canRowSwipe && !isActionGrayedOut;
+    const hoverBar = state.hasMouse && canRowActions && !isActionGrayedOut;
     const hideOnHover = hoverBar ? "group-hover:invisible group-focus-within:invisible" : "";
 
     const name = actions.roomDisplayName(sender);
@@ -357,39 +309,20 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
     };
     return (
       <div key={sender} className="group relative overflow-hidden" data-chat-id={preview ? undefined : sender} data-row-room={preview ? undefined : sender}>
-        {/* 行の後ろ（スワイプで見える）。左側＝右スワイプのアーカイブ、右側＝左スワイプで開く既読／未読・その他 */}
-        {showBehind && rowActs && (
-          <div className="absolute inset-0 flex">
-            <div aria-hidden="true" className="flex-1 flex items-center gap-2 pl-6 bg-primary text-white text-sm font-bold">
-              <ArchiveIcon className="w-5 h-5" />{rowActs.archive === "archive" ? "アーカイブ" : "アーカイブ解除"}
-            </div>
-            <button type="button" disabled={!rowActs.read} onClick={(e) => { e.stopPropagation(); if (rowActs.read) runRowAction(sender, rowActs.read); }}
-              className="flex flex-col items-center justify-center gap-1 bg-control text-fg text-xs font-bold disabled:opacity-40" style={{ width: ROW_ACTION_WIDTH }}>
-              <ReadIcon className="w-5 h-5" />{rowActs.read === "unread" ? "未読にする" : "既読にする"}
-            </button>
-            <button type="button" onClick={(e) => { e.stopPropagation(); closeRow(sender); openMenu(sender); }}
-              className="flex flex-col items-center justify-center gap-1 bg-active text-fg text-xs font-bold" style={{ width: ROW_ACTION_WIDTH }}>
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>その他
-            </button>
-          </div>
-        )}
         <div
           data-row-content={preview ? undefined : sender}
-          data-row-swipe={canRowSwipe ? "1" : undefined}
           aria-label={`${name}、${isDraft ? "新規作成中" : `${count}件のメッセージ`}${hasUnread ? `、未読${unreadCount}件` : ""}`}
-          style={openRow === sender ? { transform: `translateX(${-ROW_REVEAL}px)` } : undefined}
           onClick={(e) => {
             e.stopPropagation();
             if (suppressClickRef.current) { suppressClickRef.current = false; return; }
-            if (openRow === sender) { closeRow(sender); return; }
             if (isActionGrayedOut) return;
             if (inChatSelection) onCheck(e.shiftKey);
             else actions.openChat(sender);
           }}
           onContextMenu={(e) => {
-            // 右クリック：長押しと同じメニュー（選択モード中・メールの無い行・隣のタブの見せるだけの行では出さない）
+            // 右クリック：行のメニュー（選択モード中・メールの無い行・隣のタブの見せるだけの行では出さない）
             e.preventDefault();
-            if (!preview && rowGestures) { suppressClickRef.current = false; if (openRow) closeRow(openRow); openMenu(sender); }
+            if (!preview && rowGestures) { suppressClickRef.current = false; openMenu(sender); }
           }}
           className={`relative flex items-center gap-3 px-4 py-2.5 min-h-[68px] pointer-coarse:min-h-[72px] cursor-pointer transition-colors select-none [-webkit-touch-callout:none] ${bgClass} ${stateClass}`}
         >
@@ -438,7 +371,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             </div>
           </div>
         </div>
-        {/* PC（マウス）：行にホバー（またはキーボードでフォーカス）すると、時刻・未読の数の位置に操作ボタン（アーカイブ・既読／未読・その他）。スワイプ・長押しメニューと同じ操作。
+        {/* PC（マウス）：行にホバー（またはキーボードでフォーカス）すると、時刻・未読の数の位置に操作ボタン（アーカイブ・既読／未読・その他）。右クリックのメニューと同じ操作。
             行のホバーと同じ背景で、時刻・バッジ（hideOnHover で隠す）を置き換える */}
         {hoverBar && (
           <div className="absolute right-2 top-1/2 -translate-y-1/2 hidden group-hover:flex group-focus-within:flex pointer-coarse:!hidden items-center gap-0.5 pl-2 rounded-full bg-hover">
@@ -448,7 +381,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             <IconButton label={rowActionsOf(sender).read === "read" ? "既読にする" : "未読にする"} onClick={(e) => { e.stopPropagation(); const a = rowActionsOf(sender); if (a.read) runRowAction(sender, a.read); }} className="!w-8 !h-8 pointer-coarse:!w-8 pointer-coarse:!h-8">
               <ReadIcon className="w-[18px] h-[18px]" />
             </IconButton>
-            <IconButton label="その他の操作" aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); closeRow(sender); openMenu(sender); }} className="!w-8 !h-8 pointer-coarse:!w-8 pointer-coarse:!h-8">
+            <IconButton label="その他の操作" aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); openMenu(sender); }} className="!w-8 !h-8 pointer-coarse:!w-8 pointer-coarse:!h-8">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="w-[18px] h-[18px]"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
             </IconButton>
           </div>
@@ -582,12 +515,12 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             </a>
           ))}
 
-          {/* 一覧。アカウントのタブが2つ以上あれば、横スワイプで隣のタブの一覧が指に追随して滑り込む（Playlist 方式。accountTabs.ts）。
-              行の上の横スワイプは行の操作（右でアーカイブ、左で既読／未読・その他）。両方使えるときは、一覧の左右の端から動かすとタブの切り替え（chatListUi.ts の horizontalSwipeOwner） */}
+          {/* 一覧。設定の「横スライドで動かすタブ」（既定はアドレスタブ）のタブが2つ以上あれば、横スライドで隣のタブの一覧が指に追随して滑り込む（Playlist 方式。accountTabs.ts）。
+              種類タブを選んだときは種類のタブが、どちらも動かさないときは何も起きない。行の横スワイプは廃止（2026-12-15）。長押しは選択モードに入る */}
           <div
             ref={listAreaRef}
             className="relative flex-1 min-h-0 overflow-hidden"
-            style={canSwipe || rowGestures ? { touchAction: "pan-y" } : undefined}
+            style={canSwipe ? { touchAction: "pan-y" } : undefined}
             onTouchStart={onTouchStart}
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
@@ -596,14 +529,13 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             <div ref={trackRef} className="absolute inset-0">
               {swiping && ([[-1, prevTab], [1, nextTab]] as const).map(([dir, tab]) => tab && (
                 <div key={tab} aria-hidden="true" className="absolute inset-y-0 w-full overflow-hidden pointer-events-none" style={{ left: `${dir * 100}%` }}>
-                  {listFor(tab).map((sender) => renderRow(sender, true, tab))}
+                  {(swipeMode === "kind" ? computed.listForChatTab(tab as ChatListTab, activeTab) : listFor(tab)).map((sender) => renderRow(sender, true, swipeMode === "kind" ? activeTab : tab))}
                 </div>
               ))}
               <div
                 data-chat-list-scroll
                 className="absolute inset-0 overflow-y-auto pb-[calc(6rem+env(safe-area-inset-bottom))] cursor-default"
                 onScroll={(e) => {
-                  if (openRow) closeRow(openRow);
                   const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
                   if (scrollHeight - Math.abs(scrollTop) - clientHeight < 50 && !state.isLoadingMoreChats && !state.chatStatusMessage) {
                     actions.handleLoadMoreChats();
@@ -647,7 +579,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             )}
           </div>
 
-          {/* 長押し・左スワイプの「その他」で開く、下からのメニュー（選択モードのアクションバーと同じ操作を1件に。名前変更・選択も） */}
+          {/* 「その他」・右クリックで開くメニュー（選択モードのアクションバーと同じ操作を1件に。名前変更・選択も） */}
           {menu && rowGestures && <Menu onClose={() => setMenu(null)} items={menu.items} label={`${actions.roomDisplayName(menu.room)}の操作`} />}
         </aside>
   );

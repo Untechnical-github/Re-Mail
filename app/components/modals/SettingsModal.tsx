@@ -1,13 +1,19 @@
 import { useState } from "react";
+import type { FilterStep, SettingsPage } from "../../types/mail";
+import { menuHistory } from "../../lib/menuHistory";
 import { NOTIFY_STATUS_TEXT, type NotifyStatus } from "../../lib/notifyClient";
 import { SEND_UNDO_CHOICES } from "../../lib/sendUndo";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { ROLE_HINTS } from "../../lib/composeRecipients";
 import { checkReceiveOnlyAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "../../lib/ownAddresses";
 import { accountTabLabel } from "./shared";
-import { GmailAccountSettings } from "./GmailAccountSettings";
-import { Button, IconButton, RowIcon, SelectRow, SettingsGroup, SettingsRow, ToggleRow } from "../kit";
+import { BlockListPage, GmailAccountSettings } from "./GmailAccountSettings";
+import { Button, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
 import { TabSettings } from "./TabSettings";
+import { TabEdit } from "./TabEdit";
+import { FilterTool } from "./FilterTool";
+import { ArchiveList } from "./ArchiveList";
+import { ResetSelect } from "./ResetSelect";
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, ACCOUNT_COLORS, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
 
 // 自分のアドレス（README §7.7）：Gmail の sendAs（自動で読み込む）と、手で足したアドレス（sendAs に無い、転送されてくるアドレスなど）を同じ一覧に出す。
@@ -61,42 +67,86 @@ function OwnAddressesSetting({ app, account }: { app: MailAppHook; account: stri
   );
 }
 
-// 設定（README §14.6）：iOS 風のグループ化リスト。最初の画面（root）から「共通」「タブ」「アカウント」の各ページに入る。
-// settingsTab は "root" | "common" | "tabs" | アカウントのアドレス（Modals.tsx が持つので、アーカイブリストなどから戻ったときも同じページ）。戻るは画面の中の戻る（履歴は積まない）
-export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailAppHook; settingsTab: string; setSettingsTab: (key: string) => void }) {
-  const { safeBack } = app.actions;
+// 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「フィルター」「表示と操作」「タブ」「アカウント」に入り、
+// フィルター・タブの編集・アーカイブリスト・ブロックリスト・設定のリセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
+// 開いている画面の積み重ねは modal.settingsStack（types/mail.ts の SettingsPage）。1画面進むごとにブラウザの履歴を1つ積み（{ action: "modal", settingsDepth }）、
+// ← はブラウザの戻ると同じ（history.back()。popstate で useMailApp の modalAfterPop が積み重ねを戻った先の深さに揃える）。
+// × は設定全体を閉じる（設定を開く前の履歴まで一度に戻る。開いている選択シートの履歴も含める。未保存の編集は捨てる）
+const ROOT: SettingsPage = { page: "root" };
+export function SettingsModal({ app }: { app: MailAppHook }) {
+  const modal = app.state.modal;
+  if (modal?.type !== "settings") return null;
+  const stack: SettingsPage[] = modal.settingsStack && modal.settingsStack.length > 0 ? modal.settingsStack : [ROOT];
+  const href = () => window.location.href;
+  const setStack = (next: SettingsPage[]) => app.actions.setModal({ ...modal, settingsStack: next });
+  const push = (page: SettingsPage) => {
+    const next = [...stack, page];
+    setStack(next);
+    window.history.pushState({ action: "modal", settingsDepth: next.length - 1 }, "", href());
+  };
+  const replace = (page: SettingsPage) => {
+    const next = [...stack.slice(0, -1), page];
+    setStack(next);
+    window.history.replaceState({ action: "modal", settingsDepth: next.length - 1 }, "", href());
+  };
+  const back = () => window.history.back();
+  // 積み重ねの index の画面まで戻る（フィルターを保存したら一覧へ、など。一度に戻るので popstate は1回）
+  const backTo = (index: number) => { const n = stack.length - 1 - index; if (n > 0) window.history.go(-n); };
+  const closeAll = () => window.history.go(-(stack.length + menuHistory.discardAll()));
+  return (
+    <SheetNavContext.Provider value={{ closeAll }}>
+      <Sheet page onClose={closeAll} label="設定" className="sm:max-w-lg">
+        <SettingsPages app={app} stack={stack} push={push} replace={replace} back={back} backTo={backTo} />
+      </Sheet>
+    </SheetNavContext.Provider>
+  );
+}
+
+function SettingsPages({ app, stack, push, replace, back, backTo }: {
+  app: MailAppHook; stack: SettingsPage[]; push: (p: SettingsPage) => void; replace: (p: SettingsPage) => void; back: () => void; backTo: (index: number) => void;
+}) {
   const me = app.auth?.session?.user?.email || "";
   const accounts = [me, ...((app.state.linkedAccounts as string[]) || [])].filter(Boolean);
   const profiles = app.state.linkedAccountProfiles as Record<string, { name?: string; picture?: string }>;
   const profileOf = (a: string) => a === me ? { name: app.auth?.session?.user?.name || undefined, picture: app.auth?.session?.user?.image || undefined } : profiles?.[a];
-  // ログアウトしたアカウントのページを開いたままにしない
-  const tab = settingsTab === "root" || settingsTab === "common" || settingsTab === "tabs" || accounts.includes(settingsTab) ? settingsTab : "root";
-  const isAccount = tab !== "root" && tab !== "common" && tab !== "tabs";
-  const pageTitle = tab === "root" ? "設定" : tab === "common" ? "表示と操作" : tab === "tabs" ? "タブ" : accountTabLabel(tab, profileOf(tab)?.name);
   const avatarSrc = (a: string) => profileOf(a)?.picture || `/api/avatar?name=${encodeURIComponent(profileOf(a)?.name || a)}`;
-  return (
-  <div className="px-4 pb-5 pt-2 overflow-y-auto" style={{ maxHeight: "85dvh" }}>
-    <div className="flex items-center justify-between gap-2 mb-4 min-h-tap">
-      <div className="flex items-center gap-1 min-w-0">
-        {tab !== "root" && (
-          <IconButton label="設定に戻る" onClick={() => setSettingsTab("root")} className="-ml-2">
-            <svg aria-hidden="true" viewBox="0 0 16 16" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 3L5 8l5 5" /></svg>
-          </IconButton>
-        )}
-        <h2 className="text-lg font-bold text-fg truncate">{pageTitle}</h2>
-      </div>
-      <IconButton label="閉じる" onClick={() => safeBack()} className="-mr-2 text-lg font-bold">×</IconButton>
-    </div>
+  const top = stack[stack.length - 1];
+  const onBack = stack.length > 1 ? back : undefined;
+  // ログアウトしたアカウントの画面を開いたままにしない（最初の画面を出す）
+  const gone = "account" in top && !accounts.includes(top.account);
 
-    {tab === "root" && (
-      <>
-        {/* フィルター（Gmail のフィルター。アカウントごと）の入口。検索の画面からも開ける（実体は1つ。README §14.8）。設定の履歴の上で入れ替えるので、閉じると一覧に戻る */}
+  if (!gone && top.page === "filter") {
+    const steps = stack.filter((p): p is { page: "filter"; step: FilterStep } => p.page === "filter").map(p => p.step);
+    const listIndex = stack.findIndex(p => p.page === "filter" && p.step === "list");
+    return <FilterTool app={app} steps={steps} nav={{
+      push: (step) => push({ page: "filter", step }), replace: (step) => replace({ page: "filter", step }), back,
+      backToList: () => backTo(listIndex),
+    }} />;
+  }
+  if (!gone && top.page === "tabEdit") return <TabEdit app={app} step={top.step} push={(step) => push({ page: "tabEdit", step })} back={back} />;
+  if (!gone && top.page === "archive") return <ArchiveList key={top.account} app={app} account={top.account} onBack={back} />;
+  if (!gone && top.page === "block") return <BlockListPage app={app} account={top.account} onBack={back} />;
+  if (!gone && top.page === "reset") return <ResetSelect key={top.account} app={app} account={top.account} onBack={back} />;
+  if (!gone && top.page === "common") return <SheetPage title="表示と操作" onBack={onBack}><CommonSettings app={app} /></SheetPage>;
+  if (!gone && top.page === "tabs") return <SheetPage title="タブ" onBack={onBack}><TabSettings app={app} onEditTabs={() => push({ page: "tabEdit", step: "list" })} /></SheetPage>;
+  if (!gone && top.page === "account") {
+    const a = top.account;
+    return (
+      <SheetPage title={accountTabLabel(a, profileOf(a)?.name)} onBack={onBack}>
+        <AccountSettings app={app} account={a} avatarSrc={avatarSrc(a)} name={profileOf(a)?.name}
+          onArchive={() => push({ page: "archive", account: a })} onBlock={() => push({ page: "block", account: a })} onReset={() => push({ page: "reset", account: a })} />
+      </SheetPage>
+    );
+  }
+  return (
+    <SheetPage title="設定" onBack={gone ? onBack : undefined}>
+        {/* フィルター（Gmail のフィルター。アカウントごと）の入口。フィルターの入口はここだけ（README §14.8） */}
         <SettingsGroup footer="Gmail のフィルター（届いたメールの自動の振り分け）を作る・直す・消す">
-          <SettingsRow icon={<RowIcon name="filter" color="orange" />} title="フィルター" onClick={() => app.actions.setModal({ type: "filter_tool", targetMode: "all_chats", targets: [] })} />
+          <SettingsRow icon={<RowIcon name="filter" color="orange" />} title="フィルター" onClick={() => push({ page: "filter", step: "list" })} />
         </SettingsGroup>
         <SettingsGroup title="共通" footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
-          <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="表示と操作" desc="並び順・テーマ・文字サイズ・送信・通知" onClick={() => setSettingsTab("common")} />
-          <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="タブ" desc="起動時のタブ・アドレスと種類のタブ" onClick={() => setSettingsTab("tabs")} />
+          <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="表示と操作" desc="並び順・テーマ・文字サイズ・送信・通知" onClick={() => push({ page: "common" })} />
+          <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="タブ" desc="起動時のタブ・アドレスと種類のタブ" onClick={() => push({ page: "tabs" })} />
         </SettingsGroup>
         <SettingsGroup title="アカウント" footer="アカウントごとの設定です。そのアカウントのメールにだけ使われます">
           {accounts.map(a => (
@@ -105,14 +155,16 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
                 // eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ）
                 <img src={avatarSrc(a)} alt="" referrerPolicy="no-referrer" className="w-9 h-9 rounded-full flex-shrink-0" />
               }
-              onClick={() => setSettingsTab(a)} />
+              onClick={() => push({ page: "account", account: a })} />
           ))}
         </SettingsGroup>
-      </>
-    )}
+    </SheetPage>
+  );
+}
 
-    {/* 共通設定：どのアカウントでログインしても同じ（あとから追加したアカウントにも使われる） */}
-    {tab === "common" && (
+// 共通設定：どのアカウントでログインしても同じ（あとから追加したアカウントにも使われる）
+function CommonSettings({ app }: { app: MailAppHook }) {
+  return (
       <>
         {/* Re:Mail 独自の表示の設定（共通設定 uiPrefs。app/lib/uiPrefs.ts） */}
         <SettingsGroup title="表示" footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
@@ -139,24 +191,23 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
             <SettingsRow title="この端末の通知をすべて止める" danger onClick={() => { void app.actions.disableNotificationsOnDevice(); }} chevron={false} />
           )}
         </SettingsGroup>
-      </>
-    )}
+        </>
+  );
+}
 
-    {tab === "tabs" && <TabSettings app={app} />}
-
-    {/* アカウントごとの設定：そのアカウントのメールにだけ使われる。そのアカウントだけでログインしたときも同じ */}
-    {isAccount && (() => {
-      const a = tab;
-      const profile = profileOf(a);
+// アカウントごとの設定：そのアカウントのメールにだけ使われる。そのアカウントだけでログインしたときも同じ
+function AccountSettings({ app, account: a, avatarSrc, name, onArchive, onBlock, onReset }: {
+  app: MailAppHook; account: string; avatarSrc: string; name?: string; onArchive: () => void; onBlock: () => void; onReset: () => void;
+}) {
       const always = app.actions.alwaysLoadImagesFor(a);
       const setting = (key: "gmailDraftSync" | "autoReadOnOpenChat" | "autoReadOnOpenMail" | "showSentRecipients" | "showReceivedRecipients", on: boolean) => app.actions.setAccountSetting(a, { [key]: on });
       return (
         <>
           <div className="flex items-center gap-3 mb-4 min-w-0">
             {/* eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ） */}
-            <img src={avatarSrc(a)} alt="" referrerPolicy="no-referrer" className="w-10 h-10 rounded-full flex-shrink-0" />
+            <img src={avatarSrc} alt="" referrerPolicy="no-referrer" className="w-10 h-10 rounded-full flex-shrink-0" />
             <div className="min-w-0">
-              {profile?.name && <div className="text-sm font-bold text-fg-2 truncate">{profile.name}</div>}
+              {name && <div className="text-sm font-bold text-fg-2 truncate">{name}</div>}
               <div className="text-xs text-faint truncate">{a} の設定（このアカウントのメールにだけ使われます）</div>
             </div>
           </div>
@@ -229,23 +280,15 @@ export function SettingsModal({ app, settingsTab, setSettingsTab }: { app: MailA
               desc="このアカウントで受け取ったメールの時間の横に「To」か「Cc」を出します。どちらにも自分がいないときは「宛先に自分なし」と出します（Bcc・メーリングリスト・自動転送のどれかは分かりません）"
               checked={!!app.state.accountSettings[a]?.showReceivedRecipients} onChange={(on) => setting("showReceivedRecipients", on)} />
           </SettingsGroup>
-          {/* アーカイブリスト：このアカウントのアーカイブ（チャット・メール）を探して解除する。閉じると設定に戻る */}
-          <SettingsGroup title="アーカイブ">
-            <SettingsRow icon={<RowIcon name="archive" color="gray" />} title="アーカイブリスト"
-              onClick={() => app.actions.setModal({ type: "archive_list", targetMode: "all_chats", targets: [], archiveAccount: a })} />
+          {/* アーカイブリスト：このアカウントのアーカイブ（チャット・メール）を探して解除する。その下にブロックリスト（Gmail のフィルターによるブロック。一覧・追加・解除）。どちらも設定の中の画面 */}
+          <SettingsGroup title="アーカイブ・ブロック">
+            <SettingsRow icon={<RowIcon name="archive" color="gray" />} title="アーカイブリスト" onClick={onArchive} />
+            <SettingsRow icon={<RowIcon name="block" color="red" />} title="ブロックリスト" onClick={onBlock} />
           </SettingsGroup>
           {/* 設定のリセット（アクションバーから移した）。このアカウントのチャットのピン留め・名前変更を選んで元に戻す（メッセージのスターは対象外） */}
           <SettingsGroup title="設定のリセット" footer="このアカウントのチャットのピン留めと名前変更を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールは変わりません">
-            <SettingsRow icon={<RowIcon name="reset" color="red" />} title="リセットする項目を選ぶ" danger
-              onClick={() => {
-                app.actions.setSelectedIds([]);
-                // 設定の画面の履歴をそのまま使う（閉じると1つ戻るだけで済むように、履歴は積まない）
-                app.actions.setModal({ type: "reset_select", targetMode: "chat", targets: [], resetAccount: a });
-              }} />
+            <SettingsRow icon={<RowIcon name="reset" color="red" />} title="リセットする項目を選ぶ" danger onClick={onReset} />
           </SettingsGroup>
         </>
       );
-    })()}
-  </div>
-  );
 }

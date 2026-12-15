@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
-import type { ModalState } from "../../types/mail";
 import { type RoomKeyStr, decodeRoomKey } from "../../lib/roomKey";
 import { autoGroupAddressesFromKey, isAutoGroupKey } from "../../lib/groupEmails";
 import { chunkIds } from "../../lib/mailboxOps";
@@ -11,7 +10,7 @@ import {
   toggleSelected, allVisibleSelected, toggleAllVisible,
 } from "../../lib/archiveList";
 import { ModalTabs, FilterAccessNotice } from "./shared";
-import { Button, CheckMark, Checkbox, IconButton } from "../kit";
+import { Button, CheckMark, Checkbox, SheetPage } from "../kit";
 
 type MailLoad = "idle" | "loading" | "ready" | "error" | "reauth";
 
@@ -36,12 +35,11 @@ function Notice({ text, onRetry }: { text: string; onRetry?: () => void }) {
 
 const inputClass = "flex-1 min-w-0 min-h-tap bg-sunken text-sm text-fg-2 px-4 rounded-full focus:outline-none focus:ring-2 focus:ring-primary";
 
-// 設定のアカウントのタブの「アーカイブリスト」（README §14.6 の archive_list）。そのアカウントのアーカイブだけを、
+// 設定のアカウントの画面の「アーカイブリスト」（README §14.6。設定の中の1画面）。そのアカウントのアーカイブだけを、
 // 「チャット」（チャットのアーカイブの継続ルールがあるチャット）と「メール」（場所がアーカイブのメール全部。Gmail で検索・ページ単位）のタブで出す。
-// タブを切り替えても各タブの検索語と選択は保つ（このコンポーネントの状態）。閉じたら設定画面に戻る
-export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const account = modal.archiveAccount || "";
-  const { setModal, roomDisplayName, getRoomAddress, getGroupMembers, unarchiveRows, loadFilters, showErrorToast, showInfoToast } = app.actions;
+// タブを切り替えても各タブの検索語と選択は保つ（このコンポーネントの状態）。← でアカウントの画面に戻る
+export function ArchiveList({ app, account, onBack }: { app: MailAppHook; account: string; onBack: () => void }) {
+  const { roomDisplayName, getRoomAddress, getGroupMembers, unarchiveRows, loadFilters, showErrorToast, showInfoToast } = app.actions;
   const filterStatus = app.state.filtersByAccount[account]?.status;
   const sessionEmail = app.auth?.session?.user?.email || "";
   const reauth = ((app.state.reauthNeededAccounts as string[]) || []).includes(account);
@@ -173,8 +171,6 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
     else showErrorToast(`${left}通のメールを受信箱に戻せませんでした。選んだまま残しているので、時間をおいてもう一度お試しいただくか、純正 Gmail で操作してください。`);
   };
 
-  const close = () => setModal({ type: "settings", targetMode: "all_chats", targets: [] });
-
   const selectBar = (visible: string[], selected: string[], setSelected: (v: string[]) => void, onUnarchive: () => void, count: number) => (
     <div className="flex items-center justify-between gap-2 mb-2">
       <Checkbox label="表示中をすべて選ぶ" disabled={visible.length === 0 || busy} checked={allVisibleSelected(selected, visible)} onChange={() => setSelected(toggleAllVisible(selected, visible))} />
@@ -185,11 +181,7 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
   );
 
   return (
-    <div className="p-5 overflow-y-auto" style={{ maxHeight: "85dvh" }}>
-      <div className="flex items-center justify-between mb-1">
-        <h2 className="text-lg font-bold text-fg">アーカイブリスト</h2>
-        <IconButton label="閉じる" onClick={close} className="-mr-2 text-lg font-bold">×</IconButton>
-      </div>
+    <SheetPage title="アーカイブリスト" onBack={onBack}>
       <div className="text-[11px] text-faint mb-3 truncate">{account}</div>
 
       <ModalTabs tabs={[{ key: "chat", label: "チャット" }, { key: "mail", label: "メール" }]} active={tab} onChange={changeTab} />
@@ -201,7 +193,7 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
               ? `選んだ${chatTargets.length}件のチャットのアーカイブを解除します。自動でアーカイブする Gmail のフィルターを消し、そのチャットのアーカイブ済みのメールをすべて Gmail の受信箱に戻します。迷惑メール・ゴミ箱のメールは動かしません。`
               : `選んだ${mailSelected.length}通のメールだけを Gmail の受信箱に戻します。チャットのアーカイブ（Gmail のフィルター）は解除しないので、アーカイブしたチャットは一覧に出ないままで、これから届くメールも Gmail が自動でアーカイブします。`}
           </p>
-          <div className="flex justify-end gap-3">
+          <div className="flex justify-between gap-3">
             <Button variant="ghost" onClick={() => setConfirm(null)}>キャンセル</Button>
             <Button onClick={() => void (confirm === "chat" ? runChatUnarchive() : runMailUnarchive())}>解除する</Button>
           </div>
@@ -295,6 +287,6 @@ export function ArchiveListModal({ app, modal }: { app: MailAppHook; modal: NonN
             )}
         </>
       )}
-    </div>
+    </SheetPage>
   );
 }

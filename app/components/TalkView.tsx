@@ -30,7 +30,6 @@ const SETTLE_MS = 220;
 const BackIcon = () => <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6"><path d="M15 5l-7 7 7 7" /></svg>;
 const SearchIcon = () => <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clipRule="evenodd" /></svg>;
 const MoreIcon = () => <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>;
-const FilterIcon = ({ className }: { className: string }) => <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 01.628.74v2.288a2.25 2.25 0 01-.659 1.59l-4.682 4.683a2.25 2.25 0 00-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 018 18.25v-5.757a2.25 2.25 0 00-.659-1.591L2.659 6.22A2.25 2.25 0 012 4.629V2.34a.75.75 0 01.628-.74z" clipRule="evenodd" /></svg>;
 const SettingsIcon = ({ className }: { className: string }) => <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="currentColor"><path fillRule="evenodd" d="M11.078 2.25c-.917 0-1.699.663-1.85 1.567L9.05 4.889c-.02.12-.115.26-.297.348a7.493 7.493 0 00-.986.57c-.166.115-.334.126-.45.083L6.3 5.508a1.875 1.875 0 00-2.282.819l-.922 1.597a1.875 1.875 0 00.432 2.385l.84.692c.095.078.17.229.154.43a7.598 7.598 0 000 1.139c.015.2-.059.352-.153.43l-.841.692a1.875 1.875 0 00-.432 2.385l.922 1.597a1.875 1.875 0 002.282.818l1.019-.382c.115-.043.283-.031.45.082.312.214.641.405.985.57.182.088.277.228.297.35l.178 1.071c.151.904.933 1.567 1.85 1.567h1.844c.916 0 1.699-.663 1.85-1.567l.178-1.072c.02-.12.114-.26.297-.349.344-.165.673-.356.985-.57.167-.114.335-.125.45-.082l1.02.382a1.875 1.875 0 002.28-.819l.923-1.597a1.875 1.875 0 00-.432-2.385l-.84-.692c-.095-.078-.17-.229-.154-.43a7.614 7.614 0 000-1.139c-.016-.2.059-.352.153-.43l.84-.692c.708-.582.891-1.59.433-2.385l-.922-1.597a1.875 1.875 0 00-2.282-.818l-1.02.382c-.114.043-.282.031-.449-.083a7.49 7.49 0 00-.985-.57c-.183-.087-.277-.227-.297-.348l-.179-1.072a1.875 1.875 0 00-1.85-1.567h-1.843ZM12 15.75a3.75 3.75 0 100-7.5 3.75 3.75 0 000 7.5Z" clipRule="evenodd" /></svg>;
 
 // 指の動き（吹き出しの右スワイプ＝返信、左端からの右スワイプ＝一覧へ戻る、長押し）の途中の値。
@@ -97,7 +96,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   const menuOpen = gestures ? msgMenu : null;
 
   const pushModalHistory = () => window.history.pushState({ action: "modal" }, "", window.location.href);
-  const openAppModal = (type: "filter_tool" | "settings" | "account_menu") => {
+  const openAppModal = (type: "settings" | "account_menu") => {
     actions.setModal({ type, targetMode: "all_chats", targets: [] });
     pushModalHistory();
   };
@@ -137,7 +136,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
       { key: "select", label: "選択", icon: <SelectAllIcon className={icon} />, onSelect: () => actions.enterSelectionMode("msg", msg.id) },
     ];
   };
-  // ヘッダーの「その他」：スマホではフィルター・設定・アカウント（一覧のヘッダーと同じ入口）、どちらでもこのチャットのピン留め・名前変更・アーカイブ
+  // ヘッダーの「その他」：スマホでは設定・アカウント（一覧のヘッダーと同じ入口。フィルターの入口は設定だけ〔2026-12-15〕）、どちらでもこのチャットのピン留め・名前変更・アーカイブ
   const moreMenuItems = (room: RoomKeyStr): MenuItem[] => {
     const icon = "w-5 h-5";
     const pinned = !!state.chatConfigs[room]?.isPinned;
@@ -145,7 +144,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     const items: MenuItem[] = [];
     if (state.isMobile) {
       items.push(
-        { key: "filter", label: "フィルター", icon: <FilterIcon className={icon} />, onSelect: () => openAppModal("filter_tool") },
         { key: "settings", label: "設定", icon: <SettingsIcon className={icon} />, onSelect: () => openAppModal("settings") },
         {
           key: "account", label: "アカウント", onSelect: () => openAppModal("account_menu"),
@@ -183,20 +181,17 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     const hint = bubbleEl?.parentElement?.querySelector<HTMLElement>("[data-reply-hint]");
     if (hint) hint.style.opacity = String(Math.max(0, Math.min(1, progress)));
   };
-  // 長押し：選択モードでなければ下からのメニュー、メッセージの選択モード中は選ぶ／外す（今までどおり）
+  // 長押し：メニューは出さず、そのまま選択モードに入る（長押ししたメッセージは選ばれた状態。2026-12-15）。メッセージの選択モード中は選ぶ／外す
   const onLongPress = (msgId: string, bubbleEl: HTMLElement) => {
     // 文字の選択が始まっていたら、そちらに任せる
     if (hasTextSelectionIn(bubbleEl)) return;
     suppressClickRef.current = true;
     gestureRef.current = null;
-    if (state.selectionMode === "none") {
-      const msg = actions.messageCopy(msgId, state.selectedSender ? actions.roomAccountEmail(state.selectedSender) : undefined);
-      if (msg) setMsgMenu({ title: msg.subject || msg.snippet || "メッセージ", items: messageMenuItems(msg) });
-    } else if (inMsgSelection) actions.toggleSelection(msgId);
+    if (inMsgSelection) actions.toggleSelection(msgId);
     else actions.enterSelectionMode("msg", msgId);
   };
 
-  // 右クリック（PC）：長押しと同じメニュー。文字を選んでいるとき・リンクの上・選択モード中・入力欄などは、ブラウザ標準のメニューのままにする
+  // 右クリック（PC）：メッセージのメニュー。文字を選んでいるとき・リンクの上・選択モード中・入力欄などは、ブラウザ標準のメニューのままにする
   const onBubbleContextMenu = (e: MouseEvent<HTMLElement>, msgId: string) => {
     if (!gestures || !state.hasMouse) return;
     const target = e.target as Element;

@@ -148,7 +148,7 @@ describe("カテゴリ・リンク・差出人のドメイン・場所", () => {
     expect(sanitizeConditionSet({ ...set, fromDomain: "@Example.com" })).toEqual(set);
     expect(sanitizeConditionSet({ category: "x", fromDomain: "a b" })).toBeNull();
     expect(unsupportedConditions(set)).toContain("検索・タブだけの条件");
-    expect(summarizeAdvanced({ conditionSets: [set], boxes: ["trash"] })).toBe("カテゴリ: ソーシャル、差出人のドメインが「example.com」、リンクなし、場所: ゴミ箱");
+    expect(summarizeAdvanced({ conditionSets: [{ ...set, boxes: ["trash"] }] })).toBe("カテゴリ: ソーシャル、差出人のドメインが「example.com」、リンクなし、場所: ゴミ箱");
   });
   it("場所は何も選ばなければすべて", () => {
     expect(matchesBoxes("trash", [])).toBe(true);

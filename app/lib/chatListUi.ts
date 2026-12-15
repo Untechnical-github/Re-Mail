@@ -68,7 +68,7 @@ export function chatRowActions(s: { emails: readonly MailLike[]; readTargets: re
 
 // ---- 指の操作 ----
 
-// 長押し（下からのメニュー。選択モード中は選ぶ／外す）までの時間と、長押し・タップとみなす指のずれ
+// 長押し（そのまま選択モードに入る。選択モード中は選ぶ／外す）までの時間と、長押し・タップとみなす指のずれ
 export const LONG_PRESS_MS = 500;
 export const TAP_SLOP = 10;
 
@@ -78,46 +78,9 @@ export function movedBeyondSlop(dx: number, dy: number, slop: number = TAP_SLOP)
   return Math.hypot(dx, dy) > slop;
 }
 
-// 一覧の左右の端の幅。ここから横に動かしたときはアドレスのタブの切り替え、それより内側は行のスワイプ
-export const LIST_EDGE_ZONE = 40;
-
-// 横に動かし始めた指を、どちらが受けるか。
-// - 行のスワイプが使えない（選択モード中・行の外・PC のマウス）ときは、タブの切り替え（使えれば）
-// - 両方使えるときは、一覧の左右の端（LIST_EDGE_ZONE）から始めたらタブの切り替え、内側なら行
-export function horizontalSwipeOwner(s: { startX: number; width: number; onRow: boolean; rowSwipe: boolean; tabSwipe: boolean }): "row" | "tabs" | null {
-  const row = s.rowSwipe && s.onRow;
-  if (!row) return s.tabSwipe ? "tabs" : null;
-  if (!s.tabSwipe) return "row";
-  const edge = Math.min(LIST_EDGE_ZONE, s.width / 4);
-  return s.startX < edge || s.startX > s.width - edge ? "tabs" : "row";
-}
-
-// 左スワイプで出すボタン（既読／未読・その他）1つの幅と、開いたときの行のずれ
-export const ROW_ACTION_WIDTH = 76;
-export const ROW_REVEAL = ROW_ACTION_WIDTH * 2;
-
-// 指の移動量（dx。左が負）を行のずれにする。open は左のボタンを開いた状態から動かしたとき。
-// 右（アーカイブ）は行の幅まで、左はボタンの幅を超えた分に抵抗をつける
-export function rowSwipeOffset(dx: number, width: number, open: boolean): number {
-  if (!Number.isFinite(dx) || width <= 0) return open ? -ROW_REVEAL : 0;
-  const v = (open ? -ROW_REVEAL : 0) + dx;
-  if (v >= 0) return Math.min(v, width);
-  if (v >= -ROW_REVEAL) return v;
-  return Math.max(-width, -ROW_REVEAL + (v + ROW_REVEAL) * 0.3);
-}
-
-// 指を離したとき：右へ幅の35％を超えたか速く払ったらアーカイブ、左へボタンの半分を超えたか速く払ったらボタンを開く。
-// 戻す向きに速く払ったとき・それ以外は戻す
-export function rowSwipeEnd(offset: number, width: number, velocity: number): "archive" | "open" | "close" {
-  if (!Number.isFinite(offset) || width <= 0) return "close";
-  const v = Number.isFinite(velocity) ? velocity : 0;
-  if (offset > 0) {
-    if (v < -0.5) return "close";
-    return offset > width * 0.35 || (v > 0.5 && offset > 40) ? "archive" : "close";
-  }
-  if (offset < 0) {
-    if (v > 0.5) return "close";
-    return offset < -ROW_REVEAL / 2 || (v < -0.5 && offset < -20) ? "open" : "close";
-  }
-  return "close";
+// 一覧の横スライドで動かすタブの並び（uiPrefs.swipeTabs）。アドレスタブ・種類タブ・どちらも動かさない。
+// 動かすタブが無い（none、または切り替え先が2つ未満）ときは null。選択モード中は呼ぶ側で切り替えない
+export function swipeTabKeys(mode: "address" | "kind" | "none", addressTabs: readonly string[], kindTabs: readonly string[]): readonly string[] | null {
+  const keys = mode === "address" ? addressTabs : mode === "kind" ? kindTabs : null;
+  return keys && keys.length > 1 ? keys : null;
 }

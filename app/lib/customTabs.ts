@@ -4,14 +4,13 @@
 // 保存は共通設定（syncedSettings.ts の customTabs。どのアカウントでも同じ。D1 に暗号化して保存）。名前は条件から自動で付ける（保存しない）ので、
 // 条件を変えれば名前も変わる
 import type { Email } from "../types/email";
-import type { ConditionSet, FilterCriteria, FindBarBoxKey, OwnMatchContext } from "./filterMatch";
-import { sanitizeAdvanced, advancedCriteriaFor, emailMatchesAdvanced, advancedNeedsContent } from "./advancedConditions";
-import { conditionSetLabel } from "./filterSummary";
+import type { ConditionSet, OwnMatchContext } from "./filterMatch";
+import { sanitizeAdvanced, emailMatchesAdvanced, advancedNeedsContent, advancedSetLabel, type AdvancedSet } from "./advancedConditions";
 
-// 条件は検索の詳細条件と同じ（advancedConditions.ts の AdvancedCriteria）。boxes（場所）・ownAddresses（受け取ったアドレス）は 2026-12-13 に足したもので、
-// それより前に保存したタブ（conditionSets だけ）もそのまま読める（無ければ問わない）
-export type CustomTab = { id: string; conditionSets: ConditionSet[]; boxes?: FindBarBoxKey[]; ownAddresses?: string[] };
-export type TabConditions = Pick<CustomTab, "conditionSets" | "boxes" | "ownAddresses">;
+// 条件は検索の詳細条件と同じ（advancedConditions.ts の AdvancedCriteria）。場所（boxes）・受け取ったアドレス（ownAddresses）は条件セットごと（2026-12-15）。
+// 読める以前の形：conditionSets だけ（〜2026-12-13）、条件セットの外の boxes / ownAddresses（2026-12-13〜12-15。sanitizeAdvanced が各セットへ引き継ぐ）。保存は新しい形
+export type CustomTab = { id: string; conditionSets: AdvancedSet[] };
+export type TabConditions = Pick<CustomTab, "conditionSets">;
 
 // タブの数・1つのタブの条件セットの数・語の数と長さの上限（壊れた・巨大な設定で画面が固まらないため）
 export const MAX_CUSTOM_TABS = 8;
@@ -53,7 +52,7 @@ export function sanitizeCustomTabs(v: unknown): CustomTab[] {
     const o = raw as Record<string, unknown>;
     if (typeof o.id !== "string" || !TAB_ID_RE.test(o.id) || seen.has(o.id)) continue;
     const c = sanitizeAdvanced(o);
-    if (c.conditionSets.length === 0 && !c.boxes && !c.ownAddresses) continue;
+    if (c.conditionSets.length === 0) continue;
     seen.add(o.id);
     out.push({ id: o.id, ...c });
     if (out.length >= MAX_CUSTOM_TABS) break;
@@ -62,19 +61,17 @@ export function sanitizeCustomTabs(v: unknown): CustomTab[] {
 }
 
 // ---- 名前（条件から自動で付ける。条件を変えれば変わる） ----
-export function customTabName(tab: Pick<CustomTab, "conditionSets"> & Partial<TabConditions>): string {
-  const labels = [...tab.conditionSets.map(conditionSetLabel), ...(tab.boxes || []).map(b => BOX_SHORT[b]), ...(tab.ownAddresses || []).map(a => a.split("@")[0])].filter(Boolean);
+export function customTabName(tab: TabConditions): string {
+  const labels = tab.conditionSets.map(advancedSetLabel).filter(Boolean);
   const name = labels.join(" / ") || "条件なし";
   return name.length > TAB_NAME_MAX_CHARS ? `${name.slice(0, TAB_NAME_MAX_CHARS - 1)}…` : name;
 }
-
-const BOX_SHORT: Record<FindBarBoxKey, string> = { inbox: "受信箱", archive: "アーカイブ", sent: "送信済み", spam: "迷惑", trash: "ゴミ箱" };
 
 // ---- 追加・編集・削除（保存する配列を返す。上限を超える・条件が無いときは null） ----
 // 以前の呼び方（条件セットの配列）も受け取る
 const toConditions = (c: ConditionSet[] | TabConditions): TabConditions | null => {
   const x = sanitizeAdvanced(Array.isArray(c) ? { conditionSets: c } : c);
-  return x.conditionSets.length === 0 && !x.boxes && !x.ownAddresses ? null : x;
+  return x.conditionSets.length === 0 ? null : x;
 };
 export function addCustomTab(tabs: readonly CustomTab[], conditions: ConditionSet[] | TabConditions, id: string = newTabId()): CustomTab[] | null {
   const c = toConditions(conditions);
@@ -116,10 +113,6 @@ export function setTabHidden(hidden: readonly HideableTab[], tab: HideableTab, h
 }
 
 // ---- 判定（フィルターと同じ messageMatchesFilter。タブは複数のアカウントにまたがるので、メール自身のアカウントのフィルターとして見る） ----
-export function tabCriteriaFor(tab: TabConditions, account: string): FilterCriteria {
-  return advancedCriteriaFor(tab, account);
-}
-
 // 本文が要る条件（本文の語・転送・HTML・添付・返信）があるか。本文を取っていないメール（partial）は、本文が揃うまで判定しない（messageMatchesFilter が false を返す）
 export function tabNeedsContent(tab: TabConditions): boolean {
   return advancedNeedsContent(tab);

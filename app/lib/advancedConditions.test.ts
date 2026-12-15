@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Email } from "../types/email";
-import { EMPTY_ADVANCED, hasAdvanced, emailMatchesAdvanced, advancedNeedsContent, emailsNeedingBodyForAdvanced, sanitizeAdvanced, summarizeAdvanced } from "./advancedConditions";
+import { EMPTY_ADVANCED, hasAdvanced, emailMatchesAdvanced, advancedNeedsContent, emailsNeedingBodyForAdvanced, sanitizeAdvanced, summarizeAdvanced, sanitizeAdvancedSet, cleanConditionSet, type AdvancedCriteria } from "./advancedConditions";
+import { messageMatchesFilter, type ConditionSet, type FindBarBoxKey, type OwnMatchContext } from "./filterMatch";
 import { sanitizeCustomTabs, addCustomTab, updateCustomTab, emailMatchesTab, customTabName } from "./customTabs";
 
 const ME = "me@example.com", B = "b@example.com";
@@ -26,12 +27,34 @@ describe("詳細条件の判定（以前の独自フィルターの条件を検�
     expect(emailMatchesAdvanced(mail({ id: "6", isReply: undefined, replyToId: "r" } as Partial<Email> & { id: string }), { conditionSets: [{ isReply: true }] }, ME)).toBe(true);
     expect(emailMatchesAdvanced(mail({ id: "7", isForward: true }), { conditionSets: [{ isForward: false }] }, ME)).toBe(false);
   });
-  it("場所・受け取ったアドレス。ほかのアカウントのメールは、そのアカウントの条件として見る", () => {
-    const c = { conditionSets: [], boxes: ["archive" as const], ownAddresses: ["me+shop@example.com"] };
+  it("場所・受け取ったアドレス（条件セットの中）。ほかのアカウントのメールは、そのアカウントの条件として見る", () => {
+    const c = { conditionSets: [{ boxes: ["archive" as const], ownAddresses: ["me+shop@example.com"] }] };
     expect(emailMatchesAdvanced(mail({ id: "1", labelIds: [] }), c, ME, { ownAddress: "me+shop@example.com" })).toBe(true);
     expect(emailMatchesAdvanced(mail({ id: "2", labelIds: ["INBOX"] }), c, ME, { ownAddress: "me+shop@example.com" })).toBe(false);
     expect(emailMatchesAdvanced(mail({ id: "3", labelIds: [] }), c, ME, { ownAddress: ME })).toBe(false);
-    expect(emailMatchesAdvanced(mail({ id: "4", labelIds: [], accountId: B }), { conditionSets: [], boxes: ["archive"] }, ME)).toBe(true);
+    expect(emailMatchesAdvanced(mail({ id: "4", labelIds: [], accountId: B }), { conditionSets: [{ boxes: ["archive"] }] }, ME)).toBe(true);
+  });
+  it("条件セットごとに違う場所・受け取ったアドレスを指定できる（OR）", () => {
+    const c: AdvancedCriteria = { conditionSets: [
+      { isUnread: true, boxes: ["inbox"] },
+      { hasAttachment: false, boxes: ["sent"], ownAddresses: ["me+a@example.com"] },
+    ] };
+    // 1つ目：受信箱の未読
+    expect(emailMatchesAdvanced(mail({ id: "1", labelIds: ["INBOX", "UNREAD"] }), c, ME)).toBe(true);
+    // 受信箱の既読はどちらにも合わない
+    expect(emailMatchesAdvanced(mail({ id: "2", labelIds: ["INBOX"] }), c, ME)).toBe(false);
+    // 2つ目：送信済み・me+a で受け取り（送った）もの
+    expect(emailMatchesAdvanced(mail({ id: "3", labelIds: ["SENT"], from: ME, isMe: true }), c, ME, { ownAddress: "me+a@example.com" })).toBe(true);
+    expect(emailMatchesAdvanced(mail({ id: "4", labelIds: ["SENT"], from: ME, isMe: true }), c, ME, { ownAddress: ME })).toBe(false);
+    // 送信済みの未読は、1つ目の場所（受信箱）に合わないので一致しない
+    expect(emailMatchesAdvanced(mail({ id: "5", labelIds: ["SENT", "UNREAD"], from: ME, isMe: true }), c, ME, { ownAddress: ME })).toBe(false);
+  });
+  it("条件セットの場所・受け取ったアドレスを整える。空の場所は落とし、場所だけのセットも残す", () => {
+    expect(sanitizeAdvancedSet({ boxes: ["inbox", "nope", "inbox"], ownAddresses: ["Me@Example.com", "名前", 3] })).toEqual({ boxes: ["inbox"], ownAddresses: ["me@example.com"] });
+    expect(sanitizeAdvancedSet({ boxes: [], ownAddresses: [] })).toBeNull();
+    expect(sanitizeAdvancedSet({ isUnread: true, boxes: "inbox" })).toEqual({ isUnread: true });
+    expect(cleanConditionSet({ boxes: [], textRules: [{ field: "subject", mode: "contains", keyword: " " }] })).toBeNull();
+    expect(cleanConditionSet({ boxes: ["trash"], ownAddresses: [] })).toEqual({ boxes: ["trash"] });
   });
   it("本文が要る条件は、本文を取っていないメールに一致させず、取るメールを新しい順に上限まで選ぶ", () => {
     const c = { conditionSets: [{ textRules: [{ field: "body" as const, mode: "contains" as const, keyword: "本文" }] }] };
@@ -42,14 +65,14 @@ describe("詳細条件の判定（以前の独自フィルターの条件を検�
     expect(emailsNeedingBodyForAdvanced(c, list, 1).map(e => e.id)).toEqual(["b"]);
     expect(emailsNeedingBodyForAdvanced({ conditionSets: [{ isUnread: true }] }, list, 5)).toEqual([]);
   });
-  it("値を整える：壊れた条件・知らない場所・アドレスでないものは捨て、上限を置く", () => {
+  it("値を整える：壊れた条件・知らない場所・アドレスでないものは捨て、上限を置く（以前の外の場所・アドレスは各セットへ）", () => {
     const c = sanitizeAdvanced({ conditionSets: [{ direction: "x" }, { isUnread: true }, ...Array.from({ length: 20 }, () => ({ hasAttachment: true }))], boxes: ["inbox", "nope", "inbox"], ownAddresses: ["Me@Example.com", "名前", 3] });
-    expect(c.conditionSets[0]).toEqual({ isUnread: true });
+    expect(c.conditionSets[0]).toEqual({ boxes: ["inbox"], ownAddresses: ["me@example.com"], isUnread: true });
     expect(c.conditionSets.length).toBeLessThanOrEqual(10);
-    expect(c.boxes).toEqual(["inbox"]);
-    expect(c.ownAddresses).toEqual(["me@example.com"]);
+    expect(c.conditionSets.every(s => s.boxes?.join() === "inbox" && s.ownAddresses?.join() === "me@example.com")).toBe(true);
     expect(sanitizeAdvanced(null)).toEqual({ conditionSets: [] });
-    expect(summarizeAdvanced({ conditionSets: [{ isUnread: true }], boxes: ["inbox"] })).toBe("未読、場所: 受信箱");
+    expect(summarizeAdvanced({ conditionSets: [{ isUnread: true, boxes: ["inbox"] }] })).toBe("未読、場所: 受信箱");
+    expect(summarizeAdvanced({ conditionSets: [{ boxes: ["inbox"] }, { isUnread: true, ownAddresses: ["me+a@example.com"] }] })).toBe("場所: 受信箱 ／ または ／ 未読、受け取り: me+a@example.com");
   });
 });
 
@@ -60,14 +83,58 @@ describe("タブの条件の移行（以前に保存したタブも読める）"
     expect(tabs).toEqual(old);
     expect(emailMatchesTab(mail({ id: "1", from: "shop@example.com", attachments: [{ filename: "a", mimeType: "x", size: 1, attachmentId: "a" }] }), tabs[0], ME)).toBe(true);
   });
-  it("詳細条件（方向・期間・場所・受け取ったアドレス）を保存・読み戻せる。条件セットが無くても場所だけのタブを作れる", () => {
-    const added = addCustomTab([], { conditionSets: [{ direction: "sent", dateRange: { from: "2026-01-01" } }], boxes: ["archive"], ownAddresses: ["me+a@example.com"] }, "tab00001")!;
+  it("詳細条件（方向・期間・場所・受け取ったアドレス）を保存・読み戻せる。場所だけの条件セットのタブを作れる", () => {
+    const added = addCustomTab([], { conditionSets: [{ direction: "sent", dateRange: { from: "2026-01-01" }, boxes: ["archive"], ownAddresses: ["me+a@example.com"] }] }, "tab00001")!;
     expect(sanitizeCustomTabs(JSON.parse(JSON.stringify(added)))).toEqual(added);
-    const onlyBox = addCustomTab([], { conditionSets: [], boxes: ["archive"] }, "tab00002")!;
-    expect(onlyBox[0]).toEqual({ id: "tab00002", conditionSets: [], boxes: ["archive"] });
+    const onlyBox = addCustomTab([], { conditionSets: [{ boxes: ["archive"] }] }, "tab00002")!;
+    expect(onlyBox[0]).toEqual({ id: "tab00002", conditionSets: [{ boxes: ["archive"] }] });
     expect(customTabName(onlyBox[0])).toBe("アーカイブ");
     expect(addCustomTab([], { conditionSets: [] }, "tab00003")).toBeNull();
     // 以前の呼び方（条件セットの配列）も受け取る
     expect(updateCustomTab(added, "tab00001", [{ isUnread: true }])).toEqual([{ id: "tab00001", conditionSets: [{ isUnread: true }] }]);
+  });
+});
+
+// 以前の形（条件セットの外の場所・受け取ったアドレス）の判定。2026-12-15 より前の emailMatchesAdvanced と同じ（比べるため、ここに残す）
+function oldMatches(email: Email, c: { conditionSets: ConditionSet[]; boxes?: FindBarBoxKey[]; ownAddresses?: string[] }, own?: OwnMatchContext): boolean {
+  if (c.conditionSets.length === 0 && !c.boxes?.length && !c.ownAddresses?.length) return true;
+  return messageMatchesFilter(email, { accountEmail: email.accountId || ME, conditionSets: c.conditionSets, ...(c.boxes?.length ? { boxes: c.boxes } : {}), ...(c.ownAddresses?.length ? { ownAddresses: c.ownAddresses } : {}) }, ME, own);
+}
+
+describe("保存済みタブの移行（条件セットの外の場所・受け取ったアドレス → 各条件セットの中）", () => {
+  const att = [{ filename: "a.pdf", mimeType: "application/pdf", size: 1, attachmentId: "x" }];
+  const emails: [Email, OwnMatchContext | undefined][] = [
+    [mail({ id: "1", labelIds: ["INBOX", "UNREAD"] }), { ownAddress: "me+a@example.com" }],
+    [mail({ id: "2", labelIds: ["INBOX"] }), { ownAddress: ME }],
+    [mail({ id: "3", labelIds: [], attachments: att }), { ownAddress: "me+a@example.com" }],
+    [mail({ id: "4", labelIds: ["SENT"], from: ME, isMe: true, attachments: att }), { ownAddress: ME }],
+    [mail({ id: "5", labelIds: ["TRASH", "UNREAD"] }), { ownAddress: "me+a@example.com" }],
+    [mail({ id: "6", labelIds: [], partial: true }), { ownAddress: "me+a@example.com" }],
+    [mail({ id: "7", labelIds: ["INBOX", "UNREAD"], accountId: B }), { ownAddress: B }],
+  ];
+  const oldTabs = [
+    { id: "old00001", conditionSets: [{ isUnread: true }, { hasAttachment: true }], boxes: ["inbox", "archive"], ownAddresses: ["me+a@example.com"] },
+    { id: "old00002", conditionSets: [{ isUnread: true }], boxes: ["inbox"] },
+    { id: "old00003", conditionSets: [], boxes: ["archive", "trash"] },
+    { id: "old00004", conditionSets: [], ownAddresses: ["me+a@example.com"] },
+    { id: "old00005", conditionSets: [{ textRules: [{ field: "body", mode: "contains", keyword: "本文" }] }, { isUnread: true }], boxes: ["archive", "inbox"] },
+  ];
+  it("引き継いだあとも、一致するメールは変わらない（場所・受け取ったアドレスだけのタブも）", () => {
+    const tabs = sanitizeCustomTabs(oldTabs);
+    expect(tabs.map(t => t.id)).toEqual(oldTabs.map(t => t.id));
+    tabs.forEach((tab, i) => {
+      const old = oldTabs[i] as Parameters<typeof oldMatches>[1];
+      emails.forEach(([e, own]) => expect([tab.id, e.id, emailMatchesTab(e, tab, ME, own)]).toEqual([tab.id, e.id, oldMatches(e, old, own)]));
+    });
+  });
+  it("新しい形で保存し、読み直しても同じ", () => {
+    const tabs = sanitizeCustomTabs(oldTabs);
+    expect(tabs[0]).toEqual({ id: "old00001", conditionSets: [
+      { boxes: ["inbox", "archive"], ownAddresses: ["me+a@example.com"], isUnread: true },
+      { boxes: ["inbox", "archive"], ownAddresses: ["me+a@example.com"], hasAttachment: true },
+    ] });
+    expect(tabs[2]).toEqual({ id: "old00003", conditionSets: [{ boxes: ["archive", "trash"] }] });
+    expect(tabs.every(t => !("boxes" in t) && !("ownAddresses" in t))).toBe(true);
+    expect(sanitizeCustomTabs(JSON.parse(JSON.stringify(tabs)))).toEqual(tabs);
   });
 });

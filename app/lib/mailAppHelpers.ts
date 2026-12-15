@@ -85,10 +85,24 @@ export function restorableSelectionMode(value: unknown): Exclude<SelectionMode, 
   return value as Exclude<SelectionMode, "none">;
 }
 
-// 戻る（popstate）のあとのモーダル。ふつうは閉じる。検索から開いたフィルター（returnTo: "search"）を閉じて検索の履歴（action: "modal"）に
-// 戻ったときだけ、検索に戻る（resume で検索語・条件を初期化しない）。以前は検索ごと閉じて検索語が消えていた（2026-12-15）
+// 設定の画面の履歴（{ action: "modal", settingsDepth }）の深さ。設定を開いたときの履歴（action: "modal"）は最初の画面（0）。
+// メニュー・選択シートの履歴（action: "menu"）が設定を開いた履歴の代わりに残っていることがある（メニューから設定を開いたとき）ので、それも 0。設定の外の履歴は -1
+export function settingsDepthOf(historyState: unknown): number {
+  if (!historyState || typeof historyState !== "object") return -1;
+  const o = historyState as { action?: unknown; settingsDepth?: unknown };
+  if (o.action !== "modal" && o.action !== "menu") return -1;
+  return typeof o.settingsDepth === "number" && Number.isInteger(o.settingsDepth) && o.settingsDepth >= 0 ? o.settingsDepth : 0;
+}
+
+// 戻る（popstate）のあとのモーダル。ふつうは閉じる。設定を開いているときは、戻った先の履歴の深さまで設定の画面を戻す（← と同じ。README §14.6）。
+// 設定の最初の画面より前（設定を開く前の履歴）へ戻ったら設定を閉じる
 export function modalAfterPop(prev: ModalState, historyState: unknown): ModalState {
-  const action = historyState && typeof historyState === "object" ? (historyState as { action?: unknown }).action : undefined;
-  if (prev?.type === "filter_tool" && prev.returnTo === "search" && action === "modal") return { type: "search", targetMode: "all_chats", targets: [], resume: true };
+  if (prev?.type === "settings") {
+    const depth = settingsDepthOf(historyState);
+    if (depth >= 0) {
+      const stack = prev.settingsStack && prev.settingsStack.length > 0 ? prev.settingsStack : [{ page: "root" as const }];
+      return { ...prev, settingsStack: stack.slice(0, depth + 1) };
+    }
+  }
   return null;
 }

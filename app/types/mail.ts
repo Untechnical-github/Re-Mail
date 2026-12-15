@@ -42,7 +42,7 @@ export type ChatConfig = {
 export type SelectionMode = "none" | "chat_select" | "msg_select" | "chat_archive" | "chat_delete" | "msg_archive" | "msg_delete" | "chat_pin" | "chat_move" | "msg_move";
 
 export type ModalState = {
-  type: "confirm_delete" | "confirm_archive" | "confirm_unarchive" | "rename" | "confirm_unpin" | "reset_select" | "categorized_action_select" | "select_reply_target" | "select_send_account" | "select_recipients" | "compose_new_chat" | "confirm_delete_group" | "search" | "account_menu" | "filter_tool" | "settings" | "archive_list" | "tab_edit" | "label_edit";
+  type: "confirm_delete" | "confirm_archive" | "confirm_unarchive" | "rename" | "confirm_unpin" | "categorized_action_select" | "select_reply_target" | "select_send_account" | "select_recipients" | "compose_new_chat" | "confirm_delete_group" | "search" | "account_menu" | "settings" | "label_edit";
   targetMode: "chat" | "msg" | "all_chats" | "current_chat" | "specific_chat";
   targets: string[];
   action?: "archive" | "delete" | "move";
@@ -51,15 +51,19 @@ export type ModalState = {
   // forwardMessage を選択した宛先へ転送する（新しいチャットを開いたりグループを作ったりはしない）
   composeMode?: "create" | "forward";
   forwardMessage?: Email;
-  // reset_select 用: 対象のアカウント（設定のアカウントのタブから開く。そのアカウントのチャット・メールだけが対象）
-  resetAccount?: string;
-  // archive_list 用: 対象のアカウント（設定のアカウントのタブから開く。そのアカウントのアーカイブだけを出す）
-  archiveAccount?: string;
-  // filter_tool 用: 検索から開いたとき "search"（閉じる・戻るで検索に戻る。2026-12-15）
-  returnTo?: "search";
-  // search 用: フィルターから戻ったとき true（検索語・条件を初期化しない）
-  resume?: boolean;
+  // settings 用: 設定の中で開いている画面の積み重ね（先頭が最初の画面。無ければ最初の画面だけ）。1画面ごとにブラウザの履歴を1つ積む（README §14.6）
+  settingsStack?: SettingsPage[];
 } | null;
+
+// 設定の中の画面（README §14.6）。フィルター・タブの編集の中の段階も1画面として積み、← とブラウザの戻るで1つずつ戻る
+export type FilterStep = "list" | "conditions" | "orList" | "raw" | "action" | "confirm";
+export type TabEditStep = "list" | "edit" | "set";
+export type SettingsPage =
+  | { page: "root" } | { page: "common" } | { page: "tabs" }
+  | { page: "account"; account: string }
+  | { page: "archive"; account: string } | { page: "block"; account: string } | { page: "reset"; account: string }
+  | { page: "filter"; step: FilterStep }
+  | { page: "tabEdit"; step: TabEditStep };
 
 // モーダルの対象の種類（チャット単位・メッセージ単位など）
 export type ModalTargetMode = NonNullable<ModalState>["targetMode"];

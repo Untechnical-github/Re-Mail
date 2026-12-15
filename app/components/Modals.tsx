@@ -5,9 +5,7 @@ import { ReplyTargetModal } from "./modals/ReplyTargetModal";
 import { CategorizedActionSelect } from "./modals/CategorizedActionSelect";
 import { AccountMenuModal } from "./modals/AccountMenuModal";
 import { SettingsModal } from "./modals/SettingsModal";
-import { ArchiveListModal } from "./modals/ArchiveListModal";
 import { ConfirmUnpinModal, ConfirmDeleteModal, ConfirmDeleteGroupModal, ConfirmArchiveModal, ConfirmUnarchiveModal } from "./modals/ConfirmModals";
-import { ResetSelectModal } from "./modals/ResetSelectModal";
 import { RenameModal } from "./modals/RenameModal";
 import { SelectSendAccountModal } from "./modals/SelectSendAccountModal";
 import { LabelEditModal } from "./modals/LabelEditModal";
@@ -15,17 +13,15 @@ import { Sheet } from "./kit";
 export { EmailModal } from "./modals/EmailModal";
 export { AttachmentModal } from "./modals/AttachmentModal";
 export { SearchModal } from "./modals/SearchModal";
-export { FilterToolModal } from "./modals/FilterToolModal";
-export { TabEditModal } from "./modals/TabEditModal";
 
 export function Modals({ app }: { app: MailAppHook }) {
   // アカウントメニューで「ログアウト」を押したアカウント（確認を出している間だけ）
   const [logoutConfirm, setLogoutConfirm] = useState<string | null>(null);
-  // 設定画面で開いているタブ（"common" か、アカウントのアドレス）
-  const [settingsTab, setSettingsTab] = useState<string>("root");
   const { modal } = app.state;
 
-  if (!modal || modal.type === "search" || modal.type === "filter_tool" || modal.type === "tab_edit") return null;
+  // 検索・設定は、それぞれ自分のシート（SearchModal・SettingsModal。中で画面が進み、見出しの ← と × を持つ）
+  if (!modal || modal.type === "search") return null;
+  if (modal.type === "settings") return <SettingsModal app={app} />;
 
   return (
     <Sheet>
@@ -39,10 +35,6 @@ export function Modals({ app }: { app: MailAppHook }) {
         )}
 
         {modal.type === "account_menu" && <AccountMenuModal app={app} logoutConfirm={logoutConfirm} setLogoutConfirm={setLogoutConfirm} />}
-
-        {modal.type === "settings" && <SettingsModal app={app} settingsTab={settingsTab} setSettingsTab={setSettingsTab} />}
-
-        {modal.type === "archive_list" && <ArchiveListModal key={modal.archiveAccount} app={app} modal={modal} />}
 
 
         {modal.type === "confirm_unpin" && <ConfirmUnpinModal app={app} modal={modal} />}
@@ -62,8 +54,6 @@ export function Modals({ app }: { app: MailAppHook }) {
         {modal.type === "rename" && <RenameModal app={app} modal={modal} />}
 
         {modal.type === "label_edit" && <LabelEditModal app={app} modal={modal} />}
-
-        {modal.type === "reset_select" && <ResetSelectModal app={app} modal={modal} />}
 
     </Sheet>
   );

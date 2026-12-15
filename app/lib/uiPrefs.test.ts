@@ -7,6 +7,9 @@ describe("sanitizeUiPrefs", () => {
   it("決まった値だけ残す", () => {
     expect(sanitizeUiPrefs({ chatSort: "unread", theme: "light", fontSize: "large", enterToSend: true, linkPreview: true, startupTab: "main" }))
       .toEqual({ chatSort: "unread", theme: "light", fontSize: "large", enterToSend: true, linkPreview: true, startupTab: "main" });
+    expect(sanitizeUiPrefs({ swipeTabs: "kind" })).toEqual({ swipeTabs: "kind" });
+    expect(sanitizeUiPrefs({ swipeTabs: "none" })).toEqual({ swipeTabs: "none" });
+    expect(sanitizeUiPrefs({ swipeTabs: "both" })).toEqual({});
     expect(sanitizeUiPrefs({ chatSort: "name", theme: 1, fontSize: "huge", enterToSend: "yes", linkPreview: "on", startupTab: "x", evil: 1 })).toEqual({});
     expect(sanitizeUiPrefs(null)).toEqual({});
     expect(sanitizeUiPrefs([1])).toEqual({});

@@ -4,15 +4,20 @@
 // 本文を取っていないメール（partial）は、本文が要る条件では一致させない（criteriaNeedsContent。README §11.1）
 import type { Email } from "../types/email";
 import { type ConditionSet, type FilterCriteria, type FindBarBoxKey, type OwnMatchContext, type TextField, type TextRule, type DatePreset, type AttachmentKind, type MailCategory, criteriaNeedsContent, normalizeDomain, messageMatchesFilter, setNeedsHeaderInfo } from "./filterMatch";
-import { summarizeConditionSet } from "./filterSummary";
+import { summarizeConditionSet, conditionSetLabel } from "./filterSummary";
 
-export type AdvancedCriteria = {
-  // OR でつなぐ条件セット（空なら条件セットでは絞らない）
-  conditionSets: ConditionSet[];
+// 検索・タブの条件セット：条件セット（AND）に、そのセットの場所・受け取ったアドレスを足したもの（2026-12-15）。
+// 以前は場所・受け取ったアドレスを条件セットの外に1つだけ持っていた。OR のセットごとに違う場所・アドレスを指定できるように中へ移した。
+// 以前の形（外の boxes / ownAddresses）は sanitizeAdvanced が各セットへ引き継いで読む（意味は変わらない：外の条件 AND (A OR B) ＝ (外 AND A) OR (外 AND B)）
+export type AdvancedSet = ConditionSet & {
   // 場所（空・無しなら問わない）
   boxes?: FindBarBoxKey[];
   // 受け取ったアドレス（小文字。空・無しなら問わない）
   ownAddresses?: string[];
+};
+export type AdvancedCriteria = {
+  // OR でつなぐ条件セット（空なら絞らない）
+  conditionSets: AdvancedSet[];
 };
 export const EMPTY_ADVANCED: AdvancedCriteria = { conditionSets: [] };
 export const MAX_ADVANCED_SETS = 10;
@@ -74,9 +79,31 @@ export const ATTACHMENT_KINDS: readonly AttachmentKind[] = ["image", "pdf", "doc
 export const ATTACHMENT_KIND_LABELS: Record<AttachmentKind, string> = { image: "画像", pdf: "PDF", document: "文書", spreadsheet: "表計算", presentation: "プレゼン", archive: "圧縮ファイル", audio: "音声", video: "動画", calendar: "カレンダー（.ics）" };
 const SIZE_MAX = 2_147_483_647;
 
-// 空の語・空の期間・空の添付名を落とした条件セット（何も無ければ null。画面の入力から作るとき）
-export function cleanConditionSet(s: ConditionSet): ConditionSet | null {
-  const next: ConditionSet = { ...s };
+// 場所・受け取ったアドレスを整える（知らない場所・アドレスでないものは捨てる。重なりなし・上限まで）
+function sanitizeBoxes(v: unknown): FindBarBoxKey[] {
+  return [...new Set((Array.isArray(v) ? v : []).filter((b): b is FindBarBoxKey => BOX_KEYS.includes(b as FindBarBoxKey)))];
+}
+function sanitizeOwn(v: unknown): string[] {
+  return [...new Set((Array.isArray(v) ? v : []).filter((a): a is string => typeof a === "string" && a.includes("@") && a.length <= 320).map(a => a.trim().toLowerCase()))].slice(0, MAX_ADVANCED_OWN);
+}
+
+// 検索・タブの条件セット1つを整える（条件セットの中身＋場所・受け取ったアドレス）。何も無ければ null
+export function sanitizeAdvancedSet(v: unknown): AdvancedSet | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const set: AdvancedSet = { ...(sanitizeConditionSet(v) || {}) };
+  const boxes = sanitizeBoxes(o.boxes);
+  const own = sanitizeOwn(o.ownAddresses);
+  if (boxes.length) set.boxes = boxes;
+  if (own.length) set.ownAddresses = own;
+  return Object.keys(set).length > 0 ? set : null;
+}
+
+// 空の語・空の期間・空の添付名・空の場所を落とした条件セット（何も無ければ null。画面の入力から作るとき）
+export function cleanConditionSet<S extends AdvancedSet>(s: S): S | null {
+  const next: S = { ...s };
+  if (next.boxes !== undefined && next.boxes.length === 0) delete next.boxes;
+  if (next.ownAddresses !== undefined && next.ownAddresses.length === 0) delete next.ownAddresses;
   const rules = (s.textRules || []).filter(r => r.keyword.trim());
   if (rules.length > 0) next.textRules = rules; else delete next.textRules;
   if (next.dateRange && !next.dateRange.from && !next.dateRange.to) delete next.dateRange;
@@ -101,22 +128,28 @@ export function sameBoxes(a: readonly FindBarBoxKey[], b: readonly FindBarBoxKey
 }
 
 export function hasAdvanced(c: AdvancedCriteria): boolean {
-  return c.conditionSets.length > 0 || (c.boxes?.length ?? 0) > 0 || (c.ownAddresses?.length ?? 0) > 0;
+  return c.conditionSets.length > 0;
 }
 
-// メール自身のアカウントの条件として見る（検索・タブは複数のアカウントにまたがる）
-export function advancedCriteriaFor(c: AdvancedCriteria, account: string): FilterCriteria {
+// 条件セット1つを、メール自身のアカウントのフィルターの条件として見る（検索・タブは複数のアカウントにまたがる）。
+// セットの場所・受け取ったアドレスは FilterCriteria の boxes / ownAddresses、残りは条件セット（何も無ければ条件セットなし＝場所などだけで絞る）
+export function advancedSetCriteriaFor(s: AdvancedSet, account: string): FilterCriteria {
+  const { boxes, ownAddresses, ...rest } = s;
   return {
     accountEmail: account,
-    conditionSets: c.conditionSets,
-    ...(c.boxes?.length ? { boxes: c.boxes } : {}),
-    ...(c.ownAddresses?.length ? { ownAddresses: c.ownAddresses } : {}),
+    conditionSets: Object.keys(rest).length > 0 ? [rest] : [],
+    ...(boxes?.length ? { boxes } : {}),
+    ...(ownAddresses?.length ? { ownAddresses } : {}),
   };
 }
 
+// どれか1つの条件セット（場所・受け取ったアドレスを含む）に合えば一致（OR）
 export function emailMatchesAdvanced(email: Email, c: AdvancedCriteria, defaultAccount: string, own?: OwnMatchContext): boolean {
   if (!hasAdvanced(c)) return true;
-  return messageMatchesFilter(email, advancedCriteriaFor(c, email.accountId || defaultAccount), defaultAccount, own);
+  // 本文を取っていないメールは、どれかのセットが本文を要るなら全体で一致させない（以前の、条件全体で1回見ていたときと同じ。本文を取ってから判定する）
+  if (email.partial && advancedNeedsContent(c)) return false;
+  const account = email.accountId || defaultAccount;
+  return c.conditionSets.some(s => messageMatchesFilter(email, advancedSetCriteriaFor(s, account), defaultAccount, own));
 }
 
 export function advancedNeedsContent(c: AdvancedCriteria): boolean {
@@ -134,22 +167,38 @@ export function emailsNeedingBodyForAdvanced(c: AdvancedCriteria, candidates: re
     .slice(0, limit);
 }
 
-// 保存した値・画面の値を決まった形と上限に整える（タブの保存と同じ sanitizeConditionSet）
+// 保存した値・画面の値を決まった形と上限に整える（タブの保存と同じ sanitizeConditionSet）。
+// 以前の形（条件セットの外の boxes / ownAddresses。2026-12-13〜12-15 に保存したタブ）は、各条件セットへ引き継ぐ。
+// セットが無く外の条件だけのタブは、その条件だけのセット1つにする（一致するメールは変わらない）。セットに自分の指定があればそちらを使う
 export function sanitizeAdvanced(v: unknown): AdvancedCriteria {
   if (!v || typeof v !== "object") return { conditionSets: [] };
   const o = v as Record<string, unknown>;
-  const conditionSets = (Array.isArray(o.conditionSets) ? o.conditionSets : []).slice(0, MAX_ADVANCED_SETS).map(sanitizeConditionSet).filter((s): s is ConditionSet => !!s);
-  const boxes = (Array.isArray(o.boxes) ? o.boxes : []).filter((b): b is FindBarBoxKey => BOX_KEYS.includes(b as FindBarBoxKey));
-  const own = (Array.isArray(o.ownAddresses) ? o.ownAddresses : []).filter((a): a is string => typeof a === "string" && a.includes("@") && a.length <= 320)
-    .map(a => a.trim().toLowerCase()).slice(0, MAX_ADVANCED_OWN);
-  return { conditionSets, ...(boxes.length ? { boxes: [...new Set(boxes)] } : {}), ...(own.length ? { ownAddresses: [...new Set(own)] } : {}) };
+  const outerBoxes = sanitizeBoxes(o.boxes);
+  const outerOwn = sanitizeOwn(o.ownAddresses);
+  const outer: Pick<AdvancedSet, "boxes" | "ownAddresses"> = { ...(outerBoxes.length ? { boxes: outerBoxes } : {}), ...(outerOwn.length ? { ownAddresses: outerOwn } : {}) };
+  const sets = (Array.isArray(o.conditionSets) ? o.conditionSets : []).slice(0, MAX_ADVANCED_SETS).map(sanitizeAdvancedSet).filter((s): s is AdvancedSet => !!s);
+  if (sets.length === 0) return { conditionSets: Object.keys(outer).length > 0 ? [outer] : [] };
+  return { conditionSets: sets.map(s => ({ ...outer, ...s })) };
 }
 
-// 短い説明（検索の条件の帯・タブの一覧に出す）
-export function summarizeAdvanced(c: AdvancedCriteria): string {
+// 条件セット1つの短い説明（場所・受け取ったアドレスも）
+export function summarizeAdvancedSet(s: AdvancedSet): string {
+  const { boxes, ownAddresses, ...rest } = s;
   const parts: string[] = [];
-  if (c.conditionSets.length > 0) parts.push(c.conditionSets.map(summarizeConditionSet).join(" ／ または ／ "));
-  if (c.boxes?.length) parts.push(`場所: ${c.boxes.map(b => ADVANCED_BOX_LABELS[b]).join("・")}`);
-  if (c.ownAddresses?.length) parts.push(`受け取り: ${c.ownAddresses.join("・")}`);
-  return parts.join("、") || "（詳細条件なし）";
+  if (Object.keys(rest).length > 0) parts.push(summarizeConditionSet(rest));
+  if (boxes?.length) parts.push(`場所: ${boxes.map(b => ADVANCED_BOX_LABELS[b]).join("・")}`);
+  if (ownAddresses?.length) parts.push(`受け取り: ${ownAddresses.join("・")}`);
+  return parts.join("、") || summarizeConditionSet({});
+}
+
+// 条件セット1つの短い名前（タブの名前に使う。場所・受け取ったアドレスの @ より前も）
+const BOX_SHORT: Record<FindBarBoxKey, string> = { inbox: "受信箱", archive: "アーカイブ", sent: "送信済み", spam: "迷惑", trash: "ゴミ箱" };
+export function advancedSetLabel(s: AdvancedSet): string {
+  const { boxes, ownAddresses, ...rest } = s;
+  return [conditionSetLabel(rest), ...(boxes || []).map(b => BOX_SHORT[b]), ...(ownAddresses || []).map(a => a.split("@")[0])].filter(Boolean).join("・");
+}
+
+// 短い説明（タブの一覧に出す）
+export function summarizeAdvanced(c: AdvancedCriteria): string {
+  return c.conditionSets.length > 0 ? c.conditionSets.map(summarizeAdvancedSet).join(" ／ または ／ ") : "（詳細条件なし）";
 }

@@ -49,4 +49,16 @@ describe("menuHistory", () => {
     expect(b).toHaveBeenCalledTimes(1);
     expect(a).not.toHaveBeenCalled();
   });
+  it("画面全体を閉じるとき（×）は、開いている数を返して捨て、あとで閉じても履歴を戻さない", () => {
+    const { env, h } = make();
+    const close = vi.fn();
+    const done = h.enter(close);
+    h.enter(() => {});
+    expect(h.discardAll()).toBe(2);
+    done();
+    expect(env.back).not.toHaveBeenCalled();
+    expect(h.openCount()).toBe(0);
+    expect(h.handlePop()).toBe(false);
+    expect(close).not.toHaveBeenCalled();
+  });
 });

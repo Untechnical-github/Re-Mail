@@ -6,7 +6,7 @@ import { useMailApp } from "./hooks/useMailApp";
 import { ChatList } from "./components/ChatList";
 import { Composer } from "./components/Composer";
 import { TalkView } from "./components/TalkView";
-import { Modals, EmailModal, AttachmentModal, SearchModal, FilterToolModal, TabEditModal } from "./components/Modals";
+import { Modals, EmailModal, AttachmentModal, SearchModal } from "./components/Modals";
 import { WarningIcon } from "./components/ui";
 import { Button, Logo, Sheet, Toast } from "./components/kit";
 import { isInsideComposeKeepOpen } from "./lib/composeKeepOpen";
@@ -72,8 +72,6 @@ export default function Home() {
     <div className="flex h-[100dvh] w-full bg-app overflow-hidden text-fg-2 relative select-none" onClick={actions.handleBackgroundClick}>
 <Modals app={app} />
 <SearchModal app={app} />
-<FilterToolModal app={app} />
-<TabEditModal app={app} />
 <EmailModal app={app} />
 <AttachmentModal app={app} />
 {state.replyNotFoundToast && <Toast>このメールは存在しません</Toast>}

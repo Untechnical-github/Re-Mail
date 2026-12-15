@@ -1,7 +1,7 @@
 // 設定画面のアカウントのタブに出す Gmail の設定（README §14.6）。値は Gmail が正で、開いたときに読み、保存で Gmail に書く。
-// 送信元の名前と署名（sendAs ごと）・自動返信・言語・ブロック（Gmail のフィルター。gmailSettings.ts）
+// 送信元の名前と署名（sendAs ごと）・自動返信・言語。ブロックリスト（Gmail のフィルター。gmailSettings.ts）は、アカウントの画面の「ブロックリスト」の行から入る設定の中の1画面（BlockListPage）
 import { useEffect, useState } from "react";
-import { Button, Checkbox, DatePicker, Select, SettingsGroup, ToggleRow } from "../kit";
+import { Button, Checkbox, DatePicker, Select, SettingsGroup, SheetPage, ToggleRow } from "../kit";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { GmailSettingsLoad, GmailSettingsSaveResult } from "../../hooks/useGmailSettings";
 import type { SendAsInfo } from "../../lib/replyCompose";
@@ -88,6 +88,25 @@ function VacationForm({ app, account, initial }: { app: MailAppHook; account: st
         </div>
       </div>
     </>
+  );
+}
+
+// ブロックリスト（設定の中の1画面）：そのアカウントのブロック（差出人を迷惑メールではなくゴミ箱へ送る Gmail のフィルター）の一覧・追加・解除。
+// 機能は 2026-12-15 までアカウントの画面の中にあった「ブロック」のグループと同じ
+export function BlockListPage({ app, account, onBack }: { app: MailAppHook; account: string; onBack: () => void }) {
+  // 開いたとき、まだ読めていなければ Gmail のフィルターを読む
+  useEffect(() => {
+    const st = (app.state.filtersByAccount as Record<string, AccountFilters>)[account];
+    if (!st || st.status === "error") void app.actions.loadFilters(account);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたアカウントが変わったときだけ読む
+  }, [account]);
+  return (
+    <SheetPage title="ブロックリスト" onBack={onBack}>
+      <div className="text-[11px] text-faint mb-1 truncate">{account}</div>
+      <SettingsGroup footer="ブロックしたアドレスからのメールは、Gmail のフィルターで届いたときにゴミ箱へ移ります。解除するとフィルターを消します">
+        <BlockList app={app} account={account} />
+      </SettingsGroup>
+    </SheetPage>
   );
 }
 
@@ -184,9 +203,6 @@ export function GmailAccountSettings({ app, account }: { app: MailAppHook; accou
             </div>
           )
           : <div className={pad}><LoadNote status={language?.status} /></div>}
-      </SettingsGroup>
-      <SettingsGroup title="ブロック">
-        <BlockList app={app} account={account} />
       </SettingsGroup>
     </>
   );

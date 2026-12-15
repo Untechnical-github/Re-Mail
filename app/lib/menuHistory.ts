@@ -31,6 +31,12 @@ export function createMenuHistory(env: MenuHistoryEnv) {
       return true;
     },
     openCount: () => open.length,
+    /** 画面全体を閉じるとき（設定・検索の ×）。開いているメニュー・シートの履歴の数を返し、もう戻さない（呼び出し側がその数も含めて一度に戻る） */
+    discardAll(): number {
+      const n = open.length;
+      open.length = 0;
+      return n;
+    },
   };
 }
 
