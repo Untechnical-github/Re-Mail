@@ -17,8 +17,8 @@ describe("メールのモーダル（設定・検索と同じ部品）", () => {
   it("本文 iframe の sandbox を増やしていない", () => {
     expect(emailModal).toContain('sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin"');
   });
-  it("検索画面は下スクロールの判定（nextControlsHidden）で入力欄より下を隠す", () => {
-    expect(searchModal).toContain("nextControlsHidden");
+  it("検索画面は下スクロールの判定（nextControlsState）で入力欄より下を入力欄の裏へ隠す", () => {
+    expect(searchModal).toContain("nextControlsState");
     expect(searchModal).toMatch(/busyControls = showAdvanced \|\| controlsFocused/);
   });
 });

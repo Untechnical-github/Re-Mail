@@ -7,6 +7,7 @@ import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { BOX_LABELS } from "../../lib/visibleBoxes";
 import { Sheet, SheetHeader } from "../kit";
 import { momentumStep, MOMENTUM_MIN_SPEED, MOMENTUM_STALE_MS } from "../../lib/panMomentum";
+import { naturalContentWidth, fitScaleFor, MAX_MEASURED_ELEMENTS } from "../../lib/emailFit";
 
 type Point = { x: number; y: number };
 // 本文の iframe のパン・ピンチズーム（座標は iframe の中の座標）。iframe を読み込むたびに作り直す
@@ -80,7 +81,19 @@ export function EmailModal({ app }: { app: MailAppHook }) {
 
     try {
       // overflow 設定前に自然な寸法を計測（設定後は scrollWidth が clientWidth に変わるため）
-      naturalWidth = Math.max(bodyEl.scrollWidth, 1);
+      let maxChildRight = 0;
+      const bodyLeft = bodyEl.getBoundingClientRect().left;
+      const all = bodyEl.querySelectorAll("*");
+      for (let i = 0; i < all.length && i < MAX_MEASURED_ELEMENTS; i++) {
+        const r = all[i].getBoundingClientRect();
+        if (r.width > 0 && r.right - bodyLeft > maxChildRight) maxChildRight = r.right - bodyLeft;
+      }
+      naturalWidth = naturalContentWidth({
+        bodyScrollWidth: bodyEl.scrollWidth,
+        rootScrollWidth: htmlEl.scrollWidth,
+        maxChildRight,
+        bodyPaddingRight: parseFloat(doc.defaultView?.getComputedStyle(bodyEl).paddingRight ?? "0") || 0,
+      });
       naturalHeight = Math.max(bodyEl.scrollHeight, 1);
       frameWidth = Math.max(iframe.clientWidth, 1);
       frameHeight = Math.max(iframe.clientHeight, 1);
@@ -97,7 +110,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
       // ネイティブスクロール無効化（transform で制御するため）
       htmlEl.style.overflow = 'hidden';
       bodyEl.style.overflow = 'hidden';
-      fitScale = Math.max(0.01, Math.min(1, frameWidth / naturalWidth));
+      fitScale = fitScaleFor(frameWidth, naturalWidth);
       state.scale = fitScale;
 
       updateTransform = () => {
