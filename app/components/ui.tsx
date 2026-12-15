@@ -430,7 +430,7 @@ export const ACTION_BAR_MSG_BUTTON = "px-2.5 py-1 text-xs font-bold rounded tran
 export const ACTION_BAR_MSG_CONTAINER = "relative flex flex-wrap px-3 py-2 gap-1.5 border-b border-line bg-surface cursor-default";
 // 「n件選択中」：アクションバーのアイコンの下・中央（一覧・トーク・検索結果で共通。場所を取らず、バーの高さを変えない）
 export function SelectedCountLabel({ n }: { n: number }) {
-  return <div className="absolute bottom-0.5 inset-x-0 text-center text-[10px] leading-none font-bold text-primary pointer-events-none">{n}件選択中</div>;
+  return <div className="absolute bottom-1 inset-x-0 text-center text-[10px] leading-[11px] font-bold text-primary pointer-events-none">{n}件選択中</div>;
 }
 export function ActionBarButton({ label, icon, count, iconMode, danger, disabled, onClick }: {
   label: string; icon: React.ReactNode; count?: number; iconMode: boolean; danger?: boolean; disabled?: boolean; onClick: () => void;
