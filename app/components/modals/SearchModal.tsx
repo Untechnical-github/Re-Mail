@@ -15,7 +15,7 @@ import { planServerSearch, targetQueryTerm } from "../../lib/searchQuery";
 import { SEARCH_TARGETS, SEARCH_TARGET_LABELS, SEARCH_MODE_LABELS, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
 import { BlockOptions, DEFAULT_BLOCK_CHOICE, type BlockChoice } from "./shared";
 import { LabelEditor } from "./LabelEditModal";
-import { Button, CheckMark, Chip, FIELD_INPUT, Select, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
+import { Button, CheckMark, Chip, FIELD_INPUT, MultiPickRow, Select, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { menuHistory } from "../../lib/menuHistory";
 import { blockableAddress, canBlockAny } from "../../lib/chatBlock";
@@ -67,8 +67,6 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   // ラベルの条件（README §14.7。lib/searchMarks.ts）。件名・本文のメールの検索に効く。語が空でも条件だけで探せる
   const [marks, setMarks] = useState<SearchMarks>(EMPTY_SEARCH_MARKS);
   // 詳細条件の中のアドレス・ラベルの展開（押して開く）
-  const [showAddrPicker, setShowAddrPicker] = useState(false);
-  const [showLabelPicker, setShowLabelPicker] = useState(false);
   // 詳細条件（README §14.7。以前の Re:Mail 独自フィルターの条件。タブと共通の部品）。テキスト条件は無い（キーワードの欄と対象の選択が代わり）
   const [advanced, setAdvanced] = useState<AdvancedCriteria>(EMPTY_ADVANCED);
   // 画面は条件（キーワード・対象・詳細条件。詳細条件も常に表示）と結果専用画面の2つ。検索ボタンで結果へ、← とブラウザバックで条件へ、× で閉じる（lib/searchRun.ts）
@@ -125,8 +123,6 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     setExpandedAllSections({});
     setAddrFilter([]);
     setMarks(EMPTY_SEARCH_MARKS);
-    setShowAddrPicker(false);
-    setShowLabelPicker(false);
     setAdvanced(EMPTY_ADVANCED);
     setBoxes(defaultBoxes());
     setSelected(new Set());
@@ -529,17 +525,6 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     setAddrFilter([]);
     setMarks(EMPTY_SEARCH_MARKS);
   };
-  const expandRow = (label: string, value: string, open: boolean, onToggle: () => void) => (
-    <button type="button" aria-expanded={open} onClick={onToggle}
-      className="w-full flex items-center justify-between gap-2 min-h-tap px-3 rounded-xl bg-surface-2 text-sm text-fg-2 hover:bg-hover transition">
-      <span className="font-bold">{label}</span>
-      <span className="flex items-center gap-2 min-w-0 text-xs text-muted">
-        <span className="truncate">{value}</span>
-        <svg aria-hidden="true" viewBox="0 0 16 16" className={`w-4 h-4 flex-shrink-0 transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4" /></svg>
-      </span>
-    </button>
-  );
-
   const inResults = view === "results" && !!applied;
   return (
     <SheetNavContext.Provider value={{ closeAll: handleClose }}>
@@ -568,45 +553,37 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           {/* 詳細条件（常に表示。アドレス・ラベル・場所・方向など。タブと共通の部品） */}
           <DetailConditions on={detailOn} summary={detailSummary} onClear={clearDetail}>
                 {addressOptions.length > 1 && (
-                  <div>
-                    {expandRow("アドレス", addrFilter.length === 0 ? "すべて" : addrFilter.join("・"), showAddrPicker, () => setShowAddrPicker(v => !v))}
-                    {showAddrPicker && (
-                      <div className="mt-2 px-1">
-                        <div className="flex flex-wrap gap-1.5">
-                          <Chip selected={addrFilter.length === 0} onClick={() => setAddrFilter([])}>すべて</Chip>
-                          {addressOptions.map(o => (
-                            <Chip key={o.address} title={`${o.address}（${o.account}）`} selected={addrFilter.includes(o.address)}
-                              onClick={() => setAddrFilter(prev => (prev.includes(o.address) ? prev.filter(a => a !== o.address) : [...prev, o.address]))}
-                              className="truncate max-w-[220px]">{o.address}</Chip>
-                          ))}
-                        </div>
-                        <div className="text-[11px] text-faint mt-1">選んだアドレスで受け取った・送ったメールだけを、そのアドレスのアカウントで探します</div>
-                      </div>
-                    )}
-                  </div>
+                  <MultiPickRow label="アドレス" value={addrFilter.length === 0 ? "すべて" : addrFilter.join("・")}
+                    footnote="選んだアドレスで受け取った・送ったメールだけを、そのアドレスのアカウントで探します">
+                    <div className="flex flex-wrap gap-1.5">
+                      <Chip selected={addrFilter.length === 0} onClick={() => setAddrFilter([])}>すべて</Chip>
+                      {addressOptions.map(o => (
+                        <Chip key={o.address} title={`${o.address}（${o.account}）`} selected={addrFilter.includes(o.address)}
+                          onClick={() => setAddrFilter(prev => (prev.includes(o.address) ? prev.filter(a => a !== o.address) : [...prev, o.address]))}
+                          className="truncate max-w-[220px]">{o.address}</Chip>
+                      ))}
+                    </div>
+                  </MultiPickRow>
                 )}
                 {/* ラベル（アカウントごと。選んだアドレスのアカウントのラベルを出す。件名・本文のメールの検索に効く。スター付き・重要は下の条件の方） */}
-                <div>
-                  {expandRow("ラベル", labelCount > 0 ? `${labelCount}件` : "指定しない", showLabelPicker, () => setShowLabelPicker(v => !v))}
-                  {showLabelPicker && (
-                    <div className="mt-2 px-1 space-y-2 max-h-60 overflow-y-auto">
-                      {searchAccountList.filter(a => isAccountFilterVisible(a)).map(acct => {
-                        const st = app.state.labelsByAccount[acct];
-                        const list = selectableLabels(st?.labels || []);
-                        const picked = Object.entries(marks.labels).find(([k]) => k.toLowerCase() === acct.toLowerCase())?.[1] || [];
-                        return (
-                          <div key={acct}>
-                            {searchAccountList.length > 1 && <div className="text-[11px] text-faint mb-0.5 truncate">{acct}</div>}
-                            {st?.status === "loading" && list.length === 0 ? <div className="text-[11px] text-faint">ラベルを読み込んでいます…</div>
-                              : (st?.status === "error" || st?.status === "reauth") && list.length === 0 ? <div className="text-[11px] text-danger-fg">ラベルを読み込めませんでした</div>
-                              : <LabelChoiceList labels={list} stateOf={(id) => (picked.includes(id) ? "all" : "none")} onToggle={(id) => setMarks(m => toggleSearchLabel(m, acct, id))} />}
-                          </div>
-                        );
-                      })}
-                      <div className="text-[11px] text-faint">選んだラベルがすべて付いたメールを探します。ラベルを選んだアカウントのメールだけが対象です（アドレスを選ぶと、そのアカウントのラベルだけを出します）。</div>
-                    </div>
-                  )}
-                </div>
+                <MultiPickRow label="ラベル" value={labelCount > 0 ? `${labelCount}件` : "指定しない"}
+                  footnote="選んだラベルがすべて付いたメールを探します。ラベルを選んだアカウントのメールだけが対象です（アドレスを選ぶと、そのアカウントのラベルだけを出します）。">
+                  <div className="space-y-2">
+                    {searchAccountList.filter(a => isAccountFilterVisible(a)).map(acct => {
+                      const st = app.state.labelsByAccount[acct];
+                      const list = selectableLabels(st?.labels || []);
+                      const picked = Object.entries(marks.labels).find(([k]) => k.toLowerCase() === acct.toLowerCase())?.[1] || [];
+                      return (
+                        <div key={acct}>
+                          {searchAccountList.length > 1 && <div className="text-[11px] text-faint mb-0.5 truncate">{acct}</div>}
+                          {st?.status === "loading" && list.length === 0 ? <div className="text-[11px] text-faint">ラベルを読み込んでいます…</div>
+                            : (st?.status === "error" || st?.status === "reauth") && list.length === 0 ? <div className="text-[11px] text-danger-fg">ラベルを読み込めませんでした</div>
+                            : <LabelChoiceList labels={list} stateOf={(id) => (picked.includes(id) ? "all" : "none")} onToggle={(id) => setMarks(m => toggleSearchLabel(m, acct, id))} />}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </MultiPickRow>
                 {/* 条件セット1つ（場所も中。OR は出さない。テキスト条件は上のキーワードの欄と対象の選択、受け取ったアドレスは上のアドレスで選ぶ） */}
                 <ConditionSetForm value={{ ...set0, boxes }} showText={false} placesNote="選ばなければすべての場所。初めは一覧に出している場所とアーカイブ"
                   onChange={({ boxes: b, ...rest }) => { setBoxes((b || []) as BoxKey[]); putSet0(rest); }} />

@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import { Button, Checkbox, DatePicker, FIELD_INPUT, Select } from "../kit";
+import { Button, Checkbox, DatePicker, FIELD_INPUT, MultiPickRow, Select } from "../kit";
 import type { FindBarBoxKey, TextField, TextRule } from "../../lib/filterMatch";
 import { TEXT_FIELD_LABELS } from "../../lib/filterSummary";
 import { ADVANCED_BOX_LABELS, placeChoices, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
@@ -136,14 +136,13 @@ export function ConditionSetForm({ value, onChange, showText = true, ownAddressO
     <div className="space-y-4">
       <PlacesPicker value={value.boxes} onChange={(b) => set("boxes", b)} note={placesNote} />
       {ownAddressOptions && (ownShown.length >= 2 || (value.ownAddresses?.length ?? 0) > 0) && (
-        <div>
-          <div className="text-xs font-bold text-muted mb-1">受け取ったアドレス（選ばなければ問わない）</div>
+        <MultiPickRow label="受け取ったアドレス" value={(value.ownAddresses?.length ?? 0) === 0 ? "問わない" : value.ownAddresses!.join("・")} footnote="選ばなければ問わない">
           <div className="flex flex-wrap gap-1.5 text-xs font-bold">
             {ownShown.map(a => (
               <button key={a} type="button" title={a} aria-pressed={!!value.ownAddresses?.includes(a)} onClick={() => set("ownAddresses", toggleIn(value.ownAddresses, a))} className={`${pill(!!value.ownAddresses?.includes(a))} truncate max-w-[220px]`}>{a}</button>
             ))}
           </div>
-        </div>
+        </MultiPickRow>
       )}
       <div>
         <div className="text-xs font-bold text-muted mb-1.5">方向（受信／送信）</div>

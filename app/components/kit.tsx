@@ -4,7 +4,7 @@
 // 色・角丸・動きは globals.css のトークン（bg-app・text-fg・bg-primary・rounded-card など）だけで決め、ライト／ダークはトークンで切り替わる。
 // タップ領域はタッチ端末で最低44px（min-h-tap）。キーボード操作・フォーカスの印・読み上げのラベルはここで持つ。
 // 判定（矢印キーの移動・3つの状態・バッジの数・選択肢の検索）は app/lib/uiKit.ts、日付選択の判定は app/lib/calendar.ts
-import { createContext, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ariaChecked, badgeLabel, createOverlayStack, filterOptions, isNavKey, moveIndex, popoverPlacement, selectUsesModal, type CheckState } from "../lib/uiKit";
 import { WEEKDAY_LABELS, displayDate, formatDateInput, inRange, isCalendarKey, monthGrid, moveDate, parseDateInput, shiftMonth, todayInput, type YMD } from "../lib/calendar";
@@ -366,6 +366,37 @@ export function OptionSheet<T extends string>({ onClose, label, options, value, 
   );
 }
 const MAX_OPTION_SEARCH_INPUT = 60;
+
+// ---- 複数選択の∨の行（検索のアドレス・ラベル、タブの受け取ったアドレス）。押すと「モーダルの上のモーダル」で選ぶ ----
+// × と「決定」はこのモーダルだけを閉じる（下の設定・検索は閉じない）。選ぶとすぐ反映する（保存形式・意味は呼び出し側のまま）
+export function MultiPickRow({ label, value, children, footnote }: { label: string; value: string; children: ReactNode; footnote?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => { setOpen(false); buttonRef.current?.focus(); }, []);
+  useBackCloses(open, close, !!useContext(SheetNavContext));
+  return (
+    <>
+      <button ref={buttonRef} type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
+        className="w-full flex items-center justify-between gap-2 min-h-tap px-3 rounded-xl bg-surface-2 text-sm text-fg-2 hover:bg-hover transition">
+        <span className="font-bold">{label}</span>
+        <span className="flex items-center gap-2 min-w-0 text-xs text-muted">
+          <span className="truncate">{value}</span>
+          <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4" /></svg>
+        </span>
+      </button>
+      {open && (
+        <Sheet onClose={close} label={label} z="z-[95]" page portal>
+          <SheetHeader title={label} onClose={close} />
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-4">
+            {children}
+            {footnote && <div className="text-[11px] text-faint mt-2">{footnote}</div>}
+          </div>
+          <SheetFooter><Button variant="primary" onClick={close}>決定</Button></SheetFooter>
+        </Sheet>
+      )}
+    </>
+  );
+}
 
 // ---- 選択（ドロップダウンの代わり。押すとスマホは下からのシート、PC はボタンの下に一覧を出す。searchable なら両方とも検索できるシート） ----
 // size が "field" のときは、入力欄（FIELD_INPUT）と同じ高さ・丸み・文字の大きさ（テキスト条件の対象・含む／含まない）
