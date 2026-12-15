@@ -6,7 +6,7 @@
 // 判定（矢印キーの移動・3つの状態・バッジの数・選択肢の検索）は app/lib/uiKit.ts、日付選択の判定は app/lib/calendar.ts
 import { createContext, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ariaChecked, badgeLabel, filterOptions, isNavKey, moveIndex, popoverPlacement, type CheckState } from "../lib/uiKit";
+import { ariaChecked, badgeLabel, createOverlayStack, filterOptions, isNavKey, moveIndex, popoverPlacement, selectUsesModal, type CheckState } from "../lib/uiKit";
 import { WEEKDAY_LABELS, displayDate, formatDateInput, inRange, isCalendarKey, monthGrid, moveDate, parseDateInput, shiftMonth, todayInput, type YMD } from "../lib/calendar";
 import { avatarHue, avatarInitial } from "../lib/chatListUi";
 import { menuHistory } from "../lib/menuHistory";
@@ -168,11 +168,11 @@ export function RadioGroup<T extends string>({ value, options, onChange, label, 
 
 // ---- シート（スマホは下から、PC は中央のダイアログ） ----
 // Esc で閉じられる開いているシート（後ろほど上）
-const escapeStack: object[] = [];
+const escapeStack = createOverlayStack<object>();
 // onClose を渡したときだけ、外側を押す・Esc で閉じる（渡さないときは中の「閉じる」だけで閉じる）。
 // 高さの上限は、メイン画面のヘッダーの下端（3.5rem）まで（シートの上端がヘッダーとタブの境界に来る）。
 // page のときは中を SheetPage（見出し・スクロールする中身・フッター）で組む（見出しとフッターは動かず、中身だけスクロールする）
-export function Sheet({ open = true, onClose, label, className, children, z = "z-50", page = false }: { open?: boolean; onClose?: () => void; label?: string; className?: string; children: ReactNode; z?: string; page?: boolean }) {
+export function Sheet({ open = true, onClose, label, className, children, z = "z-50", page = false, portal = false }: { open?: boolean; onClose?: () => void; label?: string; className?: string; children: ReactNode; z?: string; page?: boolean; portal?: boolean }) {
   const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -185,12 +185,12 @@ export function Sheet({ open = true, onClose, label, className, children, z = "z
     // Esc はいちばん上のシートだけを閉じる（設定の中の選択シートで Esc を押して、設定まで閉じないように）
     const me = {};
     escapeStack.push(me);
-    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape" && escapeStack[escapeStack.length - 1] === me) { e.stopPropagation(); onClose(); } };
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape" && escapeStack.top() === me) { e.stopPropagation(); onClose(); } };
     window.addEventListener("keydown", onKey);
-    return () => { window.removeEventListener("keydown", onKey); const i = escapeStack.lastIndexOf(me); if (i >= 0) escapeStack.splice(i, 1); };
+    return () => { window.removeEventListener("keydown", onKey); escapeStack.remove(me); };
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  const sheet = (
     <div className={cx("fixed inset-0 bg-scrim flex items-end justify-center sm:items-center sm:p-4 rm-fade-in", z)}
       onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose?.(); }}>
       <div ref={panelRef} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
@@ -202,12 +202,16 @@ export function Sheet({ open = true, onClose, label, className, children, z = "z
       </div>
     </div>
   );
+  // portal のときは body の直下に出す。変形（transform・translate）のある祖先の中だと、fixed の位置がその祖先の箱を基準にずれて正しく表示されないため
+  // （検索の「すべて」「含む」の∨で起きていた。選択肢・日付のシートは、開いているシートの上にもう1枚重ねるので portal にする）
+  return portal && typeof document !== "undefined" ? createPortal(sheet, document.body) : sheet;
 }
 
 // ---- 画面の見出し・フッター（設定・検索とその中の画面・選択シート・日付で共通。README §14.1） ----
 // 右上の × は常に出し、その画面全体（設定なら設定全体、検索なら検索全体）を閉じる。左上の ← は戻る画面があるときだけ出し、1つ前の画面へ戻る。
 // × と ← は同じ大きさ（44px の丸いボタン・20px のアイコン）。設定・検索は SheetNavContext で「全体を閉じる」を渡し、
-// 中で開く選択シート・日付は ← でそのシートだけを閉じて親に戻り、× で全体を閉じる（範囲の外で開いたシートは × でそのシートを閉じる）
+// 中の画面（移動先・削除の確認・ラベル）は ← でその画面だけを閉じて親に戻り、× で全体を閉じる。
+// ∨の選択肢と日付選択は「モーダルの上のモーダル」で、← は無く、× はその上のモーダルだけを閉じる（下の設定・検索は閉じない。2026-12-15）
 export type SheetNav = { closeAll: () => void };
 export const SheetNavContext = createContext<SheetNav | null>(null);
 const NAV_BUTTON = "w-11 h-11 inline-flex items-center justify-center rounded-full text-muted hover:text-fg hover:bg-hover focus-visible:bg-hover transition flex-shrink-0";
@@ -316,8 +320,7 @@ export function OptionSheet<T extends string>({ onClose, label, options, value, 
   const [query, setQuery] = useState("");
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  const subNav = useSubSheetNav(onClose);
-  // 設定・検索の中では、端末の「戻る」キーでこのシートだけを閉じる（← と同じ）
+  // 設定・検索の中では、端末の「戻る」キーでこのシートだけを閉じる（× と同じ。下の設定・検索は閉じない）
   useBackCloses(true, onClose, !!useContext(SheetNavContext));
   const shown = searchable ? filterOptions(options.map(o => ({ ...o, text: optionText(o) })), query) : options;
   useEffect(() => {
@@ -333,9 +336,9 @@ export function OptionSheet<T extends string>({ onClose, label, options, value, 
     if (next >= 0) refs.current[next]?.focus();
   };
   return (
-    <Sheet onClose={onClose} label={label} z={z}>
+    <Sheet onClose={onClose} label={label} z={z} portal>
       <div onKeyDown={onKeyDown}>
-        <SheetHeader title={label} {...subNav} />
+        <SheetHeader title={label} onClose={onClose} />
         {searchable && (
           <div className="px-3 pb-2">
             <input ref={inputRef} type="search" value={query} maxLength={MAX_OPTION_SEARCH_INPUT} onChange={e => setQuery(e.target.value)} placeholder="検索" aria-label={`${label}を検索`}
@@ -378,17 +381,19 @@ export function Select<T extends string>({ value, options, onChange, label, disa
   const current = options.find(o => o.value === value);
   const close = () => { setOpen(false); buttonRef.current?.focus(); };
   const openList = () => { setActive(options.findIndex(o => o.value === value)); setPlace(null); setOpen(true); };
-  const subNav = useSubSheetNav(close);
-  // 設定・検索の中では、端末の「戻る」キーで一覧だけを閉じる（検索できる一覧は OptionSheet の側で積む）
-  useBackCloses(open && !searchable, close, !!useContext(SheetNavContext));
+  // 設定・検索などシートの中では、PC・スマホとも「モーダルの上のモーダル」（OptionSheet。戻るキーの履歴もそちらで積む）。
+  // 外では、スマホは下からのシート、PC はボタンの下の一覧
+  const inSheet = !!useContext(SheetNavContext);
+  const modal = searchable || selectUsesModal(inSheet);
+  const sheetRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => { const t = e.target as Node; if (!wrapRef.current?.contains(t) && !popRef.current?.contains(t)) setOpen(false); };
+    if (!open || modal) return;
+    const onDown = (e: PointerEvent) => { const t = e.target as Node; if (!wrapRef.current?.contains(t) && !popRef.current?.contains(t) && !sheetRef.current?.contains(t)) setOpen(false); };
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
-  }, [open]);
+  }, [open, modal]);
   useEffect(() => {
-    if (!open || searchable) return;
+    if (!open || modal) return;
     const update = () => { const r = buttonRef.current?.getBoundingClientRect(); if (r) setPlace(popoverPlacement(r, window.innerHeight, 288)); };
     update();
     // 外側の箱をスクロール・画面の大きさを変えたら付いていく（一覧の中のスクロールは除く）
@@ -396,7 +401,7 @@ export function Select<T extends string>({ value, options, onChange, label, disa
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", update);
     return () => { window.removeEventListener("scroll", onScroll, true); window.removeEventListener("resize", update); };
-  }, [open, searchable]);
+  }, [open, modal]);
   const pick = (i: number) => { const o = options[i]; if (!o || o.disabled) return; onChange(o.value); close(); };
   const onKeyDown = (e: KeyboardEvent) => {
     if (!open) {
@@ -432,8 +437,8 @@ export function Select<T extends string>({ value, options, onChange, label, disa
         <span className="min-w-0 truncate">{current?.label ?? ""}</span>
         <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("w-4 h-4 flex-shrink-0 text-muted transition-transform", open && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4" /></svg>
       </button>
-      {open && searchable && <OptionSheet label={label} options={options} value={value} onChange={onChange} onClose={close} searchable />}
-      {open && !searchable && (
+      {open && modal && <OptionSheet label={label} options={options} value={value} onChange={onChange} onClose={close} searchable={searchable} />}
+      {open && !modal && (
         <>
           {/* PC：ボタンの下（入らなければ上）に重ねる。body に出すのは、スクロールする箱（送信先の一覧など）に切られて Cc／Bcc が選べなかったため（2026-12-15） */}
           {place && createPortal(
@@ -442,7 +447,7 @@ export function Select<T extends string>({ value, options, onChange, label, disa
             document.body,
           )}
           {/* スマホ：下からのシート */}
-          <div className="sm:hidden"><Sheet onClose={close} label={label} z="z-[95]"><SheetHeader title={label} {...subNav} />{list}</Sheet></div>
+          <div ref={sheetRef} className="sm:hidden"><Sheet onClose={close} label={label} z="z-[95]" portal><SheetHeader title={label} onClose={close} />{list}</Sheet></div>
         </>
       )}
     </div>
@@ -633,7 +638,6 @@ export function DatePicker({ value, onChange, label, min, max, placeholder = "�
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const close = () => { setOpen(false); buttonRef.current?.focus(); };
-  const subNav = useSubSheetNav(close);
   useBackCloses(open, close, !!useContext(SheetNavContext));
   const text = displayDate(value);
   return (
@@ -644,8 +648,8 @@ export function DatePicker({ value, onChange, label, min, max, placeholder = "�
         <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 flex-shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ROW_ICON_PATHS.calendar} /></svg>
       </button>
       {open && (
-        <Sheet onClose={close} label={label} z="z-[95]">
-          <SheetHeader title={label} {...subNav} />
+        <Sheet onClose={close} label={label} z="z-[95]" portal>
+          <SheetHeader title={label} onClose={close} />
           <Calendar value={value} min={min} max={max} onPick={d => { onChange(d); close(); }} onClear={() => { onChange(""); close(); }} />
         </Sheet>
       )}

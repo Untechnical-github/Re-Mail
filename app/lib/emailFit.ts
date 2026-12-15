@@ -31,3 +31,9 @@ export function fitScaleFor(frameWidth: number, naturalWidth: number): number {
   if (f === 0) return 1;
   return Math.max(0.01, Math.min(1, f / n));
 }
+
+/** 測り直したあとの倍率：まだ拡大していない（前回の「全体が収まる倍率」のまま）なら新しい倍率に合わせ、拡大済みなら保つ（新しい倍率未満にはしない） */
+export function refitScale(current: number, prevFit: number, newFit: number): number {
+  if (current <= prevFit * 1.001) return newFit;
+  return Math.max(newFit, current);
+}

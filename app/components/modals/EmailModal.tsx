@@ -7,7 +7,7 @@ import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { BOX_LABELS } from "../../lib/visibleBoxes";
 import { Sheet, SheetHeader } from "../kit";
 import { momentumStep, MOMENTUM_MIN_SPEED, MOMENTUM_STALE_MS } from "../../lib/panMomentum";
-import { naturalContentWidth, fitScaleFor, MAX_MEASURED_ELEMENTS } from "../../lib/emailFit";
+import { naturalContentWidth, fitScaleFor, refitScale, MAX_MEASURED_ELEMENTS } from "../../lib/emailFit";
 
 type Point = { x: number; y: number };
 // 本文の iframe のパン・ピンチズーム（座標は iframe の中の座標）。iframe を読み込むたびに作り直す
@@ -79,58 +79,70 @@ export function EmailModal({ app }: { app: MailAppHook }) {
     let clamp = () => {};
     let updateTransform = () => {};
 
-    try {
-      // overflow 設定前に自然な寸法を計測（設定後は scrollWidth が clientWidth に変わるため）
-      let maxChildRight = 0;
-      const bodyLeft = bodyEl.getBoundingClientRect().left;
-      const all = bodyEl.querySelectorAll("*");
-      for (let i = 0; i < all.length && i < MAX_MEASURED_ELEMENTS; i++) {
-        const r = all[i].getBoundingClientRect();
-        if (r.width > 0 && r.right - bodyLeft > maxChildRight) maxChildRight = r.right - bodyLeft;
+    // 自然な幅を測り直して倍率を決める。画像・フォントの読み込み後に本文が広がることがあるので何度か呼ぶ。
+    // 測る間は前回の body 幅の固定と transform を外す（固定したままだと自然な幅が測れず、transform は座標を縮めてしまう）。
+    // 利用者がまだ拡大していない間は全体が収まる倍率に合わせ直し、拡大済みなら倍率は保つ。
+    const measure = () => {
+      try {
+        bodyEl.style.transform = 'none';
+        bodyEl.style.width = '';
+        let maxChildRight = 0;
+        const bodyLeft = bodyEl.getBoundingClientRect().left;
+        const all = bodyEl.querySelectorAll("*");
+        for (let i = 0; i < all.length && i < MAX_MEASURED_ELEMENTS; i++) {
+          const r = all[i].getBoundingClientRect();
+          if (r.width > 0 && r.right - bodyLeft > maxChildRight) maxChildRight = r.right - bodyLeft;
+        }
+        naturalWidth = naturalContentWidth({
+          bodyScrollWidth: bodyEl.scrollWidth,
+          rootScrollWidth: htmlEl.scrollWidth,
+          maxChildRight,
+          bodyPaddingRight: parseFloat(doc.defaultView?.getComputedStyle(bodyEl).paddingRight ?? "0") || 0,
+        });
+        naturalHeight = Math.max(bodyEl.scrollHeight, 1);
+        frameWidth = Math.max(iframe.clientWidth, 1);
+        frameHeight = Math.max(iframe.clientHeight, 1);
+
+        // body 幅を固定（リフロー防止）。html は元の iframe サイズのまま（広げるとメールの
+        // メディアクエリが「デスクトップ幅」と誤認して再レイアウトし、見切れの原因になる）。
+        // body の overflow は触らない（hidden だと、後から広がった分が body の箱で切れる）
+        bodyEl.style.width = naturalWidth + 'px';
+        htmlEl.style.overflow = 'hidden'; // ネイティブスクロール無効化（transform で制御するため）
+
+        const prevFit = fitScale;
+        fitScale = fitScaleFor(frameWidth, naturalWidth);
+        state.scale = refitScale(state.scale, prevFit, fitScale);
+        if (state.scale <= fitScale) state.x = 0;
+        clamp();
+        updateTransform();
+      } catch (e) {
+        logError("attachment.imageZoom", {}, e);
+      } finally {
+        bodyEl.style.opacity = '1'; // 測定の成否に関わらず必ず表示する（flash 防止 兼 フォールバック）
       }
-      naturalWidth = naturalContentWidth({
-        bodyScrollWidth: bodyEl.scrollWidth,
-        rootScrollWidth: htmlEl.scrollWidth,
-        maxChildRight,
-        bodyPaddingRight: parseFloat(doc.defaultView?.getComputedStyle(bodyEl).paddingRight ?? "0") || 0,
-      });
-      naturalHeight = Math.max(bodyEl.scrollHeight, 1);
-      frameWidth = Math.max(iframe.clientWidth, 1);
-      frameHeight = Math.max(iframe.clientHeight, 1);
+    };
+    clamp = () => {
+      const cW = naturalWidth * state.scale;
+      const cH = naturalHeight * state.scale;
+      state.x = cW <= frameWidth ? 0 : Math.max(frameWidth - cW, Math.min(0, state.x));
+      state.y = cH <= frameHeight ? 0 : Math.max(frameHeight - cH, Math.min(0, state.y));
+    };
+    updateTransform = () => {
+      bodyEl.style.transform = `translate3d(${state.x}px,${state.y}px,0) scale(${state.scale})`;
+    };
+    measure();
 
-      // body 幅を固定（リフロー防止）。html 自体は元のiframeサイズ（frameWidth/frameHeight）の
-      // ままにする。overflow:hidden のクリップはhtmlの実サイズ基準で働くため、htmlを広げなくても
-      // transform（scale + translate）で body の任意の位置を映すことができる。
-      // ★以前は html を naturalWidth*5 に拡げていたが、レスポンシブなメールテンプレート
-      // （メディアクエリでレイアウトを切り替えるもの）だと、この幅の変更でメール内のCSSが
-      // 「デスクトップ幅」と誤認して再レイアウトしてしまい、幅を固定したbody内で内容が
-      // はみ出す→拡大時に右側が見切れる/欠けるという不具合の原因になっていた
-      bodyEl.style.width = naturalWidth + 'px';
-
-      // ネイティブスクロール無効化（transform で制御するため）
-      htmlEl.style.overflow = 'hidden';
-      bodyEl.style.overflow = 'hidden';
-      fitScale = fitScaleFor(frameWidth, naturalWidth);
-      state.scale = fitScale;
-
-      updateTransform = () => {
-        bodyEl.style.transform = `translate3d(${state.x}px,${state.y}px,0) scale(${state.scale})`;
-      };
-
-      clamp = () => {
-        const cW = naturalWidth * state.scale;
-        const cH = naturalHeight * state.scale;
-        state.x = cW <= frameWidth ? 0 : Math.max(frameWidth - cW, Math.min(0, state.x));
-        state.y = cH <= frameHeight ? 0 : Math.max(frameHeight - cH, Math.min(0, state.y));
-      };
-
-      clamp();
-      updateTransform();
-    } catch (e) {
-      logError("attachment.imageZoom", {}, e);
-    } finally {
-      bodyEl.style.opacity = '1'; // ズーム設定の成否に関わらず必ず表示する（flash 防止 兼 フォールバック）
-    }
+    // 画像・フォント・ページ全体の読み込み後に測り直す（連続して呼ばれても1フレームに1回）
+    let rafId = 0;
+    const remeasure = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => { rafId = 0; measure(); });
+    };
+    doc.addEventListener('load', remeasure, true); // 画像の load は伝播しないのでキャプチャで受ける
+    doc.addEventListener('error', remeasure, true);
+    doc.defaultView?.addEventListener('load', remeasure);
+    void doc.fonts?.ready.then(remeasure).catch(() => {});
+    const timers = [300, 1200].map(ms => window.setTimeout(remeasure, ms));
 
     // カーソル/ピンチ中心を固定してズーム
     const applyZoom = (newScale: number, pivotX: number, pivotY: number) => {
@@ -306,6 +318,8 @@ export function EmailModal({ app }: { app: MailAppHook }) {
       window.removeEventListener('mousemove', onWinMouseMove);
       window.removeEventListener('mouseup', onWinMouseUp);
       stopMomentum();
+      timers.forEach(window.clearTimeout);
+      if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, []);
 

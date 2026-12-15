@@ -99,6 +99,24 @@ export function sanitizeAdvancedSet(v: unknown): AdvancedSet | null {
   return Object.keys(set).length > 0 ? set : null;
 }
 
+// ---- 場所の選択肢から「送信済み」を外した（2026-12-15。方向で送信／受信を選べるため） ----
+// 選択肢に出す場所。送信済みは出さない。ただし、保存済みの値に入っているときだけは出す（別の場所を混ぜて選んだ古い値を、利用者が外せるように）
+export function placeChoices(current?: readonly FindBarBoxKey[]): FindBarBoxKey[] {
+  return BOX_KEYS.filter(k => k !== "sent" || !!current?.includes("sent"));
+}
+// 保存済みの値の読み替え：場所が「送信済み」だけで方向が空なら、場所を外して方向＝送信にする（送ったメールだけ、という意味は変わらない）。
+// 方向が決まっているとき・ほかの場所と混ざっているときは、そのまま（判定は今まで通り。場所の判定は送信済みを残している）
+export function readSentPlace<S extends AdvancedSet>(s: S): S {
+  if (s.boxes?.length !== 1 || s.boxes[0] !== "sent" || s.direction) return s;
+  const { boxes: _boxes, ...rest } = s; // eslint-disable-line @typescript-eslint/no-unused-vars -- 場所だけ外す
+  return { ...rest, direction: "sent" } as S;
+}
+// 検索の場所：初期値のまま（利用者が選び直していない）で、一覧に送信済みを出しているときは、選択肢に無い送信済みも探す（初期値は「表示中の場所＋アーカイブ」のまま）。
+// 選び直したら、選んだ場所だけ
+export function searchBoxesWithSent(boxes: readonly FindBarBoxKey[], shownDefaults: readonly FindBarBoxKey[], sentShown: boolean): FindBarBoxKey[] {
+  return sentShown && sameBoxes(boxes, shownDefaults) && boxes.length > 0 ? [...boxes, "sent"] : [...boxes];
+}
+
 // 空の語・空の期間・空の添付名・空の場所を落とした条件セット（何も無ければ null。画面の入力から作るとき）
 export function cleanConditionSet<S extends AdvancedSet>(s: S): S | null {
   const next: S = { ...s };
@@ -177,8 +195,9 @@ export function sanitizeAdvanced(v: unknown): AdvancedCriteria {
   const outerOwn = sanitizeOwn(o.ownAddresses);
   const outer: Pick<AdvancedSet, "boxes" | "ownAddresses"> = { ...(outerBoxes.length ? { boxes: outerBoxes } : {}), ...(outerOwn.length ? { ownAddresses: outerOwn } : {}) };
   const sets = (Array.isArray(o.conditionSets) ? o.conditionSets : []).slice(0, MAX_ADVANCED_SETS).map(sanitizeAdvancedSet).filter((s): s is AdvancedSet => !!s);
-  if (sets.length === 0) return { conditionSets: Object.keys(outer).length > 0 ? [outer] : [] };
-  return { conditionSets: sets.map(s => ({ ...outer, ...s })) };
+  // 外の条件を各セットへ引き継いだあとで、場所＝送信済みだけのものを方向＝送信に読み替える（セット自身の場所が外の場所を上書きしてから）
+  if (sets.length === 0) return { conditionSets: Object.keys(outer).length > 0 ? [readSentPlace(outer)] : [] };
+  return { conditionSets: sets.map(s => readSentPlace({ ...outer, ...s })) };
 }
 
 // 条件セット1つの短い説明（場所・受け取ったアドレスも）

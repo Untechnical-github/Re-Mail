@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { naturalContentWidth, fitScaleFor } from "./emailFit";
+import { naturalContentWidth, fitScaleFor, refitScale } from "./emailFit";
 
 describe("naturalContentWidth（HTMLメールの自然な幅）", () => {
   it("子の右端＋右の余白が scrollWidth より大きければそれを採る（右が見切れない）", () => {
@@ -33,5 +33,26 @@ describe("fitScaleFor（開いた直後の倍率）", () => {
   });
   it("枠の幅が測れないときは 1", () => {
     expect(fitScaleFor(0, 800)).toBe(1);
+  });
+});
+
+describe("600px 前後の表組みメール（再現）", () => {
+  const frame = 360;
+  it("初期倍率で右端（子の右端＋右の余白）まで枠に収まる", () => {
+    // 左の余白16px＋幅600pxの表 → 右端616、右の余白16px
+    const natural = naturalContentWidth({ bodyScrollWidth: 616, rootScrollWidth: 360, maxChildRight: 616, bodyPaddingRight: 16 });
+    expect(natural).toBe(632);
+    expect(natural * fitScaleFor(frame, natural)).toBeLessThanOrEqual(frame + 1e-9);
+  });
+  it("画像の読み込み後に幅が広がったら、拡大前なら全体が収まる倍率に合わせ直す", () => {
+    const first = fitScaleFor(frame, 360); // 読み込み前は枠いっぱい（1）
+    expect(first).toBe(1);
+    const next = fitScaleFor(frame, 700);
+    expect(refitScale(1, first, next)).toBe(next);
+    expect(700 * refitScale(1, first, next)).toBeLessThanOrEqual(frame + 1e-9);
+  });
+  it("拡大済みなら倍率を保つ（ただし全体が収まる倍率より小さくはしない）", () => {
+    expect(refitScale(2, 0.5, 0.4)).toBe(2);
+    expect(refitScale(0.6, 0.5, 0.7)).toBe(0.7);
   });
 });

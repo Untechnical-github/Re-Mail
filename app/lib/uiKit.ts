@@ -69,3 +69,20 @@ export function popoverPlacement(
   }
   return { bottom: viewportHeight - anchor.top + POPOVER_GAP, left: anchor.left, width: anchor.width, maxHeight: Math.max(0, Math.min(maxHeight, above)) };
 }
+
+// 重なったシート・モーダルの順番（後ろほど上）。Esc・×・戻るキーは、いちばん上の1枚だけを閉じ、下のものは閉じない
+export function createOverlayStack<T>() {
+  const items: T[] = [];
+  return {
+    push(item: T): void { items.push(item); },
+    /** 閉じたものを取り除く（上にあるものも下にあるものも、他は動かさない） */
+    remove(item: T): void { const i = items.lastIndexOf(item); if (i >= 0) items.splice(i, 1); },
+    top(): T | undefined { return items[items.length - 1]; },
+    size(): number { return items.length; },
+  };
+}
+
+// 選択（∨）の選択肢の出し方：設定・検索などシートの中では、画面の大きさによらず「モーダルの上のモーダル」にする
+export function selectUsesModal(insideSheet: boolean): boolean {
+  return insideSheet;
+}

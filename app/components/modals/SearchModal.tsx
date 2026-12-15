@@ -9,13 +9,12 @@ import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo, LabelChoiceList } fro
 import { EMPTY_SEARCH_MARKS, emailMatchesMarks, hasSearchMarks, toggleSearchLabel, searchAddressOptions, accountsForAddresses, matchesSelectedAddress, type SearchMarks } from "../../lib/searchMarks";
 import { selectableLabels } from "../../lib/gmailLabels";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
-import { EMPTY_ADVANCED, MAX_KEYWORD_CHARS, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, sameBoxes, searchAdvanced, summarizeAdvancedSet, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
+import { EMPTY_ADVANCED, MAX_KEYWORD_CHARS, searchBoxesWithSent, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, sameBoxes, searchAdvanced, summarizeAdvancedSet, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
 import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllKeys, toggleKey, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
 import { ConditionSetForm } from "./AdvancedConditionsEditor";
 import { planServerSearch, targetQueryTerm } from "../../lib/searchQuery";
-import { SEARCH_TARGETS, SEARCH_TARGET_LABELS, SEARCH_MODE_LABELS, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, type AppliedSearch, type SearchMode, type SearchTarget } from "../../lib/searchRun";
+import { SEARCH_TARGETS, SEARCH_TARGET_LABELS, SEARCH_MODE_LABELS, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
 import { LabelEditor } from "./LabelEditModal";
-import { nextControlsState, INITIAL_CONTROLS_STATE, type ControlsState } from "../../lib/searchControls";
 import { Button, CheckMark, Chip, FIELD_INPUT, Select, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
 import { menuHistory } from "../../lib/menuHistory";
 
@@ -48,12 +47,15 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const [sortOrder, setSortOrder] = useState<SearchSort>("newest");
   // 場所の絞り込みの初期値は、表示中の場所にアーカイブを足したもの（アーカイブしたチャットは検索から開くため。visibleBoxes.ts の searchBoxDefaults）
   // 場所は「詳細条件」の中で選ぶ（何も選ばなければすべての場所）。初期値から変えたら、語が無くてもそれだけで探せる
-  const defaultBoxes = (): BoxKey[] => {
+  // 場所の選択肢に送信済みは無い（方向で選ぶ）。初期値のまま探すときだけ、一覧に出している送信済みも含める（searchBoxesWithSent）
+  const defaultBoxesAll = (): BoxKey[] => {
     const d = searchBoxDefaults({ inbox: checkInbox, archive: checkArchive, sent: checkSent, spam: checkSpam, trash: checkTrash });
     return (Object.keys(SEARCH_BOX_LABELS) as BoxKey[]).filter(k => d[k]);
   };
+  const defaultBoxes = (): BoxKey[] => defaultBoxesAll().filter(k => k !== "sent");
   const [boxes, setBoxes] = useState<BoxKey[]>(defaultBoxes);
   const boxesChanged = !sameBoxes(boxes, defaultBoxes());
+  const searchBoxes = searchBoxesWithSent(boxes, defaultBoxes(), checkSent) as BoxKey[];
   // 自分のアドレスの選択（README §14.7。アカウントのチェックの代わり。主アドレス・sendAs・受信専用をアカウントをまたいで並べる）。
   // 選んだアドレスでメールを絞り、選んだアドレスのアカウントだけを探す。何も選ばなければすべて（lib/searchMarks.ts）。開くたびに空から始める
   const [addrFilter, setAddrFilter] = useState<string[]>([]);
@@ -67,8 +69,8 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const [showLabelPicker, setShowLabelPicker] = useState(false);
   // 詳細条件（README §14.7。以前の Re:Mail 独自フィルターの条件。タブと共通の部品）。テキスト条件は無い（キーワードの欄と対象の選択が代わり）
   const [advanced, setAdvanced] = useState<AdvancedCriteria>(EMPTY_ADVANCED);
-  // 詳細条件の展開（検索の画面の中で開く。検索ボタンを押したら畳む）
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  // 画面は条件（キーワード・対象・詳細条件。詳細条件も常に表示）と結果専用画面の2つ。検索ボタンで結果へ、← とブラウザバックで条件へ、× で閉じる（lib/searchRun.ts）
+  const [view, setView] = useState<SearchView>("conditions");
   const set0: AdvancedSet = advanced.conditionSets[0] || {};
   const putSet0 = (next: AdvancedSet) => setAdvanced({ conditionSets: Object.keys(next).length > 0 ? [next] : [] });
   // 検索は条件セット1つだけ（OR を使わない）
@@ -81,10 +83,18 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const [bulkPanel, setBulkPanel] = useState<"none" | "move" | "delete" | "labels">("none");
 
   const inputRef = useRef<HTMLInputElement>(null);
-  // 結果を下へスクロールしている間は、入力欄より下の項目（対象・含む／含まない・詳細条件の行）を隠し、上へ戻すと出す（lib/searchControls.ts）
-  const [controlsState, setControlsState] = useState<ControlsState>(INITIAL_CONTROLS_STATE);
-  const controlsHidden = controlsState.hidden;
-  const [controlsFocused, setControlsFocused] = useState(false);
+
+  // 条件の画面へ戻る（← とブラウザバック共通）。結果の選択は外す（アクションバーは結果専用画面にだけある）
+  const leaveResults = () => {
+    setView(v => backToConditions({ view: v }).view);
+    setSelected(new Set());
+    setBulkPanel("none");
+  };
+  // 結果専用画面にいる間は履歴を1つ積む（ブラウザバックは ← と同じ＝条件の画面へ。app/lib/menuHistory.ts）
+  useEffect(() => {
+    if (view !== "results") return;
+    return menuHistory.enter(() => leaveResults());
+  }, [view]);
 
   // モーダルが開いた瞬間に入力を初期化し（結果は出さない）、入力欄にフォーカスする
   useEffect(() => {
@@ -93,7 +103,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     setTarget("all");
     setMode("contains");
     setApplied(null);
-    setControlsState(INITIAL_CONTROLS_STATE);
+    setView("conditions");
     setSortOrder("newest");
     setExpandedAllSections({});
     setAddrFilter([]);
@@ -102,7 +112,6 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     setShowLabelPicker(false);
     setAdvanced(EMPTY_ADVANCED);
     setBoxes(defaultBoxes());
-    setShowAdvanced(false);
     setSelected(new Set());
     setBulkPanel("none");
     const t = setTimeout(() => inputRef.current?.focus(), 50);
@@ -156,7 +165,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   };
   const kwLower = keyword.trim().toLowerCase();
   // 入力中の条件（検索ボタンを押したときに結果の条件になる。ボタンを押せるかと Gmail で探す式もここから決める）
-  const draft: AppliedSearch = { keyword: keyword.trim(), target, mode, advanced: matchAdvanced, marks, addrFilter, boxes };
+  const draft: AppliedSearch = { keyword: keyword.trim(), target, mode, advanced: matchAdvanced, marks, addrFilter, boxes: searchBoxes };
   const draftScope = makeScope(draft);
   const activeAccounts = draftScope.accounts;
   const isAccountFilterVisible = draftScope.visible;
@@ -164,7 +173,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   // 差出人・宛先は from:/to: の式にし、相手の名前・アドレスと「含まない」は語を Gmail に送らない（手元の判定だけ）
   const serverKeyword = mode === "contains" && (target === "all" || target === "subject" || target === "body") ? keyword.trim() : "";
   const targetTerm = targetQueryTerm(target, mode, keyword);
-  const basePlan = planServerSearch({ keyword: serverKeyword, marks: serverMarks, set: setForServer, boxes, defaultBoxes: defaultBoxes() });
+  const basePlan = planServerSearch({ keyword: serverKeyword, marks: serverMarks, set: setForServer, boxes: searchBoxes, defaultBoxes: defaultBoxesAll() });
   const serverPlan = { enabled: basePlan.enabled || !!targetTerm, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm };
   // 「検索」を押せるか：語があるか、詳細条件（ラベル・場所・方向など）がある
   const canSearch = !!kwLower || serverPlan.enabled;
@@ -202,15 +211,15 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     return emailsNeedingBodyForAdvanced(c.advanced, candidates, SEARCH_BODY_LIMIT);
   };
 
-  // 検索ボタン（か Enter）：押した時点の条件を結果にし、詳細条件を畳む（lib/searchRun.ts の pressSearch）。入力中・対象や詳細条件を変えている間は結果を更新しない。
+  // 検索ボタン（か Enter）：押した時点の条件を結果にし、結果専用画面へ進む（lib/searchRun.ts の pressSearch）。入力中・対象や詳細条件を変えている間は結果を更新しない。
   // Gmail への検索と本文の取得もここだけ（README §14.7。API は入力中に呼ばない）。探すのは選んだアドレスのアカウントだけ。
   // 語は件名と本文の検索式、ラベル・スター付き・重要は labelIds、詳細条件と場所はできるものを検索式に足す（serverPlan）。取り込んだメールには手元の判定をもう一度当てる
   const [isServerSearching, setIsServerSearching] = useState(false);
   const runSearch = async () => {
     if (isServerSearching || !canSearch) return;
-    const next = pressSearch({ applied, showAdvanced }, draft, canSearch);
+    const next = pressSearch({ applied, view }, draft, canSearch);
     setApplied(next.applied);
-    setShowAdvanced(next.showAdvanced);
+    setView(next.view);
     setExpandedAllSections({});
     const pending = pendingBodiesFor(draft);
     if (!serverPlan.enabled && pending.length === 0) return;
@@ -444,76 +453,49 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     </button>
   );
 
-  const busyControls = showAdvanced || controlsFocused;
-  const hideControls = controlsHidden && !busyControls;
-  const detailChipRow = (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <Chip selected={detailOn} aria-expanded={showAdvanced} onClick={() => setShowAdvanced(v => !v)}>
-        詳細条件（アドレス・ラベル・場所など）{detailOn && "・指定あり"} {showAdvanced ? "▲" : "▼"}
-      </Chip>
-      {!showAdvanced && <span className="text-faint text-[11px] truncate max-w-[60%]">{detailSummary}</span>}
-    </div>
-  );
+  const inResults = view === "results" && !!applied;
   return (
     <SheetNavContext.Provider value={{ closeAll: handleClose }}>
     <Sheet page onClose={handleClose} label="検索" className="sm:max-w-2xl min-h-[60dvh]">
+      {!inResults ? (
+        <>
         <SheetHeader title="検索" />
-        <div className="px-3 pb-2 border-b border-line flex items-center gap-2 flex-shrink-0">
-          <input
-            ref={inputRef}
-            type="text"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runSearch(); } }}
-            maxLength={MAX_KEYWORD_CHARS}
-            placeholder="キーワードを入力..."
-            aria-label="キーワード"
-            className={`${FIELD_INPUT} flex-1`}
-          />
-          {/* 結果を出すのも、Gmail 本体への検索・本文の取得も、このボタン（か Enter）を押したときだけ */}
-          <button type="button" onClick={() => { void runSearch(); }} disabled={isServerSearching || !canSearch}
-            className="px-5 min-h-12 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint flex-shrink-0">
-            {isServerSearching ? "検索中…" : "検索"}
-          </button>
-        </div>
-        <div
-          className="flex-1 overflow-y-auto overscroll-contain min-h-0"
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            const top = el.scrollTop;
-            setControlsState(st => nextControlsState(st, top, busyControls));
-            // 宛先・アドレス・件名・本文いずれも、まだ読み込んでいないチャットが残っていると
-            // 検索対象に含まれないため、下までスクロールしたら追加読み込みする
-            const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
-            if (scrollHeight - Math.abs(scrollTop) - clientHeight < 50 && !app.state.isLoadingMoreChats && !app.state.chatStatusMessage) {
-              app.actions.handleLoadMoreChats();
-            }
-          }}
-        >
-          {/* 対象と含む／含まない・詳細条件の行（入力欄の直下。スクロールの中で sticky に置き、下へスクロールすると入力欄の裏へ滑って隠れ、上へスクロールすると戻る。高さは変えないので結果は跳ねない。展開中・操作中は隠さない。キーワードが空のときは効かない） */}
-        <div className={`sticky top-0 z-10 bg-app transition-transform duration-[250ms] ease-out ${hideControls ? "-translate-y-full" : "translate-y-0"}`}
-          inert={hideControls || undefined} aria-hidden={hideControls || undefined}
-          onFocus={() => setControlsFocused(true)} onBlur={() => setControlsFocused(false)}>
-          <div>
-            <div className="px-3 py-2 border-b border-line flex flex-wrap items-center gap-1.5">
-              <Select size="field" label="対象" className="flex-1 min-w-[8rem]" value={target} onChange={setTarget}
-                options={SEARCH_TARGETS.map(t => ({ value: t, label: SEARCH_TARGET_LABELS[t] }))} />
-              <Select size="field" label="含む／含まない" className="w-32 flex-shrink-0" value={mode} onChange={setMode}
-                options={(Object.keys(SEARCH_MODE_LABELS) as SearchMode[]).map(m => ({ value: m, label: SEARCH_MODE_LABELS[m] }))} />
-            </div>
-            {!showAdvanced && <div className="px-3 py-2 border-b border-line">{detailChipRow}</div>}
+        <div className="flex-1 overflow-y-auto overscroll-contain min-h-0">
+          <div className="px-3 pb-2 border-b border-line flex items-center gap-2">
+            <input
+              ref={inputRef}
+              type="text"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runSearch(); } }}
+              maxLength={MAX_KEYWORD_CHARS}
+              placeholder="キーワードを入力..."
+              aria-label="キーワード"
+              className={`${FIELD_INPUT} flex-1`}
+            />
+            {/* 結果を出すのも、Gmail 本体への検索・本文の取得も、このボタン（か Enter）を押したときだけ。押すと結果専用画面へ進む */}
+            <button type="button" onClick={() => { void runSearch(); }} disabled={isServerSearching || !canSearch}
+              className="px-5 min-h-12 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint flex-shrink-0">
+              {isServerSearching ? "検索中…" : "検索"}
+            </button>
           </div>
-        </div>
+          {/* 対象と含む／含まない（キーワードが空のときは効かない） */}
+          <div className="px-3 py-2 border-b border-line flex flex-wrap items-center gap-1.5">
+            <Select size="field" label="対象" className="flex-1 min-w-[8rem]" value={target} onChange={setTarget}
+              options={SEARCH_TARGETS.map(t => ({ value: t, label: SEARCH_TARGET_LABELS[t] }))} />
+            <Select size="field" label="含む／含まない" className="w-32 flex-shrink-0" value={mode} onChange={setMode}
+              options={(Object.keys(SEARCH_MODE_LABELS) as SearchMode[]).map(m => ({ value: m, label: SEARCH_MODE_LABELS[m] }))} />
+          </div>
 
           {canSearch && serverPlan.enabled && !serverPlan.narrowed && (
             <div className="px-4 pt-1.5 text-[11px] text-faint">この条件は Gmail の検索式にできません。「検索」は新しいメール（アカウントごとに50件まで）を取り込み、読み込み済みのメールと合わせて探します</div>
           )}
 
-          {/* 詳細条件（その場で展開。アドレス・ラベル・場所・方向など。タブと共通の部品）。閉じているときの行は上の隠れる部分に出す */}
-          {showAdvanced && (
+          {/* 詳細条件（常に表示。アドレス・ラベル・場所・方向など。タブと共通の部品） */}
           <div className="px-3 py-2 border-b border-line">
-            {detailChipRow}
-            {showAdvanced && (
+            <div className="text-sm font-bold text-fg mb-1">詳細条件{detailOn && "・指定あり"}</div>
+            {detailSummary && <div className="text-faint text-[11px] truncate">{detailSummary}</div>}
+            {(
               <div className="mt-3 space-y-3">
                 {addressOptions.length > 1 && (
                   <div>
@@ -565,8 +547,24 @@ export function SearchModal({ app }: { app: MailAppHook }) {
               </div>
             )}
           </div>
-          )}
 
+          <div className="text-center text-sm text-faint py-6 px-3">キーワードを入れるか、詳細条件（アドレス・ラベル・場所など）を選んで「検索」を押してください</div>
+        </div>
+        </>
+      ) : (
+        <>
+        {/* 検索結果専用画面：左上 ← で条件へ、右上 × で検索全体を閉じる（入力欄などの条件の項目は出さない） */}
+        <SheetHeader title="検索結果" onBack={leaveResults} />
+        <div className="flex-1 overflow-y-auto overscroll-contain min-h-0"
+          onScroll={(e) => {
+            // 宛先・アドレス・件名・本文いずれも、まだ読み込んでいないチャットが残っていると
+            // 検索対象に含まれないため、下までスクロールしたら追加読み込みする
+            const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
+            if (scrollHeight - Math.abs(scrollTop) - clientHeight < 50 && !app.state.isLoadingMoreChats && !app.state.chatStatusMessage) {
+              app.actions.handleLoadMoreChats();
+            }
+          }}
+        >
           {applied && (
             <div className="sticky top-0 z-10 bg-app border-b border-line">
               <div className="flex flex-wrap gap-1.5 px-3 py-2">
@@ -578,9 +576,6 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           )}
 
           <div className="p-3">
-          {!applied && (
-            <div className="text-center text-sm text-faint py-10">キーワードを入れるか、詳細条件（アドレス・ラベル・場所など）を選んで「検索」を押してください</div>
-          )}
           {applied && isServerSearching && (
             <div className="text-center text-xs text-primary font-bold pt-2 pb-1 animate-pulse">Gmail全体から検索中...</div>
           )}
@@ -604,6 +599,8 @@ export function SearchModal({ app }: { app: MailAppHook }) {
         </div>
         {/* 選んだメールがあるときだけ、下部のアクションバー */}
         {chosen.length > 0 && renderBulkBar()}
+        </>
+      )}
       {/* 移動先（選ぶとそのまま移す。主ボタンが無いので、フッターのボタンは置かない。← で検索に戻る） */}
       <SubSheet open={bulkPanel === "move" && chosen.length > 0} onClose={() => setBulkPanel("none")} label="移動先">
           {([["INBOX", "受信箱"], ["ARCHIVE", "アーカイブ"], ["SPAM", "迷惑メール"], ["TRASH", "ゴミ箱"]] as const).map(([d, label]) => (

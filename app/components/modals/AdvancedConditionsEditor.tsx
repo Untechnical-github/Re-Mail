@@ -1,7 +1,7 @@
 import { Checkbox, DatePicker, FIELD_INPUT, Select } from "../kit";
 import type { FindBarBoxKey, TextField, TextRule } from "../../lib/filterMatch";
 import { TEXT_FIELD_LABELS } from "../../lib/filterSummary";
-import { ADVANCED_BOX_LABELS, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
+import { ADVANCED_BOX_LABELS, placeChoices, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
 import type { AttachmentKind, DatePreset, MailCategory } from "../../lib/filterMatch";
 
 // 検索とタブで共通の「詳細条件」の部品（README §14.7・§14.3）。以前の Re:Mail 独自フィルターの条件画面を、絞り込み用の部品にしたもの。
@@ -75,7 +75,7 @@ export function PlacesPicker({ value, onChange, note = "選ばなければすべ
     <div>
       <div className="text-xs font-bold text-muted mb-1">場所（{note}）</div>
       <div className="flex flex-wrap gap-1.5 text-xs font-bold">
-        {(Object.keys(ADVANCED_BOX_LABELS) as FindBarBoxKey[]).map(b => (
+        {placeChoices(value).map(b => (
           <button key={b} type="button" aria-pressed={!!value?.includes(b)} onClick={() => onChange(toggleIn(value, b))} className={pill(!!value?.includes(b))}>{ADVANCED_BOX_LABELS[b]}</button>
         ))}
       </div>

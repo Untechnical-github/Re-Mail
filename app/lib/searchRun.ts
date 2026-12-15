@@ -84,9 +84,18 @@ export function emailMatchesSection(e: MailText, section: SearchSection, mode: S
   return known && !hit;
 }
 
-// 検索ボタンを押したときの動き（画面の状態を持たない）：押した時点の条件を結果にし、詳細条件は畳む。
+// 検索の画面は2つ：条件（キーワード・対象・詳細条件。常にすべて表示）と、結果専用画面（左上 ←・右上 ×。条件の項目は出さない）。
+// 検索ボタンを押すと結果専用画面へ、← とブラウザバックは条件へ戻り（条件の入力は残る）、× は検索全体を閉じる。
+export type SearchView = "conditions" | "results";
+
+// 検索ボタン（か Enter）を押したときの動き（画面の状態を持たない）：押した時点の条件を結果にして、結果専用画面へ進む。
 // 検索できる条件が無いとき（押せないとき）は何も変えない
-export function pressSearch<S extends { applied: AppliedSearch | null; showAdvanced: boolean }>(state: S, draft: AppliedSearch, canSearch: boolean): S {
+export function pressSearch<S extends { applied: AppliedSearch | null; view: SearchView }>(state: S, draft: AppliedSearch, canSearch: boolean): S {
   if (!canSearch) return state;
-  return { ...state, applied: draft, showAdvanced: false };
+  return { ...state, applied: draft, view: "results" };
+}
+
+// ← とブラウザバック：結果専用画面から条件の画面へ（結果は残る。条件の画面では何も変えない＝検索を閉じるのは呼ぶ側）
+export function backToConditions<S extends { view: SearchView }>(state: S): S {
+  return state.view === "results" ? { ...state, view: "conditions" } : state;
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SEARCH_TARGETS, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, type AppliedSearch } from "./searchRun";
+import { SEARCH_TARGETS, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, backToConditions, type AppliedSearch, type SearchView } from "./searchRun";
 import { targetQueryTerm } from "./searchQuery";
 import { EMPTY_ADVANCED } from "./advancedConditions";
 import { EMPTY_SEARCH_MARKS } from "./searchMarks";
@@ -64,25 +64,52 @@ describe("含む／含まないの判定", () => {
 });
 
 describe("検索ボタンを押すまで結果を出さない", () => {
-  const closed = { applied: null as AppliedSearch | null, showAdvanced: true };
+  const closed = { applied: null as AppliedSearch | null, view: "conditions" as SearchView };
   it("開いた直後（applied なし）は結果が無く、押せない条件で押しても何も変わらない", () => {
     expect(closed.applied).toBeNull();
     expect(pressSearch(closed, draft({ keyword: "" }), false)).toBe(closed);
   });
-  it("押した時点の条件が結果になり、詳細条件が畳まれる", () => {
+  it("押した時点の条件が結果になり、結果専用画面へ進む", () => {
     const d = draft({ keyword: "見積", target: "subject", mode: "not_contains" });
     const next = pressSearch(closed, d, true);
     expect(next.applied).toEqual(d);
-    expect(next.showAdvanced).toBe(false);
+    expect(next.view).toBe("results");
   });
   it("押した後に入力（draft）を変えても、次に押すまで結果の条件は変わらない", () => {
     const first = pressSearch(closed, draft({ keyword: "見積" }), true);
     const edited = draft({ keyword: "請求", target: "body" }); // 入力中。まだ押していない
     expect(first.applied?.keyword).toBe("見積");
     expect(first.applied).not.toBe(edited);
-    const second = pressSearch({ ...first, showAdvanced: true }, edited, true);
+    const second = pressSearch(backToConditions(first), edited, true);
     expect(second.applied?.keyword).toBe("請求");
-    expect(second.showAdvanced).toBe(false);
+    expect(second.view).toBe("results");
+  });
+});
+
+describe("検索の画面の遷移（条件 → 結果専用画面）", () => {
+  const pressed = pressSearch({ applied: null as AppliedSearch | null, view: "conditions" as SearchView }, draft(), true);
+  it("押せない条件で押しても、条件の画面のまま", () => {
+    const c = { applied: null as AppliedSearch | null, view: "conditions" as SearchView };
+    expect(pressSearch(c, draft({ keyword: "" }), false).view).toBe("conditions");
+  });
+  it("← とブラウザバックは条件の画面へ戻り、押した時点の結果は残る", () => {
+    const back = backToConditions(pressed);
+    expect(back.view).toBe("conditions");
+    expect(back.applied).toEqual(pressed.applied);
+  });
+  it("条件の画面で戻る処理を呼んでも何も変わらない（閉じるのは × の側）", () => {
+    const c = { applied: null as AppliedSearch | null, view: "conditions" as SearchView };
+    expect(backToConditions(c)).toBe(c);
+  });
+  it("条件を変えて押し直すと、新しい条件の結果専用画面になる（何度でも往復できる）", () => {
+    let st = pressed;
+    for (const kw of ["請求", "契約", "見積"]) {
+      st = backToConditions(st);
+      expect(st.view).toBe("conditions");
+      st = pressSearch(st, draft({ keyword: kw }), true);
+      expect(st.view).toBe("results");
+      expect(st.applied?.keyword).toBe(kw);
+    }
   });
 });
 
