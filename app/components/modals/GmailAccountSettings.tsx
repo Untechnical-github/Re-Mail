@@ -6,9 +6,10 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { GmailSettingsLoad, GmailSettingsSaveResult } from "../../hooks/useGmailSettings";
 import type { SendAsInfo } from "../../lib/replyCompose";
 import type { AccountFilters } from "../../lib/gmailFilters";
+import { BlockOptions, DEFAULT_BLOCK_CHOICE, type BlockChoice } from "./shared";
 import {
   type VacationSettings, GMAIL_LANGUAGES, SIGNATURE_MAX, DISPLAY_NAME_MAX, VACATION_SUBJECT_MAX, VACATION_BODY_MAX, MAX_BLOCK_INPUT,
-  signatureToText, textToSignatureHtml, signatureHasFormatting, blockedList, blockFilterFor, cleanBlockAddress,
+  signatureToText, textToSignatureHtml, signatureHasFormatting, blockedList, blockFilterFor, blockApplyAction, cleanBlockAddress, BLOCK_DESTINATION_LABELS,
   dateInputToStart, dateInputToEnd, startToDateInput, endToDateInput,
 } from "../../lib/gmailSettings";
 
@@ -91,7 +92,7 @@ function VacationForm({ app, account, initial }: { app: MailAppHook; account: st
   );
 }
 
-// ブロック（設定の中の1画面）：そのアカウントのブロック（差出人を迷惑メールではなくゴミ箱へ送る Gmail のフィルター）の一覧・追加・解除。
+// ブロック（設定の中の1画面）：そのアカウントのブロック（差出人のメールをゴミ箱か迷惑メールへ送る Gmail のフィルター）の一覧・追加・解除。
 // 機能は 2026-12-15 までアカウントの画面の中にあった「ブロック」のグループと同じ
 export function BlockListPage({ app, account, onBack }: { app: MailAppHook; account: string; onBack: () => void }) {
   // 開いたとき、まだ読めていなければ Gmail のフィルターを読む
@@ -103,7 +104,7 @@ export function BlockListPage({ app, account, onBack }: { app: MailAppHook; acco
   return (
     <SheetPage title="ブロック" onBack={onBack}>
       <div className="text-[11px] text-faint mb-1 truncate">{account}</div>
-      <SettingsGroup footer="ブロックしたアドレスからのメールは、Gmail のフィルターで届いたときにゴミ箱へ移ります。解除するとフィルターを消します">
+      <SettingsGroup footer="ブロックしたアドレスからのメールは、Gmail のフィルターで届いたときに選んだ行き先（ゴミ箱か迷惑メール）へ移ります。解除するとフィルターを消します（すでに移したメールは戻りません）">
         <BlockList app={app} account={account} />
       </SettingsGroup>
     </SheetPage>
@@ -115,15 +116,24 @@ function BlockList({ app, account }: { app: MailAppHook; account: string }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [choice, setChoice] = useState<BlockChoice>(DEFAULT_BLOCK_CHOICE);
   const list = st && (st.status === "ok" || st.status === "scope") ? blockedList(st.filters) : [];
   const add = async () => {
-    const f = blockFilterFor(text);
+    const f = blockFilterFor(text, choice.destination);
     if (!f) { setError("アドレスの形が正しくありません"); return; }
     if (list.some(b => b.address === cleanBlockAddress(text))) { setError("すでにブロックしています"); return; }
     setBusy(true);
     const r = await app.actions.createFilters(account, [f]);
+    if (r.created === 1) {
+      // これまでのメールも対象にするときは、フィルターの既存適用と同じ仕組みで一回だけ当てる（失敗してもブロックは設定済み）
+      if (choice.applyExisting) {
+        const a = await app.actions.applyFilterToExisting(account, f.criteria, blockApplyAction(choice.destination));
+        if (!a.ok) app.actions.showErrorToast(`ブロックは設定しましたが、これまでのメールを${BLOCK_DESTINATION_LABELS[choice.destination]}へ移せませんでした。時間をおいて、一度解除してからもう一度追加してください。`);
+        else app.actions.showInfoToast(`これまでのメール${a.count}通を${BLOCK_DESTINATION_LABELS[choice.destination]}へ移しました${a.more ? "（多いため一部だけ）" : ""}`, 4000);
+      }
+      setBusy(false); setText(""); setError(null); return;
+    }
     setBusy(false);
-    if (r.created === 1) { setText(""); setError(null); return; }
     const msg = r.scope ? "Gmail のフィルターを変える権限がありません。このアカウントで再ログインしてください" : "ブロックできませんでした。通信を確かめて、もう一度追加してください";
     setError(msg);
     app.actions.showErrorToast(msg);
@@ -142,11 +152,13 @@ function BlockList({ app, account }: { app: MailAppHook; account: string }) {
           {list.map(b => (
             <div key={b.id} className="flex items-center gap-2 bg-sunken rounded-xl px-3 min-h-9 pointer-coarse:min-h-tap text-xs text-fg-3">
               <span className="truncate flex-1" title={b.address}>{b.address}</span>
-              <button disabled={busy} onClick={() => { void remove(b.id); }} className="text-muted hover:text-fg flex-shrink-0 min-h-9 px-2 font-bold disabled:opacity-40">解除</button>
+              <span className="flex-shrink-0 text-[11px] text-faint">{BLOCK_DESTINATION_LABELS[b.destination]}へ</span>
+              <button disabled={busy} aria-label={`${b.address}のブロックを解除`} onClick={() => { void remove(b.id); }} className="text-muted hover:text-fg flex-shrink-0 min-h-9 px-2 font-bold disabled:opacity-40">解除</button>
             </div>
           ))}
         </div>
       )}
+      <div className="mb-3"><BlockOptions value={choice} onChange={setChoice} /></div>
       <div className="flex gap-2">
         <input
           type="email" value={text} maxLength={MAX_BLOCK_INPUT} placeholder="user@example.com"

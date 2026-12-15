@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from "react";
-import { HighlightText, ActionBarButton, SelectedCountLabel, ACTION_BAR_MSG_CONTAINER, SelectAllIcon, ReadIcon, StarIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, SpamIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
+import { HighlightText, ActionBarButton, SelectedCountLabel, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, ReadIcon, StarIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, SpamIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
 import { searchBoxDefaults } from "../../lib/visibleBoxes";
 import { keysOf, type RoomKeyStr } from "../../lib/roomKey";
 import { mailIdentity } from "../../lib/historySync";
@@ -14,8 +14,11 @@ import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllK
 import { ConditionSetForm, DetailConditions, KeywordFields } from "./AdvancedConditionsEditor";
 import { planServerSearch, targetQueryTerm } from "../../lib/searchQuery";
 import { SEARCH_TARGETS, SEARCH_TARGET_LABELS, SEARCH_MODE_LABELS, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
+import { BlockOptions, DEFAULT_BLOCK_CHOICE, type BlockChoice } from "./shared";
+import { BLOCK_DESTINATION_LABELS } from "../../lib/gmailSettings";
 import { LabelEditor } from "./LabelEditModal";
 import { Button, CheckMark, Chip, FIELD_INPUT, Select, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
+import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { menuHistory } from "../../lib/menuHistory";
 import { blockableAddress, canBlockAny } from "../../lib/chatBlock";
 
@@ -85,8 +88,19 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   // 選んだチャット（アドレス・名前の結果。RoomKeyStr）。メールと混ぜて選ばない（最初に選んだ種類で固定。lib/searchSelection.ts の selectionKind）
   const [selectedRooms, setSelectedRooms] = useState<Set<string>>(new Set());
   const [renameValue, setRenameValue] = useState("");
+  // ブロックの行き先・これまでのメールも対象にするか（確認を開くたびに既定へ戻す）
+  const [blockChoice, setBlockChoice] = useState<BlockChoice>(DEFAULT_BLOCK_CHOICE);
 
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // 転送の宛先選択（検索のシートの上に重ねる画面。開いている間は履歴を1つ積み、ブラウザバックは ← と同じ）
+  const [forwardMsg, setForwardMsg] = useState<Email | null>(null);
+  useEffect(() => {
+    if (!forwardMsg) return;
+    return menuHistory.enter(() => setForwardMsg(null));
+  }, [!!forwardMsg]);
+  // 検索を閉じたら転送の画面も閉じる
+  useEffect(() => { if (!active) setForwardMsg(null); }, [!!active]);
 
   // 条件の画面へ戻る（← とブラウザバック共通）。結果の選択は外す（アクションバーは結果専用画面にだけある）
   const leaveResults = () => {
@@ -436,7 +450,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     if (act === "pin" || act === "unpin") chosenRooms.forEach(r => app.actions.updateChatConfigByRoomKey(r, { isPinned: act === "pin" }));
     else if (act === "archive") void app.actions.archiveChats(chosenRooms);
     else if (act === "unarchive") void app.actions.unarchiveChats(chosenRooms);
-    else if (act === "block") void app.actions.blockChats(chosenRooms.filter(r => blockableAddress(r, isGroupRoom(r), app.actions.getRoomAddress(r)) !== null));
+    else if (act === "block") void app.actions.blockChats(chosenRooms.filter(r => blockableAddress(r, isGroupRoom(r), app.actions.getRoomAddress(r)) !== null), blockChoice);
     else chosenRooms.forEach(r => app.actions.deleteChatConfigByRoomKey(r));
     clearSelection();
   };
@@ -447,11 +461,8 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     clearSelection();
   };
   // 返信・転送：メール1件のときだけ。転送は宛先選択の画面（トークのアクションバーと同じ）、返信はそのメールのチャットを開いて返信先に決める
-  const forwardOne = () => {
-    if (!oneMail) return;
-    app.actions.setModal({ type: "compose_new_chat", targetMode: "current_chat", targets: [], composeMode: "forward", forwardMessage: oneMail });
-    window.history.pushState({ action: "modal" }, "", window.location.href);
-  };
+  // 検索のシートの上に重ねる（検索の条件・結果はそのまま。← で検索へ、× で検索ごと閉じる）
+  const forwardOne = () => { if (oneMail) setForwardMsg(oneMail); };
   const replyOne = () => {
     if (!oneMail) return;
     const room = emailRoomMap.get(mailIdentity(oneMail, mainEmail));
@@ -460,47 +471,44 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     handleJumpToMessage(room, oneMail.id, "subject");
   };
 
+  // 一覧・トークと同じ部品のアクションバー。並び順の行の上にぴったり重ねて出す（結果の位置は動かない。はみ出す分は横にスクロール）
   const renderBulkBar = () => {
     const isRoom = kind === "room";
     // 全選択は選んでいる種類の、表示中のものすべて
     const keys = isRoom ? shownSections.flatMap(r => r.rooms.map(i => i.room as string)) : visibleEmails.map(e => mailIdentity(e, mainEmail));
     const uniqueKeys = [...new Set(keys)];
-    // ボタンは常にアイコン（文字／アイコンの切り替えは 2026-12-14 に廃止）
-    const iconMode = true;
     const n = isRoom ? chosenRooms.length : chosenMails.length;
     const roomEmailsN = chosen.length;
     return (
-      <div className="flex-shrink-0">
-        <div className={`${ACTION_BAR_MSG_CONTAINER} border-t border-b-0 pb-5`}>
+      <div className={ACTION_BAR_COVER}>
           <SelectedCountLabel n={n} />
-          <ActionBarButton label="全選択" icon={<SelectAllIcon className="w-4 h-4" />} iconMode={iconMode} disabled={uniqueKeys.length === 0}
+          <ActionBarButton plain label="全選択" icon={<SelectAllIcon className={ACTION_BAR_ICON} />} disabled={uniqueKeys.length === 0}
             onClick={() => (isRoom ? setSelectedRooms(prev => toggleAllKeys(prev, uniqueKeys)) : setSelected(prev => toggleAllKeys(prev, uniqueKeys)))} />
           {isRoom ? (
             <>
               {/* チャット：一覧のアクションバーと同じ並び（名前変更は1件、ブロックは個人チャット） */}
-              <ActionBarButton label="名前変更" icon={<EditIcon className="w-4 h-4" />} iconMode={iconMode} disabled={!oneRoom} onClick={() => { if (oneRoom) { setRenameValue(app.actions.roomDisplayName(oneRoom as RoomKeyStr)); setBulkPanel("rename"); } }} />
-              <ActionBarButton label={allRead(roomEmails) ? "未読" : "既読"} icon={<ReadIcon className="w-4 h-4" />} count={n} iconMode={iconMode} disabled={roomEmailsN === 0} onClick={runRoomRead} />
-              <ActionBarButton label={allPinned ? "ピン解除" : "ピン留め"} icon={<PinIcon className="w-4 h-4" />} count={n} iconMode={iconMode} onClick={() => runRoomAction(allPinned ? "unpin" : "pin")} />
-              <ActionBarButton label="移動" icon={<FolderIcon className="w-4 h-4" />} count={n} iconMode={iconMode} onClick={() => setBulkPanel(p => (p === "move" ? "none" : "move"))} />
-              <ActionBarButton label={allArchived ? "アーカイブ解除" : "アーカイブ"} icon={<ArchiveIcon className="w-4 h-4" />} count={n} iconMode={iconMode} onClick={() => setBulkPanel("archive")} />
-              <ActionBarButton label="ブロック" icon={<SpamIcon className="w-4 h-4" />} count={n} iconMode={iconMode} danger
-                disabled={!canBlockAny(chosenRooms, isGroupRoom, app.actions.getRoomAddress)} onClick={() => setBulkPanel("block")} />
-              <ActionBarButton label="削除" icon={<TrashIcon className="w-4 h-4" />} count={n} iconMode={iconMode} danger onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} />
+              <ActionBarButton plain label="名前変更" icon={<EditIcon className={ACTION_BAR_ICON} />} disabled={!oneRoom} onClick={() => { if (oneRoom) { setRenameValue(app.actions.roomDisplayName(oneRoom as RoomKeyStr)); setBulkPanel("rename"); } }} />
+              <ActionBarButton label={allRead(roomEmails) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} disabled={roomEmailsN === 0} onClick={runRoomRead} />
+              <ActionBarButton label={allPinned ? "ピン解除" : "ピン留め"} icon={<PinIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runRoomAction(allPinned ? "unpin" : "pin")} />
+              <ActionBarButton label="移動" icon={<FolderIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel(p => (p === "move" ? "none" : "move"))} />
+              <ActionBarButton label={allArchived ? "アーカイブ解除" : "アーカイブ"} icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel("archive")} />
+              <ActionBarButton label="ブロック" icon={<SpamIcon className={ACTION_BAR_ICON} />} count={n} danger
+                disabled={!canBlockAny(chosenRooms, isGroupRoom, app.actions.getRoomAddress)} onClick={() => { setBlockChoice(DEFAULT_BLOCK_CHOICE); setBulkPanel("block"); }} />
+              <ActionBarButton label="削除" icon={<TrashIcon className={ACTION_BAR_ICON} />} count={n} danger onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} />
             </>
           ) : (
             <>
               {/* メール：トークのアクションバーと同じ（転送・リプライは1件のとき） */}
-              <ActionBarButton label="転送" icon={<ForwardArrowIcon className="w-4 h-4" />} iconMode={iconMode} disabled={!oneMail} onClick={forwardOne} />
-              <ActionBarButton label="リプライ" icon={<ReplyArrowIcon className="w-4 h-4" />} iconMode={iconMode} disabled={!oneMail} onClick={replyOne} />
-              <ActionBarButton label={allRead(chosen) ? "未読" : "既読"} icon={<ReadIcon className="w-4 h-4" />} count={n} iconMode={iconMode} onClick={() => runBulk(allRead(chosen) ? "unread" : "read")} />
-              <ActionBarButton label={allStarred(chosen) ? "スター解除" : "スター"} icon={<StarIcon className="w-4 h-4" filled={allStarred(chosen)} />} count={n} iconMode={iconMode} onClick={() => runBulk(allStarred(chosen) ? "unstar" : "star")} />
-              <ActionBarButton label="ラベル" icon={<LabelIcon className="w-4 h-4" />} count={n} iconMode={iconMode} onClick={() => setBulkPanel("labels")} />
-              <ActionBarButton label="移動" icon={<FolderIcon className="w-4 h-4" />} count={n} iconMode={iconMode} onClick={() => setBulkPanel(p => (p === "move" ? "none" : "move"))} />
-              <ActionBarButton label="アーカイブ" icon={<ArchiveIcon className="w-4 h-4" />} count={n} iconMode={iconMode} onClick={() => runBulk("archive")} />
-              <ActionBarButton label="削除" icon={<TrashIcon className="w-4 h-4" />} count={n} iconMode={iconMode} danger onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} />
+              <ActionBarButton plain label="転送" icon={<ForwardArrowIcon className={ACTION_BAR_ICON} />} disabled={!oneMail} onClick={forwardOne} />
+              <ActionBarButton plain label="リプライ" icon={<ReplyArrowIcon className={ACTION_BAR_ICON} />} disabled={!oneMail} onClick={replyOne} />
+              <ActionBarButton label={allRead(chosen) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runBulk(allRead(chosen) ? "unread" : "read")} />
+              <ActionBarButton label={allStarred(chosen) ? "スター解除" : "スター"} icon={<StarIcon className={ACTION_BAR_ICON} filled={allStarred(chosen)} />} count={n} onClick={() => runBulk(allStarred(chosen) ? "unstar" : "star")} />
+              <ActionBarButton label="ラベル" icon={<LabelIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel("labels")} />
+              <ActionBarButton label="移動" icon={<FolderIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel(p => (p === "move" ? "none" : "move"))} />
+              <ActionBarButton label="アーカイブ" icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runBulk("archive")} />
+              <ActionBarButton label="削除" icon={<TrashIcon className={ACTION_BAR_ICON} />} count={n} danger onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} />
             </>
           )}
-        </div>
       </div>
     );
   };
@@ -629,7 +637,8 @@ export function SearchModal({ app }: { app: MailAppHook }) {
         >
           {applied && (
             <div className="sticky top-0 z-10 bg-app border-b border-line">
-              <div className="flex flex-wrap gap-1.5 px-3 py-2">
+              <div className="relative flex flex-wrap items-center content-center gap-1.5 px-3 py-2 min-h-[5rem]">
+                {kind !== null && renderBulkBar()}
                 <Chip selected={sortOrder === "newest"} onClick={() => setSortOrder("newest")}>新しい順</Chip>
                 <Chip selected={sortOrder === "oldest"} onClick={() => setSortOrder("oldest")}>古い順</Chip>
                 {showKanaSort && <Chip selected={sortOrder === "kana"} onClick={() => setSortOrder("kana")}>あいうえお順</Chip>}
@@ -659,8 +668,6 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           )}
           </div>
         </div>
-        {/* 選んだチャットかメールがあるときだけ、下部のアクションバー（チャットは一覧のもの、メールはトークのもの） */}
-        {kind !== null && renderBulkBar()}
         </>
       )}
       {/* 移動先（選ぶとそのまま移す。主ボタンが無いので、フッターのボタンは置かない。← で検索に戻る） */}
@@ -700,14 +707,22 @@ export function SearchModal({ app }: { app: MailAppHook }) {
       {/* チャットのブロックの確認（設定のブロックと同じ Gmail のフィルター） */}
       <SubSheet open={bulkPanel === "block" && kind === "room"} onClose={() => setBulkPanel("none")} label="チャットをブロック"
         footer={<SheetFooter onCancel={() => setBulkPanel("none")}><Button variant="danger" onClick={() => runRoomAction("block")}>ブロックする</Button></SheetFooter>}>
-        <div className="text-sm text-fg-2 leading-relaxed">
-          選んだチャットの相手からこれから届くメールを、Gmail のフィルターでゴミ箱へ移します（今あるメールは動かしません。グループなどブロックできないチャットは対象外です）。解除は設定のアカウントの「ブロック」からできます。
+        <div className="text-sm text-fg-2 leading-relaxed mb-3">
+          選んだチャットの相手からこれから届くメールを、Gmail のフィルターで{BLOCK_DESTINATION_LABELS[blockChoice.destination]}へ移します（グループなどブロックできないチャットは対象外です）。解除は設定のアカウントの「ブロック」からできます。
         </div>
+        <BlockOptions value={blockChoice} onChange={setBlockChoice} />
       </SubSheet>
       {/* 選んだメールのラベル（トークの「ラベル」と同じ中身。LabelEditor。キャンセルは左下、適用は右下） */}
       <SubSheet open={bulkPanel === "labels" && kind === "mail" && chosen.length > 0} onClose={() => setBulkPanel("none")} label="ラベル" bare>
         <LabelEditor app={app} emails={chosen.filter(e => !e.id.startsWith("fake-"))} inSheet onApplied={() => { setBulkPanel("none"); setSelected(new Set()); }} onCancel={() => setBulkPanel("none")} />
       </SubSheet>
+      {/* 選んだメールの転送：宛先を選ぶ（見出しの ←／×、下のキャンセル・転送が常に見える） */}
+      {forwardMsg && (
+        <Sheet page onClose={() => setForwardMsg(null)} label="メールを転送" z="z-[60]">
+          <ComposeNewChatModal app={app} modal={{ type: "compose_new_chat", targetMode: "current_chat", targets: [], composeMode: "forward", forwardMessage: forwardMsg }}
+            nav={{ onBack: () => setForwardMsg(null), onCloseAll: handleClose, onForwarded: () => { handleClose(); } }} />
+        </Sheet>
+      )}
     </Sheet>
     </SheetNavContext.Provider>
   );

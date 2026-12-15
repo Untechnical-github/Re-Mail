@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
-import { Select } from "../kit";
+import { Button, Select, SheetFooter, SheetHeader } from "../kit";
 import { PlusAliasInput, SendAsLoadNotice } from "./shared";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
@@ -11,10 +11,16 @@ import { ROLE_LABELS, ROLE_HINTS, originalParticipants, uniqueContactsByAddress,
 // 「作成」モーダル: 過去にやり取りした宛先の選択・検索・新規アドレス追加を行い、チャットを作成/オープンする。
 // 入力欄の「＋ 送信先を追加」（select_recipients）でも同じ画面を使う。そのときは候補を送信元と同じアカウントの相手に絞り、
 // 選んだ人ごとに To / Cc / Bcc を選べるようにし、返信元があれば「元のメールに入っていた人」を一番上に出す
-export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
+// nav は検索結果から転送するとき（検索のシートの上に重ねる）：← は検索へ戻り、× は検索ごと閉じ、転送したら検索ごと閉じる（README §14.1）。
+// 渡さないときは、見出しの × と「キャンセル」でこの画面を閉じる
+export type ComposeNav = { onBack: () => void; onCloseAll: () => void; onForwarded: () => void };
+export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; modal: NonNullable<ModalState>; nav?: ComposeNav }) {
   const { contactDirectory } = app.computed;
   const { safeBack, createOrOpenChat, createGroupChat, forwardMessageTo, exitAfterAction } = app.actions;
   const isForward = modal?.composeMode === "forward";
+  // 見出し（←・×）とフッターのキャンセル：検索から来たときは ← が検索へ戻る
+  const closeThis = () => (nav ? nav.onBack() : safeBack());
+  const headerNav = nav ? { onBack: nav.onBack, onClose: nav.onCloseAll } : { onClose: safeBack };
   const isRecipients = modal.type === "select_recipients";
   const sendAccount = isRecipients && app.state.selectedSender ? app.actions.roomAccountEmail(app.state.selectedSender) : "";
   // 転送では元のメールの添付も一緒に送る。純正 Gmail と同じ 25MB を超える場合は、送る前に止める
@@ -129,7 +135,7 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
     }
     if (isForward && modal.forwardMessage) {
       // 履歴の戻し方はメッセージ選択モードの終了も兼ねる exitAfterAction に統一する
-      exitAfterAction();
+      if (nav) nav.onForwarded(); else exitAfterAction();
       forwardMessageTo(modal.forwardMessage, selected, { roles });
       return;
     }
@@ -198,11 +204,8 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
 
   if (step === "group_setup") {
     return (
-      <div className="flex flex-col max-h-[80vh]">
-        <div className="p-4 border-b border-line flex items-center gap-3">
-          <button onClick={() => setStep("select")} className="text-muted hover:text-fg font-bold text-lg transition">←</button>
-          <h2 className="text-lg font-bold text-fg">グループチャットの設定</h2>
-        </div>
+      <div className="flex flex-col flex-1 min-h-0">
+        <SheetHeader title="グループチャットの設定" onBack={() => setStep("select")} onClose={headerNav.onClose} />
         {accountPicker}
 
         <div className="overflow-y-auto flex-1 p-4 space-y-5">
@@ -222,24 +225,17 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
 
         </div>
 
-        <div className="p-4 border-t border-line flex justify-end gap-3">
-          <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
-          <button
-            disabled={!groupName.trim()}
-            onClick={handleCreateGroup}
-            className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:bg-control disabled:text-muted"
-          >
-            チャットを作成する
-          </button>
-        </div>
+        <SheetFooter onCancel={() => setStep("select")}>
+          <Button disabled={!groupName.trim()} onClick={handleCreateGroup}>チャットを作成する</Button>
+        </SheetFooter>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col max-h-[80vh]">
-      <div className="p-4 border-b border-line">
-        <h2 className="text-lg font-bold text-fg">{isRecipients ? "送信先を追加" : isForward ? "メールを転送" : "チャットを作成"}</h2>
+    <div className="flex flex-col flex-1 min-h-0">
+      <SheetHeader title={isRecipients ? "送信先を追加" : isForward ? "メールを転送" : "チャットを作成"} {...headerNav} />
+      <div className="px-4 pb-3 border-b border-line flex-shrink-0">
         {isRecipients && <p className="text-xs text-muted mt-1 truncate">{sendAccount} でやり取りした相手から選べます</p>}
         {isForward && (
           <p className="text-xs text-muted mt-1 truncate">
@@ -364,16 +360,11 @@ export function ComposeNewChatModal({ app, modal }: { app: MailAppHook; modal: N
         </div>
       </div>
 
-      <div className="p-4 border-t border-line flex justify-end gap-3">
-        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
-        <button
-          disabled={selected.length === 0 || forwardTooLarge || waitingSendAs}
-          onClick={handleNext}
-          className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:bg-control disabled:text-muted"
-        >
+      <SheetFooter onCancel={closeThis}>
+        <Button disabled={selected.length === 0 || forwardTooLarge || waitingSendAs} onClick={handleNext}>
           {isRecipients ? "追加" : isForward ? "転送" : (selected.length > 1 ? "次へ (グループ設定)" : "チャットを作成する")}
-        </button>
-      </div>
+        </Button>
+      </SheetFooter>
     </div>
   );
 }

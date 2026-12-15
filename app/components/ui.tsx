@@ -418,28 +418,29 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
-// アクションバーのボタンの色（ActionBar と、検索結果のアクションバー〔SearchModal〕で同じ見た目にする）
-export function actionBarColorClass(disabled: boolean, danger = false): string {
-  const hoverClass = danger ? "hover:bg-danger" : "hover:bg-primary";
-  const colorClass = !disabled
-    ? `bg-surface text-fg-2 border border-primary-strong ${hoverClass} hover:text-fg`
-    : "bg-sunken text-muted";
-  return `${colorClass} ${disabled ? "opacity-30 pointer-events-none grayscale" : ""}`;
-}
-// メッセージのアクションバーのボタン（文字かアイコン。件数を添える）
-export const ACTION_BAR_MSG_BUTTON = "px-2.5 py-1 text-xs font-bold rounded transition";
-export const ACTION_BAR_MSG_CONTAINER = "relative flex flex-wrap px-3 py-2 gap-1.5 border-b border-line bg-surface cursor-default";
+// アクションバーの部品（一覧・トーク・検索結果で共通。2026-12-15 に検索も同じ部品にし、ボタンを大きくした）。
+// ボタンはアイコン（24px）の下に名前（12px）を出し、タッチ端末では高さ64px（それ以外は56px）。はみ出す分は横にスクロールする
+export const ACTION_BAR_ICON = "w-6 h-6";
+export const ACTION_BAR_BTN_BASE = "flex-1 shrink-0 min-w-[60px] min-h-14 pointer-coarse:min-h-16 px-1.5 rounded-xl text-xs font-bold transition active:scale-[0.97]";
+export const ACTION_BAR_PLAIN = "bg-transparent text-fg-3 hover:bg-hover hover:text-fg";
+// 重ねるバーの枠（cover＝親の上にぴったり、float＝親の下端から下へ）。「n件選択中」の分の余白を下に取る
+export const ACTION_BAR_COVER = "absolute inset-0 z-20 flex flex-nowrap items-center overflow-x-auto px-2 pb-4 gap-0.5 border-b border-line bg-surface cursor-default [scrollbar-width:none]";
+export const ACTION_BAR_FLOAT = "absolute top-0 inset-x-0 z-20 flex flex-nowrap items-center overflow-x-auto px-2 pt-1 pb-4 gap-0.5 border-b border-line bg-surface shadow-md cursor-default [scrollbar-width:none]";
 // 「n件選択中」：アクションバーのアイコンの下・中央（一覧・トーク・検索結果で共通。場所を取らず、バーの高さを変えない）
 export function SelectedCountLabel({ n }: { n: number }) {
   return <div className="absolute bottom-1 inset-x-0 text-center text-[10px] leading-[11px] font-bold text-primary pointer-events-none">{n}件選択中</div>;
 }
-export function ActionBarButton({ label, icon, count, iconMode, danger, disabled, onClick }: {
-  label: string; icon: React.ReactNode; count?: number; iconMode: boolean; danger?: boolean; disabled?: boolean; onClick: () => void;
+export function ActionBarButton({ label, icon, count, danger, plain, disabled, onClick }: {
+  label: string; icon: React.ReactNode; count?: number; danger?: boolean; plain?: boolean; disabled?: boolean; onClick: () => void;
 }) {
   const c = count ? `(${count})` : "";
+  const tone = disabled ? "opacity-30 pointer-events-none" : danger ? "text-danger-fg hover:bg-danger/15" : plain ? ACTION_BAR_PLAIN : "text-fg-2 hover:bg-hover hover:text-fg";
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className={`${ACTION_BAR_MSG_BUTTON} ${actionBarColorClass(!!disabled, danger)}`}>
-      {iconMode ? <span className="flex items-center justify-center gap-1" title={`${label}${c}`}>{icon}{c && <span className="text-[10px]">{c}</span>}</span> : `${label}${c}`}
+    <button type="button" onClick={onClick} disabled={disabled} className={`${ACTION_BAR_BTN_BASE} ${tone}`}>
+      <span className="flex flex-col items-center justify-center gap-0.5" title={`${label}${c}`}>
+        {icon}
+        <span className="leading-tight whitespace-nowrap">{label}</span>
+      </span>
     </button>
   );
 }
@@ -498,9 +499,9 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
     return isActionRestrictedForAll(action);
   };
 
-  // アイコンの下に名前を出した大きいボタン（タッチ端末で高さ56px）を並べる（チャットは 2026-12-15 UI刷新の段階2、メッセージは段階3から）
-  const btnBase = `flex-1 ${overlay ? "shrink-0 " : ""}min-w-[52px] min-h-12 pointer-coarse:min-h-14 px-1 rounded-xl text-[11px] font-bold transition active:scale-[0.97]`;
-  const plainBtn = "bg-transparent text-fg-3 hover:bg-hover hover:text-fg";
+  // アイコンの下に名前を出した大きいボタン（タッチ端末で高さ64px。2026-12-15 に大きくした）を並べる（チャットは 2026-12-15 UI刷新の段階2、メッセージは段階3から）
+  const btnBase = ACTION_BAR_BTN_BASE;
+  const plainBtn = ACTION_BAR_PLAIN;
 
   const getBtnClass = (action: string, danger = false) => {
     const off = isDisabled(action);
@@ -518,12 +519,12 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
       </span>
     );
   };
-  const iconSize = "w-5 h-5";
+  const iconSize = ACTION_BAR_ICON;
 
   const containerClass = overlay === "float"
-    ? "absolute top-0 inset-x-0 z-20 flex flex-nowrap items-center overflow-x-auto px-2 pt-1 pb-4 gap-0.5 border-b border-line bg-surface shadow-md cursor-default [scrollbar-width:none]"
+    ? ACTION_BAR_FLOAT
     : overlay
-    ? "absolute inset-0 z-20 flex flex-nowrap items-center overflow-x-auto px-2 pb-3.5 gap-0.5 border-b border-line bg-surface cursor-default [scrollbar-width:none]"
+    ? ACTION_BAR_COVER
     : "relative flex flex-wrap px-2 pt-1 pb-4 gap-0.5 border-b border-line bg-surface cursor-default";
 
   // 全選択のトグル：表示中がすべて選ばれている状態で押したら選択を解除し、選択モードを抜ける（キャンセルボタンは廃止）

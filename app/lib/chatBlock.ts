@@ -1,13 +1,16 @@
 // チャットのブロック（アクションバーの「ブロック」。README §14.3）。意味は設定のブロック（gmailSettings.ts の blockFilterFor）と同じ：
-// 相手のアドレスを From とする Gmail のフィルターを作り、これから届くメールをゴミ箱へ送る（今あるメールは動かさない）。
+// 相手のアドレスを From とする Gmail のフィルターを作り、これから届くメールをゴミ箱か迷惑メールへ送る（行き先は選ぶ。
+// これまでのメールも対象にするかも選べ、選んだときはフィルターの既存適用〔applyFilterToExisting〕と同じ仕組みで動かす）。
 // 個人チャットだけが対象（グループは参加者のうち誰を止めるか決められず、無関係の人まで止めてしまうため）。このファイルは純粋関数だけ
 import { type RoomKeyStr, decodeRoomKey } from "./roomKey";
-import { blockFilterFor, cleanBlockAddress, blockedList } from "./gmailSettings";
+import { blockFilterFor, cleanBlockAddress, blockedList, type BlockDestination } from "./gmailSettings";
 import type { GmailFilter, NewGmailFilter } from "./gmailFilters";
 
 export type ChatBlockPlan = {
   // 作るフィルター（アカウントごと。同じ相手は1つ）
   items: { account: string; address: string; filter: NewGmailFilter }[];
+  // もうブロックしている相手（フィルターは作らない。これまでのメールも対象にするときの適用だけ行う）
+  alreadyItems: { account: string; address: string }[];
   // もうブロックしている件数、ブロックできない（グループ・アドレス不明・自分のアドレス）件数
   already: number;
   unavailable: number;
@@ -31,8 +34,9 @@ export function canBlockAny(rooms: readonly RoomKeyStr[], isGroup: (r: RoomKeySt
 export function planChatBlock(
   rooms: readonly RoomKeyStr[], isGroup: (r: RoomKeyStr) => boolean, partnerOf: (r: RoomKeyStr) => string,
   existing: Record<string, readonly GmailFilter[] | undefined>,
+  destination: BlockDestination = "trash",
 ): ChatBlockPlan {
-  const plan: ChatBlockPlan = { items: [], already: 0, unavailable: 0 };
+  const plan: ChatBlockPlan = { items: [], alreadyItems: [], already: 0, unavailable: 0 };
   const seen = new Set<string>();
   for (const room of rooms) {
     const address = blockableAddress(room, isGroup(room), partnerOf(room));
@@ -41,8 +45,8 @@ export function planChatBlock(
     const key = `${account}\n${address}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    if (blockedList(existing[account] || []).some(b => b.address === address)) { plan.already++; continue; }
-    const filter = blockFilterFor(address);
+    if (blockedList(existing[account] || []).some(b => b.address === address)) { plan.already++; plan.alreadyItems.push({ account, address }); continue; }
+    const filter = blockFilterFor(address, destination);
     if (!filter) { plan.unavailable++; continue; }
     plan.items.push({ account, address, filter });
   }

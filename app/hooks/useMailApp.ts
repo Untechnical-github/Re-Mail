@@ -994,15 +994,15 @@ export function useMailApp() {
   useEffect(() => { draftSyncResultRef.current = gmailInbound.onSyncResult; });
 
   // 検索結果で選んだメール1件への「返信」：そのチャットを開いてから返信先に決める（返信は開いているチャットの入力欄で行うため）。
-  // チャットが開いた（selectedSender が合った）ところで一度だけ実行する
+  // チャットが開き、そのチャットの下書きの読み戻し（useDrafts.ts。返信先を上書きする）が終わった（draftReadyRoom が合った）ところで一度だけ実行する
   const [pendingReply, setPendingReply] = useState<{ room: RoomKeyStr; msg: Email } | null>(null);
   useEffect(() => {
-    if (!pendingReply || selectedSender !== pendingReply.room) return;
+    if (!pendingReply || selectedSender !== pendingReply.room || draftReadyRoom !== pendingReply.room) return;
     setPendingReply(null);
     void chooseReplyTarget(pendingReply.msg);
     setComposeActive(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたチャットが返信を待っているものに変わったときだけ（関数は描画ごとに作り直される）
-  }, [pendingReply, selectedSender]);
+  }, [pendingReply, selectedSender, draftReadyRoom]);
 
   // 選択したチャット・メールへの操作と、開いたら既読にする は useMailboxActions.ts
   const {
@@ -1019,7 +1019,7 @@ export function useMailApp() {
   // チャットのアーカイブ／解除（Gmail のアーカイブ＋Gmail のフィルター）は useChatArchive.ts
   const { isArchivedRoom, archiveChats, unarchiveChats, unarchiveRows, blockChats } = useChatArchive({
     session, archivedRooms, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers,
-    deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter,
+    deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter, applyFilterToExisting,
   });
 
   // 以前の Re:Mail のフィルター・チャットのアーカイブの継続ルール（D1 の行）を、Gmail のフィルターへ一回だけ移す（README §13.11）。

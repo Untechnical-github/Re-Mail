@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { Button, SheetFooter, SheetPage } from "../kit";
+import { BlockOptions, DEFAULT_BLOCK_CHOICE, type BlockChoice } from "./shared";
+import { BLOCK_DESTINATION_LABELS } from "../../lib/gmailSettings";
 import { isActionBoxRestricted, getFindBarBoxKey } from "../../lib/filterMatch";
 import { type RoomKeyStr } from "../../lib/roomKey";
 import { blockableAddress } from "../../lib/chatBlock";
@@ -165,24 +169,22 @@ export function ConfirmUnarchiveModal({ app, modal }: { app: MailAppHook; modal:
   );
 }
 
-// チャットのブロックの確認（設定のブロックと同じ Gmail のフィルター。今あるメールは動かさず、これから届くメールをゴミ箱へ送る）
+// チャットのブロックの確認（設定のブロックと同じ Gmail のフィルター。行き先〔ゴミ箱・迷惑メール〕とこれまでのメールも対象にするかを選ぶ）
 export function ConfirmBlockModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
   const { safeBack, exitAfterAction, blockChats, roomDisplayName, getRoomAddress } = app.actions;
   const rooms = modal.targets as RoomKeyStr[];
   const isGroup = (r: RoomKeyStr) => !!app.state.chatConfigs[r]?.isGroup;
   const blockable = rooms.filter(r => blockableAddress(r, isGroup(r), getRoomAddress(r)) !== null);
+  const [choice, setChoice] = useState<BlockChoice>(DEFAULT_BLOCK_CHOICE);
   return (
-    <div className="p-5">
-      <h2 className="text-lg font-bold text-fg mb-2">チャットをブロック</h2>
+    <SheetPage title="チャットをブロック" onClose={safeBack}
+      footer={<SheetFooter onCancel={() => safeBack()}><Button variant="danger" disabled={blockable.length === 0} onClick={() => { void blockChats(blockable, choice); exitAfterAction(); }}>ブロックする</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 mb-3 leading-relaxed">
-        {blockable.length === 1 ? `「${roomDisplayName(blockable[0])}」` : `選択した${blockable.length}件のチャット`}の相手からこれから届くメールを、Gmail のフィルターでゴミ箱へ移します（設定のアカウントの「ブロック」と同じです。今あるメールは動かしません）。
+        {blockable.length === 1 ? `「${roomDisplayName(blockable[0])}」` : `選択した${blockable.length}件のチャット`}の相手からこれから届くメールを、Gmail のフィルターで{BLOCK_DESTINATION_LABELS[choice.destination]}へ移します（設定のアカウントの「ブロック」と同じです）。
       </p>
-      {blockable.length < rooms.length && <p className="text-xs text-faint mb-3">グループなどブロックできないチャット（{rooms.length - blockable.length}件）は対象外です。</p>}
-      <p className="text-xs text-faint mb-5">解除は設定のアカウントの「ブロック」からできます。</p>
-      <div className="flex justify-end gap-3">
-        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
-        <button disabled={blockable.length === 0} onClick={() => { void blockChats(blockable); exitAfterAction(); }} className="px-4 py-2 bg-danger text-white rounded text-sm font-bold hover:bg-danger-strong disabled:bg-active disabled:text-faint">ブロックする</button>
-      </div>
-    </div>
+      <BlockOptions value={choice} onChange={setChoice} />
+      {blockable.length < rooms.length && <p className="text-xs text-faint mt-3">グループなどブロックできないチャット（{rooms.length - blockable.length}件）は対象外です。</p>}
+      <p className="text-xs text-faint mt-3">解除は設定のアカウントの「ブロック」からできます。</p>
+    </SheetPage>
   );
 }

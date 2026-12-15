@@ -23,8 +23,9 @@ export function Modals({ app }: { app: MailAppHook }) {
   if (!modal || modal.type === "search") return null;
   if (modal.type === "settings") return <SettingsModal app={app} />;
 
+  // 作成・転送・送信先の選択・ブロックの確認は、見出し（×）とフッター（キャンセル・主ボタン）を動かさず、中身だけスクロールする画面
   return (
-    <Sheet>
+    <Sheet page={modal.type === "compose_new_chat" || modal.type === "select_recipients" || modal.type === "confirm_block"}>
 
         {modal.type === "categorized_action_select" && (
           <CategorizedActionSelect app={app} modal={modal} />
