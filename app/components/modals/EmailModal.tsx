@@ -3,9 +3,10 @@ import { BodyWithLinks } from "../ui";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { logError } from "../../lib/safeLog";
 import { prepareEmailHtml, hasRemoteContent } from "../../lib/emailHtml";
-import { gmailOpenUrl } from "../../lib/gmailLink";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { BOX_LABELS } from "../../lib/visibleBoxes";
+import { Sheet, SheetHeader } from "../kit";
+import { momentumStep, MOMENTUM_MIN_SPEED, MOMENTUM_STALE_MS } from "../../lib/panMomentum";
 
 type Point = { x: number; y: number };
 // 本文の iframe のパン・ピンチズーム（座標は iframe の中の座標）。iframe を読み込むたびに作り直す
@@ -133,6 +134,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
     // ホイール: ctrlKey → ズーム、else → パン（transform で制御、ネイティブスクロールなし）
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      stopMomentum();
       if (e.ctrlKey) {
         applyZoom(state.scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY);
       } else {
@@ -150,6 +152,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
 
     const onMouseDown = (e: MouseEvent) => {
       if (e.button !== 0) return;
+      stopMomentum();
       const r = iframe.getBoundingClientRect();
       iframeOffsetX = r.left; iframeOffsetY = r.top;
       isDragging = true;
@@ -184,11 +187,35 @@ export function EmailModal({ app }: { app: MailAppHook }) {
     let pinchStartDist = 0, pinchStartScale = 1;
     let pinchStartBodyX = 0, pinchStartBodyY = 0; // ジェスチャー開始時のピンチ中心 (body 座標)
 
+    // 指を離したあとの慣性（端に着いたらその軸は止める）。新しく触る・ホイール・ドラッグ・閉じるで止める
+    let raf = 0;
+    let vx = 0, vy = 0, lastMoveAt = 0;
+    const stopMomentum = () => { if (raf) { window.cancelAnimationFrame(raf); raf = 0; } };
+    const startMomentum = () => {
+      stopMomentum();
+      if (Math.hypot(vx, vy) < MOMENTUM_MIN_SPEED || performance.now() - lastMoveAt > MOMENTUM_STALE_MS) return;
+      let prev = performance.now();
+      const frame = (now: number) => {
+        const dt = Math.min(now - prev, 64); prev = now;
+        const bx = state.x, by = state.y;
+        state.x += vx * dt; state.y += vy * dt;
+        clamp();
+        updateTransform();
+        const next = momentumStep(vx, vy, dt, state.x !== bx + vx * dt, state.y !== by + vy * dt);
+        vx = next.vx; vy = next.vy;
+        raf = next.moving ? window.requestAnimationFrame(frame) : 0;
+      };
+      raf = window.requestAnimationFrame(frame);
+    };
+
     const touchStart = (pts: Point[]) => {
+      stopMomentum();
+      vx = 0; vy = 0;
       if (pts.length === 1) {
-        lastTX = pts[0].x; lastTY = pts[0].y;
+        lastTX = pts[0].x; lastTY = pts[0].y; lastMoveAt = 0;
       } else if (pts.length >= 2) {
         isPinching = true;
+        vx = 0; vy = 0;
         pinchStartDist = Math.max(getDist(pts), 1);
         pinchStartScale = state.scale;
         const startMid = getMid(pts);
@@ -199,8 +226,14 @@ export function EmailModal({ app }: { app: MailAppHook }) {
 
     const touchMove = (pts: Point[]) => {
       if (pts.length === 1 && !isPinching) {
-        state.x += pts[0].x - lastTX;
-        state.y += pts[0].y - lastTY;
+        const now = performance.now(), dt = Math.max(now - lastMoveAt, 1);
+        const dx = pts[0].x - lastTX, dy = pts[0].y - lastTY;
+        // 速度は直近の動きを重く見てならす（1回の飛びで慣性が暴れないように）
+        vx = lastMoveAt ? 0.7 * (dx / dt) + 0.3 * vx : 0;
+        vy = lastMoveAt ? 0.7 * (dy / dt) + 0.3 * vy : 0;
+        lastMoveAt = now;
+        state.x += dx;
+        state.y += dy;
         clamp();
         updateTransform();
         lastTX = pts[0].x; lastTY = pts[0].y;
@@ -219,8 +252,10 @@ export function EmailModal({ app }: { app: MailAppHook }) {
 
     const touchEnd = (pts: Point[]) => {
       if (pts.length < 2) {
+        const wasPinching = isPinching;
         isPinching = false;
-        if (pts.length === 1) { lastTX = pts[0].x; lastTY = pts[0].y; }
+        if (pts.length === 1) { lastTX = pts[0].x; lastTY = pts[0].y; vx = 0; vy = 0; lastMoveAt = 0; }
+        else if (!wasPinching) startMomentum();
       }
     };
 
@@ -257,6 +292,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
     cleanupRef.current = () => {
       window.removeEventListener('mousemove', onWinMouseMove);
       window.removeEventListener('mouseup', onWinMouseUp);
+      stopMomentum();
     };
   }, []);
 
@@ -294,49 +330,22 @@ export function EmailModal({ app }: { app: MailAppHook }) {
   const remoteBlocked = showHtml && !allowRemote && hasRemoteContent(htmlBody!);
 
   return (
-    <div
-      className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-2 sm:p-4 overscroll-contain"
-      onClick={closeEmailModal}
-    >
-      <div
-        className="bg-surface rounded-lg shadow-2xl w-full max-w-3xl flex flex-col border border-line"
-        style={{ height: "92dvh" }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* ヘッダー */}
-        <div className="flex items-start gap-3 p-4 border-b border-line flex-shrink-0">
-          <div className="flex-1 min-w-0">
-            <div className="font-bold text-fg text-sm leading-snug break-words">
-              {email.subject || "(件名なし)"}
+    <Sheet page onClose={closeEmailModal} label="メール" className="sm:max-w-3xl h-[calc(100dvh-3.5rem)]">
+        {/* 見出し（件名と ×）は固定。設定・検索と同じ部品 */}
+        <SheetHeader title={email.subject || "(件名なし)"} onClose={closeEmailModal} />
+        <div className="px-4 pb-3 border-b border-line flex-shrink-0">
+          <div className="text-xs text-muted truncate">{email.from}</div>
+          {/* 宛先は設定に関係なく出す。Bcc は自分が送ったメール（送信済み）にだけ残っている */}
+          {([["To", email.to], ["Cc", email.cc], ["Bcc", email.bcc]] as const).map(([label, value]) => value ? (
+            <div key={label} className="text-xs text-muted truncate" title={value}>
+              <span className="text-faint">{label}: </span>{value}
             </div>
-            <div className="text-[11px] text-muted mt-1 truncate">{email.from}</div>
-            {/* 宛先は設定に関係なく出す。Bcc は自分が送ったメール（送信済み）にだけ残っている */}
-            {([["To", email.to], ["Cc", email.cc], ["Bcc", email.bcc]] as const).map(([label, value]) => value ? (
-              <div key={label} className="text-[11px] text-muted truncate" title={value}>
-                <span className="text-faint">{label}: </span>{value}
-              </div>
-            ) : null)}
-            <div className="text-[11px] text-faint">
-              {new Date(email.date).toLocaleString("ja-JP")}
-              {/* 場所は色ではなく文字で出す（場所の色分けは廃止した） */}
-              <span className="ml-2">場所: {BOX_LABELS[getFindBarBoxKey(email)]}</span>
-            </div>
+          ) : null)}
+          <div className="text-xs text-faint">
+            {new Date(email.date).toLocaleString("ja-JP")}
+            {/* 場所は色ではなく文字で出す（場所の色分けは廃止した） */}
+            <span className="ml-2">場所: {BOX_LABELS[getFindBarBoxKey(email)]}</span>
           </div>
-          {/* Re:Mail の表示で足りないとき（崩れる・添付が見られない など）に、純正 Gmail で同じメールを開けるようにする */}
-          <a
-            href={gmailOpenUrl(email.accountId || app.auth.session?.user?.email, email.threadId)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs font-bold text-primary hover:text-fg flex-shrink-0 px-1 pt-0.5"
-          >
-            Gmail で開く
-          </a>
-          <button
-            onClick={closeEmailModal}
-            className="text-muted hover:text-fg text-xl font-bold flex-shrink-0 leading-none"
-          >
-            ×
-          </button>
         </div>
 
         {/* 外部の画像は既定で読み込まない（読み込むと送信者に開封が伝わるため） */}
@@ -385,7 +394,6 @@ export function EmailModal({ app }: { app: MailAppHook }) {
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }

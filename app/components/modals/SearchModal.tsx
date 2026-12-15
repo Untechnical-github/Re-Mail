@@ -15,6 +15,7 @@ import { ConditionSetForm } from "./AdvancedConditionsEditor";
 import { planServerSearch, targetQueryTerm } from "../../lib/searchQuery";
 import { SEARCH_TARGETS, SEARCH_TARGET_LABELS, SEARCH_MODE_LABELS, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, type AppliedSearch, type SearchMode, type SearchTarget } from "../../lib/searchRun";
 import { LabelEditor } from "./LabelEditModal";
+import { nextControlsHidden } from "../../lib/searchControls";
 import { Button, CheckMark, Chip, FIELD_INPUT, Select, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
 import { menuHistory } from "../../lib/menuHistory";
 
@@ -80,6 +81,10 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const [bulkPanel, setBulkPanel] = useState<"none" | "move" | "delete" | "labels">("none");
 
   const inputRef = useRef<HTMLInputElement>(null);
+  // 結果を下へスクロールしている間は、入力欄より下の項目（対象・含む／含まない・詳細条件の行）を隠し、上へ戻すと出す（lib/searchControls.ts）
+  const [controlsHidden, setControlsHidden] = useState(false);
+  const [controlsFocused, setControlsFocused] = useState(false);
+  const lastScrollTop = useRef(0);
 
   // モーダルが開いた瞬間に入力を初期化し（結果は出さない）、入力欄にフォーカスする
   useEffect(() => {
@@ -88,6 +93,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     setTarget("all");
     setMode("contains");
     setApplied(null);
+    setControlsHidden(false);
     setSortOrder("newest");
     setExpandedAllSections({});
     setAddrFilter([]);
@@ -438,6 +444,16 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     </button>
   );
 
+  const busyControls = showAdvanced || controlsFocused;
+  const hideControls = controlsHidden && !busyControls;
+  const detailChipRow = (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Chip selected={detailOn} aria-expanded={showAdvanced} onClick={() => setShowAdvanced(v => !v)}>
+        詳細条件（アドレス・ラベル・場所など）{detailOn && "・指定あり"} {showAdvanced ? "▲" : "▼"}
+      </Chip>
+      {!showAdvanced && <span className="text-faint text-[11px] truncate max-w-[60%]">{detailSummary}</span>}
+    </div>
+  );
   return (
     <SheetNavContext.Provider value={{ closeAll: handleClose }}>
     <Sheet page onClose={handleClose} label="検索" className="sm:max-w-2xl min-h-[60dvh]">
@@ -460,17 +476,28 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             {isServerSearching ? "検索中…" : "検索"}
           </button>
         </div>
-        {/* 対象と含む／含まない（入力欄の直下に常に出す。キーワードが空のときは効かない） */}
-        <div className="px-3 py-2 border-b border-line flex flex-wrap items-center gap-1.5 flex-shrink-0">
-          <Select size="field" label="対象" className="flex-1 min-w-[8rem]" value={target} onChange={setTarget}
-            options={SEARCH_TARGETS.map(t => ({ value: t, label: SEARCH_TARGET_LABELS[t] }))} />
-          <Select size="field" label="含む／含まない" className="w-32 flex-shrink-0" value={mode} onChange={setMode}
-            options={(Object.keys(SEARCH_MODE_LABELS) as SearchMode[]).map(m => ({ value: m, label: SEARCH_MODE_LABELS[m] }))} />
+        {/* 対象と含む／含まない・詳細条件の行（入力欄の直下。下へスクロールすると隠れ、上へスクロールすると出る。展開中・操作中は隠さない。キーワードが空のときは効かない） */}
+        <div className={`grid flex-shrink-0 transition-[grid-template-rows] duration-200 ${hideControls ? "grid-rows-[0fr]" : "grid-rows-[1fr]"}`}
+          inert={hideControls || undefined} aria-hidden={hideControls || undefined}
+          onFocus={() => setControlsFocused(true)} onBlur={() => setControlsFocused(false)}>
+          <div className="overflow-hidden min-h-0">
+            <div className="px-3 py-2 border-b border-line flex flex-wrap items-center gap-1.5">
+              <Select size="field" label="対象" className="flex-1 min-w-[8rem]" value={target} onChange={setTarget}
+                options={SEARCH_TARGETS.map(t => ({ value: t, label: SEARCH_TARGET_LABELS[t] }))} />
+              <Select size="field" label="含む／含まない" className="w-32 flex-shrink-0" value={mode} onChange={setMode}
+                options={(Object.keys(SEARCH_MODE_LABELS) as SearchMode[]).map(m => ({ value: m, label: SEARCH_MODE_LABELS[m] }))} />
+            </div>
+            {!showAdvanced && <div className="px-3 py-2 border-b border-line">{detailChipRow}</div>}
+          </div>
         </div>
 
         <div
           className="flex-1 overflow-y-auto overscroll-contain min-h-0"
           onScroll={(e) => {
+            const el = e.currentTarget;
+            const top = el.scrollTop;
+            setControlsHidden(h => nextControlsHidden(h, { top, lastTop: lastScrollTop.current, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }, busyControls));
+            lastScrollTop.current = Math.max(0, top);
             // 宛先・アドレス・件名・本文いずれも、まだ読み込んでいないチャットが残っていると
             // 検索対象に含まれないため、下までスクロールしたら追加読み込みする
             const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
@@ -483,14 +510,10 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             <div className="px-4 pt-1.5 text-[11px] text-faint">この条件は Gmail の検索式にできません。「検索」は新しいメール（アカウントごとに50件まで）を取り込み、読み込み済みのメールと合わせて探します</div>
           )}
 
-          {/* 詳細条件（その場で展開。アドレス・ラベル・場所・方向など。タブと共通の部品） */}
+          {/* 詳細条件（その場で展開。アドレス・ラベル・場所・方向など。タブと共通の部品）。閉じているときの行は上の隠れる部分に出す */}
+          {showAdvanced && (
           <div className="px-3 py-2 border-b border-line">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Chip selected={detailOn} aria-expanded={showAdvanced} onClick={() => setShowAdvanced(v => !v)}>
-                詳細条件（アドレス・ラベル・場所など）{detailOn && "・指定あり"} {showAdvanced ? "▲" : "▼"}
-              </Chip>
-              {!showAdvanced && <span className="text-faint text-[11px] truncate max-w-[60%]">{detailSummary}</span>}
-            </div>
+            {detailChipRow}
             {showAdvanced && (
               <div className="mt-3 space-y-3">
                 {addressOptions.length > 1 && (
@@ -543,6 +566,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
               </div>
             )}
           </div>
+          )}
 
           {applied && (
             <div className="sticky top-0 z-10 bg-app border-b border-line">
