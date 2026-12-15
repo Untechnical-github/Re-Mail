@@ -295,9 +295,9 @@ function AccountSettings({ app, account: a, avatarSrc, name, onArchive, onSpam, 
           {/* アーカイブリスト：このアカウントのアーカイブ（チャット・メール）を探して解除する。その下にブロックリスト（Gmail のフィルターによるブロック。一覧・追加・解除）。どちらも設定の中の画面 */}
           <SettingsGroup title="アーカイブ・迷惑メール・ゴミ箱・ブロック">
             <SettingsRow icon={<RowIcon name="archive" color="gray" />} title="アーカイブ" onClick={onArchive} />
+            <SettingsRow icon={<RowIcon name="block" color="red" />} title="ブロック" onClick={onBlock} />
             <SettingsRow icon={<RowIcon name="reauth" color="orange" />} title="迷惑メール" onClick={onSpam} />
             <SettingsRow icon={<RowIcon name="trash" color="gray" />} title="ゴミ箱" onClick={onTrash} />
-            <SettingsRow icon={<RowIcon name="block" color="red" />} title="ブロック" onClick={onBlock} />
           </SettingsGroup>
           {/* 設定のリセット（アクションバーから移した）。このアカウントのチャットのピン留め・名前変更を選んで元に戻す（メッセージのスターは対象外） */}
           <SettingsGroup title="設定のリセット" footer="このアカウントのチャットのピン留めと名前変更を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールは変わりません">
