@@ -5,15 +5,15 @@ describe("labelChangeFor", () => {
   it("アーカイブは受信箱・ゴミ箱・迷惑メールから外すだけ（付けるラベルは無い）", () => {
     expect(labelChangeFor("ARCHIVE")).toEqual({ addLabelIds: [], removeLabelIds: ["INBOX", "TRASH", "SPAM"] });
   });
-  it("受信箱・迷惑メール・ゴミ箱は、そのラベルを付けてほかの2つを外す", () => {
+  it("受信箱・ゴミ箱は、そのラベルを付けてほかの2つを外す。迷惑メールへの移動は無い（廃止）", () => {
     expect(labelChangeFor("INBOX")).toEqual({ addLabelIds: ["INBOX"], removeLabelIds: ["TRASH", "SPAM"] });
-    expect(labelChangeFor("SPAM")).toEqual({ addLabelIds: ["SPAM"], removeLabelIds: ["INBOX", "TRASH"] });
+    expect(labelChangeFor("SPAM")).toBeNull();
     expect(labelChangeFor("TRASH")).toEqual({ addLabelIds: ["TRASH"], removeLabelIds: ["INBOX", "SPAM"] });
   });
   it("知らない移動先・未指定は null（何も変えずに成功と返さないため）", () => {
     expect(labelChangeFor(undefined)).toBeNull();
     expect(labelChangeFor("archive")).toBeNull();
-    expect(labelChangeFor("SENT")).toBeNull();
+    expect(labelChangeFor("DRAFT")).toBeNull();
     expect(labelChangeFor(null)).toBeNull();
   });
 });
@@ -75,8 +75,9 @@ describe("readLabelChange", () => {
 });
 
 describe("ゴミ箱・迷惑メールから戻す（Gmail の操作として正しい形。完全削除はしない）", () => {
-  it("ゴミ箱から戻す＝TRASH を外すだけ（元の場所に戻る）", () => {
-    expect(labelChangeFor("UNTRASH")).toEqual({ addLabelIds: [], removeLabelIds: ["TRASH"] });
+  it("送ったメールを送信済みへ戻す＝TRASH・SPAM を外すだけ（受信箱は付けない。SENT は付いたまま）", () => {
+    expect(labelChangeFor("SENT")).toEqual({ addLabelIds: [], removeLabelIds: ["TRASH", "SPAM"] });
+    expect(labelChangeFor("UNTRASH")).toBeNull();
   });
   it("迷惑メールでない形に戻す＝SPAM を外して受信箱へ", () => {
     expect(labelChangeFor("INBOX")).toEqual({ addLabelIds: ["INBOX"], removeLabelIds: ["TRASH", "SPAM"] });

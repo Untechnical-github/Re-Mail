@@ -1,15 +1,13 @@
 // 検索結果のメールを選んでまとめて操作するときの、アカウントごとの対象（README §14.7）。
 // 選んだメールはアカウント＋ID（mailIdentity）で持つ（連携アカウントどうしで同じ ID のメールがあるため）。
-// 場所で使えない操作（アーカイブ済みのアーカイブ、ゴミ箱の削除、送信済みの移動。isActionBoxRestricted）と、
+// 場所で使えない操作（アーカイブ済みのアーカイブ、ゴミ箱の削除。isActionBoxRestricted）と、
 // 送信直後の仮 ID・すでにその状態のメールは対象から外す。アカウントごとに Gmail へ送る
 import type { Email } from "../types/email";
 import { getFindBarBoxKey, isActionBoxRestricted } from "./filterMatch";
 import { mailIdentity } from "./historySync";
 import { isStarred } from "./starred";
 
-export type SearchBulkAction = "archive" | "star" | "unstar" | "delete" | "read" | "unread" | "move" | "labels";
-export type MoveTarget = "INBOX" | "ARCHIVE" | "SPAM" | "TRASH";
-const MOVE_BOX: Record<MoveTarget, string> = { INBOX: "inbox", ARCHIVE: "archive", SPAM: "spam", TRASH: "trash" };
+export type SearchBulkAction = "archive" | "star" | "unstar" | "delete" | "read" | "unread" | "labels";
 
 export function selectedEmails(selected: ReadonlySet<string>, emails: readonly Email[], defaultAccount: string): Email[] {
   const seen = new Set<string>();
@@ -29,7 +27,7 @@ export function allRead(list: readonly Email[]): boolean {
   return list.length > 0 && list.every(e => !e.labelIds?.includes("UNREAD"));
 }
 
-export function bulkTargets(action: SearchBulkAction, list: readonly Email[], defaultAccount: string, moveTo?: MoveTarget): Map<string, string[]> {
+export function bulkTargets(action: SearchBulkAction, list: readonly Email[], defaultAccount: string): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const e of list) {
     if (e.id.startsWith("fake-")) continue;
@@ -37,7 +35,6 @@ export function bulkTargets(action: SearchBulkAction, list: readonly Email[], de
     const unread = !!e.labelIds?.includes("UNREAD");
     const ok = action === "archive" ? !isActionBoxRestricted("archive", box)
       : action === "delete" ? !isActionBoxRestricted("delete", box)
-      : action === "move" ? !!moveTo && !isActionBoxRestricted("move", box) && MOVE_BOX[moveTo] !== box
       : action === "star" ? !isStarred(e)
       : action === "unstar" ? isStarred(e)
       : action === "read" ? unread

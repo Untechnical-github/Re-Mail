@@ -66,10 +66,9 @@ export function isActionBoxRestricted(action: FilterAction, box: FindBarBoxKey):
   if (action === "star") return false;
   // アーカイブ済みのメールはアーカイブできない（迷惑メール・ゴミ箱のメールはアーカイブへ出せる）。
   // 送信済みのメールのアーカイブ・削除は 2026-12-14 に使えるようにした（純正 Gmail と同じ。アーカイブは受信箱から外すだけで、送信済みには残る）。
-  // ゴミ箱にある送ったメールは場所がゴミ箱なので、削除はできないまま。移動は送信済みでは使えないまま
+  // ゴミ箱にある送ったメールは場所がゴミ箱なので、削除はできないまま
   if (action === "archive") return box === "archive";
   if (action === "delete") return box === "trash";
-  if (action === "move") return box === "sent";
   // 既読・未読にするは、どの場所のメールにも使える
   return false;
 }

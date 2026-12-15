@@ -459,12 +459,11 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const activeFindField = isCurrentFindTarget ? currentFindMatch!.field : undefined;
                     const activeFindIndex = isCurrentFindTarget ? currentFindMatch!.fieldIndex : undefined;
 
-                    const isSentMailMoveRestricted = state.selectionMode === "msg_move" && isSent;
                     // アーカイブ済み・送信済みのメールはアーカイブできない
                     const isMsgArchiveGrayedOut = state.selectionMode === "msg_archive" && (isArchive || isSent);
                     // 削除モード時、ゴミ箱にあるメールと送信済みメールはグレーアウトして選択不能にする
                     const isDeleteGrayedOut = state.selectionMode === "msg_delete" && (isTrash || isSent);
-                    const isActionGrayedOut = isMsgArchiveGrayedOut || isSentMailMoveRestricted || isDeleteGrayedOut;
+                    const isActionGrayedOut = isMsgArchiveGrayedOut || isDeleteGrayedOut;
 
                     // 場所は、選択中と、読み込みボタンで出したほかの場所のメールだけ文字で出す（色分けは廃止した）
                     const showBoxName = inMsgSelection || !isCurrentBox;

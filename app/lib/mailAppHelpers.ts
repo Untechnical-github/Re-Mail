@@ -77,7 +77,7 @@ export function countOccurrences(text: string, kwLower: string): number {
 // 選択モードの有効な値（SelectionMode と同じ。足し忘れ・消し忘れは型で分かる）
 const SELECTION_MODES: Record<SelectionMode, true> = {
   none: true, chat_select: true, msg_select: true, chat_archive: true, chat_delete: true, msg_archive: true, msg_delete: true,
-  chat_pin: true, chat_move: true, msg_move: true,
+  chat_pin: true,
 };
 // 端末に残した画面の状態（remail_ui_state）の選択モードを読む。消した値（以前の chat_reset など）・知らない値・"none" は null（復元しない）
 export function restorableSelectionMode(value: unknown): Exclude<SelectionMode, "none"> | null {

@@ -58,12 +58,8 @@ describe("isChatActionRestricted / chatRowActions", () => {
     expect(isChatActionRestricted("delete", [trash, inbox])).toBe(false);
     expect(isChatActionRestricted("delete", [])).toBe(false);
   });
-  it("移動：送ったメールだけなら使えない", () => {
-    expect(isChatActionRestricted("move", [sent])).toBe(true);
-    expect(isChatActionRestricted("move", [sent, trash])).toBe(false);
-  });
   it("向き：ピン・アーカイブは今の状態の逆、既読はすべて既読なら未読にする", () => {
-    expect(chatRowActions({ emails: [inbox], readTargets: [inbox], pinned: false, archived: false })).toEqual({ pin: "pin", archive: "archive", read: "unread", canDelete: true, canMove: true });
+    expect(chatRowActions({ emails: [inbox], readTargets: [inbox], pinned: false, archived: false })).toEqual({ pin: "pin", archive: "archive", read: "unread", canDelete: true });
     expect(chatRowActions({ emails: [unread], readTargets: [inbox, unread], pinned: true, archived: true })).toMatchObject({ pin: "unpin", archive: "unarchive", read: "read" });
   });
   it("既読／未読にするメールが無ければ押せない（null）", () => {

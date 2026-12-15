@@ -16,10 +16,10 @@ describe("長押し・右クリックのメニューの廃止", () => {
     expect(talk).not.toContain("messageMenuItems");
     expect(read("app/hooks/useMailboxActions.ts")).not.toContain("runMessageAction");
   });
-  it("メニューにあった操作はアクションバーにある（ピン留め・既読・名前変更・移動・アーカイブ・削除・ブロック）", () => {
+  it("メニューにあった操作はアクションバーにある（ピン留め・既読・名前変更・アーカイブ・削除・ブロック）", () => {
     const ui = read("app/components/ui.tsx");
     const bar = ui.slice(ui.indexOf("export function ActionBar"));
-    for (const w of ['"名前変更"', '"ピン留め"', '"移動"', 'chat_block', '"ブロック"', "削除"]) expect(bar).toContain(w);
+    for (const w of ['"名前変更"', '"ピン留め"', 'chat_block', '"ブロック"', "削除"]) expect(bar).toContain(w);
   });
 });
 

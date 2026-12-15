@@ -78,7 +78,8 @@ describe("countOccurrences", () => {
 describe("restorableSelectionMode", () => {
   it("有効な選択モードはそのまま復元する", () => {
     expect(restorableSelectionMode("chat_select")).toBe("chat_select");
-    expect(restorableSelectionMode("msg_move")).toBe("msg_move");
+    expect(restorableSelectionMode("msg_move")).toBeNull();
+    expect(restorableSelectionMode("chat_move")).toBeNull();
     expect(restorableSelectionMode("chat_archive")).toBe("chat_archive");
   });
   it("消した値・知らない値・none・文字列以外は復元しない", () => {

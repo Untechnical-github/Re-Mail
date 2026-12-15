@@ -304,8 +304,7 @@ export function useMailboxActions({
     exitAfterAction();
   };
 
-  // 場所ごとに異なる移動先へバッチ移動
-  // 移動のコア処理。modal状態に依存せず exitAfterAction() も呼ばないため、
+  // 移動（アーカイブ・ゴミ箱）のコア処理。modal状態に依存せず exitAfterAction() も呼ばないため、
   // モーダルもhistoryも関与しない呼び出しからも安全に呼べる
   // 画面のメールの場所だけを変える（Gmail には送らない）。accountEmail を渡したときは、そのアカウントのメールだけを変える
   // （チャットのアーカイブは、そのチャットのアカウントで自分で Gmail に送り、結果をまとめて伝える。useChatArchive.ts）
@@ -345,11 +344,6 @@ export function useMailboxActions({
       .filter(e => wanted.has(e.id) && isTargetCopy(e, account) && !isActionBoxRestricted("archive", getFindBarBoxKey(e)))
       .map(e => e.id);
     if (targets.length > 0) applyMoveToIds([{ ids: [...new Set(targets)], destination: "ARCHIVE", account }]);
-  };
-
-  const executeBatchMove = async (groups: MoveGroup[]) => {
-    applyMoveToIds(groups);
-    exitAfterAction();
   };
 
   // アカウントの設定で「チャットを開いたら既読にする」がオンなら、開いているチャットに表示されている未読メールを既読にする。
@@ -445,8 +439,6 @@ export function useMailboxActions({
       } else {
         setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets, action: "delete" });
       }
-    } else if (act === "move") {
-      setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets, action: "move" });
     } else if (act === "read" || act === "unread") {
       // 確認の画面は出さずにすぐ行う（いつでも戻せる操作のため）。チャットなら、そのチャットに表示されているメールすべて（チャットのアカウントごとに送る）
       if (targetMode === "chat") idsByAccount(getActionableEmails(targets, targetMode)).forEach((ids, account) => applyReadToIds(ids, act === "read", account));
@@ -471,7 +463,7 @@ export function useMailboxActions({
 
   // 一覧の行のスワイプ・長押しメニューから、1件のチャットに選択モードと同じ操作をする（README §14.3）。
   // 選択モードに入ったときと同じく、そのチャットのほかの場所のメールを先に取りにいく（確認画面の場所ごとの件数のため。新しい取得ではない）
-  const runChatAction = (room: RoomKeyStr, act: "pin" | "unpin" | "archive" | "unarchive" | "read" | "unread" | "delete" | "move" | "block") => {
+  const runChatAction = (room: RoomKeyStr, act: "pin" | "unpin" | "archive" | "unarchive" | "read" | "unread" | "delete" | "block") => {
     if (selectionMode !== "none") return;
     const { accountEmail, localKey } = decodeRoomKey(room);
     fetchChatCrossbox(localKey, accountEmail, false, emailsRef.current, true);
@@ -503,7 +495,7 @@ export function useMailboxActions({
   };
 
   return {
-    applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
+    applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, messageCopy,
     enterSelectionMode, handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
   };
 }

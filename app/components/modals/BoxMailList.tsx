@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
-import { chunkIds } from "../../lib/mailboxOps";
+import { chunkIds, type MoveDestination } from "../../lib/mailboxOps";
 import { logError, logWarn } from "../../lib/safeLog";
 import {
-  ARCHIVE_MAIL_PAGE, MAX_ARCHIVE_SEARCH_LENGTH, BOX_LIST, boxSearchQuery, mergeBoxPage, removeDone,
-  toggleSelected, allVisibleSelected, toggleAllVisible, type BoxListKey,
+  ARCHIVE_MAIL_PAGE, MAX_ARCHIVE_SEARCH_LENGTH, BOX_LIST, boxSearchQuery, mergeBoxPage, moveGroupsFor, removeDone,
+  toggleSelected, allVisibleSelected, toggleAllVisible, type BoxListKey, type BoxMove,
 } from "../../lib/archiveList";
 import { Button, CheckMark, Checkbox, SheetPage } from "../kit";
 
@@ -33,14 +33,14 @@ export function Notice({ text, onRetry }: { text: string; onRetry?: () => void }
 export const LIST_INPUT_CLASS = "flex-1 min-w-0 min-h-tap bg-sunken text-sm text-fg-2 px-4 rounded-full focus:outline-none focus:ring-2 focus:ring-primary";
 
 // 設定のアカウントの画面の、場所ごとのメール一覧（アーカイブ・迷惑メール・ゴミ箱。README §14.6）。場所ごとに別実装を作らず、この1つで扱う。
-// 新しい順・検索（Gmail。ページ単位）・複数選択・表示中をすべて選ぶ・まとめて戻す（戻し先は BOX_LIST の destination）。完全削除はしない。
+// 新しい順・検索（Gmail。ページ単位）・複数選択・表示中をすべて選ぶ・まとめて移す（行き先は BOX_LIST の moves。迷惑メールへは移せない）。完全削除はしない。
 // active が false の間も状態を保つ（アーカイブのタブの切り替えで検索語・選択を失わない）。初めて active になったときだけ読む
 export function BoxMailList({ app, account, box, active = true, reloadSignal = 0 }: { app: MailAppHook; account: string; box: BoxListKey; active?: boolean; reloadSignal?: number }) {
   const { showErrorToast, showInfoToast } = app.actions;
   const info = BOX_LIST[box];
   const sessionEmail = app.auth?.session?.user?.email || "";
   const reauth = ((app.state.reauthNeededAccounts as string[]) || []).includes(account);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<BoxMove | null>(null);
   const [busy, setBusy] = useState(false);
   const [mailInput, setMailInput] = useState("");
   const [mailTerm, setMailTerm] = useState("");
@@ -112,31 +112,34 @@ export function BoxMailList({ app, account, box, active = true, reloadSignal = 0
   };
   const visible = mails.map(m => m.id);
 
-  const runRestore = async () => {
-    setConfirm(false);
+  const runMove = async (move: BoxMove) => {
+    setConfirm(null);
     setBusy(true);
     const ids = selected.filter(id => mails.some(m => m.id === id));
     const done: string[] = [];
     let status: "ok" | "reauth" | "failed" | "unknown" = "ok";
-    // 戻す操作は Gmail のラベルの付け外し（再実行しても同じ結果になる）。完全削除はしない
-    for (const chunk of chunkIds(ids)) {
-      try {
-        const res = await fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "move", accountEmail: account, ids: chunk, destination: info.destination }) });
-        if (res.ok) { done.push(...chunk); continue; }
-        logWarn("boxList.restore", { status: res.status, count: chunk.length });
-        status = res.status === 401 ? "reauth" : "failed";
-      } catch (e) {
-        logError("boxList.restore", {}, e);
-        status = "unknown";
+    // 移す操作は Gmail のラベルの付け外し（再実行しても同じ結果になる）。完全削除はしない。
+    // 受信箱・送信済みへ戻すときは、受け取ったメールと送ったメールで移動先が違う（moveGroupsFor）
+    groups: for (const g of moveGroupsFor(move.key, mails.filter(m => ids.includes(m.id)))) {
+      for (const chunk of chunkIds(g.ids)) {
+        try {
+          const res = await fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "move", accountEmail: account, ids: chunk, destination: g.destination satisfies MoveDestination }) });
+          if (res.ok) { done.push(...chunk); continue; }
+          logWarn("boxList.move", { status: res.status, count: chunk.length });
+          status = res.status === 401 ? "reauth" : "failed";
+        } catch (e) {
+          logError("boxList.move", {}, e);
+          status = "unknown";
+        }
+        break groups;
       }
-      break;
     }
     const r = removeDone(mails, selected, done);
     setMails(r.list);
     setSelected(r.selected);
     setBusy(false);
     const left = ids.length - done.length;
-    if (status === "ok") showInfoToast(`${done.length}通のメールを${info.restoredText}`, 4000);
+    if (status === "ok") showInfoToast(`${done.length}通のメールを${move.restoredText}`, 4000);
     else if (status === "reauth") showErrorToast(`${left}通のメールを戻せませんでした（ログインが切れています）。プロフィールのボタンから ${account} に再ログインしてから、もう一度お試しください。`);
     else if (status === "unknown") showErrorToast(`${left}通のメールを戻せたか確かめられませんでした。通信状況を確認し、「再読み込み」で一覧を読み直して確かめてください。`);
     else showErrorToast(`${left}通のメールを戻せませんでした。選んだまま残しているので、時間をおいてもう一度お試しいただくか、純正 Gmail で操作してください。`);
@@ -146,10 +149,10 @@ export function BoxMailList({ app, account, box, active = true, reloadSignal = 0
     <div className={active ? undefined : "hidden"}>
       {confirm && (
         <div className="bg-surface rounded-card p-4 mb-3">
-          <p className="text-sm text-fg-2 leading-relaxed mb-3">選んだ{selected.length}通のメールを「{info.restoreLabel}」します。{info.confirm}</p>
+          <p className="text-sm text-fg-2 leading-relaxed mb-3">選んだ{selected.length}通のメールを「{confirm.label}」移します。{confirm.confirm}</p>
           <div className="flex justify-between gap-3">
-            <Button variant="ghost" onClick={() => setConfirm(false)}>キャンセル</Button>
-            <Button onClick={() => void runRestore()}>{info.restoreLabel}</Button>
+            <Button variant="ghost" onClick={() => setConfirm(null)}>キャンセル</Button>
+            <Button onClick={() => void runMove(confirm)}>{confirm.label}</Button>
           </div>
         </div>
       )}
@@ -173,9 +176,14 @@ export function BoxMailList({ app, account, box, active = true, reloadSignal = 0
               <>
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <Checkbox label="表示中をすべて選ぶ" disabled={visible.length === 0 || busy} checked={allVisibleSelected(selected, visible)} onChange={() => setSelected(toggleAllVisible(selected, visible))} />
-                  <Button size="sm" onClick={() => setConfirm(true)} disabled={selected.length === 0 || busy}>
-                    {info.restoreLabel}{selected.length > 0 ? `（${selected.length}）` : ""}
-                  </Button>
+                </div>
+                {/* 行き先（選んだメールを移す。確認を出す） */}
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {info.moves.map(mv => (
+                    <Button key={mv.key} size="sm" onClick={() => setConfirm(mv)} disabled={selected.length === 0 || busy}>
+                      {mv.label}{selected.length > 0 ? `（${selected.length}）` : ""}
+                    </Button>
+                  ))}
                 </div>
                 {unreadable > 0 && <Notice text={`${unreadable}通を読み込めませんでした`} onRetry={reload} />}
                 {mails.length === 0 ? <Notice text={mailTerm ? "見つかりませんでした" : info.empty} /> : (

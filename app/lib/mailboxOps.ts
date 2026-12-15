@@ -1,7 +1,7 @@
 // メールの移動・削除（ゴミ箱へ）で Gmail に付け外しするラベルと、送るメッセージ ID の整え方。
 // サーバー（app/api/emails/route.ts）と画面（useMailApp.ts）の両方から使う
 
-export type MoveDestination = "INBOX" | "ARCHIVE" | "SPAM" | "TRASH" | "UNTRASH";
+export type MoveDestination = "INBOX" | "ARCHIVE" | "TRASH" | "SENT";
 
 // 移動のまとまり。account を付けたら、そのアカウントのメールだけを動かす（連携アカウントどうしで同じ ID のメールがあるため。
 // 付けないときは開いているチャットのアカウント〔useMailboxActions.ts の accountOfMessage〕）
@@ -9,16 +9,15 @@ export type MoveGroup = { ids: string[]; destination: string; account?: string }
 
 export type LabelChange = { addLabelIds: string[]; removeLabelIds: string[] };
 
-// 純正 Gmail の「移動」と同じ付け外しにする。アーカイブは「受信箱から外す」だけで、付けるラベルは無い
+// 純正 Gmail の「移動」と同じ付け外しにする。迷惑メールへの移動は無い（2026-12-15 に廃止。迷惑メールにしても Gmail の学習にはつながらないため）。アーカイブは「受信箱から外す」だけで、付けるラベルは無い
 // （Gmail にアーカイブというラベルは無い。以前は ARCHIVE を扱っておらず、何も変わらないまま画面だけ移って見えていた）
 export function labelChangeFor(destination: unknown): LabelChange | null {
   switch (destination) {
     case "INBOX": return { addLabelIds: ["INBOX"], removeLabelIds: ["TRASH", "SPAM"] };
     case "ARCHIVE": return { addLabelIds: [], removeLabelIds: ["INBOX", "TRASH", "SPAM"] };
-    case "SPAM": return { addLabelIds: ["SPAM"], removeLabelIds: ["INBOX", "TRASH"] };
     case "TRASH": return { addLabelIds: ["TRASH"], removeLabelIds: ["INBOX", "SPAM"] };
-    // ゴミ箱から戻す（Gmail の「元に戻す」と同じ。TRASH を外すだけで、受信箱・アーカイブなど元の場所に戻る。完全削除はしない）
-    case "UNTRASH": return { addLabelIds: [], removeLabelIds: ["TRASH"] };
+    // 送ったメールをゴミ箱・迷惑メールから送信済みへ戻す（SENT は付いたままなので外すだけ。受信箱の印は付けない）
+    case "SENT": return { addLabelIds: [], removeLabelIds: ["TRASH", "SPAM"] };
     default: return null;
   }
 }

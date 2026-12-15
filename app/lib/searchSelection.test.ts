@@ -12,11 +12,9 @@ describe("検索結果の選択と一括操作の対象", () => {
     expect(selectedEmails(new Set([`${B}|1`]), list, ME).map(e => e.accountId)).toEqual([B]);
     expect(selectedEmails(new Set([`${ME}|1`, `${ME}|1`]), list, ME)).toHaveLength(1);
   });
-  it("場所で使えない操作は外す：アーカイブ（アーカイブ済み以外。送信済みは使える）、削除（ゴミ箱以外。送信済みは使える）、移動（送信済み以外・同じ場所以外）。仮 ID は送らない", () => {
+  it("場所で使えない操作は外す：アーカイブ（アーカイブ済み以外。送信済みは使える）、削除（ゴミ箱以外。送信済みは使える）。移動は無い（廃止）。仮 ID は送らない", () => {
     expect(Object.fromEntries(bulkTargets("archive", list, ME))).toEqual({ [ME]: ["1", "3", "4"], [B]: ["1"] });
     expect(Object.fromEntries(bulkTargets("delete", list, ME))).toEqual({ [ME]: ["1", "2", "3"], [B]: ["1"] });
-    expect(Object.fromEntries(bulkTargets("move", list, ME, "INBOX"))).toEqual({ [ME]: ["2", "4"] });
-    expect(bulkTargets("move", list, ME).size).toBe(0);
   });
   it("スター・既読・未読は、すでにその状態のメールを送らない。全部そうなら向きが変わる", () => {
     expect(Object.fromEntries(bulkTargets("unstar", list, ME))).toEqual({ [ME]: ["4"] });
@@ -36,19 +34,13 @@ describe("検索結果の選択と一括操作の対象", () => {
   });
 });
 
-describe("送信済みのメールのアーカイブ・移動（2026-12-15 本番の確認。README §12.1 の isActionBoxRestricted のとおり）", () => {
+describe("送信済みのメールのアーカイブ（2026-12-15 本番の確認。README §12.1 の isActionBoxRestricted のとおり）", () => {
   it("受信箱にも入った送ったメールはアーカイブでき（INBOX を外すだけ）、外したあとも場所は送信済みのまま（検索の「アーカイブ」には出ない）", () => {
     const sentCopy = mail("s1", ["SENT", "INBOX"], ME, { from: ME, isMe: true });
     expect(getFindBarBoxKey(sentCopy)).toBe("sent");
     expect(bulkCount(bulkTargets("archive", [sentCopy], ME))).toBe(1);
     const archived = { ...sentCopy, labelIds: ["SENT"] };
     expect(getFindBarBoxKey(archived)).toBe("sent");
-  });
-  it("送信済みのメールは移動できないので、どの移動先も0件（受け取ったメールは数える）", () => {
-    const sent = mail("s1", ["SENT"], ME, { from: ME, isMe: true });
-    const received = mail("r1", [], ME);
-    for (const to of ["INBOX", "ARCHIVE", "SPAM", "TRASH"] as const) expect(bulkCount(bulkTargets("move", [sent], ME, to))).toBe(0);
-    expect(bulkCount(bulkTargets("move", [sent, received], ME, "INBOX"))).toBe(1);
   });
 });
 

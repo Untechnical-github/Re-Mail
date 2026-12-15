@@ -21,36 +21,66 @@ export type BoxListKey = "archive" | "spam" | "trash";
 // 場所が「アーカイブ」のメール：受信箱・送信済み・下書き・迷惑メール・ゴミ箱のどれでもない（§12.1 の getFindBarBoxKey と同じ軸）
 export const ARCHIVE_BASE_QUERY = "-in:inbox -in:sent -in:drafts -in:spam -in:trash";
 
+// 一覧のメールの移動（行き先）。RESTORE＝受信箱・送信済み：受け取ったメールは受信箱へ、送ったメールは送信済みへ戻る（moveGroupsFor）
+export type BoxMoveKey = "TRASH" | "RESTORE" | "ARCHIVE";
+export type BoxMove = { key: BoxMoveKey; label: string; restoredText: string; confirm: string };
+const MOVE_TRASH: BoxMove = {
+  key: "TRASH", label: "ゴミ箱へ", restoredText: "ゴミ箱に移しました",
+  confirm: "Gmail のゴミ箱に移します。ゴミ箱のメールは Gmail が一定期間のあとに自動で削除します。",
+};
+const MOVE_ARCHIVE: BoxMove = {
+  key: "ARCHIVE", label: "アーカイブへ", restoredText: "アーカイブに移しました",
+  confirm: "受信箱・迷惑メール・ゴミ箱の印を外します（スター・重要・ラベル・送信済みの印は変えません）。",
+};
+
 export type BoxListInfo = {
   // 画面の題名・一覧の呼び名
   title: string;
   // その場所のメールの Gmail の検索式（迷惑メール・ゴミ箱は includeTrash=true で取る）
   baseQuery: string;
   includeTrash: boolean;
-  // 戻すときの移動先（mailboxOps.labelChangeFor）。迷惑メール＝迷惑メールでない形（受信箱へ）、ゴミ箱＝ゴミ箱から戻す（TRASH を外す）
-  destination: "INBOX" | "UNTRASH";
-  restoreLabel: string;
-  restoredText: string;
+  // この場所のメールを移せる行き先（ここに無い行き先へは移せない。迷惑メールへの移動は無い）
+  moves: readonly BoxMove[];
   empty: string;
-  confirm: string;
 };
 export const BOX_LIST: Readonly<Record<BoxListKey, BoxListInfo>> = Object.freeze({
   archive: {
-    title: "アーカイブ", baseQuery: ARCHIVE_BASE_QUERY, includeTrash: false, destination: "INBOX", restoreLabel: "アーカイブを解除", restoredText: "受信箱に戻しました",
+    title: "アーカイブ", baseQuery: ARCHIVE_BASE_QUERY, includeTrash: false,
+    moves: [MOVE_TRASH, {
+      key: "RESTORE", label: "受信箱・送信済みへ", restoredText: "受信箱・送信済みに戻しました",
+      confirm: "受け取ったメールは受信箱へ、送ったメールは送信済みへ戻します。チャットのアーカイブ（Gmail のフィルター）は解除しないので、アーカイブしたチャットは一覧に出ないままで、これから届くメールも Gmail が自動でアーカイブします。",
+    }],
     empty: "アーカイブしたメールはありません",
-    confirm: "チャットのアーカイブ（Gmail のフィルター）は解除しないので、アーカイブしたチャットは一覧に出ないままで、これから届くメールも Gmail が自動でアーカイブします。",
   },
   spam: {
-    title: "迷惑メール", baseQuery: "in:spam", includeTrash: true, destination: "INBOX", restoreLabel: "迷惑メールでなくす", restoredText: "迷惑メールでない形（受信箱）に戻しました",
+    title: "迷惑メール", baseQuery: "in:spam", includeTrash: true,
+    moves: [MOVE_TRASH, {
+      key: "RESTORE", label: "受信箱・送信済みへ", restoredText: "迷惑メールでない形（受信箱・送信済み）に戻しました",
+      confirm: "Gmail の「迷惑メールではない」と同じ操作で、受け取ったメールは受信箱へ、送ったメールは送信済みへ戻します。差出人のブロックなどのフィルターは変えません。",
+    }, MOVE_ARCHIVE],
     empty: "迷惑メールはありません",
-    confirm: "Gmail の「迷惑メールではない」と同じ操作で、受信箱に戻します。差出人のブロックなどのフィルターは変えません。",
   },
   trash: {
-    title: "ゴミ箱", baseQuery: "in:trash", includeTrash: true, destination: "UNTRASH", restoreLabel: "ゴミ箱から戻す", restoredText: "ゴミ箱から戻しました",
+    title: "ゴミ箱", baseQuery: "in:trash", includeTrash: true,
+    moves: [{
+      key: "RESTORE", label: "受信箱・送信済みへ", restoredText: "ゴミ箱から戻しました",
+      confirm: "Gmail の「元に戻す」と同じく、受け取ったメールは受信箱へ、送ったメールは送信済みへ戻します。完全に削除することはしません。",
+    }, MOVE_ARCHIVE],
     empty: "ゴミ箱のメールはありません",
-    confirm: "Gmail の「元に戻す」と同じ操作で、ゴミ箱から元の場所に戻します。完全に削除することはしません。",
   },
 });
+
+// 行き先ごとに、mailboxOps.labelChangeFor へ渡す移動先とメール ID に分ける。
+// RESTORE は送ったメール（SENT）を「SENT」（ゴミ箱・迷惑メールの印を外すだけ）、それ以外を「INBOX」にする（送ったメールに受信箱の印を付けない）
+export function moveGroupsFor(move: BoxMoveKey, mails: readonly Pick<Email, "id" | "labelIds">[]): { destination: "TRASH" | "ARCHIVE" | "INBOX" | "SENT"; ids: string[] }[] {
+  if (move !== "RESTORE") return mails.length ? [{ destination: move, ids: mails.map(m => m.id) }] : [];
+  const sent = mails.filter(m => m.labelIds?.includes("SENT")).map(m => m.id);
+  const received = mails.filter(m => !m.labelIds?.includes("SENT")).map(m => m.id);
+  const out: { destination: "INBOX" | "SENT"; ids: string[] }[] = [];
+  if (received.length) out.push({ destination: "INBOX", ids: received });
+  if (sent.length) out.push({ destination: "SENT", ids: sent });
+  return out;
+}
 
 // 検索語を語に分ける。引用符・制御文字は空白にし（語は引用符で囲んで渡すため、引用符を閉じさせない）、空の語は捨てる
 export function archiveSearchWords(term: string): string[] {

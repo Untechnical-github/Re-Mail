@@ -242,11 +242,6 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
 
     const previewSubject = latestEmail ? (latestEmail.subject || "No Subject") : "";
 
-    const isChatOnlySent = allEmails.every((e) => (e.labelIds?.includes("SENT") || e.isMe) && !e.labelIds?.includes("TRASH"));
-
-    // 送信済みだけのチャットは移動できない（移動先は場所ごとの確認画面で選ぶ）
-    const isMoveGrayedOut = state.selectionMode === "chat_move" && isChatOnlySent;
-
     // ピン留めの対象（ゴミ箱・迷惑メール以外）がいるか判定
     const hasLiveTarget = visibleEmails.some((e) => !e.labelIds?.includes("TRASH") && !e.labelIds?.includes("SPAM"));
     const isPinGrayedOut = state.selectionMode === "chat_pin" && !hasLiveTarget;
@@ -254,7 +249,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
     const isDeleteGrayedOut = state.selectionMode === "chat_delete" &&
       visibleEmails.length > 0 && visibleEmails.every((e) => e.labelIds?.includes("TRASH") || e.labelIds?.includes("SENT") || e.isMe);
 
-    const isActionGrayedOut = isMoveGrayedOut || isPinGrayedOut || isDeleteGrayedOut;
+    const isActionGrayedOut = isPinGrayedOut || isDeleteGrayedOut;
 
     // 行の操作（PC のホバーのボタン・右クリックのメニュー）。メールの無い行（新規作成中・空のグループ）は出さない
     const canRowActions = !preview && rowGestures && allEmails.length > 0;

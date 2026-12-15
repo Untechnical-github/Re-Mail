@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   ARCHIVE_BASE_QUERY, BOX_LIST, boxSearchQuery, isMailInBox, mergeBoxPage, MAX_ARCHIVE_SEARCH_LENGTH, MAX_ARCHIVE_SEARCH_WORDS, archiveSearchWords, archiveSearchQuery, isArchivedMail, mergeArchivePage,
-  removeDone, archivedChatRowsFor, filterArchivedChatRows, toggleSelected, allVisibleSelected, toggleAllVisible, type ArchivedChatRow,
+  moveGroupsFor, removeDone, archivedChatRowsFor, filterArchivedChatRows, toggleSelected, allVisibleSelected, toggleAllVisible, type ArchivedChatRow,
 } from "./archiveList";
+import { labelChangeFor } from "./mailboxOps";
 import { asLocalKey, encodeRoomKey, type RoomKeyStr } from "./roomKey";
 import type { ArchiveRef } from "./chatArchive";
 import type { Email } from "../types/email";
@@ -126,11 +127,37 @@ describe("場所ごとのメール一覧（アーカイブ・迷惑メール・�
     expect(boxSearchQuery("trash", 'a OR "b" -in:trash')).toBe('in:trash "a" "OR" "b" "-in:trash"');
     expect(boxSearchQuery("archive", "x")).toBe(`${ARCHIVE_BASE_QUERY} "x"`);
   });
-  it("戻し先：迷惑メールは受信箱へ（迷惑メールでない形）、ゴミ箱は TRASH を外す、アーカイブは受信箱へ。完全削除は無い", () => {
-    expect(BOX_LIST.spam.destination).toBe("INBOX");
-    expect(BOX_LIST.trash.destination).toBe("UNTRASH");
-    expect(BOX_LIST.archive.destination).toBe("INBOX");
+  it("行き先：アーカイブ＝ゴミ箱・受信箱／送信済み、迷惑メール＝ゴミ箱・受信箱／送信済み・アーカイブ、ゴミ箱＝受信箱／送信済み・アーカイブ。迷惑メールへは移せない・完全削除は無い", () => {
+    const keys = (b: "archive" | "spam" | "trash") => BOX_LIST[b].moves.map(x => x.key);
+    expect(keys("archive")).toEqual(["TRASH", "RESTORE"]);
+    expect(keys("spam")).toEqual(["TRASH", "RESTORE", "ARCHIVE"]);
+    expect(keys("trash")).toEqual(["RESTORE", "ARCHIVE"]);
+    for (const b of ["archive", "spam", "trash"] as const) {
+      expect(keys(b).every(k => k === "TRASH" || k === "RESTORE" || k === "ARCHIVE")).toBe(true);
+      expect(BOX_LIST[b].moves.every(x => x.label && x.restoredText && x.confirm)).toBe(true);
+    }
+    // 受信箱・送信済みの表示名は実態（2つの行き先）が分かる
+    expect(BOX_LIST.trash.moves[0].label).toBe("受信箱・送信済みへ");
     expect(BOX_LIST.spam.includeTrash && BOX_LIST.trash.includeTrash && !BOX_LIST.archive.includeTrash).toBe(true);
+  });
+  it("受信箱・送信済みへ：受け取ったメールは受信箱、送ったメール（SENT）は送信済み。それ以外の行き先は全部同じ", () => {
+    const list = [m("r1", ["TRASH"]), m("s1", ["TRASH", "SENT"]), m("r2", ["SPAM", "UNREAD"])];
+    expect(moveGroupsFor("RESTORE", list)).toEqual([{ destination: "INBOX", ids: ["r1", "r2"] }, { destination: "SENT", ids: ["s1"] }]);
+    expect(moveGroupsFor("RESTORE", [list[1]])).toEqual([{ destination: "SENT", ids: ["s1"] }]);
+    expect(moveGroupsFor("ARCHIVE", list)).toEqual([{ destination: "ARCHIVE", ids: ["r1", "s1", "r2"] }]);
+    expect(moveGroupsFor("TRASH", list)).toEqual([{ destination: "TRASH", ids: ["r1", "s1", "r2"] }]);
+    expect(moveGroupsFor("RESTORE", [])).toEqual([]);
+    expect(moveGroupsFor("TRASH", [])).toEqual([]);
+  });
+  it("行き先のラベルの付け外し：アーカイブは受信箱・迷惑メール・ゴミ箱の印だけ外す（スター・重要・ユーザーのラベル・送信済みは外さない）", () => {
+    const c = labelChangeFor("ARCHIVE");
+    expect(c).toEqual({ addLabelIds: [], removeLabelIds: ["INBOX", "TRASH", "SPAM"] });
+    for (const keep of ["STARRED", "IMPORTANT", "SENT", "Label_1", "UNREAD"]) expect(c!.removeLabelIds).not.toContain(keep);
+    // アーカイブにしたメールは、場所の判定でもアーカイブになる
+    const after = ["STARRED", "IMPORTANT", "Label_1"].concat(["SPAM", "TRASH", "INBOX"].filter(l => !c!.removeLabelIds.includes(l)));
+    expect(isMailInBox(m("a", after), "archive")).toBe(true);
+    for (const d of ["INBOX", "TRASH", "SENT", "ARCHIVE"] as const) expect(labelChangeFor(d)).not.toBeNull();
+    expect(labelChangeFor("SPAM")).toBeNull();
   });
   it("対象の判定：その場所のメールだけを一覧に足す（重複・下書き・別の場所は足さない）", () => {
     const page = [m("1", ["SPAM"]), m("2", ["TRASH"]), m("3", ["INBOX"]), m("4", ["SPAM", "DRAFT"]), m("1", ["SPAM"])];

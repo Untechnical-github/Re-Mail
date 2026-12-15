@@ -31,7 +31,7 @@ export type ChatConfig = {
   // チャットのアーカイブの継続ルール（filterAction "archive"・filterContinuous と一緒に使う）：対象のチャットのローカルキー
   // （同じアカウント。自分のアドレス入り）。そのチャットに新しく届いた受信箱のメールを自動でアーカイブする（app/lib/chatArchive.ts）
   filterArchiveRoom?: LocalKey;
-  // move専用: 移動先のGmailラベル（INBOX/ARCHIVE/SPAM/TRASH）
+  // フィルターの実行「move」専用: 移動先のGmailラベル（INBOX/ARCHIVE/TRASH）
   filterDestination?: string;
   // 継続フィルターの作成時刻（ISO）
   filterCreatedAt?: string;
@@ -39,7 +39,7 @@ export type ChatConfig = {
   filterLastAppliedAt?: string;
 };
 
-export type SelectionMode = "none" | "chat_select" | "msg_select" | "chat_archive" | "chat_delete" | "msg_archive" | "msg_delete" | "chat_pin" | "chat_move" | "msg_move";
+export type SelectionMode = "none" | "chat_select" | "msg_select" | "chat_archive" | "chat_delete" | "msg_archive" | "msg_delete" | "chat_pin";
 
 export type ModalState = {
   type: "confirm_delete" | "confirm_archive" | "confirm_unarchive" | "rename" | "confirm_unpin" | "confirm_block" | "categorized_action_select" | "select_reply_target" | "select_send_account" | "select_recipients" | "compose_new_chat" | "confirm_delete_group" | "search" | "account_menu" | "settings" | "label_edit";
