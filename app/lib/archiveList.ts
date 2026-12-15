@@ -1,4 +1,4 @@
-// 設定のアーカイブリスト（README §14.6 の archive_list）の純粋関数。
+// 設定のアーカイブ（README §14.6 の archive_list）の純粋関数。迷惑メール・ゴミ箱のメール一覧も同じ仕組み（boxList：場所ごとの検索式・戻し先）。
 // - メール：Gmail の検索式（アーカイブの中だけ。検索語に演算子や引用符が入っても、アーカイブ以外が混ざらないように組み立てる）
 //   と、取得したページを一覧に重ねる処理
 // - チャット：チャットのアーカイブの Gmail のフィルター（と、まだ移していない以前の継続ルール）の行と、その絞り込み
@@ -15,8 +15,42 @@ export const ARCHIVE_MAIL_PAGE = 30;
 export const MAX_ARCHIVE_SEARCH_LENGTH = 200;
 export const MAX_ARCHIVE_SEARCH_WORDS = 10;
 
+// 設定のメール一覧（アーカイブ・迷惑メール・ゴミ箱）の場所
+export type BoxListKey = "archive" | "spam" | "trash";
+
 // 場所が「アーカイブ」のメール：受信箱・送信済み・下書き・迷惑メール・ゴミ箱のどれでもない（§12.1 の getFindBarBoxKey と同じ軸）
 export const ARCHIVE_BASE_QUERY = "-in:inbox -in:sent -in:drafts -in:spam -in:trash";
+
+export type BoxListInfo = {
+  // 画面の題名・一覧の呼び名
+  title: string;
+  // その場所のメールの Gmail の検索式（迷惑メール・ゴミ箱は includeTrash=true で取る）
+  baseQuery: string;
+  includeTrash: boolean;
+  // 戻すときの移動先（mailboxOps.labelChangeFor）。迷惑メール＝迷惑メールでない形（受信箱へ）、ゴミ箱＝ゴミ箱から戻す（TRASH を外す）
+  destination: "INBOX" | "UNTRASH";
+  restoreLabel: string;
+  restoredText: string;
+  empty: string;
+  confirm: string;
+};
+export const BOX_LIST: Readonly<Record<BoxListKey, BoxListInfo>> = Object.freeze({
+  archive: {
+    title: "アーカイブ", baseQuery: ARCHIVE_BASE_QUERY, includeTrash: false, destination: "INBOX", restoreLabel: "アーカイブを解除", restoredText: "受信箱に戻しました",
+    empty: "アーカイブしたメールはありません",
+    confirm: "チャットのアーカイブ（Gmail のフィルター）は解除しないので、アーカイブしたチャットは一覧に出ないままで、これから届くメールも Gmail が自動でアーカイブします。",
+  },
+  spam: {
+    title: "迷惑メール", baseQuery: "in:spam", includeTrash: true, destination: "INBOX", restoreLabel: "迷惑メールでなくす", restoredText: "迷惑メールでない形（受信箱）に戻しました",
+    empty: "迷惑メールはありません",
+    confirm: "Gmail の「迷惑メールではない」と同じ操作で、受信箱に戻します。差出人のブロックなどのフィルターは変えません。",
+  },
+  trash: {
+    title: "ゴミ箱", baseQuery: "in:trash", includeTrash: true, destination: "UNTRASH", restoreLabel: "ゴミ箱から戻す", restoredText: "ゴミ箱から戻しました",
+    empty: "ゴミ箱のメールはありません",
+    confirm: "Gmail の「元に戻す」と同じ操作で、ゴミ箱から元の場所に戻します。完全に削除することはしません。",
+  },
+});
 
 // 検索語を語に分ける。引用符・制御文字は空白にし（語は引用符で囲んで渡すため、引用符を閉じさせない）、空の語は捨てる
 export function archiveSearchWords(term: string): string[] {
@@ -25,31 +59,40 @@ export function archiveSearchWords(term: string): string[] {
   return [...new Set(words)].slice(0, MAX_ARCHIVE_SEARCH_WORDS);
 }
 
-// アーカイブの中だけを探す Gmail の検索式。語はすべて引用符で囲んだ語句として AND でつなぐ。
-// OR・in:inbox・括弧・- なども語句の中の文字になり、アーカイブの条件を外したり広げたりできない
+// その場所の中だけを探す Gmail の検索式。語はすべて引用符で囲んだ語句として AND でつなぐ。
+// OR・in:inbox・括弧・- なども語句の中の文字になり、場所の条件を外したり広げたりできない
 // （Gmail は差出人の名前・アドレス・件名・本文から探す）
+export function boxSearchQuery(box: BoxListKey, term: string): string {
+  return [BOX_LIST[box].baseQuery, ...archiveSearchWords(term).map(w => `"${w}"`)].join(" ");
+}
 export function archiveSearchQuery(term: string): string {
-  return [ARCHIVE_BASE_QUERY, ...archiveSearchWords(term).map(w => `"${w}"`)].join(" ");
+  return boxSearchQuery("archive", term);
 }
 
-// 取得したメールが場所「アーカイブ」か（検索式で絞っているが、念のため画面の場所の判定でも確かめる）
+// 取得したメールがその場所か（検索式で絞っているが、念のため画面の場所の判定でも確かめる）
+export function isMailInBox(email: Email, box: BoxListKey): boolean {
+  return !email.labelIds?.includes("DRAFT") && getFindBarBoxKey(email) === box;
+}
 export function isArchivedMail(email: Email): boolean {
-  return !email.labelIds?.includes("DRAFT") && getFindBarBoxKey(email) === "archive";
+  return isMailInBox(email, "archive");
 }
 
-// 読み込んだページを一覧の後ろに足す（同じ ID は足さない。アーカイブでないものは捨てる）
-export function mergeArchivePage(current: Email[], page: Email[]): Email[] {
+// 読み込んだページを一覧の後ろに足す（同じ ID は足さない。その場所でないものは捨てる）
+export function mergeBoxPage(current: Email[], page: Email[], box: BoxListKey): Email[] {
   const seen = new Set(current.map(e => e.id));
   const out = [...current];
   for (const e of page) {
-    if (!e?.id || seen.has(e.id) || !isArchivedMail(e)) continue;
+    if (!e?.id || seen.has(e.id) || !isMailInBox(e, box)) continue;
     seen.add(e.id);
     out.push(e);
   }
   return out;
 }
+export function mergeArchivePage(current: Email[], page: Email[]): Email[] {
+  return mergeBoxPage(current, page, "archive");
+}
 
-// メールを受信箱に戻したあと：戻せたものを一覧と選択から外す（戻せなかったものは残す）
+// メールを戻したあと：戻せたものを一覧と選択から外す（戻せなかったものは残す）
 export function removeDone<T extends { id: string }>(list: T[], selected: string[], doneIds: string[]): { list: T[]; selected: string[] } {
   const done = new Set(doneIds);
   return { list: list.filter(e => !done.has(e.id)), selected: selected.filter(id => !done.has(id)) };

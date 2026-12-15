@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { getFindBarBoxKey, isActionBoxRestricted } from "./filterMatch";
-import { DEFAULT_VISIBLE_BOXES, boxSearchTerms, isChatViewReady, isInVisibleBoxes, isShownEmail, searchBoxDefaults, shouldListChat } from "./visibleBoxes";
+import { DEFAULT_VISIBLE_BOXES, anyAccountShows, boxDisplayMode, isHiddenEmail, makeBoxesResolver, resolveBoxes, boxSearchTerms, isChatViewReady, isInVisibleBoxes, isShownEmail, searchBoxDefaults, shouldListChat } from "./visibleBoxes";
 
 const inbox = { id: "a1", labelIds: ["INBOX"] };
 const sent = { id: "a2", labelIds: ["SENT"] };
@@ -108,5 +108,49 @@ describe("searchBoxDefaults（検索モーダルの場所の絞り込みの初�
     expect(isInVisibleBoxes(spam, filter)).toBe(false);
     expect(isInVisibleBoxes(trash, filter)).toBe(false);
     expect(DEFAULT_VISIBLE_BOXES.archive).toBe(false);
+  });
+});
+
+describe("アーカイブ・迷惑メール・ゴミ箱の表示設定（アカウントごと・場所ごと）", () => {
+  const A = "a@example.com", B = "b@example.com";
+  it("設定が無ければ今の動き（ボタン読み込み）。受信箱・送信済みだけ表示し、完全に非表示は無い", () => {
+    const r = resolveBoxes(undefined);
+    expect(r).toMatchObject({ inbox: true, sent: true, archive: false, spam: false, trash: false });
+    expect(r.hidden).toBeUndefined();
+    expect(boxDisplayMode({ archiveDisplay: "bad" as never }, "archive")).toBe("button");
+  });
+  it("普通に表示：受信箱・送信済みと同じ扱い（読み込みボタン無しで出る）", () => {
+    const boxes = resolveBoxes({ spamDisplay: "show", trashDisplay: "show", archiveDisplay: "show" });
+    for (const e of [archived, spam, trash]) expect(isShownEmail(e, boxes, [])).toBe(true);
+    expect(shouldListChat({ emails: [spam], boxes, revealed: [] })).toBe(true);
+  });
+  it("ボタン読み込み：読み込むまで出さず、読み込んだものは出す", () => {
+    const boxes = resolveBoxes({ spamDisplay: "button" });
+    expect(isShownEmail(spam, boxes, [])).toBe(false);
+    expect(isShownEmail(spam, boxes, [spam.id])).toBe(true);
+    expect(shouldListChat({ emails: [spam], boxes, revealed: [] })).toBe(false);
+  });
+  it("完全に非表示：読み込み済みでも出さず、その場所だけのチャットも一覧に出さない。ほかの場所は影響しない", () => {
+    const boxes = resolveBoxes({ trashDisplay: "hidden" });
+    expect(isHiddenEmail(trash, boxes)).toBe(true);
+    expect(isShownEmail(trash, boxes, [trash.id])).toBe(false);
+    expect(shouldListChat({ emails: [trash], boxes, revealed: [trash.id] })).toBe(false);
+    expect(isShownEmail(inbox, boxes, [])).toBe(true);
+    expect(isHiddenEmail(spam, boxes)).toBe(false);
+  });
+  it("アカウントごとに違う設定は、メールごとのアカウントで判定する（すべてタブ）", () => {
+    const resolver = makeBoxesResolver({ [A]: { spamDisplay: "show" }, [B]: { spamDisplay: "hidden" } }, A);
+    expect(isShownEmail({ ...spam, accountId: A }, resolver, [])).toBe(true);
+    expect(isShownEmail({ ...spam, accountId: B }, resolver, [spam.id])).toBe(false);
+    // アカウントの無いメールは既定のアカウントの設定
+    expect(isShownEmail(spam, resolver, [])).toBe(true);
+    // 設定が無いアカウントは既定（ボタン読み込み）
+    expect(isShownEmail({ ...spam, accountId: "c@example.com" }, resolver, [])).toBe(false);
+  });
+  it("anyAccountShows：1つでも普通に表示にしているアカウントがあれば、その場所を取る", () => {
+    const by = { [A]: { archiveDisplay: "show" as const }, [B]: { archiveDisplay: "hidden" as const } };
+    expect(anyAccountShows(by, [A, B], "archive")).toBe(true);
+    expect(anyAccountShows(by, [B], "archive")).toBe(false);
+    expect(anyAccountShows(by, [A, B], "spam")).toBe(false);
   });
 });

@@ -131,7 +131,7 @@ function ChatArchiveConfirm({ app, modal }: { app: MailAppHook; modal: NonNullab
         <li>チャットは一覧に出なくなります（検索から開けます。ピン留めしたチャットは出たままです）</li>
         <li>迷惑メール・ゴミ箱のメールは動かしません</li>
         <li>これから届くメールは、Gmail のフィルター（{hasGroup ? "相手・参加者のいずれか" : "その相手"}から届いたメールをアーカイブ）で Gmail がアーカイブします。Re:Mail を開いていなくても効きます</li>
-        <li>解除すると、そのフィルターを消して、アーカイブ済みのメールをすべて受信箱に戻します（設定のアーカイブリスト・フィルターの一覧から解除できます）</li>
+        <li>解除すると、そのフィルターを消して、アーカイブ済みのメールをすべて受信箱に戻します（設定のアーカイブ・フィルターの一覧から解除できます）</li>
       </ul>
       {hasGroup && (
         <p className="text-xs text-pin mb-6 leading-relaxed">

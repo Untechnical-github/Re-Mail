@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from "react";
-import { HighlightText, ActionBarButton, ACTION_BAR_MSG_CONTAINER, SelectAllIcon, CloseIcon, ReadIcon, StarIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon } from "../ui";
+import { HighlightText, ActionBarButton, ACTION_BAR_MSG_CONTAINER, SelectAllIcon, ReadIcon, StarIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon } from "../ui";
 import { searchBoxDefaults } from "../../lib/visibleBoxes";
 import { keysOf, type RoomKeyStr } from "../../lib/roomKey";
 import { mailIdentity } from "../../lib/historySync";
@@ -395,7 +395,6 @@ export function SearchModal({ app }: { app: MailAppHook }) {
         <div className={`${ACTION_BAR_MSG_CONTAINER} border-t border-b-0 pb-2`}>
           <div className="w-full text-center text-[10px] text-primary font-bold py-0.5">{n}件選択中</div>
           <ActionBarButton label="全選択" icon={<SelectAllIcon className="w-4 h-4" />} iconMode={iconMode} disabled={keys.length === 0} onClick={() => setSelected(prev => toggleAllKeys(prev, keys))} />
-          <ActionBarButton label="キャンセル" icon={<CloseIcon className="w-4 h-4" />} iconMode={iconMode} onClick={() => { setSelected(new Set()); setBulkPanel("none"); }} />
           <ActionBarButton label={allRead(chosen) ? "未読" : "既読"} icon={<ReadIcon className="w-4 h-4" />} count={n} iconMode={iconMode} onClick={() => runBulk(allRead(chosen) ? "unread" : "read")} />
           <ActionBarButton label={allStarred(chosen) ? "スター解除" : "スター"} icon={<StarIcon className="w-4 h-4" filled={allStarred(chosen)} />} count={n} iconMode={iconMode} onClick={() => runBulk(allStarred(chosen) ? "unstar" : "star")} />
           <ActionBarButton label="ラベル" icon={<LabelIcon className="w-4 h-4" />} count={n} iconMode={iconMode} onClick={() => setBulkPanel("labels")} />

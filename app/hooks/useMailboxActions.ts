@@ -7,7 +7,7 @@ import type { Email } from "../types/email";
 import { isActionBoxRestricted, getFindBarBoxKey } from "../lib/filterMatch";
 import { type RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
 import { nameAfterReset } from "../lib/configName";
-import { isShownEmail, type VisibleBoxes } from "../lib/visibleBoxes";
+import { isShownEmail, type BoxesInput } from "../lib/visibleBoxes";
 import { logError, logWarn } from "../lib/safeLog";
 import { recordLabelOverrides, clearLabelOverrides, saveLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
 import { STARRED_LABEL_ID, IMPORTANT_LABEL_ID, labelChangeFromSelection, labelChangeAffects, applyLabelChange, restoreLabels } from "../lib/gmailLabels";
@@ -51,7 +51,7 @@ export function useMailboxActions({
   modal: ModalState;
   exitAfterAction: () => void;
   // 表示中の場所（受信箱＋送信済みで固定）。一括操作の対象はこの場所のメールと読み込んだメールだけ
-  visibleBoxes: VisibleBoxes;
+  visibleBoxes: BoxesInput;
   revealedCrossPrompts: string[];
   setRevealedCrossPrompts: SetState<string[]>;
   showErrorToast: (message: string) => void;

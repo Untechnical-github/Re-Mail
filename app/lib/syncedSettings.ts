@@ -6,6 +6,7 @@
 // 画面の状態（開いているタブ・スクロール位置・開いているチャット）と下書きは設定ではないので、ここに入れず端末に置く
 import { sanitizeCustomTabs, sanitizeHiddenTabs, type CustomTab, type HideableTab } from "./customTabs";
 import { sanitizeUiPrefs, type UiPrefs } from "./uiPrefs";
+import { isBoxDisplayMode, type BoxDisplayMode } from "./visibleBoxes";
 import { isValidOwnAddress, normalizeAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "./ownAddresses";
 
 export const SYNCED_SETTING_TYPES = {
@@ -48,8 +49,12 @@ export const ACCOUNT_SETTING_TYPES = {
   showReceivedRecipients: "boolean",
   // 受信専用アドレス（sendAs に無い、転送されてくる自分のアドレス）。小文字・重なりなし・ownAddresses.ts の上限まで
   receiveOnlyAddresses: "addressList",
+  // アーカイブ・迷惑メール・ゴミ箱のメールの見せ方（show＝普通に表示／button＝ボタン読み込み〔既定〕／hidden＝完全に非表示。app/lib/visibleBoxes.ts）
+  archiveDisplay: "boxDisplay",
+  spamDisplay: "boxDisplay",
+  trashDisplay: "boxDisplay",
 } as const;
-type AccountValueOf<T> = T extends "addressList" ? string[] : boolean;
+type AccountValueOf<T> = T extends "addressList" ? string[] : T extends "boxDisplay" ? BoxDisplayMode : boolean;
 export type AccountSettings = { -readonly [K in keyof typeof ACCOUNT_SETTING_TYPES]?: AccountValueOf<(typeof ACCOUNT_SETTING_TYPES)[K]> };
 
 type SettingType = (typeof SYNCED_SETTING_TYPES)[keyof typeof SYNCED_SETTING_TYPES];
@@ -97,6 +102,8 @@ export function sanitizeAccountSettings(value: unknown): AccountSettings {
         const list = [...new Set(v.slice(0, MAX_RECEIVE_ONLY_ADDRESSES * 2).filter((a): a is string => typeof a === "string" && isValidOwnAddress(a)).map(normalizeAddress))];
         (out as Record<string, unknown>)[key] = list.slice(0, MAX_RECEIVE_ONLY_ADDRESSES);
       }
+    } else if (ACCOUNT_SETTING_TYPES[key] === "boxDisplay") {
+      if (isBoxDisplayMode(v)) (out as Record<string, unknown>)[key] = v;
     } else if (typeof v === "boolean") (out as Record<string, unknown>)[key] = v;
   }
   return out;

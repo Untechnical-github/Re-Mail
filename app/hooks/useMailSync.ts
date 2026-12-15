@@ -14,7 +14,7 @@ import { type LocalKey, type RoomKeyStr, asLocalKey, decodeRoomKey, splitLocalKe
 import { pendingMembers, aggregateGroupPagingState } from "../lib/groupPaging";
 import { isAutoGroupKey, autoGroupAddressesFromKey } from "../lib/groupEmails";
 import { applySyncResult, idsToFetchForLabelChanges, mergeEmails, stillUnloaded, type BoxFlags, type SyncResult } from "../lib/historySync";
-import { boxSearchTerms } from "../lib/visibleBoxes";
+import { boxSearchTerms, type BoxesResolver } from "../lib/visibleBoxes";
 import { syncedSettingsKey, pickCommonSettings, type SyncedSettings } from "../lib/syncedSettings";
 import { logError, logWarn } from "../lib/safeLog";
 import { gatedFetch, chargeUnits } from "../lib/requestGate";
@@ -45,7 +45,7 @@ export function useMailSync({
   session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds, setUnloadedIds,
   chatConfigsRef, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
   linkedAccountsRef, setLinkedAccounts, setLinkedAccountsLoaded, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
-  checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
+  visibleBoxes, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
   setCurrentNextPageTokens, currentNextPageTokensRef, groupMemberTokensRef, setChatNextPageToken, chatNextPageTokenRef, setChatStatusMessage,
   setSelectionMode, setSelectedIds, setModal, setRenameInput, openEmailModal, openAttachmentModal, setRevealedCrossPrompts, activeLoadRef, searchTimeoutRef,
 }: {
@@ -70,6 +70,7 @@ export function useMailSync({
   setLinkedAccountProfiles: SetState<Record<string, { name?: string; picture?: string }>>;
   // 差分同期で下書きが変わったとき（Gmail の下書きとの同期。useGmailDraftInbound.ts）
   draftSyncResultRef: MutableRefObject<((account: string, draftChanged: boolean, deleted: string[]) => void) | null>;
+  visibleBoxes: BoxesResolver;
   checkInbox: boolean;
   checkArchive: boolean;
   checkSpam: boolean;
@@ -102,6 +103,9 @@ export function useMailSync({
   // 各アカウントの「ここから後の変化を取る」起点（Gmail の historyId）。一覧を取り直すたびに更新する
   const historyIdsRef = useRef<Record<string, string>>({});
   const syncingRef = useRef(false);
+  // 取得の途中（非同期）でも最新のアカウントごとの表示設定を使う
+  const boxesRef = useRef<BoxesResolver>(visibleBoxes);
+  useEffect(() => { boxesRef.current = visibleBoxes; }, [visibleBoxes]);
 
   const captureHistoryBaselines = async (accounts: string[]): Promise<Record<string, string>> => {
     const myEmail = session?.user?.email || "";
@@ -196,28 +200,24 @@ export function useMailSync({
     const targetLimit = limit;
 
     try {
-      const qParts = [];
-      let useIncludeTrash = "false";
-
-      if (flags.trash || flags.spam) {
-        useIncludeTrash = "true";
-      }
-      // 送信済みはGmailの「送信済みフォルダ」だけでなく全場所の送信メールを対象とする
-      if (flags.sent) {
-        useIncludeTrash = "true";
-      }
-
-      if (flags.archive) {
-        if (!flags.inbox) qParts.push("-in:inbox");
-      } else {
-        const orLabels = boxSearchTerms(flags);
-        if (orLabels.length > 0) qParts.push(`(${orLabels.join(" OR ")})`);
-      }
-
-      if (query) qParts.push(query);
-      const q = qParts.join(" ").trim();
-
       const myEmail = session?.user?.email || "";
+      // 取る場所はアカウントごとに絞る（flags は全アカウントの合計。そのアカウントが「普通に表示」にしていない
+      // アーカイブ・迷惑メール・ゴミ箱は、そのアカウントでは取らない。app/lib/visibleBoxes.ts）
+      const queryFor = (account: string): { q: string; includeTrash: string } => {
+        const boxes = boxesRef.current(account);
+        const f = { ...flags, archive: flags.archive && boxes.archive, spam: flags.spam && boxes.spam, trash: flags.trash && boxes.trash };
+        const qParts: string[] = [];
+        // 送信済みはGmailの「送信済みフォルダ」だけでなく全場所の送信メールを対象とする
+        const includeTrash = f.trash || f.spam || f.sent ? "true" : "false";
+        if (f.archive) {
+          if (!f.inbox) qParts.push("-in:inbox");
+        } else {
+          const orLabels = boxSearchTerms(f);
+          if (orLabels.length > 0) qParts.push(`(${orLabels.join(" OR ")})`);
+        }
+        if (query) qParts.push(query);
+        return { q: qParts.join(" ").trim(), includeTrash };
+      };
       const allAccounts = [myEmail, ...linkedAccountsRef.current];
       const accounts = opts.accounts ? allAccounts.filter(a => opts.accounts!.includes(a)) : allAccounts;
       // 1回に取る数は、取るアカウントを絞っても全アカウントで分けた数にする（アカウントごとの1ページの大きさを変えない）
@@ -257,7 +257,8 @@ export function useMailSync({
       };
       const results = await mapWithConcurrency(accounts, 3, async (accountEmail) => {
         // 一覧は本文なしの軽い取得（lite=1）。本文はチャットを開いたときなどに取る（useBodyLoader.ts。README §11.1）
-        const params = new URLSearchParams({ maxResults: perAccountLimit.toString(), q, includeTrash: useIncludeTrash, lite: "1" });
+        const { q, includeTrash } = queryFor(accountEmail);
+        const params = new URLSearchParams({ maxResults: perAccountLimit.toString(), q, includeTrash, lite: "1" });
         if (accountEmail !== myEmail) params.append("accountEmail", accountEmail);
         // 端末のキャッシュに差分を当て終えたメールは、詳細を取り直さない（新しく届いたものだけ取る）
         const known = opts.knownIds?.[accountEmail];

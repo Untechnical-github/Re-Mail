@@ -10,7 +10,7 @@ import { isRenamed } from "../lib/configName";
 import { starredRooms, importantRooms, markedRooms } from "../lib/starred";
 import { isListedOtpCached, isListedPromotion } from "../lib/otpDetect";
 import type { ArchiveRef } from "../lib/chatArchive";
-import { isShownEmail, shouldListChat, type VisibleBoxes } from "../lib/visibleBoxes";
+import { isShownEmail, shouldListChat, type BoxesInput } from "../lib/visibleBoxes";
 import { compareBySort, sortFactsOf, type ChatSort, type SortFacts } from "../lib/uiPrefs";
 
 export function useChatList({
@@ -26,7 +26,7 @@ export function useChatList({
   isRoomVisible: (room: RoomKeyStr) => boolean;
   roomVisibilityKey: string;
   // 表示中の場所（受信箱＋送信済みで固定。app/lib/visibleBoxes.ts）
-  visibleBoxes: VisibleBoxes;
+  visibleBoxes: BoxesInput;
   // アーカイブしているチャット → 継続ルールの行（app/lib/chatArchive.ts）。あとから送ったメールがあっても一覧に出さない
   archivedRooms: Map<RoomKeyStr, ArchiveRef>;
   revealedCrossPrompts: string[];

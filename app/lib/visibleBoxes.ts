@@ -7,6 +7,69 @@ import { getFindBarBoxKey, type FindBarBoxKey } from "./filterMatch";
 
 export type VisibleBoxes = Record<FindBarBoxKey, boolean>;
 
+// アーカイブ・迷惑メール・ゴミ箱の見せ方（アカウントごと・場所ごとの設定。README §13.2）
+// - show：受信箱・送信済みと同じ扱い（一覧・トークに直接出す。読み込みボタンは出さない）
+// - button：今の形（トークの読み込みボタンを押すと出す。既定）
+// - hidden：一覧にもトークにも出さず、読み込みボタンも出さない（検索で場所を指定したときと設定の各リストでは扱える）
+export type BoxDisplayMode = "show" | "button" | "hidden";
+export const BOX_DISPLAY_MODES: readonly BoxDisplayMode[] = ["show", "button", "hidden"];
+export const BOX_DISPLAY_LABELS: Readonly<Record<BoxDisplayMode, string>> = Object.freeze({ show: "普通に表示", button: "ボタン読み込み", hidden: "完全に非表示" });
+export const DEFAULT_BOX_DISPLAY: BoxDisplayMode = "button";
+export type DisplayBoxKey = "archive" | "spam" | "trash";
+export const DISPLAY_BOX_KEYS: readonly DisplayBoxKey[] = ["archive", "spam", "trash"];
+// アカウント設定に保存する名前
+export const BOX_DISPLAY_SETTING_KEY: Readonly<Record<DisplayBoxKey, "archiveDisplay" | "spamDisplay" | "trashDisplay">> = Object.freeze({
+  archive: "archiveDisplay", spam: "spamDisplay", trash: "trashDisplay",
+});
+export type BoxDisplaySettings = { archiveDisplay?: BoxDisplayMode; spamDisplay?: BoxDisplayMode; trashDisplay?: BoxDisplayMode };
+
+export function isBoxDisplayMode(v: unknown): v is BoxDisplayMode {
+  return v === "show" || v === "button" || v === "hidden";
+}
+
+export function boxDisplayMode(s: BoxDisplaySettings | undefined, box: DisplayBoxKey): BoxDisplayMode {
+  const v = s?.[BOX_DISPLAY_SETTING_KEY[box]];
+  return isBoxDisplayMode(v) ? v : DEFAULT_BOX_DISPLAY;
+}
+
+// 表示中の場所（hidden は「完全に非表示」の場所。表示中でも読み込み済みでも出さない）
+export type ResolvedBoxes = VisibleBoxes & { hidden?: Partial<Record<FindBarBoxKey, boolean>> };
+// そのアカウントの設定から表示中の場所を決める（受信箱・送信済みは常に表示）
+export function resolveBoxes(s?: BoxDisplaySettings): ResolvedBoxes {
+  const out: ResolvedBoxes = { ...DEFAULT_VISIBLE_BOXES };
+  const hidden: Partial<Record<FindBarBoxKey, boolean>> = {};
+  for (const box of DISPLAY_BOX_KEYS) {
+    const mode = boxDisplayMode(s, box);
+    out[box] = mode === "show";
+    if (mode === "hidden") hidden[box] = true;
+  }
+  return Object.keys(hidden).length > 0 ? { ...out, hidden } : out;
+}
+
+// メールのアカウント（無ければ呼び出し側が決める）から表示中の場所を引く関数。アカウントごとに設定が違う画面で、メールごとに判定する
+export type BoxesResolver = (accountId: string | undefined) => ResolvedBoxes;
+export type BoxesInput = ResolvedBoxes | BoxesResolver;
+
+export function boxesFor(input: BoxesInput, accountId: string | undefined): ResolvedBoxes {
+  return typeof input === "function" ? input(accountId) : input;
+}
+
+// 設定のアカウントごとの一覧から BoxesResolver を作る（アカウントが無いメールは defaultAccount の設定）
+export function makeBoxesResolver(byAccount: Record<string, BoxDisplaySettings | undefined>, defaultAccount: string): BoxesResolver {
+  const cache = new Map<string, ResolvedBoxes>();
+  return (accountId) => {
+    const key = accountId || defaultAccount;
+    let r = cache.get(key);
+    if (!r) { r = resolveBoxes(byAccount[key]); cache.set(key, r); }
+    return r;
+  };
+}
+
+// 場所を1つでも「普通に表示」にしているアカウントがあるか（一覧の取得で、その場所も取るかの判定に使う）
+export function anyAccountShows(byAccount: Record<string, BoxDisplaySettings | undefined>, accounts: readonly string[], box: DisplayBoxKey): boolean {
+  return accounts.some(a => boxDisplayMode(byAccount[a], box) === "show");
+}
+
 export const DEFAULT_VISIBLE_BOXES: Readonly<VisibleBoxes> = Object.freeze({ inbox: true, sent: true, archive: false, spam: false, trash: false });
 
 // 場所の名前（色分けは廃止したので、場所を伝えるときは文字で出す）
@@ -14,15 +77,21 @@ export const BOX_LABELS: Readonly<Record<FindBarBoxKey, string>> = Object.freeze
   inbox: "受信箱", archive: "アーカイブ", sent: "送信済み", spam: "迷惑メール", trash: "ゴミ箱",
 });
 
-type BoxEmail = Pick<Email, "labelIds" | "isMe">;
+type BoxEmail = Pick<Email, "labelIds" | "isMe"> & { accountId?: string };
 
 // メールが表示中の場所のものか（getFindBarBoxKey と同じ。ゴミ箱・迷惑メールは送信済みより、送信済みは受信箱・アーカイブより優先する）
-export function isInVisibleBoxes(email: BoxEmail, boxes: VisibleBoxes): boolean {
-  return !!boxes[getFindBarBoxKey(email)];
+export function isInVisibleBoxes(email: BoxEmail, boxes: BoxesInput): boolean {
+  return !!boxesFor(boxes, email.accountId)[getFindBarBoxKey(email)];
+}
+
+// 「完全に非表示」の場所のメールか（読み込みボタンも出さず、一覧にもトークにも出さない）
+export function isHiddenEmail(email: BoxEmail, boxes: BoxesInput): boolean {
+  return !!boxesFor(boxes, email.accountId).hidden?.[getFindBarBoxKey(email)];
 }
 
 // 画面に出すメールか：表示中の場所のもの、または読み込みボタンで読み込んだもの
-export function isShownEmail(email: BoxEmail & Pick<Email, "id">, boxes: VisibleBoxes, revealed: ReadonlySet<string> | readonly string[]): boolean {
+export function isShownEmail(email: BoxEmail & Pick<Email, "id">, boxes: BoxesInput, revealed: ReadonlySet<string> | readonly string[]): boolean {
+  if (isHiddenEmail(email, boxes)) return false;
   if (isInVisibleBoxes(email, boxes)) return true;
   return Array.isArray(revealed) ? revealed.includes(email.id) : (revealed as ReadonlySet<string>).has(email.id);
 }
@@ -33,7 +102,7 @@ export function isShownEmail(email: BoxEmail & Pick<Email, "id">, boxes: Visible
 // - まだ送っていない下書きチャットは出す
 export function shouldListChat(opts: {
   emails: readonly (BoxEmail & Pick<Email, "id">)[];
-  boxes: VisibleBoxes;
+  boxes: BoxesInput;
   revealed: ReadonlySet<string> | readonly string[];
   isPinned?: boolean;
   isManualGroup?: boolean;

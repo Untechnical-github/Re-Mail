@@ -425,6 +425,8 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             </div>
           </header>
 
+          {/* アドレスタブ・種類タブの2行。選択モードのアクションバーはこの2行の上にぴったり重ねる（一覧の位置が動かない） */}
+          <div className="relative flex-shrink-0">
           {/* 「すべて」とアカウントと自分のアドレスのピル（アカウントごとに主アドレス → エイリアス。横にスクロールできる1行）。
               選んでいるタブの紫のピルは滑って移る（一覧の横スワイプにも指で追随する）。選択モード中は切り替えない */}
           {showAccountTabs && (
@@ -492,7 +494,8 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             })}
           </div>
 
-          <ActionBar app={app} isChat={true} />
+          <ActionBar app={app} isChat={true} overlay="cover" />
+          </div>
 
           {/* 一覧の取得で詳細を読み込めなかったメールがあるとき（レート制限など）。黙って欠けさせずに知らせる */}
           {state.unloadedCount > 0 && (

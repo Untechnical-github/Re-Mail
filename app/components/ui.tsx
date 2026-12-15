@@ -7,6 +7,7 @@ import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import { shouldShowActionBar } from "../lib/accountTabs";
 import { isChatActionRestricted } from "../lib/chatListUi";
+import { allKeysSelected } from "../lib/searchSelection";
 import { Toast } from "./kit";
 
 // field/matchCountBefore/activeField/activeIndex は、メッセージ画面の検索バーで
@@ -450,7 +451,10 @@ export async function copyMessageBody(app: MailAppHook, msg: Email): Promise<boo
   return navigator.clipboard.writeText(text).then(() => true, () => false);
 }
 
-export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }) {
+// overlay：場所を取らずに重ねて出す（選択モードに入っても下の内容の位置が動かない。ボタンは1行で横にスクロールする）。
+// "cover"＝親（position: relative）の上にぴったり重ねる（一覧ではアドレスタブ・種類タブの2行の上）
+// "float"＝親（高さ0の position: relative の枠）の下端から下へ重ねる（トークではヘッダーの下。メッセージが動かない）
+export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: boolean, overlay?: "cover" | "float" }) {
   const modePrefix = isChat ? "chat" : "msg";
   const { selectionMode, selectedIds } = app.state;
   const { handleMenuBarClick, setModal, setSelectedIds, setRenameInput,
@@ -488,7 +492,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
   };
 
   // アイコンの下に名前を出した大きいボタン（タッチ端末で高さ56px）を並べる（チャットは 2026-12-15 UI刷新の段階2、メッセージは段階3から）
-  const btnBase = "flex-1 min-w-[52px] min-h-12 pointer-coarse:min-h-14 px-1 rounded-xl text-[11px] font-bold transition active:scale-[0.97]";
+  const btnBase = `flex-1 ${overlay ? "shrink-0 " : ""}min-w-[52px] min-h-12 pointer-coarse:min-h-14 px-1 rounded-xl text-[11px] font-bold transition active:scale-[0.97]`;
   const plainBtn = "bg-transparent text-fg-3 hover:bg-hover hover:text-fg";
 
   const getBtnClass = (action: string, danger = false) => {
@@ -509,16 +513,23 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
   };
   const iconSize = "w-5 h-5";
 
-  const containerClass = "flex flex-wrap px-2 pt-1 pb-2 gap-0.5 border-b border-line bg-surface cursor-default";
+  const containerClass = overlay === "float"
+    ? "absolute top-0 inset-x-0 z-20 flex flex-nowrap items-center overflow-x-auto px-2 py-1 gap-0.5 border-b border-line bg-surface shadow-md cursor-default [scrollbar-width:none]"
+    : overlay
+    ? "absolute inset-0 z-20 flex flex-nowrap items-center overflow-x-auto px-2 gap-0.5 border-b border-line bg-surface cursor-default [scrollbar-width:none]"
+    : "flex flex-wrap px-2 pt-1 pb-2 gap-0.5 border-b border-line bg-surface cursor-default";
 
+  // 全選択のトグル：表示中がすべて選ばれている状態で押したら選択を解除し、選択モードを抜ける（キャンセルボタンは廃止）
   const handleSelectAll = () => {
     if (isChat) {
       // 現在表示中のタブ（個人 / グループ / フィルター）に含まれるチャットだけを対象にする
       const allIds = app.computed.listForChatTab(app.state.activeChatTab, app.state.activeAccountTab);
+      if (isAnySelection && allKeysSelected(selectedIds, allIds)) { safeBack(); return; }
       if (!isAnySelection) enterSelectionMode("chat", allIds[0]);
       setSelectedIds(allIds);
     } else {
       const allIds = (app.state.selectedSender ? (app.computed.groupedEmails[app.state.selectedSender] || []) : []).map((e) => e.id);
+      if (isAnySelection && allKeysSelected(selectedIds, allIds)) { safeBack(); return; }
       if (!isAnySelection) enterSelectionMode("msg", allIds[0]);
       setSelectedIds(allIds);
     }
@@ -547,7 +558,7 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
       {shouldShowActionBar(selectionMode, isChat) && (
       <div className={containerClass} onClick={(e) => e.stopPropagation()}>
       {showBanner && (
-        <div className="w-full text-center font-bold py-0.5 text-primary text-xs">
+        <div className={overlay ? "shrink-0 px-2 text-center font-bold text-primary text-xs" : "w-full text-center font-bold py-0.5 text-primary text-xs"}>
           {selectedIds.length}件選択中
         </div>
       )}
@@ -555,14 +566,6 @@ export function ActionBar({ app, isChat }: { app: MailAppHook, isChat: boolean }
       {/* 全選択 */}
       <button onClick={handleSelectAll} className={`${btnBase} ${plainBtn}`}>
         {renderLabel("全選択", <SelectAllIcon className={iconSize} />)}
-      </button>
-
-      {/* キャンセル */}
-      <button
-        onClick={() => { if (isAnySelection) safeBack(); }}
-        className={`${btnBase} ${plainBtn} ${!isAnySelection ? "opacity-30 pointer-events-none grayscale" : ""}`}
-      >
-        {renderLabel("キャンセル", <CloseIcon className={iconSize} />)}
       </button>
 
       {/* チャット: 名前変更（チャット選択モードで1件選択時のみ有効。selectedIds はメッセージ選択と

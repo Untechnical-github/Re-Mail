@@ -61,7 +61,7 @@ export type TabEditStep = "list" | "edit" | "set";
 export type SettingsPage =
   | { page: "root" } | { page: "common" } | { page: "tabs" }
   | { page: "account"; account: string }
-  | { page: "archive"; account: string } | { page: "block"; account: string } | { page: "reset"; account: string }
+  | { page: "archive"; account: string } | { page: "spam"; account: string } | { page: "trash"; account: string } | { page: "block"; account: string } | { page: "reset"; account: string }
   | { page: "filter"; step: FilterStep }
   | { page: "tabEdit"; step: TabEditStep };
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Email } from "../types/email";
 import { getFindBarBoxKey } from "./filterMatch";
-import { selectedEmails, bulkTargets, bulkCount, allStarred, allRead, toggleKey, toggleAllKeys } from "./searchSelection";
+import { selectedEmails, bulkTargets, bulkCount, allStarred, allRead, toggleKey, toggleAllKeys, allKeysSelected } from "./searchSelection";
 
 const ME = "me@example.com", B = "b@example.com";
 const mail = (id: string, labelIds: string[], accountId = ME, extra: Partial<Email> = {}): Email => ({ id, threadId: id, subject: "s", from: "a@example.com", to: ME, date: "", body: "", snippet: "", labelIds, accountId, ...extra });
@@ -49,5 +49,20 @@ describe("送信済みのメールのアーカイブ・移動（2026-12-15 本�
     const received = mail("r1", [], ME);
     for (const to of ["INBOX", "ARCHIVE", "SPAM", "TRASH"] as const) expect(bulkCount(bulkTargets("move", [sent], ME, to))).toBe(0);
     expect(bulkCount(bulkTargets("move", [sent, received], ME, "INBOX"))).toBe(1);
+  });
+});
+
+describe("allKeysSelected（全選択のトグル：全部選んだ状態でもう一度押すと解除）", () => {
+  it("表示中がすべて選ばれているときだけ true。空・一部は false", () => {
+    expect(allKeysSelected(["a", "b"], ["a", "b"])).toBe(true);
+    expect(allKeysSelected(["a", "b", "c"], ["a", "b"])).toBe(true);
+    expect(allKeysSelected(["a"], ["a", "b"])).toBe(false);
+    expect(allKeysSelected([], [])).toBe(false);
+    expect(allKeysSelected(new Set(["a"]), ["a"])).toBe(true);
+  });
+  it("検索結果の toggleAllKeys：全部選ぶ→もう一度で全解除", () => {
+    const all = toggleAllKeys(new Set(), ["a", "b"]);
+    expect([...all].sort()).toEqual(["a", "b"]);
+    expect(toggleAllKeys(all, ["a", "b"]).size).toBe(0);
   });
 });

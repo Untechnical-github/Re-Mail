@@ -1,7 +1,7 @@
 // メールの移動・削除（ゴミ箱へ）で Gmail に付け外しするラベルと、送るメッセージ ID の整え方。
 // サーバー（app/api/emails/route.ts）と画面（useMailApp.ts）の両方から使う
 
-export type MoveDestination = "INBOX" | "ARCHIVE" | "SPAM" | "TRASH";
+export type MoveDestination = "INBOX" | "ARCHIVE" | "SPAM" | "TRASH" | "UNTRASH";
 
 // 移動のまとまり。account を付けたら、そのアカウントのメールだけを動かす（連携アカウントどうしで同じ ID のメールがあるため。
 // 付けないときは開いているチャットのアカウント〔useMailboxActions.ts の accountOfMessage〕）
@@ -17,6 +17,8 @@ export function labelChangeFor(destination: unknown): LabelChange | null {
     case "ARCHIVE": return { addLabelIds: [], removeLabelIds: ["INBOX", "TRASH", "SPAM"] };
     case "SPAM": return { addLabelIds: ["SPAM"], removeLabelIds: ["INBOX", "TRASH"] };
     case "TRASH": return { addLabelIds: ["TRASH"], removeLabelIds: ["INBOX", "SPAM"] };
+    // ゴミ箱から戻す（Gmail の「元に戻す」と同じ。TRASH を外すだけで、受信箱・アーカイブなど元の場所に戻る。完全削除はしない）
+    case "UNTRASH": return { addLabelIds: [], removeLabelIds: ["TRASH"] };
     default: return null;
   }
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  ARCHIVE_BASE_QUERY, MAX_ARCHIVE_SEARCH_LENGTH, MAX_ARCHIVE_SEARCH_WORDS, archiveSearchWords, archiveSearchQuery, isArchivedMail, mergeArchivePage,
+  ARCHIVE_BASE_QUERY, BOX_LIST, boxSearchQuery, isMailInBox, mergeBoxPage, MAX_ARCHIVE_SEARCH_LENGTH, MAX_ARCHIVE_SEARCH_WORDS, archiveSearchWords, archiveSearchQuery, isArchivedMail, mergeArchivePage,
   removeDone, archivedChatRowsFor, filterArchivedChatRows, toggleSelected, allVisibleSelected, toggleAllVisible, type ArchivedChatRow,
 } from "./archiveList";
 import { asLocalKey, encodeRoomKey, type RoomKeyStr } from "./roomKey";
@@ -116,5 +116,27 @@ describe("選択", () => {
     expect(toggleAllVisible(["x", "a"], ["a", "b"])).toEqual(["x", "a", "b"]);
     expect(toggleAllVisible(["x", "a", "b"], ["a", "b"])).toEqual(["x"]);
     expect(toggleAllVisible(["x"], [])).toEqual(["x"]);
+  });
+});
+
+describe("場所ごとのメール一覧（アーカイブ・迷惑メール・ゴミ箱の共通の仕組み）", () => {
+  const m = (id: string, labelIds: string[]) => ({ id, threadId: id, subject: "s", from: "a@example.com", to: "me@example.com", date: "", body: "", snippet: "", labelIds }) as Email;
+  it("検索式は場所の条件に、検索語を引用符で囲んだ語句として足す（場所の条件を広げられない）", () => {
+    expect(boxSearchQuery("spam", "")).toBe("in:spam");
+    expect(boxSearchQuery("trash", 'a OR "b" -in:trash')).toBe('in:trash "a" "OR" "b" "-in:trash"');
+    expect(boxSearchQuery("archive", "x")).toBe(`${ARCHIVE_BASE_QUERY} "x"`);
+  });
+  it("戻し先：迷惑メールは受信箱へ（迷惑メールでない形）、ゴミ箱は TRASH を外す、アーカイブは受信箱へ。完全削除は無い", () => {
+    expect(BOX_LIST.spam.destination).toBe("INBOX");
+    expect(BOX_LIST.trash.destination).toBe("UNTRASH");
+    expect(BOX_LIST.archive.destination).toBe("INBOX");
+    expect(BOX_LIST.spam.includeTrash && BOX_LIST.trash.includeTrash && !BOX_LIST.archive.includeTrash).toBe(true);
+  });
+  it("対象の判定：その場所のメールだけを一覧に足す（重複・下書き・別の場所は足さない）", () => {
+    const page = [m("1", ["SPAM"]), m("2", ["TRASH"]), m("3", ["INBOX"]), m("4", ["SPAM", "DRAFT"]), m("1", ["SPAM"])];
+    expect(mergeBoxPage([], page, "spam").map(e => e.id)).toEqual(["1"]);
+    expect(mergeBoxPage([], page, "trash").map(e => e.id)).toEqual(["2"]);
+    expect(isMailInBox(m("5", []), "archive")).toBe(true);
+    expect(isMailInBox(m("6", ["SENT", "TRASH"]), "trash")).toBe(true);
   });
 });

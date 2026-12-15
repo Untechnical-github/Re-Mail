@@ -13,6 +13,8 @@ import { TabSettings } from "./TabSettings";
 import { TabEdit } from "./TabEdit";
 import { FilterTool } from "./FilterTool";
 import { ArchiveList } from "./ArchiveList";
+import { BoxListPage } from "./BoxMailList";
+import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_KEY, DISPLAY_BOX_KEYS, boxDisplayMode } from "../../lib/visibleBoxes";
 import { ResetSelect } from "./ResetSelect";
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, ACCOUNT_COLORS, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
 
@@ -68,7 +70,7 @@ function OwnAddressesSetting({ app, account }: { app: MailAppHook; account: stri
 }
 
 // 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「フィルター」「表示と操作」「タブ」「アカウント」に入り、
-// フィルター・タブの編集・アーカイブリスト・ブロックリスト・設定のリセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
+// フィルター・タブの編集・アーカイブ・迷惑メール・ゴミ箱・ブロック・設定のリセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
 // 開いている画面の積み重ねは modal.settingsStack（types/mail.ts の SettingsPage）。1画面進むごとにブラウザの履歴を1つ積み（{ action: "modal", settingsDepth }）、
 // ← はブラウザの戻ると同じ（history.back()。popstate で useMailApp の modalAfterPop が積み重ねを戻った先の深さに揃える）。
 // × は設定全体を閉じる（設定を開く前の履歴まで一度に戻る。開いている選択シートの履歴も含める。未保存の編集は捨てる）
@@ -125,6 +127,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   }
   if (!gone && top.page === "tabEdit") return <TabEdit app={app} step={top.step} push={(step) => push({ page: "tabEdit", step })} back={back} />;
   if (!gone && top.page === "archive") return <ArchiveList key={top.account} app={app} account={top.account} onBack={back} />;
+  if (!gone && (top.page === "spam" || top.page === "trash")) return <BoxListPage key={`${top.page}-${top.account}`} app={app} account={top.account} box={top.page} onBack={back} />;
   if (!gone && top.page === "block") return <BlockListPage app={app} account={top.account} onBack={back} />;
   if (!gone && top.page === "reset") return <ResetSelect key={top.account} app={app} account={top.account} onBack={back} />;
   if (!gone && top.page === "common") return <SheetPage title="表示と操作" onBack={onBack}><CommonSettings app={app} /></SheetPage>;
@@ -134,7 +137,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
     return (
       <SheetPage title={accountTabLabel(a, profileOf(a)?.name)} onBack={onBack}>
         <AccountSettings app={app} account={a} avatarSrc={avatarSrc(a)} name={profileOf(a)?.name}
-          onArchive={() => push({ page: "archive", account: a })} onBlock={() => push({ page: "block", account: a })} onReset={() => push({ page: "reset", account: a })} />
+          onArchive={() => push({ page: "archive", account: a })} onSpam={() => push({ page: "spam", account: a })} onTrash={() => push({ page: "trash", account: a })} onBlock={() => push({ page: "block", account: a })} onReset={() => push({ page: "reset", account: a })} />
       </SheetPage>
     );
   }
@@ -196,8 +199,8 @@ function CommonSettings({ app }: { app: MailAppHook }) {
 }
 
 // アカウントごとの設定：そのアカウントのメールにだけ使われる。そのアカウントだけでログインしたときも同じ
-function AccountSettings({ app, account: a, avatarSrc, name, onArchive, onBlock, onReset }: {
-  app: MailAppHook; account: string; avatarSrc: string; name?: string; onArchive: () => void; onBlock: () => void; onReset: () => void;
+function AccountSettings({ app, account: a, avatarSrc, name, onArchive, onSpam, onTrash, onBlock, onReset }: {
+  app: MailAppHook; account: string; avatarSrc: string; name?: string; onArchive: () => void; onSpam: () => void; onTrash: () => void; onBlock: () => void; onReset: () => void;
 }) {
       const always = app.actions.alwaysLoadImagesFor(a);
       const setting = (key: "gmailDraftSync" | "autoReadOnOpenChat" | "autoReadOnOpenMail" | "showSentRecipients" | "showReceivedRecipients", on: boolean) => app.actions.setAccountSetting(a, { [key]: on });
@@ -280,10 +283,21 @@ function AccountSettings({ app, account: a, avatarSrc, name, onArchive, onBlock,
               desc="このアカウントで受け取ったメールの時間の横に「To」か「Cc」を出します。どちらにも自分がいないときは「宛先に自分なし」と出します（Bcc・メーリングリスト・自動転送のどれかは分かりません）"
               checked={!!app.state.accountSettings[a]?.showReceivedRecipients} onChange={(on) => setting("showReceivedRecipients", on)} />
           </SettingsGroup>
+          {/* アーカイブ・迷惑メール・ゴミ箱のメールの見せ方（このアカウント・場所ごと。app/lib/visibleBoxes.ts）。Gmail のメールは動かさない */}
+          <SettingsGroup title="アーカイブ・迷惑メール・ゴミ箱の表示"
+            footer="普通に表示：受信箱・送信済みと同じに、チャット一覧とトークに出します。ボタン読み込み：トークの「読み込みますか？」を押したメールだけ出します。完全に非表示：一覧にもトークにも出さず、読み込みボタンも出しません（検索で場所を指定したときと、下のアーカイブ・迷惑メール・ゴミ箱の画面では扱えます）。Gmail のメールは動かしません。">
+            {DISPLAY_BOX_KEYS.map(box => (
+              <SelectRow key={box} icon={<RowIcon name={box === "archive" ? "archive" : box === "spam" ? "reauth" : "trash"} color={box === "spam" ? "orange" : "gray"} />} title={BOX_LABELS[box]}
+                value={boxDisplayMode(app.state.accountSettings[a], box)} options={BOX_DISPLAY_MODES.map(m => ({ value: m, label: BOX_DISPLAY_LABELS[m] }))}
+                onChange={(v) => app.actions.setAccountSetting(a, { [BOX_DISPLAY_SETTING_KEY[box]]: v })} />
+            ))}
+          </SettingsGroup>
           {/* アーカイブリスト：このアカウントのアーカイブ（チャット・メール）を探して解除する。その下にブロックリスト（Gmail のフィルターによるブロック。一覧・追加・解除）。どちらも設定の中の画面 */}
-          <SettingsGroup title="アーカイブ・ブロック">
-            <SettingsRow icon={<RowIcon name="archive" color="gray" />} title="アーカイブリスト" onClick={onArchive} />
-            <SettingsRow icon={<RowIcon name="block" color="red" />} title="ブロックリスト" onClick={onBlock} />
+          <SettingsGroup title="アーカイブ・迷惑メール・ゴミ箱・ブロック">
+            <SettingsRow icon={<RowIcon name="archive" color="gray" />} title="アーカイブ" onClick={onArchive} />
+            <SettingsRow icon={<RowIcon name="reauth" color="orange" />} title="迷惑メール" onClick={onSpam} />
+            <SettingsRow icon={<RowIcon name="trash" color="gray" />} title="ゴミ箱" onClick={onTrash} />
+            <SettingsRow icon={<RowIcon name="block" color="red" />} title="ブロック" onClick={onBlock} />
           </SettingsGroup>
           {/* 設定のリセット（アクションバーから移した）。このアカウントのチャットのピン留め・名前変更を選んで元に戻す（メッセージのスターは対象外） */}
           <SettingsGroup title="設定のリセット" footer="このアカウントのチャットのピン留めと名前変更を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールは変わりません">

@@ -70,3 +70,9 @@ export function toggleAllKeys(selected: ReadonlySet<string>, keys: readonly stri
   keys.forEach(k => (all ? next.delete(k) : next.add(k)));
   return next;
 }
+
+// 表示中の keys がすべて選ばれているか（全選択のトグル用。keys が空なら false）
+export function allKeysSelected(selected: Iterable<string>, keys: readonly string[]): boolean {
+  const set = new Set(selected);
+  return keys.length > 0 && keys.every(k => set.has(k));
+}

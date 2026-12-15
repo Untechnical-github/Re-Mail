@@ -56,7 +56,7 @@ const CUSTOM_TAB_BODY_LIMIT = 200;
 import { ownAddressList, senderChoices, sendAsLoadStatus, checkReceiveOnlyAddress, receivingAddresses } from "../lib/ownAddresses";
 import { parseAddress } from "../lib/mime";
 import { ACCOUNT_TAB_STORAGE_KEY, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
-import { DEFAULT_VISIBLE_BOXES, isShownEmail, type VisibleBoxes } from "../lib/visibleBoxes";
+import { isShownEmail, makeBoxesResolver, anyAccountShows, type BoxesResolver } from "../lib/visibleBoxes";
 
 // 入力欄の確認画面（送信先を外す・チャットを移る・送信先を置き換える・返信／全員に返信・引用の注意）
 export type ComposeDialog =
@@ -149,8 +149,6 @@ export function useMailApp() {
   // 宛先の表示設定（共通設定・既定はオフ）。送ったメールに「To 1・Cc 2・Bcc 1」、受け取ったメールに自分の立場（To / Cc）を出す
   // 表示中の場所（app/lib/visibleBoxes.ts）。場所のチェックボックスは廃止し、受信箱＋送信済みで固定にした。
   // チャット一覧・トーク・検索・一括操作の対象範囲はこれに合わせる（ほかの場所のメールは、トークの読み込みボタンで1通ずつ出す）
-  const [visibleBoxes] = useState<VisibleBoxes>(() => ({ ...DEFAULT_VISIBLE_BOXES }));
-  const { inbox: checkInbox, archive: checkArchive, spam: checkSpam, trash: checkTrash, sent: checkSent } = visibleBoxes;
   // 以前の場所・アカウント・自分のアドレスのチェックボックスの端末の値は使わないので消す（チャット一覧はタブで分ける。app/lib/accountTabs.ts）
   useEffect(() => {
     try {
@@ -227,6 +225,16 @@ export function useMailApp() {
   const [linkedAccountsLoaded, setLinkedAccountsLoaded] = useState(false);
   const linkedAccountsRef = useRef<string[]>([]);
   useEffect(() => { linkedAccountsRef.current = linkedAccounts; }, [linkedAccounts]);
+  // 表示中の場所（app/lib/visibleBoxes.ts）。受信箱＋送信済みは固定、アーカイブ・迷惑メール・ゴミ箱はアカウントごとの設定
+  // （普通に表示／ボタン読み込み／完全に非表示）で決める。メールごとにそのメールのアカウントの設定で判定する（BoxesResolver）。
+  // 一覧の取得は、どこかのアカウントが「普通に表示」にしている場所を取る（アカウントごとに絞るのは fetchEmails）
+  const mainAccountEmail = session?.user?.email || "";
+  const visibleBoxes = useMemo<BoxesResolver>(() => makeBoxesResolver(accountSettings, mainAccountEmail), [accountSettings, mainAccountEmail]);
+  const shownAccounts = [mainAccountEmail, ...linkedAccounts].filter(Boolean);
+  const checkInbox = true, checkSent = true;
+  const checkArchive = anyAccountShows(accountSettings, shownAccounts, "archive");
+  const checkSpam = anyAccountShows(accountSettings, shownAccounts, "spam");
+  const checkTrash = anyAccountShows(accountSettings, shownAccounts, "trash");
   // チャット一覧の上のタブ（「アカウント␣自分のアドレス」）。この端末にだけ保存する（ログアウトで消える）。
   // 保存した値はアカウント・自分のアドレスの一覧を読み終えるまで分からないので、そのまま持っておき、表示では今あるタブに合わせる
   // （無い・壊れた値・ログアウトしたアカウントならいちばん左のタブ、無くなった自分のアドレスならそのアカウントの主アドレス。
@@ -605,7 +613,7 @@ export function useMailApp() {
     session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds: unloadedPending, setUnloadedIds,
     chatConfigsRef, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
     linkedAccountsRef, setLinkedAccounts, setLinkedAccountsLoaded, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
-    checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
+    visibleBoxes, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
     setCurrentNextPageTokens, currentNextPageTokensRef, groupMemberTokensRef, setChatNextPageToken, chatNextPageTokenRef, setChatStatusMessage,
     setSelectionMode, setSelectedIds, setModal, setRenameInput, openEmailModal, openAttachmentModal, setRevealedCrossPrompts, activeLoadRef, searchTimeoutRef,
   });

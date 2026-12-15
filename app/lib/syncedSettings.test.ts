@@ -104,3 +104,13 @@ describe("廃止した文字／アイコンの設定と uiPrefs", () => {
     expect(sanitizeSyncedSettings({ uiPrefs: { chatSort: "unread", theme: "x", evil: 1 } })).toEqual({ uiPrefs: { chatSort: "unread" } });
   });
 });
+
+describe("アーカイブ・迷惑メール・ゴミ箱の表示設定（アカウント設定として同期）", () => {
+  it("show / button / hidden だけ残し、それ以外の値は捨てる（捨てた分は既定のボタン読み込みになる）", () => {
+    const s = sanitizeAccountSettings({ archiveDisplay: "show", spamDisplay: "hidden", trashDisplay: "bad" });
+    expect(s.archiveDisplay).toBe("show");
+    expect(s.spamDisplay).toBe("hidden");
+    expect(s.trashDisplay).toBeUndefined();
+    expect(sanitizeAccountSettings({ archiveDisplay: true, spamDisplay: 1 })).toEqual({});
+  });
+});

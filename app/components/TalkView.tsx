@@ -14,7 +14,7 @@ import { Avatar, Button, CheckMark, Checkbox, Chip, IconButton, Menu, Toast, typ
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { LinkPreviews } from "./LinkPreviews";
 import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
-import { isInVisibleBoxes, isChatViewReady, BOX_LABELS } from "../lib/visibleBoxes";
+import { isInVisibleBoxes, isHiddenEmail, isChatViewReady, BOX_LABELS } from "../lib/visibleBoxes";
 import { emailsForChatTab } from "../lib/chatTabEmails";
 import { isStarred } from "../lib/starred";
 import { isImportant, messageUserLabels } from "../lib/gmailLabels";
@@ -415,7 +415,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                 </div>
               )}
 
-              <ActionBar app={app} isChat={false} />
+              {/* メッセージ選択のアクションバー：ヘッダーの下に重ねる（高さ0の枠。選択モードに入ってもメッセージが動かない） */}
+              <div className="relative h-0 z-20"><ActionBar app={app} isChat={false} overlay="float" /></div>
 
               {computed.starredMsgsInChat.length > 0 && (
                 <div className="bg-surface border-b border-line px-3 py-1.5 flex gap-1.5 overflow-x-auto scrollbar-none items-center cursor-default">
@@ -466,7 +467,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const partnerAvatar = !isMe && !inMsgSelection && <Avatar name={senderName} className="w-8 h-8 text-sm mb-6" />;
 
                     // 表示中の場所（受信箱＋送信済み）のメールか。ほかの場所のメールは、読み込みボタンを押すまで中身を出さない
-                    const isCurrentBox = isInVisibleBoxes(email, state.visibleBoxes);
+                    // 「完全に非表示」の場所のメールは、出さず読み込みボタンも出さない（アカウントごとの設定。README §13.2）
+                    if (isHiddenEmail({ ...email, accountId: mailAccount }, state.visibleBoxes)) return null;
+                    const isCurrentBox = isInVisibleBoxes({ ...email, accountId: mailAccount }, state.visibleBoxes);
                     // 場所の名前（色分けは廃止した。場所は文字で出す）
                     const boxName = BOX_LABELS[getFindBarBoxKey(email)];
 

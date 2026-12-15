@@ -73,3 +73,12 @@ describe("readLabelChange", () => {
     expect(readLabelChange(false)).toEqual({ addLabelIds: ["UNREAD"], removeLabelIds: [] });
   });
 });
+
+describe("ゴミ箱・迷惑メールから戻す（Gmail の操作として正しい形。完全削除はしない）", () => {
+  it("ゴミ箱から戻す＝TRASH を外すだけ（元の場所に戻る）", () => {
+    expect(labelChangeFor("UNTRASH")).toEqual({ addLabelIds: [], removeLabelIds: ["TRASH"] });
+  });
+  it("迷惑メールでない形に戻す＝SPAM を外して受信箱へ", () => {
+    expect(labelChangeFor("INBOX")).toEqual({ addLabelIds: ["INBOX"], removeLabelIds: ["TRASH", "SPAM"] });
+  });
+});
