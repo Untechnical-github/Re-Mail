@@ -19,9 +19,10 @@ import {
   needsVerification, type ArchiveRef, type ChatArchiveSpec, type ChatMoveResult,
 } from "../lib/chatArchive";
 import { chatArchiveFilter, filtersToCreate } from "../lib/gmailFilters";
+import { planChatBlock } from "../lib/chatBlock";
 import type { ArchivedChatRow } from "../lib/archiveList";
 import type { AccountFilters, FilterWriteResult } from "./useGmailFilters";
-import type { NewGmailFilter } from "../lib/gmailFilters";
+import type { GmailFilter, NewGmailFilter } from "../lib/gmailFilters";
 
 // 詳細を取って確かめるときの1回の数（GET /api/emails?ids= の上限）
 const DETAIL_CHUNK = 50;
@@ -229,5 +230,28 @@ export function useChatArchive({
     await unarchiveRows(rows);
   };
 
-  return { isArchivedRoom, archiveChats, unarchiveChats, unarchiveRows };
+  // チャットのブロック（設定のブロックと同じ Gmail のフィルター。今あるメールは動かさず、これから届くメールをゴミ箱へ送る。個人チャットだけ。app/lib/chatBlock.ts）。
+  // フィルターを読めていないアカウントは作らない（二重に作らないため）。失敗は次の行動を添えて伝える
+  const blockChats = async (rooms: RoomKeyStr[]) => {
+    const existing: Record<string, readonly GmailFilter[] | undefined> = {};
+    for (const [account, st] of Object.entries(filtersByAccount)) if (st.status === "ok") existing[account] = st.filters;
+    const plan = planChatBlock(rooms, r => !!chatConfigsRef.current[r]?.isGroup, getRoomAddress, existing);
+    let done = 0, failed = 0, scopeMissing = false;
+    for (const it of plan.items) {
+      if (filtersByAccount[it.account]?.status !== "ok") { failed++; if (filtersByAccount[it.account]?.status === "scope") scopeMissing = true; continue; }
+      try {
+        const r = await createFilters(it.account, [it.filter]);
+        if (r.created === 1) done++; else { failed++; if (r.scope) scopeMissing = true; }
+      } catch (e) { logError("chatBlock", {}, e); failed++; }
+    }
+    if (failed > 0) {
+      showErrorToast(scopeMissing
+        ? `${failed}件のチャットをブロックできませんでした（Gmail のフィルターを変える権限がありません）。設定のアカウントで再ログインしてから、もう一度お試しください。`
+        : `${failed}件のチャットをブロックできませんでした。通信を確かめて、もう一度ブロックしてください。`);
+    }
+    const parts = [done > 0 ? `${done}件をブロックしました` : "", plan.already > 0 ? `${plan.already}件はすでにブロック済みです` : "", plan.unavailable > 0 ? `${plan.unavailable}件（グループなど）はブロックできません` : ""].filter(Boolean);
+    if (parts.length > 0 && failed === 0) showInfoToast(`${parts.join("。")}。ブロックの解除は設定のアカウントの「ブロック」からできます`, 5000);
+  };
+
+  return { isArchivedRoom, archiveChats, unarchiveChats, unarchiveRows, blockChats };
 }

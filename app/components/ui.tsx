@@ -8,6 +8,7 @@ import type { RoomKeyStr } from "../lib/roomKey";
 import { shouldShowActionBar } from "../lib/accountTabs";
 import { isChatActionRestricted } from "../lib/chatListUi";
 import { allKeysSelected } from "../lib/searchSelection";
+import { canBlockAny } from "../lib/chatBlock";
 import { Toast } from "./kit";
 
 // field/matchCountBefore/activeField/activeIndex は、メッセージ画面の検索バーで
@@ -492,6 +493,8 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
 
   const isDisabled = (action: string): boolean => {
     if (!isAnySelection || !hasItems) return true;
+    // ブロックは個人チャット（相手のアドレスがあるもの）が1つもなければ押せない（app/lib/chatBlock.ts）
+    if (action === "block") return !canBlockAny(selectedIds as RoomKeyStr[], r => !!app.state.chatConfigs[r]?.isGroup, app.actions.getRoomAddress);
     return isActionRestrictedForAll(action);
   };
 
@@ -660,6 +663,13 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
       <button onClick={() => handleMenuBarClick(`${modePrefix}_${allChatsArchived ? "unarchive" : "archive"}`)} className={getBtnClass("archive")}>
         {renderLabel(allChatsArchived ? "アーカイブ解除" : "アーカイブ", <ArchiveIcon className={iconSize} />, true)}
       </button>
+
+      {/* ブロック（チャットだけ。設定のブロックと同じ Gmail のフィルター。確認を出す） */}
+      {isChat && (
+        <button onClick={() => handleMenuBarClick("chat_block")} className={getBtnClass("block", true)}>
+          {renderLabel("ブロック", <SpamIcon className={iconSize} />, true)}
+        </button>
+      )}
 
       {/* 削除 */}
       <button onClick={() => handleMenuBarClick(`${modePrefix}_delete`)} className={getBtnClass("delete", true)}>

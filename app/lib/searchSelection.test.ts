@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Email } from "../types/email";
 import { getFindBarBoxKey } from "./filterMatch";
-import { selectedEmails, bulkTargets, bulkCount, allStarred, allRead, toggleKey, toggleAllKeys, allKeysSelected } from "./searchSelection";
+import { selectedEmails, bulkTargets, bulkCount, allStarred, allRead, toggleKey, toggleAllKeys, allKeysSelected, selectionKind, canToggleKind, singleMail, singleRoom } from "./searchSelection";
 
 const ME = "me@example.com", B = "b@example.com";
 const mail = (id: string, labelIds: string[], accountId = ME, extra: Partial<Email> = {}): Email => ({ id, threadId: id, subject: "s", from: "a@example.com", to: ME, date: "", body: "", snippet: "", labelIds, accountId, ...extra });
@@ -64,5 +64,29 @@ describe("allKeysSelected（全選択のトグル：全部選んだ状態でも�
     const all = toggleAllKeys(new Set(), ["a", "b"]);
     expect([...all].sort()).toEqual(["a", "b"]);
     expect(toggleAllKeys(all, ["a", "b"]).size).toBe(0);
+  });
+});
+
+describe("チャットとメールの選び分け（混ぜて選ばない）", () => {
+  it("最初に選んだ種類で固定し、もう一方は選べない。全部外すと解ける", () => {
+    expect(selectionKind(0, 0)).toBeNull();
+    expect(selectionKind(2, 0)).toBe("room");
+    expect(selectionKind(0, 3)).toBe("mail");
+    expect(selectionKind(1, 1)).toBe("room");
+    expect(canToggleKind(null, "room")).toBe(true);
+    expect(canToggleKind(null, "mail")).toBe(true);
+    expect(canToggleKind("room", "mail")).toBe(false);
+    expect(canToggleKind("mail", "room")).toBe(false);
+    expect(canToggleKind("room", "room")).toBe(true);
+  });
+  it("返信・転送はメール1件のときだけ、名前の変更はチャット1件のときだけ", () => {
+    const m = mail("1", ["INBOX"]);
+    expect(singleMail("mail", [m])).toBe(m);
+    expect(singleMail("mail", [m, mail("2", [])])).toBeNull();
+    expect(singleMail("room", [m])).toBeNull();
+    expect(singleMail(null, [])).toBeNull();
+    expect(singleRoom("room", ["a"])).toBe("a");
+    expect(singleRoom("room", ["a", "b"])).toBeNull();
+    expect(singleRoom("mail", ["a"])).toBeNull();
   });
 });

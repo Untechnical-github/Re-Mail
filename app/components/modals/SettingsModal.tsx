@@ -7,7 +7,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import { ROLE_HINTS } from "../../lib/composeRecipients";
 import { checkReceiveOnlyAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "../../lib/ownAddresses";
 import { accountTabLabel } from "./shared";
-import { BlockListPage, GmailAccountSettings } from "./GmailAccountSettings";
+import { BlockListPage, GmailAccountSettings, SendAsPage, VacationPage } from "./GmailAccountSettings";
 import { Button, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
 import { TabSettings } from "./TabSettings";
 import { TabEdit } from "./TabEdit";
@@ -21,7 +21,7 @@ import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, ACCOUNT_COLORS, ty
 // 自分のアドレス（README §7.7）：Gmail の sendAs（自動で読み込む）と、手で足したアドレス（sendAs に無い、転送されてくるアドレスなど）を同じ一覧に出す。
 // 受信専用・送信専用の区別は 2026-12-14 に画面から消した（手で足したアドレスもほかと同じ自分のアドレス。保存の名前は receiveOnlyAddresses のまま）。
 // 手で足したアドレスは Gmail の送信元に無いので、そのチャットから送るときは作成画面が実際の差出人を伝える（Composer.tsx。絶対ルール2）
-function OwnAddressesSetting({ app, account }: { app: MailAppHook; account: string }) {
+function OwnAddressesPage({ app, account, onBack }: { app: MailAppHook; account: string; onBack: () => void }) {
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const book = app.actions.ownBookFor(account);
@@ -36,7 +36,9 @@ function OwnAddressesSetting({ app, account }: { app: MailAppHook; account: stri
   const remove = (addr: string) => app.actions.setAccountSetting(account, { receiveOnlyAddresses: saved.filter(a => a !== addr) });
   const fixed = [account.toLowerCase(), ...book.sendAs.filter(a => !saved.includes(a))];
   return (
-    <SettingsGroup title="自分のアドレス">
+    <SheetPage title="自分のアドレス" onBack={onBack}>
+    <div className="text-[11px] text-faint mb-1 truncate">{account}</div>
+    <SettingsGroup>
       <div className="px-4 py-3">
       <div className="flex flex-col gap-1.5 mb-2">
         {[...new Set(fixed)].map(addr => (
@@ -66,6 +68,7 @@ function OwnAddressesSetting({ app, account }: { app: MailAppHook; account: stri
       {error && <div className="text-xs text-danger-fg mt-1">{error}</div>}
       </div>
     </SettingsGroup>
+    </SheetPage>
   );
 }
 
@@ -129,6 +132,9 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   if (!gone && top.page === "archive") return <ArchiveList key={top.account} app={app} account={top.account} onBack={back} />;
   if (!gone && (top.page === "spam" || top.page === "trash")) return <BoxListPage key={`${top.page}-${top.account}`} app={app} account={top.account} box={top.page} onBack={back} />;
   if (!gone && top.page === "block") return <BlockListPage app={app} account={top.account} onBack={back} />;
+  if (!gone && top.page === "sendAs") return <SendAsPage key={top.account} app={app} account={top.account} onBack={back} />;
+  if (!gone && top.page === "vacation") return <VacationPage key={top.account} app={app} account={top.account} onBack={back} />;
+  if (!gone && top.page === "ownAddresses") return <OwnAddressesPage key={top.account} app={app} account={top.account} onBack={back} />;
   if (!gone && top.page === "reset") return <ResetSelect key={top.account} app={app} account={top.account} onBack={back} />;
   if (!gone && top.page === "common") return <SheetPage title="表示と操作" onBack={onBack}><CommonSettings app={app} /></SheetPage>;
   if (!gone && top.page === "tabs") return <SheetPage title="タブ" onBack={onBack}><TabSettings app={app} onEditTabs={() => push({ page: "tabEdit", step: "list" })} /></SheetPage>;
@@ -137,7 +143,8 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
     return (
       <SheetPage title={accountTabLabel(a, profileOf(a)?.name)} onBack={onBack}>
         <AccountSettings app={app} account={a} avatarSrc={avatarSrc(a)} name={profileOf(a)?.name}
-          onArchive={() => push({ page: "archive", account: a })} onSpam={() => push({ page: "spam", account: a })} onTrash={() => push({ page: "trash", account: a })} onBlock={() => push({ page: "block", account: a })} onReset={() => push({ page: "reset", account: a })} />
+          onArchive={() => push({ page: "archive", account: a })} onSpam={() => push({ page: "spam", account: a })} onTrash={() => push({ page: "trash", account: a })} onBlock={() => push({ page: "block", account: a })} onReset={() => push({ page: "reset", account: a })}
+          onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ page: "vacation", account: a })} onOwnAddresses={() => push({ page: "ownAddresses", account: a })} />
       </SheetPage>
     );
   }
@@ -199,8 +206,9 @@ function CommonSettings({ app }: { app: MailAppHook }) {
 }
 
 // アカウントごとの設定：そのアカウントのメールにだけ使われる。そのアカウントだけでログインしたときも同じ
-function AccountSettings({ app, account: a, avatarSrc, name, onArchive, onSpam, onTrash, onBlock, onReset }: {
+function AccountSettings({ app, account: a, avatarSrc, name, onArchive, onSpam, onTrash, onBlock, onReset, onSendAs, onVacation, onOwnAddresses }: {
   app: MailAppHook; account: string; avatarSrc: string; name?: string; onArchive: () => void; onSpam: () => void; onTrash: () => void; onBlock: () => void; onReset: () => void;
+  onSendAs: () => void; onVacation: () => void; onOwnAddresses: () => void;
 }) {
       const always = app.actions.alwaysLoadImagesFor(a);
       const setting = (key: "gmailDraftSync" | "autoReadOnOpenChat" | "autoReadOnOpenMail" | "showSentRecipients" | "showReceivedRecipients", on: boolean) => app.actions.setAccountSetting(a, { [key]: on });
@@ -246,8 +254,12 @@ function AccountSettings({ app, account: a, avatarSrc, name, onArchive, onSpam, 
               options={[{ value: "ask", label: "押したときだけ" }, { value: "always", label: "毎回読み込む" }]}
               onChange={(v) => app.actions.setAccountSetting(a, { alwaysLoadImages: v === "always" })} />
           </SettingsGroup>
-          <OwnAddressesSetting key={a} app={app} account={a} />
-          <GmailAccountSettings key={`gmail-${a}`} app={app} account={a} />
+          {/* 自分のアドレス・名前と署名・自動返信は、タップして別画面（設定の中の画面）で設定する */}
+          <SettingsGroup title="自分のアドレス">
+            <SettingsRow icon={<RowIcon name="user" color="teal" />} title="自分のアドレス"
+              value={(() => { const n = 1 + (app.state.accountSettings[a]?.receiveOnlyAddresses?.length || 0) + app.actions.ownBookFor(a).sendAs.length; return `${n}件`; })()} onClick={onOwnAddresses} />
+          </SettingsGroup>
+          <GmailAccountSettings key={`gmail-${a}`} app={app} account={a} onSendAs={onSendAs} onVacation={onVacation} />
           {/* Gmail の下書きとの同期。既定はオン（保存していない＝オン）。オフにしても、どちらの下書きも消さない */}
           <SettingsGroup title="下書き・既読">
             <ToggleRow icon={<RowIcon name="pen" color="purple" />} title="Gmail の下書きと同期する"

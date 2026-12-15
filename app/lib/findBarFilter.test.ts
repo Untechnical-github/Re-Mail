@@ -1,0 +1,22 @@
+import { describe, it, expect } from "vitest";
+import { initialFindBar, matchesFindBarDirection, FIND_BAR_BOX_CHOICES } from "./findBarFilter";
+
+describe("メッセージ画面の検索の絞り込み", () => {
+  it("場所の選択肢に送信済みは無い", () => {
+    expect(FIND_BAR_BOX_CHOICES.map(([k]) => k)).toEqual(["inbox", "archive", "spam", "trash"]);
+  });
+  it("開いた直後：送信済みを出していれば方向＝すべて、出していなければ送ったメールを除く（今までの絞り込みと同じ）。送信済みの場所は常に通す", () => {
+    const shown = { inbox: true, archive: false, sent: true, spam: false, trash: false };
+    expect(initialFindBar(shown)).toEqual({ boxes: shown, direction: "all" });
+    const noSent = initialFindBar({ ...shown, sent: false });
+    expect(noSent.direction).toBe("received");
+    expect(noSent.boxes.sent).toBe(true);
+    expect(noSent.boxes.inbox).toBe(true);
+    expect(noSent.boxes.archive).toBe(false);
+  });
+  it("方向：すべては両方、送信は自分が送ったものだけ、受信はそれ以外", () => {
+    expect([true, false].map(o => matchesFindBarDirection("all", o))).toEqual([true, true]);
+    expect([true, false].map(o => matchesFindBarDirection("sent", o))).toEqual([true, false]);
+    expect([true, false].map(o => matchesFindBarDirection("received", o))).toEqual([false, true]);
+  });
+});

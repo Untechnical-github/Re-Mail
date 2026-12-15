@@ -3,8 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type TouchEvent } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { RoomKeyStr } from "../lib/roomKey";
-import { ActionBar, ArchiveIcon, EditIcon, FolderIcon, PinIcon, ReadIcon, SelectAllIcon, StarIcon, TrashIcon, WarningIcon } from "./ui";
-import { Avatar, Badge, Chip, CheckMark, IconButton, Logo, Menu, type MenuItem } from "./kit";
+import { ActionBar, ArchiveIcon, EditIcon, PinIcon, ReadIcon, StarIcon, WarningIcon } from "./ui";
+import { Avatar, Badge, Chip, CheckMark, IconButton, Logo } from "./kit";
 import { isShownEmail } from "../lib/visibleBoxes";
 import { isListedStarred } from "../lib/starred";
 import { latestTabEmail } from "../lib/chatTabEmails";
@@ -69,7 +69,6 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   // 横に動かしている間（と離して滑っている間）だけ、隣のタブの一覧を描く
   const [swiping, setSwiping] = useState(false);
   // 「その他」・右クリックで開くメニュー（開いた時点の項目。一覧の再描画のたびに作り直してフォーカスを先頭に戻さない）
-  const [menu, setMenu] = useState<{ room: RoomKeyStr; items: MenuItem[] } | null>(null);
   // 選択モード中は横スワイプで切り替えない（選んだチャットがほかのタブに隠れないように）
   const canSwitchTab = canSwitchAccountTab(state.selectionMode);
   const canSwipe = !!swipeKeys && canSwitchTab;
@@ -208,27 +207,6 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   const runRowAction = (room: RoomKeyStr, act: ChatRowAct) => {
     actions.runChatAction(room, act);
   };
-  const openRename = (room: RoomKeyStr) => {
-    actions.setRenameInput(actions.roomDisplayName(room));
-    actions.setModal({ type: "rename", targetMode: "chat", targets: [room] });
-    window.history.pushState({ action: "modal" }, "", window.location.href);
-  };
-  const menuItems = (room: RoomKeyStr): MenuItem[] => {
-    const a = rowActionsOf(room);
-    const icon = "w-5 h-5";
-    return [
-      { key: "select", label: "選択", icon: <SelectAllIcon className={icon} />, onSelect: () => actions.enterSelectionMode("chat", room) },
-      { key: "pin", label: a.pin === "pin" ? "ピン留め" : "ピン留めを外す", icon: <PinIcon className={icon} />, onSelect: () => runRowAction(room, a.pin) },
-      { key: "read", label: a.read === "unread" ? "未読にする" : "既読にする", icon: <ReadIcon className={icon} />, disabled: !a.read, onSelect: () => { if (a.read) runRowAction(room, a.read); } },
-      { key: "rename", label: "名前を変更", icon: <EditIcon className={icon} />, onSelect: () => openRename(room) },
-      { key: "move", label: "移動", icon: <FolderIcon className={icon} />, disabled: !a.canMove, onSelect: () => runRowAction(room, "move") },
-      { key: "archive", label: a.archive === "archive" ? "アーカイブ" : "アーカイブ解除", icon: <ArchiveIcon className={icon} />, onSelect: () => runRowAction(room, a.archive) },
-      { key: "delete", label: "削除", icon: <TrashIcon className={icon} />, danger: true, disabled: !a.canDelete, onSelect: () => runRowAction(room, "delete") },
-    ];
-  };
-
-  const openMenu = (room: RoomKeyStr) => setMenu({ room, items: menuItems(room) });
-
   // チャットの行。preview は横スワイプで滑り込んでくる隣のタブの一覧（見せるだけで押せない）。tab はどのタブの一覧の行か
   const renderRow = (sender: RoomKeyStr, preview: boolean, tab: string) => {
     const allEmails = computed.groupedEmails[sender] || [];
@@ -319,11 +297,8 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             if (inChatSelection) onCheck(e.shiftKey);
             else actions.openChat(sender);
           }}
-          onContextMenu={(e) => {
-            // 右クリック：行のメニュー（選択モード中・メールの無い行・隣のタブの見せるだけの行では出さない）
-            e.preventDefault();
-            if (!preview && rowGestures) { suppressClickRef.current = false; openMenu(sender); }
-          }}
+          // 長押し・右クリックのメニューは 2026-12-15 に廃止（長押しは選択モードに入るだけ。操作はアクションバー）。標準のメニューも出さない
+          onContextMenu={(e) => e.preventDefault()}
           className={`relative flex items-center gap-3 px-4 py-2.5 min-h-[68px] pointer-coarse:min-h-[72px] cursor-pointer transition-colors select-none [-webkit-touch-callout:none] ${bgClass} ${stateClass}`}
         >
           {showCheck && (
@@ -380,9 +355,6 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
             </IconButton>
             <IconButton label={rowActionsOf(sender).read === "read" ? "既読にする" : "未読にする"} onClick={(e) => { e.stopPropagation(); const a = rowActionsOf(sender); if (a.read) runRowAction(sender, a.read); }} className="!w-8 !h-8 pointer-coarse:!w-8 pointer-coarse:!h-8">
               <ReadIcon className="w-[18px] h-[18px]" />
-            </IconButton>
-            <IconButton label="その他の操作" aria-haspopup="menu" onClick={(e) => { e.stopPropagation(); openMenu(sender); }} className="!w-8 !h-8 pointer-coarse:!w-8 pointer-coarse:!h-8">
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="w-[18px] h-[18px]"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
             </IconButton>
           </div>
         )}
@@ -581,9 +553,6 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               </button>
             )}
           </div>
-
-          {/* 「その他」・右クリックで開くメニュー（選択モードのアクションバーと同じ操作を1件に。名前変更・選択も） */}
-          {menu && rowGestures && <Menu onClose={() => setMenu(null)} items={menu.items} label={`${actions.roomDisplayName(menu.room)}の操作`} />}
         </aside>
   );
 }

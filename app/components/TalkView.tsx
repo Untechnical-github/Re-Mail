@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, type MouseEvent, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
 import { smoothScrollBehavior } from "../lib/motion";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import {
-  HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize, copyMessageBody,
-  StarIcon, ImportantIcon, WarningIcon, ReplyArrowIcon, ForwardArrowIcon, CopyIcon, LabelIcon, ReadIcon, ArchiveIcon, FolderIcon, TrashIcon, SelectAllIcon, PinIcon, EditIcon,
+  HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize,
+  StarIcon, ImportantIcon, WarningIcon, ReplyArrowIcon, ArchiveIcon, PinIcon, EditIcon,
 } from "./ui";
-import { Avatar, Button, CheckMark, Checkbox, Chip, IconButton, Menu, Toast, type MenuItem } from "./kit";
+import { Avatar, Button, CheckMark, Checkbox, Chip, IconButton, Menu, type MenuItem } from "./kit";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { LinkPreviews } from "./LinkPreviews";
 import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
@@ -20,9 +20,10 @@ import { isStarred } from "../lib/starred";
 import { isImportant, messageUserLabels } from "../lib/gmailLabels";
 import { sentRecipientCounts, receivedRole } from "../lib/composeRecipients";
 import { attachmentCacheKey } from "../lib/attachmentCache";
+import { FIND_BAR_BOX_CHOICES, FIND_BAR_DIRECTION_CHOICES } from "../lib/findBarFilter";
 import { swipeAxis } from "../lib/accountTabs";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../lib/chatListUi";
-import { backSwipeEnd, backSwipeOffset, bubbleCornerClass, messageMenuActions, REPLY_TRIGGER, replySwipeEnd, replySwipeOffset, talkSwipeOwner } from "../lib/talkUi";
+import { backSwipeEnd, backSwipeOffset, bubbleCornerClass, REPLY_TRIGGER, replySwipeEnd, replySwipeOffset, talkSwipeOwner } from "../lib/talkUi";
 
 // 指を離したあと、吹き出し・画面が元の位置（または戻る先）へ滑る時間
 const SETTLE_MS = 220;
@@ -84,16 +85,13 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 長押し・スワイプのあとに来るクリックで、吹き出しの詳細・リンクを開かない（次に触れたときに解く）
   const suppressClickRef = useRef(false);
-  // 吹き出しの長押しで開く下からのメニューと、ヘッダーの「その他」のメニュー（どちらも開いた時点の項目。描き直しのたびに作り直してフォーカスを先頭に戻さない）
-  const [msgMenu, setMsgMenu] = useState<{ title: string; items: MenuItem[] } | null>(null);
+  // ヘッダーの「その他」のメニュー（開いた時点の項目。描き直しのたびに作り直してフォーカスを先頭に戻さない）。
+  // 吹き出しの長押し・右クリックのメニューは 2026-12-15 に廃止（長押しは選択モードに入るだけ。操作はアクションバー）
   const [moreMenu, setMoreMenu] = useState<MenuItem[] | null>(null);
-  const [copied, setCopied] = useState(false);
   useEffect(() => () => {
     if (longPressRef.current) clearTimeout(longPressRef.current);
     if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
   }, []);
-  // 選択モードに入ったら、開いていたメニューは閉じたものとして扱う
-  const menuOpen = gestures ? msgMenu : null;
 
   const pushModalHistory = () => window.history.pushState({ action: "modal" }, "", window.location.href);
   const openAppModal = (type: "settings" | "account_menu") => {
@@ -106,35 +104,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   const replyTo = (msg: Email) => {
     actions.chooseReplyTarget(msg);
     actions.setComposeActive(true);
-  };
-  const messageMenuItems = (msg: Email): MenuItem[] => {
-    const a = messageMenuActions(msg);
-    const icon = "w-5 h-5";
-    return [
-      { key: "reply", label: "返信", icon: <ReplyArrowIcon className={icon} />, onSelect: () => replyTo(msg) },
-      {
-        key: "forward", label: "転送", icon: <ForwardArrowIcon className={icon} />, onSelect: () => {
-          actions.setModal({ type: "compose_new_chat", targetMode: "current_chat", targets: [], composeMode: "forward", forwardMessage: msg });
-          pushModalHistory();
-        },
-      },
-      {
-        key: "copy", label: "コピー", icon: <CopyIcon className={icon} />, onSelect: () => {
-          void copyMessageBody(app, msg).then((ok) => {
-            if (!ok) return;
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          });
-        },
-      },
-      // スター・重要マーク・Gmail のラベルは、アクションバーの「ラベル」と同じ画面でまとめて選ぶ（「スター」だけのボタンは 2026-12-13 に「ラベル」へ置き換えた）
-      { key: "labels", label: "スター・ラベル", icon: <LabelIcon className={icon} />, onSelect: () => actions.runMessageAction(msg.id, "labels") },
-      { key: "read", label: a.read === "read" ? "既読にする" : "未読にする", icon: <ReadIcon className={icon} />, onSelect: () => actions.runMessageAction(msg.id, a.read) },
-      { key: "archive", label: "アーカイブ", icon: <ArchiveIcon className={icon} />, disabled: !a.canArchive, onSelect: () => actions.runMessageAction(msg.id, "archive") },
-      { key: "move", label: "移動", icon: <FolderIcon className={icon} />, disabled: !a.canMove, onSelect: () => actions.runMessageAction(msg.id, "move") },
-      { key: "delete", label: "削除", icon: <TrashIcon className={icon} />, danger: true, disabled: !a.canDelete, onSelect: () => actions.runMessageAction(msg.id, "delete") },
-      { key: "select", label: "選択", icon: <SelectAllIcon className={icon} />, onSelect: () => actions.enterSelectionMode("msg", msg.id) },
-    ];
   };
   // ヘッダーの「その他」：スマホでは設定・アカウント（一覧のヘッダーと同じ入口。フィルターの入口は設定だけ〔2026-12-15〕）、どちらでもこのチャットのピン留め・名前変更・アーカイブ
   const moreMenuItems = (room: RoomKeyStr): MenuItem[] => {
@@ -189,19 +158,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     gestureRef.current = null;
     if (inMsgSelection) actions.toggleSelection(msgId);
     else actions.enterSelectionMode("msg", msgId);
-  };
-
-  // 右クリック（PC）：メッセージのメニュー。文字を選んでいるとき・リンクの上・選択モード中・入力欄などは、ブラウザ標準のメニューのままにする
-  const onBubbleContextMenu = (e: MouseEvent<HTMLElement>, msgId: string) => {
-    if (!gestures || !state.hasMouse) return;
-    const target = e.target as Element;
-    if (target.closest("a, button, input, textarea, [contenteditable]")) return;
-    const bubbleEl = e.currentTarget;
-    if (hasTextSelectionIn(bubbleEl)) return;
-    const msg = actions.messageCopy(msgId, state.selectedSender ? actions.roomAccountEmail(state.selectedSender) : undefined);
-    if (!msg) return;
-    e.preventDefault();
-    setMsgMenu({ title: msg.subject || msg.snippet || "メッセージ", items: messageMenuItems(msg) });
   };
 
   const onTouchStart = (e: TouchEvent) => {
@@ -352,7 +308,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
             e.stopPropagation();
           }}
         >
-          {copied && <Toast>コピーしました</Toast>}
           {/* メールがあるチャット・新規作成中の下書きチャット・手動で作ったメール0通のグループはトーク画面と入力欄を出す（visibleBoxes.ts の isChatViewReady） */}
           {room && isChatViewReady({
             emails: computed.groupedEmails[room],
@@ -408,8 +363,13 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     <Checkbox checked={state.findBarSearchBody} onChange={actions.setFindBarSearchBody} label="本文" />
                   </div>
                   <div className="flex gap-1.5 mt-1.5 pt-2 border-t border-line overflow-x-auto scrollbar-none">
-                    {([["inbox", "受信箱"], ["archive", "アーカイブ"], ["sent", "送信済"], ["spam", "迷惑"], ["trash", "ゴミ箱"]] as const).map(([key, label]) => (
+                    {FIND_BAR_BOX_CHOICES.map(([key, label]) => (
                       <Chip key={key} selected={state.findBarBoxFilter[key]} onClick={() => actions.setFindBarBox(key, !state.findBarBoxFilter[key])}>{label}</Chip>
+                    ))}
+                    {/* 送信済みは場所ではなく方向で選ぶ（検索・タブの条件と同じ。送ったメールを探すときは「送信」） */}
+                    <span aria-hidden="true" className="w-px self-stretch bg-line flex-shrink-0" />
+                    {FIND_BAR_DIRECTION_CHOICES.map(([key, label]) => (
+                      <Chip key={key} selected={state.findBarDirection === key} onClick={() => actions.setFindBarDirection(key)}>{label}</Chip>
                     ))}
                   </div>
                 </div>
@@ -555,7 +515,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                         )}
                         {partnerAvatar}
 
-                        <div data-bubble-id={email.id} onContextMenu={(e) => onBubbleContextMenu(e, email.id)} className={`flex flex-col max-w-[78%] min-w-0 ${isMe ? 'items-end' : 'items-start'}`}>
+                        <div data-bubble-id={email.id} className={`flex flex-col max-w-[78%] min-w-0 ${isMe ? 'items-end' : 'items-start'}`}>
                            {(email.replyToId || email.inReplyTo) && (
                              <button
                                type="button"
@@ -700,8 +660,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
 
               {composer}
 
-              {/* 吹き出しの長押しで開く、下からのメニュー（選択モードのアクションバーと同じ操作を1通に。選択も） */}
-              {menuOpen && <Menu onClose={() => setMsgMenu(null)} items={menuOpen.items} label={`「${menuOpen.title}」の操作`} />}
               {moreMenu && <Menu onClose={() => setMoreMenu(null)} items={moreMenu} label={`${actions.roomDisplayName(room)}の操作`} />}
             </>
           ) : room ? (

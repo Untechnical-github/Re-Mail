@@ -1,4 +1,5 @@
-import { Checkbox, DatePicker, FIELD_INPUT, Select } from "../kit";
+import type { ReactNode, RefObject } from "react";
+import { Button, Checkbox, DatePicker, FIELD_INPUT, Select } from "../kit";
 import type { FindBarBoxKey, TextField, TextRule } from "../../lib/filterMatch";
 import { TEXT_FIELD_LABELS } from "../../lib/filterSummary";
 import { ADVANCED_BOX_LABELS, placeChoices, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
@@ -31,8 +32,46 @@ function ThreeWayToggle({ label, value, onChange, yesLabel, noLabel }: { label: 
   );
 }
 
-// テキスト条件の行（対象・含む／含まない・キーワード・削除）。フィルター・タブで同じ部品（検索には無い。キーワードの欄と対象の選択が代わり）。
-// キーワードの欄は検索のキーワードの欄と同じ見た目（FIELD_INPUT）、対象・含む／含まないの選択も同じ高さ
+// キーワードの欄と、その下の対象・含む／含まないの選択（検索・フィルター・タブで共通。README §14.7）。
+// 欄の右には呼ぶ側のボタン（検索なら「検索」、テキスト条件なら削除）を置く。欄は高さ48px・文字16px、選択も同じ高さ
+export function KeywordFields<F extends string>({ keyword, onKeyword, field, onField, fieldOptions, mode, onMode, trailing, inputRef, onEnter, className }: {
+  keyword: string; onKeyword: (v: string) => void;
+  field: F; onField: (v: F) => void; fieldOptions: readonly { value: F; label: string }[];
+  mode: "contains" | "not_contains"; onMode: (v: "contains" | "not_contains") => void;
+  trailing?: ReactNode; inputRef?: RefObject<HTMLInputElement | null>; onEnter?: () => void; className?: string;
+}) {
+  return (
+    <div className={className}>
+      <div className="flex items-center gap-2">
+        <input ref={inputRef} type="text" value={keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => onKeyword(e.target.value)}
+          onKeyDown={onEnter ? (e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } } : undefined}
+          placeholder="キーワードを入力..." aria-label="キーワード" className={`${FIELD_INPUT} flex-1`} />
+        {trailing}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <Select size="field" label="対象" className="flex-1 min-w-[8rem]" value={field} onChange={onField} options={fieldOptions} />
+        <Select size="field" label="含む／含まない" className="w-32 flex-shrink-0" value={mode} onChange={onMode}
+          options={[{ value: "contains", label: "含む" }, { value: "not_contains", label: "含まない" }]} />
+      </div>
+    </div>
+  );
+}
+
+// 「詳細条件」の見出し・要約・消すボタンの枠（検索とタブの条件セットで共通）
+export function DetailConditions({ on, summary, onClear, children }: { on: boolean; summary?: string; onClear?: () => void; children: ReactNode }) {
+  return (
+    <div className="px-3 py-2 border-b border-line">
+      <div className="text-sm font-bold text-fg mb-1">詳細条件{on && "・指定あり"}</div>
+      {summary && <div className="text-faint text-[11px] truncate">{summary}</div>}
+      <div className="mt-3 space-y-3">
+        {children}
+        {on && onClear && <div className="flex justify-end"><Button variant="secondary" size="sm" onClick={onClear}>詳細条件を消す</Button></div>}
+      </div>
+    </div>
+  );
+}
+
+// テキスト条件の行（キーワード・対象・含む／含まない・削除）。フィルター・タブで同じ部品。検索のキーワードの欄（KeywordFields）と同じ並び
 export function TextRulesEditor({ rules, onChange, fieldOptions, max = MAX_TEXT_RULES, addLabel = "＋条件を追加", title = "テキスト条件" }: {
   rules: TextRule[]; onChange: (r: TextRule[]) => void;
   // その行で選べる対象（以前の項目のまま開いた語は、その項目も選べるようにする）
@@ -49,20 +88,16 @@ export function TextRulesEditor({ rules, onChange, fieldOptions, max = MAX_TEXT_
           onClick={() => onChange([...rules, { field: "subject", mode: "contains", keyword: "" }])}
           className="text-xs font-bold text-primary hover:text-fg disabled:opacity-40 px-2 min-h-9 pointer-coarse:min-h-tap">{addLabel}</button>
       </div>
-      <div className="space-y-2">
+      <div className="space-y-3">
         {rules.map((rule, i) => (
-          <div key={i} className="flex flex-wrap items-center gap-1.5">
-            <Select size="field" label="対象" className="flex-1 min-w-[8rem]" value={rule.field} onChange={(v) => update(i, { field: v })}
-              options={fields(rule.field).map(f => ({ value: f, label: TEXT_FIELD_LABELS[f] }))} />
-            <Select size="field" label="含む／含まない" className="w-32 flex-shrink-0" value={rule.mode} onChange={(v) => update(i, { mode: v })}
-              options={[{ value: "contains", label: "含む" }, { value: "not_contains", label: "含まない" }]} />
-            <button type="button" aria-label="この条件を削除" title="この条件を削除" onClick={() => onChange(rules.filter((_, j) => j !== i))}
-              className="w-11 h-11 inline-flex items-center justify-center rounded-full text-faint hover:text-fg hover:bg-hover flex-shrink-0">
-              <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 5l10 10M15 5L5 15" /></svg>
-            </button>
-            <input type="text" value={rule.keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => update(i, { keyword: e.target.value })} placeholder="キーワード" aria-label="キーワード"
-              className={`${FIELD_INPUT} basis-full`} />
-          </div>
+          <KeywordFields key={i} keyword={rule.keyword} onKeyword={(keyword) => update(i, { keyword })}
+            field={rule.field} onField={(field) => update(i, { field })} fieldOptions={fields(rule.field).map(f => ({ value: f, label: TEXT_FIELD_LABELS[f] }))}
+            mode={rule.mode} onMode={(mode) => update(i, { mode })}
+            trailing={
+              <button type="button" aria-label="この条件を削除" title="この条件を削除" onClick={() => onChange(rules.filter((_, j) => j !== i))}
+                className="w-11 h-11 inline-flex items-center justify-center rounded-full text-faint hover:text-fg hover:bg-hover flex-shrink-0">
+                <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 5l10 10M15 5L5 15" /></svg>
+              </button>} />
         ))}
       </div>
     </div>

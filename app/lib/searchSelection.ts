@@ -76,3 +76,30 @@ export function allKeysSelected(selected: Iterable<string>, keys: readonly strin
   const set = new Set(selected);
   return keys.length > 0 && keys.every(k => set.has(k));
 }
+
+// ---- チャットとメールの選び分け（検索結果のアクションバー。README §14.7） ----
+// 検索結果ではチャット（アドレス・名前の結果）もメール（件名・本文の結果）も選べる。アクションバーはチャットなら一覧のもの、メールならトークのものを出すので、
+// 混ぜて選ぶと操作が定まらない（「移動」「削除」の対象も、「返信」「転送」の相手も）。そこで最初に選んだ種類で固定し、もう一方の種類のチェックは押せなくする。
+// 全部外せば固定は解ける
+export type SelectionKind = "room" | "mail";
+
+export function selectionKind(roomCount: number, mailCount: number): SelectionKind | null {
+  if (roomCount > 0) return "room";
+  if (mailCount > 0) return "mail";
+  return null;
+}
+
+// いまの固定のもとで、その種類のチェックを付け外しできるか（固定が無ければどちらも可。外すのは固定の種類しか選べないので常に可）
+export function canToggleKind(locked: SelectionKind | null, kind: SelectionKind): boolean {
+  return locked === null || locked === kind;
+}
+
+// 返信・転送はメール1件のときだけ（選んだものが複数・チャット・0件なら null）
+export function singleMail(kind: SelectionKind | null, mails: readonly Email[]): Email | null {
+  return kind === "mail" && mails.length === 1 ? mails[0] : null;
+}
+
+// 名前の変更はチャット1件のときだけ
+export function singleRoom(kind: SelectionKind | null, rooms: readonly string[]): string | null {
+  return kind === "room" && rooms.length === 1 ? rooms[0] : null;
+}

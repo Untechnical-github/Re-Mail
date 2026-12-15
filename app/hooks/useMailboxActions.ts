@@ -425,6 +425,10 @@ export function useMailboxActions({
       return;
     } else if (act === "unpin") {
       setModal({ type: "confirm_unpin", targetMode: "chat", targets });
+    } else if (act === "block") {
+      // チャットのブロック（Gmail のフィルター。確認を出す。個人チャットだけ。app/lib/chatBlock.ts）
+      if (targetMode !== "chat") return;
+      setModal({ type: "confirm_block", targetMode: "chat", targets });
     } else if (act === "unarchive") {
       setModal({ type: "confirm_unarchive", targetMode: "chat", targets });
     } else if (act === "archive") {
@@ -467,17 +471,11 @@ export function useMailboxActions({
 
   // 一覧の行のスワイプ・長押しメニューから、1件のチャットに選択モードと同じ操作をする（README §14.3）。
   // 選択モードに入ったときと同じく、そのチャットのほかの場所のメールを先に取りにいく（確認画面の場所ごとの件数のため。新しい取得ではない）
-  const runChatAction = (room: RoomKeyStr, act: "pin" | "unpin" | "archive" | "unarchive" | "read" | "unread" | "delete" | "move") => {
+  const runChatAction = (room: RoomKeyStr, act: "pin" | "unpin" | "archive" | "unarchive" | "read" | "unread" | "delete" | "move" | "block") => {
     if (selectionMode !== "none") return;
     const { accountEmail, localKey } = decodeRoomKey(room);
     fetchChatCrossbox(localKey, accountEmail, false, emailsRef.current, true);
     runAction("chat", act, [room], false);
-  };
-
-  // トーク画面の吹き出しの長押しメニューから、1通のメッセージに選択モードと同じ操作をする（README §14.4。選択の履歴は積まない）
-  const runMessageAction = (id: string, act: "labels" | "read" | "unread" | "archive" | "delete" | "move") => {
-    if (selectionMode !== "none") return;
-    runAction("msg", act, [id], false);
   };
 
   const handleBackgroundClick = () => {
@@ -506,6 +504,6 @@ export function useMailboxActions({
 
   return {
     applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
-    enterSelectionMode, handleMenuBarClick, runChatAction, runMessageAction, handleBackgroundClick, toggleSelection,
+    enterSelectionMode, handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
   };
 }

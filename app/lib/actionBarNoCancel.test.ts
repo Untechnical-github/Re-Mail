@@ -16,7 +16,7 @@ describe("アクションバーのキャンセル廃止", () => {
     const s = read("app/components/modals/SearchModal.tsx");
     const bar = s.slice(s.indexOf("const renderBulkBar"), s.indexOf("const renderBulkBar") + 3500);
     expect(bar).not.toContain('label="キャンセル"');
-    expect(bar).toContain("toggleAllKeys(prev, keys)");
+    expect(bar).toContain("toggleAllKeys(prev, uniqueKeys)");
   });
   it("一覧とトークではアクションバーを重ねて出す（タブ2行・メッセージの位置が動かない）", () => {
     expect(read("app/components/ChatList.tsx")).toContain('<ActionBar app={app} isChat={true} overlay="cover" />');

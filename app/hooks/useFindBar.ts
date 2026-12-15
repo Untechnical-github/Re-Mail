@@ -1,10 +1,11 @@
 // メッセージ画面の検索バー（キーワードのハイライト・上下移動・対象の絞り込み）と、検索結果・返信元へのジャンプ。
 // useMailApp.ts から分けた（動きは変えない）
-import { useMemo, type MutableRefObject } from "react";
+import { useMemo, useState, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { SelectionMode, ModalState } from "../types/mail";
 import type { Email } from "../types/email";
 import { getFindBarBoxKey } from "../lib/filterMatch";
+import { initialFindBar, matchesFindBarDirection, type FindBarDirection } from "../lib/findBarFilter";
 import { type RoomKeyStr, keysOf } from "../lib/roomKey";
 import { countOccurrences } from "../lib/mailAppHelpers";
 import type { ComposeDialog } from "./useMailApp";
@@ -55,6 +56,8 @@ export function useFindBar({
   isJumpingToReplyRef: MutableRefObject<boolean>;
   setComposeDialog: SetState<ComposeDialog | null>;
 }) {
+  // 方向（送信／受信）。場所の選択肢に送信済みは無く、送ったメールは方向で絞る（app/lib/findBarFilter.ts）
+  const [findBarDirection, setFindBarDirectionState] = useState<FindBarDirection>("all");
   // field/fieldIndex: 同じメッセージ内に複数のハイライト箇所がある場合、
   // どのフィールド（件名/本文）の何番目（0始まり）にスクロールするか指定する（省略時は最初に見つかったmark）
   const scrollToMsg = (id: string, field?: "subject" | "body", fieldIndex?: number) => {
@@ -88,6 +91,7 @@ export function useFindBar({
     const result: { id: string; field: "subject" | "body"; fieldIndex: number }[] = [];
     [...msgs].reverse().forEach((e) => {
       if (!findBarBoxFilter[getFindBarBoxKey(e)]) return;
+      if (!matchesFindBarDirection(findBarDirection, e.isMe === true)) return;
       if (findBarSearchSubject) {
         const count = countOccurrences(e.subject || "", kw);
         for (let i = 0; i < count; i++) result.push({ id: e.id, field: "subject", fieldIndex: i });
@@ -98,7 +102,7 @@ export function useFindBar({
       }
     });
     return result;
-  }, [findBarOpen, findBarKeyword, selectedSender, groupedEmails, findBarSearchSubject, findBarSearchBody, findBarBoxFilter]);
+  }, [findBarOpen, findBarKeyword, selectedSender, groupedEmails, findBarSearchSubject, findBarSearchBody, findBarBoxFilter, findBarDirection]);
 
   const goToFindMatch = (index: number) => {
     if (findBarMatches.length === 0) return;
@@ -135,6 +139,11 @@ export function useFindBar({
     setFindBarMatchIndex(-1);
   };
 
+  const setFindBarDirection = (d: FindBarDirection) => {
+    setFindBarDirectionState(d);
+    setFindBarMatchIndex(-1);
+  };
+
   const setFindBarBox = (key: "inbox" | "archive" | "sent" | "spam" | "trash", checked: boolean) => {
     setFindBarBoxFilter(prev => ({ ...prev, [key]: checked }));
     setFindBarMatchIndex(-1);
@@ -160,7 +169,9 @@ export function useFindBar({
     setFindBarSearchSubjectState(true);
     setFindBarSearchBodyState(true);
     // 既存のチェックボックスとは非同期（別管理）だが、開いた時点の状態を初期値として引き継ぐ
-    setFindBarBoxFilter({ inbox: checkInbox, archive: checkArchive, sent: checkSent, spam: checkSpam, trash: checkTrash });
+    const init = initialFindBar({ inbox: checkInbox, archive: checkArchive, sent: checkSent, spam: checkSpam, trash: checkTrash });
+    setFindBarBoxFilter(init.boxes);
+    setFindBarDirectionState(init.direction);
     setFindBarOpen(true);
     if (typeof window !== "undefined" && window.history.state?.action !== "findbar") {
       window.history.pushState({ action: "findbar" }, "", window.location.href);
@@ -192,6 +203,7 @@ export function useFindBar({
     // 検索バー独自の場所フィルターは、ジャンプ先のメッセージを誤って除外しないよう全てONにリセットする
     // （検索モーダル側の場所フィルターは既に別に適用済みのため、ここでは絞り込みは引き継がない）
     setFindBarBoxFilter({ inbox: true, archive: true, sent: true, spam: true, trash: true });
+    setFindBarDirectionState("all");
 
     const cameFromModal = typeof window !== "undefined" && window.history.state?.action === "modal";
     // モバイルでは openChat 自身が {chat: sender} を積む。検索モーダルのエントリは
@@ -325,7 +337,7 @@ export function useFindBar({
   };
 
   return {
-    findBarMatches, goToNextFindMatch, goToPrevFindMatch, updateFindBarKeyword, setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, closeFindBar, openFindBar,
+    findBarMatches, goToNextFindMatch, goToPrevFindMatch, updateFindBarKeyword, setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, findBarDirection, setFindBarDirection, closeFindBar, openFindBar,
     jumpToSearchResult, jumpToReplyTarget,
   };
 }

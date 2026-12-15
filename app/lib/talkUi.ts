@@ -1,29 +1,12 @@
 // トーク画面の見た目と指の操作の純粋な判定（README §14.4。app/components/TalkView.tsx）。
-// 吹き出しの形・1通のメッセージに出す操作（選択モードのアクションバーと同じ決まり）・
+// 吹き出しの形・
 // 指の操作（吹き出しの右スワイプで返信、画面の左端からの右スワイプで一覧へ戻る）の分け方と離したときの結果
-import type { Email } from "../types/email";
-import { getFindBarBoxKey, isActionBoxRestricted } from "./filterMatch";
 
 // ---- 吹き出し ----
 
 // 角丸は20px（rounded-bubble）、尻尾の側（自分は右下、相手は左下）だけ小さくする
 export function bubbleCornerClass(isMe: boolean): string {
   return isMe ? "rounded-bubble rounded-br-md" : "rounded-bubble rounded-bl-md";
-}
-
-// ---- 1通のメッセージの操作（長押しメニュー。ui.tsx の ActionBar と同じ決まり） ----
-
-type MailLike = Pick<Email, "labelIds" | "isMe">;
-
-// 既読／未読はどちらに切り替えるか、アーカイブ・削除・移動はそのメールの場所で使えるか（filterMatch.ts の isActionBoxRestricted）
-export function messageMenuActions(mail: MailLike): { read: "read" | "unread"; canArchive: boolean; canDelete: boolean; canMove: boolean } {
-  const box = getFindBarBoxKey(mail);
-  return {
-    read: mail.labelIds?.includes("UNREAD") ? "read" : "unread",
-    canArchive: !isActionBoxRestricted("archive", box),
-    canDelete: !isActionBoxRestricted("delete", box),
-    canMove: !isActionBoxRestricted("move", box),
-  };
 }
 
 // ---- 指の操作 ----

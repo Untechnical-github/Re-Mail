@@ -993,10 +993,21 @@ export function useMailApp() {
   });
   useEffect(() => { draftSyncResultRef.current = gmailInbound.onSyncResult; });
 
+  // 検索結果で選んだメール1件への「返信」：そのチャットを開いてから返信先に決める（返信は開いているチャットの入力欄で行うため）。
+  // チャットが開いた（selectedSender が合った）ところで一度だけ実行する
+  const [pendingReply, setPendingReply] = useState<{ room: RoomKeyStr; msg: Email } | null>(null);
+  useEffect(() => {
+    if (!pendingReply || selectedSender !== pendingReply.room) return;
+    setPendingReply(null);
+    void chooseReplyTarget(pendingReply.msg);
+    setComposeActive(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたチャットが返信を待っているものに変わったときだけ（関数は描画ごとに作り直される）
+  }, [pendingReply, selectedSender]);
+
   // 選択したチャット・メールへの操作と、開いたら既読にする は useMailboxActions.ts
   const {
     applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
-    enterSelectionMode, handleMenuBarClick, runChatAction, runMessageAction, handleBackgroundClick, toggleSelection,
+    enterSelectionMode, handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
   } = useMailboxActions({
     session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, labelOverridesRef,
     chatConfigsRef, updateChatConfigByRoomKey,
@@ -1006,7 +1017,7 @@ export function useMailApp() {
   });
 
   // チャットのアーカイブ／解除（Gmail のアーカイブ＋Gmail のフィルター）は useChatArchive.ts
-  const { isArchivedRoom, archiveChats, unarchiveChats, unarchiveRows } = useChatArchive({
+  const { isArchivedRoom, archiveChats, unarchiveChats, unarchiveRows, blockChats } = useChatArchive({
     session, archivedRooms, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers,
     deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter,
   });
@@ -1064,7 +1075,7 @@ export function useMailApp() {
 
   // 検索バーと、検索結果・返信元へのジャンプは useFindBar.ts
   const {
-    findBarMatches, goToNextFindMatch, goToPrevFindMatch, updateFindBarKeyword, setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, closeFindBar, openFindBar,
+    findBarMatches, goToNextFindMatch, goToPrevFindMatch, updateFindBarKeyword, setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, findBarDirection, setFindBarDirection, closeFindBar, openFindBar,
     jumpToSearchResult, jumpToReplyTarget,
   } = useFindBar({
     session, emailsRef, setEmails, selectedSender, groupedEmails, isMobile, openChat, partnerLabel,
@@ -1101,16 +1112,16 @@ export function useMailApp() {
       replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
       recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount, senderChoiceList, sendAsStatus,
       isDraftReady: draftReadyRoom === selectedSender,
-      findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter,
+      findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter, findBarDirection,
     },
     actions: {
       setUiPrefs, setAccountSetting, alwaysLoadImagesFor, changeChatTab, changeAccountTab, accountTabScrollTop,
       ownAddressesFor, ownBookFor, roomOwnAddress, ownAddressOfEmail, ownContextOf,
       setReplySubject, onEditorChange, clearReplyTarget, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
       setRevealedCrossPrompts, updateChatConfig, setSelectedSender,
-      handleMenuBarClick, runChatAction, runMessageAction, handleBackgroundClick, toggleSelection,
+      handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
       jumpToSearchResult, updateFindBarKeyword, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,
-      setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox,
+      setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, setFindBarDirection,
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
       loadVacation: gmailSettings.loadVacation, loadLanguage: gmailSettings.loadLanguage, saveVacation: gmailSettings.saveVacation, saveLanguage: gmailSettings.saveLanguage, saveSendAs: gmailSettings.saveSendAs,
       setAccountNotify: notify.setAccountNotify, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, applyFilterToExisting, unarchiveRows, loadLabels, createLabel, applyLabelsToIds, loadForwarding,
@@ -1121,9 +1132,9 @@ export function useMailApp() {
       openAttachmentModal, retryAttachmentModal, closeAttachmentModal,
       jumpToReplyTarget, createOrOpenChat, createGroupChat, deleteChatConfig, forwardMessageTo,
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount,
-      unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
+      unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats, blockChats,
       loadBodies,
-      addComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, chooseReplyTarget, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
+      addComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, chooseReplyTarget, setPendingReply, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),
     },
     computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, tabEmailFilter, customTabPendingCount: customTabPending.length, pinnedChats, nameChangedChats, starredMsgsInChat, contactDirectory, groupReplyPools, findBarMatches, emailRoomMap, roomOfEmail },

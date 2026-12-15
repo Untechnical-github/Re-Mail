@@ -2,8 +2,8 @@ import { useState } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { TabEditStep } from "../../types/mail";
 import { customTabName, MAX_CUSTOM_TABS, type CustomTab } from "../../lib/customTabs";
-import { EMPTY_ADVANCED, MAX_ADVANCED_SETS, cleanConditionSet, hasAdvanced, summarizeAdvanced, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
-import { ConditionSetForm, ConditionSetList } from "./AdvancedConditionsEditor";
+import { EMPTY_ADVANCED, MAX_ADVANCED_SETS, cleanConditionSet, hasAdvanced, summarizeAdvanced, summarizeAdvancedSet, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
+import { ConditionSetForm, ConditionSetList, DetailConditions, TextRulesEditor } from "./AdvancedConditionsEditor";
 import { Button, SheetFooter, SheetPage } from "../kit";
 
 // 「タブを追加・編集」（README §14.3。設定の「タブ」から入る、設定の中の画面。種類タブの表示・個人チャットに出すかは「タブ」の画面）：
@@ -51,11 +51,19 @@ export function TabEdit({ app, step, push, back }: { app: MailAppHook; step: Tab
   };
 
   if (step === "set") {
+    // 検索の条件画面と同じ並び：キーワード・対象・含む／含まない（テキスト条件。タブは複数）、その下に「詳細条件」（場所・受け取ったアドレス・方向など）
+    const { textRules, ...detail } = draft;
+    const detailOn = Object.keys(detail).length > 0;
     return (
-      <SheetPage title={setIndex === "new" ? "条件セットを追加" : "条件セットを編集"} onBack={back}
+      <SheetPage title={setIndex === "new" ? "条件セットを追加" : "条件セットを編集"} onBack={back} bodyClassName="pb-4"
         footer={<SheetFooter onCancel={back}><Button onClick={commitSet}>決定</Button></SheetFooter>}>
-        <div className="text-[11px] text-faint mb-3">中の条件はすべて満たすものが対象です。場所は、一覧に出している場所（受信箱・送信済みなど）のメールの中で絞ります</div>
-        <ConditionSetForm value={draft} onChange={setDraft} ownAddressOptions={ownOptions} />
+        <div className="px-3 pb-2 border-b border-line">
+          <TextRulesEditor rules={textRules || []} onChange={(r) => setDraft(r.length > 0 ? { ...draft, textRules: r } : detail)} title="キーワード" addLabel="＋キーワードを追加" />
+        </div>
+        <DetailConditions on={detailOn} summary={summarizeAdvancedSet(detail)} onClear={() => setDraft(textRules ? { textRules } : {})}>
+          <ConditionSetForm value={draft} onChange={setDraft} showText={false} ownAddressOptions={ownOptions} />
+          <div className="text-[11px] text-faint">中の条件はすべて満たすものが対象です。場所は、一覧に出している場所（受信箱・送信済みなど）のメールの中で絞ります</div>
+        </DetailConditions>
       </SheetPage>
     );
   }
