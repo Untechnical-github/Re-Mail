@@ -9,23 +9,22 @@ import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo, LabelChoiceList } fro
 import { EMPTY_SEARCH_MARKS, emailMatchesMarks, hasSearchMarks, toggleSearchLabel, searchAddressOptions, accountsForAddresses, matchesSelectedAddress, type SearchMarks } from "../../lib/searchMarks";
 import { selectableLabels } from "../../lib/gmailLabels";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
-import { EMPTY_ADVANCED, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, sameBoxes, searchAdvanced, summarizeAdvancedSet, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
+import { EMPTY_ADVANCED, MAX_KEYWORD_CHARS, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, sameBoxes, searchAdvanced, summarizeAdvancedSet, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
 import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllKeys, toggleKey, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
-import { ConditionSetForm, TextRulesEditor } from "./AdvancedConditionsEditor";
-import { planServerSearch } from "../../lib/searchQuery";
+import { ConditionSetForm } from "./AdvancedConditionsEditor";
+import { planServerSearch, targetQueryTerm } from "../../lib/searchQuery";
+import { SEARCH_TARGETS, SEARCH_TARGET_LABELS, SEARCH_MODE_LABELS, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, type AppliedSearch, type SearchMode, type SearchTarget } from "../../lib/searchRun";
 import { LabelEditor } from "./LabelEditModal";
-import { Button, CheckMark, Chip, FIELD_INPUT, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
+import { Button, CheckMark, Chip, FIELD_INPUT, Select, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
 import { menuHistory } from "../../lib/menuHistory";
-import type { TextRule } from "../../lib/filterMatch";
 
-type SearchTab = "all" | "recipient" | "address" | "subject" | "body";
 type SearchSort = "newest" | "oldest" | "kana";
 // 詳細条件の判定のために一度に本文を取るメールの数
 const SEARCH_BODY_LIMIT = 30;
 
-// 検索結果一覧: チャット画面の検索ボタンから開かれる（すべて/宛先名/アドレス/件名/本文の5タブ）。設定と同じシート（Sheet。スマホは下から、PC は中央）で、
-// 右上の × で検索全体を閉じる（README §14.7）。キーワードの欄の下にテキスト条件、その下に「詳細条件」（アドレス・ラベル・場所・方向など）をその場で展開する。
-// フィルターの入口は設定だけ（2026-12-15 に検索のフィルターボタンを無くした）。
+// 検索結果一覧: チャット画面の検索ボタンから開かれる。設定と同じシート（Sheet。スマホは下から、PC は中央）で、
+// 右上の × で検索全体を閉じる（README §14.7）。キーワードの欄1つ、その下に対象と含む／含まないの選択1つ、その下に「詳細条件」（アドレス・ラベル・場所・方向など）。
+// 結果は検索ボタン（か Enter）を押した時点の条件だけで出す（lib/searchRun.ts）。フィルターの入口は設定だけ（2026-12-15 に検索のフィルターボタンを無くした）。
 // メッセージ画面の検索は、このモーダルを経由せずメッセージ画面上部の検索バー（Ctrl+F風）で直接行う。
 // 既に読み込み済みのデータ(allUniqueEmails/groupedEmails)のみを対象にしたクライアント側検索で、
 // Gmailへの再取得は行わない。
@@ -40,7 +39,11 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const searchAccountList: string[] = [mainEmail, ...linkedAccounts];
 
   const [keyword, setKeyword] = useState("");
-  const [activeTab, setActiveTab] = useState<SearchTab>("all");
+  // 対象（すべて／相手の名前／…）と含む／含まない。キーワードが空のときは効かない（詳細条件だけで探す）
+  const [target, setTarget] = useState<SearchTarget>("all");
+  const [mode, setMode] = useState<SearchMode>("contains");
+  // 検索ボタン（か Enter）を押した時点の条件。結果はこれだけで決まり、押すまで（開いた直後も）出さない。押した後に入力を変えても、次に押すまで変わらない
+  const [applied, setApplied] = useState<AppliedSearch | null>(null);
   const [sortOrder, setSortOrder] = useState<SearchSort>("newest");
   // 場所の絞り込みの初期値は、表示中の場所にアーカイブを足したもの（アーカイブしたチャットは検索から開くため。visibleBoxes.ts の searchBoxDefaults）
   // 場所は「詳細条件」の中で選ぶ（何も選ばなければすべての場所）。初期値から変えたら、語が無くてもそれだけで探せる
@@ -50,36 +53,25 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   };
   const [boxes, setBoxes] = useState<BoxKey[]>(defaultBoxes);
   const boxesChanged = !sameBoxes(boxes, defaultBoxes());
-  // タブごとに独立させず、検索モーダル内で共有するアカウント別の絞り込み（検索条件。宛先名/アドレス/件名/本文いずれの
-  // 絞り込みにも同じ集合を使う）。開くたびに全アカウント表示（空）から始める
   // 自分のアドレスの選択（README §14.7。アカウントのチェックの代わり。主アドレス・sendAs・受信専用をアカウントをまたいで並べる）。
-  // 選んだアドレスでメールを絞り、選んだアドレスのアカウントだけを探す。何も選ばなければすべて（lib/searchMarks.ts）
+  // 選んだアドレスでメールを絞り、選んだアドレスのアカウントだけを探す。何も選ばなければすべて（lib/searchMarks.ts）。開くたびに空から始める
   const [addrFilter, setAddrFilter] = useState<string[]>([]);
   const addressOptions = searchAddressOptions(searchAccountList, (a) => app.actions.ownAddressesFor(a) as string[]);
-  const activeAccounts = accountsForAddresses(addrFilter, addressOptions, searchAccountList);
-  const accountFilter = activeAccounts.join(",");
-  const isAccountFilterVisible = (acct?: string) => activeAccounts.some(a => a.toLowerCase() === (acct || mainEmail).toLowerCase());
-  const addrOk = (e: Email) => addrFilter.length === 0 || matchesSelectedAddress(app.actions.ownContextOf(e).ownAddress, addrFilter);
-  // すべてタブで各カテゴリー6件目以降を折りたたむかどうか（カテゴリーキーごと）
+  // 各区分で6件目以降を折りたたむかどうか（区分ごと）
   const [expandedAllSections, setExpandedAllSections] = useState<Record<string, boolean>>({});
-  // スター付き・重要・ラベルの条件（README §14.7。lib/searchMarks.ts）。件名・本文のメールの検索に効く。語が空でも条件だけで探せる
+  // ラベルの条件（README §14.7。lib/searchMarks.ts）。件名・本文のメールの検索に効く。語が空でも条件だけで探せる
   const [marks, setMarks] = useState<SearchMarks>(EMPTY_SEARCH_MARKS);
   // 詳細条件の中のアドレス・ラベルの展開（押して開く）
   const [showAddrPicker, setShowAddrPicker] = useState(false);
   const [showLabelPicker, setShowLabelPicker] = useState(false);
-  const marksOn = hasSearchMarks(marks);
-  // 詳細条件（README §14.7。以前の Re:Mail 独自フィルターの条件。タブと共通の部品）。件名・本文のメールの検索に効く
-  // テキスト条件（キーワードの欄の下）も、この条件セット1つの textRules（詳細条件として AND で効く。意味は以前の詳細条件の中のテキスト条件と同じ）
+  // 詳細条件（README §14.7。以前の Re:Mail 独自フィルターの条件。タブと共通の部品）。テキスト条件は無い（キーワードの欄と対象の選択が代わり）
   const [advanced, setAdvanced] = useState<AdvancedCriteria>(EMPTY_ADVANCED);
-  // 詳細条件の展開（検索の画面の中で開く）
+  // 詳細条件の展開（検索の画面の中で開く。検索ボタンを押したら畳む）
   const [showAdvanced, setShowAdvanced] = useState(false);
   const set0: AdvancedSet = advanced.conditionSets[0] || {};
   const putSet0 = (next: AdvancedSet) => setAdvanced({ conditionSets: Object.keys(next).length > 0 ? [next] : [] });
-  const textRules: TextRule[] = set0.textRules || [];
-  const setTextRules = (r: TextRule[]) => { const next = { ...set0 }; if (r.length > 0) next.textRules = r; else delete next.textRules; putSet0(next); };
-  // 検索は条件セット1つだけ（OR を使わない）。入力中の空の語は落として当てる
+  // 検索は条件セット1つだけ（OR を使わない）
   const matchAdvanced = searchAdvanced(advanced);
-  const advOn = hasAdvanced(matchAdvanced);
   // Gmail 本体で探すときの印（ラベルは上の「ラベル」、スター付き・重要は詳細条件の方。重複させない）
   const setForServer = matchAdvanced.conditionSets[0];
   const serverMarks: SearchMarks = { ...marks, starred: setForServer?.isStarred === true, important: setForServer?.isImportant === true };
@@ -88,18 +80,14 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const [bulkPanel, setBulkPanel] = useState<"none" | "move" | "delete" | "labels">("none");
 
   const inputRef = useRef<HTMLInputElement>(null);
-  // サーバー検索フォールバックを既に試した「キーワード::対象フィールド」の組み合わせを記録する。
-  // subjectMatches/bodyMatchesは0件のままでも、allUniqueEmailsが（このサーバー検索以外の理由、例:
-  // 60秒ごとのバックグラウンド再取得で）更新されるたびに新しい配列参照になり useEffect の依存配列
-  // （.lengthは変わらなくても念のため）を再評価しうるため、同じキーワードに対してGmailへの
-  // クォータを消費する検索を何度も撃たないよう、実行済みの組み合わせはここで確実にスキップする
-  const searchedServerKeywordsRef = useRef<Set<string>>(new Set());
 
-  // モーダルが開いた瞬間にタブとキーワードを初期化し、入力欄にフォーカスする
+  // モーダルが開いた瞬間に入力を初期化し（結果は出さない）、入力欄にフォーカスする
   useEffect(() => {
     if (!active) return;
     setKeyword("");
-    setActiveTab("all");
+    setTarget("all");
+    setMode("contains");
+    setApplied(null);
     setSortOrder("newest");
     setExpandedAllSections({});
     setAddrFilter([]);
@@ -111,19 +99,10 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     setShowAdvanced(false);
     setSelected(new Set());
     setBulkPanel("none");
-    searchedServerKeywordsRef.current.clear();
     const t = setTimeout(() => inputRef.current?.focus(), 50);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!active]);
-
-  const kwLower = keyword.trim().toLowerCase();
-  // 何かで探しているか（語か、スター付き・重要・ラベルの条件）
-  // 「検索」を押せるかと、Gmail で探す式（同じ入力から決める。lib/searchQuery.ts）
-  const serverPlan = planServerSearch({ keyword: kwLower, marks: serverMarks, set: setForServer, boxes, defaultBoxes: defaultBoxes() });
-  const searching = serverPlan.enabled;
-  // 詳細条件に合うか（そのメールの自分のアドレス・送ったメールかは、チャットへの分け方と同じ判定）
-  const advOk = (e: Email) => addrOk(e) && (!advOn || emailMatchesAdvanced(e, matchAdvanced, mainEmail, app.actions.ownContextOf(e)));
 
   const roomInfos = useMemo(() => {
     const infos: { room: RoomKeyStr; label: string; originalName: string; address: string | null; isGroup: boolean; latestDate: number; accountEmail: string }[] = [];
@@ -159,70 +138,87 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     return map;
   }, [groupedEmails, mainEmail]);
 
-  const recipientMatches = useMemo(() => {
-    if (!kwLower) return [];
-    return roomInfos.filter(r =>
-      (r.label.toLowerCase().includes(kwLower) || r.originalName.toLowerCase().includes(kwLower))
-      && isAccountFilterVisible(r.accountEmail)
-    );
-  }, [roomInfos, kwLower, accountFilter]);
+  // 条件1つ分の見方（探すアカウント・自分のアドレス・詳細条件）。入力中の条件（draft）にも、押した時点の条件（applied）にも使う
+  const makeScope = (c: Pick<AppliedSearch, "addrFilter" | "advanced">) => {
+    const accounts = accountsForAddresses(c.addrFilter, addressOptions, searchAccountList);
+    const visible = (acct?: string) => accounts.some(a => a.toLowerCase() === (acct || mainEmail).toLowerCase());
+    const addrOk = (e: Email) => c.addrFilter.length === 0 || matchesSelectedAddress(app.actions.ownContextOf(e).ownAddress, c.addrFilter);
+    const on = hasAdvanced(c.advanced);
+    // 詳細条件に合うか（そのメールの自分のアドレス・送ったメールかは、チャットへの分け方と同じ判定）
+    const advOk = (e: Email) => addrOk(e) && (!on || emailMatchesAdvanced(e, c.advanced, mainEmail, app.actions.ownContextOf(e)));
+    return { accounts, visible, addrOk, advOk };
+  };
+  const kwLower = keyword.trim().toLowerCase();
+  // 入力中の条件（検索ボタンを押したときに結果の条件になる。ボタンを押せるかと Gmail で探す式もここから決める）
+  const draft: AppliedSearch = { keyword: keyword.trim(), target, mode, advanced: matchAdvanced, marks, addrFilter, boxes };
+  const draftScope = makeScope(draft);
+  const activeAccounts = draftScope.accounts;
+  const isAccountFilterVisible = draftScope.visible;
+  // Gmail の検索式（lib/searchQuery.ts）。語を件名・本文の検索に使うのは「含む」で対象がすべて・件名・本文のときだけ。
+  // 差出人・宛先は from:/to: の式にし、相手の名前・アドレスと「含まない」は語を Gmail に送らない（手元の判定だけ）
+  const serverKeyword = mode === "contains" && (target === "all" || target === "subject" || target === "body") ? keyword.trim() : "";
+  const targetTerm = targetQueryTerm(target, mode, keyword);
+  const basePlan = planServerSearch({ keyword: serverKeyword, marks: serverMarks, set: setForServer, boxes, defaultBoxes: defaultBoxes() });
+  const serverPlan = { enabled: basePlan.enabled || !!targetTerm, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm };
+  // 「検索」を押せるか：語があるか、詳細条件（ラベル・場所・方向など）がある
+  const canSearch = !!kwLower || serverPlan.enabled;
 
-  const addressMatches = useMemo(() => {
-    if (!kwLower) return [];
-    return roomInfos.filter(r => r.address && r.address.toLowerCase().includes(kwLower) && isAccountFilterVisible(r.accountEmail));
-  }, [roomInfos, kwLower, accountFilter]);
-
-  // 語が空でスター付き・重要・ラベルの条件だけのときは、条件に合うメールを「件名」の欄に出す
-  const subjectMatches = useMemo(() => {
-    if (!kwLower && !marksOn && !advOn && !boxesChanged) return [];
-    return allUniqueEmails.filter((e) => {
-      if (kwLower && !(e.subject || "").toLowerCase().includes(kwLower)) return false;
-      if (marksOn && !emailMatchesMarks(e, marks, mainEmail)) return false;
-      if (!isAccountFilterVisible(e.accountId)) return false;
-      return matchesBoxes(getSearchBoxInfo(e).key, boxes) && advOk(e);
-    });
+  // 押した時点の条件から出す結果（押すまで null）。区分ごとのチャット／メール
+  const results = useMemo(() => {
+    if (!applied) return null;
+    const kw = applied.keyword.toLowerCase();
+    const sc = makeScope(applied);
+    const marksOn = hasSearchMarks(applied.marks);
+    const sections = searchSections(applied.target, applied.mode, kw !== "");
+    return sections.map(sec => ({
+      key: sec,
+      title: sectionTitle(sec, kw !== ""),
+      rooms: isRoomSection(sec) ? roomInfos.filter(r => roomMatchesSection(r, sec, applied.mode, kw) && sc.visible(r.accountEmail)) : [],
+      emails: isRoomSection(sec) ? [] : allUniqueEmails.filter((e) => {
+        if (!emailMatchesSection(e, sec, applied.mode, kw)) return false;
+        if (marksOn && !emailMatchesMarks(e, applied.marks, mainEmail)) return false;
+        if (!sc.visible(e.accountId)) return false;
+        return matchesBoxes(getSearchBoxInfo(e).key, applied.boxes) && sc.advOk(e);
+      }),
+    }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allUniqueEmails, kwLower, boxes, accountFilter, emailRoomMap, chatConfigs, marks, advanced, addrFilter]);
-
-  const bodyMatches = useMemo(() => {
-    if (!kwLower) return [];
-    return allUniqueEmails.filter((e) => {
-      if (!(e.body || "").toLowerCase().includes(kwLower)) return false;
-      if (marksOn && !emailMatchesMarks(e, marks, mainEmail)) return false;
-      if (!isAccountFilterVisible(e.accountId)) return false;
-      return matchesBoxes(getSearchBoxInfo(e).key, boxes) && advOk(e);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allUniqueEmails, kwLower, boxes, accountFilter, emailRoomMap, chatConfigs, marks, advanced, addrFilter]);
+  }, [applied, allUniqueEmails, roomInfos, emailRoomMap, chatConfigs]);
 
   // 本文が要る詳細条件（本文の語・添付・返信・転送・形式）では、本文を取っていないメールは一致させない（README §11.1）。
-  // ほかの絞り込み（語・印・アカウント・場所）に合う、本文を取っていないメールを新しい順に上限まで取りにいく（取れたら次の描画で判定される）
-  const advBodyPending = useMemo(() => {
-    if (!advOn) return [];
-    const candidates = allUniqueEmails.filter(e => isAccountFilterVisible(e.accountId) && addrOk(e) && matchesBoxes(getSearchBoxInfo(e).key, boxes)
-      && (!marksOn || emailMatchesMarks(e, marks, mainEmail))
-      && (!kwLower || (e.subject || "").toLowerCase().includes(kwLower) || (e.snippet || "").toLowerCase().includes(kwLower) || !!e.partial));
-    return emailsNeedingBodyForAdvanced(matchAdvanced, candidates, SEARCH_BODY_LIMIT);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allUniqueEmails, advanced, kwLower, boxes, accountFilter, marks, addrFilter]);
+  // 検索ボタンを押したとき、ほかの絞り込みに合う本文を取っていないメールを新しい順に上限まで取りにいく（取れたら次の描画で判定される）
+  const pendingBodiesFor = (c: AppliedSearch): Email[] => {
+    if (!hasAdvanced(c.advanced)) return [];
+    const sc = makeScope(c);
+    const kw = c.keyword.toLowerCase();
+    const candidates = allUniqueEmails.filter(e => sc.visible(e.accountId) && sc.addrOk(e) && matchesBoxes(getSearchBoxInfo(e).key, c.boxes)
+      && (!hasSearchMarks(c.marks) || emailMatchesMarks(e, c.marks, mainEmail))
+      && (!kw || c.mode === "not_contains" || (e.subject || "").toLowerCase().includes(kw) || (e.snippet || "").toLowerCase().includes(kw) || (e.from || "").toLowerCase().includes(kw) || (e.to || "").toLowerCase().includes(kw) || !!e.partial));
+    return emailsNeedingBodyForAdvanced(c.advanced, candidates, SEARCH_BODY_LIMIT);
+  };
 
-  // Gmail への検索と本文の取得は「検索」ボタン（か Enter）を押したときだけ行う（README §14.7。入力中は読み込み済みのメールを手元で絞るだけで、API は呼ばない）。
-  // 探すのは選んだアドレスのアカウントだけ。語は件名と本文の検索式、ラベル・スター付き・重要は labelIds、詳細条件と場所はできるものを検索式に足す（serverPlan）。
-  // 取り込んだメールには手元の判定をもう一度当てる。
-  // 本文が要る詳細条件のときは、ほかの絞り込みに合う本文を取っていないメールを上限まで取る
+  // 検索ボタン（か Enter）：押した時点の条件を結果にし、詳細条件を畳む（lib/searchRun.ts の pressSearch）。入力中・対象や詳細条件を変えている間は結果を更新しない。
+  // Gmail への検索と本文の取得もここだけ（README §14.7。API は入力中に呼ばない）。探すのは選んだアドレスのアカウントだけ。
+  // 語は件名と本文の検索式、ラベル・スター付き・重要は labelIds、詳細条件と場所はできるものを検索式に足す（serverPlan）。取り込んだメールには手元の判定をもう一度当てる
   const [isServerSearching, setIsServerSearching] = useState(false);
-  const runGmailSearch = async () => {
-    if (isServerSearching) return;
-    if (!serverPlan.enabled) return;
+  const runSearch = async () => {
+    if (isServerSearching || !canSearch) return;
+    const next = pressSearch({ applied, showAdvanced }, draft, canSearch);
+    setApplied(next.applied);
+    setShowAdvanced(next.showAdvanced);
+    setExpandedAllSections({});
+    const pending = pendingBodiesFor(draft);
+    if (!serverPlan.enabled && pending.length === 0) return;
     const withMarks = hasSearchMarks(serverMarks);
-    const search = (field: "subject" | "body") => app.actions.searchServerSide(keyword, field, activeAccounts, withMarks ? serverMarks : undefined, serverPlan.terms);
+    const search = (field: "subject" | "body") => app.actions.searchServerSide(serverKeyword, field, activeAccounts, withMarks ? serverMarks : undefined, serverPlan.terms);
     setIsServerSearching(true);
     try {
       const jobs: Promise<unknown>[] = [];
       // 語があれば件名と本文の2回（ラベル・スター付き・重要があるときは本文の1回）、語が無ければ条件の式だけで1回
-      if (kwLower && !withMarks) jobs.push(search("subject"), search("body"));
-      else jobs.push(search("body"));
-      if (advBodyPending.length > 0) jobs.push(app.actions.loadBodies(advBodyPending));
+      if (serverPlan.enabled) {
+        if (serverKeyword && !withMarks) jobs.push(search("subject"), search("body"));
+        else jobs.push(search("body"));
+      }
+      if (pending.length > 0) jobs.push(app.actions.loadBodies(pending));
       await Promise.all(jobs);
     } finally {
       setIsServerSearching(false);
@@ -244,17 +240,23 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     return arr;
   };
 
+  // あいうえお順はチャットの一覧のときだけ（メールの一覧では新しい順として扱う）
+  const showKanaSort = !!results && results.length > 0 && results.every(r => isRoomSection(r.key));
   const emailSortOrder: "newest" | "oldest" = sortOrder === "kana" ? "newest" : sortOrder;
-  const sortedRecipients = sortRooms(recipientMatches, sortOrder);
-  const sortedAddresses = sortRooms(addressMatches, sortOrder);
-  const sortedSubjects = sortEmailsByDate(subjectMatches, emailSortOrder);
-  const sortedBodies = sortEmailsByDate(bodyMatches, emailSortOrder);
+  const shownSections = (results || []).map(r => ({
+    ...r,
+    rooms: sortRooms(r.rooms, showKanaSort ? sortOrder : emailSortOrder),
+    emails: sortEmailsByDate(r.emails, emailSortOrder),
+  }));
+  // 結果の強調・抜粋に使う語（押した時点の語。「含まない」では強調しない）
+  const hlWord = applied && applied.mode === "contains" ? applied.keyword : "";
+  const hlLower = hlWord.toLowerCase();
 
   const getBodySnippet = (body: string) => {
-    const idx = body.toLowerCase().indexOf(kwLower);
+    const idx = hlLower ? body.toLowerCase().indexOf(hlLower) : -1;
     if (idx === -1) return body.slice(0, 60).replace(/\s+/g, " ");
     const start = Math.max(0, idx - 20);
-    const end = Math.min(body.length, idx + kwLower.length + 40);
+    const end = Math.min(body.length, idx + hlLower.length + 40);
     return (start > 0 ? "…" : "") + body.slice(start, end).replace(/\s+/g, " ") + (end < body.length ? "…" : "");
   };
 
@@ -276,12 +278,8 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   };
 
   const handleJumpToMessage = (room: RoomKeyStr, msgId: string, field: "subject" | "body") => {
-    jumpToSearchResult(room, msgId, keyword, field);
+    jumpToSearchResult(room, msgId, hlWord, field);
   };
-
-  const TABS: [SearchTab, string][] = [["all", "すべて"], ["recipient", "宛先名"], ["address", "アドレス"], ["subject", "件名"], ["body", "本文"]];
-
-  const showKanaSort = activeTab === "recipient" || activeTab === "address";
 
   const renderRoomRow = (info: { room: RoomKeyStr; label: string; address: string | null }, primary: "label" | "address") => (
     <button
@@ -291,12 +289,12 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     >
       {primary === "label" ? (
         <>
-          <span className="font-bold text-sm text-fg truncate"><HighlightText text={info.label} highlight={keyword} /></span>
+          <span className="font-bold text-sm text-fg truncate"><HighlightText text={info.label} highlight={hlWord} /></span>
           {info.address && <span className="text-xs text-faint truncate flex-shrink-0">{info.address}</span>}
         </>
       ) : (
         <>
-          <span className="font-bold text-sm text-fg truncate"><HighlightText text={info.address || ""} highlight={keyword} /></span>
+          <span className="font-bold text-sm text-fg truncate"><HighlightText text={info.address || ""} highlight={hlWord} /></span>
           <span className="text-xs text-faint truncate flex-shrink-0">{info.label}</span>
         </>
       )}
@@ -320,11 +318,11 @@ export function SearchModal({ app }: { app: MailAppHook }) {
         className="flex-1 min-w-0 text-left"
       >
         <div className="font-bold text-sm text-fg truncate">
-          <HighlightText text={email.subject || "(件名なし)"} highlight={keyword} />
+          <HighlightText text={email.subject || "(件名なし)"} highlight={hlWord} />
         </div>
         {email.body && (
           <div className="text-xs text-muted truncate mt-0.5">
-            <HighlightText text={getBodySnippet(email.body)} highlight={keyword} />
+            <HighlightText text={getBodySnippet(email.body)} highlight={hlWord} />
           </div>
         )}
         <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-1 text-[11px] text-faint">
@@ -338,13 +336,13 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     );
   };
 
-  // すべてタブ用: 各カテゴリー5件までは表示し、6件目以降は「もっと見る」で折りたたむ
+  // 区分が複数あるとき: 各区分5件までは表示し、6件目以降は「もっと見る」で折りたたむ
   const ALL_TAB_COLLAPSE_LIMIT = 5;
-  const renderSection = <T,>(key: string, title: string, items: T[], renderItem: (item: T) => React.ReactNode) => {
+  const renderSection = <T,>(key: string, title: string, items: T[], renderItem: (item: T) => React.ReactNode, collapse: boolean) => {
     if (items.length === 0) return null;
-    const isExpanded = !!expandedAllSections[key];
+    const isExpanded = !collapse || !!expandedAllSections[key];
     const visibleItems = isExpanded ? items : items.slice(0, ALL_TAB_COLLAPSE_LIMIT);
-    const hiddenCount = items.length - ALL_TAB_COLLAPSE_LIMIT;
+    const hiddenCount = collapse ? items.length - ALL_TAB_COLLAPSE_LIMIT : 0;
     return (
       <div className="mb-4">
         <div className="text-xs font-bold text-muted px-1 mb-1">{title} ({items.length}件)</div>
@@ -363,9 +361,9 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     );
   };
 
-  // 表示中のメール（いまのタブの件名・本文の結果。重なりは1つ）
+  // 表示中のメール（いまの結果の全区分。重なりは1つ）
   const visibleEmails: Email[] = (() => {
-    const list = activeTab === "all" ? [...sortedSubjects, ...sortedBodies] : activeTab === "subject" ? sortedSubjects : activeTab === "body" ? sortedBodies : [];
+    const list = shownSections.flatMap(r => r.emails);
     const seen = new Set<string>();
     return list.filter(e => { const k = mailIdentity(e, mainEmail); if (seen.has(k)) return false; seen.add(k); return true; });
   })();
@@ -411,17 +409,11 @@ export function SearchModal({ app }: { app: MailAppHook }) {
 
   if (!active) return null;
 
-  const currentTabCount = activeTab === "all"
-    ? sortedRecipients.length + sortedAddresses.length + sortedSubjects.length + sortedBodies.length
-    : activeTab === "recipient" ? sortedRecipients.length
-    : activeTab === "address" ? sortedAddresses.length
-    : activeTab === "subject" ? sortedSubjects.length
-    : sortedBodies.length;
-  const noResults = searching && currentTabCount === 0;
+  const resultCount = shownSections.reduce((n, r) => n + r.rooms.length + r.emails.length, 0);
+  const noResults = !!applied && resultCount === 0;
 
-  // 詳細条件の「指定あり」：アドレス・ラベル・場所（初期値から変えたとき）・テキスト条件以外の条件（テキスト条件はキーワードの下に出ている）
+  // 詳細条件の「指定あり」：アドレス・ラベル・場所（初期値から変えたとき）・そのほかの条件
   const detailSet: AdvancedSet = { ...(matchAdvanced.conditionSets[0] || {}) };
-  delete detailSet.textRules;
   const labelCount = Object.values(marks.labels).reduce((n, l) => n + l.length, 0);
   const detailOn = Object.keys(detailSet).length > 0 || boxesChanged || addrFilter.length > 0 || labelCount > 0;
   const detailSummary = [
@@ -431,7 +423,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     summarizeAdvancedSet({ ...detailSet, boxes }),
   ].filter(Boolean).join("、");
   const clearDetail = () => {
-    putSet0(textRules.length > 0 ? { textRules } : {});
+    putSet0({});
     setBoxes(defaultBoxes());
     setAddrFilter([]);
     setMarks(EMPTY_SEARCH_MARKS);
@@ -457,16 +449,24 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             type="text"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runGmailSearch(); } }}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runSearch(); } }}
+            maxLength={MAX_KEYWORD_CHARS}
             placeholder="キーワードを入力..."
             aria-label="キーワード"
             className={`${FIELD_INPUT} flex-1`}
           />
-          {/* Gmail 本体への検索・本文の取得はこのボタン（か Enter）のときだけ。入力中は読み込み済みのメールを手元で絞るだけ */}
-          <button type="button" onClick={() => { void runGmailSearch(); }} disabled={isServerSearching || !serverPlan.enabled}
+          {/* 結果を出すのも、Gmail 本体への検索・本文の取得も、このボタン（か Enter）を押したときだけ */}
+          <button type="button" onClick={() => { void runSearch(); }} disabled={isServerSearching || !canSearch}
             className="px-5 min-h-12 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint flex-shrink-0">
             {isServerSearching ? "検索中…" : "検索"}
           </button>
+        </div>
+        {/* 対象と含む／含まない（入力欄の直下に常に出す。キーワードが空のときは効かない） */}
+        <div className="px-3 py-2 border-b border-line flex flex-wrap items-center gap-1.5 flex-shrink-0">
+          <Select size="field" label="対象" className="flex-1 min-w-[8rem]" value={target} onChange={setTarget}
+            options={SEARCH_TARGETS.map(t => ({ value: t, label: SEARCH_TARGET_LABELS[t] }))} />
+          <Select size="field" label="含む／含まない" className="w-32 flex-shrink-0" value={mode} onChange={setMode}
+            options={(Object.keys(SEARCH_MODE_LABELS) as SearchMode[]).map(m => ({ value: m, label: SEARCH_MODE_LABELS[m] }))} />
         </div>
 
         <div
@@ -480,12 +480,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             }
           }}
         >
-          {/* テキスト条件（キーワードの欄の下に常に置く。対象・含む／含まない・キーワード。詳細条件として AND で効く） */}
-          <div className="px-3 pt-2">
-            <TextRulesEditor rules={textRules} onChange={setTextRules} title="テキスト条件（件名・本文のメールの検索に AND でかかります）" />
-          </div>
-
-          {serverPlan.enabled && !serverPlan.narrowed && (
+          {canSearch && serverPlan.enabled && !serverPlan.narrowed && (
             <div className="px-4 pt-1.5 text-[11px] text-faint">この条件は Gmail の検索式にできません。「検索」は新しいメール（アカウントごとに50件まで）を取り込み、読み込み済みのメールと合わせて探します</div>
           )}
 
@@ -539,7 +534,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
                     </div>
                   )}
                 </div>
-                {/* 条件セット1つ（場所も中。OR は出さない。テキスト条件は上のキーワードの下、受け取ったアドレスは上のアドレスで選ぶ） */}
+                {/* 条件セット1つ（場所も中。OR は出さない。テキスト条件は上のキーワードの欄と対象の選択、受け取ったアドレスは上のアドレスで選ぶ） */}
                 <ConditionSetForm value={{ ...set0, boxes }} showText={false} placesNote="選ばなければすべての場所。初めは一覧に出している場所とアーカイブ"
                   onChange={({ boxes: b, ...rest }) => { setBoxes((b || []) as BoxKey[]); putSet0(rest); }} />
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -550,55 +545,35 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             )}
           </div>
 
-          <div className="sticky top-0 z-10 bg-app border-b border-line">
-            <div className="flex gap-1.5 px-3 pt-2 overflow-x-auto scrollbar-none">
-              {TABS.map(([tab, label]) => (
-                <Chip key={tab} selected={activeTab === tab} onClick={() => setActiveTab(tab)} className="mb-2">{label}</Chip>
-              ))}
+          {applied && (
+            <div className="sticky top-0 z-10 bg-app border-b border-line">
+              <div className="flex flex-wrap gap-1.5 px-3 py-2">
+                <Chip selected={sortOrder === "newest"} onClick={() => setSortOrder("newest")}>新しい順</Chip>
+                <Chip selected={sortOrder === "oldest"} onClick={() => setSortOrder("oldest")}>古い順</Chip>
+                {showKanaSort && <Chip selected={sortOrder === "kana"} onClick={() => setSortOrder("kana")}>あいうえお順</Chip>}
+              </div>
             </div>
-            <div className="flex flex-wrap gap-1.5 px-3 pb-2">
-              <Chip selected={sortOrder === "newest"} onClick={() => setSortOrder("newest")}>新しい順</Chip>
-              <Chip selected={sortOrder === "oldest"} onClick={() => setSortOrder("oldest")}>古い順</Chip>
-              {showKanaSort && <Chip selected={sortOrder === "kana"} onClick={() => setSortOrder("kana")}>あいうえお順</Chip>}
-            </div>
-          </div>
+          )}
 
           <div className="p-3">
-          {!searching && (
-            <div className="text-center text-sm text-faint py-10">キーワード・テキスト条件を入れるか、詳細条件（アドレス・ラベル・場所など）を選んでください</div>
+          {!applied && (
+            <div className="text-center text-sm text-faint py-10">キーワードを入れるか、詳細条件（アドレス・ラベル・場所など）を選んで「検索」を押してください</div>
           )}
-          {searching && isServerSearching && (
+          {applied && isServerSearching && (
             <div className="text-center text-xs text-primary font-bold pt-2 pb-1 animate-pulse">Gmail全体から検索中...</div>
           )}
-          {searching && noResults && !isServerSearching && (
+          {applied && noResults && !isServerSearching && (
             <div className="text-center text-sm text-faint py-10">見つかりませんでした</div>
           )}
-          {searching && activeTab === "all" && (
-            <>
-              {renderSection("recipient", "宛先名", sortedRecipients, (r) => renderRoomRow(r, "label"))}
-              {renderSection("address", "アドレス", sortedAddresses, (r) => renderRoomRow(r, "address"))}
-              {renderSection("subject", kwLower ? "件名" : "条件に合うメール", sortedSubjects, (e) => renderEmailRow(e, "subject"))}
-              {renderSection("body", "本文", sortedBodies, (e) => renderEmailRow(e, "body"))}
-            </>
-          )}
-          {searching && activeTab === "recipient" && (
-            <div className="bg-surface-2 rounded">{sortedRecipients.map(r => renderRoomRow(r, "label"))}</div>
-          )}
-          {searching && activeTab === "address" && (
-            <div className="bg-surface-2 rounded">{sortedAddresses.map(r => renderRoomRow(r, "address"))}</div>
-          )}
-          {searching && activeTab === "subject" && (
-            <div className="bg-surface-2 rounded">{sortedSubjects.map(e => renderEmailRow(e, "subject"))}</div>
-          )}
-          {searching && activeTab === "body" && (
-            <div className="bg-surface-2 rounded">{sortedBodies.map(e => renderEmailRow(e, "body"))}</div>
-          )}
-          {searching && app.state.isLoadingMoreChats && (
+          {shownSections.map(r => isRoomSection(r.key)
+            ? renderSection(r.key, r.title, r.rooms, (info) => renderRoomRow(info, r.key === "address" ? "address" : "label"), shownSections.length > 1)
+            : renderSection(r.key, r.title, r.emails, (e) => renderEmailRow(e, r.key === "body" ? "body" : "subject"), shownSections.length > 1))}
+          {applied && app.state.isLoadingMoreChats && (
             <div className="flex justify-center py-2">
               <span className="text-xs text-primary animate-pulse">読み込み中...</span>
             </div>
           )}
-          {searching && !app.state.isLoadingMoreChats && app.state.chatStatusMessage && (
+          {applied && !app.state.isLoadingMoreChats && app.state.chatStatusMessage && (
             <div className="flex justify-center py-2">
               <span className="text-xs text-faint">{app.state.chatStatusMessage}</span>
             </div>

@@ -62,6 +62,13 @@ export function conditionQueryTerms(set: ConditionSet | undefined, now: number):
   return out;
 }
 
+// 対象が差出人・宛先で「含む」ときだけ、Gmail の検索式にする（from:(語) / to:(語)。語は件名・本文の検索には使わない）
+export function targetQueryTerm(target: string, mode: string, keyword: string): string {
+  const k = clean(keyword);
+  if (!k || mode !== "contains") return "";
+  return target === "from" || target === "to" ? `${target}:("${k}")` : "";
+}
+
 export type ServerSearchPlan = {
   // 「検索」を押せるか（語・印・詳細条件があるか、場所を初期値から変えた）
   enabled: boolean;

@@ -31,7 +31,7 @@ function ThreeWayToggle({ label, value, onChange, yesLabel, noLabel }: { label: 
   );
 }
 
-// テキスト条件の行（対象・含む／含まない・キーワード・削除）。検索（キーワードの下）・フィルター・タブで同じ部品。
+// テキスト条件の行（対象・含む／含まない・キーワード・削除）。フィルター・タブで同じ部品（検索には無い。キーワードの欄と対象の選択が代わり）。
 // キーワードの欄は検索のキーワードの欄と同じ見た目（FIELD_INPUT）、対象・含む／含まないの選択も同じ高さ
 export function TextRulesEditor({ rules, onChange, fieldOptions, max = MAX_TEXT_RULES, addLabel = "＋条件を追加", title = "テキスト条件" }: {
   rules: TextRule[]; onChange: (r: TextRule[]) => void;
