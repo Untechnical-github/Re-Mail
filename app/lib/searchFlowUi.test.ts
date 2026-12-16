@@ -35,8 +35,11 @@ describe("検索から返信", () => {
 
 describe("アクションバーの共通化と大きさ", () => {
   it("検索は一覧・トークと同じ部品（ボタン・枠・件数ラベル）で、並び順の行に重ねる", () => {
-    expect(search).toContain("<div className={ACTION_BAR_COVER}>");
+    expect(search).toContain("<ActionBarShell className={ACTION_BAR_COVER} count={n}>");
     expect(search).toContain("{kind !== null && renderBulkBar()}");
+    // 並び順の行はスクロール領域の外に固定し、結果をスクロールしてもアクションバーが上下に動かない（2026-12-16）
+    expect(search).not.toContain("sticky top-0");
+    expect(search.indexOf(">新しい順</Chip>")).toBeLessThan(search.indexOf("handleLoadMoreChats();")); // 並び順の行はスクロール領域（onScroll）より前
     expect(search).not.toContain("ACTION_BAR_MSG");
     expect(ui).toContain("const btnBase = ACTION_BAR_BTN_BASE;");
     expect(ui).toContain("? ACTION_BAR_COVER");
@@ -45,8 +48,10 @@ describe("アクションバーの共通化と大きさ", () => {
   it("ボタンはアイコン24px・文字12px・高さ56px（タッチは64px）で、はみ出す分は横スクロール", () => {
     expect(ui).toContain('ACTION_BAR_ICON = "w-6 h-6"');
     expect(ui).toMatch(/ACTION_BAR_BTN_BASE = "[^"]*min-h-14 pointer-coarse:min-h-16[^"]*text-xs/);
-    expect(ui).toMatch(/ACTION_BAR_COVER = "[^"]*overflow-x-auto/);
-    expect(ui).toMatch(/ACTION_BAR_FLOAT = "[^"]*overflow-x-auto/);
+    // 横スクロールは中のボタン行だけ。外枠はスクロールしないので「n件選択中」が中央に固定される（2026-12-16）
+    expect(ui).toMatch(/ACTION_BAR_ROW = "[^"]*overflow-x-auto/);
+    expect(ui).not.toMatch(/ACTION_BAR_COVER = "[^"]*overflow-x-auto/);
+    expect(ui).not.toMatch(/ACTION_BAR_FLOAT = "[^"]*overflow-x-auto/);
   });
 });
 

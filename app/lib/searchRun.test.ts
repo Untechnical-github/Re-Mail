@@ -9,7 +9,7 @@ const mail = { subject: "見積の件", body: "請求書を送ります", from: 
 const draft = (o: Partial<AppliedSearch> = {}): AppliedSearch => ({ keyword: "見積", targets: [...SEARCH_TARGETS], mode: "contains", advanced: EMPTY_ADVANCED, tabs: [], addrFilter: [], boxes: [], ...o });
 
 describe("検索の対象と区分（2026-12-16 から対象は複数選ぶ）", () => {
-  it("対象は 相手の名前／相手のアドレス／差出人／宛先／件名／本文 の6つ＋添付ファイル（ファイル名と中身。「あり」にしなくても選べる）（「すべて」の選択肢は無い。全部選んだら∨に[すべて]）", () => {
+  it("対象は 相手の名前／相手のアドレス／差出人／宛先／件名／本文 の6つ＋添付ファイル名（「あり」にしなくても選べる）（「すべて」の選択肢は無い。全部選んだら∨に[すべて]）", () => {
     expect(SEARCH_TARGETS).toEqual(["recipientName", "recipientAddress", "from", "to", "subject", "body", "attachmentName"]);
   });
   it("全部選ぶと、チャット（名前・アドレスのどれか）とメール（差出人・宛先・件名・本文のどれか）の2つの区分", () => {
@@ -144,7 +144,7 @@ describe("Gmail の検索式（対象から）", () => {
     expect(broken.roomTerm).toContain("replyto:(y)");
   });
   it("含まないはメール側の対象を Gmail の除外検索にする（除外は広げない。読み込まれていない古いメールも対象）", () => {
-    expect(targetQuery(["from"], "not_contains", "a")).toEqual({ keyword: "", term: '-from:("a")', branchTerms: [], roomTerm: "", attachmentBranch: "" });
+    expect(targetQuery(["from"], "not_contains", "a")).toEqual({ keyword: "", term: '-from:("a")', branchTerms: [], roomTerm: "" });
     expect(targetQuery(["recipientName", "from"], "not_contains", "a").roomTerm).toBe('-from:("a") -to:("a") -cc:("a") -bcc:("a") -replyto:("a")');
   });
   it("本文の含まないは2つに分ける（2つ目には Reply-To と添付ありも入れる＝添付の中身にだけ語があるメールを本文で確かめる）", () => {
@@ -158,15 +158,15 @@ describe("Gmail の検索式（対象から）", () => {
     expect(all.roomTerm).toContain('-replyto:("見積")');
   });
   it("引用符・括弧だけの語は、新しいメールを広く取り込んで手元で絞る", () => {
-    expect(targetQuery(["subject", "recipientName"], "contains", '")(')).toEqual({ keyword: '")(', term: "", branchTerms: ["-in:drafts"], roomTerm: "-in:drafts", attachmentBranch: "" });
-    expect(targetQuery(["from"], "contains", "  ")).toEqual({ keyword: "", term: "", branchTerms: [], roomTerm: "", attachmentBranch: "" });
+    expect(targetQuery(["subject", "recipientName"], "contains", '")(')).toEqual({ keyword: '")(', term: "", branchTerms: ["-in:drafts"], roomTerm: "-in:drafts" });
+    expect(targetQuery(["from"], "contains", "  ")).toEqual({ keyword: "", term: "", branchTerms: [], roomTerm: "" });
   });
   it("本文が空のメール（本文を取ったもの）は、本文の「含まない」に一致する", () => {
     expect(emailMatchesSection({ ...mail, body: "" }, "body", "not_contains", "zzz")).toBe(true);
   });
 });
 
-describe("添付ファイルの対象（2026-12-16。ファイル名と中身）", () => {
+describe("添付ファイル名の対象（2026-12-16。中身の検索は廃止し、ファイル名だけ）", () => {
   const mail = { subject: "資料", body: "本文", attachments: [{ filename: "Invoice-2026.pdf" }] };
   it("ファイル名に含むメールだけ一致し、含まないは逆", () => {
     expect(emailMatchesSection(mail, "attachmentName", "contains", "invoice", ["attachmentName"])).toBe(true);
@@ -177,18 +177,16 @@ describe("添付ファイルの対象（2026-12-16。ファイル名と中身）
   it("添付が分からない（本文未取得）メールは、含まないでは一致させない", () => {
     expect(emailMatchesSection({ subject: "資料", partial: true }, "attachmentName", "not_contains", "zip", ["attachmentName"])).toBe(false);
   });
-  it("対象の選択肢は添付ファイルを「あり」にしなくても添付ファイルを含む", () => {
+  it("対象の選択肢は添付ファイルを「あり」にしなくても添付ファイル名を含む", () => {
     expect(searchTargetChoices(true)).toContain("attachmentName");
     expect(searchTargetChoices(false)).toContain("attachmentName");
     expect(searchTargetChoices()).toEqual(SEARCH_TARGETS);
   });
-  it("中身の当たり（Gmail の語検索で当たり本文・ファイル名で説明できない）は含むに一致し、含まないには一致しない", () => {
-    expect(emailMatchesSection(mail, "attachmentName", "contains", "zip", ["attachmentName"], "hit")).toBe(true);
-    expect(emailMatchesSection(mail, "attachmentName", "not_contains", "zip", ["attachmentName"], "hit")).toBe(false);
-    // 中身か分からない（本文・ファイル名にも語がある）ものは含まないでは一致させない（混ざり防止）
-    expect(emailMatchesSection(mail, "attachmentName", "not_contains", "zip", ["attachmentName"], "unknown")).toBe(false);
+  it("中身では当たらない（ファイル名だけ）。Gmail の式も filename: だけ", () => {
+    expect(emailMatchesSection({ subject: "資料", body: "見積の本文", attachments: [{ filename: "a.pdf" }] }, "attachmentName", "contains", "見積", ["attachmentName"])).toBe(false);
     const q = targetQuery(["attachmentName"], "contains", "見積");
-    expect(q.attachmentBranch).toContain("has:attachment");
-    expect(q.attachmentBranch).toContain('-subject:("見積")');
+    expect(q.term).toContain('filename:("見積")');
+    expect(q).not.toHaveProperty("attachmentBranch");
+    expect(targetQuery(["attachmentName"], "not_contains", "見積").term).toBe('-filename:("見積")');
   });
 });

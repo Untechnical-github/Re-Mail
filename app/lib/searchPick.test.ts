@@ -129,8 +129,8 @@ describe("検索画面の並び（見出しの下に∨[値]）", () => {
     expect(form).toContain('<MultiPick label="添付の種類"');
     expect(form).not.toContain(">添付のファイル名</div>");
     expect(form).not.toContain("添付の種類・ファイル名");
-    // 添付ファイル（ファイル名と中身）は検索画面のキーワード対象として出る（「あり」にしなくても。lib/searchRun.ts）
-    expect(read("app/lib/searchRun.ts")).toContain('attachmentName: "添付ファイル"');
+    // 添付ファイル名は検索画面のキーワード対象として出る（「あり」にしなくても。lib/searchRun.ts）
+    expect(read("app/lib/searchRun.ts")).toContain('attachmentName: "添付ファイル名"');
   });
   it("∨のモーダルの × と「決定」はそのモーダルだけを閉じ、検索の実行は検索ボタンと Enter だけ", () => {
     const kit = read("app/components/kit.tsx");

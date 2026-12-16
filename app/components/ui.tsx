@@ -415,12 +415,26 @@ export function formatFileSize(bytes: number): string {
 export const ACTION_BAR_ICON = "w-6 h-6";
 export const ACTION_BAR_BTN_BASE = "flex-1 shrink-0 min-w-[60px] min-h-14 pointer-coarse:min-h-16 px-1.5 rounded-xl text-xs font-bold transition active:scale-[0.97]";
 export const ACTION_BAR_PLAIN = "bg-transparent text-fg-3 hover:bg-hover hover:text-fg";
-// 重ねるバーの枠（cover＝親の上にぴったり、float＝親の下端から下へ）。「n件選択中」の分の余白を下に取る
-export const ACTION_BAR_COVER = "absolute inset-0 z-20 flex flex-nowrap items-center overflow-x-auto px-2 pb-4 gap-0.5 border-b border-line bg-surface cursor-default [scrollbar-width:none]";
-export const ACTION_BAR_FLOAT = "absolute top-0 inset-x-0 z-20 flex flex-nowrap items-center overflow-x-auto px-2 pt-1 pb-4 gap-0.5 border-b border-line bg-surface shadow-md cursor-default [scrollbar-width:none]";
-// 「n件選択中」：アクションバーのアイコンの下・中央（一覧・トーク・検索結果で共通。場所を取らず、バーの高さを変えない）
+// 重ねるバーの外枠（cover＝親の上にぴったり、float＝親の下端から下へ）。横スクロールは中の行（ACTION_BAR_ROW）だけがする。
+// 「n件選択中」は横スクロールしない外枠に置くので、ボタンを横に送っても中央に固定される（2026-12-16）
+export const ACTION_BAR_COVER = "absolute inset-0 z-20 border-b border-line bg-surface cursor-default";
+export const ACTION_BAR_FLOAT = "absolute top-0 inset-x-0 z-20 border-b border-line bg-surface shadow-md cursor-default";
+// バーの中のボタン行（はみ出す分は横にスクロールする）。「n件選択中」の分の余白を下に取る
+export const ACTION_BAR_ROW = "flex h-full flex-nowrap items-center overflow-x-auto px-2 pb-4 gap-0.5 [scrollbar-width:none]";
+// 「n件選択中」：アクションバーのアイコンの下・中央固定（一覧・トーク・検索結果で共通。場所を取らず、バーの高さを変えない）
 export function SelectedCountLabel({ n }: { n: number }) {
   return <div className="absolute bottom-1 inset-x-0 text-center text-[10px] leading-[11px] font-bold text-primary pointer-events-none">{n}件選択中</div>;
+}
+// アクションバーの外枠＋横スクロールするボタン行＋中央固定の「n件選択中」（一覧・トーク・検索結果で共通）
+export function ActionBarShell({ className, rowClassName, count, onClick, children }: {
+  className: string; rowClassName?: string; count?: number; onClick?: (e: React.MouseEvent) => void; children: React.ReactNode;
+}) {
+  return (
+    <div className={className} onClick={onClick}>
+      <div className={rowClassName ?? ACTION_BAR_ROW}>{children}</div>
+      {count !== undefined && count > 0 && <SelectedCountLabel n={count} />}
+    </div>
+  );
 }
 export function ActionBarButton({ label, icon, count, danger, plain, disabled, onClick }: {
   label: string; icon: React.ReactNode; count?: number; danger?: boolean; plain?: boolean; disabled?: boolean; onClick: () => void;
@@ -517,7 +531,12 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
     ? ACTION_BAR_FLOAT
     : overlay
     ? ACTION_BAR_COVER
-    : "relative flex flex-wrap px-2 pt-1 pb-4 gap-0.5 border-b border-line bg-surface cursor-default";
+    : "relative border-b border-line bg-surface cursor-default";
+  const rowClass = overlay === "float"
+    ? `${ACTION_BAR_ROW} pt-1`
+    : overlay
+    ? ACTION_BAR_ROW
+    : "flex flex-wrap px-2 pt-1 pb-4 gap-0.5";
 
   // 全選択のトグル：表示中がすべて選ばれている状態で押したら選択を解除し、選択モードを抜ける（キャンセルボタンは廃止）
   const handleSelectAll = () => {
@@ -556,8 +575,7 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
       {showCopiedToast && <Toast>コピーしました</Toast>}
       {/* アクションバーはチャットかメールを選んでいる間だけ出す（作成は右下の＋ボタン、リセットは設定のアカウントのタブへ移した） */}
       {shouldShowActionBar(selectionMode, isChat) && (
-      <div className={containerClass} onClick={(e) => e.stopPropagation()}>
-      {showBanner && <SelectedCountLabel n={selectedIds.length} />}
+      <ActionBarShell className={containerClass} rowClassName={rowClass} count={showBanner ? selectedIds.length : undefined} onClick={(e) => e.stopPropagation()}>
 
       {/* 全選択 */}
       <button onClick={handleSelectAll} className={`${btnBase} ${plainBtn}`}>
@@ -664,7 +682,7 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
         {renderLabel("削除", <TrashIcon className={iconSize} />, true)}
       </button>
 
-      </div>
+      </ActionBarShell>
       )}
     </>
   );
