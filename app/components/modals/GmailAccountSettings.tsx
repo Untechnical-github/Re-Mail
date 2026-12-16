@@ -49,7 +49,7 @@ function SendAsRow({ app, account, s }: { app: MailAppHook; account: string; s: 
       <textarea value={sig} maxLength={SIGNATURE_MAX} rows={3} onChange={e => setSig(e.target.value)} placeholder="署名" className={`${input} resize-y`} />
       {sigChanged && signatureHasFormatting(s.signature) && <div className="text-xs text-pin mt-1">保存すると署名のリンク・画像・書式が外れます</div>}
       {error && <div className="text-xs text-danger-fg mt-1">{error}</div>}
-      <div className="flex justify-end mt-2">
+      <div className="flex justify-center mt-2">
         <Button disabled={busy || (!nameChanged && !sigChanged)} onClick={() => { void save(); }}>保存</Button>
       </div>
     </div>
@@ -84,7 +84,7 @@ function VacationForm({ app, account, initial }: { app: MailAppHook; account: st
         <textarea value={v.bodyText} maxLength={VACATION_BODY_MAX} rows={4} onChange={e => setV({ ...v, bodyText: e.target.value })} placeholder="本文" className={`${input} resize-y mb-2`} />
         <Checkbox label="連絡先にだけ返信する" checked={v.restrictToContacts} onChange={on => setV({ ...v, restrictToContacts: on })} className="mb-1" />
         {error && <div className="text-xs text-danger-fg mb-1">{error}</div>}
-        <div className="flex justify-end">
+        <div className="flex justify-center">
           <Button disabled={busy} onClick={() => { void save(); }}>保存</Button>
         </div>
       </div>

@@ -70,7 +70,7 @@ export function ArchiveList({ app, account, onBack }: { app: MailAppHook; accoun
           <p className="text-sm text-fg-2 leading-relaxed mb-3">
             {`選んだ${chatTargets.length}件のチャットのアーカイブを解除します。自動でアーカイブする Gmail のフィルターを消し、そのチャットのアーカイブ済みのメールをすべて Gmail の受信箱に戻します。迷惑メール・ゴミ箱のメールは動かしません。`}
           </p>
-          <div className="flex justify-between gap-3">
+          <div className="flex justify-center gap-3">
             <Button variant="ghost" onClick={() => setConfirm(false)}>キャンセル</Button>
             <Button onClick={() => void runChatUnarchive()}>解除する</Button>
           </div>

@@ -150,7 +150,7 @@ export function BoxMailList({ app, account, box, active = true, reloadSignal = 0
       {confirm && (
         <div className="bg-surface rounded-card p-4 mb-3">
           <p className="text-sm text-fg-2 leading-relaxed mb-3">選んだ{selected.length}通のメールを「{confirm.label}」移します。{confirm.confirm}</p>
-          <div className="flex justify-between gap-3">
+          <div className="flex justify-center gap-3">
             <Button variant="ghost" onClick={() => setConfirm(null)}>キャンセル</Button>
             <Button onClick={() => void runMove(confirm)}>{confirm.label}</Button>
           </div>
