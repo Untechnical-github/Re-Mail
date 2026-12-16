@@ -126,7 +126,7 @@ describe("7. カテゴリ→タブ（検索だけ）・スター・重要マー�
   });
   it("選べるタブは種類のタブ（非表示も）・追加したタブ（「指定しない」は 2026-12-16 に廃止。全部選んで [すべて]）", () => {
     const choices = searchTabChoices([{ value: "custom:abcd", label: "請求" }], ["otp", "starred"]);
-    expect(choices.map(c => c.value)).toEqual(["individual", "group", "promotions", "otp", "starred", "important", "custom:abcd"]);
+    expect(choices.map(c => c.value)).toEqual(["individual", "group", "promotions", "social", "forums", "updates", "otp", "starred", "important", "custom:abcd"]);
     expect(choices.find(c => c.value === "otp")!.label).toBe("OTP（非表示）");
     expect(choices.find(c => c.value === "promotions")!.label).toBe("プロモーション");
   });

@@ -49,9 +49,9 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const [keyword, setKeyword] = useState("");
   // 対象（相手の名前／…をチェックボックスで複数。null は全部＝既定。lib/searchPick.ts）と含む／含まない。キーワードが空のときは効かない（詳細条件だけで探す）
   const [targetPick, setTargetPick] = useState<SearchTarget[] | null>(null);
-  // 添付ファイル名の対象は添付ファイルを「あり」にしたときだけ。既定は全部選択なので、「あり」にすると自動で入る
   const [advanced, setAdvanced] = useState<AdvancedCriteria>(EMPTY_ADVANCED);
-  const targetChoices = searchTargetChoices(advanced.conditionSets[0]?.hasAttachment === true);
+  // 添付ファイル（ファイル名と中身）は添付ファイルを「あり」にしなくても選べる。既定は全部選択
+  const targetChoices = searchTargetChoices();
   const targets = pickedOf(targetPick, targetChoices);
   const [mode, setMode] = useState<SearchMode>("contains");
   // 検索ボタン（か Enter）を押した時点の条件。結果はこれだけで決まり、押すまで（開いた直後も）出さない。押した後に入力を変えても、次に押すまで変わらない
@@ -84,6 +84,8 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   // 詳細条件（README §14.7。以前の Re:Mail 独自フィルターの条件。タブと共通の部品）。テキスト条件は無い（キーワードの欄と対象の選択が代わり）
   // 画面は条件（キーワード・対象・詳細条件。詳細条件も常に表示）と結果専用画面の2つ。検索ボタンで結果へ、← とブラウザバックで条件へ、× で閉じる（lib/searchRun.ts）
   const [view, setView] = useState<SearchView>("conditions");
+  // 添付ファイルの中身の当たり（Gmail の語検索で当たり、本文・ファイル名では説明できないメール）と、分からないもの（本文・ファイル名にも語がある）
+  const [attachmentContent, setAttachmentContent] = useState<Map<string, "hit" | "unknown">>(new Map());
   const set0: AdvancedSet = advanced.conditionSets[0] || {};
   const putSet0 = (next: AdvancedSet) => setAdvanced({ conditionSets: Object.keys(next).length > 0 ? [next] : [] });
   // 検索は条件セット1つだけ（OR を使わない）
@@ -129,6 +131,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     setTargetPick(null);
     setMode("contains");
     setApplied(null);
+    setAttachmentContent(new Map());
     setView("conditions");
     setSortOrder("newest");
     setExpandedAllSections({});
@@ -202,16 +205,16 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   // 「含まない」はメール側の対象を Gmail の除外検索にし、本文を選んだときは branchTerms の2つ目も合わせて探す（2026-12-16）。
   // 相手の名前・アドレスは roomTerm で差出人・宛先を探し、取り込んだメールからチャットを作る（2026-12-16）。
   // 詳細条件・場所はチャットの検索にかからないので、roomTerm には付けずに別に探す
-  const { keyword: serverKeyword, term: targetTerm, branchTerms, roomTerm } = targetQuery(targets, mode, keyword);
+  const { keyword: serverKeyword, term: targetTerm, branchTerms, roomTerm, attachmentBranch } = targetQuery(targets, mode, keyword);
   const basePlan = planServerSearch({ keyword: serverKeyword, marks: EMPTY_SEARCH_MARKS, set: setForServer, boxes: searchBoxes, defaultBoxes: defaultBoxesAll() });
   const serverPlan = { enabled: basePlan.enabled || !!targetTerm || !!roomTerm, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm || !!roomTerm };
   // 下限が上限を超えた数字の範囲（宛先の人数・添付のサイズ）があるときは押せない（欄の下で伝える）
   const rangeError = rangeInverted(set0.recipientCount, MAX_SEARCH_RECIPIENTS) || rangeInverted(set0.sizeRangeMb, MAX_SEARCH_SIZE_MB);
-  // 「検索」を押せるか：語があるか、場所・タブ・方向のほかの条件（アドレス・詳細条件）がある（場所・タブ・方向だけでは押せない。2026-12-16）
+  // 「検索」を押せるか：語があるか、アドレス・場所・タブ・方向のほかの詳細条件がある（それらだけでは押せない。2026-12-16）
   const otherSet: AdvancedSet = { ...setForServer };
   delete otherSet.boxes;
   delete otherSet.direction;
-  const hasOtherCondition = Object.keys(otherSet).length > 0 || addrFilter.length > 0;
+  const hasOtherCondition = Object.keys(otherSet).length > 0;
   const canSearch = !rangeError && (!!kwLower || hasOtherCondition);
   // 選んだタブに出るチャットと、タブの対象メールの判定（一覧と同じ useMailApp の listForChatTab・tabEmailFilter。アドレスのタブは「すべて」で見る）。
   // タブごとのチャットの集合は1回の判定の中で使い回す
@@ -237,19 +240,19 @@ export function SearchModal({ app }: { app: MailAppHook }) {
       title: sectionTitle(sec, kw !== ""),
       rooms: isRoomSection(sec) ? roomInfos.filter(r => roomMatchesSection(r, sec, applied.mode, kw) && sc.visible(r.accountEmail) && roomInSearchTabs(applied.tabs, r.room, roomsOf)) : [],
       emails: isRoomSection(sec) ? [] : allUniqueEmails.filter((e) => {
-        if (!emailMatchesSection(e, sec, applied.mode, kw, applied.targets)) return false;
+        if (!emailMatchesSection(e, sec, applied.mode, kw, applied.targets, attachmentContent.get(mailIdentity(e, mainEmail)))) return false;
         if (!emailInSearchTabs(applied.tabs, emailRoomMap.get(mailIdentity(e, mainEmail)), e, roomsOf, filterOf)) return false;
         if (!sc.visible(e.accountId)) return false;
         return matchesBoxes(getSearchBoxInfo(e).key, applied.boxes) && sc.advOk(e);
       }),
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [applied, allUniqueEmails, roomInfos, emailRoomMap, chatConfigs]);
+  }, [applied, allUniqueEmails, roomInfos, emailRoomMap, chatConfigs, attachmentContent]);
 
   // 本文が要る詳細条件（本文の語・添付・返信・転送・形式）では、本文を取っていないメールは一致させない（README §11.1）。
   // 検索ボタンを押したとき、ほかの絞り込みに合う本文を取っていないメールを新しい順に上限まで取りにいく（取れたら次の描画で判定される）
   const pendingBodiesFor = (c: AppliedSearch): Email[] => {
-    // 「含まない」で本文・添付ファイル名を選んだときも、本文を取っていないメールは判定できないので取りにいく（2026-12-16）
+    // 「含まない」で本文・添付ファイルを選んだときも、本文を取っていないメールは判定できないので取りにいく（2026-12-16）
     const keywordNeedsBody = !!c.keyword && c.mode === "not_contains" && (c.targets.includes("body") || c.targets.includes("attachmentName"));
     if (!hasAdvanced(c.advanced) && !keywordNeedsBody) return [];
     const sc = makeScope(c);
@@ -292,7 +295,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
         // 語があれば件名と本文の2回、語が無ければ条件の式だけで1回
         if (serverKeyword) jobs.push(search("subject"), search("body"));
         else jobs.push(search("body"));
-        // 追加の検索（本文の「含まない」の2つ目、添付ファイル名の「含む」など。本文込みで取り込み、手元で判定し直す）
+        // 追加の検索（本文の「含まない」の2つ目、添付ファイルの「含む」など。本文込みで取り込み、手元で判定し直す）
         for (const branch of branchTerms) {
           jobs.push(app.actions.searchServerSide("", "body", activeAccounts, undefined, [basePlan.terms, branch].filter(Boolean).join(" "), importOpts));
         }
@@ -300,15 +303,31 @@ export function SearchModal({ app }: { app: MailAppHook }) {
       // 相手の名前・アドレス：差出人・宛先（Cc・Bcc も）を Gmail で探して取り込み、既存の振り分けでチャットを作る。
       // 詳細条件・場所の式は付けない（チャットの検索にはかからない）。結果は手元の判定（roomMatchesSection）で絞り直す
       if (roomTerm) jobs.push(app.actions.searchServerSide("", "body", activeAccounts, undefined, roomTerm, importOpts));
-      const imported = (await Promise.all(jobs)).flat();
-      // 取り込んだ軽い取得のうち、本文・添付ファイル名の判定や詳細条件に本文が要るものは、新しい順に上限まで本文を取る
+      const attachmentJob = attachmentBranch && mailSearch
+        ? app.actions.searchServerSide("", "body", activeAccounts, undefined, [basePlan.terms, attachmentBranch].filter(Boolean).join(" "), importOpts)
+        : Promise.resolve([] as Email[]);
+      const [importedMain, attachmentImported] = await Promise.all([Promise.all(jobs).then(r => r.flat()), attachmentJob]);
+      const imported = [...importedMain, ...attachmentImported];
+      // 取り込んだ軽い取得のうち、本文・添付ファイルの判定や詳細条件に本文が要るものは、新しい順に上限まで本文を取る
       const needsBody = !!keyword.trim() && (targets.includes("body") || targets.includes("attachmentName"));
       const partialImported = imported.filter(e => e.partial && !e.id.startsWith("fake-"))
         .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
       const bodyTargets = [...pending, ...(needsBody || hasAdvanced(draft.advanced) ? partialImported : [])]
         .filter((e, i, arr) => arr.findIndex(x => mailIdentity(x, mainEmail) === mailIdentity(e, mainEmail)) === i)
         .slice(0, SEARCH_BODY_LIMIT);
-      if (bodyTargets.length > 0) await app.actions.loadBodies(bodyTargets);
+      const loadedBodies = bodyTargets.length > 0 ? (await app.actions.loadBodies(bodyTargets)).loaded : [];
+      if (attachmentImported.length > 0) {
+        const loadedByKey = new Map(loadedBodies.map(e => [mailIdentity(e, mainEmail), e]));
+        const kw = keyword.trim().toLowerCase();
+        const next = new Map<string, "hit" | "unknown">();
+        for (const raw of attachmentImported) {
+          const e = loadedByKey.get(mailIdentity(raw, mainEmail)) || raw;
+          if (e.partial) { next.set(mailIdentity(e, mainEmail), "unknown"); continue; }
+          const explained = (e.body || "").toLowerCase().includes(kw) || (e.attachments || []).some(a => (a.filename || "").toLowerCase().includes(kw));
+          next.set(mailIdentity(e, mainEmail), explained ? "unknown" : "hit");
+        }
+        setAttachmentContent(next);
+      } else setAttachmentContent(new Map());
     } finally {
       setIsServerSearching(false);
     }

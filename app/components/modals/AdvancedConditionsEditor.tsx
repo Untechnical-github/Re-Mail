@@ -275,7 +275,7 @@ export function ConditionSetForm({ value, onChange, showText = true, ownAddressO
 // ---- 検索画面の条件（README §14.7。2026-12-16 の本人の指示で作り替え）。どの項目も見出しの下に∨[値] を置き、押すとモーダルの上のモーダルで選ぶ ----
 // 問わない・はい・いいえの項目（リンク・添付ファイル・転送・返信・メーリングリスト経由）は選択肢の左にラジオボタン（選ぶと閉じる）。
 // 場所・方向・未読／既読・形式・宛先の役割・添付の種類は選択肢の左にチェックボックスで複数選び、全部選んだら [すべて]（条件にしない。既定）。
-// 添付ファイルを「あり」にしたときだけ、その下に添付の種類・サイズを出す。ファイル名はキーワードの対象（添付ファイル名）で探す。差出人のドメインは出さない。
+// 添付ファイルを「あり」にしたときだけ、その下に添付の種類・サイズを出す。添付ファイルはキーワードの対象（添付ファイル。ファイル名と中身）で探す。差出人のドメインは出さない。
 // カテゴリ・スター・重要マーク・カレンダーの招待は出さない（タブの条件で選ぶ）
 
 // ラジオで選ぶ3択（問わない／はい／いいえ）の∨
@@ -322,6 +322,14 @@ export function SearchConditionForm({ value, onChange }: { value: AdvancedSet; o
           onChange={(p) => set("boxes", p ?? [])} footnote="初めは一覧に出している場所とアーカイブ。全部選ぶと、すべての場所（送信済みも）" />
         <MultiPick label="方向" all={DIRECTIONS} labels={{ received: "受信", sent: "送信" }} current={one(value.direction)} onChange={(p) => set("direction", fromOne(p))}
           footnote="受信／送信の片方だけにすると、ほかの条件もそのメールだけに当てます（「相手」は受信なら差出人、送信なら宛先）" />
+      <div>
+        <div className="text-xs font-bold text-muted mb-1">期間（方向が受信なら受け取った期間、送信なら送った期間。入れなければ指定なし）</div>
+        <div className="flex flex-nowrap items-center gap-2">
+          <DatePicker label="開始日" className="flex-1 min-w-0" value={value.dateRange?.from || ""} onChange={(v) => set("dateRange", { ...value.dateRange, from: v || undefined })} />
+          <span className="text-xs text-faint flex-shrink-0">〜</span>
+          <DatePicker label="終了日" className="flex-1 min-w-0" value={value.dateRange?.to || ""} onChange={(v) => set("dateRange", { ...value.dateRange, to: v || undefined })} />
+        </div>
+      </div>
         <MultiPick label="未読・既読" all={READ_STATES} labels={{ unread: "未読", read: "既読" }} current={one(unread)} onChange={(p) => { const v = fromOne(p); set("isUnread", v === undefined ? undefined : v === "unread"); }} />
         <MultiPick label="形式" all={FORMATS} labels={{ html: "HTML", text: "テキスト" }} current={one(value.format)} onChange={(p) => set("format", fromOne(p))} />
         <ThreeWayPick label="リンク" value={value.hasLink} onChange={(v) => set("hasLink", v)} yesLabel="含む" noLabel="含まない" />
@@ -345,14 +353,6 @@ export function SearchConditionForm({ value, onChange }: { value: AdvancedSet; o
         <ThreeWayPick label="メーリングリスト経由" value={value.isMailingList} onChange={(v) => set("isMailingList", v)} yesLabel="はい" noLabel="いいえ" />
         <MultiPick label="宛先の役割" all={ROLES} labels={{ to: "To", cc: "Cc", bcc: "Bcc" }} current={value.recipientRoles?.length ? value.recipientRoles : null} onChange={(p) => set("recipientRoles", p ?? undefined)}
           footnote="受信は自分がいた欄、送信は相手がいる欄。受信の Bcc は「To にも Cc にも自分がいない」もの（Bcc・メーリングリスト・自動転送など）。送信の Bcc は自分が Bcc を付けて送ったもの" />
-      </div>
-      <div>
-        <div className="text-xs font-bold text-muted mb-1">期間（方向が受信なら受け取った期間、送信なら送った期間。入れなければ指定なし）</div>
-        <div className="flex flex-nowrap items-center gap-2">
-          <DatePicker label="開始日" className="flex-1 min-w-0" value={value.dateRange?.from || ""} onChange={(v) => set("dateRange", { ...value.dateRange, from: v || undefined })} />
-          <span className="text-xs text-faint flex-shrink-0">〜</span>
-          <DatePicker label="終了日" className="flex-1 min-w-0" value={value.dateRange?.to || ""} onChange={(v) => set("dateRange", { ...value.dateRange, to: v || undefined })} />
-        </div>
       </div>
       <NumberRangeField label="宛先の人数" unit="人" limit={MAX_SEARCH_RECIPIENTS} value={value.recipientCount} onChange={(r) => set("recipientCount", r)} />
       <div className="text-[11px] text-faint">添付・返信・転送・形式・リンクは、本文を読み込んだメールだけで判定します（「検索」を押したときに必要な分を読み込みます）。サイズ・メーリングリストは、分からない古いメールには一致させません</div>

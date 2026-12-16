@@ -45,7 +45,7 @@ export type UiPrefs = {
   hiddenAccountTabs?: string[];
   // アカウント（主アドレス・小文字）→ 色
   accountColors?: Record<string, string>;
-  // 個人チャットに出さない種類（"group" / "promotions" / "otp" / "starred" / "important" / "custom:<id>"）
+  // 個人チャットに出さない種類（"group" / "promotions" / "social" / "forums" / "updates" / "otp" / "starred" / "important" / "custom:<id>"）
   hideFromPersonal?: string[];
 };
 
@@ -55,7 +55,7 @@ const pick = <T extends string>(v: unknown, choices: readonly { value: T }[]): T
   choices.some(c => c.value === v) ? (v as T) : undefined;
 const strList = (v: unknown, test: (s: string) => boolean = () => true): string[] | undefined =>
   Array.isArray(v) ? [...new Set(v.slice(0, LIST_MAX * 2).filter((s): s is string => typeof s === "string" && s.length > 0 && s.length <= KEY_MAX && test(s)))].slice(0, LIST_MAX) : undefined;
-export const PERSONAL_HIDEABLE = ["group", "promotions", "otp", "starred", "important"] as const;
+export const PERSONAL_HIDEABLE = ["group", "promotions", "social", "forums", "updates", "otp", "starred", "important"] as const;
 const isHideKey = (s: string) => (PERSONAL_HIDEABLE as readonly string[]).includes(s) || /^custom:[a-z0-9]{4,24}$/.test(s);
 
 export function sanitizeUiPrefs(v: unknown): UiPrefs {

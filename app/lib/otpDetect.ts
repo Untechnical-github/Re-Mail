@@ -108,10 +108,13 @@ export function isListedOtp(e: OtpInput & Pick<Email, "id">): boolean {
   if (e.id.startsWith("fake-") || e.labelIds?.includes("TRASH") || e.labelIds?.includes("SPAM") || e.labelIds?.includes("SENT")) return false;
   return isOtpEmail(e);
 }
-// 「プロモーション」タブに出すメールか（Gmail のカテゴリがプロモーション。ゴミ箱・迷惑メールを除く）
-export function isListedPromotion(e: Pick<Email, "id" | "labelIds">): boolean {
-  return !!e.labelIds?.includes("CATEGORY_PROMOTIONS") && !e.id.startsWith("fake-") && !e.labelIds.includes("TRASH") && !e.labelIds.includes("SPAM");
+// Gmail カテゴリのタブ（プロモーション・ソーシャル・フォーラム・新着）に出すメールか（ゴミ箱・迷惑メールを除く）
+export const CATEGORY_TAB_LABELS = { promotions: "CATEGORY_PROMOTIONS", social: "CATEGORY_SOCIAL", forums: "CATEGORY_FORUMS", updates: "CATEGORY_UPDATES" } as const;
+export type CategoryTab = keyof typeof CATEGORY_TAB_LABELS;
+export function isListedCategory(e: Pick<Email, "id" | "labelIds">, tab: CategoryTab): boolean {
+  return !!e.labelIds?.includes(CATEGORY_TAB_LABELS[tab]) && !e.id.startsWith("fake-") && !e.labelIds.includes("TRASH") && !e.labelIds.includes("SPAM");
 }
+export function isListedPromotion(e: Pick<Email, "id" | "labelIds">): boolean { return isListedCategory(e, "promotions"); }
 
 // 判定の結果を覚えておく（一覧が変わるたびに全メールの本文を見直さない）。本文を取ったら（partial が外れたら）見直す。上限を超えたら忘れる
 const cache = new Map<string, boolean>();

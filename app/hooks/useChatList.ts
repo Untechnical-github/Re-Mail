@@ -8,7 +8,7 @@ import { type RoomKeyStr, keysOf } from "../lib/roomKey";
 import type { SetState } from "./mailAppTypes";
 import { isRenamed } from "../lib/configName";
 import { starredRooms, importantRooms, markedRooms } from "../lib/starred";
-import { isListedOtpCached, isListedPromotion } from "../lib/otpDetect";
+import { isListedCategory, isListedOtpCached, type CategoryTab } from "../lib/otpDetect";
 import type { ArchiveRef } from "../lib/chatArchive";
 import { isShownEmail, shouldListChat, type BoxesInput } from "../lib/visibleBoxes";
 import { compareBySort, sortFactsOf, type ChatSort, type SortFacts } from "../lib/uiPrefs";
@@ -100,11 +100,14 @@ export function useChatList({
     [groupedEmails, chatConfigs, archivedRooms],
   );
 
-  // 「プロモーション」（Gmail のカテゴリ）・「OTP」（確認コード・確認リンク。otpDetect.ts）タブのチャット（スター付きタブと同じ作り）
-  const promotionSenderList = useMemo<RoomKeyStr[]>(
-    () => markedRooms<RoomKeyStr>(groupedEmails, isListedPromotion, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
-    [groupedEmails, chatConfigs, archivedRooms],
-  );
+  // Gmail カテゴリ（プロモーション・ソーシャル・フォーラム・新着）・「OTP」タブのチャット（スター付きタブと同じ作り）
+  const categorySenderLists = useMemo<Record<CategoryTab, RoomKeyStr[]>>(() => ({
+    promotions: markedRooms<RoomKeyStr>(groupedEmails, e => isListedCategory(e, "promotions"), { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
+    social: markedRooms<RoomKeyStr>(groupedEmails, e => isListedCategory(e, "social"), { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
+    forums: markedRooms<RoomKeyStr>(groupedEmails, e => isListedCategory(e, "forums"), { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
+    updates: markedRooms<RoomKeyStr>(groupedEmails, e => isListedCategory(e, "updates"), { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
+  }), [groupedEmails, chatConfigs, archivedRooms]);
+  const promotionSenderList = categorySenderLists.promotions;
   const otpSenderList = useMemo<RoomKeyStr[]>(
     () => markedRooms<RoomKeyStr>(groupedEmails, isListedOtpCached, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
     [groupedEmails, chatConfigs, archivedRooms],
@@ -135,5 +138,5 @@ export function useChatList({
     prevSenderListRef.current = senderList;
   }, [senderList, isLoading]);
 
-  return { senderList, allTabsSenderList, starredSenderList, importantSenderList, promotionSenderList, otpSenderList, pinnedChats, nameChangedChats };
+  return { senderList, allTabsSenderList, starredSenderList, importantSenderList, promotionSenderList, categorySenderLists, otpSenderList, pinnedChats, nameChangedChats };
 }

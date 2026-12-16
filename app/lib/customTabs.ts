@@ -91,7 +91,7 @@ export function removeCustomTab(tabs: readonly CustomTab[], id: string): CustomT
 // loaded が false（タブをまだ読んでいない）のときは、追加したタブの値をそのまま返す（読んだあとに消えていたら個人タブへ戻す）
 export type ChatTabValue = "individual" | "group" | HideableTab | CustomTabValue;
 export function resolveChatTab(saved: string | null | undefined, tabs: readonly CustomTab[], loaded: boolean, hidden: readonly HideableTab[] = []): ChatTabValue {
-  // 非表示にしたプロモーション・OTP・スター付き・重要タブを選んでいたら個人タブ
+  // 非表示にした種類タブを選んでいたら個人タブ
   const hideable = (HIDEABLE_TABS as readonly string[]).includes(saved || "") ? (saved as HideableTab) : null;
   if (hideable && hidden.includes(hideable)) return "individual";
   if (saved === "group" || hideable) return (hideable || "group");
@@ -101,9 +101,9 @@ export function resolveChatTab(saved: string | null | undefined, tabs: readonly 
 }
 
 // ---- スター付き・重要タブの非表示（「タブを編集」。共通設定 hiddenTabs。削除ではなく、戻せる） ----
-export type HideableTab = "promotions" | "otp" | "starred" | "important";
-export const HIDEABLE_TABS: readonly HideableTab[] = ["promotions", "otp", "starred", "important"];
-export const HIDEABLE_TAB_LABELS: Record<HideableTab, string> = { promotions: "プロモーション", otp: "OTP", starred: "スター付き", important: "重要" };
+export type HideableTab = "promotions" | "social" | "forums" | "updates" | "otp" | "starred" | "important";
+export const HIDEABLE_TABS: readonly HideableTab[] = ["promotions", "social", "forums", "updates", "otp", "starred", "important"];
+export const HIDEABLE_TAB_LABELS: Record<HideableTab, string> = { promotions: "プロモーション", social: "ソーシャル", forums: "フォーラム", updates: "新着", otp: "OTP", starred: "スター付き", important: "重要" };
 export function sanitizeHiddenTabs(v: unknown): HideableTab[] {
   if (!Array.isArray(v)) return [];
   return HIDEABLE_TABS.filter(t => v.includes(t));

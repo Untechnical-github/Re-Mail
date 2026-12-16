@@ -15,7 +15,7 @@ import { chatRowActions, unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop
 import type { ChatListTab } from "../lib/filterMatch";
 
 // 種類のタブ（個人・グループ・スター付き・重要。そのあとに「タブを編集」で足したタブが続く。ラベルは条件から自動で付く。app/lib/customTabs.ts）
-const BASE_CHAT_TABS: readonly (readonly [ChatListTab, string])[] = [["individual", "個人チャット"], ["group", "グループチャット"], ["promotions", "プロモーション"], ["otp", "OTP"], ["starred", "スター付き"], ["important", "重要"]];
+const BASE_CHAT_TABS: readonly (readonly [ChatListTab, string])[] = [["individual", "個人チャット"], ["group", "グループチャット"], ["promotions", "プロモーション"], ["social", "ソーシャル"], ["forums", "フォーラム"], ["updates", "新着"], ["otp", "OTP"], ["starred", "スター付き"], ["important", "重要"]];
 
 // 横スワイプで指を離したあと、一覧が切り替え先（または元の位置）へ滑る時間
 const SWIPE_SETTLE_MS = 200;
@@ -41,7 +41,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   const accountColor = (account: string): string | undefined => state.uiPrefs.accountColors?.[account.toLowerCase()];
   const showAccountTabs = tabs.length > 1;
   const activeTab = state.activeAccountTab;
-  // プロモーション・OTP・スター付き・重要は設定の「タブ」で非表示にできる（共通設定 hiddenTabs）
+  // プロモーション・ソーシャル・フォーラム・新着・OTP・スター付き・重要は設定の「タブ」で非表示にできる（共通設定 hiddenTabs）
   const chatTabs: (readonly [ChatListTab, string])[] = [...BASE_CHAT_TABS.filter(([k]) => !(state.hiddenTabs as string[]).includes(k)), ...state.customTabs.map(t => [customTabValue(t.id), customTabName(t)] as const)];
   // 今の種類のタブ（個人／グループ／スター付き／追加したタブ）で、そのアカウント・自分のアドレスのタブに出すチャット（app/hooks/useMailApp.ts の listForChatTab）
   const listFor = (accountTab: string) => computed.listForChatTab(state.activeChatTab, accountTab);

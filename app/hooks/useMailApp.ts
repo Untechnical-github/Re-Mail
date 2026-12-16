@@ -42,7 +42,7 @@ import { archivedRoomsOf, archivedRoomsFromFilters, isChatArchiveRule, type Arch
 import { chatArchiveOf, filtersReadable, chatArchiveFilter, filtersToCreate, legacyFilterToGmail, type GmailFilter, type NewGmailFilter } from "../lib/gmailFilters";
 import { useGmailFilters } from "./useGmailFilters";
 import { useGmailSettings } from "./useGmailSettings";
-import { isListedOtpCached, isListedPromotion } from "../lib/otpDetect";
+import { isListedCategory, isListedOtpCached, type CategoryTab } from "../lib/otpDetect";
 import { sortRoomsByTabLatest } from "../lib/chatTabEmails";
 import { roomHiddenFromPersonal, orderAccountTabs, startupAccountTab, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
 import { useChatNavigation } from "./useChatNavigation";
@@ -768,7 +768,7 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- roomAddressesOf は roomConfigs と groupedEmails から引くだけ（描画ごとに作り直されるため入れない）
   }, [roomConfigs, groupedEmails, archiveFilterInfos]);
   // チャット一覧（並び・ピン留め／名前を変えたものの一覧・消えたチャットを閉じる）は useChatList.ts
-  const { senderList, allTabsSenderList, starredSenderList, importantSenderList, promotionSenderList, otpSenderList, pinnedChats, nameChangedChats } = useChatList({
+  const { senderList, allTabsSenderList, starredSenderList, importantSenderList, categorySenderLists, otpSenderList, pinnedChats, nameChangedChats } = useChatList({
     session, groupedEmails, chatConfigs: roomConfigs, isRoomVisible, roomVisibilityKey,
     visibleBoxes, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender, archivedRooms,
     chatSort: uiPrefs.chatSort || "date",
@@ -792,7 +792,7 @@ export function useMailApp() {
   }, [customTabs, allTabsSenderList, groupedEmails, visibleBoxes, revealedCrossPrompts, session]);
 
   // 個人チャットのタブに出さない個人チャット（共通設定 uiPrefs.hideFromPersonal。表示中のメールがすべて「出さない種類」のもの。uiPrefs.ts の roomHiddenFromPersonal）。
-  // 種類：グループ（グループのチャットにも入ったメール＝グループ全員あてのメール）・プロモーション・OTP・スター付き・重要・追加したタブ。ピン留めしたチャットは隠さない
+  // 種類：グループ（グループのチャットにも入ったメール＝グループ全員あてのメール）・プロモーション・ソーシャル・フォーラム・新着・OTP・スター付き・重要・追加したタブ。ピン留めしたチャットは隠さない
   const hideFromPersonalKey = (uiPrefs.hideFromPersonal || []).join(",");
   const hiddenPersonalRooms = useMemo(() => {
     const hideFromPersonal = hideFromPersonalKey ? hideFromPersonalKey.split(",") : [];
@@ -808,7 +808,7 @@ export function useMailApp() {
     const tabById = new Map(customTabs.map(t => [t.id, t]));
     const matches = (kind: string, e: Email): boolean => {
       if (kind === "group") return groupMail.has(idOf(e));
-      if (kind === "promotions") return isListedPromotion(e);
+      if (kind === "promotions" || kind === "social" || kind === "forums" || kind === "updates") return isListedCategory(e, kind);
       if (kind === "otp") return isListedOtpCached(e);
       if (kind === "starred") return isListedStarred(e);
       if (kind === "important") return isListedImportant(e);
@@ -826,12 +826,13 @@ export function useMailApp() {
 
   // 種類のタブ（chatTab）と、一覧の上のアカウント・自分のアドレスのタブ（accountTab）に出すチャット
   const markedListOf = (chatTab: string): RoomKeyStr[] | null =>
-    chatTab === "starred" ? starredSenderList : chatTab === "important" ? importantSenderList : chatTab === "promotions" ? promotionSenderList : chatTab === "otp" ? otpSenderList : null;
+    chatTab === "starred" ? starredSenderList : chatTab === "important" ? importantSenderList : chatTab === "otp" ? otpSenderList
+    : (chatTab === "promotions" || chatTab === "social" || chatTab === "forums" || chatTab === "updates") ? categorySenderLists[chatTab as CategoryTab] : null;
   // 種類のタブの「対象メール」の判定（lib/chatTabEmails.ts）。個人チャット・グループは null（全メールが対象）
   const tabEmailFilter = (chatTab: string): ((e: Email) => boolean) | null => {
     if (chatTab === "starred") return isListedStarred;
     if (chatTab === "important") return isListedImportant;
-    if (chatTab === "promotions") return isListedPromotion;
+    if (chatTab === "promotions" || chatTab === "social" || chatTab === "forums" || chatTab === "updates") return e => isListedCategory(e, chatTab);
     if (chatTab === "otp") return isListedOtpCached;
     const tab = customTabs.find(t => customTabValue(t.id) === chatTab);
     if (!tab) return null;

@@ -21,6 +21,9 @@ export function TabSettings({ app, onEditTabs }: { app: MailAppHook; onEditTabs:
   const kinds: { key: string; label: string; hideable?: HideableTab }[] = [
     { key: "group", label: "グループチャット" },
     { key: "promotions", label: "プロモーション", hideable: "promotions" },
+    { key: "social", label: "ソーシャル", hideable: "social" },
+    { key: "forums", label: "フォーラム", hideable: "forums" },
+    { key: "updates", label: "新着", hideable: "updates" },
     { key: "otp", label: "OTP", hideable: "otp" },
     { key: "starred", label: "スター付き", hideable: "starred" },
     { key: "important", label: "重要", hideable: "important" },

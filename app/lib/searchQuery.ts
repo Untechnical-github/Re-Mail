@@ -67,11 +67,11 @@ export function conditionQueryTerms(set: ConditionSet | undefined, now: number):
 
 // 対象から Gmail に送る語（2026-12-16 に対象を複数選べるようにした）。
 // 「含む」：件名か本文を選んでいれば語のまま（Gmail の語の検索。差出人・宛先も見るので広めに取り込み、手元で絞る）、
-// 差出人・宛先・添付ファイル名だけなら from:(語) / to:(語) / filename:(語)（複数なら OR）。
-// 「含まない」（2026-12-16。メール側の対象を正確にする）：差出人・宛先・件名・添付ファイル名は Gmail の除外検索
+// 差出人・宛先・添付ファイルだけなら from:(語) / to:(語) / filename:(語)（複数なら OR）。
+// 「含まない」（2026-12-16。メール側の対象を正確にする）：差出人・宛先・件名・添付ファイルは Gmail の除外検索
 // （-from:(語) など）で、読み込まれていない古いメールも対象にする。本文だけを指定する除外は Gmail に無いので、
 // 本文を選んだときは2つに分けて合わせる。1つ目（term）は語全体の除外 -"語"（本文にも件名にも語が無いことが保証される）。
-// 2つ目（branchTerms）は件名・差出人・宛先・添付ファイル名のどれかに語があるメールで、本文を取り寄せて手元で確かめ、
+// 2つ目（branchTerms）は件名・差出人・宛先・添付ファイルのどれかに語があるメールで、本文を取り寄せて手元で確かめ、
 // 本文に無いものだけ残す（取り込んだメールには手元の判定をもう一度当てる）。
 // 相手の名前・アドレス（チャット側。2026-12-16 20:42）も Gmail で探す（roomTerm。詳細条件・場所の式は付けない＝
 // チャットの検索にはかからないため、呼ぶ側で分ける）。「含む」は差出人・宛先（Cc・Bcc も）のどれかに語があるメールを
@@ -89,13 +89,13 @@ const containsHeadsOf = (heads: readonly string[], k: string) => {
   const tokens = [...new Set(k.split(" ").filter(Boolean))];
   return heads.flatMap(h => [`${h}:("${k}")`, ...(tokens.length > 1 ? tokens.map(t => `${h}:(${t})`) : [`${h}:(${k})`])]);
 };
-export function targetQuery(targets: readonly string[], mode: string, keyword: string): { keyword: string; term: string; branchTerms: string[]; roomTerm: string } {
+export function targetQuery(targets: readonly string[], mode: string, keyword: string): { keyword: string; term: string; branchTerms: string[]; roomTerm: string; attachmentBranch: string } {
   const k = clean(keyword);
   if (!k) {
     // 引用符・括弧だけの語は式にできない。新しいメールを広く取り込んで手元の部分文字列判定で絞る
-    if (!keyword.trim()) return { keyword: "", term: "", branchTerms: [], roomTerm: "" };
+    if (!keyword.trim()) return { keyword: "", term: "", branchTerms: [], roomTerm: "", attachmentBranch: "" };
     const room = targets.includes("recipientName") || targets.includes("recipientAddress");
-    return { keyword: keyword.trim(), term: "", branchTerms: ["-in:drafts"], roomTerm: room ? "-in:drafts" : "" };
+    return { keyword: keyword.trim(), term: "", branchTerms: ["-in:drafts"], roomTerm: room ? "-in:drafts" : "", attachmentBranch: "" };
   }
   const room = targets.includes("recipientName") || targets.includes("recipientAddress");
   // 相手は Reply-To も見る（チャット振り分けが Reply-To を優先するため。replyto: は Gmail の検索で使える）
@@ -103,18 +103,23 @@ export function targetQuery(targets: readonly string[], mode: string, keyword: s
   const roomTerm = !room ? "" : mode === "contains"
     ? `(${containsHeadsOf(["from", "to", "cc", "bcc", "replyto"], k).join(" OR ")})`
     : roomHeads.map(h => `-${h}`).join(" ");
+  // 添付ファイルの中身（2026-12-16）：Gmail の語の検索は添付の中身にも当たる。添付があり、件名・差出人・宛先・Reply-To に語が無いメールを取り込み、
+  // 本文とファイル名にも語が無ければ中身の当たりと判定する（呼ぶ側）。本文・ファイル名に語がある場合は中身か分からない（unknown）
+  const attachmentBranch = targets.includes("attachmentName")
+    ? ["has:attachment", `("${k}")`, ...["subject", "from", "to", "cc", "bcc", "replyto"].map(h => `-${h}:("${k}")`)].join(" ")
+    : "";
   if (mode === "contains") {
     // 件名だけで本文を選んでいなければ subject: の式だけ（本文の語の検索で上限を食わない）。
-    // 本文を選んでいれば語のまま。添付ファイル名も選んでいれば filename: の検索を足す（語の検索ではファイル名に当たらないことがある）
-    if (targets.includes("body")) return { keyword: keyword.trim(), term: "", branchTerms: targets.includes("attachmentName") ? [`(${containsHeadsOf(["filename"], k).join(" OR ")})`] : [], roomTerm };
+    // 本文を選んでいれば語のまま。添付ファイルも選んでいれば filename: の検索を足す（語の検索ではファイル名に当たらないことがある）
+    if (targets.includes("body")) return { keyword: keyword.trim(), term: "", branchTerms: targets.includes("attachmentName") ? [`(${containsHeadsOf(["filename"], k).join(" OR ")})`] : [], roomTerm, attachmentBranch };
     const picked = (Object.keys(FIELD_HEADS) as FieldTarget[]).filter(t => targets.includes(t) && (t !== "subject" || targets.includes("subject")));
     const heads = containsHeadsOf(picked.flatMap(t => FIELD_HEADS[t]), k);
-    return { keyword: "", term: heads.length >= 2 ? `(${heads.join(" OR ")})` : heads[0] || "", branchTerms: [], roomTerm };
+    return { keyword: "", term: heads.length >= 2 ? `(${heads.join(" OR ")})` : heads[0] || "", branchTerms: [], roomTerm, attachmentBranch };
   }
   const picked = (Object.keys(FIELD_HEADS) as FieldTarget[]).filter(t => targets.includes(t));
-  if (picked.length === 0 && !targets.includes("body")) return { keyword: "", term: "", branchTerms: [], roomTerm };
+  if (picked.length === 0 && !targets.includes("body")) return { keyword: "", term: "", branchTerms: [], roomTerm, attachmentBranch };
   const exclusions = headsOf(picked, k).map(h => `-${h}`);
-  if (!targets.includes("body")) return { keyword: "", term: exclusions.join(" "), branchTerms: [], roomTerm };
+  if (!targets.includes("body")) return { keyword: "", term: exclusions.join(" "), branchTerms: [], roomTerm, attachmentBranch };
   // 2つ目には Reply-To と、添付のあるメールも入れる（添付ファイルの中身にだけ語があるメールは語全体の除外で消えるため、
   // 本文を取り寄せて確かめる候補に入れる）
   const anywhere = `(${[...headsOf(Object.keys(FIELD_HEADS) as FieldTarget[], k), `replyto:("${k}")`, "has:attachment"].join(" OR ")})`;
@@ -123,6 +128,7 @@ export function targetQuery(targets: readonly string[], mode: string, keyword: s
     term: [...exclusions, `-"${k}"`].join(" "),
     branchTerms: [[...exclusions, anywhere].join(" ")],
     roomTerm,
+    attachmentBranch,
   };
 }
 
