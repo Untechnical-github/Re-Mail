@@ -361,7 +361,10 @@ export function useMailSync({
   // marks を渡すと、スター付き・重要・ラベルの条件も付けて探す（検索モーダル。語が空でも条件だけで探す。ラベルを選んだアカウントだけ）
   // onlyAccount は1つのアカウント、または探すアカウントの一覧（検索のアドレスの選択で決まったアカウント）
   // terms は検索モーダルの詳細条件・場所の検索式（lib/searchQuery.ts）。渡したときは、語も印も無くても探す
-  const searchServerSide = async (keyword: string, field: "subject" | "body", onlyAccount?: string | string[], marks?: SearchMarks, terms?: string): Promise<Email[]> => {
+  // opts.limit：1アカウントにつき取り込む上限（ページングする）。opts.lite：本文なしの軽い取得（metadata）。
+  // 検索モーダルは lite で広く取り込み、判定に要る本文だけあとで取る（full は1件60ユニット、metadata は20ユニット。
+  // 200件でも metadata なら約4,000ユニットで、毎分6,000の枠と予算4,500に収まる。2026-12-16）
+  const searchServerSide = async (keyword: string, field: "subject" | "body", onlyAccount?: string | string[], marks?: SearchMarks, terms?: string, opts?: { limit?: number; lite?: boolean }): Promise<Email[]> => {
     const trimmed = keyword.trim();
     const withMarks = !!marks && hasSearchMarks(marks);
     if (!trimmed && !withMarks && terms === undefined) return [];
@@ -369,20 +372,38 @@ export function useMailSync({
     const baseAccounts = Array.isArray(onlyAccount) ? onlyAccount : onlyAccount ? [onlyAccount] : [myEmail, ...linkedAccountsRef.current];
     const accounts = withMarks ? accountsForMarks(marks, baseAccounts) : baseAccounts;
     const escaped = trimmed.replace(/"/g, '\\"');
-    const word = !trimmed ? "" : field === "subject" ? `subject:"${escaped}"` : `"${escaped}"`;
+    // 「含む」の候補を広げる：引用符のフレーズに加え、引用符なしの形も OR で足す（部分文字列の取りこぼしを減らし、手元で絞る）
+    const bare = trimmed.replace(/["(){}]/g, " ").replace(/\s+/g, " ").trim();
+    const variants = [...new Set([`"${escaped}"`, ...(bare && bare !== trimmed ? [bare] : bare ? [bare] : [])])];
+    const word = !trimmed ? "" : field === "subject" ? `(${variants.map(v => `subject:${v}`).join(" OR ")})` : `(${variants.join(" OR ")})`;
     const q = [word, terms].filter(Boolean).join(" ");
 
+    const limit = Math.max(1, Math.min(500, opts?.limit ?? 50));
     const results = await mapWithConcurrency(accounts, 3, async (accountEmail) => {
-      const params = new URLSearchParams({ maxResults: "50", q, includeTrash: "true" });
-      if (withMarks) params.append("labelIds", marksLabelIds(marks, accountEmail).join(","));
-      if (accountEmail !== myEmail) params.append("accountEmail", accountEmail);
-      params.append("_t", Date.now().toString());
+      const out: Email[] = [];
+      const seen = new Set<string>();
+      let pageToken = "";
       try {
-        const res = await gatedFetch(`/api/emails?${params.toString()}`, undefined, "normal");
-        if (!res.ok) return [];
-        const data = await res.json();
-        return ((data.messages || []) as Email[]).map((m) => ({ ...m, accountId: accountEmail }));
-      } catch { return []; }
+        while (out.length < limit) {
+          const params = new URLSearchParams({ maxResults: String(Math.min(50, limit - out.length)), q, includeTrash: "true" });
+          if (opts?.lite) params.append("lite", "1");
+          if (pageToken) params.append("pageToken", pageToken);
+          if (withMarks) params.append("labelIds", marksLabelIds(marks, accountEmail).join(","));
+          if (accountEmail !== myEmail) params.append("accountEmail", accountEmail);
+          params.append("_t", Date.now().toString());
+          const res = await gatedFetch(`/api/emails?${params.toString()}`, undefined, "normal");
+          if (!res.ok) break;
+          const data = await res.json();
+          for (const m of (data.messages || []) as Email[]) {
+            if (seen.has(m.id)) continue;
+            seen.add(m.id);
+            out.push({ ...m, accountId: accountEmail });
+          }
+          pageToken = typeof data.nextPageToken === "string" ? data.nextPageToken : "";
+          if (!pageToken || (data.messages || []).length === 0) break;
+        }
+      } catch { /* 取れた分だけ使う */ }
+      return out;
     });
 
     const merged = results.flat();

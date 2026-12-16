@@ -82,25 +82,42 @@ export function conditionQueryTerms(set: ConditionSet | undefined, now: number):
 const FIELD_HEADS = { from: ["from"], to: ["to", "cc"], subject: ["subject"], attachmentName: ["filename"] } as const;
 type FieldTarget = keyof typeof FIELD_HEADS;
 const headsOf = (picked: readonly FieldTarget[], k: string) => picked.flatMap(t => FIELD_HEADS[t].map(h => `${h}:("${k}")`));
+// 「含む」は候補を広く取り込む：引用符のフレーズ一致に加え、引用符なし・語ごとに分けた形も OR で足す
+// （Gmail は語の単位で当てるため、部分文字列の一致を取りこぼすことがある。広く取り込んで手元の部分文字列判定で絞るので混ざりは出ない）。
+// 「含まない」の除外は広げない（広く除くと、部分文字列では含まないメールまで消えて漏れるため。残った候補は手元で除く）
+const containsHeadsOf = (heads: readonly string[], k: string) => {
+  const tokens = [...new Set(k.split(" ").filter(Boolean))];
+  return heads.flatMap(h => [`${h}:("${k}")`, ...(tokens.length > 1 ? tokens.map(t => `${h}:(${t})`) : [`${h}:(${k})`])]);
+};
 export function targetQuery(targets: readonly string[], mode: string, keyword: string): { keyword: string; term: string; branchTerms: string[]; roomTerm: string } {
   const k = clean(keyword);
-  if (!k) return { keyword: "", term: "", branchTerms: [], roomTerm: "" };
+  if (!k) {
+    // 引用符・括弧だけの語は式にできない。新しいメールを広く取り込んで手元の部分文字列判定で絞る
+    if (!keyword.trim()) return { keyword: "", term: "", branchTerms: [], roomTerm: "" };
+    const room = targets.includes("recipientName") || targets.includes("recipientAddress");
+    return { keyword: keyword.trim(), term: "", branchTerms: ["-in:drafts"], roomTerm: room ? "-in:drafts" : "" };
+  }
   const room = targets.includes("recipientName") || targets.includes("recipientAddress");
-  const roomHeads = ["from", "to", "cc", "bcc"].map(h => `${h}:("${k}")`);
-  const roomTerm = !room ? "" : mode === "contains" ? `(${roomHeads.join(" OR ")})` : roomHeads.map(h => `-${h}`).join(" ");
+  // 相手は Reply-To も見る（チャット振り分けが Reply-To を優先するため。replyto: は Gmail の検索で使える）
+  const roomHeads = ["from", "to", "cc", "bcc", "replyto"].map(h => `${h}:("${k}")`);
+  const roomTerm = !room ? "" : mode === "contains"
+    ? `(${containsHeadsOf(["from", "to", "cc", "bcc", "replyto"], k).join(" OR ")})`
+    : roomHeads.map(h => `-${h}`).join(" ");
   if (mode === "contains") {
     // 件名だけで本文を選んでいなければ subject: の式だけ（本文の語の検索で上限を食わない）。
     // 本文を選んでいれば語のまま。添付ファイル名も選んでいれば filename: の検索を足す（語の検索ではファイル名に当たらないことがある）
-    if (targets.includes("body")) return { keyword: keyword.trim(), term: "", branchTerms: targets.includes("attachmentName") ? [`filename:("${k}")`] : [], roomTerm };
+    if (targets.includes("body")) return { keyword: keyword.trim(), term: "", branchTerms: targets.includes("attachmentName") ? [`(${containsHeadsOf(["filename"], k).join(" OR ")})`] : [], roomTerm };
     const picked = (Object.keys(FIELD_HEADS) as FieldTarget[]).filter(t => targets.includes(t) && (t !== "subject" || targets.includes("subject")));
-    const heads = headsOf(picked, k);
+    const heads = containsHeadsOf(picked.flatMap(t => FIELD_HEADS[t]), k);
     return { keyword: "", term: heads.length >= 2 ? `(${heads.join(" OR ")})` : heads[0] || "", branchTerms: [], roomTerm };
   }
   const picked = (Object.keys(FIELD_HEADS) as FieldTarget[]).filter(t => targets.includes(t));
   if (picked.length === 0 && !targets.includes("body")) return { keyword: "", term: "", branchTerms: [], roomTerm };
   const exclusions = headsOf(picked, k).map(h => `-${h}`);
   if (!targets.includes("body")) return { keyword: "", term: exclusions.join(" "), branchTerms: [], roomTerm };
-  const anywhere = `(${headsOf(Object.keys(FIELD_HEADS) as FieldTarget[], k).join(" OR ")})`;
+  // 2つ目には Reply-To と、添付のあるメールも入れる（添付ファイルの中身にだけ語があるメールは語全体の除外で消えるため、
+  // 本文を取り寄せて確かめる候補に入れる）
+  const anywhere = `(${[...headsOf(Object.keys(FIELD_HEADS) as FieldTarget[], k), `replyto:("${k}")`, "has:attachment"].join(" OR ")})`;
   return {
     keyword: "",
     term: [...exclusions, `-"${k}"`].join(" "),

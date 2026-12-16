@@ -26,7 +26,7 @@ import { LONG_PRESS_MS, movedBeyondSlop } from "../../lib/chatListUi";
 
 type SearchSort = "newest" | "oldest" | "kana";
 // 詳細条件の判定のために一度に本文を取るメールの数
-const SEARCH_BODY_LIMIT = 30;
+const SEARCH_BODY_LIMIT = 100;
 
 // 検索結果一覧: チャット画面の検索ボタンから開かれる。設定と同じシート（Sheet。スマホは下から、PC は中央）で、
 // 右上の × で検索全体を閉じる（README §14.7）。「キーワード」の見出しの下に欄と∨[対象]・∨[含む／含まない]、その下に条件（アドレス・タブ・場所・方向など）を
@@ -279,10 +279,13 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     setExpandedAllSections({});
     const pending = pendingBodiesFor(draft);
     if (!serverPlan.enabled && pending.length === 0) return;
-    const search = (field: "subject" | "body") => app.actions.searchServerSide(serverKeyword, field, activeAccounts, undefined, serverPlan.terms);
+    // 軽い取得（本文なし）で広く取り込む：「含まない」と相手側は母集団を広げるため200件、それ以外は100件（1アカウント・1検索式）。
+    // 判定に要る本文は、取り込んだあとで必要な分だけ取る
+    const importOpts = { lite: true, limit: mode === "not_contains" || roomTerm ? 200 : 100 };
+    const search = (field: "subject" | "body") => app.actions.searchServerSide(serverKeyword, field, activeAccounts, undefined, serverPlan.terms, importOpts);
     setIsServerSearching(true);
     try {
-      const jobs: Promise<unknown>[] = [];
+      const jobs: Promise<Email[]>[] = [];
       // メール側の検索が要るか（相手の名前・アドレスだけのときは、詳細条件・場所の式だけの検索はしない）
       const mailSearch = !keyword.trim() || targets.some(t => t !== "recipientName" && t !== "recipientAddress");
       if (serverPlan.enabled && mailSearch) {
@@ -291,14 +294,21 @@ export function SearchModal({ app }: { app: MailAppHook }) {
         else jobs.push(search("body"));
         // 追加の検索（本文の「含まない」の2つ目、添付ファイル名の「含む」など。本文込みで取り込み、手元で判定し直す）
         for (const branch of branchTerms) {
-          jobs.push(app.actions.searchServerSide("", "body", activeAccounts, undefined, [basePlan.terms, branch].filter(Boolean).join(" ")));
+          jobs.push(app.actions.searchServerSide("", "body", activeAccounts, undefined, [basePlan.terms, branch].filter(Boolean).join(" "), importOpts));
         }
       }
       // 相手の名前・アドレス：差出人・宛先（Cc・Bcc も）を Gmail で探して取り込み、既存の振り分けでチャットを作る。
       // 詳細条件・場所の式は付けない（チャットの検索にはかからない）。結果は手元の判定（roomMatchesSection）で絞り直す
-      if (roomTerm) jobs.push(app.actions.searchServerSide("", "body", activeAccounts, undefined, roomTerm));
-      if (pending.length > 0) jobs.push(app.actions.loadBodies(pending));
-      await Promise.all(jobs);
+      if (roomTerm) jobs.push(app.actions.searchServerSide("", "body", activeAccounts, undefined, roomTerm, importOpts));
+      const imported = (await Promise.all(jobs)).flat();
+      // 取り込んだ軽い取得のうち、本文・添付ファイル名の判定や詳細条件に本文が要るものは、新しい順に上限まで本文を取る
+      const needsBody = !!keyword.trim() && (targets.includes("body") || targets.includes("attachmentName"));
+      const partialImported = imported.filter(e => e.partial && !e.id.startsWith("fake-"))
+        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      const bodyTargets = [...pending, ...(needsBody || hasAdvanced(draft.advanced) ? partialImported : [])]
+        .filter((e, i, arr) => arr.findIndex(x => mailIdentity(x, mainEmail) === mailIdentity(e, mainEmail)) === i)
+        .slice(0, SEARCH_BODY_LIMIT);
+      if (bodyTargets.length > 0) await app.actions.loadBodies(bodyTargets);
     } finally {
       setIsServerSearching(false);
     }
@@ -638,7 +648,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             </div>
 
             {canSearch && serverPlan.enabled && !serverPlan.narrowed && (
-              <div className="text-[11px] text-faint">この条件は Gmail の検索式にできません。「検索」は新しいメール（アカウントごとに50件まで）を取り込み、読み込み済みのメールと合わせて探します</div>
+              <div className="text-[11px] text-faint">この条件は Gmail の検索式にできません。「検索」は新しいメール（アカウントごとに200件まで）を取り込み、読み込み済みのメールと合わせて探します</div>
             )}
 
             {addressOptions.length > 1 && (
