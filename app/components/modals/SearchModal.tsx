@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo, type TouchEvent } from "react";
 import { HighlightText, ActionBarButton, SelectedCountLabel, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, ReadIcon, StarIcon, LabelIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, SpamIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
 import { searchBoxDefaults } from "../../lib/visibleBoxes";
-import { keysOf, type RoomKeyStr } from "../../lib/roomKey";
+import { decodeRoomKey, keysOf, type RoomKeyStr } from "../../lib/roomKey";
 import { mailIdentity } from "../../lib/historySync";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
@@ -34,8 +34,8 @@ const SEARCH_BODY_LIMIT = 30;
 // 検索ボタンは固定表示のまま中央に置く（ほかの画面の「保存」と同じ SheetFooter。2026-12-16）。
 // 結果は検索ボタン（か Enter）を押した時点の条件だけで出す（lib/searchRun.ts）。フィルターの入口は設定だけ（2026-12-15 に検索のフィルターボタンを無くした）。
 // メッセージ画面の検索は、このモーダルを経由せずメッセージ画面上部の検索バー（Ctrl+F風）で直接行う。
-// 既に読み込み済みのデータ(allUniqueEmails/groupedEmails)のみを対象にしたクライアント側検索で、
-// Gmailへの再取得は行わない。
+// 結果は読み込み済みのデータ(allUniqueEmails/groupedEmails)から出す。検索ボタンを押したときだけ Gmail 本体も探して
+// 取り込み（相手の名前・アドレスは差出人・宛先を探してチャットを作る）、手元の判定で絞り直す。
 export function SearchModal({ app }: { app: MailAppHook }) {
   const { modal, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, linkedAccounts } = app.state;
   const { setModal, safeBack, openChat, jumpToSearchResult } = app.actions;
@@ -150,21 +150,26 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     contactDirectory.forEach(c => {
       infos.push({ room: c.room, label: c.label, originalName: c.originalName, address: c.address || null, isGroup: false, latestDate: c.latestDate, accountEmail: c.accountEmail });
     });
+    const seen = new Set(infos.map(i => i.room));
     keysOf(chatConfigs).forEach(room => {
       const cfg = chatConfigs[room];
-      if (cfg?.isGroup && (groupedEmails[room] || []).length > 0) {
-        const label = app.actions.roomDisplayName(room);
-        infos.push({
-          room,
-          label,
-          // グループ名は作成時に必須入力のため「変更前の名前」という概念が無く、labelと同一でよい
-          originalName: label,
-          address: null,
-          isGroup: true,
-          latestDate: groupedEmails[room][0]?.date ? new Date(groupedEmails[room][0].date).getTime() : 0,
-          accountEmail: app.actions.roomAccountEmail(room),
-        });
-      }
+      // グループと、名前変更したチャットは、メールが読み込まれていなくても候補に入れる。
+      // 名前変更した名前・手動グループ名はメールヘッダーに無く Gmail で探せないため、手元の判定で漏らさない（2026-12-16）
+      if (seen.has(room) || !(cfg?.isGroup || cfg?.customName)) return;
+      const label = app.actions.roomDisplayName(room);
+      let originalName = label;
+      try { originalName = decodeRoomKey(room).partnerKey; } catch { /* 複合キーでない古い設定は表示名だけ */ }
+      infos.push({
+        room,
+        label,
+        // グループ名は作成時に必須入力のため「変更前の名前」という概念が無く、labelと同一でよい。
+        // 名前変更した個人チャットは、変更前の名前（相手の名前）でも当たるよう分ける
+        originalName: cfg?.isGroup ? label : originalName,
+        address: cfg?.isGroup ? null : (app.actions.getRoomAddress(room) || null),
+        isGroup: !!cfg?.isGroup,
+        latestDate: groupedEmails[room]?.[0]?.date ? new Date(groupedEmails[room][0].date).getTime() : 0,
+        accountEmail: app.actions.roomAccountEmail(room),
+      });
     });
     return infos;
   }, [contactDirectory, chatConfigs, groupedEmails]);
@@ -194,10 +199,12 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const draftScope = makeScope(draft);
   const activeAccounts = draftScope.accounts;
   // Gmail の検索式（lib/searchQuery.ts の targetQuery）。語を件名・本文の検索に使うのは「含む」で対象に件名か本文があるときだけ。
-  // 「含まない」はメール側の対象を Gmail の除外検索にし、本文を選んだときは branchTerms の2つ目も合わせて探す（2026-12-16）
-  const { keyword: serverKeyword, term: targetTerm, branchTerms } = targetQuery(targets, mode, keyword);
+  // 「含まない」はメール側の対象を Gmail の除外検索にし、本文を選んだときは branchTerms の2つ目も合わせて探す（2026-12-16）。
+  // 相手の名前・アドレスは roomTerm で差出人・宛先を探し、取り込んだメールからチャットを作る（2026-12-16）。
+  // 詳細条件・場所はチャットの検索にかからないので、roomTerm には付けずに別に探す
+  const { keyword: serverKeyword, term: targetTerm, branchTerms, roomTerm } = targetQuery(targets, mode, keyword);
   const basePlan = planServerSearch({ keyword: serverKeyword, marks: EMPTY_SEARCH_MARKS, set: setForServer, boxes: searchBoxes, defaultBoxes: defaultBoxesAll() });
-  const serverPlan = { enabled: basePlan.enabled || !!targetTerm, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm };
+  const serverPlan = { enabled: basePlan.enabled || !!targetTerm || !!roomTerm, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm || !!roomTerm };
   // 下限が上限を超えた数字の範囲（宛先の人数・添付のサイズ）があるときは押せない（欄の下で伝える）
   const rangeError = rangeInverted(set0.recipientCount, MAX_SEARCH_RECIPIENTS) || rangeInverted(set0.sizeRangeMb, MAX_SEARCH_SIZE_MB);
   // 「検索」を押せるか：語があるか、場所・タブ・方向のほかの条件（アドレス・詳細条件）がある（場所・タブ・方向だけでは押せない。2026-12-16）
@@ -276,8 +283,10 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     setIsServerSearching(true);
     try {
       const jobs: Promise<unknown>[] = [];
-      // 語があれば件名と本文の2回、語が無ければ条件の式だけで1回
-      if (serverPlan.enabled) {
+      // メール側の検索が要るか（相手の名前・アドレスだけのときは、詳細条件・場所の式だけの検索はしない）
+      const mailSearch = !keyword.trim() || targets.some(t => t !== "recipientName" && t !== "recipientAddress");
+      if (serverPlan.enabled && mailSearch) {
+        // 語があれば件名と本文の2回、語が無ければ条件の式だけで1回
         if (serverKeyword) jobs.push(search("subject"), search("body"));
         else jobs.push(search("body"));
         // 追加の検索（本文の「含まない」の2つ目、添付ファイル名の「含む」など。本文込みで取り込み、手元で判定し直す）
@@ -285,6 +294,9 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           jobs.push(app.actions.searchServerSide("", "body", activeAccounts, undefined, [basePlan.terms, branch].filter(Boolean).join(" ")));
         }
       }
+      // 相手の名前・アドレス：差出人・宛先（Cc・Bcc も）を Gmail で探して取り込み、既存の振り分けでチャットを作る。
+      // 詳細条件・場所の式は付けない（チャットの検索にはかからない）。結果は手元の判定（roomMatchesSection）で絞り直す
+      if (roomTerm) jobs.push(app.actions.searchServerSide("", "body", activeAccounts, undefined, roomTerm));
       if (pending.length > 0) jobs.push(app.actions.loadBodies(pending));
       await Promise.all(jobs);
     } finally {

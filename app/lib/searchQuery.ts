@@ -72,31 +72,40 @@ export function conditionQueryTerms(set: ConditionSet | undefined, now: number):
 // （-from:(語) など）で、読み込まれていない古いメールも対象にする。本文だけを指定する除外は Gmail に無いので、
 // 本文を選んだときは2つに分けて合わせる。1つ目（term）は語全体の除外 -"語"（本文にも件名にも語が無いことが保証される）。
 // 2つ目（branchTerms）は件名・差出人・宛先・添付ファイル名のどれかに語があるメールで、本文を取り寄せて手元で確かめ、
-// 本文に無いものだけ残す（取り込んだメールには手元の判定をもう一度当てる）。相手の名前・アドレスだけは語を Gmail に送らない
-const FIELD_HEADS = { from: "from", to: "to", subject: "subject", attachmentName: "filename" } as const;
-export function targetQuery(targets: readonly string[], mode: string, keyword: string): { keyword: string; term: string; branchTerms: string[] } {
+// 本文に無いものだけ残す（取り込んだメールには手元の判定をもう一度当てる）。
+// 相手の名前・アドレス（チャット側。2026-12-16 20:42）も Gmail で探す（roomTerm。詳細条件・場所の式は付けない＝
+// チャットの検索にはかからないため、呼ぶ側で分ける）。「含む」は差出人・宛先（Cc・Bcc も）のどれかに語があるメールを
+// 取り込み、既存のチャット振り分け（groupEmails）でチャットを作る。「含まない」はそのマイナス検索で取り込む。
+// 名前変更したチャット名・手動グループ名などヘッダーに無い名前は Gmail で探せないので、読み込み済みチャットの
+// 手元の判定（roomMatchesSection）も併用する。取り込んだメールから作ったチャットにも手元の判定を当て直すので、
+// 同名の別人・グループの参加者など、対象に合わないチャットは混ざらない
+const FIELD_HEADS = { from: ["from"], to: ["to", "cc"], subject: ["subject"], attachmentName: ["filename"] } as const;
+type FieldTarget = keyof typeof FIELD_HEADS;
+const headsOf = (picked: readonly FieldTarget[], k: string) => picked.flatMap(t => FIELD_HEADS[t].map(h => `${h}:("${k}")`));
+export function targetQuery(targets: readonly string[], mode: string, keyword: string): { keyword: string; term: string; branchTerms: string[]; roomTerm: string } {
   const k = clean(keyword);
-  if (!k) return { keyword: "", term: "", branchTerms: [] };
+  if (!k) return { keyword: "", term: "", branchTerms: [], roomTerm: "" };
+  const room = targets.includes("recipientName") || targets.includes("recipientAddress");
+  const roomHeads = ["from", "to", "cc", "bcc"].map(h => `${h}:("${k}")`);
+  const roomTerm = !room ? "" : mode === "contains" ? `(${roomHeads.join(" OR ")})` : roomHeads.map(h => `-${h}`).join(" ");
   if (mode === "contains") {
     // 件名だけで本文を選んでいなければ subject: の式だけ（本文の語の検索で上限を食わない）。
     // 本文を選んでいれば語のまま。添付ファイル名も選んでいれば filename: の検索を足す（語の検索ではファイル名に当たらないことがある）
-    if (targets.includes("body")) return { keyword: keyword.trim(), term: "", branchTerms: targets.includes("attachmentName") ? [`filename:("${k}")`] : [] };
-    if (targets.includes("subject")) {
-      const heads = (Object.keys(FIELD_HEADS) as (keyof typeof FIELD_HEADS)[]).filter(t => targets.includes(t)).map(t => `${FIELD_HEADS[t]}:("${k}")`);
-      return { keyword: "", term: heads.length >= 2 ? `(${heads.join(" OR ")})` : heads[0], branchTerms: [] };
-    }
-    const heads = (Object.keys(FIELD_HEADS) as (keyof typeof FIELD_HEADS)[]).filter(t => t !== "subject" && targets.includes(t)).map(t => `${FIELD_HEADS[t]}:("${k}")`);
-    return { keyword: "", term: heads.length >= 2 ? `(${heads.join(" OR ")})` : heads[0] || "", branchTerms: [] };
+    if (targets.includes("body")) return { keyword: keyword.trim(), term: "", branchTerms: targets.includes("attachmentName") ? [`filename:("${k}")`] : [], roomTerm };
+    const picked = (Object.keys(FIELD_HEADS) as FieldTarget[]).filter(t => targets.includes(t) && (t !== "subject" || targets.includes("subject")));
+    const heads = headsOf(picked, k);
+    return { keyword: "", term: heads.length >= 2 ? `(${heads.join(" OR ")})` : heads[0] || "", branchTerms: [], roomTerm };
   }
-  const picked = (Object.keys(FIELD_HEADS) as (keyof typeof FIELD_HEADS)[]).filter(t => targets.includes(t));
-  if (picked.length === 0 && !targets.includes("body")) return { keyword: "", term: "", branchTerms: [] };
-  const exclusions = picked.map(t => `-${FIELD_HEADS[t]}:("${k}")`);
-  if (!targets.includes("body")) return { keyword: "", term: exclusions.join(" "), branchTerms: [] };
-  const anywhere = `(${Object.values(FIELD_HEADS).map(h => `${h}:("${k}")`).join(" OR ")})`;
+  const picked = (Object.keys(FIELD_HEADS) as FieldTarget[]).filter(t => targets.includes(t));
+  if (picked.length === 0 && !targets.includes("body")) return { keyword: "", term: "", branchTerms: [], roomTerm };
+  const exclusions = headsOf(picked, k).map(h => `-${h}`);
+  if (!targets.includes("body")) return { keyword: "", term: exclusions.join(" "), branchTerms: [], roomTerm };
+  const anywhere = `(${headsOf(Object.keys(FIELD_HEADS) as FieldTarget[], k).join(" OR ")})`;
   return {
     keyword: "",
     term: [...exclusions, `-"${k}"`].join(" "),
     branchTerms: [[...exclusions, anywhere].join(" ")],
+    roomTerm,
   };
 }
 
