@@ -63,7 +63,7 @@ export type SettingsPage =
   | { page: "account"; account: string }
   | { page: "archive"; account: string } | { page: "spam"; account: string } | { page: "trash"; account: string } | { page: "block"; account: string } | { page: "reset"; account: string }
   | { page: "sendAs"; account: string } | { page: "vacation"; account: string } | { page: "ownAddresses"; account: string }
-  | { page: "filter"; step: FilterStep }
+  | { page: "filter"; account: string; step: FilterStep }
   | { page: "tabEdit"; step: TabEditStep };
 
 // モーダルの対象の種類（チャット単位・メッセージ単位など）

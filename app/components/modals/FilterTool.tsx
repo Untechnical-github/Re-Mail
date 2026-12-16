@@ -4,7 +4,7 @@ import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type Te
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { FilterStep } from "../../types/mail";
 import type { MailAppHook } from "../../hooks/useMailApp";
-import { ModalTabs, accountTabLabel, FilterAccessNotice, LabelChoiceList, NewLabelInput } from "./shared";
+import { FilterAccessNotice, LabelChoiceList, NewLabelInput } from "./shared";
 import { DeleteConfirmModal } from "./ConfirmModals";
 import { selectableLabels } from "../../lib/gmailLabels";
 import { summarizeConditionSet, conditionSetLabel, TEXT_FIELD_LABELS } from "../../lib/filterSummary";
@@ -91,12 +91,12 @@ function gmailFilterName(f: GmailFilter): string {
 // Gmail のフィルターを条件セットごとに作って表す。条件セットで表せない Gmail のフィルター（任意の検索式など）は「Gmail の形式」（純正の作成画面と同じ欄）で編集する。
 // 実行は純正と同じ項目を複数まとめて選べる（アーカイブ・既読・スター・ラベル・転送・削除・迷惑メールにしない・重要マーク・カテゴリ）。編集は削除＋作り直し（Gmail に更新が無いため）。
 // 保存した時点の既存のメールへは、「一致する既存のメールにも適用する」（既定オフ）を選んだときだけ一回当てる。
-// 入口は設定の「フィルター」だけ（2026-12-15）。一覧は設定の中の画面で、アカウントのタブは上部に固定する。
+// 入口は設定のアカウントごとの画面の「フィルター」だけ（2026-12-16 に共通側から移動）。一覧はそのアカウントのフィルターだけを出す（アカウントのタブは廃止）。
 // 編集と新規追加は新しいモーダルを開き、検索画面と同じUI（キーワードの欄と∨[対象]・∨[含む／含まない]、その下にアドレスなどの∨）で条件を設定する（2026-12-16。
 // Gmail で設定できない要素は出さない）。キーワードとアドレスの間の＋（入力欄と同じ大きさ）は、前の入力欄に入力があるときだけ押せ、キーワードの欄をもう1つ増やす。
 // 削除はほかのモーダルと共通の削除確認モーダル（ConfirmModals.tsx の DeleteConfirmModal）
 export type FilterNav = { push: (step: FilterStep) => void; replace: (step: FilterStep) => void; back: () => void; backToList: () => void };
-export function FilterTool({ app, nav }: { app: MailAppHook; steps: FilterStep[]; nav: FilterNav }) {
+export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHook; account: string; steps: FilterStep[]; nav: FilterNav }) {
   const [editing, setEditing] = useState<{ account: string; filter: GmailFilter } | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   // Gmail の形式で編集しているか（条件セットで表せないフィルター・任意の検索式）。rawLocked は、開いた時点で Gmail の形式だったもの（条件の画面へは戻さない）
@@ -130,12 +130,8 @@ export function FilterTool({ app, nav }: { app: MailAppHook; steps: FilterStep[]
   const [filterAccountEmail, setFilterAccountEmail] = useState("");
   // 受け取ったアドレスの条件（そのアカウントの自分のアドレスから複数選ぶ。空＝全アドレス。README §7.7）
   const [ownAddrFilter, setOwnAddrFilter] = useState<string[]>([]);
-  // フィルターの一覧で開いているアカウントのタブ。開いたときは、選んでいるタブのアカウント（「すべて」タブなら先頭のアドレスのタブのアカウント）
-  const [filterTab, setFilterTab] = useState<string>(app.state.activeTabAccount);
-
   const myEmail = app.auth?.session?.user?.email || "";
   const linkedAccounts: string[] = app.state.linkedAccounts || [];
-  const accounts = [myEmail, ...linkedAccounts].filter(Boolean);
 
   const clearDraft = () => {
     setDraftHidden({});
@@ -180,14 +176,14 @@ export function FilterTool({ app, nav }: { app: MailAppHook; steps: FilterStep[]
 
   // 「受け取ったアドレス」の選択肢にエイリアス（sendAs）を含めるため、開いたとき・対象のアカウントを切り替えたときに、
   // まだ読めていないアカウントの sendAs を読みにいく（読めたら選択肢に足される）
-  const sendAsTarget = filterAccountEmail || filterTab || app.state.activeTabAccount || myEmail;
+  const sendAsTarget = filterAccountEmail || pageAccount;
   useEffect(() => {
     app.actions.ensureSendAs(sendAsTarget);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・対象のアカウントが変わったときだけ読みにいく（関数は描画ごとに作り直されるため入れない）
   }, [sendAsTarget]);
 
   // 編集モーダルを開いていて転送を選んでいれば（編集で開いたときなど）転送先を読む
-  const forwardAccount = filterAccountEmail || myEmail;
+  const forwardAccount = filterAccountEmail || pageAccount;
   useEffect(() => {
     if (!editorOpen || actions.forward === undefined) return;
     const st = app.state.forwardingByAccount[forwardAccount];
@@ -195,7 +191,7 @@ export function FilterTool({ app, nav }: { app: MailAppHook; steps: FilterStep[]
     // eslint-disable-next-line react-hooks/exhaustive-deps -- モーダルを開いたときだけ（関数は描画ごとに作り直されるため入れない）
   }, [editorOpen, forwardAccount]);
 
-  // account：このフィルターを作るアカウント（フィルターの一覧で、どのアカウントのタブから作ったか）
+  // account：このフィルターを作るアカウント（設定のアカウントごとの画面から開いたアカウント）
   const openCreate = (account: string) => {
     setEditing(null);
     resetBuilderFields();
@@ -295,7 +291,7 @@ export function FilterTool({ app, nav }: { app: MailAppHook; steps: FilterStep[]
 
   const handlePrimary = async () => {
     if (!filtersToSave || isSaving) return;
-    const account = filterAccountEmail || myEmail;
+    const account = filterAccountEmail || pageAccount;
     setIsSaving(true);
     setSaveError(null);
     try {
@@ -331,7 +327,7 @@ export function FilterTool({ app, nav }: { app: MailAppHook; steps: FilterStep[]
 
   // ---- 編集・新規追加のモーダル（検索画面と同じUI。Gmail で設定できない要素は出さない） ----
   const renderEditor = () => {
-    const account = filterAccountEmail || myEmail;
+    const account = filterAccountEmail || pageAccount;
     const userLabels = selectableLabels(labelsOf(account));
     const fwd = app.state.forwardingByAccount[account];
     const toggleAction = (k: "archive" | "read" | "unread" | "star" | "trash" | "neverSpam", on: boolean) => setActions(prev => {
@@ -540,23 +536,20 @@ export function FilterTool({ app, nav }: { app: MailAppHook; steps: FilterStep[]
     );
   };
 
-  // ---- 一覧（設定の中の画面。アカウントのタブは上部に固定し、＋ボタンはチャット作成ボタンと同じ位置・大きさ） ----
+  // ---- 一覧（設定のアカウントごとの画面の中の画面。そのアカウントのフィルターだけを出し、＋ボタンはチャット作成ボタンと同じ位置・大きさ） ----
   const sameAcc = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
-  const acc = accounts.find(a => sameAcc(a, filterTab)) || accounts[0] || "";
+  const acc = pageAccount;
   const state = app.state.filtersByAccount[acc];
   // 権限に同意していない（"scope"）アカウントも一覧は読めているので出す（上に再ログインの入口を出す）
   const filters: GmailFilter[] = filtersReadable(state) ? state.filters : [];
   // 以前の Re:Mail のフィルターで、表せない条件を含むため Gmail へ移せなかったもの（D1 に残っている。消せる）
   const unconvertible = (app.state.unconvertibleFilters as { room: RoomKeyStr; account: string; name: string; reasons: string[] }[]).filter(u => sameAcc(u.account, acc));
-  const profiles = app.state.linkedAccountProfiles as Record<string, { name?: string }>;
-  const nameOf = (a: string) => a === myEmail ? (app.auth?.session?.user?.name || undefined) : profiles?.[a]?.name;
   return (
     <>
       <SheetHeader title="フィルター" onBack={nav.back} />
-      {accounts.length > 1 && (
+      {linkedAccounts.length > 0 && (
         <div className="flex-shrink-0 px-4">
-          <ModalTabs tabs={accounts.map(a => ({ key: a, label: accountTabLabel(a, nameOf(a)), title: a }))} active={acc} onChange={setFilterTab} />
-          <div className="text-[11px] text-faint truncate -mt-2 mb-2">{acc} の Gmail のフィルター（このアカウントのメールにだけ効きます）</div>
+          <div className="text-[11px] text-faint truncate mb-2">{acc} の Gmail のフィルター（このアカウントのメールにだけ効きます）</div>
         </div>
       )}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-24">

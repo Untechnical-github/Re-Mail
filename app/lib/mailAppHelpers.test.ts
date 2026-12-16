@@ -96,7 +96,7 @@ describe("restorableSelectionMode", () => {
 
 describe("modalAfterPop（戻ったあとのモーダル）・設定の画面の履歴", () => {
   const settings = (stack: SettingsPage[]): ModalState => ({ type: "settings", targetMode: "all_chats", targets: [], settingsStack: stack });
-  const deep: SettingsPage[] = [{ page: "root" }, { page: "filter", step: "list" }, { page: "filter", step: "orList" }, { page: "filter", step: "action" }];
+  const deep: SettingsPage[] = [{ page: "root" }, { page: "filter", account: "a@example.com", step: "list" }, { page: "filter", account: "a@example.com", step: "orList" }, { page: "filter", account: "a@example.com", step: "action" }];
   it("履歴の深さ：設定を開いた履歴・メニューの履歴は 0、設定の外は -1", () => {
     expect(settingsDepthOf({ action: "modal", settingsDepth: 3 })).toBe(3);
     expect(settingsDepthOf({ action: "modal" })).toBe(0);

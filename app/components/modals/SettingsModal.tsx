@@ -72,7 +72,7 @@ function OwnAddressesPage({ app, account, onBack }: { app: MailAppHook; account:
   );
 }
 
-// 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「フィルター」「表示と操作」「タブ」「アカウント」に入り、
+// 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「表示と操作」「タブ」「アカウント」に入り、フィルターはアカウントごとの画面の中に入り、
 // フィルター・タブの編集・アーカイブ・迷惑メール・ゴミ箱・ブロック・設定のリセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
 // 開いている画面の積み重ねは modal.settingsStack（types/mail.ts の SettingsPage）。1画面進むごとにブラウザの履歴を1つ積み（{ action: "modal", settingsDepth }）、
 // ← はブラウザの戻ると同じ（history.back()。popstate で useMailApp の modalAfterPop が積み重ねを戻った先の深さに揃える）。
@@ -121,10 +121,10 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   const gone = "account" in top && !accounts.includes(top.account);
 
   if (!gone && top.page === "filter") {
-    const steps = stack.filter((p): p is { page: "filter"; step: FilterStep } => p.page === "filter").map(p => p.step);
+    const steps = stack.filter((p): p is { page: "filter"; account: string; step: FilterStep } => p.page === "filter").map(p => p.step);
     const listIndex = stack.findIndex(p => p.page === "filter" && p.step === "list");
-    return <FilterTool app={app} steps={steps} nav={{
-      push: (step) => push({ page: "filter", step }), replace: (step) => replace({ page: "filter", step }), back,
+    return <FilterTool key={top.account} app={app} account={top.account} steps={steps} nav={{
+      push: (step) => push({ page: "filter", account: top.account, step }), replace: (step) => replace({ page: "filter", account: top.account, step }), back,
       backToList: () => backTo(listIndex),
     }} />;
   }
@@ -144,16 +144,12 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
       <SheetPage title={accountTabLabel(a, profileOf(a)?.name)} onBack={onBack}>
         <AccountSettings app={app} account={a} avatarSrc={avatarSrc(a)} name={profileOf(a)?.name}
           onArchive={() => push({ page: "archive", account: a })} onSpam={() => push({ page: "spam", account: a })} onTrash={() => push({ page: "trash", account: a })} onBlock={() => push({ page: "block", account: a })} onReset={() => push({ page: "reset", account: a })}
-          onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ page: "vacation", account: a })} onOwnAddresses={() => push({ page: "ownAddresses", account: a })} />
+          onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ page: "vacation", account: a })} onOwnAddresses={() => push({ page: "ownAddresses", account: a })} onFilter={() => push({ page: "filter", account: a, step: "list" })} />
       </SheetPage>
     );
   }
   return (
     <SheetPage title="設定" onBack={gone ? onBack : undefined}>
-        {/* フィルター（Gmail のフィルター。アカウントごと）の入口。フィルターの入口はここだけ（README §14.8） */}
-        <SettingsGroup footer="Gmail のフィルター（届いたメールの自動の振り分け）を作る・直す・消す">
-          <SettingsRow icon={<RowIcon name="filter" color="orange" />} title="フィルター" onClick={() => push({ page: "filter", step: "list" })} />
-        </SettingsGroup>
         <SettingsGroup title="共通" footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
           <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="表示と操作" desc="並び順・テーマ・文字サイズ・送信・通知" onClick={() => push({ page: "common" })} />
           <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="タブ" desc="起動時のタブ・アドレスと種類のタブ" onClick={() => push({ page: "tabs" })} />
@@ -206,9 +202,9 @@ function CommonSettings({ app }: { app: MailAppHook }) {
 }
 
 // アカウントごとの設定：そのアカウントのメールにだけ使われる。そのアカウントだけでログインしたときも同じ
-function AccountSettings({ app, account: a, avatarSrc, name, onArchive, onSpam, onTrash, onBlock, onReset, onSendAs, onVacation, onOwnAddresses }: {
+function AccountSettings({ app, account: a, avatarSrc, name, onArchive, onSpam, onTrash, onBlock, onReset, onSendAs, onVacation, onOwnAddresses, onFilter }: {
   app: MailAppHook; account: string; avatarSrc: string; name?: string; onArchive: () => void; onSpam: () => void; onTrash: () => void; onBlock: () => void; onReset: () => void;
-  onSendAs: () => void; onVacation: () => void; onOwnAddresses: () => void;
+  onSendAs: () => void; onVacation: () => void; onOwnAddresses: () => void; onFilter: () => void;
 }) {
       const always = app.actions.alwaysLoadImagesFor(a);
       const setting = (key: "gmailDraftSync" | "autoReadOnOpenChat" | "autoReadOnOpenMail" | "showSentRecipients" | "showReceivedRecipients", on: boolean) => app.actions.setAccountSetting(a, { [key]: on });
@@ -304,12 +300,13 @@ function AccountSettings({ app, account: a, avatarSrc, name, onArchive, onSpam, 
                 onChange={(v) => app.actions.setAccountSetting(a, { [BOX_DISPLAY_SETTING_KEY[box]]: v })} />
             ))}
           </SettingsGroup>
-          {/* アーカイブリスト：このアカウントのアーカイブ（チャット・メール）を探して解除する。その下にブロックリスト（Gmail のフィルターによるブロック。一覧・追加・解除）。どちらも設定の中の画面 */}
-          <SettingsGroup title="アーカイブ・迷惑メール・ゴミ箱・ブロック">
+          {/* アーカイブ・ブロック・迷惑メール・ゴミ箱・フィルター：このアカウントのものだけを扱う設定の中の画面（フィルターはアカウントごとの画面へ移し、フィルター画面のアカウントタブは廃止。2026-12-16） */}
+          <SettingsGroup title="アーカイブ・迷惑メール・ゴミ箱・ブロック・フィルター">
             <SettingsRow icon={<RowIcon name="archive" color="gray" />} title="アーカイブ" onClick={onArchive} />
             <SettingsRow icon={<RowIcon name="block" color="red" />} title="ブロック" onClick={onBlock} />
             <SettingsRow icon={<RowIcon name="reauth" color="orange" />} title="迷惑メール" onClick={onSpam} />
             <SettingsRow icon={<RowIcon name="trash" color="gray" />} title="ゴミ箱" onClick={onTrash} />
+            <SettingsRow icon={<RowIcon name="filter" color="orange" />} title="フィルター" onClick={onFilter} />
           </SettingsGroup>
           {/* 設定のリセット（アクションバーから移した）。このアカウントのチャットのピン留め・名前変更を選んで元に戻す（メッセージのスターは対象外） */}
           <SettingsGroup title="設定のリセット" footer="このアカウントのチャットのピン留めと名前変更を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールは変わりません">
