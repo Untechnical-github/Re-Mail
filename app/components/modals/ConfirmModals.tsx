@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, SheetFooter, SheetPage } from "../kit";
+import { Button, SheetFooter, SheetPage, SubSheet } from "../kit";
 import { BlockOptions, DEFAULT_BLOCK_CHOICE, type BlockChoice } from "./shared";
 import { isActionBoxRestricted, getFindBarBoxKey } from "../../lib/filterMatch";
 import { type RoomKeyStr } from "../../lib/roomKey";
@@ -12,6 +12,18 @@ import type { ModalState } from "../../types/mail";
 // （useMailboxActions.ts の getActionableEmails と同じ決まり）
 function getActionableEmails(app: MailAppHook, targets: string[], targetMode: string): Email[] {
   return app.actions.getActionableEmails(targets, targetMode);
+}
+
+// 削除の確認（ほかのモーダルと共通。2026-12-16。× は常に出し、主ボタンは中央。設定・検索の中では ← でこの確認だけを閉じ、× で全体を閉じる）
+export function DeleteConfirmModal({ open, title = "削除の確認", message, onClose, onDelete }: {
+  open: boolean; title?: string; message: string; onClose: () => void; onDelete: () => void;
+}) {
+  return (
+    <SubSheet open={open} onClose={onClose} label={title} z="z-[70]"
+      footer={<SheetFooter><Button variant="danger" onClick={() => { onClose(); onDelete(); }}>削除する</Button></SheetFooter>}>
+      <p className="text-sm text-fg-3 leading-relaxed">{message}</p>
+    </SubSheet>
+  );
 }
 
 // チャットのピン留めの解除の確認（メッセージのスターを外すときは確認を出さない。純正 Gmail と同じ）
