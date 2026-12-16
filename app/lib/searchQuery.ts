@@ -1,7 +1,7 @@
 // 検索モーダルの「検索」ボタン（README §14.7）：押せるかと、Gmail で何を探すかを同じ入力から決める（食い違わないように）。
 // 詳細条件と場所は、Gmail の検索式にできるものだけを足す。取り込んだメールには手元の判定（messageMatchesFilter）をもう一度当てるので、
-// 検索式は「当てはまるメールを落とさない」ことを優先し、落とすおそれのある条件（「含まない」・受信・返信・転送・形式・リンク・グループ宛て・
-// メーリングリスト・宛先の役割など）は式にしない
+// 検索式は「当てはまるメールを落とさない」ことを優先し、落とすおそれのある条件（受信・返信・転送・形式・リンク・グループ宛て・
+// メーリングリスト・宛先の役割など）は式にしない。キーワードの「含まない」は targetQuery が除外検索の式にする（2026-12-16）
 import { datePresetRange, normalizeDomain, type ConditionSet, type FindBarBoxKey, type MailCategory } from "./filterMatch";
 import { matchesBoxes, sameBoxes } from "./advancedConditions";
 import { hasSearchMarks, type SearchMarks } from "./searchMarks";
@@ -65,16 +65,39 @@ export function conditionQueryTerms(set: ConditionSet | undefined, now: number):
   return out;
 }
 
-// 対象から Gmail に送る語（2026-12-16 に対象を複数選べるようにした）。「含む」のときだけ：
-// 件名か本文を選んでいれば語のまま（Gmail の語の検索。差出人・宛先も見るので広めに取り込み、手元で絞る）、
-// 差出人・宛先・添付ファイル名だけなら from:(語) / to:(語) / filename:(語)（複数なら OR）。相手の名前・アドレスだけと「含まない」は語を Gmail に送らない（手元の判定だけ）
-export function targetQuery(targets: readonly string[], mode: string, keyword: string): { keyword: string; term: string } {
+// 対象から Gmail に送る語（2026-12-16 に対象を複数選べるようにした）。
+// 「含む」：件名か本文を選んでいれば語のまま（Gmail の語の検索。差出人・宛先も見るので広めに取り込み、手元で絞る）、
+// 差出人・宛先・添付ファイル名だけなら from:(語) / to:(語) / filename:(語)（複数なら OR）。
+// 「含まない」（2026-12-16。メール側の対象を正確にする）：差出人・宛先・件名・添付ファイル名は Gmail の除外検索
+// （-from:(語) など）で、読み込まれていない古いメールも対象にする。本文だけを指定する除外は Gmail に無いので、
+// 本文を選んだときは2つに分けて合わせる。1つ目（term）は語全体の除外 -"語"（本文にも件名にも語が無いことが保証される）。
+// 2つ目（branchTerms）は件名・差出人・宛先・添付ファイル名のどれかに語があるメールで、本文を取り寄せて手元で確かめ、
+// 本文に無いものだけ残す（取り込んだメールには手元の判定をもう一度当てる）。相手の名前・アドレスだけは語を Gmail に送らない
+const FIELD_HEADS = { from: "from", to: "to", subject: "subject", attachmentName: "filename" } as const;
+export function targetQuery(targets: readonly string[], mode: string, keyword: string): { keyword: string; term: string; branchTerms: string[] } {
   const k = clean(keyword);
-  if (!k || mode !== "contains") return { keyword: "", term: "" };
-  if (targets.includes("subject") || targets.includes("body")) return { keyword: keyword.trim(), term: "" };
-  const heads = (["from", "to"] as const).filter(t => targets.includes(t)).map(t => `${t}:("${k}")`);
-  if (targets.includes("attachmentName")) heads.push(`filename:("${k}")`);
-  return { keyword: "", term: heads.length >= 2 ? `(${heads.join(" OR ")})` : heads[0] || "" };
+  if (!k) return { keyword: "", term: "", branchTerms: [] };
+  if (mode === "contains") {
+    // 件名だけで本文を選んでいなければ subject: の式だけ（本文の語の検索で上限を食わない）。
+    // 本文を選んでいれば語のまま。添付ファイル名も選んでいれば filename: の検索を足す（語の検索ではファイル名に当たらないことがある）
+    if (targets.includes("body")) return { keyword: keyword.trim(), term: "", branchTerms: targets.includes("attachmentName") ? [`filename:("${k}")`] : [] };
+    if (targets.includes("subject")) {
+      const heads = (Object.keys(FIELD_HEADS) as (keyof typeof FIELD_HEADS)[]).filter(t => targets.includes(t)).map(t => `${FIELD_HEADS[t]}:("${k}")`);
+      return { keyword: "", term: heads.length >= 2 ? `(${heads.join(" OR ")})` : heads[0], branchTerms: [] };
+    }
+    const heads = (Object.keys(FIELD_HEADS) as (keyof typeof FIELD_HEADS)[]).filter(t => t !== "subject" && targets.includes(t)).map(t => `${FIELD_HEADS[t]}:("${k}")`);
+    return { keyword: "", term: heads.length >= 2 ? `(${heads.join(" OR ")})` : heads[0] || "", branchTerms: [] };
+  }
+  const picked = (Object.keys(FIELD_HEADS) as (keyof typeof FIELD_HEADS)[]).filter(t => targets.includes(t));
+  if (picked.length === 0 && !targets.includes("body")) return { keyword: "", term: "", branchTerms: [] };
+  const exclusions = picked.map(t => `-${FIELD_HEADS[t]}:("${k}")`);
+  if (!targets.includes("body")) return { keyword: "", term: exclusions.join(" "), branchTerms: [] };
+  const anywhere = `(${Object.values(FIELD_HEADS).map(h => `${h}:("${k}")`).join(" OR ")})`;
+  return {
+    keyword: "",
+    term: [...exclusions, `-"${k}"`].join(" "),
+    branchTerms: [[...exclusions, anywhere].join(" ")],
+  };
 }
 
 export type ServerSearchPlan = {

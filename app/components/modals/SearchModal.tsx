@@ -194,8 +194,8 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const draftScope = makeScope(draft);
   const activeAccounts = draftScope.accounts;
   // Gmail の検索式（lib/searchQuery.ts の targetQuery）。語を件名・本文の検索に使うのは「含む」で対象に件名か本文があるときだけ。
-  // 差出人・宛先だけなら from:/to: の式にし、相手の名前・アドレスだけと「含まない」は語を Gmail に送らない（手元の判定だけ）
-  const { keyword: serverKeyword, term: targetTerm } = targetQuery(targets, mode, keyword);
+  // 「含まない」はメール側の対象を Gmail の除外検索にし、本文を選んだときは branchTerms の2つ目も合わせて探す（2026-12-16）
+  const { keyword: serverKeyword, term: targetTerm, branchTerms } = targetQuery(targets, mode, keyword);
   const basePlan = planServerSearch({ keyword: serverKeyword, marks: EMPTY_SEARCH_MARKS, set: setForServer, boxes: searchBoxes, defaultBoxes: defaultBoxesAll() });
   const serverPlan = { enabled: basePlan.enabled || !!targetTerm, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm };
   // 下限が上限を超えた数字の範囲（宛先の人数・添付のサイズ）があるときは押せない（欄の下で伝える）
@@ -242,14 +242,22 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   // 本文が要る詳細条件（本文の語・添付・返信・転送・形式）では、本文を取っていないメールは一致させない（README §11.1）。
   // 検索ボタンを押したとき、ほかの絞り込みに合う本文を取っていないメールを新しい順に上限まで取りにいく（取れたら次の描画で判定される）
   const pendingBodiesFor = (c: AppliedSearch): Email[] => {
-    if (!hasAdvanced(c.advanced)) return [];
+    // 「含まない」で本文・添付ファイル名を選んだときも、本文を取っていないメールは判定できないので取りにいく（2026-12-16）
+    const keywordNeedsBody = !!c.keyword && c.mode === "not_contains" && (c.targets.includes("body") || c.targets.includes("attachmentName"));
+    if (!hasAdvanced(c.advanced) && !keywordNeedsBody) return [];
     const sc = makeScope(c);
     const kw = c.keyword.toLowerCase();
     const roomsOf = tabRoomsCache();
     const candidates = allUniqueEmails.filter(e => sc.visible(e.accountId) && sc.addrOk(e) && matchesBoxes(getSearchBoxInfo(e).key, c.boxes)
       && roomInSearchTabs(c.tabs, emailRoomMap.get(mailIdentity(e, mainEmail)) || "", roomsOf)
       && (!kw || c.mode === "not_contains" || (e.subject || "").toLowerCase().includes(kw) || (e.snippet || "").toLowerCase().includes(kw) || (e.from || "").toLowerCase().includes(kw) || (e.to || "").toLowerCase().includes(kw) || !!e.partial));
-    return emailsNeedingBodyForAdvanced(c.advanced, candidates, SEARCH_BODY_LIMIT);
+    const forAdvanced = hasAdvanced(c.advanced) ? emailsNeedingBodyForAdvanced(c.advanced, candidates, SEARCH_BODY_LIMIT) : [];
+    if (!keywordNeedsBody) return forAdvanced;
+    const seen = new Set(forAdvanced.map(e => mailIdentity(e, mainEmail)));
+    const forKeyword = candidates.filter(e => e.partial && !seen.has(mailIdentity(e, mainEmail)))
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .slice(0, Math.max(0, SEARCH_BODY_LIMIT - forAdvanced.length));
+    return [...forAdvanced, ...forKeyword];
   };
 
   // 検索ボタン（か Enter）：押した時点の条件を結果にし、結果専用画面へ進む（lib/searchRun.ts の pressSearch）。入力中・対象や詳細条件を変えている間は結果を更新しない。
@@ -272,6 +280,10 @@ export function SearchModal({ app }: { app: MailAppHook }) {
       if (serverPlan.enabled) {
         if (serverKeyword) jobs.push(search("subject"), search("body"));
         else jobs.push(search("body"));
+        // 追加の検索（本文の「含まない」の2つ目、添付ファイル名の「含む」など。本文込みで取り込み、手元で判定し直す）
+        for (const branch of branchTerms) {
+          jobs.push(app.actions.searchServerSide("", "body", activeAccounts, undefined, [basePlan.terms, branch].filter(Boolean).join(" ")));
+        }
       }
       if (pending.length > 0) jobs.push(app.actions.loadBodies(pending));
       await Promise.all(jobs);

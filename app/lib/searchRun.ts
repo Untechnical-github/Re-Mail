@@ -83,8 +83,9 @@ export function emailMatchesSection(e: MailText, section: SearchSection, mode: S
   const hitOf = (f: MailTarget) => f === "subject" ? has(e.subject, kwLower) : f === "body" ? has(e.body, kwLower) : f === "from" ? has(e.from, kwLower) : f === "attachmentName" ? (e.attachments || []).some(a => has(a.filename, kwLower)) : has(e.to, kwLower) || has(e.cc, kwLower);
   const hit = fields.some(hitOf);
   if (mode === "contains") return hit;
-  // 添付ファイル名も、本文を取っていない（添付が分からない）メールは「含まない」では一致させない
-  const known = hit || ((!fields.includes("body") || !!e.body) && (!fields.includes("attachmentName") || !e.partial));
+  // 本文・添付が分からない（本文を取っていない）メールは「含まない」では一致させない。
+  // 本文を取ったメールは、本文が空でも「含まない」と判定できる（partial で見る）
+  const known = hit || !e.partial || (!fields.includes("body") && !fields.includes("attachmentName"));
   return known && !hit;
 }
 
