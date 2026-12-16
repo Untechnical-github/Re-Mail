@@ -12,14 +12,13 @@ import { ROLE_LABELS, ROLE_HINTS, originalParticipants, uniqueContactsByAddress,
 // 入力欄の「＋ 送信先を追加」（select_recipients）でも同じ画面を使う。そのときは候補を送信元と同じアカウントの相手に絞り、
 // 選んだ人ごとに To / Cc / Bcc を選べるようにし、返信元があれば「元のメールに入っていた人」を一番上に出す
 // nav は検索結果から転送するとき（検索のシートの上に重ねる）：← は検索へ戻り、× は検索ごと閉じ、転送したら検索ごと閉じる（README §14.1）。
-// 渡さないときは、見出しの × と「キャンセル」でこの画面を閉じる
+// 渡さないときは、見出しの × でこの画面を閉じる
 export type ComposeNav = { onBack: () => void; onCloseAll: () => void; onForwarded: () => void };
 export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; modal: NonNullable<ModalState>; nav?: ComposeNav }) {
   const { contactDirectory } = app.computed;
   const { safeBack, createOrOpenChat, createGroupChat, forwardMessageTo, exitAfterAction } = app.actions;
   const isForward = modal?.composeMode === "forward";
-  // 見出し（←・×）とフッターのキャンセル：検索から来たときは ← が検索へ戻る
-  const closeThis = () => (nav ? nav.onBack() : safeBack());
+  // 見出し（←・×）：検索から来たときは ← が検索へ戻る
   const headerNav = nav ? { onBack: nav.onBack, onClose: nav.onCloseAll } : { onClose: safeBack };
   const isRecipients = modal.type === "select_recipients";
   const sendAccount = isRecipients && app.state.selectedSender ? app.actions.roomAccountEmail(app.state.selectedSender) : "";
@@ -225,7 +224,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
 
         </div>
 
-        <SheetFooter onCancel={() => setStep("select")}>
+        <SheetFooter>
           <Button disabled={!groupName.trim()} onClick={handleCreateGroup}>チャットを作成する</Button>
         </SheetFooter>
       </div>
@@ -360,7 +359,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         </div>
       </div>
 
-      <SheetFooter onCancel={closeThis}>
+      <SheetFooter>
         <Button disabled={selected.length === 0 || forwardTooLarge || waitingSendAs} onClick={handleNext}>
           {isRecipients ? "追加" : isForward ? "転送" : (selected.length > 1 ? "次へ (グループ設定)" : "チャットを作成する")}
         </Button>

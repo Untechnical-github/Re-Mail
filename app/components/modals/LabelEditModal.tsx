@@ -19,7 +19,7 @@ export function LabelEditModal({ app, modal }: { app: MailAppHook; modal: NonNul
 
 // ラベルを選ぶ中身（モーダルの枠なし）。トークの選択（LabelEditModal）と、検索結果の選択（SearchModal）で共通に使う。
 // emails は対象のメール（アカウント付き）。適用したら onApplied、キャンセルなら onCancel。
-// inSheet は SubSheet の中（検索結果の選択）：見出しはシートの側に任せ、キャンセルは左下・適用は右下（SheetFooter。README §14.1 の見出し・フッターの決まり）
+// inSheet は SubSheet の中（検索結果の選択）：見出しはシートの側に任せ、適用は右下（SheetFooter。やめるときは見出しの ←。README §14.1 の見出し・フッターの決まり）
 export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false }: { app: MailAppHook; emails: Email[]; onApplied: () => void; onCancel: () => void; inSheet?: boolean }) {
   const { labelsByAccount } = app.state;
   const { applyLabelsToIds, loadLabels, createLabel } = app.actions;
@@ -98,7 +98,7 @@ export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false 
         })}
       </div>
       {inSheet ? (
-        <SheetFooter onCancel={onCancel}><Button onClick={apply} disabled={!changed || emails.length === 0}>適用</Button></SheetFooter>
+        <SheetFooter><Button onClick={apply} disabled={!changed || emails.length === 0}>適用</Button></SheetFooter>
       ) : (
         <div className="flex justify-end gap-3 pt-3">
           <button onClick={onCancel} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>

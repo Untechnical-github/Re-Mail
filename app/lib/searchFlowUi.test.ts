@@ -13,10 +13,11 @@ describe("検索から転送", () => {
     expect(search).toMatch(/nav=\{\{ onBack: \(\) => setForwardMsg\(null\), onCloseAll: handleClose, onForwarded/);
     expect(search).not.toMatch(/forwardOne = \(\) => \{[^}]*setModal/);
   });
-  it("転送の画面は見出し（←／×）とフッター（キャンセル左・転送右）を固定し、中身だけスクロールする", () => {
+  it("転送の画面は見出し（←／×）とフッター（右下の転送だけ。左下のキャンセルは無い）を固定し、中身だけスクロールする", () => {
     const c = read("app/components/modals/ComposeNewChatModal.tsx");
     expect(c).toContain("<SheetHeader");
-    expect(c).toContain("<SheetFooter onCancel={closeThis}>");
+    expect(c).toContain("<SheetFooter>");
+    expect(c).not.toContain("onCancel");
     expect(c).not.toContain("max-h-[80vh]");
     expect(c).toContain("headerNav = nav ? { onBack: nav.onBack, onClose: nav.onCloseAll } : { onClose: safeBack }");
     expect(read("app/components/Modals.tsx")).toContain('modal.type === "compose_new_chat"');

@@ -2,7 +2,6 @@
 // キーワードの欄は1つ、対象の選択は1つ。検索ボタン（か Enter）を押すまで結果は出さず、押した時点の条件（AppliedSearch）で結果を決める。
 import type { FindBarBoxKey } from "./filterMatch";
 import type { AdvancedCriteria } from "./advancedConditions";
-import type { SearchMarks } from "./searchMarks";
 
 export type SearchTarget = "all" | "recipientName" | "recipientAddress" | "from" | "to" | "subject" | "body";
 export type SearchMode = "contains" | "not_contains";
@@ -34,7 +33,7 @@ export type AppliedSearch = {
   target: SearchTarget;
   mode: SearchMode;
   advanced: AdvancedCriteria; // searchAdvanced() を通したもの
-  marks: SearchMarks;
+  tab: string; // 検索のタブの条件（lib/searchTab.ts。"" は指定しない）
   addrFilter: string[];
   boxes: FindBarBoxKey[];
 };

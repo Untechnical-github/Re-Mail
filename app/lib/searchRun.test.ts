@@ -2,12 +2,11 @@ import { describe, it, expect } from "vitest";
 import { SEARCH_TARGETS, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, backToConditions, type AppliedSearch, type SearchView } from "./searchRun";
 import { targetQueryTerm } from "./searchQuery";
 import { EMPTY_ADVANCED } from "./advancedConditions";
-import { EMPTY_SEARCH_MARKS } from "./searchMarks";
 
 const room = { label: "山田 太郎", originalName: "Taro", address: "taro@example.test" };
 const group = { label: "旅行", originalName: "旅行", address: null };
 const mail = { subject: "見積の件", body: "請求書を送ります", from: "A <a@example.test>", to: "b@example.test", cc: "c@example.test" };
-const draft = (o: Partial<AppliedSearch> = {}): AppliedSearch => ({ keyword: "見積", target: "all", mode: "contains", advanced: EMPTY_ADVANCED, marks: EMPTY_SEARCH_MARKS, addrFilter: [], boxes: [], ...o });
+const draft = (o: Partial<AppliedSearch> = {}): AppliedSearch => ({ keyword: "見積", target: "all", mode: "contains", advanced: EMPTY_ADVANCED, tab: "", addrFilter: [], boxes: [], ...o });
 
 describe("検索の対象と区分", () => {
   it("対象は すべて／相手の名前／相手のアドレス／差出人／宛先／件名／本文 の7つで、既定の「すべて」は今までのすべてのタブと同じ区分", () => {

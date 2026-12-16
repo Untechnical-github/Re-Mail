@@ -4,7 +4,7 @@ import { sameAccount } from "../../lib/accountTabs";
 import { Button, Checkbox, SheetFooter, SheetPage } from "../kit";
 
 // 設定のリセット（チャットのピン留め・名前変更を元に戻す）の項目選び（README §14.6。設定のアカウントの画面から入る、設定の中の1画面）。
-// そのアカウントのチャットだけが対象。メッセージのスター（Gmail のスター）は対象にしない。リセットしたら、キャンセル・← と同じくアカウントの画面に戻る
+// そのアカウントのチャットだけが対象。メッセージのスター（Gmail のスター）は対象にしない。リセットしたら、← と同じくアカウントの画面に戻る
 export function ResetSelect({ app, account, onBack }: { app: MailAppHook; account: string; onBack: () => void }) {
   const { pinnedChats, nameChangedChats } = app.computed;
   // 選んだ項目（"pin:chat:<room>" / "name:chat:<room>"。executeResetSelection の形）。この画面の中だけで持つ
@@ -24,7 +24,7 @@ export function ResetSelect({ app, account, onBack }: { app: MailAppHook; accoun
   );
   return (
     <SheetPage title="設定のリセット" onBack={onBack} footer={
-      <SheetFooter onCancel={onBack}>
+      <SheetFooter>
         <Button variant="danger" disabled={selected.length === 0} onClick={() => { app.actions.executeResetSelection(selected); onBack(); }}>
           リセットする ({selected.length})
         </Button>

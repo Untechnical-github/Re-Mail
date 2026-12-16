@@ -388,7 +388,7 @@ export function FilterTool({ app, steps, nav }: { app: MailAppHook; steps: Filte
   if (screen === "orList") {
     return (
       <SheetPage title="条件（OR）" onBack={nav.back} footer={
-        <SheetFooter onCancel={nav.back}>
+        <SheetFooter>
           <Button disabled={conditionSets.length === 0 || unsupported.length > 0 || sizeInvalid} onClick={() => nav.push("action")}>次へ</Button>
         </SheetFooter>
       }>
@@ -488,7 +488,7 @@ export function FilterTool({ app, steps, nav }: { app: MailAppHook; steps: Filte
     const empty = !sanitizeRawCriteria({ ...rawCriteria, ...extrasCriteria });
     return (
       <SheetPage title="条件（Gmail の形式）" onBack={nav.back} footer={
-        <SheetFooter onCancel={nav.back}>
+        <SheetFooter>
           <Button disabled={empty || sizeInvalid} onClick={() => nav.push("action")}>次へ</Button>
         </SheetFooter>
       }>
@@ -524,7 +524,7 @@ export function FilterTool({ app, steps, nav }: { app: MailAppHook; steps: Filte
     );
     return (
       <SheetPage title="実行する処理（複数選べます）" onBack={nav.back} footer={
-        <SheetFooter onCancel={nav.back}>
+        <SheetFooter>
           <Button disabled={!gmailAction} onClick={() => nav.push("confirm")}>次へ</Button>
         </SheetFooter>
       }>
@@ -597,7 +597,7 @@ export function FilterTool({ app, steps, nav }: { app: MailAppHook; steps: Filte
     const verb = gmailAction ? describeGmailAction(gmailAction, labelNameIn(filterAccountEmail || myEmail)) : "";
     return (
       <SheetPage title="確認" onBack={nav.back} footer={
-        <SheetFooter onCancel={nav.back}>
+        <SheetFooter>
           <Button disabled={!filtersToSave || isSaving} onClick={() => { void handlePrimary(); }}>{isSaving ? "Gmail に保存しています…" : "Gmail に保存"}</Button>
         </SheetFooter>
       }>
@@ -620,7 +620,7 @@ export function FilterTool({ app, steps, nav }: { app: MailAppHook; steps: Filte
   const fieldOptions = (current: TextField): TextField[] => (SELECTABLE_TEXT_FIELDS.includes(current) ? [...SELECTABLE_TEXT_FIELDS] : [...SELECTABLE_TEXT_FIELDS, current]);
   return (
     <SheetPage title={editingSetIndex !== null ? "条件を編集" : "条件を追加"} onBack={nav.back} footer={
-      <SheetFooter onCancel={nav.back}>
+      <SheetFooter>
         <Button onClick={commitDraftAndGoToOrList}>次へ</Button>
       </SheetFooter>
     }>

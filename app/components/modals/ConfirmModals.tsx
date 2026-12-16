@@ -177,7 +177,7 @@ export function ConfirmBlockModal({ app, modal }: { app: MailAppHook; modal: Non
   const [choice, setChoice] = useState<BlockChoice>(DEFAULT_BLOCK_CHOICE);
   return (
     <SheetPage title="チャットをブロック" onClose={safeBack}
-      footer={<SheetFooter onCancel={() => safeBack()}><Button variant="danger" disabled={blockable.length === 0} onClick={() => { void blockChats(blockable, choice); exitAfterAction(); }}>ブロックする</Button></SheetFooter>}>
+      footer={<SheetFooter><Button variant="danger" disabled={blockable.length === 0} onClick={() => { void blockChats(blockable, choice); exitAfterAction(); }}>ブロックする</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 mb-3 leading-relaxed">
         {blockable.length === 1 ? `「${roomDisplayName(blockable[0])}」` : `選択した${blockable.length}件のチャット`}の相手からこれから届くメールを、Gmail のフィルターでゴミ箱へ移します（設定のアカウントの「ブロック」と同じです）。
       </p>

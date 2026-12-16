@@ -56,6 +56,9 @@ export function conditionQueryTerms(set: ConditionSet | undefined, now: number):
   if (name) out.push(`filename:"${name}"`);
   if (set.isCalendarInvite === true || set.attachmentType === "calendar") out.push("filename:ics");
   if (set.size) out.push(`${set.size.comparison}:${set.size.bytes}`);
+  // 添付のサイズの範囲（larger / smaller は境目を含まないので1バイト広げる）
+  if (set.sizeRangeMb?.min) out.push(`larger:${set.sizeRangeMb.min * 1024 * 1024 - 1}`);
+  if (set.sizeRangeMb?.max !== undefined) out.push(`smaller:${set.sizeRangeMb.max * 1024 * 1024 + 1}`);
   if (set.isUnread !== undefined) out.push(set.isUnread ? "is:unread" : "is:read");
   if (set.isStarred === false) out.push("-is:starred");
   if (set.isImportant === false) out.push("-is:important");

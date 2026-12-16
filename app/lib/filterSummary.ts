@@ -27,6 +27,8 @@ function extraLabels(set: ConditionSet, long: boolean): string[] {
   if (set.isGroup !== undefined) p.push(set.isGroup ? "グループ宛て" : "個人宛て");
   if (set.isMailingList !== undefined) p.push(set.isMailingList ? "メーリングリスト" : "メーリングリスト以外");
   if (set.isCalendarInvite !== undefined) p.push(set.isCalendarInvite ? "招待" : "招待以外");
+  if (set.recipientCount) p.push(`宛先${set.recipientCount.min ?? 0}〜${set.recipientCount.max ?? "…"}人`);
+  if (set.sizeRangeMb) p.push(`添付${set.sizeRangeMb.min ?? 0}〜${set.sizeRangeMb.max ?? "…"}MB`);
   return p;
 }
 

@@ -243,11 +243,11 @@ export function SheetPage({ title, onBack, onClose, footer, children, bodyClassN
     </>
   );
 }
-// フッター：主ボタン（保存・次へ・決定・適用・削除する など）は右下、キャンセルは左下（← と同じ動き）。主ボタンの無い画面には置かない
-export function SheetFooter({ onCancel, children }: { onCancel?: () => void; children: ReactNode }) {
+// フッター：主ボタン（保存・次へ・決定・適用・削除する・検索 など）だけを右下に置く。主ボタンの無い画面には置かない。
+// 左下のキャンセル・戻るは 2026-12-16 に無くした（見出しの ← ／ × と役割が重なるため。やめるときは ← か ×）
+export function SheetFooter({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-line flex-shrink-0">
-      {onCancel ? <Button variant="ghost" onClick={onCancel}>キャンセル</Button> : <span />}
+    <div className="flex items-center justify-end gap-3 px-4 py-3 border-t border-line flex-shrink-0">
       <div className="flex items-center gap-2 min-w-0">{children}</div>
     </div>
   );

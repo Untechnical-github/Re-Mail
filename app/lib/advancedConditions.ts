@@ -130,10 +130,41 @@ export function cleanConditionSet<S extends AdvancedSet>(s: S): S | null {
   return Object.keys(next).length > 0 ? next : null;
 }
 
+// ---- 検索の数字の範囲（宛先の人数・添付のサイズ。2026-12-16。数字だけの入力欄で下限・上限を入れる） ----
+// 上限（これより上は入れられない。超えた入力はこの値に丸める）と既定値（下限0・上限＝この値。既定値のままの端は条件にしない）
+export const MAX_SEARCH_RECIPIENTS = 500;
+export const MAX_SEARCH_SIZE_MB = 25;
+export type NumberRange = { min?: number; max?: number };
+// 入力欄の文字を数にする：数字（全角も）以外は捨て、空なら undefined（＝既定値）。上限を超えたら上限に丸める
+export function parseRangeInput(text: string, limit: number): number | undefined {
+  const digits = String(text || "").replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[^0-9]/g, "").slice(0, 6);
+  if (!digits) return undefined;
+  return Math.min(Number(digits), limit);
+}
+// 下限が上限を超えているか（空の端は既定値として比べる）。このときは「検索」を押せなくし、欄の下で伝える
+export function rangeInverted(r: NumberRange | undefined, limit: number): boolean {
+  return !!r && (r.min ?? 0) > (r.max ?? limit);
+}
+// 判定に使う形：既定値の端（下限0・上限＝上限値）は落とし、両端とも無ければ undefined（条件なし）
+export function normalizeRange(r: NumberRange | undefined, limit: number): NumberRange | undefined {
+  if (!r) return undefined;
+  const out: NumberRange = {};
+  if (r.min !== undefined && r.min > 0) out.min = Math.min(r.min, limit);
+  if (r.max !== undefined && r.max < limit) out.max = Math.max(0, r.max);
+  return out.min !== undefined || out.max !== undefined ? out : undefined;
+}
+
 // 検索の詳細条件：条件セットは1つだけ（OR を使わない。2つ目以降は捨てる）
-// 入力中の空の語などは落とす（判定に使う形）
+// 入力中の空の語・既定値のままの数字の範囲などは落とす（判定に使う形）
 export function searchAdvanced(c: AdvancedCriteria): AdvancedCriteria {
-  const first = c.conditionSets[0] ? cleanConditionSet(c.conditionSets[0]) : null;
+  const raw = c.conditionSets[0];
+  if (!raw) return { ...c, conditionSets: [] };
+  const withRanges: AdvancedSet = { ...raw };
+  const people = normalizeRange(raw.recipientCount, MAX_SEARCH_RECIPIENTS);
+  const size = normalizeRange(raw.sizeRangeMb, MAX_SEARCH_SIZE_MB);
+  if (people) withRanges.recipientCount = people; else delete withRanges.recipientCount;
+  if (size) withRanges.sizeRangeMb = size; else delete withRanges.sizeRangeMb;
+  const first = cleanConditionSet(withRanges);
   return { ...c, conditionSets: first ? [first] : [] };
 }
 

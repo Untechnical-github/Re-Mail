@@ -59,14 +59,15 @@ describe("∨の選択肢と日付選択の出し方", () => {
   it("シートの中の選択（検索の「すべて」「含む」など）は OptionSheet を使う", () => {
     expect(fnBody("Select")).toMatch(/open && modal && <OptionSheet/);
   });
-  it("複数選択の∨（検索のアドレス・ラベル、タブの受け取ったアドレス）も、行の中に開かず body 直下のモーダルの上のモーダルにする", () => {
+  it("複数選択の∨（検索のアドレス、タブの受け取ったアドレス）も、行の中に開かず body 直下のモーダルの上のモーダルにする", () => {
     const body = fnBody("MultiPickRow");
     expect(body).toMatch(/<Sheet [^>]*\bportal\b/);
     expect(body).toMatch(/<SheetHeader title=\{label\} onClose=\{close\}/);
     expect(body).not.toContain("useSubSheetNav");
     const search = readFileSync("app/components/modals/SearchModal.tsx", "utf8");
     expect(search).toContain('<MultiPickRow label="アドレス"');
-    expect(search).toContain('<MultiPickRow label="ラベル"');
+    // 検索のラベルの条件は 2026-12-16 に廃止（タブの条件で選ぶ）
+    expect(search).not.toContain('<MultiPickRow label="ラベル"');
     expect(search).not.toContain("expandRow");
     expect(readFileSync("app/components/modals/AdvancedConditionsEditor.tsx", "utf8")).toContain('<MultiPickRow label="受け取ったアドレス"');
   });

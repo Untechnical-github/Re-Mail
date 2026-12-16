@@ -56,7 +56,7 @@ export function TabEdit({ app, step, push, back }: { app: MailAppHook; step: Tab
     const detailOn = Object.keys(detail).length > 0;
     return (
       <SheetPage title={setIndex === "new" ? "条件セットを追加" : "条件セットを編集"} onBack={back} bodyClassName="pb-4"
-        footer={<SheetFooter onCancel={back}><Button onClick={commitSet}>決定</Button></SheetFooter>}>
+        footer={<SheetFooter><Button onClick={commitSet}>決定</Button></SheetFooter>}>
         <div className="px-3 pb-2 border-b border-line">
           <TextRulesEditor rules={textRules || []} onChange={(r) => setDraft(r.length > 0 ? { ...draft, textRules: r } : detail)} title="キーワード" addLabel="＋キーワードを追加" />
         </div>
@@ -72,7 +72,7 @@ export function TabEdit({ app, step, push, back }: { app: MailAppHook; step: Tab
     return (
       <SheetPage title={editingId === "new" ? "タブを追加" : "タブの条件"} onBack={back}
         footer={
-          <SheetFooter onCancel={back}>
+          <SheetFooter>
             <Button onClick={save} disabled={!hasAdvanced(value)}>保存</Button>
           </SheetFooter>
         }>

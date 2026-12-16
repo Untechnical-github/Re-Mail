@@ -2,7 +2,7 @@ import type { ReactNode, RefObject } from "react";
 import { Button, Checkbox, DatePicker, FIELD_INPUT, MultiPickRow, Select } from "../kit";
 import type { FindBarBoxKey, TextField, TextRule } from "../../lib/filterMatch";
 import { TEXT_FIELD_LABELS } from "../../lib/filterSummary";
-import { ADVANCED_BOX_LABELS, placeChoices, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
+import { ADVANCED_BOX_LABELS, placeChoices, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, MAX_SEARCH_SIZE_MB, parseRangeInput, rangeInverted, type NumberRange, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
 import type { AttachmentKind, DatePreset, MailCategory } from "../../lib/filterMatch";
 
 // 検索とタブで共通の「詳細条件」の部品（README §14.7・§14.3）。以前の Re:Mail 独自フィルターの条件画面を、絞り込み用の部品にしたもの。
@@ -118,11 +118,36 @@ export function PlacesPicker({ value, onChange, note = "選ばなければすべ
   );
 }
 
+// 数字だけの入力欄の下限・上限（検索の宛先の人数・添付のサイズ。2026-12-16）。空の欄は既定値（下限0・上限 limit）として扱い、placeholder に出す。
+// 数字以外は受け付けず、limit を超えた入力は limit に丸める（lib/advancedConditions.ts の parseRangeInput）。下限が上限を超えたら欄の下で伝える（「検索」は押せない）
+function NumberRangeField({ label, unit, limit, value, onChange }: { label: string; unit: string; limit: number; value: NumberRange | undefined; onChange: (v: NumberRange | undefined) => void }) {
+  const put = (k: "min" | "max", text: string) => {
+    const next: NumberRange = { ...value, [k]: parseRangeInput(text, limit) };
+    if (next[k] === undefined) delete next[k];
+    onChange(next.min === undefined && next.max === undefined ? undefined : next);
+  };
+  const field = "w-24 bg-sunken text-sm text-fg-2 rounded-xl px-3 min-h-9 pointer-coarse:min-h-tap focus:outline-none focus:ring-2 focus:ring-primary";
+  return (
+    <div>
+      <div className="text-xs font-bold text-muted mb-1">{label}（{unit}。0〜{limit}）</div>
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+        <input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={`${label}の下限`} placeholder="0" value={value?.min ?? ""} onChange={(e) => put("min", e.target.value)} className={field} />
+        <span>〜</span>
+        <input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={`${label}の上限`} placeholder={String(limit)} value={value?.max ?? ""} onChange={(e) => put("max", e.target.value)} className={field} />
+        <span>{unit}</span>
+      </div>
+      {rangeInverted(value, limit) && <div role="alert" className="text-[11px] text-danger-fg mt-1">下限が上限を超えています。下限を上限以下にすると「検索」を押せます</div>}
+    </div>
+  );
+}
+
 // 条件セット1つの入力（場所・受け取ったアドレス・方向・テキスト条件・期間・添付・返信・転送・未読・形式。どれも AND）。
 // showText が false なら、テキスト条件を出さない（検索はキーワードの欄の下に出すので、ここでは重ねない）。
-// ownAddressOptions は受け取ったアドレスの選択肢（2つ以上あるか、もう選んであるときだけ出す。検索はアドレスの選択が別にあるので渡さない）
-export function ConditionSetForm({ value, onChange, showText = true, ownAddressOptions, placesNote }: {
-  value: AdvancedSet; onChange: (v: AdvancedSet) => void; showText?: boolean; ownAddressOptions?: string[]; placesNote?: string;
+// ownAddressOptions は受け取ったアドレスの選択肢（2つ以上あるか、もう選んであるときだけ出す。検索はアドレスの選択が別にあるので渡さない）。
+// search のとき（検索画面。2026-12-16）：カテゴリ・スター・重要マーク・カレンダーの招待は出さず（検索はタブの条件で選ぶ）、期間は開始・終了の日付だけを常に出し、
+// 宛先の人数・添付のサイズは数字の下限・上限にする。タブの条件の画面（search でない）は今のまま
+export function ConditionSetForm({ value, onChange, showText = true, ownAddressOptions, placesNote, search = false }: {
+  value: AdvancedSet; onChange: (v: AdvancedSet) => void; showText?: boolean; ownAddressOptions?: string[]; placesNote?: string; search?: boolean;
 }) {
   const set = <K extends keyof AdvancedSet>(k: K, v: AdvancedSet[K] | undefined) => {
     const next = { ...value };
@@ -139,7 +164,7 @@ export function ConditionSetForm({ value, onChange, showText = true, ownAddressO
         <MultiPickRow label="受け取ったアドレス" value={(value.ownAddresses?.length ?? 0) === 0 ? "問わない" : value.ownAddresses!.join("・")} footnote="選ばなければ問わない">
           <div className="flex flex-wrap gap-1.5 text-xs font-bold">
             {ownShown.map(a => (
-              <button key={a} type="button" title={a} aria-pressed={!!value.ownAddresses?.includes(a)} onClick={() => set("ownAddresses", toggleIn(value.ownAddresses, a))} className={`${pill(!!value.ownAddresses?.includes(a))} truncate max-w-[220px]`}>{a}</button>
+              <button key={a} type="button" title={a} aria-pressed={!!value.ownAddresses?.includes(a)} onClick={() => set("ownAddresses", toggleIn(value.ownAddresses, a))} className={`${pill(!!value.ownAddresses?.includes(a))} max-w-full break-all text-left py-1.5`}>{a}</button>
             ))}
           </div>
         </MultiPickRow>
@@ -154,13 +179,13 @@ export function ConditionSetForm({ value, onChange, showText = true, ownAddressO
         <div className="text-[11px] text-faint mt-1">受信／送信を選ぶと、この条件セットのほかの条件もそのメールだけに当てます（「相手」は受信なら差出人、送信なら宛先）</div>
       </div>
 
-      <div>
+      {!search && <div>
         <div className="text-xs font-bold text-muted mb-1">カテゴリ（Gmail の受信トレイのタブ）</div>
         <div className="flex flex-wrap gap-1.5 text-xs font-bold">
           <button type="button" onClick={() => set("category", undefined)} className={pill(!value.category)}>問わない</button>
           {MAIL_CATEGORIES.map(c => <button key={c} type="button" onClick={() => set("category", c as MailCategory)} className={pill(value.category === c)}>{MAIL_CATEGORY_LABELS[c]}</button>)}
         </div>
-      </div>
+      </div>}
 
       <div>
         <div className="text-xs font-bold text-muted mb-1">差出人のドメイン</div>
@@ -170,7 +195,16 @@ export function ConditionSetForm({ value, onChange, showText = true, ownAddressO
 
       {showText && <TextRulesEditor rules={rules} onChange={(r) => set("textRules", r.length > 0 ? r : undefined)} />}
 
-      <div>
+      {search ? (
+        <div>
+          <div className="text-xs font-bold text-muted mb-1">期間（方向が受信なら受け取った期間、送信なら送った期間。入れなければ指定なし）</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <DatePicker label="開始日" className="w-40" value={value.dateRange?.from || ""} onChange={(v) => set("dateRange", { ...value.dateRange, from: v || undefined })} />
+            <span className="text-xs text-faint">〜</span>
+            <DatePicker label="終了日" className="w-40" value={value.dateRange?.to || ""} onChange={(v) => set("dateRange", { ...value.dateRange, to: v || undefined })} />
+          </div>
+        </div>
+      ) : <div>
         <div className="text-xs font-bold text-muted mb-1">期間（方向が受信なら受け取った期間、送信なら送った期間）</div>
         <div className="flex flex-wrap gap-1.5 text-xs font-bold mb-1.5">
           <button type="button" onClick={() => set("datePreset", undefined)} className={pill(!value.datePreset)}>指定しない</button>
@@ -184,7 +218,7 @@ export function ConditionSetForm({ value, onChange, showText = true, ownAddressO
             <DatePicker label="終了日" className="w-40" value={value.dateRange?.to || ""} onChange={(v) => set("dateRange", { ...value.dateRange, to: v || undefined })} />
           </div>
         )}
-      </div>
+      </div>}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <ThreeWayToggle label="リンク" value={toThree(value.hasLink)} onChange={(v) => set("hasLink", fromThree(v))} yesLabel="含む" noLabel="含まない" />
@@ -192,11 +226,13 @@ export function ConditionSetForm({ value, onChange, showText = true, ownAddressO
         <ThreeWayToggle label="返信メール" value={toThree(value.isReply)} onChange={(v) => set("isReply", fromThree(v))} yesLabel="はい" noLabel="いいえ" />
         <ThreeWayToggle label="転送メール" value={toThree(value.isForward)} onChange={(v) => set("isForward", fromThree(v))} yesLabel="はい" noLabel="いいえ" />
         <ThreeWayToggle label="未読・既読" value={toThree(value.isUnread)} onChange={(v) => set("isUnread", fromThree(v))} yesLabel="未読" noLabel="既読" />
-        <ThreeWayToggle label="スター" value={toThree(value.isStarred)} onChange={(v) => set("isStarred", fromThree(v))} yesLabel="スター付き" noLabel="なし" />
-        <ThreeWayToggle label="重要マーク" value={toThree(value.isImportant)} onChange={(v) => set("isImportant", fromThree(v))} yesLabel="重要" noLabel="なし" />
-        <ThreeWayToggle label="宛て先の人数" value={toThree(value.isGroup)} onChange={(v) => set("isGroup", fromThree(v))} yesLabel="グループ宛て" noLabel="個人宛て" />
+        {!search && <>
+          <ThreeWayToggle label="スター" value={toThree(value.isStarred)} onChange={(v) => set("isStarred", fromThree(v))} yesLabel="スター付き" noLabel="なし" />
+          <ThreeWayToggle label="重要マーク" value={toThree(value.isImportant)} onChange={(v) => set("isImportant", fromThree(v))} yesLabel="重要" noLabel="なし" />
+          <ThreeWayToggle label="宛先の人数" value={toThree(value.isGroup)} onChange={(v) => set("isGroup", fromThree(v))} yesLabel="グループ宛て" noLabel="個人宛て" />
+        </>}
         <ThreeWayToggle label="メーリングリスト経由" value={toThree(value.isMailingList)} onChange={(v) => set("isMailingList", fromThree(v))} yesLabel="はい" noLabel="いいえ" />
-        <ThreeWayToggle label="カレンダーの招待" value={toThree(value.isCalendarInvite)} onChange={(v) => set("isCalendarInvite", fromThree(v))} yesLabel="はい" noLabel="いいえ" />
+        {!search && <ThreeWayToggle label="カレンダーの招待" value={toThree(value.isCalendarInvite)} onChange={(v) => set("isCalendarInvite", fromThree(v))} yesLabel="はい" noLabel="いいえ" />}
         <div>
           <div className="text-xs font-bold text-muted mb-1">形式</div>
           <div className="flex flex-wrap gap-1.5 text-xs font-bold">
@@ -206,6 +242,7 @@ export function ConditionSetForm({ value, onChange, showText = true, ownAddressO
           </div>
         </div>
       </div>
+      {search && <NumberRangeField label="宛先の人数" unit="人" limit={MAX_SEARCH_RECIPIENTS} value={value.recipientCount} onChange={(r) => set("recipientCount", r)} />}
       <div>
         <div className="text-xs font-bold text-muted mb-1">宛先の役割（受信は自分がいた欄。送信は相手がいる欄）</div>
         <div className="flex flex-wrap gap-1.5 text-xs font-bold">
@@ -227,7 +264,9 @@ export function ConditionSetForm({ value, onChange, showText = true, ownAddressO
         </div>
       </div>
 
-      <div>
+      {search ? (
+        <NumberRangeField label="添付のサイズ" unit="MB" limit={MAX_SEARCH_SIZE_MB} value={value.sizeRangeMb} onChange={(r) => set("sizeRangeMb", r)} />
+      ) : <div>
         <div className="text-xs font-bold text-muted mb-1">サイズ</div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Select label="サイズの条件" className="w-40" value={(value.size?.comparison || "") as "" | "larger" | "smaller"}
@@ -242,8 +281,8 @@ export function ConditionSetForm({ value, onChange, showText = true, ownAddressO
             </>
           )}
         </div>
-      </div>
-      <div className="text-[11px] text-faint">本文の語・添付・返信・転送・形式・招待・リンクは、本文を読み込んだメールだけで判定します（読み込んでいないメールは一致させません。検索では「検索」を押したときに必要な分を読み込みます）。サイズ・メーリングリストは、分からない古いメールには一致させません</div>
+      </div>}
+      <div className="text-[11px] text-faint">本文の語・添付・返信・転送・形式{search ? "" : "・招待"}・リンクは、本文を読み込んだメールだけで判定します（読み込んでいないメールは一致させません。検索では「検索」を押したときに必要な分を読み込みます）。サイズ・メーリングリストは、分からない古いメールには一致させません</div>
     </div>
   );
 }
