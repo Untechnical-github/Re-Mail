@@ -67,13 +67,14 @@ export function conditionQueryTerms(set: ConditionSet | undefined, now: number):
 
 // 対象から Gmail に送る語（2026-12-16 に対象を複数選べるようにした）。「含む」のときだけ：
 // 件名か本文を選んでいれば語のまま（Gmail の語の検索。差出人・宛先も見るので広めに取り込み、手元で絞る）、
-// 差出人・宛先だけなら from:(語) / to:(語)（両方なら OR）。相手の名前・アドレスだけと「含まない」は語を Gmail に送らない（手元の判定だけ）
+// 差出人・宛先・添付ファイル名だけなら from:(語) / to:(語) / filename:(語)（複数なら OR）。相手の名前・アドレスだけと「含まない」は語を Gmail に送らない（手元の判定だけ）
 export function targetQuery(targets: readonly string[], mode: string, keyword: string): { keyword: string; term: string } {
   const k = clean(keyword);
   if (!k || mode !== "contains") return { keyword: "", term: "" };
   if (targets.includes("subject") || targets.includes("body")) return { keyword: keyword.trim(), term: "" };
   const heads = (["from", "to"] as const).filter(t => targets.includes(t)).map(t => `${t}:("${k}")`);
-  return { keyword: "", term: heads.length === 2 ? `(${heads.join(" OR ")})` : heads[0] || "" };
+  if (targets.includes("attachmentName")) heads.push(`filename:("${k}")`);
+  return { keyword: "", term: heads.length >= 2 ? `(${heads.join(" OR ")})` : heads[0] || "" };
 }
 
 export type ServerSearchPlan = {

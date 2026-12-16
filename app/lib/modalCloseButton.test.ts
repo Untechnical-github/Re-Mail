@@ -20,7 +20,7 @@ describe("モーダルの × と中央の主ボタン", () => {
   it("SheetFooter は既定で中央、end を付けたときだけ右（検索ボタン）", () => {
     const kit = read("app/components/kit.tsx");
     expect(kit).toMatch(/end \? "justify-end" : "justify-center"/);
-    expect(read("app/components/modals/SearchModal.tsx")).toContain("<SheetFooter end>");
+    expect(read("app/components/modals/SearchModal.tsx")).toContain("<SheetFooter>");
   });
   it.each(MODAL_FILES)("%s にキャンセルのボタンが無い", (f) => {
     expect(read(f)).not.toContain(">キャンセル<");

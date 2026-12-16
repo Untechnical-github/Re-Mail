@@ -50,13 +50,13 @@ describe("2. 左下のキャンセル・戻るの廃止（× ／ ← と重な�
   });
 });
 
-describe("3. 検索ボタンは右下に固定", () => {
+describe("3. 検索ボタンは固定表示のまま中央", () => {
   it("条件の画面の検索ボタンはスクロールする中身の外の SheetFooter にあり、キーワードの欄の横には無い", () => {
     const v = conditionsView();
-    const footer = v.slice(v.indexOf("<SheetFooter end>"));
+    const footer = v.slice(v.indexOf("<SheetFooter>"));
     expect(footer).toContain("runSearch");
     expect(footer).toMatch(/isServerSearching \? "検索中…" : "検索"/);
-    expect(v.slice(0, v.indexOf("<SheetFooter end>"))).not.toContain("trailing=");
+    expect(v.slice(0, v.indexOf("<SheetFooter>"))).not.toContain("trailing=");
   });
   it("検索の実行は検索ボタンと Enter だけ（入力中には動かない）", () => {
     const v = conditionsView();
@@ -149,11 +149,11 @@ describe("7. カテゴリ→タブ（検索だけ）・スター・重要マー�
     expect(emailInSearchTabs(["group", "starred"], "r2", { starred: false }, roomsOf, filterOf)).toBe(false);
     expect(emailInSearchTabs([], undefined, { starred: false }, roomsOf, filterOf)).toBe(true);
   });
-  it("タブの判定は一覧と同じ仕組み（listForChatTab・tabEmailFilter）を使い、タブだけでも検索できる", () => {
+  it("タブの判定は一覧と同じ仕組み（listForChatTab・tabEmailFilter）を使い、タブだけでは検索できない", () => {
     const s = search();
     expect(s).toContain("app.computed.listForChatTab(tab, ALL_ACCOUNT_TAB)");
     expect(s).toContain("app.computed.tabEmailFilter(tab)");
-    expect(s).toContain("|| pickedTabs.length > 0");
+    expect(s).not.toContain("|| pickedTabs.length > 0");
   });
   it("タブの条件の画面（TabEdit）は今までどおり search を付けずに使う", () => {
     expect(read("app/components/modals/TabEdit.tsx")).toContain("<ConditionSetForm value={draft} onChange={setDraft} showText={false} ownAddressOptions={ownOptions} />");

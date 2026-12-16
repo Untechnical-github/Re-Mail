@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SEARCH_TARGETS, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, backToConditions, type AppliedSearch, type SearchView } from "./searchRun";
+import { SEARCH_TARGETS, searchTargetChoices, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, backToConditions, type AppliedSearch, type SearchView } from "./searchRun";
 import { targetQuery } from "./searchQuery";
 import { EMPTY_ADVANCED } from "./advancedConditions";
 
@@ -9,8 +9,8 @@ const mail = { subject: "見積の件", body: "請求書を送ります", from: 
 const draft = (o: Partial<AppliedSearch> = {}): AppliedSearch => ({ keyword: "見積", targets: [...SEARCH_TARGETS], mode: "contains", advanced: EMPTY_ADVANCED, tabs: [], addrFilter: [], boxes: [], ...o });
 
 describe("検索の対象と区分（2026-12-16 から対象は複数選ぶ）", () => {
-  it("対象は 相手の名前／相手のアドレス／差出人／宛先／件名／本文 の6つ（「すべて」の選択肢は無い。全部選んだら∨に[すべて]）", () => {
-    expect(SEARCH_TARGETS).toEqual(["recipientName", "recipientAddress", "from", "to", "subject", "body"]);
+  it("対象は 相手の名前／相手のアドレス／差出人／宛先／件名／本文 の6つ＋添付ファイル名（「あり」のときだけ選べる）（「すべて」の選択肢は無い。全部選んだら∨に[すべて]）", () => {
+    expect(SEARCH_TARGETS).toEqual(["recipientName", "recipientAddress", "from", "to", "subject", "body", "attachmentName"]);
   });
   it("全部選ぶと、チャット（名前・アドレスのどれか）とメール（差出人・宛先・件名・本文のどれか）の2つの区分", () => {
     expect(searchSections(SEARCH_TARGETS, true)).toEqual(["room", "mail"]);
@@ -140,5 +140,22 @@ describe("Gmail の検索式（対象から）", () => {
     expect(targetQuery(SEARCH_TARGETS, "not_contains", "a")).toEqual({ keyword: "", term: "" });
     expect(targetQuery(["recipientName", "recipientAddress"], "contains", "a")).toEqual({ keyword: "", term: "" });
     expect(targetQuery(["from"], "contains", "  ")).toEqual({ keyword: "", term: "" });
+  });
+});
+
+describe("添付ファイル名の対象（2026-12-16）", () => {
+  const mail = { subject: "資料", body: "本文", attachments: [{ filename: "Invoice-2026.pdf" }] };
+  it("添付ファイル名に含むメールだけ一致し、含まないは逆", () => {
+    expect(emailMatchesSection(mail, "attachmentName", "contains", "invoice", ["attachmentName"])).toBe(true);
+    expect(emailMatchesSection(mail, "attachmentName", "contains", "zip", ["attachmentName"])).toBe(false);
+    expect(emailMatchesSection(mail, "attachmentName", "not_contains", "invoice", ["attachmentName"])).toBe(false);
+    expect(emailMatchesSection(mail, "mail", "contains", "invoice", ["subject", "attachmentName"])).toBe(true);
+  });
+  it("添付が分からない（本文未取得）メールは、含まないでは一致させない", () => {
+    expect(emailMatchesSection({ subject: "資料", partial: true }, "attachmentName", "not_contains", "zip", ["attachmentName"])).toBe(false);
+  });
+  it("対象の選択肢は添付ファイルが「あり」のときだけ添付ファイル名を含む", () => {
+    expect(searchTargetChoices(true)).toContain("attachmentName");
+    expect(searchTargetChoices(false)).not.toContain("attachmentName");
   });
 });

@@ -4,21 +4,23 @@
 import type { FindBarBoxKey } from "./filterMatch";
 import type { AdvancedCriteria } from "./advancedConditions";
 
-export type SearchTarget = "recipientName" | "recipientAddress" | "from" | "to" | "subject" | "body";
+export type SearchTarget = "recipientName" | "recipientAddress" | "from" | "to" | "subject" | "body" | "attachmentName";
 export type SearchMode = "contains" | "not_contains";
-export const SEARCH_TARGETS: readonly SearchTarget[] = ["recipientName", "recipientAddress", "from", "to", "subject", "body"];
+export const SEARCH_TARGETS: readonly SearchTarget[] = ["recipientName", "recipientAddress", "from", "to", "subject", "body", "attachmentName"];
 export const SEARCH_TARGET_LABELS: Record<SearchTarget, string> = {
-  recipientName: "相手の名前", recipientAddress: "相手のアドレス", from: "差出人", to: "宛先", subject: "件名", body: "本文",
+  recipientName: "相手の名前", recipientAddress: "相手のアドレス", from: "差出人", to: "宛先", subject: "件名", body: "本文", attachmentName: "添付ファイル名",
 };
+// 選べる対象。添付ファイル名は添付ファイルを「あり」にしたときだけ（2026-12-16）
+export const searchTargetChoices = (hasAttachment: boolean): readonly SearchTarget[] => hasAttachment ? SEARCH_TARGETS : SEARCH_TARGETS.filter(t => t !== "attachmentName");
 export const SEARCH_MODE_LABELS: Record<SearchMode, string> = { contains: "含む", not_contains: "含まない" };
 // チャット（相手）を見る対象と、メールを見る対象
 const ROOM_TARGETS = ["recipientName", "recipientAddress"] as const;
-const MAIL_TARGETS = ["from", "to", "subject", "body"] as const;
+const MAIL_TARGETS = ["from", "to", "subject", "body", "attachmentName"] as const;
 type MailTarget = typeof MAIL_TARGETS[number];
 const mailTargetsOf = (targets: readonly SearchTarget[]): MailTarget[] => MAIL_TARGETS.filter(t => targets.includes(t));
 
 // 結果の区分。チャット（相手）の一覧は recipient / address / room、メールの一覧は subject / body / from / to / mail
-export type SearchSection = "recipient" | "address" | "room" | "subject" | "body" | "from" | "to" | "mail";
+export type SearchSection = "recipient" | "address" | "room" | "subject" | "body" | "from" | "to" | "attachmentName" | "mail";
 export const isRoomSection = (s: SearchSection): boolean => s === "recipient" || s === "address" || s === "room";
 export function sectionTitle(s: SearchSection, hasKeyword: boolean): string {
   switch (s) {
@@ -29,6 +31,7 @@ export function sectionTitle(s: SearchSection, hasKeyword: boolean): string {
     case "body": return "本文";
     case "from": return "差出人";
     case "to": return "宛先";
+    case "attachmentName": return "添付ファイル名";
     case "mail": return hasKeyword ? "メール" : "条件に合うメール";
   }
 }
@@ -45,7 +48,7 @@ export type AppliedSearch = {
 };
 
 // 出す区分。キーワードが空なら対象・含む／含まないは効かず、詳細条件に合うメールだけを出す。
-// キーワードがあれば、チャットの区分（相手の名前・アドレスの両方なら「チャット」）とメールの区分（差出人・宛先・件名・本文の2つ以上なら「メール」）を1つずつまで
+// キーワードがあれば、チャットの区分（相手の名前・アドレスの両方なら「チャット」）とメールの区分（差出人・宛先・件名・本文・添付ファイル名の2つ以上なら「メール」）を1つずつまで
 export function searchSections(targets: readonly SearchTarget[], hasKeyword: boolean): SearchSection[] {
   if (!hasKeyword) return ["mail"];
   const out: SearchSection[] = [];
@@ -69,7 +72,7 @@ export function roomMatchesSection(room: { label: string; originalName: string; 
   return mode === "contains" ? hit : !hit;
 }
 
-type MailText = { subject?: string; body?: string; from?: string; to?: string; cc?: string };
+type MailText = { subject?: string; body?: string; from?: string; to?: string; cc?: string; partial?: boolean; attachments?: { filename?: string }[] };
 // メールが区分に合うか。「メール」の区分は選んだ対象（差出人・宛先・件名・本文。無ければ件名・本文）のどれかに含むか。
 // 本文を取っていないメールは、本文を見る「含まない」では一致させない（含むか分からないため。README §11.1 と同じ）
 export function emailMatchesSection(e: MailText, section: SearchSection, mode: SearchMode, kwLower: string, targets: readonly SearchTarget[] = ["subject", "body"]): boolean {
@@ -77,10 +80,11 @@ export function emailMatchesSection(e: MailText, section: SearchSection, mode: S
   if (!kwLower) return false;
   const picked = mailTargetsOf(targets);
   const fields: MailTarget[] = section === "mail" ? (picked.length > 0 ? picked : ["subject", "body"]) : (MAIL_TARGETS as readonly string[]).includes(section) ? [section as MailTarget] : [];
-  const hitOf = (f: MailTarget) => f === "subject" ? has(e.subject, kwLower) : f === "body" ? has(e.body, kwLower) : f === "from" ? has(e.from, kwLower) : has(e.to, kwLower) || has(e.cc, kwLower);
+  const hitOf = (f: MailTarget) => f === "subject" ? has(e.subject, kwLower) : f === "body" ? has(e.body, kwLower) : f === "from" ? has(e.from, kwLower) : f === "attachmentName" ? (e.attachments || []).some(a => has(a.filename, kwLower)) : has(e.to, kwLower) || has(e.cc, kwLower);
   const hit = fields.some(hitOf);
   if (mode === "contains") return hit;
-  const known = hit || !fields.includes("body") || !!e.body;
+  // 添付ファイル名も、本文を取っていない（添付が分からない）メールは「含まない」では一致させない
+  const known = hit || ((!fields.includes("body") || !!e.body) && (!fields.includes("attachmentName") || !e.partial));
   return known && !hit;
 }
 
