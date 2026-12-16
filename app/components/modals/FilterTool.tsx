@@ -131,7 +131,6 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   // 受け取ったアドレスの条件（そのアカウントの自分のアドレスから複数選ぶ。空＝全アドレス。README §7.7）
   const [ownAddrFilter, setOwnAddrFilter] = useState<string[]>([]);
   const myEmail = app.auth?.session?.user?.email || "";
-  const linkedAccounts: string[] = app.state.linkedAccounts || [];
 
   const clearDraft = () => {
     setDraftHidden({});
@@ -374,9 +373,6 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
       <SubSheet open={editorOpen} onClose={() => setEditorOpen(false)} label={editing ? "フィルターを編集" : "新しいフィルター"} z="z-[65]"
         footer={<SheetFooter><Button disabled={!filtersToSave || isSaving} onClick={() => { void handlePrimary(); }}>{isSaving ? "Gmail に保存しています…" : "Gmail に保存"}</Button></SheetFooter>}>
         <div className="space-y-4">
-          {linkedAccounts.length > 0 && (
-            <div className="text-[11px] text-faint truncate">{account} の Gmail のフィルター（このアカウントのメールにだけ効きます）</div>
-          )}
           {rawMode ? (
             <>
               <div className="text-[11px] text-faint">純正 Gmail のフィルターの作成画面と同じ欄です。入れた文字は Gmail の検索式としてそのまま使われます（OR・label: なども使えます）</div>
@@ -547,11 +543,6 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   return (
     <>
       <SheetHeader title="フィルター" onBack={nav.back} />
-      {linkedAccounts.length > 0 && (
-        <div className="flex-shrink-0 px-4">
-          <div className="text-[11px] text-faint truncate mb-2">{acc} の Gmail のフィルター（このアカウントのメールにだけ効きます）</div>
-        </div>
-      )}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-24">
         <div className="space-y-2">
           <FilterAccessNotice account={acc} status={state?.status} sessionEmail={myEmail} onRetry={() => { void app.actions.loadFilters(acc); }} />
