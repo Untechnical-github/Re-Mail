@@ -565,7 +565,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           </div>
         </div>
         {/* 検索ボタンは右下に固定（スクロールしても見える。ほかの画面の「保存」と同じ）。結果を出すのも、Gmail 本体への検索・本文の取得も、このボタン（か Enter）を押したときだけ */}
-        <SheetFooter>
+        <SheetFooter end>
           <Button onClick={() => { void runSearch(); }} disabled={isServerSearching || !canSearch}>{isServerSearching ? "検索中…" : "検索"}</Button>
         </SheetFooter>
         </>

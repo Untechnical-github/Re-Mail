@@ -243,11 +243,12 @@ export function SheetPage({ title, onBack, onClose, footer, children, bodyClassN
     </>
   );
 }
-// フッター：主ボタン（保存・次へ・決定・適用・削除する・検索 など）だけを右下に置く。主ボタンの無い画面には置かない。
-// 左下のキャンセル・戻るは 2026-12-16 に無くした（見出しの ← ／ × と役割が重なるため。やめるときは ← か ×）
-export function SheetFooter({ children }: { children: ReactNode }) {
+// フッター：主ボタン（保存・次へ・決定・適用・削除する など）だけを中央に置く。主ボタンの無い画面には置かない。
+// 左下のキャンセル・戻るは 2026-12-16 に無くした（見出しの ← ／ × と役割が重なるため。やめるときは ← か ×）。
+// 位置を決めたボタン（検索の右下固定）は end を付ける
+export function SheetFooter({ children, end = false }: { children: ReactNode; end?: boolean }) {
   return (
-    <div className="flex items-center justify-end gap-3 px-4 py-3 border-t border-line flex-shrink-0">
+    <div className={cx("flex items-center gap-3 px-4 py-3 border-t border-line flex-shrink-0", end ? "justify-end" : "justify-center")}>
       <div className="flex items-center gap-2 min-w-0">{children}</div>
     </div>
   );

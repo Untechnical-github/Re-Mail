@@ -3,6 +3,7 @@
 // 書式のボタンは、文字を選んだとき（選んだ範囲の近くの小さなバー）と、送信スペースを開いて「Aa」を押したとき（すべての書式）だけ出す
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ComposeEditorController, editorSrcDoc, type EditorFormatState, type InlineImage } from "../lib/composeEditor";
+import { Button, Sheet, SheetFooter, SheetPage } from "./kit";
 import { GMAIL_COLORS, GMAIL_FONTS, GMAIL_SIZES, type ImageSizeMode } from "../lib/composeHtml";
 
 export type ComposeEditorApi = {
@@ -305,31 +306,28 @@ export function ComposeEditor(props: Props) {
 
       {/* リンクの入力（http・https・mailto だけ） */}
       {linkOpen && (
-        <div className="fixed inset-0 bg-scrim z-[90] flex items-end justify-center sm:items-center sm:p-4 rm-fade-in" onClick={(e) => { e.stopPropagation(); setLinkOpen(false); }}>
-          <div role="dialog" aria-modal="true" aria-label="リンク" className="bg-app rounded-t-[20px] sm:rounded-card shadow-sheet sm:shadow-pop w-full sm:max-w-sm border border-line p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] rm-sheet-in" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-lg font-bold text-fg mb-3">リンク</h2>
+        <Sheet page z="z-[90]" label="リンク" onClose={() => setLinkOpen(false)}>
+          <SheetPage title="リンク" onClose={() => setLinkOpen(false)}
+            footer={
+              <SheetFooter>
+                {fmt.link && <Button variant="ghost" onClick={() => { run(x => x.exec("unlink")); setLinkOpen(false); }}>リンクを外す</Button>}
+                <Button onClick={() => { if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); }}>リンクにする</Button>
+              </SheetFooter>
+            }>
             <input autoFocus type="url" inputMode="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://" onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); } }} className="w-full bg-sunken text-sm text-fg-2 px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
             <p className="text-[11px] text-muted mt-2">http・https・mailto のアドレスだけ使えます</p>
-            <div className="flex justify-end gap-3 mt-4">
-              {fmt.link && <button type="button" onClick={() => { run(x => x.exec("unlink")); setLinkOpen(false); }} className="px-4 py-2 hover:underline text-fg-3 text-sm">リンクを外す</button>}
-              <button type="button" onClick={() => setLinkOpen(false)} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
-              <button type="button" onClick={() => { if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); }} className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong">リンクにする</button>
-            </div>
-          </div>
-        </div>
+          </SheetPage>
+        </Sheet>
       )}
 
       {/* 50万文字を超える貼り付け */}
       {plainAsk && (
-        <div className="fixed inset-0 bg-scrim z-[90] flex items-end justify-center sm:items-center sm:p-4 rm-fade-in" onClick={(e) => { e.stopPropagation(); plainAsk(false); setPlainAsk(null); }}>
-          <div role="dialog" aria-modal="true" className="bg-app rounded-t-[20px] sm:rounded-card shadow-sheet sm:shadow-pop w-full sm:max-w-sm border border-line p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] rm-sheet-in" onClick={(e) => e.stopPropagation()}>
-            <p className="text-sm text-fg-2 mb-5 leading-relaxed">貼り付ける内容が大きすぎるため（50万文字まで）、書式付きでは貼り付けられません。文字だけで貼り付けますか？</p>
-            <div className="flex justify-end gap-3">
-              <button type="button" onClick={() => { plainAsk(false); setPlainAsk(null); }} className="px-4 py-2 hover:underline text-fg-3 text-sm">やめる</button>
-              <button type="button" onClick={() => { plainAsk(true); setPlainAsk(null); }} className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong">文字だけで貼り付ける</button>
-            </div>
-          </div>
-        </div>
+        <Sheet page z="z-[90]" label="貼り付け" onClose={() => { plainAsk(false); setPlainAsk(null); }}>
+          <SheetPage title="貼り付け" onClose={() => { plainAsk(false); setPlainAsk(null); }}
+            footer={<SheetFooter><Button onClick={() => { plainAsk(true); setPlainAsk(null); }}>文字だけで貼り付ける</Button></SheetFooter>}>
+            <p className="text-sm text-fg-2 leading-relaxed">貼り付ける内容が大きすぎるため（50万文字まで）、書式付きでは貼り付けられません。文字だけで貼り付けますか？</p>
+          </SheetPage>
+        </Sheet>
       )}
     </div>
   );

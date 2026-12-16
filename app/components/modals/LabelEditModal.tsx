@@ -5,7 +5,7 @@ import type { Email } from "../../types/email";
 import { STARRED_LABEL_ID, IMPORTANT_LABEL_ID, labelState, cycleLabelPending, displayedLabelState, selectableLabels } from "../../lib/gmailLabels";
 import { StarIcon, ImportantIcon } from "../ui";
 import { TriCheck, LabelChoiceList, NewLabelInput } from "./shared";
-import { Button, SheetFooter } from "../kit";
+import { Button, SheetFooter, SheetHeader } from "../kit";
 
 // メッセージのラベル（スター・重要マーク・ユーザーのラベル）を付け外しする画面（README §14.6 の label_edit）。
 // アクションバーの「ラベル」から開く。選んだメッセージすべてに当て、一部だけ付いているものは「−」で出し、押して揃える
@@ -19,7 +19,7 @@ export function LabelEditModal({ app, modal }: { app: MailAppHook; modal: NonNul
 
 // ラベルを選ぶ中身（モーダルの枠なし）。トークの選択（LabelEditModal）と、検索結果の選択（SearchModal）で共通に使う。
 // emails は対象のメール（アカウント付き）。適用したら onApplied、キャンセルなら onCancel。
-// inSheet は SubSheet の中（検索結果の選択）：見出しはシートの側に任せ、適用は右下（SheetFooter。やめるときは見出しの ←。README §14.1 の見出し・フッターの決まり）
+// inSheet は SubSheet の中（検索結果の選択）：見出しはシートの側に任せる。どちらも適用は中央（SheetFooter。やめるときは見出しの ←。README §14.1 の見出し・フッターの決まり）
 export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false }: { app: MailAppHook; emails: Email[]; onApplied: () => void; onCancel: () => void; inSheet?: boolean }) {
   const { labelsByAccount } = app.state;
   const { applyLabelsToIds, loadLabels, createLabel } = app.actions;
@@ -61,10 +61,10 @@ export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false 
   );
 
   return (
-    <div className={inSheet ? "flex flex-col min-h-0 flex-1" : "p-4 flex flex-col"} style={inSheet ? undefined : { maxHeight: "80dvh" }}>
-      {!inSheet && <h2 className="text-lg font-bold text-fg mb-1">ラベル</h2>}
-      <p className={`text-[11px] text-faint mb-3${inSheet ? " px-4" : ""}`}>{emails.length}件のメッセージ。Gmail のラベルと同じです（「−」は一部のメッセージにだけ付いています。押すと揃えます）</p>
-      <div className={inSheet ? "flex-1 min-h-0 overflow-y-auto space-y-3 px-4 pb-4" : "flex-1 overflow-y-auto space-y-3"}>
+    <div className="flex flex-col min-h-0 flex-1">
+      {!inSheet && <SheetHeader title="ラベル" onClose={onCancel} />}
+      <p className="text-[11px] text-faint mb-3 px-4">{emails.length}件のメッセージ。Gmail のラベルと同じです（「−」は一部のメッセージにだけ付いています。押すと揃えます）</p>
+      <div className="flex-1 min-h-0 overflow-y-auto space-y-3 px-4 pb-4">
         <div className="space-y-0.5">
           {commonRow(STARRED_LABEL_ID, "スター", <StarIcon className="w-4 h-4 text-pin" />)}
           {commonRow(IMPORTANT_LABEL_ID, "重要マーク", <ImportantIcon className="w-4 h-4 text-pin" />)}
@@ -97,14 +97,7 @@ export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false 
           );
         })}
       </div>
-      {inSheet ? (
-        <SheetFooter><Button onClick={apply} disabled={!changed || emails.length === 0}>適用</Button></SheetFooter>
-      ) : (
-        <div className="flex justify-end gap-3 pt-3">
-          <button onClick={onCancel} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
-          <button onClick={apply} disabled={!changed || emails.length === 0} className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:opacity-40">適用</button>
-        </div>
-      )}
+      <SheetFooter><Button onClick={apply} disabled={!changed || emails.length === 0}>適用</Button></SheetFooter>
     </div>
   );
 }

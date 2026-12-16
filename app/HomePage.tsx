@@ -8,7 +8,7 @@ import { Composer } from "./components/Composer";
 import { TalkView } from "./components/TalkView";
 import { Modals, EmailModal, AttachmentModal, SearchModal } from "./components/Modals";
 import { WarningIcon } from "./components/ui";
-import { Button, Logo, Sheet, Toast } from "./components/kit";
+import { Button, Logo, Sheet, SheetFooter, SheetPage, Toast } from "./components/kit";
 import { isInsideComposeKeepOpen } from "./lib/composeKeepOpen";
 
 export default function Home() {
@@ -76,48 +76,51 @@ export default function Home() {
 <AttachmentModal app={app} />
 {state.replyNotFoundToast && <Toast>このメールは存在しません</Toast>}
 {state.sendConfirm && (
-  <Sheet z="z-[90]" className="p-5">
-      <p className="text-sm text-fg-2 mb-5 leading-relaxed flex items-start gap-1.5">
+  <Sheet page z="z-[90]" label="送信の確認" onClose={() => actions.setSendConfirm(null)}>
+    <SheetPage title="送信の確認" onClose={() => actions.setSendConfirm(null)}
+      footer={<SheetFooter><Button onClick={() => { void state.sendConfirm?.resend(); }}>{state.sendConfirm.actionLabel || "再送する"}</Button></SheetFooter>}>
+      <p className="text-sm text-fg-2 leading-relaxed flex items-start gap-1.5">
         <WarningIcon className="w-4 h-4 flex-shrink-0 mt-0.5 text-danger-fg" /> {state.sendConfirm.message}
       </p>
-      <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={() => actions.setSendConfirm(null)}>閉じる</Button>
-        <Button onClick={() => { void state.sendConfirm?.resend(); }}>{state.sendConfirm.actionLabel || "再送する"}</Button>
-      </div>
+    </SheetPage>
   </Sheet>
 )}
 {/* 入力欄の確認画面（送信先を外す・チャットを移る・送信先を置き換える・返信／全員に返信・引用の注意） */}
 {state.composeDialog && (() => {
   const d = state.composeDialog;
   const close = () => actions.setComposeDialog(null);
+  const dismiss = () => { if (d.kind === "confirm") d.onCancel?.(); close(); };
   return (
-    <Sheet z="z-[90]" className="p-5" onClose={() => { if (d.kind === "confirm") d.onCancel?.(); close(); }}>
+    <Sheet page z="z-[90]" label="確認" onClose={dismiss}>
         {d.kind === "confirm" ? (
-          <>
-            <p className="text-sm text-fg-2 mb-5 leading-relaxed">{d.message}</p>
-            <div className="flex justify-end gap-3">
-              <Button variant="ghost" onClick={() => { close(); d.onCancel?.(); }}>{d.cancelLabel || "やめる"}</Button>
-              <Button onClick={() => { close(); d.onConfirm(); }}>{d.confirmLabel}</Button>
-            </div>
-          </>
+          <SheetPage title="確認" onClose={dismiss}
+            footer={
+              <SheetFooter>
+                {d.cancelLabel && d.cancelLabel !== "やめる" && <Button variant="ghost" onClick={() => { close(); d.onCancel?.(); }}>{d.cancelLabel}</Button>}
+                <Button onClick={() => { close(); d.onConfirm(); }}>{d.confirmLabel}</Button>
+              </SheetFooter>
+            }>
+            <p className="text-sm text-fg-2 leading-relaxed">{d.message}</p>
+          </SheetPage>
         ) : d.kind === "draftConflict" ? (
-          <>
-            <h2 className="text-base font-bold text-fg mb-2">この下書きは別の場所でも変更されました。どちらを残しますか？</h2>
+          <SheetPage title="下書きの食い違い" onClose={dismiss}
+            footer={
+              <SheetFooter>
+                <Button variant="secondary" onClick={() => { close(); d.onUseLocal(); }}>この画面のほうを使う</Button>
+                <Button onClick={() => { close(); d.onUseGmail(); }}>Gmail のほうを使う</Button>
+              </SheetFooter>
+            }>
+            <h3 className="text-base font-bold text-fg mb-2">この下書きは別の場所でも変更されました。どちらを残しますか？</h3>
             {([["Gmail の下書き", d.gmail], ["この画面の入力", d.local]] as const).map(([label, v]) => (
               <div key={label} className="bg-surface rounded-xl p-3 mb-2">
                 <div className="text-xs font-bold text-fg-3 mb-1">{label}<span className="ml-2 font-normal text-faint">{new Date(v.date).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</span></div>
                 <div className="text-xs text-muted break-words">{v.preview || "（本文なし）"}</div>
               </div>
             ))}
-            <p className="text-[11px] text-faint mb-3">「Gmail のほうを使う」にしても、今の入力は1度だけ「元に戻す」で戻せます</p>
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="secondary" onClick={() => { close(); d.onUseLocal(); }}>この画面のほうを使う</Button>
-              <Button onClick={() => { close(); d.onUseGmail(); }}>Gmail のほうを使う</Button>
-            </div>
-          </>
+            <p className="text-[11px] text-faint">「Gmail のほうを使う」にしても、今の入力は1度だけ「元に戻す」で戻せます</p>
+          </SheetPage>
         ) : d.kind === "draftPicker" ? (
-          <>
-            <h2 className="text-lg font-bold text-fg mb-1">下書きを選ぶ</h2>
+          <SheetPage title="下書きを選ぶ" onClose={dismiss}>
             <p className="text-xs text-muted mb-3">選んだ下書きを入力欄に出します。今の入力は Gmail の下書きとして残ります</p>
             {d.items.map(it => (
               <button key={it.key} disabled={it.current} onClick={() => { close(); d.onPick(it.key); }} className={`w-full text-left rounded-xl p-3 mb-2 transition ${it.current ? "bg-surface opacity-70 cursor-default" : "bg-surface hover:bg-hover"}`}>
@@ -129,13 +132,10 @@ export default function Home() {
                 <div className="text-xs text-muted truncate">{it.preview}</div>
               </button>
             ))}
-            <div className="flex justify-end">
-              <Button variant="ghost" onClick={close}>閉じる</Button>
-            </div>
-          </>
+          </SheetPage>
         ) : (
-          <>
-            <h2 className="text-lg font-bold text-fg mb-1">返信のしかた</h2>
+          <SheetPage title="返信のしかた" onClose={dismiss}
+            footer={<SheetFooter><Button variant="ghost" onClick={close}>送信先はそのまま</Button></SheetFooter>}>
             <p className="text-xs text-muted mb-3">返信元のメールには、自分と相手のほかにも宛先があります。どちらで送るか選んでください（あとから送信先の欄で変えられます）</p>
             {([["返信", d.reply], ["全員に返信", d.replyAll]] as const).map(([label, list]) => (
               <button key={label} onClick={() => { close(); d.onPick([...list]); }} className="w-full text-left bg-surface hover:bg-hover rounded-xl p-3 mb-2 transition">
@@ -147,10 +147,7 @@ export default function Home() {
                 ))}
               </button>
             ))}
-            <div className="flex justify-end">
-              <Button variant="ghost" onClick={close}>送信先はそのまま</Button>
-            </div>
-          </>
+          </SheetPage>
         )}
     </Sheet>
   );

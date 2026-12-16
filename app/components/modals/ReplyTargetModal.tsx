@@ -4,7 +4,7 @@ import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
-import { Button, Chip } from "../kit";
+import { Chip, SheetHeader } from "../kit";
 
 // 入力欄の「返信元を選択」。上に検索モーダルと同じ形の検索（タブ・並び替え・場所の絞り込み。入力中は読み込み済みのメールを絞るだけで、
 // Gmail は「検索」ボタンか Enter のときだけ探す）を置き、その下に今のチャットのメールを出す。選べるのは送信元と同じアカウントのメールだけ
@@ -98,8 +98,8 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
   const TABS: [ReplySearchTab, string][] = [["all", "すべて"], ["recipient", "宛先名"], ["address", "アドレス"], ["subject", "件名"], ["body", "本文"]];
   return (
     <div className="flex flex-col max-h-[80vh]">
-      <div className="p-4 border-b border-line">
-        <h2 className="text-lg font-bold text-fg">返信元を選択</h2>
+      <SheetHeader title="返信元を選択" onClose={safeBack} />
+      <div className="px-4 pb-4 border-b border-line">
         <p className="text-[11px] text-muted mt-1 truncate">{account} のメールから選べます。選んでも開いているチャットは変わりません</p>
         <div className="flex gap-2 mt-2">
           <input
@@ -143,9 +143,6 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
         <div className="text-xs font-bold text-muted px-2 mb-1">このチャットのメール</div>
         {currentMsgs.map(m => renderRow(m, false))}
         {currentMsgs.length === 0 && <div className="text-faint text-sm p-4 text-center">このチャットにはまだメッセージがありません</div>}
-      </div>
-      <div className="p-4 border-t border-line flex justify-end">
-        <Button variant="ghost" onClick={() => safeBack()}>キャンセル</Button>
       </div>
     </div>
   );

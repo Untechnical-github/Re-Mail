@@ -4,7 +4,7 @@ import { isShownEmail } from "../../lib/visibleBoxes";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
-import { CheckMark } from "../kit";
+import { Button, CheckMark, SheetFooter, SheetHeader } from "../kit";
 import { BOX_KEY_TO_LABEL, getFindBarBoxKey } from "../../lib/filterMatch";
 
 // 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル
@@ -125,10 +125,10 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   };
 
   return (
-    <div className="flex flex-col max-h-[80vh]">
-      <div className="p-4 border-b border-line">
-        <h2 className="text-lg font-bold text-fg">{actionTitle[action]}</h2>
-        <p className="text-xs text-muted mt-1">
+    <div className="flex flex-col min-h-0 flex-1">
+      <SheetHeader title={actionTitle[action]} onClose={safeBack} />
+      <div className="px-4 pb-3 border-b border-line">
+        <p className="text-xs text-muted">
           {targetMode === "chat" ? "選択チャット内の読み込み済みメール" : "選択メッセージ"}を場所ごとに表示しています
         </p>
       </div>
@@ -188,16 +188,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
         )}
       </div>
 
-      <div className="p-4 border-t border-line flex justify-end gap-3">
-        <button onClick={() => safeBack()} className="px-4 py-2 hover:underline text-fg-3 text-sm">キャンセル</button>
-        <button
-          onClick={handleNext}
-          disabled={!canProceed}
-          className="px-4 py-2 bg-primary text-white rounded text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint transition"
-        >
-          {`次へ (${totalCheckedCount}件)`}
-        </button>
-      </div>
+      <SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{`次へ (${totalCheckedCount}件)`}</Button></SheetFooter>
     </div>
   );
 }

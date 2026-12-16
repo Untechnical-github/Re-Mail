@@ -51,10 +51,10 @@ describe("2. 左下のキャンセル・戻るの廃止（× ／ ← と重な�
 describe("3. 検索ボタンは右下に固定", () => {
   it("条件の画面の検索ボタンはスクロールする中身の外の SheetFooter にあり、キーワードの欄の横には無い", () => {
     const v = conditionsView();
-    const footer = v.slice(v.indexOf("<SheetFooter>"));
+    const footer = v.slice(v.indexOf("<SheetFooter end>"));
     expect(footer).toContain("runSearch");
     expect(footer).toMatch(/isServerSearching \? "検索中…" : "検索"/);
-    expect(v.slice(0, v.indexOf("<SheetFooter>"))).not.toContain("trailing=");
+    expect(v.slice(0, v.indexOf("<SheetFooter end>"))).not.toContain("trailing=");
   });
   it("検索の実行は検索ボタンと Enter だけ（入力中には動かない）", () => {
     const v = conditionsView();

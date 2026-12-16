@@ -1,6 +1,6 @@
 import { signOut } from "next-auth/react";
 import { WarningIcon } from "../ui";
-import { Button, IconButton, RowIcon, SettingsGroup, SettingsRow } from "../kit";
+import { Button, RowIcon, SettingsGroup, SettingsRow, SheetHeader } from "../kit";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { clearDeviceData } from "../../lib/deviceData";
 
@@ -13,11 +13,8 @@ export function AccountMenuModal({ app, logoutConfirm, setLogoutConfirm }: { app
   const profiles = app.state.linkedAccountProfiles as Record<string, { name?: string; picture?: string }>;
   const reauth = (app.state.reauthNeededAccounts as string[]) || [];
   return (
-  <div className="px-4 pb-5 pt-2">
-    <div className="flex items-center justify-between mb-4 min-h-tap">
-      <h2 className="text-lg font-bold text-fg">ログイン中のアカウント</h2>
-      <IconButton label="閉じる" onClick={() => { setLogoutConfirm(null); safeBack(); }} className="-mr-2 text-lg font-bold">×</IconButton>
-    </div>
+  <div className="px-4 pb-5">
+    <SheetHeader title="ログイン中のアカウント" onClose={() => { setLogoutConfirm(null); safeBack(); }} />
 
     <SettingsGroup className="mb-4">
       {accounts.map((a) => {

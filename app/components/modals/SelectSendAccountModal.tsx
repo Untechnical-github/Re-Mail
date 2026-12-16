@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { SenderChoice, SendAsLoadStatus } from "../../lib/ownAddresses";
+import { SheetPage } from "../kit";
 import { PlusAliasInput, SendAsLoadNotice } from "./shared";
 
 export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
@@ -28,8 +29,7 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
     void app.actions.switchSendAccount(account, address);
   };
   return (
-    <div className="p-5">
-      <h2 className="text-lg font-bold text-fg mb-1">送信元のアドレス</h2>
+    <SheetPage title="送信元のアドレス" onClose={safeBack}>
       <div className="text-xs text-faint mb-4">選んだアドレスで、この相手とのチャットを開きます（やり取りが無ければ新しいチャットになります）。入力中の本文・添付・送信先は引き継ぎ、返信元は外します（スレッドはアドレスごとのチャットにあるため）</div>
       <div className="flex flex-col gap-1 mb-3 max-h-[50dvh] overflow-y-auto">
         {choices.map((c) => {
@@ -60,7 +60,6 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
         <PlusAliasInput accounts={accounts} onPick={pick} disabled={sendAsStatus.loading.length > 0} />
         <SendAsLoadNotice status={sendAsStatus} onRetry={app.actions.ensureSendAs} />
       </div>
-      <button onClick={() => safeBack()} className="w-full py-2 hover:underline text-muted text-sm">キャンセル</button>
-    </div>
+    </SheetPage>
   );
 }
