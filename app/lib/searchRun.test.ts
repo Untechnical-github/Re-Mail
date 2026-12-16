@@ -1,37 +1,50 @@
 import { describe, it, expect } from "vitest";
 import { SEARCH_TARGETS, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, backToConditions, type AppliedSearch, type SearchView } from "./searchRun";
-import { targetQueryTerm } from "./searchQuery";
+import { targetQuery } from "./searchQuery";
 import { EMPTY_ADVANCED } from "./advancedConditions";
 
 const room = { label: "山田 太郎", originalName: "Taro", address: "taro@example.test" };
 const group = { label: "旅行", originalName: "旅行", address: null };
 const mail = { subject: "見積の件", body: "請求書を送ります", from: "A <a@example.test>", to: "b@example.test", cc: "c@example.test" };
-const draft = (o: Partial<AppliedSearch> = {}): AppliedSearch => ({ keyword: "見積", target: "all", mode: "contains", advanced: EMPTY_ADVANCED, tab: "", addrFilter: [], boxes: [], ...o });
+const draft = (o: Partial<AppliedSearch> = {}): AppliedSearch => ({ keyword: "見積", targets: [...SEARCH_TARGETS], mode: "contains", advanced: EMPTY_ADVANCED, tabs: [], addrFilter: [], boxes: [], ...o });
 
-describe("検索の対象と区分", () => {
-  it("対象は すべて／相手の名前／相手のアドレス／差出人／宛先／件名／本文 の7つで、既定の「すべて」は今までのすべてのタブと同じ区分", () => {
-    expect(SEARCH_TARGETS).toEqual(["all", "recipientName", "recipientAddress", "from", "to", "subject", "body"]);
-    expect(searchSections("all", "contains", true)).toEqual(["recipient", "address", "subject", "body"]);
+describe("検索の対象と区分（2026-12-16 から対象は複数選ぶ）", () => {
+  it("対象は 相手の名前／相手のアドレス／差出人／宛先／件名／本文 の6つ（「すべて」の選択肢は無い。全部選んだら∨に[すべて]）", () => {
+    expect(SEARCH_TARGETS).toEqual(["recipientName", "recipientAddress", "from", "to", "subject", "body"]);
   });
-  it("相手の名前・アドレスはチャット、差出人・宛先・件名・本文はメールの一覧", () => {
-    expect(searchSections("recipientName", "contains", true)).toEqual(["recipient"]);
-    expect(searchSections("recipientAddress", "not_contains", true)).toEqual(["address"]);
-    expect(searchSections("from", "contains", true)).toEqual(["from"]);
-    expect(searchSections("to", "contains", true)).toEqual(["to"]);
-    expect(searchSections("subject", "not_contains", true)).toEqual(["subject"]);
-    expect(searchSections("body", "contains", true)).toEqual(["body"]);
+  it("全部選ぶと、チャット（名前・アドレスのどれか）とメール（差出人・宛先・件名・本文のどれか）の2つの区分", () => {
+    expect(searchSections(SEARCH_TARGETS, true)).toEqual(["room", "mail"]);
   });
-  it("「すべて」で含まないは、どの区分にも含まないものをチャットとメールで出す", () => {
-    expect(searchSections("all", "not_contains", true)).toEqual(["room", "mail"]);
+  it("1つだけなら今までの区分。相手の名前・アドレスはチャット、差出人・宛先・件名・本文はメールの一覧", () => {
+    expect(searchSections(["recipientName"], true)).toEqual(["recipient"]);
+    expect(searchSections(["recipientAddress"], true)).toEqual(["address"]);
+    expect(searchSections(["from"], true)).toEqual(["from"]);
+    expect(searchSections(["to"], true)).toEqual(["to"]);
+    expect(searchSections(["subject"], true)).toEqual(["subject"]);
+    expect(searchSections(["body"], true)).toEqual(["body"]);
+    expect(searchSections(["recipientName", "subject"], true)).toEqual(["recipient", "subject"]);
+    expect(searchSections(["from", "body"], true)).toEqual(["mail"]);
+  });
+  it("メールの区分は、選んだ対象のどれかに含むもの（含まないは、どれにも含まないもの）", () => {
+    expect(emailMatchesSection(mail, "mail", "contains", "請求", ["subject", "body"])).toBe(true); // 本文に含む
+    expect(emailMatchesSection(mail, "mail", "contains", "請求", ["subject", "from"])).toBe(false);
+    expect(emailMatchesSection(mail, "mail", "contains", "a@example", ["subject", "from"])).toBe(true);
+    expect(emailMatchesSection(mail, "mail", "contains", "c@example", ["to", "body"])).toBe(true); // Cc も宛先
+    expect(emailMatchesSection(mail, "mail", "not_contains", "a@example", ["subject", "from"])).toBe(false);
+    expect(emailMatchesSection(mail, "mail", "not_contains", "a@example", ["subject", "body"])).toBe(true);
+  });
+  it("全部選んで含まないは、どの区分にも含まないものをチャットとメールで出す", () => {
     expect(roomMatchesSection(room, "room", "not_contains", "taro")).toBe(false); // アドレスに含む
     expect(roomMatchesSection(room, "room", "not_contains", "山田")).toBe(false); // 名前に含む
     expect(roomMatchesSection(room, "room", "not_contains", "zzz")).toBe(true);
-    expect(emailMatchesSection(mail, "mail", "not_contains", "見積")).toBe(false); // 件名に含む
-    expect(emailMatchesSection(mail, "mail", "not_contains", "請求")).toBe(false); // 本文に含む
-    expect(emailMatchesSection(mail, "mail", "not_contains", "zzz")).toBe(true);
+    expect(emailMatchesSection(mail, "mail", "not_contains", "見積", SEARCH_TARGETS)).toBe(false); // 件名に含む
+    expect(emailMatchesSection(mail, "mail", "not_contains", "請求", SEARCH_TARGETS)).toBe(false); // 本文に含む
+    expect(emailMatchesSection(mail, "mail", "not_contains", "b@example", SEARCH_TARGETS)).toBe(false); // 宛先に含む
+    expect(emailMatchesSection(mail, "mail", "not_contains", "zzz", SEARCH_TARGETS)).toBe(true);
   });
   it("キーワードが空なら対象・含む／含まないは効かず、詳細条件に合うメールだけを出す", () => {
-    for (const t of SEARCH_TARGETS) for (const m of ["contains", "not_contains"] as const) expect(searchSections(t, m, false)).toEqual(["mail"]);
+    for (const t of SEARCH_TARGETS) expect(searchSections([t], false)).toEqual(["mail"]);
+    expect(searchSections(SEARCH_TARGETS, false)).toEqual(["mail"]);
     expect(emailMatchesSection(mail, "mail", "not_contains", "")).toBe(true);
     expect(roomMatchesSection(room, "recipient", "contains", "")).toBe(false);
   });
@@ -58,6 +71,8 @@ describe("含む／含まないの判定", () => {
     expect(emailMatchesSection(noBody, "body", "not_contains", "zzz")).toBe(false);
     expect(emailMatchesSection(noBody, "mail", "not_contains", "zzz")).toBe(false);
     expect(emailMatchesSection(noBody, "mail", "not_contains", "見積")).toBe(false);
+    // 本文を選んでいなければ、本文が無くても判定できる
+    expect(emailMatchesSection(noBody, "mail", "not_contains", "zzz", ["subject", "from"])).toBe(true);
     expect(emailMatchesSection(noBody, "subject", "not_contains", "zzz")).toBe(true);
   });
 });
@@ -69,14 +84,14 @@ describe("検索ボタンを押すまで結果を出さない", () => {
     expect(pressSearch(closed, draft({ keyword: "" }), false)).toBe(closed);
   });
   it("押した時点の条件が結果になり、結果専用画面へ進む", () => {
-    const d = draft({ keyword: "見積", target: "subject", mode: "not_contains" });
+    const d = draft({ keyword: "見積", targets: ["subject"], mode: "not_contains" });
     const next = pressSearch(closed, d, true);
     expect(next.applied).toEqual(d);
     expect(next.view).toBe("results");
   });
   it("押した後に入力（draft）を変えても、次に押すまで結果の条件は変わらない", () => {
     const first = pressSearch(closed, draft({ keyword: "見積" }), true);
-    const edited = draft({ keyword: "請求", target: "body" }); // 入力中。まだ押していない
+    const edited = draft({ keyword: "請求", targets: ["body"] }); // 入力中。まだ押していない
     expect(first.applied?.keyword).toBe("見積");
     expect(first.applied).not.toBe(edited);
     const second = pressSearch(backToConditions(first), edited, true);
@@ -112,12 +127,18 @@ describe("検索の画面の遷移（条件 → 結果専用画面）", () => {
   });
 });
 
-describe("Gmail の検索式（差出人・宛先）", () => {
-  it("含む＋差出人・宛先のときだけ from: / to: の式にする。引用符・括弧は式を壊さない", () => {
-    expect(targetQueryTerm("from", "contains", "a@example.test")).toBe('from:("a@example.test")');
-    expect(targetQueryTerm("to", "contains", 'x") OR (y')).toBe('to:("x OR y")');
-    expect(targetQueryTerm("from", "not_contains", "a")).toBe("");
-    expect(targetQueryTerm("subject", "contains", "a")).toBe("");
-    expect(targetQueryTerm("from", "contains", "  ")).toBe("");
+describe("Gmail の検索式（対象から）", () => {
+  it("含む＋件名か本文を選んでいれば語のまま、差出人・宛先だけなら from: / to: の式（両方なら OR）。引用符・括弧は式を壊さない", () => {
+    expect(targetQuery(SEARCH_TARGETS, "contains", " 見積 ")).toEqual({ keyword: "見積", term: "" });
+    expect(targetQuery(["from", "body"], "contains", "a")).toEqual({ keyword: "a", term: "" });
+    expect(targetQuery(["from"], "contains", "a@example.test")).toEqual({ keyword: "", term: 'from:("a@example.test")' });
+    expect(targetQuery(["to", "recipientName"], "contains", 'x") OR (y')).toEqual({ keyword: "", term: 'to:("x OR y")' });
+    expect(targetQuery(["from", "to"], "contains", "a")).toEqual({ keyword: "", term: '(from:("a") OR to:("a"))' });
+  });
+  it("含まない・相手の名前／アドレスだけ・空の語は Gmail に送らない", () => {
+    expect(targetQuery(["from"], "not_contains", "a")).toEqual({ keyword: "", term: "" });
+    expect(targetQuery(SEARCH_TARGETS, "not_contains", "a")).toEqual({ keyword: "", term: "" });
+    expect(targetQuery(["recipientName", "recipientAddress"], "contains", "a")).toEqual({ keyword: "", term: "" });
+    expect(targetQuery(["from"], "contains", "  ")).toEqual({ keyword: "", term: "" });
   });
 });

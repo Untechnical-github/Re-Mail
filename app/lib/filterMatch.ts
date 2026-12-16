@@ -131,6 +131,11 @@ export type ConditionSet = {
   recipientCount?: { min?: number; max?: number };
   // 添付のサイズ（メール全体の大きさ＝Gmail の sizeEstimate。MB＝1024×1024 バイト）の下限・上限（両端を含む。分からないメールは一致させない）
   sizeRangeMb?: { min?: number; max?: number };
+  // ---- 2026-12-16 に足した、検索の複数選択（検索画面だけで使う。どれか1つに合えば一致。全部選んだときは条件にしない＝無い） ----
+  // 宛先の役割（recipientRole と同じ判定のどれか）
+  recipientRoles?: ("to" | "cc" | "bcc")[];
+  // 添付の種類（どれかの種類の添付がある。ファイル名〔attachmentName〕とは別の条件で、同じ添付でなくてよい）
+  attachmentTypes?: AttachmentKind[];
 };
 export type MailCategory = "primary" | "promotions" | "social" | "updates" | "forums";
 export type DatePreset = "today" | "yesterday" | "7d" | "30d" | "thisWeek" | "thisMonth" | "thisYear";
@@ -340,6 +345,7 @@ export function matchesRecipientRole(email: MatchableEmail, role: "to" | "cc" | 
 const MB = 1024 * 1024;
 function matchesExtraConditions(email: MatchableEmail, set: ConditionSet, isSent: boolean, mine: string[], now: number): boolean {
   if (set.recipientRole && !matchesRecipientRole(email, set.recipientRole, isSent, mine)) return false;
+  if (set.recipientRoles?.length && !set.recipientRoles.some(r => matchesRecipientRole(email, r, isSent, mine))) return false;
   if (set.datePreset) {
     const t = new Date(email.date ?? NaN).getTime();
     if (isNaN(t)) return false;
@@ -352,6 +358,11 @@ function matchesExtraConditions(email: MatchableEmail, set: ConditionSet, isSent
     const ok = list.some(a => (!set.attachmentType || attachmentKindOf(a) === set.attachmentType) && (!name || (a.filename || "").toLowerCase().includes(name)));
     // 招待は添付の一覧に出ない text/calendar のパートのこともある
     if (!ok && !(set.attachmentType === "calendar" && !name && email.hasCalendar)) return false;
+  }
+  if (set.attachmentTypes?.length) {
+    const kinds = set.attachmentTypes;
+    const ok = (email.attachments || []).some(a => { const k = attachmentKindOf(a); return !!k && kinds.includes(k); });
+    if (!ok && !(kinds.includes("calendar") && email.hasCalendar)) return false;
   }
   if (set.size) {
     if (typeof email.sizeEstimate !== "number") return false;
@@ -419,7 +430,7 @@ export function criteriaNeedsContent(criteria: FilterCriteria): boolean {
   try {
     return getConditionSets(criteria).some(set => !set || typeof set !== "object"
       || set.hasAttachment !== undefined || set.isReply !== undefined || set.isForward !== undefined || set.format !== undefined
-      || set.attachmentType !== undefined || !!set.attachmentName || set.isCalendarInvite !== undefined || set.hasLink !== undefined
+      || set.attachmentType !== undefined || !!set.attachmentTypes?.length || !!set.attachmentName || set.isCalendarInvite !== undefined || set.hasLink !== undefined
       || (Array.isArray(set.textRules) && set.textRules.some(r => !r || (r.field !== "from" && r.field !== "to" && r.field !== "recipientName" && r.field !== "recipientAddress" && r.field !== "subject"))));
   } catch {
     return true;

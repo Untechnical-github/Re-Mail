@@ -7,7 +7,7 @@ import { MAX_SEARCH_RECIPIENTS, MAX_SEARCH_SIZE_MB, normalizeRange, parseRangeIn
 import { conditionQueryTerms, planServerSearch } from "./searchQuery";
 import { EMPTY_SEARCH_MARKS } from "./searchMarks";
 import { unsupportedConditions } from "./gmailFilters";
-import { emailInSearchTab, roomInSearchTab, searchTabChoices, validSearchTab } from "./searchTab";
+import { emailInSearchTabs, roomInSearchTabs, searchTabChoices } from "./searchTab";
 
 // 検索画面の整理（2026-12-16 の本人の指示）。画面は部品の中身を読んで確かめ、判定は純粋関数で確かめる
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
@@ -19,7 +19,9 @@ const match = (e: Email, set: ConditionSet) => messageMatchesFilter(e, { account
 const search = () => read("app/components/modals/SearchModal.tsx");
 // 検索の条件の画面（結果の画面の前まで）
 const conditionsView = () => { const s = search(); return s.slice(s.indexOf('<SheetHeader title="検索" />'), s.indexOf("検索結果専用画面")); };
-const form = () => { const s = read("app/components/modals/AdvancedConditionsEditor.tsx"); return s.slice(s.indexOf("export function ConditionSetForm"), s.indexOf("export function ConditionSetList")); };
+// タブの条件の画面（ConditionSetForm）と、検索の条件（SearchConditionForm。2026-12-16 に分けた）
+const form = () => { const s = read("app/components/modals/AdvancedConditionsEditor.tsx"); return s.slice(s.indexOf("export function ConditionSetForm"), s.indexOf("// ---- 検索画面の条件")); };
+const searchForm = () => { const s = read("app/components/modals/AdvancedConditionsEditor.tsx"); return s.slice(s.indexOf("// ---- 検索画面の条件"), s.indexOf("export function ConditionSetList")); };
 
 describe("1. 案内文の廃止", () => {
   it("「キーワードを入れるか、詳細条件…」の案内は無い", () => {
@@ -59,7 +61,7 @@ describe("3. 検索ボタンは右下に固定", () => {
   it("検索の実行は検索ボタンと Enter だけ（入力中には動かない）", () => {
     const v = conditionsView();
     expect(v.match(/runSearch\(\)/g)?.length).toBe(2);
-    expect(v).toContain("onEnter={() => { void runSearch(); }}");
+    expect(v).toContain('if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runSearch(); }');
   });
 });
 
@@ -74,8 +76,7 @@ describe("4. 枠・「詳細条件」の見出し・いまの値の要約の廃�
 
 describe("5. 期間は開始・終了の日付だけ（検索）", () => {
   it("検索では「日付の範囲を指定する」と「指定しない〜今年」を出さず、日付を常に出す", () => {
-    const f = form();
-    const searchPart = f.slice(f.indexOf("{search ? ("), f.indexOf(") : <div>"));
+    const searchPart = searchForm();
     expect(searchPart).toContain('label="開始日"');
     expect(searchPart).toContain('label="終了日"');
     expect(searchPart).not.toContain("日付の範囲を指定する");
@@ -96,7 +97,7 @@ describe("5. 期間は開始・終了の日付だけ（検索）", () => {
 describe("6. アドレスの選択で長いアドレスが読める", () => {
   it("検索のアドレスは1行に1つ・折り返して出す（切り詰めない）", () => {
     const v = conditionsView();
-    const addr = v.slice(v.indexOf('<MultiPickRow label="アドレス"'), v.indexOf("</MultiPickRow>"));
+    const addr = v.slice(v.indexOf('<PickField label="アドレス"'), v.indexOf("</PickField>", v.indexOf('<PickField label="アドレス"')));
     expect(addr).toContain("break-all");
     expect(addr).not.toContain("truncate");
     expect(addr).not.toContain("max-w-[220px]");
@@ -111,45 +112,48 @@ describe("6. アドレスの選択で長いアドレスが読める", () => {
 describe("7. カテゴリ→タブ（検索だけ）・スター・重要マーク・ラベルの廃止", () => {
   it("検索の画面にタブの選択があり、カテゴリ・スター・重要マーク・ラベルの入口は無い", () => {
     const s = search();
-    expect(conditionsView()).toContain('<Select label="タブ"');
-    expect(s).toContain("<ConditionSetForm search ");
+    expect(conditionsView()).toContain('<PickField label="タブ"');
+    expect(s).toContain("<SearchConditionForm ");
     // 結果のアクションバーの「ラベル」（付ける操作）は残す。条件の画面にラベルの条件は無い
     expect(conditionsView()).not.toContain("ラベル");
     expect(s).not.toContain("LabelChoiceList");
     expect(s).not.toContain("toggleSearchLabel");
-    const f = form();
-    // search のときはカテゴリ・スター・重要マークを出さない（タブの条件の画面には残す）
-    expect(f).toContain('{!search && <div>\n        <div className="text-xs font-bold text-muted mb-1">カテゴリ');
-    expect(f).toMatch(/\{!search && <>\s*<ThreeWayToggle label="スター"[^\n]*\n\s*<ThreeWayToggle label="重要マーク"/);
+    // 検索の条件にはカテゴリ・スター・重要マークを出さない（タブの条件の画面には残す）
+    for (const w of ["カテゴリ", "スター", "重要マーク"]) expect(searchForm()).not.toContain(`label="${w}"`);
+    expect(form()).toContain("カテゴリ（Gmail の受信トレイのタブ）");
+    expect(form()).toContain('<ThreeWayToggle label="スター"');
+    expect(form()).toContain('<ThreeWayToggle label="重要マーク"');
   });
-  it("選べるタブは指定しない（既定）・種類のタブ（非表示も）・追加したタブ", () => {
+  it("選べるタブは種類のタブ（非表示も）・追加したタブ（「指定しない」は 2026-12-16 に廃止。全部選んで [すべて]）", () => {
     const choices = searchTabChoices([{ value: "custom:abcd", label: "請求" }], ["otp", "starred"]);
-    expect(choices[0]).toEqual({ value: "", label: "指定しない" });
-    expect(choices.map(c => c.value)).toEqual(["", "individual", "group", "promotions", "otp", "starred", "important", "custom:abcd"]);
+    expect(choices.map(c => c.value)).toEqual(["individual", "group", "promotions", "otp", "starred", "important", "custom:abcd"]);
     expect(choices.find(c => c.value === "otp")!.label).toBe("OTP（非表示）");
     expect(choices.find(c => c.value === "promotions")!.label).toBe("プロモーション");
-    expect(validSearchTab("custom:gone", choices)).toBe("");
-    expect(validSearchTab("starred", choices)).toBe("starred");
   });
-  it("選んだタブに出るチャットと、そのタブの対象メールだけを結果に出す（指定しなければ問わない）", () => {
-    const rooms = new Set(["r1"]);
-    expect(roomInSearchTab("", "r9", rooms)).toBe(true);
-    expect(roomInSearchTab("group", "r1", rooms)).toBe(true);
-    expect(roomInSearchTab("group", "r9", rooms)).toBe(false);
+  it("選んだタブのどれかに出るチャットと、どれかのタブの対象メールだけを結果に出す（全部選べば [] で問わない）", () => {
+    const rooms: Record<string, Set<string>> = { group: new Set(["r1"]), starred: new Set(["r1", "r2"]) };
+    const roomsOf = (t: string) => rooms[t] || new Set<string>();
     const starred = (e: { starred: boolean }) => e.starred;
-    expect(emailInSearchTab("starred", "r1", { starred: true }, rooms, starred)).toBe(true);
-    expect(emailInSearchTab("starred", "r1", { starred: false }, rooms, starred)).toBe(false);
-    expect(emailInSearchTab("starred", "r9", { starred: true }, rooms, starred)).toBe(false);
-    expect(emailInSearchTab("starred", undefined, { starred: true }, rooms, starred)).toBe(false);
-    // 個人・グループは対象メールの絞り込みが無い（そのチャットのメールすべて）
-    expect(emailInSearchTab("group", "r1", { starred: false }, rooms, null)).toBe(true);
-    expect(emailInSearchTab("", undefined, { starred: false }, rooms, starred)).toBe(true);
+    const filterOf = (t: string) => (t === "starred" ? starred : null);
+    expect(roomInSearchTabs([], "r9", roomsOf)).toBe(true);
+    expect(roomInSearchTabs(["group"], "r1", roomsOf)).toBe(true);
+    expect(roomInSearchTabs(["group"], "r2", roomsOf)).toBe(false);
+    expect(roomInSearchTabs(["group", "starred"], "r2", roomsOf)).toBe(true);
+    expect(emailInSearchTabs(["starred"], "r1", { starred: true }, roomsOf, filterOf)).toBe(true);
+    expect(emailInSearchTabs(["starred"], "r1", { starred: false }, roomsOf, filterOf)).toBe(false);
+    expect(emailInSearchTabs(["starred"], "r9", { starred: true }, roomsOf, filterOf)).toBe(false);
+    expect(emailInSearchTabs(["starred"], undefined, { starred: true }, roomsOf, filterOf)).toBe(false);
+    // 個人・グループは対象メールの絞り込みが無い（そのチャットのメールすべて）。どれかのタブで見えれば出す
+    expect(emailInSearchTabs(["group"], "r1", { starred: false }, roomsOf, filterOf)).toBe(true);
+    expect(emailInSearchTabs(["group", "starred"], "r1", { starred: false }, roomsOf, filterOf)).toBe(true);
+    expect(emailInSearchTabs(["group", "starred"], "r2", { starred: false }, roomsOf, filterOf)).toBe(false);
+    expect(emailInSearchTabs([], undefined, { starred: false }, roomsOf, filterOf)).toBe(true);
   });
   it("タブの判定は一覧と同じ仕組み（listForChatTab・tabEmailFilter）を使い、タブだけでも検索できる", () => {
     const s = search();
     expect(s).toContain("app.computed.listForChatTab(tab, ALL_ACCOUNT_TAB)");
-    expect(s).toContain("app.computed.tabEmailFilter(applied.tab)");
-    expect(s).toContain("|| !!pickedTab");
+    expect(s).toContain("app.computed.tabEmailFilter(tab)");
+    expect(s).toContain("|| pickedTabs.length > 0");
   });
   it("タブの条件の画面（TabEdit）は今までどおり search を付けずに使う", () => {
     expect(read("app/components/modals/TabEdit.tsx")).toContain("<ConditionSetForm value={draft} onChange={setDraft} showText={false} ownAddressOptions={ownOptions} />");
@@ -228,7 +232,8 @@ describe("8・10. 宛先の人数・添付のサイズは数字だけの下限�
 
 describe("9. カレンダーの招待の廃止（検索）", () => {
   it("検索ではカレンダーの招待を出さない（タブの条件の画面には残す）", () => {
-    expect(form()).toContain('{!search && <ThreeWayToggle label="カレンダーの招待"');
+    expect(searchForm()).not.toContain('label="カレンダーの招待"');
+    expect(form()).toContain('<ThreeWayToggle label="カレンダーの招待"');
   });
 });
 

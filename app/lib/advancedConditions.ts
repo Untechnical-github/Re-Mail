@@ -126,6 +126,8 @@ export function cleanConditionSet<S extends AdvancedSet>(s: S): S | null {
   if (rules.length > 0) next.textRules = rules; else delete next.textRules;
   if (next.dateRange && !next.dateRange.from && !next.dateRange.to) delete next.dateRange;
   if (next.attachmentName !== undefined && !next.attachmentName.trim()) delete next.attachmentName;
+  if (next.recipientRoles !== undefined && next.recipientRoles.length === 0) delete next.recipientRoles;
+  if (next.attachmentTypes !== undefined && next.attachmentTypes.length === 0) delete next.attachmentTypes;
   if (next.fromDomain !== undefined && !normalizeDomain(next.fromDomain)) delete next.fromDomain;
   return Object.keys(next).length > 0 ? next : null;
 }

@@ -7,17 +7,18 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
 import { EMPTY_SEARCH_MARKS, searchAddressOptions, accountsForAddresses, matchesSelectedAddress } from "../../lib/searchMarks";
-import { EMPTY_ADVANCED, MAX_SEARCH_RECIPIENTS, MAX_SEARCH_SIZE_MB, searchBoxesWithSent, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, rangeInverted, searchAdvanced, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
-import { emailInSearchTab, roomInSearchTab, searchTabChoices, validSearchTab } from "../../lib/searchTab";
+import { EMPTY_ADVANCED, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, MAX_SEARCH_SIZE_MB, searchBoxesWithSent, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, rangeInverted, searchAdvanced, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
+import { emailInSearchTabs, roomInSearchTabs, searchTabChoices } from "../../lib/searchTab";
+import { pickFilter, pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 import { customTabName, customTabValue } from "../../lib/customTabs";
 import { ALL_ACCOUNT_TAB } from "../../lib/accountTabs";
 import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllKeys, toggleKey, selectionKind, canToggleKind, singleMail, singleRoom, type SearchBulkAction } from "../../lib/searchSelection";
-import { ConditionSetForm, KeywordFields } from "./AdvancedConditionsEditor";
-import { planServerSearch, targetQueryTerm } from "../../lib/searchQuery";
+import { SearchConditionForm } from "./AdvancedConditionsEditor";
+import { planServerSearch, targetQuery } from "../../lib/searchQuery";
 import { SEARCH_TARGETS, SEARCH_TARGET_LABELS, SEARCH_MODE_LABELS, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
 import { BlockOptions, DEFAULT_BLOCK_CHOICE, type BlockChoice } from "./shared";
 import { LabelEditor } from "./LabelEditModal";
-import { Button, CheckMark, Chip, FIELD_INPUT, MultiPickRow, Select, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
+import { Button, CheckList, CheckMark, Chip, FIELD_INPUT, PickField, RadioGroup, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { menuHistory } from "../../lib/menuHistory";
 import { blockableAddress, canBlockAny } from "../../lib/chatBlock";
@@ -27,7 +28,8 @@ type SearchSort = "newest" | "oldest" | "kana";
 const SEARCH_BODY_LIMIT = 30;
 
 // 検索結果一覧: チャット画面の検索ボタンから開かれる。設定と同じシート（Sheet。スマホは下から、PC は中央）で、
-// 右上の × で検索全体を閉じる（README §14.7）。キーワードの欄1つ、その下に対象と含む／含まないの選択1つ、その下に条件（アドレス・タブ・場所・方向など）を枠で分けずに並べる。
+// 右上の × で検索全体を閉じる（README §14.7）。「キーワード」の見出しの下に欄と∨[対象]・∨[含む／含まない]、その下に条件（アドレス・タブ・場所・方向など）を
+// 見出しの下に∨[値] の形で枠で分けずに並べる（2026-12-16。∨はモーダルの上のモーダルで選び、その × では検索は閉じない）。
 // 検索ボタンは右下に固定（ほかの画面の「保存」と同じ SheetFooter。2026-12-16）。
 // 結果は検索ボタン（か Enter）を押した時点の条件だけで出す（lib/searchRun.ts）。フィルターの入口は設定だけ（2026-12-15 に検索のフィルターボタンを無くした）。
 // メッセージ画面の検索は、このモーダルを経由せずメッセージ画面上部の検索バー（Ctrl+F風）で直接行う。
@@ -44,8 +46,9 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const searchAccountList: string[] = [mainEmail, ...linkedAccounts];
 
   const [keyword, setKeyword] = useState("");
-  // 対象（すべて／相手の名前／…）と含む／含まない。キーワードが空のときは効かない（詳細条件だけで探す）
-  const [target, setTarget] = useState<SearchTarget>("all");
+  // 対象（相手の名前／…をチェックボックスで複数。null は全部＝既定。lib/searchPick.ts）と含む／含まない。キーワードが空のときは効かない（詳細条件だけで探す）
+  const [targetPick, setTargetPick] = useState<SearchTarget[] | null>(null);
+  const targets = pickedOf(targetPick, SEARCH_TARGETS);
   const [mode, setMode] = useState<SearchMode>("contains");
   // 検索ボタン（か Enter）を押した時点の条件。結果はこれだけで決まり、押すまで（開いた直後も）出さない。押した後に入力を変えても、次に押すまで変わらない
   const [applied, setApplied] = useState<AppliedSearch | null>(null);
@@ -61,16 +64,19 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const [boxes, setBoxes] = useState<BoxKey[]>(defaultBoxes);
   const searchBoxes = searchBoxesWithSent(boxes, defaultBoxes(), checkSent) as BoxKey[];
   // 自分のアドレスの選択（README §14.7。アカウントのチェックの代わり。主アドレス・sendAs・受信専用をアカウントをまたいで並べる）。
-  // 選んだアドレスでメールを絞り、選んだアドレスのアカウントだけを探す。何も選ばなければすべて（lib/searchMarks.ts）。開くたびに空から始める
-  const [addrFilter, setAddrFilter] = useState<string[]>([]);
+  // 選んだアドレスでメールを絞り、選んだアドレスのアカウントだけを探す。チェックボックスで複数選び、全部（null。既定・開くたび）なら絞らない（lib/searchMarks.ts・searchPick.ts）
+  const [addrPick, setAddrPick] = useState<string[] | null>(null);
   const addressOptions = searchAddressOptions(searchAccountList, (a) => app.actions.ownAddressesFor(a) as string[]);
+  const addressValues = addressOptions.map(o => o.address);
+  const addrFilter = pickFilter(addrPick, addressValues);
   // 各区分で6件目以降を折りたたむかどうか（区分ごと）
   const [expandedAllSections, setExpandedAllSections] = useState<Record<string, boolean>>({});
-  // タブの条件（README §14.7。lib/searchTab.ts。2026-12-16 にカテゴリ・スター・重要マーク・ラベルの条件の代わりに置いた）。"" は指定しない。
-  // 非表示にしたタブも選べる。選んだタブに出るチャットと、そのタブで見えるメールだけを結果に出す
-  const [searchTab, setSearchTab] = useState("");
+  // タブの条件（README §14.7。lib/searchTab.ts。2026-12-16 にカテゴリ・スター・重要マーク・ラベルの条件の代わりに置いた）。チェックボックスで複数、null は全部（既定。絞らない）。
+  // 非表示にしたタブも選べる。選んだタブのどれかに出るチャットと、どれかのタブで見えるメールだけを結果に出す
+  const [tabPick, setTabPick] = useState<string[] | null>(null);
   const tabChoices = searchTabChoices(app.state.customTabs.map(t => ({ value: customTabValue(t.id), label: customTabName(t) })), app.state.hiddenTabs as string[]);
-  const pickedTab = validSearchTab(searchTab, tabChoices);
+  const tabValues = tabChoices.map(c => c.value);
+  const pickedTabs = pickFilter(tabPick, tabValues);
   // 詳細条件（README §14.7。以前の Re:Mail 独自フィルターの条件。タブと共通の部品）。テキスト条件は無い（キーワードの欄と対象の選択が代わり）
   const [advanced, setAdvanced] = useState<AdvancedCriteria>(EMPTY_ADVANCED);
   // 画面は条件（キーワード・対象・詳細条件。詳細条件も常に表示）と結果専用画面の2つ。検索ボタンで結果へ、← とブラウザバックで条件へ、× で閉じる（lib/searchRun.ts）
@@ -117,14 +123,14 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   useEffect(() => {
     if (!active) return;
     setKeyword("");
-    setTarget("all");
+    setTargetPick(null);
     setMode("contains");
     setApplied(null);
     setView("conditions");
     setSortOrder("newest");
     setExpandedAllSections({});
-    setAddrFilter([]);
-    setSearchTab("");
+    setAddrPick(null);
+    setTabPick(null);
     setAdvanced(EMPTY_ADVANCED);
     setBoxes(defaultBoxes());
     setSelected(new Set());
@@ -181,37 +187,44 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   };
   const kwLower = keyword.trim().toLowerCase();
   // 入力中の条件（検索ボタンを押したときに結果の条件になる。ボタンを押せるかと Gmail で探す式もここから決める）
-  const draft: AppliedSearch = { keyword: keyword.trim(), target, mode, advanced: matchAdvanced, tab: pickedTab, addrFilter, boxes: searchBoxes };
+  const draft: AppliedSearch = { keyword: keyword.trim(), targets, mode, advanced: matchAdvanced, tabs: pickedTabs, addrFilter, boxes: searchBoxes };
   const draftScope = makeScope(draft);
   const activeAccounts = draftScope.accounts;
-  // Gmail の検索式（lib/searchQuery.ts）。語を件名・本文の検索に使うのは「含む」で対象がすべて・件名・本文のときだけ。
-  // 差出人・宛先は from:/to: の式にし、相手の名前・アドレスと「含まない」は語を Gmail に送らない（手元の判定だけ）
-  const serverKeyword = mode === "contains" && (target === "all" || target === "subject" || target === "body") ? keyword.trim() : "";
-  const targetTerm = targetQueryTerm(target, mode, keyword);
+  // Gmail の検索式（lib/searchQuery.ts の targetQuery）。語を件名・本文の検索に使うのは「含む」で対象に件名か本文があるときだけ。
+  // 差出人・宛先だけなら from:/to: の式にし、相手の名前・アドレスだけと「含まない」は語を Gmail に送らない（手元の判定だけ）
+  const { keyword: serverKeyword, term: targetTerm } = targetQuery(targets, mode, keyword);
   const basePlan = planServerSearch({ keyword: serverKeyword, marks: EMPTY_SEARCH_MARKS, set: setForServer, boxes: searchBoxes, defaultBoxes: defaultBoxesAll() });
   const serverPlan = { enabled: basePlan.enabled || !!targetTerm, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm };
   // 下限が上限を超えた数字の範囲（宛先の人数・添付のサイズ）があるときは押せない（欄の下で伝える）
   const rangeError = rangeInverted(set0.recipientCount, MAX_SEARCH_RECIPIENTS) || rangeInverted(set0.sizeRangeMb, MAX_SEARCH_SIZE_MB);
   // 「検索」を押せるか：語があるか、条件（タブ・場所・方向など）がある
-  const canSearch = !rangeError && (!!kwLower || serverPlan.enabled || !!pickedTab);
-  // 選んだタブに出るチャットと、タブの対象メールの判定（一覧と同じ useMailApp の listForChatTab・tabEmailFilter。アドレスのタブは「すべて」で見る）
-  const tabRoomsOf = (tab: string): Set<string> => new Set(tab ? app.computed.listForChatTab(tab, ALL_ACCOUNT_TAB) : []);
+  const canSearch = !rangeError && (!!kwLower || serverPlan.enabled || pickedTabs.length > 0);
+  // 選んだタブに出るチャットと、タブの対象メールの判定（一覧と同じ useMailApp の listForChatTab・tabEmailFilter。アドレスのタブは「すべて」で見る）。
+  // タブごとのチャットの集合は1回の判定の中で使い回す
+  const tabRoomsCache = () => {
+    const cache = new Map<string, Set<string>>();
+    return (tab: string): Set<string> => {
+      let rooms = cache.get(tab);
+      if (!rooms) { rooms = new Set(app.computed.listForChatTab(tab, ALL_ACCOUNT_TAB)); cache.set(tab, rooms); }
+      return rooms;
+    };
+  };
 
   // 押した時点の条件から出す結果（押すまで null）。区分ごとのチャット／メール
   const results = useMemo(() => {
     if (!applied) return null;
     const kw = applied.keyword.toLowerCase();
     const sc = makeScope(applied);
-    const tabRooms = tabRoomsOf(applied.tab);
-    const tabFilter = applied.tab ? app.computed.tabEmailFilter(applied.tab) : null;
-    const sections = searchSections(applied.target, applied.mode, kw !== "");
+    const roomsOf = tabRoomsCache();
+    const filterOf = (tab: string) => app.computed.tabEmailFilter(tab);
+    const sections = searchSections(applied.targets, kw !== "");
     return sections.map(sec => ({
       key: sec,
       title: sectionTitle(sec, kw !== ""),
-      rooms: isRoomSection(sec) ? roomInfos.filter(r => roomMatchesSection(r, sec, applied.mode, kw) && sc.visible(r.accountEmail) && roomInSearchTab(applied.tab, r.room, tabRooms)) : [],
+      rooms: isRoomSection(sec) ? roomInfos.filter(r => roomMatchesSection(r, sec, applied.mode, kw) && sc.visible(r.accountEmail) && roomInSearchTabs(applied.tabs, r.room, roomsOf)) : [],
       emails: isRoomSection(sec) ? [] : allUniqueEmails.filter((e) => {
-        if (!emailMatchesSection(e, sec, applied.mode, kw)) return false;
-        if (!emailInSearchTab(applied.tab, emailRoomMap.get(mailIdentity(e, mainEmail)), e, tabRooms, tabFilter)) return false;
+        if (!emailMatchesSection(e, sec, applied.mode, kw, applied.targets)) return false;
+        if (!emailInSearchTabs(applied.tabs, emailRoomMap.get(mailIdentity(e, mainEmail)), e, roomsOf, filterOf)) return false;
         if (!sc.visible(e.accountId)) return false;
         return matchesBoxes(getSearchBoxInfo(e).key, applied.boxes) && sc.advOk(e);
       }),
@@ -225,9 +238,9 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     if (!hasAdvanced(c.advanced)) return [];
     const sc = makeScope(c);
     const kw = c.keyword.toLowerCase();
-    const tabRooms = tabRoomsOf(c.tab);
+    const roomsOf = tabRoomsCache();
     const candidates = allUniqueEmails.filter(e => sc.visible(e.accountId) && sc.addrOk(e) && matchesBoxes(getSearchBoxInfo(e).key, c.boxes)
-      && (!c.tab || tabRooms.has(emailRoomMap.get(mailIdentity(e, mainEmail)) || ""))
+      && roomInSearchTabs(c.tabs, emailRoomMap.get(mailIdentity(e, mainEmail)) || "", roomsOf)
       && (!kw || c.mode === "not_contains" || (e.subject || "").toLowerCase().includes(kw) || (e.snippet || "").toLowerCase().includes(kw) || (e.from || "").toLowerCase().includes(kw) || (e.to || "").toLowerCase().includes(kw) || !!e.partial));
     return emailsNeedingBodyForAdvanced(c.advanced, candidates, SEARCH_BODY_LIMIT);
   };
@@ -523,44 +536,44 @@ export function SearchModal({ app }: { app: MailAppHook }) {
         <>
         <SheetHeader title="検索" />
         <div className="flex-1 overflow-y-auto overscroll-contain min-h-0">
-          {/* キーワードと対象・含む／含まない（タブの条件セットと同じ部品 KeywordFields）。上に余白を取り、フォーカスの輪がスクロール領域の上端で見切れないようにする。
-              その下に条件を枠で分けずに並べる（「詳細条件」の見出し・いまの値の要約・消すボタンは 2026-12-16 に無くした） */}
+          {/* 「キーワード」の見出しの下に欄、その下に∨[対象]・∨[含む／含まない]。上に余白を取り、フォーカスの輪がスクロール領域の上端で見切れないようにする。
+              その下に条件を見出し＋∨[値] で並べる（2026-12-16） */}
           <div className="px-3 pt-2 pb-4 space-y-4">
-            <KeywordFields inputRef={inputRef} keyword={keyword} onKeyword={setKeyword} field={target} onField={setTarget}
-              fieldOptions={SEARCH_TARGETS.map(t => ({ value: t, label: SEARCH_TARGET_LABELS[t] }))} mode={mode} onMode={setMode}
-              onEnter={() => { void runSearch(); }} />
+            <div>
+              <div className="text-xs font-bold text-muted mb-1">キーワード</div>
+              <input ref={inputRef} type="text" value={keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => setKeyword(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runSearch(); } }}
+                placeholder="キーワードを入力..." aria-label="キーワード" className={FIELD_INPUT} />
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <PickField heading={false} size="field" label="対象" className="flex-1 min-w-[8rem]" value={pickSummary(targetPick, SEARCH_TARGETS, t => SEARCH_TARGET_LABELS[t])}
+                  footnote="選んだ対象のどれかに含む（含まないなら、どれにも含まない）ものを出します">
+                  <CheckList label="対象" options={SEARCH_TARGETS.map(t => ({ value: t, label: SEARCH_TARGET_LABELS[t] }))} picked={targets} onToggle={(t) => setTargetPick(togglePick(targetPick, SEARCH_TARGETS, t))} />
+                </PickField>
+                <PickField heading={false} size="field" label="含む／含まない" className="w-36 flex-shrink-0" value={SEARCH_MODE_LABELS[mode]}>
+                  {(close) => <RadioGroup label="含む／含まない" value={mode} options={(["contains", "not_contains"] as const).map(m => ({ value: m, label: SEARCH_MODE_LABELS[m] }))} onChange={(m) => { setMode(m); close(); }} />}
+                </PickField>
+              </div>
+            </div>
 
             {canSearch && serverPlan.enabled && !serverPlan.narrowed && (
               <div className="text-[11px] text-faint">この条件は Gmail の検索式にできません。「検索」は新しいメール（アカウントごとに50件まで）を取り込み、読み込み済みのメールと合わせて探します</div>
             )}
 
             {addressOptions.length > 1 && (
-              <MultiPickRow label="アドレス" value={addrFilter.length === 0 ? "すべて" : addrFilter.join("・")}
+              <PickField label="アドレス" value={pickSummary(addrPick, addressValues, a => a)}
                 footnote="選んだアドレスで受け取った・送ったメールだけを、そのアドレスのアカウントで探します">
                 {/* 長いアドレスも読めるよう、1行に1つ・折り返して出す（2026-12-16） */}
-                <div className="space-y-1">
-                  {[{ address: "", account: "" }, ...addressOptions].map(o => {
-                    const on = o.address ? addrFilter.includes(o.address) : addrFilter.length === 0;
-                    return (
-                      <button key={o.address || "all"} type="button" role="checkbox" aria-checked={on}
-                        onClick={() => (o.address ? setAddrFilter(prev => (prev.includes(o.address) ? prev.filter(a => a !== o.address) : [...prev, o.address])) : setAddrFilter([]))}
-                        className="w-full flex items-start gap-2 px-2 py-2 min-h-tap rounded-xl text-left hover:bg-hover">
-                        <CheckMark state={on} />
-                        <span className="flex-1 min-w-0 text-sm text-fg-2 break-all">
-                          {o.address || "すべて"}
-                          {o.account && o.account.toLowerCase() !== o.address.toLowerCase() && <span className="block text-[11px] text-faint break-all">{o.account}</span>}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </MultiPickRow>
+                <CheckList label="アドレス" picked={pickedOf(addrPick, addressValues)} onToggle={(a) => setAddrPick(togglePick(addrPick, addressValues, a))}
+                  options={addressOptions.map(o => ({ value: o.address, label: <>{o.address}{o.account && o.account.toLowerCase() !== o.address.toLowerCase() && <span className="block text-[11px] text-faint break-all">{o.account}</span>}</> }))} />
+              </PickField>
             )}
-            {/* タブ（一覧の種類のタブ。非表示にしたタブも選べる。既定は指定しない） */}
-            <Select label="タブ" className="w-full" value={pickedTab} onChange={setSearchTab} options={tabChoices} />
+            {/* タブ（一覧の種類のタブ。非表示にしたタブも選べる。既定は全部＝絞らない） */}
+            <PickField label="タブ" value={pickSummary(tabPick, tabValues, v => tabChoices.find(c => c.value === v)?.label ?? v)}
+              footnote="選んだタブのどれかに表示されるチャット・メールを出します">
+              <CheckList label="タブ" picked={pickedOf(tabPick, tabValues)} onToggle={(v) => setTabPick(togglePick(tabPick, tabValues, v))} options={tabChoices} />
+            </PickField>
             {/* 条件セット1つ（場所も中。OR は出さない。テキスト条件は上のキーワードの欄と対象の選択、受け取ったアドレスは上のアドレスで選ぶ） */}
-            <ConditionSetForm search value={{ ...set0, boxes }} showText={false} placesNote="選ばなければすべての場所。初めは一覧に出している場所とアーカイブ"
-              onChange={({ boxes: b, ...rest }) => { setBoxes((b || []) as BoxKey[]); putSet0(rest); }} />
+            <SearchConditionForm value={{ ...set0, boxes }} onChange={({ boxes: b, ...rest }) => { setBoxes((b || []) as BoxKey[]); putSet0(rest); }} />
             <div className="text-[11px] text-faint">アドレス・タブ以外の条件は件名・本文のメールの検索にかかります（宛先名・アドレスのチャットの検索にはかかりません）</div>
           </div>
         </div>

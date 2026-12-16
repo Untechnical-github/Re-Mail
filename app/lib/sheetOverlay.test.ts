@@ -65,7 +65,12 @@ describe("∨の選択肢と日付選択の出し方", () => {
     expect(body).toMatch(/<SheetHeader title=\{label\} onClose=\{close\}/);
     expect(body).not.toContain("useSubSheetNav");
     const search = readFileSync("app/components/modals/SearchModal.tsx", "utf8");
-    expect(search).toContain('<MultiPickRow label="アドレス"');
+    // 検索のアドレス・タブなどは 2026-12-16 から見出しの下の∨（PickField。同じモーダルの上のモーダル）
+    expect(search).toContain('<PickField label="アドレス"');
+    const pick = fnBody("PickField");
+    expect(pick).toMatch(/<Sheet [^>]*\bportal\b/);
+    expect(pick).toMatch(/<SheetHeader title=\{label\} onClose=\{close\}/);
+    expect(pick).not.toContain("useSubSheetNav");
     // 検索のラベルの条件は 2026-12-16 に廃止（タブの条件で選ぶ）
     expect(search).not.toContain('<MultiPickRow label="ラベル"');
     expect(search).not.toContain("expandRow");

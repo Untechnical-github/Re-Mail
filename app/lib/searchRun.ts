@@ -1,15 +1,21 @@
 // 検索モーダルの「対象」「含む／含まない」と、検索ボタンを押した時点の条件（README §14.7）。画面から切り離した判定。
-// キーワードの欄は1つ、対象の選択は1つ。検索ボタン（か Enter）を押すまで結果は出さず、押した時点の条件（AppliedSearch）で結果を決める。
+// キーワードの欄は1つ。対象はチェックボックスで複数選び（既定は全部。2026-12-16）、選んだ対象のどれかに含む（含まないなら、どれにも含まない）ものを出す。
+// 検索ボタン（か Enter）を押すまで結果は出さず、押した時点の条件（AppliedSearch）で結果を決める。
 import type { FindBarBoxKey } from "./filterMatch";
 import type { AdvancedCriteria } from "./advancedConditions";
 
-export type SearchTarget = "all" | "recipientName" | "recipientAddress" | "from" | "to" | "subject" | "body";
+export type SearchTarget = "recipientName" | "recipientAddress" | "from" | "to" | "subject" | "body";
 export type SearchMode = "contains" | "not_contains";
-export const SEARCH_TARGETS: readonly SearchTarget[] = ["all", "recipientName", "recipientAddress", "from", "to", "subject", "body"];
+export const SEARCH_TARGETS: readonly SearchTarget[] = ["recipientName", "recipientAddress", "from", "to", "subject", "body"];
 export const SEARCH_TARGET_LABELS: Record<SearchTarget, string> = {
-  all: "すべて", recipientName: "相手の名前", recipientAddress: "相手のアドレス", from: "差出人", to: "宛先", subject: "件名", body: "本文",
+  recipientName: "相手の名前", recipientAddress: "相手のアドレス", from: "差出人", to: "宛先", subject: "件名", body: "本文",
 };
 export const SEARCH_MODE_LABELS: Record<SearchMode, string> = { contains: "含む", not_contains: "含まない" };
+// チャット（相手）を見る対象と、メールを見る対象
+const ROOM_TARGETS = ["recipientName", "recipientAddress"] as const;
+const MAIL_TARGETS = ["from", "to", "subject", "body"] as const;
+type MailTarget = typeof MAIL_TARGETS[number];
+const mailTargetsOf = (targets: readonly SearchTarget[]): MailTarget[] => MAIL_TARGETS.filter(t => targets.includes(t));
 
 // 結果の区分。チャット（相手）の一覧は recipient / address / room、メールの一覧は subject / body / from / to / mail
 export type SearchSection = "recipient" | "address" | "room" | "subject" | "body" | "from" | "to" | "mail";
@@ -30,27 +36,26 @@ export function sectionTitle(s: SearchSection, hasKeyword: boolean): string {
 // 検索ボタンを押した時点の条件。結果はこれだけで決まる（押した後に画面の入力を変えても、次に押すまで変わらない）
 export type AppliedSearch = {
   keyword: string; // 前後の空白を除いたもの
-  target: SearchTarget;
+  targets: SearchTarget[]; // 選んだ対象（全部選んだときも全部を入れる。1つ以上）
   mode: SearchMode;
   advanced: AdvancedCriteria; // searchAdvanced() を通したもの
-  tab: string; // 検索のタブの条件（lib/searchTab.ts。"" は指定しない）
+  tabs: string[]; // 検索のタブの条件（lib/searchTab.ts。[] は絞らない＝全部選んだとき）
   addrFilter: string[];
   boxes: FindBarBoxKey[];
 };
 
 // 出す区分。キーワードが空なら対象・含む／含まないは効かず、詳細条件に合うメールだけを出す。
-// 「すべて」の「含む」はこれまでのすべてのタブと同じ区分、「含まない」はどの区分にも含まないもの（チャットとメールの2つ）
-export function searchSections(target: SearchTarget, mode: SearchMode, hasKeyword: boolean): SearchSection[] {
+// キーワードがあれば、チャットの区分（相手の名前・アドレスの両方なら「チャット」）とメールの区分（差出人・宛先・件名・本文の2つ以上なら「メール」）を1つずつまで
+export function searchSections(targets: readonly SearchTarget[], hasKeyword: boolean): SearchSection[] {
   if (!hasKeyword) return ["mail"];
-  switch (target) {
-    case "all": return mode === "contains" ? ["recipient", "address", "subject", "body"] : ["room", "mail"];
-    case "recipientName": return ["recipient"];
-    case "recipientAddress": return ["address"];
-    case "from": return ["from"];
-    case "to": return ["to"];
-    case "subject": return ["subject"];
-    case "body": return ["body"];
-  }
+  const out: SearchSection[] = [];
+  const rooms = ROOM_TARGETS.filter(t => targets.includes(t));
+  if (rooms.length === 2) out.push("room");
+  else if (rooms.length === 1) out.push(rooms[0] === "recipientName" ? "recipient" : "address");
+  const mails = mailTargetsOf(targets);
+  if (mails.length >= 2) out.push("mail");
+  else if (mails.length === 1) out.push(mails[0]);
+  return out;
 }
 
 const has = (text: string | undefined, kwLower: string) => (text || "").toLowerCase().includes(kwLower);
@@ -65,21 +70,17 @@ export function roomMatchesSection(room: { label: string; originalName: string; 
 }
 
 type MailText = { subject?: string; body?: string; from?: string; to?: string; cc?: string };
-// メールが区分に合うか。本文を取っていないメールは、「含まない」では一致させない（含むか分からないため。README §11.1 と同じ）
-export function emailMatchesSection(e: MailText, section: SearchSection, mode: SearchMode, kwLower: string): boolean {
+// メールが区分に合うか。「メール」の区分は選んだ対象（差出人・宛先・件名・本文。無ければ件名・本文）のどれかに含むか。
+// 本文を取っていないメールは、本文を見る「含まない」では一致させない（含むか分からないため。README §11.1 と同じ）
+export function emailMatchesSection(e: MailText, section: SearchSection, mode: SearchMode, kwLower: string, targets: readonly SearchTarget[] = ["subject", "body"]): boolean {
   if (section === "mail" && !kwLower) return true;
   if (!kwLower) return false;
-  const bodyKnown = !!e.body;
-  let hit: boolean;
-  let known = true;
-  switch (section) {
-    case "subject": hit = has(e.subject, kwLower); break;
-    case "body": hit = has(e.body, kwLower); known = bodyKnown; break;
-    case "from": hit = has(e.from, kwLower); break;
-    case "to": hit = has(e.to, kwLower) || has(e.cc, kwLower); break;
-    default: hit = has(e.subject, kwLower) || has(e.body, kwLower); known = hit || bodyKnown; break;
-  }
+  const picked = mailTargetsOf(targets);
+  const fields: MailTarget[] = section === "mail" ? (picked.length > 0 ? picked : ["subject", "body"]) : (MAIL_TARGETS as readonly string[]).includes(section) ? [section as MailTarget] : [];
+  const hitOf = (f: MailTarget) => f === "subject" ? has(e.subject, kwLower) : f === "body" ? has(e.body, kwLower) : f === "from" ? has(e.from, kwLower) : has(e.to, kwLower) || has(e.cc, kwLower);
+  const hit = fields.some(hitOf);
   if (mode === "contains") return hit;
+  const known = hit || !fields.includes("body") || !!e.body;
   return known && !hit;
 }
 

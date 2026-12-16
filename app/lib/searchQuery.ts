@@ -54,7 +54,7 @@ export function conditionQueryTerms(set: ConditionSet | undefined, now: number):
   if (set.hasAttachment === true) out.push("has:attachment");
   const name = clean(set.attachmentName || "");
   if (name) out.push(`filename:"${name}"`);
-  if (set.isCalendarInvite === true || set.attachmentType === "calendar") out.push("filename:ics");
+  if (set.isCalendarInvite === true || set.attachmentType === "calendar" || (set.attachmentTypes?.length === 1 && set.attachmentTypes[0] === "calendar")) out.push("filename:ics");
   if (set.size) out.push(`${set.size.comparison}:${set.size.bytes}`);
   // 添付のサイズの範囲（larger / smaller は境目を含まないので1バイト広げる）
   if (set.sizeRangeMb?.min) out.push(`larger:${set.sizeRangeMb.min * 1024 * 1024 - 1}`);
@@ -65,11 +65,15 @@ export function conditionQueryTerms(set: ConditionSet | undefined, now: number):
   return out;
 }
 
-// 対象が差出人・宛先で「含む」ときだけ、Gmail の検索式にする（from:(語) / to:(語)。語は件名・本文の検索には使わない）
-export function targetQueryTerm(target: string, mode: string, keyword: string): string {
+// 対象から Gmail に送る語（2026-12-16 に対象を複数選べるようにした）。「含む」のときだけ：
+// 件名か本文を選んでいれば語のまま（Gmail の語の検索。差出人・宛先も見るので広めに取り込み、手元で絞る）、
+// 差出人・宛先だけなら from:(語) / to:(語)（両方なら OR）。相手の名前・アドレスだけと「含まない」は語を Gmail に送らない（手元の判定だけ）
+export function targetQuery(targets: readonly string[], mode: string, keyword: string): { keyword: string; term: string } {
   const k = clean(keyword);
-  if (!k || mode !== "contains") return "";
-  return target === "from" || target === "to" ? `${target}:("${k}")` : "";
+  if (!k || mode !== "contains") return { keyword: "", term: "" };
+  if (targets.includes("subject") || targets.includes("body")) return { keyword: keyword.trim(), term: "" };
+  const heads = (["from", "to"] as const).filter(t => targets.includes(t)).map(t => `${t}:("${k}")`);
+  return { keyword: "", term: heads.length === 2 ? `(${heads.join(" OR ")})` : heads[0] || "" };
 }
 
 export type ServerSearchPlan = {

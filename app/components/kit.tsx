@@ -399,6 +399,58 @@ export function MultiPickRow({ label, value, children, footnote }: { label: stri
   );
 }
 
+// ---- ∨[値] の選択（検索の条件。2026-12-16）。見出しを上に置き、その下の∨を押すと MultiPickRow と同じ「モーダルの上のモーダル」で選ぶ ----
+// × と「決定」はこのモーダルだけを閉じる（下の検索は閉じない）。選ぶとすぐ反映する。children に関数を渡すと閉じる関数を受け取る（ラジオは選ぶと閉じる）。
+// heading が false なら見出しを出さない（キーワードの欄の下の対象・含む／含まない）
+export function PickField({ label, value, children, footnote, heading = true, size = "md", className }: {
+  label: string; value: string; children: ReactNode | ((close: () => void) => ReactNode); footnote?: ReactNode; heading?: boolean; size?: "md" | "field"; className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => { setOpen(false); buttonRef.current?.focus(); }, []);
+  useBackCloses(open, close, !!useContext(SheetNavContext));
+  return (
+    <div className={className}>
+      {heading && <div className="text-xs font-bold text-muted mb-1">{label}</div>}
+      <button ref={buttonRef} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${value}`} onClick={() => setOpen(true)}
+        className={cx("w-full flex items-center justify-between gap-2 bg-sunken text-fg-2 text-left transition hover:bg-hover",
+          size === "field" ? "min-h-12 px-4 rounded-full text-base focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" : "min-h-9 pointer-coarse:min-h-tap px-3 rounded-xl text-sm")}>
+        <span className="min-w-0 truncate">{value}</span>
+        <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4" /></svg>
+      </button>
+      {open && (
+        <Sheet onClose={close} label={label} z="z-[95]" page portal>
+          <SheetHeader title={label} onClose={close} />
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-4">
+            {typeof children === "function" ? children(close) : children}
+            {footnote && <div className="text-[11px] text-faint mt-2">{footnote}</div>}
+          </div>
+          <SheetFooter><Button variant="primary" onClick={close}>決定</Button></SheetFooter>
+        </Sheet>
+      )}
+    </div>
+  );
+}
+
+// 選択肢の左にチェックボックスを並べた一覧（PickField の中身。長い値も折り返す）。最後に残った1つは外せない（lib/searchPick.ts）
+export function CheckList<T extends string>({ options, picked, onToggle, label }: { options: readonly { value: T; label: ReactNode }[]; picked: readonly T[]; onToggle: (v: T) => void; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="space-y-1">
+      {options.map(o => {
+        const on = picked.includes(o.value);
+        const last = on && picked.length === 1;
+        return (
+          <button key={o.value} type="button" role="checkbox" aria-checked={on} aria-disabled={last || undefined} onClick={() => { if (!last) onToggle(o.value); }}
+            className={cx("w-full flex items-start gap-2 px-2 py-2 min-h-tap rounded-xl text-left hover:bg-hover", last && "cursor-default")}>
+            <CheckMark state={on} />
+            <span className="flex-1 min-w-0 text-sm text-fg-2 break-all">{o.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // ---- 選択（ドロップダウンの代わり。押すとスマホは下からのシート、PC はボタンの下に一覧を出す。searchable なら両方とも検索できるシート） ----
 // size が "field" のときは、入力欄（FIELD_INPUT）と同じ高さ・丸み・文字の大きさ（テキスト条件の対象・含む／含まない）
 export function Select<T extends string>({ value, options, onChange, label, disabled, className, searchable = false, size = "md" }: { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label: string; disabled?: boolean; className?: string; searchable?: boolean; size?: "md" | "field" }) {
