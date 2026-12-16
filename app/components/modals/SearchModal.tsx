@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useMemo, type TouchEvent } from "react";
 import { HighlightText, ActionBarButton, SelectedCountLabel, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, ReadIcon, StarIcon, LabelIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, SpamIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
 import { searchBoxDefaults } from "../../lib/visibleBoxes";
 import { keysOf, type RoomKeyStr } from "../../lib/roomKey";
@@ -22,6 +22,7 @@ import { Button, CheckList, CheckMark, Chip, FIELD_INPUT, PickField, RadioGroup,
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { menuHistory } from "../../lib/menuHistory";
 import { blockableAddress, canBlockAny } from "../../lib/chatBlock";
+import { LONG_PRESS_MS, movedBeyondSlop } from "../../lib/chatListUi";
 
 type SearchSort = "newest" | "oldest" | "kana";
 // 詳細条件の判定のために一度に本文を取るメールの数
@@ -337,18 +338,64 @@ export function SearchModal({ app }: { app: MailAppHook }) {
 
   // 選んだものの種類（チャットかメール。最初に選んだ種類で固定し、もう一方のチェックは押せない）
   const kind = selectionKind(selectedRooms.size, selected.size);
+  // チェックは選択モード中と、マウスのある端末（押すと選択モードに入る）で出す。タッチ端末（スマホ）は
+  // チャット一覧・トークと同じく左の選択ボタンを出さず、長押しで選択モードに入る（2026-12-16）
+  const showCheck = kind !== null || app.state.hasMouse;
+  const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  // 長押しのあとに来るクリックで、チャット・メールを開かない
+  const suppressClickRef = useRef(false);
+  const clearLongPress = () => {
+    if (longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; }
+  };
+  // 結果の行の長押し（タッチ端末だけ）。選択モードに入り、長押しした行は選ばれた状態。選択モード中は選ぶ／外す
+  const rowTouchHandlers = (toggle: () => void, canToggle: boolean) => ({
+    onTouchStart: (e: TouchEvent) => {
+      suppressClickRef.current = false;
+      clearLongPress();
+      touchStartRef.current = null;
+      if (e.touches.length !== 1 || app.state.hasMouse || !canToggle) return;
+      const t = e.touches[0];
+      touchStartRef.current = { x: t.clientX, y: t.clientY };
+      longPressRef.current = setTimeout(() => {
+        longPressRef.current = null;
+        suppressClickRef.current = true;
+        toggle();
+      }, LONG_PRESS_MS);
+    },
+    onTouchMove: (e: TouchEvent) => {
+      const s = touchStartRef.current;
+      if (!s || e.touches.length !== 1) { clearLongPress(); return; }
+      const t = e.touches[0];
+      if (movedBeyondSlop(t.clientX - s.x, t.clientY - s.y)) clearLongPress();
+    },
+    onTouchEnd: clearLongPress,
+    onTouchCancel: clearLongPress,
+    // 長押しの標準メニューは出さない（一覧・トークと同じ）
+    onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault(),
+  });
+  // 行を押したとき。長押し直後のクリックは捨てる。選択モード中は開かずに選ぶ／外す（一覧・トークと同じ）
+  const rowClick = (toggle: () => void, open: () => void) => () => {
+    if (suppressClickRef.current) { suppressClickRef.current = false; return; }
+    if (kind !== null) toggle();
+    else open();
+  };
   const renderRoomRow = (info: { room: RoomKeyStr; label: string; address: string | null }, primary: "label" | "address") => {
     const isSel = selectedRooms.has(info.room);
     const canCheck = canToggleKind(kind, "room");
+    const toggle = () => { if (canCheck) { setSelectedRooms(prev => toggleKey(prev, info.room)); setBulkPanel("none"); } };
     return (
-    <div key={info.room} className={`flex items-center gap-2 pl-3 border-b border-line last:border-0 hover:bg-hover transition ${isSel ? "bg-primary/20" : ""}`}>
-    {/* 左端のチェック：付けたらチャットのアクションバーを出す（行を押すと今までどおりそのチャットを開く）。メールを選んでいる間は押せない */}
+    <div key={info.room} {...rowTouchHandlers(toggle, canCheck)}
+      className={`flex items-center gap-2 pl-3 border-b border-line last:border-0 hover:bg-hover transition select-none [-webkit-touch-callout:none] ${isSel ? "bg-primary/20" : ""} ${canCheck ? "" : "opacity-30"}`}>
+    {/* 左端のチェック：選択モード中とマウスのある端末だけ（タッチ端末は長押しで選択モードに入る。チャット一覧と同じ） */}
+    {showCheck && (
     <button type="button" role="checkbox" aria-checked={isSel} aria-disabled={!canCheck} disabled={!canCheck} aria-label="このチャットを選ぶ"
       title={canCheck ? undefined : "メールを選んでいる間はチャットを選べません"}
-      onClick={() => { setSelectedRooms(prev => toggleKey(prev, info.room)); setBulkPanel("none"); }}
+      onClick={() => { if (suppressClickRef.current) { suppressClickRef.current = false; return; } toggle(); }}
       className={`flex-shrink-0 -ml-2 w-11 h-11 flex items-center justify-center ${canCheck ? "" : "opacity-30"}`}><CheckMark state={isSel} /></button>
+    )}
     <button
-      onClick={() => handleOpenChat(info.room)}
+      onClick={rowClick(toggle, () => handleOpenChat(info.room))}
       className="flex-1 min-w-0 text-left py-2.5 pr-3 rounded flex items-center justify-between gap-2"
     >
       {primary === "label" ? (
@@ -374,15 +421,20 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     const dateStr = new Date(email.date).toLocaleString("ja-JP", { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
     const key = mailIdentity(email, mainEmail);
     const isSel = selected.has(key);
+    const canCheck = canToggleKind(kind, "mail");
+    const toggle = () => { if (canCheck) { setSelected(prev => toggleKey(prev, key)); setBulkPanel("none"); } };
     return (
-      <div key={key} className={`flex items-start gap-2 px-3 py-2.5 rounded hover:bg-hover transition border-b border-line last:border-0 ${isSel ? "bg-primary/20" : ""}`}>
-      {/* 左端のチェック：付けたらアクションバーを出す（行を押すと今までどおりトークへ飛ぶ） */}
-      <button type="button" role="checkbox" aria-checked={isSel} aria-disabled={!canToggleKind(kind, "mail")} disabled={!canToggleKind(kind, "mail")} aria-label="このメールを選ぶ"
-        title={canToggleKind(kind, "mail") ? undefined : "チャットを選んでいる間はメールを選べません"}
-        onClick={() => { setSelected(prev => toggleKey(prev, key)); setBulkPanel("none"); }}
-        className={`flex-shrink-0 -my-1.5 -ml-2 w-11 h-11 flex items-center justify-center ${canToggleKind(kind, "mail") ? "" : "opacity-30"}`}><CheckMark state={isSel} /></button>
+      <div key={key} {...rowTouchHandlers(toggle, canCheck)}
+        className={`flex items-start gap-2 px-3 py-2.5 rounded hover:bg-hover transition border-b border-line last:border-0 select-none [-webkit-touch-callout:none] ${isSel ? "bg-primary/20" : ""} ${canCheck ? "" : "opacity-30"}`}>
+      {/* 左端のチェック：選択モード中とマウスのある端末だけ（タッチ端末は長押しで選択モードに入る。トークと同じ） */}
+      {showCheck && (
+      <button type="button" role="checkbox" aria-checked={isSel} aria-disabled={!canCheck} disabled={!canCheck} aria-label="このメールを選ぶ"
+        title={canCheck ? undefined : "チャットを選んでいる間はメールを選べません"}
+        onClick={() => { if (suppressClickRef.current) { suppressClickRef.current = false; return; } toggle(); }}
+        className={`flex-shrink-0 -my-1.5 -ml-2 w-11 h-11 flex items-center justify-center ${canCheck ? "" : "opacity-30"}`}><CheckMark state={isSel} /></button>
+      )}
       <button
-        onClick={() => { if (room) handleJumpToMessage(room, email.id, field); }}
+        onClick={rowClick(toggle, () => { if (room) handleJumpToMessage(room, email.id, field); })}
         className="flex-1 min-w-0 text-left"
       >
         <div className="font-bold text-sm text-fg truncate">

@@ -125,10 +125,12 @@ describe("検索画面の並び（見出しの下に∨[値]）", () => {
     expect(multi).toContain("<CheckList");
     expect(multi).toContain("pickSummary(");
   });
-  it("添付の種類とファイル名は別の項目", () => {
+  it("添付の種類は項目で、ファイル名はキーワード対象（入力欄は無い）", () => {
     expect(form).toContain('<MultiPick label="添付の種類"');
-    expect(form).toContain(">添付のファイル名</div>");
+    expect(form).not.toContain(">添付のファイル名</div>");
     expect(form).not.toContain("添付の種類・ファイル名");
+    // ファイル名は検索画面のキーワード対象として出る（添付ファイル「あり」のときだけ。lib/searchRun.ts）
+    expect(read("app/lib/searchRun.ts")).toContain("添付ファイル名");
   });
   it("∨のモーダルの × と「決定」はそのモーダルだけを閉じ、検索の実行は検索ボタンと Enter だけ", () => {
     const kit = read("app/components/kit.tsx");
