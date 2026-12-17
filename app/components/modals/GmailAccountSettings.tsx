@@ -71,7 +71,6 @@ function VacationForm({ app, account, initial }: { app: MailAppHook; account: st
   return (
     <>
       <ToggleRow title="自動返信をオンにする" checked={v.enableAutoReply} onChange={on => setV({ ...v, enableAutoReply: on })} />
-      <ToggleRow title="連絡先にだけ返信する" checked={v.restrictToContacts} onChange={on => setV({ ...v, restrictToContacts: on })} />
       <div className={pad}>
         <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 items-center mb-3 text-xs text-muted">
           <span>開始</span>
@@ -80,7 +79,10 @@ function VacationForm({ app, account, initial }: { app: MailAppHook; account: st
           <DatePicker label="終了日" value={end} onChange={setEnd} />
         </div>
         <input value={v.responseSubject} maxLength={VACATION_SUBJECT_MAX} onChange={e => setV({ ...v, responseSubject: e.target.value })} placeholder="件名" className={`${input} mb-2`} />
-        <textarea value={v.bodyText} maxLength={VACATION_BODY_MAX} rows={4} onChange={e => setV({ ...v, bodyText: e.target.value })} placeholder="本文" className={`${input} resize-y mb-2`} />
+        <textarea value={v.bodyText} maxLength={VACATION_BODY_MAX} rows={4} onChange={e => setV({ ...v, bodyText: e.target.value })} placeholder="本文" className={`${input} resize-y`} />
+      </div>
+      <ToggleRow title="連絡先にだけ返信する" checked={v.restrictToContacts} onChange={on => setV({ ...v, restrictToContacts: on })} />
+      <div className={pad}>
         {error && <div className="text-xs text-danger-fg mb-1">{error}</div>}
         <div className="flex justify-center">
           <Button disabled={busy} onClick={() => { void save(); }}>保存</Button>
