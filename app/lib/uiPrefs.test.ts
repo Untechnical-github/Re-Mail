@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { roomHiddenFromPersonal, startupAccountTab, sanitizeUiPrefs, compareBySort, sortFactsOf, orderAccountTabs, orderByKeys, reorderKeys, moveTabKey, resolveTheme, type SortFacts } from "./uiPrefs";
+import { startupAccountTab, sanitizeUiPrefs, compareBySort, sortFactsOf, orderAccountTabs, orderByKeys, reorderKeys, moveTabKey, resolveTheme, type SortFacts } from "./uiPrefs";
 
 const f = (o: Partial<SortFacts>): SortFacts => ({ unread: false, starred: false, important: false, latest: 0, ...o });
 
@@ -18,9 +18,8 @@ describe("sanitizeUiPrefs", () => {
     expect(sanitizeUiPrefs({ accountTabOrder: ["a", "a", 1, "", "b"] }).accountTabOrder).toEqual(["a", "b"]);
     expect(sanitizeUiPrefs({ hiddenAccountTabs: Array.from({ length: 300 }, (_, i) => `k${i}`) }).hiddenAccountTabs).toHaveLength(256);
   });
-  it("個人チャットに出さない種類は決まったキーだけ", () => {
-    expect(sanitizeUiPrefs({ hideFromPersonal: ["group", "otp", "custom:abcd1234", "custom:X", "inbox"] }).hideFromPersonal).toEqual(["group", "otp", "custom:abcd1234"]);
-    expect(sanitizeUiPrefs({ hideFromPersonal: ["unread", "attachment"] }).hideFromPersonal).toEqual(["unread", "attachment"]);
+  it("廃止した個人チャットに表示（hideFromPersonal）は読まない", () => {
+    expect(sanitizeUiPrefs({ hideFromPersonal: ["group", "otp"] })).toEqual({});
   });
   it("送信元の非表示はアカウントとアドレスの組だけ・小文字で残す", () => {
     expect(sanitizeUiPrefs({ hiddenSenderAddresses: ["Me@Example.com Me+Shop@Example.com", "me@example.com me+shop@example.com", "bad", "a@example.com", 1] }).hiddenSenderAddresses)
@@ -102,19 +101,5 @@ describe("起動時のタブ", () => {
     expect(startupAccountTab("main", "x", "A@Example.com", false)).toBe("a@example.com a@example.com");
     expect(startupAccountTab("main", "x", "", false)).toBe("x");
     expect(startupAccountTab("all", "x", "a@example.com", true)).toBe("x");
-  });
-});
-
-describe("個人チャットに出さない種類", () => {
-  const isPromo = (k: string, e: { tags: string[] }) => e.tags.includes(k);
-  it("表示中のメールがすべて出さない種類なら隠す", () => {
-    expect(roomHiddenFromPersonal([{ tags: ["promotions"] }, { tags: ["promotions", "starred"] }], ["promotions"], isPromo)).toBe(true);
-  });
-  it("1通でも当たらないメールがあれば出す（グループ全員あてではないメールなど）", () => {
-    expect(roomHiddenFromPersonal([{ tags: ["group"] }, { tags: [] }], ["group"], isPromo)).toBe(false);
-  });
-  it("設定が無い・メールが無いなら出す", () => {
-    expect(roomHiddenFromPersonal([{ tags: ["group"] }], [], isPromo)).toBe(false);
-    expect(roomHiddenFromPersonal([], ["group"], isPromo)).toBe(false);
   });
 });

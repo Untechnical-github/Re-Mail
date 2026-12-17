@@ -2,7 +2,7 @@ import type { ReactNode, RefObject } from "react";
 import { CheckList, DatePicker, FIELD_INPUT, PickField, RadioGroup } from "../kit";
 import type { TextField, TextRule } from "../../lib/filterMatch";
 import { TEXT_FIELD_LABELS } from "../../lib/filterSummary";
-import { ADVANCED_BOX_LABELS, placeChoices, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, parseRangeInput, rangeInverted, type NumberRange, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
+import { ADVANCED_BOX_LABELS, placeChoices, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, parseRangeInput, rangeInverted, type NumberRange, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
 import type { AttachmentKind, DatePreset, MailCategory } from "../../lib/filterMatch";
 import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 
@@ -48,21 +48,18 @@ export function KeywordFields<F extends string>({ keyword, onKeyword, field, onF
 }
 
 // テキスト条件の行（キーワード・対象・含む／含まない・削除）。フィルター・タブで同じ部品（検索のキーワードの欄は 2026-12-16 から SearchModal で∨の複数選択）
-export function TextRulesEditor({ rules, onChange, fieldOptions, max = MAX_TEXT_RULES, addLabel = "＋条件を追加", title = "テキスト条件" }: {
+export function TextRulesEditor({ rules, onChange, fieldOptions, title = "テキスト条件" }: {
   rules: TextRule[]; onChange: (r: TextRule[]) => void;
   // その行で選べる対象（以前の項目のまま開いた語は、その項目も選べるようにする）
   fieldOptions?: (current: TextField) => TextField[];
-  max?: number; addLabel?: string; title?: string;
+  title?: string;
 }) {
   const fields = fieldOptions ?? (() => Object.keys(TEXT_FIELD_LABELS) as TextField[]);
   const update = (i: number, u: Partial<TextRule>) => onChange(rules.map((r, j) => (j === i ? { ...r, ...u } : r)));
   return (
     <div>
-      <div className="flex items-center justify-between mb-1.5">
+      <div className="mb-1.5">
         <span className="text-xs font-bold text-muted">{title}</span>
-        <button type="button" disabled={rules.length >= max}
-          onClick={() => onChange([...rules, { field: "subject", mode: "contains", keyword: "" }])}
-          className="text-xs font-bold text-primary hover:text-fg disabled:opacity-40 px-2 min-h-9 pointer-coarse:min-h-tap">{addLabel}</button>
       </div>
       <div className="space-y-3">
         {rules.map((rule, i) => (
@@ -223,7 +220,8 @@ export function TabConditionForm({ value, onChange, ownAddressOptions }: {
   const rules = value.textRules?.length ? value.textRules : [{ field: "subject" as const, mode: "contains" as const, keyword: "" }];
   return (
     <div className="space-y-4">
-      <TextRulesEditor rules={rules} onChange={(r) => set("textRules", r.length > 0 ? r : undefined)} title="キーワード" addLabel="＋キーワードを追加" />
+      {/* キーワードの追加は廃止（2026-12-18）。保存済みの複数キーワードは表示・編集・削除でき、判定も維持する */}
+      <TextRulesEditor rules={rules} onChange={(r) => set("textRules", r.length > 0 ? r : undefined)} title="キーワード" />
       {ownAddressOptions && (ownShown.length >= 2 || (value.ownAddresses?.length ?? 0) > 0) && (
         <PickField label="受け取ったアドレス" value={(value.ownAddresses?.length ?? 0) === 0 ? "問わない" : value.ownAddresses!.join("・")}
           footnote="選ばなければ問わない">

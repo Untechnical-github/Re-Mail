@@ -45,7 +45,7 @@ import { useGmailFilters } from "./useGmailFilters";
 import { useGmailSettings } from "./useGmailSettings";
 import { isListedCategory, isListedOtpCached, type CategoryTab } from "../lib/otpDetect";
 import { sortRoomsByTabLatest } from "../lib/chatTabEmails";
-import { roomHiddenFromPersonal, orderAccountTabs, startupAccountTab, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
+import { orderAccountTabs, startupAccountTab, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
@@ -841,44 +841,6 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ownContextOf は ownBooks から引くだけ（描画ごとに作り直されるため入れない。自分のアドレスが変わったら groupedEmails も変わる）
   }, [customTabs, allTabsSenderList, groupedEmails, visibleBoxes, revealedCrossPrompts, session]);
 
-  // 個人チャットのタブに出さない個人チャット（共通設定 uiPrefs.hideFromPersonal。表示中のメールがすべて「出さない種類」のもの。uiPrefs.ts の roomHiddenFromPersonal）。
-  // 種類：グループ（グループのチャットにも入ったメール＝グループ全員あてのメール）・プロモーション・ソーシャル・フォーラム・新着・OTP・スター付き・重要・追加したタブ。ピン留めしたチャットは隠さない
-  const hideFromPersonalKey = (uiPrefs.hideFromPersonal || []).join(",");
-  const hiddenPersonalRooms = useMemo(() => {
-    const hideFromPersonal = hideFromPersonalKey ? hideFromPersonalKey.split(",") : [];
-    const out = new Set<RoomKeyStr>();
-    if (hideFromPersonal.length === 0) return out;
-    const revealed = new Set(revealedCrossPrompts);
-    const me = session?.user?.email || "";
-    const idOf = (e: Email) => `${e.accountId || me}|${e.id}`;
-    const groupMail = new Set<string>();
-    if (hideFromPersonal.includes("group")) {
-      for (const r of keysOf(groupedEmails)) if (roomConfigs[r]?.isGroup) for (const e of groupedEmails[r] || []) groupMail.add(idOf(e));
-    }
-    const tabById = new Map(customTabs.map(t => [t.id, t]));
-    const matches = (kind: string, e: Email): boolean => {
-      if (kind === "group") return groupMail.has(idOf(e));
-      if (kind === "archive" || kind === "spam" || kind === "trash") return getFindBarBoxKey(e) === kind;
-      if (kind === "promotions" || kind === "social" || kind === "forums" || kind === "updates") return isListedCategory(e, kind);
-      if (kind === "otp") return isListedOtpCached(e);
-      if (kind === "starred") return isListedStarred(e);
-      if (kind === "important") return isListedImportant(e);
-      if (kind === "unread") return isListedUnread(e);
-      if (kind === "attachment") return isListedAttachment(e);
-      const labelRef = parseLabelTab(kind);
-      if (labelRef) return isListedLabel(e, labelRef, me);
-      const tab = tabById.get(customTabIdOf(kind) || "");
-      return !!tab && emailMatchesTab(e, tab, me, ownContextOf(e));
-    };
-    for (const r of allTabsSenderList) {
-      if (roomConfigs[r]?.isGroup || roomConfigs[r]?.isPinned) continue;
-      const shown = (groupedEmails[r] || []).filter(e => isShownEmail(e, visibleBoxes, revealed));
-      if (roomHiddenFromPersonal(shown, hideFromPersonal, matches)) out.add(r);
-    }
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- ownContextOf は ownBooks から引くだけ（customRoomSets と同じ）
-  }, [hideFromPersonalKey, allTabsSenderList, groupedEmails, roomConfigs, customTabs, visibleBoxes, revealedCrossPrompts, session]);
-
   // 種類のタブ（chatTab）と、一覧の上のアカウント・自分のアドレスのタブ（accountTab）に出すチャット
   const markedListOf = (chatTab: string): RoomKeyStr[] | null => {
     // アーカイブ・迷惑メール・ゴミ箱タブ：その場所のメールだけのチャット。アーカイブしたチャットも出す
@@ -925,7 +887,7 @@ export function useMailApp() {
       draft: r => draftChats.includes(r) && (groupedEmails[r] || []).length === 0,
     });
     if (customId) { const set = customRoomSets[customId]; return set ? byTabLatest(rooms.filter(r => set.has(r))) : []; }
-    if (chatTab === "individual") return rooms.filter(r => chatConfigTab(roomConfigs[r]) === "individual" && !hiddenPersonalRooms.has(r));
+    if (chatTab === "individual") return rooms.filter(r => chatConfigTab(roomConfigs[r]) === "individual");
     return byTabLatest(rooms.filter(r => chatConfigTab(roomConfigs[r]) === chatTab));
   };
   // そのチャットが、その種類のタブに出るか（開いたチャットに合わせてタブを切り替えるかの判断）
@@ -934,7 +896,6 @@ export function useMailApp() {
     if (marked) return marked.includes(room);
     const customId = customTabIdOf(chatTab);
     if (customId) return !!customRoomSets[customId]?.has(room);
-    if (chatTab === "individual" && hiddenPersonalRooms.has(room)) return false;
     return chatConfigTab(roomConfigs[room]) === chatTab;
   }
 

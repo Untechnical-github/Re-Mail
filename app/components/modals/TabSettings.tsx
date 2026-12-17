@@ -146,9 +146,11 @@ export function AddressTabSettings({ app }: { app: MailAppHook }) {
               <div className="flex items-center min-h-11">
                 <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={t.address}>{t.address}</div>
               </div>
-              {/* トグルは種類のタブと同じく名前の下。境界線の分だけ左に寄せる（2026-12-18） */}
-              <DisplayToggle label="タブに表示" checked={!hiddenAcc.includes(t.key)}
-                onChange={on => app.actions.setUiPrefs({ hiddenAccountTabs: on ? hiddenAcc.filter(k => k !== t.key) : [...hiddenAcc, t.key] })} />
+              {/* トグルは種類のタブのトグルと同じ位置（名前の下、同じ列の幅。2026-12-18） */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5">
+                <DisplayToggle label="タブに表示" checked={!hiddenAcc.includes(t.key)}
+                  onChange={on => app.actions.setUiPrefs({ hiddenAccountTabs: on ? hiddenAcc.filter(k => k !== t.key) : [...hiddenAcc, t.key] })} />
+              </div>
             </div>
             {/* 縦の境界線の右側、欄の上下中央に「三」を置く（2026-12-18） */}
             <div className="border-l border-line flex items-center pl-1">{handle}</div>
@@ -158,17 +160,14 @@ export function AddressTabSettings({ app }: { app: MailAppHook }) {
   );
 }
 
-// 種類のタブ一覧（並び替え・タブに表示・個人チャットに表示・追加したタブの編集と削除）。
+// 種類のタブ一覧（並び替え・タブに表示・追加したタブの編集と削除）。
 // 追加は右下の＋ボタン（フィルターの＋ボタンと同じ位置・大きさ。2026-12-18）
 export function KindTabSettings({ app }: { app: MailAppHook }) {
   const prefs = app.state.uiPrefs;
   const hiddenKinds = app.state.hiddenTabs as HideableTab[];
-  const hideFromPersonal = prefs.hideFromPersonal || [];
   // 追加・編集モーダル（null＝閉じている、"new"＝追加、タブ＝編集）と削除の確認
   const [editing, setEditing] = useState<CustomTab | "new" | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CustomTab | null>(null);
-  const setPersonal = (kind: string, show: boolean) =>
-    app.actions.setUiPrefs({ hideFromPersonal: show ? hideFromPersonal.filter(k => k !== kind) : [...hideFromPersonal, kind] });
   const kinds: KindRow[] = orderByKeys([
     { key: "individual", label: "個人チャット" },
     { key: "group", label: "グループチャット" },
@@ -207,9 +206,6 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5">
                   {k.hideable && (
                     <DisplayToggle label="タブに表示" checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
-                  )}
-                  {k.key !== "individual" && (
-                    <DisplayToggle label="個人チャットに表示" checked={!hideFromPersonal.includes(k.key)} onChange={on => setPersonal(k.key, on)} />
                   )}
                 </div>
               </div>

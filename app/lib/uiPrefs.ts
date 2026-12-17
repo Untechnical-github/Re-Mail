@@ -44,8 +44,6 @@ export type UiPrefs = {
   kindTabOrder?: string[];
   // 送信元の選択に出さないアドレス（「アカウント アドレス」のキー。共通設定。2026-12-17）
   hiddenSenderAddresses?: string[];
-  // 個人チャットに出さない種類（"group" / "promotions" / "social" / "forums" / "updates" / "otp" / "starred" / "important" / "custom:<id>"）
-  hideFromPersonal?: string[];
 };
 
 const LIST_MAX = 64;
@@ -56,8 +54,8 @@ const strList = (v: unknown, test: (s: string) => boolean = () => true, max = LI
   Array.isArray(v) ? [...new Set(v.slice(0, max * 2).filter((s): s is string => typeof s === "string" && s.length > 0 && s.length <= KEY_MAX && test(s)))].slice(0, max) : undefined;
 // 送信元の非表示のキー（アカウントとアドレスを空白でつないだもの。どちらも小文字のメールアドレス）
 const SENDER_KEY_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+ [^\s@]+@[^\s@]+\.[^\s@]+$/;
-export const PERSONAL_HIDEABLE = ["group", "archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "attachment"] as const;
-const isHideKey = (s: string) => (PERSONAL_HIDEABLE as readonly string[]).includes(s) || /^custom:[a-z0-9]{4,24}$/.test(s) || /^label:[^:]+:Label_[0-9]{1,20}$/.test(s);
+const KIND_TAB_KEYS = ["group", "archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "attachment"] as const;
+const isHideKey = (s: string) => (KIND_TAB_KEYS as readonly string[]).includes(s) || /^custom:[a-z0-9]{4,24}$/.test(s) || /^label:[^:]+:Label_[0-9]{1,20}$/.test(s);
 // 種類のタブのキー（個人・グループ・非表示にできる種類・追加したタブ・ラベルごとのタブ）
 const isKindTabKey = (s: string) => s === "individual" || isHideKey(s);
 
@@ -77,7 +75,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   const hidden = strList(o.hiddenAccountTabs, () => true, 256); if (hidden) out.hiddenAccountTabs = hidden;
   const kindOrder = strList(o.kindTabOrder, isKindTabKey, 256); if (kindOrder) out.kindTabOrder = kindOrder;
   const hiddenSenders = strList(o.hiddenSenderAddresses, s => SENDER_KEY_RE.test(s), 256); if (hiddenSenders) out.hiddenSenderAddresses = [...new Set(hiddenSenders.map(s => s.toLowerCase()))];
-  const hide = strList(o.hideFromPersonal, isHideKey); if (hide) out.hideFromPersonal = hide;
+  // 以前の hideFromPersonal（個人チャットに表示）は 2026-12-18 に廃止。読まずに捨て、次回保存で消える
   return out;
 }
 
@@ -149,14 +147,6 @@ export function resolveTheme(theme: Theme | undefined, prefersLight: boolean): "
 // 次に開いたとき、D1 から読む前に一瞬いつもと違う見た目にならないよう、この端末にも写しを置く（ログアウトで消える。deviceData.ts）
 export const THEME_STORAGE_KEY = "remail_theme";
 export const FONT_SIZE_STORAGE_KEY = "remail_font_size";
-
-// ---- 個人チャットに出さない種類（hideFromPersonal） ----
-// 個人チャットのうち、表示中のメールがすべて「出さない種類」に当たるチャットは、個人チャットのタブに出さない（その種類のタブには出る）。
-// 1通でも当たらないメール（グループ全員あてではないメールなど）があれば出す。メールの無い（下書きだけの）チャットは出す
-export function roomHiddenFromPersonal<E>(emails: readonly E[], kinds: readonly string[], matches: (kind: string, e: E) => boolean): boolean {
-  if (kinds.length === 0 || emails.length === 0) return false;
-  return emails.every(e => kinds.some(k => matches(k, e)));
-}
 
 // ---- 起動時のタブ ----
 // 起動のあと、まだタブを選んでいないあいだに使うタブの値（accountTabs.ts の resolveAccountTab に渡す）。
