@@ -1,22 +1,20 @@
 // 設定画面のアカウントのタブに出す Gmail の設定（README §14.6）。値は Gmail が正で、開いたときに読み、保存で Gmail に書く。
-// 送信元の名前と署名（sendAs ごと）・自動返信・言語。ブロック（Gmail のフィルター。gmailSettings.ts）は、アカウントの画面の「ブロックリスト」の行から入る設定の中の1画面（BlockListPage）
+// 送信元の名前と署名（sendAs ごと）・自動返信・言語
 import { useEffect, useState } from "react";
 import { Button, Checkbox, DatePicker, RowIcon, Select, SettingsGroup, SettingsRow, SheetPage, ToggleRow } from "../kit";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { GmailSettingsLoad, GmailSettingsSaveResult } from "../../hooks/useGmailSettings";
 import type { SendAsInfo } from "../../lib/replyCompose";
-import type { AccountFilters } from "../../lib/gmailFilters";
-import { BlockOptions, DEFAULT_BLOCK_CHOICE, type BlockChoice } from "./shared";
 import {
-  type VacationSettings, GMAIL_LANGUAGES, SIGNATURE_MAX, DISPLAY_NAME_MAX, VACATION_SUBJECT_MAX, VACATION_BODY_MAX, MAX_BLOCK_INPUT,
-  signatureToText, textToSignatureHtml, signatureHasFormatting, blockedList, blockFilterFor, blockApplyAction, cleanBlockAddress,
+  type VacationSettings, GMAIL_LANGUAGES, SIGNATURE_MAX, DISPLAY_NAME_MAX, VACATION_SUBJECT_MAX, VACATION_BODY_MAX,
+  signatureToText, textToSignatureHtml, signatureHasFormatting,
   dateInputToStart, dateInputToEnd, startToDateInput, endToDateInput,
 } from "../../lib/gmailSettings";
 
 const pad = "px-4 py-3";
 const input = "w-full min-w-0 min-h-tap bg-sunken text-sm text-fg px-4 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary";
 
-function LoadNote({ status }: { status: GmailSettingsLoad<unknown>["status"] | AccountFilters["status"] | undefined }) {
+function LoadNote({ status }: { status: GmailSettingsLoad<unknown>["status"] | undefined }) {
   if (status === "loading" || status === undefined) return <div className="text-xs text-faint">読み込み中…</div>;
   if (status === "scope") return <div className="text-xs text-pin">Gmail の設定を読む権限がありません。このアカウントで再ログインしてください</div>;
   if (status === "reauth") return <div className="text-xs text-pin">ログインが切れています。このアカウントで再ログインしてください</div>;
@@ -92,93 +90,13 @@ function VacationForm({ app, account, initial }: { app: MailAppHook; account: st
   );
 }
 
-// ブロック（設定の中の1画面）：そのアカウントのブロック（差出人のメールをゴミ箱か迷惑メールへ送る Gmail のフィルター）の一覧・追加・解除。
-// 機能は 2026-12-15 までアカウントの画面の中にあった「ブロック」のグループと同じ
-export function BlockListPage({ app, account, onBack }: { app: MailAppHook; account: string; onBack: () => void }) {
-  // 開いたとき、まだ読めていなければ Gmail のフィルターを読む
-  useEffect(() => {
-    const st = (app.state.filtersByAccount as Record<string, AccountFilters>)[account];
-    if (!st || st.status === "error") void app.actions.loadFilters(account);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたアカウントが変わったときだけ読む
-  }, [account]);
-  return (
-    <SheetPage title="ブロック" onBack={onBack}>
-      <div className="text-[11px] text-faint mb-1 truncate">{account}</div>
-      <SettingsGroup footer="ブロックしたアドレスからのメールは、Gmail のフィルターで届いたときにゴミ箱へ移ります。解除するとフィルターを消します（すでに移したメールは戻りません）">
-        <BlockList app={app} account={account} />
-      </SettingsGroup>
-    </SheetPage>
-  );
-}
-
-function BlockList({ app, account }: { app: MailAppHook; account: string }) {
-  const st = (app.state.filtersByAccount as Record<string, AccountFilters>)[account];
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [choice, setChoice] = useState<BlockChoice>(DEFAULT_BLOCK_CHOICE);
-  const list = st && (st.status === "ok" || st.status === "scope") ? blockedList(st.filters) : [];
-  const add = async () => {
-    const f = blockFilterFor(text);
-    if (!f) { setError("アドレスの形が正しくありません"); return; }
-    if (list.some(b => b.address === cleanBlockAddress(text))) { setError("すでにブロックしています"); return; }
-    setBusy(true);
-    const r = await app.actions.createFilters(account, [f]);
-    if (r.created === 1) {
-      // これまでのメールも対象にするときは、フィルターの既存適用と同じ仕組みで一回だけ当てる（失敗してもブロックは設定済み）
-      if (choice.applyExisting) {
-        const a = await app.actions.applyFilterToExisting(account, f.criteria, blockApplyAction());
-        if (!a.ok) app.actions.showErrorToast(`ブロックは設定しましたが、これまでのメールをゴミ箱へ移せませんでした。時間をおいて、一度解除してからもう一度追加してください。`);
-        else app.actions.showInfoToast(`これまでのメール${a.count}通をゴミ箱へ移しました${a.more ? "（多いため一部だけ）" : ""}`, 4000);
-      }
-      setBusy(false); setText(""); setError(null); return;
-    }
-    setBusy(false);
-    const msg = r.scope ? "Gmail のフィルターを変える権限がありません。このアカウントで再ログインしてください" : "ブロックできませんでした。通信を確かめて、もう一度追加してください";
-    setError(msg);
-    app.actions.showErrorToast(msg);
-  };
-  const remove = async (id: string) => {
-    setBusy(true);
-    const r = await app.actions.deleteFilter(account, id);
-    setBusy(false);
-    if (!r.ok) app.actions.showErrorToast(r.scope ? "Gmail のフィルターを変える権限がありません。このアカウントで再ログインしてください" : "解除できませんでした。通信を確かめて、もう一度押してください");
-  };
-  return (
-    <div className={pad}>
-      {(!st || st.status === "loading" || st.status === "error" || st.status === "reauth") && <LoadNote status={st?.status} />}
-      {list.length > 0 && (
-        <div className="flex flex-col gap-1.5 mb-2">
-          {list.map(b => (
-            <div key={b.id} className="flex items-center gap-2 bg-sunken rounded-xl px-3 min-h-9 pointer-coarse:min-h-tap text-xs text-fg-3">
-              <span className="truncate flex-1" title={b.address}>{b.address}</span>
-              <button disabled={busy} aria-label={`${b.address}のブロックを解除`} onClick={() => { void remove(b.id); }} className="text-muted hover:text-fg flex-shrink-0 min-h-9 px-2 font-bold disabled:opacity-40">解除</button>
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="mb-3"><BlockOptions value={choice} onChange={setChoice} /></div>
-      <div className="flex gap-2">
-        <input
-          type="email" value={text} maxLength={MAX_BLOCK_INPUT} placeholder="user@example.com"
-          onChange={e => { setText(e.target.value); setError(null); }}
-          onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing && !busy) void add(); }}
-          className={`${input} flex-1 rounded-full px-4`}
-        />
-        <Button disabled={busy || !text.trim()} onClick={() => { void add(); }}>追加</Button>
-      </div>
-      {error && <div className="text-xs text-danger-fg mt-1">{error}</div>}
-    </div>
-  );
-}
-
 // Gmail の設定を読む（開いたアカウントの分だけ。アカウントの画面と、そこから進む「名前と署名」「自動返信」の画面で使う。すでに読んであれば読み直さない）
 function useGmailAccountLoad(app: MailAppHook, account: string) {
   useEffect(() => {
     app.actions.loadVacation(account);
     app.actions.loadLanguage(account);
     app.actions.ensureSendAs(account);
-    const st = (app.state.filtersByAccount as Record<string, AccountFilters>)[account];
+    const st = app.state.filtersByAccount[account];
     if (!st || st.status === "error") void app.actions.loadFilters(account);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたアカウントが変わったときだけ読む
   }, [account]);

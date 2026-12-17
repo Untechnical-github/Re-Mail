@@ -56,7 +56,7 @@ export const BOX_LIST: Readonly<Record<BoxListKey, BoxListInfo>> = Object.freeze
     title: "迷惑メール", baseQuery: "in:spam", includeTrash: true,
     moves: [MOVE_TRASH, {
       key: "RESTORE", label: "受信箱・送信済みへ", restoredText: "迷惑メールでない形（受信箱・送信済み）に戻しました",
-      confirm: "Gmail の「迷惑メールではない」と同じ操作で、受け取ったメールは受信箱へ、送ったメールは送信済みへ戻します。差出人のブロックなどのフィルターは変えません。",
+      confirm: "Gmail の「迷惑メールではない」と同じ操作で、受け取ったメールは受信箱へ、送ったメールは送信済みへ戻します。フィルターは変えません。",
     }, MOVE_ARCHIVE],
     empty: "迷惑メールはありません",
   },

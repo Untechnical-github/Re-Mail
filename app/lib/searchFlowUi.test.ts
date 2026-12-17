@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// 検索から転送・返信、アクションバーの共通化と大きさ、ブロックの選択（2026-12-15 の指示）。画面の構造を、ソースの形で確かめる
+// 検索から転送・返信、アクションバーの共通化と大きさ（2026-12-15 の指示）。画面の構造を、ソースの形で確かめる
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 const search = read("app/components/modals/SearchModal.tsx");
 const ui = read("app/components/ui.tsx");
@@ -52,22 +52,5 @@ describe("アクションバーの共通化と大きさ", () => {
     expect(ui).toMatch(/ACTION_BAR_ROW = "[^"]*overflow-x-auto/);
     expect(ui).not.toMatch(/ACTION_BAR_COVER = "[^"]*overflow-x-auto/);
     expect(ui).not.toMatch(/ACTION_BAR_FLOAT = "[^"]*overflow-x-auto/);
-  });
-});
-
-describe("ブロックの選択", () => {
-  it("チャットのアクションバー・検索結果・設定のブロック追加の3か所に、同じ選択（これまでのメールも対象にするか。行き先はゴミ箱だけ）を当てる", () => {
-    expect(read("app/components/modals/ConfirmModals.tsx")).toContain("<BlockOptions value={choice} onChange={setChoice} />");
-    expect(search).toContain("<BlockOptions value={blockChoice} onChange={setBlockChoice} />");
-    expect(read("app/components/modals/GmailAccountSettings.tsx")).toContain("<BlockOptions value={choice} onChange={setChoice} />");
-  });
-  it("ゴミ箱行きのフィルターを作り、これまでのメールは既存適用（applyFilterToExisting）で当てる", () => {
-    const h = read("app/hooks/useChatArchive.ts");
-    expect(h).toContain("planChatBlock(rooms, r => !!chatConfigsRef.current[r]?.isGroup, getRoomAddress, existing)");
-    expect(h).toContain("applyFilterToExisting(t.account, { from: t.address }, blockApplyAction())");
-    expect(read("app/components/modals/GmailAccountSettings.tsx")).toContain("blockFilterFor(text)");
-  });
-  it("行き先の選択も表示もない（迷惑メール行きはない）", () => {
-    for (const f of ["shared.tsx", "ConfirmModals.tsx", "GmailAccountSettings.tsx", "SearchModal.tsx"]) expect(read(`app/components/modals/${f}`)).not.toContain("BLOCK_DESTINATION");
   });
 });

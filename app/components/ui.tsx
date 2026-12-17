@@ -8,7 +8,6 @@ import type { RoomKeyStr } from "../lib/roomKey";
 import { shouldShowActionBar } from "../lib/accountTabs";
 import { isChatActionRestricted } from "../lib/chatListUi";
 import { allKeysSelected } from "../lib/searchSelection";
-import { canBlockAny } from "../lib/chatBlock";
 import { Toast } from "./kit";
 
 // field/matchCountBefore/activeField/activeIndex は、メッセージ画面の検索バーで
@@ -395,15 +394,6 @@ export function SendIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
-// 迷惑メール（八角形+「！」）。八角形も「！」の穴も自前の座標で正確に組んだ形状
-export function SpamIcon({ className = "w-4 h-4" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className}>
-      <path fillRule="evenodd" clipRule="evenodd" fill="currentColor" d="M9 3h6l6 6v6l-6 6H9l-6-6v-6z M11 8h2v6h-2z M11 16h2v2h-2z" />
-    </svg>
-  );
-}
-
 export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -500,8 +490,6 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
 
   const isDisabled = (action: string): boolean => {
     if (!isAnySelection || !hasItems) return true;
-    // ブロックは個人チャット（相手のアドレスがあるもの）が1つもなければ押せない（app/lib/chatBlock.ts）
-    if (action === "block") return !canBlockAny(selectedIds as RoomKeyStr[], r => !!app.state.chatConfigs[r]?.isGroup, app.actions.getRoomAddress);
     return isActionRestrictedForAll(action);
   };
 
@@ -669,13 +657,6 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
       <button onClick={() => handleMenuBarClick(`${modePrefix}_${allChatsArchived ? "unarchive" : "archive"}`)} className={getBtnClass("archive")}>
         {renderLabel(allChatsArchived ? "アーカイブ解除" : "アーカイブ", <ArchiveIcon className={iconSize} />, true)}
       </button>
-
-      {/* ブロック（チャットだけ。設定のブロックと同じ Gmail のフィルター。確認を出す） */}
-      {isChat && (
-        <button onClick={() => handleMenuBarClick("chat_block")} className={getBtnClass("block", true)}>
-          {renderLabel("ブロック", <SpamIcon className={iconSize} />, true)}
-        </button>
-      )}
 
       {/* 削除 */}
       <button onClick={() => handleMenuBarClick(`${modePrefix}_delete`)} className={getBtnClass("delete", true)}>

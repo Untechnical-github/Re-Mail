@@ -1018,9 +1018,9 @@ export function useMailApp() {
   });
 
   // チャットのアーカイブ／解除（Gmail のアーカイブ＋Gmail のフィルター）は useChatArchive.ts
-  const { isArchivedRoom, archiveChats, unarchiveChats, unarchiveRows, blockChats } = useChatArchive({
+  const { isArchivedRoom, archiveChats, unarchiveChats, unarchiveRows } = useChatArchive({
     session, archivedRooms, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers,
-    deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter, applyFilterToExisting,
+    deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter,
   });
 
   // 以前の Re:Mail のフィルター・チャットのアーカイブの継続ルール（D1 の行）を、Gmail のフィルターへ一回だけ移す（README §13.11）。
@@ -1133,7 +1133,7 @@ export function useMailApp() {
       openAttachmentModal, retryAttachmentModal, closeAttachmentModal,
       jumpToReplyTarget, createOrOpenChat, createGroupChat, deleteChatConfig, forwardMessageTo,
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount,
-      unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats, blockChats,
+      unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
       loadBodies,
       addComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, chooseReplyTarget, setPendingReply, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),

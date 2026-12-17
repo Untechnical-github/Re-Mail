@@ -192,16 +192,3 @@ export function NewLabelInput({ onCreate, disabled }: { onCreate: (name: string)
     </div>
   );
 }
-
-// ブロックの選択（これまでのメールも対象にするか。行き先はゴミ箱だけ）。チャットのブロックの確認・検索結果のブロック・設定のブロックの追加で共通
-// （Gmail のフィルターとして作る。これまでのメールへは、フィルターの「一致するスレッドにも適用する」と同じ仕組みで一回だけ当てる）
-export type BlockChoice = { applyExisting: boolean };
-export const DEFAULT_BLOCK_CHOICE: BlockChoice = { applyExisting: false };
-export function BlockOptions({ value, onChange }: { value: BlockChoice; onChange: (next: BlockChoice) => void }) {
-  return (
-    <div className="flex flex-col gap-3">
-      <Checkbox checked={value.applyExisting} onChange={applyExisting => onChange({ ...value, applyExisting })}
-        label={`これまでのメールもゴミ箱へ移す`} />
-    </div>
-  );
-}

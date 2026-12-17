@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo, type TouchEvent } from "react";
-import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, ReadIcon, StarIcon, LabelIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, SpamIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
+import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, ReadIcon, StarIcon, LabelIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
 import { searchBoxDefaults } from "../../lib/visibleBoxes";
 import { decodeRoomKey, keysOf, type RoomKeyStr } from "../../lib/roomKey";
 import { mailIdentity } from "../../lib/historySync";
@@ -16,12 +16,10 @@ import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllK
 import { SearchConditionForm } from "./AdvancedConditionsEditor";
 import { planServerSearch, targetQuery } from "../../lib/searchQuery";
 import { SEARCH_TARGET_LABELS, searchTargetChoices, SEARCH_MODE_LABELS, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
-import { BlockOptions, DEFAULT_BLOCK_CHOICE, type BlockChoice } from "./shared";
 import { LabelEditor } from "./LabelEditModal";
 import { Button, CheckList, CheckMark, Chip, FIELD_INPUT, PickField, RadioGroup, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { menuHistory } from "../../lib/menuHistory";
-import { blockableAddress, canBlockAny } from "../../lib/chatBlock";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../../lib/chatListUi";
 
 type SearchSort = "newest" | "oldest" | "kana";
@@ -91,13 +89,10 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const setForServer = matchAdvanced.conditionSets[0];
   // 検索結果のメールの選択（アカウント＋ID。lib/searchSelection.ts）と、まとめて操作するときの画面
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [bulkPanel, setBulkPanel] = useState<"none" | "delete" | "labels" | "rename" | "archive" | "block">("none");
+  const [bulkPanel, setBulkPanel] = useState<"none" | "delete" | "labels" | "rename" | "archive">("none");
   // 選んだチャット（アドレス・名前の結果。RoomKeyStr）。メールと混ぜて選ばない（最初に選んだ種類で固定。lib/searchSelection.ts の selectionKind）
   const [selectedRooms, setSelectedRooms] = useState<Set<string>>(new Set());
   const [renameValue, setRenameValue] = useState("");
-  // ブロックの行き先・これまでのメールも対象にするか（確認を開くたびに既定へ戻す）
-  const [blockChoice, setBlockChoice] = useState<BlockChoice>(DEFAULT_BLOCK_CHOICE);
-
   const inputRef = useRef<HTMLInputElement>(null);
 
   // 転送の宛先選択（検索のシートの上に重ねる画面。開いている間は履歴を1つ積み、ブラウザバックは ← と同じ）
@@ -550,11 +545,10 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   };
 
   // チャットへの操作（一覧のアクションバーと同じ意味。確認が要るものは下のシート。検索結果を閉じずに行う）
-  const runRoomAction = (act: "pin" | "unpin" | "archive" | "unarchive" | "block" | "deleteGroups") => {
+  const runRoomAction = (act: "pin" | "unpin" | "archive" | "unarchive" | "deleteGroups") => {
     if (act === "pin" || act === "unpin") chosenRooms.forEach(r => app.actions.updateChatConfigByRoomKey(r, { isPinned: act === "pin" }));
     else if (act === "archive") void app.actions.archiveChats(chosenRooms);
     else if (act === "unarchive") void app.actions.unarchiveChats(chosenRooms);
-    else if (act === "block") void app.actions.blockChats(chosenRooms.filter(r => blockableAddress(r, isGroupRoom(r), app.actions.getRoomAddress(r)) !== null), blockChoice);
     else chosenRooms.forEach(r => app.actions.deleteChatConfigByRoomKey(r));
     clearSelection();
   };
@@ -589,13 +583,11 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             onClick={() => (isRoom ? setSelectedRooms(prev => toggleAllKeys(prev, uniqueKeys)) : setSelected(prev => toggleAllKeys(prev, uniqueKeys)))} />
           {isRoom ? (
             <>
-              {/* チャット：一覧のアクションバーと同じ並び（名前変更は1件、ブロックは個人チャット） */}
+              {/* チャット：一覧のアクションバーと同じ並び（名前変更は1件） */}
               <ActionBarButton plain label="名前変更" icon={<EditIcon className={ACTION_BAR_ICON} />} disabled={!oneRoom} onClick={() => { if (oneRoom) { setRenameValue(app.actions.roomDisplayName(oneRoom as RoomKeyStr)); setBulkPanel("rename"); } }} />
               <ActionBarButton label={allRead(roomEmails) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} disabled={roomEmailsN === 0} onClick={runRoomRead} />
               <ActionBarButton label={allPinned ? "ピン解除" : "ピン留め"} icon={<PinIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runRoomAction(allPinned ? "unpin" : "pin")} />
               <ActionBarButton label={allArchived ? "アーカイブ解除" : "アーカイブ"} icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel("archive")} />
-              <ActionBarButton label="ブロック" icon={<SpamIcon className={ACTION_BAR_ICON} />} count={n} danger
-                disabled={!canBlockAny(chosenRooms, isGroupRoom, app.actions.getRoomAddress)} onClick={() => { setBlockChoice(DEFAULT_BLOCK_CHOICE); setBulkPanel("block"); }} />
               <ActionBarButton label="削除" icon={<TrashIcon className={ACTION_BAR_ICON} />} count={n} danger onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} />
             </>
           ) : (
@@ -743,14 +735,6 @@ export function SearchModal({ app }: { app: MailAppHook }) {
             ? `選んだ${chosenRooms.length}件のチャットの自動のアーカイブをやめ、アーカイブ済みのメールをすべて Gmail の受信箱に戻します。`
             : `選んだ${chosenRooms.length}件のチャットの受信箱のメールを Gmail でアーカイブし、これから届くメールも Gmail のフィルターでアーカイブします（迷惑メール・ゴミ箱のメールは動かしません）。`}
         </div>
-      </SubSheet>
-      {/* チャットのブロックの確認（設定のブロックと同じ Gmail のフィルター） */}
-      <SubSheet open={bulkPanel === "block" && kind === "room"} onClose={() => setBulkPanel("none")} label="チャットをブロック"
-        footer={<SheetFooter><Button variant="danger" onClick={() => runRoomAction("block")}>ブロックする</Button></SheetFooter>}>
-        <div className="text-sm text-fg-2 leading-relaxed mb-3">
-          選んだチャットの相手からこれから届くメールを、Gmail のフィルターでゴミ箱へ移します（グループなどブロックできないチャットは対象外です）。解除は設定のアカウントの「ブロック」からできます。
-        </div>
-        <BlockOptions value={blockChoice} onChange={setBlockChoice} />
       </SubSheet>
       {/* 選んだメールのラベル（トークの「ラベル」と同じ中身。LabelEditor。適用は右下） */}
       <SubSheet open={bulkPanel === "labels" && kind === "mail" && chosen.length > 0} onClose={() => setBulkPanel("none")} label="ラベル" bare>

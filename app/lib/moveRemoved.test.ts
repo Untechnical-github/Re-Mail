@@ -14,7 +14,7 @@ describe("移動の入口が無い（チャット一覧・トーク・検索）"
       expect(src, f).not.toMatch(/label="移動"|renderLabel\("移動"|移動先|_move\b|"move"|FolderIcon|executeBatchMove/);
     }
   });
-  it("迷惑メール行きのボタン・移動先が無い（ブロックはゴミ箱行きのフィルターで別）", () => {
+  it("迷惑メール行きのボタン・移動先が無い", () => {
     for (const f of UI) expect(read(f), f).not.toMatch(/destination:\s*"SPAM"|\["SPAM", "迷惑メール"\]|"SPAM", label/);
     expect(read("app/lib/mailboxOps.ts")).not.toMatch(/case "SPAM"/);
   });

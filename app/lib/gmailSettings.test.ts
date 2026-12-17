@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   vacationFromGmail, vacationToGmail, parseVacationInput, parseSendAsPatch, signatureToText, textToSignatureHtml, signatureHasFormatting,
-  isLanguageCode, cleanBlockAddress, blockFilterFor, blockApplyAction, blockOf, blockedAddressOf, blockedList, dateInputToStart, dateInputToEnd, startToDateInput, endToDateInput,
+  isLanguageCode, dateInputToStart, dateInputToEnd, startToDateInput, endToDateInput,
   VACATION_SUBJECT_MAX, VACATION_BODY_MAX, SIGNATURE_MAX, DISPLAY_NAME_MAX, type VacationSettings,
 } from "./gmailSettings";
 
@@ -97,48 +97,5 @@ describe("言語", () => {
   it("言語コードの形", () => {
     for (const ok of ["ja", "en", "en-GB", "zh-TW", "pt-BR", "sr-Latn-RS"]) expect(isLanguageCode(ok)).toBe(true);
     for (const ng of ["", "j", "ja_JP", "en-", "<x>", 1, null]) expect(isLanguageCode(ng)).toBe(false);
-  });
-});
-
-describe("ブロック（Gmail のフィルター）", () => {
-  it("ブロックのフィルターを作る（純正と同じ：From が一致したら削除）", () => {
-    expect(blockFilterFor(" Spam@Example.com ")).toEqual({ criteria: { from: "spam@example.com" }, action: { addLabelIds: ["TRASH"] } });
-    expect(blockFilterFor("a b@example.com")).toBeNull();
-    expect(blockFilterFor("a@example.com OR b@example.com")).toBeNull();
-    expect(blockFilterFor("(a@example.com)")).toBeNull();
-    expect(blockFilterFor("a@localhost")).toBeNull();
-    expect(cleanBlockAddress("a".repeat(310) + "@example.com")).toBeNull();
-  });
-  it("純正でブロックしたフィルターを読む（括弧つきも）", () => {
-    expect(blockedAddressOf({ criteria: { from: "x@example.com" }, action: { addLabelIds: ["TRASH"] } })).toBe("x@example.com");
-    expect(blockedAddressOf({ criteria: { from: "(X@Example.com)" }, action: { addLabelIds: ["TRASH"] } })).toBe("x@example.com");
-  });
-  it("ほかのフィルターはブロックとして読まない", () => {
-    expect(blockedAddressOf({ criteria: { from: "x@example.com", subject: "a" }, action: { addLabelIds: ["TRASH"] } })).toBeNull();
-    expect(blockedAddressOf({ criteria: { from: "x@example.com" }, action: { addLabelIds: ["TRASH", "STARRED"] } })).toBeNull();
-    expect(blockedAddressOf({ criteria: { from: "x@example.com" }, action: { addLabelIds: ["TRASH"], removeLabelIds: ["INBOX"] } })).toBeNull();
-    expect(blockedAddressOf({ criteria: { from: "x@example.com" }, action: { addLabelIds: ["TRASH"], forward: "y@example.com" } })).toBeNull();
-    expect(blockedAddressOf({ criteria: { from: "x@example.com OR y@example.com" }, action: { addLabelIds: ["TRASH"] } })).toBeNull();
-    expect(blockedAddressOf({ criteria: { from: "@example.com" }, action: { addLabelIds: ["TRASH"] } })).toBeNull();
-    expect(blockedAddressOf({ criteria: { to: "x@example.com" }, action: { addLabelIds: ["TRASH"] } })).toBeNull();
-  });
-  it("一覧はアドレス順", () => {
-    const list = blockedList([
-      { id: "2", criteria: { from: "b@example.com" }, action: { addLabelIds: ["TRASH"] } },
-      { id: "x", criteria: { subject: "s" }, action: { addLabelIds: ["TRASH"] } },
-      { id: "1", criteria: { from: "a@example.com" }, action: { addLabelIds: ["TRASH"] } },
-    ]);
-    expect(list).toEqual([{ id: "1", address: "a@example.com" }, { id: "2", address: "b@example.com" }]);
-  });
-  it("行き先はゴミ箱だけ：TRASH のフィルターを作り、SPAM などはブロックとして扱わない", () => {
-    expect(blockFilterFor("a@example.com")).toEqual({ criteria: { from: "a@example.com" }, action: { addLabelIds: ["TRASH"] } });
-    expect(blockOf({ criteria: { from: "a@example.com" }, action: { addLabelIds: ["TRASH"] } })).toEqual({ address: "a@example.com" });
-    expect(blockOf({ criteria: { from: "a@example.com" }, action: { addLabelIds: ["SPAM"] } })).toBeNull();
-    expect(blockOf({ criteria: { from: "a@example.com" }, action: { addLabelIds: ["SPAM", "TRASH"] } })).toBeNull();
-    expect(blockOf({ criteria: { from: "a@example.com" }, action: { removeLabelIds: ["SPAM"] } })).toBeNull();
-    expect(blockedList([{ id: "1", criteria: { from: "b@example.com" }, action: { addLabelIds: ["SPAM"] } }])).toEqual([]);
-  });
-  it("これまでのメールへの適用：TRASH を付ける", () => {
-    expect(blockApplyAction()).toEqual({ addLabelIds: ["TRASH"] });
   });
 });

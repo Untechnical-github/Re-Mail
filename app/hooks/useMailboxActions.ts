@@ -419,10 +419,6 @@ export function useMailboxActions({
       return;
     } else if (act === "unpin") {
       setModal({ type: "confirm_unpin", targetMode: "chat", targets });
-    } else if (act === "block") {
-      // チャットのブロック（Gmail のフィルター。確認を出す。個人チャットだけ。app/lib/chatBlock.ts）
-      if (targetMode !== "chat") return;
-      setModal({ type: "confirm_block", targetMode: "chat", targets });
     } else if (act === "unarchive") {
       setModal({ type: "confirm_unarchive", targetMode: "chat", targets });
     } else if (act === "archive") {
@@ -463,7 +459,7 @@ export function useMailboxActions({
 
   // 一覧の行のスワイプ・長押しメニューから、1件のチャットに選択モードと同じ操作をする（README §14.3）。
   // 選択モードに入ったときと同じく、そのチャットのほかの場所のメールを先に取りにいく（確認画面の場所ごとの件数のため。新しい取得ではない）
-  const runChatAction = (room: RoomKeyStr, act: "pin" | "unpin" | "archive" | "unarchive" | "read" | "unread" | "delete" | "block") => {
+  const runChatAction = (room: RoomKeyStr, act: "pin" | "unpin" | "archive" | "unarchive" | "read" | "unread" | "delete") => {
     if (selectionMode !== "none") return;
     const { accountEmail, localKey } = decodeRoomKey(room);
     fetchChatCrossbox(localKey, accountEmail, false, emailsRef.current, true);

@@ -37,7 +37,7 @@ describe("2. 左下のキャンセル・戻るの廃止（× ／ ← と重な�
     expect(footer).not.toContain("onCancel");
     expect(footer).toContain("justify-end");
   });
-  it("フッターを使う画面はどれもキャンセルを渡さない（検索・タブ・フィルター・ラベル・リセット・作成／転送・ブロックの確認）", () => {
+  it("フッターを使う画面はどれもキャンセルを渡さない（検索・タブ・フィルター・ラベル・リセット・作成／転送・確認）", () => {
     for (const f of ["SearchModal", "TabEdit", "FilterTool", "LabelEditModal", "ResetSelect", "ComposeNewChatModal", "ConfirmModals"]) {
       expect(read(`app/components/modals/${f}.tsx`)).not.toContain("SheetFooter onCancel");
     }

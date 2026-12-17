@@ -19,18 +19,16 @@ import {
   needsVerification, type ArchiveRef, type ChatArchiveSpec, type ChatMoveResult,
 } from "../lib/chatArchive";
 import { chatArchiveFilter, filtersToCreate } from "../lib/gmailFilters";
-import { planChatBlock } from "../lib/chatBlock";
 import type { ArchivedChatRow } from "../lib/archiveList";
 import type { AccountFilters, FilterWriteResult } from "./useGmailFilters";
-import type { GmailFilter, GmailFilterAction, GmailFilterCriteria, NewGmailFilter } from "../lib/gmailFilters";
-import { blockApplyAction } from "../lib/gmailSettings";
+import type { NewGmailFilter } from "../lib/gmailFilters";
 
 // 詳細を取って確かめるときの1回の数（GET /api/emails?ids= の上限）
 const DETAIL_CHUNK = 50;
 
 export function useChatArchive({
   session, archivedRooms, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers,
-  deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter, applyFilterToExisting,
+  deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter,
 }: {
   session: Session | null;
   // アーカイブしているチャット → その元（Gmail のフィルター・以前の継続ルールの行）。useMailApp.ts が作る
@@ -39,7 +37,6 @@ export function useChatArchive({
   filtersByAccount: Record<string, AccountFilters>;
   createFilters: (account: string, items: NewGmailFilter[]) => Promise<FilterWriteResult>;
   deleteFilter: (account: string, id: string) => Promise<{ ok: boolean; scope: boolean }>;
-  applyFilterToExisting: (account: string, criteria: GmailFilterCriteria, action: GmailFilterAction) => Promise<{ ok: boolean; count: number; more: boolean }>;
   chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
   groupedEmails: Record<RoomKeyStr, Email[]>;
   allUniqueEmails: Email[];
@@ -232,41 +229,5 @@ export function useChatArchive({
     await unarchiveRows(rows);
   };
 
-  // チャットのブロック（設定のブロックと同じ Gmail のフィルター。今あるメールは動かさず、これから届くメールをゴミ箱へ送る。個人チャットだけ。app/lib/chatBlock.ts）。
-  // フィルターを読めていないアカウントは作らない（二重に作らないため）。失敗は次の行動を添えて伝える
-  // チャットのブロック（行き先はゴミ箱だけ）。これまでのメールも対象にするときは、作れた・もうあるブロックの相手ごとに既存適用を一回だけ行う
-  const blockChats = async (rooms: RoomKeyStr[], opts: { applyExisting?: boolean } = {}) => {
-    const existing: Record<string, readonly GmailFilter[] | undefined> = {};
-    for (const [account, st] of Object.entries(filtersByAccount)) if (st.status === "ok") existing[account] = st.filters;
-    const plan = planChatBlock(rooms, r => !!chatConfigsRef.current[r]?.isGroup, getRoomAddress, existing);
-    let done = 0, failed = 0, scopeMissing = false;
-    const toApply: { account: string; address: string }[] = [...plan.alreadyItems];
-    for (const it of plan.items) {
-      if (filtersByAccount[it.account]?.status !== "ok") { failed++; if (filtersByAccount[it.account]?.status === "scope") scopeMissing = true; continue; }
-      try {
-        const r = await createFilters(it.account, [it.filter]);
-        if (r.created === 1) { done++; toApply.push({ account: it.account, address: it.address }); } else { failed++; if (r.scope) scopeMissing = true; }
-      } catch (e) { logError("chatBlock", {}, e); failed++; }
-    }
-    let moved = 0, applyFailed = 0;
-    if (opts.applyExisting) {
-      for (const t of toApply) {
-        try {
-          const a = await applyFilterToExisting(t.account, { from: t.address }, blockApplyAction());
-          if (a.ok) moved += a.count; else applyFailed++;
-        } catch (e) { logError("chatBlock.apply", {}, e); applyFailed++; }
-      }
-    }
-    const where = "ゴミ箱";
-    if (failed > 0) {
-      showErrorToast(scopeMissing
-        ? `${failed}件のチャットをブロックできませんでした（Gmail のフィルターを変える権限がありません）。設定のアカウントで再ログインしてから、もう一度お試しください。`
-        : `${failed}件のチャットをブロックできませんでした。通信を確かめて、もう一度ブロックしてください。`);
-    }
-    if (applyFailed > 0) showErrorToast(`${applyFailed}件は、これまでのメールを${where}へ移せませんでした。ブロックは設定済みです。時間をおいて、もう一度ブロックを押すと移し直せます。`);
-    const parts = [done > 0 ? `${done}件をブロックしました（これから届くメールは${where}へ）` : "", opts.applyExisting && applyFailed === 0 && toApply.length > 0 ? `これまでのメール${moved}通を${where}へ移しました` : "", plan.already > 0 ? `${plan.already}件はすでにブロック済みです` : "", plan.unavailable > 0 ? `${plan.unavailable}件（グループなど）はブロックできません` : ""].filter(Boolean);
-    if (parts.length > 0 && failed === 0 && applyFailed === 0) showInfoToast(`${parts.join("。")}。ブロックの解除は設定のアカウントの「ブロック」からできます`, 5000);
-  };
-
-  return { isArchivedRoom, archiveChats, unarchiveChats, unarchiveRows, blockChats };
+  return { isArchivedRoom, archiveChats, unarchiveChats, unarchiveRows };
 }

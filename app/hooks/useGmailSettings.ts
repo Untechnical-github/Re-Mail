@@ -1,5 +1,5 @@
 // Gmail の設定（自動返信・表示言語・送信元の名前と署名）を、設定画面のアカウントのタブを開いたときに読み、書き換える（README §13.17）。
-// 値はメモリにだけ持つ（Gmail が正。端末にも D1 にも保存しない）。ブロックは Gmail のフィルター（useGmailFilters.ts）で読み書きする
+// 値はメモリにだけ持つ（Gmail が正。端末にも D1 にも保存しない）
 import { useRef, useState } from "react";
 import type { Session } from "next-auth";
 import { gatedFetch } from "../lib/requestGate";
