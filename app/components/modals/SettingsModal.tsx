@@ -155,7 +155,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
           <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="表示" desc="並び順・テーマ・文字サイズ・宛先と場所の表示" onClick={() => push({ page: "display" })} />
           <SettingsRow icon={<RowIcon name="enter" color="gray" />} title="操作" desc="送信・下書き・既読・リセット" onClick={() => push({ page: "operation" })} />
           <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="タブ" desc="起動時のタブ・アドレスと種類のタブ" onClick={() => push({ page: "tabs" })} />
-          <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知（この端末）" onClick={() => push({ page: "notifications" })} />
+          <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知" onClick={() => push({ page: "notifications" })} />
         </SettingsGroup>
         <SettingsGroup title="アカウント" footer="アカウントごとの設定です。そのアカウントのメールにだけ使われます">
           {accounts.map(a => (
@@ -251,29 +251,17 @@ function NotificationSettings({ app, accounts, nameOf, avatarSrc }: {
 }) {
   const st = app.state.notifyStatus as NotifyStatus;
   const enabled = !!app.state.notifyEnabled;
-  const permission = app.state.notifyPermission as string;
-  const subscribed = app.state.notifySubscribed as boolean | null;
-  const permissionText = st === "unsupported" || st === "ios-install" || st === "not-configured"
-    ? NOTIFY_STATUS_TEXT[st]
-    : permission === "granted" ? "許可されています"
-    : permission === "denied" ? NOTIFY_STATUS_TEXT.denied
-    : "まだ許可されていません（オンにすると聞きます）";
-  const subscribedText = subscribed === null ? "確認しています…"
-    : subscribed ? "この端末に登録されています"
-    : enabled && (app.state.notifyAccounts as string[]).length > 0 ? "この端末に登録されていません"
-    : "この端末に登録されていません（通知は届きません）";
+  // オン／オフだけを出す。オンにしても通知できないとき（拒否・未対応など）と失敗したときだけ理由を出す
+  const problem = app.state.notifyError || (st !== "ready" ? NOTIFY_STATUS_TEXT[st] : null);
   return (
     <>
-      <SettingsGroup title="全体（この端末）"
-        footer={<>{app.state.notifyError && <span className="block text-danger-fg mb-1">{app.state.notifyError}</span>}全体をオフにすると、どのアカウントもこの端末に通知しません。アカウントごとの設定はそのまま残り、全体をオンに戻すと元の状態に戻ります。通知には差出人と件名だけを出し、本文は出しません。ほかの端末では、その端末で設定します</>}>
+      <SettingsGroup title="全体"
+        footer={problem ? <span className="text-danger-fg">{problem}</span> : undefined}>
         <ToggleRow icon={<RowIcon name="bell" color="red" />} title="新着メールの通知" checked={enabled}
           disabled={app.state.notifyBusy || (!enabled && st !== "ready")}
           onChange={(next) => { void app.actions.setNotifyEnabled(next); }} />
-        <SettingsRow title="この端末の通知の許可" value={permissionText} />
-        <SettingsRow title="この端末の登録" value={subscribedText} />
       </SettingsGroup>
-      <SettingsGroup title="アカウントごと（この端末）"
-        footer={enabled ? "オンにしたアカウントの受信箱に届いた新着を、Re:Mail を開いていないときもこの端末に通知します" : "全体がオフの間は通知しません。ここで変えた設定は、全体をオンに戻したときに使われます"}>
+      <SettingsGroup title="アカウントごと">
         {accounts.map(a => {
           const on = (app.state.notifyAccounts as string[]).includes(a.toLowerCase());
           const name = nameOf(a);
