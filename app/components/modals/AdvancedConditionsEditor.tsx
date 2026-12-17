@@ -2,7 +2,7 @@ import type { ReactNode, RefObject } from "react";
 import { Button, Checkbox, CheckList, DatePicker, FIELD_INPUT, MultiPickRow, PickField, RadioGroup, Select } from "../kit";
 import type { FindBarBoxKey, TextField, TextRule } from "../../lib/filterMatch";
 import { TEXT_FIELD_LABELS } from "../../lib/filterSummary";
-import { ADVANCED_BOX_LABELS, placeChoices, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, MAX_SEARCH_SIZE_MB, parseRangeInput, rangeInverted, type NumberRange, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
+import { ADVANCED_BOX_LABELS, placeChoices, MAX_TEXT_RULES, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, parseRangeInput, rangeInverted, type NumberRange, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
 import type { AttachmentKind, DatePreset, MailCategory } from "../../lib/filterMatch";
 import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 
@@ -119,7 +119,7 @@ export function PlacesPicker({ value, onChange, note = "選ばなければすべ
   );
 }
 
-// 数字だけの入力欄の下限・上限（検索の宛先の人数・添付のサイズ。2026-12-16）。空の欄は既定値（下限0・上限 limit）として扱い、placeholder に出す。
+// 数字だけの入力欄の下限・上限（検索の宛先の人数。2026-12-16）。空の欄は既定値（下限0・上限 limit）として扱い、placeholder に出す。
 // 数字以外は受け付けず、limit を超えた入力は limit に丸める（lib/advancedConditions.ts の parseRangeInput）。下限が上限を超えたら欄の下で伝える（「検索」は押せない）
 function NumberRangeField({ label, unit, limit, value, onChange }: { label: string; unit: string; limit: number; value: NumberRange | undefined; onChange: (v: NumberRange | undefined) => void }) {
   const put = (k: "min" | "max", text: string) => {
@@ -335,17 +335,16 @@ export function SearchConditionForm({ value, onChange }: { value: AdvancedSet; o
         <ThreeWayPick label="リンク" value={value.hasLink} onChange={(v) => set("hasLink", v)} yesLabel="含む" noLabel="含まない" />
         <ThreeWayPick label="添付ファイル" value={value.hasAttachment} yesLabel="あり" noLabel="なし"
           onChange={(v) => {
-            // 「あり」でなくなったら、その下の種類・サイズも外す（見えない条件を残さない）
+            // 「あり」でなくなったら、その下の種類も外す（見えない条件を残さない）
             const next = { ...value };
             if (v === undefined) delete next.hasAttachment; else next.hasAttachment = v;
-            if (v !== true) { delete next.attachmentTypes; delete next.sizeRangeMb; }
+            if (v !== true) { delete next.attachmentTypes; }
             onChange(next);
           }} />
         {value.hasAttachment === true && (
           <>
             <MultiPick label="添付の種類" all={ATTACHMENT_KINDS} labels={ATTACHMENT_KIND_LABELS} current={value.attachmentTypes?.length ? value.attachmentTypes : null} onChange={(p) => set("attachmentTypes", p ?? undefined)}
               footnote="選んだ種類のどれかの添付があるメール。全部選ぶと種類を問わない" />
-            <NumberRangeField label="添付のサイズ" unit="MB" limit={MAX_SEARCH_SIZE_MB} value={value.sizeRangeMb} onChange={(r) => set("sizeRangeMb", r)} />
           </>
         )}
         <ThreeWayPick label="転送メール" value={value.isForward} onChange={(v) => set("isForward", v)} yesLabel="はい" noLabel="いいえ" />
@@ -355,7 +354,7 @@ export function SearchConditionForm({ value, onChange }: { value: AdvancedSet; o
           footnote="受信は自分がいた欄、送信は相手がいる欄。受信の Bcc は「To にも Cc にも自分がいない」もの（Bcc・メーリングリスト・自動転送など）。送信の Bcc は自分が Bcc を付けて送ったもの" />
       </div>
       <NumberRangeField label="宛先の人数" unit="人" limit={MAX_SEARCH_RECIPIENTS} value={value.recipientCount} onChange={(r) => set("recipientCount", r)} />
-      <div className="text-[11px] text-faint">添付・返信・転送・形式・リンクは、本文を読み込んだメールだけで判定します（「検索」を押したときに必要な分を読み込みます）。サイズ・メーリングリストは、分からない古いメールには一致させません</div>
+      <div className="text-[11px] text-faint">添付・返信・転送・形式・リンクは、本文を読み込んだメールだけで判定します（「検索」を押したときに必要な分を読み込みます）。メーリングリストは、分からない古いメールには一致させません</div>
     </div>
   );
 }

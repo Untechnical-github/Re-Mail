@@ -7,7 +7,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
 import { EMPTY_SEARCH_MARKS, searchAddressOptions, accountsForAddresses, matchesSelectedAddress } from "../../lib/searchMarks";
-import { EMPTY_ADVANCED, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, MAX_SEARCH_SIZE_MB, searchBoxesWithSent, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, rangeInverted, searchAdvanced, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
+import { EMPTY_ADVANCED, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, searchBoxesWithSent, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, rangeInverted, searchAdvanced, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
 import { emailInSearchTabs, roomInSearchTabs, searchTabChoices } from "../../lib/searchTab";
 import { pickFilter, pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 import { customTabName, customTabValue } from "../../lib/customTabs";
@@ -205,11 +205,11 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const { keyword: serverKeyword, term: targetTerm, branchTerms, roomTerm } = targetQuery(targets, mode, keyword);
   const basePlan = planServerSearch({ keyword: serverKeyword, marks: EMPTY_SEARCH_MARKS, set: setForServer, boxes: searchBoxes, defaultBoxes: defaultBoxesAll() });
   const serverPlan = { enabled: basePlan.enabled || !!targetTerm || !!roomTerm, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm || !!roomTerm };
-  // 下限が上限を超えた数字の範囲（宛先の人数・添付のサイズ）があるときは押せない（欄の下で伝える）
-  const rangeError = rangeInverted(set0.recipientCount, MAX_SEARCH_RECIPIENTS) || rangeInverted(set0.sizeRangeMb, MAX_SEARCH_SIZE_MB);
+  // 下限が上限を超えた数字の範囲（宛先の人数）があるときは押せない（欄の下で伝える）
+  const rangeError = rangeInverted(set0.recipientCount, MAX_SEARCH_RECIPIENTS);
   // 「検索」を押せるかは lib/searchRun.ts の canRunSearch：語があるか、十分に絞れる詳細条件があるか、
   // 場所で受信箱が選択されていないときだけ。アドレス・タブ・場所・方向を変えただけでは押せず、
-  // 宛先の役割で To を含む選択・メーリングリスト経由（はい／いいえとも）／転送／返信の「いいえ」・添付「なし」も押せる理由にならない（2026-12-17 本人指示）
+  // 宛先の役割で To を含む選択・メーリングリスト経由／未読既読／形式／返信／転送（いずれも設定に関わらず）・添付「なし」も押せる理由にならない（2026-12-17 本人指示）
   const canSearch = canRunSearch({ keyword, set: setForServer, boxes, rangeError });
   // 選んだタブに出るチャットと、タブの対象メールの判定（一覧と同じ useMailApp の listForChatTab・tabEmailFilter。アドレスのタブは「すべて」で見る）。
   // タブごとのチャットの集合は1回の判定の中で使い回す

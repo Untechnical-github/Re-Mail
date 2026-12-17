@@ -32,7 +32,6 @@ function extraLabels(set: ConditionSet, long: boolean): string[] {
   const kinds = (set.attachmentTypes || []).map(k => KIND[k]).join("・");
   if (kinds) p.push(long ? `添付の種類: ${kinds}` : kinds);
   if (set.recipientCount) p.push(`宛先${set.recipientCount.min ?? 0}〜${set.recipientCount.max ?? "…"}人`);
-  if (set.sizeRangeMb) p.push(`添付${set.sizeRangeMb.min ?? 0}〜${set.sizeRangeMb.max ?? "…"}MB`);
   return p;
 }
 

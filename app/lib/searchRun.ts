@@ -92,8 +92,9 @@ export function emailMatchesSection(e: MailText, section: SearchSection, mode: S
 // 「検索」を押せるか（README §14.7）。キーワードがあれば押せる。キーワードが無いときは、十分に絞れる詳細条件があるか、
 // 場所で受信箱が選択されていないときだけ押せる（アドレス・タブ・場所・方向を変えただけでは押せない）。
 // 対象が多すぎる条件は、押せる理由にしない（2026-12-17 本人指示）：宛先の役割で To を含む選択、
-// メーリングリスト経由（はい／いいえとも）、転送メール・返信メールの「いいえ」、添付ファイル「なし」、リンク（あり／なしとも）、
-// 宛先の人数の下限2未満の指定（上限だけの指定、下限1・上限1を含む）。
+// メーリングリスト経由（はい／いいえとも）、未読・既読、形式（HTML／テキスト）、返信メール・転送メール（はい／いいえとも）、
+// 添付ファイル「なし」、リンク（あり／なしとも）、宛先の人数の下限2未満の指定（上限だけの指定、下限1・上限1を含む）。
+// 期間と添付ファイル「あり」は需要があるため、押せる理由として残す。
 // これらに、アドレス・タブ・場所・方向など「それだけでは検索されない条件」を足しただけでも押せない。
 export function canRunSearch(input: {
   keyword: string;
@@ -104,7 +105,9 @@ export function canRunSearch(input: {
   if (input.rangeError) return false;
   if (input.keyword.trim()) return true;
   if (!input.boxes.includes("inbox")) return true;
-  const set: AdvancedSet = { ...(input.set || {}) };
+  const set: AdvancedSet & { sizeRangeMb?: unknown } = { ...(input.set || {}) };
+  // 廃止した添付のサイズ（復元された古い入力に残っていても、検索の理由にしない。2026-12-17）
+  delete set.sizeRangeMb;
   // 場所・方向は、それだけでは検索されない
   delete set.boxes;
   delete set.direction;
@@ -112,8 +115,10 @@ export function canRunSearch(input: {
   if (set.recipientRoles?.includes("to")) delete set.recipientRoles;
   if (set.recipientRole === "to") delete set.recipientRole;
   delete set.isMailingList;
-  if (set.isForward === false) delete set.isForward;
-  if (set.isReply === false) delete set.isReply;
+  delete set.isUnread;
+  delete set.format;
+  delete set.isForward;
+  delete set.isReply;
   if (set.hasAttachment === false) delete set.hasAttachment;
   delete set.hasLink;
   if (set.recipientCount && (set.recipientCount.min === undefined || set.recipientCount.min < 2)) delete set.recipientCount;

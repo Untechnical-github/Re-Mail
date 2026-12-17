@@ -132,10 +132,9 @@ export function cleanConditionSet<S extends AdvancedSet>(s: S): S | null {
   return Object.keys(next).length > 0 ? next : null;
 }
 
-// ---- 検索の数字の範囲（宛先の人数・添付のサイズ。2026-12-16。数字だけの入力欄で下限・上限を入れる） ----
+// ---- 検索の数字の範囲（宛先の人数。2026-12-16。数字だけの入力欄で下限・上限を入れる。添付のサイズは2026-12-17に廃止） ----
 // 上限（これより上は入れられない。超えた入力はこの値に丸める）と既定値（下限0・上限＝この値。既定値のままの端は条件にしない）
 export const MAX_SEARCH_RECIPIENTS = 500;
-export const MAX_SEARCH_SIZE_MB = 25;
 export type NumberRange = { min?: number; max?: number };
 // 入力欄の文字を数にする：数字（全角も）以外は捨て、空なら undefined（＝既定値）。上限を超えたら上限に丸める
 export function parseRangeInput(text: string, limit: number): number | undefined {
@@ -161,11 +160,11 @@ export function normalizeRange(r: NumberRange | undefined, limit: number): Numbe
 export function searchAdvanced(c: AdvancedCriteria): AdvancedCriteria {
   const raw = c.conditionSets[0];
   if (!raw) return { ...c, conditionSets: [] };
-  const withRanges: AdvancedSet = { ...raw };
+  const withRanges: AdvancedSet & { sizeRangeMb?: unknown } = { ...raw };
+  // 廃止した添付のサイズは、復元された古い入力に残っていても判定・取り込みに使わない（2026-12-17）
+  delete withRanges.sizeRangeMb;
   const people = normalizeRange(raw.recipientCount, MAX_SEARCH_RECIPIENTS);
-  const size = normalizeRange(raw.sizeRangeMb, MAX_SEARCH_SIZE_MB);
   if (people) withRanges.recipientCount = people; else delete withRanges.recipientCount;
-  if (size) withRanges.sizeRangeMb = size; else delete withRanges.sizeRangeMb;
   const first = cleanConditionSet(withRanges);
   return { ...c, conditionSets: first ? [first] : [] };
 }

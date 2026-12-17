@@ -131,8 +131,6 @@ export type ConditionSet = {
   // ---- 2026-12-16 に足した、検索の数字の範囲（検索画面だけで使う。タブの条件の画面には出さない） ----
   // 宛先の人数（自分を除く参加者の数。isGroup と同じ数え方）の下限・上限（両端を含む。無い端は問わない）
   recipientCount?: { min?: number; max?: number };
-  // 添付のサイズ（メール全体の大きさ＝Gmail の sizeEstimate。MB＝1024×1024 バイト）の下限・上限（両端を含む。分からないメールは一致させない）
-  sizeRangeMb?: { min?: number; max?: number };
   // ---- 2026-12-16 に足した、検索の複数選択（検索画面だけで使う。どれか1つに合えば一致。全部選んだときは条件にしない＝無い） ----
   // 宛先の役割（recipientRole と同じ判定のどれか）
   recipientRoles?: ("to" | "cc" | "bcc")[];
@@ -344,7 +342,6 @@ export function matchesRecipientRole(email: MatchableEmail, role: "to" | "cc" | 
   return role === "to" ? r === "To" : role === "cc" ? r === "Cc" : r === "宛先に自分なし";
 }
 
-const MB = 1024 * 1024;
 function matchesExtraConditions(email: MatchableEmail, set: ConditionSet, isSent: boolean, mine: string[], now: number): boolean {
   if (set.recipientRole && !matchesRecipientRole(email, set.recipientRole, isSent, mine)) return false;
   if (set.recipientRoles?.length && !set.recipientRoles.some(r => matchesRecipientRole(email, r, isSent, mine))) return false;
@@ -376,11 +373,6 @@ function matchesExtraConditions(email: MatchableEmail, set: ConditionSet, isSent
   if (set.recipientCount) {
     const n = otherParticipantCount(email, mine, isSent);
     if ((set.recipientCount.min !== undefined && n < set.recipientCount.min) || (set.recipientCount.max !== undefined && n > set.recipientCount.max)) return false;
-  }
-  if (set.sizeRangeMb) {
-    if (typeof email.sizeEstimate !== "number") return false;
-    const { min, max } = set.sizeRangeMb;
-    if ((min !== undefined && email.sizeEstimate < min * MB) || (max !== undefined && email.sizeEstimate > max * MB)) return false;
   }
   if (set.isMailingList !== undefined) {
     if (typeof email.listId !== "string") return false;
@@ -423,7 +415,7 @@ export function normalizeDomain(input: string): string {
 
 // ヘッダー・大きさが分からない（古いキャッシュの）メールでは判定できない条件か。分からないメールは一致させず、取り直す対象にする
 export function setNeedsHeaderInfo(set: ConditionSet, email: MatchableEmail): boolean {
-  return ((!!set.size || !!set.sizeRangeMb) && typeof email.sizeEstimate !== "number") || (set.isMailingList !== undefined && typeof email.listId !== "string");
+  return (!!set.size && typeof email.sizeEstimate !== "number") || (set.isMailingList !== undefined && typeof email.listId !== "string");
 }
 
 // 本文を取ってからでないと判断できない条件があるか（本文の語・転送・HTML かテキストか・添付・返信。

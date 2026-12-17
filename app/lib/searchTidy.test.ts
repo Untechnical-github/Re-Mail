@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Email } from "../types/email";
 import { messageMatchesFilter, setNeedsHeaderInfo, type ConditionSet } from "./filterMatch";
-import { MAX_SEARCH_RECIPIENTS, MAX_SEARCH_SIZE_MB, normalizeRange, parseRangeInput, rangeInverted, searchAdvanced } from "./advancedConditions";
+import { MAX_SEARCH_RECIPIENTS, normalizeRange, parseRangeInput, rangeInverted, searchAdvanced } from "./advancedConditions";
 import { conditionQueryTerms, planServerSearch } from "./searchQuery";
 import { EMPTY_SEARCH_MARKS } from "./searchMarks";
 import { unsupportedConditions } from "./gmailFilters";
@@ -12,7 +12,6 @@ import { emailInSearchTabs, roomInSearchTabs, searchTabChoices } from "./searchT
 // 検索画面の整理（2026-12-16 の本人の指示）。画面は部品の中身を読んで確かめ、判定は純粋関数で確かめる
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 const ME = "me@example.com";
-const MB = 1024 * 1024;
 const mail = (o: Partial<Email> & { id: string }): Email => ({ threadId: o.id, subject: "s", from: "a@example.com", to: ME, date: "2026-12-10T03:00:00.000Z", body: "", snippet: "", labelIds: ["INBOX"], accountId: ME, ...o });
 const match = (e: Email, set: ConditionSet) => messageMatchesFilter(e, { accountEmail: ME, conditionSets: [set] }, ME);
 
@@ -162,10 +161,9 @@ describe("7. カテゴリ→タブ（検索だけ）・スター・重要マー�
   });
 });
 
-describe("8・10. 宛先の人数・添付のサイズは数字だけの下限・上限", () => {
-  it("上限は 500 人・25MB", () => {
+describe("8・10. 宛先の人数は数字だけの下限・上限（添付のサイズは2026-12-17に廃止）", () => {
+  it("上限は 500 人", () => {
     expect(MAX_SEARCH_RECIPIENTS).toBe(500);
-    expect(MAX_SEARCH_SIZE_MB).toBe(25);
   });
   it("数字以外は受け付けず（全角の数字は読む）、上限を超えたら上限に丸め、空は既定値（undefined）", () => {
     expect(parseRangeInput("", 500)).toBeUndefined();
@@ -194,8 +192,12 @@ describe("8・10. 宛先の人数・添付のサイズは数字だけの下限�
     expect(normalizeRange({}, 500)).toBeUndefined();
     expect(normalizeRange({ min: 1, max: 500 }, 500)).toEqual({ min: 1 });
     expect(normalizeRange({ min: 0, max: 499 }, 500)).toEqual({ max: 499 });
-    expect(searchAdvanced({ conditionSets: [{ recipientCount: { min: 0, max: 500 }, sizeRangeMb: { max: 25 } }] }).conditionSets).toEqual([]);
-    expect(searchAdvanced({ conditionSets: [{ recipientCount: { min: 2 }, sizeRangeMb: { min: 0, max: 10 } }] }).conditionSets[0]).toEqual({ recipientCount: { min: 2 }, sizeRangeMb: { max: 10 } });
+    expect(searchAdvanced({ conditionSets: [{ recipientCount: { min: 0, max: 500 } }] }).conditionSets).toEqual([]);
+    expect(searchAdvanced({ conditionSets: [{ recipientCount: { min: 2 } }] }).conditionSets[0]).toEqual({ recipientCount: { min: 2 } });
+    // 廃止した添付のサイズが古い入力に残っていても、検索条件から外す
+    const legacy = { recipientCount: { min: 2 }, sizeRangeMb: { min: 0, max: 10 } } as ConditionSet;
+    expect(searchAdvanced({ conditionSets: [legacy] }).conditionSets[0]).toEqual({ recipientCount: { min: 2 } });
+    expect(searchAdvanced({ conditionSets: [{ sizeRangeMb: { max: 10 } } as ConditionSet] }).conditionSets).toEqual([]);
   });
   it("宛先の人数（自分を除く参加者）は両端を含む", () => {
     const two = mail({ id: "1", from: "a@example.com", to: `${ME}, c@example.com` });
@@ -205,31 +207,30 @@ describe("8・10. 宛先の人数・添付のサイズは数字だけの下限�
     expect(match(mail({ id: "2" }), { recipientCount: { max: 1 } })).toBe(true);
     expect(match(mail({ id: "3" }), { recipientCount: { min: 0, max: 0 } })).toBe(false);
   });
-  it("添付のサイズ（MB。メール全体の大きさ）は両端を含み、大きさの分からないメールは一致させない", () => {
-    expect(match(mail({ id: "1", sizeEstimate: 2 * MB }), { sizeRangeMb: { min: 2, max: 2 } })).toBe(true);
-    expect(match(mail({ id: "2", sizeEstimate: 2 * MB + 1 }), { sizeRangeMb: { max: 2 } })).toBe(false);
-    expect(match(mail({ id: "3", sizeEstimate: 2 * MB - 1 }), { sizeRangeMb: { min: 2 } })).toBe(false);
-    expect(match(mail({ id: "4" }), { sizeRangeMb: { max: 25 } })).toBe(false);
-    expect(setNeedsHeaderInfo({ sizeRangeMb: { min: 1 } }, mail({ id: "5" }))).toBe(true);
-  });
-  it("添付のサイズは Gmail の検索式にする（境目を含むよう1バイト広げる）", () => {
-    expect(conditionQueryTerms({ sizeRangeMb: { min: 1, max: 2 } }, 0)).toEqual([`larger:${MB - 1}`, `smaller:${2 * MB + 1}`]);
-    expect(conditionQueryTerms({ sizeRangeMb: { max: 0 } }, 0)).toEqual(["smaller:1"]);
+  it("添付のサイズは検索から廃止（判定・取り込みの検索式・画面の入力欄が無い。タブのサイズ条件は残る）", () => {
+    const legacy = { sizeRangeMb: { min: 2, max: 2 } } as ConditionSet;
+    expect(match(mail({ id: "1", sizeEstimate: 1 }), legacy)).toBe(true);
+    expect(setNeedsHeaderInfo(legacy, mail({ id: "2" }))).toBe(false);
+    expect(conditionQueryTerms(legacy, 0)).toEqual([]);
+    expect(searchForm()).not.toContain('label="添付のサイズ"');
+    expect(searchForm()).not.toContain("sizeRangeMb");
+    // タブ側の「サイズ」（より大きい／より小さい）は変えない
+    expect(match(mail({ id: "3", sizeEstimate: 2 * 1024 * 1024 }), { size: { comparison: "larger", bytes: 1024 * 1024 } })).toBe(true);
+    expect(conditionQueryTerms({ size: { comparison: "larger", bytes: 1024 * 1024 } }, 0)).toEqual([`larger:${1024 * 1024}`]);
     expect(planServerSearch({ keyword: "", marks: EMPTY_SEARCH_MARKS, set: { recipientCount: { min: 2 } }, boxes: [], defaultBoxes: [] }).narrowed).toBe(false);
   });
   it("Gmail のフィルターでは使えない条件として扱う", () => {
     expect(unsupportedConditions({ recipientCount: { min: 2 } })).toContain("検索・タブだけの条件");
-    expect(unsupportedConditions({ sizeRangeMb: { max: 3 } })).toContain("検索・タブだけの条件");
   });
-  it("画面：数字だけの入力欄（inputMode numeric）で、「宛先の人数」と「添付のサイズ」。下限が上限を超えたら伝えて検索を押せない", () => {
+  it("画面：数字だけの入力欄（inputMode numeric）で「宛先の人数」。下限が上限を超えたら伝えて検索を押せない", () => {
     const f = read("app/components/modals/AdvancedConditionsEditor.tsx");
     expect(f).toContain('inputMode="numeric"');
     expect(f).toContain('<NumberRangeField label="宛先の人数" unit="人" limit={MAX_SEARCH_RECIPIENTS}');
-    expect(f).toContain('<NumberRangeField label="添付のサイズ" unit="MB" limit={MAX_SEARCH_SIZE_MB}');
+    expect(f).not.toContain('label="添付のサイズ"');
     expect(f).not.toContain("宛て先の人数");
     expect(f).toContain("下限が上限を超えています");
     // アドレス・タブ・場所・方向を変えただけでは検索できない。ただし場所で受信箱が選択されていないときは除く（2026-12-17 本人訂正）。
-    // 対象が多すぎる条件（宛先の役割で To を含む・メーリングリスト経由／転送／返信の「いいえ」・添付「なし」）も押せる理由にならない（2026-12-17 本人指示）。
+    // 対象が多すぎる条件（宛先の役割で To を含む・メーリングリスト経由／未読既読／形式／返信／転送〔設定に関わらず〕・添付「なし」）も押せる理由にならない（2026-12-17 本人指示）。
     // 判定は lib/searchRun.ts の canRunSearch（searchRun.test.ts）
     expect(search()).toContain("const canSearch = canRunSearch({ keyword, set: setForServer, boxes, rangeError });");
     expect(search()).not.toContain("boxesChanged");
