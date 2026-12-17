@@ -19,7 +19,7 @@ import {
   needsVerification, type ArchiveRef, type ChatArchiveSpec, type ChatMoveResult,
 } from "../lib/chatArchive";
 import { chatArchiveFilter, filtersToCreate } from "../lib/gmailFilters";
-import type { ArchivedChatRow } from "../lib/archiveList";
+import type { ArchivedChatRow } from "../lib/archiveMove";
 import type { AccountFilters, FilterWriteResult } from "./useGmailFilters";
 import type { NewGmailFilter } from "../lib/gmailFilters";
 
@@ -201,7 +201,7 @@ export function useChatArchive({
     return { ...EMPTY_CHAT_MOVE_RESULT, moved: listed.ids.length - failed, failed, truncated: listed.truncated };
   };
 
-  // アーカイブリストの行を解除する：フィルター（行）を消し、アーカイブ済みのメールを受信箱に戻す
+  // チャットのアーカイブを解除する：フィルター（行）を消し、アーカイブ済みのメールを受信箱に戻す
   const unarchiveRows = async (rows: ArchivedChatRow[]) => {
     let result: ChatMoveResult = { ...EMPTY_CHAT_MOVE_RESULT };
     let refFailed = 0, scopeMissing = false;
@@ -216,7 +216,7 @@ export function useChatArchive({
     }
     showResult("unarchive", result);
     if (refFailed > 0) showErrorToast(scopeMissing
-      ? `${refFailed}件のチャットのアーカイブを解除できませんでした（フィルターの権限に同意していないため、Gmail のフィルターを消せません）。アーカイブリストの「チャット」タブの上の「再ログイン」から同意し直してから、もう一度お試しください。`
+      ? `${refFailed}件のチャットのアーカイブを解除できませんでした（フィルターの権限に同意していないため、Gmail のフィルターを消せません）。フィルター画面の「再ログイン」から同意し直してから、もう一度お試しください。`
       : `${refFailed}件のチャットのアーカイブを解除できませんでした（Gmail のフィルターを消せませんでした）。時間をおいてもう一度お試しいただくか、純正 Gmail の設定のフィルターから消してください。`);
   };
 
@@ -242,5 +242,5 @@ export function useChatArchive({
     showResult("unarchive", result);
   };
 
-  return { isArchivedRoom, archiveChats, unarchiveChats, unarchiveRows };
+  return { isArchivedRoom, archiveChats, unarchiveChats };
 }

@@ -1059,7 +1059,7 @@ export function useMailApp() {
   });
 
   // チャットのアーカイブ／解除（Gmail のアーカイブ＋Gmail のフィルター）は useChatArchive.ts
-  const { isArchivedRoom, archiveChats, unarchiveChats, unarchiveRows } = useChatArchive({
+  const { isArchivedRoom, archiveChats, unarchiveChats } = useChatArchive({
     session, archivedRooms, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers,
     deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter,
   });
@@ -1148,7 +1148,7 @@ export function useMailApp() {
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
-      revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, vacationByAccount: gmailSettings.vacationByAccount, archiveFilterInfos, unconvertibleFilters, labelsByAccount,
+      revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, vacationByAccount: gmailSettings.vacationByAccount, unconvertibleFilters, labelsByAccount,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
       replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
@@ -1166,7 +1166,7 @@ export function useMailApp() {
       setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, setFindBarDirection,
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
       loadVacation: gmailSettings.loadVacation, saveVacation: gmailSettings.saveVacation, saveSendAs: gmailSettings.saveSendAs,
-      setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, unarchiveRows, loadLabels, createLabel, applyLabelsToIds,
+      setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, applyLabelsToIds,
       handleSend, openGmailDraftOthers: gmailInbound.openOthers, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, exitAfterAction, enterSelectionMode, 
       setChatCacheLimit,

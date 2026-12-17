@@ -7,7 +7,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
 import { EMPTY_SEARCH_MARKS, searchAddressOptions, accountsForAddresses, matchesSelectedAddress } from "../../lib/searchMarks";
-import { EMPTY_ADVANCED, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, MAX_SEARCH_SIZE_MB, searchBoxesWithSent, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, rangeInverted, searchAdvanced, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
+import { EMPTY_ADVANCED, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, MAX_SEARCH_SIZE_MB, searchBoxesWithSent, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, rangeInverted, sameBoxes, searchAdvanced, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
 import { emailInSearchTabs, roomInSearchTabs, searchTabChoices } from "../../lib/searchTab";
 import { pickFilter, pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 import { customTabName, customTabValue } from "../../lib/customTabs";
@@ -207,12 +207,14 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const serverPlan = { enabled: basePlan.enabled || !!targetTerm || !!roomTerm, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm || !!roomTerm };
   // 下限が上限を超えた数字の範囲（宛先の人数・添付のサイズ）があるときは押せない（欄の下で伝える）
   const rangeError = rangeInverted(set0.recipientCount, MAX_SEARCH_RECIPIENTS) || rangeInverted(set0.sizeRangeMb, MAX_SEARCH_SIZE_MB);
-  // 「検索」を押せるか：語があるか、アドレス・場所・タブ・方向のほかの詳細条件がある（それらだけでは押せない。2026-12-16）
+  // 「検索」を押せるか：語があるか、アドレス・タブ・方向のほかの詳細条件があるか、場所を初期値から変えた
+  // （受信箱を選ばずアーカイブ・迷惑メール・ゴミ箱だけでも、その場所のメールを探せる。2026-12-17。取り込みも場所の検索式でその場所を対象にする）
   const otherSet: AdvancedSet = { ...setForServer };
   delete otherSet.boxes;
   delete otherSet.direction;
   const hasOtherCondition = Object.keys(otherSet).length > 0;
-  const canSearch = !rangeError && (!!kwLower || hasOtherCondition);
+  const boxesChanged = !sameBoxes(boxes, defaultBoxes());
+  const canSearch = !rangeError && (!!kwLower || hasOtherCondition || boxesChanged);
   // 選んだタブに出るチャットと、タブの対象メールの判定（一覧と同じ useMailApp の listForChatTab・tabEmailFilter。アドレスのタブは「すべて」で見る）。
   // タブごとのチャットの集合は1回の判定の中で使い回す
   const tabRoomsCache = () => {

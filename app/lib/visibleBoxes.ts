@@ -10,7 +10,7 @@ export type VisibleBoxes = Record<FindBarBoxKey, boolean>;
 // アーカイブ・迷惑メール・ゴミ箱の見せ方（アカウントごと・場所ごとの設定。README §13.2）
 // - show：受信箱・送信済みと同じ扱い（一覧・トークに直接出す。読み込みボタンは出さない）
 // - button：今の形（トークの読み込みボタンを押すと出す。既定）
-// - hidden：一覧にもトークにも出さず、読み込みボタンも出さない（検索で場所を指定したときと設定の各リストでは扱える）
+// - hidden：一覧にもトークにも出さず、読み込みボタンも出さない（検索で場所を指定したときと場所タブでは扱える）
 export type BoxDisplayMode = "show" | "button" | "hidden";
 export const BOX_DISPLAY_MODES: readonly BoxDisplayMode[] = ["show", "button", "hidden"];
 export const BOX_DISPLAY_LABELS: Readonly<Record<BoxDisplayMode, string>> = Object.freeze({ show: "普通に表示", button: "ボタン読み込み", hidden: "完全に非表示" });

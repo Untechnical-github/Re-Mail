@@ -6,24 +6,6 @@ import { getFindBarBoxKey } from "../../lib/filterMatch";
 import type { GmailLabel, LabelState } from "../../lib/gmailLabels";
 import { Checkbox, CheckMark, RadioGroup } from "../kit";
 
-// 設定・フィルターの画面のタブ。見た目はチャット一覧のタブ（個人チャット／グループチャット／フィルター）と同じ
-export function ModalTabs({ tabs, active, onChange }: { tabs: { key: string; label: string; title?: string }[]; active: string; onChange: (key: string) => void }) {
-  return (
-    <div className="flex gap-1 overflow-x-auto mb-4">
-      {tabs.map(t => (
-        <button
-          key={t.key}
-          title={t.title}
-          onClick={() => onChange(t.key)}
-          className={`flex-1 min-w-[5rem] px-3 min-h-9 pointer-coarse:min-h-tap rounded-full text-xs font-bold transition truncate ${active === t.key ? "bg-primary text-white" : "bg-surface text-muted hover:bg-hover hover:text-fg"}`}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 // タブに出すアカウントの短い名前（名前があれば名前、無ければアドレスの @ より前）
 export function accountTabLabel(account: string, name?: string): string {
   return name || account.split("@")[0] || account;

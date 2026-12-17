@@ -28,10 +28,13 @@ describe("移動の入口が無い（チャット一覧・トーク・検索）"
   });
 });
 
-describe("移動はアーカイブ・迷惑メール・ゴミ箱のリストだけ", () => {
-  it("リストの画面は行き先ボタン（info.moves）で移す", () => {
-    const src = read("app/components/modals/BoxMailList.tsx");
-    expect(src).toContain("info.moves.map");
-    expect(src).toContain("moveGroupsFor");
+describe("アーカイブ・迷惑メール・ゴミ箱のリストは無い（2026-12-17 に廃止。場所タブと検索が代わり）", () => {
+  it("設定のアカウント画面に入口が無く、フィルターだけ残る", () => {
+    const src = read("app/components/modals/SettingsModal.tsx");
+    expect(src).not.toContain("ArchiveList");
+    expect(src).not.toContain("BoxListPage");
+    expect(src).not.toMatch(/title="アーカイブ"|title="迷惑メール"|title="ゴミ箱"/);
+    expect(src).toContain('title="フィルター"');
+    expect(read("app/types/mail.ts")).not.toMatch(/page: "archive"|page: "spam"|page: "trash"/);
   });
 });

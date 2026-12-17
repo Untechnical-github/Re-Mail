@@ -15,6 +15,10 @@ describe("「検索」ボタンを押せるかと Gmail の検索式", () => {
   });
   it("語が空でも、場所の変更・カテゴリ・ドメインだけで押せて、検索式になる", () => {
     expect(plan({ boxes: ["trash"] })).toEqual({ enabled: true, terms: "in:trash", narrowed: true });
+    // 受信箱を選ばずアーカイブ・迷惑メールだけでも、その場所を対象に探せる（2026-12-17）
+    expect(plan({ boxes: ["archive"] })).toEqual({ enabled: true, terms: "(-in:inbox -in:sent -in:spam -in:trash)", narrowed: true });
+    expect(plan({ boxes: ["spam"] })).toEqual({ enabled: true, terms: "in:spam", narrowed: true });
+    expect(plan({ boxes: ["archive", "spam", "trash"] })).toEqual({ enabled: true, terms: "((-in:inbox -in:sent -in:spam -in:trash) OR in:spam OR in:trash)", narrowed: true });
     expect(plan({ set: { category: "primary" } })).toEqual({ enabled: true, terms: "category:primary -in:spam -in:trash", narrowed: true });
     expect(plan({ set: { fromDomain: "@Example.com" } })).toEqual({ enabled: true, terms: "from:example.com -in:spam -in:trash", narrowed: true });
   });

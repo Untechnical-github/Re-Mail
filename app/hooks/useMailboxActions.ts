@@ -13,7 +13,7 @@ import { recordLabelOverrides, clearLabelOverrides, saveLabelOverrides, type Lab
 import { STARRED_LABEL_ID, IMPORTANT_LABEL_ID, labelChangeFromSelection, labelChangeAffects, applyLabelChange, restoreLabels } from "../lib/gmailLabels";
 import type { LabelChange } from "../lib/mailboxOps";
 import { emailIdsByAccount, groupIdsByAccount, type MoveDestination, type MoveGroup } from "../lib/mailboxOps";
-import { moveGroupsFor } from "../lib/archiveList";
+import { moveGroupsFor } from "../lib/archiveMove";
 import type { CommonMailSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
@@ -351,7 +351,7 @@ export function useMailboxActions({
   };
 
   // メールのアーカイブ解除（アーカイブタブのアクションバー。2026-12-17）。アーカイブの場所にあるメールだけを、
-  // 設定のアーカイブリストの「受信箱・送信済みへ」と同じ行き先（受け取ったメールは受信箱、送ったメールは送信済み。moveGroupsFor）へ戻す。
+  // 「受信箱・送信済みへ」の行き先（受け取ったメールは受信箱、送ったメールは送信済み。moveGroupsFor）へ戻す。
   // チャットのアーカイブ（Gmail のフィルター）は解除しない（それはチャット単位の解除の仕事）
   const applyUnarchiveToIds = (ids: string[], account?: string) => {
     const wanted = new Set(ids);
