@@ -13,7 +13,7 @@ import { recordLabelOverrides, clearLabelOverrides, saveLabelOverrides, type Lab
 import { STARRED_LABEL_ID, IMPORTANT_LABEL_ID, labelChangeFromSelection, labelChangeAffects, applyLabelChange, restoreLabels } from "../lib/gmailLabels";
 import type { LabelChange } from "../lib/mailboxOps";
 import { emailIdsByAccount, groupIdsByAccount, type MoveDestination, type MoveGroup } from "../lib/mailboxOps";
-import type { AccountSettings } from "../lib/syncedSettings";
+import type { CommonMailSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
 
@@ -32,7 +32,7 @@ export function useMailboxActions({
   session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, labelOverridesRef,
   chatConfigsRef, updateChatConfigByRoomKey,
   resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
-  showErrorToast, accountSettings, emailModal,
+  showErrorToast, commonMailSettings, emailModal,
   selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
 }: {
   session: Session | null;
@@ -55,7 +55,7 @@ export function useMailboxActions({
   revealedCrossPrompts: string[];
   setRevealedCrossPrompts: SetState<string[]>;
   showErrorToast: (message: string) => void;
-  accountSettings: Record<string, AccountSettings>;
+  commonMailSettings: CommonMailSettings;
   emailModal: EmailModalState;
   selectionMode: SelectionMode;
   setSelectionMode: SetState<SelectionMode>;
@@ -346,7 +346,7 @@ export function useMailboxActions({
     if (targets.length > 0) applyMoveToIds([{ ids: [...new Set(targets)], destination: "ARCHIVE", account }]);
   };
 
-  // アカウントの設定で「チャットを開いたら既読にする」がオンなら、開いているチャットに表示されている未読メールを既読にする。
+  // 共通設定で「チャットを開いたら既読にする」がオンなら、開いているチャットに表示されている未読メールを既読にする。
   // 開いている間に届いたメールも既読にする（純正 Gmail でスレッドを開いているときと同じ）。
   // 画面が裏にあるときは既読にしない（見ていないメールを既読にしないため）
   const [pageVisible, setPageVisible] = useState(true);
@@ -360,15 +360,14 @@ export function useMailboxActions({
   useEffect(() => { manualUnreadRef.current.clear(); }, [selectedSender]);
   useEffect(() => {
     if (!selectedSender || !pageVisible) return;
-    const me = session?.user?.email || "";
     const unread = getActionableEmails([selectedSender], "chat").filter(e =>
       e.labelIds?.includes("UNREAD") && !readInFlightRef.current.has(e.id) && !manualUnreadRef.current.has(e.id) &&
-      !!accountSettings[e.accountId || me]?.autoReadOnOpenChat);
+      !!commonMailSettings.autoReadOnOpenChat);
     if (unread.length > 0) applyReadToIds(unread.map(e => e.id), true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いているチャット・届いたメール・設定・画面の表示が変わったときだけ確かめる（関数は描画ごとに作り直されるため入れない）
-  }, [selectedSender, groupedEmails, accountSettings, pageVisible, visibleBoxes]);
+  }, [selectedSender, groupedEmails, commonMailSettings, pageVisible, visibleBoxes]);
 
-  // アカウントの設定で「メールを開いたら既読にする」がオンなら、詳細を開いたメールを既読にする
+  // 共通設定で「メールを開いたら既読にする」がオンなら、詳細を開いたメールを既読にする
   const openedMailId = emailModal?.email?.id;
   useEffect(() => {
     if (!openedMailId) return;
@@ -376,9 +375,9 @@ export function useMailboxActions({
     const account = emailModal?.email?.accountId || session?.user?.email || "";
     const mail = messageCopy(openedMailId, account);
     if (!mail?.labelIds?.includes("UNREAD") || readInFlightRef.current.has(mail.id)) return;
-    if (accountSettings[account]?.autoReadOnOpenMail) applyReadToIds([mail.id], true, account);
+    if (commonMailSettings.autoReadOnOpenMail) applyReadToIds([mail.id], true, account);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたメールと設定が変わったときだけ確かめる（関数は描画ごとに作り直されるため入れない）
-  }, [openedMailId, accountSettings]);
+  }, [openedMailId, commonMailSettings]);
 
   // 継続フィルターの Re:Mail での自動適用は 2026-12-13 に廃止した（フィルターは Gmail に保存し、実行も Gmail だけが行う。README §13.11）
 

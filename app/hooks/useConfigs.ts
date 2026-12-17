@@ -6,7 +6,7 @@ import type { useSession } from "next-auth/react";
 import type { ChatConfig } from "../types/mail";
 import { LocalKey, RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey } from "../lib/roomKey";
 import type { UiPrefs } from "../lib/uiPrefs";
-import { sanitizeSyncedSettings, sanitizeAccountSettings, legacyAccountSettingsToCopy, syncedSettingsKey, type SyncedSettings, type AccountSettings } from "../lib/syncedSettings";
+import { sanitizeSyncedSettings, sanitizeAccountSettings, commonMailSettingsToMigrate, pickCommonMailSettings, syncedSettingsKey, type SyncedSettings, type AccountSettings, type CommonMailSettings } from "../lib/syncedSettings";
 import { isLegacyFilterChat } from "../lib/filterMatch";
 import type { CustomTab, HideableTab } from "../lib/customTabs";
 import { chatConfigSaveName } from "../lib/configName";
@@ -55,10 +55,13 @@ export type UseConfigsParams = {
   // 送信取り消しの秒数（共通設定。0＝オフ）
   sendUndoSeconds: number;
   setSendUndoSeconds: SetState<number>;
+  // アカウント設定から移した共通設定（外部の画像・下書き・既読・宛先の表示・場所の表示。2026-12-17）
+  commonMailSettings: CommonMailSettings;
+  setCommonMailSettings: SetState<CommonMailSettings>;
 };
 
 export function useConfigs({
-  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, uiPrefs, setUiPrefs, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs, sendUndoSeconds, setSendUndoSeconds,
+  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, uiPrefs, setUiPrefs, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs, sendUndoSeconds, setSendUndoSeconds, commonMailSettings, setCommonMailSettings,
 }: UseConfigsParams) {
   // 設定の保存は、失敗したら自動で送り直す（中身は app/lib/configSaveQueue.ts）。同じ行への保存は新しい値だけを送る。
   // 送り直してもだめなら、画面の表示はもう変わっているので、保存されていないこと（再読み込みで元に戻ること）を伝える（絶対ルール3）
@@ -189,13 +192,12 @@ export function useConfigs({
       logError("config.load", {}, e);
       showErrorToast("ピン留め・名前変更などの設定を読み込めませんでした。通信状況を確認して再読み込みしてください。");
     }
-    // 宛先の表示は以前は共通設定だった。まだ決めていないアカウントには、その値を写して保存する
+    // 共通設定へ移した項目（2026-12-17）は、以前のアカウント設定から移行する（メインアカウントの値を優先）。
+    // 共通設定に既にある項目は上書きしない。移行した分は、このあとの共通設定の保存で D1 に書かれる
     if (loadedAccountSettings) {
-      const copies = legacyAccountSettingsToCopy(globalSettings, loadedAccountSettings);
-      for (const [acc, add] of Object.entries(copies)) {
-        loadedAccountSettings[acc] = { ...loadedAccountSettings[acc], ...add };
-        saveAccountSettingRow(acc, add);
-      }
+      const order = [session?.user?.email || "", ...Object.keys(loadedAccountSettings)].filter(Boolean);
+      const migrate = commonMailSettingsToMigrate(globalSettings, loadedAccountSettings, order);
+      if (Object.keys(migrate).length > 0) setCommonMailSettings(prev => ({ ...migrate, ...prev }));
       setAccountSettings(loadedAccountSettings);
     }
     // 読めたときだけ「読み終えた」にする（読めなかったら、オフにしているかもしれないので Gmail の下書きとの同期を始めない）
@@ -210,13 +212,16 @@ export function useConfigs({
     customTabs,
     hiddenTabs,
     sendUndoSeconds,
-  }), [uiPrefs, customTabs, hiddenTabs, sendUndoSeconds]);
+    ...commonMailSettings,
+  }), [uiPrefs, customTabs, hiddenTabs, sendUndoSeconds, commonMailSettings]);
   // D1 から読んだ設定を画面に反映する（D1 に無い設定は、この端末の今の値のまま）
   const applySyncedSettings = (s: SyncedSettings) => {
     if (s.uiPrefs !== undefined) setUiPrefs(s.uiPrefs);
     if (s.customTabs !== undefined) setCustomTabs(s.customTabs);
     if (s.hiddenTabs !== undefined) setHiddenTabs(s.hiddenTabs);
     if (s.sendUndoSeconds !== undefined) setSendUndoSeconds(normalizeUndoSeconds(s.sendUndoSeconds));
+    // 移行した分（loadD1Configs で入れた値）は、共通設定に無い項目だけ残す
+    setCommonMailSettings(prev => ({ ...prev, ...pickCommonMailSettings(s) }));
     // 読み終えた（D1 に無ければタブは無い）。これより前は、保存してあるタブが消えたと判断しない
     setCustomTabsLoaded(true);
   };
@@ -254,9 +259,10 @@ export function useConfigs({
     setAccountSettings(prev => ({ ...prev, [account]: { ...prev[account], ...updates } }));
     saveAccountSettingRow(account, updates);
   };
-  // そのアカウントのメールで、外部の画像を押さずに読み込むか
-  const alwaysLoadImagesFor = (account: string | undefined): boolean =>
-    !!accountSettings[account || session?.user?.email || ""]?.alwaysLoadImages;
+  // 外部の画像を押さずに読み込むか（共通設定。全アカウント同じ）
+  const alwaysLoadImagesFor = (_account?: string): boolean => !!commonMailSettings.alwaysLoadImages;
+  // 共通設定へ移した項目を1つ変える（保存は共通設定の保存に乗る）
+  const setCommonMailSetting = (updates: CommonMailSettings) => setCommonMailSettings(prev => ({ ...prev, ...updates }));
 
   // targetId は常に「D1のchat_id列にそのまま入る生のローカルキー」（相手名やgroup:xxxx等）を渡してもらい、
   // accountEmail は別引数で明示的に渡す（フェーズ2〜4で実際の複数アカウントが導入されるまでは、
@@ -367,6 +373,6 @@ export function useConfigs({
   };
 
   return {
-    loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, updateChatConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey,
+    loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, setCommonMailSetting, updateChatConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey,
   };
 }

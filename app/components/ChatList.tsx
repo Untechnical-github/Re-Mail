@@ -16,7 +16,7 @@ import { chatRowActions, unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop
 import type { ChatListTab } from "../lib/filterMatch";
 
 // 種類のタブ（個人・グループ・スター付き・重要。そのあとに「タブを編集」で足したタブが続く。ラベルは条件から自動で付く。app/lib/customTabs.ts）
-const BASE_CHAT_TABS: readonly (readonly [ChatListTab, string])[] = [["individual", "個人チャット"], ["group", "グループチャット"], ["promotions", "プロモーション"], ["social", "ソーシャル"], ["forums", "フォーラム"], ["updates", "新着"], ["otp", "OTP"], ["starred", "スター付き"], ["important", "重要"]];
+const BASE_CHAT_TABS: readonly (readonly [ChatListTab, string])[] = [["individual", "個人チャット"], ["group", "グループチャット"], ["archive", "アーカイブ"], ["spam", "迷惑メール"], ["trash", "ゴミ箱"], ["promotions", "プロモーション"], ["social", "ソーシャル"], ["forums", "フォーラム"], ["updates", "新着"], ["otp", "OTP"], ["starred", "スター付き"], ["important", "重要"]];
 
 // 横スワイプで指を離したあと、一覧が切り替え先（または元の位置）へ滑る時間
 const SWIPE_SETTLE_MS = 200;
@@ -45,7 +45,10 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   // プロモーション・ソーシャル・フォーラム・新着・OTP・スター付き・重要は設定の「タブ」で非表示にできる（共通設定 hiddenTabs）
   const chatTabs: (readonly [ChatListTab, string])[] = [
     ...BASE_CHAT_TABS.filter(([k]) => !(state.hiddenTabs as string[]).includes(k)),
-    ...state.labelTabs.filter(t => !(state.hiddenTabs as string[]).includes(t.value)).map(t => [t.value as ChatListTab, labelTabDisplayName(t, state.labelTabs)] as const),
+    // ラベルタブは「すべて」と、そのラベルのアカウントのアドレスタブのときだけ出す（2026-12-17）
+    ...state.labelTabs.filter(t => !(state.hiddenTabs as string[]).includes(t.value) &&
+      (activeTab === ALL_ACCOUNT_TAB || accountTabs.find(x => x.key === activeTab)?.account.toLowerCase() === t.account.toLowerCase()))
+      .map(t => [t.value as ChatListTab, labelTabDisplayName(t, state.labelTabs)] as const),
     ...state.customTabs.map(t => [customTabValue(t.id), customTabName(t)] as const),
   ];
   // 今の種類のタブ（個人／グループ／スター付き／追加したタブ）で、そのアカウント・自分のアドレスのタブに出すチャット（app/hooks/useMailApp.ts の listForChatTab）
@@ -219,7 +222,11 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
 
     // 表示中の場所（受信箱＋送信済み）のメールと、読み込みボタンで読み込んだメールだけを数える（app/lib/visibleBoxes.ts）
     // チャットはどれも1つのアカウントのもので、一覧の上のタブではチャット単位で絞っている（隣のタブの一覧にも同じ形で出す）
-    const visibleEmails = allEmails.filter((e) => isShownEmail(e, state.visibleBoxes, state.revealedCrossPrompts));
+    // アーカイブ・迷惑メール・ゴミ箱タブでは、その場所のメールで件数・未読を数える（表示設定にかかわらずタブ内では見られる）
+    const boxTabFilter = state.activeChatTab === "archive" || state.activeChatTab === "spam" || state.activeChatTab === "trash"
+      ? computed.tabEmailFilter(state.activeChatTab) : null;
+    const visibleEmails = boxTabFilter ? allEmails.filter(boxTabFilter)
+      : allEmails.filter((e) => isShownEmail(e, state.visibleBoxes, state.revealedCrossPrompts));
     const isDraft = state.draftChats.includes(sender) && allEmails.length === 0;
     // 入力欄の下書き（端末の下書き・Gmail から取り込んだ分）に中身があるか（「新規作成中」のチャットも同じ）
     const hasDraft = state.draftContentRooms.has(sender);

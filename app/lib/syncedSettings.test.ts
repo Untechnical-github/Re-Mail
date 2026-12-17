@@ -9,8 +9,8 @@ describe("sanitizeSyncedSettings", () => {
     expect(sanitizeSyncedSettings(null)).toEqual({});
     expect(sanitizeSyncedSettings([true])).toEqual({});
     expect(sanitizeSyncedSettings("{}")).toEqual({});
-    // 外部の画像の設定は今はアカウント設定なので、共通設定には残さない
-    expect(sanitizeSyncedSettings({ alwaysLoadImages: true, sendUndoSeconds: 5 })).toEqual({ sendUndoSeconds: 5 });
+    // 外部の画像の設定は共通設定（2026-12-17 にアカウント設定から移動）
+    expect(sanitizeSyncedSettings({ alwaysLoadImages: true, sendUndoSeconds: 5 })).toEqual({ alwaysLoadImages: true, sendUndoSeconds: 5 });
   });
 
   it("廃止した場所のチェックボックス（受信箱〜ゴミ箱）は、D1 に残っていても読まずに捨てる", () => {
@@ -26,7 +26,7 @@ describe("sanitizeSyncedSettings", () => {
     expect(sanitizeSyncedSettings({ accounts: ["a@example.com"], ownAddresses: "broken" })).toEqual({});
   });
 
-  it("以前の共通設定にあった宛先の表示設定（送った・受け取ったメール）は、写すために真偽値だけを読む", () => {
+  it("宛先の表示設定（送った・受け取ったメール）は共通設定として真偽値だけを読む", () => {
     expect(sanitizeSyncedSettings({ showSentRecipients: true, showReceivedRecipients: false })).toEqual({ showSentRecipients: true, showReceivedRecipients: false });
     expect(sanitizeSyncedSettings({ showSentRecipients: "true", showReceivedRecipients: 1 })).toEqual({});
   });
@@ -50,12 +50,11 @@ describe("共通設定とアカウント設定", () => {
 
   it("画面が持つ共通設定だけを取り出す（updatedAt は外す）", async () => {
     const { pickCommonSettings } = await import("./syncedSettings");
-    // 宛先の表示は今はアカウント設定なので、共通設定としては保存しない
     expect(pickCommonSettings({ sendUndoSeconds: 0, showSentRecipients: true, showReceivedRecipients: false, updatedAt: 9 }))
-      .toEqual({ sendUndoSeconds: 0 });
+      .toEqual({ sendUndoSeconds: 0, showSentRecipients: true, showReceivedRecipients: false });
   });
 
-  it("アカウント設定は決まった名前の真偽値だけを残す", async () => {
+  it("以前のアカウント設定の移した項目は、移行のために真偽値だけを読む", async () => {
     const { sanitizeAccountSettings } = await import("./syncedSettings");
     expect(sanitizeAccountSettings({ alwaysLoadImages: true, sendUndoSeconds: 5, note: "x" })).toEqual({ alwaysLoadImages: true });
     expect(sanitizeAccountSettings({ alwaysLoadImages: "yes" })).toEqual({});
@@ -64,17 +63,14 @@ describe("共通設定とアカウント設定", () => {
     expect(sanitizeAccountSettings({ showSentRecipients: "true", showReceivedRecipients: 1 })).toEqual({});
   });
 
-  it("以前の共通設定の宛先の表示を、まだ決めていないアカウントにだけ写す", async () => {
-    const { legacyAccountSettingsToCopy } = await import("./syncedSettings");
-    const accounts = { "a@example.com": {}, "b@example.com": { showSentRecipients: false }, "c@example.com": { showSentRecipients: true, showReceivedRecipients: false } };
-    expect(legacyAccountSettingsToCopy({ showSentRecipients: true, showReceivedRecipients: true }, accounts)).toEqual({
-      "a@example.com": { showSentRecipients: true, showReceivedRecipients: true },
-      "b@example.com": { showReceivedRecipients: true },
-    });
-    // 共通設定に無い・読めなかったときは何も写さない
-    expect(legacyAccountSettingsToCopy({ sendUndoSeconds: 5 }, accounts)).toEqual({});
-    expect(legacyAccountSettingsToCopy(null, accounts)).toEqual({});
-    expect(legacyAccountSettingsToCopy({ showSentRecipients: false }, {})).toEqual({});
+  it("以前のアカウント設定の移した項目を共通設定へ移行する（メインアカウント優先・共通設定にある値は上書きしない）", async () => {
+    const { commonMailSettingsToMigrate } = await import("./syncedSettings");
+    const accounts = { "main@example.com": { alwaysLoadImages: false, archiveDisplay: "show" as const }, "sub@example.com": { alwaysLoadImages: true, showSentRecipients: true } };
+    expect(commonMailSettingsToMigrate({}, accounts, ["main@example.com", "sub@example.com"]))
+      .toEqual({ alwaysLoadImages: false, archiveDisplay: "show", showSentRecipients: true });
+    expect(commonMailSettingsToMigrate({ alwaysLoadImages: true }, accounts, ["main@example.com", "sub@example.com"]))
+      .toEqual({ archiveDisplay: "show", showSentRecipients: true });
+    expect(commonMailSettingsToMigrate({}, {}, ["main@example.com"])).toEqual({});
   });
 
   it("写しのうち一番新しいものを選び、同じ時刻ならログインのセッションを持つアカウントの分を選ぶ", async () => {
@@ -105,7 +101,7 @@ describe("廃止した文字／アイコンの設定と uiPrefs", () => {
   });
 });
 
-describe("アーカイブ・迷惑メール・ゴミ箱の表示設定（アカウント設定として同期）", () => {
+describe("アーカイブ・迷惑メール・ゴミ箱の表示設定（共通設定として同期。以前のアカウント設定からも移行のために読む）", () => {
   it("show / button / hidden だけ残し、それ以外の値は捨てる（捨てた分は既定のボタン読み込みになる）", () => {
     const s = sanitizeAccountSettings({ archiveDisplay: "show", spamDisplay: "hidden", trashDisplay: "bad" });
     expect(s.archiveDisplay).toBe("show");

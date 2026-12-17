@@ -21,6 +21,9 @@ export function TabSettings({ app, onEditTabs }: { app: MailAppHook; onEditTabs:
     app.actions.setUiPrefs({ hideFromPersonal: show ? hideFromPersonal.filter(k => k !== kind) : [...hideFromPersonal, kind] });
   const kinds: { key: string; label: string; hideable?: HideableTab }[] = [
     { key: "group", label: "グループチャット" },
+    { key: "archive", label: "アーカイブ", hideable: "archive" },
+    { key: "spam", label: "迷惑メール", hideable: "spam" },
+    { key: "trash", label: "ゴミ箱", hideable: "trash" },
     { key: "promotions", label: "プロモーション", hideable: "promotions" },
     { key: "social", label: "ソーシャル", hideable: "social" },
     { key: "forums", label: "フォーラム", hideable: "forums" },

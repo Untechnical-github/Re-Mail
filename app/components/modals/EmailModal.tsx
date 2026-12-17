@@ -352,7 +352,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
   const { email, htmlBody, isLoading } = emailModal;
   const showHtml = !isLoading && !!htmlBody;
   const showText = !isLoading && !htmlBody;
-  // 外部の画像を毎回読み込むかは、そのメールのアカウントの設定に従う
+  // 外部の画像を毎回読み込むかは、共通設定に従う
   const allowRemote = app.actions.alwaysLoadImagesFor(email.accountId) || remoteAllowedFor === email.id;
   const remoteBlocked = showHtml && !allowRemote && hasRemoteContent(htmlBody!);
 

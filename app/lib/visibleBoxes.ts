@@ -34,7 +34,7 @@ export function boxDisplayMode(s: BoxDisplaySettings | undefined, box: DisplayBo
 
 // 表示中の場所（hidden は「完全に非表示」の場所。表示中でも読み込み済みでも出さない）
 export type ResolvedBoxes = VisibleBoxes & { hidden?: Partial<Record<FindBarBoxKey, boolean>> };
-// そのアカウントの設定から表示中の場所を決める（受信箱・送信済みは常に表示）
+// 共通設定から表示中の場所を決める（受信箱・送信済みは常に表示）
 export function resolveBoxes(s?: BoxDisplaySettings): ResolvedBoxes {
   const out: ResolvedBoxes = { ...DEFAULT_VISIBLE_BOXES };
   const hidden: Partial<Record<FindBarBoxKey, boolean>> = {};

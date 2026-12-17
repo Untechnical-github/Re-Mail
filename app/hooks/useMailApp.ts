@@ -15,7 +15,7 @@ import type { ComposeEditorApi } from "../components/ComposeEditor";
 import { ChatListTab, chatConfigTab, parseChatListTab } from "../lib/filterMatch";
 import { RoomKeyStr, type LocalKey, decodeRoomKey, encodeRoomKey, keysOf } from "../lib/roomKey";
 import { logWarn } from "../lib/safeLog";
-import { type AccountSettings } from "../lib/syncedSettings";
+import { type AccountSettings, type CommonMailSettings } from "../lib/syncedSettings";
 
 import { type ComposeRecipient } from "../lib/composeRecipients";
 import { mailIdentity, stillUnloaded } from "../lib/historySync";
@@ -56,8 +56,9 @@ import { resolveChatTab, customTabRooms, emailMatchesTab, emailsNeedingBodyForTa
 const CUSTOM_TAB_BODY_LIMIT = 200;
 import { ownAddressList, senderChoices, sendAsLoadStatus, checkReceiveOnlyAddress, receivingAddresses } from "../lib/ownAddresses";
 import { parseAddress } from "../lib/mime";
-import { ACCOUNT_TAB_STORAGE_KEY, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
-import { isShownEmail, makeBoxesResolver, anyAccountShows, type BoxesResolver } from "../lib/visibleBoxes";
+import { ACCOUNT_TAB_STORAGE_KEY, ALL_ACCOUNT_TAB, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, parseAccountTabKey, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
+import { isShownEmail, resolveBoxes, boxDisplayMode, type BoxesResolver } from "../lib/visibleBoxes";
+import { getFindBarBoxKey } from "../lib/filterMatch";
 
 // 入力欄の確認画面（送信先を外す・チャットを移る・送信先を置き換える・返信／全員に返信・引用の注意）
 export type ComposeDialog =
@@ -175,6 +176,8 @@ export function useMailApp() {
   const [hiddenTabs, setHiddenTabs] = useState<HideableTab[]>([]);
   // 送信取り消しの秒数（共通設定。0＝オフ）と、いま待っている送信（取り消しの窓。lib/sendUndo.ts）
   const [sendUndoSeconds, setSendUndoSeconds] = useState(0);
+  // アカウント設定から移した共通設定（外部の画像・下書き・既読・宛先の表示・場所の表示。2026-12-17）
+  const [commonMailSettings, setCommonMailSettings] = useState<CommonMailSettings>({});
   const [pendingSend, setPendingSend] = useState<{ room: RoomKeyStr; until: number } | null>(null);
   const pendingSendRef = useRef<UndoWindow | null>(null);
   const cancelPendingSend = () => { pendingSendRef.current?.cancel(); };
@@ -226,16 +229,14 @@ export function useMailApp() {
   const [linkedAccountsLoaded, setLinkedAccountsLoaded] = useState(false);
   const linkedAccountsRef = useRef<string[]>([]);
   useEffect(() => { linkedAccountsRef.current = linkedAccounts; }, [linkedAccounts]);
-  // 表示中の場所（app/lib/visibleBoxes.ts）。受信箱＋送信済みは固定、アーカイブ・迷惑メール・ゴミ箱はアカウントごとの設定
-  // （普通に表示／ボタン読み込み／完全に非表示）で決める。メールごとにそのメールのアカウントの設定で判定する（BoxesResolver）。
-  // 一覧の取得は、どこかのアカウントが「普通に表示」にしている場所を取る（アカウントごとに絞るのは fetchEmails）
+  // 表示中の場所（app/lib/visibleBoxes.ts）。受信箱＋送信済みは固定、アーカイブ・迷惑メール・ゴミ箱は共通設定
+  // （普通に表示／ボタン読み込み／完全に非表示。全アカウント共通。2026-12-17）で決める
   const mainAccountEmail = session?.user?.email || "";
-  const visibleBoxes = useMemo<BoxesResolver>(() => makeBoxesResolver(accountSettings, mainAccountEmail), [accountSettings, mainAccountEmail]);
-  const shownAccounts = [mainAccountEmail, ...linkedAccounts].filter(Boolean);
+  const visibleBoxes = useMemo<BoxesResolver>(() => { const r = resolveBoxes(commonMailSettings); return () => r; }, [commonMailSettings]);
   const checkInbox = true, checkSent = true;
-  const checkArchive = anyAccountShows(accountSettings, shownAccounts, "archive");
-  const checkSpam = anyAccountShows(accountSettings, shownAccounts, "spam");
-  const checkTrash = anyAccountShows(accountSettings, shownAccounts, "trash");
+  const checkArchive = boxDisplayMode(commonMailSettings, "archive") === "show";
+  const checkSpam = boxDisplayMode(commonMailSettings, "spam") === "show";
+  const checkTrash = boxDisplayMode(commonMailSettings, "trash") === "show";
   // チャット一覧の上のタブ（「アカウント␣自分のアドレス」）。この端末にだけ保存する（ログアウトで消える）。
   // 保存した値はアカウント・自分のアドレスの一覧を読み終えるまで分からないので、そのまま持っておき、表示では今あるタブに合わせる
   // （無い・壊れた値・ログアウトしたアカウントならいちばん左のタブ、無くなった自分のアドレスならそのアカウントの主アドレス。
@@ -540,9 +541,9 @@ export function useMailApp() {
 
   // 設定の読み込み・保存（チャットの設定・共通設定・アカウント設定）は useConfigs.ts
   const {
-    loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, updateChatConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey,
+    loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, setCommonMailSetting, updateChatConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey,
   } = useConfigs({
-    session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, uiPrefs, setUiPrefs: setUiPrefsState, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs, sendUndoSeconds, setSendUndoSeconds,
+    session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, uiPrefs, setUiPrefs: setUiPrefsState, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs, sendUndoSeconds, setSendUndoSeconds, commonMailSettings, setCommonMailSettings,
   });
 
   useEffect(() => {
@@ -764,6 +765,13 @@ export function useMailApp() {
     if (st && st.status !== "loading") setActiveChatTab("individual");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ラベル一覧が変わったときだけ
   }, [activeChatTab, labelTabs, labelsByAccount]);
+  // ラベルタブは「すべて」と、そのラベルのアカウントのアドレスタブのときだけ出す。
+  // ほかのアカウントのタブへ移って表示されなくなったら個人チャットへ戻す（2026-12-17）
+  useEffect(() => {
+    const ref = parseLabelTab(activeChatTab);
+    if (!ref || activeAccountTab === ALL_ACCOUNT_TAB) return;
+    if (parseAccountTabKey(activeAccountTab).account !== ref.account) setActiveChatTab("individual");
+  }, [activeChatTab, activeAccountTab]);
   // チャットのアーカイブの Gmail のフィルター（その相手・参加者のいずれかからのメールをアーカイブ。gmailFilters.ts の chatArchiveOf）
   const archiveFilterInfos = useMemo<ArchiveFilterInfo[]>(() => Object.entries(filtersByAccount).flatMap(([account, st]) =>
     filtersReadable(st) ? st.filters.flatMap(f => { const a = chatArchiveOf(f); return a ? [{ account, filterId: f.id, addresses: a.addresses, ownAddress: a.ownAddress }] : []; }) : []), [filtersByAccount]);
@@ -790,7 +798,10 @@ export function useMailApp() {
   // 「スター付き」タブを開いたとき、読み込み範囲の外のスター付きメールも is:starred で取って一覧に当てる（useStarredFetch.ts）
   // 「重要」タブも同じく is:important で取る
   const markedFetchAccounts = [session?.user?.email || "", ...linkedAccounts].filter(a => !!a && isAccountVisible(a));
-  useStarredFetch({ session, active: activeChatTab === "starred" || activeChatTab === "important" || !!activeLabelTab, query: activeChatTab === "important" ? "is:important" : "is:starred", labelId: activeLabelTab?.labelId, accounts: activeLabelTab ? [activeLabelTab.account] : markedFetchAccounts, setEmails });
+  // アーカイブ・迷惑メール・ゴミ箱タブも、開いたときにその場所のメールを取る（表示設定にかかわらずタブ内では見られる）
+  const boxTabQuery = activeChatTab === "archive" ? "-in:inbox -in:sent -in:drafts -in:spam -in:trash"
+    : activeChatTab === "spam" ? "in:spam" : activeChatTab === "trash" ? "in:trash" : null;
+  useStarredFetch({ session, active: activeChatTab === "starred" || activeChatTab === "important" || !!activeLabelTab || !!boxTabQuery, query: boxTabQuery || (activeChatTab === "important" ? "is:important" : "is:starred"), labelId: activeLabelTab?.labelId, accounts: activeLabelTab ? [activeLabelTab.account] : markedFetchAccounts, setEmails });
 
   // 追加したタブ（「タブを編集」。app/lib/customTabs.ts）：条件に合うメール（表示中の場所のもの）を含むチャット。フィルターと同じ判定（messageMatchesFilter）。
   // 一覧に出すチャット（senderList の元の allTabsSenderList）だけが対象なので、ピン留めが先の並びのまま。アドレスのタブの絞り込みは listForChatTab で行う
@@ -821,6 +832,7 @@ export function useMailApp() {
     const tabById = new Map(customTabs.map(t => [t.id, t]));
     const matches = (kind: string, e: Email): boolean => {
       if (kind === "group") return groupMail.has(idOf(e));
+      if (kind === "archive" || kind === "spam" || kind === "trash") return getFindBarBoxKey(e) === kind;
       if (kind === "promotions" || kind === "social" || kind === "forums" || kind === "updates") return isListedCategory(e, kind);
       if (kind === "otp") return isListedOtpCached(e);
       if (kind === "starred") return isListedStarred(e);
@@ -841,6 +853,10 @@ export function useMailApp() {
 
   // 種類のタブ（chatTab）と、一覧の上のアカウント・自分のアドレスのタブ（accountTab）に出すチャット
   const markedListOf = (chatTab: string): RoomKeyStr[] | null => {
+    // アーカイブ・迷惑メール・ゴミ箱タブ：その場所のメールだけのチャット。アーカイブしたチャットも出す
+    if (chatTab === "archive" || chatTab === "spam" || chatTab === "trash") {
+      return markedRooms(groupedEmails, e => !e.id.startsWith("fake-") && getFindBarBoxKey(e) === chatTab, { archived: () => false, pinned: r => !!roomConfigs[r]?.isPinned });
+    }
     if (chatTab === "starred") return starredSenderList;
     if (chatTab === "important") return importantSenderList;
     if (chatTab === "otp") return otpSenderList;
@@ -854,6 +870,7 @@ export function useMailApp() {
   };
   // 種類のタブの「対象メール」の判定（lib/chatTabEmails.ts）。個人チャット・グループは null（全メールが対象）
   const tabEmailFilter = (chatTab: string): ((e: Email) => boolean) | null => {
+    if (chatTab === "archive" || chatTab === "spam" || chatTab === "trash") return e => !e.id.startsWith("fake-") && getFindBarBoxKey(e) === chatTab;
     if (chatTab === "starred") return isListedStarred;
     if (chatTab === "important") return isListedImportant;
     if (chatTab === "promotions" || chatTab === "social" || chatTab === "forums" || chatTab === "updates") return e => isListedCategory(e, chatTab);
@@ -960,11 +977,11 @@ export function useMailApp() {
     sendAsByAccount, setSendAsByAccount, getSendAs, showInfoToast, showErrorToast, keepSignatureRef,
   });
 
-  // Gmail の下書きとの同期（書きかけを Gmail の下書きに保存する）は useGmailDraftSync.ts。アカウント設定で切れる（既定はオン）
+  // Gmail の下書きとの同期（書きかけを Gmail の下書きに保存する）は useGmailDraftSync.ts。共通設定で切れる（既定はオン）
   const gmailDrafts = useGmailDraftSync({
     selectedSender, draftReadyRoom, replySubject, composeHtml, composeImages, replyToMessage, replyAttachments, recipients, recipientsBase,
     insertedSignatureRef, currentCompose, linkRef: draftLinkRef, carryDraftRef, chatConfigsRef, partnerRecipient, prepareRef: prepareOutgoingRef,
-    isEnabled: (account: string) => accountSettings[account]?.gmailDraftSync !== false,
+    isEnabled: (_account: string) => commonMailSettings.gmailDraftSync !== false,
     settingsReady: accountSettingsLoaded,
     accounts: sendAsAccountsKey ? sendAsAccountsKey.split(",") : [],
   });
@@ -1039,7 +1056,7 @@ export function useMailApp() {
     session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, labelOverridesRef,
     chatConfigsRef, updateChatConfigByRoomKey,
     resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
-    showErrorToast, accountSettings, emailModal,
+    showErrorToast, commonMailSettings, emailModal,
     selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
   });
 
@@ -1129,7 +1146,7 @@ export function useMailApp() {
     state: {
       emails, isLoading, selectedSender, chatConfigs: roomConfigs, customTabs, hiddenTabs, labelTabs, sendUndoSeconds, pendingSend,
       notifyStatus: notify.notifyStatus, notifyAccounts: notify.notifyAccounts, notifyBusy: notify.notifyBusy, notifyError: notify.notifyError,
-      isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, uiPrefs, resolvedTheme, accountSettings,
+      isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, uiPrefs, resolvedTheme, accountSettings, commonMailSettings,
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
@@ -1142,7 +1159,7 @@ export function useMailApp() {
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter, findBarDirection,
     },
     actions: {
-      setUiPrefs, setAccountSetting, alwaysLoadImagesFor, changeChatTab, changeAccountTab, accountTabScrollTop,
+      setUiPrefs, setAccountSetting, alwaysLoadImagesFor, setCommonMailSetting, changeChatTab, changeAccountTab, accountTabScrollTop,
       ownAddressesFor, ownBookFor, roomOwnAddress, ownAddressOfEmail, ownContextOf,
       setReplySubject, onEditorChange, clearReplyTarget, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
       setRevealedCrossPrompts, updateChatConfig, setSelectedSender,

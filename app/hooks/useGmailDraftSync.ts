@@ -62,7 +62,7 @@ export function useGmailDraftSync({
   chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
   partnerRecipient: (room: RoomKeyStr | null) => ComposeRecipient | null;
   prepareRef: MutableRefObject<PrepareFn | null>;
-  // そのアカウントで同期するか（アカウント設定。既定はオン）
+  // 同期するか（共通設定。既定はオン）
   isEnabled: (account: string) => boolean;
   // アカウント設定を読み終えたか（読み終えるまでは同期しない。オフにしている人の分を保存しないため）
   settingsReady: boolean;

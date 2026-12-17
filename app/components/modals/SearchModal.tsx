@@ -240,7 +240,9 @@ export function SearchModal({ app }: { app: MailAppHook }) {
         if (!emailMatchesSection(e, sec, applied.mode, kw, applied.targets)) return false;
         if (!emailInSearchTabs(applied.tabs, emailRoomMap.get(mailIdentity(e, mainEmail)), e, roomsOf, filterOf)) return false;
         if (!sc.visible(e.accountId)) return false;
-        return matchesBoxes(getSearchBoxInfo(e).key, applied.boxes) && sc.advOk(e);
+        const boxKey = getSearchBoxInfo(e).key;
+        // アーカイブ・迷惑メール・ゴミ箱タブを選んだときは、その場所のメールを場所の条件で落とさない
+        return (matchesBoxes(boxKey, applied.boxes) || (applied.tabs || []).includes(boxKey)) && sc.advOk(e);
       }),
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps

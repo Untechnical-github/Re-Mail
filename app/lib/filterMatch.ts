@@ -478,14 +478,14 @@ function messageMatchesFilterUnsafe(email: MatchableEmail, criteria: FilterCrite
 
 // チャット一覧のタブ種別（個人／グループ）。以前の「フィルター」タブ（条件で集めるフィルターチャット）は 2026-12-11 に廃止した
 // "promotions"・"social"・"forums"・"updates" はプロモーション・ソーシャル・フォーラム・新着（Gmail のカテゴリ）、"otp" は OTP（確認コード・確認リンク。otpDetect.ts）、"starred" はスター付きタブ、"important" は重要タブ、`custom:<id>` は「タブを編集」で足したタブ（app/lib/customTabs.ts）
-export type ChatListTab = "individual" | "group" | "promotions" | "social" | "forums" | "updates" | "otp" | "starred" | "important" | `custom:${string}` | `label:${string}`;
+export type ChatListTab = "individual" | "group" | "archive" | "spam" | "trash" | "promotions" | "social" | "forums" | "updates" | "otp" | "starred" | "important" | `custom:${string}` | `label:${string}`;
 export function chatConfigTab(cfg: { isGroup?: boolean } | null | undefined): ChatListTab {
   return cfg?.isGroup ? "group" : "individual";
 }
 
 // 端末に保存されたタブの値を読む。旧 "filter"（廃止したフィルターのタブ）や壊れた値は個人タブとして読む
 export function parseChatListTab(saved: string | null | undefined): ChatListTab {
-  if (saved === "group" || saved === "promotions" || saved === "social" || saved === "forums" || saved === "updates" || saved === "otp" || saved === "starred" || saved === "important") return saved;
+  if (saved === "group" || saved === "archive" || saved === "spam" || saved === "trash" || saved === "promotions" || saved === "social" || saved === "forums" || saved === "updates" || saved === "otp" || saved === "starred" || saved === "important") return saved;
   // 追加したタブの値（custom:<id>）。そのタブがいまもあるかは resolveChatTab（customTabs.ts）で確かめる
   if (typeof saved === "string" && /^custom:[a-z0-9]{4,24}$/.test(saved)) return saved as ChatListTab;
   // ラベルごとのタブ（label:<アカウント>:<ラベルID>。lib/labelTabs.ts）

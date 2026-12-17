@@ -427,9 +427,11 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const partnerAvatar = !isMe && !inMsgSelection && <Avatar name={senderName} className="w-8 h-8 text-sm mb-6" />;
 
                     // 表示中の場所（受信箱＋送信済み）のメールか。ほかの場所のメールは、読み込みボタンを押すまで中身を出さない
-                    // 「完全に非表示」の場所のメールは、出さず読み込みボタンも出さない（アカウントごとの設定。README §13.2）
-                    if (isHiddenEmail({ ...email, accountId: mailAccount }, state.visibleBoxes)) return null;
-                    const isCurrentBox = isInVisibleBoxes({ ...email, accountId: mailAccount }, state.visibleBoxes);
+                    // 「完全に非表示」の場所のメールは、出さず読み込みボタンも出さない（共通設定。README §13.2）
+                    // アーカイブ・迷惑メール・ゴミ箱タブでは、表示設定にかかわらずその場所のメールを直接出す
+                    const inBoxTab = state.activeChatTab === "archive" || state.activeChatTab === "spam" || state.activeChatTab === "trash";
+                    if (!inBoxTab && isHiddenEmail({ ...email, accountId: mailAccount }, state.visibleBoxes)) return null;
+                    const isCurrentBox = inBoxTab || isInVisibleBoxes({ ...email, accountId: mailAccount }, state.visibleBoxes);
                     // 場所の名前（色分けは廃止した。場所は文字で出す）
                     const boxName = BOX_LABELS[getFindBarBoxKey(email)];
 
@@ -625,12 +627,12 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                               {!isMe && <span className="font-bold text-fg-3">{senderName}</span>}
                               <span className="tabular-nums">{dateText}</span>
                               {showBoxName && <span className="px-1.5 rounded-full bg-sunken text-fg-3">{boxName}</span>}
-                              {/* 宛先の表示設定（アカウント設定・既定オフ）。送ったメールは人数、受け取ったメールは自分がどの欄で受け取ったか */}
-                              {isMe && state.accountSettings[mailAccount]?.showSentRecipients && (() => {
+                              {/* 宛先の表示設定（共通設定・既定オフ）。送ったメールは人数、受け取ったメールは自分がどの欄で受け取ったか */}
+                              {isMe && state.commonMailSettings.showSentRecipients && (() => {
                                 const counts = sentRecipientCounts(email);
                                 return counts ? <span className="px-1.5 rounded-full bg-sunken text-fg-3">{counts}</span> : null;
                               })()}
-                              {!isMe && state.accountSettings[mailAccount]?.showReceivedRecipients && (
+                              {!isMe && state.commonMailSettings.showReceivedRecipients && (
                                 <span className="px-1.5 rounded-full bg-sunken text-fg-3">{receivedRole(email, actions.myAddressesFor(mailAccount))}</span>
                               )}
                               {isStarred(email) && <span title="スター"><StarIcon className="w-3.5 h-3.5 text-pin flex-shrink-0" /></span>}

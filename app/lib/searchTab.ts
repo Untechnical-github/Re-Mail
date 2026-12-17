@@ -5,7 +5,7 @@
 import type { TabEmailFilter } from "./chatTabEmails";
 
 export const BUILTIN_SEARCH_TABS = [
-  ["individual", "個人チャット"], ["group", "グループチャット"], ["promotions", "プロモーション"], ["social", "ソーシャル"], ["forums", "フォーラム"], ["updates", "新着"],
+  ["individual", "個人チャット"], ["group", "グループチャット"], ["archive", "アーカイブ"], ["spam", "迷惑メール"], ["trash", "ゴミ箱"], ["promotions", "プロモーション"], ["social", "ソーシャル"], ["forums", "フォーラム"], ["updates", "新着"],
   ["otp", "OTP"], ["starred", "スター付き"], ["important", "重要"],
 ] as const;
 

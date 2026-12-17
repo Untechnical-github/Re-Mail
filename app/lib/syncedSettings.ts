@@ -15,9 +15,21 @@ export const SYNCED_SETTING_TYPES = {
   // 送信ボタン・アクションバーの文字／アイコンの切り替え（iconLabels）は 2026-12-14 に廃止した（常にアイコン）。D1 に残っている値は読まずに捨て、次に保存したときに消える
   // Re:Mail 独自の表示の設定（並び順・テーマ・文字サイズ・Enter で送信・起動時のタブ・アドレスのタブ・アカウントの色・個人チャットに出す種類。app/lib/uiPrefs.ts）
   uiPrefs: "uiPrefs",
-  // 以前は共通設定だった宛先の表示（今はアカウント設定）。読むだけで、アカウント設定に写すのに使う（新しくは保存しない）
+  // メールの見せ方・読み方（2026-12-17 にアカウント設定から共通設定へ移した。全アカウント共通）
+  // メールの外部の画像を、押さずに毎回読み込むか
+  alwaysLoadImages: "boolean",
+  // チャット／メールを開いたら既読にするか（既定はオフ）
+  autoReadOnOpenChat: "boolean",
+  autoReadOnOpenMail: "boolean",
+  // Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出すか（既定はオン。保存していない＝オン）
+  gmailDraftSync: "boolean",
+  // 宛先の表示（送ったメールに人数、受け取ったメールに自分の欄。既定はオフ）
   showSentRecipients: "boolean",
   showReceivedRecipients: "boolean",
+  // アーカイブ・迷惑メール・ゴミ箱のメールの見せ方（show／button〔既定〕／hidden。app/lib/visibleBoxes.ts）
+  archiveDisplay: "boxDisplay",
+  spamDisplay: "boxDisplay",
+  trashDisplay: "boxDisplay",
   // アカウント・自分のアドレスの表示チェックボックス（accounts / ownAddresses）は廃止した（チャット一覧はアカウント＋自分のアドレスの
   // タブで分ける。app/lib/accountTabs.ts）。D1 に残っている値は読まずに捨て、次に保存したときに消える
   // 「タブを編集」で足した表示専用のタブ（条件だけを持つ。名前は条件から自動で付ける。app/lib/customTabs.ts）。どのアカウントでも同じ
@@ -30,35 +42,30 @@ export const SYNCED_SETTING_TYPES = {
   updatedAt: "number",
 } as const;
 
-// 画面が持って保存する共通設定の名前（updatedAt は含めない）
-export const COMMON_SETTING_KEYS = ["uiPrefs", "customTabs", "hiddenTabs", "sendUndoSeconds"] as const;
+// アカウント設定から共通設定へ移した項目（2026-12-17）。画面はこのまとまりで持つ
+export const COMMON_MAIL_SETTING_KEYS = [
+  "alwaysLoadImages", "autoReadOnOpenChat", "autoReadOnOpenMail", "gmailDraftSync",
+  "showSentRecipients", "showReceivedRecipients", "archiveDisplay", "spamDisplay", "trashDisplay",
+] as const;
+export type CommonMailSettings = {
+  alwaysLoadImages?: boolean; autoReadOnOpenChat?: boolean; autoReadOnOpenMail?: boolean; gmailDraftSync?: boolean;
+  showSentRecipients?: boolean; showReceivedRecipients?: boolean;
+  archiveDisplay?: BoxDisplayMode; spamDisplay?: BoxDisplayMode; trashDisplay?: BoxDisplayMode;
+};
 
-// アカウント設定の一覧（アカウントごとに保存する）
+// 画面が持って保存する共通設定の名前（updatedAt は含めない）
+export const COMMON_SETTING_KEYS = ["uiPrefs", "customTabs", "hiddenTabs", "sendUndoSeconds", ...COMMON_MAIL_SETTING_KEYS] as const;
+
+// アカウント設定の一覧（アカウントごとに保存する）。メールの見せ方などは 2026-12-17 に共通設定へ移した
 export const ACCOUNT_SETTING_TYPES = {
-  // メールの外部の画像を、押さずに毎回読み込むか
-  alwaysLoadImages: "boolean",
-  // チャットを開いたら、そのチャットに表示されているメールを既読にするか（既定はオフ）
-  autoReadOnOpenChat: "boolean",
-  // メールを開いたら（詳細を表示したら）、そのメールを既読にするか（既定はオフ）
-  autoReadOnOpenMail: "boolean",
-  // Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出すか（既定はオン。保存していない＝オン）
-  gmailDraftSync: "boolean",
-  // 送ったメールの時間の横に「To 1・Cc 2・Bcc 1」を出すか（既定はオフ）
-  showSentRecipients: "boolean",
-  // 受け取ったメールの時間の横に、自分がどの欄（To / Cc）で受け取ったかを出すか（既定はオフ）
-  showReceivedRecipients: "boolean",
   // 受信専用アドレス（sendAs に無い、転送されてくる自分のアドレス）。小文字・重なりなし・ownAddresses.ts の上限まで
   receiveOnlyAddresses: "addressList",
-  // アーカイブ・迷惑メール・ゴミ箱のメールの見せ方（show＝普通に表示／button＝ボタン読み込み〔既定〕／hidden＝完全に非表示。app/lib/visibleBoxes.ts）
-  archiveDisplay: "boxDisplay",
-  spamDisplay: "boxDisplay",
-  trashDisplay: "boxDisplay",
 } as const;
-type AccountValueOf<T> = T extends "addressList" ? string[] : T extends "boxDisplay" ? BoxDisplayMode : boolean;
-export type AccountSettings = { -readonly [K in keyof typeof ACCOUNT_SETTING_TYPES]?: AccountValueOf<(typeof ACCOUNT_SETTING_TYPES)[K]> };
+// 共通設定へ移す前のアカウント設定に残っている値（移行のために読むだけ。新しくは保存しない）
+export type AccountSettings = { receiveOnlyAddresses?: string[] } & CommonMailSettings;
 
 type SettingType = (typeof SYNCED_SETTING_TYPES)[keyof typeof SYNCED_SETTING_TYPES];
-type ValueOf<T extends SettingType> = T extends "boolean" ? boolean : T extends "number" ? number : T extends "customTabs" ? CustomTab[] : T extends "hiddenTabs" ? HideableTab[] : T extends "uiPrefs" ? UiPrefs : never;
+type ValueOf<T extends SettingType> = T extends "boolean" ? boolean : T extends "number" ? number : T extends "boxDisplay" ? BoxDisplayMode : T extends "customTabs" ? CustomTab[] : T extends "hiddenTabs" ? HideableTab[] : T extends "uiPrefs" ? UiPrefs : never;
 export type SyncedSettings = { -readonly [K in keyof typeof SYNCED_SETTING_TYPES]?: ValueOf<(typeof SYNCED_SETTING_TYPES)[K]> };
 
 // 決まった名前・型の値だけを残す（それ以外は捨てる）
@@ -72,6 +79,7 @@ export function sanitizeSyncedSettings(value: unknown): SyncedSettings {
     if (type === "customTabs" && Array.isArray(v)) out[key] = sanitizeCustomTabs(v);
     if (type === "hiddenTabs" && Array.isArray(v)) out[key] = sanitizeHiddenTabs(v);
     if (type === "uiPrefs" && v && typeof v === "object") out[key] = sanitizeUiPrefs(v);
+    if (type === "boxDisplay" && isBoxDisplayMode(v)) out[key] = v;
   }
   return out as SyncedSettings;
 }
@@ -91,20 +99,19 @@ export function pickCommonSettings(s: SyncedSettings): SyncedSettings {
   return out as SyncedSettings;
 }
 
-// アカウント設定の、決まった名前・型の値だけを残す
+// アカウント設定の、決まった名前・型の値だけを残す。共通設定へ移した項目も、移行のために読む
 export function sanitizeAccountSettings(value: unknown): AccountSettings {
   const out: AccountSettings = {};
   if (!value || typeof value !== "object" || Array.isArray(value)) return out;
-  for (const key of Object.keys(ACCOUNT_SETTING_TYPES) as (keyof typeof ACCOUNT_SETTING_TYPES)[]) {
-    const v = (value as Record<string, unknown>)[key];
-    if (ACCOUNT_SETTING_TYPES[key] === "addressList") {
-      if (Array.isArray(v)) {
-        const list = [...new Set(v.slice(0, MAX_RECEIVE_ONLY_ADDRESSES * 2).filter((a): a is string => typeof a === "string" && isValidOwnAddress(a)).map(normalizeAddress))];
-        (out as Record<string, unknown>)[key] = list.slice(0, MAX_RECEIVE_ONLY_ADDRESSES);
-      }
-    } else if (ACCOUNT_SETTING_TYPES[key] === "boxDisplay") {
-      if (isBoxDisplayMode(v)) (out as Record<string, unknown>)[key] = v;
-    } else if (typeof v === "boolean") (out as Record<string, unknown>)[key] = v;
+  const o = value as Record<string, unknown>;
+  if (Array.isArray(o.receiveOnlyAddresses)) {
+    const list = [...new Set(o.receiveOnlyAddresses.slice(0, MAX_RECEIVE_ONLY_ADDRESSES * 2).filter((a): a is string => typeof a === "string" && isValidOwnAddress(a)).map(normalizeAddress))];
+    out.receiveOnlyAddresses = list.slice(0, MAX_RECEIVE_ONLY_ADDRESSES);
+  }
+  for (const k of COMMON_MAIL_SETTING_KEYS) {
+    const v = o[k];
+    if (k === "archiveDisplay" || k === "spamDisplay" || k === "trashDisplay") { if (isBoxDisplayMode(v)) out[k] = v; }
+    else if (typeof v === "boolean") out[k] = v;
   }
   return out;
 }
@@ -119,17 +126,25 @@ export function newestCommonSettings(copies: { settings: SyncedSettings; preferr
   return best ? best.settings : {};
 }
 
-// 以前の共通設定にあった宛先の表示を、まだ決めていないアカウントのアカウント設定に写す分を返す（写すものが無いアカウントは含めない）
-export const LEGACY_COMMON_ACCOUNT_KEYS = ["showSentRecipients", "showReceivedRecipients"] as const;
-export function legacyAccountSettingsToCopy(common: SyncedSettings | null, accounts: Record<string, AccountSettings>): Record<string, AccountSettings> {
-  const out: Record<string, AccountSettings> = {};
-  if (!common) return out;
-  for (const [account, current] of Object.entries(accounts)) {
-    const add: AccountSettings = {};
-    for (const k of LEGACY_COMMON_ACCOUNT_KEYS) {
-      if (common[k] !== undefined && current[k] === undefined) add[k] = common[k];
+// 共通設定へ移した項目を、以前のアカウント設定から移行する分を返す（共通設定に既にある項目は上書きしない）。
+// 複数アカウントで値が違う項目は、メインアカウント（order の先頭）の値を採用し、メインに無ければ order の順で最初に値があるアカウントの値を使う
+export function commonMailSettingsToMigrate(common: SyncedSettings | null, accounts: Record<string, AccountSettings>, order: readonly string[]): CommonMailSettings {
+  const out: CommonMailSettings = {};
+  const keys = [...order, ...Object.keys(accounts).filter(a => !order.some(o => o.toLowerCase() === a.toLowerCase()))];
+  const of = (a: string) => accounts[a] || Object.entries(accounts).find(([k]) => k.toLowerCase() === a.toLowerCase())?.[1];
+  for (const k of COMMON_MAIL_SETTING_KEYS) {
+    if (common && common[k] !== undefined) continue;
+    for (const a of keys) {
+      const v = of(a)?.[k];
+      if (v !== undefined) { (out as Record<string, unknown>)[k] = v; break; }
     }
-    if (Object.keys(add).length > 0) out[account] = add;
   }
   return out;
+}
+
+// 共通設定から、移した項目だけを取り出す
+export function pickCommonMailSettings(s: SyncedSettings): CommonMailSettings {
+  const out: Record<string, unknown> = {};
+  for (const k of COMMON_MAIL_SETTING_KEYS) if (s[k] !== undefined) out[k] = s[k];
+  return out as CommonMailSettings;
 }
