@@ -20,7 +20,7 @@ import { logError, logWarn } from "../lib/safeLog";
 import { gatedFetch, chargeUnits } from "../lib/requestGate";
 import { UNITS } from "../lib/gmailQuota";
 import { SYNC_INTERVAL_MS, LINKED_STATUS_INTERVAL_MS } from "../lib/syncTiming";
-import { mapWithConcurrency, reconcileFakeSentEmails, restorableSelectionMode } from "../lib/mailAppHelpers";
+import { mapWithConcurrency, reconcileFakeSentEmails, restorableSelectionMode, restoredModalHistory } from "../lib/mailAppHelpers";
 import type { ChatConfig } from "../types/mail";
 import type { useEmailModals } from "./useEmailModals";
 import type { SetState, ConfigsApi } from "./mailAppTypes";
@@ -576,10 +576,15 @@ export function useMailSync({
                 setSelectionMode(restoredMode);
                 setSelectedIds(ui.selectedIds);
               }
-              if (ui.modal) setModal(ui.modal);
               if (ui.renameInput) setRenameInput(ui.renameInput);
               if (ui.emailModalEmail) openEmailModal(ui.emailModalEmail);
               if (ui.attachmentModal) openAttachmentModal(ui.attachmentModal);
+              // モーダルは履歴も積み直して復元する（積み直さないと ×・Esc・戻るで閉じられないことがある。lib/mailAppHelpers.ts）
+              if (ui.modal) {
+                const restored = restoredModalHistory(ui.modal, `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+                for (const entry of restored.entries) window.history.pushState(entry, "", window.location.href);
+                setModal(restored.modal);
+              }
             }
           } catch (e) { logError("uiState.restore", {}, e); }
 

@@ -98,6 +98,8 @@ export function settingsDepthOf(historyState: unknown): number {
 // 設定の最初の画面より前（設定を開く前の履歴）へ戻ったら設定を閉じる
 export function modalAfterPop(prev: ModalState, historyState: unknown): ModalState {
   if (prev?.type === "settings") {
+    // 復元時に作り直した履歴より前（復元前の古い履歴）へ戻ったら、設定は閉じたままにする
+    if (prev.historySid && (historyState as { sid?: unknown } | null)?.sid !== prev.historySid) return null;
     const depth = settingsDepthOf(historyState);
     if (depth >= 0) {
       const stack = prev.settingsStack && prev.settingsStack.length > 0 ? prev.settingsStack : [{ page: "root" as const }];
@@ -105,4 +107,20 @@ export function modalAfterPop(prev: ModalState, historyState: unknown): ModalSta
     }
   }
   return null;
+}
+
+// 端末の保存（remail_ui_state）からモーダルを復元するときに積み直す履歴。
+// 保存されたモーダルだけ復元して履歴を作り直さないと、×・Esc・背景クリックが履歴の移動任せになり、
+// 戻る先が無い（新しいタブで開いた・履歴が途中で切れた・選択シートの履歴だけ残った）ときに閉じられなくなる。
+// 設定は画面の積み重ねの分だけ深さ付きで積み、印（sid）を付けて復元前の古い履歴と区別する
+export function restoredModalHistory(modal: ModalState, sid: string): { modal: ModalState; entries: Record<string, unknown>[] } {
+  if (!modal) return { modal, entries: [] };
+  if (modal.type === "settings") {
+    const stack = modal.settingsStack && modal.settingsStack.length > 0 ? modal.settingsStack : [{ page: "root" as const }];
+    return {
+      modal: { ...modal, settingsStack: stack, historySid: sid },
+      entries: stack.map((_, depth) => ({ action: "modal", settingsDepth: depth, sid })),
+    };
+  }
+  return { modal, entries: [{ action: "modal", sid }] };
 }

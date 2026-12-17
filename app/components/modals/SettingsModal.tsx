@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FilterStep, SettingsPage } from "../../types/mail";
 import { menuHistory } from "../../lib/menuHistory";
+import { settingsDepthOf } from "../../lib/mailAppHelpers";
 import { NOTIFY_STATUS_TEXT, type NotifyStatus } from "../../lib/notifyClient";
 import { SEND_UNDO_CHOICES } from "../../lib/sendUndo";
 import type { MailAppHook } from "../../hooks/useMailApp";
@@ -87,17 +88,35 @@ export function SettingsModal({ app }: { app: MailAppHook }) {
   const push = (page: SettingsPage) => {
     const next = [...stack, page];
     setStack(next);
-    window.history.pushState({ action: "modal", settingsDepth: next.length - 1 }, "", href());
+    window.history.pushState({ action: "modal", settingsDepth: next.length - 1, ...(modal.historySid ? { sid: modal.historySid } : {}) }, "", href());
   };
   const replace = (page: SettingsPage) => {
     const next = [...stack.slice(0, -1), page];
     setStack(next);
-    window.history.replaceState({ action: "modal", settingsDepth: next.length - 1 }, "", href());
+    window.history.replaceState({ action: "modal", settingsDepth: next.length - 1, ...(modal.historySid ? { sid: modal.historySid } : {}) }, "", href());
   };
-  const back = () => window.history.back();
+  // 履歴が画面の積み重ねと合っているときだけ履歴で戻る。合っていない（復元直後・履歴が切れた等）ときは
+  // 履歴任せにせず画面の積み重ねを直接戻す（履歴任せだと ←・× で閉じられなくなる）
+  const historyMatches = () => settingsDepthOf(window.history.state) === stack.length - 1
+    && (!modal.historySid || (window.history.state as { sid?: unknown } | null)?.sid === modal.historySid);
+  const back = () => {
+    if (historyMatches()) window.history.back();
+    else if (stack.length > 1) setStack(stack.slice(0, -1));
+    else app.actions.setModal(null);
+  };
   // 積み重ねの index の画面まで戻る（フィルターを保存したら一覧へ、など。一度に戻るので popstate は1回）
-  const backTo = (index: number) => { const n = stack.length - 1 - index; if (n > 0) window.history.go(-n); };
-  const closeAll = () => window.history.go(-(stack.length + menuHistory.discardAll()));
+  const backTo = (index: number) => {
+    const n = stack.length - 1 - index;
+    if (n <= 0) return;
+    if (historyMatches()) window.history.go(-n);
+    else setStack(stack.slice(0, index + 1));
+  };
+  const closeAll = () => {
+    const extra = menuHistory.discardAll();
+    // 先に画面を閉じる。履歴を戻す先が無くても・古い履歴に着いても、閉じたままになる
+    app.actions.setModal(null);
+    if (extra > 0 || settingsDepthOf(window.history.state) >= 0) window.history.go(-(stack.length + extra));
+  };
   return (
     <SheetNavContext.Provider value={{ closeAll }}>
       <Sheet page onClose={closeAll} label="設定" className="sm:max-w-lg">

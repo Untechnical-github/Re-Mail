@@ -53,6 +53,8 @@ export type ModalState = {
   forwardMessage?: Email;
   // settings 用: 設定の中で開いている画面の積み重ね（先頭が最初の画面。無ければ最初の画面だけ）。1画面ごとにブラウザの履歴を1つ積む（README §14.6）
   settingsStack?: SettingsPage[];
+  // settings を端末の保存から復元したとき、作り直した履歴の印。復元前の古い履歴へ戻っても設定が再び開かないようにする
+  historySid?: string;
 } | null;
 
 // 設定の中の画面（README §14.6）。フィルター・タブの編集の中の段階も1画面として積み、← とブラウザの戻るで1つずつ戻る

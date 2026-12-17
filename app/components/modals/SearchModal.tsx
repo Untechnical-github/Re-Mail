@@ -354,7 +354,10 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   // × ・外側・Esc：検索全体を閉じる（開いている選択シートの履歴も含めて一度に戻る）
   const handleClose = () => {
     const extra = menuHistory.discardAll();
-    if (extra > 0) window.history.go(-(1 + extra)); else safeBack();
+    if (extra > 0) { setModal(null); window.history.go(-(1 + extra)); }
+    // 履歴に検索モーダルの分が無い（復元直後等）ときは、履歴任せにせず直接閉じる
+    else if (window.history.state?.action === "modal") safeBack();
+    else setModal(null);
   };
 
   // 注意: ここでは exitAfterAction()（内部で history.go(-N) を使う）を使わない。

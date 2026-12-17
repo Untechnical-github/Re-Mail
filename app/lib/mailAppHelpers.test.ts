@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mapWithConcurrency, reconcileFakeSentEmails, parseAddressSet, sameAddressSet, countOccurrences, restorableSelectionMode, modalAfterPop, settingsDepthOf } from "./mailAppHelpers";
+import { mapWithConcurrency, reconcileFakeSentEmails, parseAddressSet, sameAddressSet, countOccurrences, restorableSelectionMode, modalAfterPop, settingsDepthOf, restoredModalHistory } from "./mailAppHelpers";
 import type { ModalState, SettingsPage } from "../types/mail";
 import type { Email } from "../types/email";
 
@@ -117,6 +117,25 @@ describe("modalAfterPop（戻ったあとのモーダル）・設定の画面の
   it("設定の最初の画面より前へ戻ったら閉じる（× は設定を開く前の履歴まで一度に戻る）", () => {
     expect(modalAfterPop(settings(deep), null)).toBeNull();
     expect(modalAfterPop(settings(deep), { chat: "room" })).toBeNull();
+  });
+  it("復元した設定は画面の積み重ねの分だけ履歴を積み直し、復元前の古い履歴へ戻っても再び開かない", () => {
+    const restored = restoredModalHistory(settings(deep), "sid-1");
+    expect(restored.entries).toEqual([0, 1, 2, 3].map(depth => ({ action: "modal", settingsDepth: depth, sid: "sid-1" })));
+    expect(restored.modal).toEqual({ ...settings(deep), historySid: "sid-1" });
+    // 積み直した履歴の中では ← と同じに戻る
+    expect(modalAfterPop(restored.modal, { action: "modal", settingsDepth: 2, sid: "sid-1" })).toEqual({ ...settings(deep.slice(0, 3)), historySid: "sid-1" });
+    // 復元前の古い履歴（印が無い・違う）に着いたら閉じたまま
+    expect(modalAfterPop(restored.modal, { action: "modal", settingsDepth: 0 })).toBeNull();
+    expect(modalAfterPop(restored.modal, { action: "menu" })).toBeNull();
+    expect(modalAfterPop(restored.modal, { action: "modal", settingsDepth: 1, sid: "old" })).toBeNull();
+  });
+  it("復元した設定以外のモーダルは履歴を1つ積み直す。モーダルが無ければ積まない", () => {
+    const search: ModalState = { type: "search", targetMode: "all_chats", targets: [] };
+    expect(restoredModalHistory(search, "sid-1")).toEqual({ modal: search, entries: [{ action: "modal", sid: "sid-1" }] });
+    expect(restoredModalHistory(null, "sid-1")).toEqual({ modal: null, entries: [] });
+    // 積み重ねが無い設定は最初の画面の分だけ
+    expect(restoredModalHistory({ type: "settings", targetMode: "all_chats", targets: [] }, "sid-1").entries)
+      .toEqual([{ action: "modal", settingsDepth: 0, sid: "sid-1" }]);
   });
   it("設定以外のモーダルは戻ったら閉じる", () => {
     expect(modalAfterPop({ type: "search", targetMode: "all_chats", targets: [] }, { action: "modal" })).toBeNull();
