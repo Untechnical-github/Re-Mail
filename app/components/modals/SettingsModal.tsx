@@ -11,7 +11,6 @@ import { accountTabLabel } from "./shared";
 import { GmailAccountSettings, SendAsPage, VacationPage } from "./GmailAccountSettings";
 import { RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
 import { TabSettings } from "./TabSettings";
-import { TabEdit } from "./TabEdit";
 import { FilterTool } from "./FilterTool";
 import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_KEY, DISPLAY_BOX_KEYS, boxDisplayMode } from "../../lib/visibleBoxes";
 import { ResetSelect } from "./ResetSelect";
@@ -82,8 +81,8 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   const top = stack[stack.length - 1];
   const onBack = stack.length > 1 ? back : undefined;
   // ログアウトしたアカウントの画面を開いたままにしない（最初の画面を出す）。
-  // 廃止した画面（アーカイブ・迷惑メール・ゴミ箱のリスト、自分のアドレス）を開いたまま復元されたときも同じ
-  const gone = ("account" in top && !accounts.includes(top.account)) || ["archive", "spam", "trash", "ownAddresses"].includes(top.page as string);
+  // 廃止した画面（アーカイブ・迷惑メール・ゴミ箱のリスト、自分のアドレス、タブの一覧画面）を開いたまま復元されたときも同じ
+  const gone = ("account" in top && !accounts.includes(top.account)) || ["archive", "spam", "trash", "ownAddresses", "tabEdit"].includes(top.page as string);
 
   if (!gone && top.page === "filter") {
     const steps = stack.filter((p): p is { page: "filter"; account: string; step: FilterStep } => p.page === "filter").map(p => p.step);
@@ -93,13 +92,12 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
       backToList: () => backTo(listIndex),
     }} />;
   }
-  if (!gone && top.page === "tabEdit") return <TabEdit app={app} step={top.step} push={(step) => push({ page: "tabEdit", step })} back={back} />;
   if (!gone && top.page === "sendAs") return <SendAsPage key={top.account} app={app} account={top.account} onBack={back} />;
   if (!gone && top.page === "vacation") return <VacationPage key={top.account} app={app} account={top.account} onBack={back} />;
   if (top.page === "reset") return <ResetSelect app={app} onBack={back} />;
   if (!gone && top.page === "display") return <SheetPage title="表示" onBack={onBack}><DisplaySettings app={app} /></SheetPage>;
   if (!gone && top.page === "operation") return <SheetPage title="操作" onBack={onBack}><OperationSettings app={app} onReset={() => push({ page: "reset" })} /></SheetPage>;
-  if (!gone && top.page === "tabs") return <SheetPage title="タブ" onBack={onBack}><TabSettings app={app} onEditTabs={() => push({ page: "tabEdit", step: "list" })} /></SheetPage>;
+  if (!gone && top.page === "tabs") return <SheetPage title="タブ" onBack={onBack}><TabSettings app={app} /></SheetPage>;
   if (!gone && top.page === "notifications") return <SheetPage title="通知" onBack={onBack}><NotificationSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
   if (!gone && top.page === "senders") return <SheetPage title="送信元" onBack={onBack}><SenderSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
   if (!gone && top.page === "account") {
@@ -233,7 +231,9 @@ function NotificationSettings({ app, accounts, nameOf, avatarSrc }: {
               icon={/* eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ） */
                 <img src={avatarSrc(a)} alt="" referrerPolicy="no-referrer" className="w-9 h-9 rounded-full flex-shrink-0" />}
               title={name || a} desc={name ? a : undefined} checked={on}
-              disabled={app.state.notifyBusy || (enabled && !on && st !== "ready")}
+              // 全体がオフのときはグレーアウトして操作できない（保存値は保持し、全体をオンに戻したら従来どおり。2026-12-18）
+              className={!enabled ? "opacity-40" : undefined}
+              disabled={!enabled || app.state.notifyBusy || (enabled && !on && st !== "ready")}
               onChange={(next) => { void app.actions.setAccountNotify(a, next); }} />
           );
         })}

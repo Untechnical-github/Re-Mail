@@ -265,10 +265,11 @@ export function SheetFooter({ children, end = false }: { children: ReactNode; en
 // 画面の上に重ねるシート（検索結果の移動先・削除の確認・ラベルなど）。見出しは ← でこのシートを閉じて親に戻り、× で全体を閉じる。
 // 端末の「戻る」キーでも、このシートだけを閉じる（設定・検索の中のとき）。footer は SheetFooter（主ボタンがあるときだけ）。
 // bare のときは、見出しの下に children をそのまま置く（中身が自分でスクロールとフッターを持つとき）
-export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]", className, bare = false, closeSelfOnly = false }: { open: boolean; onClose: () => void; label: string; footer?: ReactNode; children: ReactNode; z?: string; className?: string; bare?: boolean; closeSelfOnly?: boolean }) {
+export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]", className, bare = false, closeSelfOnly = false, onBack }: { open: boolean; onClose: () => void; label: string; footer?: ReactNode; children: ReactNode; z?: string; className?: string; bare?: boolean; closeSelfOnly?: boolean; onBack?: () => void }) {
   const nav = useSubSheetNav(onClose);
-  // closeSelfOnly のときは ← も × もこのシートだけを閉じ、下の設定・検索は閉じない（フィルター追加・編集とその確認。2026-12-17）
-  const subNav = closeSelfOnly ? { onBack: onClose, onClose } : nav;
+  // closeSelfOnly のときは ← も × もこのシートだけを閉じ、下の設定・検索は閉じない（フィルター追加・編集とその確認。2026-12-17）。
+  // onBack を渡すと ← はそちら（モーダルの中で1画面戻る。タブの追加・編集）
+  const subNav = closeSelfOnly ? { onBack: onBack ?? onClose, onClose } : nav;
   useBackCloses(open, onClose, !!useContext(SheetNavContext));
   return (
     <Sheet open={open} onClose={onClose} label={label} z={z} page className={className}>
@@ -610,27 +611,33 @@ export function RowIcon({ name, color = "purple" }: { name: RowIconName; color?:
   );
 }
 
+// 行の右端の印（2026-12-18 本人指示で統一）：同じモーダルの中で画面が進むときは ＞、新たにモーダルが表示されるときは ∨
 const Chevron = () => <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0 text-faint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3l5 5-5 5" /></svg>;
+const ChevronDown = () => <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0 text-faint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6l5 5 5-5" /></svg>;
 
 type RowBase = { icon?: ReactNode; title: ReactNode; desc?: ReactNode; danger?: boolean; disabled?: boolean; className?: string };
 const ROW_BODY = "w-full flex items-center gap-3 min-h-[56px] px-4 py-2 text-left";
 function RowText({ title, desc, danger }: Pick<RowBase, "title" | "desc" | "danger">) {
   return (
     <span className="min-w-0 flex-1">
-      <span className={cx("block text-sm font-medium", danger ? "text-danger-fg" : "text-fg")}>{title}</span>
-      {desc && <span className="block text-xs text-faint leading-relaxed mt-0.5">{desc}</span>}
+      {/* 長いアドレス等は折り返して全部読めるようにする（右のトグル・値に被らない。2026-12-18） */}
+      <span className={cx("block text-sm font-medium break-all", danger ? "text-danger-fg" : "text-fg")}>{title}</span>
+      {desc && <span className="block text-xs text-faint leading-relaxed mt-0.5 break-all">{desc}</span>}
     </span>
   );
 }
-// 値と矢印の行（押すと onClick）。onClick が無いときは、押せない説明の行
-export function SettingsRow({ icon, title, desc, value, onClick, chevron = true, danger, disabled, className, right }: RowBase & { value?: ReactNode; onClick?: () => void; chevron?: boolean; right?: ReactNode }) {
+// 値と矢印の行（押すと onClick）。onClick が無いときは、押せない説明の行。
+// indicator："next"（既定）＝同じモーダルの中で画面が進む ＞、"modal"＝新たにモーダルが表示される ∨、"none"＝印なし
+export function SettingsRow({ icon, title, desc, value, onClick, chevron = true, indicator, danger, disabled, className, right }: RowBase & { value?: ReactNode; onClick?: () => void; chevron?: boolean; indicator?: "next" | "modal" | "none"; right?: ReactNode }) {
+  const mark = indicator ?? (chevron ? "next" : "none");
   const body = (
     <>
       {icon}
       <RowText title={title} desc={desc} danger={danger} />
       {value !== undefined && value !== "" && <span className="text-sm text-muted truncate max-w-[45%] text-right">{value}</span>}
       {right}
-      {onClick && chevron && <Chevron />}
+      {onClick && mark === "next" && <Chevron />}
+      {onClick && mark === "modal" && <ChevronDown />}
     </>
   );
   if (!onClick) return <div className={cx(ROW_BODY, className)}>{body}</div>;
@@ -647,13 +654,13 @@ export function ToggleRow({ icon, title, desc, checked, onChange, disabled, clas
     </button>
   );
 }
-// 選ぶ行（右に今の値。押すと選択肢のシート。searchable なら検索できる）
+// 選ぶ行（右に今の値。押すと選択肢のシート＝新たにモーダルが出るので右端は ∨。searchable なら検索できる）
 export function SelectRow<T extends string>({ icon, title, desc, value, options, onChange, label, disabled, searchable, className }: RowBase & { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label?: string; searchable?: boolean }) {
   const [open, setOpen] = useState(false);
   const current = options.find(o => o.value === value);
   return (
     <>
-      <SettingsRow icon={icon} title={title} desc={desc} value={current?.label ?? ""} disabled={disabled} className={className} onClick={() => setOpen(true)} />
+      <SettingsRow icon={icon} title={title} desc={desc} value={current?.label ?? ""} disabled={disabled} className={className} indicator="modal" onClick={() => setOpen(true)} />
       {open && <OptionSheet label={label ?? (typeof title === "string" ? title : "選択")} options={options} value={value} onChange={onChange} onClose={() => setOpen(false)} searchable={searchable} />}
     </>
   );
@@ -738,7 +745,11 @@ export function DatePicker({ value, onChange, label, min, max, placeholder = "�
       <button ref={buttonRef} type="button" disabled={disabled} aria-haspopup="dialog" aria-label={`${label}：${text || placeholder}`} onClick={() => setOpen(true)}
         className={cx("w-full flex items-center justify-between gap-2 min-h-9 pointer-coarse:min-h-tap px-3 rounded-xl bg-sunken text-sm text-left transition hover:bg-hover disabled:opacity-40", text ? "text-fg-2" : "text-faint", className)}>
         <span className="min-w-0 truncate">{text || placeholder}</span>
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 flex-shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ROW_ICON_PATHS.calendar} /></svg>
+        <span className="flex items-center gap-1 flex-shrink-0">
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ROW_ICON_PATHS.calendar} /></svg>
+          {/* 押すと新たにモーダルが出るので ∨（2026-12-18 統一） */}
+          <ChevronDown />
+        </span>
       </button>
       {open && (
         <Sheet onClose={close} label={label} z="z-[95]" portal>

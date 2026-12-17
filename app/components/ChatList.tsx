@@ -13,6 +13,7 @@ import { labelTabDisplayName } from "../lib/labelTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
 import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys } from "../lib/chatListUi";
+import { orderByKeys } from "../lib/uiPrefs";
 import type { ChatListTab } from "../lib/filterMatch";
 
 // 種類のタブ（個人・グループ・スター付き・重要。そのあとに「タブを編集」で足したタブが続く。ラベルは条件から自動で付く。app/lib/customTabs.ts）
@@ -41,15 +42,16 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   const tabs = tabBarKeys(accountTabs);
   const showAccountTabs = tabs.length > 1;
   const activeTab = state.activeAccountTab;
-  // プロモーション・ソーシャル・フォーラム・新着・OTP・スター付き・重要は設定の「タブ」で非表示にできる（共通設定 hiddenTabs）
-  const chatTabs: (readonly [ChatListTab, string])[] = [
+  // プロモーション・ソーシャル・フォーラム・新着・OTP・スター付き・重要は設定の「タブ」で非表示にできる（共通設定 hiddenTabs）。
+  // 並びは設定の「タブ」でドラッグして入れ替えた順（共通設定 uiPrefs.kindTabOrder。保存に無いタブは元の順で後ろ。2026-12-18）
+  const chatTabs: (readonly [ChatListTab, string])[] = orderByKeys([
     ...BASE_CHAT_TABS.filter(([k]) => !(state.hiddenTabs as string[]).includes(k)),
     // ラベルタブは「すべて」と、そのラベルのアカウントのアドレスタブのときだけ出す（2026-12-17）
     ...state.labelTabs.filter(t => !(state.hiddenTabs as string[]).includes(t.value) &&
       (activeTab === ALL_ACCOUNT_TAB || accountTabs.find(x => x.key === activeTab)?.account.toLowerCase() === t.account.toLowerCase()))
       .map(t => [t.value as ChatListTab, labelTabDisplayName(t, state.labelTabs)] as const),
     ...state.customTabs.map(t => [customTabValue(t.id), customTabName(t)] as const),
-  ];
+  ], ([k]) => k, state.uiPrefs.kindTabOrder);
   // 今の種類のタブ（個人／グループ／スター付き／追加したタブ）で、そのアカウント・自分のアドレスのタブに出すチャット（app/hooks/useMailApp.ts の listForChatTab）
   const listFor = (accountTab: string) => computed.listForChatTab(state.activeChatTab, accountTab);
   const overlayOpen = !!(state.modal || state.emailModal || state.attachmentModal || state.composeDialog || state.sendConfirm);

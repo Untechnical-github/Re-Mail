@@ -57,8 +57,9 @@ export type ModalState = {
   historySid?: string;
 } | null;
 
-// 設定の中の画面（README §14.6）。フィルター・タブの編集の中の段階も1画面として積み、← とブラウザの戻るで1つずつ戻る
+// 設定の中の画面（README §14.6）。フィルターの中の段階も1画面として積み、← とブラウザの戻るで1つずつ戻る
 export type FilterStep = "list" | "conditions" | "orList" | "raw" | "action" | "confirm";
+// タブの追加・編集は 2026-12-18 に設定の中の画面からモーダルへ移した。復元された古い積み重ねを読むためだけに形を残す
 export type TabEditStep = "list" | "edit" | "set";
 export type SettingsPage =
   | { page: "root" } | { page: "display" } | { page: "operation" } | { page: "tabs" } | { page: "notifications" } | { page: "senders" }

@@ -107,7 +107,6 @@ export function SendAsPage({ app, account, onBack }: { app: MailAppHook; account
   const sendAs = (app.state.sendAsByAccount as Record<string, SendAsInfo[]>)[account];
   return (
     <SheetPage title="名前と署名" onBack={onBack}>
-      <div className="text-[11px] text-faint mb-1 truncate">{account}</div>
       <SettingsGroup footer="送信元のアドレスごとの名前と署名です。保存すると Gmail の設定に書き込みます">
         {!sendAs ? <div className={`${pad} text-xs text-faint`}>読み込み中…</div> : sendAs.map(s => <SendAsRow key={`${s.sendAsEmail}\n${s.displayName || ""}\n${s.signature || ""}`} app={app} account={account} s={s} />)}
       </SettingsGroup>
@@ -121,7 +120,6 @@ export function VacationPage({ app, account, onBack }: { app: MailAppHook; accou
   const vacation = (app.state.vacationByAccount as Record<string, GmailSettingsLoad<VacationSettings>>)[account];
   return (
     <SheetPage title="自動返信" onBack={onBack}>
-      <div className="text-[11px] text-faint mb-1 truncate">{account}</div>
       <SettingsGroup>
         {vacation?.status === "ok" && vacation.value
           ? <VacationForm key={JSON.stringify(vacation.value)} app={app} account={account} initial={vacation.value} />

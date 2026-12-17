@@ -40,6 +40,8 @@ export type UiPrefs = {
   // チャット一覧の上のアドレスのタブの並び（タブのキー。無いものは後ろに元の順で）・隠すタブ
   accountTabOrder?: string[];
   hiddenAccountTabs?: string[];
+  // 種類のタブの並び（タブのキー。無いものは後ろに元の順で。2026-12-18 ドラッグで入れ替え）
+  kindTabOrder?: string[];
   // 送信元の選択に出さないアドレス（「アカウント アドレス」のキー。共通設定。2026-12-17）
   hiddenSenderAddresses?: string[];
   // 個人チャットに出さない種類（"group" / "promotions" / "social" / "forums" / "updates" / "otp" / "starred" / "important" / "custom:<id>"）
@@ -56,6 +58,8 @@ const strList = (v: unknown, test: (s: string) => boolean = () => true, max = LI
 const SENDER_KEY_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+ [^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const PERSONAL_HIDEABLE = ["group", "archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "attachment"] as const;
 const isHideKey = (s: string) => (PERSONAL_HIDEABLE as readonly string[]).includes(s) || /^custom:[a-z0-9]{4,24}$/.test(s) || /^label:[^:]+:Label_[0-9]{1,20}$/.test(s);
+// 種類のタブのキー（個人・グループ・非表示にできる種類・追加したタブ・ラベルごとのタブ）
+const isKindTabKey = (s: string) => s === "individual" || isHideKey(s);
 
 export function sanitizeUiPrefs(v: unknown): UiPrefs {
   if (!v || typeof v !== "object" || Array.isArray(v)) return {};
@@ -71,6 +75,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   // アドレスのタブは自動の見分けで1アカウント100件まで増えるので、並び・非表示も256件まで持つ
   const order = strList(o.accountTabOrder, () => true, 256); if (order) out.accountTabOrder = order;
   const hidden = strList(o.hiddenAccountTabs, () => true, 256); if (hidden) out.hiddenAccountTabs = hidden;
+  const kindOrder = strList(o.kindTabOrder, isKindTabKey, 256); if (kindOrder) out.kindTabOrder = kindOrder;
   const hiddenSenders = strList(o.hiddenSenderAddresses, s => SENDER_KEY_RE.test(s), 256); if (hiddenSenders) out.hiddenSenderAddresses = [...new Set(hiddenSenders.map(s => s.toLowerCase()))];
   const hide = strList(o.hideFromPersonal, isHideKey); if (hide) out.hideFromPersonal = hide;
   return out;
@@ -98,19 +103,31 @@ export function sortFactsOf(emails: readonly Pick<Email, "labelIds" | "date">[])
   return { unread, starred, important, latest: Number.isFinite(t) ? t : 0 };
 }
 
-// ---- アドレスのタブの並び・非表示 ----
-// 保存した並び（キー）の順に並べ、保存に無いタブは元の順で後ろに足す。隠すタブは除く（全部隠れるなら隠さない）
-export function orderAccountTabs<T extends { key: string }>(tabs: readonly T[], order: readonly string[] = [], hidden: readonly string[] = []): T[] {
+// ---- タブの並び・非表示（アドレスのタブ・種類のタブで共通） ----
+// 保存した並び（キー）の順に並べ、保存に無いタブは元の順で後ろに足す
+export function orderByKeys<T>(items: readonly T[], keyOf: (item: T) => string, order: readonly string[] = []): T[] {
   const rank = new Map(order.map((k, i) => [k, i]));
-  const sorted = tabs.map((t, i) => ({ t, i })).sort((x, y) => {
-    const rx = rank.get(x.t.key), ry = rank.get(y.t.key);
+  return items.map((t, i) => ({ t, i })).sort((x, y) => {
+    const rx = rank.get(keyOf(x.t)), ry = rank.get(keyOf(y.t));
     if (rx !== undefined && ry !== undefined) return rx - ry;
     if (rx !== undefined) return -1;
     if (ry !== undefined) return 1;
     return x.i - y.i;
   }).map(x => x.t);
+}
+// アドレスのタブ：並びに加え、隠すタブは除く（全部隠れるなら隠さない）
+export function orderAccountTabs<T extends { key: string }>(tabs: readonly T[], order: readonly string[] = [], hidden: readonly string[] = []): T[] {
+  const sorted = orderByKeys(tabs, t => t.key, order);
   const shown = sorted.filter(t => !hidden.includes(t.key));
   return shown.length > 0 ? shown : sorted;
+}
+// ドラッグで from の項目を to の位置へ移した並び（キーの一覧。範囲外・同じ位置ならそのまま）
+export function reorderKeys(keys: readonly string[], from: number, to: number): string[] {
+  if (from < 0 || from >= keys.length || to < 0 || to >= keys.length || from === to) return [...keys];
+  const next = [...keys];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
 }
 // 1つ上・下に動かした並び（今の見えている並びをもとに、全部のキーを保存する）
 export function moveTabKey(keys: readonly string[], key: string, dir: -1 | 1): string[] {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { roomHiddenFromPersonal, startupAccountTab, sanitizeUiPrefs, compareBySort, sortFactsOf, orderAccountTabs, moveTabKey, resolveTheme, type SortFacts } from "./uiPrefs";
+import { roomHiddenFromPersonal, startupAccountTab, sanitizeUiPrefs, compareBySort, sortFactsOf, orderAccountTabs, orderByKeys, reorderKeys, moveTabKey, resolveTheme, type SortFacts } from "./uiPrefs";
 
 const f = (o: Partial<SortFacts>): SortFacts => ({ unread: false, starred: false, important: false, latest: 0, ...o });
 
@@ -63,6 +63,25 @@ describe("アドレスのタブ", () => {
     expect(moveTabKey(["a", "b", "c"], "b", -1)).toEqual(["b", "a", "c"]);
     expect(moveTabKey(["a", "b", "c"], "c", 1)).toEqual(["a", "b", "c"]);
     expect(moveTabKey(["a", "b", "c"], "x", 1)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("種類のタブの並び（ドラッグで入れ替え）", () => {
+  it("保存した順、無いものは後ろに元の順", () => {
+    const kinds = [["individual", "個人"], ["group", "グループ"], ["otp", "OTP"]] as const;
+    expect(orderByKeys(kinds, ([k]) => k, ["otp", "individual"]).map(([k]) => k)).toEqual(["otp", "individual", "group"]);
+    expect(orderByKeys(kinds, ([k]) => k).map(([k]) => k)).toEqual(["individual", "group", "otp"]);
+  });
+  it("ドラッグの行き先へ移す（範囲外・同じ位置はそのまま）", () => {
+    expect(reorderKeys(["a", "b", "c", "d"], 0, 2)).toEqual(["b", "c", "a", "d"]);
+    expect(reorderKeys(["a", "b", "c", "d"], 3, 1)).toEqual(["a", "d", "b", "c"]);
+    expect(reorderKeys(["a", "b"], 1, 1)).toEqual(["a", "b"]);
+    expect(reorderKeys(["a", "b"], 0, 5)).toEqual(["a", "b"]);
+    expect(reorderKeys(["a", "b"], -1, 0)).toEqual(["a", "b"]);
+  });
+  it("種類のタブのキーだけ残す", () => {
+    expect(sanitizeUiPrefs({ kindTabOrder: ["otp", "individual", "custom:abcd1234", "label:me@example.com:Label_12", "inbox", "otp", 1] }).kindTabOrder)
+      .toEqual(["otp", "individual", "custom:abcd1234", "label:me@example.com:Label_12"]);
   });
 });
 
