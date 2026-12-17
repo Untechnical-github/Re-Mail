@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Button, Checkbox, CheckList, FIELD_INPUT, PickField, RadioGroup, Select, SheetFooter, SheetHeader, SubSheet } from "../kit";
+import { Button, Checkbox, CheckList, FIELD_INPUT, PickField, RadioGroup, RowIcon, Select, SheetFooter, SheetHeader, SubSheet, type RowIconColor, type RowIconName } from "../kit";
 import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type TextField, type TextRule } from "../../lib/filterMatch";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { FilterStep } from "../../types/mail";
@@ -74,16 +74,22 @@ function ThreeWayPick({ label, value, onChange, yesLabel, noLabel }: { label: st
   );
 }
 
-// 開閉できる見出し（条件・実行する処理。閉じても中身は保持する。2026-12-17）
-function CollapsibleSection({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+// 開閉できる見出し（条件・アクション。設定画面の行のような、丸い色付きアイコン・見出し・説明・∨／∧。閉じても中身は保持する。2026-12-17）
+function CollapsibleSection({ title, desc, icon, color, open, onToggle, children }: {
+  title: string; desc: string; icon: RowIconName; color: RowIconColor; open: boolean; onToggle: () => void; children: React.ReactNode;
+}) {
   return (
-    <div>
+    <div className="bg-surface rounded-card border border-line overflow-hidden">
       <button type="button" aria-expanded={open} onClick={onToggle}
-        className="w-full flex items-center justify-between gap-2 px-1 rounded-xl text-sm font-bold text-fg hover:bg-hover min-h-11 pointer-coarse:min-h-tap">
-        <span>{title}</span>
-        <svg aria-hidden="true" viewBox="0 0 20 20" className={`w-5 h-5 text-muted transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8l5 5 5-5" /></svg>
+        className="w-full flex items-center gap-3 px-4 py-3 text-left transition hover:bg-hover focus-visible:bg-hover">
+        <span className="[&>span]:w-11! [&>span]:h-11! [&>span]:rounded-full! [&_svg]:w-6! [&_svg]:h-6!"><RowIcon name={icon} color={color} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-bold text-fg">{title}</span>
+          <span className="block text-xs text-faint leading-relaxed mt-0.5">{desc}</span>
+        </span>
+        <svg aria-hidden="true" viewBox="0 0 20 20" className={`w-5 h-5 flex-shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8l5 5 5-5" /></svg>
       </button>
-      <div className={open ? "space-y-4 pt-2" : "hidden"}>{children}</div>
+      <div className={open ? "space-y-4 px-4 pb-4 pt-1 border-t border-line" : "hidden"}>{children}</div>
     </div>
   );
 }
@@ -127,8 +133,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const [excludeChats, setExcludeChats] = useState(false);
   // Gmail の形式の欄
   const [rawCriteria, setRawCriteria] = useState<GmailFilterCriteria>({});
-  const [conditionOpen, setConditionOpen] = useState(true);
-  const [actionOpen, setActionOpen] = useState(true);
+  const [conditionOpen, setConditionOpen] = useState(false);
+  const [actionOpen, setActionOpen] = useState(false);
   // 既存メール確認モーダルと、その検索（開いた時点で開始。「いいえ」・×・戻るで打ち切る）
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
@@ -184,8 +190,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     setRawCriteria({});
     setRawMode(false);
     setRawLocked(false);
-    setConditionOpen(true);
-    setActionOpen(true);
+    setConditionOpen(false);
+    setActionOpen(false);
     setConfirmOpen(false);
     setSearchError(null);
     setSaveError(null);
@@ -430,7 +436,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
       <SubSheet open={editorOpen} onClose={() => setEditorOpen(false)} closeSelfOnly label={editing ? "フィルターを編集" : "新しいフィルター"} z="z-[65]"
         footer={<SheetFooter><Button disabled={!filterToSave || isSaving} onClick={handleSaveClick}>{isSaving ? "保存しています…" : "保存"}</Button></SheetFooter>}>
         <div className="space-y-4">
-          <CollapsibleSection title="条件" open={conditionOpen} onToggle={() => setConditionOpen(v => !v)}>
+          <CollapsibleSection title="条件" desc="キーワード・アドレス・添付・サイズなど" icon="filter" color="purple" open={conditionOpen} onToggle={() => setConditionOpen(v => !v)}>
           {rawMode ? (
             <>
               <div className="text-[11px] text-faint">純正 Gmail のフィルターの作成画面と同じ欄です。入れた文字は Gmail の検索式としてそのまま使われます（OR・label: なども使えます）</div>
@@ -500,8 +506,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
           )}
           </CollapsibleSection>
 
-          {/* 実行する処理（複数選べる。純正 Gmail のフィルターの作成画面と同じ項目） */}
-          <CollapsibleSection title="実行する処理（複数選べます）" open={actionOpen} onToggle={() => setActionOpen(v => !v)}>
+          {/* アクション（複数選べる。純正 Gmail のフィルターの作成画面と同じ項目） */}
+          <CollapsibleSection title="アクション" desc="実行する処理（複数選べます）" icon="check" color="blue" open={actionOpen} onToggle={() => setActionOpen(v => !v)}>
           <div className="space-y-1">
             {check("archive", "受信トレイをスキップ（アーカイブする）")}
             {check("read", "既読にする")}
@@ -536,8 +542,11 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                   {fwd?.status === "scope" && <div className="text-danger-fg">転送先を読む権限がありません。フィルターの一覧の「再ログイン」から同意し直してください。</div>}
                   {fwd?.status === "reauth" && <div className="text-danger-fg">ログインが切れています。プロフィールのボタンから再ログインしてください。</div>}
                   {fwd?.status === "error" && <div className="text-danger-fg">転送先を読み込めませんでした。<button type="button" onClick={() => { void app.actions.loadForwarding(account); }} className="font-bold text-primary hover:underline">再読み込み</button></div>}
-                  {fwd?.status === "ok" && fwd.addresses.filter(a => a.verified).length === 0 && (
-                    <div className="text-pin">確認済みの転送先がありません。純正 Gmail の「設定 → メール転送と POP/IMAP」で転送先を追加し、確認を済ませてから選んでください（Gmail の決まりで、確認済みのアドレスにだけ転送できます）。</div>
+                  {fwd?.status === "ok" && fwd.addresses.length === 0 && (
+                    <div className="text-pin">転送先が登録されていません。純正 Gmail の「設定 → メール転送と POP/IMAP」で転送先を追加し、確認を済ませてから選んでください（Gmail の決まりで、確認済みのアドレスにだけ転送できます）。</div>
+                  )}
+                  {fwd?.status === "ok" && fwd.addresses.length > 0 && fwd.addresses.filter(a => a.verified).length === 0 && (
+                    <div className="text-pin">確認済みの転送先がありません。確認待ちの転送先の確認を済ませてから選んでください（Gmail の決まりで、確認済みのアドレスにだけ転送できます）。</div>
                   )}
                   {fwd?.status === "ok" && fwd.addresses.length > 0 && (
                     <RadioGroup label="転送先" value={actions.forward ?? ""} onChange={(email) => setActions(prev => ({ ...prev, forward: email }))}
