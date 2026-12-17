@@ -11,12 +11,13 @@ function getActionableEmails(app: MailAppHook, targets: string[], targetMode: st
   return app.actions.getActionableEmails(targets, targetMode);
 }
 
-// 削除の確認（ほかのモーダルと共通。2026-12-16。× は常に出し、主ボタンは中央。設定・検索の中では ← でこの確認だけを閉じ、× で全体を閉じる）
-export function DeleteConfirmModal({ open, title = "削除の確認", message, onClose, onDelete }: {
-  open: boolean; title?: string; message: string; onClose: () => void; onDelete: () => void;
+// 削除の確認（ほかのモーダルと共通。2026-12-16。× は常に出し、主ボタンは中央。設定・検索の中では ← でこの確認だけを閉じ、× で全体を閉じる。
+// closeSelfOnly のときは × でもこの確認だけを閉じ、下の設定は残す＝フィルター削除。2026-12-17）
+export function DeleteConfirmModal({ open, title = "削除の確認", message, onClose, onDelete, closeSelfOnly = false }: {
+  open: boolean; title?: string; message: string; onClose: () => void; onDelete: () => void; closeSelfOnly?: boolean;
 }) {
   return (
-    <SubSheet open={open} onClose={onClose} label={title} z="z-[70]"
+    <SubSheet open={open} onClose={onClose} label={title} z="z-[70]" closeSelfOnly={closeSelfOnly}
       footer={<SheetFooter><Button variant="danger" onClick={() => { onClose(); onDelete(); }}>削除する</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 leading-relaxed">{message}</p>
     </SubSheet>
