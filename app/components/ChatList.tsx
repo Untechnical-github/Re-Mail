@@ -12,7 +12,7 @@ import { customTabValue, customTabName } from "../lib/customTabs";
 import { labelTabDisplayName } from "../lib/labelTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
-import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys } from "../lib/chatListUi";
+import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, dragSelectRooms, edgeScrollStep } from "../lib/chatListUi";
 import { orderByKeys } from "../lib/uiPrefs";
 import type { ChatListTab } from "../lib/filterMatch";
 
@@ -30,6 +30,17 @@ const TAP_EXTEND = "before:absolute before:inset-x-0 before:-inset-y-1";
 type Gesture = {
   x: number; y: number; dx: number; axis: "x" | "y" | null;
   lastX: number; lastT: number; velocity: number;
+};
+
+// 長押しドラッグ選択（スマホのチャット一覧だけ。2026-12-18）の途中の値。
+// selecting は長押しした行と同じ向き（選ぶ／外す）、visited はこのドラッグで既に当てた行
+type DragSelect = {
+  selecting: boolean;
+  selected: string[];
+  visited: Set<string>;
+  lastRoom: RoomKeyStr;
+  x: number; y: number;
+  raf: number | null;
 };
 
 // チャット一覧（左の列。スマホではチャットを開いていないときの全画面）。page.tsx から分けたもの（動きは同じ）
@@ -72,6 +83,11 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   const trackRef = useRef<HTMLDivElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
   const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dragSelectRef = useRef<DragSelect | null>(null);
+  const [dragSelecting, setDragSelecting] = useState(false);
+  // 長押しタイマー・自動スクロールのコールバックから最新の選択状態と操作を使う
+  const latestRef = useRef({ selectedIds: state.selectedIds, selectionMode: state.selectionMode, actions });
+  useEffect(() => { latestRef.current = { selectedIds: state.selectedIds, selectionMode: state.selectionMode, actions }; });
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 長押し・スワイプのあとに来るクリックでチャットを開かない
   const suppressClickRef = useRef(false);
@@ -120,6 +136,18 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   }, [activeTab, tabsKey, showAccountTabs, state.linkedAccountProfiles]);
   useEffect(() => () => {
     if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+    if (longPressRef.current) clearTimeout(longPressRef.current);
+    if (dragSelectRef.current?.raf) cancelAnimationFrame(dragSelectRef.current.raf);
+  }, []);
+  // 長押しが成立したあとの指の移動では、ブラウザのスクロールも引っ張ってリロードも始めさせない。
+  // React の touchmove は passive 扱いで preventDefault が効かないことがあるため、passive でないリスナーを付ける。
+  // 長押し前は付けたまま素通しするので、通常の引っ張りでは従来どおりリロードできる
+  useEffect(() => {
+    const el = listAreaRef.current;
+    if (!el) return;
+    const block = (e: globalThis.TouchEvent) => { if (dragSelectRef.current) e.preventDefault(); };
+    el.addEventListener("touchmove", block, { passive: false });
+    return () => el.removeEventListener("touchmove", block);
   }, []);
   // 種類のタブ（個人／グループ）をタップで切り替えたら、新しい一覧を向きに合わせて横から滑り込ませる（個人は左、グループは右から）。
   // 一覧のスクロール位置（種類のタブごと）は useMailApp.ts が戻す。transform で動かすだけなのでスクロール位置は変わらない
@@ -140,27 +168,90 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   const clearLongPress = () => {
     if (longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; }
   };
-  // 長押し：メニューは出さず、そのまま選択モードに入る（長押しした行は選ばれた状態。2026-12-15）。チャットの選択モード中は選ぶ／外す
-  const onLongPress = (room: RoomKeyStr) => {
+  const stopDragSelect = () => {
+    const drag = dragSelectRef.current;
+    if (drag?.raf) cancelAnimationFrame(drag.raf);
+    dragSelectRef.current = null;
+    setDragSelecting(false);
+  };
+  // 指の位置の行まで、その間の行も含めて選択を当てる（速く滑らせて間の行を飛ばさない）
+  const applyDragSelectAt = (x: number, y: number) => {
+    const drag = dragSelectRef.current;
+    const area = listAreaRef.current;
+    if (!drag || !area) return;
+    const room = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-row-room]")?.dataset.rowRoom as RoomKeyStr | undefined;
+    if (!room || room === drag.lastRoom) return;
+    const rows = [...area.querySelectorAll<HTMLElement>("[data-row-room]")].map(el => el.dataset.rowRoom as RoomKeyStr);
+    const from = rows.indexOf(drag.lastRoom);
+    const to = rows.indexOf(room);
+    if (to < 0) return;
+    const between = from < 0 ? [room] : rows.slice(Math.min(from, to), Math.max(from, to) + 1);
+    const fresh = between.filter(r => !drag.visited.has(r));
+    fresh.forEach(r => drag.visited.add(r));
+    drag.lastRoom = room;
+    if (!fresh.length) return;
+    drag.selected = dragSelectRooms(drag.selected, fresh, drag.selecting);
+    latestRef.current.actions.setSelectedIds(drag.selected);
+  };
+  // 指が一覧の上下の端に近い間は自動でスクロールし、スクロールで指の下に来た行も選ぶ
+  const dragAutoScroll = () => {
+    const drag = dragSelectRef.current;
+    const list = listAreaRef.current?.querySelector<HTMLElement>("[data-chat-list-scroll]");
+    if (!drag || !list) return;
+    const rect = list.getBoundingClientRect();
+    const step = edgeScrollStep(drag.y, rect.top, rect.bottom);
+    if (step) {
+      list.scrollTop += step;
+      applyDragSelectAt(drag.x, drag.y);
+    }
+    drag.raf = requestAnimationFrame(dragAutoScroll);
+  };
+  // 長押し：メニューは出さず、そのまま選択モードに入る（長押しした行は選ばれた状態。2026-12-15）。チャットの選択モード中は選ぶ／外す。
+  // そのまま指を滑らせると、通ったチャットも同じ向きに選ぶ／外す（スマホのチャット一覧だけ。2026-12-18）。
+  // 移動・削除などの操作モード中は従来どおり長押しの1件だけ（使えない行を巻き込まない）
+  const onLongPress = (room: RoomKeyStr, x: number, y: number) => {
     suppressClickRef.current = true;
-    if (inChatSelection) actions.toggleSelection(room);
-    else actions.enterSelectionMode("chat", room);
+    const latest = latestRef.current;
+    if (latest.selectionMode !== "none" && latest.selectionMode !== "chat_select") {
+      latest.actions.toggleSelection(room);
+      return;
+    }
+    // 横スライドの途中でもタブ移動へ進ませない（選択モード中はもともと無効）
+    gestureRef.current = null;
+    moveTrack(0, false);
+    setSwiping(false);
+    const selecting = latest.selectionMode === "none" || !latest.selectedIds.includes(room);
+    const selected = latest.selectionMode === "none" ? [room] : dragSelectRooms(latest.selectedIds, [room], selecting);
+    if (latest.selectionMode === "none") latest.actions.enterSelectionMode("chat", room);
+    else latest.actions.setSelectedIds(selected);
+    dragSelectRef.current = { selecting, selected, visited: new Set([room]), lastRoom: room, x, y, raf: null };
+    setDragSelecting(true);
+    dragSelectRef.current.raf = requestAnimationFrame(dragAutoScroll);
   };
 
   const onTouchStart = (e: TouchEvent) => {
     suppressClickRef.current = false;
     clearLongPress();
     gestureRef.current = null;
-    if (e.touches.length !== 1) return;
+    if (e.touches.length !== 1) { stopDragSelect(); return; }
     const t = e.touches[0];
     const target = e.target as Element;
     const room = (target.closest<HTMLElement>("[data-row-room]")?.dataset.rowRoom || null) as RoomKeyStr | null;
     const rowEl = target.closest<HTMLElement>("[data-row-content]");
-    if (rowEl && room && !state.hasMouse) longPressRef.current = setTimeout(() => { longPressRef.current = null; onLongPress(room); }, LONG_PRESS_MS);
+    if (rowEl && room && !state.hasMouse) longPressRef.current = setTimeout(() => { longPressRef.current = null; onLongPress(room, t.clientX, t.clientY); }, LONG_PRESS_MS);
     if (settleTimerRef.current || !canSwipe) return;
     gestureRef.current = { x: t.clientX, y: t.clientY, dx: 0, axis: null, lastX: t.clientX, lastT: performance.now(), velocity: 0 };
   };
   const onTouchMove = (e: TouchEvent) => {
+    const drag = dragSelectRef.current;
+    if (drag) {
+      if (e.touches.length !== 1) { stopDragSelect(); return; }
+      const t = e.touches[0];
+      drag.x = t.clientX;
+      drag.y = t.clientY;
+      applyDragSelectAt(t.clientX, t.clientY);
+      return;
+    }
     const g = gestureRef.current;
     if (!g || e.touches.length !== 1) { clearLongPress(); return; }
     const t = e.touches[0];
@@ -186,6 +277,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   };
   const onTouchEnd = () => {
     clearLongPress();
+    if (dragSelectRef.current) { stopDragSelect(); suppressClickRef.current = true; return; }
     const g = gestureRef.current;
     gestureRef.current = null;
     if (!g || g.axis !== "x") return;
@@ -479,7 +571,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
           <div
             ref={listAreaRef}
             className="relative flex-1 min-h-0 overflow-hidden"
-            style={canSwipe ? { touchAction: "pan-y" } : undefined}
+            style={dragSelecting ? { touchAction: "none" } : canSwipe ? { touchAction: "pan-y" } : undefined}
             onTouchStart={onTouchStart}
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
@@ -493,7 +585,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               ))}
               <div
                 data-chat-list-scroll
-                className="absolute inset-0 overflow-y-auto pb-[calc(6rem+env(safe-area-inset-bottom))] cursor-default"
+                className={`absolute inset-0 overflow-y-auto pb-[calc(6rem+env(safe-area-inset-bottom))] cursor-default ${dragSelecting ? "overscroll-none" : ""}`}
                 onScroll={(e) => {
                   const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
                   if (scrollHeight - Math.abs(scrollTop) - clientHeight < 50 && !state.isLoadingMoreChats && !state.chatStatusMessage) {

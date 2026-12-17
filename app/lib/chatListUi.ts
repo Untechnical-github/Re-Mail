@@ -86,6 +86,28 @@ export function movedBeyondSlop(dx: number, dy: number, slop: number = TAP_SLOP)
   return Math.hypot(dx, dy) > slop;
 }
 
+// 長押しドラッグ選択：指が通ったチャットを、長押しした行と同じ向き（選ぶ／外す）にそろえる。
+// 既にその状態のもの・重なったものはそのまま（順序も保つ）
+export function dragSelectRooms(selected: readonly string[], rooms: readonly string[], selecting: boolean): string[] {
+  if (!selecting) {
+    const remove = new Set(rooms);
+    return selected.filter(id => !remove.has(id));
+  }
+  const next = [...selected];
+  const seen = new Set(next);
+  for (const room of rooms) if (!seen.has(room)) { seen.add(room); next.push(room); }
+  return next;
+}
+
+// 長押しドラッグ選択中の自動スクロール量（1フレーム分）。一覧の上下の端から edge px 以内で、
+// 端に近いほど速く（最大 max px）。端から離れていれば 0
+export function edgeScrollStep(y: number, top: number, bottom: number, edge = 72, max = 18): number {
+  if (![y, top, bottom].every(Number.isFinite) || bottom <= top || edge <= 0 || max <= 0) return 0;
+  if (y < top + edge) return -Math.ceil(max * Math.min(1, (top + edge - y) / edge));
+  if (y > bottom - edge) return Math.ceil(max * Math.min(1, (y - (bottom - edge)) / edge));
+  return 0;
+}
+
 // 一覧の横スライドで動かすタブの並び（uiPrefs.swipeTabs）。アドレスタブ・種類タブ・どちらも動かさない。
 // 動かすタブが無い（none、または切り替え先が2つ未満）ときは null。選択モード中は呼ぶ側で切り替えない
 export function swipeTabKeys(mode: "address" | "kind" | "none", addressTabs: readonly string[], kindTabs: readonly string[]): readonly string[] | null {

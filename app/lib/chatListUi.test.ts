@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   avatarInitial, avatarHue, listTime, isChatActionRestricted, chatRowActions, movedBeyondSlop, TAP_SLOP,
-  swipeTabKeys, unreadCountOf, actionBarTabState,
+  swipeTabKeys, unreadCountOf, actionBarTabState, dragSelectRooms, edgeScrollStep,
 } from "./chatListUi";
 import { isOwnMail } from "./groupEmails";
 
@@ -124,5 +124,29 @@ describe("actionBarTabState（タブごとのアクションバー。2026-12-17�
     expect(actionBarTabState("individual", false)).toEqual({ unarchive: false, deleteDisabled: false });
     expect(actionBarTabState("individual", true)).toEqual({ unarchive: true, deleteDisabled: false });
     expect(actionBarTabState("spam", false)).toEqual({ unarchive: false, deleteDisabled: false });
+  });
+});
+
+describe("dragSelectRooms（長押しドラッグ選択。2026-12-18）", () => {
+  it("選ぶ向きでは通った行を足し、重なりは増やさない", () => {
+    expect(dragSelectRooms(["a"], ["b", "c", "a"], true)).toEqual(["a", "b", "c"]);
+    expect(dragSelectRooms([], [], true)).toEqual([]);
+  });
+  it("外す向きでは通った行だけを外す", () => {
+    expect(dragSelectRooms(["a", "b", "c"], ["b", "x"], false)).toEqual(["a", "c"]);
+  });
+});
+
+describe("edgeScrollStep（長押しドラッグ選択の自動スクロール）", () => {
+  it("端から離れていれば0、端に近いほど速い", () => {
+    expect(edgeScrollStep(300, 100, 700)).toBe(0);
+    expect(edgeScrollStep(160, 100, 700)).toBeLessThan(0);
+    expect(edgeScrollStep(100, 100, 700)).toBe(-18);
+    expect(edgeScrollStep(640, 100, 700)).toBeGreaterThan(0);
+    expect(edgeScrollStep(700, 100, 700)).toBe(18);
+  });
+  it("壊れた値では動かさない", () => {
+    expect(edgeScrollStep(NaN, 100, 700)).toBe(0);
+    expect(edgeScrollStep(100, 700, 100)).toBe(0);
   });
 });
