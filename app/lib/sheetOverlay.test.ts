@@ -74,6 +74,6 @@ describe("∨の選択肢と日付選択の出し方", () => {
     // 検索のラベルの条件は 2026-12-16 に廃止（タブの条件で選ぶ）
     expect(search).not.toContain('<MultiPickRow label="ラベル"');
     expect(search).not.toContain("expandRow");
-    expect(readFileSync("app/components/modals/AdvancedConditionsEditor.tsx", "utf8")).toContain('<MultiPickRow label="受け取ったアドレス"');
+    expect(readFileSync("app/components/modals/AdvancedConditionsEditor.tsx", "utf8")).toContain('<PickField label="受け取ったアドレス"');
   });
 });

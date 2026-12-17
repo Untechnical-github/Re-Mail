@@ -140,10 +140,11 @@ describe("検索画面の並び（見出しの下に∨[値]）", () => {
     expect(pick).not.toContain("closeAll");
     expect(v.match(/runSearch\(\)/g)?.length).toBe(2);
   });
-  it("タブの条件の画面（ConditionSetForm）は search を持たず今までどおり", () => {
-    const tab = ed.slice(ed.indexOf("export function ConditionSetForm"), ed.indexOf("// ---- 検索画面の条件"));
-    expect(tab).not.toContain("search");
-    expect(tab).toContain("添付の種類・ファイル名");
-    expect(tab).toContain("<ThreeWayToggle label=\"リンク\"");
+  it("タブの条件（TabConditionForm）も検索画面と同じ∨で選ぶ", () => {
+    const tab = ed.slice(ed.indexOf("export function TabConditionForm"), ed.indexOf("export function ConditionSetList"));
+    expect(tab).not.toContain("recipientCount");
+    expect(tab).toContain('<SinglePick label="添付の種類"');
+    expect(tab).toContain("添付ファイル名");
+    expect(tab).toContain("<ThreeWayPick label=\"リンク\"");
   });
 });

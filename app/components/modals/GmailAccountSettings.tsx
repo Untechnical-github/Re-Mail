@@ -86,19 +86,28 @@ function VacationForm({ app, account, initial, onBack }: { app: MailAppHook; acc
   const [v, setV] = useState(initial);
   const [start, setStart] = useState(startToDateInput(initial.startTime));
   const [end, setEnd] = useState(endToDateInput(initial.endTime));
+  // 保存済みの値（開いたときの値と、保存できた分）。何も変わっていなければ保存ボタンは押せない（名前と署名と同じ。2026-12-18）
+  const [saved, setSaved] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const changed =
+    v.enableAutoReply !== saved.enableAutoReply ||
+    v.responseSubject !== saved.responseSubject ||
+    v.bodyText !== saved.bodyText ||
+    v.restrictToContacts !== saved.restrictToContacts ||
+    start !== startToDateInput(saved.startTime) ||
+    end !== endToDateInput(saved.endTime);
   const save = async () => {
     const settings: VacationSettings = { ...v, startTime: start ? dateInputToStart(start) : null, endTime: end ? dateInputToEnd(end) : null };
     setBusy(true);
-    const r = await app.actions.saveVacation(account, settings, initial.bodyText);
+    const r = await app.actions.saveVacation(account, settings, saved.bodyText);
     setBusy(false);
-    if (r.ok) { setError(null); app.actions.showInfoToast("保存しました"); }
+    if (r.ok) { setSaved(settings); setError(null); app.actions.showInfoToast("保存しました"); }
     else { setError(r.message); app.actions.showErrorToast(r.message); }
   };
   return (
     <SheetPage title="自動返信" onBack={onBack}
-      footer={<SheetFooter><Button disabled={busy} onClick={() => { void save(); }}>{busy ? "保存しています…" : "保存"}</Button></SheetFooter>}>
+      footer={<SheetFooter><Button disabled={busy || !changed} onClick={() => { void save(); }}>{busy ? "保存しています…" : "保存"}</Button></SheetFooter>}>
       <SettingsGroup>
         <ToggleRow title="自動返信をオンにする" checked={v.enableAutoReply} onChange={on => setV({ ...v, enableAutoReply: on })} />
         <div className={pad}>

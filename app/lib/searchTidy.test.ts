@@ -18,9 +18,9 @@ const match = (e: Email, set: ConditionSet) => messageMatchesFilter(e, { account
 const search = () => read("app/components/modals/SearchModal.tsx");
 // 検索の条件の画面（結果の画面の前まで）
 const conditionsView = () => { const s = search(); return s.slice(s.indexOf('<SheetHeader title="検索" />'), s.indexOf("検索結果専用画面")); };
-// タブの条件の画面（ConditionSetForm）と、検索の条件（SearchConditionForm。2026-12-16 に分けた）
-const form = () => { const s = read("app/components/modals/AdvancedConditionsEditor.tsx"); return s.slice(s.indexOf("export function ConditionSetForm"), s.indexOf("// ---- 検索画面の条件")); };
-const searchForm = () => { const s = read("app/components/modals/AdvancedConditionsEditor.tsx"); return s.slice(s.indexOf("// ---- 検索画面の条件"), s.indexOf("export function ConditionSetList")); };
+// タブの条件（TabConditionForm。2026-12-18 に検索画面と同じUIへ統一）と、検索の条件（SearchConditionForm）
+const form = () => { const s = read("app/components/modals/AdvancedConditionsEditor.tsx"); return s.slice(s.indexOf("export function TabConditionForm"), s.indexOf("export function ConditionSetList")); };
+const searchForm = () => { const s = read("app/components/modals/AdvancedConditionsEditor.tsx"); return s.slice(s.indexOf("// ---- 検索画面の条件"), s.indexOf("// ---- タブの条件")); };
 
 describe("1. 案内文の廃止", () => {
   it("「キーワードを入れるか、詳細条件…」の案内は無い", () => {
@@ -84,9 +84,12 @@ describe("5. 期間は開始・終了の日付だけ（検索）", () => {
     expect(searchPart).not.toContain("DATE_PRESETS");
     expect(searchPart).not.toContain("dateOn");
   });
-  it("タブの条件の画面の期間（指定しない〜今年・日付の範囲を指定する）は今のまま", () => {
+  it("タブの条件の期間は検索画面と同じく日付を常に出し、相対の期間（指定しない〜今年）も∨で選べる", () => {
     const f = form();
-    expect(f).toContain("日付の範囲を指定する");
+    expect(f).not.toContain("日付の範囲を指定する");
+    expect(f).toContain('label="開始日"');
+    expect(f).toContain('label="終了日"');
+    expect(f).toContain('<SinglePick label="相対の期間"');
     expect(f).toContain("DATE_PRESETS.map");
   });
   it("未入力の日付は指定なし（空の期間は落とす）", () => {
@@ -103,10 +106,11 @@ describe("6. アドレスの選択で長いアドレスが読める", () => {
     expect(addr).not.toContain("truncate");
     expect(addr).not.toContain("max-w-[220px]");
   });
-  it("タブの受け取ったアドレスも折り返す", () => {
+  it("タブの受け取ったアドレスも検索画面と同じ∨で選び、長いアドレスは折り返す", () => {
     const f = form();
-    expect(f).not.toContain("truncate max-w-[220px]");
-    expect(f).toContain("break-all");
+    expect(f).toContain('<PickField label="受け取ったアドレス"');
+    expect(f).toContain('<CheckList label="受け取ったアドレス"');
+    expect(read("app/components/kit.tsx")).toContain("break-all");
   });
 });
 
@@ -121,9 +125,9 @@ describe("7. カテゴリ→タブ（検索だけ）・スター・重要マー�
     expect(s).not.toContain("toggleSearchLabel");
     // 検索の条件にはカテゴリ・スター・重要マークを出さない（タブの条件の画面には残す）
     for (const w of ["カテゴリ", "スター", "重要マーク"]) expect(searchForm()).not.toContain(`label="${w}"`);
-    expect(form()).toContain("カテゴリ（Gmail の受信トレイのタブ）");
-    expect(form()).toContain('<ThreeWayToggle label="スター"');
-    expect(form()).toContain('<ThreeWayToggle label="重要マーク"');
+    expect(form()).toContain('<SinglePick label="カテゴリ"');
+    expect(form()).toContain('<ThreeWayPick label="スター"');
+    expect(form()).toContain('<ThreeWayPick label="重要マーク"');
   });
   it("選べるタブは種類のタブ（非表示も）・追加したタブ（「指定しない」は 2026-12-16 に廃止。全部選んで [すべて]）", () => {
     const choices = searchTabChoices([{ value: "custom:abcd", label: "請求" }], ["otp", "starred"]);
@@ -157,8 +161,11 @@ describe("7. カテゴリ→タブ（検索だけ）・スター・重要マー�
     expect(s).toContain("tabs: pickedTabs");
     expect(s).toContain("|| pickedTabs.length > 0");
   });
-  it("タブの条件の画面（TabEdit）は今までどおり search を付けずに使う", () => {
-    expect(read("app/components/modals/TabEdit.tsx")).toContain("<ConditionSetForm value={draft} onChange={setDraft} showText={false} ownAddressOptions={ownOptions} />");
+  it("タブの条件は別のモーダルで開き、検索画面と同じUI（TabConditionForm）で編集する", () => {
+    const t = read("app/components/modals/TabEdit.tsx");
+    expect(t).toContain("<TabConditionForm value={draft} onChange={setDraft} ownAddressOptions={ownOptions} />");
+    expect(t).toContain("open={setIndex !== null}");
+    expect(t).toContain('label={setIndex === "new" ? "条件を追加" : "条件を編集"}');
   });
 });
 
@@ -240,7 +247,7 @@ describe("8・10. 宛先の人数は数字だけの下限・上限（添付の�
 describe("9. カレンダーの招待の廃止（検索）", () => {
   it("検索ではカレンダーの招待を出さない（タブの条件の画面には残す）", () => {
     expect(searchForm()).not.toContain('label="カレンダーの招待"');
-    expect(form()).toContain('<ThreeWayToggle label="カレンダーの招待"');
+    expect(form()).toContain('<ThreeWayPick label="カレンダーの招待"');
   });
 });
 

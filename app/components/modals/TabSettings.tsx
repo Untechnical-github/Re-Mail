@@ -9,7 +9,7 @@ import type { AccountTab } from "../../lib/accountTabs";
 import { customTabName, customTabValue, MAX_CUSTOM_TABS, type CustomTab, type HideableTab } from "../../lib/customTabs";
 import { labelTabDisplayName } from "../../lib/labelTabs";
 import { STARTUP_TAB_CHOICES, SWIPE_TABS_CHOICES, orderByKeys, reorderKeys, type StartupTab, type SwipeTabs } from "../../lib/uiPrefs";
-import { Checkbox, RowIcon, SelectRow, SettingsGroup, SettingsRow } from "../kit";
+import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SwitchMark } from "../kit";
 import { TabEditModal } from "./TabEdit";
 import { DeleteConfirmModal } from "./ConfirmModals";
 
@@ -100,6 +100,17 @@ function SortableRows<T>({ items, keyOf, onReorder, render }: {
 
 type KindRow = { key: string; label: string; hideable?: HideableTab; custom?: CustomTab };
 
+// 表示する／しないの切り替え（2026-12-18 本人指示でチェックボックスからトグルへ。保存値・意味は同じ）
+function DisplayToggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (next: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
+      className="flex items-center justify-between gap-3 min-h-tap py-1 text-left text-sm text-fg-2">
+      <span>{label}</span>
+      <SwitchMark checked={checked} />
+    </button>
+  );
+}
+
 // 「タブ」画面：起動時・横スライドと、「アドレスのタブ」「種類のタブ」への行（＞で遷移。2026-12-18）
 export function TabSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; onAddressTabs: () => void; onKindTabs: () => void }) {
   const prefs = app.state.uiPrefs;
@@ -136,8 +147,8 @@ export function AddressTabSettings({ app }: { app: MailAppHook }) {
               <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={t.address}>{t.address}</div>
               {handle}
             </div>
-            {/* チェックボックスは種類のタブと同じく名前の下（2026-12-18） */}
-            <Checkbox label="タブに表示" checked={!hiddenAcc.includes(t.key)}
+            {/* トグルは種類のタブと同じく名前の下（2026-12-18） */}
+            <DisplayToggle label="タブに表示" checked={!hiddenAcc.includes(t.key)}
               onChange={on => app.actions.setUiPrefs({ hiddenAccountTabs: on ? hiddenAcc.filter(k => k !== t.key) : [...hiddenAcc, t.key] })} />
           </div>
         )} />
@@ -190,12 +201,12 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
                 {k.custom && <IconAction label="削除" danger onClick={() => setDeleteTarget(k.custom!)}><TrashIcon /></IconAction>}
                 {handle}
               </div>
-              <div className="flex flex-wrap gap-x-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5">
                 {k.hideable && (
-                  <Checkbox label="タブに表示" checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
+                  <DisplayToggle label="タブに表示" checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
                 )}
                 {k.key !== "individual" && (
-                  <Checkbox label="個人チャットに表示" checked={!hideFromPersonal.includes(k.key)} onChange={on => setPersonal(k.key, on)} />
+                  <DisplayToggle label="個人チャットに表示" checked={!hideFromPersonal.includes(k.key)} onChange={on => setPersonal(k.key, on)} />
                 )}
               </div>
             </div>
