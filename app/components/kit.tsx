@@ -246,7 +246,7 @@ export function SheetPage({ title, onBack, onClose, footer, children, bodyClassN
   return (
     <>
       <SheetHeader title={title} onBack={onBack} onClose={onClose} />
-      <div className={cx("flex-1 min-h-0 overflow-y-auto overscroll-contain", bodyClassName ?? "px-4 pb-4")}>{children}</div>
+      <div className={cx("flex-1 min-h-0 overflow-y-auto overscroll-contain", bodyClassName ?? "px-4 pt-2 pb-4")}>{children}</div>
       {footer}
     </>
   );
@@ -398,7 +398,7 @@ export function MultiPickRow({ label, value, children, footnote }: { label: stri
       {open && (
         <Sheet onClose={close} label={label} z="z-[95]" page portal>
           <SheetHeader title={label} onClose={close} />
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-4">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">
             {children}
             {footnote && <div className="text-[11px] text-faint mt-2">{footnote}</div>}
           </div>
@@ -431,7 +431,7 @@ export function PickField({ label, value, children, footnote, heading = true, si
       {open && (
         <Sheet onClose={close} label={label} z="z-[95]" page portal>
           <SheetHeader title={label} onClose={close} />
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-4">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">
             {typeof children === "function" ? children(close) : children}
             {footnote && <div className="text-[11px] text-faint mt-2">{footnote}</div>}
           </div>

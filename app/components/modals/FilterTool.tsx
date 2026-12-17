@@ -623,7 +623,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   return (
     <>
       <SheetHeader title="フィルター" onBack={nav.back} />
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-24">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-24">
         <div className="space-y-2">
           <FilterAccessNotice account={acc} status={state?.status} sessionEmail={myEmail} onRetry={() => { void app.actions.loadFilters(acc); }} />
           {filtersReadable(state) && (
