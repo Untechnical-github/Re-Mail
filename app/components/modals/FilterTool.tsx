@@ -532,29 +532,32 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                 }} />
               {actions.label !== undefined && (
                 <div role="radiogroup" aria-label="付けるラベル" className="ml-6 mt-1 space-y-0.5">
+                  {/* 既存ラベル行と新しいラベル行は、高さ・幅・余白・背景・文字・ラジオと名前の位置まで完全に同じにする。
+                      入力欄は行の中に枠なしで置き、行そのものが入力欄の枠になる（2026-12-17） */}
                   {userLabels.map(l => {
                     const on = !newLabelSelected && actions.label === l.id;
                     return (
                       <button key={l.id} type="button" role="radio" aria-checked={on}
                         onClick={() => { setNewLabelSelected(false); setActions(prev => ({ ...prev, label: l.id })); }}
-                        className="w-full flex items-center gap-2 px-2 min-h-11 rounded text-left text-sm text-fg-2 hover:bg-hover">
+                        className={`w-full h-11 flex items-center gap-2 px-2 rounded text-left text-sm text-fg-2 hover:bg-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary ${on ? "bg-hover" : ""}`}>
                         <span aria-hidden="true" className={`inline-flex items-center justify-center w-5 h-5 rounded-full border-2 flex-shrink-0 ${on ? "border-primary" : "border-line-strong"}`}>{on && <span className="w-2.5 h-2.5 rounded-full bg-primary" />}</span>
                         <LabelDot label={l} />
-                        <span className="truncate">{l.name}</span>
+                        <span className="flex-1 min-w-0 truncate">{l.name}</span>
                       </button>
                     );
                   })}
                   {/* 新しいラベル：入力欄の左のラジオを選んで保存すると、ラベル作成とフィルター保存をまとめて行う */}
-                  <div className="w-full flex items-center gap-2 px-2 min-h-11 rounded text-sm text-fg-2">
+                  <div className={`w-full h-11 flex items-center gap-2 px-2 rounded text-left text-sm text-fg-2 hover:bg-hover focus-within:ring-1 focus-within:ring-primary ${newLabelSelected ? "bg-hover" : ""}`}>
                     <button type="button" role="radio" aria-checked={newLabelSelected} aria-label="新しいラベルを作って付ける"
                       onClick={() => { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
                       className={`inline-flex items-center justify-center w-5 h-5 rounded-full border-2 flex-shrink-0 ${newLabelSelected ? "border-primary" : "border-line-strong"}`}>
                       {newLabelSelected && <span className="w-2.5 h-2.5 rounded-full bg-primary" />}
                     </button>
+                    <span aria-hidden="true" className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: "var(--rm-faint)" }} />
                     <input value={newLabelName} maxLength={225} placeholder="新しいラベルの名前" aria-label="新しいラベルの名前"
                       onChange={(e) => { setNewLabelName(e.target.value); setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
                       onFocus={() => { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
-                      className="flex-1 min-w-0 h-9 bg-sunken text-fg text-sm px-2.5 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
+                      className="flex-1 min-w-0 h-full bg-transparent text-sm text-fg-2 placeholder:text-faint focus:outline-none" />
                   </div>
                   {newLabelSelected && newLabelName.trim() && !cleanLabelName(newLabelName) && (
                     <div className="text-[11px] text-danger-fg px-2">ラベルの名前を確かめてください（225文字まで。「受信トレイ」などGmailの決まった名前は使えません）</div>
