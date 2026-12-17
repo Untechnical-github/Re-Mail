@@ -16,7 +16,7 @@ describe("sanitizeUiPrefs", () => {
   });
   it("リストは文字列だけ・重なりなし・上限まで", () => {
     expect(sanitizeUiPrefs({ accountTabOrder: ["a", "a", 1, "", "b"] }).accountTabOrder).toEqual(["a", "b"]);
-    expect(sanitizeUiPrefs({ hiddenAccountTabs: Array.from({ length: 200 }, (_, i) => `k${i}`) }).hiddenAccountTabs).toHaveLength(64);
+    expect(sanitizeUiPrefs({ hiddenAccountTabs: Array.from({ length: 300 }, (_, i) => `k${i}`) }).hiddenAccountTabs).toHaveLength(256);
   });
   it("個人チャットに出さない種類は決まったキーだけ", () => {
     expect(sanitizeUiPrefs({ hideFromPersonal: ["group", "otp", "custom:abcd1234", "custom:X", "inbox"] }).hideFromPersonal).toEqual(["group", "otp", "custom:abcd1234"]);

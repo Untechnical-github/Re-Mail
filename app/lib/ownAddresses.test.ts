@@ -404,7 +404,8 @@ describe("receivingAddresses：連携アカウントの主アドレスだけを�
   });
 });
 
-// 2026-12-17 本人指示：手で登録しなくても、送受信で使われているアドレスは自分のアドレスとして見分ける
+// 2026-12-17 本人指示：手で登録しなくても、送受信で使われているアドレスは自分のアドレスとして見分ける。
+// 同日再指示：ほかの人のアドレスを自分のものにしないことを最優先にし、そのうえで判定漏れを減らす
 describe("discoverOwnAddresses（自分のアドレスの自動の見分け）", () => {
   const linkedBook = buildOwnAddressBook("me@example.com", [{ sendAsEmail: "me@example.com", canSend: true }], ["info@example.org"], ["other@example.net"]);
   const mail = (o: Record<string, unknown>) => ({
@@ -426,44 +427,85 @@ describe("discoverOwnAddresses（自分のアドレスの自動の見分け）",
       mail({ from: "me+shop@example.com", to: "other@example.net", labelIds: ["SENT", "INBOX"], deliveredTo: "me+shop@example.com" }),
     ], linkedBook)).toEqual(["me+shop@example.com"]);
   });
-  it("受信は Delivered-To から見分ける（宛先にも書かれた転送アドレス・Bcc のプラスエイリアス）", () => {
+  it("受信は最終の届け先（Delivered-To の先頭）とプラスエイリアスから見分ける", () => {
     expect(discoverOwnAddresses([
+      // 最終の届け先が別名（Workspace の別名・Bcc で別名あてなど）
+      mail({ to: "a@example.jp", deliveredTo: "alias@example.org" }),
+      // Bcc のプラスエイリアス（Delivered-To の途中でもよい）
+      mail({ to: "a@example.jp", deliveredTo: "me@example.com, me+news@example.com" }),
+      // Delivered-To が無くても、宛先に書かれたプラスエイリアスは自分のアドレス
+      mail({ to: "friend@example.jp, me+group@example.com", deliveredTo: "me@example.com" }),
+    ], linkedBook)).toEqual(["alias@example.org", "me+news@example.com", "me+group@example.com"]);
+  });
+  it("転送の途中経路（Delivered-To の2つ目以降）は、宛先に書かれていても何通あっても数えない", () => {
+    // 自分の転送用アドレスと、ほかの人が自動転送したものはヘッダーだけでは見分けられない
+    const forwarded = [
       mail({ to: "forward@example.org", deliveredTo: "me@example.com, forward@example.org" }),
-      mail({ to: "a@example.jp", deliveredTo: "me+news@example.com" }),
-    ], linkedBook)).toEqual(["forward@example.org", "me+news@example.com"]);
+      mail({ from: "b@example.jp", to: "forward@example.org", deliveredTo: "me@example.com, forward@example.org" }),
+      mail({ from: "c@example.jp", to: "a@example.jp", deliveredTo: "me@example.com, bcc@example.org" }),
+      mail({ from: "d@example.jp", to: "a@example.jp", deliveredTo: "me@example.com, bcc@example.org" }),
+    ];
+    expect(discoverOwnAddresses(forwarded, linkedBook)).toEqual([]);
   });
   it("To / Cc に書かれただけのアドレス・連携アカウントの主アドレス・既知のアドレスは数えない", () => {
     expect(discoverOwnAddresses([
       mail({ to: "friend@example.jp, me@example.com", deliveredTo: "me@example.com" }),
-      mail({ to: "other@example.net, me@example.com", deliveredTo: "me@example.com, other@example.net" }),
+      mail({ to: "other@example.net, me@example.com", deliveredTo: "other@example.net, me@example.com" }),
       mail({ to: "info@example.org", deliveredTo: "info@example.org" }),
     ], linkedBook)).toEqual([]);
   });
-  it("メーリングリスト経由（List-Id あり）と迷惑メール・ゴミ箱の受信は数えない", () => {
+  it("メーリングリスト経由は数えない。迷惑メール・ゴミ箱だけのものは数えるが後回しにする", () => {
     expect(discoverOwnAddresses([
-      mail({ to: "list@example.jp", deliveredTo: "me@example.com, list@example.jp", listId: "<list.example.jp>" }),
+      mail({ to: "list@example.jp", deliveredTo: "list@example.jp", listId: "<list.example.jp>" }),
+      mail({ to: "unknown@example.jp", deliveredTo: "unknown@example.jp", listId: undefined }),
       mail({ to: "me+spam@example.com", deliveredTo: "me+spam@example.com", labelIds: ["SPAM"] }),
       mail({ to: "me+trash@example.com", deliveredTo: "me+trash@example.com", labelIds: ["TRASH"] }),
+      mail({ to: "alias@example.org", deliveredTo: "alias@example.org", labelIds: ["SPAM"] }),
+      mail({ to: "me+news@example.com", deliveredTo: "me+news@example.com" }),
+    ], linkedBook)).toEqual(["me+news@example.com", "me+spam@example.com", "me+trash@example.com", "alias@example.org"]);
+  });
+  it("ほかのメールで差出人・Reply-To・並んだ宛先として現れるアドレスは数えない", () => {
+    expect(discoverOwnAddresses([
+      // 最終の届け先に出るが、別のメールでは差出人（ほかの人）
+      mail({ to: "a@example.jp", deliveredTo: "person@example.org" }),
+      mail({ from: "person@example.org", deliveredTo: "me@example.com" }),
+      // 最終の届け先に出るが、別のメールでは Reply-To
+      mail({ to: "a@example.jp", deliveredTo: "reply@example.org" }),
+      mail({ from: "b@example.jp", replyTo: "reply@example.org", deliveredTo: "me@example.com" }),
+      // 最終の届け先に出るが、別のメールでは主アドレスと並ぶ宛先（ほかの受信者）
+      mail({ to: "a@example.jp", deliveredTo: "friend@example.org" }),
+      mail({ from: "c@example.jp", to: "friend@example.org, me@example.com", deliveredTo: "me@example.com" }),
     ], linkedBook)).toEqual([]);
   });
-  it("Delivered-To にだけあるアドレス（Bcc・転送の途中）は2通以上で初めて数える", () => {
-    const one = [mail({ to: "a@example.jp", deliveredTo: "me@example.com, bcc@example.org" })];
-    expect(discoverOwnAddresses(one, linkedBook)).toEqual([]);
-    expect(discoverOwnAddresses([...one, mail({ from: "b@example.jp", to: "c@example.jp", deliveredTo: "me@example.com, bcc@example.org" })], linkedBook))
-      .toEqual(["bcc@example.org"]);
-  });
-  it("連携アカウントの一覧が読めていないあいだは、プラスエイリアス以外を見分けない", () => {
-    const unknown = buildOwnAddressBook("me@example.com", null, [], null);
+  it("差出人・Reply-To と同じ最終の届け先は数えない", () => {
     expect(discoverOwnAddresses([
-      mail({ to: "forward@example.org", deliveredTo: "forward@example.org" }),
-      mail({ to: "a@example.jp", deliveredTo: "me+news@example.com" }),
-    ], unknown)).toEqual(["me+news@example.com"]);
+      mail({ from: "self@example.org", to: "a@example.jp", deliveredTo: "self@example.org" }),
+      mail({ from: "b@example.jp", replyTo: "reply@example.org", to: "a@example.jp", deliveredTo: "reply@example.org" }),
+    ], linkedBook)).toEqual([]);
   });
-  it("上限までしか取らない", () => {
-    const full = buildOwnAddressBook("me@example.com", null,
+  it("連携アカウントと sendAs の一覧が読めていないあいだは、プラスエイリアス以外を見分けない", () => {
+    const unknownLinked = buildOwnAddressBook("me@example.com", [{ sendAsEmail: "me@example.com", canSend: true }], [], null);
+    const unknownSendAs = buildOwnAddressBook("me@example.com", null, [], ["other@example.net"]);
+    const mails = [
+      mail({ to: "alias@example.org", deliveredTo: "alias@example.org" }),
+      mail({ from: "sent@example.org", to: "a@example.jp", labelIds: ["SENT"] }),
+      mail({ to: "a@example.jp", deliveredTo: "me+news@example.com" }),
+    ];
+    expect(discoverOwnAddresses(mails, unknownLinked)).toEqual(["me+news@example.com"]);
+    expect(discoverOwnAddresses(mails, unknownSendAs)).toEqual(["me+news@example.com"]);
+  });
+  it("上限は100件で、通常の受信を迷惑メールだけのものより先に取る", () => {
+    expect(MAX_RECEIVE_ONLY_ADDRESSES).toBe(100);
+    const full = buildOwnAddressBook("me@example.com", [{ sendAsEmail: "me@example.com", canSend: true }],
       Array.from({ length: MAX_RECEIVE_ONLY_ADDRESSES }, (_, i) => `a${i}@example.org`), []);
     expect(discoverOwnAddresses([
       mail({ from: "me+shop@example.com", to: "a@example.jp", labelIds: ["SENT"] }),
     ], full)).toEqual([]);
+    const almost = buildOwnAddressBook("me@example.com", [{ sendAsEmail: "me@example.com", canSend: true }],
+      Array.from({ length: MAX_RECEIVE_ONLY_ADDRESSES - 1 }, (_, i) => `a${i}@example.org`), []);
+    expect(discoverOwnAddresses([
+      mail({ to: "me+spam@example.com", deliveredTo: "me+spam@example.com", labelIds: ["SPAM"], date: "2026-12-17T01:00:00Z" }),
+      mail({ to: "me+news@example.com", deliveredTo: "me+news@example.com", date: "2026-12-16T01:00:00Z" }),
+    ], almost)).toEqual(["me+news@example.com"]);
   });
 });

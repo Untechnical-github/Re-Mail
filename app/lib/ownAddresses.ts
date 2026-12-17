@@ -18,10 +18,13 @@ export type OwnAddressBook = {
   // ログインしているほかのアカウントの主アドレス（小文字）。sendAs のうちこれに当たるものは別の受信箱なので、このアカウントに届くアドレスから除く。
   // null は、ほかのアカウントの一覧がまだ読めていない（起動直後など）。そのあいだは、主アドレスのプラスエイリアス以外の sendAs を除く（誤って相手のタブに入れない）
   linked: string[] | null;
+  // sendAs の一覧を読み終えたか。読めていないあいだは、sendAs にあるほかの人のアドレスを
+  // 自動の見分けで自分のものにしないよう、主アドレスのプラスエイリアス以外は見分けない
+  sendAsLoaded: boolean;
 };
 
 // 受信専用アドレスの件数とアドレスの長さの上限（壊れた・巨大な設定で固まらないため）
-export const MAX_RECEIVE_ONLY_ADDRESSES = 20;
+export const MAX_RECEIVE_ONLY_ADDRESSES = 100;
 const MAX_ADDRESS_LENGTH = 254;
 // 「ローカル部@ドメイン.トップレベル」。空白・山かっこ・カンマなど宛先の区切りになる文字は入れない
 const OWN_ADDRESS_RE = /^[^\s@<>(),;:"]{1,64}@[^\s@<>(),;:".]+(\.[^\s@<>(),;:".]+)+$/;
@@ -54,7 +57,7 @@ export function buildOwnAddressBook(
   // 自動で見分けた主アドレスのプラスエイリアスは、sendAs に無くても From に書いて送る（README §7.7）
   const sendable = [...verified, ...ro.filter(a => isPlusAliasOf(a, primary))];
   const linked = linkedAccounts ? uniq(linkedAccounts).filter(a => a !== primary) : null;
-  return { primary, sendAs: all, sendable, receiveOnly: ro, linked };
+  return { primary, sendAs: all, sendable, receiveOnly: ro, linked, sendAsLoaded: sendAs !== null };
 }
 
 // そのアカウントの自分のアドレスすべて（主アドレスが先頭。重なりなし・小文字）
@@ -195,57 +198,103 @@ type ResolvableEmail = Pick<Email, "from" | "to" | "cc"> & { deliveredTo?: strin
 
 // 送受信で使われている、まだ自分のアドレスに無いアドレスを自動で見分ける（2026-12-17 本人指示）。
 // 手で登録しなくてもタブ・チャットが分かれるよう、見つけた分は受信専用アドレスの保存先（receiveOnlyAddresses）に足して使う。
-// 誤って相手やメーリングリストのアドレスを自分のものにしないよう、安全側に倒す：
-// - 送信：送信済み（SENT）で受信箱に無いメールの差出人。受信箱にもあるものは、主アドレスのプラスエイリアスだけ
+// 最優先は「ほかの人のアドレスを自分のものにしない」こと。そのうえで判定漏れを減らす（2026-12-17 本人指示）：
+// - 主アドレスのプラスエイリアスは主アドレス由来が確実なので、Delivered-To のどこにあっても、To / Cc に書かれていても数える。
+//   迷惑メール・ゴミ箱だけにあるものも数えるが、通常のメールで見えたものを上限の枠で先に取る
+// - 送信：送信済み（SENT）で受信箱に無いメールの差出人。受信箱にもあるものは主アドレスのプラスエイリアスだけ
 //   （連携アカウントなど別の受信箱から届いたメールにも Gmail は送信済みを付けるため）。ローカルで作った送信直後のメール（isMe）も数える
-// - 受信：Delivered-To（実際に届いたアドレスの記録）にあるものだけを見る。To / Cc に書かれただけのアドレスは数えない
-//   （ほかの受信者のアドレスと見分けられないため）。主アドレスのプラスエイリアスは Delivered-To だけでよい（Bcc でも分かる）。
-//   それ以外は、To / Cc にも書かれていて List-Id が無い（メーリングリスト経由でないと分かっている）ものだけ。
-//   Delivered-To にだけあるもの（Bcc・転送の途中）は、転送した人のアドレスの可能性があるので、2通以上で見えたときだけ数える
-// - 迷惑メール・ゴミ箱にある受信メールは数えない（プラスエイリアスあての迷惑メールで枠を埋めないため）
-// - 連携アカウントの一覧が読めていない（book.linked が null）あいだは、主アドレスのプラスエイリアス以外は見分けない
-//   （ほかのアカウントの主アドレスを自分のものにしないため）
-// - 件数は受信専用アドレスの上限（MAX_RECEIVE_ONLY_ADDRESSES）まで。送信で使われたもの・よく使われているものを先に取る
+// - 受信（プラスエイリアス以外）：Delivered-To の**先頭**（最後に届いた先）にあるものだけ。Delivered-To は届くたびに
+//   先頭へ足されるので、先頭がこの受信箱への最終の届け先で、2つ目以降は転送の途中経路。途中経路のアドレスは、
+//   自分の転送用アドレスと、ほかの人が自分のアドレスから自動転送したものとを、ヘッダーだけでは見分けられない。
+//   To / Cc にも書かれている・何通も見える、のどちらでも見分けは付かないので、途中経路は数えない
+//   （自分の転送用アドレスが sendAs に無く、送信にも最終の届け先にも出てこない場合は主アドレスのタブに入る）
+// - 先頭の Delivered-To でも、メーリングリスト経由（List-Id あり、または List-Id が分からない古いキャッシュ）と、
+//   差出人・Reply-To と同じアドレスは数えない。迷惑メール・ゴミ箱にあるものは数えるが優先度を下げる
+// - ほかのメールで差出人・Reply-To として現れるアドレスと、既知の自分のアドレスと一緒に宛先に並び、
+//   最終の届け先が既知の自分のアドレスだったアドレスは、ほかの人のものとして数えない（プラスエイリアスは除く）
+// - 連携アカウントの一覧と sendAs の一覧を読み終えるまでは、プラスエイリアス以外は見分けない
+//   （ほかのアカウントの主アドレスや、sendAs にあるほかの人のアドレスを自分のものにしないため）
+// - 件数は受信専用アドレスの上限（MAX_RECEIVE_ONLY_ADDRESSES）まで。送信で使われたもの、通常の受信でよく使われているもの、
+//   迷惑メール・ゴミ箱だけのものの順に取る
 // emails はそのアカウントのメールだけを渡す
 type DiscoverableEmail = Pick<Email, "from" | "to" | "cc" | "replyTo" | "deliveredTo" | "labelIds" | "isMe" | "listId" | "date">;
 export function discoverOwnAddresses(emails: DiscoverableEmail[], book: OwnAddressBook): string[] {
   const capacity = MAX_RECEIVE_ONLY_ADDRESSES - book.receiveOnly.length;
   if (capacity <= 0) return [];
   const known = new Set([...ownAddressList(book), ...(book.linked || [])]);
-  // 強さ：2＝送信・宛先にも書かれた受信、1＝Delivered-To にだけある受信（2通以上で初めて数える）
-  const found = new Map<string, { strength: number; count: number; latest: number }>();
-  const add = (address: string, strength: number, date: string) => {
+  const nonPlusAllowed = book.linked !== null && book.sendAsLoaded;
+  // ほかの人のアドレスと分かるもの（プラスエイリアス以外を数えないため）
+  const others = new Set<string>();
+  for (const e of emails) {
+    const labels = e.labelIds || [];
+    const from = addressesOf(e.from)[0] || "";
+    // 送信済みで受信箱に無いメールは自分の送信。それ以外の差出人・Reply-To は相手
+    if (!e.isMe && !(labels.includes("SENT") && !labels.includes("INBOX"))) {
+      if (from && !isPlusAliasOf(from, book.primary)) others.add(from);
+      for (const addr of addressesOf(e.replyTo)) {
+        if (!isPlusAliasOf(addr, book.primary)) others.add(addr);
+      }
+    }
+    // 既知の自分のアドレスと一緒に宛先に並び、最終の届け先も既知の自分のアドレスなら、並んだ相手はほかの受信者
+    const delivered = addressesOf(e.deliveredTo);
+    const final = delivered[0] || "";
+    if (final && known.has(final)) {
+      const toCc = [...addressesOf(e.to), ...addressesOf(e.cc)];
+      if (toCc.some(addr => known.has(addr))) {
+        for (const addr of toCc) {
+          if (!known.has(addr) && !isPlusAliasOf(addr, book.primary)) others.add(addr);
+        }
+      }
+    }
+  }
+  // 優先度：3＝送信、2＝通常の受信、1＝迷惑メール・ゴミ箱だけ
+  const found = new Map<string, { tier: number; count: number; latest: number }>();
+  const add = (address: string, tier: number, date: string) => {
     if (!address || known.has(address) || !isValidOwnAddress(address)) return;
-    if (strength < 2 && book.linked === null) return;
+    if (!isPlusAliasOf(address, book.primary) && (!nonPlusAllowed || others.has(address))) return;
     const at = Date.parse(date) || 0;
     const prev = found.get(address);
-    if (prev) { prev.strength = Math.max(prev.strength, strength); prev.count += 1; prev.latest = Math.max(prev.latest, at); }
-    else found.set(address, { strength, count: 1, latest: at });
+    if (prev) { prev.tier = Math.max(prev.tier, tier); prev.count += 1; prev.latest = Math.max(prev.latest, at); }
+    else found.set(address, { tier, count: 1, latest: at });
   };
   for (const e of emails) {
     const labels = e.labelIds || [];
     const from = addressesOf(e.from)[0] || "";
+    const junk = labels.includes("SPAM") || labels.includes("TRASH");
+    // 1通の中で同じアドレスを何度も数えない
+    const perMail = new Map<string, number>();
+    const offer = (address: string, tier: number) => {
+      if (address) perMail.set(address, Math.max(perMail.get(address) || 0, tier));
+    };
     if (e.isMe || labels.includes("SENT")) {
-      if (e.isMe || !labels.includes("INBOX") || isPlusAliasOf(from, book.primary)) add(from, 2, e.date);
+      if (e.isMe || !labels.includes("INBOX") || isPlusAliasOf(from, book.primary)) {
+        offer(from, junk && !e.isMe ? 1 : 3);
+      }
       // 送信済みでも受信箱にあるもの（別の受信箱から届いたもの）は、下の受信の判定にも回す
-      if (!labels.includes("INBOX")) continue;
+      if (!labels.includes("INBOX")) {
+        // 自分あてに送ったプラスエイリアスも自分のアドレス
+        for (const addr of [...addressesOf(e.to), ...addressesOf(e.cc)]) {
+          if (isPlusAliasOf(addr, book.primary)) offer(addr, junk ? 1 : 2);
+        }
+        for (const [addr, tier] of perMail) add(addr, tier, e.date);
+        continue;
+      }
     }
-    if (labels.includes("SPAM") || labels.includes("TRASH")) continue;
     const delivered = addressesOf(e.deliveredTo);
-    if (delivered.length === 0) continue;
-    const toCc = new Set([...addressesOf(e.to), ...addressesOf(e.cc)]);
-    const replyTo = new Set(addressesOf(e.replyTo));
-    const notList = e.listId === "";
-    for (const addr of delivered) {
-      if (addr === from || replyTo.has(addr)) continue;
-      if (isPlusAliasOf(addr, book.primary)) add(addr, 2, e.date);
-      else if (book.linked !== null && notList && toCc.has(addr)) add(addr, 2, e.date);
-      else if (book.linked !== null && notList) add(addr, 1, e.date);
+    // プラスエイリアスは Delivered-To のどこにあっても、To / Cc に書かれていても自分のアドレス
+    for (const addr of [...delivered, ...addressesOf(e.to), ...addressesOf(e.cc)]) {
+      if (isPlusAliasOf(addr, book.primary)) offer(addr, junk ? 1 : 2);
     }
+    // プラスエイリアス以外は、最終の届け先（Delivered-To の先頭）だけ
+    const final = delivered[0] || "";
+    const replyTo = new Set(addressesOf(e.replyTo));
+    if (final && !isPlusAliasOf(final, book.primary) && e.listId === "" && final !== from && !replyTo.has(final)) {
+      offer(final, junk ? 1 : 2);
+    }
+    for (const [addr, tier] of perMail) add(addr, tier, e.date);
   }
   return [...found.entries()]
-    .filter(([, v]) => v.strength >= 2 || v.count >= 2)
-    .sort((a, b) => b[1].strength - a[1].strength || b[1].count - a[1].count || b[1].latest - a[1].latest)
+    .sort((a, b) => b[1].tier - a[1].tier || b[1].count - a[1].count || b[1].latest - a[1].latest)
     .slice(0, capacity)
     .map(([addr]) => addr);
 }

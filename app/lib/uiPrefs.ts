@@ -47,7 +47,7 @@ export type UiPrefs = {
 };
 
 const LIST_MAX = 64;
-const KEY_MAX = 400;
+const KEY_MAX = 512;
 const pick = <T extends string>(v: unknown, choices: readonly { value: T }[]): T | undefined =>
   choices.some(c => c.value === v) ? (v as T) : undefined;
 const strList = (v: unknown, test: (s: string) => boolean = () => true, max = LIST_MAX): string[] | undefined =>
@@ -68,8 +68,9 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   if (typeof o.linkPreview === "boolean") out.linkPreview = o.linkPreview;
   const startupTab = pick(o.startupTab, STARTUP_TAB_CHOICES); if (startupTab) out.startupTab = startupTab;
   const swipeTabs = pick(o.swipeTabs, SWIPE_TABS_CHOICES); if (swipeTabs) out.swipeTabs = swipeTabs;
-  const order = strList(o.accountTabOrder); if (order) out.accountTabOrder = order;
-  const hidden = strList(o.hiddenAccountTabs); if (hidden) out.hiddenAccountTabs = hidden;
+  // アドレスのタブは自動の見分けで1アカウント100件まで増えるので、並び・非表示も256件まで持つ
+  const order = strList(o.accountTabOrder, () => true, 256); if (order) out.accountTabOrder = order;
+  const hidden = strList(o.hiddenAccountTabs, () => true, 256); if (hidden) out.hiddenAccountTabs = hidden;
   const hiddenSenders = strList(o.hiddenSenderAddresses, s => SENDER_KEY_RE.test(s), 256); if (hiddenSenders) out.hiddenSenderAddresses = [...new Set(hiddenSenders.map(s => s.toLowerCase()))];
   const hide = strList(o.hideFromPersonal, isHideKey); if (hide) out.hideFromPersonal = hide;
   return out;
