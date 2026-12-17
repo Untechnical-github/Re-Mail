@@ -269,8 +269,9 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
 
     // 行の操作（PC のホバーのボタン・右クリックのメニュー）。メールの無い行（新規作成中・空のグループ）は出さない
     const canRowActions = !preview && rowGestures && allEmails.length > 0;
-    // チェックは選択モード中と、マウスのある端末（押すと選択モードに入る）で出す。タッチ端末は長押しで選択モードに入る
-    const showCheck = inChatSelection || state.hasMouse;
+    // チェックはPC（マウスのある端末。押すと選択モードに入る）だけ左に出す。スマホは左にボタンを足さず、
+    // 選んだ行のアバター自体をチェックに変える（選択前後で行の位置・幅が変わらない。2026-12-17）
+    const showCheck = !state.isMobile && (inChatSelection || state.hasMouse);
     // PC（マウス）の行のホバーの操作ボタン。出ている間は時刻・未読の数などを隠し、その位置を置き換える（重ねると時刻・バッジが読めなかった。2026-12-15）
     const hoverBar = state.hasMouse && canRowActions && !isActionGrayedOut;
     const hideOnHover = hoverBar ? "group-hover:invisible group-focus-within:invisible" : "";
@@ -319,7 +320,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               <CheckMark state={isSelected} />
             </button>
           )}
-          <Avatar name={name} className="w-12 h-12 pointer-coarse:w-[52px] pointer-coarse:h-[52px] text-lg" />
+          <Avatar name={name} selected={state.isMobile && inChatSelection && isSelected} className="w-12 h-12 pointer-coarse:w-[52px] pointer-coarse:h-[52px] text-lg" />
           <div className="flex-1 min-w-0">
             <div className="flex items-baseline justify-between gap-2">
               <span className={`truncate text-[0.9375rem] pointer-coarse:text-[1.0625rem] ${hasUnread ? "font-bold text-fg" : "font-semibold text-fg-2"}`}>{name}</span>
@@ -380,14 +381,14 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
 
   return (
         <aside className={`${state.isMobile ? 'w-full' : 'w-[380px] border-r'} border-line bg-surface flex flex-col h-full min-h-0 cursor-pointer`}>
-          {/* ヘッダー：左にロゴ（選択モード中は戻る）、右に検索・設定・アカウント。フィルターは検索と設定から開く */}
+          {/* ヘッダー：左に戻るボタンの場所を常に空けてその右にロゴ（選択モードで戻るが出てもロゴが動かない。2026-12-17）、右に検索・設定・アカウント */}
           <header className="flex items-center justify-between gap-2 pl-2 pr-2 min-h-14 bg-glass backdrop-blur-xl backdrop-saturate-150 cursor-default" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-1 min-w-0">
               {state.selectionMode !== "none" ? (
                 <IconButton label="選択をやめる" onClick={() => actions.safeBack()}>
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6"><path d="M15 5l-7 7 7 7" /></svg>
                 </IconButton>
-              ) : <span className="w-2" aria-hidden="true" />}
+              ) : <span className="w-9 h-9 pointer-coarse:w-tap pointer-coarse:h-tap flex-shrink-0" aria-hidden="true" />}
               <h1><Logo className="text-[1.75rem] leading-none" /></h1>
             </div>
             <div className="flex items-center">

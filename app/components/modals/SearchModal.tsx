@@ -19,7 +19,7 @@ import { SearchConditionForm } from "./AdvancedConditionsEditor";
 import { planServerSearch, targetQuery } from "../../lib/searchQuery";
 import { SEARCH_TARGET_LABELS, searchTargetChoices, SEARCH_MODE_LABELS, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, canRunSearch, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
 import { LabelEditor } from "./LabelEditModal";
-import { Button, CheckList, CheckMark, Chip, FIELD_INPUT, PickField, RadioGroup, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
+import { Avatar, Button, CheckList, CheckMark, Chip, FIELD_INPUT, PickField, RadioGroup, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { menuHistory } from "../../lib/menuHistory";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../../lib/chatListUi";
@@ -376,9 +376,9 @@ export function SearchModal({ app }: { app: MailAppHook }) {
 
   // 選んだものの種類（チャットかメール。最初に選んだ種類で固定し、もう一方のチェックは押せない）
   const kind = selectionKind(selectedRooms.size, selected.size);
-  // チェックは選択モード中と、マウスのある端末（押すと選択モードに入る）で出す。タッチ端末（スマホ）は
-  // チャット一覧・トークと同じく左の選択ボタンを出さず、長押しで選択モードに入る（2026-12-16）
-  const showCheck = kind !== null || app.state.hasMouse;
+  // チェックはPC（マウスのある端末。押すと選択モードに入る）だけ左に出す。スマホは左にボタンを足さず、
+  // 行のアバター自体をチェックに変える（選択前後で行の位置・幅が変わらない。2026-12-17）。長押しで選択モードに入る
+  const showCheck = !app.state.isMobile && (kind !== null || app.state.hasMouse);
   const longPressRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   // 長押しのあとに来るクリックで、チャット・メールを開かない
@@ -425,14 +425,16 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     return (
     <div key={info.room} {...rowTouchHandlers(toggle, canCheck)}
       className={`flex items-center gap-2 pl-3 border-b border-line last:border-0 hover:bg-hover transition select-none [-webkit-touch-callout:none] ${isSel ? "bg-primary/20" : ""} ${canCheck ? "" : "opacity-30"}`}>
-    {/* 左端のチェック：選択モード中とマウスのある端末だけ（タッチ端末は長押しで選択モードに入る。チャット一覧と同じ） */}
+    {/* 左端のチェックはPCだけ。スマホはアバターがチェックに変わる（2026-12-17） */}
     {showCheck && (
     <button type="button" role="checkbox" aria-checked={isSel} aria-disabled={!canCheck} disabled={!canCheck} aria-label="このチャットを選ぶ"
       title={canCheck ? undefined : "メールを選んでいる間はチャットを選べません"}
       onClick={() => { if (suppressClickRef.current) { suppressClickRef.current = false; return; } toggle(); }}
       className={`flex-shrink-0 -ml-2 w-11 h-11 flex items-center justify-center ${canCheck ? "" : "opacity-30"}`}><CheckMark state={isSel} /></button>
     )}
+    {app.state.isMobile && <Avatar name={info.label} selected={isSel} className="w-10 h-10 text-sm" />}
     <button
+      aria-pressed={kind !== null ? isSel : undefined}
       onClick={rowClick(toggle, () => handleOpenChat(info.room))}
       className="flex-1 min-w-0 text-left py-2.5 pr-3 rounded flex items-center justify-between gap-2"
     >
@@ -464,14 +466,16 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     return (
       <div key={key} {...rowTouchHandlers(toggle, canCheck)}
         className={`flex items-start gap-2 px-3 py-2.5 rounded hover:bg-hover transition border-b border-line last:border-0 select-none [-webkit-touch-callout:none] ${isSel ? "bg-primary/20" : ""} ${canCheck ? "" : "opacity-30"}`}>
-      {/* 左端のチェック：選択モード中とマウスのある端末だけ（タッチ端末は長押しで選択モードに入る。トークと同じ） */}
+      {/* 左端のチェックはPCだけ。スマホはアバターがチェックに変わる（2026-12-17） */}
       {showCheck && (
       <button type="button" role="checkbox" aria-checked={isSel} aria-disabled={!canCheck} disabled={!canCheck} aria-label="このメールを選ぶ"
         title={canCheck ? undefined : "チャットを選んでいる間はメールを選べません"}
         onClick={() => { if (suppressClickRef.current) { suppressClickRef.current = false; return; } toggle(); }}
         className={`flex-shrink-0 -my-1.5 -ml-2 w-11 h-11 flex items-center justify-center ${canCheck ? "" : "opacity-30"}`}><CheckMark state={isSel} /></button>
       )}
+      {app.state.isMobile && <Avatar name={info?.label || email.from.split("<")[0].replace(/"/g, "").trim() || "Unknown"} selected={isSel} className="w-10 h-10 text-sm" />}
       <button
+        aria-pressed={kind !== null ? isSel : undefined}
         onClick={rowClick(toggle, () => { if (room) handleJumpToMessage(room, email.id, field); })}
         className="flex-1 min-w-0 text-left"
       >

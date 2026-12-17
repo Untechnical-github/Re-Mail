@@ -24,8 +24,16 @@ export function Logo({ className = "text-xl" }: { className?: string }) {
 }
 
 // ---- アバター（名前の頭文字と色。/api/avatar と同じ見た目を、通信せずに描く。app/lib/chatListUi.ts） ----
-// 大きさは className で決める（一覧の行は48px／タッチ端末52px、トークのヘッダー40px、吹き出しの横32px）
-export function Avatar({ name, className = "w-12 h-12 text-lg" }: { name: string; className?: string }) {
+// 大きさは className で決める（一覧の行は48px／タッチ端末52px、トークのヘッダー40px、吹き出しの横32px）。
+// selected（スマホの選択モードで選んだもの）は、同じ大きさの丸のまま中身をチェックに変える（左に選択ボタンを足さないので行の位置が動かない。2026-12-17）
+export function Avatar({ name, className = "w-12 h-12 text-lg", selected = false }: { name: string; className?: string; selected?: boolean }) {
+  if (selected) {
+    return (
+      <span aria-hidden="true" className={cx("flex-shrink-0 rounded-full flex items-center justify-center bg-primary text-white select-none", className)}>
+        <svg viewBox="0 0 24 24" className="w-1/2 h-1/2" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M4.5 12.5l5 5 10-11" /></svg>
+      </span>
+    );
+  }
   return (
     <span aria-hidden="true" className={cx("flex-shrink-0 rounded-full flex items-center justify-center text-white font-bold select-none", className)}
       style={{ background: `hsl(${avatarHue(name)}, 55%, 45%)` }}>

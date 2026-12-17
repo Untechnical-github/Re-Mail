@@ -454,7 +454,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const isSelected = state.selectedIds.includes(email.id);
                     const senderName = email.from.split("<")[0].replace(/"/g, "").trim() || "Unknown";
                     const dateText = new Date(email.date).toLocaleString("ja-JP", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-                    const partnerAvatar = !isMe && !inMsgSelection && <Avatar name={senderName} className="w-8 h-8 text-sm mb-6" />;
+                    // スマホは選択モード中もアバターの場所を残し、選んだものだけチェックに変える（吹き出しの位置が動かない。2026-12-17）。PCは従来どおり選択モード中は出さない
+                    const partnerAvatar = !isMe && (state.isMobile || !inMsgSelection) && <Avatar name={senderName} selected={state.isMobile && inMsgSelection && isSelected} className="w-8 h-8 text-sm mb-6" />;
 
                     // 表示中の場所（受信箱＋送信済み）のメールか。ほかの場所のメールは、読み込みボタンを押すまで中身を出さない
                     // 「完全に非表示」の場所のメールは、出さず読み込みボタンも出さない（共通設定。README §13.2）
@@ -512,8 +513,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const hasBody = !!email.body && !!email.body.trim();
                     // スター・重要マーク・Gmail のラベル（README §14.4）。ラベルの名前はそのアカウントのラベルの一覧から
                     const userLabels = messageUserLabels(email, state.labelsByAccount[email.accountId || auth.session?.user?.email || ""]?.labels);
-                    // チェックは選択モード中と、マウスのある端末（押すと選択モードに入る）で出す。タッチ端末は長押しのメニューの「選択」から入る
-                    const showCheck = inMsgSelection || state.hasMouse;
+                    // チェックはPC（マウスのある端末。押すと選択モードに入る）だけ左に出す。スマホはアバターをチェックに変える（自分の吹き出しは左端に重ねて出し、位置を動かさない）
+                    const showCheck = !state.isMobile && (inMsgSelection || state.hasMouse);
                     const onCheck = (shiftKey: boolean) => {
                       if (isActionGrayedOut) return;
                       if (shiftKey && lastMsgIdxRef.current >= 0 && inMsgSelection) {
@@ -546,6 +547,10 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                           </button>
                         )}
                         {partnerAvatar}
+                        {/* 自分の吹き出しにはアバターが無いので、スマホで選んだときだけ左端にチェックの丸を重ねる（場所を取らないので吹き出しは動かない） */}
+                        {state.isMobile && inMsgSelection && isSelected && isMe && (
+                          <span className="absolute left-0 top-1/2 -translate-y-1/2 pointer-events-none"><Avatar name={senderName} selected className="w-8 h-8 text-sm" /></span>
+                        )}
 
                         <div data-bubble-id={email.id} className={`flex flex-col max-w-[78%] min-w-0 ${isMe ? 'items-end' : 'items-start'}`}>
                            {(email.replyToId || email.inReplyTo) && (
