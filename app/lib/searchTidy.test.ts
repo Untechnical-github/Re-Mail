@@ -150,11 +150,12 @@ describe("7. カテゴリ→タブ（検索だけ）・スター・重要マー�
     expect(emailInSearchTabs(["group", "starred"], "r2", { starred: false }, roomsOf, filterOf)).toBe(false);
     expect(emailInSearchTabs([], undefined, { starred: false }, roomsOf, filterOf)).toBe(true);
   });
-  it("タブの判定は一覧と同じ仕組み（listForChatTab・tabEmailFilter）を使い、タブだけでは検索できない", () => {
+  it("タブの判定は一覧と同じ仕組み（listForChatTab・tabEmailFilter）を使い、タブだけでも検索できる", () => {
     const s = search();
     expect(s).toContain("app.computed.listForChatTab(tab, ALL_ACCOUNT_TAB)");
     expect(s).toContain("app.computed.tabEmailFilter(tab)");
-    expect(s).not.toContain("|| pickedTabs.length > 0");
+    expect(s).toContain("tabs: pickedTabs");
+    expect(s).toContain("|| pickedTabs.length > 0");
   });
   it("タブの条件の画面（TabEdit）は今までどおり search を付けずに使う", () => {
     expect(read("app/components/modals/TabEdit.tsx")).toContain("<ConditionSetForm value={draft} onChange={setDraft} showText={false} ownAddressOptions={ownOptions} />");
@@ -229,11 +230,10 @@ describe("8・10. 宛先の人数は数字だけの下限・上限（添付の�
     expect(f).not.toContain('label="添付のサイズ"');
     expect(f).not.toContain("宛て先の人数");
     expect(f).toContain("下限が上限を超えています");
-    // アドレス・タブ・場所・方向を変えただけでは検索できない。ただし場所で受信箱が選択されていないときは除く（2026-12-17 本人訂正）。
-    // 対象が多すぎる条件（宛先の役割で To を含む・メーリングリスト経由／未読既読／形式／返信／転送〔設定に関わらず〕・添付「なし」）も押せる理由にならない（2026-12-17 本人指示）。
+    // 検索の制限は全部外した（2026-12-17 本人指示）。アドレス・タブ・場所・方向を変えただけでも、
+    // 対象が多い条件だけでも検索できる。初期状態と数字の範囲が逆のときだけ押せない。
     // 判定は lib/searchRun.ts の canRunSearch（searchRun.test.ts）
-    expect(search()).toContain("const canSearch = canRunSearch({ keyword, set: setForServer, boxes, rangeError });");
-    expect(search()).not.toContain("boxesChanged");
+    expect(search()).toContain("const canSearch = canRunSearch({ keyword, set: setForServer, boxes, defaultBoxes: defaultBoxes(), addrFilter, tabs: pickedTabs, rangeError });");
   });
 });
 

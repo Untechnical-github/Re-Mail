@@ -58,7 +58,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const [applied, setApplied] = useState<AppliedSearch | null>(null);
   const [sortOrder, setSortOrder] = useState<SearchSort>("newest");
   // 場所の絞り込みの初期値は、表示中の場所にアーカイブを足したもの（アーカイブしたチャットは検索から開くため。visibleBoxes.ts の searchBoxDefaults）
-  // 場所は「詳細条件」の中で選ぶ（何も選ばなければすべての場所）。受信箱が選択されていなければ、語が無くても探せる（下の canSearch）
+  // 場所は「詳細条件」の中で選ぶ（何も選ばなければすべての場所）。初期値から変えただけでも探せる（下の canSearch）
   // 場所の選択肢に送信済みは無い（方向で選ぶ）。初期値のまま探すときだけ、一覧に出している送信済みも含める（searchBoxesWithSent）
   const defaultBoxesAll = (): BoxKey[] => {
     const d = searchBoxDefaults({ inbox: checkInbox, archive: checkArchive, sent: checkSent, spam: checkSpam, trash: checkTrash });
@@ -204,13 +204,14 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   // 詳細条件・場所はチャットの検索にかからないので、roomTerm には付けずに別に探す
   const { keyword: serverKeyword, term: targetTerm, branchTerms, roomTerm } = targetQuery(targets, mode, keyword);
   const basePlan = planServerSearch({ keyword: serverKeyword, marks: EMPTY_SEARCH_MARKS, set: setForServer, boxes: searchBoxes, defaultBoxes: defaultBoxesAll() });
-  const serverPlan = { enabled: basePlan.enabled || !!targetTerm || !!roomTerm, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm || !!roomTerm };
+  // アドレス・タブだけを選んだときも、Gmail から取り込んで手元で絞る（式にはできないので narrowed は付けない）
+  const serverPlan = { enabled: basePlan.enabled || !!targetTerm || !!roomTerm || addrFilter.length > 0 || pickedTabs.length > 0, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm || !!roomTerm };
   // 下限が上限を超えた数字の範囲（宛先の人数）があるときは押せない（欄の下で伝える）
   const rangeError = rangeInverted(set0.recipientCount, MAX_SEARCH_RECIPIENTS);
-  // 「検索」を押せるかは lib/searchRun.ts の canRunSearch：語があるか、十分に絞れる詳細条件があるか、
-  // 場所で受信箱が選択されていないときだけ。アドレス・タブ・場所・方向を変えただけでは押せず、
-  // 宛先の役割で To を含む選択・メーリングリスト経由／未読既読／形式／返信／転送（いずれも設定に関わらず）・添付「なし」も押せる理由にならない（2026-12-17 本人指示）
-  const canSearch = canRunSearch({ keyword, set: setForServer, boxes, rangeError });
+  // 「検索」を押せるかは lib/searchRun.ts の canRunSearch：キーワードか条件を1つでも選んでいれば押せる。
+  // アドレス・タブ・場所・方向を変えただけでも、対象が多い条件だけでも押せる（2026-12-17 本人指示で制限を全部外した）。
+  // キーワードも条件も何も無い初期状態と、数字の範囲が逆のときだけ押せない
+  const canSearch = canRunSearch({ keyword, set: setForServer, boxes, defaultBoxes: defaultBoxes(), addrFilter, tabs: pickedTabs, rangeError });
   // 選んだタブに出るチャットと、タブの対象メールの判定（一覧と同じ useMailApp の listForChatTab・tabEmailFilter。アドレスのタブは「すべて」で見る）。
   // タブごとのチャットの集合は1回の判定の中で使い回す
   const tabRoomsCache = () => {

@@ -77,81 +77,69 @@ describe("含む／含まないの判定", () => {
   });
 });
 
-describe("検索ボタンを押せる条件（2026-12-17。対象が多すぎる検索はできない）", () => {
+describe("検索ボタンを押せる条件（2026-12-17。制限を全部外した）", () => {
   const inbox = ["inbox", "archive"] as const;
   const run = (set: Parameters<typeof canRunSearch>[0]["set"], o: Partial<Parameters<typeof canRunSearch>[0]> = {}) =>
-    canRunSearch({ keyword: "", set, boxes: [...inbox], ...o });
+    canRunSearch({ keyword: "", set, boxes: [...inbox], defaultBoxes: [...inbox], ...o });
   it("キーワードがあれば押せる。数字の範囲が逆なら押せない", () => {
     expect(run(undefined, { keyword: "見積" })).toBe(true);
     expect(run({ recipientRoles: ["to"] }, { keyword: "見積" })).toBe(true);
     expect(run(undefined, { keyword: "見積", rangeError: true })).toBe(false);
+    expect(run({ recipientCount: { min: 2, max: 1 } }, { rangeError: true })).toBe(false);
   });
-  it("アドレス・タブ・場所・方向を変えただけでは押せない（場所・方向は条件セットの中）", () => {
+  it("キーワードも条件も何も無い初期状態では押せない", () => {
     expect(run(undefined)).toBe(false);
     expect(run({})).toBe(false);
-    expect(run({ direction: "received" })).toBe(false);
-    expect(run({ direction: "sent" })).toBe(false);
-    expect(run({ boxes: ["inbox"] })).toBe(false);
+    expect(run(undefined, { boxes: [...inbox].reverse() })).toBe(false);
+    expect(run(undefined, { addrFilter: [], tabs: [] })).toBe(false);
+    // 廃止したサイズ条件が古い入力に残っていても、検索の理由にしない
+    expect(run({ size: { comparison: "larger", bytes: 1024 } } as never)).toBe(false);
+    expect(run({ sizeRangeMb: { max: 10 } } as never)).toBe(false);
   });
-  it("場所で受信箱が選択されていなければ、語が無くても押せる", () => {
+  it("アドレス・タブ・場所・方向を変えただけでも押せる", () => {
+    expect(run(undefined, { addrFilter: ["a@example.com"] })).toBe(true);
+    expect(run(undefined, { tabs: ["starred"] })).toBe(true);
+    expect(run(undefined, { boxes: ["inbox"] })).toBe(true);
     expect(run(undefined, { boxes: ["archive"] })).toBe(true);
     expect(run(undefined, { boxes: ["spam", "trash"] })).toBe(true);
     expect(run(undefined, { boxes: [] })).toBe(true);
-    expect(run({ recipientRoles: ["to"], hasAttachment: false }, { boxes: ["trash"] })).toBe(true);
+    expect(run({ direction: "received" })).toBe(true);
+    expect(run({ direction: "sent" })).toBe(true);
+    expect(run({ boxes: ["inbox"] })).toBe(true);
   });
-  it("対象が多すぎる条件は、それだけでは押せない", () => {
-    expect(run({ recipientRoles: ["to"] })).toBe(false);
-    expect(run({ recipientRoles: ["to", "cc"] })).toBe(false);
-    expect(run({ recipientRoles: ["to", "cc", "bcc"] })).toBe(false);
-    expect(run({ recipientRole: "to" })).toBe(false);
-    expect(run({ isMailingList: true })).toBe(false);
-    expect(run({ isMailingList: false })).toBe(false);
-    expect(run({ isForward: true })).toBe(false);
-    expect(run({ isForward: false })).toBe(false);
-    expect(run({ isReply: true })).toBe(false);
-    expect(run({ isReply: false })).toBe(false);
-    expect(run({ isUnread: true })).toBe(false);
-    expect(run({ isUnread: false })).toBe(false);
-    expect(run({ format: "html" })).toBe(false);
-    expect(run({ format: "text" })).toBe(false);
-    expect(run({ hasAttachment: false })).toBe(false);
-    expect(run({ hasLink: true })).toBe(false);
-    expect(run({ hasLink: false })).toBe(false);
-    expect(run({ recipientCount: { max: 1 } })).toBe(false);
-    expect(run({ recipientCount: { min: 0, max: 1 } })).toBe(false);
-    expect(run({ recipientCount: { max: 2 } })).toBe(false);
-    expect(run({ recipientCount: { min: 0, max: 2 } })).toBe(false);
-    expect(run({ recipientCount: { min: 1 } })).toBe(false);
-    expect(run({ recipientCount: { min: 1, max: 1 } })).toBe(false);
-    // 廃止したサイズ条件が古い入力に残っていても、検索の理由にしない
-    expect(run({ size: { comparison: "larger", bytes: 1024 } } as never)).toBe(false);
+  it("対象が多い条件だけでも押せる", () => {
+    expect(run({ recipientRoles: ["to"] })).toBe(true);
+    expect(run({ recipientRoles: ["to", "cc"] })).toBe(true);
+    expect(run({ recipientRoles: ["to", "cc", "bcc"] })).toBe(true);
+    expect(run({ recipientRole: "to" })).toBe(true);
+    expect(run({ isMailingList: true })).toBe(true);
+    expect(run({ isMailingList: false })).toBe(true);
+    expect(run({ isForward: true })).toBe(true);
+    expect(run({ isForward: false })).toBe(true);
+    expect(run({ isReply: true })).toBe(true);
+    expect(run({ isReply: false })).toBe(true);
+    expect(run({ isUnread: true })).toBe(true);
+    expect(run({ isUnread: false })).toBe(true);
+    expect(run({ format: "html" })).toBe(true);
+    expect(run({ format: "text" })).toBe(true);
+    expect(run({ hasAttachment: false })).toBe(true);
+    expect(run({ hasLink: true })).toBe(true);
+    expect(run({ hasLink: false })).toBe(true);
+    expect(run({ recipientCount: { max: 1 } })).toBe(true);
+    expect(run({ recipientCount: { min: 0, max: 1 } })).toBe(true);
+    expect(run({ recipientCount: { max: 2 } })).toBe(true);
+    expect(run({ recipientCount: { min: 0, max: 2 } })).toBe(true);
+    expect(run({ recipientCount: { min: 1 } })).toBe(true);
+    expect(run({ recipientCount: { min: 1, max: 1 } })).toBe(true);
   });
-  it("対象が多すぎる条件を全部合わせても、方向・場所を足しただけでも押せない", () => {
-    expect(run({
-      recipientRoles: ["to", "cc"], isMailingList: true, isUnread: true, format: "html", isForward: true, isReply: true, hasAttachment: false, hasLink: true,
-      recipientCount: { min: 0, max: 2 },
-    })).toBe(false);
-    expect(run({
-      recipientRoles: ["to"], isMailingList: false, isUnread: false, format: "text", isForward: false, isReply: false, hasAttachment: false, hasLink: false,
-      recipientCount: { min: 1, max: 1 }, direction: "received", boxes: ["inbox", "archive"],
-    })).toBe(false);
-  });
-  it("十分に絞れる条件があれば押せる（対象が多すぎる条件と一緒でも）", () => {
+  it("ほかの条件でも押せる", () => {
     expect(run({ recipientRoles: ["cc"] })).toBe(true);
     expect(run({ recipientRoles: ["cc", "bcc"] })).toBe(true);
     expect(run({ hasAttachment: true })).toBe(true);
     expect(run({ dateRange: { from: "2026-12-01" } })).toBe(true);
     expect(run({ dateRange: { to: "2026-12-01" } })).toBe(true);
-    expect(run({ recipientRoles: ["to"], hasAttachment: true, isUnread: false, format: "html", isReply: true, isForward: true })).toBe(true);
-    expect(run({ hasLink: true, dateRange: { from: "2026-12-01" } })).toBe(true);
-    expect(run({ hasLink: false }, { keyword: "見積" })).toBe(true);
-    expect(run({ isMailingList: true, hasAttachment: true })).toBe(true);
-    expect(run({ isMailingList: true }, { keyword: "見積" })).toBe(true);
-    expect(run({ isUnread: true, format: "text", isReply: false, isForward: false }, { keyword: "見積" })).toBe(true);
     expect(run({ recipientCount: { min: 2 } })).toBe(true);
     expect(run({ recipientCount: { min: 2, max: 3 } })).toBe(true);
-    expect(run({ recipientCount: { max: 2 }, hasAttachment: true })).toBe(true);
-    expect(run({ recipientCount: { max: 2 } }, { keyword: "見積" })).toBe(true);
   });
 });
 
