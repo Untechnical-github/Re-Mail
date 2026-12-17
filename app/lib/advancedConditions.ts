@@ -63,10 +63,6 @@ export function sanitizeConditionSet(v: unknown): ConditionSet | null {
   if (typeof o.datePreset === "string" && (DATE_PRESETS as readonly string[]).includes(o.datePreset)) set.datePreset = o.datePreset as DatePreset;
   if (typeof o.attachmentType === "string" && (ATTACHMENT_KINDS as readonly string[]).includes(o.attachmentType)) set.attachmentType = o.attachmentType as AttachmentKind;
   if (typeof o.attachmentName === "string" && o.attachmentName.trim()) set.attachmentName = o.attachmentName.trim().slice(0, MAX_KEYWORD_CHARS);
-  if (o.size && typeof o.size === "object") {
-    const z = o.size as Record<string, unknown>;
-    if ((z.comparison === "larger" || z.comparison === "smaller") && typeof z.bytes === "number" && Number.isInteger(z.bytes) && z.bytes > 0 && z.bytes <= SIZE_MAX) set.size = { comparison: z.comparison, bytes: z.bytes };
-  }
   // 条件が1つも無いセットは「すべてのメールに一致」になるので置かない
   return Object.keys(set).length > 0 ? set : null;
 }
@@ -77,7 +73,6 @@ export const DATE_PRESETS: readonly DatePreset[] = ["today", "yesterday", "7d", 
 export const DATE_PRESET_LABELS: Record<DatePreset, string> = { today: "今日", yesterday: "昨日", "7d": "直近7日", "30d": "直近30日", thisWeek: "今週", thisMonth: "今月", thisYear: "今年" };
 export const ATTACHMENT_KINDS: readonly AttachmentKind[] = ["image", "pdf", "document", "spreadsheet", "presentation", "archive", "audio", "video", "calendar"];
 export const ATTACHMENT_KIND_LABELS: Record<AttachmentKind, string> = { image: "画像", pdf: "PDF", document: "文書", spreadsheet: "表計算", presentation: "プレゼン", archive: "圧縮ファイル", audio: "音声", video: "動画", calendar: "カレンダー（.ics）" };
-const SIZE_MAX = 2_147_483_647;
 
 // 場所・受け取ったアドレスを整える（知らない場所・アドレスでないものは捨てる。重なりなし・上限まで）
 function sanitizeBoxes(v: unknown): FindBarBoxKey[] {
@@ -119,7 +114,10 @@ export function searchBoxesWithSent(boxes: readonly FindBarBoxKey[], shownDefaul
 
 // 空の語・空の期間・空の添付名・空の場所を落とした条件セット（何も無ければ null。画面の入力から作るとき）
 export function cleanConditionSet<S extends AdvancedSet>(s: S): S | null {
-  const next: S = { ...s };
+  const next: S & { size?: unknown; sizeRangeMb?: unknown } = { ...s };
+  // 廃止したサイズ条件は、保存済みタブ・復元された古い入力に残っていても使わない（2026-12-17）
+  delete next.size;
+  delete next.sizeRangeMb;
   if (next.boxes !== undefined && next.boxes.length === 0) delete next.boxes;
   if (next.ownAddresses !== undefined && next.ownAddresses.length === 0) delete next.ownAddresses;
   const rules = (s.textRules || []).filter(r => r.keyword.trim());
@@ -160,9 +158,7 @@ export function normalizeRange(r: NumberRange | undefined, limit: number): Numbe
 export function searchAdvanced(c: AdvancedCriteria): AdvancedCriteria {
   const raw = c.conditionSets[0];
   if (!raw) return { ...c, conditionSets: [] };
-  const withRanges: AdvancedSet & { sizeRangeMb?: unknown } = { ...raw };
-  // 廃止した添付のサイズは、復元された古い入力に残っていても判定・取り込みに使わない（2026-12-17）
-  delete withRanges.sizeRangeMb;
+  const withRanges: AdvancedSet = { ...raw };
   const people = normalizeRange(raw.recipientCount, MAX_SEARCH_RECIPIENTS);
   if (people) withRanges.recipientCount = people; else delete withRanges.recipientCount;
   const first = cleanConditionSet(withRanges);
@@ -207,7 +203,7 @@ export function advancedNeedsContent(c: AdvancedCriteria): boolean {
 }
 
 // 本文が要る条件のとき、判定のために本文を取るメール（本文を取っていない・ほかの絞り込みに合うもの）。新しい順に limit 通まで
-// ヘッダー・大きさが分からない（古いキャッシュの）メールも、取り直す対象にする（サイズ・メーリングリストの条件）
+// ヘッダーが分からない（古いキャッシュの）メールも、取り直す対象にする（メーリングリストの条件）
 export function emailsNeedingBodyForAdvanced(c: AdvancedCriteria, candidates: readonly Email[], limit: number): Email[] {
   const content = advancedNeedsContent(c);
   const needs = (e: Email) => (content && !!e.partial) || c.conditionSets.some(s => setNeedsHeaderInfo(s, e));

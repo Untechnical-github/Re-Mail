@@ -24,7 +24,7 @@ import { isScopeMissing } from "../../lib/gmailScopeError";
 // 詳細を画面向けの形にする（lite=1 は本文なし。README §11.1）。lite の判定はリクエストごとなので、読み取りの関数の中で束ねる
 const parseWith = (lite: boolean) => (m: GmailMessage) => (lite ? parseMessageLite(m) : parseMessageDetail(m));
 // messages.get のクエリ（? のあと）。lite は format=metadata（必要なヘッダーだけ。messageParse.ts）、そうでなければ本文込み（full）
-const DETAIL_QUERY = `fields=${encodeURIComponent("id,threadId,snippet,labelIds,internalDate,sizeEstimate,payload(headers,parts,body)")}`;
+const DETAIL_QUERY = `fields=${encodeURIComponent("id,threadId,snippet,labelIds,internalDate,payload(headers,parts,body)")}`;
 const detailQuery = (lite: boolean) => (lite ? liteMessageQuery() : DETAIL_QUERY);
 // rateLimited：取れなかった理由に利用上限・一時的な障害が含まれる（画面が「上限に触れているため待っている」と伝えるのに使う）
 type BatchDetailResult = { messages: GmailMessage[]; missing: string[]; failed: string[]; unauthorized: boolean; rateLimited: boolean };
@@ -757,7 +757,7 @@ export async function GET(request: Request) {
     const only = new Set((searchParams.get("only") || "").split(",").filter(id => /^[0-9a-f]{6,32}$/i.test(id)).slice(0, 100));
     try {
       const res = await fetchWithRetry(
-        `https://gmail.googleapis.com/gmail/v1/users/me/threads/${threadParam}?format=full&fields=${encodeURIComponent("id,messages(id,threadId,snippet,labelIds,internalDate,sizeEstimate,payload(headers,parts,body))")}`,
+        `https://gmail.googleapis.com/gmail/v1/users/me/threads/${threadParam}?format=full&fields=${encodeURIComponent("id,messages(id,threadId,snippet,labelIds,internalDate,payload(headers,parts,body))")}`,
         { headers: { Authorization: `Bearer ${accessToken}` } },
         1, true,
       );
@@ -816,7 +816,7 @@ export async function GET(request: Request) {
       if (!hit) return NextResponse.json({ found: false });
 
       const detailRes = await fetchWithRetry(
-        `https://gmail.googleapis.com/gmail/v1/users/me/messages/${hit.id}?fields=id,threadId,snippet,labelIds,internalDate,sizeEstimate,payload(headers,parts,body)`,
+        `https://gmail.googleapis.com/gmail/v1/users/me/messages/${hit.id}?fields=id,threadId,snippet,labelIds,internalDate,payload(headers,parts,body)`,
         { headers: { Authorization: `Bearer ${accessToken}` } }
       );
       if (!detailRes.ok) return NextResponse.json({ found: false });

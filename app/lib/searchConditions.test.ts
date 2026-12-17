@@ -48,19 +48,18 @@ describe("新しい詳細条件の判定", () => {
     expect(criteriaNeedsContent({ conditionSets: [{ isCalendarInvite: true }] })).toBe(true);
     expect(hasCalendarPart({ mimeType: "multipart/mixed", parts: [{ mimeType: "text/plain" }, { mimeType: "text/calendar" }] })).toBe(true);
   });
-  it("サイズ・メーリングリストは、分からない（古いキャッシュの）メールに一致させず、取り直す対象にする", () => {
-    expect(match(mail({ id: "1", sizeEstimate: 3_000_000 }), { size: { comparison: "larger", bytes: 2_000_000 } })).toBe(true);
-    expect(match(mail({ id: "2", sizeEstimate: 1_000 }), { size: { comparison: "larger", bytes: 2_000_000 } })).toBe(false);
-    expect(match(mail({ id: "3" }), { size: { comparison: "smaller", bytes: 2_000_000 } })).toBe(false);
+  it("廃止したサイズ条件は保存済みタブに残っていても無視し、メーリングリストは分からない（古いキャッシュの）メールに一致させず、取り直す対象にする", () => {
+    const legacySize = { size: { comparison: "larger", bytes: 2_000_000 } } as unknown as ConditionSet;
+    expect(match(mail({ id: "1" }), legacySize)).toBe(true);
+    expect(setNeedsHeaderInfo(legacySize, mail({ id: "2" }))).toBe(false);
     expect(match(mail({ id: "4", listId: "<news.example.com>" }), { isMailingList: true })).toBe(true);
     expect(match(mail({ id: "5", listId: "" }), { isMailingList: false })).toBe(true);
     expect(match(mail({ id: "6" }), { isMailingList: false })).toBe(false);
     expect(setNeedsHeaderInfo({ isMailingList: true }, mail({ id: "7" }))).toBe(true);
     const list = [mail({ id: "a" }), mail({ id: "b", listId: "" })];
     expect(emailsNeedingBodyForAdvanced({ conditionSets: [{ isMailingList: true }] }, list, 5).map(e => e.id)).toEqual(["a"]);
-    // 軽い取得（metadata）で List-Id と大きさが分かる
-    const lite = parseMessageLite({ id: "m", threadId: "t", sizeEstimate: 1234, payload: { headers: [{ name: "List-Id", value: "<x.example.com>" }] } });
-    expect(lite.sizeEstimate).toBe(1234);
+    // 軽い取得（metadata）で List-Id が分かる
+    const lite = parseMessageLite({ id: "m", threadId: "t", payload: { headers: [{ name: "List-Id", value: "<x.example.com>" }] } });
     expect(lite.listId).toBe("<x.example.com>");
     expect(parseMessageLite({ id: "m", threadId: "t", payload: { headers: [] } }).listId).toBe("");
   });
@@ -73,8 +72,11 @@ describe("新しい詳細条件の判定", () => {
     expect(match(mail({ id: "4" }), { isGroup: false })).toBe(true);
   });
   it("値を整える：新しい条件も保存・読み戻せ、壊れた値は捨てる。Gmail のフィルターでは使えない", () => {
-    const set: ConditionSet = { recipientRole: "cc", datePreset: "7d", attachmentType: "pdf", attachmentName: "請求", size: { comparison: "larger", bytes: 1024 }, isStarred: true, isImportant: false, isGroup: true, isMailingList: false, isCalendarInvite: true };
+    const set: ConditionSet = { recipientRole: "cc", datePreset: "7d", attachmentType: "pdf", attachmentName: "請求", isStarred: true, isImportant: false, isGroup: true, isMailingList: false, isCalendarInvite: true };
     expect(sanitizeConditionSet(JSON.parse(JSON.stringify(set)))).toEqual(set);
+    // 保存済みタブに残る廃止したサイズ条件は読み捨てる
+    expect(sanitizeConditionSet({ ...set, size: { comparison: "larger", bytes: 1024 } })).toEqual(set);
+    expect(sanitizeConditionSet({ size: { comparison: "larger", bytes: 1024 } })).toBeNull();
     expect(sanitizeConditionSet({ recipientRole: "x", datePreset: "y", attachmentType: "z", size: { comparison: "larger", bytes: -1 } })).toBeNull();
     expect(unsupportedConditions({ isStarred: true })).toContain("検索・タブだけの条件");
   });
@@ -159,12 +161,12 @@ describe("カテゴリ・リンク・差出人のドメイン・場所", () => {
 });
 
 describe("端末のキャッシュに条件の判定に使う値を残す", () => {
-  it("本文のキャッシュ：招待・リンク・大きさ・List-Id", () => {
-    const entry = toBodyEntry(mail({ id: "a1", hasCalendar: true, hasLink: false, sizeEstimate: 10, listId: "" }), ME, ME, 1000)!;
-    expect(readBodyEntry(JSON.parse(JSON.stringify(entry)), ME, ME, "a1", 1000)!.email).toMatchObject({ hasCalendar: true, hasLink: false, sizeEstimate: 10, listId: "" });
+  it("本文のキャッシュ：招待・リンク・List-Id", () => {
+    const entry = toBodyEntry(mail({ id: "a1", hasCalendar: true, hasLink: false, listId: "" }), ME, ME, 1000)!;
+    expect(readBodyEntry(JSON.parse(JSON.stringify(entry)), ME, ME, "a1", 1000)!.email).toMatchObject({ hasCalendar: true, hasLink: false, listId: "" });
   });
-  it("一覧のキャッシュ：大きさ・List-Id（無いと分かっている \"\" も）", () => {
-    const c = toCachedEmail(mail({ id: "a1", sizeEstimate: 10, listId: "" }));
-    expect(c).toMatchObject({ sizeEstimate: 10, listId: "" });
+  it("一覧のキャッシュ：List-Id（無いと分かっている \"\" も）", () => {
+    const c = toCachedEmail(mail({ id: "a1", listId: "" }));
+    expect(c).toMatchObject({ listId: "" });
   });
 });

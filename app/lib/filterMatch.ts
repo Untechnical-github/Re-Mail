@@ -111,8 +111,6 @@ export type ConditionSet = {
   // 添付の種類・ファイル名の語（拡張子も含む。本文を取ったメールだけで判定）
   attachmentType?: AttachmentKind;
   attachmentName?: string;
-  // 大きさ（Gmail の sizeEstimate。分からないメールは一致させない）
-  size?: { comparison: "larger" | "smaller"; bytes: number };
   // スター付き・重要マーク（Gmail の STARRED / IMPORTANT）
   isStarred?: boolean;
   isImportant?: boolean;
@@ -363,10 +361,6 @@ function matchesExtraConditions(email: MatchableEmail, set: ConditionSet, isSent
     const ok = (email.attachments || []).some(a => { const k = attachmentKindOf(a); return !!k && kinds.includes(k); });
     if (!ok && !(kinds.includes("calendar") && email.hasCalendar)) return false;
   }
-  if (set.size) {
-    if (typeof email.sizeEstimate !== "number") return false;
-    if (set.size.comparison === "larger" ? !(email.sizeEstimate > set.size.bytes) : !(email.sizeEstimate < set.size.bytes)) return false;
-  }
   if (set.isStarred !== undefined && !!email.labelIds?.includes("STARRED") !== set.isStarred) return false;
   if (set.isImportant !== undefined && !!email.labelIds?.includes("IMPORTANT") !== set.isImportant) return false;
   if (set.isGroup !== undefined && (otherParticipantCount(email, mine, isSent) >= 2) !== set.isGroup) return false;
@@ -413,9 +407,9 @@ export function normalizeDomain(input: string): string {
   return d.length > 0 && d.length <= 255 && !/[\s<>"(),;:]/.test(d) ? d : "";
 }
 
-// ヘッダー・大きさが分からない（古いキャッシュの）メールでは判定できない条件か。分からないメールは一致させず、取り直す対象にする
+// ヘッダーが分からない（古いキャッシュの）メールでは判定できない条件か。分からないメールは一致させず、取り直す対象にする
 export function setNeedsHeaderInfo(set: ConditionSet, email: MatchableEmail): boolean {
-  return (!!set.size && typeof email.sizeEstimate !== "number") || (set.isMailingList !== undefined && typeof email.listId !== "string");
+  return set.isMailingList !== undefined && typeof email.listId !== "string";
 }
 
 // 本文を取ってからでないと判断できない条件があるか（本文の語・転送・HTML かテキストか・添付・返信。

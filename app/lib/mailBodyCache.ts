@@ -70,7 +70,6 @@ export function toBodyEntry(e: Email, owner: string, account: string, now: numbe
   if (e.hasHtml !== undefined) email.hasHtml = !!e.hasHtml;
   if (e.hasCalendar !== undefined) email.hasCalendar = e.hasCalendar;
   if (e.hasLink !== undefined) email.hasLink = e.hasLink;
-  if (typeof e.sizeEstimate === "number") email.sizeEstimate = e.sizeEstimate;
   if (typeof e.listId === "string") email.listId = e.listId;
   if (e.htmlLinks) email.htmlLinks = e.htmlLinks.slice(0, LINKS_MAX).map(l => ({ text: l.text, href: l.href }));
   if (e.attachments) email.attachments = e.attachments.slice(0, ATTACHMENTS_MAX).map(a => ({ filename: a.filename, mimeType: a.mimeType, size: a.size, attachmentId: a.attachmentId }));
@@ -114,7 +113,6 @@ export function readBodyEntry(v: unknown, owner: string, account: string, id: st
   if (typeof r.hasHtml === "boolean") email.hasHtml = r.hasHtml;
   if (typeof r.hasCalendar === "boolean") email.hasCalendar = r.hasCalendar;
   if (typeof r.hasLink === "boolean") email.hasLink = r.hasLink;
-  const sizeEstimate = num(r.sizeEstimate); if (sizeEstimate !== undefined) email.sizeEstimate = sizeEstimate;
   const listId = str(r.listId, 320); if (listId !== undefined) email.listId = listId;
   if (Array.isArray(r.htmlLinks)) {
     email.htmlLinks = r.htmlLinks.slice(0, LINKS_MAX).flatMap(l => {

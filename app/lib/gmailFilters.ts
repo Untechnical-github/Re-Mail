@@ -53,7 +53,7 @@ export function unsupportedConditions(set: ConditionSet): string[] {
   if (set.format !== undefined) out.push("HTML／テキスト");
   if (set.dateRange) out.push("期間");
   // 検索・タブだけの条件（フィルターの画面には出ないが、念のため）
-  if (set.recipientRole || set.datePreset || set.attachmentType || set.attachmentName || set.size || set.isStarred !== undefined || set.isImportant !== undefined
+  if (set.recipientRole || set.datePreset || set.attachmentType || set.attachmentName || set.isStarred !== undefined || set.isImportant !== undefined
     || set.isGroup !== undefined || set.isMailingList !== undefined || set.isCalendarInvite !== undefined
     || set.category !== undefined || set.hasLink !== undefined || set.fromDomain !== undefined || set.recipientCount || set.recipientRoles?.length || set.attachmentTypes?.length) out.push("検索・タブだけの条件");
   for (const r of set.textRules || []) if (r && !cleanKeyword(r.keyword)) out.push("使えない文字だけの語");

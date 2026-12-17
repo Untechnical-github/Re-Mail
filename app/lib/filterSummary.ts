@@ -10,7 +10,6 @@ const ROLE: Record<"to" | "cc" | "bcc", string> = { to: "To", cc: "Cc", bcc: "Bc
 const CATEGORY: Record<string, string> = { primary: "メイン", promotions: "プロモーション", social: "ソーシャル", updates: "新着", forums: "フォーラム" };
 const PRESET: Record<string, string> = { today: "今日", yesterday: "昨日", "7d": "直近7日", "30d": "直近30日", thisWeek: "今週", thisMonth: "今月", thisYear: "今年" };
 const KIND: Record<string, string> = { image: "画像", pdf: "PDF", document: "文書", spreadsheet: "表計算", presentation: "プレゼン", archive: "圧縮", audio: "音声", video: "動画", calendar: "ics" };
-const fmtSize = (b: number) => (b % 1048576 === 0 ? `${b / 1048576}MB` : b % 1024 === 0 ? `${b / 1024}KB` : `${b}バイト`);
 // 2026-12-13 に足した条件の短い表現（long は要約、short はタブの名前）
 function extraLabels(set: ConditionSet, long: boolean): string[] {
   const p: string[] = [];
@@ -21,7 +20,6 @@ function extraLabels(set: ConditionSet, long: boolean): string[] {
   if (set.datePreset) p.push(PRESET[set.datePreset]);
   if (set.attachmentType) p.push(long ? `添付の種類: ${KIND[set.attachmentType]}` : KIND[set.attachmentType]);
   if (set.attachmentName) p.push(long ? `添付の名前に「${set.attachmentName}」` : set.attachmentName);
-  if (set.size) p.push(`${fmtSize(set.size.bytes)}${set.size.comparison === "larger" ? "より大きい" : "より小さい"}`);
   if (set.isStarred !== undefined) p.push(set.isStarred ? "スター付き" : "スターなし");
   if (set.isImportant !== undefined) p.push(set.isImportant ? "重要" : "重要でない");
   if (set.isGroup !== undefined) p.push(set.isGroup ? "グループ宛て" : "個人宛て");

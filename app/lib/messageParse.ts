@@ -14,7 +14,7 @@ export type GmailMessagePart = {
   body?: { data?: string; size?: number; attachmentId?: string };
   parts?: GmailMessagePart[];
 };
-export type GmailMessage = { id: string; threadId: string; snippet?: string; labelIds?: string[]; internalDate?: string; sizeEstimate?: number; payload?: GmailMessagePart };
+export type GmailMessage = { id: string; threadId: string; snippet?: string; labelIds?: string[]; internalDate?: string; payload?: GmailMessagePart };
 
 // 入力の上限。超えた分は処理せず打ち切る（壊れたメールや悪意のあるメールで Worker や画面を固めないため）
 export const LIMITS = {
@@ -419,10 +419,9 @@ function parseHeaderFields(message: GmailMessage) {
   const references = getHeader(headers, "References") || undefined;
   const internalDate = parseInternalDate(message.internalDate);
   const receivedAt = topReceivedTime(headers);
-  // メーリングリスト経由か（List-Id。無ければ "" ＝無いと分かっている）。大きさは Gmail の sizeEstimate（検索・タブの条件にだけ使う）
+  // メーリングリスト経由か（List-Id。無ければ "" ＝無いと分かっている）
   const listId = (getHeader(headers, "List-Id") || "").slice(0, 320);
-  const sizeEstimate = typeof message.sizeEstimate === "number" && Number.isFinite(message.sizeEstimate) ? message.sizeEstimate : undefined;
-  return { id: message.id, threadId: message.threadId, subject, from, to, cc, bcc, deliveredTo, replyTo, date, internalDate, receivedAt, labelIds, messageIdHeader, references, listId, ...(sizeEstimate !== undefined ? { sizeEstimate } : {}) };
+  return { id: message.id, threadId: message.threadId, subject, from, to, cc, bcc, deliveredTo, replyTo, date, internalDate, receivedAt, labelIds, messageIdHeader, references, listId };
 }
 
 export function parseMessageDetail(message: GmailMessage) {
@@ -460,8 +459,7 @@ export function parseMessageDetail(message: GmailMessage) {
 export const LITE_METADATA_HEADERS = [
   "From", "To", "Cc", "Bcc", "Subject", "Date", "Message-ID", "In-Reply-To", "References", "Reply-To", "Delivered-To", "Received", "List-Id",
 ] as const;
-// sizeEstimate は検索・タブのサイズの条件に使う（同じ取得の中の値なので、呼び出しも利用量も増えない）
-export const LITE_MESSAGE_FIELDS = "id,threadId,snippet,labelIds,internalDate,sizeEstimate,payload/headers";
+export const LITE_MESSAGE_FIELDS = "id,threadId,snippet,labelIds,internalDate,payload/headers";
 // messages.get のクエリ（? のあと）。バッチの中の1通ごとに付ける
 export function liteMessageQuery(): string {
   return `format=metadata&${LITE_METADATA_HEADERS.map(h => `metadataHeaders=${encodeURIComponent(h)}`).join("&")}&fields=${encodeURIComponent(LITE_MESSAGE_FIELDS)}`;

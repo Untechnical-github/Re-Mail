@@ -38,8 +38,8 @@ describe("「検索」ボタンを押せるかと Gmail の検索式", () => {
   });
   it("条件の式：落とすおそれのある条件は式にしない。引用符・括弧は式を壊さない形にする", () => {
     expect(conditionQueryTerms({ direction: "received", textRules: [{ field: "subject", mode: "not_contains", keyword: "x" }], hasAttachment: false, recipientRole: "cc", isGroup: true, format: "html" }, NOW)).toEqual([]);
-    expect(conditionQueryTerms({ direction: "sent", textRules: [{ field: "from", mode: "contains", keyword: 'a") OR (b' }], isUnread: false, size: { comparison: "larger", bytes: 100 }, isCalendarInvite: true }, NOW))
-      .toEqual(["from:me", 'from:("a OR b")', "filename:ics", "larger:100", "is:read"]);
+    expect(conditionQueryTerms({ direction: "sent", textRules: [{ field: "from", mode: "contains", keyword: 'a") OR (b' }], isUnread: false, isCalendarInvite: true }, NOW))
+      .toEqual(["from:me", 'from:("a OR b")', "filename:ics", "is:read"]);
   });
   it("期間は秒で指定する（相対と日付の範囲の両方なら狭い方）", () => {
     const from = new Date(2026, 11, 10).getTime() / 1000;

@@ -83,6 +83,15 @@ describe("タブの条件の移行（以前に保存したタブも読める）"
     expect(tabs).toEqual(old);
     expect(emailMatchesTab(mail({ id: "1", from: "shop@example.com", attachments: [{ filename: "a", mimeType: "x", size: 1, attachmentId: "a" }] }), tabs[0], ME)).toBe(true);
   });
+  it("保存済みタブに残る廃止したサイズ条件は無視する（ほかの条件は残し、サイズだけのタブは作らない）", () => {
+    const tabs = sanitizeCustomTabs([
+      { id: "size0001", conditionSets: [{ isUnread: true, size: { comparison: "larger", bytes: 1024 } }] },
+      { id: "size0002", conditionSets: [{ size: { comparison: "smaller", bytes: 1024 } }] },
+    ]);
+    expect(tabs).toEqual([{ id: "size0001", conditionSets: [{ isUnread: true }] }]);
+    expect(summarizeAdvanced({ conditionSets: [{ isUnread: true, size: { comparison: "larger", bytes: 1024 } } as never] })).toBe("未読");
+    expect(cleanConditionSet({ size: { comparison: "larger", bytes: 1024 } } as never)).toBeNull();
+  });
   it("詳細条件（方向・期間・場所・受け取ったアドレス）を保存・読み戻せる。場所だけの条件セットのタブを作れる", () => {
     const added = addCustomTab([], { conditionSets: [{ direction: "sent", dateRange: { from: "2026-01-01" }, boxes: ["archive"], ownAddresses: ["me+a@example.com"] }] }, "tab00001")!;
     expect(sanitizeCustomTabs(JSON.parse(JSON.stringify(added)))).toEqual(added);

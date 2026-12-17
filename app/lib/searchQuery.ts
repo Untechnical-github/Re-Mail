@@ -55,7 +55,6 @@ export function conditionQueryTerms(set: ConditionSet | undefined, now: number):
   const name = clean(set.attachmentName || "");
   if (name) out.push(`filename:"${name}"`);
   if (set.isCalendarInvite === true || set.attachmentType === "calendar" || (set.attachmentTypes?.length === 1 && set.attachmentTypes[0] === "calendar")) out.push("filename:ics");
-  if (set.size) out.push(`${set.size.comparison}:${set.size.bytes}`);
   if (set.isUnread !== undefined) out.push(set.isUnread ? "is:unread" : "is:read");
   if (set.isStarred === false) out.push("-is:starred");
   if (set.isImportant === false) out.push("-is:important");

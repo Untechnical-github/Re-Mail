@@ -207,16 +207,16 @@ describe("8・10. 宛先の人数は数字だけの下限・上限（添付の�
     expect(match(mail({ id: "2" }), { recipientCount: { max: 1 } })).toBe(true);
     expect(match(mail({ id: "3" }), { recipientCount: { min: 0, max: 0 } })).toBe(false);
   });
-  it("添付のサイズは検索から廃止（判定・取り込みの検索式・画面の入力欄が無い。タブのサイズ条件は残る）", () => {
-    const legacy = { sizeRangeMb: { min: 2, max: 2 } } as ConditionSet;
-    expect(match(mail({ id: "1", sizeEstimate: 1 }), legacy)).toBe(true);
+  it("添付のサイズとタブのサイズ条件は廃止（判定・取り込みの検索式・画面の入力欄が無い）", () => {
+    const legacy = { sizeRangeMb: { min: 2, max: 2 }, size: { comparison: "larger", bytes: 1024 * 1024 } } as unknown as ConditionSet;
+    expect(match(mail({ id: "1" }), legacy)).toBe(true);
     expect(setNeedsHeaderInfo(legacy, mail({ id: "2" }))).toBe(false);
     expect(conditionQueryTerms(legacy, 0)).toEqual([]);
+    expect(searchAdvanced({ conditionSets: [legacy] }).conditionSets).toEqual([]);
     expect(searchForm()).not.toContain('label="添付のサイズ"');
     expect(searchForm()).not.toContain("sizeRangeMb");
-    // タブ側の「サイズ」（より大きい／より小さい）は変えない
-    expect(match(mail({ id: "3", sizeEstimate: 2 * 1024 * 1024 }), { size: { comparison: "larger", bytes: 1024 * 1024 } })).toBe(true);
-    expect(conditionQueryTerms({ size: { comparison: "larger", bytes: 1024 * 1024 } }, 0)).toEqual([`larger:${1024 * 1024}`]);
+    expect(form()).not.toContain('label="サイズの条件"');
+    expect(form()).not.toContain("value.size");
     expect(planServerSearch({ keyword: "", marks: EMPTY_SEARCH_MARKS, set: { recipientCount: { min: 2 } }, boxes: [], defaultBoxes: [] }).narrowed).toBe(false);
   });
   it("Gmail のフィルターでは使えない条件として扱う", () => {

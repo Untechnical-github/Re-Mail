@@ -105,8 +105,9 @@ export function canRunSearch(input: {
   if (input.rangeError) return false;
   if (input.keyword.trim()) return true;
   if (!input.boxes.includes("inbox")) return true;
-  const set: AdvancedSet & { sizeRangeMb?: unknown } = { ...(input.set || {}) };
-  // 廃止した添付のサイズ（復元された古い入力に残っていても、検索の理由にしない。2026-12-17）
+  const set: AdvancedSet & { size?: unknown; sizeRangeMb?: unknown } = { ...(input.set || {}) };
+  // 廃止したサイズ条件（復元された古い入力に残っていても、検索の理由にしない。2026-12-17）
+  delete set.size;
   delete set.sizeRangeMb;
   // 場所・方向は、それだけでは検索されない
   delete set.boxes;

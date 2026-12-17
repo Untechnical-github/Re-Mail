@@ -54,8 +54,6 @@ export type Email = {
   // 本文をまだ取っていない（一覧の軽い取得・端末のキャッシュ。README §11.1）。body は Gmail の冒頭（snippet）を整えたもので、
   // isForward・hasHtml・htmlLinks・attachments は仮の値。本文で判断する処理は先に本文を取る（useBodyLoader.ts）
   partial?: boolean;
-  // Gmail の sizeEstimate（メール全体の大きさ・バイト）。検索・タブのサイズの条件に使う。古いキャッシュのメールには無い（＝分からない）
-  sizeEstimate?: number;
   // List-Id ヘッダー（メーリングリスト経由か）。無いときは ""（無いと分かっている）。古いキャッシュのメールには無い（undefined＝分からない）
   listId?: string;
   // カレンダーの招待（text/calendar のパート・.ics の添付）があるか。本文を取ったときだけ分かる（partial・古いキャッシュでは undefined）

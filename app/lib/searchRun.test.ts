@@ -123,6 +123,8 @@ describe("検索ボタンを押せる条件（2026-12-17。対象が多すぎる
     expect(run({ recipientCount: { min: 0, max: 2 } })).toBe(false);
     expect(run({ recipientCount: { min: 1 } })).toBe(false);
     expect(run({ recipientCount: { min: 1, max: 1 } })).toBe(false);
+    // 廃止したサイズ条件が古い入力に残っていても、検索の理由にしない
+    expect(run({ size: { comparison: "larger", bytes: 1024 } } as never)).toBe(false);
   });
   it("対象が多すぎる条件を全部合わせても、方向・場所を足しただけでも押せない", () => {
     expect(run({

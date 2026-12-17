@@ -251,23 +251,7 @@ export function ConditionSetForm({ value, onChange, showText = true, ownAddressO
         </div>
       </div>
 
-      <div>
-        <div className="text-xs font-bold text-muted mb-1">サイズ</div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Select label="サイズの条件" className="w-40" value={(value.size?.comparison || "") as "" | "larger" | "smaller"}
-            onChange={(v) => set("size", v ? { comparison: v, bytes: value.size?.bytes || 1024 * 1024 } : undefined)}
-            options={[{ value: "", label: "問わない" }, { value: "larger", label: "より大きい" }, { value: "smaller", label: "より小さい" }]} />
-          {value.size && (
-            <>
-              <input type="number" min={0.1} step={0.1} value={Math.round((value.size.bytes / (1024 * 1024)) * 10) / 10}
-                onChange={(e) => { const mb = Number(e.target.value); if (Number.isFinite(mb) && mb > 0 && mb < 2048) set("size", { comparison: value.size!.comparison, bytes: Math.round(mb * 1024 * 1024) }); }}
-                className="w-24 bg-sunken text-sm text-fg-2 rounded-xl px-3 min-h-9 pointer-coarse:min-h-tap" />
-              <span className="text-xs text-muted">MB</span>
-            </>
-          )}
-        </div>
-      </div>
-      <div className="text-[11px] text-faint">本文の語・添付・返信・転送・形式・招待・リンクは、本文を読み込んだメールだけで判定します（読み込んでいないメールは一致させません。検索では「検索」を押したときに必要な分を読み込みます）。サイズ・メーリングリストは、分からない古いメールには一致させません</div>
+      <div className="text-[11px] text-faint">本文の語・添付・返信・転送・形式・招待・リンクは、本文を読み込んだメールだけで判定します（読み込んでいないメールは一致させません。検索では「検索」を押したときに必要な分を読み込みます）。メーリングリストは、分からない古いメールには一致させません</div>
     </div>
   );
 }
@@ -275,7 +259,7 @@ export function ConditionSetForm({ value, onChange, showText = true, ownAddressO
 // ---- 検索画面の条件（README §14.7。2026-12-16 の本人の指示で作り替え）。どの項目も見出しの下に∨[値] を置き、押すとモーダルの上のモーダルで選ぶ ----
 // 問わない・はい・いいえの項目（リンク・添付ファイル・転送・返信・メーリングリスト経由）は選択肢の左にラジオボタン（選ぶと閉じる）。
 // 場所・方向・未読／既読・形式・宛先の役割・添付の種類は選択肢の左にチェックボックスで複数選び、全部選んだら [すべて]（条件にしない。既定）。
-// 添付ファイルを「あり」にしたときだけ、その下に添付の種類・サイズを出す。添付ファイル名はキーワードの対象（添付ファイル名）で探す。差出人のドメインは出さない。
+// 添付ファイルを「あり」にしたときだけ、その下に添付の種類を出す。添付ファイル名はキーワードの対象（添付ファイル名）で探す。差出人のドメインは出さない。
 // カテゴリ・スター・重要マーク・カレンダーの招待は出さない（タブの条件で選ぶ）
 
 // ラジオで選ぶ3択（問わない／はい／いいえ）の∨
