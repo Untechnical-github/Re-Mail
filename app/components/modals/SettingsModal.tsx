@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect } from "react";
 import type { FilterStep, SettingsPage } from "../../types/mail";
 import { menuHistory } from "../../lib/menuHistory";
 import { settingsDepthOf } from "../../lib/mailAppHelpers";
@@ -6,79 +6,16 @@ import { NOTIFY_STATUS_TEXT, type NotifyStatus } from "../../lib/notifyClient";
 import { SEND_UNDO_CHOICES } from "../../lib/sendUndo";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { ROLE_HINTS } from "../../lib/composeRecipients";
-import { checkReceiveOnlyAddress, MAX_RECEIVE_ONLY_ADDRESSES, MAX_EXCLUDED_OWN_ADDRESSES } from "../../lib/ownAddresses";
+import { senderChoiceKey } from "../../lib/ownAddresses";
 import { accountTabLabel } from "./shared";
 import { GmailAccountSettings, SendAsPage, VacationPage } from "./GmailAccountSettings";
-import { Button, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
+import { RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
 import { TabSettings } from "./TabSettings";
 import { TabEdit } from "./TabEdit";
 import { FilterTool } from "./FilterTool";
 import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_KEY, DISPLAY_BOX_KEYS, boxDisplayMode } from "../../lib/visibleBoxes";
 import { ResetSelect } from "./ResetSelect";
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
-
-// 自分のアドレス（README §7.7）：Gmail の sendAs（自動で読み込む）と、sendAs に無いアドレス（手で足したものと、
-// 送受信から自動で見分けたもの）を同じ一覧に出す。
-// 受信専用・送信専用の区別は 2026-12-14 に画面から消した（手で足したアドレスもほかと同じ自分のアドレス。保存の名前は receiveOnlyAddresses のまま）。
-// 手で足したアドレスは Gmail の送信元に無いので、そのチャットから送るときは作成画面が実際の差出人を伝える（Composer.tsx。絶対ルール2）。
-// 削除したアドレスは除外リスト（excludedOwnAddresses）に入れ、自動で見分け直して戻さない。手で足し直したら除外から外す
-function OwnAddressesPage({ app, account, onBack }: { app: MailAppHook; account: string; onBack: () => void }) {
-  const [input, setInput] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const book = app.actions.ownBookFor(account);
-  const saved = app.state.accountSettings[account]?.receiveOnlyAddresses || [];
-  const excluded = app.state.accountSettings[account]?.excludedOwnAddresses || [];
-  const add = () => {
-    const r = checkReceiveOnlyAddress(input, book);
-    if (!r.ok) { setError(r.reason); return; }
-    setError(null);
-    setInput("");
-    app.actions.setAccountSetting(account, {
-      receiveOnlyAddresses: [...saved, r.address],
-      excludedOwnAddresses: excluded.filter(a => a !== r.address),
-    });
-  };
-  const remove = (addr: string) => app.actions.setAccountSetting(account, {
-    receiveOnlyAddresses: saved.filter(a => a !== addr),
-    excludedOwnAddresses: [...new Set([...excluded, addr])].slice(-MAX_EXCLUDED_OWN_ADDRESSES),
-  });
-  const fixed = [account.toLowerCase(), ...book.sendAs.filter(a => !saved.includes(a))];
-  return (
-    <SheetPage title="自分のアドレス" onBack={onBack}>
-    <div className="text-[11px] text-faint mb-1 truncate">{account}</div>
-    <SettingsGroup>
-      <div className="px-4 py-3">
-      <div className="flex flex-col gap-1.5 mb-2">
-        {[...new Set(fixed)].map(addr => (
-          <div key={addr} className="flex items-center gap-2 bg-sunken rounded-xl px-3 min-h-9 pointer-coarse:min-h-tap text-xs text-fg-3">
-            <span className="truncate flex-1" title={addr}>{addr}</span>
-          </div>
-        ))}
-        {saved.map(addr => (
-          <div key={addr} className="flex items-center gap-2 bg-sunken rounded-xl px-3 min-h-9 pointer-coarse:min-h-tap text-xs text-fg-3">
-            <span className="truncate flex-1" title={addr}>{addr}</span>
-            <button onClick={() => remove(addr)} className="text-muted hover:text-fg flex-shrink-0 min-h-9 px-2 font-bold">削除</button>
-          </div>
-        ))}
-      </div>
-      <div className="flex gap-2">
-        <input
-          type="email"
-          value={input}
-          maxLength={254}
-          onChange={(e) => { setInput(e.target.value); setError(null); }}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) add(); }}
-          placeholder="user@example.com"
-          className="flex-1 min-w-0 min-h-tap bg-sunken text-sm text-fg px-4 rounded-full focus:outline-none focus:ring-2 focus:ring-primary"
-        />
-        <Button onClick={add} disabled={!input.trim() || saved.length >= MAX_RECEIVE_ONLY_ADDRESSES}>追加</Button>
-      </div>
-      {error && <div className="text-xs text-danger-fg mt-1">{error}</div>}
-      </div>
-    </SettingsGroup>
-    </SheetPage>
-  );
-}
 
 // 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「表示」「操作」「タブ」「通知」「アカウント」に入り、フィルターはアカウントごとの画面の中に入り、
 // フィルター・タブの編集・設定のリセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
@@ -145,8 +82,8 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   const top = stack[stack.length - 1];
   const onBack = stack.length > 1 ? back : undefined;
   // ログアウトしたアカウントの画面を開いたままにしない（最初の画面を出す）。
-  // 廃止した画面（アーカイブ・迷惑メール・ゴミ箱のリスト）を開いたまま復元されたときも同じ
-  const gone = ("account" in top && !accounts.includes(top.account)) || ["archive", "spam", "trash"].includes(top.page as string);
+  // 廃止した画面（アーカイブ・迷惑メール・ゴミ箱のリスト、自分のアドレス）を開いたまま復元されたときも同じ
+  const gone = ("account" in top && !accounts.includes(top.account)) || ["archive", "spam", "trash", "ownAddresses"].includes(top.page as string);
 
   if (!gone && top.page === "filter") {
     const steps = stack.filter((p): p is { page: "filter"; account: string; step: FilterStep } => p.page === "filter").map(p => p.step);
@@ -159,18 +96,18 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   if (!gone && top.page === "tabEdit") return <TabEdit app={app} step={top.step} push={(step) => push({ page: "tabEdit", step })} back={back} />;
   if (!gone && top.page === "sendAs") return <SendAsPage key={top.account} app={app} account={top.account} onBack={back} />;
   if (!gone && top.page === "vacation") return <VacationPage key={top.account} app={app} account={top.account} onBack={back} />;
-  if (!gone && top.page === "ownAddresses") return <OwnAddressesPage key={top.account} app={app} account={top.account} onBack={back} />;
   if (top.page === "reset") return <ResetSelect app={app} onBack={back} />;
   if (!gone && top.page === "display") return <SheetPage title="表示" onBack={onBack}><DisplaySettings app={app} /></SheetPage>;
   if (!gone && top.page === "operation") return <SheetPage title="操作" onBack={onBack}><OperationSettings app={app} onReset={() => push({ page: "reset" })} /></SheetPage>;
   if (!gone && top.page === "tabs") return <SheetPage title="タブ" onBack={onBack}><TabSettings app={app} onEditTabs={() => push({ page: "tabEdit", step: "list" })} /></SheetPage>;
   if (!gone && top.page === "notifications") return <SheetPage title="通知" onBack={onBack}><NotificationSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
+  if (!gone && top.page === "senders") return <SheetPage title="送信元" onBack={onBack}><SenderSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
   if (!gone && top.page === "account") {
     const a = top.account;
     return (
       <SheetPage title={accountTabLabel(a, profileOf(a)?.name)} onBack={onBack}>
         <AccountSettings app={app} account={a} avatarSrc={avatarSrc(a)} name={profileOf(a)?.name}
-onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ page: "vacation", account: a })} onOwnAddresses={() => push({ page: "ownAddresses", account: a })} onFilter={() => push({ page: "filter", account: a, step: "list" })} />
+onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ page: "vacation", account: a })} onFilter={() => push({ page: "filter", account: a, step: "list" })} />
       </SheetPage>
     );
   }
@@ -181,6 +118,7 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
           <SettingsRow icon={<RowIcon name="enter" color="gray" />} title="操作" desc="送信・下書き・既読・リセット" onClick={() => push({ page: "operation" })} />
           <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="タブ" desc="起動時のタブ・アドレスと種類のタブ" onClick={() => push({ page: "tabs" })} />
           <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知" onClick={() => push({ page: "notifications" })} />
+          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="送信元" desc="送信元の選択に表示するアドレス" onClick={() => push({ page: "senders" })} />
         </SettingsGroup>
         <SettingsGroup title="アカウント" footer="アカウントごとの設定です。そのアカウントのメールにだけ使われます">
           {accounts.map(a => (
@@ -304,10 +242,50 @@ function NotificationSettings({ app, accounts, nameOf, avatarSrc }: {
   );
 }
 
+// 共通設定（送信元）：作成・送信元の切り替えの選択肢に出すアドレス（全アカウント。2026-12-17 本人指示）。
+// 自分のアドレスは送受信から自動で見分けるので、手で登録する画面は無い。ここでは表示／非表示だけを切り替える。
+// 全部非表示にはできない（送信元が無くなるため。最後の1つは切り替えられない）
+function SenderSettings({ app, accounts, nameOf, avatarSrc }: {
+  app: MailAppHook; accounts: string[]; nameOf: (a: string) => string | undefined; avatarSrc: (a: string) => string;
+}) {
+  // sendAs がまだ読めていないアカウントの分を読みにいく（読めるまでは主アドレスと自動で見分けたプラスエイリアスだけ）
+  useEffect(() => {
+    for (const a of accounts) app.actions.ensureSendAs(a);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・アカウントの顔ぶれが変わったときだけ読みにいく
+  }, [accounts.join(",")]);
+  const choices = app.state.allSenderChoiceList;
+  const hidden = new Set((app.state.uiPrefs.hiddenSenderAddresses || []).map(k => k.toLowerCase()));
+  const shownCount = choices.filter(c => !hidden.has(senderChoiceKey(c))).length;
+  const toggle = (key: string, show: boolean) => {
+    const next = show ? [...hidden].filter(k => k !== key) : [...hidden, key];
+    app.actions.setUiPrefs({ hiddenSenderAddresses: next });
+  };
+  return (
+    <SettingsGroup title="送信元に表示するアドレス"
+      footer="オフにしたアドレスは、作成と送信元の切り替えの選択肢に出ません。今開いているチャットの送信元は、そのチャットではそのまま使えます。タブの表示は「タブ」の設定で切り替えられます">
+      {choices.map(c => {
+        const key = senderChoiceKey(c);
+        const shown = !hidden.has(key);
+        const name = nameOf(c.account);
+        return (
+          <ToggleRow key={key}
+            icon={/* eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ） */
+              <img src={avatarSrc(c.account)} alt="" referrerPolicy="no-referrer" className="w-9 h-9 rounded-full flex-shrink-0" />}
+            title={c.address}
+            desc={c.isPrimary ? (name ? `${name}（${c.account}）` : c.account) : `${c.account} のエイリアス`}
+            checked={shown}
+            disabled={shown && shownCount <= 1}
+            onChange={(next) => toggle(key, next)} />
+        );
+      })}
+    </SettingsGroup>
+  );
+}
+
 // アカウントごとの設定：そのアカウントのメールにだけ使われる。そのアカウントだけでログインしたときも同じ
-function AccountSettings({ app, account: a, avatarSrc, name, onSendAs, onVacation, onOwnAddresses, onFilter }: {
+function AccountSettings({ app, account: a, avatarSrc, name, onSendAs, onVacation, onFilter }: {
   app: MailAppHook; account: string; avatarSrc: string; name?: string;
-  onSendAs: () => void; onVacation: () => void; onOwnAddresses: () => void; onFilter: () => void;
+  onSendAs: () => void; onVacation: () => void; onFilter: () => void;
 }) {
       return (
         <>
@@ -319,11 +297,7 @@ function AccountSettings({ app, account: a, avatarSrc, name, onSendAs, onVacatio
               <div className="text-xs text-faint truncate">{a} の設定（このアカウントのメールにだけ使われます）</div>
             </div>
           </div>
-          {/* 自分のアドレス・名前と署名・自動返信は、タップして別画面（設定の中の画面）で設定する */}
-          <SettingsGroup title="自分のアドレス">
-            <SettingsRow icon={<RowIcon name="user" color="teal" />} title="自分のアドレス"
-              value={(() => { const n = 1 + (app.state.accountSettings[a]?.receiveOnlyAddresses?.length || 0) + app.actions.ownBookFor(a).sendAs.length; return `${n}件`; })()} onClick={onOwnAddresses} />
-          </SettingsGroup>
+          {/* 名前と署名・自動返信は、タップして別画面（設定の中の画面）で設定する。自分のアドレスは自動で見分けるので画面は無い（2026-12-17） */}
           <GmailAccountSettings key={`gmail-${a}`} app={app} account={a} onSendAs={onSendAs} onVacation={onVacation} />
           {/* フィルター：このアカウントのものだけを扱う設定の中の画面（フィルターはアカウントごとの画面へ移し、フィルター画面のアカウントタブは廃止。2026-12-16） */}
           <SettingsGroup title="フィルター">

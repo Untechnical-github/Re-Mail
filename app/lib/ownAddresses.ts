@@ -1,6 +1,6 @@
 // 自分のアドレス（アカウントごと）。Gmail の sendAs（主アドレス・エイリアス・プラスアドレス・Workspace の別名）と、
-// 受信専用アドレス（Email Routing などで転送されてくる、sendAs に無いアドレス。手で登録したものと、
-// 送受信から自動で見分けたもの。discoverOwnAddresses）をまとめて扱う。
+// 受信専用アドレス（Email Routing などで転送されてくる、sendAs に無いアドレス。送受信から自動で見分けたもの。
+// discoverOwnAddresses）をまとめて扱う。手で登録する画面は 2026-12-17 に廃止した。
 // チャットと一覧の上のタブは自分のアドレスごとに分け、設定とフィルターはアカウント単位のまま（README §7.7）。
 // sendAs の取得結果はメモリにだけ持ち、どこにも保存しない。比較はすべて小文字にそろえた完全一致
 import type { Email } from "../types/email";
@@ -13,7 +13,7 @@ export type OwnAddressBook = {
   sendAs: string[];
   // 差出人に使えるアドレス（主アドレスと、確認が済んだ sendAs と、登録した主アドレスのプラスエイリアス・小文字）
   sendable: string[];
-  // 受信専用アドレス（アカウント設定で手で登録したもの・小文字。sendAs と重なるものは除いてある）
+  // 受信専用アドレス（自動で見分けて保存したもの・小文字。sendAs と重なるものは除いてある）
   receiveOnly: string[];
   // ログインしているほかのアカウントの主アドレス（小文字）。sendAs のうちこれに当たるものは別の受信箱なので、このアカウントに届くアドレスから除く。
   // null は、ほかのアカウントの一覧がまだ読めていない（起動直後など）。そのあいだは、主アドレスのプラスエイリアス以外の sendAs を除く（誤って相手のタブに入れない）
@@ -22,8 +22,6 @@ export type OwnAddressBook = {
 
 // 受信専用アドレスの件数とアドレスの長さの上限（壊れた・巨大な設定で固まらないため）
 export const MAX_RECEIVE_ONLY_ADDRESSES = 20;
-// 自動で見分けたアドレスを手で削除したとき、二度と自動で戻さないための除外リストの上限
-export const MAX_EXCLUDED_OWN_ADDRESSES = 100;
 const MAX_ADDRESS_LENGTH = 254;
 // 「ローカル部@ドメイン.トップレベル」。空白・山かっこ・カンマなど宛先の区切りになる文字は入れない
 const OWN_ADDRESS_RE = /^[^\s@<>(),;:"]{1,64}@[^\s@<>(),;:".]+(\.[^\s@<>(),;:".]+)+$/;
@@ -53,7 +51,7 @@ export function buildOwnAddressBook(
   const verified = [primary, ...uniq((sendAs || []).filter(s => s.canSend).map(s => s.sendAsEmail)).filter(a => a !== primary)].filter(Boolean);
   const taken = new Set([primary, ...all]);
   const ro = uniq(receiveOnly).filter(a => !taken.has(a) && isValidOwnAddress(a)).slice(0, MAX_RECEIVE_ONLY_ADDRESSES);
-  // 受信専用として登録した主アドレスのプラスエイリアスは、sendAs に無くても From に書いて送る（README §7.7）
+  // 自動で見分けた主アドレスのプラスエイリアスは、sendAs に無くても From に書いて送る（README §7.7）
   const sendable = [...verified, ...ro.filter(a => isPlusAliasOf(a, primary))];
   const linked = linkedAccounts ? uniq(linkedAccounts).filter(a => a !== primary) : null;
   return { primary, sendAs: all, sendable, receiveOnly: ro, linked };
@@ -127,6 +125,18 @@ export function senderChoices(accounts: string[], books: Record<string, OwnAddre
   return out;
 }
 
+// 送信元の表示／非表示（共通設定 uiPrefs.hiddenSenderAddresses。2026-12-17 本人指示）。
+// キーはアカウントとアドレスの組（同じアドレスがほかのアカウントの sendAs にもあることがあるため）。
+// 非表示にしたものは作成・送信元の切り替えの選択肢に出さない。全部非表示なら、送信元が無くならないよう全部出す
+export function senderChoiceKey(choice: Pick<SenderChoice, "account" | "address">): string {
+  return `${normalizeAddress(choice.account)} ${normalizeAddress(choice.address)}`;
+}
+export function visibleSenderChoices(choices: readonly SenderChoice[], hidden: readonly string[] = []): SenderChoice[] {
+  const hiddenKeys = new Set(hidden.map(s => s.trim().toLowerCase()));
+  const shown = choices.filter(c => !hiddenKeys.has(senderChoiceKey(c)));
+  return shown.length > 0 ? shown : [...choices];
+}
+
 // sendAs（エイリアス）の読み込みの状態（作成と送信元の切り替えに出す）。loaded は読めたアカウント（useSendAs の sendAsByAccount）、
 // failed は読みにいって読めなかったアカウント（読めるまで残す）、reauth は再ログインが必要なアカウント（読めないと分かっているので、読みにいく前から読めなかったものにする）。
 // どれでもないアカウントは読み込み中（起動時に順に読みにいく途中）。
@@ -166,13 +176,13 @@ export function canSendFrom(book: OwnAddressBook, address: string): boolean {
   return book.sendable.includes(normalizeAddress(address));
 }
 
-// 手で足す自分のアドレス（以前の受信専用アドレス。保存の名前は receiveOnlyAddresses のまま）の登録の確かめ。登録できるならそのアドレス（小文字）、できなければ理由
+// 差出人に指定したプラスエイリアスを自分のアドレスに足せるかの確かめ。足せるならそのアドレス（小文字）、できなければ理由
 export function checkReceiveOnlyAddress(input: string, book: OwnAddressBook): { ok: true; address: string } | { ok: false; reason: string } {
   const address = normalizeAddress(input);
   if (!isValidOwnAddress(address)) return { ok: false, reason: "メールアドレスの形になっていません（例：user@example.com）" };
-  if (address === book.primary || book.sendAs.includes(address)) return { ok: false, reason: "このアドレスは Gmail の「他のアドレスからメールを送信」にあるので、登録しなくても自分のアドレスになります" };
-  if (book.receiveOnly.includes(address)) return { ok: false, reason: "このアドレスはもう登録してあります" };
-  if (book.receiveOnly.length >= MAX_RECEIVE_ONLY_ADDRESSES) return { ok: false, reason: `手で足せるアドレスは${MAX_RECEIVE_ONLY_ADDRESSES}件までです` };
+  if (address === book.primary || book.sendAs.includes(address)) return { ok: false, reason: "このアドレスは Gmail の「他のアドレスからメールを送信」にあるので、足さなくても自分のアドレスになります" };
+  if (book.receiveOnly.includes(address)) return { ok: false, reason: "このアドレスはもう自分のアドレスになっています" };
+  if (book.receiveOnly.length >= MAX_RECEIVE_ONLY_ADDRESSES) return { ok: false, reason: `自動で見分けるアドレスは${MAX_RECEIVE_ONLY_ADDRESSES}件までです` };
   return { ok: true, address };
 }
 
@@ -196,12 +206,12 @@ type ResolvableEmail = Pick<Email, "from" | "to" | "cc"> & { deliveredTo?: strin
 // - 連携アカウントの一覧が読めていない（book.linked が null）あいだは、主アドレスのプラスエイリアス以外は見分けない
 //   （ほかのアカウントの主アドレスを自分のものにしないため）
 // - 件数は受信専用アドレスの上限（MAX_RECEIVE_ONLY_ADDRESSES）まで。送信で使われたもの・よく使われているものを先に取る
-// excluded は手で削除したアドレス（二度と自動で戻さない）。emails はそのアカウントのメールだけを渡す
+// emails はそのアカウントのメールだけを渡す
 type DiscoverableEmail = Pick<Email, "from" | "to" | "cc" | "replyTo" | "deliveredTo" | "labelIds" | "isMe" | "listId" | "date">;
-export function discoverOwnAddresses(emails: DiscoverableEmail[], book: OwnAddressBook, excluded: string[] = []): string[] {
+export function discoverOwnAddresses(emails: DiscoverableEmail[], book: OwnAddressBook): string[] {
   const capacity = MAX_RECEIVE_ONLY_ADDRESSES - book.receiveOnly.length;
   if (capacity <= 0) return [];
-  const known = new Set([...ownAddressList(book), ...(book.linked || []), ...excluded.map(normalizeAddress)]);
+  const known = new Set([...ownAddressList(book), ...(book.linked || [])]);
   // 強さ：2＝送信・宛先にも書かれた受信、1＝Delivered-To にだけある受信（2通以上で初めて数える）
   const found = new Map<string, { strength: number; count: number; latest: number }>();
   const add = (address: string, strength: number, date: string) => {

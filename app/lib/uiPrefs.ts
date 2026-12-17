@@ -40,6 +40,8 @@ export type UiPrefs = {
   // チャット一覧の上のアドレスのタブの並び（タブのキー。無いものは後ろに元の順で）・隠すタブ
   accountTabOrder?: string[];
   hiddenAccountTabs?: string[];
+  // 送信元の選択に出さないアドレス（「アカウント アドレス」のキー。共通設定。2026-12-17）
+  hiddenSenderAddresses?: string[];
   // 個人チャットに出さない種類（"group" / "promotions" / "social" / "forums" / "updates" / "otp" / "starred" / "important" / "custom:<id>"）
   hideFromPersonal?: string[];
 };
@@ -48,8 +50,10 @@ const LIST_MAX = 64;
 const KEY_MAX = 400;
 const pick = <T extends string>(v: unknown, choices: readonly { value: T }[]): T | undefined =>
   choices.some(c => c.value === v) ? (v as T) : undefined;
-const strList = (v: unknown, test: (s: string) => boolean = () => true): string[] | undefined =>
-  Array.isArray(v) ? [...new Set(v.slice(0, LIST_MAX * 2).filter((s): s is string => typeof s === "string" && s.length > 0 && s.length <= KEY_MAX && test(s)))].slice(0, LIST_MAX) : undefined;
+const strList = (v: unknown, test: (s: string) => boolean = () => true, max = LIST_MAX): string[] | undefined =>
+  Array.isArray(v) ? [...new Set(v.slice(0, max * 2).filter((s): s is string => typeof s === "string" && s.length > 0 && s.length <= KEY_MAX && test(s)))].slice(0, max) : undefined;
+// 送信元の非表示のキー（アカウントとアドレスを空白でつないだもの。どちらも小文字のメールアドレス）
+const SENDER_KEY_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+ [^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const PERSONAL_HIDEABLE = ["group", "archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "attachment"] as const;
 const isHideKey = (s: string) => (PERSONAL_HIDEABLE as readonly string[]).includes(s) || /^custom:[a-z0-9]{4,24}$/.test(s) || /^label:[^:]+:Label_[0-9]{1,20}$/.test(s);
 
@@ -66,6 +70,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   const swipeTabs = pick(o.swipeTabs, SWIPE_TABS_CHOICES); if (swipeTabs) out.swipeTabs = swipeTabs;
   const order = strList(o.accountTabOrder); if (order) out.accountTabOrder = order;
   const hidden = strList(o.hiddenAccountTabs); if (hidden) out.hiddenAccountTabs = hidden;
+  const hiddenSenders = strList(o.hiddenSenderAddresses, s => SENDER_KEY_RE.test(s), 256); if (hiddenSenders) out.hiddenSenderAddresses = [...new Set(hiddenSenders.map(s => s.toLowerCase()))];
   const hide = strList(o.hideFromPersonal, isHideKey); if (hide) out.hideFromPersonal = hide;
   return out;
 }

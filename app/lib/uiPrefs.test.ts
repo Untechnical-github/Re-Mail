@@ -22,6 +22,10 @@ describe("sanitizeUiPrefs", () => {
     expect(sanitizeUiPrefs({ hideFromPersonal: ["group", "otp", "custom:abcd1234", "custom:X", "inbox"] }).hideFromPersonal).toEqual(["group", "otp", "custom:abcd1234"]);
     expect(sanitizeUiPrefs({ hideFromPersonal: ["unread", "attachment"] }).hideFromPersonal).toEqual(["unread", "attachment"]);
   });
+  it("送信元の非表示はアカウントとアドレスの組だけ・小文字で残す", () => {
+    expect(sanitizeUiPrefs({ hiddenSenderAddresses: ["Me@Example.com Me+Shop@Example.com", "me@example.com me+shop@example.com", "bad", "a@example.com", 1] }).hiddenSenderAddresses)
+      .toEqual(["me@example.com me+shop@example.com"]);
+  });
   it("廃止したアカウントの色は読まない", () => {
     expect(sanitizeUiPrefs({ accountColors: { "me@example.com": "#3BA55D" } })).toEqual({});
   });

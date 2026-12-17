@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildOwnAddressBook, receivingAddresses, participantSelfAddresses, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom, discoverOwnAddresses,
-  MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, senderChoices, senderNotice, initialSender, sendAsLoadStatus, type SenderChoice,
+  MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, senderChoices, senderChoiceKey, visibleSenderChoices, senderNotice, initialSender, sendAsLoadStatus, type SenderChoice,
 } from "./ownAddresses";
 import { isMineEmail } from "./filterMatch";
 
@@ -254,6 +254,25 @@ describe("senderChoices（全アカウントの差出人の選択肢）", () => 
   });
 });
 
+describe("visibleSenderChoices（送信元の表示／非表示）", () => {
+  const choices: SenderChoice[] = [
+    { account: "me@example.com", address: "me@example.com", isPrimary: true },
+    { account: "me@example.com", address: "me+shop@example.com", isPrimary: false },
+    { account: "work@example.org", address: "work@example.org", isPrimary: true },
+  ];
+  it("非表示にしたアカウントとアドレスの組だけを除く", () => {
+    expect(senderChoiceKey(choices[1])).toBe("me@example.com me+shop@example.com");
+    expect(visibleSenderChoices(choices, ["me@example.com me+shop@example.com"]).map(c => c.address))
+      .toEqual(["me@example.com", "work@example.org"]);
+    // 同じアドレスでもアカウントが違えば別の送信元として扱う
+    expect(visibleSenderChoices(choices, ["work@example.org me+shop@example.com"])).toEqual(choices);
+  });
+  it("全部非表示なら送信元が無くならないよう全部出す", () => {
+    expect(visibleSenderChoices(choices, choices.map(senderChoiceKey))).toEqual(choices);
+    expect(visibleSenderChoices([], ["me@example.com me@example.com"])).toEqual([]);
+  });
+});
+
 describe("senderNotice（作成の「〜から送ります」）", () => {
   it("エイリアスを選んでいるときは主アドレスでなく選んでいるアドレスを出す（2026-12-11 本番）", () => {
     const c: SenderChoice = { account: "me@example.com", address: "me+alias@example.com", isPrimary: false };
@@ -440,10 +459,7 @@ describe("discoverOwnAddresses（自分のアドレスの自動の見分け）",
       mail({ to: "a@example.jp", deliveredTo: "me+news@example.com" }),
     ], unknown)).toEqual(["me+news@example.com"]);
   });
-  it("手で削除したアドレス（excluded）は戻さない。上限までしか取らない", () => {
-    expect(discoverOwnAddresses([
-      mail({ from: "me+shop@example.com", to: "a@example.jp", labelIds: ["SENT"] }),
-    ], linkedBook, ["me+shop@example.com"])).toEqual([]);
+  it("上限までしか取らない", () => {
     const full = buildOwnAddressBook("me@example.com", null,
       Array.from({ length: MAX_RECEIVE_ONLY_ADDRESSES }, (_, i) => `a${i}@example.org`), []);
     expect(discoverOwnAddresses([

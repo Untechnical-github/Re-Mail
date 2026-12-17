@@ -10,11 +10,15 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
   // 返信欄の「送信元」の切り替え。全アカウントの差出人に使えるアドレスから選び、そのアドレスで同じ相手とのチャットを開く（README §7.7）
   const me = app.auth?.session?.user?.email || "";
   const accounts = [me, ...((app.state.linkedAccounts as string[]) || [])].filter(Boolean);
-  const choices: SenderChoice[] = app.state.senderChoiceList;
+  // 共通設定で非表示にした送信元は出さない。ただし今のチャットの送信元だけは、使用中として出して見分けられるようにする
+  const visibleChoices: SenderChoice[] = app.state.senderChoiceList;
   const sendAsStatus: SendAsLoadStatus = app.state.sendAsStatus;
   const currentAccount = selectedSender ? app.actions.roomAccountEmail(selectedSender) : "";
   // 今のチャットの差出人（送れないアドレスのチャットなら主アドレス。入力欄の「送信元」と同じ）
   const currentAddress = (app.computed.sendFrom?.address || currentAccount).toLowerCase();
+  const currentChoice = (app.state.allSenderChoiceList as SenderChoice[]).find(c => c.account.toLowerCase() === currentAccount.toLowerCase() && c.address === currentAddress);
+  const choices = currentChoice && !visibleChoices.some(c => c.account.toLowerCase() === currentChoice.account.toLowerCase() && c.address === currentChoice.address)
+    ? [currentChoice, ...visibleChoices] : visibleChoices;
   const profiles = app.state.linkedAccountProfiles as Record<string, { name?: string; picture?: string }>;
   const reauth = (app.state.reauthNeededAccounts as string[]) || [];
   // 開いたときに、まだ読めていないアカウントのエイリアス（sendAs）を読みにいく（読めるまでは主アドレスだけ）

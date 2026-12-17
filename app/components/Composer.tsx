@@ -65,9 +65,11 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                     const from = computed.sendFrom!;
                     const me = auth.session?.user?.email || "";
                     const profile = from.account === me ? { name: auth.session?.user?.name || undefined, picture: auth.session?.user?.image || undefined } : state.linkedAccountProfiles[from.account];
-                    // 差出人に使えるアドレスが全アカウントで2つ以上あれば切り替えられる（連携アカウント・エイリアス）。
+                    // 表示する送信元が2つ以上あるか、今の送信元が非表示でほかに表示するものがあれば切り替えられる（連携アカウント・エイリアス）。
                     // グループでは送信元を切り替えない（グループはアカウント・自分のアドレスごとのため）
-                    const canSwitch = !(selectedRoom && state.chatConfigs[selectedRoom]?.isGroup) && state.senderChoiceList.length > 1;
+                    const canSwitch = !(selectedRoom && state.chatConfigs[selectedRoom]?.isGroup)
+                      && (state.senderChoiceList.length > 1
+                        || (state.senderChoiceList.length === 1 && !(state.senderChoiceList[0].account.toLowerCase() === from.account.toLowerCase() && state.senderChoiceList[0].address === from.address.toLowerCase())));
                     return (
                       <button
                         type="button"

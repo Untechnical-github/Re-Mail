@@ -55,7 +55,7 @@ import { resolveChatTab, customTabRooms, emailMatchesTab, emailsNeedingBodyForTa
 
 // 追加したタブの条件が本文を要するとき、一度に本文を取る最大の通数（新しい順）。古いメールは「さらに読み込む」・チャットを開いたときに揃う
 const CUSTOM_TAB_BODY_LIMIT = 200;
-import { ownAddressList, senderChoices, sendAsLoadStatus, checkReceiveOnlyAddress, receivingAddresses, discoverOwnAddresses } from "../lib/ownAddresses";
+import { ownAddressList, senderChoices, visibleSenderChoices, sendAsLoadStatus, checkReceiveOnlyAddress, receivingAddresses, discoverOwnAddresses } from "../lib/ownAddresses";
 import { parseAddress } from "../lib/mime";
 import { ACCOUNT_TAB_STORAGE_KEY, ALL_ACCOUNT_TAB, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, parseAccountTabKey, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
 import { isShownEmail, resolveBoxes, boxDisplayMode, type BoxesResolver } from "../lib/visibleBoxes";
@@ -334,8 +334,10 @@ export function useMailApp() {
   // 作成・フィルターツールの対象のタブ（「すべて」なら右隣＝先頭のアドレスのタブ）とそのアカウント
   const activeActionTab = actionTabOf(accountTabs, activeAccountTab);
   const activeTabAccount = accountOfTab(accountTabs, activeAccountTab);
-  // 差出人の選択肢（作成と送信元の切り替え。アカウントの順に、差出人に使えるアドレス。sendAs が読めるまでは主アドレスと登録したプラスエイリアスだけ）
-  const senderChoiceList = senderChoices(allAccountEmails, ownBooks);
+  // 差出人の選択肢（作成と送信元の切り替え。アカウントの順に、差出人に使えるアドレス。sendAs が読めるまでは主アドレスと自動で見分けたプラスエイリアスだけ）。
+  // 共通設定で非表示にした送信元は選択肢に出さない（allSenderChoiceList は設定画面で表示／非表示を切り替えるための全部）
+  const allSenderChoiceList = senderChoices(allAccountEmails, ownBooks);
+  const senderChoiceList = visibleSenderChoices(allSenderChoiceList, uiPrefs.hiddenSenderAddresses);
   // sendAs の読み込みの状態（読み込み中・読めなかったアカウント）。作成と送信元の切り替えで、エイリアスが揃う前に手で指定させない
   const sendAsStatus = sendAsLoadStatus(allAccountEmails, sendAsByAccount, sendAsFailed, reauthNeededAccounts);
   // アカウントの名前（プラスエイリアスから送るときの表示名）
@@ -640,7 +642,6 @@ export function useMailApp() {
         const found = discoverOwnAddresses(
           allUniqueEmails.filter(e => (e.accountId || myEmail) === account),
           book,
-          accountSettings[account]?.excludedOwnAddresses || [],
         );
         if (found.length === 0) continue;
         const saved = accountSettings[account]?.receiveOnlyAddresses || [];
@@ -1057,11 +1058,9 @@ export function useMailApp() {
     const book = ownBookFor(account);
     if (ownAddressList(book).includes(address.trim().toLowerCase())) return true;
     const r = checkReceiveOnlyAddress(address, book);
-    if (!r.ok) { showErrorToast(`${r.reason}。設定の「自分のアドレス」で不要なアドレスを外してからもう一度お試しください。`); return false; }
-    // 自分で指定したアドレスは、前に手で外して除外に入っていても戻す
+    if (!r.ok) { showErrorToast(r.reason); return false; }
     setAccountSetting(account, {
       receiveOnlyAddresses: [...(accountSettings[account]?.receiveOnlyAddresses || []), r.address],
-      excludedOwnAddresses: (accountSettings[account]?.excludedOwnAddresses || []).filter(a => a !== r.address),
     });
     return true;
   };
@@ -1189,7 +1188,7 @@ export function useMailApp() {
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
       replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
-      recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount, senderChoiceList, sendAsStatus,
+      recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount, senderChoiceList, allSenderChoiceList, sendAsStatus,
       isDraftReady: draftReadyRoom === selectedSender,
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter, findBarDirection,
     },

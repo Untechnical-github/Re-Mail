@@ -61,10 +61,10 @@ export type ModalState = {
 export type FilterStep = "list" | "conditions" | "orList" | "raw" | "action" | "confirm";
 export type TabEditStep = "list" | "edit" | "set";
 export type SettingsPage =
-  | { page: "root" } | { page: "display" } | { page: "operation" } | { page: "tabs" } | { page: "notifications" }
+  | { page: "root" } | { page: "display" } | { page: "operation" } | { page: "tabs" } | { page: "notifications" } | { page: "senders" }
   | { page: "account"; account: string }
   | { page: "reset" }
-  | { page: "sendAs"; account: string } | { page: "vacation"; account: string } | { page: "ownAddresses"; account: string }
+  | { page: "sendAs"; account: string } | { page: "vacation"; account: string }
   | { page: "filter"; account: string; step: FilterStep }
   | { page: "tabEdit"; step: TabEditStep };
 
