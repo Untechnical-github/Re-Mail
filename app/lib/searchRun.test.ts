@@ -110,14 +110,17 @@ describe("検索ボタンを押せる条件（2026-12-17。対象が多すぎる
     expect(run({ hasAttachment: false })).toBe(false);
     expect(run({ hasLink: true })).toBe(false);
     expect(run({ hasLink: false })).toBe(false);
+    expect(run({ recipientCount: { max: 1 } })).toBe(false);
+    expect(run({ recipientCount: { min: 0, max: 1 } })).toBe(false);
   });
   it("対象が多すぎる条件を全部合わせても、方向・場所を足しただけでも押せない", () => {
     expect(run({
       recipientRoles: ["to", "cc"], isMailingList: false, isForward: false, isReply: false, hasAttachment: false, hasLink: true,
+      recipientCount: { min: 0, max: 1 },
     })).toBe(false);
     expect(run({
       recipientRoles: ["to"], isMailingList: false, isForward: false, isReply: false, hasAttachment: false, hasLink: false,
-      direction: "received", boxes: ["inbox", "archive"],
+      recipientCount: { max: 1 }, direction: "received", boxes: ["inbox", "archive"],
     })).toBe(false);
   });
   it("十分に絞れる条件があれば押せる（対象が多すぎる条件と一緒でも）", () => {
@@ -132,6 +135,11 @@ describe("検索ボタンを押せる条件（2026-12-17。対象が多すぎる
     expect(run({ recipientRoles: ["to"], hasAttachment: false, isUnread: false })).toBe(true);
     expect(run({ hasLink: true, isUnread: true })).toBe(true);
     expect(run({ hasLink: false }, { keyword: "見積" })).toBe(true);
+    expect(run({ recipientCount: { min: 1 } })).toBe(true);
+    expect(run({ recipientCount: { min: 1, max: 1 } })).toBe(true);
+    expect(run({ recipientCount: { min: 2 } })).toBe(true);
+    expect(run({ recipientCount: { max: 1 }, isUnread: true })).toBe(true);
+    expect(run({ recipientCount: { max: 1 } }, { keyword: "見積" })).toBe(true);
   });
 });
 
