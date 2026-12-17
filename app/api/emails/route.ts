@@ -15,7 +15,6 @@ import { validateSendHeaders } from "../../lib/composeRecipients";
 import { validateInlineImages } from "../../lib/inlineImages";
 import { sanitizeLabels, cleanLabelName, isEditableLabelId } from "../../lib/gmailLabels";
 import { isScopeMissing } from "../../lib/gmailScopeError";
-import { classifyForwardingFailure, parseForwardingAddresses } from "../../lib/forwardingAddresses";
 
 
 // Gmail API の生データ（必要なフィールドだけ）
@@ -666,27 +665,6 @@ export async function GET(request: Request) {
     } catch (e) {
       logError("labels.list", {}, e);
       return NextResponse.json({ error: "LABELS_FAILED" }, { status: 500 });
-    }
-  }
-
-  // 転送先のアドレス（forwardingAddresses.list。gmail.modify / gmail.settings.basic で読める）。
-  // フィルターの「転送する」は確認済み（accepted）のアドレスだけ選べる。
-  // 転送先が未登録のアカウントでは一覧が返らない・404・failedPrecondition になることがあるため、
-  // その場合は空の一覧として返し、読み込み失敗と区別する（forwardingAddresses.ts）
-  if (searchParams.get("forwarding") === "1") {
-    try {
-      const res = await fetchWithRetry("https://gmail.googleapis.com/gmail/v1/users/me/settings/forwardingAddresses", { headers: { Authorization: `Bearer ${accessToken}` } });
-      const data = await res.json().catch(() => null);
-      if (res.ok) return NextResponse.json({ addresses: parseForwardingAddresses(data) });
-      const kind = classifyForwardingFailure(res.status, data);
-      logWarn("forwarding.list", { status: res.status, reason: gmailErrorReason(data) });
-      if (kind === "empty") return NextResponse.json({ addresses: [] });
-      if (kind === "reauth") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      if (kind === "scope") return NextResponse.json({ error: "SCOPE_MISSING" }, { status: 403 });
-      return NextResponse.json({ error: "FORWARDING_FAILED" }, { status: 502 });
-    } catch (e) {
-      logError("forwarding.list", {}, e);
-      return NextResponse.json({ error: "FORWARDING_FAILED" }, { status: 500 });
     }
   }
 

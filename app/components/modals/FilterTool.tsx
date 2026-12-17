@@ -4,9 +4,9 @@ import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type Te
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { FilterStep } from "../../types/mail";
 import type { MailAppHook } from "../../hooks/useMailApp";
-import { FilterAccessNotice, LabelChoiceList, NewLabelInput } from "./shared";
+import { FilterAccessNotice, LabelDot } from "./shared";
 import { DeleteConfirmModal } from "./ConfirmModals";
-import { selectableLabels } from "../../lib/gmailLabels";
+import { cleanLabelName, selectableLabels } from "../../lib/gmailLabels";
 import { summarizeConditionSet, conditionSetLabel, TEXT_FIELD_LABELS } from "../../lib/filterSummary";
 import { canAddKeywordRule } from "../../lib/filterEditor";
 import { pickSummary } from "../../lib/searchPick";
@@ -109,8 +109,9 @@ function gmailFilterName(f: GmailFilter): string {
 // 実行も Gmail だけが行う（Re:Mail 独自の保存・自動適用は 2026-12-13 に廃止）。Gmail で作ったフィルターも同じ一覧に出る。
 // 条件は Gmail で表せるもの（差出人・宛先・件名・本文の語〔含む／含まない〕・添付・未読・受け取ったアドレス、フィルター全体のサイズ・チャットを除外）。条件セットは1つだけ
 // （OR追加は2026-12-17に廃止）。条件セットで表せない Gmail のフィルター（任意の検索式など）は「Gmail の形式」（純正の作成画面と同じ欄）で編集する。
-// 実行は純正と同じ項目を複数まとめて選べる（アーカイブ・既読・スター・ラベル・転送・削除・迷惑メールにしない・重要マーク・カテゴリ）。編集は削除＋作り直し（Gmail に更新が無いため）。
-// 保存時は、転送・迷惑メールにしないだけの場合を除き、既存のメールにも実行するか確認モーダルで聞く（開いた時点で全件を検索し始める。2026-12-17）。
+// 実行は複数まとめて選べる（アーカイブ・既読・スター・ラベル・削除・迷惑メールにしない・重要マーク・カテゴリ）。転送は廃止（2026-12-17。転送先を Re:Mail で追加できないため）。
+// 転送・テンプレート送信など Re:Mail で設定できない実行を含むフィルターは編集ボタンを出さない（削除だけできる）。編集は削除＋作り直し（Gmail に更新が無いため）。
+// 保存時は、迷惑メールにしないだけの場合を除き、既存のメールにも実行するか確認モーダルで聞く（開いた時点で全件を検索し始める。2026-12-17）。
 // 条件と実行する処理はそれぞれ開閉できる見出しにし、追加・編集モーダルの×・←はこのモーダルだけを閉じる。アーカイブと削除は両方選べない。
 // 入口は設定のアカウントごとの画面の「フィルター」だけ（2026-12-16 に共通側から移動）。一覧はそのアカウントのフィルターだけを出す（アカウントのタブは廃止）。
 // 編集と新規追加は新しいモーダルを開き、検索画面と同じUI（キーワードの欄と∨[対象]・∨[含む／含まない]、その下にアドレスなどの∨）で条件を設定する（2026-12-16。
@@ -128,6 +129,10 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
 
   // 実行（複数まとめて1つのフィルターに）
   const [actions, setActions] = useState<FilterActions>({});
+  // ラベルを付ける：既存ラベルか、新しいラベル（入力欄の左のラジオで選ぶ。作成は保存のときまとめて行う。2026-12-17）
+  // 新しいラベルを選んでいる間、actions.label には仮の "Label_0" を入れ、保存時に作ったラベルのIDへ差し替える
+  const [newLabelSelected, setNewLabelSelected] = useState(false);
+  const [newLabelName, setNewLabelName] = useState("");
   // フィルター全体にかかるサイズ・チャットを除外
   const [sizeInput, setSizeInput] = useState<SizeInput>(EMPTY_SIZE);
   const [excludeChats, setExcludeChats] = useState(false);
@@ -185,6 +190,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
 
   const resetBuilderFields = () => {
     setActions({});
+    setNewLabelSelected(false);
+    setNewLabelName("");
     setSizeInput(EMPTY_SIZE);
     setExcludeChats(false);
     setRawCriteria({});
@@ -208,14 +215,6 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・対象のアカウントが変わったときだけ読みにいく（関数は描画ごとに作り直されるため入れない）
   }, [sendAsTarget]);
 
-  // 編集モーダルを開いていて転送を選んでいれば（編集で開いたときなど）転送先を読む
-  const forwardAccount = filterAccountEmail || pageAccount;
-  useEffect(() => {
-    if (!editorOpen || actions.forward === undefined) return;
-    const st = app.state.forwardingByAccount[forwardAccount];
-    if (!st || st.status === "error") void app.actions.loadForwarding(forwardAccount);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- モーダルを開いたときだけ（関数は描画ごとに作り直されるため入れない）
-  }, [editorOpen, forwardAccount]);
 
   // account：このフィルターを作るアカウント（設定のアカウントごとの画面から開いたアカウント）
   const openCreate = (account: string) => {
@@ -268,7 +267,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const sizeInvalid = !!sizeInput.value.trim() && sizeBytes === null;
   const extrasCriteria = extrasToCriteria({ ...(sizeBytes ? { size: { comparison: sizeInput.comparison, bytes: sizeBytes } } : {}), excludeChats });
   const rawToSave = rawMode ? sanitizeRawCriteria({ ...rawCriteria, ...extrasCriteria }) : null;
-  const filterToSave: NewGmailFilter | null = !gmailAction || sizeInvalid ? null
+  const newLabelValid = !newLabelSelected || !!cleanLabelName(newLabelName);
+  const filterToSave: NewGmailFilter | null = !gmailAction || sizeInvalid || !newLabelValid ? null
     : rawMode ? (rawToSave ? { criteria: rawToSave, action: gmailAction } : null)
     : query ? { criteria: { query, ...extrasCriteria }, action: gmailAction }
     : null;
@@ -285,23 +285,31 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
       : "Gmail のフィルターを消せませんでした。時間をおいてもう一度お試しいただくか、純正 Gmail で消してください。");
   };
 
-  // フィルターだけを保存する（編集は元のフィルターを消して作り直す）。保存できたら true
-  const saveFilterOnly = async (account: string, filter: NewGmailFilter): Promise<boolean> => {
+  // フィルターだけを保存する（編集は元のフィルターを消して作り直す）。保存できたら、実際に保存したフィルターを返す。
+  // 新しいラベルを選んでいたら、ここでラベルを作ってから保存する（作れなければフィルターは保存せず、元のフィルターも消さない。
+  // 同じ名前のラベルが既にあれば、その既存ラベルを使う。useGmailLabels.createLabel）
+  const saveFilterOnly = async (account: string, filter: NewGmailFilter): Promise<NewGmailFilter | null> => {
+    let toSave = filter;
+    if (newLabelSelected) {
+      const r = await app.actions.createLabel(account, newLabelName);
+      if (!r.ok) { setSaveError(r.message || "ラベルを作れなかったため、フィルターは保存していません。"); return null; }
+      toSave = { ...filter, action: { ...filter.action, addLabelIds: (filter.action.addLabelIds || []).map(id => (id === "Label_0" ? r.label.id : id)) } };
+    }
     if (editing) {
       const del = await app.actions.deleteFilter(editing.account, editing.filter.id);
-      if (!del.ok) { setSaveError(del.scope ? "フィルターの権限に同意していないため、Gmail のフィルターを変えられません。フィルターの一覧に戻ると出る「再ログイン」から同意し直してください（入力した条件はこのまま残ります）。" : "元のフィルターを Gmail で消せなかったため、保存していません。時間をおいてもう一度お試しください。"); return false; }
+      if (!del.ok) { setSaveError(del.scope ? "フィルターの権限に同意していないため、Gmail のフィルターを変えられません。フィルターの一覧に戻ると出る「再ログイン」から同意し直してください（入力した条件はこのまま残ります）。" : "元のフィルターを Gmail で消せなかったため、保存していません。時間をおいてもう一度お試しください。"); return null; }
     }
-    const r = await app.actions.createFilters(account, [filter]);
+    const r = await app.actions.createFilters(account, [toSave]);
     if (r.failed > 0) {
       setSaveError(r.scope ? "フィルターの権限に同意していないため、Gmail にフィルターを作れません。フィルターの一覧に戻ると出る「再ログイン」から同意し直してください（入力した条件はこのまま残ります）。"
         : "フィルターを Gmail に作れませんでした。時間をおいてもう一度お試しください。");
-      return false;
+      return null;
     }
-    return true;
+    return toSave;
   };
   const finishSave = () => { setEditing(null); setEditorOpen(false); };
 
-  // 保存ボタン。転送・迷惑メールにしないだけなら確認なしで保存。それ以外は確認モーダルを開き、同時に既存メールを全件探し始める
+  // 保存ボタン。迷惑メールにしないだけなら確認なしで保存。それ以外は確認モーダルを開き、同時に既存メールを全件探し始める
   const handleSaveClick = () => {
     if (!filterToSave || isSaving || confirmOpen || confirmBusy) return;
     const account = filterAccountEmail || pageAccount;
@@ -374,8 +382,9 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
         setConfirmOpen(false);
         setIsSaving(true);
         try {
-          if (!(await saveFilterOnly(account, filter))) return;
-          const applied = await app.actions.applyToExistingMail(account, found.ids, filter.action);
+          const saved = await saveFilterOnly(account, filter);
+          if (!saved) return;
+          const applied = await app.actions.applyToExistingMail(account, found.ids, saved.action);
           if (!applied.ok) app.actions.showErrorToast(`フィルターは保存しましたが、既存のメールへの適用に失敗しました（${found.ids.length}通中${applied.count}通には適用しました）。時間をおいて、純正 Gmail のフィルターの「一致するスレッドにも適用する」でお試しください。`);
           else app.actions.showInfoToast(`フィルターを保存し、既存のメール${applied.count}通に適用しました`, 4000);
           finishSave();
@@ -388,7 +397,6 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const renderEditor = () => {
     const account = filterAccountEmail || pageAccount;
     const userLabels = selectableLabels(labelsOf(account));
-    const fwd = app.state.forwardingByAccount[account];
     const toggleAction = (k: "archive" | "read" | "unread" | "star" | "trash" | "neverSpam", on: boolean) => setActions(prev => {
       const next: FilterActions = { ...prev, [k]: on || undefined };
       // 既読と未読、アーカイブと削除は同時に選べない（2026-12-17）
@@ -428,6 +436,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
       : unsupported.length > 0 ? `Gmail のフィルターで表せない条件があります：${unsupported.join("、")}。条件を変えて作り直してください`
       : !rawMode && !query ? "条件を入れてください"
       : rawMode && !rawToSave ? "条件を入れてください"
+      : !newLabelValid ? "新しいラベルの名前を入れてください"
       : !filterToSave && !gmailAction ? "実行する処理を選んでください"
       : !filterToSave ? "この条件は Gmail のフィルターで表せません（語が使えない文字だけ、または長すぎます）"
       : null;
@@ -515,42 +524,40 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
             {check("star", "スターを付ける")}
             <div className="py-1">
               <Checkbox checked={actions.label !== undefined} label="ラベルを付ける（1つまで）"
-                onChange={(on) => { if (!on) setActions(prev => ({ ...prev, label: undefined })); else { setActions(prev => ({ ...prev, label: userLabels[0]?.id ?? "" })); void app.actions.loadLabels(account); } }} />
-              {actions.label !== undefined && (
-                <div className="ml-6 mt-1 space-y-2">
-                  <LabelChoiceList labels={userLabels} stateOf={(id) => (actions.label === id ? "all" : "none")} onToggle={(id) => setActions(prev => ({ ...prev, label: prev.label === id ? "" : id }))} />
-                  <NewLabelInput onCreate={async (name) => {
-                    const r = await app.actions.createLabel(account, name);
-                    if (!r.ok) return { ok: false, message: r.message };
-                    setActions(prev => ({ ...prev, label: r.label.id }));
-                    return { ok: true };
-                  }} />
-                </div>
-              )}
-            </div>
-            <div className="py-1">
-              <Checkbox checked={actions.forward !== undefined} label="転送する"
                 onChange={(on) => {
-                  if (!on) { setActions(prev => ({ ...prev, forward: undefined })); return; }
-                  const first = fwd?.addresses.find(a => a.verified)?.email;
-                  setActions(prev => ({ ...prev, forward: first || "" }));
-                  if (!fwd || fwd.status !== "ok") void app.actions.loadForwarding(account);
+                  if (!on) { setActions(prev => ({ ...prev, label: undefined })); setNewLabelSelected(false); return; }
+                  void app.actions.loadLabels(account);
+                  if (userLabels[0]) { setNewLabelSelected(false); setActions(prev => ({ ...prev, label: userLabels[0].id })); }
+                  else { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }
                 }} />
-              {actions.forward !== undefined && (
-                <div className="ml-6 mt-1 space-y-1 text-[11px]">
-                  {(!fwd || fwd.status === "loading") && <div className="text-faint">転送先を読み込んでいます…</div>}
-                  {fwd?.status === "scope" && <div className="text-danger-fg">転送先を読む権限がありません。フィルターの一覧の「再ログイン」から同意し直してください。</div>}
-                  {fwd?.status === "reauth" && <div className="text-danger-fg">ログインが切れています。プロフィールのボタンから再ログインしてください。</div>}
-                  {fwd?.status === "error" && <div className="text-danger-fg">転送先を読み込めませんでした。<button type="button" onClick={() => { void app.actions.loadForwarding(account); }} className="font-bold text-primary hover:underline">再読み込み</button></div>}
-                  {fwd?.status === "ok" && fwd.addresses.length === 0 && (
-                    <div className="text-pin">転送先が登録されていません。純正 Gmail の「設定 → メール転送と POP/IMAP」で転送先を追加し、確認を済ませてから選んでください（Gmail の決まりで、確認済みのアドレスにだけ転送できます）。</div>
-                  )}
-                  {fwd?.status === "ok" && fwd.addresses.length > 0 && fwd.addresses.filter(a => a.verified).length === 0 && (
-                    <div className="text-pin">確認済みの転送先がありません。確認待ちの転送先の確認を済ませてから選んでください（Gmail の決まりで、確認済みのアドレスにだけ転送できます）。</div>
-                  )}
-                  {fwd?.status === "ok" && fwd.addresses.length > 0 && (
-                    <RadioGroup label="転送先" value={actions.forward ?? ""} onChange={(email) => setActions(prev => ({ ...prev, forward: email }))}
-                      options={fwd.addresses.map(a => ({ value: a.email, label: <span className="truncate">{a.email}{!a.verified && "（確認待ち）"}</span>, disabled: !a.verified }))} />
+              {actions.label !== undefined && (
+                <div role="radiogroup" aria-label="付けるラベル" className="ml-6 mt-1 space-y-0.5">
+                  {userLabels.map(l => {
+                    const on = !newLabelSelected && actions.label === l.id;
+                    return (
+                      <button key={l.id} type="button" role="radio" aria-checked={on}
+                        onClick={() => { setNewLabelSelected(false); setActions(prev => ({ ...prev, label: l.id })); }}
+                        className="w-full flex items-center gap-2 px-2 min-h-11 rounded text-left text-sm text-fg-2 hover:bg-hover">
+                        <span aria-hidden="true" className={`inline-flex items-center justify-center w-5 h-5 rounded-full border-2 flex-shrink-0 ${on ? "border-primary" : "border-line-strong"}`}>{on && <span className="w-2.5 h-2.5 rounded-full bg-primary" />}</span>
+                        <LabelDot label={l} />
+                        <span className="truncate">{l.name}</span>
+                      </button>
+                    );
+                  })}
+                  {/* 新しいラベル：入力欄の左のラジオを選んで保存すると、ラベル作成とフィルター保存をまとめて行う */}
+                  <div className="w-full flex items-center gap-2 px-2 min-h-11 rounded text-sm text-fg-2">
+                    <button type="button" role="radio" aria-checked={newLabelSelected} aria-label="新しいラベルを作って付ける"
+                      onClick={() => { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
+                      className={`inline-flex items-center justify-center w-5 h-5 rounded-full border-2 flex-shrink-0 ${newLabelSelected ? "border-primary" : "border-line-strong"}`}>
+                      {newLabelSelected && <span className="w-2.5 h-2.5 rounded-full bg-primary" />}
+                    </button>
+                    <input value={newLabelName} maxLength={225} placeholder="新しいラベルの名前" aria-label="新しいラベルの名前"
+                      onChange={(e) => { setNewLabelName(e.target.value); setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
+                      onFocus={() => { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
+                      className="flex-1 min-w-0 h-9 bg-sunken text-fg text-sm px-2.5 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
+                  </div>
+                  {newLabelSelected && newLabelName.trim() && !cleanLabelName(newLabelName) && (
+                    <div className="text-[11px] text-danger-fg px-2">ラベルの名前を確かめてください（225文字まで。「受信トレイ」などGmailの決まった名前は使えません）</div>
                   )}
                 </div>
               )}
@@ -607,7 +614,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
             <>
               {filters.length === 0 && <div className="text-xs text-faint text-center py-6">Gmail のフィルターはありません</div>}
               {filters.map(f => {
-                // 編集できないのは、チャットのアーカイブ（「解除」で扱う）と、純正の画面にも無い付け外し（API で作られたもの）だけ
+                // 編集できないのは、チャットのアーカイブ（「解除」で扱う）と、転送など Re:Mail で設定できない実行・条件を含むもの（削除だけできる）
                 const editable = !chatArchiveOf(f) && !!gmailToActions(f.action || {}) && (!!parseGmailFilter(f) || !!sanitizeRawCriteria(f.criteria || {}));
                 return (
                   <div key={f.id} className="flex items-center gap-1 bg-surface-2 rounded p-2.5">
@@ -615,7 +622,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                       <div className="text-sm font-bold text-fg break-all">{gmailFilterName(f)}</div>
                       <div className="text-[11px] text-faint break-all">{describeGmailAction(f.action || {}, labelNameIn(acc))}</div>
                       {editable && !parseGmailFilter(f) && <div className="text-[11px] text-faint">Gmail の形式で編集します</div>}
-                      {!editable && !chatArchiveOf(f) && <div className="text-[11px] text-faint">純正 Gmail の画面にも無い実行・条件を含むため、ここでは削除だけできます</div>}
+                      {!editable && !chatArchiveOf(f) && <div className="text-[11px] text-faint">{f.action?.forward ? "転送を含むため、Re:Mail では編集できません（削除はできます）" : "Re:Mail で設定できない実行・条件を含むため、ここでは削除だけできます"}</div>}
                     </div>
                     {editable && <IconAction label="編集" onClick={() => openEdit(acc, f)}><EditIcon /></IconAction>}
                     <IconAction label="削除" danger onClick={() => setDeleteTarget({ account: acc, id: f.id, name: gmailFilterName(f) })}><TrashIcon /></IconAction>

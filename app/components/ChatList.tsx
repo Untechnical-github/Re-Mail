@@ -9,6 +9,7 @@ import { isShownEmail } from "../lib/visibleBoxes";
 import { isListedStarred } from "../lib/starred";
 import { latestTabEmail } from "../lib/chatTabEmails";
 import { customTabValue, customTabName } from "../lib/customTabs";
+import { labelTabDisplayName } from "../lib/labelTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
 import { chatRowActions, unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, type ChatRowAct } from "../lib/chatListUi";
@@ -42,7 +43,11 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   const showAccountTabs = tabs.length > 1;
   const activeTab = state.activeAccountTab;
   // プロモーション・ソーシャル・フォーラム・新着・OTP・スター付き・重要は設定の「タブ」で非表示にできる（共通設定 hiddenTabs）
-  const chatTabs: (readonly [ChatListTab, string])[] = [...BASE_CHAT_TABS.filter(([k]) => !(state.hiddenTabs as string[]).includes(k)), ...state.customTabs.map(t => [customTabValue(t.id), customTabName(t)] as const)];
+  const chatTabs: (readonly [ChatListTab, string])[] = [
+    ...BASE_CHAT_TABS.filter(([k]) => !(state.hiddenTabs as string[]).includes(k)),
+    ...state.labelTabs.filter(t => !(state.hiddenTabs as string[]).includes(t.value)).map(t => [t.value as ChatListTab, labelTabDisplayName(t, state.labelTabs)] as const),
+    ...state.customTabs.map(t => [customTabValue(t.id), customTabName(t)] as const),
+  ];
   // 今の種類のタブ（個人／グループ／スター付き／追加したタブ）で、そのアカウント・自分のアドレスのタブに出すチャット（app/hooks/useMailApp.ts の listForChatTab）
   const listFor = (accountTab: string) => computed.listForChatTab(state.activeChatTab, accountTab);
   const overlayOpen = !!(state.modal || state.emailModal || state.attachmentModal || state.composeDialog || state.sendConfirm);

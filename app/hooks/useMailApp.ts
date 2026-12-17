@@ -48,7 +48,8 @@ import { roomHiddenFromPersonal, orderAccountTabs, startupAccountTab, sanitizeUi
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
-import { isListedStarred, isListedImportant } from "../lib/starred";
+import { isListedStarred, isListedImportant, markedRooms } from "../lib/starred";
+import { isListedLabel, labelTabsOf, parseLabelTab } from "../lib/labelTabs";
 import { resolveChatTab, customTabRooms, emailMatchesTab, emailsNeedingBodyForTab, customTabValue, customTabIdOf, addCustomTab, updateCustomTab, removeCustomTab, setTabHidden, type CustomTab, type TabConditions, type HideableTab } from "../lib/customTabs";
 
 // 追加したタブの条件が本文を要するとき、一度に本文を取る最大の通数（新しい順）。古いメールは「さらに読み込む」・チャットを開いたときに揃う
@@ -748,9 +749,21 @@ export function useMailApp() {
   const gmailSettings = useGmailSettings({ session, onSendAsSaved: applySendAsPatch });
   // Gmail のフィルター（アカウントごと。フィルターの保存先・実行は Gmail だけ。useGmailFilters.ts）
   const allAccountsForFilters = [session?.user?.email || "", ...linkedAccounts].filter(Boolean);
-  const { filtersByAccount, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, forwardingByAccount, loadForwarding } = useGmailFilters({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
+  const { filtersByAccount, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail } = useGmailFilters({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
   // Gmail のラベル（アカウントごと。吹き出しの表示・ラベルを選ぶ画面・フィルターの「ラベルを付ける」。useGmailLabels.ts）
   const { labelsByAccount, loadLabels, createLabel } = useGmailLabels({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
+  // ラベルごとのタブ（重要の後・追加したタブの前。ラベル一覧は既存の取得結果を使い、API取得は増やさない。2026-12-17）
+  const allAccountsKey = allAccountsForFilters.join(",");
+  const labelTabs = useMemo(() => labelTabsOf(labelsByAccount, allAccountsKey ? allAccountsKey.split(",") : []), [labelsByAccount, allAccountsKey]);
+  const activeLabelTab = labelTabs.find(t => t.value === activeChatTab) || null;
+  // 選んでいたラベルタブのラベルが消えた（取得済みで一覧に無い）ら個人タブへ戻す
+  useEffect(() => {
+    const ref = parseLabelTab(activeChatTab);
+    if (!ref || activeLabelTab) return;
+    const st = Object.entries(labelsByAccount).find(([a]) => a.toLowerCase() === ref.account)?.[1];
+    if (st && st.status !== "loading") setActiveChatTab("individual");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ラベル一覧が変わったときだけ
+  }, [activeChatTab, labelTabs, labelsByAccount]);
   // チャットのアーカイブの Gmail のフィルター（その相手・参加者のいずれかからのメールをアーカイブ。gmailFilters.ts の chatArchiveOf）
   const archiveFilterInfos = useMemo<ArchiveFilterInfo[]>(() => Object.entries(filtersByAccount).flatMap(([account, st]) =>
     filtersReadable(st) ? st.filters.flatMap(f => { const a = chatArchiveOf(f); return a ? [{ account, filterId: f.id, addresses: a.addresses, ownAddress: a.ownAddress }] : []; }) : []), [filtersByAccount]);
@@ -777,7 +790,7 @@ export function useMailApp() {
   // 「スター付き」タブを開いたとき、読み込み範囲の外のスター付きメールも is:starred で取って一覧に当てる（useStarredFetch.ts）
   // 「重要」タブも同じく is:important で取る
   const markedFetchAccounts = [session?.user?.email || "", ...linkedAccounts].filter(a => !!a && isAccountVisible(a));
-  useStarredFetch({ session, active: activeChatTab === "starred" || activeChatTab === "important", query: activeChatTab === "important" ? "is:important" : "is:starred", accounts: markedFetchAccounts, setEmails });
+  useStarredFetch({ session, active: activeChatTab === "starred" || activeChatTab === "important" || !!activeLabelTab, query: activeChatTab === "important" ? "is:important" : "is:starred", labelId: activeLabelTab?.labelId, accounts: activeLabelTab ? [activeLabelTab.account] : markedFetchAccounts, setEmails });
 
   // 追加したタブ（「タブを編集」。app/lib/customTabs.ts）：条件に合うメール（表示中の場所のもの）を含むチャット。フィルターと同じ判定（messageMatchesFilter）。
   // 一覧に出すチャット（senderList の元の allTabsSenderList）だけが対象なので、ピン留めが先の並びのまま。アドレスのタブの絞り込みは listForChatTab で行う
@@ -812,6 +825,8 @@ export function useMailApp() {
       if (kind === "otp") return isListedOtpCached(e);
       if (kind === "starred") return isListedStarred(e);
       if (kind === "important") return isListedImportant(e);
+      const labelRef = parseLabelTab(kind);
+      if (labelRef) return isListedLabel(e, labelRef, me);
       const tab = tabById.get(customTabIdOf(kind) || "");
       return !!tab && emailMatchesTab(e, tab, me, ownContextOf(e));
     };
@@ -825,15 +840,26 @@ export function useMailApp() {
   }, [hideFromPersonalKey, allTabsSenderList, groupedEmails, roomConfigs, customTabs, visibleBoxes, revealedCrossPrompts, session]);
 
   // 種類のタブ（chatTab）と、一覧の上のアカウント・自分のアドレスのタブ（accountTab）に出すチャット
-  const markedListOf = (chatTab: string): RoomKeyStr[] | null =>
-    chatTab === "starred" ? starredSenderList : chatTab === "important" ? importantSenderList : chatTab === "otp" ? otpSenderList
-    : (chatTab === "promotions" || chatTab === "social" || chatTab === "forums" || chatTab === "updates") ? categorySenderLists[chatTab as CategoryTab] : null;
+  const markedListOf = (chatTab: string): RoomKeyStr[] | null => {
+    if (chatTab === "starred") return starredSenderList;
+    if (chatTab === "important") return importantSenderList;
+    if (chatTab === "otp") return otpSenderList;
+    if (chatTab === "promotions" || chatTab === "social" || chatTab === "forums" || chatTab === "updates") return categorySenderLists[chatTab as CategoryTab];
+    const ref = parseLabelTab(chatTab);
+    if (ref) {
+      const me = session?.user?.email || "";
+      return markedRooms(groupedEmails, e => isListedLabel(e, ref, me), { archived: r => archivedRooms.has(r), pinned: r => !!roomConfigs[r]?.isPinned });
+    }
+    return null;
+  };
   // 種類のタブの「対象メール」の判定（lib/chatTabEmails.ts）。個人チャット・グループは null（全メールが対象）
   const tabEmailFilter = (chatTab: string): ((e: Email) => boolean) | null => {
     if (chatTab === "starred") return isListedStarred;
     if (chatTab === "important") return isListedImportant;
     if (chatTab === "promotions" || chatTab === "social" || chatTab === "forums" || chatTab === "updates") return e => isListedCategory(e, chatTab);
     if (chatTab === "otp") return isListedOtpCached;
+    const labelRef = parseLabelTab(chatTab);
+    if (labelRef) { const me = session?.user?.email || ""; return e => isListedLabel(e, labelRef, me); }
     const tab = customTabs.find(t => customTabValue(t.id) === chatTab);
     if (!tab) return null;
     const me = session?.user?.email || "";
@@ -1101,13 +1127,13 @@ export function useMailApp() {
   return {
     auth: { session, status },
     state: {
-      emails, isLoading, selectedSender, chatConfigs: roomConfigs, customTabs, hiddenTabs, sendUndoSeconds, pendingSend,
+      emails, isLoading, selectedSender, chatConfigs: roomConfigs, customTabs, hiddenTabs, labelTabs, sendUndoSeconds, pendingSend,
       notifyStatus: notify.notifyStatus, notifyAccounts: notify.notifyAccounts, notifyBusy: notify.notifyBusy, notifyError: notify.notifyError,
       isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, uiPrefs, resolvedTheme, accountSettings,
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
-      revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, vacationByAccount: gmailSettings.vacationByAccount, languageByAccount: gmailSettings.languageByAccount, archiveFilterInfos, unconvertibleFilters, labelsByAccount, forwardingByAccount,
+      revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, vacationByAccount: gmailSettings.vacationByAccount, languageByAccount: gmailSettings.languageByAccount, archiveFilterInfos, unconvertibleFilters, labelsByAccount,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
       replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
@@ -1125,7 +1151,7 @@ export function useMailApp() {
       setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, setFindBarDirection,
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
       loadVacation: gmailSettings.loadVacation, loadLanguage: gmailSettings.loadLanguage, saveVacation: gmailSettings.saveVacation, saveLanguage: gmailSettings.saveLanguage, saveSendAs: gmailSettings.saveSendAs,
-      setAccountNotify: notify.setAccountNotify, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, unarchiveRows, loadLabels, createLabel, applyLabelsToIds, loadForwarding,
+      setAccountNotify: notify.setAccountNotify, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, unarchiveRows, loadLabels, createLabel, applyLabelsToIds,
       handleSend, openGmailDraftOthers: gmailInbound.openOthers, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, exitAfterAction, enterSelectionMode, 
       setChatCacheLimit,

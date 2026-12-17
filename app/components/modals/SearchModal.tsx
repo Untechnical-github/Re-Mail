@@ -11,6 +11,7 @@ import { EMPTY_ADVANCED, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, MAX_SEARCH_SI
 import { emailInSearchTabs, roomInSearchTabs, searchTabChoices } from "../../lib/searchTab";
 import { pickFilter, pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 import { customTabName, customTabValue } from "../../lib/customTabs";
+import { labelTabDisplayName } from "../../lib/labelTabs";
 import { ALL_ACCOUNT_TAB } from "../../lib/accountTabs";
 import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllKeys, toggleKey, selectionKind, canToggleKind, singleMail, singleRoom, type SearchBulkAction } from "../../lib/searchSelection";
 import { SearchConditionForm } from "./AdvancedConditionsEditor";
@@ -76,7 +77,11 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   // タブの条件（README §14.7。lib/searchTab.ts。2026-12-16 にカテゴリ・スター・重要マーク・ラベルの条件の代わりに置いた）。チェックボックスで複数、null は全部（既定。絞らない）。
   // 非表示にしたタブも選べる。選んだタブのどれかに出るチャットと、どれかのタブで見えるメールだけを結果に出す
   const [tabPick, setTabPick] = useState<string[] | null>(null);
-  const tabChoices = searchTabChoices(app.state.customTabs.map(t => ({ value: customTabValue(t.id), label: customTabName(t) })), app.state.hiddenTabs as string[]);
+  const tabChoices = searchTabChoices(
+    app.state.customTabs.map(t => ({ value: customTabValue(t.id), label: customTabName(t) })),
+    app.state.hiddenTabs as string[],
+    app.state.labelTabs.map(t => ({ value: t.value, label: labelTabDisplayName(t, app.state.labelTabs) })),
+  );
   const tabValues = tabChoices.map(c => c.value);
   const pickedTabs = pickFilter(tabPick, tabValues);
   // 詳細条件（README §14.7。以前の Re:Mail 独自フィルターの条件。タブと共通の部品）。テキスト条件は無い（キーワードの欄と対象の選択が代わり）

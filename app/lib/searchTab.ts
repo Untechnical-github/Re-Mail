@@ -12,9 +12,10 @@ export const BUILTIN_SEARCH_TABS = [
 export type SearchTabChoice = { value: string; label: string };
 
 // 選べるタブ：種類のタブ（非表示のものは「（非表示）」を添える）、追加したタブ
-export function searchTabChoices(custom: readonly { value: string; label: string }[], hidden: readonly string[]): SearchTabChoice[] {
+export function searchTabChoices(custom: readonly { value: string; label: string }[], hidden: readonly string[], labelTabs: readonly { value: string; label: string }[] = []): SearchTabChoice[] {
   return [
     ...BUILTIN_SEARCH_TABS.map(([value, label]) => ({ value, label: hidden.includes(value) ? `${label}（非表示）` : label })),
+    ...labelTabs.map(c => ({ value: c.value, label: hidden.includes(c.value) ? `${c.label}（非表示）` : c.label })),
     ...custom.map(c => ({ value: c.value, label: c.label })),
   ];
 }

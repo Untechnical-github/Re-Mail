@@ -2,7 +2,8 @@
 // どれも共通設定（uiPrefs・hiddenTabs・customTabs。どの端末でも同じ）
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { AccountTab } from "../../lib/accountTabs";
-import { customTabName, customTabValue, HIDEABLE_TABS, type HideableTab } from "../../lib/customTabs";
+import { customTabName, customTabValue, type HideableTab } from "../../lib/customTabs";
+import { labelTabDisplayName } from "../../lib/labelTabs";
 import { STARTUP_TAB_CHOICES, SWIPE_TABS_CHOICES, moveTabKey, type StartupTab, type SwipeTabs } from "../../lib/uiPrefs";
 import { Checkbox, IconButton, RowIcon, SelectRow, SettingsGroup, SettingsRow } from "../kit";
 
@@ -27,6 +28,7 @@ export function TabSettings({ app, onEditTabs }: { app: MailAppHook; onEditTabs:
     { key: "otp", label: "OTP", hideable: "otp" },
     { key: "starred", label: "スター付き", hideable: "starred" },
     { key: "important", label: "重要", hideable: "important" },
+    ...app.state.labelTabs.map(t => ({ key: t.value, label: labelTabDisplayName(t, app.state.labelTabs), hideable: t.value as HideableTab })),
     ...app.state.customTabs.map(t => ({ key: customTabValue(t.id), label: customTabName(t) })),
   ];
   return (
@@ -54,7 +56,7 @@ export function TabSettings({ app, onEditTabs }: { app: MailAppHook; onEditTabs:
           <div key={k.key} className="px-4 py-2 min-h-[56px]">
             <div className="text-sm font-medium text-fg truncate" title={k.label}>{k.label}</div>
             <div className="flex flex-wrap gap-x-5">
-              {k.hideable && HIDEABLE_TABS.includes(k.hideable) && (
+              {k.hideable && (
                 <Checkbox label="タブに表示" checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
               )}
               <Checkbox label="個人チャットに表示" checked={!hideFromPersonal.includes(k.key)} onChange={on => setPersonal(k.key, on)} />

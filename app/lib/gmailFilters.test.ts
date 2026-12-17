@@ -56,14 +56,14 @@ describe("実行 ↔ Gmail のラベル", () => {
 
 describe("複数の実行 ↔ Gmail の付け外し（純正の作成画面と同じ項目）", () => {
   it("すべての項目を1つのフィルターにまとめ、戻すと同じになる（往復）", () => {
-    const all: FilterActions = { read: true, star: true, label: "Label_7", forward: "Fwd@Example.com", trash: true, neverSpam: true, important: "always", category: "CATEGORY_UPDATES" };
+    const all: FilterActions = { read: true, star: true, label: "Label_7", trash: true, neverSpam: true, important: "always", category: "CATEGORY_UPDATES" };
     const g = actionsToGmail(all)!;
-    expect(g).toEqual({ addLabelIds: ["STARRED", "Label_7", "TRASH", "IMPORTANT", "CATEGORY_UPDATES"], removeLabelIds: ["UNREAD", "SPAM"], forward: "fwd@example.com" });
-    expect(gmailToActions(g)).toEqual({ ...all, forward: "fwd@example.com" });
+    expect(g).toEqual({ addLabelIds: ["STARRED", "Label_7", "TRASH", "IMPORTANT", "CATEGORY_UPDATES"], removeLabelIds: ["UNREAD", "SPAM"] });
+    expect(gmailToActions(g)).toEqual(all);
     const never: FilterActions = { unread: true, important: "never" };
     expect(gmailToActions(actionsToGmail(never)!)).toEqual(never);
   });
-  it("何も選んでいない・既読と未読の両方・形の正しくないラベルや転送先は作らない", () => {
+  it("何も選んでいない・既読と未読の両方・形の正しくないラベルは作らない", () => {
     expect(actionsToGmail({})).toBeNull();
     expect(actionsToGmail({ read: true, unread: true })).toBeNull();
     // アーカイブと削除は両方選べない。既存に両方入っていたら削除を残してアーカイブを外す
@@ -71,11 +71,10 @@ describe("複数の実行 ↔ Gmail の付け外し（純正の作成画面と�
     expect(gmailToActions({ addLabelIds: ["TRASH"], removeLabelIds: ["INBOX"] })).toEqual({ trash: true });
     expect(actionsToGmail({ label: "INBOX" })).toBeNull();
     expect(actionsToGmail({ label: "" })).toBeNull();
-    expect(actionsToGmail({ forward: "名前だけ" })).toBeNull();
-    expect(actionsToGmail({ forward: "" })).toBeNull();
   });
-  it("Gmail で作ったフィルター（ラベル付け・転送・複数実行）も読める。読めないのはほかのシステムラベル・ラベル2つ・矛盾だけ", () => {
-    expect(gmailToActions({ addLabelIds: ["Label_12", "IMPORTANT"], forward: "x@example.com" })).toEqual({ label: "Label_12", important: "always", forward: "x@example.com" });
+  it("Gmail で作ったフィルター（ラベル付け・複数実行）も読める。転送など Re:Mail で設定できない実行は読めない（編集不可）", () => {
+    expect(gmailToActions({ addLabelIds: ["Label_12", "IMPORTANT"] })).toEqual({ label: "Label_12", important: "always" });
+    expect(gmailToActions({ addLabelIds: ["Label_12"], forward: "x@example.com" })).toBeNull();
     expect(gmailToActions({ removeLabelIds: ["INBOX", "UNREAD"] })).toEqual({ archive: true, read: true });
     expect(gmailToActions({ addLabelIds: ["SPAM"] })).toBeNull();
     expect(gmailToActions({ removeLabelIds: ["STARRED"] })).toBeNull();
@@ -85,7 +84,7 @@ describe("複数の実行 ↔ Gmail の付け外し（純正の作成画面と�
   });
   it("説明：ラベルは名前で。読めない付け外しはそのまま", () => {
     const g = { addLabelIds: ["Label_12", "IMPORTANT"], removeLabelIds: ["INBOX"], forward: "x@example.com" };
-    expect(describeGmailAction(g, id => (id === "Label_12" ? "仕事" : undefined))).toBe("アーカイブ・ラベル「仕事」を付ける・x@example.com に転送・常に重要マークを付ける");
+    expect(describeGmailAction(g, id => (id === "Label_12" ? "仕事" : undefined))).toContain("転送: x@example.com");
     expect(describeGmailAction({ removeLabelIds: ["INBOX"] })).toBe("アーカイブ");
     expect(describeGmailAction({ addLabelIds: ["SPAM", "Label_3"] })).toBe("付ける: 迷惑メール・ラベル Label_3");
   });
@@ -179,11 +178,9 @@ describe("移行・二重に作らない", () => {
     expect(criteriaSearchQuery({ size: 10, sizeComparison: "unspecified" })).toBeNull();
     expect(criteriaSearchQuery({})).toBeNull();
   });
-  it("保存時の既存メール確認は、転送・迷惑メールにしないだけなら出さない", () => {
-    expect(needsExistingMailConfirm({ forward: "fwd@example.com" })).toBe(false);
+  it("保存時の既存メール確認は、迷惑メールにしないだけなら出さない", () => {
     expect(needsExistingMailConfirm({ neverSpam: true })).toBe(false);
-    expect(needsExistingMailConfirm({ forward: "fwd@example.com", neverSpam: true })).toBe(false);
-    expect(needsExistingMailConfirm({ forward: "fwd@example.com", star: true })).toBe(true);
+    expect(needsExistingMailConfirm({ neverSpam: true, star: true })).toBe(true);
     expect(needsExistingMailConfirm({ trash: true })).toBe(true);
     expect(needsExistingMailConfirm({ category: "CATEGORY_UPDATES" })).toBe(true);
   });
@@ -220,8 +217,8 @@ describe("Gmail と同じに設定できるか（2026-12-14 の監査）", () =>
     const r = legacyFilterToGmail({ filterAction: "unread", filterContinuous: true, filterCriteria: { accountEmail: "me@example.com", conditionSets: [{ hasAttachment: true }] } });
     expect(r).toEqual({ ok: false, reasons: ["未読にする（Gmail のフィルターに無い実行）"] });
   });
-  it("純正の作成画面の実行はすべて表せる（アーカイブ・既読・スター・ラベル1つ・転送・削除・迷惑メールにしない・重要マーク常に／付けない・カテゴリ）", () => {
-    const all: FilterActions = { read: true, star: true, label: "Label_1", forward: "fwd@example.com", trash: true, neverSpam: true, important: "never", category: "CATEGORY_FORUMS" };
+  it("Re:Mail で選べる実行はすべて表せる（アーカイブ・既読・スター・ラベル1つ・削除・迷惑メールにしない・重要マーク常に／付けない・カテゴリ。転送は廃止）", () => {
+    const all: FilterActions = { read: true, star: true, label: "Label_1", trash: true, neverSpam: true, important: "never", category: "CATEGORY_FORUMS" };
     expect(gmailToActions(actionsToGmail(all)!)).toEqual(all);
     // ユーザーのラベルは1つまで（Gmail の決まり）
     expect(gmailToActions({ addLabelIds: ["Label_1", "Label_2"] })).toBeNull();

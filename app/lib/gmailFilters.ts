@@ -110,7 +110,8 @@ export function actionToGmail(action: FilterRunAction, destination?: string): Gm
 // ---- 実行（複数をまとめて1つのフィルターに。純正 Gmail のフィルターの作成画面と同じ項目） ----
 // Gmail のフィルターの実行は、ラベルの付け外しと転送だけで表す。純正の画面の項目との対応：
 // 受信トレイをスキップ（アーカイブ）＝INBOX を外す、既読にする＝UNREAD を外す、スターを付ける＝STARRED、ラベルを付ける＝ユーザーのラベル（1つまで。Gmail の決まり）、
-// 転送する＝forward（確認済みの転送先だけ）、削除する＝TRASH、迷惑メールにしない＝SPAM を外す、常に重要マークを付ける＝IMPORTANT、
+// 削除する＝TRASH、迷惑メールにしない＝SPAM を外す、常に重要マークを付ける＝IMPORTANT、
+// 転送（forward）は Re:Mail のフィルターでは廃止した（2026-12-17。転送先を Re:Mail で追加できないため）。転送を含むフィルターは編集できない
 // 重要マークを付けない＝IMPORTANT を外す、カテゴリを設定＝CATEGORY_*。未読にする（UNREAD を付ける）は Re:Mail の以前の実行で、純正の画面には無いが API では作れる
 export const FILTER_CATEGORIES = ["CATEGORY_PERSONAL", "CATEGORY_SOCIAL", "CATEGORY_PROMOTIONS", "CATEGORY_UPDATES", "CATEGORY_FORUMS"] as const;
 export type FilterCategory = typeof FILTER_CATEGORIES[number];
@@ -118,7 +119,7 @@ export const CATEGORY_NAMES: Record<FilterCategory, string> = {
   CATEGORY_PERSONAL: "メイン", CATEGORY_SOCIAL: "ソーシャル", CATEGORY_PROMOTIONS: "プロモーション", CATEGORY_UPDATES: "新着", CATEGORY_FORUMS: "フォーラム",
 };
 export type FilterActions = {
-  archive?: boolean; read?: boolean; unread?: boolean; star?: boolean; label?: string; forward?: string;
+  archive?: boolean; read?: boolean; unread?: boolean; star?: boolean; label?: string;
   trash?: boolean; neverSpam?: boolean; important?: "always" | "never"; category?: FilterCategory;
 };
 const USER_LABEL = /^Label_[0-9]{1,20}$/;
@@ -131,7 +132,7 @@ export function canChooseUnread(original: FilterActions | null | undefined): boo
   return !!original?.unread;
 }
 
-// 保存時に「既存のメールにも実行しますか」と聞くか。転送・迷惑メールにしないだけ（どちらか一方、または両方のみ）は
+// 保存時に「既存のメールにも実行しますか」と聞くか。迷惑メールにしないだけは
 // 既存のメールに当てても何も起きないので聞かない。それ以外が1つでもあれば聞く（2026-12-17）
 export function needsExistingMailConfirm(a: FilterActions): boolean {
   return !!(a.archive || a.read || a.unread || a.star || a.label !== undefined || a.trash || a.important || a.category);
@@ -150,10 +151,8 @@ export function actionsToGmail(a: FilterActions): GmailFilterAction | null {
   if (a.important === "always") add.push("IMPORTANT");
   if (a.important === "never") rem.push("IMPORTANT");
   if (a.category !== undefined) { if (!(FILTER_CATEGORIES as readonly string[]).includes(a.category)) return null; add.push(a.category); }
-  let forward: string | undefined;
-  if (a.forward !== undefined) { const f = safeAddress(a.forward); if (!f) return null; forward = f; }
-  if (add.length === 0 && rem.length === 0 && !forward) return null;
-  return { ...(add.length ? { addLabelIds: add } : {}), ...(rem.length ? { removeLabelIds: rem } : {}), ...(forward ? { forward } : {}) };
+  if (add.length === 0 && rem.length === 0) return null;
+  return { ...(add.length ? { addLabelIds: add } : {}), ...(rem.length ? { removeLabelIds: rem } : {}) };
 }
 
 // Gmail の付け外しを、選べる実行に読む。読めない付け外し（ほかのシステムラベル・ユーザーのラベルが2つ以上など）があれば null
@@ -175,7 +174,8 @@ export function gmailToActions(g: GmailFilterAction): FilterActions | null {
     else if (id === "IMPORTANT") { if (out.important) return null; out.important = "never"; }
     else return null;
   }
-  if (g.forward) { const f = safeAddress(g.forward); if (!f) return null; out.forward = f; }
+  // 転送・テンプレート送信など、Re:Mail で設定できない実行は表せない（編集ボタンを出さない。削除だけできる）
+  if (g.forward) return null;
   // アーカイブと削除が両方入っていたら、削除を残してアーカイブを外す（両方は選べない。2026-12-17）
   if (out.archive && out.trash) delete out.archive;
   return Object.keys(out).length > 0 ? out : null;
@@ -204,7 +204,6 @@ export function describeGmailAction(g: GmailFilterAction, labelName: (id: string
   if (a.unread) parts.push("未読にする");
   if (a.star) parts.push("スターを付ける");
   if (a.label) parts.push(`ラベル「${name(a.label)}」を付ける`);
-  if (a.forward) parts.push(`${a.forward} に転送`);
   if (a.trash) parts.push("削除");
   if (a.neverSpam) parts.push("迷惑メールにしない");
   if (a.important === "always") parts.push("常に重要マークを付ける");

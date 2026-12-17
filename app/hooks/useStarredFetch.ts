@@ -13,12 +13,14 @@ import type { SetState } from "./mailAppTypes";
 export const STARRED_PAGES = 2;
 export const STARRED_REFRESH_MS = 60_000;
 
-export function useStarredFetch({ session, active, query, accounts, setEmails }: {
+export function useStarredFetch({ session, active, query, labelId, accounts, setEmails }: {
   session: Session | null;
   // スター付き・重要タブを見ているか
   active: boolean;
   // 取る検索式（スター付きは is:starred、重要は is:important）
-  query: "is:starred" | "is:important";
+  query: string;
+  // ラベルタブのとき、そのラベルID（Gmail の labelIds で絞る。検索式は使わない）
+  labelId?: string;
   // いま見ているアドレスのタブのアカウント（このアカウントの分だけ取る）
   accounts: string[];
   setEmails: SetState<Email[]>;
@@ -31,12 +33,13 @@ export function useStarredFetch({ session, active, query, accounts, setEmails }:
     let cancelled = false;
     const run = async (account: string) => {
       const now = Date.now();
-      const key = `${query}|${account.toLowerCase()}`;
+      const key = `${labelId ? `label:${labelId}` : query}|${account.toLowerCase()}`;
       if (now - (fetchedAtRef.current[key] || 0) < STARRED_REFRESH_MS) return;
       fetchedAtRef.current[key] = now;
       let pageToken = "";
       for (let page = 0; page < STARRED_PAGES && !cancelled; page++) {
-        const params = new URLSearchParams({ maxResults: "100", q: query, lite: "1" });
+        const params = new URLSearchParams({ maxResults: "100", lite: "1" });
+        if (labelId) params.append("labelIds", labelId); else params.append("q", query);
         if (account !== myEmail) params.append("accountEmail", account);
         if (pageToken) params.append("pageToken", pageToken);
         try {
@@ -58,5 +61,5 @@ export function useStarredFetch({ session, active, query, accounts, setEmails }:
     void (async () => { for (const a of accounts) { if (cancelled) return; await run(a); } })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- タブを開いたとき・見るアカウントが変わったときだけ
-  }, [active, query, accountsKey, session]);
+  }, [active, query, labelId, accountsKey, session]);
 }
