@@ -4,7 +4,7 @@ import {
   conditionSetToQuery, unsupportedConditions, actionToGmail, actionsToGmail, gmailToActions, parseGmailFilter, describeGmailCriteria, describeGmailAction,
   sizeToBytes, bytesToSize, extrasToCriteria, criteriaExtras, sanitizeRawCriteria, canChooseUnread, type FilterActions,
   chatArchiveFilter, chatArchiveOf, filtersToCreate, filterKey, legacyFilterToGmail, criteriaSearchQuery, cleanKeyword,
-  afterFilterLoad, markScopeMissing, filtersReadable, needsExistingMailConfirm, type AccountFilters,
+  afterFilterLoad, markScopeMissing, filtersReadable, canApplyToExistingMail, type AccountFilters,
 } from "./gmailFilters";
 
 describe("条件 → Gmail の検索式", () => {
@@ -179,10 +179,10 @@ describe("移行・二重に作らない", () => {
     expect(criteriaSearchQuery({})).toBeNull();
   });
   it("保存時の既存メール確認は、迷惑メールにしないだけなら出さない", () => {
-    expect(needsExistingMailConfirm({ neverSpam: true })).toBe(false);
-    expect(needsExistingMailConfirm({ neverSpam: true, star: true })).toBe(true);
-    expect(needsExistingMailConfirm({ trash: true })).toBe(true);
-    expect(needsExistingMailConfirm({ category: "CATEGORY_UPDATES" })).toBe(true);
+    expect(canApplyToExistingMail({ neverSpam: true })).toBe(false);
+    expect(canApplyToExistingMail({ neverSpam: true, star: true })).toBe(true);
+    expect(canApplyToExistingMail({ trash: true })).toBe(true);
+    expect(canApplyToExistingMail({ category: "CATEGORY_UPDATES" })).toBe(true);
   });
 });
 

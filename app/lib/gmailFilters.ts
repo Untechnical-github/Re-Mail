@@ -132,9 +132,9 @@ export function canChooseUnread(original: FilterActions | null | undefined): boo
   return !!original?.unread;
 }
 
-// 保存時に「既存のメールにも実行しますか」と聞くか。迷惑メールにしないだけは
-// 既存のメールに当てても何も起きないので聞かない。それ以外が1つでもあれば聞く（2026-12-17）
-export function needsExistingMailConfirm(a: FilterActions): boolean {
+// 既存のメールにも実行できるか。迷惑メールにしないだけは、既存のメールに当てても
+// 何も起きないので実行できない（トグルをグレーアウトする）。それ以外が1つでもあればできる（2026-12-18）
+export function canApplyToExistingMail(a: FilterActions): boolean {
   return !!(a.archive || a.read || a.unread || a.star || a.label !== undefined || a.trash || a.important || a.category);
 }
 

@@ -1,7 +1,7 @@
 // 設定画面のアカウントのタブに出す Gmail の設定（README §14.6）。値は Gmail が正で、開いたときに読み、保存で Gmail に書く。
 // 送信元の名前と署名（sendAs ごと）・自動返信
 import { useEffect, useState } from "react";
-import { Button, Checkbox, DatePicker, RowIcon, SettingsGroup, SettingsRow, SheetPage, ToggleRow } from "../kit";
+import { Button, DatePicker, RowIcon, SettingsGroup, SettingsRow, SheetPage, ToggleRow } from "../kit";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { GmailSettingsLoad, GmailSettingsSaveResult } from "../../hooks/useGmailSettings";
 import type { SendAsInfo } from "../../lib/replyCompose";
@@ -71,6 +71,7 @@ function VacationForm({ app, account, initial }: { app: MailAppHook; account: st
   return (
     <>
       <ToggleRow title="自動返信をオンにする" checked={v.enableAutoReply} onChange={on => setV({ ...v, enableAutoReply: on })} />
+      <ToggleRow title="連絡先にだけ返信する" checked={v.restrictToContacts} onChange={on => setV({ ...v, restrictToContacts: on })} />
       <div className={pad}>
         <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 items-center mb-3 text-xs text-muted">
           <span>開始</span>
@@ -80,7 +81,6 @@ function VacationForm({ app, account, initial }: { app: MailAppHook; account: st
         </div>
         <input value={v.responseSubject} maxLength={VACATION_SUBJECT_MAX} onChange={e => setV({ ...v, responseSubject: e.target.value })} placeholder="件名" className={`${input} mb-2`} />
         <textarea value={v.bodyText} maxLength={VACATION_BODY_MAX} rows={4} onChange={e => setV({ ...v, bodyText: e.target.value })} placeholder="本文" className={`${input} resize-y mb-2`} />
-        <Checkbox label="連絡先にだけ返信する" checked={v.restrictToContacts} onChange={on => setV({ ...v, restrictToContacts: on })} className="mb-1" />
         {error && <div className="text-xs text-danger-fg mb-1">{error}</div>}
         <div className="flex justify-center">
           <Button disabled={busy} onClick={() => { void save(); }}>保存</Button>

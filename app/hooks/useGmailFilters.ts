@@ -105,7 +105,7 @@ export function useGmailFilters({ session, accounts, enabled }: {
     return { ok: r.ok, scope };
   };
 
-  // 既存のメールを探す（保存の確認モーダルを開いた時点で始める。全件をページングして集める。上限は置かない。
+  // 既存のメールを探す（「既存のメールにも実行する」トグルがオンで保存したときに始める。全件をページングして集める。上限は置かない。
   // 迷惑メール・ゴミ箱・下書きは含めない。打ち切り（signal）で止めたら aborted）
   const searchExistingMail = async (account: string, criteria: GmailFilterCriteria, signal: AbortSignal, onProgress?: (count: number) => void): Promise<{ ok: boolean; aborted?: boolean; ids: string[] }> => {
     const query = criteriaSearchQuery(criteria);

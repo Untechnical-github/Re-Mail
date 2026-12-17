@@ -1211,7 +1211,7 @@ export async function POST(request: Request) {
       }
       return NextResponse.json({ success: true });
     }
-    // 既存のメールを探す（保存の確認モーダルを開いた時点で始める。1ページ分だけ返し、画面側が全件をページングして集める。
+    // 既存のメールを探す（「既存のメールにも実行する」トグルがオンで保存したときに始める。1ページ分だけ返し、画面側が全件をページングして集める。
     // 迷惑メール・ゴミ箱・下書きは含めない）
     if (action === "searchFilterExisting") {
       const q = typeof bodyData.query === "string" ? bodyData.query.trim().slice(0, 4500) : "";

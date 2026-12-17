@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from "react";
-import { Button, Checkbox, CheckList, FIELD_INPUT, PickField, RadioGroup, RowIcon, Select, SheetFooter, SheetHeader, SubSheet, type RowIconColor, type RowIconName } from "../kit";
+import { useState, useEffect } from "react";
+import { Button, Checkbox, CheckList, FIELD_INPUT, PickField, RadioGroup, RowIcon, Select, SheetFooter, SheetHeader, SubSheet, Toggle, ToggleRow, type RowIconColor, type RowIconName } from "../kit";
 import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type TextField, type TextRule } from "../../lib/filterMatch";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { FilterStep } from "../../types/mail";
@@ -13,7 +13,7 @@ import { pickSummary } from "../../lib/searchPick";
 import { filterMatchesKeyword } from "../../lib/filterSearch";
 import {
   CATEGORY_NAMES, FILTER_CATEGORIES, actionsToGmail, canChooseUnread, bytesToSize, chatArchiveOf, conditionSetToQuery, criteriaExtras, describeFilterSize, describeGmailAction, describeGmailCriteria,
-  extrasToCriteria, filtersReadable, gmailToActions, needsExistingMailConfirm, parseGmailFilter, sanitizeRawCriteria, sizeToBytes, unsupportedConditions,
+  extrasToCriteria, filtersReadable, gmailToActions, canApplyToExistingMail, parseGmailFilter, sanitizeRawCriteria, sizeToBytes, unsupportedConditions,
   type FilterActions, type FilterCategory, type FilterExtras, type GmailFilter, type GmailFilterCriteria, type NewGmailFilter, type SizeUnit,
 } from "../../lib/gmailFilters";
 
@@ -44,7 +44,7 @@ function IconAction({ label, danger, onClick, children }: { label: string; dange
 }
 
 // サイズ・チャットを除外の入力（条件セットとは別に、フィルター全体にかかる。Gmail の形式でも同じ部品）
-function SizeAndChatsFields({ size, onSize, excludeChats, onExcludeChats }: { size: SizeInput; onSize: (s: SizeInput) => void; excludeChats: boolean | undefined; onExcludeChats: (v: boolean | undefined) => void }) {
+function SizeAndChatsFields({ size, onSize, excludeChats, onExcludeChats }: { size: SizeInput; onSize: (s: SizeInput) => void; excludeChats: boolean; onExcludeChats: (v: boolean) => void }) {
   const invalid = !!size.value.trim() && sizeInputBytes(size) === null;
   return (
     <div className="space-y-4">
@@ -60,11 +60,10 @@ function SizeAndChatsFields({ size, onSize, excludeChats, onExcludeChats }: { si
         </div>
         {invalid && <div className="text-[11px] text-danger-fg mt-1">0より大きく、2GB未満の数を入れてください</div>}
       </div>
-      <PickField label="チャットを除外" value={excludeChats === undefined ? "問わない" : excludeChats ? "はい" : "いいえ"}>
-        {(close) => <RadioGroup label="チャットを除外" value={excludeChats === undefined ? "any" : excludeChats ? "yes" : "no"}
-          options={[{ value: "no", label: "いいえ" }, { value: "yes", label: "はい" }]}
-          onChange={(v) => { onExcludeChats(v === "any" ? undefined : v === "yes"); close(); }} />}
-      </PickField>
+      <div className="flex items-center justify-between gap-3 min-h-9 pointer-coarse:min-h-tap">
+        <span className="text-sm text-fg-2">チャットを除外</span>
+        <Toggle label="チャットを除外" checked={excludeChats} onChange={onExcludeChats} />
+      </div>
     </div>
   );
 }
@@ -116,7 +115,7 @@ function gmailFilterName(f: GmailFilter): string {
 // （OR追加は2026-12-17に廃止）。条件セットで表せない Gmail のフィルター（任意の検索式など）は「Gmail の形式」（純正の作成画面と同じ欄）で編集する。
 // 実行は複数まとめて選べる（アーカイブ・既読・スター・ラベル・削除・迷惑メールにしない・重要マーク・カテゴリ）。転送は廃止（2026-12-17。転送先を Re:Mail で追加できないため）。
 // 転送・テンプレート送信など Re:Mail で設定できない実行を含むフィルターは編集ボタンを出さない（削除だけできる）。編集は削除＋作り直し（Gmail に更新が無いため）。
-// 保存時は、迷惑メールにしないだけの場合を除き、既存のメールにも実行するか確認モーダルで聞く（開いた時点で全件を検索し始める。2026-12-17）。
+// 既存のメールにも実行するかは、アクションの下のトグルで選ぶ（迷惑メールにしないだけのときはグレーアウト。2026-12-18）。
 // 条件と実行する処理はそれぞれ開閉できる見出しにし、追加・編集モーダルの×・←はこのモーダルだけを閉じる。アーカイブと削除は両方選べない。
 // 入口は設定のアカウントごとの画面の「フィルター」だけ（2026-12-16 に共通側から移動）。一覧はそのアカウントのフィルターだけを出す（アカウントのタブは廃止）。
 // 編集と新規追加は新しいモーダルを開き、検索画面と同じUI（キーワードの欄と∨[対象]・∨[含む／含まない]、その下にアドレスなどの∨）で条件を設定する（2026-12-16。
@@ -140,7 +139,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const [newLabelName, setNewLabelName] = useState("");
   // フィルター全体にかかるサイズ・チャットを除外
   const [sizeInput, setSizeInput] = useState<SizeInput>(EMPTY_SIZE);
-  const [excludeChats, setExcludeChats] = useState<boolean | undefined>(false);
+  const [excludeChats, setExcludeChats] = useState(false);
   // フィルター検索（一覧のキーワード入力で絞る。条件の値・条件やアクションの名前でも探せる。2026-12-17）
   const [searchState, setSearchState] = useState<{ account: string; keyword: string }>({ account: "", keyword: "" });
   const searchKeyword = searchState.account === pageAccount ? searchState.keyword : "";
@@ -149,14 +148,10 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const [rawCriteria, setRawCriteria] = useState<GmailFilterCriteria>({});
   const [conditionOpen, setConditionOpen] = useState(false);
   const [actionOpen, setActionOpen] = useState(false);
-  // 既存メール確認モーダルと、その検索（開いた時点で開始。「いいえ」・×・戻るで打ち切る）
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [confirmBusy, setConfirmBusy] = useState(false);
+  // 既存のメールにも実行するか（アクションの下のトグル。初期値はオフ）
+  const [applyExisting, setApplyExisting] = useState(false);
   const [searchCount, setSearchCount] = useState(0);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [searchDone, setSearchDone] = useState(false);
-  const pendingRef = useRef<{ account: string; filter: NewGmailFilter } | null>(null);
-  const searchRef = useRef<{ controller: AbortController; promise: Promise<{ ok: boolean; aborted?: boolean; ids: string[] }> } | null>(null);
+  const [savePhase, setSavePhase] = useState<"searching" | "saving" | "applying" | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -208,8 +203,9 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     setRawLocked(false);
     setConditionOpen(false);
     setActionOpen(false);
-    setConfirmOpen(false);
-    setSearchError(null);
+    setApplyExisting(false);
+    setSearchCount(0);
+    setSavePhase(null);
     setSaveError(null);
     clearDraft();
     setFilterAccountEmail("");
@@ -318,87 +314,43 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   };
   const finishSave = () => { setEditing(null); setEditorOpen(false); };
 
-  // 保存ボタン。迷惑メールにしないだけなら確認なしで保存。それ以外は確認モーダルを開き、同時に既存メールを全件探し始める
+  // 保存ボタン。トグルがオンで実行できるアクションなら、既存のメールを全件探してから
+  // フィルターを保存し、集めた全件へ一回だけ当てる。オフ（または迷惑メールにしないだけ）ならフィルターだけ保存する。
+  // 検索に失敗したら保存せず、この画面で伝える（もう一度保存を押すと探し直す。トグルをオフにすればフィルターだけ保存できる）。
+  // 適用だけ失敗したら、フィルター保存済みであることと分けて伝える（2026-12-18）
   const handleSaveClick = () => {
-    if (!filterToSave || isSaving || confirmOpen || confirmBusy) return;
+    if (!filterToSave || isSaving) return;
     const account = filterAccountEmail || pageAccount;
+    const filter = filterToSave;
+    const apply = applyExisting && canApplyToExistingMail(actions);
     setSaveError(null);
-    if (!needsExistingMailConfirm(actions)) {
-      setIsSaving(true);
-      void (async () => {
-        try { if (await saveFilterOnly(account, filterToSave)) { app.actions.showInfoToast("フィルターを保存しました。これから届くメールに Gmail が適用します", 3000); finishSave(); } }
-        finally { setIsSaving(false); }
-      })();
-      return;
-    }
-    const controller = new AbortController();
-    setSearchCount(0);
-    setSearchError(null);
-    setSearchDone(false);
-    pendingRef.current = { account, filter: filterToSave };
-    const promise = app.actions.searchExistingMail(account, filterToSave.criteria, controller.signal, setSearchCount);
-    searchRef.current = { controller, promise };
-    void promise.then(r => { if (r.ok && searchRef.current?.promise === promise) setSearchDone(true); });
-    setConfirmOpen(true);
-  };
-
-  // 確認モーダルを×・戻るで閉じた：保存せず編集画面に戻る（検索は打ち切る）
-  const closeConfirmWithoutSave = () => {
-    searchRef.current?.controller.abort();
-    searchRef.current = null;
-    setConfirmOpen(false);
-  };
-
-  // 「いいえ」：すぐに確認モーダルを閉じ、既存メールには適用せずフィルターだけ保存する
-  const handleConfirmNo = () => {
-    if (!pendingRef.current || confirmBusy) return;
-    const { account, filter: filterToSave } = pendingRef.current;
-    searchRef.current?.controller.abort();
-    searchRef.current = null;
-    setConfirmOpen(false);
     setIsSaving(true);
     void (async () => {
-      try { if (await saveFilterOnly(account, filterToSave)) { app.actions.showInfoToast("フィルターを保存しました。これから届くメールに Gmail が適用します", 3000); finishSave(); } }
-      finally { setIsSaving(false); }
-    })();
-  };
-
-  // 「はい」：検索が終わるまで待ち、フィルターを保存してから、集めた全件へ適用する。
-  // 検索に失敗したら保存せず、確認モーダルで分けて伝える（「はい」で探し直す／「いいえ」でフィルターだけ保存）
-  const handleConfirmYes = () => {
-    if (!pendingRef.current || confirmBusy) return;
-    const { account, filter } = pendingRef.current;
-    setConfirmBusy(true);
-    setSearchError(null);
-    void (async () => {
       try {
-        let search = searchRef.current;
-        if (!search) {
-          const controller = new AbortController();
+        let ids: string[] | null = null;
+        if (apply) {
+          setSavePhase("searching");
           setSearchCount(0);
-          setSearchDone(false);
-          search = { controller, promise: app.actions.searchExistingMail(account, filter.criteria, controller.signal, setSearchCount) };
-          searchRef.current = search;
+          const found = await app.actions.searchExistingMail(account, filter.criteria, new AbortController().signal, setSearchCount);
+          if (!found.ok) {
+            setSaveError("既存のメールを探せなかったため、フィルターはまだ保存していません。もう一度「保存」を押すと探し直します。「既存のメールにも実行する」をオフにすると、既存のメールに適用せずフィルターだけ保存します。");
+            return;
+          }
+          ids = found.ids;
         }
-        const found = await search.promise;
-        if (found.aborted) { searchRef.current = null; return; }
-        if (!found.ok) {
-          searchRef.current = null;
-          setSearchError("既存のメールを探せませんでした。フィルターはまだ保存していません。「はい」を押すともう一度探します。「いいえ」を押すと、既存のメールに適用せずフィルターだけ保存します。");
-          return;
-        }
-        searchRef.current = null;
-        setConfirmOpen(false);
-        setIsSaving(true);
-        try {
-          const saved = await saveFilterOnly(account, filter);
-          if (!saved) return;
-          const applied = await app.actions.applyToExistingMail(account, found.ids, saved.action);
-          if (!applied.ok) app.actions.showErrorToast(`フィルターは保存しましたが、既存のメールへの適用に失敗しました（${found.ids.length}通中${applied.count}通には適用しました）。時間をおいて、純正 Gmail のフィルターの「一致するスレッドにも適用する」でお試しください。`);
+        setSavePhase("saving");
+        const saved = await saveFilterOnly(account, filter);
+        if (!saved) return;
+        if (ids === null) {
+          app.actions.showInfoToast("フィルターを保存しました。これから届くメールに Gmail が適用します", 3000);
+        } else {
+          setSavePhase("applying");
+          const applied = await app.actions.applyToExistingMail(account, ids, saved.action);
+          if (!applied.ok) app.actions.showErrorToast(`フィルターは保存しましたが、既存のメールへの適用に失敗しました（${ids.length}通中${applied.count}通には適用しました）。時間をおいて、純正 Gmail のフィルターの「一致するスレッドにも適用する」でお試しください。`);
           else app.actions.showInfoToast(`フィルターを保存し、既存のメール${applied.count}通に適用しました`, 4000);
-          finishSave();
-        } finally { setIsSaving(false); }
-      } finally { setConfirmBusy(false); }
+        }
+        finishSave();
+      } finally { setIsSaving(false); setSavePhase(null); }
     })();
   };
 
@@ -451,8 +403,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
       : null;
     return (
       <>
-      <SubSheet open={editorOpen} onClose={() => setEditorOpen(false)} closeSelfOnly label={editing ? "フィルターを編集" : "新しいフィルター"} z="z-[65]"
-        footer={<SheetFooter><Button disabled={!filterToSave || isSaving} onClick={handleSaveClick}>{isSaving ? "保存しています…" : "保存"}</Button></SheetFooter>}>
+      <SubSheet open={editorOpen} onClose={() => { if (!isSaving) setEditorOpen(false); }} closeSelfOnly label={editing ? "フィルターを編集" : "新しいフィルター"} z="z-[65]"
+        footer={<SheetFooter><Button disabled={!filterToSave || isSaving} onClick={handleSaveClick}>{savePhase === "searching" ? "探しています…" : savePhase === "applying" ? "適用しています…" : isSaving ? "保存しています…" : "保存"}</Button></SheetFooter>}>
         <div className="space-y-4">
           <CollapsibleSection title="条件" desc="キーワード・アドレス・添付・サイズなど" icon="filter" color="purple" open={conditionOpen} onToggle={() => setConditionOpen(v => !v)}>
           {rawMode ? (
@@ -590,19 +542,18 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
             </div>
           </div>
           </CollapsibleSection>
+          {/* 既存のメールにも実行する（アクションの下のトグル。迷惑メールにしないだけのときは実質無効なのでグレーアウト。2026-12-18） */}
+          <div className="bg-surface rounded-card border border-line overflow-hidden">
+            <ToggleRow title="既存のメールにも実行する" desc="このフィルターに当てはまる既存のメールにも、選んだ処理を実行します（迷惑メール・ゴミ箱のメールは含めません）"
+              checked={applyExisting} onChange={setApplyExisting} disabled={!canApplyToExistingMail(actions) || isSaving}
+              className={!canApplyToExistingMail(actions) ? "opacity-50" : undefined} />
+          </div>
+          {savePhase === "searching" && <div className="text-xs text-faint" role="status">当てはまる既存のメールを探しています…（{searchCount}通見つかりました）</div>}
+          {savePhase === "applying" && <div className="text-xs text-faint" role="status">既存のメール{searchCount}通に適用しています…</div>}
           {editing && <div className="text-[11px] text-faint">編集は、元の Gmail のフィルターを消してから作り直します。</div>}
           {saveBlock && <div className="text-[11px] text-faint">{saveBlock}</div>}
           {saveError && <div className="text-xs text-danger-fg">{saveError}</div>}
         </div>
-      </SubSheet>
-      {/* 既存のメールにも実行するかの確認（削除確認モーダルと同じ見た目。×・←・戻るでは保存せず編集画面に戻る） */}
-      <SubSheet open={confirmOpen} onClose={closeConfirmWithoutSave} closeSelfOnly label="既存のメールにも実行しますか" z="z-[70]"
-        footer={<SheetFooter><div className="flex items-center justify-center gap-3">
-          <Button variant="ghost" disabled={confirmBusy} onClick={handleConfirmNo}>いいえ</Button>
-          <Button disabled={confirmBusy} onClick={handleConfirmYes}>{confirmBusy ? "探しています…" : "はい"}</Button>
-        </div></SheetFooter>}>
-        <p className="text-sm text-fg-3 leading-relaxed">このフィルターに当てはまる既存のメールにも、選んだ処理を実行しますか？（迷惑メール・ゴミ箱のメールは含めません）</p>
-        <p className="text-xs text-faint mt-2">{searchError ?? searchDone ? `当てはまる既存のメールは${searchCount}通です` : `当てはまる既存のメールを探しています…（${searchCount}通見つかりました）`}</p>
       </SubSheet>
       </>
     );
