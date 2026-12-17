@@ -141,15 +141,17 @@ export function AddressTabSettings({ app }: { app: MailAppHook }) {
       <SortableRows items={tabs} keyOf={t => t.key}
         onReorder={keys => app.actions.setUiPrefs({ accountTabOrder: keys })}
         render={(t, handle) => (
-          <div className="pl-4 pr-1 py-2">
-            {/* アドレスの文字と「三」は同じ高さ（行の上下中央）で揃える（2026-12-18） */}
-            <div className="flex items-center gap-1 min-h-11">
-              <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={t.address}>{t.address}</div>
-              {handle}
+          <div className="flex pl-4 pr-1 py-2">
+            <div className="flex-1 min-w-0 pr-3">
+              <div className="flex items-center min-h-11">
+                <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={t.address}>{t.address}</div>
+              </div>
+              {/* トグルは種類のタブと同じく名前の下。境界線の分だけ左に寄せる（2026-12-18） */}
+              <DisplayToggle label="タブに表示" checked={!hiddenAcc.includes(t.key)}
+                onChange={on => app.actions.setUiPrefs({ hiddenAccountTabs: on ? hiddenAcc.filter(k => k !== t.key) : [...hiddenAcc, t.key] })} />
             </div>
-            {/* トグルは種類のタブと同じく名前の下（2026-12-18） */}
-            <DisplayToggle label="タブに表示" checked={!hiddenAcc.includes(t.key)}
-              onChange={on => app.actions.setUiPrefs({ hiddenAccountTabs: on ? hiddenAcc.filter(k => k !== t.key) : [...hiddenAcc, t.key] })} />
+            {/* 縦の境界線の右側、欄の上下中央に「三」を置く（2026-12-18） */}
+            <div className="border-l border-line flex items-center pl-1">{handle}</div>
           </div>
         )} />
     </SettingsGroup>
@@ -192,23 +194,27 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
         <SortableRows items={kinds} keyOf={k => k.key}
           onReorder={keys => app.actions.setUiPrefs({ kindTabOrder: keys })}
           render={(k, handle) => (
-            <div className="pl-4 pr-1 py-2">
-              {/* タブ名の文字・編集・削除ボタン・「三」は同じ高さ（行の上下中央）で揃える（2026-12-18） */}
-              <div className="flex items-center gap-1 min-h-11">
-                <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={k.label}>{k.label}</div>
-                {/* 追加したタブはフィルターと同じく右側に編集・削除ボタン（2026-12-18） */}
-                {k.custom && <IconAction label="編集" onClick={() => setEditing(k.custom!)}><EditIcon /></IconAction>}
-                {k.custom && <IconAction label="削除" danger onClick={() => setDeleteTarget(k.custom!)}><TrashIcon /></IconAction>}
-                {handle}
+            <div className="flex pl-4 pr-1 py-2">
+              <div className="flex-1 min-w-0 pr-3">
+                {/* タブ名の文字・編集・削除ボタンは同じ高さで揃える（2026-12-18） */}
+                <div className="flex items-center gap-1 min-h-11">
+                  <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={k.label}>{k.label}</div>
+                  {/* 追加したタブはフィルターと同じく右側に編集・削除ボタン（2026-12-18） */}
+                  {k.custom && <IconAction label="編集" onClick={() => setEditing(k.custom!)}><EditIcon /></IconAction>}
+                  {k.custom && <IconAction label="削除" danger onClick={() => setDeleteTarget(k.custom!)}><TrashIcon /></IconAction>}
+                </div>
+                {/* トグルは境界線の分だけ左に寄せる（2026-12-18） */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5">
+                  {k.hideable && (
+                    <DisplayToggle label="タブに表示" checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
+                  )}
+                  {k.key !== "individual" && (
+                    <DisplayToggle label="個人チャットに表示" checked={!hideFromPersonal.includes(k.key)} onChange={on => setPersonal(k.key, on)} />
+                  )}
+                </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5">
-                {k.hideable && (
-                  <DisplayToggle label="タブに表示" checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
-                )}
-                {k.key !== "individual" && (
-                  <DisplayToggle label="個人チャットに表示" checked={!hideFromPersonal.includes(k.key)} onChange={on => setPersonal(k.key, on)} />
-                )}
-              </div>
+              {/* 縦の境界線の右側、欄の上下中央に「三」を置く（2026-12-18） */}
+              <div className="border-l border-line flex items-center pl-1">{handle}</div>
             </div>
           )} />
       </SettingsGroup>
