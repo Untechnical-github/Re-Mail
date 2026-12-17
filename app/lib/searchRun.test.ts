@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SEARCH_TARGETS, searchTargetChoices, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, backToConditions, type AppliedSearch, type SearchView } from "./searchRun";
+import { SEARCH_TARGETS, searchTargetChoices, searchSections, roomMatchesSection, emailMatchesSection, canRunSearch, pressSearch, backToConditions, type AppliedSearch, type SearchView } from "./searchRun";
 import { targetQuery } from "./searchQuery";
 import { EMPTY_ADVANCED } from "./advancedConditions";
 
@@ -74,6 +74,60 @@ describe("含む／含まないの判定", () => {
     // 本文を選んでいなければ、本文が無くても判定できる
     expect(emailMatchesSection(noBody, "mail", "not_contains", "zzz", ["subject", "from"])).toBe(true);
     expect(emailMatchesSection(noBody, "subject", "not_contains", "zzz")).toBe(true);
+  });
+});
+
+describe("検索ボタンを押せる条件（2026-12-17。対象が多すぎる検索はできない）", () => {
+  const inbox = ["inbox", "archive"] as const;
+  const run = (set: Parameters<typeof canRunSearch>[0]["set"], o: Partial<Parameters<typeof canRunSearch>[0]> = {}) =>
+    canRunSearch({ keyword: "", set, boxes: [...inbox], ...o });
+  it("キーワードがあれば押せる。数字の範囲が逆なら押せない", () => {
+    expect(run(undefined, { keyword: "見積" })).toBe(true);
+    expect(run({ recipientRoles: ["to"] }, { keyword: "見積" })).toBe(true);
+    expect(run(undefined, { keyword: "見積", rangeError: true })).toBe(false);
+  });
+  it("アドレス・タブ・場所・方向を変えただけでは押せない（場所・方向は条件セットの中）", () => {
+    expect(run(undefined)).toBe(false);
+    expect(run({})).toBe(false);
+    expect(run({ direction: "received" })).toBe(false);
+    expect(run({ direction: "sent" })).toBe(false);
+    expect(run({ boxes: ["inbox"] })).toBe(false);
+  });
+  it("場所で受信箱が選択されていなければ、語が無くても押せる", () => {
+    expect(run(undefined, { boxes: ["archive"] })).toBe(true);
+    expect(run(undefined, { boxes: ["spam", "trash"] })).toBe(true);
+    expect(run(undefined, { boxes: [] })).toBe(true);
+    expect(run({ recipientRoles: ["to"], hasAttachment: false }, { boxes: ["trash"] })).toBe(true);
+  });
+  it("対象が多すぎる条件は、それだけでは押せない", () => {
+    expect(run({ recipientRoles: ["to"] })).toBe(false);
+    expect(run({ recipientRoles: ["to", "cc"] })).toBe(false);
+    expect(run({ recipientRoles: ["to", "cc", "bcc"] })).toBe(false);
+    expect(run({ recipientRole: "to" })).toBe(false);
+    expect(run({ isMailingList: false })).toBe(false);
+    expect(run({ isForward: false })).toBe(false);
+    expect(run({ isReply: false })).toBe(false);
+    expect(run({ hasAttachment: false })).toBe(false);
+  });
+  it("対象が多すぎる条件を全部合わせても、方向・場所を足しただけでも押せない", () => {
+    expect(run({
+      recipientRoles: ["to", "cc"], isMailingList: false, isForward: false, isReply: false, hasAttachment: false,
+    })).toBe(false);
+    expect(run({
+      recipientRoles: ["to"], isMailingList: false, isForward: false, isReply: false, hasAttachment: false,
+      direction: "received", boxes: ["inbox", "archive"],
+    })).toBe(false);
+  });
+  it("十分に絞れる条件があれば押せる（対象が多すぎる条件と一緒でも）", () => {
+    expect(run({ recipientRoles: ["cc"] })).toBe(true);
+    expect(run({ recipientRoles: ["cc", "bcc"] })).toBe(true);
+    expect(run({ isMailingList: true })).toBe(true);
+    expect(run({ isForward: true })).toBe(true);
+    expect(run({ isReply: true })).toBe(true);
+    expect(run({ hasAttachment: true })).toBe(true);
+    expect(run({ isUnread: true })).toBe(true);
+    expect(run({ dateRange: { from: "2026-12-01" } })).toBe(true);
+    expect(run({ recipientRoles: ["to"], hasAttachment: false, isUnread: false })).toBe(true);
   });
 });
 

@@ -17,7 +17,7 @@ import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllK
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { SearchConditionForm } from "./AdvancedConditionsEditor";
 import { planServerSearch, targetQuery } from "../../lib/searchQuery";
-import { SEARCH_TARGET_LABELS, searchTargetChoices, SEARCH_MODE_LABELS, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
+import { SEARCH_TARGET_LABELS, searchTargetChoices, SEARCH_MODE_LABELS, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, canRunSearch, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
 import { LabelEditor } from "./LabelEditModal";
 import { Button, CheckList, CheckMark, Chip, FIELD_INPUT, PickField, RadioGroup, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
@@ -194,7 +194,6 @@ export function SearchModal({ app }: { app: MailAppHook }) {
     const advOk = (e: Email) => addrOk(e) && (!on || emailMatchesAdvanced(e, c.advanced, mainEmail, app.actions.ownContextOf(e)));
     return { accounts, visible, addrOk, advOk };
   };
-  const kwLower = keyword.trim().toLowerCase();
   // 入力中の条件（検索ボタンを押したときに結果の条件になる。ボタンを押せるかと Gmail で探す式もここから決める）
   const draft: AppliedSearch = { keyword: keyword.trim(), targets, mode, advanced: matchAdvanced, tabs: pickedTabs, addrFilter, boxes: searchBoxes };
   const draftScope = makeScope(draft);
@@ -208,15 +207,10 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const serverPlan = { enabled: basePlan.enabled || !!targetTerm || !!roomTerm, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm || !!roomTerm };
   // 下限が上限を超えた数字の範囲（宛先の人数・添付のサイズ）があるときは押せない（欄の下で伝える）
   const rangeError = rangeInverted(set0.recipientCount, MAX_SEARCH_RECIPIENTS) || rangeInverted(set0.sizeRangeMb, MAX_SEARCH_SIZE_MB);
-  // 「検索」を押せるか：語があるか、アドレス・タブ・場所・方向のほかの詳細条件があるか。
-  // アドレス・タブ・場所・方向を変えただけでは押せない。ただし場所で受信箱が選択されていないとき
-  // （アーカイブ・迷惑メール・ゴミ箱だけ／その組み合わせ／何も選ばない）は、語が無くてもその場所のメールを探せる（2026-12-17 本人訂正）
-  const otherSet: AdvancedSet = { ...setForServer };
-  delete otherSet.boxes;
-  delete otherSet.direction;
-  const hasOtherCondition = Object.keys(otherSet).length > 0;
-  const inboxNotSelected = !boxes.includes("inbox");
-  const canSearch = !rangeError && (!!kwLower || hasOtherCondition || inboxNotSelected);
+  // 「検索」を押せるかは lib/searchRun.ts の canRunSearch：語があるか、十分に絞れる詳細条件があるか、
+  // 場所で受信箱が選択されていないときだけ。アドレス・タブ・場所・方向を変えただけでは押せず、
+  // 宛先の役割で To を含む選択・メーリングリスト経由／転送／返信の「いいえ」・添付「なし」も押せる理由にならない（2026-12-17 本人指示）
+  const canSearch = canRunSearch({ keyword, set: setForServer, boxes, rangeError });
   // 選んだタブに出るチャットと、タブの対象メールの判定（一覧と同じ useMailApp の listForChatTab・tabEmailFilter。アドレスのタブは「すべて」で見る）。
   // タブごとのチャットの集合は1回の判定の中で使い回す
   const tabRoomsCache = () => {

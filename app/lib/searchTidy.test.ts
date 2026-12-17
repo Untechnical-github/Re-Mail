@@ -228,10 +228,10 @@ describe("8・10. 宛先の人数・添付のサイズは数字だけの下限�
     expect(f).toContain('<NumberRangeField label="添付のサイズ" unit="MB" limit={MAX_SEARCH_SIZE_MB}');
     expect(f).not.toContain("宛て先の人数");
     expect(f).toContain("下限が上限を超えています");
-    expect(search()).toContain("const canSearch = !rangeError && ");
-    // アドレス・タブ・場所・方向を変えただけでは検索できない。ただし場所で受信箱が選択されていないときは除く（2026-12-17 本人訂正）
-    expect(search()).toContain('const inboxNotSelected = !boxes.includes("inbox");');
-    expect(search()).toContain("!!kwLower || hasOtherCondition || inboxNotSelected");
+    // アドレス・タブ・場所・方向を変えただけでは検索できない。ただし場所で受信箱が選択されていないときは除く（2026-12-17 本人訂正）。
+    // 対象が多すぎる条件（宛先の役割で To を含む・メーリングリスト経由／転送／返信の「いいえ」・添付「なし」）も押せる理由にならない（2026-12-17 本人指示）。
+    // 判定は lib/searchRun.ts の canRunSearch（searchRun.test.ts）
+    expect(search()).toContain("const canSearch = canRunSearch({ keyword, set: setForServer, boxes, rangeError });");
     expect(search()).not.toContain("boxesChanged");
   });
 });

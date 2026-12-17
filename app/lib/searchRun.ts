@@ -2,7 +2,7 @@
 // キーワードの欄は1つ。対象はチェックボックスで複数選び（既定は全部。2026-12-16）、選んだ対象のどれかに含む（含まないなら、どれにも含まない）ものを出す。
 // 検索ボタン（か Enter）を押すまで結果は出さず、押した時点の条件（AppliedSearch）で結果を決める。
 import type { FindBarBoxKey } from "./filterMatch";
-import type { AdvancedCriteria } from "./advancedConditions";
+import type { AdvancedCriteria, AdvancedSet } from "./advancedConditions";
 
 export type SearchTarget = "recipientName" | "recipientAddress" | "from" | "to" | "subject" | "body" | "attachmentName";
 export type SearchMode = "contains" | "not_contains";
@@ -87,6 +87,34 @@ export function emailMatchesSection(e: MailText, section: SearchSection, mode: S
   // 本文を取ったメールは、本文が空でも「含まない」と判定できる（partial で見る）
   const known = hit || !e.partial || (!fields.includes("body") && !fields.includes("attachmentName"));
   return known && !hit;
+}
+
+// 「検索」を押せるか（README §14.7）。キーワードがあれば押せる。キーワードが無いときは、十分に絞れる詳細条件があるか、
+// 場所で受信箱が選択されていないときだけ押せる（アドレス・タブ・場所・方向を変えただけでは押せない）。
+// 対象が多すぎる条件は、押せる理由にしない（2026-12-17 本人指示）：宛先の役割で To を含む選択、
+// メーリングリスト経由・転送メール・返信メールの「いいえ」、添付ファイル「なし」。
+// これらに、アドレス・タブ・場所・方向など「それだけでは検索されない条件」を足しただけでも押せない。
+export function canRunSearch(input: {
+  keyword: string;
+  set: AdvancedSet | undefined;
+  boxes: readonly FindBarBoxKey[];
+  rangeError?: boolean;
+}): boolean {
+  if (input.rangeError) return false;
+  if (input.keyword.trim()) return true;
+  if (!input.boxes.includes("inbox")) return true;
+  const set: AdvancedSet = { ...(input.set || {}) };
+  // 場所・方向は、それだけでは検索されない
+  delete set.boxes;
+  delete set.direction;
+  // 対象が多すぎる条件は、押せる理由にしない
+  if (set.recipientRoles?.includes("to")) delete set.recipientRoles;
+  if (set.recipientRole === "to") delete set.recipientRole;
+  if (set.isMailingList === false) delete set.isMailingList;
+  if (set.isForward === false) delete set.isForward;
+  if (set.isReply === false) delete set.isReply;
+  if (set.hasAttachment === false) delete set.hasAttachment;
+  return Object.keys(set).length > 0;
 }
 
 // 検索の画面は2つ：条件（キーワード・対象・詳細条件。常にすべて表示）と、結果専用画面（左上 ←・右上 ×。条件の項目は出さない）。
