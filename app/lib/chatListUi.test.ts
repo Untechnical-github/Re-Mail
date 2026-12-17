@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   avatarInitial, avatarHue, listTime, isChatActionRestricted, chatRowActions, movedBeyondSlop, TAP_SLOP,
-  swipeTabKeys, unreadCountOf, actionBarTabState, dragSelectRooms, edgeScrollStep,
+  swipeTabKeys, unreadCountOf, actionBarTabState, dragSelectRange, edgeScrollStep,
 } from "./chatListUi";
 import { isOwnMail } from "./groupEmails";
 
@@ -127,13 +127,31 @@ describe("actionBarTabState（タブごとのアクションバー。2026-12-17�
   });
 });
 
-describe("dragSelectRooms（長押しドラッグ選択。2026-12-18）", () => {
-  it("選ぶ向きでは通った行を足し、重なりは増やさない", () => {
-    expect(dragSelectRooms(["a"], ["b", "c", "a"], true)).toEqual(["a", "b", "c"]);
-    expect(dragSelectRooms([], [], true)).toEqual([]);
+describe("dragSelectRange（長押しドラッグ選択。2026-12-18）", () => {
+  const rows = ["a", "b", "c", "d", "e"];
+  it("選ぶ向きでは開始行から今の行までを選び、範囲の外は開始前のまま", () => {
+    expect(dragSelectRange(["e"], rows, "b", "d", true)).toEqual(["e", "b", "c", "d"]);
+    expect(dragSelectRange([], rows, "c", "c", true)).toEqual(["c"]);
   });
-  it("外す向きでは通った行だけを外す", () => {
-    expect(dragSelectRooms(["a", "b", "c"], ["b", "x"], false)).toEqual(["a", "c"]);
+  it("指を開始位置へ戻すにつれて1件ずつ解除され、元の状態に戻る", () => {
+    expect(dragSelectRange([], rows, "b", "d", true)).toEqual(["b", "c", "d"]);
+    expect(dragSelectRange([], rows, "b", "c", true)).toEqual(["b", "c"]);
+    expect(dragSelectRange([], rows, "b", "b", true)).toEqual(["b"]);
+  });
+  it("開始位置を越えて反対方向へ滑らせたらそちら側が選ばれる", () => {
+    expect(dragSelectRange([], rows, "c", "a", true)).toEqual(["a", "b", "c"]);
+    expect(dragSelectRange(["e"], rows, "c", "b", true)).toEqual(["e", "b", "c"]);
+  });
+  it("外す向きでは範囲だけを外し、戻すにつれて元の状態に戻る", () => {
+    const base = ["a", "b", "c", "d", "e"];
+    expect(dragSelectRange(base, rows, "b", "d", false)).toEqual(["a", "e"]);
+    expect(dragSelectRange(base, rows, "b", "c", false)).toEqual(["a", "d", "e"]);
+    expect(dragSelectRange(base, rows, "b", "b", false)).toEqual(["a", "c", "d", "e"]);
+    expect(dragSelectRange(base, rows, "c", "a", false)).toEqual(["d", "e"]);
+  });
+  it("開始行・今の行が一覧に無ければ開始前のまま", () => {
+    expect(dragSelectRange(["a"], rows, "x", "c", true)).toEqual(["a"]);
+    expect(dragSelectRange(["a"], rows, "b", "x", true)).toEqual(["a"]);
   });
 });
 

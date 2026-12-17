@@ -86,16 +86,18 @@ export function movedBeyondSlop(dx: number, dy: number, slop: number = TAP_SLOP)
   return Math.hypot(dx, dy) > slop;
 }
 
-// 長押しドラッグ選択：指が通ったチャットを、長押しした行と同じ向き（選ぶ／外す）にそろえる。
-// 既にその状態のもの・重なったものはそのまま（順序も保つ）
-export function dragSelectRooms(selected: readonly string[], rooms: readonly string[], selecting: boolean): string[] {
-  if (!selecting) {
-    const remove = new Set(rooms);
-    return selected.filter(id => !remove.has(id));
-  }
-  const next = [...selected];
+// 長押しドラッグ選択：長押し開始行（anchor）から今の指の行（current）までの範囲を、
+// 長押しした行と同じ向き（選ぶ／外す）にそろえる。範囲の外はドラッグ開始前の選択（base）のまま。
+// 指を開始位置へ戻すにつれて範囲が縮み、元の状態に戻る。開始位置を越えれば反対側の範囲になる
+export function dragSelectRange(base: readonly string[], rows: readonly string[], anchor: string, current: string, selecting: boolean): string[] {
+  const from = rows.indexOf(anchor);
+  const to = rows.indexOf(current);
+  if (from < 0 || to < 0) return [...base];
+  const range = new Set(rows.slice(Math.min(from, to), Math.max(from, to) + 1));
+  if (!selecting) return base.filter(id => !range.has(id));
+  const next = [...base];
   const seen = new Set(next);
-  for (const room of rooms) if (!seen.has(room)) { seen.add(room); next.push(room); }
+  for (const room of range) if (!seen.has(room)) { seen.add(room); next.push(room); }
   return next;
 }
 

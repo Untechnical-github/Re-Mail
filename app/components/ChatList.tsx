@@ -12,7 +12,7 @@ import { customTabValue, customTabName } from "../lib/customTabs";
 import { labelTabDisplayName } from "../lib/labelTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
-import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, dragSelectRooms, edgeScrollStep } from "../lib/chatListUi";
+import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, dragSelectRange, edgeScrollStep } from "../lib/chatListUi";
 import { orderByKeys } from "../lib/uiPrefs";
 import type { ChatListTab } from "../lib/filterMatch";
 
@@ -33,11 +33,12 @@ type Gesture = {
 };
 
 // 長押しドラッグ選択（スマホのチャット一覧だけ。2026-12-18）の途中の値。
-// selecting は長押しした行と同じ向き（選ぶ／外す）、visited はこのドラッグで既に当てた行
+// selecting は長押しした行と同じ向き（選ぶ／外す）。base はドラッグ開始前の選択、anchor は長押し開始行。
+// 選択は anchor から今の指の行までの範囲で決まるので、指を戻すにつれて元の状態に戻る
 type DragSelect = {
   selecting: boolean;
-  selected: string[];
-  visited: Set<string>;
+  base: string[];
+  anchor: RoomKeyStr;
   lastRoom: RoomKeyStr;
   x: number; y: number;
   raf: number | null;
@@ -174,7 +175,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
     dragSelectRef.current = null;
     setDragSelecting(false);
   };
-  // 指の位置の行まで、その間の行も含めて選択を当てる（速く滑らせて間の行を飛ばさない）
+  // 長押し開始行から指の位置の行までの範囲に選択を当てる（間の行も含む。指を戻すと範囲が縮む）
   const applyDragSelectAt = (x: number, y: number) => {
     const drag = dragSelectRef.current;
     const area = listAreaRef.current;
@@ -182,16 +183,9 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
     const room = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-row-room]")?.dataset.rowRoom as RoomKeyStr | undefined;
     if (!room || room === drag.lastRoom) return;
     const rows = [...area.querySelectorAll<HTMLElement>("[data-row-room]")].map(el => el.dataset.rowRoom as RoomKeyStr);
-    const from = rows.indexOf(drag.lastRoom);
-    const to = rows.indexOf(room);
-    if (to < 0) return;
-    const between = from < 0 ? [room] : rows.slice(Math.min(from, to), Math.max(from, to) + 1);
-    const fresh = between.filter(r => !drag.visited.has(r));
-    fresh.forEach(r => drag.visited.add(r));
+    if (!rows.includes(room)) return;
     drag.lastRoom = room;
-    if (!fresh.length) return;
-    drag.selected = dragSelectRooms(drag.selected, fresh, drag.selecting);
-    latestRef.current.actions.setSelectedIds(drag.selected);
+    latestRef.current.actions.setSelectedIds(dragSelectRange(drag.base, rows, drag.anchor, room, drag.selecting));
   };
   // 指が一覧の上下の端に近い間は自動でスクロールし、スクロールで指の下に来た行も選ぶ
   const dragAutoScroll = () => {
@@ -207,7 +201,8 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
     drag.raf = requestAnimationFrame(dragAutoScroll);
   };
   // 長押し：メニューは出さず、そのまま選択モードに入る（長押しした行は選ばれた状態。2026-12-15）。チャットの選択モード中は選ぶ／外す。
-  // そのまま指を滑らせると、通ったチャットも同じ向きに選ぶ／外す（スマホのチャット一覧だけ。2026-12-18）。
+  // そのまま指を滑らせると、長押し開始行から指の行までの範囲を同じ向きに選ぶ／外す。
+  // 指を開始位置へ戻すにつれて範囲が縮んで元の状態に戻り、越えれば反対側が対象になる（スマホのチャット一覧だけ。2026-12-18）。
   // 移動・削除などの操作モード中は従来どおり長押しの1件だけ（使えない行を巻き込まない）
   const onLongPress = (room: RoomKeyStr, x: number, y: number) => {
     suppressClickRef.current = true;
@@ -221,10 +216,10 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
     moveTrack(0, false);
     setSwiping(false);
     const selecting = latest.selectionMode === "none" || !latest.selectedIds.includes(room);
-    const selected = latest.selectionMode === "none" ? [room] : dragSelectRooms(latest.selectedIds, [room], selecting);
+    const base = latest.selectionMode === "none" ? [] : [...latest.selectedIds];
     if (latest.selectionMode === "none") latest.actions.enterSelectionMode("chat", room);
-    else latest.actions.setSelectedIds(selected);
-    dragSelectRef.current = { selecting, selected, visited: new Set([room]), lastRoom: room, x, y, raf: null };
+    else latest.actions.setSelectedIds(dragSelectRange(base, [room], room, room, selecting));
+    dragSelectRef.current = { selecting, base, anchor: room, lastRoom: room, x, y, raf: null };
     setDragSelecting(true);
     dragSelectRef.current.raf = requestAnimationFrame(dragAutoScroll);
   };
