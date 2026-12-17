@@ -72,7 +72,7 @@ function OwnAddressesPage({ app, account, onBack }: { app: MailAppHook; account:
   );
 }
 
-// 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「表示と操作」「タブ」「アカウント」に入り、フィルターはアカウントごとの画面の中に入り、
+// 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「表示」「操作」「タブ」「アカウント」に入り、フィルターはアカウントごとの画面の中に入り、
 // フィルター・タブの編集・アーカイブ・迷惑メール・ゴミ箱・設定のリセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
 // 開いている画面の積み重ねは modal.settingsStack（types/mail.ts の SettingsPage）。1画面進むごとにブラウザの履歴を1つ積み（{ action: "modal", settingsDepth }）、
 // ← はブラウザの戻ると同じ（history.back()。popstate で useMailApp の modalAfterPop が積み重ねを戻った先の深さに揃える）。
@@ -135,7 +135,8 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   if (!gone && top.page === "vacation") return <VacationPage key={top.account} app={app} account={top.account} onBack={back} />;
   if (!gone && top.page === "ownAddresses") return <OwnAddressesPage key={top.account} app={app} account={top.account} onBack={back} />;
   if (top.page === "reset") return <ResetSelect app={app} onBack={back} />;
-  if (!gone && top.page === "common") return <SheetPage title="表示と操作" onBack={onBack}><CommonSettings app={app} onReset={() => push({ page: "reset" })} /></SheetPage>;
+  if (!gone && top.page === "display") return <SheetPage title="表示" onBack={onBack}><DisplaySettings app={app} /></SheetPage>;
+  if (!gone && top.page === "operation") return <SheetPage title="操作" onBack={onBack}><OperationSettings app={app} onReset={() => push({ page: "reset" })} /></SheetPage>;
   if (!gone && top.page === "tabs") return <SheetPage title="タブ" onBack={onBack}><TabSettings app={app} onEditTabs={() => push({ page: "tabEdit", step: "list" })} /></SheetPage>;
   if (!gone && top.page === "account") {
     const a = top.account;
@@ -150,7 +151,8 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   return (
     <SheetPage title="設定" onBack={gone ? onBack : undefined}>
         <SettingsGroup title="共通" footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
-          <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="表示と操作" desc="並び順・テーマ・文字サイズ・送信・通知" onClick={() => push({ page: "common" })} />
+          <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="表示" desc="並び順・テーマ・文字サイズ・宛先と場所の表示" onClick={() => push({ page: "display" })} />
+          <SettingsRow icon={<RowIcon name="enter" color="gray" />} title="操作" desc="送信・下書き・既読・通知・リセット" onClick={() => push({ page: "operation" })} />
           <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="タブ" desc="起動時のタブ・アドレスと種類のタブ" onClick={() => push({ page: "tabs" })} />
         </SettingsGroup>
         <SettingsGroup title="アカウント" footer="アカウントごとの設定です。そのアカウントのメールにだけ使われます">
@@ -167,8 +169,8 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   );
 }
 
-// 共通設定：どのアカウントでログインしても同じ（あとから追加したアカウントにも使われる）
-function CommonSettings({ app, onReset }: { app: MailAppHook; onReset: () => void }) {
+// 共通設定（表示）：どのアカウントでログインしても同じ（あとから追加したアカウントにも使われる）
+function DisplaySettings({ app }: { app: MailAppHook }) {
   return (
       <>
         {/* Re:Mail 独自の表示の設定（共通設定 uiPrefs。app/lib/uiPrefs.ts） */}
@@ -178,6 +180,38 @@ function CommonSettings({ app, onReset }: { app: MailAppHook; onReset: () => voi
           <SelectRow icon={<RowIcon name="text" color="teal" />} title="文字サイズ" value={app.state.uiPrefs.fontSize || "normal"} options={FONT_SIZE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ fontSize: v as FontSize })} />
           <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
         </SettingsGroup>
+        <SettingsGroup title="メールの外部の画像"
+          footer="「毎回読み込む」にすると、メールを開くたびに「画像を表示」を押さなくても画像が出ます。ただし画像を読み込んだ時点で、送り手に「メールを開いたこと・開いた日時・おおよその場所（IP アドレス）」が伝わることがあります">
+          <SelectRow icon={<RowIcon name="image" color="orange" />} title="外部の画像" value={app.state.commonMailSettings.alwaysLoadImages ? "always" : "ask"}
+            options={[{ value: "ask", label: "押したときだけ" }, { value: "always", label: "毎回読み込む" }]}
+            onChange={(v) => app.actions.setCommonMailSetting({ alwaysLoadImages: v === "always" })} />
+        </SettingsGroup>
+        {/* 宛先の表示（既定はオフ）。メールの詳細には、設定に関係なく To / Cc（送ったメールなら Bcc も）を出す */}
+        <SettingsGroup title="宛先の表示" footer={`To：宛先 ／ Cc：ほかの人にも見せる（${ROLE_HINTS.cc}）／ Bcc：こっそり送る（${ROLE_HINTS.bcc}）`}>
+          <ToggleRow icon={<RowIcon name="eye" color="blue" />} title="送ったメールに宛先の人数を表示する"
+            desc="送ったメールの時間の横に「To 1・Cc 2・Bcc 1」のように出します"
+            checked={!!app.state.commonMailSettings.showSentRecipients} onChange={(on) => app.actions.setCommonMailSetting({ showSentRecipients: on })} />
+          <ToggleRow icon={<RowIcon name="eye" color="blue" />} title="受け取ったメールに、自分がどの欄で受け取ったかを表示する"
+            desc="受け取ったメールの時間の横に「To」か「Cc」を出します。どちらにも自分がいないときは「宛先に自分なし」と出します（Bcc・メーリングリスト・自動転送のどれかは分かりません）"
+            checked={!!app.state.commonMailSettings.showReceivedRecipients} onChange={(on) => app.actions.setCommonMailSetting({ showReceivedRecipients: on })} />
+        </SettingsGroup>
+        {/* アーカイブ・迷惑メール・ゴミ箱のメールの見せ方（全アカウント共通・場所ごと。app/lib/visibleBoxes.ts）。Gmail のメールは動かさない */}
+        <SettingsGroup title="アーカイブ・迷惑メール・ゴミ箱の表示"
+          footer="普通に表示：受信箱・送信済みと同じに、チャット一覧とトークに出します。ボタン読み込み：トークの「読み込みますか？」を押したメールだけ出します。完全に非表示：一覧にもトークにも出さず、読み込みボタンも出しません（検索で場所を指定したときと、設定のアカウント画面のアーカイブ・迷惑メール・ゴミ箱の画面では扱えます）。Gmail のメールは動かしません。">
+          {DISPLAY_BOX_KEYS.map(box => (
+            <SelectRow key={box} icon={<RowIcon name={box === "archive" ? "archive" : box === "spam" ? "reauth" : "trash"} color={box === "spam" ? "orange" : "gray"} />} title={BOX_LABELS[box]}
+              value={boxDisplayMode(app.state.commonMailSettings, box)} options={BOX_DISPLAY_MODES.map(m => ({ value: m, label: BOX_DISPLAY_LABELS[m] }))}
+              onChange={(v) => app.actions.setCommonMailSetting({ [BOX_DISPLAY_SETTING_KEY[box]]: v })} />
+          ))}
+        </SettingsGroup>
+        </>
+  );
+}
+
+// 共通設定（操作）：送信・下書き・既読・通知・リセット
+function OperationSettings({ app, onReset }: { app: MailAppHook; onReset: () => void }) {
+  return (
+      <>
         <SettingsGroup title="送信">
           <ToggleRow icon={<RowIcon name="enter" color="gray" />} title="Enter キーで送信" checked={!!app.state.uiPrefs.enterToSend} onChange={(on) => app.actions.setUiPrefs({ enterToSend: on })} />
           {/* 送信取り消し（既定はオフ。lib/sendUndo.ts） */}
@@ -187,43 +221,19 @@ function CommonSettings({ app, onReset }: { app: MailAppHook; onReset: () => voi
             options={[{ value: "0", label: "オフ" }, ...SEND_UNDO_CHOICES.map(sec => ({ value: String(sec), label: `${sec}秒` }))]}
             onChange={(v) => app.actions.setSendUndoSeconds(Number(v))} />
         </SettingsGroup>
-          <SettingsGroup title="メールの外部の画像"
-            footer="「毎回読み込む」にすると、メールを開くたびに「画像を表示」を押さなくても画像が出ます。ただし画像を読み込んだ時点で、送り手に「メールを開いたこと・開いた日時・おおよその場所（IP アドレス）」が伝わることがあります">
-            <SelectRow icon={<RowIcon name="image" color="orange" />} title="外部の画像" value={app.state.commonMailSettings.alwaysLoadImages ? "always" : "ask"}
-              options={[{ value: "ask", label: "押したときだけ" }, { value: "always", label: "毎回読み込む" }]}
-              onChange={(v) => app.actions.setCommonMailSetting({ alwaysLoadImages: v === "always" })} />
-          </SettingsGroup>
-          {/* Gmail の下書きとの同期。既定はオン（保存していない＝オン）。オフにしても、どちらの下書きも消さない */}
-          <SettingsGroup title="下書き・既読">
-            <ToggleRow icon={<RowIcon name="pen" color="purple" />} title="Gmail の下書きと同期する"
-              desc="Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出します。オフにすると同期をやめるだけで、どちらの下書きも消しません"
-              checked={app.state.commonMailSettings.gmailDraftSync !== false} onChange={(on) => app.actions.setCommonMailSetting({ gmailDraftSync: on })} />
-            {/* 既読：Gmail の既読と同じ（UNREAD ラベル）。既定はオフ（開いただけでは既読にしない） */}
-            <ToggleRow icon={<RowIcon name="check" color="green" />} title="チャットを開いたら既読にする"
-              desc="オンにすると、チャットを開いたとき、そのチャットに表示されているメールを Gmail でも既読にします。開いている間に届いたメールも既読にします（画面を見ていないときは既読にしません）"
-              checked={!!app.state.commonMailSettings.autoReadOnOpenChat} onChange={(on) => app.actions.setCommonMailSetting({ autoReadOnOpenChat: on })} />
-            <ToggleRow icon={<RowIcon name="mail" color="green" />} title="メールを開いたら既読にする"
-              desc="オンにすると、メールを開いて詳細を表示したとき、そのメールを Gmail でも既読にします"
-              checked={!!app.state.commonMailSettings.autoReadOnOpenMail} onChange={(on) => app.actions.setCommonMailSetting({ autoReadOnOpenMail: on })} />
-          </SettingsGroup>
-          {/* 宛先の表示（既定はオフ）。メールの詳細には、設定に関係なく To / Cc（送ったメールなら Bcc も）を出す */}
-          <SettingsGroup title="宛先の表示" footer={`To：宛先 ／ Cc：ほかの人にも見せる（${ROLE_HINTS.cc}）／ Bcc：こっそり送る（${ROLE_HINTS.bcc}）`}>
-            <ToggleRow icon={<RowIcon name="eye" color="blue" />} title="送ったメールに宛先の人数を表示する"
-              desc="送ったメールの時間の横に「To 1・Cc 2・Bcc 1」のように出します"
-              checked={!!app.state.commonMailSettings.showSentRecipients} onChange={(on) => app.actions.setCommonMailSetting({ showSentRecipients: on })} />
-            <ToggleRow icon={<RowIcon name="eye" color="blue" />} title="受け取ったメールに、自分がどの欄で受け取ったかを表示する"
-              desc="受け取ったメールの時間の横に「To」か「Cc」を出します。どちらにも自分がいないときは「宛先に自分なし」と出します（Bcc・メーリングリスト・自動転送のどれかは分かりません）"
-              checked={!!app.state.commonMailSettings.showReceivedRecipients} onChange={(on) => app.actions.setCommonMailSetting({ showReceivedRecipients: on })} />
-          </SettingsGroup>
-          {/* アーカイブ・迷惑メール・ゴミ箱のメールの見せ方（全アカウント共通・場所ごと。app/lib/visibleBoxes.ts）。Gmail のメールは動かさない */}
-          <SettingsGroup title="アーカイブ・迷惑メール・ゴミ箱の表示"
-            footer="普通に表示：受信箱・送信済みと同じに、チャット一覧とトークに出します。ボタン読み込み：トークの「読み込みますか？」を押したメールだけ出します。完全に非表示：一覧にもトークにも出さず、読み込みボタンも出しません（検索で場所を指定したときと、設定のアカウント画面のアーカイブ・迷惑メール・ゴミ箱の画面では扱えます）。Gmail のメールは動かしません。">
-            {DISPLAY_BOX_KEYS.map(box => (
-              <SelectRow key={box} icon={<RowIcon name={box === "archive" ? "archive" : box === "spam" ? "reauth" : "trash"} color={box === "spam" ? "orange" : "gray"} />} title={BOX_LABELS[box]}
-                value={boxDisplayMode(app.state.commonMailSettings, box)} options={BOX_DISPLAY_MODES.map(m => ({ value: m, label: BOX_DISPLAY_LABELS[m] }))}
-                onChange={(v) => app.actions.setCommonMailSetting({ [BOX_DISPLAY_SETTING_KEY[box]]: v })} />
-            ))}
-          </SettingsGroup>
+        {/* Gmail の下書きとの同期。既定はオン（保存していない＝オン）。オフにしても、どちらの下書きも消さない */}
+        <SettingsGroup title="下書き・既読">
+          <ToggleRow icon={<RowIcon name="pen" color="purple" />} title="Gmail の下書きと同期する"
+            desc="Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出します。オフにすると同期をやめるだけで、どちらの下書きも消しません"
+            checked={app.state.commonMailSettings.gmailDraftSync !== false} onChange={(on) => app.actions.setCommonMailSetting({ gmailDraftSync: on })} />
+          {/* 既読：Gmail の既読と同じ（UNREAD ラベル）。既定はオフ（開いただけでは既読にしない） */}
+          <ToggleRow icon={<RowIcon name="check" color="green" />} title="チャットを開いたら既読にする"
+            desc="オンにすると、チャットを開いたとき、そのチャットに表示されているメールを Gmail でも既読にします。開いている間に届いたメールも既読にします（画面を見ていないときは既読にしません）"
+            checked={!!app.state.commonMailSettings.autoReadOnOpenChat} onChange={(on) => app.actions.setCommonMailSetting({ autoReadOnOpenChat: on })} />
+          <ToggleRow icon={<RowIcon name="mail" color="green" />} title="メールを開いたら既読にする"
+            desc="オンにすると、メールを開いて詳細を表示したとき、そのメールを Gmail でも既読にします"
+            checked={!!app.state.commonMailSettings.autoReadOnOpenMail} onChange={(on) => app.actions.setCommonMailSetting({ autoReadOnOpenMail: on })} />
+        </SettingsGroup>
         {/* 新着の通知（この端末）。アカウントごとのオン／オフは各アカウントのページ */}
         <SettingsGroup title="新着メールの通知（この端末）" footer="アカウントごとに、各アカウントのページでオンにします。通知には差出人と件名だけを出し、本文は出しません">
           <SettingsRow icon={<RowIcon name="bell" color="red" />} title={(app.state.notifyStatus as NotifyStatus) !== "ready"
@@ -233,10 +243,10 @@ function CommonSettings({ app, onReset }: { app: MailAppHook; onReset: () => voi
             <SettingsRow title="この端末の通知をすべて止める" danger onClick={() => { void app.actions.disableNotificationsOnDevice(); }} chevron={false} />
           )}
         </SettingsGroup>
-          {/* 設定のリセット（アクションバーから移した）。全アカウントのチャットのピン留め・名前変更を選んで元に戻す（メッセージのスターは対象外） */}
-          <SettingsGroup title="設定のリセット" footer="全アカウントのチャットのピン留めと名前変更を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールは変わりません">
-            <SettingsRow icon={<RowIcon name="reset" color="red" />} title="リセットする項目を選ぶ" danger onClick={onReset} />
-          </SettingsGroup>
+        {/* 設定のリセット（アクションバーから移した）。全アカウントのチャットのピン留め・名前変更を選んで元に戻す（メッセージのスターは対象外） */}
+        <SettingsGroup title="設定のリセット" footer="全アカウントのチャットのピン留めと名前変更を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールは変わりません">
+          <SettingsRow icon={<RowIcon name="reset" color="red" />} title="リセットする項目を選ぶ" danger onClick={onReset} />
+        </SettingsGroup>
         </>
   );
 }
