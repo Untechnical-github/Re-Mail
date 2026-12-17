@@ -13,6 +13,7 @@ import { recordLabelOverrides, clearLabelOverrides, saveLabelOverrides, type Lab
 import { STARRED_LABEL_ID, IMPORTANT_LABEL_ID, labelChangeFromSelection, labelChangeAffects, applyLabelChange, restoreLabels } from "../lib/gmailLabels";
 import type { LabelChange } from "../lib/mailboxOps";
 import { emailIdsByAccount, groupIdsByAccount, type MoveDestination, type MoveGroup } from "../lib/mailboxOps";
+import { moveGroupsFor } from "../lib/archiveList";
 import type { CommonMailSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
@@ -293,6 +294,9 @@ export function useMailboxActions({
     else if (type === "confirm_archive" && targetMode === "msg") {
       applyArchiveToIds(targets);
     }
+    else if (type === "confirm_unarchive" && targetMode === "msg") {
+      applyUnarchiveToIds(targets);
+    }
     else if (type === "confirm_unpin") {
       // チャットのピン解除だけ（メッセージのスターを外すときは確認を出さない。handleMenuBarClick の unstar）
       if (targetMode === "chat") {
@@ -319,7 +323,7 @@ export function useMailboxActions({
       const dest = groupOf(e)?.destination;
       if (!dest) return e;
       const newLabels = (e.labelIds || []).filter((l: string) => l !== "INBOX" && l !== "TRASH" && l !== "SPAM");
-      if (dest !== "ARCHIVE") newLabels.push(dest);
+      if (dest !== "ARCHIVE" && !newLabels.includes(dest)) newLabels.push(dest);
       return { ...e, labelIds: newLabels };
     };
 
@@ -344,6 +348,24 @@ export function useMailboxActions({
       .filter(e => wanted.has(e.id) && isTargetCopy(e, account) && !isActionBoxRestricted("archive", getFindBarBoxKey(e)))
       .map(e => e.id);
     if (targets.length > 0) applyMoveToIds([{ ids: [...new Set(targets)], destination: "ARCHIVE", account }]);
+  };
+
+  // メールのアーカイブ解除（アーカイブタブのアクションバー。2026-12-17）。アーカイブの場所にあるメールだけを、
+  // 設定のアーカイブリストの「受信箱・送信済みへ」と同じ行き先（受け取ったメールは受信箱、送ったメールは送信済み。moveGroupsFor）へ戻す。
+  // チャットのアーカイブ（Gmail のフィルター）は解除しない（それはチャット単位の解除の仕事）
+  const applyUnarchiveToIds = (ids: string[], account?: string) => {
+    const wanted = new Set(ids);
+    const targets = allUniqueEmails.filter(e => wanted.has(e.id) && isTargetCopy(e, account) && !e.id.startsWith("fake-") && getFindBarBoxKey(e) === "archive");
+    if (targets.length === 0) return;
+    const byAccount = new Map<string, Email[]>();
+    targets.forEach(e => {
+      const a = targetAccount(e.id, account);
+      const list = byAccount.get(a);
+      if (list) list.push(e); else byAccount.set(a, [e]);
+    });
+    const groups: MoveGroup[] = [...byAccount.entries()].flatMap(([a, mails]) =>
+      moveGroupsFor("RESTORE", mails).map(g => ({ ids: [...new Set(g.ids)], destination: g.destination, account: a })));
+    applyMoveToIds(groups);
   };
 
   // 共通設定で「チャットを開いたら既読にする」がオンなら、開いているチャットに表示されている未読メールを既読にする。
@@ -419,7 +441,8 @@ export function useMailboxActions({
     } else if (act === "unpin") {
       setModal({ type: "confirm_unpin", targetMode: "chat", targets });
     } else if (act === "unarchive") {
-      setModal({ type: "confirm_unarchive", targetMode: "chat", targets });
+      // チャットはフィルターも消してすべて戻す確認、メール（アーカイブタブ）はそのメールだけ戻す確認（2026-12-17）
+      setModal({ type: "confirm_unarchive", targetMode, targets });
     } else if (act === "archive") {
       if (targetMode === "chat") {
         setModal({ type: "confirm_archive", targetMode: "chat", targets });

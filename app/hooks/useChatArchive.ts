@@ -222,11 +222,24 @@ export function useChatArchive({
 
   const unarchiveChats = async (rooms: RoomKeyStr[]) => {
     const rows: ArchivedChatRow[] = [];
+    const plain: RoomKeyStr[] = [];
     for (const room of rooms) {
       const ref = archivedRooms.get(room);
       if (ref) rows.push({ key: room, room, ref, name: "", isGroup: false, addresses: [], ownAddress: "" });
+      else plain.push(room);
     }
+    if (plain.length === 0) { await unarchiveRows(rows); return; }
+    // アーカイブタブから選んだ、チャットのアーカイブ（フィルター）が無いチャット（2026-12-17）：
+    // 消すフィルターは無いので、そのチャットのアーカイブ済みのメールだけを受信箱に戻す。
+    // フィルターのあるチャットと混ざっていたら、結果はまとめて1回で伝える
+    let result: ChatMoveResult = { ...EMPTY_CHAT_MOVE_RESULT };
+    for (const room of plain) {
+      try { result = addChatMoveResult(result, await moveChatMail(room, "unarchive")); }
+      catch (e) { logError("chatArchive.unarchive", {}, e); result = { ...result, errored: true }; }
+    }
+    if (rows.length === 0) { showResult("unarchive", result); return; }
     await unarchiveRows(rows);
+    showResult("unarchive", result);
   };
 
   return { isArchivedRoom, archiveChats, unarchiveChats, unarchiveRows };

@@ -64,6 +64,14 @@ export function chatRowActions(s: { emails: readonly MailLike[]; readTargets: re
   };
 }
 
+// アクションバーのタブごとの向き（ui.tsx の ActionBar。一覧・トークで共通。2026-12-17）：
+// アーカイブタブでは「アーカイブ」ではなく常に「アーカイブ解除」、ゴミ箱タブでは「削除」は押せない
+// （ゴミ箱の中のメールはそれ以上削除できない）。ほかのタブは今までどおり
+// （選んだチャットがすべてアーカイブ済みのときだけ「アーカイブ解除」）
+export function actionBarTabState(activeChatTab: string, allChatsArchived: boolean): { unarchive: boolean; deleteDisabled: boolean } {
+  return { unarchive: activeChatTab === "archive" || allChatsArchived, deleteDisabled: activeChatTab === "trash" };
+}
+
 // ---- 指の操作 ----
 
 // 長押し（そのまま選択モードに入る。選択モード中は選ぶ／外す）までの時間と、長押し・タップとみなす指のずれ

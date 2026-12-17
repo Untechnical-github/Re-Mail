@@ -6,7 +6,7 @@ import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import { shouldShowActionBar } from "../lib/accountTabs";
-import { isChatActionRestricted } from "../lib/chatListUi";
+import { isChatActionRestricted, actionBarTabState } from "../lib/chatListUi";
 import { allKeysSelected } from "../lib/searchSelection";
 import { Toast } from "./kit";
 
@@ -386,6 +386,15 @@ export function ArchiveIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+// アーカイブ解除（箱から上へ出す矢印。ArchiveIcon の矢印を逆向きにしたもの。2026-12-17）
+export function UnarchiveIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM6.24 5h11.52l.81.97H5.44l.8-.97zM5 19V8h14v11H5zm7-9l4 4h-2.55v3h-2.9v-3H8z" />
+    </svg>
+  );
+}
+
 export function SendIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -482,6 +491,8 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
         if (!msg) return true;
         // 場所ごとの決まりは filterMatch.ts の isActionBoxRestricted（場所は getFindBarBoxKey。ゴミ箱にある送ったメールはゴミ箱として受信箱へ戻せる）。
         // スターはどの場所のメールにも付けられる（純正 Gmail と同じ）。アーカイブはアーカイブ済み、削除はゴミ箱、移動は送信済みのメールには使えない（送信済みのアーカイブ・削除は 2026-12-14 から使える）
+        // アーカイブタブでは「アーカイブ解除」になるので、アーカイブ済みのメールでも押せる（2026-12-17）
+        if (action === "archive" && app.state.activeChatTab === "archive") return false;
         if (action === "archive" || action === "delete") return isActionBoxRestricted(action, getFindBarBoxKey(msg));
       }
       return false;
@@ -552,6 +563,8 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
   const showBanner = isAnySelection && hasItems;
   // 選んだチャットがすべてアーカイブ済み（継続ルールがある）か
   const allChatsArchived = isChat && isAnySelection && hasItems && selectedIds.every((id: string) => app.actions.isArchivedRoom(id as RoomKeyStr));
+  // タブごとの向き（2026-12-17）：アーカイブタブでは常に「アーカイブ解除」、ゴミ箱タブでは「削除」を押せない
+  const tabState = actionBarTabState(app.state.activeChatTab, allChatsArchived);
 
   // 既読・未読にする対象（チャットなら、そのチャットに表示されているメールすべて）。すべて既読なら「未読にする」になる
   const readTargets: Email[] = isAnySelection && hasItems ? app.actions.getActionableEmails(selectedIds, isChat ? "chat" : "msg") : [];
@@ -653,13 +666,17 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
       )}
 
       {/* アーカイブ（Gmail のアーカイブ。Re:Mail 独自の非表示は廃止した）。メールはその1通だけ、チャットは今までのメールすべて＋これから届くメール。
-          選んだチャットがすべてアーカイブ済みなら「アーカイブ解除」 */}
-      <button onClick={() => handleMenuBarClick(`${modePrefix}_${allChatsArchived ? "unarchive" : "archive"}`)} className={getBtnClass("archive")}>
-        {renderLabel(allChatsArchived ? "アーカイブ解除" : "アーカイブ", <ArchiveIcon className={iconSize} />, true)}
+          選んだチャットがすべてアーカイブ済みなら「アーカイブ解除」。アーカイブタブでは常に「アーカイブ解除」で、
+          選んだチャット／メールのアーカイブを解除して受信箱・送信済みへ戻す（2026-12-17） */}
+      <button onClick={() => handleMenuBarClick(`${modePrefix}_${tabState.unarchive ? "unarchive" : "archive"}`)} className={getBtnClass("archive")}>
+        {renderLabel(tabState.unarchive ? "アーカイブ解除" : "アーカイブ",
+          app.state.activeChatTab === "archive" ? <UnarchiveIcon className={iconSize} /> : <ArchiveIcon className={iconSize} />, true)}
       </button>
 
-      {/* 削除 */}
-      <button onClick={() => handleMenuBarClick(`${modePrefix}_delete`)} className={getBtnClass("delete", true)}>
+      {/* 削除（ゴミ箱タブではグレーアウトして押せない。ゴミ箱の中のメールはそれ以上削除できないため。2026-12-17） */}
+      <button onClick={() => { if (!tabState.deleteDisabled) handleMenuBarClick(`${modePrefix}_delete`); }}
+        disabled={tabState.deleteDisabled}
+        className={tabState.deleteDisabled ? `${btnBase} opacity-30 pointer-events-none grayscale` : getBtnClass("delete", true)}>
         {renderLabel("削除", <TrashIcon className={iconSize} />, true)}
       </button>
 

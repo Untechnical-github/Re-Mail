@@ -132,9 +132,23 @@ function ChatArchiveConfirm({ app, modal }: { app: MailAppHook; modal: NonNullab
   );
 }
 
-// チャットのアーカイブの解除の確認：継続ルールを消し、アーカイブ済みのメールをすべて受信箱に戻す
+// アーカイブの解除の確認：チャットは継続ルールを消し、アーカイブ済みのメールをすべて受信箱に戻す。
+// メール（アーカイブタブのアクションバー。2026-12-17）は、選んだアーカイブ済みのメールだけを受信箱・送信済みへ戻す
 export function ConfirmUnarchiveModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const { safeBack, exitAfterAction, unarchiveChats, roomDisplayName } = app.actions;
+  const { safeBack, exitAfterAction, executeConfirmedAction, unarchiveChats, roomDisplayName } = app.actions;
+  if (modal.targetMode === "msg") {
+    const count = getActionableEmails(app, modal.targets, modal.targetMode)
+      .filter(e => getFindBarBoxKey(e) === "archive").length;
+    return (
+      <SheetPage title="アーカイブを解除" onClose={safeBack}
+        footer={<SheetFooter><Button disabled={count === 0} onClick={executeConfirmedAction}>解除する</Button></SheetFooter>}>
+        <p className="text-sm text-fg-3 mb-0 leading-relaxed">
+          選択したメールを Gmail の受信箱・送信済みへ戻します（受け取ったメールは受信箱、送ったメールは送信済み）。チャットのアーカイブ（Gmail のフィルター）は解除しません。<br/>
+          <span className="text-primary font-bold">（対象のメール: {count}件）</span>
+        </p>
+      </SheetPage>
+    );
+  }
   const rooms = modal.targets as RoomKeyStr[];
   return (
     <SheetPage title="アーカイブを解除" onClose={safeBack}

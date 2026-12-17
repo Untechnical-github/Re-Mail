@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   avatarInitial, avatarHue, listTime, isChatActionRestricted, chatRowActions, movedBeyondSlop, TAP_SLOP,
-  swipeTabKeys, unreadCountOf,
+  swipeTabKeys, unreadCountOf, actionBarTabState,
 } from "./chatListUi";
 import { isOwnMail } from "./groupEmails";
 
@@ -106,5 +106,17 @@ describe("unreadCountOf（一覧の未読の数）", () => {
     ];
     expect(unreadCountOf(list, isOwn)).toBe(1);
     expect(unreadCountOf([], isOwn)).toBe(0);
+  });
+});
+
+describe("actionBarTabState（タブごとのアクションバー。2026-12-17）", () => {
+  it("アーカイブタブでは常にアーカイブ解除、ゴミ箱タブでは削除を押せない", () => {
+    expect(actionBarTabState("archive", false)).toEqual({ unarchive: true, deleteDisabled: false });
+    expect(actionBarTabState("trash", false)).toEqual({ unarchive: false, deleteDisabled: true });
+  });
+  it("ほかのタブは今までどおり（すべてアーカイブ済みのときだけ解除）", () => {
+    expect(actionBarTabState("individual", false)).toEqual({ unarchive: false, deleteDisabled: false });
+    expect(actionBarTabState("individual", true)).toEqual({ unarchive: true, deleteDisabled: false });
+    expect(actionBarTabState("spam", false)).toEqual({ unarchive: false, deleteDisabled: false });
   });
 });
