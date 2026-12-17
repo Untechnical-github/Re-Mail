@@ -60,6 +60,8 @@ describe("ラベルの付け外し", () => {
     expect(isListLabelId("SPAM")).toBe(true);
     expect(isListLabelId("TRASH")).toBe(true);
     expect(isListLabelId("CATEGORY_PROMOTIONS")).toBe(true);
+    expect(isListLabelId("UNREAD")).toBe(true);
+    expect(isEditableLabelId("UNREAD")).toBe(false);
     expect(isListLabelId("INBOX")).toBe(false);
     expect(isListLabelId("SENT")).toBe(false);
   });

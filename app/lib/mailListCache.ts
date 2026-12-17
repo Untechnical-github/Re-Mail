@@ -47,6 +47,7 @@ export function toCachedEmail(e: Email): Email {
   if (typeof e.internalDate === "number") out.internalDate = e.internalDate;
   if (typeof e.receivedAt === "number") out.receivedAt = e.receivedAt;
   if (e.attachments?.length) out.attachments = e.attachments.map(a => ({ filename: a.filename, mimeType: a.mimeType, size: a.size, attachmentId: a.attachmentId }));
+  if (e.hasAttachment) out.hasAttachment = true;
   if (e.messageIdHeader) out.messageIdHeader = e.messageIdHeader;
   if (e.references) out.references = e.references;
   if (e.inReplyTo) out.inReplyTo = e.inReplyTo;
@@ -67,8 +68,8 @@ function cacheBucketOf(e: Email): CacheBucket {
   if (labels.includes("TRASH")) return "trash";
   if (labels.includes("SPAM")) return "spam";
   if (!isInVisibleBoxes(e, DEFAULT_VISIBLE_BOXES)) return "archive";
-  // スター・重要・カテゴリ・ユーザーラベルのタブに出るものは、受信箱の新しいメールに押し出されないよう別枠
-  if (labels.some(l => l === "STARRED" || l === "IMPORTANT" || l.startsWith("CATEGORY_") || /^Label_[0-9]+$/.test(l))) return "marked";
+  // スター・重要・未読・添付・カテゴリ・ユーザーラベルのタブに出るものは、受信箱の新しいメールに押し出されないよう別枠
+  if (e.hasAttachment || e.attachments?.length || labels.some(l => l === "STARRED" || l === "IMPORTANT" || l === "UNREAD" || l.startsWith("CATEGORY_") || /^Label_[0-9]+$/.test(l))) return "marked";
   return "main";
 }
 
@@ -144,6 +145,7 @@ function readCachedEmail(v: unknown, account: string): Email | null {
     }
     if (atts.length) e.attachments = atts;
   }
+  if (o.hasAttachment === true) e.hasAttachment = true;
   return e;
 }
 

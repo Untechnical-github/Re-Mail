@@ -31,6 +31,8 @@ export function TabSettings({ app, onEditTabs }: { app: MailAppHook; onEditTabs:
     { key: "otp", label: "OTP", hideable: "otp" },
     { key: "starred", label: "スター付き", hideable: "starred" },
     { key: "important", label: "重要", hideable: "important" },
+    { key: "unread", label: "未読", hideable: "unread" },
+    { key: "attachment", label: "添付", hideable: "attachment" },
     ...app.state.labelTabs.map(t => ({ key: t.value, label: labelTabDisplayName(t, app.state.labelTabs), hideable: t.value as HideableTab })),
     ...app.state.customTabs.map(t => ({ key: customTabValue(t.id), label: customTabName(t) })),
   ];

@@ -84,3 +84,19 @@ describe("readCacheEntry", () => {
     expect(readCacheEntry(entry({ owner: "Me@Example.com", account: "ME@example.com" }), A, A, NOW)).not.toBeNull();
   });
 });
+
+describe("未読・添付タブのキャッシュ", () => {
+  it("hasAttachment の印を置いて読み戻せる", () => {
+    const c = toCachedEmail(mail("att", { hasAttachment: true }));
+    expect(c.hasAttachment).toBe(true);
+    const entry = readCacheEntry({ v: MAIL_LIST_CACHE_VERSION, owner: A, account: A, savedAt: NOW - 1000, historyId: "12345", emails: [c] }, A, A, NOW);
+    expect(entry?.emails[0].hasAttachment).toBe(true);
+  });
+  it("受信箱が多くても未読・添付の枠は残る", () => {
+    const inbox = Array.from({ length: MAIL_LIST_CACHE_MAX }, (_, i) => mail(`i${i}`, { date: new Date(NOW + i * 1000).toUTCString() }));
+    const old = new Date(NOW - 1000).toUTCString();
+    const list = [...inbox, mail("unread", { date: old, labelIds: ["INBOX", "UNREAD"] }), mail("att", { date: old, hasAttachment: true })];
+    const ids = selectEmailsToCache(list, A, A).map(e => e.id);
+    expect(ids).toEqual(expect.arrayContaining(["unread", "att"]));
+  });
+});

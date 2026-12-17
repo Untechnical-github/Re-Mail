@@ -1,4 +1,4 @@
-// 種類タブ（アーカイブ・迷惑メール・ゴミ箱・カテゴリ・スター付き・重要・ラベル）を開いたとき、
+// 種類タブ（アーカイブ・迷惑メール・ゴミ箱・カテゴリ・スター付き・重要・未読・添付・ラベル）を開いたとき,
 // 読み込み範囲の外にある対象メールも見つけて一覧に当てる（README §14.3。計画は lib/tabFetch.ts）。
 // 表示に必要な取得なので優先度は normal（一覧・検索と同じ。裏の low では利用量の配分で待たされる）。
 // 最初のページ（30通）を先に当てて表示を速くし、残りは後から足す（合計200通まで）。
@@ -46,7 +46,7 @@ export function useStarredFetch({ session, plan, accounts, setEmails }: {
           const res = await gatedFetch(`/api/emails?${params.toString()}`, undefined, "normal");
           if (!res.ok) { logWarn("tab.fetch", { status: res.status }); fetchedAtRef.current[key] = 0; return; }
           const data = (await res.json()) as { messages?: Email[]; nextPageToken?: string | null };
-          const messages = (data.messages || []).map(m => ({ ...m, accountId: account }));
+          const messages = (data.messages || []).map(m => ({ ...m, accountId: account, ...(plan.markAttachment ? { hasAttachment: true } : {}) }));
           if (messages.length > 0 && !cancelled) setEmails(prev => mergeEmails(prev, messages, myEmail));
           pageToken = data.nextPageToken || "";
           if (!pageToken) return;

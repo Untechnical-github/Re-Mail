@@ -49,7 +49,7 @@ import { roomHiddenFromPersonal, orderAccountTabs, startupAccountTab, sanitizeUi
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
-import { isListedStarred, isListedImportant, markedRooms } from "../lib/starred";
+import { isListedStarred, isListedImportant, isListedUnread, isListedAttachment, markedRooms } from "../lib/starred";
 import { isListedLabel, labelTabsOf, parseLabelTab } from "../lib/labelTabs";
 import { resolveChatTab, customTabRooms, emailMatchesTab, emailsNeedingBodyForTab, customTabValue, customTabIdOf, addCustomTab, updateCustomTab, removeCustomTab, setTabHidden, type CustomTab, type TabConditions, type HideableTab } from "../lib/customTabs";
 
@@ -790,7 +790,7 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- roomAddressesOf は roomConfigs と groupedEmails から引くだけ（描画ごとに作り直されるため入れない）
   }, [roomConfigs, groupedEmails, archiveFilterInfos]);
   // チャット一覧（並び・ピン留め／名前を変えたものの一覧・消えたチャットを閉じる）は useChatList.ts
-  const { senderList, allTabsSenderList, starredSenderList, importantSenderList, categorySenderLists, otpSenderList, pinnedChats, nameChangedChats } = useChatList({
+  const { senderList, allTabsSenderList, starredSenderList, importantSenderList, categorySenderLists, otpSenderList, unreadSenderList, attachmentSenderList, pinnedChats, nameChangedChats } = useChatList({
     session, groupedEmails, chatConfigs: roomConfigs, isRoomVisible, roomVisibilityKey,
     visibleBoxes, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender, archivedRooms,
     chatSort: uiPrefs.chatSort || "date",
@@ -835,6 +835,8 @@ export function useMailApp() {
       if (kind === "otp") return isListedOtpCached(e);
       if (kind === "starred") return isListedStarred(e);
       if (kind === "important") return isListedImportant(e);
+      if (kind === "unread") return isListedUnread(e);
+      if (kind === "attachment") return isListedAttachment(e);
       const labelRef = parseLabelTab(kind);
       if (labelRef) return isListedLabel(e, labelRef, me);
       const tab = tabById.get(customTabIdOf(kind) || "");
@@ -857,6 +859,8 @@ export function useMailApp() {
     }
     if (chatTab === "starred") return starredSenderList;
     if (chatTab === "important") return importantSenderList;
+    if (chatTab === "unread") return unreadSenderList;
+    if (chatTab === "attachment") return attachmentSenderList;
     if (chatTab === "otp") return otpSenderList;
     if (chatTab === "promotions" || chatTab === "social" || chatTab === "forums" || chatTab === "updates") return categorySenderLists[chatTab as CategoryTab];
     const ref = parseLabelTab(chatTab);
@@ -871,6 +875,8 @@ export function useMailApp() {
     if (chatTab === "archive" || chatTab === "spam" || chatTab === "trash") return e => !e.id.startsWith("fake-") && getFindBarBoxKey(e) === chatTab;
     if (chatTab === "starred") return isListedStarred;
     if (chatTab === "important") return isListedImportant;
+    if (chatTab === "unread") return isListedUnread;
+    if (chatTab === "attachment") return isListedAttachment;
     if (chatTab === "promotions" || chatTab === "social" || chatTab === "forums" || chatTab === "updates") return e => isListedCategory(e, chatTab);
     if (chatTab === "otp") return isListedOtpCached;
     const labelRef = parseLabelTab(chatTab);

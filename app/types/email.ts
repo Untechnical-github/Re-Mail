@@ -37,6 +37,9 @@ export type Email = {
   // グループチャット等で、このメッセージがどのルームに属するか明示的に指定する場合に使う
   senderRoom?: string;
   attachments?: EmailAttachment[];
+  // 添付ファイルがあるか。本文を取ったときと、添付タブの追加取得（has:attachment で取ったメール）で分かる。
+  // 一覧の軽い取得では分からない（undefined）。添付の一覧（attachments）が無くても添付タブの判定に使う
+  hasAttachment?: boolean;
   // HTML本文から抜き出したリンク（テキスト版本文ではリンク先が失われるため）
   htmlLinks?: { text: string; href: string }[];
   hasHtml?: boolean;

@@ -170,5 +170,6 @@ describe("プロモーション・OTP のタブ（2026-12-14）", () => {
     expect(resolveChatTab("otp", [], true)).toBe("otp");
     expect(resolveChatTab("otp", [], true, ["otp"])).toBe("individual");
     expect(sanitizeHiddenTabs(["promotions", "otp", "x"])).toEqual(["promotions", "otp"]);
+    expect(sanitizeHiddenTabs(["unread", "attachment"])).toEqual(["unread", "attachment"]);
   });
 });

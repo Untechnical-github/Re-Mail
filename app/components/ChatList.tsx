@@ -16,7 +16,7 @@ import { chatRowActions, unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop
 import type { ChatListTab } from "../lib/filterMatch";
 
 // 種類のタブ（個人・グループ・スター付き・重要。そのあとに「タブを編集」で足したタブが続く。ラベルは条件から自動で付く。app/lib/customTabs.ts）
-const BASE_CHAT_TABS: readonly (readonly [ChatListTab, string])[] = [["individual", "個人チャット"], ["group", "グループチャット"], ["archive", "アーカイブ"], ["spam", "迷惑メール"], ["trash", "ゴミ箱"], ["promotions", "プロモーション"], ["social", "ソーシャル"], ["forums", "フォーラム"], ["updates", "新着"], ["otp", "OTP"], ["starred", "スター付き"], ["important", "重要"]];
+const BASE_CHAT_TABS: readonly (readonly [ChatListTab, string])[] = [["individual", "個人チャット"], ["group", "グループチャット"], ["archive", "アーカイブ"], ["spam", "迷惑メール"], ["trash", "ゴミ箱"], ["promotions", "プロモーション"], ["social", "ソーシャル"], ["forums", "フォーラム"], ["updates", "新着"], ["otp", "OTP"], ["starred", "スター付き"], ["important", "重要"], ["unread", "未読"], ["attachment", "添付"]];
 
 // 横スワイプで指を離したあと、一覧が切り替え先（または元の位置）へ滑る時間
 const SWIPE_SETTLE_MS = 200;

@@ -450,7 +450,7 @@ export function parseMessageDetail(message: GmailMessage) {
   const hasHtml = !!htmlBodyForLinks;
   const hasCalendar = hasCalendarPart(payload);
   const hasLink = hasHttpAnchor(htmlBodyForLinks) || containsUrl(cleansedBody);
-  return { ...h, body: cleansedBody, snippet: message.snippet, htmlLinks, attachments, inReplyTo, isForward, hasHtml, hasCalendar, hasLink };
+  return { ...h, body: cleansedBody, snippet: message.snippet, htmlLinks, attachments, hasAttachment: attachments.length > 0, inReplyTo, isForward, hasHtml, hasCalendar, hasLink };
 }
 
 // 一覧の軽い取得（本文の中身を取らない。README §11.1）：Gmail の format=metadata で、必要なヘッダーだけを metadataHeaders で指定する

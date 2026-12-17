@@ -1,5 +1,5 @@
 // 種類タブを開いたときの追加取得の計画（README §14.3）。
-// 検索式より速い Gmail の labelIds 指定を使えるタブはラベルで取り、アーカイブだけ除外検索で取る。
+// 検索式より速い Gmail の labelIds 指定を使えるタブはラベルで取り、アーカイブ（除外検索）と添付（has:attachment）だけ検索式で取る。
 // 最初の表示を速くするため、最初のページは小さくして先に当て、残りは後から足す（合計の上限は従来どおり200通）。
 import { CATEGORY_TAB_LABELS, type CategoryTab } from "./otpDetect";
 
@@ -10,6 +10,8 @@ export type TabFetchPlan = {
   query?: string;
   // 迷惑メール・ゴミ箱は Gmail の既定では一覧から除かれるので、含める指定が要る
   includeSpamTrash?: boolean;
+  // has:attachment で取ったメールに hasAttachment の印を付ける（軽い取得では添付の有無が分からないため）
+  markAttachment?: boolean;
 };
 
 // 1アカウントあたりのページの大きさ（先頭が小さい。合計200通で従来の上限と同じ）
@@ -29,6 +31,8 @@ export function tabFetchPlan(chatTab: string, labelTabLabelId?: string): TabFetc
     case "trash": return { labelId: "TRASH", includeSpamTrash: true };
     case "starred": return { labelId: "STARRED" };
     case "important": return { labelId: "IMPORTANT" };
+    case "unread": return { labelId: "UNREAD" };
+    case "attachment": return { query: "has:attachment", markAttachment: true };
     case "promotions": case "social": case "forums": case "updates":
       return { labelId: CATEGORY_TAB_LABELS[chatTab as CategoryTab] };
     default: return null;

@@ -101,6 +101,7 @@ export function preferLoaded(existing: Email | undefined, incoming: Email): Emai
   if (!existing.partial) return { ...existing, labelIds: incoming.labelIds };
   const carry: Partial<Email> = {};
   if (incoming.attachments === undefined && existing.attachments !== undefined) carry.attachments = existing.attachments;
+  if (incoming.hasAttachment === undefined && existing.hasAttachment !== undefined) carry.hasAttachment = existing.hasAttachment;
   if (incoming.hasHtml === undefined && existing.hasHtml !== undefined) carry.hasHtml = existing.hasHtml;
   if (existing.isForward && !incoming.isForward) { carry.isForward = true; carry.inReplyTo = existing.inReplyTo; }
   return Object.keys(carry).length > 0 ? { ...incoming, ...carry } : incoming;

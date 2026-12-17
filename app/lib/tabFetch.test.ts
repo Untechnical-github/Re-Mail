@@ -11,8 +11,10 @@ describe("tabFetchPlan", () => {
     expect(tabFetchPlan("social")).toEqual({ labelId: "CATEGORY_SOCIAL" });
     expect(tabFetchPlan("forums")).toEqual({ labelId: "CATEGORY_FORUMS" });
     expect(tabFetchPlan("updates")).toEqual({ labelId: "CATEGORY_UPDATES" });
+    expect(tabFetchPlan("unread")).toEqual({ labelId: "UNREAD" });
   });
-  it("アーカイブは除外検索、ラベルタブはそのラベル", () => {
+  it("添付は has:attachment で取り、印を付ける。アーカイブは除外検索、ラベルタブはそのラベル", () => {
+    expect(tabFetchPlan("attachment")).toEqual({ query: "has:attachment", markAttachment: true });
     expect(tabFetchPlan("archive")).toEqual({ query: "-in:inbox -in:sent -in:drafts -in:spam -in:trash" });
     expect(tabFetchPlan("label:x", "Label_3")).toEqual({ labelId: "Label_3" });
   });

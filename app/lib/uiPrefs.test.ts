@@ -20,6 +20,7 @@ describe("sanitizeUiPrefs", () => {
   });
   it("個人チャットに出さない種類は決まったキーだけ", () => {
     expect(sanitizeUiPrefs({ hideFromPersonal: ["group", "otp", "custom:abcd1234", "custom:X", "inbox"] }).hideFromPersonal).toEqual(["group", "otp", "custom:abcd1234"]);
+    expect(sanitizeUiPrefs({ hideFromPersonal: ["unread", "attachment"] }).hideFromPersonal).toEqual(["unread", "attachment"]);
   });
   it("廃止したアカウントの色は読まない", () => {
     expect(sanitizeUiPrefs({ accountColors: { "me@example.com": "#3BA55D" } })).toEqual({});
