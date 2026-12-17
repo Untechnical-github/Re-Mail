@@ -629,7 +629,9 @@ export function SearchModal({ app }: { app: MailAppHook }) {
           <div className="px-3 pt-2 pb-4 space-y-4">
             <div>
               <div className="text-xs font-bold text-muted mb-1">キーワード</div>
-              <input ref={inputRef} type="text" value={keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => setKeyword(e.target.value)}
+              {/* enterKeyHint="search" が無いと、Android のキーボードは Enter を「次へ」として扱い、
+                  次の入力欄（宛先の人数）へフォーカスを移してしまう（2026-12-17） */}
+              <input ref={inputRef} type="text" enterKeyHint="search" value={keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => setKeyword(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runSearch(); } }}
                 placeholder="キーワードを入力..." aria-label="キーワード" className={FIELD_INPUT} />
               <div className="mt-2 flex flex-wrap items-center gap-1.5">

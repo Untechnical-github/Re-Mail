@@ -62,6 +62,8 @@ describe("3. 検索ボタンは固定表示のまま中央", () => {
     const v = conditionsView();
     expect(v.match(/runSearch\(\)/g)?.length).toBe(2);
     expect(v).toContain('if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runSearch(); }');
+    // Android で Enter が「次へ」になって宛先の人数へ飛ばないよう、キーボードの Enter を検索にする
+    expect(v).toContain('enterKeyHint="search"');
   });
 });
 
