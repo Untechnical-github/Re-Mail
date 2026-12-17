@@ -33,6 +33,7 @@ import { useEmailModals } from "./useEmailModals";
 import { useMailSync } from "./useMailSync";
 import { useBodyLoader } from "./useBodyLoader";
 import { useStarredFetch } from "./useStarredFetch";
+import { tabFetchPlan } from "../lib/tabFetch";
 import { useLoadMore } from "./useLoadMore";
 import { useFindBar } from "./useFindBar";
 import { useRooms } from "./useRooms";
@@ -795,13 +796,10 @@ export function useMailApp() {
     chatSort: uiPrefs.chatSort || "date",
   });
 
-  // 「スター付き」タブを開いたとき、読み込み範囲の外のスター付きメールも is:starred で取って一覧に当てる（useStarredFetch.ts）
-  // 「重要」タブも同じく is:important で取る
+  // 種類タブを開いたとき、読み込み範囲の外の対象メールも取って一覧に当てる（useStarredFetch.ts・lib/tabFetch.ts）。
+  // アーカイブだけ除外検索で、迷惑メール・ゴミ箱・カテゴリ・スター付き・重要・ラベルは labelIds で取る
   const markedFetchAccounts = [session?.user?.email || "", ...linkedAccounts].filter(a => !!a && isAccountVisible(a));
-  // アーカイブ・迷惑メール・ゴミ箱タブも、開いたときにその場所のメールを取る（表示設定にかかわらずタブ内では見られる）
-  const boxTabQuery = activeChatTab === "archive" ? "-in:inbox -in:sent -in:drafts -in:spam -in:trash"
-    : activeChatTab === "spam" ? "in:spam" : activeChatTab === "trash" ? "in:trash" : null;
-  useStarredFetch({ session, active: activeChatTab === "starred" || activeChatTab === "important" || !!activeLabelTab || !!boxTabQuery, query: boxTabQuery || (activeChatTab === "important" ? "is:important" : "is:starred"), labelId: activeLabelTab?.labelId, accounts: activeLabelTab ? [activeLabelTab.account] : markedFetchAccounts, setEmails });
+  useStarredFetch({ session, plan: tabFetchPlan(activeChatTab, activeLabelTab?.labelId), accounts: activeLabelTab ? [activeLabelTab.account] : markedFetchAccounts, setEmails });
 
   // 追加したタブ（「タブを編集」。app/lib/customTabs.ts）：条件に合うメール（表示中の場所のもの）を含むチャット。フィルターと同じ判定（messageMatchesFilter）。
   // 一覧に出すチャット（senderList の元の allTabsSenderList）だけが対象なので、ピン留めが先の並びのまま。アドレスのタブの絞り込みは listForChatTab で行う

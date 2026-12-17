@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   sanitizeLabels, selectableLabels, cleanLabelName, labelState, cycleLabelPending, displayedLabelState, labelChangeFromSelection, applyLabelChange, labelChangeAffects,
-  restoreLabels, messageUserLabels, upsertCreatedLabel, mergeCreatedLabels, isEditableLabelId, isImportant, LABEL_NAME_MAX,
+  restoreLabels, messageUserLabels, upsertCreatedLabel, mergeCreatedLabels, isEditableLabelId, isListLabelId, isImportant, LABEL_NAME_MAX,
 } from "./gmailLabels";
 
 const m = (labelIds: string[]) => ({ labelIds });
@@ -56,6 +56,12 @@ describe("ラベルの付け外し", () => {
     expect(isEditableLabelId("Label_12")).toBe(true);
     expect(isEditableLabelId("SPAM")).toBe(false);
     expect(isEditableLabelId(3)).toBe(false);
+    // 一覧の labelIds では場所・カテゴリも絞れる（付け外しはできないまま）
+    expect(isListLabelId("SPAM")).toBe(true);
+    expect(isListLabelId("TRASH")).toBe(true);
+    expect(isListLabelId("CATEGORY_PROMOTIONS")).toBe(true);
+    expect(isListLabelId("INBOX")).toBe(false);
+    expect(isListLabelId("SENT")).toBe(false);
   });
   it("画面に先に当て、変わらないメールは送らない。失敗したら触ったラベルだけ元に戻す", () => {
     const change = { addLabelIds: ["Label_1", "IMPORTANT"], removeLabelIds: ["STARRED"] };

@@ -20,6 +20,12 @@ export function isUserLabelId(id: string): boolean {
 export function isEditableLabelId(id: unknown): id is string {
   return typeof id === "string" && (id === STARRED_LABEL_ID || id === IMPORTANT_LABEL_ID || isUserLabelId(id));
 }
+// Gmail の messages.list の labelIds で絞ってよいラベル（タブの追加取得・検索）。
+// 付け外しできるものに加え、場所（迷惑メール・ゴミ箱）とカテゴリも検索式ではなくラベル指定で取る
+const LIST_LABEL_IDS = new Set(["SPAM", "TRASH", "CATEGORY_PERSONAL", "CATEGORY_SOCIAL", "CATEGORY_PROMOTIONS", "CATEGORY_UPDATES", "CATEGORY_FORUMS"]);
+export function isListLabelId(id: unknown): id is string {
+  return isEditableLabelId(id) || (typeof id === "string" && LIST_LABEL_IDS.has(id));
+}
 
 // Gmail の色は "#rrggbb" だけを使う（style にそのまま入れるので、ほかの形は捨てる）
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;

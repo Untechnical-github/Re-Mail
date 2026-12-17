@@ -24,7 +24,7 @@ describe("toCachedEmail", () => {
 });
 
 describe("selectEmailsToCache", () => {
-  it("そのアカウントの表示中の場所（受信箱・送信済み）のメールだけを新しい順に。仮のメール・下書き・アーカイブ・ゴミ箱は置かない", () => {
+  it("そのアカウントのメールを場所・印の枠で新しい順に。仮のメール・下書きは置かず、アーカイブ・ゴミ箱も残す", () => {
     const list = [
       mail("a1", { date: "Mon, 1 Dec 2026 10:00:00 +0900" }),
       mail("a2", { date: "Tue, 2 Dec 2026 10:00:00 +0900", labelIds: ["SENT"] }),
@@ -35,10 +35,18 @@ describe("selectEmailsToCache", () => {
       mail("b1", { accountId: B }),
       mail("a6", { accountId: undefined }),
     ];
-    expect(selectEmailsToCache(list, A, A).map(e => e.id)).toEqual(["a2", "a1", "a6"]);
-    expect(selectEmailsToCache(list, "ME@example.com", A).map(e => e.id)).toEqual(["a2", "a1", "a6"]);
+    expect(selectEmailsToCache(list, A, A).map(e => e.id)).toEqual(["a2", "a1", "a6", "a4", "a5"]);
+    expect(selectEmailsToCache(list, "ME@example.com", A).map(e => e.id)).toEqual(["a2", "a1", "a6", "a4", "a5"]);
     expect(selectEmailsToCache(list, B, A).map(e => e.id)).toEqual(["b1"]);
     expect(selectEmailsToCache(list, A, A).find(e => e.id === "a6")!.accountId).toBe(A);
+  });
+  it("受信箱が多くてもアーカイブ・ゴミ箱・スター付きの枠は残る", () => {
+    const inbox = Array.from({ length: MAIL_LIST_CACHE_MAX }, (_, i) => mail(`i${i}`, { date: new Date(NOW + i * 1000).toUTCString() }));
+    const old = new Date(NOW - 1000).toUTCString();
+    const list = [...inbox, mail("arch", { date: old, labelIds: [] }), mail("trash", { date: old, labelIds: ["TRASH"] }), mail("star", { date: old, labelIds: ["INBOX", "STARRED"] })];
+    const ids = selectEmailsToCache(list, A, A).map(e => e.id);
+    expect(ids).toHaveLength(MAIL_LIST_CACHE_MAX);
+    expect(ids).toEqual(expect.arrayContaining(["arch", "trash", "star"]));
   });
   it("上限を超えた分は古いほうから置かない", () => {
     const list = Array.from({ length: MAIL_LIST_CACHE_MAX + 5 }, (_, i) => mail(`a${i}`, { date: new Date(NOW + i * 1000).toUTCString() }));

@@ -58,13 +58,46 @@ export function toCachedEmail(e: Email): Email {
   return out;
 }
 
-// そのアカウントの一覧から、端末に置くものを選ぶ：送った直後の仮のメール・下書きを除き、表示中の場所（受信箱＋送信済み）のものを新しい順に上限まで
+// 端末に置く枠の配分（合計は MAIL_LIST_CACHE_MAX のまま）。受信箱・送信済みを主にしつつ、
+// アーカイブ・迷惑メール・ゴミ箱・印（スター・重要・カテゴリ・ラベル）のタブで取った分も残し、
+// 次にそのタブを開いたときすぐ出せるようにする。枠が余れば受信箱・送信済みで埋める
+const CACHE_BUCKET_CAPS = { main: 180, archive: 30, spam: 20, trash: 20, marked: 50 } as const;
+type CacheBucket = keyof typeof CACHE_BUCKET_CAPS;
+function cacheBucketOf(e: Email): CacheBucket {
+  const labels = e.labelIds || [];
+  if (labels.includes("TRASH")) return "trash";
+  if (labels.includes("SPAM")) return "spam";
+  if (!isInVisibleBoxes(e, DEFAULT_VISIBLE_BOXES)) return "archive";
+  // スター・重要・カテゴリ・ユーザーラベルのタブに出るものは、受信箱の新しいメールに押し出されないよう別枠
+  if (labels.some(l => l === "STARRED" || l === "IMPORTANT" || l.startsWith("CATEGORY_") || /^Label_[0-9]+$/.test(l))) return "marked";
+  return "main";
+}
+
+// そのアカウントの一覧から、端末に置くものを選ぶ：送った直後の仮のメール・下書きを除き、
+// 場所・印ごとの枠の中で新しい順に上限まで
 export function selectEmailsToCache(emails: Email[], account: string, defaultAccount: string): Email[] {
   const target = accountKey(account);
-  return emails
-    .filter(e => accountKey(e.accountId || defaultAccount) === target && !e.id.startsWith("fake-") && !(e.labelIds || []).includes("DRAFT") && isInVisibleBoxes(e, DEFAULT_VISIBLE_BOXES))
+  const sorted = emails
+    .filter(e => accountKey(e.accountId || defaultAccount) === target && !e.id.startsWith("fake-") && !(e.labelIds || []).includes("DRAFT"))
+    .sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0));
+  const picked: Email[] = [];
+  const pickedIds = new Set<string>();
+  const take = (bucket: CacheBucket, cap: number) => {
+    let n = 0;
+    for (const e of sorted) {
+      if (n >= cap || picked.length >= MAIL_LIST_CACHE_MAX) break;
+      if (pickedIds.has(e.id) || cacheBucketOf(e) !== bucket) continue;
+      picked.push(e); pickedIds.add(e.id); n++;
+    }
+  };
+  (Object.keys(CACHE_BUCKET_CAPS) as CacheBucket[]).forEach(b => take(b, CACHE_BUCKET_CAPS[b]));
+  // 余った枠は新しい順に埋める（受信箱・送信済みが少ないアカウントでも上限まで使える）
+  for (const e of sorted) {
+    if (picked.length >= MAIL_LIST_CACHE_MAX) break;
+    if (!pickedIds.has(e.id)) { picked.push(e); pickedIds.add(e.id); }
+  }
+  return picked
     .sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0))
-    .slice(0, MAIL_LIST_CACHE_MAX)
     .map(e => toCachedEmail({ ...e, accountId: e.accountId || defaultAccount }));
 }
 

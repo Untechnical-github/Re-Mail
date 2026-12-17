@@ -13,7 +13,7 @@ import { labelChangeFor, readLabelChange, starLabelChange, sanitizeMessageIds, c
 import { GMAIL_BATCH_URL, BATCH_CHUNK, buildBatchBody, boundaryOf, parseBatchResponse, type BatchItemResult } from "../../lib/gmailBatch";
 import { validateSendHeaders } from "../../lib/composeRecipients";
 import { validateInlineImages } from "../../lib/inlineImages";
-import { sanitizeLabels, cleanLabelName, isEditableLabelId } from "../../lib/gmailLabels";
+import { sanitizeLabels, cleanLabelName, isEditableLabelId, isListLabelId } from "../../lib/gmailLabels";
 import { isScopeMissing } from "../../lib/gmailScopeError";
 
 
@@ -907,8 +907,9 @@ export async function GET(request: Request) {
     const listQuery = q ? `${q} -in:drafts` : "-in:drafts";
     apiUrl += `&q=${encodeURIComponent(listQuery)}`;
     if (includeTrash) apiUrl += `&includeSpamTrash=true`;
-    // ラベルで絞る（検索の「ラベル」の条件。ユーザーのラベル・スター・重要マークの ID だけ、10個まで。Gmail の labelIds はすべて付いたもの）
-    for (const id of (searchParams.get("labelIds") || "").split(",").filter(isEditableLabelId).slice(0, 10)) apiUrl += `&labelIds=${encodeURIComponent(id)}`;
+    // ラベルで絞る（検索の「ラベル」の条件とタブの追加取得。ユーザーのラベル・スター・重要マーク・場所・カテゴリの ID だけ、10個まで。
+    // Gmail の labelIds はすべて付いたもの。迷惑メール・ゴミ箱は includeSpamTrash=true と組み合わせる）
+    for (const id of (searchParams.get("labelIds") || "").split(",").filter(isListLabelId).slice(0, 10)) apiUrl += `&labelIds=${encodeURIComponent(id)}`;
     if (pageToken) apiUrl += `&pageToken=${pageToken}`;
 
     const listRes = await fetchWithRetry(apiUrl, { headers: { Authorization: `Bearer ${accessToken}` } });
