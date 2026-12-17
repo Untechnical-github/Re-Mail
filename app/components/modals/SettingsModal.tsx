@@ -10,7 +10,7 @@ import { senderChoiceKey } from "../../lib/ownAddresses";
 import { accountTabLabel } from "./shared";
 import { GmailAccountSettings, SendAsPage, VacationPage } from "./GmailAccountSettings";
 import { RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
-import { TabSettings } from "./TabSettings";
+import { AddressTabSettings, KindTabSettings, TabSettings } from "./TabSettings";
 import { FilterTool } from "./FilterTool";
 import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_KEY, DISPLAY_BOX_KEYS, boxDisplayMode } from "../../lib/visibleBoxes";
 import { ResetSelect } from "./ResetSelect";
@@ -97,7 +97,10 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   if (top.page === "reset") return <ResetSelect app={app} onBack={back} />;
   if (!gone && top.page === "display") return <SheetPage title="表示" onBack={onBack}><DisplaySettings app={app} /></SheetPage>;
   if (!gone && top.page === "operation") return <SheetPage title="操作" onBack={onBack}><OperationSettings app={app} onReset={() => push({ page: "reset" })} /></SheetPage>;
-  if (!gone && top.page === "tabs") return <SheetPage title="タブ" onBack={onBack}><TabSettings app={app} /></SheetPage>;
+  if (!gone && top.page === "tabs") return <SheetPage title="タブ" onBack={onBack}><TabSettings app={app} onAddressTabs={() => push({ page: "addressTabs" })} onKindTabs={() => push({ page: "kindTabs" })} /></SheetPage>;
+  if (!gone && top.page === "addressTabs") return <SheetPage title="アドレスのタブ" onBack={onBack}><AddressTabSettings app={app} /></SheetPage>;
+  // 種類のタブは右下の＋ボタン（フィルターと同じ位置）の分、下に余白を取る
+  if (!gone && top.page === "kindTabs") return <SheetPage title="種類のタブ" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><KindTabSettings app={app} /></SheetPage>;
   if (!gone && top.page === "notifications") return <SheetPage title="通知" onBack={onBack}><NotificationSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
   if (!gone && top.page === "senders") return <SheetPage title="送信元" onBack={onBack}><SenderSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
   if (!gone && top.page === "account") {

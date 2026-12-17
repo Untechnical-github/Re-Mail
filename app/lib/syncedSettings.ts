@@ -32,7 +32,7 @@ export const SYNCED_SETTING_TYPES = {
   trashDisplay: "boxDisplay",
   // アカウント・自分のアドレスの表示チェックボックス（accounts / ownAddresses）は廃止した（チャット一覧はアカウント＋自分のアドレスの
   // タブで分ける。app/lib/accountTabs.ts）。D1 に残っている値は読まずに捨て、次に保存したときに消える
-  // 「タブを編集」で足した表示専用のタブ（条件だけを持つ。名前は条件から自動で付ける。app/lib/customTabs.ts）。どのアカウントでも同じ
+  // 「タブを編集」で足した表示専用のタブ（条件と手で付けた名前（あれば）を持つ。app/lib/customTabs.ts）。どのアカウントでも同じ
   customTabs: "customTabs",
   // 非表示にした種類タブ（スター付き・重要。「タブを編集」。どのアカウントでも同じ）
   hiddenTabs: "hiddenTabs",

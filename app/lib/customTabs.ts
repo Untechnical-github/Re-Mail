@@ -1,8 +1,8 @@
 // 「タブを編集」で足す表示専用のタブ（README §14.3）。種類タブ（個人／グループ／スター付き）の右に並ぶ。
 // 条件は検索の詳細条件と同じ（advancedConditions.ts。以前の Re:Mail 独自フィルターの条件。判定は messageMatchesFilter）。Gmail のフィルターとは別のもので、フィルター一覧には出ない。
 // タブは見せるだけで、フィルターの実行（アーカイブ・スター付けなど）はしない。条件に合うメールを含むチャットを、そのタブにチャット行で出す。
-// 保存は共通設定（syncedSettings.ts の customTabs。どのアカウントでも同じ。D1 に暗号化して保存）。名前は条件から自動で付ける（保存しない）ので、
-// 条件を変えれば名前も変わる
+// 保存は共通設定（syncedSettings.ts の customTabs。どのアカウントでも同じ。D1 に暗号化して保存）。名前は条件から自動で付けるが、
+// 手で付けた名前（name）があればそちらを使い、条件を変えても上書きしない（2026-12-18 本人指示。空に戻せば自動生成に戻る）
 import type { Email } from "../types/email";
 import type { ConditionSet, OwnMatchContext } from "./filterMatch";
 import { sanitizeAdvanced, emailMatchesAdvanced, advancedNeedsContent, advancedSetLabel, type AdvancedSet } from "./advancedConditions";
@@ -10,16 +10,24 @@ import { isLabelTabValue } from "./labelTabs";
 
 // 条件は検索の詳細条件と同じ（advancedConditions.ts の AdvancedCriteria）。場所（boxes）・受け取ったアドレス（ownAddresses）は条件セットごと（2026-12-15）。
 // 読める以前の形：conditionSets だけ（〜2026-12-13）、条件セットの外の boxes / ownAddresses（2026-12-13〜12-15。sanitizeAdvanced が各セットへ引き継ぐ）。保存は新しい形
-export type CustomTab = { id: string; conditionSets: AdvancedSet[] };
-export type TabConditions = Pick<CustomTab, "conditionSets">;
+export type CustomTab = { id: string; conditionSets: AdvancedSet[]; name?: string };
+export type TabConditions = Pick<CustomTab, "conditionSets" | "name">;
 
 // タブの数・1つのタブの条件セットの数・語の数と長さの上限（壊れた・巨大な設定で画面が固まらないため）
 export const MAX_CUSTOM_TABS = 8;
 export const MAX_TAB_CONDITION_SETS = 10;
 export const MAX_TAB_TEXT_RULES = 10;
 export const MAX_TAB_KEYWORD_CHARS = 200;
-// タブの名前の最大の長さ（超えたら「…」で切る）
+// タブの名前の最大の長さ（自動生成は超えたら「…」で切る。手で付けた名前はこの長さまで保存する）
 export const TAB_NAME_MAX_CHARS = 16;
+export const CUSTOM_TAB_NAME_MAX_CHARS = 32;
+
+// 手で付けた名前を整える（前後の空白を落とし、上限で切る。空なら undefined＝自動生成）
+export function sanitizeCustomTabName(v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const name = v.trim().slice(0, CUSTOM_TAB_NAME_MAX_CHARS).trim();
+  return name || undefined;
+}
 
 const TAB_ID_RE = /^[a-z0-9]{4,24}$/;
 const CUSTOM_VALUE_PREFIX = "custom:";
@@ -55,14 +63,17 @@ export function sanitizeCustomTabs(v: unknown): CustomTab[] {
     const c = sanitizeAdvanced(o);
     if (c.conditionSets.length === 0) continue;
     seen.add(o.id);
-    out.push({ id: o.id, ...c });
+    const name = sanitizeCustomTabName(o.name);
+    out.push({ id: o.id, ...c, ...(name ? { name } : {}) });
     if (out.length >= MAX_CUSTOM_TABS) break;
   }
   return out;
 }
 
-// ---- 名前（条件から自動で付ける。条件を変えれば変わる） ----
+// ---- 名前（手で付けた名前があればそれ。無ければ条件から自動で付ける。条件を変えれば変わる） ----
 export function customTabName(tab: TabConditions): string {
+  const manual = sanitizeCustomTabName(tab.name);
+  if (manual) return manual;
   const labels = tab.conditionSets.map(advancedSetLabel).filter(Boolean);
   const name = labels.join(" / ") || "条件なし";
   return name.length > TAB_NAME_MAX_CHARS ? `${name.slice(0, TAB_NAME_MAX_CHARS - 1)}…` : name;
@@ -72,7 +83,9 @@ export function customTabName(tab: TabConditions): string {
 // 以前の呼び方（条件セットの配列）も受け取る
 const toConditions = (c: ConditionSet[] | TabConditions): TabConditions | null => {
   const x = sanitizeAdvanced(Array.isArray(c) ? { conditionSets: c } : c);
-  return x.conditionSets.length === 0 ? null : x;
+  if (x.conditionSets.length === 0) return null;
+  const name = Array.isArray(c) ? undefined : sanitizeCustomTabName(c.name);
+  return name ? { ...x, name } : x;
 };
 export function addCustomTab(tabs: readonly CustomTab[], conditions: ConditionSet[] | TabConditions, id: string = newTabId()): CustomTab[] | null {
   const c = toConditions(conditions);

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
-import { customTabName, MAX_CUSTOM_TABS, type CustomTab } from "../../lib/customTabs";
+import { customTabName, CUSTOM_TAB_NAME_MAX_CHARS, MAX_CUSTOM_TABS, type CustomTab } from "../../lib/customTabs";
 import { EMPTY_ADVANCED, MAX_ADVANCED_SETS, cleanConditionSet, hasAdvanced, summarizeAdvancedSet, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
 import { ConditionSetForm, ConditionSetList, DetailConditions, TextRulesEditor } from "./AdvancedConditionsEditor";
 import { Button, SheetFooter, SubSheet } from "../kit";
@@ -15,6 +15,8 @@ import { Button, SheetFooter, SubSheet } from "../kit";
 export function TabEditModal({ app, tab, onClose }: { app: MailAppHook; tab: CustomTab | null; onClose: () => void }) {
   const [step, setStep] = useState<"edit" | "set">("edit");
   const [value, setValue] = useState<AdvancedCriteria>(() => tab ? { conditionSets: tab.conditionSets.map(s => ({ ...s })) } : EMPTY_ADVANCED);
+  // 手で付けた名前（空なら条件から自動で付ける。2026-12-18）
+  const [name, setName] = useState(tab?.name || "");
   // 条件セットの画面で編集しているセット（"new" は追加）と、その入力中の値
   const [setIndex, setSetIndex] = useState<number | "new">("new");
   const [draft, setDraft] = useState<AdvancedSet>({});
@@ -25,7 +27,8 @@ export function TabEditModal({ app, tab, onClose }: { app: MailAppHook; tab: Cus
   const ownOptions: string[] = [...new Set(accounts.flatMap(a => app.actions.ownAddressesFor(a) as string[]))];
 
   const save = () => {
-    const ok = tab === null ? app.actions.addTab(value) : app.actions.editTab(tab.id, value);
+    const conditions = { ...value, name: name.trim() || undefined };
+    const ok = tab === null ? app.actions.addTab(conditions) : app.actions.editTab(tab.id, conditions);
     if (ok) onClose(); else setSaveFailed(true);
   };
   const openSet = (i: number | "new") => {
@@ -71,8 +74,10 @@ export function TabEditModal({ app, tab, onClose }: { app: MailAppHook; tab: Cus
       }>
       <div className="space-y-4">
         <div>
-          <div className="text-xs font-bold text-muted mb-1">タブの名前（条件から自動で付きます）</div>
-          <div className="w-full bg-sunken text-sm text-fg px-3 py-2 rounded truncate">{hasAdvanced(value) ? customTabName(value) : "（条件を入れてください）"}</div>
+          <div className="text-xs font-bold text-muted mb-1">タブの名前</div>
+          <input value={name} maxLength={CUSTOM_TAB_NAME_MAX_CHARS} onChange={e => setName(e.target.value)}
+            placeholder={hasAdvanced(value) ? customTabName(value) : "（条件を入れてください）"} aria-label="タブの名前"
+            className="w-full min-w-0 min-h-tap bg-sunken text-sm text-fg px-4 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary" />
         </div>
         <ConditionSetList sets={value.conditionSets} max={MAX_ADVANCED_SETS} onEdit={openSet} onAdd={() => openSet("new")}
           onDelete={(i) => setValue({ conditionSets: value.conditionSets.filter((_, j) => j !== i) })} />

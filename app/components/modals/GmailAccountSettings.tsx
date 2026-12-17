@@ -1,7 +1,7 @@
 // 設定画面のアカウントのタブに出す Gmail の設定（README §14.6）。値は Gmail が正で、開いたときに読み、保存で Gmail に書く。
-// 送信元の名前と署名（sendAs ごと）・自動返信
+// 送信元の名前と署名（sendAs ごと）・自動返信。保存ボタンは画面に1つだけ、最下部に固定する（フィルターの保存ボタンと同じ。2026-12-18 本人指示）
 import { useEffect, useState } from "react";
-import { Button, DatePicker, RowIcon, SettingsGroup, SettingsRow, SheetPage, ToggleRow } from "../kit";
+import { Button, DatePicker, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetPage, ToggleRow } from "../kit";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { GmailSettingsLoad, GmailSettingsSaveResult } from "../../hooks/useGmailSettings";
 import type { SendAsInfo } from "../../lib/replyCompose";
@@ -21,40 +21,68 @@ function LoadNote({ status }: { status: GmailSettingsLoad<unknown>["status"] | u
   return <div className="text-xs text-danger-fg">読み込めませんでした。設定を開き直してください</div>;
 }
 
-// 送信元ごとの名前と署名（署名は作成画面で差出人に合わせて入る署名と同じもの）
-function SendAsRow({ app, account, s }: { app: MailAppHook; account: string; s: SendAsInfo }) {
-  const origText = signatureToText(s.signature);
-  const [name, setName] = useState(s.displayName || "");
-  const [sig, setSig] = useState(origText);
+type SendAsDraft = { name: string; sig: string };
+
+// 送信元ごとの名前と署名（署名は作成画面で差出人に合わせて入る署名と同じもの）。
+// 複数アドレス分あっても保存は最下部に固定した1つのボタンでまとめて行う（2026-12-18）
+function SendAsForm({ app, account, sendAs, onBack }: { app: MailAppHook; account: string; sendAs: SendAsInfo[]; onBack: () => void }) {
+  const initial = () => Object.fromEntries(sendAs.map(s => [s.sendAsEmail, { name: s.displayName || "", sig: signatureToText(s.signature) }]));
+  const [drafts, setDrafts] = useState<Record<string, SendAsDraft>>(initial);
+  // 保存済みの値（開いたときの値と、保存できた分）。入力がこれと違うアドレスだけ保存する
+  const [saved, setSaved] = useState<Record<string, SendAsDraft>>(initial);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const nameChanged = name.trim() !== (s.displayName || "");
-  const sigChanged = sig !== origText;
+  const draftOf = (s: SendAsInfo): SendAsDraft => drafts[s.sendAsEmail] || { name: s.displayName || "", sig: signatureToText(s.signature) };
+  const savedOf = (s: SendAsInfo): SendAsDraft => saved[s.sendAsEmail] || { name: s.displayName || "", sig: signatureToText(s.signature) };
+  const changed = sendAs.filter(s => {
+    const d = draftOf(s); const o = savedOf(s);
+    return d.name.trim() !== o.name || d.sig !== o.sig;
+  });
   const save = async () => {
-    const patch: { displayName?: string; signature?: string } = {};
-    if (nameChanged) patch.displayName = name.trim();
-    if (sigChanged) patch.signature = textToSignatureHtml(sig);
     setBusy(true);
-    const r: GmailSettingsSaveResult = await app.actions.saveSendAs(account, s.sendAsEmail, patch);
+    let failed = false;
+    for (const s of changed) {
+      const d = draftOf(s); const o = savedOf(s);
+      const patch: { displayName?: string; signature?: string } = {};
+      if (d.name.trim() !== o.name) patch.displayName = d.name.trim();
+      if (d.sig !== o.sig) patch.signature = textToSignatureHtml(d.sig);
+      const r: GmailSettingsSaveResult = await app.actions.saveSendAs(account, s.sendAsEmail, patch);
+      if (r.ok) {
+        setSaved(prev => ({ ...prev, [s.sendAsEmail]: { name: d.name.trim(), sig: d.sig } }));
+        setErrors(prev => { const next = { ...prev }; delete next[s.sendAsEmail]; return next; });
+      } else {
+        failed = true;
+        setErrors(prev => ({ ...prev, [s.sendAsEmail]: r.message }));
+        app.actions.showErrorToast(r.message);
+      }
+    }
     setBusy(false);
-    if (r.ok) { setError(null); app.actions.showInfoToast("保存しました"); }
-    else { setError(r.message); app.actions.showErrorToast(r.message); }
+    if (!failed) app.actions.showInfoToast("保存しました");
   };
   return (
-    <div className={pad}>
-      <div className="text-xs font-bold text-fg-3 mb-1.5 break-all">{s.sendAsEmail}</div>
-      <input value={name} maxLength={DISPLAY_NAME_MAX} onChange={e => setName(e.target.value)} placeholder="名前" className={`${input} mb-2`} />
-      <textarea value={sig} maxLength={SIGNATURE_MAX} rows={3} onChange={e => setSig(e.target.value)} placeholder="署名" className={`${input} resize-y`} />
-      {sigChanged && signatureHasFormatting(s.signature) && <div className="text-xs text-pin mt-1">保存すると署名のリンク・画像・書式が外れます</div>}
-      {error && <div className="text-xs text-danger-fg mt-1">{error}</div>}
-      <div className="flex justify-center mt-2">
-        <Button disabled={busy || (!nameChanged && !sigChanged)} onClick={() => { void save(); }}>保存</Button>
-      </div>
-    </div>
+    <SheetPage title="名前と署名" onBack={onBack}
+      footer={<SheetFooter><Button disabled={busy || changed.length === 0} onClick={() => { void save(); }}>{busy ? "保存しています…" : "保存"}</Button></SheetFooter>}>
+      <SettingsGroup footer="送信元のアドレスごとの名前と署名です。保存すると Gmail の設定に書き込みます">
+        {sendAs.map(s => {
+          const d = draftOf(s);
+          const sigChanged = d.sig !== savedOf(s).sig;
+          const set = (patch: Partial<SendAsDraft>) => setDrafts(prev => ({ ...prev, [s.sendAsEmail]: { ...d, ...patch } }));
+          return (
+            <div key={s.sendAsEmail} className={pad}>
+              <div className="text-xs font-bold text-fg-3 mb-1.5 break-all">{s.sendAsEmail}</div>
+              <input value={d.name} maxLength={DISPLAY_NAME_MAX} onChange={e => set({ name: e.target.value })} placeholder="名前" className={`${input} mb-2`} />
+              <textarea value={d.sig} maxLength={SIGNATURE_MAX} rows={3} onChange={e => set({ sig: e.target.value })} placeholder="署名" className={`${input} resize-y`} />
+              {sigChanged && signatureHasFormatting(s.signature) && <div className="text-xs text-pin mt-1">保存すると署名のリンク・画像・書式が外れます</div>}
+              {errors[s.sendAsEmail] && <div className="text-xs text-danger-fg mt-1">{errors[s.sendAsEmail]}</div>}
+            </div>
+          );
+        })}
+      </SettingsGroup>
+    </SheetPage>
   );
 }
 
-function VacationForm({ app, account, initial }: { app: MailAppHook; account: string; initial: VacationSettings }) {
+function VacationForm({ app, account, initial, onBack }: { app: MailAppHook; account: string; initial: VacationSettings; onBack: () => void }) {
   const [v, setV] = useState(initial);
   const [start, setStart] = useState(startToDateInput(initial.startTime));
   const [end, setEnd] = useState(endToDateInput(initial.endTime));
@@ -69,26 +97,24 @@ function VacationForm({ app, account, initial }: { app: MailAppHook; account: st
     else { setError(r.message); app.actions.showErrorToast(r.message); }
   };
   return (
-    <>
-      <ToggleRow title="自動返信をオンにする" checked={v.enableAutoReply} onChange={on => setV({ ...v, enableAutoReply: on })} />
-      <div className={pad}>
-        <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 items-center mb-3 text-xs text-muted">
-          <span>開始</span>
-          <DatePicker label="開始日" value={start} onChange={setStart} />
-          <span>終了</span>
-          <DatePicker label="終了日" value={end} onChange={setEnd} />
+    <SheetPage title="自動返信" onBack={onBack}
+      footer={<SheetFooter><Button disabled={busy} onClick={() => { void save(); }}>{busy ? "保存しています…" : "保存"}</Button></SheetFooter>}>
+      <SettingsGroup>
+        <ToggleRow title="自動返信をオンにする" checked={v.enableAutoReply} onChange={on => setV({ ...v, enableAutoReply: on })} />
+        <div className={pad}>
+          <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 items-center mb-3 text-xs text-muted">
+            <span>開始</span>
+            <DatePicker label="開始日" value={start} onChange={setStart} />
+            <span>終了</span>
+            <DatePicker label="終了日" value={end} onChange={setEnd} />
+          </div>
+          <input value={v.responseSubject} maxLength={VACATION_SUBJECT_MAX} onChange={e => setV({ ...v, responseSubject: e.target.value })} placeholder="件名" className={`${input} mb-2`} />
+          <textarea value={v.bodyText} maxLength={VACATION_BODY_MAX} rows={4} onChange={e => setV({ ...v, bodyText: e.target.value })} placeholder="本文" className={`${input} resize-y`} />
         </div>
-        <input value={v.responseSubject} maxLength={VACATION_SUBJECT_MAX} onChange={e => setV({ ...v, responseSubject: e.target.value })} placeholder="件名" className={`${input} mb-2`} />
-        <textarea value={v.bodyText} maxLength={VACATION_BODY_MAX} rows={4} onChange={e => setV({ ...v, bodyText: e.target.value })} placeholder="本文" className={`${input} resize-y`} />
-      </div>
-      <ToggleRow title="連絡先にだけ返信する" checked={v.restrictToContacts} onChange={on => setV({ ...v, restrictToContacts: on })} />
-      <div className={pad}>
-        {error && <div className="text-xs text-danger-fg mb-1">{error}</div>}
-        <div className="flex justify-center">
-          <Button disabled={busy} onClick={() => { void save(); }}>保存</Button>
-        </div>
-      </div>
-    </>
+        <ToggleRow title="連絡先にだけ返信する" checked={v.restrictToContacts} onChange={on => setV({ ...v, restrictToContacts: on })} />
+        {error && <div className={`${pad} text-xs text-danger-fg`}>{error}</div>}
+      </SettingsGroup>
+    </SheetPage>
   );
 }
 
@@ -107,25 +133,29 @@ function useGmailAccountLoad(app: MailAppHook, account: string) {
 export function SendAsPage({ app, account, onBack }: { app: MailAppHook; account: string; onBack: () => void }) {
   useGmailAccountLoad(app, account);
   const sendAs = (app.state.sendAsByAccount as Record<string, SendAsInfo[]>)[account];
-  return (
-    <SheetPage title="名前と署名" onBack={onBack}>
-      <SettingsGroup footer="送信元のアドレスごとの名前と署名です。保存すると Gmail の設定に書き込みます">
-        {!sendAs ? <div className={`${pad} text-xs text-faint`}>読み込み中…</div> : sendAs.map(s => <SendAsRow key={`${s.sendAsEmail}\n${s.displayName || ""}\n${s.signature || ""}`} app={app} account={account} s={s} />)}
-      </SettingsGroup>
-    </SheetPage>
-  );
+  if (!sendAs) {
+    return (
+      <SheetPage title="名前と署名" onBack={onBack}>
+        <SettingsGroup footer="送信元のアドレスごとの名前と署名です。保存すると Gmail の設定に書き込みます">
+          <div className={`${pad} text-xs text-faint`}>読み込み中…</div>
+        </SettingsGroup>
+      </SheetPage>
+    );
+  }
+  return <SendAsForm app={app} account={account} sendAs={sendAs} onBack={onBack} />;
 }
 
 // 自動返信（設定の中の1画面。保存の形・Gmail への書き込みは同じ）
 export function VacationPage({ app, account, onBack }: { app: MailAppHook; account: string; onBack: () => void }) {
   useGmailAccountLoad(app, account);
   const vacation = (app.state.vacationByAccount as Record<string, GmailSettingsLoad<VacationSettings>>)[account];
+  if (vacation?.status === "ok" && vacation.value) {
+    return <VacationForm key={JSON.stringify(vacation.value)} app={app} account={account} initial={vacation.value} onBack={onBack} />;
+  }
   return (
     <SheetPage title="自動返信" onBack={onBack}>
       <SettingsGroup>
-        {vacation?.status === "ok" && vacation.value
-          ? <VacationForm key={JSON.stringify(vacation.value)} app={app} account={account} initial={vacation.value} />
-          : <div className={pad}><LoadNote status={vacation?.status} /></div>}
+        <div className={pad}><LoadNote status={vacation?.status} /></div>
       </SettingsGroup>
     </SheetPage>
   );

@@ -62,7 +62,7 @@ export type FilterStep = "list" | "conditions" | "orList" | "raw" | "action" | "
 // タブの追加・編集は 2026-12-18 に設定の中の画面からモーダルへ移した。復元された古い積み重ねを読むためだけに形を残す
 export type TabEditStep = "list" | "edit" | "set";
 export type SettingsPage =
-  | { page: "root" } | { page: "display" } | { page: "operation" } | { page: "tabs" } | { page: "notifications" } | { page: "senders" }
+  | { page: "root" } | { page: "display" } | { page: "operation" } | { page: "tabs" } | { page: "addressTabs" } | { page: "kindTabs" } | { page: "notifications" } | { page: "senders" }
   | { page: "account"; account: string }
   | { page: "reset" }
   | { page: "sendAs"; account: string } | { page: "vacation"; account: string }

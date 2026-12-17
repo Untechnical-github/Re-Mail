@@ -1,8 +1,8 @@
-// 設定の「タブ」（README §14.6）：起動時のタブ・アドレスのタブの並びと非表示・種類のタブの表示と個人チャットに出すか・追加したタブ。
+// 設定の「タブ」（README §14.6）：起動時のタブ・横スライドで動かすタブと、「アドレスのタブ」「種類のタブ」の行（アイコン付き。＞で遷移した画面に一覧を出す。2026-12-18 本人指示）。
 // どれも共通設定（uiPrefs・hiddenTabs・customTabs。どの端末でも同じ）。
 // アドレスのタブ・種類のタブは右端の「三」のつまみを上下にドラッグして入れ替えられる（2026-12-18 本人指示。タッチでも動く）。
 // 追加したタブは種類のタブ一覧にほかのタブと同じように並び、右側の編集・削除ボタン（フィルターと同じアイコン）で扱う。
-// 追加・編集は新たにモーダルを出して開く（TabEdit.tsx の TabEditModal）ので、追加の行の右端は ∨
+// 追加は種類のタブ画面の右下の＋ボタン（フィルターの＋ボタンと同じ位置・大きさ）、追加・編集は新たにモーダルを出して開く（TabEdit.tsx の TabEditModal）
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { AccountTab } from "../../lib/accountTabs";
@@ -34,7 +34,7 @@ function DragHandle({ label, onPointerDown, onMove }: { label: string; onPointer
   return (
     <button type="button" aria-label={label} title={label} onPointerDown={onPointerDown}
       onKeyDown={e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); onMove(e.key === "ArrowUp" ? -1 : 1); } }}
-      className="w-11 self-stretch min-h-11 inline-flex items-center justify-center rounded-full flex-shrink-0 text-faint cursor-grab active:cursor-grabbing touch-none select-none">
+      className="w-11 h-11 inline-flex items-center justify-center rounded-full flex-shrink-0 text-faint cursor-grab active:cursor-grabbing touch-none select-none">
       <svg aria-hidden="true" viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
     </button>
   );
@@ -100,13 +100,57 @@ function SortableRows<T>({ items, keyOf, onReorder, render }: {
 
 type KindRow = { key: string; label: string; hideable?: HideableTab; custom?: CustomTab };
 
-export function TabSettings({ app }: { app: MailAppHook }) {
+// 「タブ」画面：起動時・横スライドと、「アドレスのタブ」「種類のタブ」への行（＞で遷移。2026-12-18）
+export function TabSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; onAddressTabs: () => void; onKindTabs: () => void }) {
+  const prefs = app.state.uiPrefs;
+  const tabs = app.state.accountTabs as AccountTab[];
+  return (
+    <>
+      <SettingsGroup>
+        <SelectRow icon={<RowIcon name="tabs" color="blue" />} title="起動時に開くタブ" value={prefs.startupTab || "last"} options={STARTUP_TAB_CHOICES} onChange={(v) => app.actions.setUiPrefs({ startupTab: v as StartupTab })} />
+        <SelectRow icon={<RowIcon name="tabs" color="blue" />} title="横スライドで動かすタブ" value={prefs.swipeTabs || "address"} options={SWIPE_TABS_CHOICES} onChange={(v) => app.actions.setUiPrefs({ swipeTabs: v as SwipeTabs })} />
+      </SettingsGroup>
+      <SettingsGroup>
+        {tabs.length > 1 && (
+          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="アドレスのタブ" onClick={onAddressTabs} />
+        )}
+        <SettingsRow icon={<RowIcon name="tabs" color="purple" />} title="種類のタブ" onClick={onKindTabs} />
+      </SettingsGroup>
+    </>
+  );
+}
+
+// アドレスのタブ一覧（並び替え・タブに表示）
+export function AddressTabSettings({ app }: { app: MailAppHook }) {
   const prefs = app.state.uiPrefs;
   const tabs = app.state.accountTabs as AccountTab[];
   const hiddenAcc = prefs.hiddenAccountTabs || [];
+  return (
+    <SettingsGroup>
+      <SortableRows items={tabs} keyOf={t => t.key}
+        onReorder={keys => app.actions.setUiPrefs({ accountTabOrder: keys })}
+        render={(t, handle) => (
+          <div className="pl-4 pr-1 py-2">
+            {/* アドレスの文字と「三」は同じ高さ（行の上下中央）で揃える（2026-12-18） */}
+            <div className="flex items-center gap-1 min-h-11">
+              <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={t.address}>{t.address}</div>
+              {handle}
+            </div>
+            {/* チェックボックスは種類のタブと同じく名前の下（2026-12-18） */}
+            <Checkbox label="タブに表示" checked={!hiddenAcc.includes(t.key)}
+              onChange={on => app.actions.setUiPrefs({ hiddenAccountTabs: on ? hiddenAcc.filter(k => k !== t.key) : [...hiddenAcc, t.key] })} />
+          </div>
+        )} />
+    </SettingsGroup>
+  );
+}
+
+// 種類のタブ一覧（並び替え・タブに表示・個人チャットに表示・追加したタブの編集と削除）。
+// 追加は右下の＋ボタン（フィルターの＋ボタンと同じ位置・大きさ。2026-12-18）
+export function KindTabSettings({ app }: { app: MailAppHook }) {
+  const prefs = app.state.uiPrefs;
   const hiddenKinds = app.state.hiddenTabs as HideableTab[];
   const hideFromPersonal = prefs.hideFromPersonal || [];
-  const startup = prefs.startupTab || "last";
   // 追加・編集モーダル（null＝閉じている、"new"＝追加、タブ＝編集）と削除の確認
   const [editing, setEditing] = useState<CustomTab | "new" | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CustomTab | null>(null);
@@ -130,56 +174,38 @@ export function TabSettings({ app }: { app: MailAppHook }) {
     ...app.state.labelTabs.map(t => ({ key: t.value, label: labelTabDisplayName(t, app.state.labelTabs), hideable: t.value as HideableTab })),
     ...app.state.customTabs.map(t => ({ key: customTabValue(t.id), label: customTabName(t), custom: t })),
   ], k => k.key, prefs.kindTabOrder);
+  const full = app.state.customTabs.length >= MAX_CUSTOM_TABS;
   return (
     <>
-      <SettingsGroup>
-        <SelectRow icon={<RowIcon name="tabs" color="blue" />} title="起動時に開くタブ" value={startup} options={STARTUP_TAB_CHOICES} onChange={(v) => app.actions.setUiPrefs({ startupTab: v as StartupTab })} />
-        <SelectRow icon={<RowIcon name="tabs" color="blue" />} title="横スライドで動かすタブ" value={prefs.swipeTabs || "address"} options={SWIPE_TABS_CHOICES} onChange={(v) => app.actions.setUiPrefs({ swipeTabs: v as SwipeTabs })} />
-      </SettingsGroup>
-      {tabs.length > 1 && (
-        <SettingsGroup title="アドレスのタブ">
-          <SortableRows items={tabs} keyOf={t => t.key}
-            onReorder={keys => app.actions.setUiPrefs({ accountTabOrder: keys })}
-            render={(t, handle) => (
-              <div className="flex items-stretch gap-1 min-h-[56px] pl-4 pr-1 py-2">
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-medium text-fg break-all" title={t.address}>{t.address}</div>
-                  {/* チェックボックスは種類のタブと同じく名前の下（2026-12-18） */}
-                  <Checkbox label="タブに表示" checked={!hiddenAcc.includes(t.key)}
-                    onChange={on => app.actions.setUiPrefs({ hiddenAccountTabs: on ? hiddenAcc.filter(k => k !== t.key) : [...hiddenAcc, t.key] })} />
-                </div>
-                {handle}
-              </div>
-            )} />
-        </SettingsGroup>
-      )}
-      <SettingsGroup title="種類のタブ">
+      <SettingsGroup footer={full ? `追加したタブは${MAX_CUSTOM_TABS}個までです` : undefined}>
         <SortableRows items={kinds} keyOf={k => k.key}
           onReorder={keys => app.actions.setUiPrefs({ kindTabOrder: keys })}
           render={(k, handle) => (
-            <div className="flex items-stretch gap-1 min-h-[56px] pl-4 pr-1 py-2">
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-medium text-fg break-all" title={k.label}>{k.label}</div>
-                <div className="flex flex-wrap gap-x-5">
-                  {k.hideable && (
-                    <Checkbox label="タブに表示" checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
-                  )}
-                  {k.key !== "individual" && (
-                    <Checkbox label="個人チャットに表示" checked={!hideFromPersonal.includes(k.key)} onChange={on => setPersonal(k.key, on)} />
-                  )}
-                </div>
+            <div className="pl-4 pr-1 py-2">
+              {/* タブ名の文字・編集・削除ボタン・「三」は同じ高さ（行の上下中央）で揃える（2026-12-18） */}
+              <div className="flex items-center gap-1 min-h-11">
+                <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={k.label}>{k.label}</div>
+                {/* 追加したタブはフィルターと同じく右側に編集・削除ボタン（2026-12-18） */}
+                {k.custom && <IconAction label="編集" onClick={() => setEditing(k.custom!)}><EditIcon /></IconAction>}
+                {k.custom && <IconAction label="削除" danger onClick={() => setDeleteTarget(k.custom!)}><TrashIcon /></IconAction>}
+                {handle}
               </div>
-              {/* 追加したタブはフィルターと同じく右側に編集・削除ボタン（2026-12-18） */}
-              {k.custom && <IconAction label="編集" onClick={() => setEditing(k.custom!)}><EditIcon /></IconAction>}
-              {k.custom && <IconAction label="削除" danger onClick={() => setDeleteTarget(k.custom!)}><TrashIcon /></IconAction>}
-              {handle}
+              <div className="flex flex-wrap gap-x-5">
+                {k.hideable && (
+                  <Checkbox label="タブに表示" checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
+                )}
+                {k.key !== "individual" && (
+                  <Checkbox label="個人チャットに表示" checked={!hideFromPersonal.includes(k.key)} onChange={on => setPersonal(k.key, on)} />
+                )}
+              </div>
             </div>
           )} />
-        <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="タブを追加" indicator="modal"
-          desc={app.state.customTabs.length >= MAX_CUSTOM_TABS ? `${MAX_CUSTOM_TABS}個までです` : undefined}
-          disabled={app.state.customTabs.length >= MAX_CUSTOM_TABS}
-          onClick={() => setEditing("new")} />
       </SettingsGroup>
+      {/* タブを追加：フィルターの＋ボタンと同じ位置（右下）・同じ大きさ（直径60pxの紫の丸） */}
+      <button type="button" onClick={() => setEditing("new")} disabled={full} title="タブを追加" aria-label="タブを追加"
+        className="absolute right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center transition active:scale-95 disabled:opacity-40 disabled:active:scale-100">
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="w-7 h-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+      </button>
       {editing !== null && (
         <TabEditModal app={app} tab={editing === "new" ? null : editing} onClose={() => setEditing(null)} />
       )}

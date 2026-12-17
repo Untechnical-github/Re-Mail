@@ -33,6 +33,20 @@ describe("名前の自動生成（条件から。条件を変えれば変わる�
     const edited = updateCustomTab(tabs, "tab11111", [subjectSet("見積もり"), { isForward: true }])!;
     expect(customTabName(edited[0])).toBe("見積もり / 転送");
   });
+  it("手で付けた名前があればそれを使い、条件を変えても上書きされない。空に戻せば自動生成に戻る", () => {
+    const tabs = addCustomTab([], { conditionSets: [subjectSet("請求書")], name: "  お金  " }, "tab11111")!;
+    expect(tabs[0].name).toBe("お金");
+    expect(customTabName(tabs[0])).toBe("お金");
+    const edited = updateCustomTab(tabs, "tab11111", { conditionSets: [subjectSet("見積もり")], name: "お金" })!;
+    expect(customTabName(edited[0])).toBe("お金");
+    const cleared = updateCustomTab(edited, "tab11111", { conditionSets: [subjectSet("見積もり")], name: "  " })!;
+    expect(cleared[0].name).toBeUndefined();
+    expect(customTabName(cleared[0])).toBe("見積もり");
+    // 保存の読み取りでも名前が残り、長すぎる名前は上限で切る
+    const read = sanitizeCustomTabs([{ id: "tab11111", conditionSets: [subjectSet("請求書")], name: "あ".repeat(50) }]);
+    expect(read[0].name).toHaveLength(32);
+    expect(customTabName(read[0])).toBe(read[0].name);
+  });
   it("フィルターの条件の要約と同じ部品（filterSummary.ts）を使う", () => {
     expect(summarizeConditionSet(subjectSet("請求書"))).toContain("件名が「請求書」を含む");
     expect(conditionSetLabel({ dateRange: { from: "2026-01-01" } })).toBe("2026-01-01〜…");
