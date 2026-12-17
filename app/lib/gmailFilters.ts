@@ -131,9 +131,15 @@ export function canChooseUnread(original: FilterActions | null | undefined): boo
   return !!original?.unread;
 }
 
+// 保存時に「既存のメールにも実行しますか」と聞くか。転送・迷惑メールにしないだけ（どちらか一方、または両方のみ）は
+// 既存のメールに当てても何も起きないので聞かない。それ以外が1つでもあれば聞く（2026-12-17）
+export function needsExistingMailConfirm(a: FilterActions): boolean {
+  return !!(a.archive || a.read || a.unread || a.star || a.label !== undefined || a.trash || a.important || a.category);
+}
+
 export function actionsToGmail(a: FilterActions): GmailFilterAction | null {
   const add: string[] = [], rem: string[] = [];
-  if (a.read && a.unread) return null;
+  if ((a.read && a.unread) || (a.archive && a.trash)) return null;
   if (a.archive) rem.push("INBOX");
   if (a.read) rem.push("UNREAD");
   if (a.unread) add.push("UNREAD");
@@ -170,6 +176,8 @@ export function gmailToActions(g: GmailFilterAction): FilterActions | null {
     else return null;
   }
   if (g.forward) { const f = safeAddress(g.forward); if (!f) return null; out.forward = f; }
+  // アーカイブと削除が両方入っていたら、削除を残してアーカイブを外す（両方は選べない。2026-12-17）
+  if (out.archive && out.trash) delete out.archive;
   return Object.keys(out).length > 0 ? out : null;
 }
 
@@ -376,21 +384,25 @@ export function describeGmailCriteria(c: GmailFilterCriteria): string {
   return parts.join(" ／ ") || "（条件なし）";
 }
 
-// 既存のメールに一回だけ当てるときの Gmail の検索式（フィルターの条件と同じ。迷惑メール・ゴミ箱は含めない）
+// 既存のメールに一回だけ当てるときの Gmail の検索式（フィルターの条件をできる限りそのまま表す。迷惑メール・ゴミ箱・下書きは
+// 探す側で除く）。受け取ったアドレスは条件の query の deliveredto: に入っている。サイズ・チャットを除外も含める。
+// 表せない値（サイズの向きが無い等）は、漏れ・混ざりを避けるため null（検索しない）
 export function criteriaSearchQuery(c: GmailFilterCriteria): string | null {
   const parts: string[] = [];
-  const wrap = (op: string, v?: string) => { const k = v ? cleanKeyword(v) : null; if (k) parts.push(`${op}:(${k})`); };
+  const wrap = (op: string, v?: string) => { const k = v?.trim(); if (k) parts.push(`${op}:(${k})`); };
   wrap("from", c.from); wrap("to", c.to); wrap("subject", c.subject);
-  if (c.query) parts.push(c.query);
-  if (c.negatedQuery) { const k = cleanKeyword(c.negatedQuery); if (k) parts.push(`-(${k})`); }
-  if (c.hasAttachment) parts.push("has:attachment");
+  if (c.query?.trim()) parts.push(c.query.trim());
+  if (c.negatedQuery?.trim()) parts.push(`-(${c.negatedQuery.trim()})`);
+  if (c.hasAttachment === true) parts.push("has:attachment");
+  else if (c.hasAttachment === false) parts.push("-has:attachment");
+  if (c.excludeChats) parts.push("-in:chats");
   // サイズは検索式の larger: / smaller:（バイト）
-  if (typeof c.size === "number" && Number.isInteger(c.size) && c.size > 0) {
-    if (c.sizeComparison === "larger") parts.push(`larger:${c.size}`);
-    else if (c.sizeComparison === "smaller") parts.push(`smaller:${c.size}`);
+  if (c.size !== undefined || (c.sizeComparison !== undefined && c.sizeComparison !== "unspecified")) {
+    if (!Number.isInteger(c.size) || (c.size as number) <= 0 || (c.sizeComparison !== "larger" && c.sizeComparison !== "smaller")) return null;
+    parts.push(`${c.sizeComparison}:${c.size}`);
   }
   const q = parts.join(" ").trim();
-  return q && q.length <= QUERY_MAX ? q : null;
+  return q && q.length <= QUERY_MAX * 3 ? q : null;
 }
 
 // ---- チャットのアーカイブ ----

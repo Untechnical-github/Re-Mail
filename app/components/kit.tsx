@@ -257,8 +257,10 @@ export function SheetFooter({ children, end = false }: { children: ReactNode; en
 // 画面の上に重ねるシート（検索結果の移動先・削除の確認・ラベルなど）。見出しは ← でこのシートを閉じて親に戻り、× で全体を閉じる。
 // 端末の「戻る」キーでも、このシートだけを閉じる（設定・検索の中のとき）。footer は SheetFooter（主ボタンがあるときだけ）。
 // bare のときは、見出しの下に children をそのまま置く（中身が自分でスクロールとフッターを持つとき）
-export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]", className, bare = false }: { open: boolean; onClose: () => void; label: string; footer?: ReactNode; children: ReactNode; z?: string; className?: string; bare?: boolean }) {
-  const subNav = useSubSheetNav(onClose);
+export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]", className, bare = false, closeSelfOnly = false }: { open: boolean; onClose: () => void; label: string; footer?: ReactNode; children: ReactNode; z?: string; className?: string; bare?: boolean; closeSelfOnly?: boolean }) {
+  const nav = useSubSheetNav(onClose);
+  // closeSelfOnly のときは ← も × もこのシートだけを閉じ、下の設定・検索は閉じない（フィルター追加・編集とその確認。2026-12-17）
+  const subNav = closeSelfOnly ? { onBack: onClose, onClose } : nav;
   useBackCloses(open, onClose, !!useContext(SheetNavContext));
   return (
     <Sheet open={open} onClose={onClose} label={label} z={z} page className={className}>

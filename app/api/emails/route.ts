@@ -117,19 +117,21 @@ function sanitizeFilterBody(v: unknown): { criteria: Record<string, unknown>; ac
   const criteria: Record<string, unknown> = {};
   for (const k of ["from", "to", "subject", "query", "negatedQuery"]) if (typeof c[k] === "string" && (c[k] as string).trim()) criteria[k] = (c[k] as string).slice(0, 1500);
   if (c.hasAttachment === true) criteria.hasAttachment = true;
+  if (Number.isInteger(c.size) && (c.size as number) > 0 && (c.size as number) <= 2 ** 31 && (c.sizeComparison === "larger" || c.sizeComparison === "smaller")) { criteria.size = c.size; criteria.sizeComparison = c.sizeComparison; }
+  if (c.excludeChats === true) criteria.excludeChats = true;
   const labels = (x: unknown) => (Array.isArray(x) ? x.filter((l): l is string => typeof l === "string" && LABEL_ID.test(l)).slice(0, 10) : []);
   const action: Record<string, unknown> = {};
   const add = labels(a.addLabelIds), rem = labels(a.removeLabelIds);
   if (add.length) action.addLabelIds = add;
   if (rem.length) action.removeLabelIds = rem;
+  if (typeof a.forward === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.forward.trim()) && a.forward.trim().length <= 320) action.forward = a.forward.trim().toLowerCase();
   if (Object.keys(criteria).length === 0 || Object.keys(action).length === 0) return null;
   return { criteria, action };
 }
-// 既存のメールに一回だけ当てる（フィルターの「一致するスレッドにも適用する」と同じ）。付け外しできるラベルはこれだけ。1回に動かすのは上限まで
+// 既存のメールに一回だけ当てる（フィルターの「一致するスレッドにも適用する」と同じ）。付け外しできるラベルはこれだけ
 // 重要マーク・ユーザーのラベル（isEditableLabelId）・カテゴリも付け外しできる（フィルターの「ラベルを付ける」「常に重要マークを付ける」「カテゴリを設定」）。転送は既存のメールには当てない（純正と同じ）
 const APPLY_LABELS = new Set(["INBOX", "TRASH", "SPAM", "STARRED", "UNREAD", "IMPORTANT", "CATEGORY_PERSONAL", "CATEGORY_SOCIAL", "CATEGORY_PROMOTIONS", "CATEGORY_UPDATES", "CATEGORY_FORUMS"]);
 const isApplyLabel = (l: unknown): l is string => typeof l === "string" && (APPLY_LABELS.has(l) || isEditableLabelId(l));
-const APPLY_MAX = 1000;
 const GMAIL_LABELS_URL = "https://gmail.googleapis.com/gmail/v1/users/me/labels";
 // 画面からの付け外し（スター・重要マーク・ユーザーのラベル）で1回に送るラベルの数
 const MODIFY_LABELS_MAX = 50;
@@ -902,7 +904,7 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: "Failed to list messages" }, { status: listRes.status >= 500 ? 502 : listRes.status });
       }
       const data = await listRes.json() as { messages?: { id?: unknown }[]; nextPageToken?: unknown };
-      const ids = (data.messages || []).map(m => m.id).filter((id): id is string => typeof id === "string");
+      const ids = (data.messages || []).map(m => m.id).filter((id: unknown): id is string => typeof id === "string");
       return NextResponse.json({ ids, nextPageToken: typeof data.nextPageToken === "string" ? data.nextPageToken : null });
     } catch (e) {
       logError("emails.listIds", {}, e);
@@ -1226,36 +1228,33 @@ export async function POST(request: Request) {
       }
       return NextResponse.json({ success: true });
     }
-    // 既存のメールに一回だけ当てる：Gmail の検索で探して、ラベルを付け外しする（迷惑メール・ゴミ箱は探さない）
-    if (action === "applyFilter") {
-      const q = typeof bodyData.query === "string" ? bodyData.query.trim().slice(0, 1500) : "";
+    // 既存のメールを探す（保存の確認モーダルを開いた時点で始める。1ページ分だけ返し、画面側が全件をページングして集める。
+    // 迷惑メール・ゴミ箱・下書きは含めない）
+    if (action === "searchFilterExisting") {
+      const q = typeof bodyData.query === "string" ? bodyData.query.trim().slice(0, 4500) : "";
+      const pageToken = typeof bodyData.pageToken === "string" ? bodyData.pageToken.slice(0, 1000) : "";
+      if (!q) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+      const params = new URLSearchParams({ q: `(${q}) -in:spam -in:trash -in:drafts`, maxResults: "500", fields: "messages(id),nextPageToken" });
+      if (pageToken) params.set("pageToken", pageToken);
+      const lr = await fetchWithRetry(`https://gmail.googleapis.com/gmail/v1/users/me/messages?${params.toString()}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+      if (lr.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      if (!lr.ok) { logWarn("filters.searchExisting", { status: lr.status }); return NextResponse.json({ error: "SEARCH_EXISTING_FAILED" }, { status: 502 }); }
+      const data = (await lr.json()) as { messages?: { id?: string }[]; nextPageToken?: string };
+      return NextResponse.json({ ids: (data.messages || []).map(m => m.id).filter((id: string | undefined): id is string => typeof id === "string"), nextPageToken: data.nextPageToken || "" });
+    }
+    // 探し終えた既存のメールへ一回だけ当てる（画面側が1000件ごとに送る）
+    if (action === "applyFilterIds") {
+      const ids = (Array.isArray(bodyData.ids) ? bodyData.ids : []).filter((id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id)).slice(0, 1000);
       const add = (Array.isArray(bodyData.addLabelIds) ? bodyData.addLabelIds : []).filter(isApplyLabel).slice(0, 20);
       const remove = (Array.isArray(bodyData.removeLabelIds) ? bodyData.removeLabelIds : []).filter(isApplyLabel).slice(0, 20);
-      if (!q || (add.length === 0 && remove.length === 0)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-      const ids: string[] = [];
-      let pageToken = "";
-      let more = false;
-      for (;;) {
-        const params = new URLSearchParams({ q: `${q} -in:drafts`, maxResults: "500", fields: "messages(id),nextPageToken" });
-        if (pageToken) params.set("pageToken", pageToken);
-        const lr = await fetchWithRetry(`https://gmail.googleapis.com/gmail/v1/users/me/messages?${params.toString()}`, { headers: { Authorization: `Bearer ${accessToken}` } });
-        if (lr.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        if (!lr.ok) { logWarn("filters.applyList", { status: lr.status }); return NextResponse.json({ error: "APPLY_FAILED", count: 0 }, { status: 502 }); }
-        const data = (await lr.json()) as { messages?: { id?: string }[]; nextPageToken?: string };
-        for (const m of data.messages || []) if (typeof m.id === "string") ids.push(m.id);
-        if (ids.length >= APPLY_MAX) { more = !!data.nextPageToken || ids.length > APPLY_MAX; break; }
-        if (!data.nextPageToken) break;
-        pageToken = data.nextPageToken;
-      }
-      const target = ids.slice(0, APPLY_MAX);
-      for (const chunk of chunkIds(target)) {
-        const res = await fetchWithRetry("https://gmail.googleapis.com/gmail/v1/users/me/messages/batchModify", {
-          method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ ids: chunk, addLabelIds: add, removeLabelIds: remove }),
-        });
-        if (!res.ok) { logWarn("filters.apply", { status: res.status, count: chunk.length }); return NextResponse.json({ error: "APPLY_FAILED", count: 0 }, { status: 502 }); }
-      }
-      return NextResponse.json({ success: true, count: target.length, more });
+      if (ids.length === 0 || (add.length === 0 && remove.length === 0)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+      const res = await fetchWithRetry("https://gmail.googleapis.com/gmail/v1/users/me/messages/batchModify", {
+        method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, addLabelIds: add, removeLabelIds: remove }),
+      });
+      if (res.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      if (!res.ok) { logWarn("filters.apply", { status: res.status, count: ids.length }); return NextResponse.json({ error: "APPLY_FAILED", count: 0 }, { status: 502 }); }
+      return NextResponse.json({ success: true, count: ids.length });
     }
 
     if (action === "verifySent") {

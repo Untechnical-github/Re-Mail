@@ -4,7 +4,7 @@ import {
   conditionSetToQuery, unsupportedConditions, actionToGmail, actionsToGmail, gmailToActions, parseGmailFilter, describeGmailCriteria, describeGmailAction,
   sizeToBytes, bytesToSize, extrasToCriteria, criteriaExtras, sanitizeRawCriteria, canChooseUnread, type FilterActions,
   chatArchiveFilter, chatArchiveOf, filtersToCreate, filterKey, legacyFilterToGmail, criteriaSearchQuery, cleanKeyword,
-  afterFilterLoad, markScopeMissing, filtersReadable, type AccountFilters,
+  afterFilterLoad, markScopeMissing, filtersReadable, needsExistingMailConfirm, type AccountFilters,
 } from "./gmailFilters";
 
 describe("条件 → Gmail の検索式", () => {
@@ -56,9 +56,9 @@ describe("実行 ↔ Gmail のラベル", () => {
 
 describe("複数の実行 ↔ Gmail の付け外し（純正の作成画面と同じ項目）", () => {
   it("すべての項目を1つのフィルターにまとめ、戻すと同じになる（往復）", () => {
-    const all: FilterActions = { archive: true, read: true, star: true, label: "Label_7", forward: "Fwd@Example.com", trash: true, neverSpam: true, important: "always", category: "CATEGORY_UPDATES" };
+    const all: FilterActions = { read: true, star: true, label: "Label_7", forward: "Fwd@Example.com", trash: true, neverSpam: true, important: "always", category: "CATEGORY_UPDATES" };
     const g = actionsToGmail(all)!;
-    expect(g).toEqual({ addLabelIds: ["STARRED", "Label_7", "TRASH", "IMPORTANT", "CATEGORY_UPDATES"], removeLabelIds: ["INBOX", "UNREAD", "SPAM"], forward: "fwd@example.com" });
+    expect(g).toEqual({ addLabelIds: ["STARRED", "Label_7", "TRASH", "IMPORTANT", "CATEGORY_UPDATES"], removeLabelIds: ["UNREAD", "SPAM"], forward: "fwd@example.com" });
     expect(gmailToActions(g)).toEqual({ ...all, forward: "fwd@example.com" });
     const never: FilterActions = { unread: true, important: "never" };
     expect(gmailToActions(actionsToGmail(never)!)).toEqual(never);
@@ -66,6 +66,9 @@ describe("複数の実行 ↔ Gmail の付け外し（純正の作成画面と�
   it("何も選んでいない・既読と未読の両方・形の正しくないラベルや転送先は作らない", () => {
     expect(actionsToGmail({})).toBeNull();
     expect(actionsToGmail({ read: true, unread: true })).toBeNull();
+    // アーカイブと削除は両方選べない。既存に両方入っていたら削除を残してアーカイブを外す
+    expect(actionsToGmail({ archive: true, trash: true })).toBeNull();
+    expect(gmailToActions({ addLabelIds: ["TRASH"], removeLabelIds: ["INBOX"] })).toEqual({ trash: true });
     expect(actionsToGmail({ label: "INBOX" })).toBeNull();
     expect(actionsToGmail({ label: "" })).toBeNull();
     expect(actionsToGmail({ forward: "名前だけ" })).toBeNull();
@@ -169,9 +172,20 @@ describe("移行・二重に作らない", () => {
     expect(filtersToCreate([a, b, b], existing)).toEqual([b]);
     expect(filterKey({ criteria: {}, action: { removeLabelIds: ["UNREAD", "INBOX"] } })).toBe(filterKey({ criteria: {}, action: { removeLabelIds: ["INBOX", "UNREAD"] } }));
   });
-  it("既存のメールに当てるときの検索式", () => {
-    expect(criteriaSearchQuery({ from: "a@example.com", query: "has:attachment", negatedQuery: "広告" })).toBe("from:(a@example.com) has:attachment -(広告)");
+  it("既存のメールに当てるときの検索式（サイズ・チャットを除外・受け取ったアドレスも含める）", () => {
+    expect(criteriaSearchQuery({ from: "a@example.com", query: "has:attachment deliveredto:(me+shop@example.com)", negatedQuery: "広告", size: 5242880, sizeComparison: "larger", excludeChats: true }))
+      .toBe("from:(a@example.com) has:attachment deliveredto:(me+shop@example.com) -(広告) -in:chats larger:5242880");
+    expect(criteriaSearchQuery({ query: "from:(a OR b) label:work" })).toBe("from:(a OR b) label:work");
+    expect(criteriaSearchQuery({ size: 10, sizeComparison: "unspecified" })).toBeNull();
     expect(criteriaSearchQuery({})).toBeNull();
+  });
+  it("保存時の既存メール確認は、転送・迷惑メールにしないだけなら出さない", () => {
+    expect(needsExistingMailConfirm({ forward: "fwd@example.com" })).toBe(false);
+    expect(needsExistingMailConfirm({ neverSpam: true })).toBe(false);
+    expect(needsExistingMailConfirm({ forward: "fwd@example.com", neverSpam: true })).toBe(false);
+    expect(needsExistingMailConfirm({ forward: "fwd@example.com", star: true })).toBe(true);
+    expect(needsExistingMailConfirm({ trash: true })).toBe(true);
+    expect(needsExistingMailConfirm({ category: "CATEGORY_UPDATES" })).toBe(true);
   });
 });
 
@@ -207,7 +221,7 @@ describe("Gmail と同じに設定できるか（2026-12-14 の監査）", () =>
     expect(r).toEqual({ ok: false, reasons: ["未読にする（Gmail のフィルターに無い実行）"] });
   });
   it("純正の作成画面の実行はすべて表せる（アーカイブ・既読・スター・ラベル1つ・転送・削除・迷惑メールにしない・重要マーク常に／付けない・カテゴリ）", () => {
-    const all: FilterActions = { archive: true, read: true, star: true, label: "Label_1", forward: "fwd@example.com", trash: true, neverSpam: true, important: "never", category: "CATEGORY_FORUMS" };
+    const all: FilterActions = { read: true, star: true, label: "Label_1", forward: "fwd@example.com", trash: true, neverSpam: true, important: "never", category: "CATEGORY_FORUMS" };
     expect(gmailToActions(actionsToGmail(all)!)).toEqual(all);
     // ユーザーのラベルは1つまで（Gmail の決まり）
     expect(gmailToActions({ addLabelIds: ["Label_1", "Label_2"] })).toBeNull();

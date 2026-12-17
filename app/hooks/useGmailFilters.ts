@@ -76,9 +76,9 @@ export function useGmailFilters({ session, accounts, enabled }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- アカウントの顔ぶれが変わったときだけ（読み終えた分は読み直さない）
   }, [enabled, accountsKey, session]);
 
-  const post = async (body: Record<string, unknown>): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> => {
+  const post = async (body: Record<string, unknown>, signal?: AbortSignal): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> => {
     try {
-      const res = await fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const res = await fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
       return { ok: res.ok, status: res.status, data: (await res.json().catch(() => null)) as Record<string, unknown> | null };
     } catch {
       return { ok: false, status: 0, data: null };
@@ -106,12 +106,36 @@ export function useGmailFilters({ session, accounts, enabled }: {
     return { ok: r.ok, scope };
   };
 
-  // 既存のメールに一回だけ当てる（Gmail の「一致するスレッドにも適用する」と同じ。迷惑メール・ゴミ箱は含めない）
-  const applyFilterToExisting = async (account: string, criteria: GmailFilterCriteria, action: GmailFilterAction): Promise<{ ok: boolean; count: number; more: boolean }> => {
+  // 既存のメールを探す（保存の確認モーダルを開いた時点で始める。全件をページングして集める。上限は置かない。
+  // 迷惑メール・ゴミ箱・下書きは含めない。打ち切り（signal）で止めたら aborted）
+  const searchExistingMail = async (account: string, criteria: GmailFilterCriteria, signal: AbortSignal, onProgress?: (count: number) => void): Promise<{ ok: boolean; aborted?: boolean; ids: string[] }> => {
     const query = criteriaSearchQuery(criteria);
-    if (!query) return { ok: false, count: 0, more: false };
-    const r = await post({ action: "applyFilter", accountEmail: account, query, addLabelIds: action.addLabelIds || [], removeLabelIds: action.removeLabelIds || [] });
-    return { ok: r.ok, count: typeof r.data?.count === "number" ? r.data.count : 0, more: r.data?.more === true };
+    if (!query) return { ok: false, ids: [] };
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    let pageToken = "";
+    for (;;) {
+      if (signal.aborted) return { ok: false, aborted: true, ids };
+      const r = await post({ action: "searchFilterExisting", accountEmail: account, query, pageToken }, signal);
+      if (signal.aborted) return { ok: false, aborted: true, ids };
+      if (!r.ok || !Array.isArray(r.data?.ids)) return { ok: false, ids };
+      for (const id of r.data.ids) if (typeof id === "string" && !seen.has(id)) { seen.add(id); ids.push(id); }
+      onProgress?.(ids.length);
+      pageToken = typeof r.data.nextPageToken === "string" ? r.data.nextPageToken : "";
+      if (!pageToken) return { ok: true, ids };
+    }
+  };
+
+  // 探し終えた既存のメールへ一回だけ当てる（1000件ごとに送る。途中で失敗しても残りは試し、できた件数を返す）
+  const applyToExistingMail = async (account: string, ids: string[], action: GmailFilterAction): Promise<{ ok: boolean; count: number }> => {
+    let count = 0, failed = false;
+    for (let i = 0; i < ids.length; i += 1000) {
+      const chunk = ids.slice(i, i + 1000);
+      const r = await post({ action: "applyFilterIds", accountEmail: account, ids: chunk, addLabelIds: action.addLabelIds || [], removeLabelIds: action.removeLabelIds || [] });
+      if (r.ok) count += typeof r.data?.count === "number" ? r.data.count : chunk.length;
+      else failed = true;
+    }
+    return { ok: !failed, count };
   };
 
   // 転送先のアドレス（フィルターの「転送する」。確認済み〔verified〕のものだけ選べる）。アカウントごとに、フィルターの実行の画面を開いたときに読む
@@ -136,5 +160,5 @@ export function useGmailFilters({ session, accounts, enabled }: {
     setForwardingByAccount(prev => ({ ...prev, [account]: next }));
   };
 
-  return { filtersByAccount: byAccount, loadFilters, createFilters, deleteFilter, applyFilterToExisting, forwardingByAccount, loadForwarding };
+  return { filtersByAccount: byAccount, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, forwardingByAccount, loadForwarding };
 }
