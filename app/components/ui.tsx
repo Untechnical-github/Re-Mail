@@ -410,9 +410,11 @@ export function formatFileSize(bytes: number): string {
 }
 
 // アクションバーの部品（一覧・トーク・検索結果で共通。2026-12-15 に検索も同じ部品にし、ボタンを大きくした）。
-// ボタンはアイコン（24px）の下に名前（12px）を出し、タッチ端末では高さ64px（それ以外は56px）。はみ出す分は横にスクロールする
+// ボタンはアイコン（24px）の下に名前（12px）を出し、タッチ端末では高さ64px（それ以外は56px）。はみ出す分は横にスクロールする。
+// 幅は名前の長さに合わせる（flex-auto＝中身の幅を基準に広がる。最小60px）。等分（flex-1）にすると
+// 「アーカイブ解除」のような長い名前がボタンからはみ出して左右のボタンと重なる（2026-12-17）
 export const ACTION_BAR_ICON = "w-6 h-6";
-export const ACTION_BAR_BTN_BASE = "flex-1 shrink-0 min-w-[60px] min-h-14 pointer-coarse:min-h-16 px-1.5 rounded-xl text-xs font-bold transition active:scale-[0.97]";
+export const ACTION_BAR_BTN_BASE = "flex-auto shrink-0 min-w-[60px] min-h-14 pointer-coarse:min-h-16 px-2 rounded-xl text-xs font-bold transition active:scale-[0.97]";
 export const ACTION_BAR_PLAIN = "bg-transparent text-fg-3 hover:bg-hover hover:text-fg";
 // 重ねるバーの外枠（cover＝親の上にぴったり、float＝親の下端から下へ）。横スクロールは中の行（ACTION_BAR_ROW）だけがする。
 // 「n件選択中」は横スクロールしない外枠に置くので、ボタンを横に送っても中央に固定される（2026-12-16）

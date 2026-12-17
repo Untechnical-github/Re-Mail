@@ -48,6 +48,8 @@ describe("アクションバーの共通化と大きさ", () => {
   it("ボタンはアイコン24px・文字12px・高さ56px（タッチは64px）で、はみ出す分は横スクロール", () => {
     expect(ui).toContain('ACTION_BAR_ICON = "w-6 h-6"');
     expect(ui).toMatch(/ACTION_BAR_BTN_BASE = "[^"]*min-h-14 pointer-coarse:min-h-16[^"]*text-xs/);
+    // 幅は名前の長さに合わせる（等分だと「アーカイブ解除」がはみ出して左右と重なる。2026-12-17）
+    expect(ui).toMatch(/ACTION_BAR_BTN_BASE = "flex-auto shrink-0 min-w-\[60px\]/);
     // 横スクロールは中のボタン行だけ。外枠はスクロールしないので「n件選択中」が中央に固定される（2026-12-16）
     expect(ui).toMatch(/ACTION_BAR_ROW = "[^"]*overflow-x-auto/);
     expect(ui).not.toMatch(/ACTION_BAR_COVER = "[^"]*overflow-x-auto/);
