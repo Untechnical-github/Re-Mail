@@ -3,12 +3,13 @@
 // アドレスのタブ・種類のタブは右端の「三」のつまみを上下にドラッグして入れ替えられる（2026-12-18 本人指示。タッチでも動く）。
 // 追加したタブは種類のタブ一覧にほかのタブと同じように並び、右側の編集・削除ボタン（フィルターと同じアイコン）で扱う。
 // 追加は種類のタブ画面の右下の＋ボタン（フィルターの＋ボタンと同じ位置・大きさ）、追加・編集は新たにモーダルを出して開く（TabEdit.tsx の TabEditModal）
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { AccountTab } from "../../lib/accountTabs";
 import { customTabName, customTabValue, MAX_CUSTOM_TABS, type CustomTab, type HideableTab } from "../../lib/customTabs";
 import { labelTabDisplayName } from "../../lib/labelTabs";
 import { STARTUP_TAB_CHOICES, SWIPE_TABS_CHOICES, orderByKeys, reorderKeys, type StartupTab, type SwipeTabs } from "../../lib/uiPrefs";
+import { clampDragOffset, dragRowShift, dragTargetIndex } from "../../lib/sortableDrag";
 import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SwitchMark } from "../kit";
 import { TabEditModal } from "./TabEdit";
 import { DeleteConfirmModal } from "./ConfirmModals";
@@ -40,57 +41,126 @@ function DragHandle({ label, onPointerDown, onMove }: { label: string; onPointer
   );
 }
 
-// 上下ドラッグで並び替える一覧。ドラッグ中は手元の並びだけを動かし、離したときに保存する（保存・同期は onReorder）。
-// 行の高さがまちまちでも、掴んだ時点の各行の位置で行き先を決める
+// 上下ドラッグで並び替える一覧。ドラッグ中は並びを組み替えず、掴んだ行を指の移動量だけずらし、
+// ほかの行を掴んだ行の高さ分だけ滑らせて空きを作る（sortableDrag.ts）。離したときに保存する。
+// 組み替えながら測り直すと行の高さの違いでずれが蓄積し、下へ行くほど指から離れるため、
+// 位置は掴んだ時点のものだけを使う。画面の端では一覧のスクロールを少しずつ送る
+type DragState = {
+  key: string; keys: string[]; from: number; to: number;
+  // 掴んだ時点の各行の中心・掴んだ行の上端と下端・一覧の上端と下端（すべて一覧の上端からの距離）
+  mids: number[]; heights: number[]; top: number; bottom: number; listTop: number; listBottom: number;
+  // 掴んだ時点の指の一覧上端からの距離と、今の指の画面上の位置（端のスクロール用）
+  startPointer: number; clientY: number;
+  offset: number;
+  // 離したあと、行き先の位置へ滑って収まる間
+  settling?: boolean;
+};
 function SortableRows<T>({ items, keyOf, onReorder, render }: {
   items: readonly T[]; keyOf: (item: T) => string; onReorder: (keys: string[]) => void;
   render: (item: T, handle: ReactNode) => ReactNode;
 }) {
-  const [dragKeys, setDragKeys] = useState<string[] | null>(null);
-  const [draggingKey, setDraggingKey] = useState<string | null>(null);
+  const [drag, setDrag] = useState<DragState | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ key: string; keys: string[]; mids: number[] } | null>(null);
-  const byKey = new Map(items.map(item => [keyOf(item), item]));
-  const shown = dragKeys ? dragKeys.map(k => byKey.get(k)).filter((x): x is T => x !== undefined) : items;
+  const dragRef = useRef<DragState | null>(null);
+  const frameRef = useRef<number | null>(null);
+
+  const applyDrag = (next: DragState | null) => { dragRef.current = next; setDrag(next); };
+
+  // 指の今の位置から、掴んだ行のずれと行き先を決める
+  const update = (clientY: number) => {
+    const d = dragRef.current;
+    const list = listRef.current;
+    if (!d || !list || d.settling) return;
+    const pointer = clientY - list.getBoundingClientRect().top;
+    const offset = clampDragOffset(pointer - d.startPointer, d.top, d.bottom, d.listTop, d.listBottom);
+    const center = (d.top + d.bottom) / 2 + offset;
+    const to = dragTargetIndex(d.mids, d.from, center);
+    if (offset === d.offset && to === d.to && clientY === d.clientY) return;
+    applyDrag({ ...d, clientY, offset, to });
+  };
+
+  // 指が画面の上下の端に近い間、一覧のスクロールを少しずつ送る（指を止めたままでも遠くへ運べる）
+  const autoScroll = () => {
+    frameRef.current = null;
+    const d = dragRef.current;
+    const list = listRef.current;
+    if (!d || !list) return;
+    let scroller: HTMLElement | null = list.parentElement;
+    while (scroller && scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement;
+    if (scroller) {
+      const rect = scroller.getBoundingClientRect();
+      const edge = 56;
+      const speed = d.clientY < rect.top + edge ? -Math.ceil((rect.top + edge - d.clientY) / 4)
+        : d.clientY > rect.bottom - edge ? Math.ceil((d.clientY - (rect.bottom - edge)) / 4) : 0;
+      if (speed !== 0) {
+        const before = scroller.scrollTop;
+        scroller.scrollTop += Math.max(-16, Math.min(16, speed));
+        if (scroller.scrollTop !== before) update(d.clientY);
+      }
+    }
+    if (dragRef.current) frameRef.current = requestAnimationFrame(autoScroll);
+  };
+  useEffect(() => () => { if (frameRef.current !== null) cancelAnimationFrame(frameRef.current); }, []);
 
   const start = (key: string) => (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (e.button !== undefined && e.button !== 0) return;
-    const rows = listRef.current ? [...listRef.current.querySelectorAll<HTMLElement>("[data-sort-key]")] : [];
+    const list = listRef.current;
+    if (!list) return;
+    const rows = [...list.querySelectorAll<HTMLElement>("[data-sort-key]")];
     const keys = rows.map(r => r.dataset.sortKey || "");
-    const mids = rows.map(r => { const rect = r.getBoundingClientRect(); return rect.top + rect.height / 2; });
-    if (!keys.includes(key)) return;
+    const from = keys.indexOf(key);
+    if (from < 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { key, keys, mids };
-    setDragKeys(keys);
-    setDraggingKey(key);
-  };
-  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const from = drag.keys.indexOf(drag.key);
-    // 指の位置がどの行の真ん中を越えたかで行き先を決める
-    let to = drag.mids.findIndex(mid => e.clientY < mid);
-    if (to < 0) to = drag.keys.length - 1;
-    if (to === from) return;
-    drag.keys = reorderKeys(drag.keys, from, to);
-    setDragKeys(drag.keys);
+    const listRect = list.getBoundingClientRect();
+    const rects = rows.map(r => r.getBoundingClientRect());
+    applyDrag({
+      key, keys, from, to: from,
+      mids: rects.map(r => r.top - listRect.top + r.height / 2),
+      heights: rects.map(r => r.height),
+      top: rects[from].top - listRect.top,
+      bottom: rects[from].bottom - listRect.top,
+      listTop: 0,
+      listBottom: listRect.height,
+      startPointer: e.clientY - listRect.top,
+      clientY: e.clientY,
+      offset: 0,
+    });
+    if (frameRef.current === null) frameRef.current = requestAnimationFrame(autoScroll);
   };
   const end = () => {
-    const drag = dragRef.current;
-    dragRef.current = null;
-    setDragKeys(null);
-    setDraggingKey(null);
-    if (drag) onReorder(drag.keys);
+    const d = dragRef.current;
+    if (frameRef.current !== null) { cancelAnimationFrame(frameRef.current); frameRef.current = null; }
+    if (!d || d.settling) return;
+    // 行き先の位置へ滑って収まってから並びを確定する（離した瞬間に跳ねない）
+    const heightOf = new Map(d.keys.map((k, i) => [k, d.heights[i]]));
+    const targetTop = reorderKeys(d.keys, d.from, d.to)
+      .slice(0, d.to)
+      .reduce((sum, k) => sum + (heightOf.get(k) || 0), 0);
+    applyDrag({ ...d, offset: targetTop - d.top, settling: true });
+    setTimeout(() => {
+      if (dragRef.current?.key !== d.key) return;
+      applyDrag(null);
+      if (d.to !== d.from) onReorder(reorderKeys(d.keys, d.from, d.to));
+    }, 200);
   };
   return (
-    <div ref={listRef} className="divide-y divide-line" onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
-      {shown.map(item => {
+    <div ref={listRef} className="divide-y divide-line" onPointerMove={e => update(e.clientY)} onPointerUp={end} onPointerCancel={end}>
+      {items.map((item, index) => {
         const key = keyOf(item);
+        const dragging = drag?.key === key;
+        const shift = drag ? dragRowShift(index, drag.from, drag.to, drag.offset, drag.bottom - drag.top) : 0;
         return (
-          <div key={key} data-sort-key={key} className={draggingKey === key ? "relative z-10 bg-surface shadow-pop" : undefined}>
+          <div key={key} data-sort-key={key}
+            className={dragging ? "relative z-10 bg-surface shadow-pop" : "relative"}
+            style={drag ? {
+              transform: `translateY(${shift}px)`,
+              // 掴んだ行は指にそのまま追従し、ほかの行だけ滑らかにずれる
+              transition: dragging && !drag.settling ? "none" : "transform 200ms ease",
+              willChange: "transform",
+            } : undefined}>
             {render(item, <DragHandle label="ドラッグして並び替え" onPointerDown={start(key)}
-              onMove={dir => { const keys = shown.map(x => keyOf(x)); const i = keys.indexOf(key); onReorder(reorderKeys(keys, i, i + dir)); }} />)}
+              onMove={dir => { const keys = items.map(x => keyOf(x)); const i = keys.indexOf(key); onReorder(reorderKeys(keys, i, i + dir)); }} />)}
           </div>
         );
       })}
