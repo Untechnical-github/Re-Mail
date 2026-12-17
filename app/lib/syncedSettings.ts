@@ -7,7 +7,7 @@
 import { sanitizeCustomTabs, sanitizeHiddenTabs, type CustomTab, type HideableTab } from "./customTabs";
 import { sanitizeUiPrefs, type UiPrefs } from "./uiPrefs";
 import { isBoxDisplayMode, type BoxDisplayMode } from "./visibleBoxes";
-import { isValidOwnAddress, normalizeAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "./ownAddresses";
+import { isValidOwnAddress, normalizeAddress, MAX_RECEIVE_ONLY_ADDRESSES, MAX_EXCLUDED_OWN_ADDRESSES } from "./ownAddresses";
 
 export const SYNCED_SETTING_TYPES = {
   // 場所のチェックボックス（受信箱〜ゴミ箱。inbox / archive / spam / trash / sent）は廃止した（表示中の場所は受信箱＋送信済みで固定。
@@ -58,11 +58,14 @@ export const COMMON_SETTING_KEYS = ["uiPrefs", "customTabs", "hiddenTabs", "send
 
 // アカウント設定の一覧（アカウントごとに保存する）。メールの見せ方などは 2026-12-17 に共通設定へ移した
 export const ACCOUNT_SETTING_TYPES = {
-  // 受信専用アドレス（sendAs に無い、転送されてくる自分のアドレス）。小文字・重なりなし・ownAddresses.ts の上限まで
+  // 受信専用アドレス（sendAs に無い、転送されてくる自分のアドレス）。小文字・重なりなし・ownAddresses.ts の上限まで。
+  // 手で足したものと、送受信から自動で見分けたもの（ownAddresses.ts の discoverOwnAddresses）の両方が入る
   receiveOnlyAddresses: "addressList",
+  // 自分のアドレスから手で外したアドレス。自動で見分け直して戻さないために覚える
+  excludedOwnAddresses: "addressList",
 } as const;
 // 共通設定へ移す前のアカウント設定に残っている値（移行のために読むだけ。新しくは保存しない）
-export type AccountSettings = { receiveOnlyAddresses?: string[] } & CommonMailSettings;
+export type AccountSettings = { receiveOnlyAddresses?: string[]; excludedOwnAddresses?: string[] } & CommonMailSettings;
 
 type SettingType = (typeof SYNCED_SETTING_TYPES)[keyof typeof SYNCED_SETTING_TYPES];
 type ValueOf<T extends SettingType> = T extends "boolean" ? boolean : T extends "number" ? number : T extends "boxDisplay" ? BoxDisplayMode : T extends "customTabs" ? CustomTab[] : T extends "hiddenTabs" ? HideableTab[] : T extends "uiPrefs" ? UiPrefs : never;
@@ -104,10 +107,13 @@ export function sanitizeAccountSettings(value: unknown): AccountSettings {
   const out: AccountSettings = {};
   if (!value || typeof value !== "object" || Array.isArray(value)) return out;
   const o = value as Record<string, unknown>;
-  if (Array.isArray(o.receiveOnlyAddresses)) {
-    const list = [...new Set(o.receiveOnlyAddresses.slice(0, MAX_RECEIVE_ONLY_ADDRESSES * 2).filter((a): a is string => typeof a === "string" && isValidOwnAddress(a)).map(normalizeAddress))];
-    out.receiveOnlyAddresses = list.slice(0, MAX_RECEIVE_ONLY_ADDRESSES);
-  }
+  const addressList = (v: unknown, max: number): string[] | undefined => Array.isArray(v)
+    ? [...new Set(v.slice(0, max * 2).filter((a): a is string => typeof a === "string" && isValidOwnAddress(a)).map(normalizeAddress))].slice(0, max)
+    : undefined;
+  const receiveOnly = addressList(o.receiveOnlyAddresses, MAX_RECEIVE_ONLY_ADDRESSES);
+  if (receiveOnly) out.receiveOnlyAddresses = receiveOnly;
+  const excluded = addressList(o.excludedOwnAddresses, MAX_EXCLUDED_OWN_ADDRESSES);
+  if (excluded) out.excludedOwnAddresses = excluded;
   for (const k of COMMON_MAIL_SETTING_KEYS) {
     const v = o[k];
     if (k === "archiveDisplay" || k === "spamDisplay" || k === "trashDisplay") { if (isBoxDisplayMode(v)) out[k] = v; }

@@ -6,7 +6,7 @@ import { NOTIFY_STATUS_TEXT, type NotifyStatus } from "../../lib/notifyClient";
 import { SEND_UNDO_CHOICES } from "../../lib/sendUndo";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { ROLE_HINTS } from "../../lib/composeRecipients";
-import { checkReceiveOnlyAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "../../lib/ownAddresses";
+import { checkReceiveOnlyAddress, MAX_RECEIVE_ONLY_ADDRESSES, MAX_EXCLUDED_OWN_ADDRESSES } from "../../lib/ownAddresses";
 import { accountTabLabel } from "./shared";
 import { GmailAccountSettings, SendAsPage, VacationPage } from "./GmailAccountSettings";
 import { Button, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
@@ -17,22 +17,31 @@ import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_
 import { ResetSelect } from "./ResetSelect";
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
 
-// 自分のアドレス（README §7.7）：Gmail の sendAs（自動で読み込む）と、手で足したアドレス（sendAs に無い、転送されてくるアドレスなど）を同じ一覧に出す。
+// 自分のアドレス（README §7.7）：Gmail の sendAs（自動で読み込む）と、sendAs に無いアドレス（手で足したものと、
+// 送受信から自動で見分けたもの）を同じ一覧に出す。
 // 受信専用・送信専用の区別は 2026-12-14 に画面から消した（手で足したアドレスもほかと同じ自分のアドレス。保存の名前は receiveOnlyAddresses のまま）。
-// 手で足したアドレスは Gmail の送信元に無いので、そのチャットから送るときは作成画面が実際の差出人を伝える（Composer.tsx。絶対ルール2）
+// 手で足したアドレスは Gmail の送信元に無いので、そのチャットから送るときは作成画面が実際の差出人を伝える（Composer.tsx。絶対ルール2）。
+// 削除したアドレスは除外リスト（excludedOwnAddresses）に入れ、自動で見分け直して戻さない。手で足し直したら除外から外す
 function OwnAddressesPage({ app, account, onBack }: { app: MailAppHook; account: string; onBack: () => void }) {
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const book = app.actions.ownBookFor(account);
   const saved = app.state.accountSettings[account]?.receiveOnlyAddresses || [];
+  const excluded = app.state.accountSettings[account]?.excludedOwnAddresses || [];
   const add = () => {
     const r = checkReceiveOnlyAddress(input, book);
     if (!r.ok) { setError(r.reason); return; }
     setError(null);
     setInput("");
-    app.actions.setAccountSetting(account, { receiveOnlyAddresses: [...saved, r.address] });
+    app.actions.setAccountSetting(account, {
+      receiveOnlyAddresses: [...saved, r.address],
+      excludedOwnAddresses: excluded.filter(a => a !== r.address),
+    });
   };
-  const remove = (addr: string) => app.actions.setAccountSetting(account, { receiveOnlyAddresses: saved.filter(a => a !== addr) });
+  const remove = (addr: string) => app.actions.setAccountSetting(account, {
+    receiveOnlyAddresses: saved.filter(a => a !== addr),
+    excludedOwnAddresses: [...new Set([...excluded, addr])].slice(-MAX_EXCLUDED_OWN_ADDRESSES),
+  });
   const fixed = [account.toLowerCase(), ...book.sendAs.filter(a => !saved.includes(a))];
   return (
     <SheetPage title="自分のアドレス" onBack={onBack}>

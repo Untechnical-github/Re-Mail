@@ -1,5 +1,6 @@
 // 自分のアドレス（アカウントごと）。Gmail の sendAs（主アドレス・エイリアス・プラスアドレス・Workspace の別名）と、
-// 手で登録した受信専用アドレス（Email Routing などで転送されてくる、sendAs に無いアドレス）をまとめて扱う。
+// 受信専用アドレス（Email Routing などで転送されてくる、sendAs に無いアドレス。手で登録したものと、
+// 送受信から自動で見分けたもの。discoverOwnAddresses）をまとめて扱う。
 // チャットと一覧の上のタブは自分のアドレスごとに分け、設定とフィルターはアカウント単位のまま（README §7.7）。
 // sendAs の取得結果はメモリにだけ持ち、どこにも保存しない。比較はすべて小文字にそろえた完全一致
 import type { Email } from "../types/email";
@@ -21,6 +22,8 @@ export type OwnAddressBook = {
 
 // 受信専用アドレスの件数とアドレスの長さの上限（壊れた・巨大な設定で固まらないため）
 export const MAX_RECEIVE_ONLY_ADDRESSES = 20;
+// 自動で見分けたアドレスを手で削除したとき、二度と自動で戻さないための除外リストの上限
+export const MAX_EXCLUDED_OWN_ADDRESSES = 100;
 const MAX_ADDRESS_LENGTH = 254;
 // 「ローカル部@ドメイン.トップレベル」。空白・山かっこ・カンマなど宛先の区切りになる文字は入れない
 const OWN_ADDRESS_RE = /^[^\s@<>(),;:"]{1,64}@[^\s@<>(),;:".]+(\.[^\s@<>(),;:".]+)+$/;
@@ -179,6 +182,63 @@ function addressesOf(header: string | undefined): string[] {
 }
 
 type ResolvableEmail = Pick<Email, "from" | "to" | "cc"> & { deliveredTo?: string };
+
+// 送受信で使われている、まだ自分のアドレスに無いアドレスを自動で見分ける（2026-12-17 本人指示）。
+// 手で登録しなくてもタブ・チャットが分かれるよう、見つけた分は受信専用アドレスの保存先（receiveOnlyAddresses）に足して使う。
+// 誤って相手やメーリングリストのアドレスを自分のものにしないよう、安全側に倒す：
+// - 送信：送信済み（SENT）で受信箱に無いメールの差出人。受信箱にもあるものは、主アドレスのプラスエイリアスだけ
+//   （連携アカウントなど別の受信箱から届いたメールにも Gmail は送信済みを付けるため）。ローカルで作った送信直後のメール（isMe）も数える
+// - 受信：Delivered-To（実際に届いたアドレスの記録）にあるものだけを見る。To / Cc に書かれただけのアドレスは数えない
+//   （ほかの受信者のアドレスと見分けられないため）。主アドレスのプラスエイリアスは Delivered-To だけでよい（Bcc でも分かる）。
+//   それ以外は、To / Cc にも書かれていて List-Id が無い（メーリングリスト経由でないと分かっている）ものだけ。
+//   Delivered-To にだけあるもの（Bcc・転送の途中）は、転送した人のアドレスの可能性があるので、2通以上で見えたときだけ数える
+// - 迷惑メール・ゴミ箱にある受信メールは数えない（プラスエイリアスあての迷惑メールで枠を埋めないため）
+// - 連携アカウントの一覧が読めていない（book.linked が null）あいだは、主アドレスのプラスエイリアス以外は見分けない
+//   （ほかのアカウントの主アドレスを自分のものにしないため）
+// - 件数は受信専用アドレスの上限（MAX_RECEIVE_ONLY_ADDRESSES）まで。送信で使われたもの・よく使われているものを先に取る
+// excluded は手で削除したアドレス（二度と自動で戻さない）。emails はそのアカウントのメールだけを渡す
+type DiscoverableEmail = Pick<Email, "from" | "to" | "cc" | "replyTo" | "deliveredTo" | "labelIds" | "isMe" | "listId" | "date">;
+export function discoverOwnAddresses(emails: DiscoverableEmail[], book: OwnAddressBook, excluded: string[] = []): string[] {
+  const capacity = MAX_RECEIVE_ONLY_ADDRESSES - book.receiveOnly.length;
+  if (capacity <= 0) return [];
+  const known = new Set([...ownAddressList(book), ...(book.linked || []), ...excluded.map(normalizeAddress)]);
+  // 強さ：2＝送信・宛先にも書かれた受信、1＝Delivered-To にだけある受信（2通以上で初めて数える）
+  const found = new Map<string, { strength: number; count: number; latest: number }>();
+  const add = (address: string, strength: number, date: string) => {
+    if (!address || known.has(address) || !isValidOwnAddress(address)) return;
+    if (strength < 2 && book.linked === null) return;
+    const at = Date.parse(date) || 0;
+    const prev = found.get(address);
+    if (prev) { prev.strength = Math.max(prev.strength, strength); prev.count += 1; prev.latest = Math.max(prev.latest, at); }
+    else found.set(address, { strength, count: 1, latest: at });
+  };
+  for (const e of emails) {
+    const labels = e.labelIds || [];
+    const from = addressesOf(e.from)[0] || "";
+    if (e.isMe || labels.includes("SENT")) {
+      if (e.isMe || !labels.includes("INBOX") || isPlusAliasOf(from, book.primary)) add(from, 2, e.date);
+      // 送信済みでも受信箱にあるもの（別の受信箱から届いたもの）は、下の受信の判定にも回す
+      if (!labels.includes("INBOX")) continue;
+    }
+    if (labels.includes("SPAM") || labels.includes("TRASH")) continue;
+    const delivered = addressesOf(e.deliveredTo);
+    if (delivered.length === 0) continue;
+    const toCc = new Set([...addressesOf(e.to), ...addressesOf(e.cc)]);
+    const replyTo = new Set(addressesOf(e.replyTo));
+    const notList = e.listId === "";
+    for (const addr of delivered) {
+      if (addr === from || replyTo.has(addr)) continue;
+      if (isPlusAliasOf(addr, book.primary)) add(addr, 2, e.date);
+      else if (book.linked !== null && notList && toCc.has(addr)) add(addr, 2, e.date);
+      else if (book.linked !== null && notList) add(addr, 1, e.date);
+    }
+  }
+  return [...found.entries()]
+    .filter(([, v]) => v.strength >= 2 || v.count >= 2)
+    .sort((a, b) => b[1].strength - a[1].strength || b[1].count - a[1].count || b[1].latest - a[1].latest)
+    .slice(0, capacity)
+    .map(([addr]) => addr);
+}
 
 // メールがどの自分のアドレスのものか（小文字）。
 // - 受け取ったメール：To → Cc → Delivered-To の順に見て、最初に出てくるこのアカウントに届くアドレス（receivingAddresses）。無ければ主アドレス

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  buildOwnAddressBook, receivingAddresses, participantSelfAddresses, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom,
+  buildOwnAddressBook, receivingAddresses, participantSelfAddresses, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom, discoverOwnAddresses,
   MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, senderChoices, senderNotice, initialSender, sendAsLoadStatus, type SenderChoice,
 } from "./ownAddresses";
 import { isMineEmail } from "./filterMatch";
@@ -382,5 +382,72 @@ describe("receivingAddresses：連携アカウントの主アドレスだけを�
   });
   it("連携アカウントの主アドレスの大文字小文字・自分自身の主アドレスが linked にあっても影響しない", () => {
     expect(buildOwnAddressBook(ME, sendAs, [], ["BACKUP@example.net", ME.toUpperCase()]).linked).toEqual([BACKUP]);
+  });
+});
+
+// 2026-12-17 本人指示：手で登録しなくても、送受信で使われているアドレスは自分のアドレスとして見分ける
+describe("discoverOwnAddresses（自分のアドレスの自動の見分け）", () => {
+  const linkedBook = buildOwnAddressBook("me@example.com", [{ sendAsEmail: "me@example.com", canSend: true }], ["info@example.org"], ["other@example.net"]);
+  const mail = (o: Record<string, unknown>) => ({
+    from: "a@example.jp", to: "me@example.com", cc: "", replyTo: "", deliveredTo: "",
+    labelIds: ["INBOX"], listId: "", date: "2026-12-17T00:00:00Z", ...o,
+  }) as Parameters<typeof discoverOwnAddresses>[0][number];
+
+  it("送信済みメールの差出人は自分のアドレス（プラスエイリアス・sendAs に無いアドレスとも）", () => {
+    expect(discoverOwnAddresses([
+      mail({ from: "Me <me+shop@example.com>", to: "a@example.jp", labelIds: ["SENT"] }),
+      mail({ from: "alias@example.org", to: "a@example.jp", labelIds: ["SENT"] }),
+      mail({ from: "me@example.com", to: "a@example.jp", labelIds: ["SENT"] }),
+    ], linkedBook)).toEqual(["me+shop@example.com", "alias@example.org"]);
+  });
+  it("受信箱にもある送信済みは、主アドレスのプラスエイリアスだけ（別の受信箱から届いたものを自分のものにしない）", () => {
+    expect(discoverOwnAddresses([
+      mail({ from: "other@example.net", labelIds: ["SENT", "INBOX"], deliveredTo: "me@example.com" }),
+      mail({ from: "someone@example.jp", labelIds: ["SENT", "INBOX"], deliveredTo: "me@example.com" }),
+      mail({ from: "me+shop@example.com", to: "other@example.net", labelIds: ["SENT", "INBOX"], deliveredTo: "me+shop@example.com" }),
+    ], linkedBook)).toEqual(["me+shop@example.com"]);
+  });
+  it("受信は Delivered-To から見分ける（宛先にも書かれた転送アドレス・Bcc のプラスエイリアス）", () => {
+    expect(discoverOwnAddresses([
+      mail({ to: "forward@example.org", deliveredTo: "me@example.com, forward@example.org" }),
+      mail({ to: "a@example.jp", deliveredTo: "me+news@example.com" }),
+    ], linkedBook)).toEqual(["forward@example.org", "me+news@example.com"]);
+  });
+  it("To / Cc に書かれただけのアドレス・連携アカウントの主アドレス・既知のアドレスは数えない", () => {
+    expect(discoverOwnAddresses([
+      mail({ to: "friend@example.jp, me@example.com", deliveredTo: "me@example.com" }),
+      mail({ to: "other@example.net, me@example.com", deliveredTo: "me@example.com, other@example.net" }),
+      mail({ to: "info@example.org", deliveredTo: "info@example.org" }),
+    ], linkedBook)).toEqual([]);
+  });
+  it("メーリングリスト経由（List-Id あり）と迷惑メール・ゴミ箱の受信は数えない", () => {
+    expect(discoverOwnAddresses([
+      mail({ to: "list@example.jp", deliveredTo: "me@example.com, list@example.jp", listId: "<list.example.jp>" }),
+      mail({ to: "me+spam@example.com", deliveredTo: "me+spam@example.com", labelIds: ["SPAM"] }),
+      mail({ to: "me+trash@example.com", deliveredTo: "me+trash@example.com", labelIds: ["TRASH"] }),
+    ], linkedBook)).toEqual([]);
+  });
+  it("Delivered-To にだけあるアドレス（Bcc・転送の途中）は2通以上で初めて数える", () => {
+    const one = [mail({ to: "a@example.jp", deliveredTo: "me@example.com, bcc@example.org" })];
+    expect(discoverOwnAddresses(one, linkedBook)).toEqual([]);
+    expect(discoverOwnAddresses([...one, mail({ from: "b@example.jp", to: "c@example.jp", deliveredTo: "me@example.com, bcc@example.org" })], linkedBook))
+      .toEqual(["bcc@example.org"]);
+  });
+  it("連携アカウントの一覧が読めていないあいだは、プラスエイリアス以外を見分けない", () => {
+    const unknown = buildOwnAddressBook("me@example.com", null, [], null);
+    expect(discoverOwnAddresses([
+      mail({ to: "forward@example.org", deliveredTo: "forward@example.org" }),
+      mail({ to: "a@example.jp", deliveredTo: "me+news@example.com" }),
+    ], unknown)).toEqual(["me+news@example.com"]);
+  });
+  it("手で削除したアドレス（excluded）は戻さない。上限までしか取らない", () => {
+    expect(discoverOwnAddresses([
+      mail({ from: "me+shop@example.com", to: "a@example.jp", labelIds: ["SENT"] }),
+    ], linkedBook, ["me+shop@example.com"])).toEqual([]);
+    const full = buildOwnAddressBook("me@example.com", null,
+      Array.from({ length: MAX_RECEIVE_ONLY_ADDRESSES }, (_, i) => `a${i}@example.org`), []);
+    expect(discoverOwnAddresses([
+      mail({ from: "me+shop@example.com", to: "a@example.jp", labelIds: ["SENT"] }),
+    ], full)).toEqual([]);
   });
 });

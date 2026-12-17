@@ -90,6 +90,11 @@ describe("自分のアドレスの設定", () => {
     expect(s.receiveOnlyAddresses).not.toContain("bad");
     expect(sanitizeAccountSettings({ receiveOnlyAddresses: "info@example.org" }).receiveOnlyAddresses).toBeUndefined();
   });
+  it("excludedOwnAddresses（手で外したアドレス）も同じ形で残す", () => {
+    const s = sanitizeAccountSettings({ excludedOwnAddresses: ["Me+Shop@Example.com", "me+shop@example.com", "bad", 1] });
+    expect(s.excludedOwnAddresses).toEqual(["me+shop@example.com"]);
+    expect(sanitizeAccountSettings({ excludedOwnAddresses: "me+shop@example.com" }).excludedOwnAddresses).toBeUndefined();
+  });
 });
 
 describe("廃止した文字／アイコンの設定と uiPrefs", () => {

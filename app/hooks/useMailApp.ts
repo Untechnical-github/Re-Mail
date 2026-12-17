@@ -55,7 +55,7 @@ import { resolveChatTab, customTabRooms, emailMatchesTab, emailsNeedingBodyForTa
 
 // 追加したタブの条件が本文を要するとき、一度に本文を取る最大の通数（新しい順）。古いメールは「さらに読み込む」・チャットを開いたときに揃う
 const CUSTOM_TAB_BODY_LIMIT = 200;
-import { ownAddressList, senderChoices, sendAsLoadStatus, checkReceiveOnlyAddress, receivingAddresses } from "../lib/ownAddresses";
+import { ownAddressList, senderChoices, sendAsLoadStatus, checkReceiveOnlyAddress, receivingAddresses, discoverOwnAddresses } from "../lib/ownAddresses";
 import { parseAddress } from "../lib/mime";
 import { ACCOUNT_TAB_STORAGE_KEY, ALL_ACCOUNT_TAB, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, parseAccountTabKey, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
 import { isShownEmail, resolveBoxes, boxDisplayMode, type BoxesResolver } from "../lib/visibleBoxes";
@@ -624,6 +624,33 @@ export function useMailApp() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 一覧が変わったときだけ（関数は描画ごとに作り直されるため入れない）
   useEffect(() => { scheduleListCacheSave(); }, [emails]);
 
+  // 自分のアドレスの自動の見分け（README §7.7。ownAddresses.ts の discoverOwnAddresses）：送受信で使われている
+  // sendAs に無いアドレス（プラスエイリアス・転送されてくるアドレスなど）を、手で登録しなくてもタブ・チャットに分ける。
+  // 見つけた分は受信専用アドレスの保存先に足し、次回以降も安定させる。アカウント設定と連携アカウントの一覧を
+  // 読み終えるまでは保存しない（読む前の値で上書きしない・ほかのアカウントの主アドレスを自分のものにしないため）。
+  // 一覧が続けて変わるあいだは少し待ってからまとめて見る
+  const allAccountEmailsKey = allAccountEmails.join(",");
+  useEffect(() => {
+    if (!accountSettingsLoaded || !linkedAccountsLoaded || !allAccountEmailsKey) return;
+    const timer = setTimeout(() => {
+      const myEmail = session?.user?.email || "";
+      for (const account of allAccountEmailsKey.split(",")) {
+        const book = ownBooks[account];
+        if (!book) continue;
+        const found = discoverOwnAddresses(
+          allUniqueEmails.filter(e => (e.accountId || myEmail) === account),
+          book,
+          accountSettings[account]?.excludedOwnAddresses || [],
+        );
+        if (found.length === 0) continue;
+        const saved = accountSettings[account]?.receiveOnlyAddresses || [];
+        setAccountSetting(account, { receiveOnlyAddresses: [...saved, ...found.filter(a => !saved.includes(a))] });
+      }
+    }, 800);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setAccountSetting は描画ごとに作り直されるため入れない
+  }, [allUniqueEmails, ownBooks, accountSettings, accountSettingsLoaded, linkedAccountsLoaded, allAccountEmailsKey, session]);
+
   // フィルター変化時（チャットタブの切り替えを含む）に選択をキャンセル
   useEffect(() => {
     if (selectionMode === "none") return;
@@ -1031,7 +1058,11 @@ export function useMailApp() {
     if (ownAddressList(book).includes(address.trim().toLowerCase())) return true;
     const r = checkReceiveOnlyAddress(address, book);
     if (!r.ok) { showErrorToast(`${r.reason}。設定の「自分のアドレス」で不要なアドレスを外してからもう一度お試しください。`); return false; }
-    setAccountSetting(account, { receiveOnlyAddresses: [...(accountSettings[account]?.receiveOnlyAddresses || []), r.address] });
+    // 自分で指定したアドレスは、前に手で外して除外に入っていても戻す
+    setAccountSetting(account, {
+      receiveOnlyAddresses: [...(accountSettings[account]?.receiveOnlyAddresses || []), r.address],
+      excludedOwnAddresses: (accountSettings[account]?.excludedOwnAddresses || []).filter(a => a !== r.address),
+    });
     return true;
   };
   const gmailInbound = useGmailDraftInbound({
