@@ -317,7 +317,7 @@ export function Menu({ open = true, onClose, items, label }: { open?: boolean; o
   );
 }
 
-// ---- 選択肢のシート（選択の押した先。スマホは下から、PC は中央。searchable なら上に検索欄を出す〔言語など選択肢が多いもの〕） ----
+// ---- 選択肢のシート（選択の押した先。スマホは下から、PC は中央。searchable なら上に検索欄を出す〔選択肢が多いもの〕） ----
 const optionText = <T extends string>(o: ChoiceOption<T>): string => o.text ?? (typeof o.label === "string" ? o.label : "");
 export function OptionSheet<T extends string>({ onClose, label, options, value, onChange, searchable = false, z = "z-[95]" }: { onClose: () => void; label: string; options: readonly ChoiceOption<T>[]; value: T; onChange: (v: T) => void; searchable?: boolean; z?: string }) {
   const [query, setQuery] = useState("");

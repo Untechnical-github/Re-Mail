@@ -1,6 +1,6 @@
 // Gmail の設定（users.settings）の読み書き（README §9.9）。権限は gmail.settings.basic の範囲だけ（スコープは増やさない）。
-// - GET  ?kind=vacation|language[&accountEmail=]：自動返信・表示言語を読む
-// - POST { kind: "vacation", settings, originalText } / { kind: "language", displayLanguage } / { kind: "sendAs", sendAsEmail, displayName?, signature? }
+// - GET  ?kind=vacation[&accountEmail=]：自動返信を読む
+// - POST { kind: "vacation", settings, originalText } / { kind: "sendAs", sendAsEmail, displayName?, signature? }
 // 値はどこにも保存せず、ログにも出さない（件名・本文・署名・名前は個人情報。safeLog には処理名と HTTP ステータスだけ）
 // 書き込み（PUT / PATCH）は同じ値で上書きするだけなので、送り直しても結果は変わらない。ただし画面からは送り直さず、失敗を伝える
 import { NextResponse } from "next/server";
@@ -10,7 +10,7 @@ import { fetchWithRetry } from "../../lib/gmailFetch";
 import { logError, logWarn } from "../../lib/safeLog";
 import { gmailErrorReason } from "../../lib/sendVerify";
 import { isScopeMissing } from "../../lib/gmailScopeError";
-import { vacationFromGmail, vacationToGmail, parseVacationInput, parseSendAsPatch, isLanguageCode } from "../../lib/gmailSettings";
+import { vacationFromGmail, vacationToGmail, parseVacationInput, parseSendAsPatch } from "../../lib/gmailSettings";
 
 const BASE = "https://gmail.googleapis.com/gmail/v1/users/me/settings";
 
@@ -52,12 +52,6 @@ export async function GET(request: Request) {
       if (!res.ok) return failure("settings.vacation.get", res);
       return NextResponse.json({ vacation: vacationFromGmail(await res.json()) });
     }
-    if (kind === "language") {
-      const res = await fetchWithRetry(`${BASE}/language`, { headers });
-      if (!res.ok) return failure("settings.language.get", res);
-      const data = (await res.json()) as { displayLanguage?: unknown };
-      return NextResponse.json({ displayLanguage: isLanguageCode(data.displayLanguage) ? data.displayLanguage : null });
-    }
   } catch (e) {
     logError("settings.get", {}, e);
     return NextResponse.json({ error: "FAILED" }, { status: 500 });
@@ -86,14 +80,6 @@ export async function POST(request: Request) {
       const res = await fetch(`${BASE}/vacation`, { method: "PUT", headers, body: JSON.stringify(v.body) });
       if (!res.ok) return failure("settings.vacation.put", res);
       return NextResponse.json({ vacation: vacationFromGmail(await res.json()) });
-    }
-    if (body.kind === "language") {
-      if (!isLanguageCode(body.displayLanguage)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-      const res = await fetch(`${BASE}/language`, { method: "PUT", headers, body: JSON.stringify({ displayLanguage: body.displayLanguage }) });
-      if (!res.ok) return failure("settings.language.put", res);
-      const data = (await res.json()) as { displayLanguage?: unknown };
-      // Gmail が対応しない言語は近いものに置き換えて返すので、実際に入った値を返す
-      return NextResponse.json({ displayLanguage: isLanguageCode(data.displayLanguage) ? data.displayLanguage : null });
     }
     if (body.kind === "sendAs") {
       const p = parseSendAsPatch(body);

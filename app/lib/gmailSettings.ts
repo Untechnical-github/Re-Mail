@@ -1,5 +1,5 @@
 // Gmail の設定（users.settings。権限 gmail.settings.basic の範囲だけ）の値を整える純粋関数（README §9.9・§14.6）。
-// - 自動返信（vacation）・表示言語（language）・送信元の名前と署名（sendAs の displayName / signature）
+// - 自動返信（vacation）・送信元の名前と署名（sendAs の displayName / signature）
 // 値はサーバー・画面のどちらでも使う（どこにも保存しない。Gmail だけが持つ）
 import { composeHtmlToText, textToComposeHtml } from "./composeHtml";
 
@@ -154,28 +154,4 @@ export function textToSignatureHtml(text: string): string {
 export function signatureHasFormatting(html: string | undefined): boolean {
   if (!html?.trim()) return false;
   return /<(a|img|b|strong|i|em|u|s|font|span|table|ul|ol|blockquote|h[1-6])\b|style\s*=/i.test(html.slice(0, SIGNATURE_MAX * 4));
-}
-
-// ---- 表示言語 ----
-// Gmail の表示言語（displayLanguage。純正の「言語」と同じ）。よく使うものだけ選べるようにする（Gmail が対応しない値は Gmail が近いものに置き換える）
-export const GMAIL_LANGUAGES: readonly { code: string; label: string }[] = [
-  { code: "ja", label: "日本語" },
-  { code: "en", label: "English (US)" },
-  { code: "en-GB", label: "English (UK)" },
-  { code: "zh-CN", label: "中文（简体）" },
-  { code: "zh-TW", label: "中文（繁體）" },
-  { code: "ko", label: "한국어" },
-  { code: "fr", label: "Français" },
-  { code: "de", label: "Deutsch" },
-  { code: "es", label: "Español" },
-  { code: "it", label: "Italiano" },
-  { code: "pt-BR", label: "Português (Brasil)" },
-  { code: "ru", label: "Русский" },
-  { code: "th", label: "ไทย" },
-  { code: "vi", label: "Tiếng Việt" },
-  { code: "id", label: "Bahasa Indonesia" },
-];
-const LANGUAGE_RE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
-export function isLanguageCode(v: unknown): v is string {
-  return typeof v === "string" && LANGUAGE_RE.test(v);
 }

@@ -1,12 +1,12 @@
 // 設定画面のアカウントのタブに出す Gmail の設定（README §14.6）。値は Gmail が正で、開いたときに読み、保存で Gmail に書く。
-// 送信元の名前と署名（sendAs ごと）・自動返信・言語
+// 送信元の名前と署名（sendAs ごと）・自動返信
 import { useEffect, useState } from "react";
-import { Button, Checkbox, DatePicker, RowIcon, Select, SettingsGroup, SettingsRow, SheetPage, ToggleRow } from "../kit";
+import { Button, Checkbox, DatePicker, RowIcon, SettingsGroup, SettingsRow, SheetPage, ToggleRow } from "../kit";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { GmailSettingsLoad, GmailSettingsSaveResult } from "../../hooks/useGmailSettings";
 import type { SendAsInfo } from "../../lib/replyCompose";
 import {
-  type VacationSettings, GMAIL_LANGUAGES, SIGNATURE_MAX, DISPLAY_NAME_MAX, VACATION_SUBJECT_MAX, VACATION_BODY_MAX,
+  type VacationSettings, SIGNATURE_MAX, DISPLAY_NAME_MAX, VACATION_SUBJECT_MAX, VACATION_BODY_MAX,
   signatureToText, textToSignatureHtml, signatureHasFormatting,
   dateInputToStart, dateInputToEnd, startToDateInput, endToDateInput,
 } from "../../lib/gmailSettings";
@@ -94,7 +94,6 @@ function VacationForm({ app, account, initial }: { app: MailAppHook; account: st
 function useGmailAccountLoad(app: MailAppHook, account: string) {
   useEffect(() => {
     app.actions.loadVacation(account);
-    app.actions.loadLanguage(account);
     app.actions.ensureSendAs(account);
     const st = app.state.filtersByAccount[account];
     if (!st || st.status === "error") void app.actions.loadFilters(account);
@@ -132,37 +131,14 @@ export function VacationPage({ app, account, onBack }: { app: MailAppHook; accou
   );
 }
 
-// アカウントの画面に出す Gmail の設定：名前と署名・自動返信は別画面への行（onSendAs / onVacation）、言語はここで選ぶ
+// アカウントの画面に出す Gmail の設定：名前と署名・自動返信は別画面への行（onSendAs / onVacation）
 export function GmailAccountSettings({ app, account, onSendAs, onVacation }: { app: MailAppHook; account: string; onSendAs: () => void; onVacation: () => void }) {
   useGmailAccountLoad(app, account);
   const vacation = (app.state.vacationByAccount as Record<string, GmailSettingsLoad<VacationSettings>>)[account];
-  const language = (app.state.languageByAccount as Record<string, GmailSettingsLoad<string>>)[account];
-  const [langBusy, setLangBusy] = useState(false);
-  const saveLanguage = async (code: string) => {
-    setLangBusy(true);
-    const r = await app.actions.saveLanguage(account, code);
-    setLangBusy(false);
-    if (!r.ok) app.actions.showErrorToast(r.message);
-  };
-  const langValue = language?.value || "";
-  const langOptions = langValue && !GMAIL_LANGUAGES.some(l => l.code === langValue) ? [{ code: langValue, label: langValue }, ...GMAIL_LANGUAGES] : GMAIL_LANGUAGES;
   return (
-    <>
-      <SettingsGroup title="Gmail の設定" footer="値は Gmail が正で、保存すると Gmail に書き込みます">
-        <SettingsRow icon={<RowIcon name="pen" color="purple" />} title="名前と署名" onClick={onSendAs} />
-        <SettingsRow icon={<RowIcon name="mail" color="blue" />} title="自動返信" value={vacation?.status === "ok" && vacation.value?.enableAutoReply ? "オン" : undefined} onClick={onVacation} />
-      </SettingsGroup>
-      <SettingsGroup title="言語">
-        {language?.status === "ok"
-          ? (
-            <div className={pad}>
-              <Select searchable label="言語" value={langValue} disabled={langBusy}
-                options={langOptions.map(l => ({ value: l.code, label: l.label }))}
-                onChange={v => { void saveLanguage(v); }} />
-            </div>
-          )
-          : <div className={pad}><LoadNote status={language?.status} /></div>}
-      </SettingsGroup>
-    </>
+    <SettingsGroup title="Gmail の設定" footer="値は Gmail が正で、保存すると Gmail に書き込みます">
+      <SettingsRow icon={<RowIcon name="pen" color="purple" />} title="名前と署名" onClick={onSendAs} />
+      <SettingsRow icon={<RowIcon name="mail" color="blue" />} title="自動返信" value={vacation?.status === "ok" && vacation.value?.enableAutoReply ? "オン" : undefined} onClick={onVacation} />
+    </SettingsGroup>
   );
 }

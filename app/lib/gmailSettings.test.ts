@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   vacationFromGmail, vacationToGmail, parseVacationInput, parseSendAsPatch, signatureToText, textToSignatureHtml, signatureHasFormatting,
-  isLanguageCode, dateInputToStart, dateInputToEnd, startToDateInput, endToDateInput,
+  dateInputToStart, dateInputToEnd, startToDateInput, endToDateInput,
   VACATION_SUBJECT_MAX, VACATION_BODY_MAX, SIGNATURE_MAX, DISPLAY_NAME_MAX, type VacationSettings,
 } from "./gmailSettings";
 
@@ -90,12 +90,5 @@ describe("送信元の名前と署名", () => {
     expect(signatureHasFormatting('<div style="color:red">x</div>')).toBe(true);
     expect(signatureHasFormatting("<div>x</div><br>")).toBe(false);
     expect(signatureHasFormatting("")).toBe(false);
-  });
-});
-
-describe("言語", () => {
-  it("言語コードの形", () => {
-    for (const ok of ["ja", "en", "en-GB", "zh-TW", "pt-BR", "sr-Latn-RS"]) expect(isLanguageCode(ok)).toBe(true);
-    for (const ng of ["", "j", "ja_JP", "en-", "<x>", 1, null]) expect(isLanguageCode(ng)).toBe(false);
   });
 });

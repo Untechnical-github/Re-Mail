@@ -1,4 +1,4 @@
-// Gmail の設定（自動返信・表示言語・送信元の名前と署名）を、設定画面のアカウントのタブを開いたときに読み、書き換える（README §13.17）。
+// Gmail の設定（自動返信・送信元の名前と署名）を、設定画面のアカウントのタブを開いたときに読み、書き換える（README §13.17）。
 // 値はメモリにだけ持つ（Gmail が正。端末にも D1 にも保存しない）
 import { useRef, useState } from "react";
 import type { Session } from "next-auth";
@@ -29,10 +29,9 @@ export function useGmailSettings({ session, onSendAsSaved }: {
   const me = session?.user?.email || "";
   const acct = (account: string) => (account && account !== me ? `&accountEmail=${encodeURIComponent(account)}` : "");
   const [vacationByAccount, setVacationByAccount] = useState<Record<string, GmailSettingsLoad<VacationSettings>>>({});
-  const [languageByAccount, setLanguageByAccount] = useState<Record<string, GmailSettingsLoad<string>>>({});
   const loadingRef = useRef(new Set<string>());
 
-  const load = async <T,>(kind: "vacation" | "language", account: string, pick: (d: Record<string, unknown>) => T | null, set: React.Dispatch<React.SetStateAction<Record<string, GmailSettingsLoad<T>>>>) => {
+  const load = async <T,>(kind: "vacation", account: string, pick: (d: Record<string, unknown>) => T | null, set: React.Dispatch<React.SetStateAction<Record<string, GmailSettingsLoad<T>>>>) => {
     const key = `${kind} ${account}`;
     if (loadingRef.current.has(key)) return;
     loadingRef.current.add(key);
@@ -53,7 +52,6 @@ export function useGmailSettings({ session, onSendAsSaved }: {
     }
   };
   const loadVacation = (account: string) => load("vacation", account, d => (d.vacation as VacationSettings) || null, setVacationByAccount);
-  const loadLanguage = (account: string) => load("language", account, d => (typeof d.displayLanguage === "string" ? d.displayLanguage : null), setLanguageByAccount);
 
   // 保存（送り直さない。失敗は文で返し、画面が伝える）
   const post = async (account: string, body: Record<string, unknown>): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> => {
@@ -70,13 +68,6 @@ export function useGmailSettings({ session, onSendAsSaved }: {
     setVacationByAccount(prev => ({ ...prev, [account]: { status: "ok", value: r.data!.vacation as VacationSettings } }));
     return { ok: true };
   };
-  const saveLanguage = async (account: string, displayLanguage: string): Promise<GmailSettingsSaveResult> => {
-    const r = await post(account, { kind: "language", displayLanguage });
-    if (!r.ok) { logWarn("settings.language.save", { status: r.status }); return { ok: false, message: failureMessage(r.status, r.data as { error?: string } | null) }; }
-    const saved = typeof r.data?.displayLanguage === "string" ? r.data.displayLanguage : displayLanguage;
-    setLanguageByAccount(prev => ({ ...prev, [account]: { status: "ok", value: saved } }));
-    return { ok: true };
-  };
   const saveSendAs = async (account: string, sendAsEmail: string, patch: { displayName?: string; signature?: string }): Promise<GmailSettingsSaveResult> => {
     const r = await post(account, { kind: "sendAs", sendAsEmail, ...patch });
     if (!r.ok) { logWarn("settings.sendAs.save", { status: r.status }); return { ok: false, message: failureMessage(r.status, r.data as { error?: string } | null) }; }
@@ -84,5 +75,5 @@ export function useGmailSettings({ session, onSendAsSaved }: {
     return { ok: true };
   };
 
-  return { vacationByAccount, languageByAccount, loadVacation, loadLanguage, saveVacation, saveLanguage, saveSendAs };
+  return { vacationByAccount, loadVacation, saveVacation, saveSendAs };
 }
