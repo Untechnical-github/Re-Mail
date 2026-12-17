@@ -10,6 +10,7 @@ import { cleanLabelName, selectableLabels } from "../../lib/gmailLabels";
 import { summarizeConditionSet, conditionSetLabel, TEXT_FIELD_LABELS } from "../../lib/filterSummary";
 import { canAddKeywordRule } from "../../lib/filterEditor";
 import { pickSummary } from "../../lib/searchPick";
+import { filterMatchesSearch, isEmptyFilterSearch, type FilterSearchCriteria } from "../../lib/filterSearch";
 import {
   CATEGORY_NAMES, FILTER_CATEGORIES, actionsToGmail, canChooseUnread, bytesToSize, chatArchiveOf, conditionSetToQuery, criteriaExtras, describeFilterSize, describeGmailAction, describeGmailCriteria,
   extrasToCriteria, filtersReadable, gmailToActions, needsExistingMailConfirm, parseGmailFilter, sanitizeRawCriteria, sizeToBytes, unsupportedConditions,
@@ -27,6 +28,9 @@ const emptyRule = (): TextRule => ({ field: "subject", mode: "contains", keyword
 const EditIcon = () => (
   <svg aria-hidden="true" viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" /></svg>
 );
+const SearchIcon = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+);
 const TrashIcon = () => (
   <svg aria-hidden="true" viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /></svg>
 );
@@ -40,7 +44,7 @@ function IconAction({ label, danger, onClick, children }: { label: string; dange
 }
 
 // サイズ・チャットを除外の入力（条件セットとは別に、フィルター全体にかかる。Gmail の形式でも同じ部品）
-function SizeAndChatsFields({ size, onSize, excludeChats, onExcludeChats }: { size: SizeInput; onSize: (s: SizeInput) => void; excludeChats: boolean; onExcludeChats: (v: boolean) => void }) {
+function SizeAndChatsFields({ size, onSize, excludeChats, onExcludeChats, allowAny = false }: { size: SizeInput; onSize: (s: SizeInput) => void; excludeChats: boolean | undefined; onExcludeChats: (v: boolean | undefined) => void; allowAny?: boolean }) {
   const invalid = !!size.value.trim() && sizeInputBytes(size) === null;
   return (
     <div className="space-y-4">
@@ -56,9 +60,10 @@ function SizeAndChatsFields({ size, onSize, excludeChats, onExcludeChats }: { si
         </div>
         {invalid && <div className="text-[11px] text-danger-fg mt-1">0より大きく、2GB未満の数を入れてください</div>}
       </div>
-      <PickField label="チャットを除外" value={excludeChats ? "はい" : "いいえ"}>
-        {(close) => <RadioGroup label="チャットを除外" value={excludeChats ? "yes" : "no"} options={[{ value: "no", label: "いいえ" }, { value: "yes", label: "はい" }]}
-          onChange={(v) => { onExcludeChats(v === "yes"); close(); }} />}
+      <PickField label="チャットを除外" value={excludeChats === undefined ? "問わない" : excludeChats ? "はい" : "いいえ"}>
+        {(close) => <RadioGroup label="チャットを除外" value={excludeChats === undefined ? "any" : excludeChats ? "yes" : "no"}
+          options={[...(allowAny ? [{ value: "any", label: "問わない" }] : []), { value: "no", label: "いいえ" }, { value: "yes", label: "はい" }]}
+          onChange={(v) => { onExcludeChats(v === "any" ? undefined : v === "yes"); close(); }} />}
       </PickField>
     </div>
   );
@@ -135,7 +140,10 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const [newLabelName, setNewLabelName] = useState("");
   // フィルター全体にかかるサイズ・チャットを除外
   const [sizeInput, setSizeInput] = useState<SizeInput>(EMPTY_SIZE);
-  const [excludeChats, setExcludeChats] = useState(false);
+  const [excludeChats, setExcludeChats] = useState<boolean | undefined>(false);
+  // フィルター検索（作成・編集と同じ画面で条件・アクションを当てはめて一覧を絞る。2026-12-17）
+  const [searchMode, setSearchMode] = useState(false);
+  const [appliedSearchState, setAppliedSearchState] = useState<{ account: string; criteria: FilterSearchCriteria } | null>(null);
   // Gmail の形式の欄
   const [rawCriteria, setRawCriteria] = useState<GmailFilterCriteria>({});
   const [conditionOpen, setConditionOpen] = useState(false);
@@ -163,6 +171,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   // 受け取ったアドレスの条件（そのアカウントの自分のアドレスから複数選ぶ。空＝全アドレス。README §7.7）
   const [ownAddrFilter, setOwnAddrFilter] = useState<string[]>([]);
   const myEmail = app.auth?.session?.user?.email || "";
+  const appliedSearch = appliedSearchState && appliedSearchState.account === pageAccount ? appliedSearchState.criteria : null;
 
   const clearDraft = () => {
     setDraftHidden({});
@@ -218,6 +227,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
 
   // account：このフィルターを作るアカウント（設定のアカウントごとの画面から開いたアカウント）
   const openCreate = (account: string) => {
+    setSearchMode(false);
     setEditing(null);
     resetBuilderFields();
     setFilterAccountEmail(account);
@@ -234,6 +244,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const openEdit = (account: string, f: GmailFilter) => {
     const run = gmailToActions(f.action || {});
     if (!run || chatArchiveOf(f)) return;
+    setSearchMode(false);
     resetBuilderFields();
     setEditing({ account, filter: f });
     setFilterAccountEmail(account);
@@ -252,6 +263,48 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     }
     setEditorOpen(true);
   };
+  // フィルター検索を開く（作成・編集と同じ画面。適用中の検索があれば、その指定を入力に戻す）
+  const openSearch = (account: string) => {
+    setEditing(null);
+    resetBuilderFields();
+    setSearchMode(true);
+    setFilterAccountEmail(account);
+    setExcludeChats(undefined);
+    const c = appliedSearch;
+    if (c) {
+      if (c.raw) {
+        setRawMode(true);
+        setRawCriteria({ ...c.raw, hasAttachment: c.hasAttachment });
+      } else {
+        setTextRules(c.rules.length > 0 ? c.rules.map(r => ({ ...r })) : [emptyRule()]);
+        setOwnAddrFilter(c.ownAddresses);
+        setAttachmentChoice(c.hasAttachment === undefined ? "any" : c.hasAttachment ? "yes" : "no");
+        setUnreadChoice(c.isUnread === undefined ? "any" : c.isUnread ? "yes" : "no");
+      }
+      if (c.size) { const { value, unit } = bytesToSize(c.size.bytes); setSizeInput({ comparison: c.size.comparison, value: String(value), unit }); }
+      setExcludeChats(c.excludeChats);
+      setActions({ ...c.actions });
+    }
+    setEditorOpen(true);
+  };
+  // いまの入力を検索の指定にする
+  const buildSearchCriteria = (): FilterSearchCriteria => ({
+    rules: rawMode ? [] : textRules.filter(r => r.keyword.trim().length > 0),
+    ownAddresses: rawMode ? [] : ownAddrFilter,
+    hasAttachment: rawMode ? (rawCriteria.hasAttachment ? true : undefined) : attachmentChoice === "any" ? undefined : attachmentChoice === "yes",
+    isUnread: rawMode || unreadChoice === "any" ? undefined : unreadChoice === "yes",
+    size: sizeBytes ? { comparison: sizeInput.comparison, bytes: sizeBytes } : undefined,
+    excludeChats,
+    actions: { ...actions },
+    raw: rawMode ? { from: rawCriteria.from, to: rawCriteria.to, subject: rawCriteria.subject, query: rawCriteria.query, negatedQuery: rawCriteria.negatedQuery } : undefined,
+  });
+  const handleSearchClick = () => {
+    const c = buildSearchCriteria();
+    if (isEmptyFilterSearch(c) || sizeInvalid) return;
+    setAppliedSearchState({ account: pageAccount, criteria: c });
+    setEditorOpen(false);
+  };
+
   // 条件の画面から Gmail の形式へ（いまの条件の検索式を「含む」に入れる）
   const switchToRaw = () => {
     const q = conditionSetToQuery(draftSet, ownAddrFilter);
@@ -265,7 +318,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const unsupported = unsupportedConditions(draftSet);
   const sizeBytes = sizeInputBytes(sizeInput);
   const sizeInvalid = !!sizeInput.value.trim() && sizeBytes === null;
-  const extrasCriteria = extrasToCriteria({ ...(sizeBytes ? { size: { comparison: sizeInput.comparison, bytes: sizeBytes } } : {}), excludeChats });
+  const extrasCriteria = extrasToCriteria({ ...(sizeBytes ? { size: { comparison: sizeInput.comparison, bytes: sizeBytes } } : {}), excludeChats: !!excludeChats });
   const rawToSave = rawMode ? sanitizeRawCriteria({ ...rawCriteria, ...extrasCriteria }) : null;
   const newLabelValid = !newLabelSelected || !!cleanLabelName(newLabelName);
   const filterToSave: NewGmailFilter | null = !gmailAction || sizeInvalid || !newLabelValid ? null
@@ -399,11 +452,13 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     const userLabels = selectableLabels(labelsOf(account));
     const toggleAction = (k: "archive" | "read" | "unread" | "star" | "trash" | "neverSpam", on: boolean) => setActions(prev => {
       const next: FilterActions = { ...prev, [k]: on || undefined };
-      // 既読と未読、アーカイブと削除は同時に選べない（2026-12-17）
-      if (on && k === "read") delete next.unread;
-      if (on && k === "unread") delete next.read;
-      if (on && k === "archive") delete next.trash;
-      if (on && k === "trash") delete next.archive;
+      // 既読と未読、アーカイブと削除は同時に選べない（2026-12-17。検索では両方入ったフィルターも探せるよう排他にしない）
+      if (!searchMode) {
+        if (on && k === "read") delete next.unread;
+        if (on && k === "unread") delete next.read;
+        if (on && k === "archive") delete next.trash;
+        if (on && k === "trash") delete next.archive;
+      }
       return next;
     });
     const check = (k: "archive" | "read" | "unread" | "star" | "trash" | "neverSpam", label: string, note?: string) => (
@@ -431,8 +486,10 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
         <input value={(rawCriteria[k] as string) || ""} onChange={(e) => setRaw(k, e.target.value.slice(0, 1500))} aria-label={label} className={FIELD_INPUT} />
       </div>
     );
-    // 保存できない理由（ボタンの下で伝える）
-    const saveBlock = sizeInvalid ? "サイズの数を直してください"
+    // 保存できない理由（ボタンの下で伝える）。検索では、何も指定していないときだけ案内する
+    const searchEmpty = searchMode && isEmptyFilterSearch(buildSearchCriteria());
+    const saveBlock = searchMode ? (sizeInvalid ? "サイズの数を直してください" : searchEmpty ? "条件かアクションを指定してください（指定した項目をすべて満たすフィルターを探します）" : null)
+      : sizeInvalid ? "サイズの数を直してください"
       : unsupported.length > 0 ? `Gmail のフィルターで表せない条件があります：${unsupported.join("、")}。条件を変えて作り直してください`
       : !rawMode && !query ? "条件を入れてください"
       : rawMode && !rawToSave ? "条件を入れてください"
@@ -442,8 +499,10 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
       : null;
     return (
       <>
-      <SubSheet open={editorOpen} onClose={() => setEditorOpen(false)} closeSelfOnly label={editing ? "フィルターを編集" : "新しいフィルター"} z="z-[65]"
-        footer={<SheetFooter><Button disabled={!filterToSave || isSaving} onClick={handleSaveClick}>{isSaving ? "保存しています…" : "保存"}</Button></SheetFooter>}>
+      <SubSheet open={editorOpen} onClose={() => setEditorOpen(false)} closeSelfOnly label={searchMode ? "フィルターを検索" : editing ? "フィルターを編集" : "新しいフィルター"} z="z-[65]"
+        footer={<SheetFooter>{searchMode
+          ? <Button disabled={searchEmpty || sizeInvalid} onClick={handleSearchClick}>検索</Button>
+          : <Button disabled={!filterToSave || isSaving} onClick={handleSaveClick}>{isSaving ? "保存しています…" : "保存"}</Button>}</SheetFooter>}>
         <div className="space-y-4">
           <CollapsibleSection title="条件" desc="キーワード・アドレス・添付・サイズなど" icon="filter" color="purple" open={conditionOpen} onToggle={() => setConditionOpen(v => !v)}>
           {rawMode ? (
@@ -456,7 +515,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
               {rawField("negatedQuery", "含まない")}
               <ThreeWayPick label="添付ファイル" value={rawCriteria.hasAttachment ? "yes" : "any"} yesLabel="あり" noLabel="なし"
                 onChange={(v) => setRawCriteria(prev => ({ ...prev, hasAttachment: v === "yes" ? true : undefined }))} />
-              <SizeAndChatsFields size={sizeInput} onSize={setSizeInput} excludeChats={excludeChats} onExcludeChats={setExcludeChats} />
+              <SizeAndChatsFields size={sizeInput} onSize={setSizeInput} excludeChats={excludeChats} onExcludeChats={setExcludeChats} allowAny={searchMode} />
               {!rawLocked && (
                 <button type="button" onClick={() => setRawMode(false)} className="text-xs font-bold text-primary hover:text-fg min-h-9 pointer-coarse:min-h-tap px-1">条件の画面に戻る</button>
               )}
@@ -500,14 +559,14 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
               {/* アドレス（受け取ったアドレス。検索の「アドレス」と同じ∨。自分のアドレスが2つ以上あるか、もう指定してあるときだけ） */}
               {(addressOptions.length >= 2 || ownAddrFilter.length > 0) && (
                 <PickField label="アドレス" value={pickSummary(addrPick, addressOptions, a => a)}
-                  footnote="選んだアドレスで受け取ったメールだけが対象になります。全部選ぶと、すべてのアドレス">
+                  footnote={searchMode ? "選んだアドレスを受け取ったアドレス条件に含むフィルターを探します。全部選ぶと指定なし" : "選んだアドレスで受け取ったメールだけが対象になります。全部選ぶと、すべてのアドレス"}>
                   <CheckList label="アドレス" picked={addrPick ?? addressOptions} onToggle={toggleAddress}
                     options={addressOptions.map(a => ({ value: a, label: missing.includes(a) ? <>{a}<span className="block text-[11px] text-danger-fg">見つからないアドレス（外すと条件から外れます）</span></> : a }))} />
                 </PickField>
               )}
               <ThreeWayPick label="添付ファイル" value={attachmentChoice} onChange={setAttachmentChoice} yesLabel="あり" noLabel="なし" />
               <ThreeWayPick label="未読・既読" value={unreadChoice} onChange={setUnreadChoice} yesLabel="未読" noLabel="既読" />
-              <SizeAndChatsFields size={sizeInput} onSize={setSizeInput} excludeChats={excludeChats} onExcludeChats={setExcludeChats} />
+              <SizeAndChatsFields size={sizeInput} onSize={setSizeInput} excludeChats={excludeChats} onExcludeChats={setExcludeChats} allowAny={searchMode} />
               <button type="button" onClick={switchToRaw} className="w-full text-left px-3 rounded-xl text-xs text-muted hover:text-fg hover:bg-hover min-h-9 pointer-coarse:min-h-tap">
                 Gmail の形式で入力する（任意の検索式・OR・ラベルなど、純正の作成画面と同じ欄）
               </button>
@@ -520,15 +579,15 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
           <div className="space-y-1">
             {check("archive", "受信トレイをスキップ（アーカイブする）")}
             {check("read", "既読にする")}
-            {canChooseUnread(editing ? gmailToActions(editing.filter.action || {}) : null) && check("unread", "未読にする", "Gmail のフィルターに無い実行です（以前の Re:Mail で作ったもの）。外すことをおすすめします")}
+            {(searchMode || canChooseUnread(editing ? gmailToActions(editing.filter.action || {}) : null)) && check("unread", "未読にする", searchMode ? undefined : "Gmail のフィルターに無い実行です（以前の Re:Mail で作ったもの）。外すことをおすすめします")}
             {check("star", "スターを付ける")}
             <div className="py-1">
-              <Checkbox checked={actions.label !== undefined} label="ラベルを付ける（1つまで）"
+              <Checkbox checked={actions.label !== undefined} label="ラベルを付ける（1つまで）" disabled={searchMode && userLabels.length === 0}
                 onChange={(on) => {
                   if (!on) { setActions(prev => ({ ...prev, label: undefined })); setNewLabelSelected(false); return; }
                   void app.actions.loadLabels(account);
                   if (userLabels[0]) { setNewLabelSelected(false); setActions(prev => ({ ...prev, label: userLabels[0].id })); }
-                  else { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }
+                  else if (!searchMode) { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }
                 }} />
               {actions.label !== undefined && (
                 <div role="radiogroup" aria-label="付けるラベル" className="ml-6 mt-1 space-y-0.5">
@@ -546,8 +605,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                       </button>
                     );
                   })}
-                  {/* 新しいラベル：入力欄の左のラジオを選んで保存すると、ラベル作成とフィルター保存をまとめて行う */}
-                  <div className={`w-full h-11 flex items-center gap-2 px-2 rounded text-left text-sm text-fg-2 hover:bg-hover focus-within:ring-1 focus-within:ring-primary ${newLabelSelected ? "bg-hover" : ""}`}>
+                  {/* 新しいラベル：入力欄の左のラジオを選んで保存すると、ラベル作成とフィルター保存をまとめて行う（検索では出さない） */}
+                  {!searchMode && <div className={`w-full h-11 flex items-center gap-2 px-2 rounded text-left text-sm text-fg-2 hover:bg-hover focus-within:ring-1 focus-within:ring-primary ${newLabelSelected ? "bg-hover" : ""}`}>
                     <button type="button" role="radio" aria-checked={newLabelSelected} aria-label="新しいラベルを作って付ける"
                       onClick={() => { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
                       className={`inline-flex items-center justify-center w-5 h-5 rounded-full border-2 flex-shrink-0 ${newLabelSelected ? "border-primary" : "border-line-strong"}`}>
@@ -558,8 +617,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                       onChange={(e) => { setNewLabelName(e.target.value); setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
                       onFocus={() => { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
                       className="flex-1 min-w-0 h-full bg-transparent text-sm text-fg-2 placeholder:text-faint focus:outline-none" />
-                  </div>
-                  {newLabelSelected && newLabelName.trim() && !cleanLabelName(newLabelName) && (
+                  </div>}
+                  {!searchMode && newLabelSelected && newLabelName.trim() && !cleanLabelName(newLabelName) && (
                     <div className="text-[11px] text-danger-fg px-2">ラベルの名前を確かめてください（225文字まで。「受信トレイ」などGmailの決まった名前は使えません）</div>
                   )}
                 </div>
@@ -581,9 +640,9 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
             </div>
           </div>
           </CollapsibleSection>
-          {editing && <div className="text-[11px] text-faint">編集は、元の Gmail のフィルターを消してから作り直します。</div>}
+          {!searchMode && editing && <div className="text-[11px] text-faint">編集は、元の Gmail のフィルターを消してから作り直します。</div>}
           {saveBlock && <div className="text-[11px] text-faint">{saveBlock}</div>}
-          {saveError && <div className="text-xs text-danger-fg">{saveError}</div>}
+          {!searchMode && saveError && <div className="text-xs text-danger-fg">{saveError}</div>}
         </div>
       </SubSheet>
       {/* 既存のメールにも実行するかの確認（削除確認モーダルと同じ見た目。×・←・戻るでは保存せず編集画面に戻る） */}
@@ -605,6 +664,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const state = app.state.filtersByAccount[acc];
   // 権限に同意していない（"scope"）アカウントも一覧は読めているので出す（上に再ログインの入口を出す）
   const filters: GmailFilter[] = filtersReadable(state) ? state.filters : [];
+  // 検索で絞り込んだ一覧（検索中は以前の Re:Mail のフィルターは判定できないので出さない）
+  const shownFilters = appliedSearch ? filters.filter(f => filterMatchesSearch(f, appliedSearch)) : filters;
   // 以前の Re:Mail のフィルターで、表せない条件を含むため Gmail へ移せなかったもの（D1 に残っている。消せる）
   const unconvertible = (app.state.unconvertibleFilters as { room: RoomKeyStr; account: string; name: string; reasons: string[] }[]).filter(u => sameAcc(u.account, acc));
   return (
@@ -614,9 +675,22 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
         <div className="space-y-2">
           <FilterAccessNotice account={acc} status={state?.status} sessionEmail={myEmail} onRetry={() => { void app.actions.loadFilters(acc); }} />
           {filtersReadable(state) && (
+            <button type="button" onClick={() => openSearch(acc)}
+              className="w-full min-h-12 rounded-full bg-sunken text-muted text-sm flex items-center gap-2 px-4 transition hover:bg-hover">
+              <SearchIcon /><span>フィルターを検索</span>
+            </button>
+          )}
+          {appliedSearch && (
+            <div className="flex items-center gap-2 bg-surface-2 rounded-xl px-3 py-2">
+              <span className="flex-1 min-w-0 text-xs text-fg-3">検索中：{shownFilters.length}件（全{filters.length}件）</span>
+              <button type="button" onClick={() => openSearch(acc)} className="text-xs font-bold text-primary hover:text-fg min-h-9 pointer-coarse:min-h-tap px-1">条件を変える</button>
+              <button type="button" onClick={() => setAppliedSearchState(null)} className="text-xs font-bold text-primary hover:text-fg min-h-9 pointer-coarse:min-h-tap px-1">解除</button>
+            </div>
+          )}
+          {filtersReadable(state) && (
             <>
-              {filters.length === 0 && <div className="text-xs text-faint text-center py-6">Gmail のフィルターはありません</div>}
-              {filters.map(f => {
+              {shownFilters.length === 0 && <div className="text-xs text-faint text-center py-6">{appliedSearch ? "当てはまるフィルターはありません" : "Gmail のフィルターはありません"}</div>}
+              {shownFilters.map(f => {
                 // 編集できないのは、チャットのアーカイブ（「解除」で扱う）と、転送など Re:Mail で設定できない実行・条件を含むもの（削除だけできる）
                 const editable = !chatArchiveOf(f) && !!gmailToActions(f.action || {}) && (!!parseGmailFilter(f) || !!sanitizeRawCriteria(f.criteria || {}));
                 return (
@@ -634,7 +708,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
               })}
             </>
           )}
-          {unconvertible.length > 0 && (
+          {!appliedSearch && unconvertible.length > 0 && (
             <div className="pt-2 space-y-2">
               <div className="text-xs font-bold text-pin">Gmail へ移せなかった以前の Re:Mail のフィルター（動いていません）</div>
               {unconvertible.map(u => (
