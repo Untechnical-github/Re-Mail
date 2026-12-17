@@ -86,16 +86,34 @@ export function movedBeyondSlop(dx: number, dy: number, slop: number = TAP_SLOP)
   return Math.hypot(dx, dy) > slop;
 }
 
+// 長押しドラッグ選択で指が一度でも進んだ範囲（visited）に、開始行（anchor）から
+// 今の指の行（current）までを足す。速く滑らせて間の行を飛ばしても範囲として含める
+export function extendDragSelectVisited(visited: readonly string[], rows: readonly string[], anchor: string, current: string): string[] {
+  const from = rows.indexOf(anchor);
+  const to = rows.indexOf(current);
+  if (from < 0 || to < 0) return [...visited];
+  const next = [...visited];
+  const seen = new Set(next);
+  for (const room of rows.slice(Math.min(from, to), Math.max(from, to) + 1)) {
+    if (!seen.has(room)) { seen.add(room); next.push(room); }
+  }
+  return next;
+}
+
 // 長押しドラッグ選択：長押し開始行（anchor）から今の指の行（current）までの範囲を、
-// 長押しした行と同じ向き（選ぶ／外す）にそろえる。範囲の外はドラッグ開始前の選択（base）のまま。
-// 指を開始位置へ戻すにつれて範囲が縮み、元の状態に戻る。開始位置を越えれば反対側の範囲になる
-export function dragSelectRange(base: readonly string[], rows: readonly string[], anchor: string, current: string, selecting: boolean): string[] {
+// 長押しした行と同じ向き（選ぶ／外す）にそろえる。
+// 選ぶ向きでは、指が一度進んでから戻った範囲（visited のうち今の範囲の外）は、
+// ドラッグ開始前から選ばれていたものも含めて解除する。指が進んでいない範囲は開始前の選択（base）のまま。
+// 外す向きでは今の範囲だけを外し、指を戻した分は開始前の状態に戻る。
+// 開始位置を越えれば反対側の範囲になる
+export function dragSelectRange(base: readonly string[], rows: readonly string[], anchor: string, current: string, selecting: boolean, visited: readonly string[] = []): string[] {
   const from = rows.indexOf(anchor);
   const to = rows.indexOf(current);
   if (from < 0 || to < 0) return [...base];
   const range = new Set(rows.slice(Math.min(from, to), Math.max(from, to) + 1));
   if (!selecting) return base.filter(id => !range.has(id));
-  const next = [...base];
+  const visitedSet = new Set(visited);
+  const next = base.filter(id => range.has(id) || !visitedSet.has(id));
   const seen = new Set(next);
   for (const room of range) if (!seen.has(room)) { seen.add(room); next.push(room); }
   return next;

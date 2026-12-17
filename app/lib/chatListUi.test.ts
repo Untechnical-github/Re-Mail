@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   avatarInitial, avatarHue, listTime, isChatActionRestricted, chatRowActions, movedBeyondSlop, TAP_SLOP,
-  swipeTabKeys, unreadCountOf, actionBarTabState, dragSelectRange, edgeScrollStep,
+  swipeTabKeys, unreadCountOf, actionBarTabState, dragSelectRange, extendDragSelectVisited, edgeScrollStep,
 } from "./chatListUi";
 import { isOwnMail } from "./groupEmails";
 
@@ -148,6 +148,24 @@ describe("dragSelectRange（長押しドラッグ選択。2026-12-18）", () => 
     expect(dragSelectRange(base, rows, "b", "c", false)).toEqual(["a", "d", "e"]);
     expect(dragSelectRange(base, rows, "b", "b", false)).toEqual(["a", "c", "d", "e"]);
     expect(dragSelectRange(base, rows, "c", "a", false)).toEqual(["d", "e"]);
+  });
+  it("進んだ範囲を覚え、間の行も含める", () => {
+    expect(extendDragSelectVisited(["b"], rows, "b", "d")).toEqual(["b", "c", "d"]);
+    expect(extendDragSelectVisited(["b", "c", "d"], rows, "b", "a")).toEqual(["b", "c", "d", "a"]);
+    expect(extendDragSelectVisited(["b"], rows, "x", "d")).toEqual(["b"]);
+  });
+  it("選ぶ向きでは、戻った範囲は開始前から選ばれていたものも解除する", () => {
+    const visited = ["b", "c", "d", "e"];
+    // b から e まで進んで c まで戻る。d・e は開始前から選ばれていても解除、進んでいない a はそのまま
+    expect(dragSelectRange(["a", "d", "e"], rows, "b", "c", true, visited)).toEqual(["a", "b", "c"]);
+    expect(dragSelectRange(["a", "d", "e"], rows, "b", "b", true, visited)).toEqual(["a", "b"]);
+    // 戻してから再び進めば、その範囲はまた選ばれる
+    expect(dragSelectRange(["a", "d", "e"], rows, "b", "d", true, visited)).toEqual(["a", "d", "b", "c"]);
+  });
+  it("反対方向へ越えたら、前に進んだ側の戻った範囲も解除する", () => {
+    const visited = ["c", "d", "e", "b", "a"];
+    expect(dragSelectRange(["d", "e"], rows, "c", "b", true, visited)).toEqual(["b", "c"]);
+    expect(dragSelectRange(["d", "e"], rows, "c", "a", true, visited)).toEqual(["a", "b", "c"]);
   });
   it("開始行・今の行が一覧に無ければ開始前のまま", () => {
     expect(dragSelectRange(["a"], rows, "x", "c", true)).toEqual(["a"]);
