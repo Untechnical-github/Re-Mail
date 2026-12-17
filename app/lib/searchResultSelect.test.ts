@@ -21,6 +21,19 @@ describe("検索結果の長押し選択", () => {
     // アバターの selected は同じ大きさの丸のまま中身だけチェックになる
     expect(read("app/components/kit.tsx")).toContain("selected = false");
   });
+  it("PCでもメール選択中に相手のアバターが消えず、選択中は場所の名前を出さない（2026-12-17）", () => {
+    const talk = read("app/components/TalkView.tsx");
+    expect(talk).toContain("const partnerAvatar = !isMe && <Avatar ");
+    expect(talk).not.toContain("(state.isMobile || !inMsgSelection)");
+    expect(talk).toContain("const showBoxName = !isCurrentBox;");
+    expect(talk).not.toContain("const showBoxName = inMsgSelection");
+  });
+  it("PCでチャットをホバーしてもアーカイブ・既読のボタンは出ない（2026-12-17）", () => {
+    const list = read("app/components/ChatList.tsx");
+    expect(list).not.toContain("hoverBar");
+    expect(list).not.toContain("group-hover:flex");
+    expect(list).not.toContain("rowActionsOf");
+  });
   it("ロゴは戻るボタンの場所を常に空けた右にあり、選択モードで動かない", () => {
     const list = read("app/components/ChatList.tsx");
     expect(list).toContain('className="w-9 h-9 pointer-coarse:w-tap pointer-coarse:h-tap flex-shrink-0"');

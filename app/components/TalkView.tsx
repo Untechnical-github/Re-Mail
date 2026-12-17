@@ -454,8 +454,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const isSelected = state.selectedIds.includes(email.id);
                     const senderName = email.from.split("<")[0].replace(/"/g, "").trim() || "Unknown";
                     const dateText = new Date(email.date).toLocaleString("ja-JP", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-                    // スマホは選択モード中もアバターの場所を残し、選んだものだけチェックに変える（吹き出しの位置が動かない。2026-12-17）。PCは従来どおり選択モード中は出さない
-                    const partnerAvatar = !isMe && (state.isMobile || !inMsgSelection) && <Avatar name={senderName} selected={state.isMobile && inMsgSelection && isSelected} className="w-8 h-8 text-sm mb-6" />;
+                    // 選択モード中もアバターは消さない。スマホは選んだものだけチェックに変え、PCはアバターのまま左にチェックを出す（2026-12-17）
+                    const partnerAvatar = !isMe && <Avatar name={senderName} selected={state.isMobile && inMsgSelection && isSelected} className="w-8 h-8 text-sm mb-6" />;
 
                     // 表示中の場所（受信箱＋送信済み）のメールか。ほかの場所のメールは、読み込みボタンを押すまで中身を出さない
                     // 「完全に非表示」の場所のメールは、出さず読み込みボタンも出さない（共通設定。README §13.2）
@@ -499,8 +499,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const isDeleteGrayedOut = state.selectionMode === "msg_delete" && (isTrash || isSent);
                     const isActionGrayedOut = isMsgArchiveGrayedOut || isSentMailMoveRestricted || isDeleteGrayedOut;
 
-                    // 場所は、選択中と、読み込みボタンで出したほかの場所のメールだけ文字で出す（色分けは廃止した）
-                    const showBoxName = inMsgSelection || !isCurrentBox;
+                    // 場所は、読み込みボタンで出したほかの場所のメールだけ文字で出す（選択中には出さない。2026-12-17）
+                    const showBoxName = !isCurrentBox;
 
                     const msgIdx = chatEmails.indexOf(email);
                     const isCollapsed = state.collapseLinesCount !== null && !state.expandedMsgIds.includes(email.id);
