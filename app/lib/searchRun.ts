@@ -92,8 +92,8 @@ export function emailMatchesSection(e: MailText, section: SearchSection, mode: S
 // 「検索」を押せるか（README §14.7）。キーワードがあれば押せる。キーワードが無いときは、十分に絞れる詳細条件があるか、
 // 場所で受信箱が選択されていないときだけ押せる（アドレス・タブ・場所・方向を変えただけでは押せない）。
 // 対象が多すぎる条件は、押せる理由にしない（2026-12-17 本人指示）：宛先の役割で To を含む選択、
-// メーリングリスト経由・転送メール・返信メールの「いいえ」、添付ファイル「なし」、リンク（あり／なしとも）、
-// 宛先の人数の下限0・上限1。
+// メーリングリスト経由（はい／いいえとも）、転送メール・返信メールの「いいえ」、添付ファイル「なし」、リンク（あり／なしとも）、
+// 宛先の人数の下限2未満の指定（上限だけの指定、下限1・上限1を含む）。
 // これらに、アドレス・タブ・場所・方向など「それだけでは検索されない条件」を足しただけでも押せない。
 export function canRunSearch(input: {
   keyword: string;
@@ -111,12 +111,12 @@ export function canRunSearch(input: {
   // 対象が多すぎる条件は、押せる理由にしない
   if (set.recipientRoles?.includes("to")) delete set.recipientRoles;
   if (set.recipientRole === "to") delete set.recipientRole;
-  if (set.isMailingList === false) delete set.isMailingList;
+  delete set.isMailingList;
   if (set.isForward === false) delete set.isForward;
   if (set.isReply === false) delete set.isReply;
   if (set.hasAttachment === false) delete set.hasAttachment;
   delete set.hasLink;
-  if (set.recipientCount?.max === 1 && (set.recipientCount.min === undefined || set.recipientCount.min <= 0)) delete set.recipientCount;
+  if (set.recipientCount && (set.recipientCount.min === undefined || set.recipientCount.min < 2)) delete set.recipientCount;
   return Object.keys(set).length > 0;
 }
 
