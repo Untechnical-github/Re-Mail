@@ -69,6 +69,8 @@ export function isActionBoxRestricted(action: FilterAction, box: FindBarBoxKey):
   // ゴミ箱にある送ったメールは場所がゴミ箱なので、削除はできないまま
   if (action === "archive") return box === "archive";
   if (action === "delete") return box === "trash";
+  // 移動は送信済みのメールには使えない（ゴミ箱・迷惑メールにある送ったメールは場所がそちらなので戻せる）
+  if (action === "move") return box === "sent";
   // 既読・未読にするは、どの場所のメールにも使える
   return false;
 }

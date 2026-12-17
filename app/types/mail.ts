@@ -39,7 +39,7 @@ export type ChatConfig = {
   filterLastAppliedAt?: string;
 };
 
-export type SelectionMode = "none" | "chat_select" | "msg_select" | "chat_archive" | "chat_delete" | "msg_archive" | "msg_delete" | "chat_pin";
+export type SelectionMode = "none" | "chat_select" | "msg_select" | "chat_archive" | "chat_delete" | "msg_archive" | "msg_delete" | "chat_pin" | "chat_move" | "msg_move";
 
 export type ModalState = {
   type: "confirm_delete" | "confirm_archive" | "confirm_unarchive" | "rename" | "confirm_unpin" | "categorized_action_select" | "select_reply_target" | "select_send_account" | "select_recipients" | "compose_new_chat" | "confirm_delete_group" | "search" | "account_menu" | "settings" | "label_edit";

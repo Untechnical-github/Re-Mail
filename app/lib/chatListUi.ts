@@ -34,10 +34,11 @@ export function listTime(date: Date | string | number, now: Date = new Date()): 
 
 type MailLike = Pick<Email, "labelIds" | "isMe">;
 
-// チャットのメールがすべて対象外のため使えない操作か（削除がゴミ箱・送ったメールだけのとき。メールが無ければ使える）
-export function isChatActionRestricted(action: "delete", emails: readonly MailLike[]): boolean {
+// チャットのメールがすべて対象外のため使えない操作か（削除はゴミ箱・送ったメールだけ、移動は送ったメールだけのとき。メールが無ければ使える）
+export function isChatActionRestricted(action: "delete" | "move", emails: readonly MailLike[]): boolean {
   if (emails.length === 0) return false;
-  return action === "delete" && emails.every(e => e.labelIds?.includes("TRASH") || e.labelIds?.includes("SENT") || e.isMe);
+  if (action === "delete") return emails.every(e => e.labelIds?.includes("TRASH") || e.labelIds?.includes("SENT") || e.isMe);
+  return emails.every(e => e.labelIds?.includes("SENT") || e.isMe);
 }
 
 // 一覧の未読の数（バッジと太字）。自分が送ったメール（isOwn。チャットへの分け方と同じ isOwnMail）は数えない。
@@ -49,11 +50,11 @@ export function unreadCountOf<T extends MailLike>(emails: readonly T[], isOwn: (
   return n;
 }
 
-export type ChatRowAct = "pin" | "unpin" | "archive" | "unarchive" | "read" | "unread" | "delete";
+export type ChatRowAct = "pin" | "unpin" | "archive" | "unarchive" | "read" | "unread" | "delete" | "move";
 
 // 1件のチャットに出す操作の向き。read は既読／未読にするメールが無ければ null（押せない）
 export function chatRowActions(s: { emails: readonly MailLike[]; readTargets: readonly MailLike[]; pinned: boolean; archived: boolean }): {
-  pin: "pin" | "unpin"; archive: "archive" | "unarchive"; read: "read" | "unread" | null; canDelete: boolean;
+  pin: "pin" | "unpin"; archive: "archive" | "unarchive"; read: "read" | "unread" | null; canDelete: boolean; canMove: boolean;
 } {
   const allRead = s.readTargets.every(e => !e.labelIds?.includes("UNREAD"));
   return {
@@ -61,6 +62,7 @@ export function chatRowActions(s: { emails: readonly MailLike[]; readTargets: re
     archive: s.archived ? "unarchive" : "archive",
     read: s.readTargets.length === 0 ? null : allRead ? "unread" : "read",
     canDelete: !isChatActionRestricted("delete", s.emails),
+    canMove: !isChatActionRestricted("move", s.emails),
   };
 }
 

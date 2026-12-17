@@ -1048,7 +1048,7 @@ export function useMailApp() {
 
   // 選択したチャット・メールへの操作と、開いたら既読にする は useMailboxActions.ts
   const {
-    applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, messageCopy,
+    applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
     enterSelectionMode, handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
   } = useMailboxActions({
     session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, labelOverridesRef,
@@ -1168,7 +1168,8 @@ export function useMailApp() {
       loadVacation: gmailSettings.loadVacation, saveVacation: gmailSettings.saveVacation, saveSendAs: gmailSettings.saveSendAs,
       setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, applyLabelsToIds,
       handleSend, openGmailDraftOthers: gmailInbound.openOthers, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
-      openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, exitAfterAction, enterSelectionMode, 
+      openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, exitAfterAction, enterSelectionMode, executeBatchMove,
+
       setChatCacheLimit,
       openEmailModal, closeEmailModal, toggleMsgExpand, applyReadToIds, getActionableEmails,
       openAttachmentModal, retryAttachmentModal, closeAttachmentModal,

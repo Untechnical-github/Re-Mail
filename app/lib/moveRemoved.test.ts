@@ -1,30 +1,40 @@
-// チャット・トーク・検索から「移動」と迷惑メール行きの入口を無くしたことの確認（2026-12-15）。
-// 画面の部品は単体で描画できないため、入口になる文字・値がソースに残っていないかを読んで確かめる
+// チャット・トーク・検索のアクションバーの「移動」を廃止前と同じ仕様で復活させたことの確認（2026-12-17）。
+// 画面の部品は単体で描画できないため、入口になる文字・値がソースにあるかを読んで確かめる
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
-const UI = ["app/components/ui.tsx", "app/components/ChatList.tsx", "app/components/TalkView.tsx", "app/components/modals/SearchModal.tsx", "app/components/modals/CategorizedActionSelect.tsx"];
 
-describe("移動の入口が無い（チャット一覧・トーク・検索）", () => {
-  it("アクションバー・検索のボタンや移動先の画面が無い", () => {
-    for (const f of UI) {
-      const src = read(f);
-      expect(src, f).not.toMatch(/label="移動"|renderLabel\("移動"|移動先|_move\b|"move"|FolderIcon|executeBatchMove/);
+describe("移動の入口がある（チャット一覧・トーク・検索。2026-12-17 復活）", () => {
+  it("一覧・トークのアクションバーに「移動」ボタンがある", () => {
+    const src = read("app/components/ui.tsx");
+    expect(src).toContain('renderLabel("移動"');
+    expect(src).toContain("FolderIcon");
+    expect(src).toContain("_move`");
+  });
+  it("検索のアクションバー（チャット・メールとも）に「移動」と移動先の画面がある", () => {
+    const src = read("app/components/modals/SearchModal.tsx");
+    expect(src.match(/label="移動"/g)).toHaveLength(2);
+    expect(src).toContain('label="移動先"');
+    expect(src).toContain('["SPAM", "迷惑メール"]');
+  });
+  it("確認画面（categorized_action_select）は場所ごとに移動先を選べる（受信箱・迷惑メール・ゴミ箱。アーカイブは出さない）", () => {
+    expect(read("app/hooks/useMailboxActions.ts")).toMatch(/categorized_action_select[^\n]*action: "move"/);
+    const src = read("app/components/modals/CategorizedActionSelect.tsx");
+    expect(src).toContain('"archive" | "delete" | "move"');
+    expect(src).toContain('MOVE_DEST_BOXES = ["INBOX", "SPAM", "TRASH"]');
+    expect(src).toContain("executeBatchMove");
+  });
+  it("迷惑メールへの移動は SPAM ラベルの付け外し（「報告」とは名乗らない）", () => {
+    expect(read("app/lib/mailboxOps.ts")).toContain('case "SPAM"');
+    for (const f of ["app/components/ui.tsx", "app/components/modals/SearchModal.tsx", "app/components/modals/CategorizedActionSelect.tsx"]) {
+      expect(read(f), f).not.toContain("迷惑メールとして報告");
     }
   });
-  it("迷惑メール行きのボタン・移動先が無い", () => {
-    for (const f of UI) expect(read(f), f).not.toMatch(/destination:\s*"SPAM"|\["SPAM", "迷惑メール"\]|"SPAM", label/);
-    expect(read("app/lib/mailboxOps.ts")).not.toMatch(/case "SPAM"/);
-  });
-  it("選択モードに移動が無い", () => {
-    expect(read("app/types/mail.ts")).not.toMatch(/chat_move|msg_move/);
-    expect(read("app/lib/mailAppHelpers.ts")).not.toMatch(/chat_move|msg_move/);
-  });
-  it("確認画面（categorized_action_select）はアーカイブと削除だけ", () => {
-    expect(read("app/hooks/useMailboxActions.ts")).not.toMatch(/categorized_action_select[^\n]*action: "move"/);
-    expect(read("app/components/modals/CategorizedActionSelect.tsx")).toContain('"archive" | "delete"');
+  it("選択モードに移動がある", () => {
+    expect(read("app/types/mail.ts")).toMatch(/chat_move/);
+    expect(read("app/types/mail.ts")).toMatch(/msg_move/);
   });
 });
 

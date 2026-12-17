@@ -73,8 +73,38 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   composer: ReactNode;
 }) {
   const { auth, state, actions, computed } = app;
-  // 開いているチャットのトークに出すメール：個人チャット・グループは全メール、ほかのタブはそのタブの対象メールだけ（lib/chatTabEmails.ts）
-  const chatEmails = state.selectedSender ? emailsForChatTab(computed.tabEmailFilter(state.activeChatTab), computed.groupedEmails[state.selectedSender] || []) : [];
+  // 開いているチャットのトークに出すメール：個人チャット・グループは全メール、ほかのタブはそのタブの対象メールだけ（lib/chatTabEmails.ts）。
+  // 検索バーで今フォーカスしている一致箇所のメールは、タブの対象外でも出す（∧∨でそこへスクロールして見せるため。2026-12-17）
+  const findTargetId = state.findBarOpen && state.findBarMatchIndex >= 0 ? computed.findBarMatches[state.findBarMatchIndex]?.id : undefined;
+  const chatEmails = (() => {
+    if (!state.selectedSender) return [];
+    const all = computed.groupedEmails[state.selectedSender] || [];
+    const list = emailsForChatTab(computed.tabEmailFilter(state.activeChatTab), all);
+    if (!findTargetId || list.some(e => e.id === findTargetId)) return list;
+    const target = all.find(e => e.id === findTargetId);
+    if (!target) return list;
+    return [...list, target].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  })();
+
+  // ∧∨（前へ／次へ）でフォーカスが移ったら、その一致箇所（オレンジの強調）が画面中央に来るようスクロールする。
+  // 読み込みボタンで出すメールは描画が1回遅れることがあるため、見つかるまで少し待って探し直す（2026-12-17）
+  useEffect(() => {
+    if (!state.findBarOpen || state.findBarMatchIndex < 0) return;
+    let cancelled = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const tryScroll = (attempt: number) => {
+      if (cancelled) return;
+      const mark = document.querySelector('mark[data-find-active="true"]');
+      if (mark) {
+        mark.scrollIntoView({ behavior: smoothScrollBehavior(), block: "center" });
+        return;
+      }
+      if (attempt < 6) timers.push(setTimeout(() => tryScroll(attempt + 1), 50));
+    };
+    const raf = requestAnimationFrame(() => requestAnimationFrame(() => tryScroll(0)));
+    return () => { cancelled = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- フォーカスの移動と、読み込みボタンで出したときだけ追う
+  }, [state.findBarOpen, state.findBarMatchIndex, state.revealedCrossPrompts]);
   const inMsgSelection = state.selectionMode.startsWith("msg_");
   // 吹き出しのスワイプ・長押しのメニュー・端からの戻るは、選択モード中は効かせない（長押しは選ぶ／外すになる）
   const gestures = state.selectionMode === "none";
@@ -430,7 +460,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     // 「完全に非表示」の場所のメールは、出さず読み込みボタンも出さない（共通設定。README §13.2）
                     // アーカイブ・迷惑メール・ゴミ箱タブでは、表示設定にかかわらずその場所のメールを直接出す
                     const inBoxTab = state.activeChatTab === "archive" || state.activeChatTab === "spam" || state.activeChatTab === "trash";
-                    if (!inBoxTab && isHiddenEmail({ ...email, accountId: mailAccount }, state.visibleBoxes)) return null;
+                    if (!inBoxTab && email.id !== findTargetId && isHiddenEmail({ ...email, accountId: mailAccount }, state.visibleBoxes)) return null;
                     const isCurrentBox = inBoxTab || isInVisibleBoxes({ ...email, accountId: mailAccount }, state.visibleBoxes);
                     // 場所の名前（色分けは廃止した。場所は文字で出す）
                     const boxName = BOX_LABELS[getFindBarBoxKey(email)];
@@ -461,11 +491,12 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const activeFindField = isCurrentFindTarget ? currentFindMatch!.field : undefined;
                     const activeFindIndex = isCurrentFindTarget ? currentFindMatch!.fieldIndex : undefined;
 
+                    const isSentMailMoveRestricted = state.selectionMode === "msg_move" && isSent;
                     // アーカイブ済み・送信済みのメールはアーカイブできない
                     const isMsgArchiveGrayedOut = state.selectionMode === "msg_archive" && (isArchive || isSent);
                     // 削除モード時、ゴミ箱にあるメールと送信済みメールはグレーアウトして選択不能にする
                     const isDeleteGrayedOut = state.selectionMode === "msg_delete" && (isTrash || isSent);
-                    const isActionGrayedOut = isMsgArchiveGrayedOut || isDeleteGrayedOut;
+                    const isActionGrayedOut = isMsgArchiveGrayedOut || isSentMailMoveRestricted || isDeleteGrayedOut;
 
                     // 場所は、選択中と、読み込みボタンで出したほかの場所のメールだけ文字で出す（色分けは廃止した）
                     const showBoxName = inMsgSelection || !isCurrentBox;

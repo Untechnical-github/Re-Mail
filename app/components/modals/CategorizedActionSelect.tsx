@@ -4,23 +4,26 @@ import { isShownEmail } from "../../lib/visibleBoxes";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
+import type { MoveGroup } from "../../lib/mailboxOps";
 import { Button, CheckMark, SheetFooter, SheetHeader } from "../kit";
 import { BOX_KEY_TO_LABEL, getFindBarBoxKey } from "../../lib/filterMatch";
 
 // 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル
 export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const action = modal.action as "archive" | "delete";
+  const action = modal.action as "archive" | "delete" | "move";
   const targetMode = modal.targetMode as "chat" | "msg";
   const targets = modal.targets as string[];
 
   const { groupedEmails } = app.computed;
-  const { setModal, setSelectedIds, safeBack, roomAccountEmail } = app.actions;
+  const { setModal, setSelectedIds, safeBack, executeBatchMove, roomAccountEmail } = app.actions;
   const { revealedCrossPrompts, visibleBoxes, linkedAccounts } = app.state;
   const mainEmail: string = app.auth?.session?.user?.email || "";
 
   const BOX_LABELS: Record<string, string> = {
     INBOX: "受信箱", ARCHIVE: "アーカイブ", SENT: "送信済み", SPAM: "迷惑メール", TRASH: "ゴミ箱"
   };
+  // アーカイブは移動先に出さない（専用の「アーカイブ」の操作で行う。README §14.5）
+  const MOVE_DEST_BOXES = ["INBOX", "SPAM", "TRASH"];
   const BOX_ORDER = ["INBOX", "ARCHIVE", "SENT", "SPAM", "TRASH"];
   // アカウント×保存場所を1つのキーにまとめる（このコンポーネント内だけのローカルなUI用キーのため、
   // roomKey.tsのencodeRoomKeyとは無関係の単純な区切り文字で構わない）
@@ -29,9 +32,10 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   const boxOf = (key: string) => key.slice(key.lastIndexOf(KEY_SEP) + KEY_SEP.length);
 
   const isBoxRestricted = (box: string): boolean => {
-    // アーカイブはアーカイブ済み、削除はゴミ箱のメールには使えない（filterMatch.ts の isActionBoxRestricted と同じ）
+    // アーカイブはアーカイブ済み、削除はゴミ箱、移動は送信済みのメールには使えない（filterMatch.ts の isActionBoxRestricted と同じ）
     if (action === "archive") return box === "ARCHIVE";
     if (action === "delete") return box === "TRASH";
+    if (action === "move") return box === "SENT";
     return false;
   };
 
@@ -87,9 +91,16 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
     allAvailableKeys.filter(key => !isBoxRestricted(boxOf(key)))
   );
 
+  // 移動アクション用: アカウント×場所ごとの移動先（key=source、value=destination box）
+  const [boxDestinations, setBoxDestinations] = useState<Record<string, string>>({});
+
   const toggleBox = (key: string) => {
     if (isBoxRestricted(boxOf(key))) return;
     setCheckedBoxes(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
+  };
+
+  const setBoxDest = (key: string, dest: string) => {
+    setBoxDestinations(prev => ({ ...prev, [key]: dest }));
   };
 
   const getFilteredTargets = (): string[] => {
@@ -105,12 +116,37 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   };
 
   const totalCheckedCount = checkedBoxes.reduce((sum, key) => sum + (boxCounts[key] || 0), 0);
-  const canProceed = totalCheckedCount > 0;
+  const moveReady = action !== "move" || checkedBoxes.filter(key => !isBoxRestricted(boxOf(key))).every(key => !!boxDestinations[key]);
+  const canProceed = totalCheckedCount > 0 && moveReady;
 
   const handleNext = () => {
     if (!canProceed) return;
     const filteredTargets = getFilteredTargets();
     setSelectedIds(filteredTargets);
+
+    if (action === "move") {
+      // 場所別移動先でグループ化し、直接実行
+      // アカウント×場所ごとに、そのアカウントとして移す（同じ ID のほかのアカウントのメールを動かさない）
+      const groups: MoveGroup[] = [];
+      checkedBoxes.forEach(key => {
+        const dest = boxDestinations[key];
+        if (!dest) return;
+        const box = boxOf(key);
+        const account = key.slice(0, key.lastIndexOf(KEY_SEP));
+        const ids: string[] = [];
+        if (targetMode === "msg") {
+          ids.push(...(boxMsgIds[key] || []));
+        } else {
+          (boxChatIds[key] || []).forEach((chatId: string) => {
+            const emails = groupedEmails[chatId as RoomKeyStr] || [];
+            emails.filter((e) => getEmailBox(e) === box && isRevealedEmail(e)).forEach((e) => ids.push(e.id));
+          });
+        }
+        if (ids.length > 0) groups.push({ ids, destination: dest, account });
+      });
+      executeBatchMove(groups);
+      return;
+    }
 
     if (action === "archive") {
       setModal({ type: "confirm_archive", targetMode, targets: filteredTargets });
@@ -122,6 +158,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   const actionTitle: Record<string, string> = {
     archive: "アーカイブするメールを選択",
     delete: "削除するメールを選択",
+    move: "移動するメールを選択",
   };
 
   return (
@@ -149,6 +186,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
                   const restricted = isBoxRestricted(box);
                   const checked = checkedBoxes.includes(key);
                   const count = boxCounts[key] || 0;
+                  const selectedDest = boxDestinations[key];
                   return (
                     <div
                       key={key}
@@ -175,6 +213,36 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
                           {restricted && <span className="text-xs text-dim">対象外</span>}
                         </span>
                       </button>
+
+                      {/* 移動アクションでチェック済みの場合: 移動先ボタンを表示 */}
+                      {action === "move" && checked && !restricted && (
+                        <div className="px-3 pb-3 flex flex-wrap gap-1.5">
+                          <span className="text-xs text-faint w-full mb-0.5">移動先:</span>
+                          {MOVE_DEST_BOXES.map(dest => {
+                            const isSame = dest === box;
+                            const isSelected = selectedDest === dest;
+                            return (
+                              <button
+                                key={dest}
+                                disabled={isSame}
+                                onClick={() => setBoxDest(key, dest)}
+                                className={`px-3 min-h-9 pointer-coarse:min-h-tap rounded-full text-xs font-bold border transition
+                                  ${isSame
+                                    ? "bg-sunken border-line text-dim cursor-not-allowed"
+                                    : isSelected
+                                      ? "bg-primary border-primary text-white"
+                                      : "bg-surface border-line text-muted hover:border-primary hover:text-fg"
+                                  }`}
+                              >
+                                {BOX_LABELS[dest]}
+                              </button>
+                            );
+                          })}
+                          {!selectedDest && (
+                            <span className="text-xs text-yellow-500/80 w-full mt-0.5">移動先を選んでください</span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -188,7 +256,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
         )}
       </div>
 
-      <SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{`次へ (${totalCheckedCount}件)`}</Button></SheetFooter>
+      <SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{action === "move" ? `移動する (${totalCheckedCount}件)` : `次へ (${totalCheckedCount}件)`}</Button></SheetFooter>
     </div>
   );
 }

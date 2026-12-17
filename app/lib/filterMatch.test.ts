@@ -95,7 +95,10 @@ describe("未読・既読の条件", () => {
     expect(isActionBoxRestricted("archive", "sent")).toBe(false);
     expect(isActionBoxRestricted("delete", "sent")).toBe(false);
     expect(isActionBoxRestricted("delete", "trash")).toBe(true);
-    expect(isActionBoxRestricted("move", "sent")).toBe(false);
+    expect(isActionBoxRestricted("move", "sent")).toBe(true);
+    expect(isActionBoxRestricted("move", "inbox")).toBe(false);
+    expect(isActionBoxRestricted("move", "trash")).toBe(false);
+    expect(isActionBoxRestricted("move", "spam")).toBe(false);
   });
 });
 

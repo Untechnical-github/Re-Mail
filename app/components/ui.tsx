@@ -40,6 +40,7 @@ export const HighlightText = ({ text, highlight, field, matchCountBefore = 0, ac
             key={i}
             data-field={field}
             data-match-index={globalIdx}
+            data-find-active={isActive ? "true" : undefined}
             className={isActive ? "bg-highlight-active text-black font-bold px-0.5 rounded-sm" : "bg-highlight text-black font-bold px-0.5 rounded-sm"}
           >
             {part}
@@ -335,6 +336,14 @@ export function CopyIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+export function FolderIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z" />
+    </svg>
+  );
+}
+
 export function TrashIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -486,7 +495,7 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
         if (action === "pin" || action === "archive" || action === "star") return false;
         // 一覧の行の長押しメニューと同じ決まり（app/lib/chatListUi.ts）
         const chatEmails: Email[] = app.computed.groupedEmails[id as RoomKeyStr] || [];
-        if (action === "delete") return isChatActionRestricted(action, chatEmails);
+        if (action === "delete" || action === "move") return isChatActionRestricted(action, chatEmails);
       } else {
         // 開いているチャットのアカウントの写しで判定する（連携アカウントどうしで同じ ID のメールがあり、ID だけだとほかのアカウントの写しを見る）
         const msg = app.actions.messageCopy(id);
@@ -495,7 +504,7 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
         // スターはどの場所のメールにも付けられる（純正 Gmail と同じ）。アーカイブはアーカイブ済み、削除はゴミ箱、移動は送信済みのメールには使えない（送信済みのアーカイブ・削除は 2026-12-14 から使える）
         // アーカイブタブでは「アーカイブ解除」になるので、アーカイブ済みのメールでも押せる（2026-12-17）
         if (action === "archive" && app.state.activeChatTab === "archive") return false;
-        if (action === "archive" || action === "delete") return isActionBoxRestricted(action, getFindBarBoxKey(msg));
+        if (action === "archive" || action === "delete" || action === "move") return isActionBoxRestricted(action, getFindBarBoxKey(msg));
       }
       return false;
     });
@@ -666,6 +675,11 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
           {renderLabel("ラベル", <LabelIcon className={iconSize} />, true)}
         </button>
       )}
+
+      {/* 移動（場所ごとの確認画面で、場所ごとに移動先を選ぶ。アーカイブは移動先に出さない。2026-12-17 に復活） */}
+      <button onClick={() => handleMenuBarClick(`${modePrefix}_move`)} className={getBtnClass("move")}>
+        {renderLabel("移動", <FolderIcon className={iconSize} />, true)}
+      </button>
 
       {/* アーカイブ（Gmail のアーカイブ。Re:Mail 独自の非表示は廃止した）。メールはその1通だけ、チャットは今までのメールすべて＋これから届くメール。
           選んだチャットがすべてアーカイブ済みなら「アーカイブ解除」。アーカイブタブでは常に「アーカイブ解除」で、

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo, type TouchEvent } from "react";
-import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, ReadIcon, StarIcon, LabelIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
+import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, ReadIcon, StarIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
 import { searchBoxDefaults } from "../../lib/visibleBoxes";
 import { decodeRoomKey, keysOf, type RoomKeyStr } from "../../lib/roomKey";
 import { mailIdentity } from "../../lib/historySync";
@@ -7,13 +7,14 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
 import { EMPTY_SEARCH_MARKS, searchAddressOptions, accountsForAddresses, matchesSelectedAddress } from "../../lib/searchMarks";
-import { EMPTY_ADVANCED, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, MAX_SEARCH_SIZE_MB, searchBoxesWithSent, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, rangeInverted, sameBoxes, searchAdvanced, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
+import { EMPTY_ADVANCED, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, MAX_SEARCH_SIZE_MB, searchBoxesWithSent, emailMatchesAdvanced, emailsNeedingBodyForAdvanced, hasAdvanced, matchesBoxes, rangeInverted, searchAdvanced, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
 import { emailInSearchTabs, roomInSearchTabs, searchTabChoices } from "../../lib/searchTab";
 import { pickFilter, pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 import { customTabName, customTabValue } from "../../lib/customTabs";
 import { labelTabDisplayName } from "../../lib/labelTabs";
 import { ALL_ACCOUNT_TAB } from "../../lib/accountTabs";
-import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllKeys, toggleKey, selectionKind, canToggleKind, singleMail, singleRoom, type SearchBulkAction } from "../../lib/searchSelection";
+import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllKeys, toggleKey, selectionKind, canToggleKind, singleMail, singleRoom, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
+import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { SearchConditionForm } from "./AdvancedConditionsEditor";
 import { planServerSearch, targetQuery } from "../../lib/searchQuery";
 import { SEARCH_TARGET_LABELS, searchTargetChoices, SEARCH_MODE_LABELS, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
@@ -57,7 +58,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const [applied, setApplied] = useState<AppliedSearch | null>(null);
   const [sortOrder, setSortOrder] = useState<SearchSort>("newest");
   // 場所の絞り込みの初期値は、表示中の場所にアーカイブを足したもの（アーカイブしたチャットは検索から開くため。visibleBoxes.ts の searchBoxDefaults）
-  // 場所は「詳細条件」の中で選ぶ（何も選ばなければすべての場所）。初期値から変えたら、語が無くてもそれだけで探せる
+  // 場所は「詳細条件」の中で選ぶ（何も選ばなければすべての場所）。受信箱が選択されていなければ、語が無くても探せる（下の canSearch）
   // 場所の選択肢に送信済みは無い（方向で選ぶ）。初期値のまま探すときだけ、一覧に出している送信済みも含める（searchBoxesWithSent）
   const defaultBoxesAll = (): BoxKey[] => {
     const d = searchBoxDefaults({ inbox: checkInbox, archive: checkArchive, sent: checkSent, spam: checkSpam, trash: checkTrash });
@@ -94,7 +95,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const setForServer = matchAdvanced.conditionSets[0];
   // 検索結果のメールの選択（アカウント＋ID。lib/searchSelection.ts）と、まとめて操作するときの画面
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [bulkPanel, setBulkPanel] = useState<"none" | "delete" | "labels" | "rename" | "archive">("none");
+  const [bulkPanel, setBulkPanel] = useState<"none" | "move" | "delete" | "labels" | "rename" | "archive">("none");
   // 選んだチャット（アドレス・名前の結果。RoomKeyStr）。メールと混ぜて選ばない（最初に選んだ種類で固定。lib/searchSelection.ts の selectionKind）
   const [selectedRooms, setSelectedRooms] = useState<Set<string>>(new Set());
   const [renameValue, setRenameValue] = useState("");
@@ -207,14 +208,15 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const serverPlan = { enabled: basePlan.enabled || !!targetTerm || !!roomTerm, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm || !!roomTerm };
   // 下限が上限を超えた数字の範囲（宛先の人数・添付のサイズ）があるときは押せない（欄の下で伝える）
   const rangeError = rangeInverted(set0.recipientCount, MAX_SEARCH_RECIPIENTS) || rangeInverted(set0.sizeRangeMb, MAX_SEARCH_SIZE_MB);
-  // 「検索」を押せるか：語があるか、アドレス・タブ・方向のほかの詳細条件があるか、場所を初期値から変えた
-  // （受信箱を選ばずアーカイブ・迷惑メール・ゴミ箱だけでも、その場所のメールを探せる。2026-12-17。取り込みも場所の検索式でその場所を対象にする）
+  // 「検索」を押せるか：語があるか、アドレス・タブ・場所・方向のほかの詳細条件があるか。
+  // アドレス・タブ・場所・方向を変えただけでは押せない。ただし場所で受信箱が選択されていないとき
+  // （アーカイブ・迷惑メール・ゴミ箱だけ／その組み合わせ／何も選ばない）は、語が無くてもその場所のメールを探せる（2026-12-17 本人訂正）
   const otherSet: AdvancedSet = { ...setForServer };
   delete otherSet.boxes;
   delete otherSet.direction;
   const hasOtherCondition = Object.keys(otherSet).length > 0;
-  const boxesChanged = !sameBoxes(boxes, defaultBoxes());
-  const canSearch = !rangeError && (!!kwLower || hasOtherCondition || boxesChanged);
+  const inboxNotSelected = !boxes.includes("inbox");
+  const canSearch = !rangeError && (!!kwLower || hasOtherCondition || inboxNotSelected);
   // 選んだタブに出るチャットと、タブの対象メールの判定（一覧と同じ useMailApp の listForChatTab・tabEmailFilter。アドレスのタブは「すべて」で見る）。
   // タブごとのチャットの集合は1回の判定の中で使い回す
   const tabRoomsCache = () => {
@@ -543,8 +545,8 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const clearSelection = () => { setSelected(new Set()); setSelectedRooms(new Set()); setBulkPanel("none"); };
 
   // 選んだメールにまとめて操作する（アカウントごとに Gmail へ送る。場所で使えないもの・すでにその状態のものは除く。lib/searchSelection.ts）
-  const runBulk = (action: SearchBulkAction) => {
-    const targets = bulkTargets(action, chosen, mainEmail);
+  const runBulk = (action: SearchBulkAction, moveTo?: MoveTarget) => {
+    const targets = bulkTargets(action, chosen, mainEmail, moveTo);
     const n = bulkCount(targets);
     if (n === 0) { app.actions.showInfoToast("対象になるメールがありません（場所で使えない操作か、すでにその状態です）", 3000); return; }
     targets.forEach((ids, account) => {
@@ -552,6 +554,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
       else if (action === "star" || action === "unstar") app.actions.applyStarToIds(ids, action === "star", account);
       else if (action === "delete") app.actions.applyDeleteToIds(ids, account);
       else if (action === "read" || action === "unread") app.actions.applyReadToIds(ids, action === "read", account);
+      else if (action === "move" && moveTo) app.actions.applyMoveToIds([{ ids, destination: moveTo, account }]);
     });
     clearSelection();
   };
@@ -599,6 +602,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
               <ActionBarButton plain label="名前変更" icon={<EditIcon className={ACTION_BAR_ICON} />} disabled={!oneRoom} onClick={() => { if (oneRoom) { setRenameValue(app.actions.roomDisplayName(oneRoom as RoomKeyStr)); setBulkPanel("rename"); } }} />
               <ActionBarButton label={allRead(roomEmails) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} disabled={roomEmailsN === 0} onClick={runRoomRead} />
               <ActionBarButton label={allPinned ? "ピン解除" : "ピン留め"} icon={<PinIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runRoomAction(allPinned ? "unpin" : "pin")} />
+              <ActionBarButton label="移動" icon={<FolderIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel(p => (p === "move" ? "none" : "move"))} />
               <ActionBarButton label={allArchived ? "アーカイブ解除" : "アーカイブ"} icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel("archive")} />
               <ActionBarButton label="削除" icon={<TrashIcon className={ACTION_BAR_ICON} />} count={n} danger onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} />
             </>
@@ -610,6 +614,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
               <ActionBarButton label={allRead(chosen) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runBulk(allRead(chosen) ? "unread" : "read")} />
               <ActionBarButton label={allStarred(chosen) ? "スター解除" : "スター"} icon={<StarIcon className={ACTION_BAR_ICON} filled={allStarred(chosen)} />} count={n} onClick={() => runBulk(allStarred(chosen) ? "unstar" : "star")} />
               <ActionBarButton label="ラベル" icon={<LabelIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel("labels")} />
+              <ActionBarButton label="移動" icon={<FolderIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel(p => (p === "move" ? "none" : "move"))} />
               <ActionBarButton label="アーカイブ" icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runBulk("archive")} />
               <ActionBarButton label="削除" icon={<TrashIcon className={ACTION_BAR_ICON} />} count={n} danger onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} />
             </>
@@ -727,6 +732,17 @@ export function SearchModal({ app }: { app: MailAppHook }) {
         </div>
         </>
       )}
+      {/* 移動先（選ぶとそのまま移す。主ボタンが無いので、フッターのボタンは置かない。← で検索に戻る。2026-12-17 に復活） */}
+      <SubSheet open={bulkPanel === "move" && kind !== null} onClose={() => setBulkPanel("none")} label="移動先">
+          {([["INBOX", "受信箱"], ["ARCHIVE", "アーカイブ"], ["SPAM", "迷惑メール"], ["TRASH", "ゴミ箱"]] as const).map(([d, label]) => (
+            <button key={d} type="button" onClick={() => runBulk("move", d)}
+              className="w-full flex items-center justify-between min-h-tap px-3 rounded-xl text-left text-sm text-fg-2 hover:bg-hover">
+              <span>{label}</span><span className="text-xs text-faint">{bulkCount(bulkTargets("move", chosen, mainEmail, d))}件</span>
+            </button>
+          ))}
+          {/* 送信済みのメールは移動できない（isActionBoxRestricted。アーカイブ・削除はできる） */}
+          {chosen.some(e => getFindBarBoxKey(e) === "sent") && <div className="px-3 pt-1 text-xs text-muted">送信済みのメールは移動できないため、件数に入りません（アーカイブ・削除はできます）。</div>}
+      </SubSheet>
       {/* 削除の確認（削除するは右下。やめるときは ←） */}
       <SubSheet open={bulkPanel === "delete" && kind !== null} onClose={() => setBulkPanel("none")} label="削除の確認"
         footer={<SheetFooter><Button variant="danger" onClick={() => (kind === "room" && allGroups ? runRoomAction("deleteGroups") : runBulk("delete"))}>削除する</Button></SheetFooter>}>

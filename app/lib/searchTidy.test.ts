@@ -229,9 +229,10 @@ describe("8・10. 宛先の人数・添付のサイズは数字だけの下限�
     expect(f).not.toContain("宛て先の人数");
     expect(f).toContain("下限が上限を超えています");
     expect(search()).toContain("const canSearch = !rangeError && ");
-    // 場所を初期値から変えただけ（受信箱を選ばずアーカイブ・迷惑メール・ゴミ箱だけ）でも検索できる（2026-12-17）
-    expect(search()).toContain("const boxesChanged = !sameBoxes(boxes, defaultBoxes());");
-    expect(search()).toContain("!!kwLower || hasOtherCondition || boxesChanged");
+    // アドレス・タブ・場所・方向を変えただけでは検索できない。ただし場所で受信箱が選択されていないときは除く（2026-12-17 本人訂正）
+    expect(search()).toContain('const inboxNotSelected = !boxes.includes("inbox");');
+    expect(search()).toContain("!!kwLower || hasOtherCondition || inboxNotSelected");
+    expect(search()).not.toContain("boxesChanged");
   });
 });
 

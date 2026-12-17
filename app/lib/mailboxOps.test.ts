@@ -5,9 +5,9 @@ describe("labelChangeFor", () => {
   it("アーカイブは受信箱・ゴミ箱・迷惑メールから外すだけ（付けるラベルは無い）", () => {
     expect(labelChangeFor("ARCHIVE")).toEqual({ addLabelIds: [], removeLabelIds: ["INBOX", "TRASH", "SPAM"] });
   });
-  it("受信箱・ゴミ箱は、そのラベルを付けてほかの2つを外す。迷惑メールへの移動は無い（廃止）", () => {
+  it("受信箱・迷惑メール・ゴミ箱は、そのラベルを付けてほかの2つを外す（迷惑メールへの移動は2026-12-17に復活）", () => {
     expect(labelChangeFor("INBOX")).toEqual({ addLabelIds: ["INBOX"], removeLabelIds: ["TRASH", "SPAM"] });
-    expect(labelChangeFor("SPAM")).toBeNull();
+    expect(labelChangeFor("SPAM")).toEqual({ addLabelIds: ["SPAM"], removeLabelIds: ["INBOX", "TRASH"] });
     expect(labelChangeFor("TRASH")).toEqual({ addLabelIds: ["TRASH"], removeLabelIds: ["INBOX", "SPAM"] });
   });
   it("知らない移動先・未指定は null（何も変えずに成功と返さないため）", () => {

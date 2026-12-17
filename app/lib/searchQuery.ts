@@ -127,7 +127,7 @@ export function targetQuery(targets: readonly string[], mode: string, keyword: s
 }
 
 export type ServerSearchPlan = {
-  // 「検索」を押せるか（語・印・詳細条件があるか、場所を初期値から変えた）
+  // Gmail 本体へ探しにいくか（語・印・詳細条件があるか、場所を初期値から変えた。ボタンを押せるかは SearchModal の canSearch）
   enabled: boolean;
   // 語に足す検索式
   terms: string;

@@ -33,7 +33,7 @@
   --rm-danger-fg: #FF8B8F;
   --rm-pin: #FFD866;
   --rm-highlight: #FFE27A;
-  --rm-highlight-active: #FFB020;
+  --rm-highlight-active: #FF7A00;
   /* 影（最小限）・ヘッダーの半透明 */
   --rm-shadow-pop: 0 8px 24px rgb(0 0 0 / 0.35);
   --rm-shadow-sheet: 0 -8px 32px rgb(0 0 0 / 0.4);
@@ -68,7 +68,7 @@ html[data-theme="light"] {
   --rm-danger-fg: #C92A30;
   --rm-pin: #A07800;
   --rm-highlight: #FFE27A;
-  --rm-highlight-active: #FFB020;
+  --rm-highlight-active: #FF7A00;
   --rm-shadow-pop: 0 8px 24px rgb(40 24 96 / 0.14);
   --rm-shadow-sheet: 0 -8px 32px rgb(40 24 96 / 0.16);
   --rm-glass: rgb(255 255 255 / 0.8);
