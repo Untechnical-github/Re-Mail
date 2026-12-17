@@ -1145,7 +1145,7 @@ export function useMailApp() {
     auth: { session, status },
     state: {
       emails, isLoading, selectedSender, chatConfigs: roomConfigs, customTabs, hiddenTabs, labelTabs, sendUndoSeconds, pendingSend,
-      notifyStatus: notify.notifyStatus, notifyAccounts: notify.notifyAccounts, notifyBusy: notify.notifyBusy, notifyError: notify.notifyError,
+      notifyStatus: notify.notifyStatus, notifyAccounts: notify.notifyAccounts, notifyEnabled: notify.notifyEnabled, notifyPermission: notify.notifyPermission, notifySubscribed: notify.notifySubscribed, notifyBusy: notify.notifyBusy, notifyError: notify.notifyError,
       isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, uiPrefs, resolvedTheme, accountSettings, commonMailSettings,
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
@@ -1168,7 +1168,7 @@ export function useMailApp() {
       setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, setFindBarDirection,
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
       loadVacation: gmailSettings.loadVacation, loadLanguage: gmailSettings.loadLanguage, saveVacation: gmailSettings.saveVacation, saveLanguage: gmailSettings.saveLanguage, saveSendAs: gmailSettings.saveSendAs,
-      setAccountNotify: notify.setAccountNotify, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, unarchiveRows, loadLabels, createLabel, applyLabelsToIds,
+      setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, unarchiveRows, loadLabels, createLabel, applyLabelsToIds,
       handleSend, openGmailDraftOthers: gmailInbound.openOthers, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, exitAfterAction, enterSelectionMode, 
       setChatCacheLimit,

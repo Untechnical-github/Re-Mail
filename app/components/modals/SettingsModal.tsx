@@ -16,7 +16,7 @@ import { ArchiveList } from "./ArchiveList";
 import { BoxListPage } from "./BoxMailList";
 import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_KEY, DISPLAY_BOX_KEYS, boxDisplayMode } from "../../lib/visibleBoxes";
 import { ResetSelect } from "./ResetSelect";
-import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, ACCOUNT_COLORS, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
+import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
 
 // 自分のアドレス（README §7.7）：Gmail の sendAs（自動で読み込む）と、手で足したアドレス（sendAs に無い、転送されてくるアドレスなど）を同じ一覧に出す。
 // 受信専用・送信専用の区別は 2026-12-14 に画面から消した（手で足したアドレスもほかと同じ自分のアドレス。保存の名前は receiveOnlyAddresses のまま）。
@@ -72,7 +72,7 @@ function OwnAddressesPage({ app, account, onBack }: { app: MailAppHook; account:
   );
 }
 
-// 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「表示」「操作」「タブ」「アカウント」に入り、フィルターはアカウントごとの画面の中に入り、
+// 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「表示」「操作」「タブ」「通知」「アカウント」に入り、フィルターはアカウントごとの画面の中に入り、
 // フィルター・タブの編集・アーカイブ・迷惑メール・ゴミ箱・設定のリセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
 // 開いている画面の積み重ねは modal.settingsStack（types/mail.ts の SettingsPage）。1画面進むごとにブラウザの履歴を1つ積み（{ action: "modal", settingsDepth }）、
 // ← はブラウザの戻ると同じ（history.back()。popstate で useMailApp の modalAfterPop が積み重ねを戻った先の深さに揃える）。
@@ -138,6 +138,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   if (!gone && top.page === "display") return <SheetPage title="表示" onBack={onBack}><DisplaySettings app={app} /></SheetPage>;
   if (!gone && top.page === "operation") return <SheetPage title="操作" onBack={onBack}><OperationSettings app={app} onReset={() => push({ page: "reset" })} /></SheetPage>;
   if (!gone && top.page === "tabs") return <SheetPage title="タブ" onBack={onBack}><TabSettings app={app} onEditTabs={() => push({ page: "tabEdit", step: "list" })} /></SheetPage>;
+  if (!gone && top.page === "notifications") return <SheetPage title="通知" onBack={onBack}><NotificationSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
   if (!gone && top.page === "account") {
     const a = top.account;
     return (
@@ -152,8 +153,9 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
     <SheetPage title="設定" onBack={gone ? onBack : undefined}>
         <SettingsGroup title="共通" footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
           <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="表示" desc="並び順・テーマ・文字サイズ・宛先と場所の表示" onClick={() => push({ page: "display" })} />
-          <SettingsRow icon={<RowIcon name="enter" color="gray" />} title="操作" desc="送信・下書き・既読・通知・リセット" onClick={() => push({ page: "operation" })} />
+          <SettingsRow icon={<RowIcon name="enter" color="gray" />} title="操作" desc="送信・下書き・既読・リセット" onClick={() => push({ page: "operation" })} />
           <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="タブ" desc="起動時のタブ・アドレスと種類のタブ" onClick={() => push({ page: "tabs" })} />
+          <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知（この端末）" onClick={() => push({ page: "notifications" })} />
         </SettingsGroup>
         <SettingsGroup title="アカウント" footer="アカウントごとの設定です。そのアカウントのメールにだけ使われます">
           {accounts.map(a => (
@@ -208,7 +210,7 @@ function DisplaySettings({ app }: { app: MailAppHook }) {
   );
 }
 
-// 共通設定（操作）：送信・下書き・既読・通知・リセット
+// 共通設定（操作）：送信・下書き・既読・リセット
 function OperationSettings({ app, onReset }: { app: MailAppHook; onReset: () => void }) {
   return (
       <>
@@ -234,20 +236,58 @@ function OperationSettings({ app, onReset }: { app: MailAppHook; onReset: () => 
             desc="オンにすると、メールを開いて詳細を表示したとき、そのメールを Gmail でも既読にします"
             checked={!!app.state.commonMailSettings.autoReadOnOpenMail} onChange={(on) => app.actions.setCommonMailSetting({ autoReadOnOpenMail: on })} />
         </SettingsGroup>
-        {/* 新着の通知（この端末）。アカウントごとのオン／オフは各アカウントのページ */}
-        <SettingsGroup title="新着メールの通知（この端末）" footer="アカウントごとに、各アカウントのページでオンにします。通知には差出人と件名だけを出し、本文は出しません">
-          <SettingsRow icon={<RowIcon name="bell" color="red" />} title={(app.state.notifyStatus as NotifyStatus) !== "ready"
-            ? <span className="text-pin">{NOTIFY_STATUS_TEXT[app.state.notifyStatus as NotifyStatus]}</span>
-            : (app.state.notifyAccounts as string[]).length > 0 ? `この端末で通知しているアカウント：${(app.state.notifyAccounts as string[]).length}件` : "この端末では、どのアカウントも通知していません"} />
-          {(app.state.notifyAccounts as string[]).length > 0 && (
-            <SettingsRow title="この端末の通知をすべて止める" danger onClick={() => { void app.actions.disableNotificationsOnDevice(); }} chevron={false} />
-          )}
-        </SettingsGroup>
         {/* 設定のリセット（アクションバーから移した）。全アカウントのチャットのピン留め・名前変更を選んで元に戻す（メッセージのスターは対象外） */}
         <SettingsGroup title="設定のリセット" footer="全アカウントのチャットのピン留めと名前変更を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールは変わりません">
           <SettingsRow icon={<RowIcon name="reset" color="red" />} title="リセットする項目を選ぶ" danger onClick={onReset} />
         </SettingsGroup>
         </>
+  );
+}
+
+
+// 共通設定（通知）：この端末の新着通知。全体のオン／オフとアカウントごとのオン／オフ（全体オフの間もアカウントごとの設定は保持する。README §13.16）
+function NotificationSettings({ app, accounts, nameOf, avatarSrc }: {
+  app: MailAppHook; accounts: string[]; nameOf: (a: string) => string | undefined; avatarSrc: (a: string) => string;
+}) {
+  const st = app.state.notifyStatus as NotifyStatus;
+  const enabled = !!app.state.notifyEnabled;
+  const permission = app.state.notifyPermission as string;
+  const subscribed = app.state.notifySubscribed as boolean | null;
+  const permissionText = st === "unsupported" || st === "ios-install" || st === "not-configured"
+    ? NOTIFY_STATUS_TEXT[st]
+    : permission === "granted" ? "許可されています"
+    : permission === "denied" ? NOTIFY_STATUS_TEXT.denied
+    : "まだ許可されていません（オンにすると聞きます）";
+  const subscribedText = subscribed === null ? "確認しています…"
+    : subscribed ? "この端末に登録されています"
+    : enabled && (app.state.notifyAccounts as string[]).length > 0 ? "この端末に登録されていません"
+    : "この端末に登録されていません（通知は届きません）";
+  return (
+    <>
+      <SettingsGroup title="全体（この端末）"
+        footer={<>{app.state.notifyError && <span className="block text-danger-fg mb-1">{app.state.notifyError}</span>}全体をオフにすると、どのアカウントもこの端末に通知しません。アカウントごとの設定はそのまま残り、全体をオンに戻すと元の状態に戻ります。通知には差出人と件名だけを出し、本文は出しません。ほかの端末では、その端末で設定します</>}>
+        <ToggleRow icon={<RowIcon name="bell" color="red" />} title="新着メールの通知" checked={enabled}
+          disabled={app.state.notifyBusy || (!enabled && st !== "ready")}
+          onChange={(next) => { void app.actions.setNotifyEnabled(next); }} />
+        <SettingsRow title="この端末の通知の許可" value={permissionText} />
+        <SettingsRow title="この端末の登録" value={subscribedText} />
+      </SettingsGroup>
+      <SettingsGroup title="アカウントごと（この端末）"
+        footer={enabled ? "オンにしたアカウントの受信箱に届いた新着を、Re:Mail を開いていないときもこの端末に通知します" : "全体がオフの間は通知しません。ここで変えた設定は、全体をオンに戻したときに使われます"}>
+        {accounts.map(a => {
+          const on = (app.state.notifyAccounts as string[]).includes(a.toLowerCase());
+          const name = nameOf(a);
+          return (
+            <ToggleRow key={a}
+              icon={/* eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ） */
+                <img src={avatarSrc(a)} alt="" referrerPolicy="no-referrer" className="w-9 h-9 rounded-full flex-shrink-0" />}
+              title={name || a} desc={name ? a : undefined} checked={on}
+              disabled={app.state.notifyBusy || (enabled && !on && st !== "ready")}
+              onChange={(next) => { void app.actions.setAccountNotify(a, next); }} />
+          );
+        })}
+      </SettingsGroup>
+    </>
   );
 }
 
@@ -266,51 +306,12 @@ function AccountSettings({ app, account: a, avatarSrc, name, onArchive, onSpam, 
               <div className="text-xs text-faint truncate">{a} の設定（このアカウントのメールにだけ使われます）</div>
             </div>
           </div>
-          {/* アカウントの色（共通設定 uiPrefs.accountColors。チャット一覧のアドレスのタブの印） */}
-          {(() => {
-            const colors = app.state.uiPrefs.accountColors || {};
-            const current = colors[a.toLowerCase()];
-            const setColor = (c: string | null) => {
-              const next = { ...colors };
-              if (c) next[a.toLowerCase()] = c; else delete next[a.toLowerCase()];
-              app.actions.setUiPrefs({ accountColors: next });
-            };
-            return (
-              <SettingsGroup title="表示">
-                <div className="px-4 py-3 flex items-center gap-3">
-                  <RowIcon name="palette" color="pink" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium text-fg mb-2">アカウントの色</div>
-                    <div className="flex flex-wrap gap-2.5 items-center">
-                      <button onClick={() => setColor(null)} aria-pressed={!current} className={`w-9 h-9 pointer-coarse:w-tap pointer-coarse:h-tap rounded-full border-2 text-[10px] text-muted ${!current ? "border-fg" : "border-line"}`}>なし</button>
-                      {ACCOUNT_COLORS.map(c => (
-                        <button key={c} aria-label={c} aria-pressed={current === c} onClick={() => setColor(c)} className={`w-9 h-9 pointer-coarse:w-tap pointer-coarse:h-tap rounded-full border-2 ${current === c ? "border-fg" : "border-transparent"}`} style={{ background: c }} />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </SettingsGroup>
-            );
-          })()}
           {/* 自分のアドレス・名前と署名・自動返信は、タップして別画面（設定の中の画面）で設定する */}
           <SettingsGroup title="自分のアドレス">
             <SettingsRow icon={<RowIcon name="user" color="teal" />} title="自分のアドレス"
               value={(() => { const n = 1 + (app.state.accountSettings[a]?.receiveOnlyAddresses?.length || 0) + app.actions.ownBookFor(a).sendAs.length; return `${n}件`; })()} onClick={onOwnAddresses} />
           </SettingsGroup>
           <GmailAccountSettings key={`gmail-${a}`} app={app} account={a} onSendAs={onSendAs} onVacation={onVacation} />
-          {/* 新着の通知（この端末だけ。README §13.16）。状態が使えないときは理由を出す */}
-          {(() => {
-            const on = (app.state.notifyAccounts as string[]).includes(a.toLowerCase());
-            const st = app.state.notifyStatus as NotifyStatus;
-            return (
-              <SettingsGroup title="通知"
-                footer={<>{st !== "ready" && <span className="block text-pin mb-1">{NOTIFY_STATUS_TEXT[st]}</span>}{app.state.notifyError && <span className="block text-danger-fg mb-1">{app.state.notifyError}</span>}オンにすると、Re:Mail を開いていないときも、このアカウントの受信箱に届いた新着をこの端末に通知します（差出人と件名だけ。本文は出しません）。ほかの端末では、その端末でオンにします</>}>
-                <ToggleRow icon={<RowIcon name="bell" color="red" />} title="新着メールの通知（この端末）" checked={on}
-                  disabled={app.state.notifyBusy || (!on && st !== "ready")}
-                  onChange={(next) => { void app.actions.setAccountNotify(a, next); }} />
-              </SettingsGroup>
-            );
-          })()}
           {/* アーカイブ・迷惑メール・ゴミ箱・フィルター：このアカウントのものだけを扱う設定の中の画面（フィルターはアカウントごとの画面へ移し、フィルター画面のアカウントタブは廃止。2026-12-16） */}
           <SettingsGroup title="アーカイブ・迷惑メール・ゴミ箱・フィルター">
             <SettingsRow icon={<RowIcon name="archive" color="gray" />} title="アーカイブ" onClick={onArchive} />

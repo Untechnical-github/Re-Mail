@@ -39,7 +39,6 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
   // 並び替え・隠したタブは設定（共通設定 uiPrefs）。隠したタブのチャットは「すべて」に出る
   const accountTabs = state.barAccountTabs;
   const tabs = tabBarKeys(accountTabs);
-  const accountColor = (account: string): string | undefined => state.uiPrefs.accountColors?.[account.toLowerCase()];
   const showAccountTabs = tabs.length > 1;
   const activeTab = state.activeAccountTab;
   // プロモーション・ソーシャル・フォーラム・新着・OTP・スター付き・重要は設定の「タブ」で非表示にできる（共通設定 hiddenTabs）
@@ -440,8 +439,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                     onClick={() => actions.changeAccountTab(tab)}
                     className={`relative ${TAP_EXTEND} flex-shrink-0 flex items-center gap-1.5 h-9 px-3.5 border rounded-full text-sm font-bold whitespace-nowrap transition-colors ${isActive ? "text-white border-transparent" : canSwitchTab ? "text-fg-3 border-line hover:bg-hover" : "text-dim border-line cursor-not-allowed"}`}
                   >
-                    {/* ラベルはアドレスだけ（主アドレスもエイリアスも。アバターとアカウント名は出さない）。アカウントの色（設定）があれば前に小さな丸 */}
-                    {accountColor(account) && <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full flex-shrink-0 ring-1 ring-white/40" style={{ background: accountColor(account) }} />}
+                    {/* ラベルはアドレスだけ（主アドレスもエイリアスも。アバターとアカウント名は出さない） */}
                     <span className="max-w-[14rem] truncate">{address}</span>
                     {needsReauth && <WarningIcon className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? "text-white" : "text-danger-fg"}`} />}
                   </button>

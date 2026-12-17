@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import { createFakeD1, type FakeD1 } from "./fakeD1.testutil";
 import { isAllowedPushEndpoint, vapidJwt, vapidKeysUsable, sendEmptyPush, bytesToBase64Url, base64UrlToBytes, type VapidKeys } from "./webPush";
 import { parsePubSubPush, watchNeedsRenewal, shouldPushNow, sameSecret, notifyConfigured, buildNotification, peekSince, WATCH_RENEW_BEFORE_MS, PUSH_MIN_INTERVAL_MS, PEEK_DEFAULT_LOOKBACK_MS } from "./notifyCore";
-import { readNotifyAccounts, toggleNotifyAccount, onlyLoggedIn, notifyStatus } from "./notifyClient";
+import { readNotifyAccounts, readNotifyEnabled, effectiveNotifyAccounts, toggleNotifyAccount, onlyLoggedIn, notifyStatus } from "./notifyClient";
 
 type Store = typeof import("./notifyStore");
 let store: Store;
@@ -111,6 +111,13 @@ describe("通知の設定（端末側）", () => {
     expect(toggleNotifyAccount([ME], B, true)).toEqual([ME, B]);
     expect(toggleNotifyAccount([ME, B], "ME@example.com", false)).toEqual([B]);
     expect(onlyLoggedIn([ME, B], [ME])).toEqual([ME]);
+  });
+  it("全体のオン／オフ：保存が無ければオン（以前のアカウントごとの設定をそのまま使う）。オフの間はどれも通知しない", () => {
+    expect(readNotifyEnabled(null)).toBe(true);
+    expect(readNotifyEnabled("true")).toBe(true);
+    expect(readNotifyEnabled("false")).toBe(false);
+    expect(effectiveNotifyAccounts(true, [ME, B])).toEqual([ME, B]);
+    expect(effectiveNotifyAccounts(false, [ME, B])).toEqual([]);
   });
   it("画面に出す状態：iPhone はホーム画面に追加が先、拒否・未設定・非対応を見分ける", () => {
     const base = { hasPush: true, hasNotification: true, isIos: false, standalone: false, configured: true, permission: "default" };

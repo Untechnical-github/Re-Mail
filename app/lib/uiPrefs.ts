@@ -27,9 +27,6 @@ export const STARTUP_TAB_CHOICES: readonly { value: StartupTab; label: string }[
 export const SWIPE_TABS_CHOICES: readonly { value: SwipeTabs; label: string }[] = [
   { value: "address", label: "アドレスタブ" }, { value: "kind", label: "種類タブ" }, { value: "none", label: "どちらも動かさない" },
 ];
-// アカウントの色（チャット一覧のアドレスのタブの印）。決まった色だけ選べる
-export const ACCOUNT_COLORS = ["#5865F2", "#3BA55D", "#FEE75C", "#ED4245", "#EB459E", "#F0B232", "#00A8FC", "#9B84EE"] as const;
-
 export type UiPrefs = {
   chatSort?: ChatSort;
   theme?: Theme;
@@ -43,8 +40,6 @@ export type UiPrefs = {
   // チャット一覧の上のアドレスのタブの並び（タブのキー。無いものは後ろに元の順で）・隠すタブ
   accountTabOrder?: string[];
   hiddenAccountTabs?: string[];
-  // アカウント（主アドレス・小文字）→ 色
-  accountColors?: Record<string, string>;
   // 個人チャットに出さない種類（"group" / "promotions" / "social" / "forums" / "updates" / "otp" / "starred" / "important" / "custom:<id>"）
   hideFromPersonal?: string[];
 };
@@ -72,13 +67,6 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   const order = strList(o.accountTabOrder); if (order) out.accountTabOrder = order;
   const hidden = strList(o.hiddenAccountTabs); if (hidden) out.hiddenAccountTabs = hidden;
   const hide = strList(o.hideFromPersonal, isHideKey); if (hide) out.hideFromPersonal = hide;
-  if (o.accountColors && typeof o.accountColors === "object" && !Array.isArray(o.accountColors)) {
-    const colors: Record<string, string> = {};
-    for (const [k, c] of Object.entries(o.accountColors as Record<string, unknown>).slice(0, LIST_MAX)) {
-      if (k.length <= KEY_MAX && typeof c === "string" && (ACCOUNT_COLORS as readonly string[]).includes(c)) colors[k.toLowerCase()] = c;
-    }
-    out.accountColors = colors;
-  }
   return out;
 }
 

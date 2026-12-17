@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { roomHiddenFromPersonal, startupAccountTab, sanitizeUiPrefs, compareBySort, sortFactsOf, orderAccountTabs, moveTabKey, resolveTheme, ACCOUNT_COLORS, type SortFacts } from "./uiPrefs";
+import { roomHiddenFromPersonal, startupAccountTab, sanitizeUiPrefs, compareBySort, sortFactsOf, orderAccountTabs, moveTabKey, resolveTheme, type SortFacts } from "./uiPrefs";
 
 const f = (o: Partial<SortFacts>): SortFacts => ({ unread: false, starred: false, important: false, latest: 0, ...o });
 
@@ -21,9 +21,8 @@ describe("sanitizeUiPrefs", () => {
   it("個人チャットに出さない種類は決まったキーだけ", () => {
     expect(sanitizeUiPrefs({ hideFromPersonal: ["group", "otp", "custom:abcd1234", "custom:X", "inbox"] }).hideFromPersonal).toEqual(["group", "otp", "custom:abcd1234"]);
   });
-  it("アカウントの色は決まった色だけ（キーは小文字）", () => {
-    expect(sanitizeUiPrefs({ accountColors: { "Me@Example.com": ACCOUNT_COLORS[1], "x@example.com": "#123456", "y@example.com": 1 } }).accountColors)
-      .toEqual({ "me@example.com": ACCOUNT_COLORS[1] });
+  it("廃止したアカウントの色は読まない", () => {
+    expect(sanitizeUiPrefs({ accountColors: { "me@example.com": "#3BA55D" } })).toEqual({});
   });
 });
 

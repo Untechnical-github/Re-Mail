@@ -1,6 +1,16 @@
 // 新着通知の端末側の決まり（README §13.16）。純粋な処理だけ（テストする）。
-// この端末で通知するアカウントは、端末だけに置く（remail_notify_accounts。ログアウトで消える）。どの端末で受けるかは端末ごとに決めるため
+// この端末で通知するアカウントは、端末だけに置く（remail_notify_accounts。ログアウトで消える）。どの端末で受けるかは端末ごとに決めるため。
+// 全体のオン／オフも端末ごと（remail_notify_enabled。保存が無ければオン＝以前のアカウントごとの設定をそのまま使う）
 export const NOTIFY_ACCOUNTS_KEY = "remail_notify_accounts";
+export const NOTIFY_ENABLED_KEY = "remail_notify_enabled";
+
+export function readNotifyEnabled(raw: string | null): boolean {
+  return raw !== "false";
+}
+// 全体がオフの間は、どのアカウントも通知しない（アカウントごとの設定は保持する）
+export function effectiveNotifyAccounts(enabled: boolean, list: readonly string[]): string[] {
+  return enabled ? [...list] : [];
+}
 
 export function readNotifyAccounts(raw: string | null): string[] {
   try {
