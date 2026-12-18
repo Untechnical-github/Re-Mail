@@ -17,3 +17,11 @@ export function initialFindBar(shown: Record<FindBarBoxKey, boolean>): { boxes: 
 export function matchesFindBarDirection(direction: FindBarDirection, isOwn: boolean): boolean {
   return direction === "all" || (direction === "sent" ? isOwn : !isOwn);
 }
+
+// 検索結果から開いたときの検索バーの対象（件名・本文のチェック）。タップした側（field）は必ず入れる。
+// その側に語が実際には無い（サーバー側の検索で当たっただけ・返信から開いた・本文をまだ取っていない）ときは、
+// 0件で何も見つからなくならないよう、もう一方も入れる。subjectHits / bodyHits は端末にあるメールでの出現数、bodyKnown は本文を取れているか
+export function findBarScopeForJump(field: "subject" | "body", subjectHits: number, bodyHits: number, bodyKnown: boolean): { subject: boolean; body: boolean } {
+  const clickedHasHit = field === "subject" ? subjectHits > 0 : bodyKnown && bodyHits > 0;
+  return { subject: field === "subject" || !clickedHasHit, body: field === "body" || !clickedHasHit };
+}

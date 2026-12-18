@@ -5,7 +5,7 @@ import type { Session } from "next-auth";
 import type { SelectionMode, ModalState } from "../types/mail";
 import type { Email } from "../types/email";
 import { getFindBarBoxKey } from "../lib/filterMatch";
-import { initialFindBar, matchesFindBarDirection, type FindBarDirection } from "../lib/findBarFilter";
+import { initialFindBar, matchesFindBarDirection, findBarScopeForJump, type FindBarDirection } from "../lib/findBarFilter";
 import { type RoomKeyStr, keysOf } from "../lib/roomKey";
 import { countOccurrences } from "../lib/mailAppHelpers";
 import type { ComposeDialog } from "./useMailApp";
@@ -268,8 +268,12 @@ export function useFindBar({
     setRevealedCrossPrompts(prev => prev.includes(msgId) ? prev : [...prev, msgId]);
     skipFindBarAutoCloseRef.current = true;
     // 検索モーダルで実際にクリックした結果（件名タブ/本文タブ）を検索バーにもそのまま引き継ぐ
-    setFindBarSearchSubjectState(field === "subject");
-    setFindBarSearchBodyState(field === "body");
+    // タップした側に語が実際に無いときは、もう一方も対象に入れる（件名だけの状態で0/0になって見つからないのを防ぐ。README §14.4）
+    const target = emailsRef.current.find(e => e.id === msgId);
+    const kw = keyword.trim().toLowerCase();
+    const scope = findBarScopeForJump(field, countOccurrences(target?.subject || "", kw), countOccurrences(target?.body || "", kw), !!target && !target.partial);
+    setFindBarSearchSubjectState(scope.subject);
+    setFindBarSearchBodyState(scope.body);
     // 検索バー独自の場所フィルターは、ジャンプ先のメッセージを誤って除外しないよう全てONにリセットする
     // （検索モーダル側の場所フィルターは既に別に適用済みのため、ここでは絞り込みは引き継がない）
     setFindBarBoxFilter({ inbox: true, archive: true, sent: true, spam: true, trash: true });
