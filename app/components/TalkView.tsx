@@ -283,9 +283,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   };
 
   // ---- ヘッダー ----
-  // PC（新しいUI・もともとのUIとも）はメッセージ画面に「＜」を常に置く（2026-12-18 本人指示）。
+  // PC（新しいUI・もともとのUIとも）はチャットを開いている間だけメッセージ画面に「＜」を置く（2026-12-18 本人指示）。
   // 選択モード・検索バーなど戻る状態があればまずそれを戻し、無ければメッセージ画面を閉じる。
-  // 閉じたあと（チャット未選択）は押しても反応しない。スマホは従来どおり1回で一覧へ戻る
+  // 閉じたあと（チャット未選択の空の画面）には「＜」を出さない。スマホは従来どおり1回で一覧へ戻る
   const onHeaderBack = () => {
     if (state.isMobile) { actions.backToChatList(); return; }
     if (state.selectionMode !== "none") { actions.safeBack(); return; }
@@ -307,7 +307,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     const showOwn = full && actions.ownAddressesFor(acct).length > 1;
     return (
       <header className={`flex items-center gap-1 pl-1 pr-1 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 border-b border-line cursor-default ${documentScroll ? "sticky top-0 z-30" : "z-10"}`} onClick={(e) => e.stopPropagation()}>
-        {/* メッセージ画面では「＜」を常に出す（スマホ・PC、新しいUI・もともとのUIとも。2026-12-18 本人指示） */}
+        {/* チャットを開いているメッセージ画面では「＜」を出す（スマホ・PC、新しいUI・もともとのUIとも。2026-12-18 本人指示） */}
         <IconButton label="戻る" onClick={onHeaderBack}><BackIcon /></IconButton>
         <Avatar name={name} className="w-10 h-10 text-base" />
         <div className="flex-1 min-w-0 ml-1.5">
@@ -740,17 +740,10 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
               </div>
             </>
           ) : (
-            <>
-              {/* PCはチャット未選択でもメッセージ画面のヘッダーと「＜」を出す（押しても反応しない。2026-12-18） */}
-              {!state.isMobile && (
-                <header className="flex items-center gap-1 pl-1 pr-1 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 border-b border-line cursor-default" onClick={(e) => e.stopPropagation()}>
-                  <IconButton label="戻る" onClick={onHeaderBack}><BackIcon /></IconButton>
-                </header>
-              )}
-              <div className="flex flex-1 items-center justify-center text-faint font-bold cursor-default">
-                左のリストからチャットを選択してください
-              </div>
-            </>
+            // チャット未選択の空の画面にはヘッダーも「＜」も出さない（PCの新しいUI・もともとのUIとも。2026-12-18 本人指示）
+            <div className="flex flex-1 items-center justify-center text-faint font-bold cursor-default">
+              左のリストからチャットを選択してください
+            </div>
           )}
         </main>
   );

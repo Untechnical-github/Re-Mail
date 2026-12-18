@@ -469,7 +469,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
         <aside className={`${state.isMobile ? 'w-full' : 'w-[380px] border-r'} border-line bg-surface flex flex-col ${documentScroll ? 'min-h-[100lvh]' : 'h-full min-h-0'} cursor-pointer`}>
           {/* ヘッダー。アカウントアイコンは出さない（2026-12-18）。
               PCの新しいUIはナビゲーションバーの右隣の画面なので、「＜」もヘッダーも出さない（2026-12-18 本人指示）。
-              PCのもともとのUIはロゴを左端に置き、「＜」はチャット画面には出さない（メッセージ画面に常に出す）。
+              PCのもともとのUIはロゴを左端に置き、「＜」はチャット画面には出さない（チャットを開いたメッセージ画面に出す）。
               スマホの新しいUIはロゴだけ（選択の解除はアクションバーのキャンセル）。
               スマホのもともとのUIはロゴと検索・設定（選択モードでは戻る） */}
           {newUi && !state.isMobile ? null : (

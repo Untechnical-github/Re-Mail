@@ -11,9 +11,11 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
     expect(list).toContain("{newUi && !state.isMobile ? null : (");
   });
 
-  it("メッセージ画面の＜は常に出し、戻る状態を戻してから画面を閉じる", () => {
+  it("メッセージ画面の＜はチャットを開いている間だけ出し、戻る状態を戻してから画面を閉じる", () => {
     const talk = read("app/components/TalkView.tsx");
-    expect(talk).toContain('<IconButton label="戻る" onClick={onHeaderBack}><BackIcon /></IconButton>');
+    // 「＜」はチャットを開いた画面のヘッダーにだけある。チャット未選択の空の画面にはヘッダーも「＜」も出さない
+    expect(talk.split('<IconButton label="戻る" onClick={onHeaderBack}><BackIcon /></IconButton>')).toHaveLength(2);
+    expect(talk).toContain("チャット未選択の空の画面にはヘッダーも「＜」も出さない");
     expect(talk).toContain('if (state.selectionMode !== "none") { actions.safeBack(); return; }');
     expect(talk).toContain("if (state.findBarOpen) { actions.closeFindBar(); return; }");
     expect(talk).toContain("if (state.selectedSender) actions.closeChat();");
