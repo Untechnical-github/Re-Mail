@@ -3,7 +3,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import { customTabName, CUSTOM_TAB_NAME_MAX_CHARS, MAX_CUSTOM_TABS, type CustomTab } from "../../lib/customTabs";
 import { EMPTY_ADVANCED, MAX_ADVANCED_SETS, cleanConditionSet, hasAdvanced, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
 import { ConditionSetList, TabConditionForm } from "./AdvancedConditionsEditor";
-import { Button, SheetFooter, SubSheet } from "../kit";
+import { Button, FIELD_INPUT, SettingsGroup, SheetFooter, SubSheet } from "../kit";
 
 // タブの追加・編集（README §14.3。設定の「タブ」の種類のタブ一覧から、新たにモーダルを出して開く。2026-12-18 本人指示。
 // 以前は設定の中の画面で、一覧画面もあった。追加したタブは種類のタブ一覧にほかのタブと同じように並び、右側の編集・削除ボタンから扱う）：
@@ -54,16 +54,17 @@ export function TabEditModal({ app, tab, onClose }: { app: MailAppHook; tab: Cus
             <Button onClick={save} disabled={!hasAdvanced(value)}>保存</Button>
           </SheetFooter>
         }>
-        <div className="space-y-4">
-          <div>
-            <div className="text-xs font-bold text-muted mb-1">タブの名前</div>
-            <input value={name} maxLength={CUSTOM_TAB_NAME_MAX_CHARS} onChange={e => setName(e.target.value)}
-              placeholder={hasAdvanced(value) ? customTabName(value) : "（条件を入れてください）"} aria-label="タブの名前"
-              className="w-full min-w-0 min-h-tap bg-sunken text-sm text-fg px-4 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary" />
-          </div>
+        <div>
+          <SettingsGroup title="タブの名前" footer="空にすると条件から自動で付けます">
+            <div className="p-3">
+              <input value={name} maxLength={CUSTOM_TAB_NAME_MAX_CHARS} onChange={e => setName(e.target.value)}
+                placeholder={hasAdvanced(value) ? customTabName(value) : "（条件を入れてください）"} aria-label="タブの名前"
+                className={FIELD_INPUT} />
+            </div>
+          </SettingsGroup>
           <ConditionSetList sets={value.conditionSets} max={MAX_ADVANCED_SETS} onEdit={openSet} onAdd={() => openSet("new")}
             onDelete={(i) => setValue({ conditionSets: value.conditionSets.filter((_, j) => j !== i) })} />
-          {saveFailed && <div className="text-[11px] text-danger-fg">保存できませんでした（条件を1つ以上入れ、タブは{MAX_CUSTOM_TABS}個までです）</div>}
+          {saveFailed && <div className="mt-3 px-4 text-xs text-danger-fg">保存できませんでした（条件を1つ以上入れ、タブは{MAX_CUSTOM_TABS}個までです）</div>}
         </div>
       </SubSheet>
       {/* 条件の追加・編集は別のモーダル（検索画面と同じUI）。×・←・背景・戻るではこのモーダルだけを閉じる */}

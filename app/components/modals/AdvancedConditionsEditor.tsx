@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import { CheckList, DatePicker, FIELD_INPUT, PickField, RadioGroup } from "../kit";
+import { CheckList, DatePicker, FIELD_INPUT, IconButton, PickField, RadioGroup, RowIcon, SettingsGroup, SettingsRow } from "../kit";
 import type { TextField, TextRule } from "../../lib/filterMatch";
 import { TEXT_FIELD_LABELS } from "../../lib/filterSummary";
 import { ADVANCED_BOX_LABELS, placeChoices, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, parseRangeInput, rangeInverted, type NumberRange, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
@@ -247,19 +247,20 @@ export function TabConditionForm({ value, onChange, ownAddressOptions }: {
 
 // 条件セットの一覧（OR。タブの条件の画面）。セットごとの要約（場所・受け取ったアドレスも）と、編集・削除・追加
 export function ConditionSetList({ sets, onEdit, onDelete, onAdd, max }: { sets: AdvancedSet[]; onEdit: (i: number) => void; onDelete: (i: number) => void; onAdd: () => void; max: number }) {
+  // 設定画面と同じグループ化リスト。行を押すと条件のモーダル（∨）、右の削除は別のボタン
   return (
-    <div className="space-y-1.5">
-      <div className="text-xs font-bold text-muted">条件セット（いずれか1つに一致すれば対象＝OR。場所・受け取ったアドレスもセットごと）</div>
-      {sets.length === 0 && <div className="text-xs text-faint px-1">条件セットはありません</div>}
+    <SettingsGroup title="条件セット" footer="いずれか1つに一致すれば対象になります（OR）。場所・受け取ったアドレスもセットごとに指定します">
       {sets.map((s, i) => (
-        <div key={i} className="flex items-start justify-between gap-2 bg-surface-2 rounded p-2">
-          <div className="text-xs text-fg-3 flex-1 min-w-0 break-all">{i > 0 && <span className="text-primary font-bold mr-1">または</span>}{summarizeAdvancedSet(s)}</div>
-          <button type="button" onClick={() => onEdit(i)} className="text-xs font-bold text-primary hover:text-fg px-2 flex-shrink-0 min-h-9 pointer-coarse:min-h-tap">編集</button>
-          <button type="button" onClick={() => onDelete(i)} className="text-xs font-bold text-danger-fg px-2 flex-shrink-0 min-h-9 pointer-coarse:min-h-tap">削除</button>
+        <div key={i} className="flex items-center">
+          <SettingsRow className="flex-1 min-w-0" indicator="modal" onClick={() => onEdit(i)}
+            title={summarizeAdvancedSet(s)} desc={i > 0 ? "または" : undefined} />
+          <IconButton label="この条件セットを削除" onClick={() => onDelete(i)} className="mr-2 flex-shrink-0 text-danger-fg hover:text-danger-fg">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /></svg>
+          </IconButton>
         </div>
       ))}
-      <button type="button" disabled={sets.length >= max} onClick={onAdd}
-        className="w-full text-left px-3 rounded-xl bg-surface text-sm text-primary hover:bg-hover font-bold disabled:opacity-40 min-h-9 pointer-coarse:min-h-tap">＋ 条件セットを追加（OR）</button>
-    </div>
+      <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="条件セットを追加" desc={sets.length === 0 ? "条件セットはありません" : undefined}
+        indicator="modal" disabled={sets.length >= max} onClick={onAdd} />
+    </SettingsGroup>
   );
 }
