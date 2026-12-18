@@ -258,8 +258,8 @@ html, body {
   isolation: isolate;
   background: transparent;
   border-top-color: transparent;
-  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
-  transform: translate3d(0, calc(4.75rem * var(--rm-nav-progress, 0)), 0);
+  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  transform: translate3d(0, calc(5rem * var(--rm-nav-progress, 0)), 0);
   will-change: transform;
 }
 /* メッセージ画面の入力欄：ナビバーを出さないので余白もずらしも要らない。画面の下端に貼り付ける */
