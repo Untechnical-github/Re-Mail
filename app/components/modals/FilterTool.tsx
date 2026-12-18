@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { Button, Checkbox, CheckList, FIELD_INPUT, PickField, RadioGroup, RowIcon, Select, SheetFooter, SheetHeader, SubSheet, Toggle, ToggleRow, type RowIconColor, type RowIconName } from "../kit";
+import { useState, useEffect, useContext } from "react";
+import { Button, Checkbox, CheckList, FIELD_INPUT, PickField, RadioGroup, RowIcon, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, Toggle, ToggleRow, type RowIconColor, type RowIconName } from "../kit";
 import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type TextField, type TextRule } from "../../lib/filterMatch";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { FilterStep } from "../../types/mail";
@@ -571,10 +571,11 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const unconvertible = (app.state.unconvertibleFilters as { room: RoomKeyStr; account: string; name: string; reasons: string[] }[])
     .filter(u => sameAcc(u.account, acc))
     .filter(u => searchKeyword.trim().toLowerCase().split(/\s+/).filter(Boolean).every(t => `${u.name} ${u.reasons.join(" ")}`.toLowerCase().includes(t)));
+  const documentScroll = useContext(SheetNavContext)?.documentScroll;
   return (
     <>
       <SheetHeader title="フィルター" onBack={nav.back} />
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-24">
+      <div className={documentScroll ? "px-4 pt-2 pb-[calc(10rem+env(safe-area-inset-bottom))]" : "flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-24"}>
         <div className="space-y-2">
           <FilterAccessNotice account={acc} status={state?.status} sessionEmail={myEmail} onRetry={() => { void app.actions.loadFilters(acc); }} />
           {filtersReadable(state) && (
@@ -632,7 +633,9 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
       {/* 新しいフィルターを追加：チャット作成ボタンと同じ位置（右下）・同じ大きさ（直径60pxの紫の丸）の＋ボタン */}
       {filtersReadable(state) && (
         <button type="button" onClick={() => openCreate(acc)} title="新しいフィルターを追加" aria-label="新しいフィルターを追加"
-          className="absolute right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center transition active:scale-95">
+          className={documentScroll
+            ? "fixed right-4 rm-fab-bottom z-40 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center active:scale-95"
+            : "absolute right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center transition active:scale-95"}>
           <svg aria-hidden="true" viewBox="0 0 24 24" className="w-7 h-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
         </button>
       )}

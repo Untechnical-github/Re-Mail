@@ -14,6 +14,7 @@ import type { useMailSync } from "./useMailSync";
 import type { useDrafts, CarriedDraft, Attachment } from "./useDrafts";
 import type { SetState, ConfigsApi } from "./mailAppTypes";
 import { CHAT_LIST_SCROLL_SELECTOR } from "../lib/accountTabs";
+import { scrollTopOf } from "../lib/scrollPosition";
 
 type MailSyncApi = ReturnType<typeof useMailSync>;
 
@@ -114,7 +115,7 @@ export function useChatNavigation({
       localStorage.setItem("remail_selected_sender", sender);
       localStorage.removeItem("remail_scroll_main");
       const asideEl = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
-      if (asideEl) localStorage.setItem(`remail_scroll_aside_${activeChatTab}`, asideEl.scrollTop.toString());
+      if (asideEl) localStorage.setItem(`remail_scroll_aside_${activeChatTab}`, scrollTopOf(asideEl as HTMLElement).toString());
     }
     // 返信元はここでは外さない。チャットを切り替えたら、下書きの読み戻しが移り先の下書きの返信元を入れ直す。
     // ここで外すと、開いているチャットを一覧でもう一度押しただけで返信元が外れ、本文と件名「Re:」だけ残って

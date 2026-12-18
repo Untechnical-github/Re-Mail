@@ -174,6 +174,13 @@ export function RadioGroup<T extends string>({ value, options, onChange, label, 
   );
 }
 
+// 設定・検索の画面の行き来（全体を閉じる・普通の画面か・ヘッダーの形）。
+// documentScroll はスマホの新しいUI（文書自体をスクロールさせる画面。2026-12-18）。
+// その画面のヘッダーはチャット画面と同じ形（appHeader）で常時表示し、本文は枠の中でスクロールさせない。
+// 上に重ねるシート（Sheet）の中では両方とも外す（シートは従来どおり枠の中でスクロールする）
+export type SheetNav = { closeAll: () => void; page?: boolean; backOnlyHeader?: boolean; appHeader?: boolean; documentScroll?: boolean };
+export const SheetNavContext = createContext<SheetNav | null>(null);
+
 // ---- シート（スマホは下から、PC は中央のダイアログ） ----
 // Esc で閉じられる開いているシート（後ろほど上）
 const escapeStack = createOverlayStack<object>();
@@ -182,6 +189,7 @@ const escapeStack = createOverlayStack<object>();
 // page のときは中を SheetPage（見出し・スクロールする中身・フッター）で組む（見出しとフッターは動かず、中身だけスクロールする）
 export function Sheet({ open = true, onClose, label, className, children, z = "z-50", page = false, portal = false }: { open?: boolean; onClose?: () => void; label?: string; className?: string; children: ReactNode; z?: string; page?: boolean; portal?: boolean }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const parentNav = useContext(SheetNavContext);
   useEffect(() => {
     if (!open) return;
     // 中の入力欄が autoFocus で先に取っていれば、そのままにする
@@ -199,14 +207,17 @@ export function Sheet({ open = true, onClose, label, className, children, z = "z
   }, [open, onClose]);
   if (!open) return null;
   const sheet = (
-    <div className={cx("fixed inset-0 bg-scrim flex items-end justify-center sm:items-center sm:p-4 sm:pb-4 rm-fade-in", z)}
+    // touch-none：文書スクロールの画面の上で開いても、背景の文書を指でスクロールさせない（中身のスクロールはパネル側で受ける）
+    <div className={cx("fixed inset-0 bg-scrim flex items-end justify-center sm:items-center sm:p-4 sm:pb-4 rm-fade-in touch-none", z)}
       onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose?.(); }}>
       <div ref={panelRef} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
         className={cx("relative w-full sm:max-w-sm max-h-[calc(100dvh-3.5rem)] overscroll-contain bg-app", page ? "flex flex-col overflow-hidden" : "overflow-y-auto", " text-fg-2 border border-line shadow-sheet sm:shadow-pop outline-none",
-          "rounded-t-[20px] sm:rounded-card pb-[env(safe-area-inset-bottom)] sm:pb-0 rm-sheet-in", className)}
+          "rounded-t-[20px] sm:rounded-card pb-[env(safe-area-inset-bottom)] sm:pb-0 rm-sheet-in touch-auto", className)}
         onClick={(e) => e.stopPropagation()}>
         <div aria-hidden="true" className="sm:hidden mx-auto mt-2 mb-1 w-9 h-1 rounded-full bg-line-strong flex-shrink-0" />
-        {children}
+        <SheetNavContext.Provider value={parentNav ? { ...parentNav, backOnlyHeader: false, appHeader: false, documentScroll: false } : parentNav}>
+          {children}
+        </SheetNavContext.Provider>
       </div>
     </div>
   );
@@ -220,8 +231,6 @@ export function Sheet({ open = true, onClose, label, className, children, z = "z
 // × と ← は同じ大きさ（44px の丸いボタン・20px のアイコン）。設定・検索は SheetNavContext で「全体を閉じる」を渡し、
 // 中の画面（移動先・削除の確認・ラベル）は ← でその画面だけを閉じて親に戻り、× で全体を閉じる。
 // ∨の選択肢と日付選択は「モーダルの上のモーダル」で、← は無く、× はその上のモーダルだけを閉じる（下の設定・検索は閉じない。2026-12-15）
-export type SheetNav = { closeAll: () => void; page?: boolean; backOnlyHeader?: boolean };
-export const SheetNavContext = createContext<SheetNav | null>(null);
 const NAV_BUTTON = "w-11 h-11 inline-flex items-center justify-center rounded-full text-muted hover:text-fg hover:bg-hover focus-visible:bg-hover transition flex-shrink-0";
 const NavBackIcon = () => <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.5 4L6.5 10l6 6" /></svg>;
 const NavCloseIcon = () => <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 5l10 10M15 5L5 15" /></svg>;
@@ -240,6 +249,20 @@ export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる", 
       </div>
     );
   }
+  // スマホの新しいUIの検索・設定は、チャット画面と同じヘッダーを常時表示する（2026-12-18 本人指示）。
+  // 高さ・半透明＋ぼかし・下の線はチャット一覧／メッセージ画面と共通。最初の画面はロゴをもとの位置（左端）に置き、
+  // 中の画面は「＜」と画面名を出す。文書スクロールでも上端に貼り付いて消えない
+  if (nav?.appHeader) {
+    return (
+      <header className="sticky top-0 z-30 flex items-center gap-1 pl-4 pr-2 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 border-b border-line">
+        {onBack
+          ? <button type="button" aria-label="戻る" title="戻る" onClick={onBack} className={NAV_BUTTON}><NavBackIcon /></button>
+          : <Logo className="text-[1.75rem] leading-none" />}
+        <h2 className="flex-1 min-w-0 truncate text-lg font-bold text-fg ml-1">{title}</h2>
+        {close && <button type="button" aria-label={closeLabel} title={closeLabel} onClick={close} className={NAV_BUTTON}><NavCloseIcon /></button>}
+      </header>
+    );
+  }
   return (
     <div className="flex items-center gap-1 px-2 py-1.5 flex-shrink-0">
       {onBack ? <button type="button" aria-label="戻る" title="戻る" onClick={onBack} className={NAV_BUTTON}><NavBackIcon /></button> : <span aria-hidden="true" className="w-2" />}
@@ -255,10 +278,15 @@ export function useSubSheetNav(close: () => void): { onBack?: () => void; onClos
 }
 // 1画面（見出し・スクロールする中身・フッター）。Sheet の page と組む
 export function SheetPage({ title, onBack, onClose, footer, children, bodyClassName, backOnly }: { title: ReactNode; onBack?: () => void; onClose?: () => void; footer?: ReactNode; children: ReactNode; bodyClassName?: string; backOnly?: boolean }) {
+  const documentScroll = useContext(SheetNavContext)?.documentScroll;
   return (
     <>
       <SheetHeader title={title} onBack={onBack} onClose={onClose} backOnly={backOnly} />
-      <div className={cx("flex-1 min-h-0 overflow-y-auto overscroll-contain", bodyClassName ?? "px-4 pt-2 pb-4")}>{children}</div>
+      {/* 文書スクロール（スマホの新しいUI）では本文をそのまま文書に流し、下にナビバーの分の余白を取る。
+          中身が Safari のツールバーの下まで広がり、スクロールでツールバーが隠れる（2026-12-18） */}
+      <div className={documentScroll
+        ? cx((bodyClassName ?? "px-4 pt-2").replace(/\bpb-[^\s]+/g, ""), "pb-[calc(10rem+env(safe-area-inset-bottom))]")
+        : cx("flex-1 min-h-0 overflow-y-auto overscroll-contain", bodyClassName ?? "px-4 pt-2 pb-4")}>{children}</div>
       {footer}
     </>
   );
@@ -267,8 +295,9 @@ export function SheetPage({ title, onBack, onClose, footer, children, bodyClassN
 // 左下のキャンセル・戻るは 2026-12-16 に無くした（見出しの ← ／ × と役割が重なるため。やめるときは ← か ×）。
 // 主ボタンは中央（検索も固定表示のまま中央）。end を付けると右下
 export function SheetFooter({ children, end = false }: { children: ReactNode; end?: boolean }) {
+  const documentScroll = useContext(SheetNavContext)?.documentScroll;
   return (
-    <div className={cx("flex items-center gap-3 px-4 py-3 border-t border-line flex-shrink-0", end ? "justify-end" : "justify-center")}>
+    <div className={cx("flex items-center gap-3 px-4 py-3 border-t border-line flex-shrink-0", end ? "justify-end" : "justify-center", documentScroll && "rm-sticky-footer")}>
       <div className="flex items-center gap-2 min-w-0">{children}</div>
     </div>
   );
@@ -287,7 +316,7 @@ export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]",
   useBackCloses(open, onClose, !!useContext(SheetNavContext));
   const parentNav = useContext(SheetNavContext);
   return (
-    <SheetNavContext.Provider value={parentNav ? { ...parentNav, backOnlyHeader: false } : parentNav}>
+    <SheetNavContext.Provider value={parentNav ? { ...parentNav, backOnlyHeader: false, appHeader: false, documentScroll: false } : parentNav}>
     <Sheet open={open} onClose={onClose} label={label} z={z} page className={className}>
       {bare ? <><SheetHeader title={label} {...subNav} />{children}</> : <SheetPage title={label} {...subNav} footer={footer}>{children}</SheetPage>}
     </Sheet>
@@ -570,7 +599,7 @@ export function Select<T extends string>({ value, options, onChange, label, disa
 export function Toast({ kind = "info", icon, children }: { kind?: "info" | "error"; icon?: ReactNode; children: ReactNode }) {
   return (
     <div role={kind === "error" ? "alert" : "status"}
-      className={cx("fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] sm:bottom-6 left-1/2 -translate-x-1/2 z-[80] max-w-[90vw] px-4 py-3 rounded-2xl shadow-pop border bg-surface text-fg text-sm font-bold text-center flex items-center justify-center gap-2 rm-toast-in",
+      className={cx("fixed rm-fab-bottom bottom-[calc(5.75rem+env(safe-area-inset-bottom))] sm:bottom-6 left-1/2 -translate-x-1/2 z-[80] max-w-[90vw] px-4 py-3 rounded-2xl shadow-pop border bg-surface text-fg text-sm font-bold text-center flex items-center justify-center gap-2 rm-toast-in",
         kind === "error" ? "border-danger/60" : "border-line pointer-events-none")}>
       {icon}{children}
     </div>

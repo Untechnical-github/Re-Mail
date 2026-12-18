@@ -22,6 +22,7 @@ import { LabelEditor } from "./LabelEditModal";
 import { Avatar, Button, CheckList, CheckMark, Chip, FIELD_INPUT, PickField, RadioGroup, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { menuHistory } from "../../lib/menuHistory";
+import { markProgrammaticDocumentScroll } from "../../lib/scrollPosition";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../../lib/chatListUi";
 
 type SearchSort = "newest" | "oldest" | "kana";
@@ -36,7 +37,7 @@ const SEARCH_BODY_LIMIT = 100;
 // メッセージ画面の検索は、このモーダルを経由せずメッセージ画面上部の検索バー（Ctrl+F風）で直接行う。
 // 結果は読み込み済みのデータ(allUniqueEmails/groupedEmails)から出す。検索ボタンを押したときだけ Gmail 本体も探して
 // 取り込み（相手の名前・アドレスは差出人・宛先を探してチャットを作る）、手元の判定で絞り直す。
-export function SearchModal({ app, page = false }: { app: MailAppHook; page?: boolean }) {
+export function SearchModal({ app, page = false, navHidden = false }: { app: MailAppHook; page?: boolean; navHidden?: boolean }) {
   const { modal, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, linkedAccounts } = app.state;
   const { setModal, safeBack, openChat, jumpToSearchResult } = app.actions;
   const { allUniqueEmails, groupedEmails, contactDirectory } = app.computed;
@@ -100,6 +101,29 @@ export function SearchModal({ app, page = false }: { app: MailAppHook; page?: bo
   const [selectedRooms, setSelectedRooms] = useState<Set<string>>(new Set());
   const [renameValue, setRenameValue] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）。
+  // 検索ボタンの上下は HomePage の data-nav-hidden と globals.css の .rm-sticky-footer で行う
+  const documentScroll = page && app.state.isMobile;
+  void navHidden;
+  const searchLoadRef = useRef({ isLoadingMoreChats: app.state.isLoadingMoreChats, chatStatusMessage: app.state.chatStatusMessage, actions: app.actions });
+  useEffect(() => { searchLoadRef.current = { isLoadingMoreChats: app.state.isLoadingMoreChats, chatStatusMessage: app.state.chatStatusMessage, actions: app.actions }; });
+  useEffect(() => {
+    if (!documentScroll) return;
+    const onScroll = () => {
+      if (!document.querySelector("[data-search-results]")) return;
+      const st = searchLoadRef.current;
+      const nearBottom = document.documentElement.scrollHeight - window.scrollY - window.innerHeight < 50;
+      if (nearBottom && !st.isLoadingMoreChats && !st.chatStatusMessage) st.actions.handleLoadMoreChats();
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [documentScroll]);
+  // 条件⇄結果を切り替えたら上端から出す（文書スクロールでは前の画面の位置が残るため）
+  useEffect(() => {
+    if (!documentScroll) return;
+    markProgrammaticDocumentScroll(0);
+    window.scrollTo(0, 0);
+  }, [documentScroll, view]);
 
   // 転送の宛先選択（検索のシートの上に重ねる画面。開いている間は履歴を1つ積み、ブラウザバックは ← と同じ）
   const [forwardMsg, setForwardMsg] = useState<Email | null>(null);
@@ -635,7 +659,7 @@ export function SearchModal({ app, page = false }: { app: MailAppHook; page?: bo
   const inResults = view === "results" && !!applied;
   const conditionContent = (<>
         <SheetHeader title="検索" />
-        <div className="flex-1 overflow-y-auto overscroll-contain min-h-0">
+        <div className={documentScroll ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "flex-1 overflow-y-auto overscroll-contain min-h-0"}>
           {/* 「キーワード」の見出しの下に欄、その下に∨[対象]・∨[含む／含まない]。上に余白を取り、フォーカスの輪がスクロール領域の上端で見切れないようにする。
               その下に条件を見出し＋∨[値] で並べる（2026-12-16） */}
           <div className="px-3 pt-2 pb-4 space-y-4">
@@ -688,7 +712,7 @@ export function SearchModal({ app, page = false }: { app: MailAppHook; page?: bo
         {/* 検索結果専用画面：左上 ← で条件へ、右上 × で検索全体を閉じる（入力欄などの条件の項目は出さない） */}
         <SheetHeader title="検索結果" onBack={leaveResults} />
         {/* 並び順の行（選択時はアクションバーを重ねる）はスクロール領域の外に固定する。結果をスクロールしても上下に動かない（2026-12-16） */}
-        <div className="relative z-10 flex-shrink-0 bg-app border-b border-line">
+        <div className={`${documentScroll ? "sticky top-14" : "relative"} z-10 flex-shrink-0 bg-app border-b border-line`}>
           <div className="relative flex flex-wrap items-center content-center gap-1.5 px-3 py-2 min-h-[5rem]">
             {kind !== null && renderBulkBar()}
             <Chip selected={sortOrder === "newest"} onClick={() => setSortOrder("newest")}>新しい順</Chip>
@@ -696,7 +720,7 @@ export function SearchModal({ app, page = false }: { app: MailAppHook; page?: bo
             {showKanaSort && <Chip selected={sortOrder === "kana"} onClick={() => setSortOrder("kana")}>あいうえお順</Chip>}
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto overscroll-contain min-h-0"
+        <div data-search-results className={documentScroll ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "flex-1 overflow-y-auto overscroll-contain min-h-0"}
           onScroll={(e) => {
             // 宛先・アドレス・件名・本文いずれも、まだ読み込んでいないチャットが残っていると
             // 検索対象に含まれないため、下までスクロールしたら追加読み込みする
@@ -782,7 +806,7 @@ export function SearchModal({ app, page = false }: { app: MailAppHook; page?: bo
   const column = page && !app.state.isMobile;
 
   return (
-    <SheetNavContext.Provider value={{ closeAll: handleClose, page, backOnlyHeader: column }}>
+    <SheetNavContext.Provider value={{ closeAll: handleClose, page, backOnlyHeader: column, appHeader: documentScroll, documentScroll }}>
       {column ? (
         <div className="flex h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()}>
           <section aria-label="検索" className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line bg-surface">{conditionContent}</section>
@@ -799,8 +823,8 @@ export function SearchModal({ app, page = false }: { app: MailAppHook; page?: bo
       ) : page ? (
         // 新しいUI：モーダルではなく普通の画面（× は無く、ナビバーと ← で行き来する。2026-12-18）。
         // スマホはナビゲーションバーとブラウザの下部バーの分のスペースを下に確保する
-        <div className="flex-1 min-w-0 h-full flex justify-center bg-app" onClick={(e) => e.stopPropagation()}>
-          <div className={`w-full max-w-3xl h-full min-h-0 flex flex-col relative ${app.state.isMobile ? "pb-[calc(5.5rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]" : ""}`}>{content}</div>
+        <div className={`flex-1 min-w-0 flex justify-center bg-app ${documentScroll ? "" : "h-full"}`} onClick={(e) => e.stopPropagation()}>
+          <div className={`w-full max-w-3xl flex flex-col relative ${documentScroll ? "min-h-[100lvh]" : "h-full min-h-0"}`}>{content}</div>
         </div>
       ) : (
         <Sheet page onClose={handleClose} label="検索" className="min-h-[60dvh]">{content}</Sheet>

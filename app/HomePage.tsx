@@ -14,6 +14,7 @@ import { WarningIcon } from "./components/ui";
 import { Button, Logo, Sheet, SheetFooter, SheetPage, Toast } from "./components/kit";
 import { isInsideComposeKeepOpen } from "./lib/composeKeepOpen";
 import { navHiddenOnScroll } from "./lib/navVisibility";
+import { markProgrammaticDocumentScroll } from "./lib/scrollPosition";
 
 export default function Home() {
   const app = useMailApp();
@@ -39,12 +40,39 @@ export default function Home() {
   // スマホの新しいUI：下へスクロールしたらナビゲーションバーを隠す（ブラウザの下部バーと一緒。2026-12-18）
   const [navHidden, setNavHidden] = useState(false);
   const scrollTopsRef = useRef(new WeakMap<Element, number>());
+  // スマホの新しいUIは文書自体をスクロールさせる。枠の中だけスクロールさせると Safari は
+  // ページのスクロールとみなさず、ツールバーが隠れず、ツールバーの下にもコンテンツが広がらない（2026-12-18 実機）
+  const documentScroll = newUi && state.isMobile;
   // 画面を切り替えたらナビバーは出し直す
   useEffect(() => { setNavHidden(false); }, [pageType, state.selectedSender]);
+  // 文書スクロールでは前の画面の位置が残るので、検索・設定へ切り替えたら上端から出す
+  // （一覧へ戻るときは一覧の位置の復元、メッセージ画面は最新への移動がそれぞれ行う）
+  useEffect(() => {
+    if (!documentScroll || !pageType) return;
+    markProgrammaticDocumentScroll(0);
+    window.scrollTo(0, 0);
+  }, [documentScroll, pageType]);
+  // 文書スクロールの向きでナビバーを隠す／出す。位置の復元などプログラムからのスクロールでは切り替えない
+  useEffect(() => {
+    if (!documentScroll) return;
+    let prev = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const root = document.documentElement;
+      const markedAt = Number(root.dataset.rmProgrammaticScrollAt || 0);
+      const markedY = Number(root.dataset.rmProgrammaticScrollY || NaN);
+      if (Date.now() - markedAt < 400 && Math.abs(y - markedY) < 2) { prev = y; return; }
+      setNavHidden(h => navHiddenOnScroll(prev, y, h));
+      prev = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [documentScroll, pageType, state.selectedSender]);
   const onScrollCapture = (e: React.UIEvent) => {
-    if (!newUi || !state.isMobile) return;
+    if (!newUi || !state.isMobile || documentScroll) return;
     const el = e.target as Element;
     if (!(el instanceof Element) || el === document.documentElement) return;
+    if (el.closest("[role='dialog']")) return;
     const prev = scrollTopsRef.current.get(el);
     scrollTopsRef.current.set(el, el.scrollTop);
     if (prev === undefined) return;
@@ -93,7 +121,11 @@ export default function Home() {
   const bodyFindHighlight = state.findBarOpen && state.findBarSearchBody ? state.findBarKeyword : "";
 
   return (
-    <div className="flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none" onClick={actions.handleBackgroundClick} onScrollCapture={onScrollCapture}>
+    <div data-nav-hidden={documentScroll && navHidden ? "1" : undefined}
+      className={documentScroll
+        ? "flex min-h-[100lvh] w-full bg-app overflow-x-clip text-fg-2 relative select-none"
+        : "flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none"}
+      onClick={actions.handleBackgroundClick} onScrollCapture={onScrollCapture}>
 <Modals app={app} pageMode={!!pageType} />
 {!pageType && <SearchModal app={app} />}
 <EmailModal app={app} />
@@ -180,11 +212,11 @@ export default function Home() {
 {state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>{state.errorToast}</Toast>}
 
       {newUi && <NavBar app={app} hidden={navHidden} />}
-      {pageType === "search" && <SearchModal app={app} page />}
-      {pageType === "settings" && <SettingsModal app={app} page />}
+      {pageType === "search" && <SearchModal app={app} page navHidden={navHidden} />}
+      {pageType === "settings" && <SettingsModal app={app} page navHidden={navHidden} />}
 
       {showChatList && (
-        <ChatList app={app} lastChatIdxRef={lastChatIdxRef} newUi={newUi} />
+        <ChatList app={app} lastChatIdxRef={lastChatIdxRef} newUi={newUi} navHidden={navHidden} />
       )}
 
       {showTalk && (
@@ -196,6 +228,7 @@ export default function Home() {
           subjectFindHighlight={subjectFindHighlight}
           bodyFindHighlight={bodyFindHighlight}
           newUi={newUi}
+          navHidden={navHidden}
           composer={
             <Composer
               app={app}
@@ -207,6 +240,7 @@ export default function Home() {
               setFullBarOpen={setFullBarOpen}
               showComposeExtras={showComposeExtras}
               noRecipients={noRecipients}
+              documentScroll={documentScroll}
               />
           }
         />

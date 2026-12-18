@@ -14,6 +14,7 @@ import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
 import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, dragSelectRange, extendDragSelectVisited, edgeScrollStep } from "../lib/chatListUi";
 import { orderByKeys } from "../lib/uiPrefs";
+import { setScrollTopOf } from "../lib/scrollPosition";
 import type { ChatListTab } from "../lib/filterMatch";
 
 // 種類のタブ（個人・グループ・スター付き・重要。そのあとに「タブを編集」で足したタブが続く。ラベルは条件から自動で付く。app/lib/customTabs.ts）
@@ -46,8 +47,11 @@ type DragSelect = {
 };
 
 // チャット一覧（左の列。スマホではチャットを開いていないときの全画面）。page.tsx から分けたもの（動きは同じ）
-export function ChatList({ app, lastChatIdxRef, newUi = false }: { app: MailAppHook; lastChatIdxRef: MutableRefObject<number>; newUi?: boolean }) {
+export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false }: { app: MailAppHook; lastChatIdxRef: MutableRefObject<number>; newUi?: boolean; navHidden?: boolean }) {
   const { auth, state, actions, computed } = app;
+  // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）
+  const documentScroll = newUi && state.isMobile;
+  void navHidden; // 作成ボタンの上下は HomePage の data-nav-hidden と globals.css の .rm-fab-bottom で行う
   // いちばん左の「すべて」と、アカウントと自分のアドレスを1列に並べたタブ（README §14.3。app/lib/accountTabs.ts）。
   // アドレスのタブが2つ以上のときだけ出す（そのときだけ「すべて」も並ぶ）
   // 並び替え・隠したタブは設定（共通設定 uiPrefs）。隠したタブのチャットは「すべて」に出る
@@ -126,7 +130,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false }: { app: MailAppH
   useLayoutEffect(() => {
     moveTrack(0, false);
     const list = listAreaRef.current?.querySelector<HTMLElement>("[data-chat-list-scroll]");
-    if (list) list.scrollTop = actions.accountTabScrollTop(activeTab);
+    if (list) setScrollTopOf(list, actions.accountTabScrollTop(activeTab));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- タブが変わったときだけ戻す
   }, [activeTab]);
   // 種類タブを横スライドで切り替えたときも、一覧を元の位置に戻す（スクロール位置は useMailApp.ts が戻す）
@@ -151,6 +155,19 @@ export function ChatList({ app, lastChatIdxRef, newUi = false }: { app: MailAppH
     el.addEventListener("touchmove", block, { passive: false });
     return () => el.removeEventListener("touchmove", block);
   }, []);
+  // 文書スクロールでは一覧の箱の onScroll が来ないので、window のスクロールで下端に近づいたら追加読み込みする
+  const loadMoreStateRef = useRef({ isLoadingMoreChats: state.isLoadingMoreChats, chatStatusMessage: state.chatStatusMessage, actions });
+  useEffect(() => { loadMoreStateRef.current = { isLoadingMoreChats: state.isLoadingMoreChats, chatStatusMessage: state.chatStatusMessage, actions }; });
+  useEffect(() => {
+    if (!documentScroll) return;
+    const onScroll = () => {
+      const st = loadMoreStateRef.current;
+      const nearBottom = document.documentElement.scrollHeight - window.scrollY - window.innerHeight < 50;
+      if (nearBottom && !st.isLoadingMoreChats && !st.chatStatusMessage) st.actions.handleLoadMoreChats();
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [documentScroll]);
   // 種類のタブ（個人／グループ）をタップで切り替えたら、新しい一覧を向きに合わせて横から滑り込ませる（個人は左、グループは右から）。
   // 一覧のスクロール位置（種類のタブごと）は useMailApp.ts が戻す。transform で動かすだけなのでスクロール位置は変わらない
   const chatTabSlideRef = useRef<-1 | 0 | 1>(0);
@@ -194,10 +211,12 @@ export function ChatList({ app, lastChatIdxRef, newUi = false }: { app: MailAppH
     const drag = dragSelectRef.current;
     const list = listAreaRef.current?.querySelector<HTMLElement>("[data-chat-list-scroll]");
     if (!drag || !list) return;
-    const rect = list.getBoundingClientRect();
+    // 文書スクロールでは一覧の箱は画面より大きいので、端は表示領域の端（ヘッダー＋タブの下〜画面下端）で判定する
+    const rect = documentScroll ? { top: 112, bottom: window.innerHeight } : list.getBoundingClientRect();
     const step = edgeScrollStep(drag.y, rect.top, rect.bottom);
     if (step) {
-      list.scrollTop += step;
+      if (documentScroll) window.scrollBy(0, step);
+      else list.scrollTop += step;
       applyDragSelectAt(drag.x, drag.y);
     }
     drag.raf = requestAnimationFrame(dragAutoScroll);
@@ -442,7 +461,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false }: { app: MailAppH
   };
 
   return (
-        <aside className={`${state.isMobile ? 'w-full' : 'w-[380px] border-r'} border-line bg-surface flex flex-col h-full min-h-0 cursor-pointer`}>
+        <aside className={`${state.isMobile ? 'w-full' : 'w-[380px] border-r'} border-line bg-surface flex flex-col ${documentScroll ? 'min-h-[100lvh]' : 'h-full min-h-0'} cursor-pointer`}>
           {/* ヘッダーは常に表示する。アカウントアイコンは出さない（2026-12-18）。
               新しいUIのPCはロゴがナビバーに固定されるので、ここは「＜」だけ（選択モードのときだけ）。
               新しいUIのスマホはロゴだけ（選択の解除はアクションバーのキャンセル）。
@@ -456,13 +475,14 @@ export function ChatList({ app, lastChatIdxRef, newUi = false }: { app: MailAppH
               ) : <span aria-hidden="true" className="w-11 h-11" />}
             </header>
           ) : (
-          <header className="flex items-center justify-between gap-2 pl-2 pr-2 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 cursor-default" onClick={(e) => e.stopPropagation()}>
+          <header className={`flex items-center justify-between gap-2 ${newUi && state.isMobile ? "pl-4" : "pl-2"} pr-2 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 cursor-default ${documentScroll ? "sticky top-0 z-30" : ""}`} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-1 min-w-0">
               {!newUi && state.selectionMode !== "none" ? (
                 <IconButton label="選択をやめる" onClick={() => actions.safeBack()}>
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6"><path d="M15 5l-7 7 7 7" /></svg>
                 </IconButton>
-              ) : <span className="w-9 h-9 pointer-coarse:w-tap pointer-coarse:h-tap flex-shrink-0" aria-hidden="true" />}
+              ) : !newUi ? <span className="w-9 h-9 pointer-coarse:w-tap pointer-coarse:h-tap flex-shrink-0" aria-hidden="true" /> : null}
+              {/* 新しいUIのスマホは「＜」を出さないので、空きを残さずロゴをもとの位置（左端）に置く（2026-12-18） */}
               <h1><Logo className="text-[1.75rem] leading-none" /></h1>
             </div>
             {!newUi && (
@@ -479,7 +499,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false }: { app: MailAppH
           )}
 
           {/* アドレスタブ・種類タブの2行。選択モードのアクションバーはこの2行の上にぴったり重ねる（一覧の位置が動かない） */}
-          <div className="relative flex-shrink-0">
+          <div className={`relative flex-shrink-0 ${documentScroll ? "sticky top-14 z-20 bg-surface" : ""}`}>
           {/* 「すべて」とアカウントと自分のアドレスのピル（アカウントごとに主アドレス → エイリアス。横にスクロールできる1行）。
               選んでいるタブの紫のピルは滑って移る（一覧の横スワイプにも指で追随する）。選択モード中は切り替えない */}
           {showAccountTabs && (
@@ -574,14 +594,14 @@ export function ChatList({ app, lastChatIdxRef, newUi = false }: { app: MailAppH
               種類タブを選んだときは種類のタブが、どちらも動かさないときは何も起きない。行の横スワイプは廃止（2026-12-15）。長押しは選択モードに入る */}
           <div
             ref={listAreaRef}
-            className="relative flex-1 min-h-0 overflow-hidden"
+            className={documentScroll ? "relative" : "relative flex-1 min-h-0 overflow-hidden"}
             style={dragSelecting ? { touchAction: "none" } : canSwipe ? { touchAction: "pan-y" } : undefined}
             onTouchStart={onTouchStart}
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
             onTouchCancel={onTouchEnd}
           >
-            <div ref={trackRef} className="absolute inset-0">
+            <div ref={trackRef} className={documentScroll ? "relative" : "absolute inset-0"}>
               {swiping && ([[-1, prevTab], [1, nextTab]] as const).map(([dir, tab]) => tab && (
                 <div key={tab} aria-hidden="true" className="absolute inset-y-0 w-full overflow-hidden pointer-events-none" style={{ left: `${dir * 100}%` }}>
                   {(swipeMode === "kind" ? computed.listForChatTab(tab as ChatListTab, activeTab) : listFor(tab)).map((sender) => renderRow(sender, true, swipeMode === "kind" ? activeTab : tab))}
@@ -589,7 +609,10 @@ export function ChatList({ app, lastChatIdxRef, newUi = false }: { app: MailAppH
               ))}
               <div
                 data-chat-list-scroll
-                className={`absolute inset-0 overflow-y-auto ${newUi && state.isMobile ? "pb-[calc(11rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]" : "pb-[calc(6rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]"} cursor-default ${dragSelecting ? "overscroll-none" : ""}`}
+                data-document-scroll={documentScroll ? "1" : undefined}
+                className={documentScroll
+                  ? `pb-[calc(10rem+env(safe-area-inset-bottom))] cursor-default ${dragSelecting ? "overscroll-none" : ""}`
+                  : `absolute inset-0 overflow-y-auto pb-[calc(6rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))] cursor-default ${dragSelecting ? "overscroll-none" : ""}`}
                 onScroll={(e) => {
                   const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
                   if (scrollHeight - Math.abs(scrollTop) - clientHeight < 50 && !state.isLoadingMoreChats && !state.chatStatusMessage) {
@@ -627,7 +650,9 @@ export function ChatList({ app, lastChatIdxRef, newUi = false }: { app: MailAppH
                 }}
                 title="作成"
                 aria-label="作成"
-                className={`absolute right-4 ${newUi && state.isMobile ? "bottom-[calc(6.25rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]" : "bottom-[calc(1rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]"} z-10 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center transition active:scale-95`}
+                className={documentScroll
+                  ? "fixed right-4 rm-fab-bottom z-40 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center active:scale-95"
+                  : `absolute right-4 bottom-[calc(1rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))] z-10 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center transition active:scale-95`}
               >
                 <EditIcon className="w-6 h-6" />
               </button>

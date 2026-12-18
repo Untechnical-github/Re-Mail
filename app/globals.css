@@ -149,7 +149,9 @@ html[data-theme="light"] {
 }
 
 html, body {
-  height: 100%;
+  /* スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーをスクロールで隠すため。2026-12-18）。
+     height: 100% で固定すると文書が伸びず、内部スクロールになってツールバーが隠れない */
+  min-height: 100%;
   background: var(--rm-app);
   color: var(--rm-fg);
   font-family: var(--font-sans);
@@ -209,3 +211,33 @@ html, body {
 .rm-pop-in { animation: rm-pop-in 200ms var(--ease-smooth); }
 .rm-fade-in { animation: rm-fade-in 200ms var(--ease-smooth); }
 .rm-toast-in { animation: rm-toast-in 220ms var(--ease-smooth); }
+
+/* スマホの新しいUI（文書スクロール。2026-12-18）：
+   下の操作要素はナビゲーションバーの表示・非表示に合わせて上下する。
+   fixed の下端は今見えている表示領域（Safari・Chrome の下部バーの上）を基準にするので、
+   下部バーの分（--rm-browser-bottom）は足さない。ナビバーが隠れたら下部バーのすぐ上まで下がる */
+@media (max-width: 767px) {
+.rm-fab-bottom {
+  bottom: calc(5.75rem + env(safe-area-inset-bottom));
+  transition: bottom 300ms var(--ease-smooth), transform 220ms var(--ease-smooth), background-color 220ms var(--ease-smooth), opacity 220ms var(--ease-smooth);
+}
+[data-nav-hidden="1"] @media (max-width: 767px) {
+.rm-fab-bottom {
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+/* 文書スクロールの画面の下部に貼り付くフッター・入力欄。
+   ナビバーの分の余白を内側に取り、ナビバーが隠れたら余白も縮む（中身は下部バーと重ならない） */
+.rm-sticky-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  background: var(--rm-app);
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  transition: padding-bottom 300ms var(--ease-smooth);
+}
+[data-nav-hidden="1"] .rm-sticky-footer {
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+}
+@media (prefers-reduced-motion: reduce) {
+  .rm-fab-bottom, .rm-sticky-footer { transition: none; }
+}

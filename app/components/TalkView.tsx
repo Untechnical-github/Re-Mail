@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
 import { smoothScrollBehavior } from "../lib/motion";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { ChatConfig } from "../types/mail";
@@ -22,6 +22,7 @@ import { sentRecipientCounts, receivedRole } from "../lib/composeRecipients";
 import { attachmentCacheKey } from "../lib/attachmentCache";
 import { FIND_BAR_BOX_CHOICES, FIND_BAR_DIRECTION_CHOICES } from "../lib/findBarFilter";
 import { swipeAxis } from "../lib/accountTabs";
+import { markProgrammaticDocumentScroll } from "../lib/scrollPosition";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../lib/chatListUi";
 import { backSwipeEnd, backSwipeOffset, bubbleCornerClass, REPLY_TRIGGER, replySwipeEnd, replySwipeOffset, talkSwipeOwner } from "../lib/talkUi";
 
@@ -63,7 +64,7 @@ function hasTextSelectionIn(el: Element): boolean {
 }
 
 // トーク画面（見出し・ページ内検索・スターの帯・メッセージ一覧。入力欄は composer として受け取って下に置く）。README §14.4
-export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupConfig, subjectFindHighlight, bodyFindHighlight, composer, newUi = false }: {
+export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupConfig, subjectFindHighlight, bodyFindHighlight, composer, newUi = false, navHidden = false }: {
   app: MailAppHook;
   lastMsgIdxRef: MutableRefObject<number>;
   collapseCompose: () => void;
@@ -72,6 +73,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   bodyFindHighlight: string;
   composer: ReactNode;
   newUi?: boolean;
+  navHidden?: boolean;
 }) {
   const { auth, state, actions, computed } = app;
   // 開いているチャットのトークに出すメール：個人チャット・グループは全メール、ほかのタブはそのタブの対象メールだけ（lib/chatTabEmails.ts）。
@@ -106,6 +108,54 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     return () => { cancelled = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- フォーカスの移動と、読み込みボタンで出したときだけ追う
   }, [state.findBarOpen, state.findBarMatchIndex, state.revealedCrossPrompts]);
+  // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）。
+  // 入力欄の上下は HomePage の data-nav-hidden と globals.css の .rm-sticky-footer で行う
+  const documentScroll = newUi && state.isMobile;
+  void navHidden;
+  const docScrollRef = useRef<{ room: string | null; height: number; nearBottom: boolean }>({ room: null, height: 0, nearBottom: true });
+  useEffect(() => {
+    if (!documentScroll) return;
+    const onScroll = () => {
+      docScrollRef.current.nearBottom = document.documentElement.scrollHeight - window.scrollY - window.innerHeight < 160;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [documentScroll]);
+  // 開いたときは最新（いちばん下）から。古いメールが上に追加されたときは見ている位置を保ち、
+  // 下の端を見ているときに新しいメール・画像で高さが伸びたら下端に追随する
+  useLayoutEffect(() => {
+    if (!documentScroll || !state.selectedSender) return;
+    const height = document.documentElement.scrollHeight;
+    const prev = docScrollRef.current;
+    if (prev.room !== state.selectedSender) {
+      docScrollRef.current = { room: state.selectedSender, height, nearBottom: true };
+      markProgrammaticDocumentScroll(height);
+      window.scrollTo(0, height);
+      return;
+    }
+    if (height === prev.height) return;
+    const delta = height - prev.height;
+    prev.height = height;
+    if (delta > 0 && window.scrollY < 240 && !prev.nearBottom) {
+      markProgrammaticDocumentScroll(window.scrollY + delta);
+      window.scrollBy(0, delta);
+    } else if (prev.nearBottom) {
+      markProgrammaticDocumentScroll(height);
+      window.scrollTo(0, height);
+    }
+  });
+  // 上の端に近づいたら古いメールを追加読み込みする（枠内スクロールの onScroll の代わり）
+  const loadOlderRef = useRef({ isLoadingMore: state.isLoadingMore, msgStatusMessage: state.msgStatusMessage, actions });
+  useEffect(() => { loadOlderRef.current = { isLoadingMore: state.isLoadingMore, msgStatusMessage: state.msgStatusMessage, actions }; });
+  useEffect(() => {
+    if (!documentScroll) return;
+    const onScroll = () => {
+      const st = loadOlderRef.current;
+      if (window.scrollY < 50 && !st.isLoadingMore && !st.msgStatusMessage) st.actions.handleLoadMoreMessage();
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [documentScroll]);
   const inMsgSelection = state.selectionMode.startsWith("msg_");
   // 吹き出しのスワイプ・長押しのメニュー・端からの戻るは、選択モード中は効かせない（長押しは選ぶ／外すになる）
   const gestures = state.selectionMode === "none";
@@ -288,9 +338,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     // 自分のアドレスが2つ以上あるアカウントでは、このチャットの自分のアドレスを小さく出す
     const showOwn = full && actions.ownAddressesFor(acct).length > 1;
     return (
-      <header className="flex items-center gap-1 pl-1 pr-1 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 border-b border-line z-10 cursor-default" onClick={(e) => e.stopPropagation()}>
-        {/* スマホの新しいUIではチャット画面のヘッダーに「＜」を出さない（一覧へはナビバーのホーム。2026-12-18） */}
-        {state.isMobile && !newUi ? <IconButton label="戻る" onClick={() => actions.safeBack()}><BackIcon /></IconButton> : <span className="w-2" aria-hidden="true" />}
+      <header className={`flex items-center gap-1 pl-1 pr-1 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 border-b border-line cursor-default ${documentScroll ? "sticky top-0 z-30" : "z-10"}`} onClick={(e) => e.stopPropagation()}>
+        {/* スマホのメッセージ画面では「＜」を常に出す（新しいUIでも。2026-12-18 本人指示。「＜」を出さないのはチャット一覧のヘッダーだけ） */}
+        {state.isMobile ? <IconButton label="戻る" onClick={() => actions.safeBack()}><BackIcon /></IconButton> : <span className="w-2" aria-hidden="true" />}
         <Avatar name={name} className="w-10 h-10 text-base" />
         <div className="flex-1 min-w-0 ml-1.5">
           <h2 className="font-bold text-base pointer-coarse:text-[1.0625rem] leading-tight truncate text-fg">{name}</h2>
@@ -327,7 +377,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   return (
         <main
           ref={mainRef}
-          className={`${state.isMobile ? 'w-full' : 'flex-1'} flex flex-col bg-app relative cursor-pointer ${newUi && state.isMobile ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]' : ''}`}
+          className={`${state.isMobile ? 'w-full' : 'flex-1'} flex flex-col bg-app relative cursor-pointer ${documentScroll ? 'min-h-[100lvh]' : ''}`}
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}
@@ -360,7 +410,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
               )}
 
               {state.findBarOpen && (
-                <div className="px-3 py-2 bg-surface border-b border-line flex-shrink-0 cursor-default" onClick={(e) => e.stopPropagation()}>
+                <div className={`px-3 py-2 bg-surface border-b border-line flex-shrink-0 cursor-default ${documentScroll ? "sticky top-14 z-20" : ""}`} onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center gap-1">
                     <input
                       autoFocus
@@ -408,7 +458,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
               )}
 
               {/* メッセージ選択のアクションバー：ヘッダーの下に重ねる（高さ0の枠。選択モードに入ってもメッセージが動かない） */}
-              <div className="relative h-0 z-20"><ActionBar app={app} isChat={false} overlay="float" /></div>
+              <div className={`${documentScroll ? "sticky top-14" : "relative"} h-0 z-20`}><ActionBar app={app} isChat={false} overlay="float" /></div>
 
               {computed.starredMsgsInChat.length > 0 && (
                 <div className="bg-surface border-b border-line px-3 py-1.5 flex gap-1.5 overflow-x-auto scrollbar-none items-center cursor-default">
@@ -423,7 +473,11 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
 
               <div
                 key={room} // 宛先が変わるたびにスクロール枠を完全に作り直し、位置を一番下へリセットする
-                className="flex-1 overflow-y-auto overflow-x-hidden px-3 pointer-fine:px-4 py-4 flex flex-col-reverse scrollbar-thin cursor-default"
+                data-talk-scroll
+                data-document-scroll={documentScroll ? "1" : undefined}
+                className={documentScroll
+                  ? "px-3 py-4 flex flex-col cursor-default"
+                  : "flex-1 overflow-y-auto overflow-x-hidden px-3 pointer-fine:px-4 py-4 flex flex-col-reverse scrollbar-thin cursor-default"}
                 // 横の指の動きは吹き出しの返信・端からの戻るに使う（縦のスクロールと拡大はブラウザのまま）
                 style={{ touchAction: "pan-y pinch-zoom" }}
                 onWheel={collapseCompose}
@@ -436,11 +490,20 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                 }}
               >
                 {chatEmails.length === 0 && (
-                  <div className="flex-1 flex items-center justify-center text-faint text-sm cursor-default">
+                  <div className={`${documentScroll ? "min-h-[50dvh]" : "flex-1"} flex items-center justify-center text-faint text-sm cursor-default`}>
                     まだメッセージがありません。最初のメッセージを送信しましょう。
                   </div>
                 )}
-                {chatEmails.map((email) => {
+                {documentScroll && computed.groupedEmails[room] && (state.msgStatusMessage || state.isLoadingMore) && (
+                  <div className="flex justify-center my-4 w-full">
+                    {state.msgStatusMessage ? (
+                      <span className="text-xs text-faint font-medium px-3 py-1.5 bg-surface rounded-full border border-line">{state.msgStatusMessage}</span>
+                    ) : (
+                      <span className="text-xs text-primary font-medium px-3 py-1.5 animate-pulse">過去のメッセージを読み込み中...</span>
+                    )}
+                  </div>
+                )}
+                {(documentScroll ? [...chatEmails].reverse() : chatEmails).map((email) => {
                     const isTrash = email.labelIds?.includes("TRASH");
                     const isSpam = email.labelIds?.includes("SPAM");
                     const isInbox = email.labelIds?.includes("INBOX");
@@ -686,7 +749,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     );
                 })}
 
-                {computed.groupedEmails[room] && (
+                {!documentScroll && computed.groupedEmails[room] && (
                   <div className="flex justify-center my-4 w-full">
                     {state.msgStatusMessage ? (
                       <span className="text-xs text-faint font-medium px-3 py-1.5 bg-surface rounded-full border border-line">{state.msgStatusMessage}</span>

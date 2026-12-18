@@ -36,7 +36,7 @@ function SendUndoBanner({ until, onCancel }: { until: number; onCancel: () => vo
   );
 }
 
-export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRecipientsOpenRoom, fullBarOpen, setFullBarOpen, showComposeExtras, noRecipients }: {
+export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRecipientsOpenRoom, fullBarOpen, setFullBarOpen, showComposeExtras, noRecipients, documentScroll = false }: {
   app: MailAppHook;
   composeRef: RefObject<HTMLDivElement | null>;
   selectedRoom: MailAppHook["state"]["selectedSender"];
@@ -46,12 +46,13 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
   setFullBarOpen: Dispatch<SetStateAction<boolean>>;
   showComposeExtras: boolean;
   noRecipients: boolean;
+  documentScroll?: boolean;
 }) {
   const { auth, state, actions, computed, refs } = app;
   return (
               <div
                 ref={composeRef}
-                className="px-2 pointer-fine:px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))] bg-app border-t border-line cursor-default"
+                className={`px-2 pointer-fine:px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))] bg-app border-t border-line cursor-default ${documentScroll ? "rm-sticky-footer" : ""}`}
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={() => actions.setComposeActive(true)}
                 onFocus={() => actions.setComposeActive(true)}

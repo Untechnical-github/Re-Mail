@@ -25,6 +25,7 @@ import type { ChatConfig } from "../types/mail";
 import type { useEmailModals } from "./useEmailModals";
 import type { SetState, ConfigsApi } from "./mailAppTypes";
 import { CHAT_LIST_SCROLL_SELECTOR } from "../lib/accountTabs";
+import { setScrollTopOf } from "../lib/scrollPosition";
 
 // /api/accounts が返す linked_accounts の行
 type LinkedAccountRow = { account_email: string; needs_reauth: number | null; name: string | null; picture: string | null };
@@ -592,9 +593,9 @@ export function useMailSync({
             const asideScroll = localStorage.getItem(`remail_scroll_aside_${activeChatTab}`);
             const mainScroll = localStorage.getItem("remail_scroll_main");
             const asideEl = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
-            const mainEl = document.querySelector("main > div.flex-1");
-            if (asideScroll && asideEl) asideEl.scrollTop = parseInt(asideScroll, 10);
-            if (mainScroll && mainEl) mainEl.scrollTop = parseInt(mainScroll, 10);
+            const mainEl = document.querySelector("[data-talk-scroll]");
+            if (asideScroll && asideEl) setScrollTopOf(asideEl as HTMLElement, parseInt(asideScroll, 10));
+            if (mainScroll && mainEl) setScrollTopOf(mainEl as HTMLElement, parseInt(mainScroll, 10));
           }, 150);
 
         } catch (err) { logError("initialLoad", {}, err); } finally { setIsLoading(false); hasLoadedOnceRef.current = true; }

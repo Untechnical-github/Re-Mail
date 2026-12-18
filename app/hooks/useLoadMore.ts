@@ -12,6 +12,7 @@ import { mergeEmails } from "../lib/historySync";
 import type { useMailSync } from "./useMailSync";
 import type { SetState } from "./mailAppTypes";
 import { CHAT_LIST_SCROLL_SELECTOR } from "../lib/accountTabs";
+import { isDocumentScrollElement, scrollMetricsOf } from "../lib/scrollPosition";
 import { boxSearchTerms } from "../lib/visibleBoxes";
 
 type MailSyncApi = ReturnType<typeof useMailSync>;
@@ -222,7 +223,7 @@ export function useLoadMore({
     if (selectedSender) return;
     const asideEl = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
     if (!asideEl) return;
-    const { scrollHeight, clientHeight, scrollTop } = asideEl as HTMLElement;
+    const { scrollHeight, clientHeight, scrollTop } = scrollMetricsOf(asideEl as HTMLElement);
     if (scrollHeight - Math.abs(scrollTop) - clientHeight < 100) {
       handleLoadMoreChats(false);
     }
@@ -235,10 +236,15 @@ export function useLoadMore({
     // 開いているチャットの本文を取っている間は、古いメールの追加読み込みを待つ（本文が先）
     if (bodiesPending) return;
     if (loadingMoreMsgRef.current || msgStatusMessage || !chatNextPageToken || chatNextPageToken === "FIRST_PAGE" || chatNextPageToken.startsWith("END")) return;
-    const mainEl = document.querySelector("main > div.flex-1.overflow-y-auto");
+    const mainEl = document.querySelector("[data-talk-scroll]");
     if (!mainEl) return;
-    const { scrollHeight, clientHeight, scrollTop } = mainEl as HTMLElement;
-    if (scrollHeight - Math.abs(scrollTop) - clientHeight < 100) {
+    const { scrollHeight, clientHeight, scrollTop } = scrollMetricsOf(mainEl as HTMLElement);
+    // 文書スクロール（スマホの新しいUI）では古いメールは上にある。画面が埋まっていないときか、
+    // 上の端に近いときに読み込む（下の端で読み込むと、最新を見ているだけで古い分を取り続ける）
+    const nearOlder = isDocumentScrollElement(mainEl as HTMLElement)
+      ? scrollHeight <= clientHeight + 100 || scrollTop < 100
+      : scrollHeight - Math.abs(scrollTop) - clientHeight < 100;
+    if (nearOlder) {
       handleLoadMoreMessage();
     }
   }, [chatNextPageToken, msgStatusMessage, currentChatLength, selectedSender, bodiesPending]);

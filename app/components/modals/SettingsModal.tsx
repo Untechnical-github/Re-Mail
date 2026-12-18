@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
 import type { FilterStep, SettingsPage } from "../../types/mail";
 import { menuHistory } from "../../lib/menuHistory";
 import { settingsDepthOf } from "../../lib/mailAppHelpers";
+import { markProgrammaticDocumentScroll } from "../../lib/scrollPosition";
 import { NOTIFY_STATUS_TEXT, type NotifyStatus } from "../../lib/notifyClient";
 import { SEND_UNDO_CHOICES } from "../../lib/sendUndo";
 import type { MailAppHook } from "../../hooks/useMailApp";
@@ -21,15 +22,23 @@ import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_
 import { ResetSelect } from "./ResetSelect";
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
 
-// 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「表示」「操作」「タブ」「通知」「アカウント」に入り、フィルターはアカウントごとの画面の中に入り、
+// 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「アカウント」「表示」「操作」「タブ」「通知」「送信元」に入り、フィルターはアカウントごとの画面の中に入り、
 // フィルター・タブの編集・設定のリセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
 // アーカイブ・迷惑メール・ゴミ箱のリストは 2026-12-17 に廃止（場所タブと検索が代わり）。
 // 開いている画面の積み重ねは modal.settingsStack（types/mail.ts の SettingsPage）。1画面進むごとにブラウザの履歴を1つ積み（{ action: "modal", settingsDepth }）、
 // ← はブラウザの戻ると同じ（history.back()。popstate で useMailApp の modalAfterPop が積み重ねを戻った先の深さに揃える）。
 // × は設定全体を閉じる（設定を開く前の履歴まで一度に戻る。開いている選択シートの履歴も含める。未保存の編集は捨てる）
 const ROOT: SettingsPage = { page: "root" };
-export function SettingsModal({ app, page = false }: { app: MailAppHook; page?: boolean }) {
+export function SettingsModal({ app, page = false, navHidden = false }: { app: MailAppHook; page?: boolean; navHidden?: boolean }) {
   const modal = app.state.modal;
+  // 文書スクロール（スマホの新しいUI）では、設定の中の画面へ進む／戻るたびに上端から出す
+  const stackKey = modal?.type === "settings" ? (modal.settingsStack || []).map(p => p.page).join("/") : "";
+  useEffect(() => {
+    if (!page || !app.state.isMobile || modal?.type !== "settings") return;
+    markProgrammaticDocumentScroll(0);
+    window.scrollTo(0, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 画面の積み重ねが変わったときだけ
+  }, [page, app.state.isMobile, stackKey]);
   if (modal?.type !== "settings") return null;
   const stack: SettingsPage[] = modal.settingsStack && modal.settingsStack.length > 0 ? modal.settingsStack : [ROOT];
   const href = () => window.location.href;
@@ -67,6 +76,10 @@ export function SettingsModal({ app, page = false }: { app: MailAppHook; page?: 
     if (extra > 0 || settingsDepthOf(window.history.state) >= 0) window.history.go(-(stack.length + extra));
   };
   const pages = <SettingsPages app={app} stack={stack} push={push} replace={replace} back={back} backTo={backTo} />;
+  // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）。
+  // 保存ボタン等の上下は HomePage の data-nav-hidden と globals.css の .rm-sticky-footer で行う
+  const documentScroll = page && app.state.isMobile;
+  void navHidden;
   // PCの新しいUI：設定の最初の画面はチャット一覧の位置（380px）に置き、＞で開いた次の画面はその右側に開く（2026-12-18）。
   // 左の最初の画面から別の項目を選んだら、右側はその画面に置き換わる。深い画面は右側の中で進み、←で戻る
   const column = page && !app.state.isMobile;
@@ -75,7 +88,7 @@ export function SettingsModal({ app, page = false }: { app: MailAppHook; page?: 
     window.history.pushState({ action: "modal", page: "settings", settingsDepth: 1, ...(modal.historySid ? { sid: modal.historySid } : {}) }, "", href());
   };
   return (
-    <SheetNavContext.Provider value={{ closeAll, page, backOnlyHeader: column }}>
+    <SheetNavContext.Provider value={{ closeAll, page, backOnlyHeader: column, appHeader: documentScroll, documentScroll }}>
       {column ? (
         <div className="flex h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()}>
           <section aria-label="設定" className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line bg-surface">
@@ -93,8 +106,8 @@ export function SettingsModal({ app, page = false }: { app: MailAppHook; page?: 
       ) : page ? (
         // 新しいUI：モーダルではなく普通の画面（× は無く、ナビバーと ← で行き来する。2026-12-18）。
         // スマホはナビゲーションバーとブラウザの下部バーの分のスペースを下に確保する
-        <div className="flex-1 min-w-0 h-full flex justify-center bg-app" onClick={(e) => e.stopPropagation()}>
-          <div className={`w-full max-w-2xl h-full min-h-0 flex flex-col relative ${app.state.isMobile ? "pb-[calc(5.5rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]" : ""}`}>{pages}</div>
+        <div className={`flex-1 min-w-0 flex justify-center bg-app ${documentScroll ? "" : "h-full"}`} onClick={(e) => e.stopPropagation()}>
+          <div className={`w-full max-w-2xl flex flex-col relative ${documentScroll ? "min-h-[100lvh]" : "h-full min-h-0"}`}>{pages}</div>
         </div>
       ) : (
         <Sheet page onClose={closeAll} label="設定" className="sm:max-w-lg">{pages}</Sheet>
@@ -112,7 +125,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   const profileOf = (a: string) => a === me ? { name: app.auth?.session?.user?.name || undefined, picture: app.auth?.session?.user?.image || undefined } : profiles?.[a];
   const avatarSrc = (a: string) => profileOf(a)?.picture || `/api/avatar?name=${encodeURIComponent(profileOf(a)?.name || a)}`;
   const top = stack[stack.length - 1];
-  // 最初の画面で「ログアウト」を押したアカウント（確認を出している間だけ）
+  // アカウント画面で「ログアウト」を押したアカウント（確認を出している間だけ）
   const [logoutConfirm, setLogoutConfirm] = useState<string | null>(null);
   const reauth = (app.state.reauthNeededAccounts as string[]) || [];
   const onBack = stack.length > 1 ? back : undefined;
@@ -139,55 +152,46 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   if (!gone && top.page === "kindTabs") return <SheetPage title="種類のタブ" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><KindTabSettings app={app} /></SheetPage>;
   if (!gone && top.page === "notifications") return <SheetPage title="通知" onBack={onBack}><NotificationSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
   if (!gone && top.page === "senders") return <SheetPage title="送信元" onBack={onBack}><SenderSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
-  if (!gone && top.page === "account") {
-    const a = top.account;
+  if (!gone && top.page === "accounts") {
     return (
-      <SheetPage title={accountTabLabel(a, profileOf(a)?.name)} onBack={onBack}>
-        <AccountSettings app={app} account={a} avatarSrc={avatarSrc(a)} name={profileOf(a)?.name}
-onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ page: "vacation", account: a })} onFilter={() => push({ page: "filter", account: a, step: "list" })} />
-      </SheetPage>
-    );
-  }
-  return (
-    <SheetPage title="設定" onBack={gone ? onBack : undefined}>
-        {/* アカウントが上、共通が下（2026-12-18 本人指示で入れ替え）。
-            アカウントは1つずつ枠にし、枠の一番下中央にそのアカウントのログアウトを置く */}
-        {accounts.map((a, i) => (
-          <SettingsGroup key={a} title={i === 0 ? "アカウント" : undefined}
-            footer={i === accounts.length - 1 ? "アカウントごとの設定です。そのアカウントのメールにだけ使われます" : undefined}>
-            <SettingsRow title={profileOf(a)?.name || a} desc={profileOf(a)?.name ? a : undefined}
-              icon={
-                // eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ）
-                <img src={avatarSrc(a)} alt="" referrerPolicy="no-referrer" className="w-9 h-9 rounded-full flex-shrink-0" />
-              }
-              onClick={() => push({ page: "account", account: a })} />
-            {reauth.includes(a) && logoutConfirm !== a && (
-              <div className="px-4 py-2 text-xs text-pin flex items-center justify-between gap-2">
-                <span>ログインが切れているため、このアカウントのメールが読み込めていません。</span>
-                <Button size="sm" variant="secondary" className="text-pin flex-shrink-0"
-                  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
-                  onClick={() => { window.location.href = "/api/accounts/connect"; }}>
-                  <WarningIcon className="w-3.5 h-3.5" /> 再ログイン
-                </Button>
-              </div>
-            )}
-            {logoutConfirm === a ? (
-              <div className="px-4 py-3 text-center">
-                <div className="text-xs text-muted mb-2">このアカウントだけログアウトします。ほかのアカウントはそのまま使えます。このアカウントの設定は残り、もう一度ログインすれば元どおりに使えます</div>
-                <div className="flex items-center justify-center gap-2">
-                  <Button size="sm" variant="danger" onClick={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }}>はい</Button>
-                  <Button size="sm" variant="secondary" onClick={() => setLogoutConfirm(null)}>いいえ</Button>
+      <SheetPage title="アカウント" onBack={onBack}>
+        {/* アカウント同士の枠と、別のアカウントでもログイン・すべてのアカウントからログアウトの枠をつなげ、
+            一つの枠の中で区切り線で分ける（2026-12-18 本人指示）。
+            各アカウントの枠の一番下中央にそのアカウントのログアウトを置く */}
+        <SettingsGroup footer="アカウントごとの設定です。そのアカウントのメールにだけ使われます">
+          {accounts.map((a) => (
+            <Fragment key={a}>
+              <SettingsRow title={profileOf(a)?.name || a} desc={profileOf(a)?.name ? a : undefined}
+                icon={
+                  // eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ）
+                  <img src={avatarSrc(a)} alt="" referrerPolicy="no-referrer" className="w-9 h-9 rounded-full flex-shrink-0" />
+                }
+                onClick={() => push({ page: "account", account: a })} />
+              {reauth.includes(a) && logoutConfirm !== a && (
+                <div key={`${a}-reauth`} className="px-4 py-2 text-xs text-pin flex items-center justify-between gap-2">
+                  <span>ログインが切れているため、このアカウントのメールが読み込めていません。</span>
+                  <Button size="sm" variant="secondary" className="text-pin flex-shrink-0"
+                    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
+                    onClick={() => { window.location.href = "/api/accounts/connect"; }}>
+                    <WarningIcon className="w-3.5 h-3.5" /> 再ログイン
+                  </Button>
                 </div>
-              </div>
-            ) : (
-              <div className="py-1.5 text-center">
-                <Button size="sm" variant="ghost" className="text-danger-fg" onClick={() => setLogoutConfirm(a)}>ログアウト</Button>
-              </div>
-            )}
-          </SettingsGroup>
-        ))}
-        {/* 一番下のアカウントの下に、別のアカウントでもログイン・すべてのアカウントからログアウト */}
-        <SettingsGroup>
+              )}
+              {logoutConfirm === a ? (
+                <div key={`${a}-logout`} className="px-4 py-3 text-center">
+                  <div className="text-xs text-muted mb-2">このアカウントだけログアウトします。ほかのアカウントはそのまま使えます。このアカウントの設定は残り、もう一度ログインすれば元どおりに使えます</div>
+                  <div className="flex items-center justify-center gap-2">
+                    <Button size="sm" variant="danger" onClick={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }}>はい</Button>
+                    <Button size="sm" variant="secondary" onClick={() => setLogoutConfirm(null)}>いいえ</Button>
+                  </div>
+                </div>
+              ) : (
+                <div key={`${a}-logout`} className="py-1.5 text-center">
+                  <Button size="sm" variant="ghost" className="text-danger-fg" onClick={() => setLogoutConfirm(a)}>ログアウト</Button>
+                </div>
+              )}
+            </Fragment>
+          ))}
           <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="別のアカウントでもログイン" chevron={false}
             // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
             onClick={() => { window.location.href = "/api/accounts/connect"; }} />
@@ -200,7 +204,24 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
               await signOut({ callbackUrl: "/" });
             }} />
         </SettingsGroup>
-        <SettingsGroup title="共通" footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
+      </SheetPage>
+    );
+  }
+  if (!gone && top.page === "account") {
+    const a = top.account;
+    return (
+      <SheetPage title={accountTabLabel(a, profileOf(a)?.name)} onBack={onBack}>
+        <AccountSettings app={app} account={a} avatarSrc={avatarSrc(a)} name={profileOf(a)?.name}
+onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ page: "vacation", account: a })} onFilter={() => push({ page: "filter", account: a, step: "list" })} />
+      </SheetPage>
+    );
+  }
+  return (
+    <SheetPage title="設定" onBack={gone ? onBack : undefined}>
+        {/* 「共通」と「アカウント」で分けず、表示の上にアカウントの欄を置く（2026-12-18 本人指示）。
+            アカウントの欄の ＞ をタップするとアカウントの一覧が表示される */}
+        <SettingsGroup footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
+          <SettingsRow icon={<RowIcon name="user" color="purple" />} title="アカウント" desc="ログイン中のアカウントとログアウト" onClick={() => push({ page: "accounts" })} />
           <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="表示" desc="並び順・テーマ・文字サイズ・宛先と場所の表示" onClick={() => push({ page: "display" })} />
           <SettingsRow icon={<RowIcon name="enter" color="gray" />} title="操作" desc="送信・下書き・既読・リセット" onClick={() => push({ page: "operation" })} />
           <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="タブ" desc="起動時のタブ・アドレスと種類のタブ" onClick={() => push({ page: "tabs" })} />

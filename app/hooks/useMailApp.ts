@@ -4,6 +4,7 @@ import type { UndoWindow } from "../lib/sendUndo";
 import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type SetStateAction } from "react";
 import { applyLabelOverrides, loadLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
 import { menuHistory } from "../lib/menuHistory";
+import { scrollTopOf, setScrollTopOf } from "../lib/scrollPosition";
 import { modalAfterPop } from "../lib/mailAppHelpers";
 import { useGmailLabels } from "./useGmailLabels";
 import { ChatConfig, SelectionMode, ModalState } from "../types/mail";
@@ -195,7 +196,7 @@ export function useMailApp() {
     if (newTab === activeChatTab) return;
     if (typeof window !== "undefined") {
       const asideEl = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
-      if (asideEl) localStorage.setItem(`remail_scroll_aside_${activeChatTab}`, (asideEl as HTMLElement).scrollTop.toString());
+      if (asideEl) localStorage.setItem(`remail_scroll_aside_${activeChatTab}`, scrollTopOf(asideEl as HTMLElement).toString());
     }
     setActiveChatTab(newTab);
   };
@@ -206,7 +207,7 @@ export function useMailApp() {
     requestAnimationFrame(() => {
       const saved = localStorage.getItem(`remail_scroll_aside_${activeChatTab}`);
       const asideEl = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
-      if (asideEl) (asideEl as HTMLElement).scrollTop = saved ? parseInt(saved, 10) : 0;
+      if (asideEl) setScrollTopOf(asideEl as HTMLElement, saved ? parseInt(saved, 10) : 0);
     });
   }, [activeChatTab]);
 
@@ -484,9 +485,9 @@ export function useMailApp() {
   useEffect(() => {
     const handleStateSave = () => {
       const asideEl = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
-      const mainEl = document.querySelector("main > div.flex-1");
-      if (asideEl) localStorage.setItem(`remail_scroll_aside_${activeChatTab}`, asideEl.scrollTop.toString());
-      if (mainEl) localStorage.setItem("remail_scroll_main", mainEl.scrollTop.toString());
+      const mainEl = document.querySelector("[data-talk-scroll]");
+      if (asideEl) localStorage.setItem(`remail_scroll_aside_${activeChatTab}`, scrollTopOf(asideEl as HTMLElement).toString());
+      if (mainEl) localStorage.setItem("remail_scroll_main", scrollTopOf(mainEl as HTMLElement).toString());
 
       // 表示中のモーダル・選択中の内容・作成中の返信もリロード/タブを閉じた後に復元できるよう保存する。
       // emailModal/replyToMessage はデータ再取得後に同じメッセージを探し直すのではなく、
@@ -601,7 +602,7 @@ export function useMailApp() {
         const asideScroll = localStorage.getItem(`remail_scroll_aside_${activeChatTab}`);
         const asideEl = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
         if (asideScroll && asideEl) {
-          asideEl.scrollTop = parseInt(asideScroll, 10);
+          setScrollTopOf(asideEl as HTMLElement, parseInt(asideScroll, 10));
         }
       }, 50);
     }
@@ -739,7 +740,7 @@ export function useMailApp() {
     if (!next) return;
     if (next === activeAccountTab) return;
     const el = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
-    if (el) accountTabScrollRef.current[`${activeAccountTab}\n${activeChatTab}`] = el.scrollTop;
+    if (el) accountTabScrollRef.current[`${activeAccountTab}\n${activeChatTab}`] = scrollTopOf(el as HTMLElement);
     setSavedAccountTab(next);
     setStartupChosen(true);
     try { localStorage.setItem(ACCOUNT_TAB_STORAGE_KEY, next); } catch { /* 保存できない環境では、この画面の間だけ覚える */ }
@@ -757,7 +758,7 @@ export function useMailApp() {
   useEffect(() => {
     requestAnimationFrame(() => {
       const el = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
-      if (el) el.scrollTop = accountTabScrollTop(activeAccountTab);
+      if (el) setScrollTopOf(el as HTMLElement, accountTabScrollTop(activeAccountTab));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- タブが変わったときだけ戻す
   }, [activeAccountTab]);

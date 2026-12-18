@@ -3,14 +3,14 @@
 // アドレスのタブ・種類のタブは右端の「三」のつまみを上下にドラッグして入れ替えられる（2026-12-18 本人指示。タッチでも動く）。
 // 追加したタブは種類のタブ一覧にほかのタブと同じように並び、右側の編集・削除ボタン（フィルターと同じアイコン）で扱う。
 // 追加は種類のタブ画面の右下の＋ボタン（フィルターの＋ボタンと同じ位置・大きさ）、追加・編集は新たにモーダルを出して開く（TabEdit.tsx の TabEditModal）
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { AccountTab } from "../../lib/accountTabs";
 import { customTabName, customTabValue, MAX_CUSTOM_TABS, type CustomTab, type HideableTab } from "../../lib/customTabs";
 import { labelTabDisplayName } from "../../lib/labelTabs";
 import { STARTUP_TAB_CHOICES, SWIPE_TABS_CHOICES, orderByKeys, reorderKeys, type StartupTab, type SwipeTabs } from "../../lib/uiPrefs";
 import { clampDragOffset, dragRowShift, dragTargetIndex } from "../../lib/sortableDrag";
-import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SwitchMark } from "../kit";
+import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SheetNavContext, SwitchMark } from "../kit";
 import { TabEditModal } from "./TabEdit";
 import { DeleteConfirmModal } from "./ConfirmModals";
 
@@ -87,14 +87,21 @@ function SortableRows<T>({ items, keyOf, onReorder, render }: {
     if (!d || !list) return;
     let scroller: HTMLElement | null = list.parentElement;
     while (scroller && scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement;
-    if (scroller) {
-      const rect = scroller.getBoundingClientRect();
-      const edge = 56;
-      const speed = d.clientY < rect.top + edge ? -Math.ceil((rect.top + edge - d.clientY) / 4)
-        : d.clientY > rect.bottom - edge ? Math.ceil((d.clientY - (rect.bottom - edge)) / 4) : 0;
-      if (speed !== 0) {
+    // 文書スクロール（スマホの新しいUI）ではスクロールするのは window。端は表示領域の端で判定する
+    const documentScroll = !scroller || scroller === document.documentElement || scroller === document.body;
+    const rect = documentScroll ? { top: 56, bottom: window.innerHeight } : scroller!.getBoundingClientRect();
+    const edge = 56;
+    const speed = d.clientY < rect.top + edge ? -Math.ceil((rect.top + edge - d.clientY) / 4)
+      : d.clientY > rect.bottom - edge ? Math.ceil((d.clientY - (rect.bottom - edge)) / 4) : 0;
+    if (speed !== 0) {
+      const step = Math.max(-16, Math.min(16, speed));
+      if (documentScroll) {
+        const before = window.scrollY;
+        window.scrollBy(0, step);
+        if (window.scrollY !== before) update(d.clientY);
+      } else if (scroller) {
         const before = scroller.scrollTop;
-        scroller.scrollTop += Math.max(-16, Math.min(16, speed));
+        scroller.scrollTop += step;
         if (scroller.scrollTop !== before) update(d.clientY);
       }
     }
@@ -257,6 +264,7 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
     ...app.state.customTabs.map(t => ({ key: customTabValue(t.id), label: customTabName(t), custom: t })),
   ], k => k.key, prefs.kindTabOrder);
   const full = app.state.customTabs.length >= MAX_CUSTOM_TABS;
+  const documentScroll = useContext(SheetNavContext)?.documentScroll;
   return (
     <>
       <SettingsGroup footer={full ? `追加したタブは${MAX_CUSTOM_TABS}個までです` : undefined}>
@@ -286,7 +294,9 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
       </SettingsGroup>
       {/* タブを追加：フィルターの＋ボタンと同じ位置（右下）・同じ大きさ（直径60pxの紫の丸） */}
       <button type="button" onClick={() => setEditing("new")} disabled={full} title="タブを追加" aria-label="タブを追加"
-        className="absolute right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center transition active:scale-95 disabled:opacity-40 disabled:active:scale-100">
+        className={documentScroll
+          ? "fixed right-4 rm-fab-bottom z-40 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center active:scale-95 disabled:opacity-40 disabled:active:scale-100"
+          : "absolute right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center transition active:scale-95 disabled:opacity-40 disabled:active:scale-100"}>
         <svg aria-hidden="true" viewBox="0 0 24 24" className="w-7 h-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
       </button>
       {editing !== null && (
