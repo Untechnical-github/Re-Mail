@@ -114,11 +114,26 @@ describe("アーカイブ・迷惑メール・ゴミ箱の表示設定（共通�
   });
 });
 
-describe("showMailBody（メールの本文を表示）", () => {
-  it("boolean だけ残し、共通設定として選び出す", async () => {
+describe("mailBodyMode（メールの本文の見せ方）", () => {
+  it("決まった3つの文字列だけ残し、共通設定として選び出す", async () => {
+    expect(sanitizeSyncedSettings({ mailBodyMode: "hidden" })).toEqual({ mailBodyMode: "hidden" });
+    expect(sanitizeSyncedSettings({ mailBodyMode: "off" })).toEqual({});
+    const { pickCommonSettings } = await import("./syncedSettings");
+    expect(pickCommonSettings({ mailBodyMode: "excerpt", updatedAt: 1 })).toEqual({ mailBodyMode: "excerpt" });
+  });
+  it("以前の showMailBody（boolean）も残す。アカウント設定からの移行でも同じ", () => {
     expect(sanitizeSyncedSettings({ showMailBody: false })).toEqual({ showMailBody: false });
     expect(sanitizeSyncedSettings({ showMailBody: "false" })).toEqual({});
-    const { pickCommonSettings } = await import("./syncedSettings");
-    expect(pickCommonSettings({ showMailBody: false, updatedAt: 1 })).toEqual({ showMailBody: false });
+    expect(sanitizeAccountSettings({ mailBodyMode: "hidden", showMailBody: false })).toEqual({ mailBodyMode: "hidden", showMailBody: false });
+    expect(sanitizeAccountSettings({ mailBodyMode: 1 })).toEqual({});
+  });
+  it("mailBodyModeOf：新しい値が先、無ければオン→表示・オフ→省略、どちらも無ければ表示", async () => {
+    const { mailBodyModeOf } = await import("./syncedSettings");
+    expect(mailBodyModeOf(undefined)).toBe("show");
+    expect(mailBodyModeOf({})).toBe("show");
+    expect(mailBodyModeOf({ showMailBody: true })).toBe("show");
+    expect(mailBodyModeOf({ showMailBody: false })).toBe("excerpt");
+    expect(mailBodyModeOf({ mailBodyMode: "hidden", showMailBody: false })).toBe("hidden");
+    expect(mailBodyModeOf({ mailBodyMode: "bogus", showMailBody: false })).toBe("excerpt");
   });
 });

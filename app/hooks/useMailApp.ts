@@ -16,7 +16,7 @@ import type { ComposeEditorApi } from "../components/ComposeEditor";
 import { ChatListTab, chatConfigTab, parseChatListTab } from "../lib/filterMatch";
 import { RoomKeyStr, type LocalKey, decodeRoomKey, encodeRoomKey, keysOf } from "../lib/roomKey";
 import { logWarn } from "../lib/safeLog";
-import { type AccountSettings, type CommonMailSettings } from "../lib/syncedSettings";
+import { mailBodyModeOf, type AccountSettings, type CommonMailSettings } from "../lib/syncedSettings";
 
 import { type ComposeRecipient } from "../lib/composeRecipients";
 import { mailIdentity, stillUnloaded } from "../lib/historySync";
@@ -236,8 +236,8 @@ export function useMailApp() {
   const mainAccountEmail = session?.user?.email || "";
   const visibleBoxes = useMemo<BoxesResolver>(() => { const r = resolveBoxes(commonMailSettings); return () => r; }, [commonMailSettings]);
   const checkInbox = true, checkSent = true;
-  // 「メールの本文を表示」（既定はオン）。オフなら、本文は自動では取らず、タップ・返信・転送・コピーのときに取る（README §14.4）
-  const showMailBody = commonMailSettings.showMailBody !== false;
+  // 「メールの本文」（既定は表示）。省略・非表示なら、本文は自動では取らず、タップ・返信・転送・コピーのときに取る（README §14.4）
+  const showMailBody = mailBodyModeOf(commonMailSettings) === "show";
   const checkArchive = boxDisplayMode(commonMailSettings, "archive") === "show";
   const checkSpam = boxDisplayMode(commonMailSettings, "spam") === "show";
   const checkTrash = boxDisplayMode(commonMailSettings, "trash") === "show";

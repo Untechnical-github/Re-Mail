@@ -9,6 +9,17 @@ import { sanitizeUiPrefs, type UiPrefs } from "./uiPrefs";
 import { isBoxDisplayMode, type BoxDisplayMode } from "./visibleBoxes";
 import { isValidOwnAddress, normalizeAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "./ownAddresses";
 
+export type MailBodyMode = "show" | "excerpt" | "hidden";
+export const MAIL_BODY_MODE_CHOICES: readonly { value: MailBodyMode; label: string }[] = [
+  { value: "show", label: "表示" }, { value: "excerpt", label: "省略" }, { value: "hidden", label: "非表示" },
+];
+export function isMailBodyMode(v: unknown): v is MailBodyMode { return v === "show" || v === "excerpt" || v === "hidden"; }
+// 設定から本文の見せ方を決める（mailBodyMode が無ければ以前の showMailBody：オフ→省略。どちらも無ければ表示）
+export function mailBodyModeOf(s: { mailBodyMode?: unknown; showMailBody?: unknown } | undefined): MailBodyMode {
+  if (isMailBodyMode(s?.mailBodyMode)) return s.mailBodyMode;
+  return s?.showMailBody === false ? "excerpt" : "show";
+}
+
 export const SYNCED_SETTING_TYPES = {
   // 場所のチェックボックス（受信箱〜ゴミ箱。inbox / archive / spam / trash / sent）は廃止した（表示中の場所は受信箱＋送信済みで固定。
   // app/lib/visibleBoxes.ts）。D1 に残っている値は読まずに捨て、次に保存したときに消える
@@ -23,7 +34,9 @@ export const SYNCED_SETTING_TYPES = {
   autoReadOnOpenMail: "boolean",
   // Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出すか（既定はオン。保存していない＝オン）
   gmailDraftSync: "boolean",
-  // メールの本文を表示するか（既定はオン。保存していない＝オン）。オフならトークは件名と抜粋だけで、本文はタップしたときに取る
+  // メールの本文の見せ方（"show"=表示・"excerpt"=省略・"hidden"=非表示。既定は表示）。省略は件名と抜粋だけ、非表示は件名だけで、どちらも本文はタップしたときに取る。
+  // 以前の showMailBody（boolean。オン→表示、オフ→省略）は読むだけで、mailBodyMode が無いときに使う（mailBodyModeOf）
+  mailBodyMode: "mailBodyMode",
   showMailBody: "boolean",
   // 宛先の表示（送ったメールに人数、受け取ったメールに自分の欄。既定はオフ）
   showSentRecipients: "boolean",
@@ -46,11 +59,11 @@ export const SYNCED_SETTING_TYPES = {
 
 // アカウント設定から共通設定へ移した項目（2026-12-17）。画面はこのまとまりで持つ
 export const COMMON_MAIL_SETTING_KEYS = [
-  "alwaysLoadImages", "autoReadOnOpenChat", "autoReadOnOpenMail", "gmailDraftSync", "showMailBody",
+  "alwaysLoadImages", "autoReadOnOpenChat", "autoReadOnOpenMail", "gmailDraftSync", "showMailBody", "mailBodyMode",
   "showSentRecipients", "showReceivedRecipients", "archiveDisplay", "spamDisplay", "trashDisplay",
 ] as const;
 export type CommonMailSettings = {
-  alwaysLoadImages?: boolean; autoReadOnOpenChat?: boolean; autoReadOnOpenMail?: boolean; gmailDraftSync?: boolean; showMailBody?: boolean;
+  alwaysLoadImages?: boolean; autoReadOnOpenChat?: boolean; autoReadOnOpenMail?: boolean; gmailDraftSync?: boolean; showMailBody?: boolean; mailBodyMode?: MailBodyMode;
   showSentRecipients?: boolean; showReceivedRecipients?: boolean;
   archiveDisplay?: BoxDisplayMode; spamDisplay?: BoxDisplayMode; trashDisplay?: BoxDisplayMode;
 };
@@ -70,7 +83,7 @@ export const ACCOUNT_SETTING_TYPES = {
 export type AccountSettings = { receiveOnlyAddresses?: string[] } & CommonMailSettings;
 
 type SettingType = (typeof SYNCED_SETTING_TYPES)[keyof typeof SYNCED_SETTING_TYPES];
-type ValueOf<T extends SettingType> = T extends "boolean" ? boolean : T extends "number" ? number : T extends "boxDisplay" ? BoxDisplayMode : T extends "customTabs" ? CustomTab[] : T extends "hiddenTabs" ? HideableTab[] : T extends "uiPrefs" ? UiPrefs : never;
+type ValueOf<T extends SettingType> = T extends "boolean" ? boolean : T extends "number" ? number : T extends "boxDisplay" ? BoxDisplayMode : T extends "mailBodyMode" ? MailBodyMode : T extends "customTabs" ? CustomTab[] : T extends "hiddenTabs" ? HideableTab[] : T extends "uiPrefs" ? UiPrefs : never;
 export type SyncedSettings = { -readonly [K in keyof typeof SYNCED_SETTING_TYPES]?: ValueOf<(typeof SYNCED_SETTING_TYPES)[K]> };
 
 // 決まった名前・型の値だけを残す（それ以外は捨てる）
@@ -85,6 +98,7 @@ export function sanitizeSyncedSettings(value: unknown): SyncedSettings {
     if (type === "hiddenTabs" && Array.isArray(v)) out[key] = sanitizeHiddenTabs(v);
     if (type === "uiPrefs" && v && typeof v === "object") out[key] = sanitizeUiPrefs(v);
     if (type === "boxDisplay" && isBoxDisplayMode(v)) out[key] = v;
+    if (type === "mailBodyMode" && isMailBodyMode(v)) out[key] = v;
   }
   return out as SyncedSettings;
 }
@@ -117,6 +131,7 @@ export function sanitizeAccountSettings(value: unknown): AccountSettings {
   for (const k of COMMON_MAIL_SETTING_KEYS) {
     const v = o[k];
     if (k === "archiveDisplay" || k === "spamDisplay" || k === "trashDisplay") { if (isBoxDisplayMode(v)) out[k] = v; }
+    else if (k === "mailBodyMode") { if (isMailBodyMode(v)) out[k] = v; }
     else if (typeof v === "boolean") out[k] = v;
   }
   return out;

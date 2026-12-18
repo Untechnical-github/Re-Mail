@@ -24,6 +24,7 @@ import { FIND_BAR_BOX_CHOICES, FIND_BAR_DIRECTION_CHOICES } from "../lib/findBar
 import { swipeAxis } from "../lib/accountTabs";
 import { markProgrammaticDocumentScroll } from "../lib/scrollPosition";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../lib/chatListUi";
+import { mailBodyModeOf } from "../lib/syncedSettings";
 import { cleanseBody } from "../lib/messageParse";
 import { backSwipeEnd, backSwipeOffset, bubbleCornerClass, mailExcerpt, REPLY_TRIGGER, replySwipeEnd, replySwipeOffset, talkSwipeOwner } from "../lib/talkUi";
 
@@ -536,8 +537,10 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const showBoxName = !isCurrentBox;
 
                     const msgIdx = chatEmails.indexOf(email);
-                    // 「メールの本文を表示」がオフ：件名と抜粋だけを出し、タップで本文を取ってモーダルで開く（折りたたみは使わない）
-                    const showBody = state.commonMailSettings.showMailBody !== false;
+                    // 「メールの本文」が省略：件名と抜粋だけ、非表示：件名だけ（本文と同じ大きさ）。どちらもタップで本文を取ってモーダルで開く（折りたたみは使わない）
+                    const bodyMode = mailBodyModeOf(state.commonMailSettings);
+                    const showBody = bodyMode === "show";
+                    const subjectOnly = bodyMode === "hidden";
                     const isCollapsed = showBody && state.collapseLinesCount !== null && !state.expandedMsgIds.includes(email.id);
                     // 「返信先」チップ用: このメッセージがどのメッセージへの返信かを解決する
                     const replyTarget = (email.replyToId || email.inReplyTo)
@@ -545,7 +548,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                       : null;
                     const displaySubject = (email.subject || "").trim();
                     const hasVisibleSubject = !!displaySubject;
-                    const shownText = showBody ? email.body : mailExcerpt(email, t => cleanseBody(t, !!email.isForward));
+                    const shownText = subjectOnly ? "" : showBody ? email.body : mailExcerpt(email, t => cleanseBody(t, !!email.isForward));
                     const hasBody = !!shownText && !!shownText.trim();
                     // スター・重要マーク・Gmail のラベル（README §14.4）。ラベルの名前はそのアカウントのラベルの一覧から
                     const userLabels = messageUserLabels(email, state.labelsByAccount[email.accountId || auth.session?.user?.email || ""]?.labels);
@@ -625,7 +628,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                               }}
                            >
                               {/* 件名は吹き出しの上に小さく太字で */}
-                              {hasVisibleSubject && (
+                              {hasVisibleSubject && !subjectOnly && (
                                 <div className={`font-bold text-[0.8125rem] leading-snug mb-1 ${hasBody ? `pb-1 mb-1.5 border-b ${isMe ? 'border-white/30' : 'border-line'}` : ''} ${isMe ? 'text-white/90' : 'text-fg-2'}`}><HighlightText text={displaySubject} highlight={subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /></div>
                               )}
                               <div
@@ -636,7 +639,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                                   overflow: 'hidden',
                                 } : undefined}
                               >
-                                {hasVisibleSubject || hasBody ? (
+                                {subjectOnly ? (
+                                  <span>{hasVisibleSubject ? <HighlightText text={displaySubject} highlight={subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /> : "(件名なし)"}</span>
+                                ) : hasVisibleSubject || hasBody ? (
                                   <BodyWithLinks text={shownText || ""} highlight={bodyFindHighlight} htmlLinks={showBody ? email.htmlLinks : undefined} field="body" activeField={activeFindField} activeIndex={activeFindIndex} />
                                 ) : (
                                   <span>(件名なし)</span>

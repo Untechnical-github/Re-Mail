@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useMemo, type TouchEvent } from "react";
+import { mailBodyModeOf } from "../../lib/syncedSettings";
 import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, CloseIcon, ReadIcon, StarIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
 import { searchBoxDefaults } from "../../lib/visibleBoxes";
 import { decodeRoomKey, keysOf, type RoomKeyStr } from "../../lib/roomKey";
@@ -338,8 +339,8 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       const bodyTargets = [...pending, ...(needsBody || hasAdvanced(draft.advanced) ? partialImported : [])]
         .filter((e, i, arr) => arr.findIndex(x => mailIdentity(x, mainEmail) === mailIdentity(e, mainEmail)) === i)
         .slice(0, SEARCH_BODY_LIMIT);
-      // 「メールの本文を表示」がオフのときは、検索のために本文を取らない（本文が要る条件は、本文を取っていないメールには当てられない。README §14.4）
-      if (bodyTargets.length > 0 && app.state.commonMailSettings.showMailBody !== false) await app.actions.loadBodies(bodyTargets);
+      // 「メールの本文」が省略・非表示のときは、検索のために本文を取らない（本文が要る条件は、本文を取っていないメールには当てられない。README §14.4）
+      if (bodyTargets.length > 0 && mailBodyModeOf(app.state.commonMailSettings) === "show") await app.actions.loadBodies(bodyTargets);
     } finally {
       setIsServerSearching(false);
     }
