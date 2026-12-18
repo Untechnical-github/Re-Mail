@@ -80,27 +80,31 @@ export function SettingsModal({ app, page = false, navHidden = false }: { app: M
   // 保存ボタン等の上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
   const documentScroll = page && app.state.isMobile;
   void navHidden;
-  // PCの新しいUI：設定の最初の画面はチャット一覧の位置（380px）に置き、＞で開いた次の画面はその右側に開く（2026-12-18）。
-  // 左の最初の画面から別の項目を選んだら、右側はその画面に置き換わる。深い画面は右側の中で進み、←で戻る
+  // PCの新しいUI：設定の最初の画面はナビゲーションバーの右隣（380px。ヘッダーも「＜」も出さない）に置き、
+  // ＞で開いた次の画面はその右側（同じ380px。アカウント・タブもほかの画面と同じ大きさ）に開く（2026-12-18）。
+  // 左の最初の画面から別の項目を選んだら、右側はその画面に置き換わる。深い画面は右側の中で進み、「＜」で1つずつ戻って最後は右側の画面を閉じる
   const column = page && !app.state.isMobile;
   const rootPush = (next: SettingsPage) => {
     setStack([ROOT, next]);
     window.history.pushState({ action: "modal", page: "settings", settingsDepth: 1, ...(modal.historySid ? { sid: modal.historySid } : {}) }, "", href());
   };
   return (
-    <SheetNavContext.Provider value={{ closeAll, page, backOnlyHeader: column, appHeader: documentScroll, documentScroll }}>
+    <SheetNavContext.Provider value={{ closeAll, page, appHeader: documentScroll, documentScroll }}>
       {column ? (
         <div className="flex h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()}>
           <section aria-label="設定" className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line bg-surface">
-            <SettingsPages app={app} stack={[ROOT]} push={rootPush} replace={replace} back={back} backTo={backTo} />
+            <SheetNavContext.Provider value={{ closeAll, page, columnHeader: "none" }}>
+              <SettingsPages app={app} stack={[ROOT]} push={rootPush} replace={replace} back={back} backTo={backTo} />
+            </SheetNavContext.Provider>
           </section>
-          <section className="flex-1 min-w-0 h-full min-h-0 flex flex-col relative">
-            {stack.length > 1 ? pages : (
-              <>
-                <div aria-hidden="true" className="min-h-14 flex-shrink-0 border-b border-line bg-glass backdrop-blur-xl backdrop-saturate-150" />
-                <div className="flex-1 flex items-center justify-center text-faint font-bold">左の項目を選んでください</div>
-              </>
-            )}
+          <section className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line">
+            <SheetNavContext.Provider value={{ closeAll, page, columnHeader: "back" }}>
+              {stack.length > 1 ? pages : (
+                <>
+                  <SheetPage title="設定"><div className="flex items-center justify-center text-faint font-bold pt-10">左の項目を選んでください</div></SheetPage>
+                </>
+              )}
+            </SheetNavContext.Provider>
           </section>
         </div>
       ) : page ? (

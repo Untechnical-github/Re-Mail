@@ -10,8 +10,8 @@ describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
     expect(nav).toContain('hidden ? "pointer-events-none invisible" : ""');
     expect(nav).toContain("tabIndex={hidden ? -1 : undefined}");
     const css = read("app/globals.css");
-    expect(css).toContain("transform: translateY(calc(var(--rm-nav-progress, 0) * (100% + env(safe-area-inset-bottom) + 4rem)));");
-    expect(css).toContain("transform: translateY(calc(var(--rm-nav-progress, 0) * -100%));");
+    expect(css).toContain("transform: translate3d(0, calc(var(--rm-nav-progress, 0) * (100% + env(safe-area-inset-bottom) + 4rem)), 0);");
+    expect(css).toContain("transform: translate3d(0, calc(var(--rm-nav-progress, 0) * -100%), 0);");
     const list = read("app/components/ChatList.tsx");
     expect(list).toContain('state.selectionMode === "none" ? "rm-tab-bar" : ""');
     const home = read("app/HomePage.tsx");
@@ -48,7 +48,8 @@ describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
 
   it("メッセージ画面の＜・左端スワイプ・ホームは1回で一覧へ戻る処理を使う", () => {
     const talk = read("app/components/TalkView.tsx");
-    expect(talk).toContain('<IconButton label="戻る" onClick={() => actions.backToChatList()}>');
+    expect(talk).toContain('<IconButton label="戻る" onClick={onHeaderBack}>');
+    expect(talk).toContain("if (state.isMobile) { actions.backToChatList(); return; }");
     expect(talk).toContain("actions.backToChatList(); }, SETTLE_MS);");
     const nav = read("app/components/NavBar.tsx");
     expect(nav).toContain("if (state.isMobile && state.selectedSender) actions.backToChatList();");

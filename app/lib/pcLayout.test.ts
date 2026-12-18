@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+
+const read = (path: string) => readFileSync(path, "utf8");
+
+describe("PCの画面の形（2026-12-18 本人指示）", () => {
+  it("もともとのUIはロゴを左端に置き、チャット画面に＜を出さない", () => {
+    const list = read("app/components/ChatList.tsx");
+    expect(list).toContain('state.isMobile && !newUi ? "pl-2" : "pl-4"');
+    expect(list).toContain("state.isMobile && !newUi && state.selectionMode");
+    expect(list).toContain("{newUi && !state.isMobile ? null : (");
+  });
+
+  it("メッセージ画面の＜は常に出し、戻る状態を戻してから画面を閉じる", () => {
+    const talk = read("app/components/TalkView.tsx");
+    expect(talk).toContain('<IconButton label="戻る" onClick={onHeaderBack}><BackIcon /></IconButton>');
+    expect(talk).toContain('if (state.selectionMode !== "none") { actions.safeBack(); return; }');
+    expect(talk).toContain("if (state.findBarOpen) { actions.closeFindBar(); return; }");
+    expect(talk).toContain("if (state.selectedSender) actions.closeChat();");
+    const navigation = read("app/hooks/useChatNavigation.ts");
+    const closeChat = navigation.slice(navigation.indexOf("const closeChat"), navigation.indexOf("const safeBack"));
+    expect(closeChat).not.toContain("setModal(null)");
+  });
+
+  it("新しいUIのナビバーはアイコンの右に文字を出し、ロゴとの間に境界線を引かない", () => {
+    const nav = read("app/components/NavBar.tsx");
+    expect(nav).toContain("<span>{it.label}</span>");
+    expect(nav).toContain('className="w-[220px]');
+    const pc = nav.slice(nav.indexOf("if (!state.isMobile)"), nav.indexOf("// スマホ：下のリキッドグラス"));
+    expect(pc).not.toContain("border-b");
+  });
+
+  it("右隣の画面はヘッダー無し、2つ右隣はヘッダーと＜で、設定の右側は380pxに統一する", () => {
+    const kit = read("app/components/kit.tsx");
+    expect(kit).toContain('if (nav?.columnHeader === "none") return <h2 className="sr-only">{title}</h2>;');
+    expect(kit).toContain('if (nav?.columnHeader === "back")');
+    const settings = read("app/components/modals/SettingsModal.tsx");
+    expect(settings).toContain('columnHeader: "none"');
+    expect(settings).toContain('columnHeader: "back"');
+    expect(settings).toContain('<section className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line">');
+    const search = read("app/components/modals/SearchModal.tsx");
+    expect(search).toContain('columnHeader: "none"');
+    expect(search).toContain('columnHeader: "back"');
+  });
+
+  it("検索・設定の右側にホームで開いていたチャットを出さない", () => {
+    const home = read("app/HomePage.tsx");
+    expect(home).toContain("searchTalkRoom === state.selectedSender");
+    expect(home).toContain("onOpenChat={setSearchTalkRoom}");
+    const search = read("app/components/modals/SearchModal.tsx");
+    expect(search).toContain("onOpenChat?.(room)");
+  });
+
+  it("ナビバー・タブバーの追随は行き先へ毎フレーム寄せ、transformだけで動かす", () => {
+    const home = read("app/HomePage.tsx");
+    expect(home).toContain("1 - Math.exp(-dt / 45)");
+    expect(home).toContain("navTargetRef.current = navProgressOnScroll");
+    const css = read("app/globals.css");
+    expect(css).toContain("transform: translate3d(0, calc(4.75rem * var(--rm-nav-progress, 0)), 0);");
+    expect(css).not.toContain("padding-bottom: calc(5.5rem - 4.75rem");
+    expect(css).not.toContain("bottom: calc(5.75rem - 4.75rem");
+  });
+});

@@ -64,16 +64,18 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
   ] as const;
 
   if (!state.isMobile) {
-    // PC：左端の縦のバー。幅の分はメッセージ画面（トーク）から削る（一覧の幅380pxは維持）
+    // PC：左端の縦のバー。アイコンの右にホーム・検索・設定の文字を出す（2026-12-18 本人指示）。
+    // 幅の分はメッセージ画面（トーク）から削る（一覧の幅380pxは維持）
     return (
-      <nav aria-label="メニュー" className="w-[72px] flex-shrink-0 h-full bg-surface border-r border-line flex flex-col items-center cursor-default" onClick={(e) => e.stopPropagation()}>
-        {/* ヘッダー（ロゴ）はナビゲーションバーの位置に固定する（2026-12-18）。各カラムのヘッダーは「＜」だけ */}
-        <div className="h-14 w-full flex-shrink-0 flex items-center justify-center border-b border-line"><Logo className="text-[1.35rem] leading-none" /></div>
-        <div className="flex flex-col items-center pt-3 gap-1">
+      <nav aria-label="メニュー" className="w-[220px] flex-shrink-0 h-full bg-surface border-r border-line flex flex-col cursor-default" onClick={(e) => e.stopPropagation()}>
+        {/* ロゴはナビゲーションバーの上端に置く。ロゴとナビゲーションバーの間に境界線は引かない（2026-12-18） */}
+        <div className="h-14 w-full flex-shrink-0 flex items-center px-5"><Logo className="text-[1.75rem] leading-none" /></div>
+        <div className="flex flex-col px-3 pt-2 gap-1">
         {items.map(it => (
-          <button key={it.key} type="button" aria-label={it.label} title={it.label} aria-current={it.active ? "page" : undefined} onClick={it.onClick}
-            className={`w-12 h-12 rounded-full flex items-center justify-center transition ${it.active ? "bg-primary/20 text-primary" : "text-fg-3 hover:bg-hover hover:text-fg"}`}>
+          <button key={it.key} type="button" aria-current={it.active ? "page" : undefined} onClick={it.onClick}
+            className={`h-12 px-3 rounded-full flex items-center gap-4 text-base transition ${it.active ? "bg-primary/20 text-primary font-bold" : "text-fg-3 hover:bg-hover hover:text-fg"}`}>
             {it.icon}
+            <span>{it.label}</span>
           </button>
         ))}
         </div>

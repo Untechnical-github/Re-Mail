@@ -467,27 +467,19 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
 
   return (
         <aside className={`${state.isMobile ? 'w-full' : 'w-[380px] border-r'} border-line bg-surface flex flex-col ${documentScroll ? 'min-h-[100lvh]' : 'h-full min-h-0'} cursor-pointer`}>
-          {/* ヘッダーは常に表示する。アカウントアイコンは出さない（2026-12-18）。
-              新しいUIのPCはロゴがナビバーに固定されるので、ここは「＜」だけ（選択モードのときだけ）。
-              新しいUIのスマホはロゴだけ（選択の解除はアクションバーのキャンセル）。
-              もともとのUIはロゴと検索・設定（選択モードでは戻る） */}
-          {newUi && !state.isMobile ? (
-            <header className="flex items-center gap-1 px-2 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 border-b border-line cursor-default" onClick={(e) => e.stopPropagation()}>
-              {state.selectionMode !== "none" ? (
-                <IconButton label="選択をやめる" onClick={() => actions.safeBack()}>
-                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6"><path d="M15 5l-7 7 7 7" /></svg>
-                </IconButton>
-              ) : <span aria-hidden="true" className="w-11 h-11" />}
-            </header>
-          ) : (
-          <header className={`flex items-center justify-between gap-2 ${newUi && state.isMobile ? "pl-4" : "pl-2"} pr-2 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 cursor-default ${documentScroll ? "sticky top-0 z-30" : ""}`} onClick={(e) => e.stopPropagation()}>
+          {/* ヘッダー。アカウントアイコンは出さない（2026-12-18）。
+              PCの新しいUIはナビゲーションバーの右隣の画面なので、「＜」もヘッダーも出さない（2026-12-18 本人指示）。
+              PCのもともとのUIはロゴを左端に置き、「＜」はチャット画面には出さない（メッセージ画面に常に出す）。
+              スマホの新しいUIはロゴだけ（選択の解除はアクションバーのキャンセル）。
+              スマホのもともとのUIはロゴと検索・設定（選択モードでは戻る） */}
+          {newUi && !state.isMobile ? null : (
+          <header className={`flex items-center justify-between gap-2 ${state.isMobile && !newUi ? "pl-2" : "pl-4"} pr-2 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 cursor-default ${documentScroll ? "sticky top-0 z-30" : ""}`} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-1 min-w-0">
-              {!newUi && state.selectionMode !== "none" ? (
+              {state.isMobile && !newUi && state.selectionMode !== "none" ? (
                 <IconButton label="選択をやめる" onClick={() => actions.safeBack()}>
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6"><path d="M15 5l-7 7 7 7" /></svg>
                 </IconButton>
-              ) : !newUi ? <span className="w-9 h-9 pointer-coarse:w-tap pointer-coarse:h-tap flex-shrink-0" aria-hidden="true" /> : null}
-              {/* 新しいUIのスマホは「＜」を出さないので、空きを残さずロゴをもとの位置（左端）に置く（2026-12-18） */}
+              ) : state.isMobile && !newUi ? <span className="w-9 h-9 pointer-coarse:w-tap pointer-coarse:h-tap flex-shrink-0" aria-hidden="true" /> : null}
               <h1><Logo className="text-[1.75rem] leading-none" /></h1>
             </div>
             {!newUi && (

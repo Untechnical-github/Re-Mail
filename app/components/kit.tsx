@@ -178,7 +178,10 @@ export function RadioGroup<T extends string>({ value, options, onChange, label, 
 // documentScroll はスマホの新しいUI（文書自体をスクロールさせる画面。2026-12-18）。
 // その画面のヘッダーはチャット画面と同じ形（appHeader）で常時表示し、本文は枠の中でスクロールさせない。
 // 上に重ねるシート（Sheet）の中では両方とも外す（シートは従来どおり枠の中でスクロールする）
-export type SheetNav = { closeAll: () => void; page?: boolean; backOnlyHeader?: boolean; appHeader?: boolean; documentScroll?: boolean };
+// columnHeader は PC の新しいUIのカラムのヘッダーの形（2026-12-18 本人指示）：
+// ナビゲーションバーの右隣の画面（チャット一覧・検索の条件・設定の最初の画面）は "none"（「＜」もヘッダーも出さない）、
+// その右隣の画面（メッセージ・検索結果・設定の次の画面）は "back"（ヘッダーと「＜」を出し、最後はその画面を閉じる）
+export type SheetNav = { closeAll: () => void; page?: boolean; columnHeader?: "none" | "back"; appHeader?: boolean; documentScroll?: boolean };
 export const SheetNavContext = createContext<SheetNav | null>(null);
 
 // ---- シート（スマホは下から、PC は中央のダイアログ） ----
@@ -215,7 +218,7 @@ export function Sheet({ open = true, onClose, label, className, children, z = "z
           "rounded-t-[20px] sm:rounded-card pb-[env(safe-area-inset-bottom)] sm:pb-0 rm-sheet-in touch-auto", className)}
         onClick={(e) => e.stopPropagation()}>
         <div aria-hidden="true" className="sm:hidden mx-auto mt-2 mb-1 w-9 h-1 rounded-full bg-line-strong flex-shrink-0" />
-        <SheetNavContext.Provider value={parentNav ? { ...parentNav, backOnlyHeader: false, appHeader: false, documentScroll: false } : parentNav}>
+        <SheetNavContext.Provider value={parentNav ? { ...parentNav, columnHeader: undefined, appHeader: false, documentScroll: false } : parentNav}>
           {children}
         </SheetNavContext.Provider>
       </div>
@@ -234,19 +237,20 @@ export function Sheet({ open = true, onClose, label, className, children, z = "z
 const NAV_BUTTON = "w-11 h-11 inline-flex items-center justify-center rounded-full text-muted hover:text-fg hover:bg-hover focus-visible:bg-hover transition flex-shrink-0";
 const NavBackIcon = () => <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.5 4L6.5 10l6 6" /></svg>;
 const NavCloseIcon = () => <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 5l10 10M15 5L5 15" /></svg>;
-export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる", backOnly: backOnlyProp }: { title: ReactNode; onBack?: () => void; onClose?: () => void; closeLabel?: string; backOnly?: boolean }) {
+export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }: { title: ReactNode; onBack?: () => void; onClose?: () => void; closeLabel?: string }) {
   const nav = useContext(SheetNavContext);
-  const backOnly = backOnlyProp ?? nav?.backOnlyHeader ?? false;
   // 新しいUIの普通の画面（page）では × を出さない（ナビバーと ← で行き来する。2026-12-18）
   const close = onClose ?? (nav?.page ? undefined : nav?.closeAll);
-  // PCの新しいUIのカラム（チャット一覧・検索・設定）は、ヘッダーに「＜」だけを出す（2026-12-18 本人指示）。
-  // ロゴはナビゲーションバーの位置に固定し、画面名は出さない。戻る先が無くても高さは保つ（ヘッダーは常に表示）
-  if (backOnly) {
+  // PCの新しいUI：ナビゲーションバーの右隣の画面には「＜」もヘッダーも出さない（画面名は読み上げ用だけ。2026-12-18）
+  if (nav?.columnHeader === "none") return <h2 className="sr-only">{title}</h2>;
+  // PCの新しいUI：ナビゲーションバーの2つ右隣の画面にはヘッダーと「＜」を出す。
+  // 「＜」は1つずつ戻り、最後はその画面を閉じる（戻る先が無いときは押しても反応しない）
+  if (nav?.columnHeader === "back") {
     return (
-      <div className="flex items-center gap-1 px-2 min-h-14 flex-shrink-0 border-b border-line bg-glass backdrop-blur-xl backdrop-saturate-150">
-        {onBack ? <button type="button" aria-label="戻る" title="戻る" onClick={onBack} className={NAV_BUTTON}><NavBackIcon /></button> : <span aria-hidden="true" className="w-11 h-11" />}
-        <h2 className="sr-only">{title}</h2>
-      </div>
+      <header className="flex items-center gap-1 px-2 min-h-14 flex-shrink-0 border-b border-line bg-glass backdrop-blur-xl backdrop-saturate-150">
+        <button type="button" aria-label="戻る" title="戻る" onClick={onBack} className={NAV_BUTTON}><NavBackIcon /></button>
+        <h2 className="flex-1 min-w-0 truncate text-lg font-bold text-fg">{title}</h2>
+      </header>
     );
   }
   // スマホの新しいUIの検索・設定は、チャット画面と同じヘッダーを常時表示する（2026-12-18 本人指示）。
@@ -279,11 +283,11 @@ export function useSubSheetNav(close: () => void): { onBack?: () => void; onClos
   return nav ? { onBack: close, onClose: nav.closeAll } : { onClose: close };
 }
 // 1画面（見出し・スクロールする中身・フッター）。Sheet の page と組む
-export function SheetPage({ title, onBack, onClose, footer, children, bodyClassName, backOnly }: { title: ReactNode; onBack?: () => void; onClose?: () => void; footer?: ReactNode; children: ReactNode; bodyClassName?: string; backOnly?: boolean }) {
+export function SheetPage({ title, onBack, onClose, footer, children, bodyClassName }: { title: ReactNode; onBack?: () => void; onClose?: () => void; footer?: ReactNode; children: ReactNode; bodyClassName?: string }) {
   const documentScroll = useContext(SheetNavContext)?.documentScroll;
   return (
     <>
-      <SheetHeader title={title} onBack={onBack} onClose={onClose} backOnly={backOnly} />
+      <SheetHeader title={title} onBack={onBack} onClose={onClose} />
       {/* 文書スクロール（スマホの新しいUI）では本文をそのまま文書に流し、下にナビバーの分の余白を取る。
           中身が Safari のツールバーの下まで広がり、スクロールでツールバーが隠れる（2026-12-18） */}
       <div className={documentScroll
@@ -318,7 +322,7 @@ export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]",
   useBackCloses(open, onClose, !!useContext(SheetNavContext));
   const parentNav = useContext(SheetNavContext);
   return (
-    <SheetNavContext.Provider value={parentNav ? { ...parentNav, backOnlyHeader: false, appHeader: false, documentScroll: false } : parentNav}>
+    <SheetNavContext.Provider value={parentNav ? { ...parentNav, columnHeader: undefined, appHeader: false, documentScroll: false } : parentNav}>
     <Sheet open={open} onClose={onClose} label={label} z={z} page className={className}>
       {bare ? <><SheetHeader title={label} {...subNav} />{children}</> : <SheetPage title={label} {...subNav} footer={footer}>{children}</SheetPage>}
     </Sheet>

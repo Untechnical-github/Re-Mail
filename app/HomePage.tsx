@@ -43,48 +43,98 @@ export default function Home() {
   // 全部引っ込んだかどうか（読み上げ・タブ移動から外す）だけを状態に持つ
   const [navHidden, setNavHidden] = useState(false);
   const [navFullyHidden, setNavFullyHidden] = useState(false);
+  // PCの新しいUIで検索結果から開いたメッセージだけを検索カラムの右に出す。
+  // ホームで開いていたチャットは、検索・設定の右側の空きスペースには出さない（2026-12-18）
+  const [searchTalkRoom, setSearchTalkRoom] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  // navProgressRef は今描いている進み具合、navTargetRef はスクロール量から決まる行き先。
+  // スクロールのたびにそのまま描くと、イベントの間隔のばらつきがそのまま動きのぎこちなさになるため、
+  // 行き先へ毎フレーム少しずつ寄せて描く（慣性スクロール中も追随し、指の動きからは大きく遅れない）
   const navProgressRef = useRef(0);
-  const navSnapRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; raf: number | null }>({ timer: null, raf: null });
+  const navTargetRef = useRef(0);
+  const navHiddenRef = useRef(false);
+  const navFullyHiddenRef = useRef(false);
+  const navAnimRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; raf: number | null; lastAt: number; snapping: boolean }>({ timer: null, raf: null, lastAt: 0, snapping: false });
   const scrollTopsRef = useRef(new WeakMap<Element, number>());
-  const applyNavProgress = (progress: number) => {
+  const drawNavProgress = (progress: number) => {
     navProgressRef.current = progress;
     rootRef.current?.style.setProperty("--rm-nav-progress", String(progress));
-    setNavHidden(progress >= 0.5);
-    setNavFullyHidden(progress >= 1);
+    // 境目を越えたときだけ状態を変える（スクロールのたびに描き直さない）
+    const hidden = progress >= 0.5;
+    if (hidden !== navHiddenRef.current) { navHiddenRef.current = hidden; setNavHidden(hidden); }
+    const fully = progress >= 1;
+    if (fully !== navFullyHiddenRef.current) { navFullyHiddenRef.current = fully; setNavFullyHidden(fully); }
   };
-  const cancelNavSnap = () => {
-    if (navSnapRef.current.timer) clearTimeout(navSnapRef.current.timer);
-    if (navSnapRef.current.raf) cancelAnimationFrame(navSnapRef.current.raf);
-    navSnapRef.current = { timer: null, raf: null };
+  const applyNavProgress = (progress: number) => {
+    navTargetRef.current = progress;
+    drawNavProgress(progress);
   };
-  // スクロールが止まったら半端な位置のままにせず、近いほうへ滑らかに寄せる（Safari のツールバーと同じ）
+  const cancelNavAnim = () => {
+    if (navAnimRef.current.timer) clearTimeout(navAnimRef.current.timer);
+    if (navAnimRef.current.raf) cancelAnimationFrame(navAnimRef.current.raf);
+    navAnimRef.current = { timer: null, raf: null, lastAt: 0, snapping: false };
+  };
+  // 行き先へ滑らかに寄せる。寄せ具合は経過時間で決めるので、フレームの間隔がばらついても速さが変わらない
+  const followNavTarget = () => {
+    if (navAnimRef.current.raf) return;
+    navAnimRef.current.lastAt = performance.now();
+    const step = (now: number) => {
+      const dt = Math.min(64, Math.max(0, now - navAnimRef.current.lastAt));
+      navAnimRef.current.lastAt = now;
+      const target = navTargetRef.current;
+      const current = navProgressRef.current;
+      const next = current + (target - current) * (1 - Math.exp(-dt / 45));
+      if (Math.abs(target - next) < 0.001) { drawNavProgress(target); navAnimRef.current.raf = null; return; }
+      drawNavProgress(next);
+      navAnimRef.current.raf = requestAnimationFrame(step);
+    };
+    navAnimRef.current.raf = requestAnimationFrame(step);
+  };
+  // スクロールが止まったら半端な位置のままにせず、近いほうへ滑らかに寄せる（Safari のツールバーと同じ）。
+  // 慣性スクロールのイベントの切れ目で寄せ始めないよう、少し長めに待つ
   const scheduleNavSnap = (scrollTop: number) => {
-    cancelNavSnap();
-    const from = navProgressRef.current;
-    if (from <= 0 || from >= 1) return;
-    const target = navSnapTarget(from, scrollTop);
-    navSnapRef.current.timer = setTimeout(() => {
+    if (navAnimRef.current.timer) clearTimeout(navAnimRef.current.timer);
+    navAnimRef.current.timer = setTimeout(() => {
+      navAnimRef.current.timer = null;
+      const from = navTargetRef.current;
+      if (from <= 0 || from >= 1) return;
+      const target = navSnapTarget(from, scrollTop);
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { applyNavProgress(target); return; }
+      if (navAnimRef.current.raf) cancelAnimationFrame(navAnimRef.current.raf);
+      navAnimRef.current.snapping = true;
       const startedAt = performance.now();
+      const duration = 320 + 160 * Math.abs(target - from);
       const step = (now: number) => {
-        const t = Math.min(1, (now - startedAt) / 260);
-        applyNavProgress(from + (target - from) * (1 - Math.pow(1 - t, 3)));
-        navSnapRef.current.raf = t < 1 ? requestAnimationFrame(step) : null;
+        const t = Math.min(1, (now - startedAt) / duration);
+        const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        applyNavProgress(from + (target - from) * eased);
+        if (t < 1) navAnimRef.current.raf = requestAnimationFrame(step);
+        else { navAnimRef.current.raf = null; navAnimRef.current.snapping = false; }
       };
-      navSnapRef.current.raf = requestAnimationFrame(step);
-    }, 140);
+      navAnimRef.current.raf = requestAnimationFrame(step);
+    }, 200);
   };
   const onNavScroll = (prevTop: number, nextTop: number) => {
-    cancelNavSnap();
-    applyNavProgress(navProgressOnScroll(prevTop, nextTop, navProgressRef.current));
+    if (navAnimRef.current.timer) { clearTimeout(navAnimRef.current.timer); navAnimRef.current.timer = null; }
+    // 寄せている途中でスクロールしたら、寄せをやめて今の位置から追随に戻る
+    if (navAnimRef.current.snapping) {
+      if (navAnimRef.current.raf) cancelAnimationFrame(navAnimRef.current.raf);
+      navAnimRef.current.raf = null;
+      navAnimRef.current.snapping = false;
+      navTargetRef.current = navProgressRef.current;
+    }
+    navTargetRef.current = navProgressOnScroll(prevTop, nextTop, navTargetRef.current);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) drawNavProgress(navTargetRef.current);
+    else followNavTarget();
     scheduleNavSnap(nextTop);
   };
   // スマホの新しいUIは文書自体をスクロールさせる。枠の中だけスクロールさせると Safari は
   // ページのスクロールとみなさず、ツールバーが隠れず、ツールバーの下にもコンテンツが広がらない（2026-12-18 実機）
   const documentScroll = newUi && state.isMobile;
+  // 検索画面を離れたら、検索結果から開いたメッセージの記録を消す（次に検索を開いても右側に出さない）
+  useEffect(() => { if (pageType !== "search") setSearchTalkRoom(null); }, [pageType]);
   // 画面を切り替えたらナビバーとタブバーは出し直す
-  useEffect(() => { cancelNavSnap(); applyNavProgress(0); }, [pageType, state.selectedSender]);
+  useEffect(() => { cancelNavAnim(); applyNavProgress(0); }, [pageType, state.selectedSender]); // eslint-disable-line react-hooks/exhaustive-deps -- 画面を切り替えたときだけ出し直す
   // 文書スクロールでは前の画面の位置が残るので、検索・設定へ切り替えたら上端から出す
   // （一覧へ戻るときは一覧の位置の復元、メッセージ画面は最新への移動がそれぞれ行う）
   useEffect(() => {
@@ -146,8 +196,10 @@ export default function Home() {
   );
 
   const showChatList = !pageType && (!state.isMobile || !state.selectedSender);
-  // PCの新しいUIでは、検索カラムの右側にメッセージ画面を開く（設定は右側が次の画面のカラム。2026-12-18）
-  const showTalk = (!pageType || (pageType === "search" && !state.isMobile)) && (!state.isMobile || state.selectedSender);
+  // PCの新しいUIでは、検索結果から開いたメッセージだけを検索カラムの右側に開く。
+  // ホームで開いていたチャットや、チャット未選択の案内は検索・設定の右側の空きスペースに出さない（2026-12-18）
+  const showTalk = (!pageType || (pageType === "search" && !state.isMobile && !!state.selectedSender && searchTalkRoom === state.selectedSender))
+    && (!state.isMobile || state.selectedSender);
 
   const selectedGroupConfig = state.selectedSender ? state.chatConfigs[state.selectedSender] : undefined;
   // 本文に何か書いてあるか、返信欄にキャレットがあるときだけ、送信元・送信先・返信元・件名を出す（PC・スマホ共通）
@@ -253,7 +305,7 @@ export default function Home() {
 {state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>{state.errorToast}</Toast>}
 
       {newUi && <NavBar app={app} hidden={navFullyHidden} />}
-      {pageType === "search" && <SearchModal app={app} page navHidden={navHidden} />}
+      {pageType === "search" && <SearchModal app={app} page navHidden={navHidden} onOpenChat={setSearchTalkRoom} />}
       {pageType === "settings" && <SettingsModal app={app} page navHidden={navHidden} />}
 
       {showChatList && (

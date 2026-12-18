@@ -78,6 +78,21 @@ export function useChatNavigation({
     window.history.replaceState({}, "", `${window.location.pathname}${window.location.search}`);
   };
 
+  // PCのメッセージ画面の「＜」で、戻る状態が無くなったらメッセージ画面だけを閉じる（2026-12-18 本人指示）。
+  // 検索・設定の画面は閉じない（検索結果から開いたメッセージを閉じても検索カラムは残る）
+  const closeChat = () => {
+    if (!selectedSender) return;
+    setSelectedSender(null);
+    localStorage.removeItem("remail_selected_sender");
+    setSelectionMode("none"); setSelectedIds([]);
+    hasPushedSelectRef.current = false;
+    setFindBarOpen(false); setFindBarKeyword(""); setFindBarMatchIndex(-1);
+    hasPushedFindBarRef.current = false;
+    if (window.location.hash === "#chat" && window.history.state?.chat) {
+      window.history.replaceState({}, "", `${window.location.pathname}${window.location.search}`);
+    }
+  };
+
   const safeBack = () => {
     const state = window.history.state;
     if (state && (state.action || state.chat)) {
@@ -281,5 +296,5 @@ export function useChatNavigation({
     await Promise.all(localMembers.map(m => fetchChatCrossbox(m, myEmail, false).catch(() => {})));
   };
 
-  return { safeBack, backToChatList, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat };
+  return { safeBack, backToChatList, closeChat, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat };
 }

@@ -37,7 +37,7 @@ const SEARCH_BODY_LIMIT = 100;
 // メッセージ画面の検索は、このモーダルを経由せずメッセージ画面上部の検索バー（Ctrl+F風）で直接行う。
 // 結果は読み込み済みのデータ(allUniqueEmails/groupedEmails)から出す。検索ボタンを押したときだけ Gmail 本体も探して
 // 取り込み（相手の名前・アドレスは差出人・宛先を探してチャットを作る）、手元の判定で絞り直す。
-export function SearchModal({ app, page = false, navHidden = false }: { app: MailAppHook; page?: boolean; navHidden?: boolean }) {
+export function SearchModal({ app, page = false, navHidden = false, onOpenChat }: { app: MailAppHook; page?: boolean; navHidden?: boolean; onOpenChat?: (room: RoomKeyStr) => void }) {
   const { modal, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, linkedAccounts } = app.state;
   const { setModal, safeBack, openChat, jumpToSearchResult } = app.actions;
   const { allUniqueEmails, groupedEmails, contactDirectory } = app.computed;
@@ -389,13 +389,14 @@ export function SearchModal({ app, page = false, navHidden = false }: { app: Mai
   // そのため、検索モーダルの履歴エントリは openChat 側で同期的に replaceState して片付ける
   // （jumpToSearchResult も同様の仕組みで検索バー用エントリを扱う）
   const handleOpenChat = (room: RoomKeyStr) => {
-    if (page && !app.state.isMobile) { openChat(room); return; }
+    if (page && !app.state.isMobile) { onOpenChat?.(room); openChat(room); return; }
     setModal(null);
     const cameFromModal = typeof window !== "undefined" && window.history.state?.action === "modal";
     openChat(room, { replaceHistory: cameFromModal });
   };
 
   const handleJumpToMessage = (room: RoomKeyStr, msgId: string, field: "subject" | "body") => {
+    if (page && !app.state.isMobile) onOpenChat?.(room);
     jumpToSearchResult(room, msgId, hlWord, field, page && !app.state.isMobile);
   };
 
@@ -802,21 +803,26 @@ export function SearchModal({ app, page = false, navHidden = false }: { app: Mai
       )}
   </>);
   const content = (<>{!inResults ? conditionContent : resultsContent}{overlays}</>);
-  // PCの新しいUI：条件はチャット一覧の位置（380px）、結果はその右側のカラムに開く（2026-12-18）
+  // PCの新しいUI：条件はナビゲーションバーの右隣（380px。ヘッダーも「＜」も出さない）、
+  // 結果はその右側のカラム（380px。ヘッダーと「＜」を出し、「＜」で結果を閉じる）に開く（2026-12-18）
   const column = page && !app.state.isMobile;
 
   return (
-    <SheetNavContext.Provider value={{ closeAll: handleClose, page, backOnlyHeader: column, appHeader: documentScroll, documentScroll }}>
+    <SheetNavContext.Provider value={{ closeAll: handleClose, page, appHeader: documentScroll, documentScroll }}>
       {column ? (
         <div className="flex h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()}>
-          <section aria-label="検索" className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line bg-surface">{conditionContent}</section>
+          <section aria-label="検索" className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line bg-surface">
+            <SheetNavContext.Provider value={{ closeAll: handleClose, page, columnHeader: "none" }}>{conditionContent}</SheetNavContext.Provider>
+          </section>
           <section aria-label="検索結果" className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line">
-            {inResults ? resultsContent : (
-              <>
-                <div aria-hidden="true" className="min-h-14 flex-shrink-0 border-b border-line bg-glass backdrop-blur-xl backdrop-saturate-150" />
-                <div className="flex-1 flex items-center justify-center text-faint font-bold px-4 text-center">条件を選んで検索してください</div>
-              </>
-            )}
+            <SheetNavContext.Provider value={{ closeAll: handleClose, page, columnHeader: "back" }}>
+              {inResults ? resultsContent : (
+                <>
+                  <SheetHeader title="検索結果" />
+                  <div className="flex-1 flex items-center justify-center text-faint font-bold px-4 text-center">条件を選んで検索してください</div>
+                </>
+              )}
+            </SheetNavContext.Provider>
           </section>
           {overlays}
         </div>
