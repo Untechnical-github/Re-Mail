@@ -291,10 +291,10 @@ function DisplaySettings({ app }: { app: MailAppHook }) {
             onChange={(v) => app.actions.setCommonMailSetting({ searchTapAction: v as SearchTapAction })} />
         </SettingsGroup>
         <SettingsGroup title="メールの外部の画像"
-          footer="「毎回読み込む」にすると、メールを開くたびに「画像を表示」を押さなくても画像が出ます。ただし画像を読み込んだ時点で、送り手に「メールを開いたこと・開いた日時・おおよその場所（IP アドレス）」が伝わることがあります">
-          <SelectRow icon={<RowIcon name="image" color="orange" />} title="外部の画像" value={app.state.commonMailSettings.alwaysLoadImages ? "always" : "ask"}
-            options={[{ value: "ask", label: "押したときだけ" }, { value: "always", label: "毎回読み込む" }]}
-            onChange={(v) => app.actions.setCommonMailSetting({ alwaysLoadImages: v === "always" })} />
+          footer="「毎回読み込む」にすると、メールを開くたびに「画像を表示」を押さなくても画像が出ます。ただし画像を読み込んだ時点で、送り手に「メールを開いたこと・開いた日時・おおよその場所（IP アドレス）」が伝わることがあります。「読み込まない」にすると、「画像を表示」も出さず、外部の画像を一切読み込みません">
+          <SelectRow icon={<RowIcon name="image" color="orange" />} title="外部の画像" value={app.state.commonMailSettings.neverLoadImages ? "never" : app.state.commonMailSettings.alwaysLoadImages ? "always" : "ask"}
+            options={[{ value: "ask", label: "押したときだけ" }, { value: "always", label: "毎回読み込む" }, { value: "never", label: "読み込まない" }]}
+            onChange={(v) => app.actions.setCommonMailSetting({ alwaysLoadImages: v === "always", neverLoadImages: v === "never" })} />
         </SettingsGroup>
         {/* 宛先の表示（既定はオフ）。メールの詳細には、設定に関係なく To / Cc（送ったメールなら Bcc も）を出す */}
         <SettingsGroup title="宛先の表示" footer={`To：宛先 ／ Cc：ほかの人にも見せる（${ROLE_HINTS.cc}）／ Bcc：こっそり送る（${ROLE_HINTS.bcc}）`}>

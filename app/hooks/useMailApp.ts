@@ -602,7 +602,7 @@ export function useMailApp() {
 
   // 設定の読み込み・保存（チャットの設定・共通設定・アカウント設定）は useConfigs.ts
   const {
-    loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, setCommonMailSetting, updateChatConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey,
+    loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, neverLoadImagesFor, setCommonMailSetting, updateChatConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey,
   } = useConfigs({
     session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, uiPrefs, setUiPrefs: setUiPrefsState, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs, sendUndoSeconds, setSendUndoSeconds, commonMailSettings, setCommonMailSettings,
   });
@@ -1239,7 +1239,7 @@ export function useMailApp() {
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter, findBarDirection,
     },
     actions: {
-      setUiPrefs, setAccountSetting, alwaysLoadImagesFor, setCommonMailSetting, changeChatTab, changeAccountTab, accountTabScrollTop,
+      setUiPrefs, setAccountSetting, alwaysLoadImagesFor, neverLoadImagesFor, setCommonMailSetting, changeChatTab, changeAccountTab, accountTabScrollTop,
       ownAddressesFor, ownBookFor, roomOwnAddress, ownAddressOfEmail, ownContextOf,
       setReplySubject, onEditorChange, clearReplyTarget, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
       setRevealedCrossPrompts, updateChatConfig, setSelectedSender,

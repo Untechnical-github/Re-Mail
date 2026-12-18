@@ -260,7 +260,9 @@ export function useConfigs({
     saveAccountSettingRow(account, updates);
   };
   // 外部の画像を押さずに読み込むか（共通設定。全アカウント同じ）
-  const alwaysLoadImagesFor = (_account?: string): boolean => !!commonMailSettings.alwaysLoadImages;
+  const alwaysLoadImagesFor = (_account?: string): boolean => !!commonMailSettings.alwaysLoadImages && !commonMailSettings.neverLoadImages;
+  // 外部の画像を一切読み込まないか（オンなら「画像を表示」も出さない）
+  const neverLoadImagesFor = (_account?: string): boolean => !!commonMailSettings.neverLoadImages;
   // 共通設定へ移した項目を1つ変える（保存は共通設定の保存に乗る）
   const setCommonMailSetting = (updates: CommonMailSettings) => setCommonMailSettings(prev => ({ ...prev, ...updates }));
 
@@ -373,6 +375,6 @@ export function useConfigs({
   };
 
   return {
-    loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, setCommonMailSetting, updateChatConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey,
+    loadD1Configs, applySyncedSettings, setSyncedSettingsReady, savedSyncedKeyRef, setAccountSetting, alwaysLoadImagesFor, neverLoadImagesFor, setCommonMailSetting, updateChatConfig, deleteChatConfig, updateChatConfigByRoomKey, deleteChatConfigByRoomKey,
   };
 }

@@ -354,8 +354,9 @@ export function EmailModal({ app }: { app: MailAppHook }) {
   const showHtml = !isLoading && !!htmlBody;
   const showText = !isLoading && !htmlBody;
   // 外部の画像を毎回読み込むかは、共通設定に従う
-  const allowRemote = app.actions.alwaysLoadImagesFor(email.accountId) || remoteAllowedFor === email.id;
-  const remoteBlocked = showHtml && !allowRemote && hasRemoteContent(htmlBody!);
+  const neverRemote = app.actions.neverLoadImagesFor(email.accountId);
+  const allowRemote = !neverRemote && (app.actions.alwaysLoadImagesFor(email.accountId) || remoteAllowedFor === email.id);
+  const remoteBlocked = showHtml && !allowRemote && !neverRemote && hasRemoteContent(htmlBody!);
 
   return (
     <Sheet page onClose={closeEmailModal} label="メール" className="sm:max-w-3xl h-[calc(100dvh-3.5rem)]">

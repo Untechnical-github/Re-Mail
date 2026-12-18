@@ -58,6 +58,8 @@ describe("共通設定とアカウント設定", () => {
     const { sanitizeAccountSettings } = await import("./syncedSettings");
     expect(sanitizeAccountSettings({ alwaysLoadImages: true, sendUndoSeconds: 5, note: "x" })).toEqual({ alwaysLoadImages: true });
     expect(sanitizeAccountSettings({ alwaysLoadImages: "yes" })).toEqual({});
+    expect(sanitizeAccountSettings({ neverLoadImages: true })).toEqual({ neverLoadImages: true });
+    expect(sanitizeAccountSettings({ neverLoadImages: "yes" })).toEqual({});
     expect(sanitizeAccountSettings(null)).toEqual({});
     expect(sanitizeAccountSettings({ showSentRecipients: true, showReceivedRecipients: false })).toEqual({ showSentRecipients: true, showReceivedRecipients: false });
     expect(sanitizeAccountSettings({ showSentRecipients: "true", showReceivedRecipients: 1 })).toEqual({});

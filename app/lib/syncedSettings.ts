@@ -39,6 +39,8 @@ export const SYNCED_SETTING_TYPES = {
   // メールの見せ方・読み方（2026-12-17 にアカウント設定から共通設定へ移した。全アカウント共通）
   // メールの外部の画像を、押さずに毎回読み込むか
   alwaysLoadImages: "boolean",
+  // 外部の画像を一切読み込まないか（オンなら alwaysLoadImages・「画像を表示」より優先。2026-12-19 追加。古い保存値には無く、無ければオフ）
+  neverLoadImages: "boolean",
   // チャット／メールを開いたら既読にするか（既定はオフ）
   autoReadOnOpenChat: "boolean",
   autoReadOnOpenMail: "boolean",
@@ -70,11 +72,11 @@ export const SYNCED_SETTING_TYPES = {
 
 // アカウント設定から共通設定へ移した項目（2026-12-17）。画面はこのまとまりで持つ
 export const COMMON_MAIL_SETTING_KEYS = [
-  "alwaysLoadImages", "autoReadOnOpenChat", "autoReadOnOpenMail", "gmailDraftSync", "showMailBody", "mailBodyMode", "searchTapAction",
+  "alwaysLoadImages", "neverLoadImages", "autoReadOnOpenChat", "autoReadOnOpenMail", "gmailDraftSync", "showMailBody", "mailBodyMode", "searchTapAction",
   "showSentRecipients", "showReceivedRecipients", "archiveDisplay", "spamDisplay", "trashDisplay",
 ] as const;
 export type CommonMailSettings = {
-  alwaysLoadImages?: boolean; autoReadOnOpenChat?: boolean; autoReadOnOpenMail?: boolean; gmailDraftSync?: boolean; showMailBody?: boolean; mailBodyMode?: MailBodyMode; searchTapAction?: SearchTapAction;
+  alwaysLoadImages?: boolean; neverLoadImages?: boolean; autoReadOnOpenChat?: boolean; autoReadOnOpenMail?: boolean; gmailDraftSync?: boolean; showMailBody?: boolean; mailBodyMode?: MailBodyMode; searchTapAction?: SearchTapAction;
   showSentRecipients?: boolean; showReceivedRecipients?: boolean;
   archiveDisplay?: BoxDisplayMode; spamDisplay?: BoxDisplayMode; trashDisplay?: BoxDisplayMode;
 };
