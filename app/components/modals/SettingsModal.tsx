@@ -15,6 +15,8 @@ import { Button, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNav
 import { WarningIcon } from "../ui";
 import { clearDeviceData } from "../../lib/deviceData";
 import { useUiVariant } from "../../hooks/useUiVariant";
+import { PaneResizer } from "../PaneResizer";
+import { usePaneWidth } from "../../hooks/usePaneWidth";
 import { UI_VARIANT_CHOICES, type UiVariant } from "../../lib/uiVariant";
 import { AddressTabSettings, KindTabSettings, TabSettings } from "./TabSettings";
 import { FilterTool } from "./FilterTool";
@@ -39,6 +41,8 @@ export function SettingsModal({ app, page = false, navHidden = false }: { app: M
     window.scrollTo(0, 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 画面の積み重ねが変わったときだけ
   }, [page, app.state.isMobile, stackKey]);
+  // PCの新しいUIの境界ドラッグで変える横幅（この端末だけ。2026-12-18）
+  const [paneWidth, setPaneWidth] = usePaneWidth("settings");
   if (modal?.type !== "settings") return null;
   const stack: SettingsPage[] = modal.settingsStack && modal.settingsStack.length > 0 ? modal.settingsStack : [ROOT];
   const href = () => window.location.href;
@@ -112,10 +116,11 @@ export function SettingsModal({ app, page = false, navHidden = false }: { app: M
       {column ? (
         <div className="flex flex-1 h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()}>
           {/* 最初の画面は右側が閉じている間も380pxのまま。右側の画面が開いたときだけ右端まで広げる */}
-          <section aria-label="設定" className="w-[380px] flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
+          <section aria-label="設定" style={{ width: paneWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
             <SheetNavContext.Provider value={{ closeAll, page, columnHeader: "none" }}>
               <SettingsPages app={app} stack={[ROOT]} push={rootPush} replace={replace} back={columnBack} backTo={columnBackTo} />
             </SheetNavContext.Provider>
+            {stack.length > 1 && <PaneResizer width={paneWidth} onChange={setPaneWidth} label="設定の最初の画面と遷移先の境界" />}
           </section>
           {stack.length > 1 && (
             <section className="flex-1 min-w-0 h-full min-h-0 flex flex-col relative">

@@ -344,7 +344,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   return (
         <main
           ref={mainRef}
-          className={`${state.isMobile ? 'w-full' : 'flex-1'} flex flex-col bg-app relative cursor-pointer ${documentScroll ? 'min-h-[100lvh]' : ''}`}
+          className={`${state.isMobile ? 'w-full' : 'flex-1 min-w-0'} flex flex-col bg-app relative cursor-pointer ${documentScroll ? 'min-h-[100lvh]' : ''}`}
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}

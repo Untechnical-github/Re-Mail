@@ -3,6 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type TouchEvent } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { RoomKeyStr } from "../lib/roomKey";
+import { PaneResizer } from "./PaneResizer";
+import { usePaneWidth } from "../hooks/usePaneWidth";
 import { ActionBar, EditIcon, PinIcon, StarIcon, WarningIcon } from "./ui";
 import { Avatar, Badge, Chip, CheckMark, IconButton, Logo } from "./kit";
 import { isShownEmail } from "../lib/visibleBoxes";
@@ -52,6 +54,8 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   const { auth, state, actions, computed } = app;
   // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）
   const documentScroll = newUi && state.isMobile;
+  const [paneWidth, setPaneWidth] = usePaneWidth("home");
+  const resizable = newUi && !state.isMobile;
   void navHidden; // 作成ボタンの上下は HomePage の --rm-nav-progress と globals.css の .rm-fab-bottom で行う
   // いちばん左の「すべて」と、アカウントと自分のアドレスを1列に並べたタブ（README §14.3。app/lib/accountTabs.ts）。
   // アドレスのタブが2つ以上のときだけ出す（そのときだけ「すべて」も並ぶ）
@@ -466,7 +470,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   };
 
   return (
-        <aside className={`${state.isMobile ? 'w-full' : 'w-[380px] border-r'} border-line bg-surface flex flex-col ${documentScroll ? 'min-h-[100lvh]' : 'h-full min-h-0'} cursor-pointer`}>
+        <aside style={resizable ? { width: paneWidth } : undefined} className={`${state.isMobile ? 'w-full' : `${resizable ? 'flex-shrink-0 relative' : 'w-[380px]'} border-r`} border-line bg-surface flex flex-col ${documentScroll ? 'min-h-[100lvh]' : 'h-full min-h-0'} cursor-pointer`}>
           {/* ヘッダー。アカウントアイコンは出さない（2026-12-18）。
               PCの新しいUIはナビゲーションバーの右隣の画面なので、「＜」もヘッダーも出さない（2026-12-18 本人指示）。
               PCのもともとのUIはロゴを左端に置き、「＜」はチャット画面には出さない（チャットを開いたメッセージ画面に出す）。
@@ -641,7 +645,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
             </div>
 
             {/* 一覧の右下の作成ボタン（直径60pxの紫の丸・鉛筆）。チャット一覧を見ているときだけ出す（shouldShowComposeFab） */}
-            {showComposeFab && (
+            {showComposeFab && !resizable && (
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -657,6 +661,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                 <EditIcon className="w-6 h-6" />
               </button>
             )}
+            {resizable && <PaneResizer width={paneWidth} onChange={setPaneWidth} label="チャット一覧とメッセージの境界" />}
           </div>
         </aside>
   );

@@ -18,6 +18,8 @@ import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { SearchConditionForm } from "./AdvancedConditionsEditor";
 import { planServerSearch, targetQuery } from "../../lib/searchQuery";
 import { SEARCH_TARGET_LABELS, searchTargetChoices, SEARCH_MODE_LABELS, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, canRunSearch, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
+import { PaneResizer } from "../PaneResizer";
+import { usePaneWidth } from "../../hooks/usePaneWidth";
 import { LabelEditor } from "./LabelEditModal";
 import { Avatar, Button, CheckList, CheckMark, Chip, FIELD_INPUT, PickField, RadioGroup, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
@@ -104,6 +106,9 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）。
   // 検索ボタンの上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
   const documentScroll = page && app.state.isMobile;
+  // PCの新しいUIの境界ドラッグで変える横幅（この端末だけ。2026-12-18）
+  const [condWidth, setCondWidth] = usePaneWidth("search");
+  const [resultsWidth, setResultsWidth] = usePaneWidth("searchResults");
   void navHidden;
   const searchLoadRef = useRef({ isLoadingMoreChats: app.state.isLoadingMoreChats, chatStatusMessage: app.state.chatStatusMessage, actions: app.actions });
   useEffect(() => { searchLoadRef.current = { isLoadingMoreChats: app.state.isLoadingMoreChats, chatStatusMessage: app.state.chatStatusMessage, actions: app.actions }; });
@@ -813,14 +818,16 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     <SheetNavContext.Provider value={{ closeAll: handleClose, page, appHeader: documentScroll, documentScroll }}>
       {column ? (
         <div className={`flex h-full min-w-0 bg-app ${talkOpen ? "" : "flex-1"}`} onClick={(e) => e.stopPropagation()}>
-          <section aria-label="検索" className="w-[380px] flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
+          <section aria-label="検索" style={{ width: condWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
             <SheetNavContext.Provider value={{ closeAll: handleClose, page, columnHeader: "none" }}>{conditionContent}</SheetNavContext.Provider>
+            {inResults && <PaneResizer width={condWidth} onChange={setCondWidth} label="検索条件と検索結果の境界" />}
           </section>
           {inResults && (
-            <section aria-label="検索結果" className={`${talkOpen ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"} h-full min-h-0 flex flex-col relative`}>
+            <section aria-label="検索結果" style={talkOpen ? { width: resultsWidth } : undefined} className={`${talkOpen ? "flex-shrink-0 border-r border-line" : "flex-1 min-w-0"} h-full min-h-0 flex flex-col relative`}>
               <SheetNavContext.Provider value={{ closeAll: handleClose, page, columnHeader: "back" }}>
                 {resultsContent}
               </SheetNavContext.Provider>
+              {talkOpen && <PaneResizer width={resultsWidth} onChange={setResultsWidth} label="検索結果とメッセージの境界" leftOffset={condWidth} />}
             </section>
           )}
           {overlays}

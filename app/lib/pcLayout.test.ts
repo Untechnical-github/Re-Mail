@@ -41,11 +41,11 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
     expect(settings).toContain('columnHeader: "back"');
     expect(settings).toContain('<div className="flex flex-1 h-full min-w-0 bg-app"');
     expect(settings).toContain('<section className="flex-1 min-w-0 h-full min-h-0 flex flex-col relative">');
-    expect(settings).toContain('<section aria-label="設定" className="w-[380px] flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">');
+    expect(settings).toContain('<section aria-label="設定" style={{ width: paneWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">');
     const search = read("app/components/modals/SearchModal.tsx");
     expect(search).toContain('columnHeader: "none"');
     expect(search).toContain('columnHeader: "back"');
-    expect(search).toContain('talkOpen ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"');
+    expect(search).toContain('talkOpen ? "flex-shrink-0 border-r border-line" : "flex-1 min-w-0"');
     const home = read("app/HomePage.tsx");
     expect(home).toContain("talkOpen={!!showTalk}");
   });
@@ -63,7 +63,7 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
     const search = read("app/components/modals/SearchModal.tsx");
     expect(search).toContain("{inResults && (");
     expect(search).not.toContain("条件を選んで検索してください");
-    expect(search).toContain('<section aria-label="検索" className="w-[380px] flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">');
+    expect(search).toContain('<section aria-label="検索" style={{ width: condWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">');
     expect(search).not.toContain('inResults || talkOpen ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"');
     expect(search).toContain('<SheetHeader title="検索結果" onBack={leaveResults} />');
   });
@@ -84,5 +84,17 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
     expect(css).toContain("transform: translate3d(0, calc(4.75rem * var(--rm-nav-progress, 0)), 0);");
     expect(css).not.toContain("padding-bottom: calc(5.5rem - 4.75rem");
     expect(css).not.toContain("bottom: calc(5.75rem - 4.75rem");
+  });
+
+  it("PC新UIはナビバーに「チャットを作成」を置き、一覧の丸い鉛筆ボタンは出さない。境界は幅を変えられる", () => {
+    const nav = read("app/components/NavBar.tsx");
+    expect(nav).toContain("<span>チャットを作成</span>");
+    expect(nav).toContain('type: "compose_new_chat"');
+    const list = read("app/components/ChatList.tsx");
+    expect(list).toContain("{showComposeFab && !resizable && (");
+    expect(list).toContain("const resizable = newUi && !state.isMobile;");
+    expect(list).toContain("<PaneResizer");
+    expect(read("app/components/modals/SettingsModal.tsx")).toContain("<PaneResizer");
+    expect(read("app/components/modals/SearchModal.tsx").split("<PaneResizer").length).toBe(3);
   });
 });

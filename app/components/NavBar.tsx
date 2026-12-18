@@ -8,6 +8,7 @@
 import type { MailAppHook } from "../hooks/useMailApp";
 import { menuHistory } from "../lib/menuHistory";
 import { Logo } from "./kit";
+import { EditIcon } from "./ui";
 
 const HomeIcon = () => (
   <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -63,6 +64,12 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
     { key: "settings", label: "設定", icon: <SettingsIcon />, active: pageType === "settings", onClick: () => openPage("settings") },
   ] as const;
 
+  // チャットを作成（一覧の丸い鉛筆ボタンと同じ操作。PCの新しいUIでは一覧に丸いボタンを出さず、ここに置く。2026-12-18）
+  const openComposeNewChat = () => {
+    actions.setModal({ type: "compose_new_chat", targetMode: "current_chat", targets: [] });
+    window.history.pushState({ action: "modal" }, "", window.location.href);
+  };
+
   if (!state.isMobile) {
     // PC：左端の縦のバー。アイコンの右にホーム・検索・設定の文字を出す（2026-12-18 本人指示）。
     // 幅の分はメッセージ画面（トーク）から削る（一覧の幅380pxは維持）
@@ -78,6 +85,11 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
             <span>{it.label}</span>
           </button>
         ))}
+        <button type="button" onClick={openComposeNewChat}
+          className="mt-3 h-12 px-3 rounded-full flex items-center justify-center gap-3 text-base font-bold bg-primary hover:bg-primary-strong text-white transition active:scale-95">
+          <EditIcon className="w-5 h-5" />
+          <span>チャットを作成</span>
+        </button>
         </div>
       </nav>
     );

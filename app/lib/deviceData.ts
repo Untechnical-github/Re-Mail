@@ -6,6 +6,7 @@ import { clearDrafts, removeAccountDrafts } from "./drafts";
 import { decodeRoomKey } from "./roomKey";
 import { ACCOUNT_TAB_STORAGE_KEY, isAccountTabOf } from "./accountTabs";
 import { clearMailListCaches, removeAccountMailListCache } from "./mailListCache";
+import { PANE_WIDTH_KEYS } from "./paneWidth";
 import { clearBodyCaches, removeAccountBodyCache } from "./mailBodyCache";
 
 // 以前のピン留めの端末キャッシュ（メールの中身入り。永続読み込みは 2026-12-11 に廃止）。
@@ -15,7 +16,7 @@ export async function clearLegacyPinnedCache(): Promise<void> {
 }
 
 // 個人の情報を含まない見た目の設定だけは、ログアウトしても残す
-const KEEP_ON_LOGOUT = new Set(["remail_chat_cache_limit", "remail_ui_variant"]);
+const KEEP_ON_LOGOUT = new Set(["remail_chat_cache_limit", "remail_ui_variant", ...Object.values(PANE_WIDTH_KEYS)]);
 
 // この端末で最後に使った人。別の人がログインしたら、前の人のデータを消す
 export const DEVICE_OWNER_KEY = "remail_device_owner";
