@@ -79,6 +79,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   // 開いているチャットのトークに出すメール：個人チャット・グループは全メール、ほかのタブはそのタブの対象メールだけ（lib/chatTabEmails.ts）。
   // 検索バーで今フォーカスしている一致箇所のメールは、タブの対象外でも出す（∧∨でそこへスクロールして見せるため。2026-12-17）
   const findTargetId = state.findBarOpen && state.findBarMatchIndex >= 0 ? computed.findBarMatches[state.findBarMatchIndex]?.id : undefined;
+  // 検索バーで一致したメールは、本文が省略・非表示・折りたたみでも本文すべてを出す（一致箇所を見せるため）
+  const findMatchedIds = new Set(state.findBarOpen ? computed.findBarMatches.map((m: { id: string }) => m.id) : []);
   const chatEmails = (() => {
     if (!state.selectedSender) return [];
     const all = computed.groupedEmails[state.selectedSender] || [];
@@ -409,6 +411,15 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="w-5 h-5"><path d="M6 6l12 12M18 6L6 18" /></svg>
                     </IconButton>
                   </div>
+                  {(() => {
+                    // 本文を取る状況を正直に出す（取れていない分・上限で対象外の古いメールがあるとき）
+                    const st = computed.findBarBodyStatus;
+                    const skip = st.skipped > 0 ? `新しい${st.limit}通までの本文を探しています（古い${st.skipped}通は探していません）` : "";
+                    const note = st.loading ? `本文を読み込んでいます（残り${st.pending}通）。読み込めた分から件数に入ります${skip ? `。${skip}` : ""}`
+                      : st.pending > 0 ? `${st.pending}通の本文を読み込めていません。少し待つと自動で読み込み直します（その分は件数に入っていません）${skip ? `。${skip}` : ""}`
+                      : skip;
+                    return note ? <div role="status" className="mt-1 px-1 text-[11px] text-muted">{note}</div> : null;
+                  })()}
                   <div className="flex gap-4 mt-1 px-1">
                     <Checkbox checked={state.findBarSearchSubject} onChange={actions.setFindBarSearchSubject} label="件名" />
                     <Checkbox checked={state.findBarSearchBody} onChange={actions.setFindBarSearchBody} label="本文" />
@@ -540,9 +551,10 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     // 「メールの本文」が省略：件名と抜粋だけ、非表示：件名だけ（本文と同じ大きさ）。どちらもタップで本文を取ってモーダルで開く（折りたたみは使わない）
                     const bodyMode = mailBodyModeOf(state.commonMailSettings);
                     const bodyRevealed = state.shownBodyIds.includes(email.id); // 検索結果から開いたメールは本文を出す
-                    const showBody = bodyMode === "show" || bodyRevealed;
-                    const subjectOnly = bodyMode === "hidden" && !bodyRevealed;
-                    const isCollapsed = showBody && state.collapseLinesCount !== null && !state.expandedMsgIds.includes(email.id);
+                    const findMatched = findMatchedIds.has(email.id);
+                    const showBody = bodyMode === "show" || bodyRevealed || findMatched;
+                    const subjectOnly = bodyMode === "hidden" && !showBody;
+                    const isCollapsed = showBody && !findMatched && state.collapseLinesCount !== null && !state.expandedMsgIds.includes(email.id);
                     // 「返信先」チップ用: このメッセージがどのメッセージへの返信かを解決する
                     const replyTarget = (email.replyToId || email.inReplyTo)
                       ? computed.allUniqueEmails.find((e) => (email.replyToId && e.id === email.replyToId) || (email.inReplyTo && e.messageIdHeader === email.inReplyTo))

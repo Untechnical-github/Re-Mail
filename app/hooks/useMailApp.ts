@@ -57,7 +57,6 @@ import { resolveChatTab, customTabRooms, emailMatchesTab, emailsNeedingBodyForTa
 
 // 追加したタブの条件が本文を要するとき、一度に本文を取る最大の通数（新しい順）。古いメールは「さらに読み込む」・チャットを開いたときに揃う
 const CUSTOM_TAB_BODY_LIMIT = 200;
-const FIND_BAR_BODY_LIMIT = 100;
 const SHOWN_BODY_IDS_MAX = 200;
 // 起動時に読み飛ばす古い履歴の記録の数の上限と、戻るの1回を待つ時間
 const RESTORE_STALE_HISTORY_MAX = 10;
@@ -791,17 +790,6 @@ export function useMailApp() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いているチャットとそのメールが変わったときだけ（関数は描画ごとに作り直されるため入れない）
   }, [selectedSender, groupedEmails, bodyRetryTick, showMailBody]);
-  // メッセージ画面内の検索（本文）：本文の設定が省略・非表示のときは、開いているチャットの本文をまだ取っていないメールを新しい順に上限まで取ってから判定する（README §14.4）
-  const findBarNeedsBody = !showMailBody && findBarOpen && findBarSearchBody && !!findBarKeyword.trim();
-  const findBarPending = findBarNeedsBody && selectedSender
-    ? (groupedEmails[selectedSender] || []).filter(e => e.partial && !e.id.startsWith("fake-"))
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, FIND_BAR_BODY_LIMIT)
-    : [];
-  const findBarPendingKey = findBarPending.map(e => e.id).join(",");
-  useEffect(() => {
-    if (findBarPending.length > 0) void loadBodies(findBarPending);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 取る対象のメールが変わったときだけ（loadBodies は取れたメールを一覧に反映する）
-  }, [findBarPendingKey]);
   // 下書きチャットから離れたとき、何も書いていなければ一覧から消す（useDrafts.ts）
   useDraftChatCleanup({
     selectedSender, selectedSenderRef, draftChatsRef, groupedEmailsRef, carryDraftRef, draftReadyRoom, currentCompose, replySubject, insertedSignatureRef, replyToMessage, replyAttachments, recipients, recipientsBase, removeDraftChat,
@@ -1200,14 +1188,14 @@ export function useMailApp() {
 
   // 検索バーと、検索結果・返信元へのジャンプは useFindBar.ts
   const {
-    findBarMatches, goToNextFindMatch, goToPrevFindMatch, updateFindBarKeyword, setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, findBarDirection, setFindBarDirection, closeFindBar, openFindBar,
+    findBarMatches, findBarBodyStatus, goToNextFindMatch, goToPrevFindMatch, updateFindBarKeyword, setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, findBarDirection, setFindBarDirection, closeFindBar, openFindBar,
     jumpToSearchResult, jumpToReplyTarget,
   } = useFindBar({
     session, emailsRef, setEmails, selectedSender, groupedEmails, isMobile, openChat, partnerLabel,
     findBarOpen, setFindBarOpen, findBarKeyword, setFindBarKeyword, findBarMatchIndex, setFindBarMatchIndex, findBarSearchSubject, setFindBarSearchSubjectState,
     findBarSearchBody, setFindBarSearchBodyState, findBarBoxFilter, setFindBarBoxFilter, hasPushedFindBarRef, skipFindBarAutoCloseRef,
     checkInbox, checkArchive, checkSpam, checkTrash, checkSent, setRevealedCrossPrompts, setModal, setSelectionMode, setSelectedIds,
-    setReplyNotFoundToast, isJumpingToReplyRef, setComposeDialog,
+    setReplyNotFoundToast, isJumpingToReplyRef, setComposeDialog, loadBodies, showMailBody,
   });
 
   // さらに読み込む（チャット一覧・メッセージ。スクロールバーが出るまで自動で続ける）は useLoadMore.ts
@@ -1274,7 +1262,7 @@ export function useMailApp() {
       addComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, chooseReplyTarget, setPendingReply, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),
     },
-    computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, tabEmailFilter, customTabPendingCount: customTabPending.length, pinnedChats, nameChangedChats, starredMsgsInChat, contactDirectory, groupReplyPools, findBarMatches, emailRoomMap, roomOfEmail },
+    computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, tabEmailFilter, customTabPendingCount: customTabPending.length, pinnedChats, nameChangedChats, starredMsgsInChat, contactDirectory, groupReplyPools, findBarMatches, findBarBodyStatus, emailRoomMap, roomOfEmail },
     refs: { hasPushedSelectRef, activeLoadRef, searchTimeoutRef, editorApiRef }
   };
 }

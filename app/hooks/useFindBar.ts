@@ -1,6 +1,6 @@
 // メッセージ画面の検索バー（キーワードのハイライト・上下移動・対象の絞り込み）と、検索結果・返信元へのジャンプ。
 // useMailApp.ts から分けた（動きは変えない）
-import { useMemo, useState, type MutableRefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { SelectionMode, ModalState } from "../types/mail";
 import type { Email } from "../types/email";
@@ -15,12 +15,16 @@ import { searchResume } from "../lib/searchResume";
 
 type BoxKey = "inbox" | "archive" | "sent" | "spam" | "trash";
 
+// 本文が省略・非表示のとき、メッセージ画面内の検索で本文を取りにいく上限（新しいメールから。Gmail の利用上限を使い切らないため。README §14.4）
+export const FIND_BAR_BODY_LIMIT = 100;
+type FindMatch = { id: string; field: "subject" | "body"; fieldIndex: number };
+
 export function useFindBar({
   session, emailsRef, setEmails, selectedSender, groupedEmails, isMobile, openChat, partnerLabel,
   findBarOpen, setFindBarOpen, findBarKeyword, setFindBarKeyword, findBarMatchIndex, setFindBarMatchIndex, findBarSearchSubject, setFindBarSearchSubjectState,
   findBarSearchBody, setFindBarSearchBodyState, findBarBoxFilter, setFindBarBoxFilter, hasPushedFindBarRef, skipFindBarAutoCloseRef,
   checkInbox, checkArchive, checkSpam, checkTrash, checkSent, setRevealedCrossPrompts, setModal, setSelectionMode, setSelectedIds,
-  setReplyNotFoundToast, isJumpingToReplyRef, setComposeDialog,
+  setReplyNotFoundToast, isJumpingToReplyRef, setComposeDialog, loadBodies, showMailBody,
 }: {
   session: Session | null;
   emailsRef: MutableRefObject<Email[]>;
@@ -56,6 +60,8 @@ export function useFindBar({
   setReplyNotFoundToast: SetState<boolean>;
   isJumpingToReplyRef: MutableRefObject<boolean>;
   setComposeDialog: SetState<ComposeDialog | null>;
+  loadBodies: (emails: Email[], opts?: { force?: boolean }) => Promise<{ loaded: Email[]; failed: Email[] }>;
+  showMailBody: boolean;
 }) {
   // 方向（送信／受信）。場所の選択肢に送信済みは無く、送ったメールは方向で絞る（app/lib/findBarFilter.ts）
   const [findBarDirection, setFindBarDirectionState] = useState<FindBarDirection>("all");
@@ -89,7 +95,7 @@ export function useFindBar({
     const kw = findBarKeyword.trim().toLowerCase();
     if (!kw || (!findBarSearchSubject && !findBarSearchBody)) return [];
     const msgs = groupedEmails[selectedSender] || [];
-    const result: { id: string; field: "subject" | "body"; fieldIndex: number }[] = [];
+    const result: FindMatch[] = [];
     [...msgs].reverse().forEach((e) => {
       if (!findBarBoxFilter[getFindBarBoxKey(e)]) return;
       if (!matchesFindBarDirection(findBarDirection, e.isMe === true)) return;
@@ -97,7 +103,8 @@ export function useFindBar({
         const count = countOccurrences(e.subject || "", kw);
         for (let i = 0; i < count; i++) result.push({ id: e.id, field: "subject", fieldIndex: i });
       }
-      if (findBarSearchBody) {
+      // 本文をまだ取っていないメールの body は冒頭（snippet）なので数えない（取れてから数える。件数が途中で変わらないように）
+      if (findBarSearchBody && !e.partial) {
         const count = countOccurrences(e.body || "", kw);
         for (let i = 0; i < count; i++) result.push({ id: e.id, field: "body", fieldIndex: i });
       }
@@ -105,11 +112,69 @@ export function useFindBar({
     return result;
   }, [findBarOpen, findBarKeyword, selectedSender, groupedEmails, findBarSearchSubject, findBarSearchBody, findBarBoxFilter, findBarDirection]);
 
+  // 本文が省略・非表示のときは、検索に必要な本文をここで取る（新しい順に上限まで。検索対象の場所・方向のメールだけ。
+  // 本文を見ない（件名だけ）ときは、件名が一致したメールだけ全文を出すために取る）。表示にする設定のときは useMailApp.ts が取る
+  const findBarActive = findBarOpen && !!selectedSender && !!findBarKeyword.trim() && (findBarSearchBody || findBarSearchSubject);
+  const bodyScope = (() => {
+    if (!findBarActive || !selectedSender) return { scope: [] as Email[], skipped: 0 };
+    const kw = findBarKeyword.trim().toLowerCase();
+    const candidates = (groupedEmails[selectedSender] || [])
+      .filter(e => !e.id.startsWith("fake-") && findBarBoxFilter[getFindBarBoxKey(e)] && matchesFindBarDirection(findBarDirection, e.isMe === true)
+        && (findBarSearchBody || countOccurrences(e.subject || "", kw) > 0))
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    if (showMailBody) return { scope: candidates, skipped: 0 };
+    return { scope: candidates.slice(0, FIND_BAR_BODY_LIMIT), skipped: Math.max(0, candidates.length - FIND_BAR_BODY_LIMIT) };
+  })();
+  const bodyPending = bodyScope.scope.filter(e => e.partial);
+  const bodyPendingKey = bodyPending.map(e => e.id).join(",");
+  const [bodyFailed, setBodyFailed] = useState(false); // 直前の取得で取れないメールがあった（取り直しの待ち）
+  const [bodyRetryTick, setBodyRetryTick] = useState(0);
+  const bodyRetryRef = useRef(0);
+  useEffect(() => {
+    if (showMailBody || bodyPending.length === 0) { bodyRetryRef.current = 0; return; }
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void loadBodies(bodyPending, { force: bodyRetryRef.current > 0 }).then(({ failed }) => {
+      if (cancelled) return;
+      setBodyFailed(failed.length > 0);
+      if (failed.length === 0) { bodyRetryRef.current = 0; return; }
+      // 取れなかった分は少しあけて取り直す（5秒・15秒・30秒あと。それでも取れなければ、取れていない件数を出したままにする）
+      const delays = [5_000, 15_000, 30_000];
+      if (bodyRetryRef.current >= delays.length) return;
+      timer = setTimeout(() => { bodyRetryRef.current += 1; setBodyRetryTick(t => t + 1); }, delays[bodyRetryRef.current]);
+    });
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 取る対象のメールが変わったとき・取り直しの時計のときだけ（loadBodies は取れたメールを一覧に反映する）
+  }, [bodyPendingKey, showMailBody, bodyRetryTick]);
+  // 検索バーに出す本文の取得の状況：未取得の件数・取得中か・上限で対象外になった古いメールの数
+  const findBarBodyStatus = { pending: bodyPending.length, loading: bodyPending.length > 0 && !bodyFailed, skipped: bodyScope.skipped, limit: FIND_BAR_BODY_LIMIT };
+
+  // 本文を取って一致の並びが変わっても、フォーカスしている一致箇所が動かないようにする（箇所の識別で追う）。
+  // 検索結果から開いたときは、本文を取れてその箇所が一致の並びに出たときにフォーカスを当てる
+  const focusRef = useRef<FindMatch | null>(null);
+  const pendingFocusRef = useRef<{ id: string; field: "subject" | "body" } | null>(null);
+  useEffect(() => {
+    const same = (a: FindMatch, b: FindMatch) => a.id === b.id && a.field === b.field && a.fieldIndex === b.fieldIndex;
+    const want = pendingFocusRef.current;
+    if (want) {
+      const idx = findBarMatches.findIndex(m => m.id === want.id && m.field === want.field && m.fieldIndex === 0);
+      if (idx >= 0) { pendingFocusRef.current = null; focusRef.current = findBarMatches[idx]; setFindBarMatchIndex(idx); }
+      return;
+    }
+    const focus = focusRef.current;
+    if (!focus || findBarMatchIndex < 0) return;
+    const cur = findBarMatches[findBarMatchIndex];
+    if (cur && same(cur, focus)) return;
+    setFindBarMatchIndex(findBarMatches.findIndex(m => same(m, focus)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 一致の並びが変わったときだけ
+  }, [findBarMatches]);
+
   const goToFindMatch = (index: number) => {
     if (findBarMatches.length === 0) return;
     const wrapped = ((index % findBarMatches.length) + findBarMatches.length) % findBarMatches.length;
     setFindBarMatchIndex(wrapped);
     const target = findBarMatches[wrapped];
+    focusRef.current = target;
     // 現在のフィルターでは他の場所に隠れている可能性があるため、reveal 済み扱いにする
     setRevealedCrossPrompts(prev => prev.includes(target.id) ? prev : [...prev, target.id]);
     scrollToMsg(target.id, target.field, target.fieldIndex);
@@ -126,6 +191,7 @@ export function useFindBar({
   };
 
   const updateFindBarKeyword = (val: string) => {
+    pendingFocusRef.current = null;
     setFindBarKeyword(val);
     setFindBarMatchIndex(-1);
   };
@@ -151,6 +217,8 @@ export function useFindBar({
   };
 
   const closeFindBar = () => {
+    pendingFocusRef.current = null;
+    focusRef.current = null;
     setFindBarOpen(false);
     setFindBarKeyword("");
     setFindBarMatchIndex(-1);
@@ -223,17 +291,13 @@ export function useFindBar({
     // 該当メッセージの中では先頭（0番目）の出現位置へスクロールする
     scrollToMsg(msgId, field, 0);
 
-    const kw = keyword.trim().toLowerCase();
-    const occurrences: { id: string }[] = [];
-    [...(groupedEmails[sender] || [])].reverse().forEach((e) => {
-      const count = countOccurrences(field === "subject" ? (e.subject || "") : (e.body || ""), kw);
-      for (let i = 0; i < count; i++) occurrences.push({ id: e.id });
-    });
-    const idx = occurrences.findIndex((o) => o.id === msgId);
+    // どの一致にフォーカスするかは、一致の並びができてから決める（本文を取るまで本文の一致は数えられない）
+    pendingFocusRef.current = { id: msgId, field };
+    focusRef.current = null;
 
     setFindBarKeyword(keyword);
     setFindBarOpen(true);
-    setFindBarMatchIndex(idx);
+    setFindBarMatchIndex(-1);
 
     if (fromSearch) {
       // 戻るで検索結果へ戻れるよう、検索バーの記録は積まない（検索バーは戻ると閉じる扱いだけ。チャットの記録の上に重ねない）
@@ -343,7 +407,7 @@ export function useFindBar({
   };
 
   return {
-    findBarMatches, goToNextFindMatch, goToPrevFindMatch, updateFindBarKeyword, setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, findBarDirection, setFindBarDirection, closeFindBar, openFindBar,
+    findBarMatches, findBarBodyStatus, goToNextFindMatch, goToPrevFindMatch, updateFindBarKeyword, setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, findBarDirection, setFindBarDirection, closeFindBar, openFindBar,
     jumpToSearchResult, jumpToReplyTarget,
   };
 }
