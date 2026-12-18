@@ -58,12 +58,13 @@ export function useEmailModals({
     if (failed > 0) showErrorToast(`本文中の画像を ${failed} 枚表示できませんでした。「Gmail で開く」から純正 Gmail で確認できます。`);
   };
 
-  const openEmailModal = async (email: Email) => {
+  // reuseHistory: リロード後の復元で、今の履歴の記録が開いたときに積んだもの（{ action: "modal" }）なら積み足さない（戻る1回で閉じる）
+  const openEmailModal = async (email: Email, reuseHistory = false) => {
     // メッセージをクリックした瞬間にブラウザのピンチズームを無効化（useLayoutEffect より前に実行）
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     if (meta) meta.content = LOCKED_VIEWPORT_CONTENT;
     setEmailModal({ email, htmlBody: null, isLoading: true });
-    window.history.pushState({ action: "modal" }, "", window.location.href);
+    if (!(reuseHistory && window.history.state?.action === "modal")) window.history.pushState({ action: "modal" }, "", window.location.href);
     if (email.id.startsWith("fake-")) {
       setEmailModal({ email, htmlBody: null, isLoading: false });
       return;
@@ -146,11 +147,12 @@ export function useEmailModals({
 
   const openAttachmentModal = async (
     attachment: { filename: string; mimeType: string; size: number; attachmentId?: string; messageId: string; accountId?: string; cacheKey?: string },
-    prefetchedBase64?: string
+    prefetchedBase64?: string,
+    reuseHistory = false,
   ) => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     if (meta) meta.content = LOCKED_VIEWPORT_CONTENT;
-    window.history.pushState({ action: "modal" }, "", window.location.href);
+    if (!(reuseHistory && window.history.state?.action === "modal")) window.history.pushState({ action: "modal" }, "", window.location.href);
     if (prefetchedBase64) {
       setAttachmentModal({ ...attachment, base64: prefetchedBase64, isLoading: false });
       return;

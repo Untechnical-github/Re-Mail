@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mapWithConcurrency, reconcileFakeSentEmails, parseAddressSet, sameAddressSet, countOccurrences, restorableSelectionMode, shouldCloseChatOnPop, modalAfterPop, settingsDepthOf, restoredModalHistory } from "./mailAppHelpers";
+import { mapWithConcurrency, reconcileFakeSentEmails, parseAddressSet, sameAddressSet, countOccurrences, restorableSelectionMode, shouldCloseChatOnPop, modalAfterPop, settingsDepthOf, restoredModalHistory, isStaleAfterReload } from "./mailAppHelpers";
 import type { ModalState, SettingsPage } from "../types/mail";
 import type { Email } from "../types/email";
 
@@ -165,6 +165,34 @@ describe("modalAfterPop（戻ったあとのモーダル）・設定の画面の
     // 積み重ねが無い設定は最初の画面の分だけ
     expect(restoredModalHistory({ type: "settings", targetMode: "all_chats", targets: [] }, "sid-1").entries)
       .toEqual([{ action: "modal", page: "settings", settingsDepth: 0, sid: "sid-1" }]);
+  });
+  it("検索・設定以外のモーダルは、今の記録が開いたときの { action: \"modal\" } なら積み足さず、戻る1回で閉じる", () => {
+    const compose: ModalState = { type: "compose_new_chat", targetMode: "current_chat", targets: [] };
+    const reused = restoredModalHistory(compose, "sid-1", { action: "modal", __NA: true });
+    expect(reused).toEqual({ modal: compose, entries: [] });
+    expect(modalAfterPop(reused.modal, { chat: "room" })).toBeNull();
+    // 記録がモーダルでない・検索や設定の画面の記録なら従来どおり1つ積む
+    expect(restoredModalHistory(compose, "sid-1", { chat: "room" }).entries).toEqual([{ action: "modal", sid: "sid-1" }]);
+    expect(restoredModalHistory(compose, "sid-1", { action: "modal", page: "settings", settingsDepth: 0 }).entries).toHaveLength(1);
+    expect(restoredModalHistory(compose, "sid-1", { action: "menu" }).entries).toHaveLength(1);
+  });
+  it("リロード後に画面へ戻らない記録（メニュー・シート・検索結果・検索バー）だけを古い記録とみなす", () => {
+    expect(isStaleAfterReload({ action: "menu" })).toBe(true);
+    expect(isStaleAfterReload({ action: "findbar", __NA: true })).toBe(true);
+    expect(isStaleAfterReload({ action: "modal", page: "settings", settingsDepth: 1 })).toBe(false);
+    expect(isStaleAfterReload({ action: "modal" })).toBe(false);
+    expect(isStaleAfterReload({ action: "select" })).toBe(false);
+    expect(isStaleAfterReload({ chat: "room" })).toBe(false);
+    expect(isStaleAfterReload({})).toBe(false);
+    expect(isStaleAfterReload(null)).toBe(false);
+    expect(isStaleAfterReload("menu")).toBe(false);
+  });
+  it("シートを開いたままリロード → 古い記録を戻ってから復元すると、設定は積み直さず戻るで1つ前の画面へ", () => {
+    // 履歴 [ホーム, 設定0, 設定1, シート]。シートの記録を戻った先（設定1）で復元する
+    const stack: SettingsPage[] = [{ page: "root" }, { page: "tabs" }];
+    const restored = restoredModalHistory(settings(stack), "sid-1", { action: "modal", page: "settings", settingsDepth: 1 });
+    expect(restored.entries).toEqual([]);
+    expect(modalAfterPop(restored.modal, { action: "modal", page: "settings", settingsDepth: 0 })).toMatchObject({ settingsStack: [{ page: "root" }] });
   });
   it("新しいUIでナビバーから検索⇄設定を切り替えた履歴へ戻ったら、前の画面に戻る", () => {
     const search: ModalState = { type: "search", targetMode: "all_chats", targets: [], settingsStack: deep, navDepth: 2 };

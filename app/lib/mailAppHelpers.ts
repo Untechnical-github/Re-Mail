@@ -130,6 +130,15 @@ export function modalAfterPop(prev: ModalState, historyState: unknown): ModalSta
   return null;
 }
 
+// リロード後に残っていても画面には戻らない履歴の記録（下からのメニュー・選択シート・検索結果〔menuHistory.ts〕、検索バー）。
+// 起動時にこれより前の記録まで戻ってから画面を戻す。残したままだと、今の記録が戻した画面と合わず履歴を積み直すことになり、
+// 戻るで積み直す前の古い記録に着いて画面が閉じる（ホームへ飛ぶ）か、画面の変わらない戻るが要る
+export function isStaleAfterReload(historyState: unknown): boolean {
+  if (!historyState || typeof historyState !== "object") return false;
+  const action = (historyState as { action?: unknown }).action;
+  return action === "menu" || action === "findbar";
+}
+
 // 端末の保存（remail_ui_state）からモーダルを復元するときに積み直す履歴。
 // 保存されたモーダルだけ復元して履歴を作り直さないと、×・Esc・背景クリックが履歴の移動任せになり、
 // 戻る先が無い（新しいタブで開いた・履歴が途中で切れた・選択シートの履歴だけ残った）ときに閉じられなくなる。
@@ -144,6 +153,9 @@ export function restoredModalHistory(modal: ModalState, sid: string, currentStat
     const stackLen = modal.settingsStack && modal.settingsStack.length > 0 ? modal.settingsStack.length : 1;
     if (settingsDepthOf(currentState) === stackLen - 1) return { modal: { ...modal, historySid: undefined }, entries: [] };
   }
+  // 検索・設定以外のモーダルは開いたときに { action: "modal" } を1つ積む。それが今の記録なら積み足さない
+  // （積み足すと、戻るで閉じたあとにもう1回、画面の変わらない戻るが要る）
+  if (cur && cur.action === "modal" && cur.page === undefined && modal.type !== "search" && modal.type !== "settings") return { modal, entries: [] };
   if (modal.type === "settings") {
     const stack = modal.settingsStack && modal.settingsStack.length > 0 ? modal.settingsStack : [{ page: "root" as const }];
     return {

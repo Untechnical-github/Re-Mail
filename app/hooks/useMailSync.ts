@@ -581,8 +581,9 @@ export function useMailSync({
                 setSelectedIds(ui.selectedIds);
               }
               if (ui.renameInput) setRenameInput(ui.renameInput);
-              if (ui.emailModalEmail) openEmailModal(ui.emailModalEmail);
-              if (ui.attachmentModal) openAttachmentModal(ui.attachmentModal);
+              // リロード前に開いたときの履歴の記録が残っていれば、それを使う（積み足すと戻るが1回空振りする）
+              if (ui.emailModalEmail) openEmailModal(ui.emailModalEmail, true);
+              if (ui.attachmentModal) openAttachmentModal(ui.attachmentModal, undefined, true);
               // モーダルは読み込みの前（useMailApp.ts の起動時の復元）に復元済み
             }
           } catch (e) { logError("uiState.restore", {}, e); }

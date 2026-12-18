@@ -109,18 +109,23 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   const canSwipe = !!swipeKeys && canSwitchTab;
 
   // 選んでいるタブの紫のピルを、今のタブから dir の向きの隣のタブへ progress（0〜1）だけ寄せた位置に置く
-  const placeUnderline = (dir: -1 | 1, progress: number, animate: boolean) => {
-    if (swipeMode === "kind" && progress > 0) return; // 種類タブを動かすときは、アドレスの下線は動かさない
+  // 置けたら true（タブのボタンがまだ無いときは置かない）
+  const placeUnderline = (dir: -1 | 1, progress: number, animate: boolean): boolean => {
+    if (swipeMode === "kind" && progress > 0) return false; // 種類タブを動かすときは、アドレスの下線は動かさない
     const line = underlineRef.current;
     const from = tabButtonRefs.current[activeTab];
-    if (!line || !from) return;
+    if (!line || !from) return false;
     const neighbor = adjacentTab(tabs, activeTab, dir);
     const to = (neighbor && tabButtonRefs.current[neighbor]) || from;
     const pos = underlineAt({ left: from.offsetLeft, width: from.offsetWidth }, { left: to.offsetLeft, width: to.offsetWidth }, progress);
     line.style.transition = animate ? `left ${SWIPE_SETTLE_MS}ms ease, width ${SWIPE_SETTLE_MS}ms ease` : "none";
     line.style.left = `${pos.left}px`;
     line.style.width = `${pos.width}px`;
+    return true;
   };
+  // 最後にピルを置いたタブ。最初に置くとき（リロード・一覧を出し直したとき）と、タブが同じまま幅・並びだけ変わったときは滑らせない。
+  // 滑らせると、ピルの初めの位置（左端の「すべて」）から今のタブへ切り替わったように見える（2026-12-18 実機）
+  const placedTabRef = useRef<string | null>(null);
   const moveTrack = (offset: number, animate: boolean) => {
     const track = trackRef.current;
     if (!track) return;
@@ -140,7 +145,9 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   // 種類タブを横スライドで切り替えたときも、一覧を元の位置に戻す（スクロール位置は useMailApp.ts が戻す）
   useLayoutEffect(() => { moveTrack(0, false); }, [state.activeChatTab]);
   useLayoutEffect(() => {
-    placeUnderline(1, 0, true);
+    const animate = placedTabRef.current !== null && placedTabRef.current !== activeTab;
+    // 置けなかった（タブバーが出ていない）ら、次に出たときを最初の配置として扱う
+    placedTabRef.current = placeUnderline(1, 0, animate) ? activeTab : null;
     tabButtonRefs.current[activeTab]?.scrollIntoView({ block: "nearest", inline: "nearest" });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- タブ・アカウント・名前（タブの幅）が変わったときだけ動かす
   }, [activeTab, tabsKey, showAccountTabs, state.linkedAccountProfiles]);

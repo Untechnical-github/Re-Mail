@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type 
 import { applyLabelOverrides, loadLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
 import { menuHistory } from "../lib/menuHistory";
 import { scrollTopOf, setScrollTopOf } from "../lib/scrollPosition";
-import { modalAfterPop, restoredModalHistory, shouldCloseChatOnPop } from "../lib/mailAppHelpers";
+import { isStaleAfterReload, modalAfterPop, restoredModalHistory, shouldCloseChatOnPop } from "../lib/mailAppHelpers";
 import { useGmailLabels } from "./useGmailLabels";
 import { ChatConfig, SelectionMode, ModalState } from "../types/mail";
 import { Email } from "../types/email";
@@ -58,6 +58,9 @@ import { resolveChatTab, customTabRooms, emailMatchesTab, emailsNeedingBodyForTa
 const CUSTOM_TAB_BODY_LIMIT = 200;
 const FIND_BAR_BODY_LIMIT = 100;
 const SHOWN_BODY_IDS_MAX = 200;
+// 起動時に読み飛ばす古い履歴の記録の数の上限と、戻るの1回を待つ時間
+const RESTORE_STALE_HISTORY_MAX = 10;
+const RESTORE_STALE_POP_WAIT_MS = 1000;
 import { ownAddressList, senderChoices, visibleSenderChoices, sendAsLoadStatus, checkReceiveOnlyAddress, receivingAddresses, discoverOwnAddresses } from "../lib/ownAddresses";
 import { parseAddress } from "../lib/mime";
 import { ACCOUNT_TAB_STORAGE_KEY, ALL_ACCOUNT_TAB, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, sameAccount, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, parseAccountTabKey, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
@@ -369,18 +372,39 @@ export function useMailApp() {
   // どちらも済むまでは、ホームやすべてタブを一瞬も出さず読み込み表示にする（HomePage.tsx）
   const [uiRestored, setUiRestored] = useState(false);
   const [startupResolved, setStartupResolved] = useState(false);
+  // 起動時に戻るで読み飛ばす分（下の古い記録を戻るとき。popstate の処理に渡さない）
+  const skipRestorePopsRef = useRef(0);
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem("remail_ui_state");
-      const ui = saved ? JSON.parse(saved) : null;
-      if (ui?.modal) {
-        // 履歴はリロード後も残っているので、その記録がそのモーダルならそのまま使う（戻るで1つ前の画面へ。lib/mailAppHelpers.ts）
-        const restored = restoredModalHistory(ui.modal, `${Date.now()}-${Math.random().toString(36).slice(2)}`, window.history.state);
-        for (const entry of restored.entries) window.history.pushState(entry, "", window.location.href);
-        setModal(restored.modal);
-      }
-    } catch (e) { logError("uiState.restore", {}, e); }
-    setUiRestored(true);
+    let cancelled = false;
+    // Next.js が pushState に自分の記録（__NA）を写す仕組みは、この effect より後（親の AppRouter の effect）で入る。
+    // その前に積んだ記録へ戻ると Next.js がページを読み直す（戻るが効かない・ホームへ飛ぶ）ので、1拍おいてから履歴を触る
+    const timer = setTimeout(async () => {
+      try {
+        // 画面に戻らない記録（メニュー・シート・検索結果・検索バー）が今の記録なら、その下まで戻る（lib/mailAppHelpers.ts の isStaleAfterReload）
+        for (let i = 0; i < RESTORE_STALE_HISTORY_MAX && !cancelled && isStaleAfterReload(window.history.state); i++) {
+          const moved = await new Promise<boolean>(resolve => {
+            const done = (ok: boolean) => { clearTimeout(t); window.removeEventListener("popstate", onPop); resolve(ok); };
+            const onPop = () => done(true);
+            const t = setTimeout(() => { skipRestorePopsRef.current = 0; done(false); }, RESTORE_STALE_POP_WAIT_MS);
+            window.addEventListener("popstate", onPop);
+            skipRestorePopsRef.current++;
+            window.history.back();
+          });
+          if (!moved) break;
+        }
+        if (cancelled) return;
+        const saved = localStorage.getItem("remail_ui_state");
+        const ui = saved ? JSON.parse(saved) : null;
+        if (ui?.modal) {
+          // 履歴はリロード後も残っているので、その記録がそのモーダルならそのまま使う（戻るで1つ前の画面へ。lib/mailAppHelpers.ts）
+          const restored = restoredModalHistory(ui.modal, `${Date.now()}-${Math.random().toString(36).slice(2)}`, window.history.state);
+          for (const entry of restored.entries) window.history.pushState(entry, "", window.location.href);
+          setModal(restored.modal);
+        }
+      } catch (e) { logError("uiState.restore", {}, e); }
+      if (!cancelled) setUiRestored(true);
+    }, 0);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, []);
   const [renameInput, setRenameInput] = useState("");
   const [revealedCrossPrompts, setRevealedCrossPrompts] = useState<string[]>([]);
@@ -520,6 +544,8 @@ export function useMailApp() {
       if (asideEl) localStorage.setItem(`remail_scroll_aside_${activeChatTab}`, scrollTopOf(asideEl as HTMLElement).toString());
       if (mainEl) localStorage.setItem("remail_scroll_main", scrollTopOf(mainEl as HTMLElement).toString());
 
+      // 起動時の復元が済む前（まだ前回の画面を戻していない）は、前回の保存を上書きしない
+      if (!uiRestored) return;
       // 表示中のモーダル・選択中の内容・作成中の返信もリロード/タブを閉じた後に復元できるよう保存する。
       // emailModal/replyToMessage はデータ再取得後に同じメッセージを探し直すのではなく、
       // 表示に必要な内容そのものを保存しておく（再取得タイミングに依存させないため）
@@ -556,7 +582,7 @@ export function useMailApp() {
       window.removeEventListener("pagehide", handleStateSave);
       document.removeEventListener("visibilitychange", handleVisibilityHidden);
     };
-  }, [selectedSender, selectionMode, selectedIds, modal, renameInput, replySubject, composeHtml, replyToMessage, emailModal, attachmentModal, activeChatTab]);
+  }, [selectedSender, selectionMode, selectedIds, modal, renameInput, replySubject, composeHtml, replyToMessage, emailModal, attachmentModal, activeChatTab, uiRestored]);
 
   const allUniqueEmails = useMemo(() => {
     // アカウント＋ID で重ねる（連携アカウントどうしのメールは同じ ID のことがあり、ID だけだと片方が消える）
@@ -614,6 +640,8 @@ export function useMailApp() {
     const handlePopState = (e: PopStateEvent) => {
       // メニューを開いたとき積んだ履歴の分は、メニューを閉じるだけ（モーダル・選択モードは触らない）
       if (menuHistory.handlePop()) return;
+      // 起動時に古い記録を読み飛ばした分（上の復元）
+      if (skipRestorePopsRef.current > 0) { skipRestorePopsRef.current--; return; }
       const state = e.state;
       // 検索から開いたフィルターを閉じた（戻った）ときは、検索に戻る（検索語・条件はそのまま。SearchModal の resume）
       setModal(prev => modalAfterPop(prev, state));
