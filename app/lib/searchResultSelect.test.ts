@@ -48,6 +48,6 @@ describe("検索結果の長押し選択", () => {
   it("選択モード中は行を押しても開かず、選ぶ／外す（一覧・トークと同じ）", () => {
     expect(s).toContain("if (kind !== null) toggle();");
     expect(s).toContain("onClick={rowClick(toggle, () => handleOpenChat(info.room))}");
-    expect(s).toContain("onClick={rowClick(toggle, () => { if (room) handleJumpToMessage(room, email.id, field); })}");
+    expect(s).toContain("onClick={rowClick(toggle, () => { if (room) handleJumpToMessage(room, email, field); })}");
   });
 });

@@ -20,6 +20,16 @@ export function mailBodyModeOf(s: { mailBodyMode?: unknown; showMailBody?: unkno
   return s?.showMailBody === false ? "excerpt" : "show";
 }
 
+// 検索結果をタップしたときの動き（"chat"=チャットに移動・"modal"=その場でメールのモーダルを開く・"chatModal"=チャットに移動してメールのモーダルも開く。既定は chat＝従来の動き）
+export type SearchTapAction = "chat" | "modal" | "chatModal";
+export const SEARCH_TAP_ACTION_CHOICES: readonly { value: SearchTapAction; label: string }[] = [
+  { value: "chat", label: "チャットに移動" }, { value: "modal", label: "メールのモーダルを開く" }, { value: "chatModal", label: "チャットに移動してモーダルを開く" },
+];
+export function isSearchTapAction(v: unknown): v is SearchTapAction { return v === "chat" || v === "modal" || v === "chatModal"; }
+export function searchTapActionOf(s: { searchTapAction?: unknown } | undefined): SearchTapAction {
+  return isSearchTapAction(s?.searchTapAction) ? s.searchTapAction : "chat";
+}
+
 export const SYNCED_SETTING_TYPES = {
   // 場所のチェックボックス（受信箱〜ゴミ箱。inbox / archive / spam / trash / sent）は廃止した（表示中の場所は受信箱＋送信済みで固定。
   // app/lib/visibleBoxes.ts）。D1 に残っている値は読まずに捨て、次に保存したときに消える
@@ -38,6 +48,7 @@ export const SYNCED_SETTING_TYPES = {
   // 以前の showMailBody（boolean。オン→表示、オフ→省略）は読むだけで、mailBodyMode が無いときに使う（mailBodyModeOf）
   mailBodyMode: "mailBodyMode",
   showMailBody: "boolean",
+  searchTapAction: "searchTapAction",
   // 宛先の表示（送ったメールに人数、受け取ったメールに自分の欄。既定はオフ）
   showSentRecipients: "boolean",
   showReceivedRecipients: "boolean",
@@ -59,11 +70,11 @@ export const SYNCED_SETTING_TYPES = {
 
 // アカウント設定から共通設定へ移した項目（2026-12-17）。画面はこのまとまりで持つ
 export const COMMON_MAIL_SETTING_KEYS = [
-  "alwaysLoadImages", "autoReadOnOpenChat", "autoReadOnOpenMail", "gmailDraftSync", "showMailBody", "mailBodyMode",
+  "alwaysLoadImages", "autoReadOnOpenChat", "autoReadOnOpenMail", "gmailDraftSync", "showMailBody", "mailBodyMode", "searchTapAction",
   "showSentRecipients", "showReceivedRecipients", "archiveDisplay", "spamDisplay", "trashDisplay",
 ] as const;
 export type CommonMailSettings = {
-  alwaysLoadImages?: boolean; autoReadOnOpenChat?: boolean; autoReadOnOpenMail?: boolean; gmailDraftSync?: boolean; showMailBody?: boolean; mailBodyMode?: MailBodyMode;
+  alwaysLoadImages?: boolean; autoReadOnOpenChat?: boolean; autoReadOnOpenMail?: boolean; gmailDraftSync?: boolean; showMailBody?: boolean; mailBodyMode?: MailBodyMode; searchTapAction?: SearchTapAction;
   showSentRecipients?: boolean; showReceivedRecipients?: boolean;
   archiveDisplay?: BoxDisplayMode; spamDisplay?: BoxDisplayMode; trashDisplay?: BoxDisplayMode;
 };
@@ -83,7 +94,7 @@ export const ACCOUNT_SETTING_TYPES = {
 export type AccountSettings = { receiveOnlyAddresses?: string[] } & CommonMailSettings;
 
 type SettingType = (typeof SYNCED_SETTING_TYPES)[keyof typeof SYNCED_SETTING_TYPES];
-type ValueOf<T extends SettingType> = T extends "boolean" ? boolean : T extends "number" ? number : T extends "boxDisplay" ? BoxDisplayMode : T extends "mailBodyMode" ? MailBodyMode : T extends "customTabs" ? CustomTab[] : T extends "hiddenTabs" ? HideableTab[] : T extends "uiPrefs" ? UiPrefs : never;
+type ValueOf<T extends SettingType> = T extends "boolean" ? boolean : T extends "number" ? number : T extends "boxDisplay" ? BoxDisplayMode : T extends "mailBodyMode" ? MailBodyMode : T extends "searchTapAction" ? SearchTapAction : T extends "customTabs" ? CustomTab[] : T extends "hiddenTabs" ? HideableTab[] : T extends "uiPrefs" ? UiPrefs : never;
 export type SyncedSettings = { -readonly [K in keyof typeof SYNCED_SETTING_TYPES]?: ValueOf<(typeof SYNCED_SETTING_TYPES)[K]> };
 
 // 決まった名前・型の値だけを残す（それ以外は捨てる）
@@ -99,6 +110,7 @@ export function sanitizeSyncedSettings(value: unknown): SyncedSettings {
     if (type === "uiPrefs" && v && typeof v === "object") out[key] = sanitizeUiPrefs(v);
     if (type === "boxDisplay" && isBoxDisplayMode(v)) out[key] = v;
     if (type === "mailBodyMode" && isMailBodyMode(v)) out[key] = v;
+    if (type === "searchTapAction" && isSearchTapAction(v)) out[key] = v;
   }
   return out as SyncedSettings;
 }
@@ -132,6 +144,7 @@ export function sanitizeAccountSettings(value: unknown): AccountSettings {
     const v = o[k];
     if (k === "archiveDisplay" || k === "spamDisplay" || k === "trashDisplay") { if (isBoxDisplayMode(v)) out[k] = v; }
     else if (k === "mailBodyMode") { if (isMailBodyMode(v)) out[k] = v; }
+    else if (k === "searchTapAction") { if (isSearchTapAction(v)) out[k] = v; }
     else if (typeof v === "boolean") out[k] = v;
   }
   return out;

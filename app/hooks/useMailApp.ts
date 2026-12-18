@@ -16,7 +16,7 @@ import type { ComposeEditorApi } from "../components/ComposeEditor";
 import { ChatListTab, chatConfigTab, parseChatListTab } from "../lib/filterMatch";
 import { RoomKeyStr, type LocalKey, decodeRoomKey, encodeRoomKey, keysOf } from "../lib/roomKey";
 import { logWarn } from "../lib/safeLog";
-import { mailBodyModeOf, type AccountSettings, type CommonMailSettings } from "../lib/syncedSettings";
+import { mailBodyModeOf, searchTapActionOf, type SearchTapAction, type AccountSettings, type CommonMailSettings } from "../lib/syncedSettings";
 
 import { type ComposeRecipient } from "../lib/composeRecipients";
 import { mailIdentity, stillUnloaded } from "../lib/historySync";
@@ -56,6 +56,8 @@ import { resolveChatTab, customTabRooms, emailMatchesTab, emailsNeedingBodyForTa
 
 // 追加したタブの条件が本文を要するとき、一度に本文を取る最大の通数（新しい順）。古いメールは「さらに読み込む」・チャットを開いたときに揃う
 const CUSTOM_TAB_BODY_LIMIT = 200;
+const FIND_BAR_BODY_LIMIT = 100;
+const SHOWN_BODY_IDS_MAX = 200;
 import { ownAddressList, senderChoices, visibleSenderChoices, sendAsLoadStatus, checkReceiveOnlyAddress, receivingAddresses, discoverOwnAddresses } from "../lib/ownAddresses";
 import { parseAddress } from "../lib/mime";
 import { ACCOUNT_TAB_STORAGE_KEY, ALL_ACCOUNT_TAB, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, parseAccountTabKey, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
@@ -411,6 +413,8 @@ export function useMailApp() {
   // collapseLinesCount: null = 折りたたまない（設定画面から変更予定）
   const [collapseLinesCount] = useState<number | null>(null);
   const [expandedMsgIds, setExpandedMsgIds] = useState<string[]>([]);
+  // 本文が省略・非表示の設定でも、検索結果から開いたメールは本文を出す（README §14.4）
+  const [shownBodyIds, setShownBodyIds] = useState<string[]>([]);
   const [emailModal, setEmailModal] = useState<EmailModalState>(null);
 
   const [attachmentModal, setAttachmentModal] = useState<AttachmentModalState>(null);
@@ -727,6 +731,17 @@ export function useMailApp() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いているチャットとそのメールが変わったときだけ（関数は描画ごとに作り直されるため入れない）
   }, [selectedSender, groupedEmails, bodyRetryTick, showMailBody]);
+  // メッセージ画面内の検索（本文）：本文の設定が省略・非表示のときは、開いているチャットの本文をまだ取っていないメールを新しい順に上限まで取ってから判定する（README §14.4）
+  const findBarNeedsBody = !showMailBody && findBarOpen && findBarSearchBody && !!findBarKeyword.trim();
+  const findBarPending = findBarNeedsBody && selectedSender
+    ? (groupedEmails[selectedSender] || []).filter(e => e.partial && !e.id.startsWith("fake-"))
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).slice(0, FIND_BAR_BODY_LIMIT)
+    : [];
+  const findBarPendingKey = findBarPending.map(e => e.id).join(",");
+  useEffect(() => {
+    if (findBarPending.length > 0) void loadBodies(findBarPending);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 取る対象のメールが変わったときだけ（loadBodies は取れたメールを一覧に反映する）
+  }, [findBarPendingKey]);
   // 下書きチャットから離れたとき、何も書いていなければ一覧から消す（useDrafts.ts）
   useDraftChatCleanup({
     selectedSender, selectedSenderRef, draftChatsRef, groupedEmailsRef, carryDraftRef, draftReadyRoom, currentCompose, replySubject, insertedSignatureRef, replyToMessage, replyAttachments, recipients, recipientsBase, removeDraftChat,
@@ -910,7 +925,7 @@ export function useMailApp() {
     return chatConfigTab(roomConfigs[room]) === chatTab;
   }
 
-  // 追加したタブを開いていて、その条件が本文を要するとき：本文をまだ取っていないメール（画面に出す場所のもの。新しい順に最大 CUSTOM_TAB_BODY_LIMIT 通）の本文を取る
+  // 追加したタブを開いていて、その条件が本文を要するとき（本文の設定が省略・非表示でも取る）：本文をまだ取っていないメール（画面に出す場所のもの。新しい順に最大 CUSTOM_TAB_BODY_LIMIT 通）の本文を取る
   // （取るまでは条件に合うか判定できない〔messageMatchesFilter〕。取れたぶん順にタブに出る。README §11.1・§14.3）
   const activeCustomTab = customTabs.find(t => customTabValue(t.id) === activeChatTab) || null;
   const customTabPending = activeCustomTab
@@ -918,9 +933,9 @@ export function useMailApp() {
     : [];
   const customTabPendingKey = customTabPending.map(e => e.id).join(",");
   useEffect(() => {
-    if (customTabPending.length > 0 && showMailBody) void loadBodies(customTabPending);
+    if (customTabPending.length > 0) void loadBodies(customTabPending);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 取る対象のメールが変わったときだけ（loadBodies は取れたメールを一覧に反映し、取れなかったものは30秒あけて取り直す）
-  }, [customTabPendingKey, showMailBody]);
+  }, [customTabPendingKey]);
 
   // タブの追加・編集・削除（共通設定として D1 に保存される。useConfigs.ts）。上限や条件が空のときは何もせず false を返す
   const addTab = (conditions: TabConditions): boolean => {
@@ -1144,6 +1159,17 @@ export function useMailApp() {
     loadingMoreMsgRef, setIsLoadingMore, chatNextPageToken, msgStatusMessage, setMsgStatusMessage, fetchChatCrossbox, fetchGroupLoadMore,
   });
 
+  // 検索結果のタップ（設定「検索結果をタップしたとき」。README §14.7）。本文が省略・非表示でも、開いたメールの本文は出す
+  const openSearchResult = (email: Email, room: RoomKeyStr | null, keyword: string, field: "subject" | "body", keepModal = false, forced?: SearchTapAction) => {
+    const action = room ? (forced ?? searchTapActionOf(commonMailSettings)) : "modal";
+    setShownBodyIds(prev => prev.includes(email.id) ? prev : [...prev, email.id].slice(-SHOWN_BODY_IDS_MAX));
+    if (action !== "modal" && room) {
+      jumpToSearchResult(room, email.id, keyword, field, keepModal);
+      if (email.partial && !email.id.startsWith("fake-")) void loadBodies([email], { force: true });
+    }
+    if (action !== "chat") void openEmailModal(email);
+  };
+
   // トーク画面のスター付きメールの帯（開いているチャットのスター付きメール。ゴミ箱・迷惑メールのものは出さない。lib/starred.ts）
   const starredMsgsInChat = selectedSender ? (groupedEmails[selectedSender] || []).filter(e => isListedStarred(e) && isAccountVisible(e.accountId)) : [];
 
@@ -1158,7 +1184,7 @@ export function useMailApp() {
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
       revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, vacationByAccount: gmailSettings.vacationByAccount, unconvertibleFilters, labelsByAccount,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
-      collapseLinesCount, expandedMsgIds, emailModal, attachmentModal,
+      collapseLinesCount, expandedMsgIds, shownBodyIds, emailModal, attachmentModal,
       replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
       recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount, senderChoiceList, allSenderChoiceList, sendAsStatus,
       isDraftReady: draftReadyRoom === selectedSender,
@@ -1181,7 +1207,7 @@ export function useMailApp() {
       setChatCacheLimit,
       openEmailModal, closeEmailModal, toggleMsgExpand, applyReadToIds, getActionableEmails,
       openAttachmentModal, retryAttachmentModal, closeAttachmentModal,
-      jumpToReplyTarget, createOrOpenChat, createGroupChat, deleteChatConfig, forwardMessageTo,
+      openSearchResult, jumpToReplyTarget, createOrOpenChat, createGroupChat, deleteChatConfig, forwardMessageTo,
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount,
       unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
       loadBodies,

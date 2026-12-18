@@ -22,7 +22,7 @@ import { AddressTabSettings, KindTabSettings, TabSettings } from "./TabSettings"
 import { FilterTool } from "./FilterTool";
 import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_KEY, DISPLAY_BOX_KEYS, boxDisplayMode } from "../../lib/visibleBoxes";
 import { ResetSelect } from "./ResetSelect";
-import { MAIL_BODY_MODE_CHOICES, mailBodyModeOf, type MailBodyMode } from "../../lib/syncedSettings";
+import { MAIL_BODY_MODE_CHOICES, SEARCH_TAP_ACTION_CHOICES, mailBodyModeOf, searchTapActionOf, type MailBodyMode, type SearchTapAction } from "../../lib/syncedSettings";
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
 
 // 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「アカウント」「表示」「操作」「タブ」「通知」「送信元」に入り、フィルターはアカウントごとの画面の中に入り、
@@ -282,9 +282,13 @@ function DisplaySettings({ app }: { app: MailAppHook }) {
           <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
         </SettingsGroup>
         <SettingsGroup title="メールの本文"
-          footer="「省略」は件名と抜粋だけ、「非表示」は件名だけをトークに出します。どちらもチャットを開いても本文は読み込みません（読み込みが速くなります）。本文はメールをタップしたとき、返信・転送・コピーのときに取ります。省略・非表示の間は、本文が要る検索の条件・追加したタブの条件と、添付の表示は、本文を取ったメールにだけ働きます。">
+          footer="「省略」は件名と抜粋だけ、「非表示」は件名だけをトークに出します。どちらもチャットを開いても本文は読み込みません（読み込みが速くなります）。本文はメールをタップしたとき、返信・転送・コピーのときに取ります。本文が要る検索の条件・追加したタブの条件・メッセージ画面内の検索は、判定のために必要な分の本文をそのとき取ります（件数に上限があります）。検索結果から開いたメールは本文を出します。">
           <SelectRow icon={<RowIcon name="text" color="teal" />} title="メールの本文" value={mailBodyModeOf(app.state.commonMailSettings)} options={MAIL_BODY_MODE_CHOICES}
             onChange={(v) => app.actions.setCommonMailSetting({ mailBodyMode: v as MailBodyMode })} />
+        </SettingsGroup>
+        <SettingsGroup title="検索結果をタップしたとき">
+          <SelectRow icon={<RowIcon name="link" color="blue" />} title="動き" value={searchTapActionOf(app.state.commonMailSettings)} options={SEARCH_TAP_ACTION_CHOICES}
+            onChange={(v) => app.actions.setCommonMailSetting({ searchTapAction: v as SearchTapAction })} />
         </SettingsGroup>
         <SettingsGroup title="メールの外部の画像"
           footer="「毎回読み込む」にすると、メールを開くたびに「画像を表示」を押さなくても画像が出ます。ただし画像を読み込んだ時点で、送り手に「メールを開いたこと・開いた日時・おおよその場所（IP アドレス）」が伝わることがあります">

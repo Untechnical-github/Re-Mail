@@ -539,8 +539,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const msgIdx = chatEmails.indexOf(email);
                     // 「メールの本文」が省略：件名と抜粋だけ、非表示：件名だけ（本文と同じ大きさ）。どちらもタップで本文を取ってモーダルで開く（折りたたみは使わない）
                     const bodyMode = mailBodyModeOf(state.commonMailSettings);
-                    const showBody = bodyMode === "show";
-                    const subjectOnly = bodyMode === "hidden";
+                    const bodyRevealed = state.shownBodyIds.includes(email.id); // 検索結果から開いたメールは本文を出す
+                    const showBody = bodyMode === "show" || bodyRevealed;
+                    const subjectOnly = bodyMode === "hidden" && !bodyRevealed;
                     const isCollapsed = showBody && state.collapseLinesCount !== null && !state.expandedMsgIds.includes(email.id);
                     // 「返信先」チップ用: このメッセージがどのメッセージへの返信かを解決する
                     const replyTarget = (email.replyToId || email.inReplyTo)

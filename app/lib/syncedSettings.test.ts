@@ -137,3 +137,20 @@ describe("mailBodyMode（メールの本文の見せ方）", () => {
     expect(mailBodyModeOf({ mailBodyMode: "bogus", showMailBody: false })).toBe("excerpt");
   });
 });
+
+describe("searchTapAction（検索結果をタップしたときの動き）", () => {
+  it("決まった3つの文字列だけ残し、共通設定として選び出す", async () => {
+    expect(sanitizeSyncedSettings({ searchTapAction: "modal" })).toEqual({ searchTapAction: "modal" });
+    expect(sanitizeSyncedSettings({ searchTapAction: "chatModal" })).toEqual({ searchTapAction: "chatModal" });
+    expect(sanitizeSyncedSettings({ searchTapAction: "open" })).toEqual({});
+    expect(sanitizeAccountSettings({ searchTapAction: 1 })).toEqual({});
+    const { pickCommonSettings } = await import("./syncedSettings");
+    expect(pickCommonSettings({ searchTapAction: "chat", updatedAt: 1 })).toEqual({ searchTapAction: "chat" });
+  });
+  it("searchTapActionOf：無い・不正なら従来のチャットへ移動", async () => {
+    const { searchTapActionOf } = await import("./syncedSettings");
+    expect(searchTapActionOf(undefined)).toBe("chat");
+    expect(searchTapActionOf({ searchTapAction: "bogus" })).toBe("chat");
+    expect(searchTapActionOf({ searchTapAction: "modal" })).toBe("modal");
+  });
+});

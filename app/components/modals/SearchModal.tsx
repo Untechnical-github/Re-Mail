@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo, type TouchEvent } from "react";
-import { mailBodyModeOf } from "../../lib/syncedSettings";
 import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, CloseIcon, ReadIcon, StarIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
+import { searchTapActionOf } from "../../lib/syncedSettings";
 import { searchBoxDefaults } from "../../lib/visibleBoxes";
 import { decodeRoomKey, keysOf, type RoomKeyStr } from "../../lib/roomKey";
 import { mailIdentity } from "../../lib/historySync";
@@ -339,8 +339,8 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       const bodyTargets = [...pending, ...(needsBody || hasAdvanced(draft.advanced) ? partialImported : [])]
         .filter((e, i, arr) => arr.findIndex(x => mailIdentity(x, mainEmail) === mailIdentity(e, mainEmail)) === i)
         .slice(0, SEARCH_BODY_LIMIT);
-      // 「メールの本文」が省略・非表示のときは、検索のために本文を取らない（本文が要る条件は、本文を取っていないメールには当てられない。README §14.4）
-      if (bodyTargets.length > 0 && mailBodyModeOf(app.state.commonMailSettings) === "show") await app.actions.loadBodies(bodyTargets);
+      // 本文の設定が省略・非表示でも、判定に要る本文は取る（検索結果の正確さを落とさない。上限は SEARCH_BODY_LIMIT。README §14.4）
+      if (bodyTargets.length > 0) await app.actions.loadBodies(bodyTargets);
     } finally {
       setIsServerSearching(false);
     }
@@ -402,9 +402,11 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     openChat(room, { replaceHistory: cameFromModal });
   };
 
-  const handleJumpToMessage = (room: RoomKeyStr, msgId: string, field: "subject" | "body") => {
-    if (page && !app.state.isMobile) onOpenChat?.(room);
-    jumpToSearchResult(room, msgId, hlWord, field, page && !app.state.isMobile);
+  // 設定「検索結果をタップしたとき」に従う（チャットへ移動／その場でモーダル／移動してモーダル）。本文が省略・非表示でも本文を出す
+  const handleJumpToMessage = (room: RoomKeyStr, email: Email, field: "subject" | "body", forceChat = false) => {
+    const action = forceChat ? "chat" : searchTapActionOf(app.state.commonMailSettings);
+    if (page && !app.state.isMobile && action !== "modal") onOpenChat?.(room);
+    app.actions.openSearchResult(email, room, hlWord, field, page && !app.state.isMobile, action);
   };
 
   // 選んだものの種類（チャットかメール。最初に選んだ種類で固定し、もう一方のチェックは押せない）
@@ -509,7 +511,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       {app.state.isMobile && <Avatar name={info?.label || email.from.split("<")[0].replace(/"/g, "").trim() || "Unknown"} selected={isSel} className="w-10 h-10 text-sm" />}
       <button
         aria-pressed={kind !== null ? isSel : undefined}
-        onClick={rowClick(toggle, () => { if (room) handleJumpToMessage(room, email.id, field); })}
+        onClick={rowClick(toggle, () => { if (room) handleJumpToMessage(room, email, field); })}
         className="flex-1 min-w-0 text-left"
       >
         <div className="font-bold text-sm text-fg truncate">
@@ -613,7 +615,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     const room = emailRoomMap.get(mailIdentity(oneMail, mainEmail));
     if (!room) { app.actions.showErrorToast("このメールのチャットが見つかりません。検索し直してから、もう一度返信してください。"); return; }
     app.actions.setPendingReply({ room, msg: oneMail });
-    handleJumpToMessage(room, oneMail.id, "subject");
+    handleJumpToMessage(room, oneMail, "subject", true); // 返信はチャットの入力欄で書くので、設定に関わらずチャットへ移動する
   };
 
   // 一覧・トークと同じ部品のアクションバー。並び順の行の上にぴったり重ねて出す（並び順の行はスクロール領域の外に固定し、結果をスクロールしても上下に動かない。はみ出す分は横にスクロールし、「n件選択中」は中央固定。2026-12-16）
