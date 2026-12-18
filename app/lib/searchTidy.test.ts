@@ -60,9 +60,9 @@ describe("3. 検索ボタンは固定表示のまま中央", () => {
   it("検索の実行は検索ボタンと Enter だけ（入力中には動かない）", () => {
     const v = conditionsView();
     expect(v.match(/runSearch\(\)/g)?.length).toBe(2);
-    expect(v).toContain('if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runSearch(); }');
-    // Android で Enter が「次へ」になって宛先の人数へ飛ばないよう、キーボードの Enter を検索にする
-    expect(v).toContain('enterKeyHint="search"');
+    expect(v).toContain("onEnter={() => { void runSearch(); }}");
+    // Android で Enter が「次へ」になって宛先の人数へ飛ばないよう、キーボードの Enter を検索にする（部品 SearchKeywordBlock）
+    expect(read("app/components/modals/AdvancedConditionsEditor.tsx")).toContain('enterKeyHint="search"');
   });
 });
 
@@ -84,13 +84,11 @@ describe("5. 期間は開始・終了の日付だけ（検索）", () => {
     expect(searchPart).not.toContain("DATE_PRESETS");
     expect(searchPart).not.toContain("dateOn");
   });
-  it("タブの条件の期間は検索画面と同じく日付を常に出し、相対の期間（指定しない〜今年）も∨で選べる", () => {
+  it("タブの条件は検索画面と同じ部品（SearchConditionForm）で期間も同じ。相対の期間は出さない", () => {
     const f = form();
-    expect(f).not.toContain("日付の範囲を指定する");
-    expect(f).toContain('label="開始日"');
-    expect(f).toContain('label="終了日"');
-    expect(f).toContain('<SinglePick label="相対の期間"');
-    expect(f).toContain("DATE_PRESETS.map");
+    expect(f).toContain("<SearchConditionForm ");
+    expect(f).not.toContain("相対の期間");
+    expect(f).not.toContain("DATE_PRESETS");
   });
   it("未入力の日付は指定なし（空の期間は落とす）", () => {
     expect(searchAdvanced({ conditionSets: [{ dateRange: {} }] }).conditionSets).toEqual([]);
@@ -106,10 +104,10 @@ describe("6. アドレスの選択で長いアドレスが読める", () => {
     expect(addr).not.toContain("truncate");
     expect(addr).not.toContain("max-w-[220px]");
   });
-  it("タブの受け取ったアドレスも検索画面と同じ∨で選び、長いアドレスは折り返す", () => {
+  it("タブのアドレスも検索画面と同じ∨（PickField・CheckList）で選び、長いアドレスは折り返す", () => {
     const f = form();
-    expect(f).toContain('<PickField label="受け取ったアドレス"');
-    expect(f).toContain('<CheckList label="受け取ったアドレス"');
+    expect(f).toContain('<PickField label="アドレス"');
+    expect(f).toContain('<CheckList label="アドレス"');
     expect(read("app/components/kit.tsx")).toContain("break-all");
   });
 });
@@ -123,11 +121,8 @@ describe("7. カテゴリ→タブ（検索だけ）・スター・重要マー�
     expect(conditionsView()).not.toContain("ラベル");
     expect(s).not.toContain("LabelChoiceList");
     expect(s).not.toContain("toggleSearchLabel");
-    // 検索の条件にはカテゴリ・スター・重要マークを出さない（タブの条件の画面には残す）
-    for (const w of ["カテゴリ", "スター", "重要マーク"]) expect(searchForm()).not.toContain(`label="${w}"`);
-    expect(form()).toContain('<SinglePick label="カテゴリ"');
-    expect(form()).toContain('<ThreeWayPick label="スター"');
-    expect(form()).toContain('<ThreeWayPick label="重要マーク"');
+    // 検索の条件にもタブの条件にも、カテゴリ・スター・重要マークは出さない（2026-12-18。タブも検索と同じ画面）
+    for (const w of ["カテゴリ", "スター", "重要マーク"]) { expect(searchForm()).not.toContain(`label="${w}"`); expect(form()).not.toContain(`label="${w}"`); }
   });
   it("選べるタブは種類のタブ（非表示も）・追加したタブ（「指定しない」は 2026-12-16 に廃止。全部選んで [すべて]）", () => {
     const choices = searchTabChoices([{ value: "custom:abcd", label: "請求" }], ["otp", "starred"]);
@@ -245,9 +240,15 @@ describe("8・10. 宛先の人数は数字だけの下限・上限（添付の�
 });
 
 describe("9. カレンダーの招待の廃止（検索）", () => {
-  it("検索ではカレンダーの招待を出さない（タブの条件の画面には残す）", () => {
+  it("検索にもタブの条件にもカレンダーの招待を出さない", () => {
     expect(searchForm()).not.toContain('label="カレンダーの招待"');
-    expect(form()).toContain('<ThreeWayPick label="カレンダーの招待"');
+    expect(form()).not.toContain('カレンダーの招待');
+  });
+  it("タブの条件は検索画面と同じ部品だけで作り、タブ専用の条件の項目を持たない", () => {
+    const f = form();
+    expect(f).toContain("<SearchKeywordBlock ");
+    expect(f).toContain("<SearchConditionForm ");
+    for (const w of ["SinglePick", "ThreeWayPick", "MultiPick", "差出人のドメイン", "添付ファイル名", "宛先の人数"]) expect(f).not.toContain(w);
   });
 });
 

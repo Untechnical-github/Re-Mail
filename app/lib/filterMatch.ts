@@ -81,6 +81,11 @@ export type TextField = "from" | "to" | "subject" | "body" | "recipientName" | "
 // 条件の画面で選べる項目
 export const SELECTABLE_TEXT_FIELDS: readonly TextField[] = ["from", "to", "subject", "body"];
 export type DateDirection = "received" | "sent";
+// 検索画面と同じキーワード（2026-12-18 タブの条件を検索と同じ画面にしたため）：語1つ・対象は複数（どれかに含む。含まないなら、どれにも含まない）。
+// 対象は textRules の項目に添付ファイル名を足したもの。targets が空なら全部
+export type KeywordTarget = TextField | "attachmentName";
+export const KEYWORD_TARGETS: readonly KeywordTarget[] = ["recipientName", "recipientAddress", "from", "to", "subject", "body", "attachmentName"];
+export type KeywordSearch = { keyword: string; targets: KeywordTarget[]; mode: "contains" | "not_contains" };
 export type TextRule = {
   field: TextField;
   mode: "contains" | "not_contains";
@@ -95,6 +100,8 @@ export type ConditionSet = {
   // （受信なら差出人、送信なら宛先。未指定＝問わないのときは相手＝自分でない方を見る）
   direction?: DateDirection;
   textRules?: TextRule[];
+  // 検索画面と同じキーワード（textRules とは別。タブの条件で使う）
+  keywordSearch?: KeywordSearch;
   dateRange?: { from?: string; to?: string };
   hasAttachment?: boolean;
   isReply?: boolean;
@@ -223,6 +230,16 @@ function matchesTextRule(email: MatchableEmail, rule: TextRule, isSent: boolean,
   return rule.mode === "not_contains" ? !contains : contains;
 }
 
+function matchesKeywordSearch(email: MatchableEmail, k: KeywordSearch, isSent: boolean, direction: DateDirection | undefined): boolean {
+  if (typeof k?.keyword !== "string" || !k.keyword) return false;
+  const targets = Array.isArray(k.targets) && k.targets.length > 0 ? k.targets : KEYWORD_TARGETS;
+  const low = k.keyword.toLowerCase();
+  const hit = targets.some(t => t === "attachmentName"
+    ? (email.attachments || []).some(a => (a.filename || "").toLowerCase().includes(low))
+    : matchesTextRule(email, { field: t, mode: "contains", keyword: k.keyword }, isSent, direction));
+  return k.mode === "not_contains" ? !hit : hit;
+}
+
 function matchesConditionSet(email: MatchableEmail, set: ConditionSet, isSent: boolean, mine: string[] = [], now: number = Date.now()): boolean {
   if (set.direction) {
     if (set.direction === "received" && isSent) return false;
@@ -232,6 +249,8 @@ function matchesConditionSet(email: MatchableEmail, set: ConditionSet, isSent: b
   if (set.textRules && set.textRules.length > 0) {
     if (!set.textRules.every(rule => matchesTextRule(email, rule, isSent, set.direction))) return false;
   }
+
+  if (set.keywordSearch && !matchesKeywordSearch(email, set.keywordSearch, isSent, set.direction)) return false;
 
   if (set.dateRange) {
     const { from, to } = set.dateRange;
@@ -419,6 +438,7 @@ export function criteriaNeedsContent(criteria: FilterCriteria): boolean {
     return getConditionSets(criteria).some(set => !set || typeof set !== "object"
       || set.hasAttachment !== undefined || set.isReply !== undefined || set.isForward !== undefined || set.format !== undefined
       || set.attachmentType !== undefined || !!set.attachmentTypes?.length || !!set.attachmentName || set.isCalendarInvite !== undefined || set.hasLink !== undefined
+      || (!!set.keywordSearch && (!Array.isArray(set.keywordSearch.targets) || set.keywordSearch.targets.length === 0 || set.keywordSearch.targets.some(t => t === "body" || t === "attachmentName")))
       || (Array.isArray(set.textRules) && set.textRules.some(r => !r || (r.field !== "from" && r.field !== "to" && r.field !== "recipientName" && r.field !== "recipientAddress" && r.field !== "subject"))));
   } catch {
     return true;

@@ -12,6 +12,7 @@ const ME = "me@example.com";
 const mail = (id: string, extra: Partial<Email> = {}): Email => ({
   id, threadId: id, subject: "件名", from: "田中 <tanaka@example.net>", to: ME, date: "Mon, 1 Dec 2026 10:00:00 +0900", body: "本文", snippet: "冒頭", labelIds: ["INBOX"], accountId: ME, ...extra,
 });
+const kwSet = (kw: string): ConditionSet => ({ keywordSearch: { keyword: kw, targets: ["subject"], mode: "contains" } });
 const subjectSet = (kw: string): ConditionSet => ({ textRules: [{ field: "subject", mode: "contains", keyword: kw }] });
 
 describe("名前の自動生成（条件から。条件を変えれば変わる）", () => {
@@ -93,15 +94,16 @@ describe("保存（共通設定）の読み取り", () => {
     ]);
     expect(tabs).toHaveLength(1);
     expect(tabs[0].conditionSets[0].direction).toBe("received");
-    expect(tabs[0].conditionSets[0].textRules).toHaveLength(1);
-    expect(tabs[0].conditionSets[0].textRules![0].keyword).toHaveLength(200);
+    // 1つのテキスト条件は、検索と同じキーワードに読み替える（2026-12-18）
+    expect(tabs[0].conditionSets[0].textRules).toBeUndefined();
+    expect(tabs[0].conditionSets[0].keywordSearch).toEqual({ keyword: "a".repeat(200), targets: ["subject"], mode: "contains" });
     expect(sanitizeCustomTabs("x")).toEqual([]);
     expect(sanitizeConditionSet({ dateRange: { from: "2026/01/01" } })).toBeNull();
   });
   it("共通設定の customTabs として保存・読み戻され、フィルター（chat_configs）には入らない", () => {
     expect(COMMON_SETTING_KEYS).toContain("customTabs");
     const saved = sanitizeSyncedSettings({ sendUndoSeconds: 5, customTabs: [{ id: "tab11111", conditionSets: [subjectSet("請求書")] }], evil: 1 });
-    expect(saved.customTabs).toEqual([{ id: "tab11111", conditionSets: [subjectSet("請求書")] }]);
+    expect(saved.customTabs).toEqual([{ id: "tab11111", conditionSets: [kwSet("請求書")] }]);
     expect((saved as Record<string, unknown>).evil).toBeUndefined();
     expect(pickCommonSettings(saved).customTabs).toHaveLength(1);
     // タブの条件にはアカウントも保存場所も入らない（フィルターと違ってアカウントをまたぐ表示専用）
@@ -185,5 +187,38 @@ describe("プロモーション・OTP のタブ（2026-12-14）", () => {
     expect(resolveChatTab("otp", [], true, ["otp"])).toBe("individual");
     expect(sanitizeHiddenTabs(["promotions", "otp", "x"])).toEqual(["promotions", "otp"]);
     expect(sanitizeHiddenTabs(["unread", "attachment"])).toEqual(["unread", "attachment"]);
+  });
+});
+
+describe("タブの条件を検索画面と同じにした読み替え（2026-12-18）", () => {
+  const read = (set: Record<string, unknown>) => sanitizeCustomTabs([{ id: "tab11111", conditionSets: [set] }]);
+  it("画面に出ない条件（カテゴリ・スター・重要・グループ宛て・招待・相対の期間・ドメイン）は外し、条件が無くなったセット・タブは消す", () => {
+    const t = read({ category: "promotions", isStarred: true, isImportant: false, isGroup: true, isCalendarInvite: true, datePreset: "7d", fromDomain: "example.com", isUnread: true });
+    expect(t[0].conditionSets[0]).toEqual({ isUnread: true });
+    expect(read({ category: "promotions", datePreset: "7d" })).toEqual([]);
+  });
+  it("単一の宛先の役割・添付の種類は複数選択の1つに、添付ファイル名の語は対象「添付ファイル名」のキーワードに読み替える", () => {
+    expect(read({ recipientRole: "cc", attachmentType: "pdf" })[0].conditionSets[0]).toEqual({ recipientRoles: ["cc"], attachmentTypes: ["pdf"], hasAttachment: true });
+    expect(read({ attachmentName: "請求書" })[0].conditionSets[0]).toEqual({ keywordSearch: { keyword: "請求書", targets: ["attachmentName"], mode: "contains" } });
+    // キーワードがあるときは、両立しない添付ファイル名の語と2つ目以降のテキスト条件は外す
+    const both = read({ textRules: [{ field: "from", mode: "not_contains", keyword: "a" }, { field: "body", mode: "contains", keyword: "b" }], attachmentName: "c" });
+    expect(both[0].conditionSets[0]).toEqual({ keywordSearch: { keyword: "a", targets: ["from"], mode: "not_contains" } });
+  });
+  it("キーワードの対象は複数：どれかに含む、含まないならどれにも含まない。全部の対象は targets を空にして保存", () => {
+    const m = (set: ConditionSet, e: Partial<Email>) => emailMatchesTab(mail("m1", e), { conditionSets: [set] }, ME);
+    const two: ConditionSet = { keywordSearch: { keyword: "請求", targets: ["subject", "from"], mode: "contains" } };
+    expect(m(two, { subject: "請求書", from: "a@example.com" })).toBe(true);
+    expect(m(two, { subject: "x", from: "請求 <a@example.com>" })).toBe(true);
+    expect(m(two, { subject: "x", from: "a@example.com" })).toBe(false);
+    const not: ConditionSet = { keywordSearch: { keyword: "請求", targets: ["subject", "from"], mode: "not_contains" } };
+    expect(m(not, { subject: "x", from: "請求 <a@example.com>" })).toBe(false);
+    expect(m(not, { subject: "x", from: "a@example.com" })).toBe(true);
+    const all = sanitizeConditionSet({ keywordSearch: { keyword: "k", mode: "contains", targets: ["recipientName", "recipientAddress", "from", "to", "subject", "body", "attachmentName", "zzz"] } });
+    expect(all?.keywordSearch?.targets).toEqual([]);
+    expect(sanitizeConditionSet({ keywordSearch: { keyword: "  ", mode: "contains", targets: [] } })).toBeNull();
+  });
+  it("対象に本文・添付ファイル名（または全部）を含むキーワードは、本文を取ってから判定する", () => {
+    expect(tabNeedsContent({ conditionSets: [{ keywordSearch: { keyword: "k", targets: [], mode: "contains" } }] })).toBe(true);
+    expect(tabNeedsContent({ conditionSets: [{ keywordSearch: { keyword: "k", targets: ["subject", "from"], mode: "contains" } }] })).toBe(false);
   });
 });

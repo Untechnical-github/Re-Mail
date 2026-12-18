@@ -1,10 +1,12 @@
 // 条件セットの日本語の要約（フィルターの画面と、「タブを編集」のタブの名前で共通に使う。README §14.8・§14.3）。
 // フィルターの条件の種類が増えたら、ここに足せばフィルターの画面にもタブの名前にも出る
-import type { ConditionSet, TextField } from "./filterMatch";
+import type { ConditionSet, KeywordTarget, TextField } from "./filterMatch";
 
 export const TEXT_FIELD_LABELS: Record<TextField, string> = {
   from: "差出人", to: "宛先", subject: "件名", body: "本文", recipientName: "相手の名前", recipientAddress: "相手のアドレス",
 };
+
+export const KEYWORD_TARGET_LABELS: Record<KeywordTarget, string> = { ...TEXT_FIELD_LABELS, attachmentName: "添付ファイル名" };
 
 const ROLE: Record<"to" | "cc" | "bcc", string> = { to: "To", cc: "Cc", bcc: "Bcc（宛先に自分なし）" };
 const CATEGORY: Record<string, string> = { primary: "メイン", promotions: "プロモーション", social: "ソーシャル", updates: "新着", forums: "フォーラム" };
@@ -42,6 +44,10 @@ export function summarizeConditionSet(set: ConditionSet): string {
     const modeLabel = r.mode === "contains" ? "含む" : "含まない";
     parts.push(`${TEXT_FIELD_LABELS[r.field]}が「${r.keyword}」を${modeLabel}`);
   });
+  if (set.keywordSearch?.keyword.trim()) {
+    const k = set.keywordSearch;
+    parts.push(`${k.targets.length > 0 ? k.targets.map(t => KEYWORD_TARGET_LABELS[t]).join("・") : "すべての対象"}が「${k.keyword}」を${k.mode === "contains" ? "含む" : "含まない"}`);
+  }
   if (set.dateRange) {
     const { from, to } = set.dateRange;
     parts.push(`期間: ${from || "…"}〜${to || "…"}`);
@@ -63,6 +69,7 @@ export function conditionSetLabel(set: ConditionSet): string {
     const k = (r.keyword || "").trim();
     if (k) parts.push(r.mode === "not_contains" ? `${k}以外` : k);
   });
+  if (set.keywordSearch?.keyword.trim()) parts.push(set.keywordSearch.mode === "not_contains" ? `${set.keywordSearch.keyword.trim()}以外` : set.keywordSearch.keyword.trim());
   if (set.dateRange) {
     const { from, to } = set.dateRange;
     parts.push(`${from || "…"}〜${to || "…"}`);

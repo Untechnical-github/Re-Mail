@@ -91,8 +91,9 @@ describe("宛先の役割・添付の種類の複数選択（どれかに合え�
 
 describe("検索画面の並び（見出しの下に∨[値]）", () => {
   const s = read("app/components/modals/SearchModal.tsx");
-  const v = s.slice(s.indexOf('<SheetHeader title="検索" />'), s.indexOf("検索結果専用画面"));
   const ed = read("app/components/modals/AdvancedConditionsEditor.tsx");
+  // キーワードの欄・対象・含む／含まないは部品 SearchKeywordBlock（検索画面とタブの条件で共通。2026-12-18）
+  const v = s.slice(s.indexOf('<SheetHeader title="検索" />'), s.indexOf("検索結果専用画面")) + ed.slice(ed.indexOf("export function SearchKeywordBlock"), ed.indexOf("export function SearchConditionForm"));
   const form = ed.slice(ed.indexOf("// ---- 検索画面の条件"), ed.indexOf("export function ConditionSetList"));
   it("「キーワード」の見出しの下に欄、その下に∨[対象]と∨[含む／含まない]。アドレス・タブは見出しの下に∨", () => {
     const kw = v.indexOf(">キーワード</div>");
@@ -100,6 +101,7 @@ describe("検索画面の並び（見出しの下に∨[値]）", () => {
     expect(v.indexOf('aria-label="キーワード"')).toBeGreaterThan(kw);
     expect(v.indexOf('<PickField heading={false} size="field" label="対象"')).toBeGreaterThan(v.indexOf('aria-label="キーワード"'));
     expect(v.indexOf('<PickField heading={false} size="field" label="含む／含まない"')).toBeGreaterThan(v.indexOf('label="対象"'));
+    expect(v).toContain('<SearchKeywordBlock ');
     expect(v).toContain('<PickField label="アドレス"');
     expect(v).toContain('<PickField label="タブ"');
     // PickField は見出し（label）を∨の上に出す
@@ -142,9 +144,9 @@ describe("検索画面の並び（見出しの下に∨[値]）", () => {
   });
   it("タブの条件（TabConditionForm）も検索画面と同じ∨で選ぶ", () => {
     const tab = ed.slice(ed.indexOf("export function TabConditionForm"), ed.indexOf("export function ConditionSetList"));
-    expect(tab).not.toContain("recipientCount");
-    expect(tab).toContain('<SinglePick label="添付の種類"');
-    expect(tab).toContain("添付ファイル名");
-    expect(tab).toContain("<ThreeWayPick label=\"リンク\"");
+    // 検索画面と同じ部品だけ（条件の項目はタブでも検索と同じ。2026-12-18）
+    expect(tab).toContain("<SearchKeywordBlock ");
+    expect(tab).toContain("<SearchConditionForm value={value} onChange={onChange} />");
+    expect(tab).not.toContain("SinglePick");
   });
 });

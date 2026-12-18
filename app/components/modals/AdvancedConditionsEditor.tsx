@@ -2,8 +2,8 @@ import type { ReactNode, RefObject } from "react";
 import { CheckList, DatePicker, FIELD_INPUT, PickField, RadioGroup } from "../kit";
 import type { TextField, TextRule } from "../../lib/filterMatch";
 import { TEXT_FIELD_LABELS } from "../../lib/filterSummary";
-import { ADVANCED_BOX_LABELS, placeChoices, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, parseRangeInput, rangeInverted, type NumberRange, DATE_PRESETS, DATE_PRESET_LABELS, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
-import type { AttachmentKind, DatePreset, MailCategory } from "../../lib/filterMatch";
+import { ADVANCED_BOX_LABELS, placeChoices, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, parseRangeInput, rangeInverted, type NumberRange, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
+import { SEARCH_TARGET_LABELS, searchTargetChoices, SEARCH_MODE_LABELS, type SearchMode, type SearchTarget } from "../../lib/searchRun";
 import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 
 // 検索とタブで共通の「詳細条件」の部品（README §14.7・§14.3）。以前の Re:Mail 独自フィルターの条件画面を、絞り込み用の部品にしたもの。
@@ -14,11 +14,6 @@ import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 type ThreeWay = "any" | "yes" | "no";
 const toThree = (v: boolean | undefined): ThreeWay => (v === undefined ? "any" : v ? "yes" : "no");
 const fromThree = (v: ThreeWay): boolean | undefined => (v === "any" ? undefined : v === "yes");
-const toggleIn = <T,>(list: T[] | undefined, x: T): T[] | undefined => {
-  const cur = list || [];
-  const next = cur.includes(x) ? cur.filter(y => y !== x) : [...cur, x];
-  return next.length > 0 ? next : undefined;
-};
 // キーワードの欄と、その下の対象・含む／含まないの選択（フィルター・タブのテキスト条件。README §14.7）。
 // 欄の右には呼ぶ側のボタン（テキスト条件なら削除）を置く。欄は高さ48px・文字16px、選択も同じ高さ
 export function KeywordFields<F extends string>({ keyword, onKeyword, field, onField, fieldOptions, mode, onMode, trailing, inputRef, onEnter, className }: {
@@ -134,6 +129,34 @@ const READ_STATES = ["unread", "read"] as const;
 const FORMATS = ["html", "text"] as const;
 const ROLES = ["to", "cc", "bcc"] as const;
 
+// 検索画面とタブの条件で同じ、キーワードの欄と、その下の∨[対象]・∨[含む／含まない]（2026-12-18 に部品にした。検索画面の元のまま）。
+// enterKeyHint="search" が無いと、Android のキーボードは Enter を「次へ」として扱い、次の入力欄（宛先の人数）へフォーカスを移してしまう（2026-12-17）。
+// 対象は null なら全部（pickedOf / togglePick）
+export function SearchKeywordBlock({ keyword, onKeyword, targetPick, onTargetPick, mode, onMode, inputRef, onEnter }: {
+  keyword: string; onKeyword: (v: string) => void; targetPick: SearchTarget[] | null; onTargetPick: (v: SearchTarget[] | null) => void;
+  mode: SearchMode; onMode: (v: SearchMode) => void; inputRef?: RefObject<HTMLInputElement | null>; onEnter?: () => void;
+}) {
+  const targetChoices = searchTargetChoices();
+  const targets = pickedOf(targetPick, targetChoices);
+  return (
+    <div>
+      <div className="text-xs font-bold text-muted mb-1">キーワード</div>
+      <input ref={inputRef} type="text" enterKeyHint="search" value={keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => onKeyword(e.target.value)}
+        onKeyDown={onEnter ? (e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } } : undefined}
+        placeholder="キーワードを入力..." aria-label="キーワード" className={FIELD_INPUT} />
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <PickField heading={false} size="field" label="対象" className="flex-1 min-w-[8rem]" value={pickSummary(targetPick, targetChoices, t => SEARCH_TARGET_LABELS[t])}
+          footnote="選んだ対象のどれかに含む（含まないなら、どれにも含まない）ものを出します">
+          <CheckList label="対象" options={targetChoices.map(t => ({ value: t, label: SEARCH_TARGET_LABELS[t] }))} picked={targets} onToggle={(t) => onTargetPick(togglePick(targetPick, targetChoices, t))} />
+        </PickField>
+        <PickField heading={false} size="field" label="含む／含まない" className="w-36 flex-shrink-0" value={SEARCH_MODE_LABELS[mode]}>
+          {(close) => <RadioGroup label="含む／含まない" value={mode} options={(["contains", "not_contains"] as const).map(m => ({ value: m, label: SEARCH_MODE_LABELS[m] }))} onChange={(m) => { onMode(m); close(); }} />}
+        </PickField>
+      </div>
+    </div>
+  );
+}
+
 export function SearchConditionForm({ value, onChange }: { value: AdvancedSet; onChange: (v: AdvancedSet) => void }) {
   const set = <K extends keyof AdvancedSet>(k: K, v: AdvancedSet[K] | undefined) => {
     const next = { ...value };
@@ -188,104 +211,36 @@ export function SearchConditionForm({ value, onChange }: { value: AdvancedSet; o
 }
 
 
-// ---- タブの条件（README §14.3。2026-12-18 本人指示で検索画面と同じUIに統一） ----
-// 見出しの下に∨[値] を並べ、押すとモーダルの上のモーダルで選ぶ形は検索画面（SearchConditionForm）と同じ。
-// タブでだけ使える条件（カテゴリ・スター・重要マーク・カレンダーの招待・相対の期間・グループ宛て・
-// 差出人のドメイン・添付の種類とファイル名・宛先の役割の単一選択）も落とさず、保存形式・判定の意味は変えない。
-// 検索だけの条件（宛先の人数の範囲・宛先の役割と添付の種類の複数選択）は持ち込まない（保存で消える形にしないため）
-function SinglePick<T extends string>({ label, value, options, onChange, footnote }: {
-  label: string; value: T | undefined; options: readonly { value: T; label: string }[]; onChange: (v: T | undefined) => void; footnote?: string;
-}) {
-  const cur = value ?? "any";
-  return (
-    <PickField label={label} value={options.find(o => o.value === value)?.label || "問わない"} footnote={footnote}>
-      {(close) => <RadioGroup label={label} value={cur} options={[{ value: "any", label: "問わない" }, ...options]}
-        onChange={(v) => { onChange(v === "any" ? undefined : v as T); close(); }} />}
-    </PickField>
-  );
-}
-
+// ---- タブの条件（README §14.3。2026-12-18 本人指示で検索画面と全く同じにした） ----
+// 検索画面と同じ部品（SearchKeywordBlock・SearchConditionForm）で、条件の顔ぶれ・並び・見た目が同じ。
+// 違うのは、検索の「アドレス」（送受信したアドレス）に当たる「受け取ったアドレス」を同じ位置・同じ見た目で出すことだけ（タブは受け取ったメールのアドレスで絞る）。
+// 検索の「タブ」の欄は出さない（タブの条件の中にタブを選ぶ意味が無い）。タブの名前・条件セットの追加（OR）はタブの画面（TabEdit）にある
 export function TabConditionForm({ value, onChange, ownAddressOptions }: {
   value: AdvancedSet; onChange: (v: AdvancedSet) => void; ownAddressOptions?: string[];
 }) {
-  const set = <K extends keyof AdvancedSet>(k: K, v: AdvancedSet[K] | undefined) => {
-    const next = { ...value };
-    if (v === undefined) delete next[k]; else next[k] = v;
-    onChange(next);
+  const k = value.keywordSearch;
+  const putKeyword = (next: { keyword: string; targets: SearchTarget[] | null; mode: SearchMode }) => {
+    const { keywordSearch: _old, ...rest } = value; // eslint-disable-line @typescript-eslint/no-unused-vars -- 置き換える
+    onChange(next.keyword === "" && next.targets === null && next.mode === "contains" ? rest
+      : { ...rest, keywordSearch: { keyword: next.keyword, targets: next.targets ?? [], mode: next.mode } });
   };
-  const places = placeChoices(value.boxes);
-  const unread = value.isUnread === undefined ? undefined : value.isUnread ? "unread" as const : "read" as const;
-  const ownShown = [...new Set([...(ownAddressOptions || []), ...(value.ownAddresses || [])])];
-  // キーワードの欄は検索画面と同じく常に出す（空の語は決定時に落とすので、条件の意味は変わらない）
-  const rules = value.textRules?.length ? value.textRules : [{ field: "subject" as const, mode: "contains" as const, keyword: "" }];
+  const targetPick = k?.targets.length ? k.targets : null;
+  const own = [...new Set([...(ownAddressOptions || []), ...(value.ownAddresses || [])])];
+  const ownPick = value.ownAddresses?.length ? value.ownAddresses : null;
   return (
     <div className="space-y-4">
-      {/* キーワードの追加は廃止（2026-12-18）。保存済みの複数キーワードは表示・編集・削除でき、判定も維持する */}
-      <TextRulesEditor rules={rules} onChange={(r) => set("textRules", r.length > 0 ? r : undefined)} title="キーワード" />
-      {ownAddressOptions && (ownShown.length >= 2 || (value.ownAddresses?.length ?? 0) > 0) && (
-        <PickField label="受け取ったアドレス" value={(value.ownAddresses?.length ?? 0) === 0 ? "問わない" : value.ownAddresses!.join("・")}
-          footnote="選ばなければ問わない">
-          <div className="space-y-1">
-            <button type="button" onClick={() => set("ownAddresses", undefined)}
-              className="w-full flex items-center gap-2 px-2 py-2 min-h-tap rounded-xl text-left text-sm text-fg-2 hover:bg-hover">
-              <span aria-hidden="true" className={`inline-flex items-center justify-center w-5 h-5 rounded-full border-2 flex-shrink-0 ${(value.ownAddresses?.length ?? 0) === 0 ? "border-primary" : "border-line-strong"}`}>
-                {(value.ownAddresses?.length ?? 0) === 0 && <span className="w-2.5 h-2.5 rounded-full bg-primary" />}
-              </span>
-              問わない
-            </button>
-            <CheckList label="受け取ったアドレス" options={ownShown.map(a => ({ value: a, label: a }))}
-              picked={value.ownAddresses || []} onToggle={(a) => set("ownAddresses", toggleIn(value.ownAddresses, a))} />
-          </div>
+      <SearchKeywordBlock keyword={k?.keyword || ""} targetPick={targetPick} mode={k?.mode || "contains"}
+        onKeyword={(keyword) => putKeyword({ keyword, targets: targetPick, mode: k?.mode || "contains" })}
+        onTargetPick={(targets) => putKeyword({ keyword: k?.keyword || "", targets, mode: k?.mode || "contains" })}
+        onMode={(mode) => putKeyword({ keyword: k?.keyword || "", targets: targetPick, mode })} />
+      {own.length > 1 && (
+        <PickField label="アドレス" value={pickSummary(ownPick, own, a => a)} footnote="選んだアドレスで受け取ったメールだけを出します">
+          <CheckList label="アドレス" picked={pickedOf(ownPick, own)} onToggle={(a) => { const p = togglePick(ownPick, own, a); const { ownAddresses: _o, ...rest } = value; onChange(p ? { ...rest, ownAddresses: p } : rest); // eslint-disable-line @typescript-eslint/no-unused-vars -- 置き換える
+           }}
+            options={own.map(a => ({ value: a, label: a }))} />
         </PickField>
       )}
-      <div className="grid grid-cols-1 gap-3">
-        <MultiPick label="場所" all={places} labels={ADVANCED_BOX_LABELS} current={value.boxes?.length ? value.boxes.filter(b => places.includes(b)) : null}
-          onChange={(p) => set("boxes", p ?? undefined)} footnote="全部選ぶと、すべての場所。場所は、一覧に出している場所のメールの中で絞ります" />
-        <MultiPick label="方向" all={DIRECTIONS} labels={{ received: "受信", sent: "送信" }} current={one(value.direction)} onChange={(p) => set("direction", fromOne(p))}
-          footnote="受信／送信の片方だけにすると、ほかの条件もそのメールだけに当てます（「相手」は受信なら差出人、送信なら宛先）" />
-        <div>
-          <div className="text-xs font-bold text-muted mb-1">期間（方向が受信なら受け取った期間、送信なら送った期間。入れなければ指定なし）</div>
-          <div className="flex flex-nowrap items-center gap-2">
-            <DatePicker label="開始日" className="flex-1 min-w-0" value={value.dateRange?.from || ""}
-              onChange={(v) => { const r = { ...value.dateRange, from: v || undefined }; set("dateRange", r.from || r.to ? r : undefined); }} />
-            <span className="text-xs text-faint flex-shrink-0">〜</span>
-            <DatePicker label="終了日" className="flex-1 min-w-0" value={value.dateRange?.to || ""}
-              onChange={(v) => { const r = { ...value.dateRange, to: v || undefined }; set("dateRange", r.from || r.to ? r : undefined); }} />
-          </div>
-        </div>
-        <SinglePick label="相対の期間" value={value.datePreset} options={DATE_PRESETS.map(p => ({ value: p, label: DATE_PRESET_LABELS[p] }))}
-          onChange={(v) => set("datePreset", v as DatePreset | undefined)} footnote="日付の範囲と両方入れたら、両方を満たすものが対象です" />
-        <SinglePick label="カテゴリ" value={value.category} options={MAIL_CATEGORIES.map(c => ({ value: c, label: MAIL_CATEGORY_LABELS[c] }))}
-          onChange={(v) => set("category", v as MailCategory | undefined)} footnote="Gmail の受信トレイのタブ（メイン・プロモーションなど）" />
-        <div>
-          <div className="text-xs font-bold text-muted mb-1">差出人のドメイン</div>
-          <input type="text" value={value.fromDomain || ""} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => set("fromDomain", e.target.value || undefined)}
-            placeholder="例 example.com（サブドメインも含む）" aria-label="差出人のドメイン"
-            className="w-full min-w-0 bg-sunken text-sm text-fg-2 px-3 min-h-9 pointer-coarse:min-h-tap rounded-xl focus:outline-none focus:ring-2 focus:ring-primary" />
-        </div>
-        <MultiPick label="未読・既読" all={READ_STATES} labels={{ unread: "未読", read: "既読" }} current={one(unread)} onChange={(p) => { const v = fromOne(p); set("isUnread", v === undefined ? undefined : v === "unread"); }} />
-        <MultiPick label="形式" all={FORMATS} labels={{ html: "HTML", text: "テキスト" }} current={one(value.format)} onChange={(p) => set("format", fromOne(p))} />
-        <ThreeWayPick label="リンク" value={value.hasLink} onChange={(v) => set("hasLink", v)} yesLabel="含む" noLabel="含まない" />
-        <ThreeWayPick label="添付ファイル" value={value.hasAttachment} onChange={(v) => set("hasAttachment", v)} yesLabel="あり" noLabel="なし" />
-        <SinglePick label="添付の種類" value={value.attachmentType} options={ATTACHMENT_KINDS.map(k => ({ value: k, label: ATTACHMENT_KIND_LABELS[k] }))}
-          onChange={(v) => set("attachmentType", v as AttachmentKind | undefined)} />
-        <div>
-          <div className="text-xs font-bold text-muted mb-1">添付ファイル名</div>
-          <input type="text" value={value.attachmentName || ""} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => set("attachmentName", e.target.value || undefined)}
-            placeholder="名前の語・拡張子（例 .pdf）" aria-label="添付ファイル名"
-            className="w-full min-w-0 bg-sunken text-sm text-fg-2 px-3 min-h-9 pointer-coarse:min-h-tap rounded-xl focus:outline-none focus:ring-2 focus:ring-primary" />
-        </div>
-        <ThreeWayPick label="転送メール" value={value.isForward} onChange={(v) => set("isForward", v)} yesLabel="はい" noLabel="いいえ" />
-        <ThreeWayPick label="返信メール" value={value.isReply} onChange={(v) => set("isReply", v)} yesLabel="はい" noLabel="いいえ" />
-        <ThreeWayPick label="メーリングリスト経由" value={value.isMailingList} onChange={(v) => set("isMailingList", v)} yesLabel="はい" noLabel="いいえ" />
-        <SinglePick label="宛先の役割" value={value.recipientRole} options={ROLES.map(r => ({ value: r, label: r === "to" ? "To" : r === "cc" ? "Cc" : "Bcc" }))}
-          onChange={(v) => set("recipientRole", v)} footnote="受信は自分がいた欄、送信は相手がいる欄。受信の Bcc は「To にも Cc にも自分がいない」もの（Bcc・メーリングリスト・自動転送など）" />
-        <ThreeWayPick label="スター" value={value.isStarred} onChange={(v) => set("isStarred", v)} yesLabel="スター付き" noLabel="なし" />
-        <ThreeWayPick label="重要マーク" value={value.isImportant} onChange={(v) => set("isImportant", v)} yesLabel="重要" noLabel="なし" />
-        <ThreeWayPick label="宛先の人数" value={value.isGroup} onChange={(v) => set("isGroup", v)} yesLabel="グループ宛て" noLabel="個人宛て" />
-        <ThreeWayPick label="カレンダーの招待" value={value.isCalendarInvite} onChange={(v) => set("isCalendarInvite", v)} yesLabel="はい" noLabel="いいえ" />
-      </div>
-      <div className="text-[11px] text-faint">中の条件はすべて満たすものが対象です。本文の語・添付・返信・転送・形式・招待・リンクは、本文を読み込んだメールだけで判定します（読み込んでいないメールは一致させません）。メーリングリストは、分からない古いメールには一致させません</div>
+      <SearchConditionForm value={value} onChange={onChange} />
     </div>
   );
 }

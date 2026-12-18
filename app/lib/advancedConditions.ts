@@ -3,7 +3,7 @@
 // フィルター（Gmail のフィルターと同期。gmailFilters.ts）とは別のもので、メールを動かさない。判定はフィルターのときと同じ messageMatchesFilter。
 // 本文を取っていないメール（partial）は、本文が要る条件では一致させない（criteriaNeedsContent。README §11.1）
 import type { Email } from "../types/email";
-import { type ConditionSet, type FilterCriteria, type FindBarBoxKey, type OwnMatchContext, type TextField, type TextRule, type DatePreset, type AttachmentKind, type MailCategory, criteriaNeedsContent, normalizeDomain, messageMatchesFilter, setNeedsHeaderInfo } from "./filterMatch";
+import { KEYWORD_TARGETS, type KeywordSearch, type ConditionSet, type FilterCriteria, type FindBarBoxKey, type OwnMatchContext, type TextField, type TextRule, type DatePreset, type AttachmentKind, type MailCategory, criteriaNeedsContent, normalizeDomain, messageMatchesFilter, setNeedsHeaderInfo } from "./filterMatch";
 import { summarizeConditionSet, conditionSetLabel } from "./filterSummary";
 
 // 検索・タブの条件セット：条件セット（AND）に、そのセットの場所・受け取ったアドレスを足したもの（2026-12-15）。
@@ -40,6 +40,15 @@ function sanitizeTextRule(v: unknown): TextRule | null {
   return { field: o.field as TextField, mode: o.mode, keyword: o.keyword.slice(0, MAX_KEYWORD_CHARS) };
 }
 
+function sanitizeKeywordSearch(v: unknown): KeywordSearch | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.keyword !== "string" || !o.keyword.trim()) return null;
+  if (o.mode !== "contains" && o.mode !== "not_contains") return null;
+  const targets = Array.isArray(o.targets) ? KEYWORD_TARGETS.filter(t => (o.targets as unknown[]).includes(t)) : [];
+  return { keyword: o.keyword.slice(0, MAX_KEYWORD_CHARS), targets: targets.length === KEYWORD_TARGETS.length ? [] : targets, mode: o.mode };
+}
+
 export function sanitizeConditionSet(v: unknown): ConditionSet | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
@@ -49,6 +58,8 @@ export function sanitizeConditionSet(v: unknown): ConditionSet | null {
     const rules = o.textRules.slice(0, MAX_TEXT_RULES).map(sanitizeTextRule).filter((r): r is TextRule => !!r);
     if (rules.length > 0) set.textRules = rules;
   }
+  const kw = sanitizeKeywordSearch(o.keywordSearch);
+  if (kw) set.keywordSearch = kw;
   if (o.dateRange && typeof o.dateRange === "object") {
     const d = o.dateRange as Record<string, unknown>;
     const from = typeof d.from === "string" && DATE_RE.test(d.from) ? d.from : undefined;
@@ -122,6 +133,7 @@ export function cleanConditionSet<S extends AdvancedSet>(s: S): S | null {
   if (next.ownAddresses !== undefined && next.ownAddresses.length === 0) delete next.ownAddresses;
   const rules = (s.textRules || []).filter(r => r.keyword.trim());
   if (rules.length > 0) next.textRules = rules; else delete next.textRules;
+  if (next.keywordSearch && !next.keywordSearch.keyword.trim()) delete next.keywordSearch;
   if (next.dateRange && !next.dateRange.from && !next.dateRange.to) delete next.dateRange;
   if (next.attachmentName !== undefined && !next.attachmentName.trim()) delete next.attachmentName;
   if (next.recipientRoles !== undefined && next.recipientRoles.length === 0) delete next.recipientRoles;

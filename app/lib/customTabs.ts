@@ -5,7 +5,7 @@
 // 手で付けた名前（name）があればそちらを使い、条件を変えても上書きしない（2026-12-18 本人指示。空に戻せば自動生成に戻る）
 import type { Email } from "../types/email";
 import type { ConditionSet, OwnMatchContext } from "./filterMatch";
-import { sanitizeAdvanced, emailMatchesAdvanced, advancedNeedsContent, advancedSetLabel, type AdvancedSet } from "./advancedConditions";
+import { sanitizeAdvanced, cleanConditionSet, emailMatchesAdvanced, advancedNeedsContent, advancedSetLabel, type AdvancedSet } from "./advancedConditions";
 import { isLabelTabValue } from "./labelTabs";
 
 // 条件は検索の詳細条件と同じ（advancedConditions.ts の AdvancedCriteria）。場所（boxes）・受け取ったアドレス（ownAddresses）は条件セットごと（2026-12-15）。
@@ -52,6 +52,32 @@ export function newTabId(random: () => number = Math.random): string {
 export { sanitizeConditionSet } from "./advancedConditions";
 
 // 共通設定から読んだ customTabs を整える。形の違うもの・IDの重なり・上限を超えたもの・条件の無いタブは捨てる
+// ---- 検索と同じ条件の画面にしたため（2026-12-18）、画面に出ない条件は保存済みのタブから外す ----
+// 読み替え（意味を変えない）：1つだけのテキスト条件→キーワード、添付ファイル名の語→キーワードの対象「添付ファイル名」（キーワードが空のとき）、
+// 宛先の役割・添付の種類の単一選択→複数選択の1つ（添付の種類は添付「あり」も付ける）。
+// 外すもの（画面に出ないので効かせ続けない）：カテゴリ・スター・重要マーク・グループ宛て・カレンダーの招待・相対の期間・差出人のドメイン、
+// 2つ目以降のテキスト条件、キーワードと両立しない添付ファイル名の語。外した結果、条件の無くなったセットは消し、セットが無くなったタブも消す。
+// 保存し直すまで D1 の中身はそのまま（読むたびに同じ結果になる）
+export function readTabSet(s: AdvancedSet): AdvancedSet | null {
+  const {
+    textRules, attachmentName, attachmentType, recipientRole,
+    category: _c, isStarred: _s, isImportant: _i, isGroup: _g, isCalendarInvite: _v, datePreset: _p, fromDomain: _d, // eslint-disable-line @typescript-eslint/no-unused-vars -- 画面に無い条件を外す
+    ...rest
+  } = s;
+  const next: AdvancedSet = { ...rest };
+  if (!next.keywordSearch) {
+    const r = textRules?.[0];
+    if (r) next.keywordSearch = { keyword: r.keyword, targets: [r.field], mode: r.mode };
+    else if (attachmentName) next.keywordSearch = { keyword: attachmentName, targets: ["attachmentName"], mode: "contains" };
+  }
+  if (recipientRole && !next.recipientRoles?.length) next.recipientRoles = [recipientRole];
+  if (attachmentType && !next.attachmentTypes?.length) {
+    next.attachmentTypes = [attachmentType];
+    if (next.hasAttachment === undefined) next.hasAttachment = true;
+  }
+  return cleanConditionSet(next);
+}
+
 export function sanitizeCustomTabs(v: unknown): CustomTab[] {
   if (!Array.isArray(v)) return [];
   const out: CustomTab[] = [];
@@ -60,7 +86,8 @@ export function sanitizeCustomTabs(v: unknown): CustomTab[] {
     if (!raw || typeof raw !== "object") continue;
     const o = raw as Record<string, unknown>;
     if (typeof o.id !== "string" || !TAB_ID_RE.test(o.id) || seen.has(o.id)) continue;
-    const c = sanitizeAdvanced(o);
+    const read = sanitizeAdvanced(o);
+    const c = { conditionSets: read.conditionSets.map(readTabSet).filter((x): x is AdvancedSet => !!x) };
     if (c.conditionSets.length === 0) continue;
     seen.add(o.id);
     const name = sanitizeCustomTabName(o.name);
