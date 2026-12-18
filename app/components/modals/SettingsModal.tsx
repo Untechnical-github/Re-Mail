@@ -111,8 +111,8 @@ export function SettingsModal({ app, page = false, navHidden = false }: { app: M
     <SheetNavContext.Provider value={{ closeAll, page, appHeader: documentScroll, documentScroll }}>
       {column ? (
         <div className="flex flex-1 h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()}>
-          {/* 右側が閉じている間は最初の画面を右端まで広げ、開いたら380pxにして右側を右端まで広げる */}
-          <section aria-label="設定" className={`${stack.length > 1 ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"} h-full min-h-0 flex flex-col relative bg-surface`}>
+          {/* 最初の画面は右側が閉じている間も380pxのまま。右側の画面が開いたときだけ右端まで広げる */}
+          <section aria-label="設定" className="w-[380px] flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
             <SheetNavContext.Provider value={{ closeAll, page, columnHeader: "none" }}>
               <SettingsPages app={app} stack={[ROOT]} push={rootPush} replace={replace} back={columnBack} backTo={columnBackTo} />
             </SheetNavContext.Provider>

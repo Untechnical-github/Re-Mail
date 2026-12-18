@@ -805,15 +805,15 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const content = (<>{!inResults ? conditionContent : resultsContent}{overlays}</>);
   // PCの新しいUI：条件はナビゲーションバーの右隣（ヘッダーも「＜」も出さない）、
   // 結果はその右側に開いて右端まで広げる（ヘッダーと「＜」を出し、「＜」で結果のカラム自体を閉じて条件へ戻る）。
-  // 結果が閉じている間は条件を右端まで広げる。結果からメッセージ画面を開いている間だけ、
-  // 条件と結果は380pxにしてメッセージ画面を右端まで広げる（2026-12-18）
+  // 条件は結果が閉じている間も380pxのまま。結果からメッセージ画面を開いている間だけ、
+  // 結果も380pxにしてメッセージ画面を右端まで広げる（2026-12-18）
   const column = page && !app.state.isMobile;
 
   return (
     <SheetNavContext.Provider value={{ closeAll: handleClose, page, appHeader: documentScroll, documentScroll }}>
       {column ? (
         <div className={`flex h-full min-w-0 bg-app ${talkOpen ? "" : "flex-1"}`} onClick={(e) => e.stopPropagation()}>
-          <section aria-label="検索" className={`${inResults || talkOpen ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"} h-full min-h-0 flex flex-col relative bg-surface`}>
+          <section aria-label="検索" className="w-[380px] flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
             <SheetNavContext.Provider value={{ closeAll: handleClose, page, columnHeader: "none" }}>{conditionContent}</SheetNavContext.Provider>
           </section>
           {inResults && (

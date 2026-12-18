@@ -39,7 +39,7 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
     expect(settings).toContain('columnHeader: "back"');
     expect(settings).toContain('<div className="flex flex-1 h-full min-w-0 bg-app"');
     expect(settings).toContain('<section className="flex-1 min-w-0 h-full min-h-0 flex flex-col relative">');
-    expect(settings).not.toContain('<section className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line">');
+    expect(settings).toContain('<section aria-label="設定" className="w-[380px] flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">');
     const search = read("app/components/modals/SearchModal.tsx");
     expect(search).toContain('columnHeader: "none"');
     expect(search).toContain('columnHeader: "back"');
@@ -50,10 +50,10 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
 
   it("設定の遷移先と検索結果は＜で右側のカラム自体を閉じる", () => {
     const settings = read("app/components/modals/SettingsModal.tsx");
-    // 右側は開いている間だけ描き、閉じている間は最初の画面を右端まで広げる（案内のカラムを残さない）
+    // 右側は開いている間だけ描く。閉じている間も最初の画面は380pxのままで、右側は空きになる
     expect(settings).toContain("{stack.length > 1 && (");
     expect(settings).not.toContain("左の項目を選んでください");
-    expect(settings).toContain('stack.length > 1 ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"');
+    expect(settings).not.toContain('stack.length > 1 ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"');
     // 左から選び直しても履歴を積み増さず、「＜」は画面の積み重ねを直接戻す
     expect(settings).toContain("if (stack.length > 1) window.history.replaceState(state, \"\", href());");
     expect(settings).toContain("const columnBack = () => {");
@@ -61,7 +61,8 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
     const search = read("app/components/modals/SearchModal.tsx");
     expect(search).toContain("{inResults && (");
     expect(search).not.toContain("条件を選んで検索してください");
-    expect(search).toContain('inResults || talkOpen ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"');
+    expect(search).toContain('<section aria-label="検索" className="w-[380px] flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">');
+    expect(search).not.toContain('inResults || talkOpen ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"');
     expect(search).toContain('<SheetHeader title="検索結果" onBack={leaveResults} />');
   });
 
