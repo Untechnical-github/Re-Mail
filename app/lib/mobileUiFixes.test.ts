@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+
+const read = (path: string) => readFileSync(path, "utf8");
+
+describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
+  it("ナビバーは隠れるとき十分に画面外へ送り、遷移後に visibility でも消す", () => {
+    const nav = read("app/components/NavBar.tsx");
+    expect(nav).toContain("translate-y-[calc(100%+env(safe-area-inset-bottom)+10rem)]");
+    expect(nav).toContain("invisible [transition:transform_300ms_ease,visibility_0s_linear_300ms]");
+    expect(nav).toContain("tabIndex={hidden ? -1 : undefined}");
+  });
+
+  it("ナビバーのガラス背景は fixed の要素自体ではなく内側の絶対配置の層に置く", () => {
+    const nav = read("app/components/NavBar.tsx");
+    const mobile = nav.slice(nav.indexOf("スマホ：下のリキッドグラス"));
+    expect(mobile).toContain('<span aria-hidden="true" className="absolute inset-0 rounded-full bg-glass');
+    expect(mobile).not.toMatch(/<nav[^>]*bg-glass/);
+    const css = read("app/globals.css");
+    expect(css).toContain(".rm-sticky-footer::before");
+    expect(css).toMatch(/\.rm-sticky-footer \{[^}]*background: transparent;/);
+  });
+
+  it("検索・設定の最初の画面では画面名を読み上げ用だけにし、ロゴと＜を残す", () => {
+    const kit = read("app/components/kit.tsx");
+    expect(kit).toContain('const hideTitle = title === "検索" || title === "設定";');
+    expect(kit).toContain('className={hideTitle ? "sr-only"');
+    expect(kit).toContain('<Logo className="text-[1.75rem] leading-none" />');
+    expect(kit).toContain('aria-label="戻る"');
+  });
+
+  it("アカウント名とログアウトは同じ枠の子にまとめ、間に区切り線を引かない", () => {
+    const settings = read("app/components/modals/SettingsModal.tsx");
+    const accounts = settings.slice(settings.indexOf('top.page === "accounts"'), settings.indexOf('top.page === "account"'));
+    expect(accounts).toContain("{accounts.map((a) => (\n            <div key={a}>");
+    expect(accounts).not.toContain("<Fragment");
+    expect(accounts.indexOf("<div key={a}>")).toBeLessThan(accounts.indexOf("ログアウト</Button>"));
+    expect(accounts.indexOf("ログアウト</Button>")).toBeLessThan(accounts.indexOf("</div>\n          ))}"));
+  });
+
+  it("メッセージ画面の＜・左端スワイプ・ホームは1回で一覧へ戻る処理を使う", () => {
+    const talk = read("app/components/TalkView.tsx");
+    expect(talk).toContain('<IconButton label="戻る" onClick={() => actions.backToChatList()}>');
+    expect(talk).toContain("actions.backToChatList(); }, SETTLE_MS);");
+    const nav = read("app/components/NavBar.tsx");
+    expect(nav).toContain("if (state.isMobile && state.selectedSender) actions.backToChatList();");
+    const navigation = read("app/hooks/useChatNavigation.ts");
+    expect(navigation).toContain("window.history.replaceState({}, \"\", `${window.location.pathname}${window.location.search}`);");
+  });
+});

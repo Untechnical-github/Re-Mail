@@ -94,6 +94,18 @@ export function settingsDepthOf(historyState: unknown): number {
   return typeof o.settingsDepth === "number" && Number.isInteger(o.settingsDepth) && o.settingsDepth >= 0 ? o.settingsDepth : 0;
 }
 
+// スマホで履歴を戻ったとき、開いているチャットを閉じて一覧へ戻すか。
+// #chat でない履歴へ戻ったら閉じる。#chat のままでも、戻った先が別のチャットの履歴なら閉じる
+// （検索・設定から別のチャットを開いたあと、戻るを1回押しても前のチャットの履歴を消費するだけで
+// 画面が変わらない、という状態にしない。2026-12-18 実機）。
+// 同じチャットの履歴、検索バー・選択モード・モーダルなど action の履歴では閉じない
+export function shouldCloseChatOnPop(historyState: unknown, hash: string, selectedSender: string | null): boolean {
+  if (hash !== "#chat") return true;
+  if (!historyState || typeof historyState !== "object") return false;
+  const chat = (historyState as { chat?: unknown }).chat;
+  return typeof chat === "string" && chat !== selectedSender;
+}
+
 // 戻る（popstate）のあとのモーダル。ふつうは閉じる。設定を開いているときは、戻った先の履歴の深さまで設定の画面を戻す（← と同じ。README §14.6）。
 // 設定の最初の画面より前（設定を開く前の履歴）へ戻ったら設定を閉じる
 export function modalAfterPop(prev: ModalState, historyState: unknown): ModalState {

@@ -20,7 +20,7 @@ type MailSyncApi = ReturnType<typeof useMailSync>;
 
 export function useChatNavigation({
   session, isMobile, setEmails, emailsRef, selectedSender, setSelectedSender, groupedEmails, chatConfigs, chatConfigsRef, activeChatTab, getRoomAddress, updateChatConfig,
-  setModal, setSelectionMode, setSelectedIds, hasPushedSelectRef, chatCacheRef, chatCacheLimitRef, chatNextPageTokenRef, setChatNextPageToken, groupMemberTokensRef,
+  setModal, setSelectionMode, setSelectedIds, hasPushedSelectRef, setFindBarOpen, setFindBarKeyword, setFindBarMatchIndex, hasPushedFindBarRef, chatCacheRef, chatCacheLimitRef, chatNextPageTokenRef, setChatNextPageToken, groupMemberTokensRef,
   setMsgStatusMessage, fetchCrossboxForRoom, fetchChatCrossbox, addDraftChat, carryDraftRef, currentCompose, insertedSignatureRef,
   replyAttachments, replyToMessage, setReplyToMessage, replySubject, setReplySubject, recipients, showInfoToast,
 }: {
@@ -40,6 +40,10 @@ export function useChatNavigation({
   setSelectionMode: SetState<SelectionMode>;
   setSelectedIds: SetState<string[]>;
   hasPushedSelectRef: MutableRefObject<boolean>;
+  setFindBarOpen: SetState<boolean>;
+  setFindBarKeyword: SetState<string>;
+  setFindBarMatchIndex: SetState<number>;
+  hasPushedFindBarRef: MutableRefObject<boolean>;
   chatCacheRef: MutableRefObject<Map<string, { emails: Email[]; chatNextPageToken: string | null; groupMemberTokens?: Record<string, string>; lruTime: number }>>;
   chatCacheLimitRef: MutableRefObject<number>;
   chatNextPageTokenRef: MutableRefObject<string | null>;
@@ -60,6 +64,20 @@ export function useChatNavigation({
   recipients: ComposeRecipient[] | null;
   showInfoToast: (message: string | null, durationMs?: number) => void;
 }) {
+  // メッセージ画面の「＜」・左端スワイプ・ナビバーのホーム用。履歴を1つ戻すだけだと、
+  // 検索バー・選択モードの履歴や、重なった #chat の履歴を消費するだけで画面が変わらず、
+  // 2回押さないと一覧へ戻れないことがある（2026-12-18 実機）。画面を直接一覧へ戻し、
+  // 今の履歴を一覧用の履歴に置き換える（#chat も外す）
+  const backToChatList = () => {
+    setSelectedSender(null);
+    localStorage.removeItem("remail_selected_sender");
+    setModal(null); setSelectionMode("none"); setSelectedIds([]);
+    hasPushedSelectRef.current = false;
+    setFindBarOpen(false); setFindBarKeyword(""); setFindBarMatchIndex(-1);
+    hasPushedFindBarRef.current = false;
+    window.history.replaceState({}, "", `${window.location.pathname}${window.location.search}`);
+  };
+
   const safeBack = () => {
     const state = window.history.state;
     if (state && (state.action || state.chat)) {
@@ -68,9 +86,7 @@ export function useChatNavigation({
       // スマホ表示でメッセージ画面が開いているのに、履歴側に「チャットを開いた」記録が無いケース
       // （PC表示で開いた後に画面幅が縮んでスマホ表示に切り替わった場合など）へのフォールバック。
       // history.back() 任せだと戻れずメッセージ画面に固定されてしまうため、直接チャット一覧に戻す
-      setSelectedSender(null);
-      localStorage.removeItem("remail_selected_sender");
-      setModal(null); setSelectionMode("none"); setSelectedIds([]);
+      backToChatList();
     } else {
       setModal(null); setSelectionMode("none"); setSelectedIds([]);
     }
@@ -127,7 +143,10 @@ export function useChatNavigation({
       // （go()/back() は非同期のため、直後に別のpushStateを行うと競合してしまう。
       //   replaceStateは同期的なのでこの問題が起きない）
       if (opts?.replaceHistory) window.history.replaceState({ chat: sender }, '', `#chat`);
-      else window.history.pushState({ chat: sender }, '', `#chat`);
+      // 同じチャットをもう一度開いたときは履歴を重ねない（戻るを1回消費するだけの履歴を作らない）
+      else if (!(prevSender === sender && window.location.hash === "#chat" && window.history.state?.chat === sender)) {
+        window.history.pushState({ chat: sender }, '', `#chat`);
+      }
     }
 
     // キャッシュがあれば復元、なければ通常フェッチ
@@ -262,5 +281,5 @@ export function useChatNavigation({
     await Promise.all(localMembers.map(m => fetchChatCrossbox(m, myEmail, false).catch(() => {})));
   };
 
-  return { safeBack, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat };
+  return { safeBack, backToChatList, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat };
 }

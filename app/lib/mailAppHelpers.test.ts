@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mapWithConcurrency, reconcileFakeSentEmails, parseAddressSet, sameAddressSet, countOccurrences, restorableSelectionMode, modalAfterPop, settingsDepthOf, restoredModalHistory } from "./mailAppHelpers";
+import { mapWithConcurrency, reconcileFakeSentEmails, parseAddressSet, sameAddressSet, countOccurrences, restorableSelectionMode, shouldCloseChatOnPop, modalAfterPop, settingsDepthOf, restoredModalHistory } from "./mailAppHelpers";
 import type { ModalState, SettingsPage } from "../types/mail";
 import type { Email } from "../types/email";
 
@@ -91,6 +91,24 @@ describe("restorableSelectionMode", () => {
     expect(restorableSelectionMode("toString")).toBeNull();
     expect(restorableSelectionMode(null)).toBeNull();
     expect(restorableSelectionMode(1)).toBeNull();
+  });
+});
+
+describe("shouldCloseChatOnPop（スマホで戻ったらチャットを閉じるか）", () => {
+  it("#chat でない履歴へ戻ったら閉じる", () => {
+    expect(shouldCloseChatOnPop(null, "", "room-a")).toBe(true);
+    expect(shouldCloseChatOnPop({ action: "modal" }, "", "room-a")).toBe(true);
+  });
+  it("戻った先が別のチャットの履歴でも閉じ、画面が変わらない1回にしない", () => {
+    expect(shouldCloseChatOnPop({ chat: "room-a" }, "#chat", "room-b")).toBe(true);
+    expect(shouldCloseChatOnPop({ chat: "room-a" }, "#chat", null)).toBe(true);
+  });
+  it("同じチャット・検索バー・選択モード・モーダルの履歴では閉じない", () => {
+    expect(shouldCloseChatOnPop({ chat: "room-a" }, "#chat", "room-a")).toBe(false);
+    expect(shouldCloseChatOnPop({ action: "findbar" }, "#chat", "room-a")).toBe(false);
+    expect(shouldCloseChatOnPop({ action: "select" }, "#chat", "room-a")).toBe(false);
+    expect(shouldCloseChatOnPop({ action: "modal" }, "#chat", "room-a")).toBe(false);
+    expect(shouldCloseChatOnPop(null, "#chat", "room-a")).toBe(false);
   });
 });
 

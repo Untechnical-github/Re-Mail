@@ -41,6 +41,7 @@ type DragSelect = {
   base: string[];
   anchor: RoomKeyStr;
   visited: string[];
+  ids: string[];
   lastRoom: RoomKeyStr;
   x: number; y: number;
   raf: number | null;
@@ -99,7 +100,6 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   const suppressClickRef = useRef(false);
   // 横に動かしている間（と離して滑っている間）だけ、隣のタブの一覧を描く
   const [swiping, setSwiping] = useState(false);
-  // 「その他」・右クリックで開くメニュー（開いた時点の項目。一覧の再描画のたびに作り直してフォーカスを先頭に戻さない）
   // 選択モード中は横スワイプで切り替えない（選んだチャットがほかのタブに隠れないように）
   const canSwitchTab = canSwitchAccountTab(state.selectionMode);
   const canSwipe = !!swipeKeys && canSwitchTab;
@@ -192,6 +192,9 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     if (drag?.raf) cancelAnimationFrame(drag.raf);
     dragSelectRef.current = null;
     setDragSelecting(false);
+    // 長押しで選択を外して0件になったら、指を離した時点で選択モードを抜けて通常画面に戻る。
+    // ドラッグの途中では抜けない（指を戻して選び直せるようにするため）
+    if (drag && drag.ids.length === 0) latestRef.current.actions.exitSelectionMode();
   };
   // 長押し開始行から指の位置の行までの範囲に選択を当てる（間の行も含む。進んだ範囲を覚え、指を戻した分は解除する）
   const applyDragSelectAt = (x: number, y: number) => {
@@ -204,7 +207,8 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     if (!rows.includes(room)) return;
     drag.lastRoom = room;
     drag.visited = extendDragSelectVisited(drag.visited, rows, drag.anchor, room);
-    latestRef.current.actions.setSelectedIds(dragSelectRange(drag.base, rows, drag.anchor, room, drag.selecting, drag.visited));
+    drag.ids = dragSelectRange(drag.base, rows, drag.anchor, room, drag.selecting, drag.visited);
+    latestRef.current.actions.setSelectedIds(drag.ids);
   };
   // 指が一覧の上下の端に近い間は自動でスクロールし、スクロールで指の下に来た行も選ぶ
   const dragAutoScroll = () => {
@@ -238,9 +242,10 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     setSwiping(false);
     const selecting = latest.selectionMode === "none" || !latest.selectedIds.includes(room);
     const base = latest.selectionMode === "none" ? [] : [...latest.selectedIds];
+    const ids = dragSelectRange(base, [room], room, room, selecting);
     if (latest.selectionMode === "none") latest.actions.enterSelectionMode("chat", room);
-    else latest.actions.setSelectedIds(dragSelectRange(base, [room], room, room, selecting));
-    dragSelectRef.current = { selecting, base, anchor: room, visited: [room], lastRoom: room, x, y, raf: null };
+    else latest.actions.setSelectedIds(ids);
+    dragSelectRef.current = { selecting, base, anchor: room, visited: [room], ids, lastRoom: room, x, y, raf: null };
     setDragSelecting(true);
     dragSelectRef.current.raf = requestAnimationFrame(dragAutoScroll);
   };

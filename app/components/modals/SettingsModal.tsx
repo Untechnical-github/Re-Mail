@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
 import type { FilterStep, SettingsPage } from "../../types/mail";
 import { menuHistory } from "../../lib/menuHistory";
@@ -156,11 +156,11 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
     return (
       <SheetPage title="アカウント" onBack={onBack}>
         {/* アカウント同士の枠と、別のアカウントでもログイン・すべてのアカウントからログアウトの枠をつなげ、
-            一つの枠の中で区切り線で分ける（2026-12-18 本人指示）。
-            各アカウントの枠の一番下中央にそのアカウントのログアウトを置く */}
+            一つの枠の中で分ける（2026-12-18 本人指示）。区切り線はアカウント同士と追加・すべてログアウトの間だけにし、
+            アカウント名とそのログアウトの間には引かない。各アカウントの一番下中央にそのアカウントのログアウトを置く */}
         <SettingsGroup footer="アカウントごとの設定です。そのアカウントのメールにだけ使われます">
           {accounts.map((a) => (
-            <Fragment key={a}>
+            <div key={a}>
               <SettingsRow title={profileOf(a)?.name || a} desc={profileOf(a)?.name ? a : undefined}
                 icon={
                   // eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ）
@@ -190,7 +190,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
                   <Button size="sm" variant="ghost" className="text-danger-fg" onClick={() => setLogoutConfirm(a)}>ログアウト</Button>
                 </div>
               )}
-            </Fragment>
+            </div>
           ))}
           <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="別のアカウントでもログイン" chevron={false}
             // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある

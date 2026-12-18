@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from "react";
 import { getFileIcon, formatFileSize } from "../ui";
 import type { MailAppHook } from "../../hooks/useMailApp";
+import { LOCKED_VIEWPORT_CONTENT, restoredViewportContent } from "../../lib/viewportMeta";
 
 export function AttachmentModal({ app }: { app: MailAppHook }) {
   const { attachmentModal } = app.state;
@@ -49,8 +50,8 @@ export function AttachmentModal({ app }: { app: MailAppHook }) {
     if (attachmentModal.mimeType === 'application/pdf') return;
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     const original = meta?.content ?? '';
-    if (meta) meta.content = 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';
-    return () => { if (meta) meta.content = original; };
+    if (meta) meta.content = LOCKED_VIEWPORT_CONTENT;
+    return () => { if (meta) meta.content = restoredViewportContent(original); };
   }, [!!attachmentModal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cleanup zoom listeners when attachment changes or modal closes

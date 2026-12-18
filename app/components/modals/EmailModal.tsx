@@ -8,6 +8,7 @@ import { BOX_LABELS } from "../../lib/visibleBoxes";
 import { Sheet, SheetHeader } from "../kit";
 import { momentumStep, MOMENTUM_MIN_SPEED, MOMENTUM_STALE_MS } from "../../lib/panMomentum";
 import { naturalContentWidth, fitScaleFor, refitScale, MAX_MEASURED_ELEMENTS } from "../../lib/emailFit";
+import { LOCKED_VIEWPORT_CONTENT, restoredViewportContent } from "../../lib/viewportMeta";
 
 type Point = { x: number; y: number };
 // 本文の iframe のパン・ピンチズーム（座標は iframe の中の座標）。iframe を読み込むたびに作り直す
@@ -36,8 +37,8 @@ export function EmailModal({ app }: { app: MailAppHook }) {
     if (!emailModal) return;
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     const original = meta?.content ?? '';
-    if (meta) meta.content = 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';
-    return () => { if (meta) meta.content = original; };
+    if (meta) meta.content = LOCKED_VIEWPORT_CONTENT;
+    return () => { if (meta) meta.content = restoredViewportContent(original); };
   }, [!!emailModal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 開いている間は背景（ページ全体）をスクロールさせない。本文・ヘッダー・背景のどこを触っても、ページが動かないようにする

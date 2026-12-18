@@ -225,14 +225,26 @@ html, body {
   bottom: calc(1rem + env(safe-area-inset-bottom));
 }
 /* 文書スクロールの画面の下部に貼り付くフッター・入力欄。
-   ナビバーの分の余白を内側に取り、ナビバーが隠れたら余白も縮む（中身は下部バーと重ならない） */
+   ナビバーの分の余白を内側に取り、ナビバーが隠れたら余白も縮む（中身は下部バーと重ならない）。
+   背景と上の線は sticky の要素自体ではなく疑似要素に置く。Safari が下端に貼り付く要素の
+   背景色をツールバー周辺へ広げ、コンテンツを隠すのを避けるため（2026-12-18 実機） */
 .rm-sticky-footer {
   position: sticky;
   bottom: 0;
   z-index: 30;
-  background: var(--rm-app);
+  isolation: isolate;
+  background: transparent;
+  border-top-color: transparent;
   padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
   transition: padding-bottom 300ms var(--ease-smooth);
+}
+.rm-sticky-footer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--rm-app);
+  border-top: 1px solid var(--rm-line);
 }
 [data-nav-hidden="1"] .rm-sticky-footer {
   padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));

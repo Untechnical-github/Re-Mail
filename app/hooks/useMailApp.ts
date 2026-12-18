@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type 
 import { applyLabelOverrides, loadLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
 import { menuHistory } from "../lib/menuHistory";
 import { scrollTopOf, setScrollTopOf } from "../lib/scrollPosition";
-import { modalAfterPop } from "../lib/mailAppHelpers";
+import { modalAfterPop, shouldCloseChatOnPop } from "../lib/mailAppHelpers";
 import { useGmailLabels } from "./useGmailLabels";
 import { ChatConfig, SelectionMode, ModalState } from "../types/mail";
 import { Email } from "../types/email";
@@ -569,8 +569,13 @@ export function useMailApp() {
   // isMobile・selectedSender のどちらが変化しても、その都度 history 側をチャットが開いている
   // 状態に揃え直す（safeBack 側のフォールバックと二重の保険にする）
   useEffect(() => {
-    if (isMobile && selectedSender && window.location.hash !== '#chat') {
+    if (!isMobile || !selectedSender) return;
+    if (window.location.hash !== '#chat') {
       window.history.pushState({ chat: selectedSender }, '', '#chat');
+    } else if (!window.history.state?.action && window.history.state?.chat !== selectedSender) {
+      // #chat のまま履歴の記録だけが無い・古い場合は、今の履歴をこのチャットの記録に揃える
+      // （古い #chat を残すと、次にチャットを開いたとき戻るを1回消費するだけの履歴になる）
+      window.history.replaceState({ chat: selectedSender }, '', '#chat');
     }
   }, [isMobile, selectedSender]);
 
@@ -587,7 +592,7 @@ export function useMailApp() {
       if (!state || state.action !== "findbar") {
         setFindBarOpen(false); setFindBarKeyword(""); setFindBarMatchIndex(-1); hasPushedFindBarRef.current = false;
       } else { hasPushedFindBarRef.current = true; }
-      if (window.innerWidth < 768 && window.location.hash !== '#chat') {
+      if (window.innerWidth < 768 && shouldCloseChatOnPop(state, window.location.hash, selectedSenderRef.current)) {
         setSelectedSender(null);
         localStorage.removeItem("remail_selected_sender");
       }
@@ -953,9 +958,9 @@ export function useMailApp() {
   });
 
   // チャットを開く・作る・戻る・送信元のアドレスの切り替えは useChatNavigation.ts
-  const { safeBack, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat } = useChatNavigation({
+  const { safeBack, backToChatList, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat } = useChatNavigation({
     session, isMobile, setEmails, emailsRef, selectedSender, setSelectedSender, groupedEmails, chatConfigs: roomConfigs, chatConfigsRef, activeChatTab, getRoomAddress, updateChatConfig,
-    setModal, setSelectionMode, setSelectedIds, hasPushedSelectRef, chatCacheRef, chatCacheLimitRef, chatNextPageTokenRef, setChatNextPageToken, groupMemberTokensRef,
+    setModal, setSelectionMode, setSelectedIds, hasPushedSelectRef, setFindBarOpen, setFindBarKeyword, setFindBarMatchIndex, hasPushedFindBarRef, chatCacheRef, chatCacheLimitRef, chatNextPageTokenRef, setChatNextPageToken, groupMemberTokensRef,
     setMsgStatusMessage, fetchCrossboxForRoom, fetchChatCrossbox, addDraftChat, carryDraftRef, currentCompose, insertedSignatureRef,
     replyAttachments, replyToMessage, setReplyToMessage, replySubject, setReplySubject, recipients, showInfoToast,
   });
@@ -1047,7 +1052,7 @@ export function useMailApp() {
   // 選択したチャット・メールへの操作と、開いたら既読にする は useMailboxActions.ts
   const {
     applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
-    enterSelectionMode, handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
+    enterSelectionMode, exitSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
   } = useMailboxActions({
     session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, labelOverridesRef,
     chatConfigsRef, updateChatConfigByRoomKey,
@@ -1159,14 +1164,14 @@ export function useMailApp() {
       ownAddressesFor, ownBookFor, roomOwnAddress, ownAddressOfEmail, ownContextOf,
       setReplySubject, onEditorChange, clearReplyTarget, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
       setRevealedCrossPrompts, updateChatConfig, setSelectedSender,
-      handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
+      handleMenuBarClick, exitSelectionMode, handleBackgroundClick, toggleSelection,
       jumpToSearchResult, updateFindBarKeyword, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,
       setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, setFindBarDirection,
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
       loadVacation: gmailSettings.loadVacation, saveVacation: gmailSettings.saveVacation, saveSendAs: gmailSettings.saveSendAs,
       setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, applyLabelsToIds,
       handleSend, openGmailDraftOthers: gmailInbound.openOthers, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
-      openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, exitAfterAction, enterSelectionMode, executeBatchMove,
+      openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, backToChatList, exitAfterAction, enterSelectionMode, executeBatchMove,
 
       setChatCacheLimit,
       openEmailModal, closeEmailModal, toggleMsgExpand, applyReadToIds, getActionableEmails,

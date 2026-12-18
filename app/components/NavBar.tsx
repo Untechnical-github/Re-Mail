@@ -51,9 +51,10 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
       if (hs?.action === "modal" || hs?.action === "menu") window.history.go(-steps);
       return;
     }
-    // 一覧へ戻る。選択モード中なら選択をやめる。PCで開いているチャットはそのまま（左に一覧が出ているため）
-    if (state.selectionMode !== "none") actions.safeBack();
-    else if (state.isMobile && state.selectedSender) actions.safeBack();
+    // 一覧へ戻る。スマホでメッセージ画面を開いているときは、選択モード・検索バー・履歴の重なりがあっても1回で一覧へ。
+    // PCで開いているチャットはそのまま（左に一覧が出ているため）。選択モードだけなら選択をやめる
+    if (state.isMobile && state.selectedSender) actions.backToChatList();
+    else if (state.selectionMode !== "none") actions.safeBack();
   };
   const items = [
     { key: "home", label: "ホーム", icon: <HomeIcon />, active: !pageType && (!state.isMobile || !state.selectedSender), onClick: goHome },
@@ -82,16 +83,20 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
   // スマホ：下のリキッドグラスの横並び。fixed の下端は今見えている表示領域の下端（Safari・Chromeの下部バーの上）なので、
   // 下部バーの分を足さない（足すと二重に持ち上がって画面の真ん中に浮く。2026-12-18 実機）。
   // セーフエリアはホーム画面に追加したとき（下部バーが無い）の分だけ効く。
-  // チャット画面でも出す（ヘッダーの「＜」は出さず、ホームで一覧へ戻る。2026-12-18）。
-  // 下へスクロールしたらブラウザの下部バーと一緒に隠れるよう、下へ滑らせて消す
+  // チャット画面でも出す（ホームで一覧へ戻る。2026-12-18）。
+  // 下へスクロールしたらブラウザの下部バーと一緒に隠す。ツールバーが引っ込むと見える範囲が下へ広がり、
+  // 少しだけ下へずらしただけでは上端と影が再び見えるため、十分に画面外へ送ってから visibility でも消す。
+  // ガラスの背景・ぼかし・影は fixed の要素自体ではなく内側の絶対配置の層に置く。
+  // Safari が下端近くの fixed 要素の背景色をツールバー周辺へ広げ、コンテンツを隠すのを避けるため（2026-12-18 実機）
   return (
     <nav aria-label="メニュー" aria-hidden={hidden || undefined}
-      className={`fixed left-3 right-3 z-40 h-16 rounded-full bg-glass backdrop-blur-2xl backdrop-saturate-150 border border-line shadow-pop flex items-stretch p-1.5 cursor-default transition-transform duration-300 ${hidden ? "translate-y-[calc(100%+1.5rem)] pointer-events-none" : ""}`}
+      className={`fixed left-3 right-3 z-40 h-16 flex items-stretch p-1.5 cursor-default ${hidden ? "translate-y-[calc(100%+env(safe-area-inset-bottom)+10rem)] pointer-events-none invisible [transition:transform_300ms_ease,visibility_0s_linear_300ms]" : "[transition:transform_300ms_ease,visibility_0s]"}`}
       style={{ bottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}
       onClick={(e) => e.stopPropagation()}>
+      <span aria-hidden="true" className="absolute inset-0 rounded-full bg-glass backdrop-blur-2xl backdrop-saturate-150 border border-line shadow-pop" />
       {items.map(it => (
-        <button key={it.key} type="button" aria-label={it.label} aria-current={it.active ? "page" : undefined} onClick={it.onClick}
-          className={`flex-1 rounded-full flex items-center justify-center transition active:scale-95 ${it.active ? "bg-hover text-fg" : "text-fg-3"}`}>
+        <button key={it.key} type="button" aria-label={it.label} aria-current={it.active ? "page" : undefined} onClick={it.onClick} tabIndex={hidden ? -1 : undefined}
+          className={`relative flex-1 rounded-full flex items-center justify-center transition active:scale-95 ${it.active ? "bg-hover text-fg" : "text-fg-3"}`}>
           {it.icon}
         </button>
       ))}

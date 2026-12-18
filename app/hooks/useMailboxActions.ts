@@ -487,17 +487,18 @@ export function useMailboxActions({
     runAction(targetMode, act, [...selectedIds], true);
   };
 
-  // 一覧の行のスワイプ・長押しメニューから、1件のチャットに選択モードと同じ操作をする（README §14.3）。
-  // 選択モードに入ったときと同じく、そのチャットのほかの場所のメールを先に取りにいく（確認画面の場所ごとの件数のため。新しい取得ではない）
-  const runChatAction = (room: RoomKeyStr, act: "pin" | "unpin" | "archive" | "unarchive" | "read" | "unread" | "delete" | "move") => {
-    if (selectionMode !== "none") return;
-    const { accountEmail, localKey } = decodeRoomKey(room);
-    fetchChatCrossbox(localKey, accountEmail, false, emailsRef.current, true);
-    runAction("chat", act, [room], false);
-  };
-
   const handleBackgroundClick = () => {
     if (selectionMode !== "none") safeBack();
+  };
+
+  // 選択が0件になったら選択モードを抜けて通常画面に戻る（選択用の履歴も取り除く）
+  const exitSelectionMode = () => {
+    setSelectionMode("none");
+    setSelectedIds([]);
+    if (hasPushedSelectRef.current) {
+      hasPushedSelectRef.current = false;
+      if (window.history.state?.action === "select") window.history.back();
+    }
   };
 
   const toggleSelection = (id: string) => {
@@ -508,20 +509,11 @@ export function useMailboxActions({
       const { accountEmail, localKey } = decodeRoomKey(id);
       fetchChatCrossbox(localKey, accountEmail, false, emailsRef.current, true);
     }
-    if (next.length === 0) {
-      setSelectionMode("none");
-      if (hasPushedSelectRef.current) {
-        hasPushedSelectRef.current = false;
-        // 選択用の履歴エントリを取り除く
-        if (window.history.state?.action === "select") {
-          window.history.back();
-        }
-      }
-    }
+    if (next.length === 0) exitSelectionMode();
   };
 
   return {
     applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
-    enterSelectionMode, handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
+    enterSelectionMode, exitSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
   };
 }

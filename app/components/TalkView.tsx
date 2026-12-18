@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
 import { smoothScrollBehavior } from "../lib/motion";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { ChatConfig } from "../types/mail";
@@ -8,9 +8,9 @@ import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import {
   HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize,
-  StarIcon, ImportantIcon, WarningIcon, ReplyArrowIcon, ArchiveIcon, PinIcon, EditIcon,
+  StarIcon, ImportantIcon, WarningIcon, ReplyArrowIcon,
 } from "./ui";
-import { Avatar, Button, CheckMark, Checkbox, Chip, IconButton, Menu, type MenuItem } from "./kit";
+import { Avatar, Button, CheckMark, Checkbox, Chip, IconButton } from "./kit";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { LinkPreviews } from "./LinkPreviews";
 import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
@@ -31,8 +31,6 @@ const SETTLE_MS = 220;
 
 const BackIcon = () => <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6"><path d="M15 5l-7 7 7 7" /></svg>;
 const SearchIcon = () => <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clipRule="evenodd" /></svg>;
-const MoreIcon = () => <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6"><circle cx="12" cy="5" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="19" r="2" /></svg>;
-const SettingsIcon = ({ className }: { className: string }) => <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" className={className} viewBox="0 0 24 24" fill="currentColor"><path fillRule="evenodd" d="M11.078 2.25c-.917 0-1.699.663-1.85 1.567L9.05 4.889c-.02.12-.115.26-.297.348a7.493 7.493 0 00-.986.57c-.166.115-.334.126-.45.083L6.3 5.508a1.875 1.875 0 00-2.282.819l-.922 1.597a1.875 1.875 0 00.432 2.385l.84.692c.095.078.17.229.154.43a7.598 7.598 0 000 1.139c.015.2-.059.352-.153.43l-.841.692a1.875 1.875 0 00-.432 2.385l.922 1.597a1.875 1.875 0 002.282.818l1.019-.382c.115-.043.283-.031.45.082.312.214.641.405.985.57.182.088.277.228.297.35l.178 1.071c.151.904.933 1.567 1.85 1.567h1.844c.916 0 1.699-.663 1.85-1.567l.178-1.072c.02-.12.114-.26.297-.349.344-.165.673-.356.985-.57.167-.114.335-.125.45-.082l1.02.382a1.875 1.875 0 002.28-.819l.923-1.597a1.875 1.875 0 00-.432-2.385l-.84-.692c-.095-.078-.17-.229-.154-.43a7.614 7.614 0 000-1.139c-.016-.2.059-.352.153-.43l.84-.692c.708-.582.891-1.59.433-2.385l-.922-1.597a1.875 1.875 0 00-2.282-.818l-1.02.382c-.114.043-.282.031-.449-.083a7.49 7.49 0 00-.985-.57c-.183-.087-.277-.227-.297-.348l-.179-1.072a1.875 1.875 0 00-1.85-1.567h-1.843ZM12 15.75a3.75 3.75 0 100-7.5 3.75 3.75 0 000 7.5Z" clipRule="evenodd" /></svg>;
 
 // 指の動き（吹き出しの右スワイプ＝返信、左端からの右スワイプ＝一覧へ戻る、長押し）の途中の値。
 // 指の動きごとに描き直さないよう、吹き出し・画面は DOM の style を直接動かす
@@ -166,58 +164,19 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 長押し・スワイプのあとに来るクリックで、吹き出しの詳細・リンクを開かない（次に触れたときに解く）
   const suppressClickRef = useRef(false);
-  // ヘッダーの「その他」のメニュー（開いた時点の項目。描き直しのたびに作り直してフォーカスを先頭に戻さない）。
   // 吹き出しの長押し・右クリックのメニューは 2026-12-15 に廃止（長押しは選択モードに入るだけ。操作はアクションバー）
-  const [moreMenu, setMoreMenu] = useState<MenuItem[] | null>(null);
   useEffect(() => () => {
     if (longPressRef.current) clearTimeout(longPressRef.current);
     if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
   }, []);
 
   const pushModalHistory = () => window.history.pushState({ action: "modal" }, "", window.location.href);
-  const openAppModal = (type: "settings" | "account_menu") => {
-    actions.setModal({ type, targetMode: "all_chats", targets: [] });
-    pushModalHistory();
-  };
-
   // ---- 1通のメッセージの操作（選択モードのアクションバーと同じ処理。ui.tsx の ActionBar・useMailboxActions.ts の runAction） ----
   // 返信：アクションバーの「リプライ」と同じく、返信元の置き換え（返信／全員に返信の選択）まで行い、送信スペースを開く
   const replyTo = (msg: Email) => {
     actions.chooseReplyTarget(msg);
     actions.setComposeActive(true);
   };
-  // ヘッダーの「その他」：スマホでは設定・アカウント（一覧のヘッダーと同じ入口。フィルターの入口は設定だけ〔2026-12-15〕）、どちらでもこのチャットのピン留め・名前変更・アーカイブ
-  const moreMenuItems = (room: RoomKeyStr): MenuItem[] => {
-    const icon = "w-5 h-5";
-    const pinned = !!state.chatConfigs[room]?.isPinned;
-    const archived = actions.isArchivedRoom(room);
-    const items: MenuItem[] = [];
-    if (state.isMobile && !newUi) {
-      items.push(
-        { key: "settings", label: "設定", icon: <SettingsIcon className={icon} />, onSelect: () => openAppModal("settings") },
-        {
-          key: "account", label: "アカウント", onSelect: () => openAppModal("account_menu"),
-          icon: (
-            // eslint-disable-next-line @next/next/no-img-element -- ログインしているアカウントのプロフィール画像（一覧のヘッダーと同じ）
-            <img src={auth.session?.user?.image || `/api/avatar?name=${encodeURIComponent(auth.session?.user?.name || "U")}`} alt="" referrerPolicy="no-referrer" className="w-5 h-5 rounded-full" />
-          ),
-        },
-      );
-    }
-    items.push(
-      { key: "pin", label: pinned ? "ピン留めを外す" : "ピン留め", icon: <PinIcon className={icon} />, onSelect: () => actions.runChatAction(room, pinned ? "unpin" : "pin") },
-      {
-        key: "rename", label: "名前を変更", icon: <EditIcon className={icon} />, onSelect: () => {
-          actions.setRenameInput(actions.roomDisplayName(room));
-          actions.setModal({ type: "rename", targetMode: "chat", targets: [room] });
-          pushModalHistory();
-        },
-      },
-      { key: "archive", label: archived ? "アーカイブ解除" : "アーカイブ", icon: <ArchiveIcon className={icon} />, onSelect: () => actions.runChatAction(room, archived ? "unarchive" : "archive") },
-    );
-    return items;
-  };
-
   // ---- 指の操作 ----
   const clearLongPress = () => {
     if (longPressRef.current) { clearTimeout(longPressRef.current); longPressRef.current = null; }
@@ -310,7 +269,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     if (backSwipeEnd(g.offset, g.width, g.velocity) === "back") {
       // 画面を右へ滑らせきってから、戻るボタンと同じ処理で一覧へ戻る
       moveEl(main, g.width, true);
-      settleTimerRef.current = setTimeout(() => { settleTimerRef.current = null; moveEl(main, 0, false); actions.safeBack(); }, SETTLE_MS);
+      settleTimerRef.current = setTimeout(() => { settleTimerRef.current = null; moveEl(main, 0, false); actions.backToChatList(); }, SETTLE_MS);
     } else moveEl(main, 0, true);
   };
   // ブラウザが指の操作を取り上げた（端末の戻るジェスチャーなど）ときは、動かしたものを元に戻すだけ
@@ -340,7 +299,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     return (
       <header className={`flex items-center gap-1 pl-1 pr-1 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 border-b border-line cursor-default ${documentScroll ? "sticky top-0 z-30" : "z-10"}`} onClick={(e) => e.stopPropagation()}>
         {/* スマホのメッセージ画面では「＜」を常に出す（新しいUIでも。2026-12-18 本人指示。「＜」を出さないのはチャット一覧のヘッダーだけ） */}
-        {state.isMobile ? <IconButton label="戻る" onClick={() => actions.safeBack()}><BackIcon /></IconButton> : <span className="w-2" aria-hidden="true" />}
+        {state.isMobile ? <IconButton label="戻る" onClick={() => actions.backToChatList()}><BackIcon /></IconButton> : <span className="w-2" aria-hidden="true" />}
         <Avatar name={name} className="w-10 h-10 text-base" />
         <div className="flex-1 min-w-0 ml-1.5">
           <h2 className="font-bold text-base pointer-coarse:text-[1.0625rem] leading-tight truncate text-fg">{name}</h2>
@@ -366,7 +325,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
         {full && (
           <>
             <IconButton label="検索" onClick={() => actions.openFindBar()}><SearchIcon /></IconButton>
-            <IconButton label="その他" aria-haspopup="menu" onClick={() => setMoreMenu(moreMenuItems(room))}><MoreIcon /></IconButton>
           </>
         )}
       </header>
@@ -762,7 +720,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
 
               {composer}
 
-              {moreMenu && <Menu onClose={() => setMoreMenu(null)} items={moreMenu} label={`${actions.roomDisplayName(room)}の操作`} />}
             </>
           ) : room ? (
             // リロード直後・タブ復元直後などデータ読み込み中は、

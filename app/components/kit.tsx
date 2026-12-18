@@ -251,14 +251,16 @@ export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる", 
   }
   // スマホの新しいUIの検索・設定は、チャット画面と同じヘッダーを常時表示する（2026-12-18 本人指示）。
   // 高さ・半透明＋ぼかし・下の線はチャット一覧／メッセージ画面と共通。最初の画面はロゴをもとの位置（左端）に置き、
-  // 中の画面は「＜」と画面名を出す。文書スクロールでも上端に貼り付いて消えない
+  // 「検索」「設定」の画面名は出さない（読み上げ用には残す）。中の画面は「＜」と画面名を出す。
+  // 文書スクロールでも上端に貼り付いて消えない
   if (nav?.appHeader) {
+    const hideTitle = title === "検索" || title === "設定";
     return (
       <header className="sticky top-0 z-30 flex items-center gap-1 pl-4 pr-2 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 border-b border-line">
         {onBack
           ? <button type="button" aria-label="戻る" title="戻る" onClick={onBack} className={NAV_BUTTON}><NavBackIcon /></button>
           : <Logo className="text-[1.75rem] leading-none" />}
-        <h2 className="flex-1 min-w-0 truncate text-lg font-bold text-fg ml-1">{title}</h2>
+        <h2 className={hideTitle ? "sr-only" : "flex-1 min-w-0 truncate text-lg font-bold text-fg ml-1"}>{title}</h2>
         {close && <button type="button" aria-label={closeLabel} title={closeLabel} onClick={close} className={NAV_BUTTON}><NavCloseIcon /></button>}
       </header>
     );

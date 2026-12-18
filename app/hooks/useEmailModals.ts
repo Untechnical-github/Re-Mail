@@ -6,6 +6,7 @@ import { getCachedAttachment, setCachedAttachment, attachmentIdCacheKey } from "
 import { attachmentBase64FromGmail, withTimeout } from "../lib/attachmentData";
 import { replaceCidImages } from "../lib/emailHtml";
 import type { SetState, EmailModalState, AttachmentModalState } from "./mailAppTypes";
+import { LOCKED_VIEWPORT_CONTENT } from "../lib/viewportMeta";
 
 // 添付の取得の期限（端末の保存先の読み出し／通信。サーバーは Gmail の制限時に最大 14 秒ほど待つ）
 const ATTACHMENT_CACHE_TIMEOUT_MS = 3_000;
@@ -59,7 +60,7 @@ export function useEmailModals({
   const openEmailModal = async (email: Email) => {
     // メッセージをクリックした瞬間にブラウザのピンチズームを無効化（useLayoutEffect より前に実行）
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-    if (meta) meta.content = 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';
+    if (meta) meta.content = LOCKED_VIEWPORT_CONTENT;
     setEmailModal({ email, htmlBody: null, isLoading: true });
     window.history.pushState({ action: "modal" }, "", window.location.href);
     if (email.id.startsWith("fake-")) {
@@ -140,7 +141,7 @@ export function useEmailModals({
     prefetchedBase64?: string
   ) => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
-    if (meta) meta.content = 'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';
+    if (meta) meta.content = LOCKED_VIEWPORT_CONTENT;
     window.history.pushState({ action: "modal" }, "", window.location.href);
     if (prefetchedBase64) {
       setAttachmentModal({ ...attachment, base64: prefetchedBase64, isLoading: false });
