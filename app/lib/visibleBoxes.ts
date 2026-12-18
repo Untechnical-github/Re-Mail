@@ -124,12 +124,12 @@ export function isChatViewReady(opts: { emails: readonly unknown[] | undefined; 
   return (!!opts.emails && opts.emails.length > 0) || !!opts.isDraft || !!opts.isManualGroup;
 }
 
-// 検索モーダルの場所の絞り込みの初期値（検索条件）。表示中の場所（受信箱＋送信済み）にアーカイブを足す。
-// アーカイブしたチャットは通常の一覧に出ず検索から開くため（README §13.10）。迷惑メール・ゴミ箱は表示中の場所のとおり（チェックで足せる）。
+// 検索モーダルの場所の絞り込みの初期値（検索条件）。表示中の場所（受信箱＋送信済み）のとおり。アーカイブは足さない（2026-12-18 本人指示。
+// 以前〔2026-12-11〕は、アーカイブしたチャットは通常の一覧に出ず検索から開くため足していた。場所のチェックでアーカイブを足せる）。迷惑メール・ゴミ箱は表示中の場所のとおり（チェックで足せる）。
 // 以前は表示中の場所をそのまま使っていたため、場所のチェックが出ない「すべて」タブでもアーカイブが外れ、アーカイブしたメールは
 // ローカルでもサーバー検索で取り込んだ後でも結果から落ちていた（2026-12-11）
 export function searchBoxDefaults(boxes: VisibleBoxes): VisibleBoxes {
-  return { ...boxes, archive: true };
+  return { ...boxes };
 }
 
 // 一覧の取得で場所を絞る検索語（呼ぶ側で OR でつなぐ）。送信済みは from:me（アーカイブ・ゴミ箱に移した分も含む、全場所の送ったメール）と in:sent。

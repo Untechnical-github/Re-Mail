@@ -275,9 +275,11 @@ export function useFindBar({
     // 検索結果から開いたときも対象は件名・本文の両方（∧∨で両方の一致を巡れる）。フォーカスの開始位置だけタップした側に合わせる（README §14.4）
     setFindBarSearchSubjectState(true);
     setFindBarSearchBodyState(true);
-    // 検索バー独自の場所フィルターは、ジャンプ先のメッセージを誤って除外しないよう全てONにリセットする
+    // 検索バー独自の場所フィルターは、ジャンプ先のメッセージを誤って除外しないようにリセットする
     // （検索モーダル側の場所フィルターは既に別に適用済みのため、ここでは絞り込みは引き継がない）
-    setFindBarBoxFilter({ inbox: true, archive: true, sent: true, spam: true, trash: true });
+    // 既定のアーカイブ・迷惑・ゴミ箱は外す（README §14.4）。ジャンプ先のメールの場所だけは通す
+    const targetBox = (groupedEmails[sender] || []).find(e => e.id === msgId);
+    setFindBarBoxFilter({ ...initialFindBar({ inbox: true, archive: false, sent: true, spam: false, trash: false }).boxes, ...(targetBox ? { [getFindBarBoxKey(targetBox)]: true } : {}) });
     setFindBarDirectionState("all");
 
     // 検索結果から開いたとき（検索の画面が閉じるとき）は検索を開いた記録を置き換えず残す（戻る先。README §14.7）

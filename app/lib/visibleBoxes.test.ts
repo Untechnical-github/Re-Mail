@@ -97,8 +97,8 @@ describe("isChatViewReady（トーク画面を出せるか）", () => {
 
 describe("searchBoxDefaults（検索モーダルの場所の絞り込みの初期値）", () => {
   const filter = searchBoxDefaults(DEFAULT_VISIBLE_BOXES);
-  it("アーカイブしたメールも検索で見つかる（2026-12-11 本番：チャットをアーカイブした直後に件名で検索すると「見つかりませんでした」だった）", () => {
-    expect(isInVisibleBoxes(archived, filter)).toBe(true);
+  it("アーカイブは初期値に含めない（2026-12-18 本人指示。場所のチェックで足せる）", () => {
+    expect(isInVisibleBoxes(archived, filter)).toBe(false);
   });
   it("アーカイブを解除して受信箱に戻ったメールも、送信済みも見つかる", () => {
     expect(isInVisibleBoxes(inbox, filter)).toBe(true);

@@ -8,6 +8,9 @@ describe("メッセージ画面の検索の絞り込み", () => {
   it("開いた直後：送信済みを出していれば方向＝すべて、出していなければ送ったメールを除く（今までの絞り込みと同じ）。送信済みの場所は常に通す", () => {
     const shown = { inbox: true, archive: false, sent: true, spam: false, trash: false };
     expect(initialFindBar(shown)).toEqual({ boxes: shown, direction: "all" });
+    // アーカイブ・迷惑・ゴミ箱は、一覧で「普通に表示」でも既定では外す
+    const all = initialFindBar({ inbox: true, archive: true, sent: true, spam: true, trash: true });
+    expect(all.boxes).toEqual({ inbox: true, archive: false, sent: true, spam: false, trash: false });
     const noSent = initialFindBar({ ...shown, sent: false });
     expect(noSent.direction).toBe("received");
     expect(noSent.boxes.sent).toBe(true);

@@ -505,13 +505,16 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     // 表示中の場所（受信箱＋送信済み）のメールか。ほかの場所のメールは、読み込みボタンを押すまで中身を出さない
                     // 「完全に非表示」の場所のメールは、出さず読み込みボタンも出さない（共通設定。README §13.2）
                     // アーカイブ・迷惑メール・ゴミ箱タブでは、表示設定にかかわらずその場所のメールを直接出す
+                    // 検索バーの場所でアーカイブ・迷惑・ゴミ箱を選んだときは、その場所のメールを設定（ボタン読み込み・完全に非表示）にかかわらず本文まで出す（2026-12-18）
+                    const boxKeyOfEmail = getFindBarBoxKey(email);
+                    const shownByFind = state.findBarOpen && (boxKeyOfEmail === "archive" || boxKeyOfEmail === "spam" || boxKeyOfEmail === "trash") && !!state.findBarBoxFilter[boxKeyOfEmail];
                     const inBoxTab = state.activeChatTab === "archive" || state.activeChatTab === "spam" || state.activeChatTab === "trash";
-                    if (!inBoxTab && email.id !== findTargetId && isHiddenEmail({ ...email, accountId: mailAccount }, state.visibleBoxes)) return null;
+                    if (!inBoxTab && email.id !== findTargetId && !shownByFind && isHiddenEmail({ ...email, accountId: mailAccount }, state.visibleBoxes)) return null;
                     const isCurrentBox = inBoxTab || isInVisibleBoxes({ ...email, accountId: mailAccount }, state.visibleBoxes);
                     // 場所の名前（色分けは廃止した。場所は文字で出す）
                     const boxName = BOX_LABELS[getFindBarBoxKey(email)];
 
-                    if (!isCurrentBox && !state.revealedCrossPrompts.includes(email.id)) {
+                    if (!isCurrentBox && !shownByFind && !state.revealedCrossPrompts.includes(email.id)) {
                         return (
                           <div id={`msg-${email.id}`} key={`prompt-${email.id}`} className={`flex w-full mb-4 items-end gap-2 cursor-default ${isMe ? 'justify-end' : 'justify-start'}`}>
                             {partnerAvatar}
@@ -552,7 +555,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const bodyMode = mailBodyModeOf(state.commonMailSettings);
                     const bodyRevealed = state.shownBodyIds.includes(email.id); // 検索結果から開いたメールは本文を出す
                     const findMatched = findMatchedIds.has(email.id);
-                    const showBody = bodyMode === "show" || bodyRevealed || findMatched;
+                    const showBody = bodyMode === "show" || bodyRevealed || findMatched || shownByFind;
                     const subjectOnly = bodyMode === "hidden" && !showBody;
                     const isCollapsed = showBody && !findMatched && state.collapseLinesCount !== null && !state.expandedMsgIds.includes(email.id);
                     // 「返信先」チップ用: このメッセージがどのメッセージへの返信かを解決する
