@@ -134,7 +134,14 @@ export default function Home() {
   // 検索画面を離れたら、検索結果から開いたメッセージの記録を消す（次に検索を開いても右側に出さない）
   useEffect(() => { if (pageType !== "search") setSearchTalkRoom(null); }, [pageType]);
   // 画面を切り替えたらナビバーとタブバーは出し直す
-  useEffect(() => { cancelNavAnim(); applyNavProgress(0); }, [pageType, state.selectedSender]); // eslint-disable-line react-hooks/exhaustive-deps -- 画面を切り替えたときだけ出し直す
+  // 切り替え直後は一覧の長さが変わって位置が丸められるなど、位置の復元だけでは印と合わない scroll イベントが
+  // 出ることがある。それを利用者のスクロールと取り違えて引っ込めないよう、しばらくは無視する（ホームへ切り替えた瞬間に閉じる不具合）
+  const navSettleUntilRef = useRef(0);
+  useEffect(() => {
+    navSettleUntilRef.current = Date.now() + 700;
+    cancelNavAnim();
+    applyNavProgress(0);
+  }, [pageType, state.selectedSender, state.activeChatTab, state.activeAccountTab]); // eslint-disable-line react-hooks/exhaustive-deps -- 画面・タブを切り替えたときだけ出し直す
   // 文書スクロールでは前の画面の位置が残るので、検索・設定へ切り替えたら上端から出す
   // （一覧へ戻るときは一覧の位置の復元、メッセージ画面は最新への移動がそれぞれ行う）
   useEffect(() => {
@@ -153,6 +160,7 @@ export default function Home() {
       const markedAt = Number(root.dataset.rmProgrammaticScrollAt || 0);
       const markedY = Number(root.dataset.rmProgrammaticScrollY || NaN);
       if (Date.now() - markedAt < 400 && Math.abs(y - markedY) < 2) { prev = y; return; }
+      if (Date.now() < navSettleUntilRef.current) { prev = y; return; }
       onNavScroll(prev, y);
       prev = y;
     };
