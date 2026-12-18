@@ -81,31 +81,49 @@ export function SettingsModal({ app, page = false, navHidden = false }: { app: M
   const documentScroll = page && app.state.isMobile;
   void navHidden;
   // PCの新しいUI：設定の最初の画面はナビゲーションバーの右隣（380px。ヘッダーも「＜」も出さない）に置き、
-  // ＞で開いた次の画面はその右側（同じ380px。アカウント・タブもほかの画面と同じ大きさ）に開く（2026-12-18）。
+  // ＞で開いた次の画面はその右側に開いて右端まで広げる（アカウント・タブもほかの画面と同じ大きさ。2026-12-18）。
   // 左の最初の画面から別の項目を選んだら、右側はその画面に置き換わる。深い画面は右側の中で進み、「＜」で1つずつ戻って最後は右側の画面を閉じる
   const column = page && !app.state.isMobile;
   const rootPush = (next: SettingsPage) => {
     setStack([ROOT, next]);
-    window.history.pushState({ action: "modal", page: "settings", settingsDepth: 1, ...(modal.historySid ? { sid: modal.historySid } : {}) }, "", href());
+    const state = { action: "modal", page: "settings", settingsDepth: 1, ...(modal.historySid ? { sid: modal.historySid } : {}) };
+    // 右側が開いている間に左から選び直したら、履歴を積み増さず今の履歴を置き換える。
+    // 積み増すと、戻った先の深さが画面の積み重ねと合わず「＜」を押しても画面が変わらない回が出る
+    if (stack.length > 1) window.history.replaceState(state, "", href());
+    else window.history.pushState(state, "", href());
   };
+  // PCのカラムでは「＜」で画面の積み重ねを直接戻す（履歴任せにすると、左から選び直したあとに
+  // 深さの合わない履歴を消費するだけで閉じられない）。今の履歴の深さも合わせて置き換える。
+  // 最後まで戻ったら右側のカラム自体を閉じる（下の stack.length > 1 の描画）
+  const columnBack = () => {
+    if (stack.length <= 1) return;
+    const next = stack.slice(0, -1);
+    setStack(next);
+    window.history.replaceState({ action: "modal", page: "settings", settingsDepth: next.length - 1, ...(modal.historySid ? { sid: modal.historySid } : {}) }, "", href());
+  };
+  const columnBackTo = (index: number) => {
+    if (index < 0 || index >= stack.length - 1) return;
+    setStack(stack.slice(0, index + 1));
+    window.history.replaceState({ action: "modal", page: "settings", settingsDepth: index, ...(modal.historySid ? { sid: modal.historySid } : {}) }, "", href());
+  };
+  const columnPages = <SettingsPages app={app} stack={stack} push={push} replace={replace} back={columnBack} backTo={columnBackTo} />;
   return (
     <SheetNavContext.Provider value={{ closeAll, page, appHeader: documentScroll, documentScroll }}>
       {column ? (
-        <div className="flex h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()}>
-          <section aria-label="設定" className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line bg-surface">
+        <div className="flex flex-1 h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()}>
+          {/* 右側が閉じている間は最初の画面を右端まで広げ、開いたら380pxにして右側を右端まで広げる */}
+          <section aria-label="設定" className={`${stack.length > 1 ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"} h-full min-h-0 flex flex-col relative bg-surface`}>
             <SheetNavContext.Provider value={{ closeAll, page, columnHeader: "none" }}>
-              <SettingsPages app={app} stack={[ROOT]} push={rootPush} replace={replace} back={back} backTo={backTo} />
+              <SettingsPages app={app} stack={[ROOT]} push={rootPush} replace={replace} back={columnBack} backTo={columnBackTo} />
             </SheetNavContext.Provider>
           </section>
-          <section className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line">
-            <SheetNavContext.Provider value={{ closeAll, page, columnHeader: "back" }}>
-              {stack.length > 1 ? pages : (
-                <>
-                  <SheetPage title="設定"><div className="flex items-center justify-center text-faint font-bold pt-10">左の項目を選んでください</div></SheetPage>
-                </>
-              )}
-            </SheetNavContext.Provider>
-          </section>
+          {stack.length > 1 && (
+            <section className="flex-1 min-w-0 h-full min-h-0 flex flex-col relative">
+              <SheetNavContext.Provider value={{ closeAll, page, columnHeader: "back" }}>
+                {columnPages}
+              </SheetNavContext.Provider>
+            </section>
+          )}
         </div>
       ) : page ? (
         // 新しいUI：モーダルではなく普通の画面（× は無く、ナビバーと ← で行き来する。2026-12-18）。

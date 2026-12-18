@@ -37,7 +37,7 @@ const SEARCH_BODY_LIMIT = 100;
 // メッセージ画面の検索は、このモーダルを経由せずメッセージ画面上部の検索バー（Ctrl+F風）で直接行う。
 // 結果は読み込み済みのデータ(allUniqueEmails/groupedEmails)から出す。検索ボタンを押したときだけ Gmail 本体も探して
 // 取り込み（相手の名前・アドレスは差出人・宛先を探してチャットを作る）、手元の判定で絞り直す。
-export function SearchModal({ app, page = false, navHidden = false, onOpenChat }: { app: MailAppHook; page?: boolean; navHidden?: boolean; onOpenChat?: (room: RoomKeyStr) => void }) {
+export function SearchModal({ app, page = false, navHidden = false, onOpenChat, talkOpen = false }: { app: MailAppHook; page?: boolean; navHidden?: boolean; onOpenChat?: (room: RoomKeyStr) => void; talkOpen?: boolean }) {
   const { modal, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, linkedAccounts } = app.state;
   const { setModal, safeBack, openChat, jumpToSearchResult } = app.actions;
   const { allUniqueEmails, groupedEmails, contactDirectory } = app.computed;
@@ -803,27 +803,26 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat }
       )}
   </>);
   const content = (<>{!inResults ? conditionContent : resultsContent}{overlays}</>);
-  // PCの新しいUI：条件はナビゲーションバーの右隣（380px。ヘッダーも「＜」も出さない）、
-  // 結果はその右側のカラム（380px。ヘッダーと「＜」を出し、「＜」で結果を閉じる）に開く（2026-12-18）
+  // PCの新しいUI：条件はナビゲーションバーの右隣（ヘッダーも「＜」も出さない）、
+  // 結果はその右側に開いて右端まで広げる（ヘッダーと「＜」を出し、「＜」で結果のカラム自体を閉じて条件へ戻る）。
+  // 結果が閉じている間は条件を右端まで広げる。結果からメッセージ画面を開いている間だけ、
+  // 条件と結果は380pxにしてメッセージ画面を右端まで広げる（2026-12-18）
   const column = page && !app.state.isMobile;
 
   return (
     <SheetNavContext.Provider value={{ closeAll: handleClose, page, appHeader: documentScroll, documentScroll }}>
       {column ? (
-        <div className="flex h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()}>
-          <section aria-label="検索" className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line bg-surface">
+        <div className={`flex h-full min-w-0 bg-app ${talkOpen ? "" : "flex-1"}`} onClick={(e) => e.stopPropagation()}>
+          <section aria-label="検索" className={`${inResults || talkOpen ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"} h-full min-h-0 flex flex-col relative bg-surface`}>
             <SheetNavContext.Provider value={{ closeAll: handleClose, page, columnHeader: "none" }}>{conditionContent}</SheetNavContext.Provider>
           </section>
-          <section aria-label="検索結果" className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line">
-            <SheetNavContext.Provider value={{ closeAll: handleClose, page, columnHeader: "back" }}>
-              {inResults ? resultsContent : (
-                <>
-                  <SheetHeader title="検索結果" />
-                  <div className="flex-1 flex items-center justify-center text-faint font-bold px-4 text-center">条件を選んで検索してください</div>
-                </>
-              )}
-            </SheetNavContext.Provider>
-          </section>
+          {inResults && (
+            <section aria-label="検索結果" className={`${talkOpen ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"} h-full min-h-0 flex flex-col relative`}>
+              <SheetNavContext.Provider value={{ closeAll: handleClose, page, columnHeader: "back" }}>
+                {resultsContent}
+              </SheetNavContext.Provider>
+            </section>
+          )}
           {overlays}
         </div>
       ) : page ? (

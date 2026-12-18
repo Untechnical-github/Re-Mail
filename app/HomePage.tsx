@@ -305,7 +305,7 @@ export default function Home() {
 {state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>{state.errorToast}</Toast>}
 
       {newUi && <NavBar app={app} hidden={navFullyHidden} />}
-      {pageType === "search" && <SearchModal app={app} page navHidden={navHidden} onOpenChat={setSearchTalkRoom} />}
+      {pageType === "search" && <SearchModal app={app} page navHidden={navHidden} onOpenChat={setSearchTalkRoom} talkOpen={!!showTalk} />}
       {pageType === "settings" && <SettingsModal app={app} page navHidden={navHidden} />}
 
       {showChatList && (

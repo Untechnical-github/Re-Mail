@@ -30,17 +30,39 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
     expect(pc).not.toContain("border-b");
   });
 
-  it("右隣の画面はヘッダー無し、2つ右隣はヘッダーと＜で、設定の右側は380pxに統一する", () => {
+  it("右隣の画面はヘッダー無し、2つ右隣はヘッダーと＜で、右端まで広げる", () => {
     const kit = read("app/components/kit.tsx");
     expect(kit).toContain('if (nav?.columnHeader === "none") return <h2 className="sr-only">{title}</h2>;');
     expect(kit).toContain('if (nav?.columnHeader === "back")');
     const settings = read("app/components/modals/SettingsModal.tsx");
     expect(settings).toContain('columnHeader: "none"');
     expect(settings).toContain('columnHeader: "back"');
-    expect(settings).toContain('<section className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line">');
+    expect(settings).toContain('<div className="flex flex-1 h-full min-w-0 bg-app"');
+    expect(settings).toContain('<section className="flex-1 min-w-0 h-full min-h-0 flex flex-col relative">');
+    expect(settings).not.toContain('<section className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line">');
     const search = read("app/components/modals/SearchModal.tsx");
     expect(search).toContain('columnHeader: "none"');
     expect(search).toContain('columnHeader: "back"');
+    expect(search).toContain('talkOpen ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"');
+    const home = read("app/HomePage.tsx");
+    expect(home).toContain("talkOpen={!!showTalk}");
+  });
+
+  it("設定の遷移先と検索結果は＜で右側のカラム自体を閉じる", () => {
+    const settings = read("app/components/modals/SettingsModal.tsx");
+    // 右側は開いている間だけ描き、閉じている間は最初の画面を右端まで広げる（案内のカラムを残さない）
+    expect(settings).toContain("{stack.length > 1 && (");
+    expect(settings).not.toContain("左の項目を選んでください");
+    expect(settings).toContain('stack.length > 1 ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"');
+    // 左から選び直しても履歴を積み増さず、「＜」は画面の積み重ねを直接戻す
+    expect(settings).toContain("if (stack.length > 1) window.history.replaceState(state, \"\", href());");
+    expect(settings).toContain("const columnBack = () => {");
+    expect(settings).toContain("back={columnBack} backTo={columnBackTo}");
+    const search = read("app/components/modals/SearchModal.tsx");
+    expect(search).toContain("{inResults && (");
+    expect(search).not.toContain("条件を選んで検索してください");
+    expect(search).toContain('inResults || talkOpen ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"');
+    expect(search).toContain('<SheetHeader title="検索結果" onBack={leaveResults} />');
   });
 
   it("検索・設定の右側にホームで開いていたチャットを出さない", () => {
