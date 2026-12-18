@@ -5,7 +5,7 @@ import type { Session } from "next-auth";
 import type { SelectionMode, ModalState } from "../types/mail";
 import type { Email } from "../types/email";
 import { getFindBarBoxKey } from "../lib/filterMatch";
-import { initialFindBar, matchesFindBarDirection, findBarScopeForJump, type FindBarDirection } from "../lib/findBarFilter";
+import { initialFindBar, matchesFindBarDirection, type FindBarDirection } from "../lib/findBarFilter";
 import { type RoomKeyStr, keysOf } from "../lib/roomKey";
 import { countOccurrences } from "../lib/mailAppHelpers";
 import type { ComposeDialog } from "./useMailApp";
@@ -158,7 +158,12 @@ export function useFindBar({
     const want = pendingFocusRef.current;
     if (want) {
       const idx = findBarMatches.findIndex(m => m.id === want.id && m.field === want.field && m.fieldIndex === 0);
-      if (idx >= 0) { pendingFocusRef.current = null; focusRef.current = findBarMatches[idx]; setFindBarMatchIndex(idx); }
+      if (idx >= 0) { pendingFocusRef.current = null; focusRef.current = findBarMatches[idx]; setFindBarMatchIndex(idx); return; }
+      // タップした側に一致が無いと分かったら（件名は常に分かる。本文は取れた後）、同じメールの別の側の先頭にフォーカスする
+      const known = want.field === "subject" || !bodyPending.some(e => e.id === want.id);
+      const alt = known ? findBarMatches.findIndex(m => m.id === want.id) : -1;
+      if (alt >= 0) { pendingFocusRef.current = null; focusRef.current = findBarMatches[alt]; setFindBarMatchIndex(alt); scrollToMsg(want.id, findBarMatches[alt].field, findBarMatches[alt].fieldIndex); return; }
+      if (known) pendingFocusRef.current = null;
       return;
     }
     const focus = focusRef.current;
@@ -267,13 +272,9 @@ export function useFindBar({
     // 現在のフィルターでは他の場所（アーカイブ等）に隠れている可能性があるため、reveal 済み扱いにする
     setRevealedCrossPrompts(prev => prev.includes(msgId) ? prev : [...prev, msgId]);
     skipFindBarAutoCloseRef.current = true;
-    // 検索モーダルで実際にクリックした結果（件名タブ/本文タブ）を検索バーにもそのまま引き継ぐ
-    // タップした側に語が実際に無いときは、もう一方も対象に入れる（件名だけの状態で0/0になって見つからないのを防ぐ。README §14.4）
-    const target = emailsRef.current.find(e => e.id === msgId);
-    const kw = keyword.trim().toLowerCase();
-    const scope = findBarScopeForJump(field, countOccurrences(target?.subject || "", kw), countOccurrences(target?.body || "", kw), !!target && !target.partial);
-    setFindBarSearchSubjectState(scope.subject);
-    setFindBarSearchBodyState(scope.body);
+    // 検索結果から開いたときも対象は件名・本文の両方（∧∨で両方の一致を巡れる）。フォーカスの開始位置だけタップした側に合わせる（README §14.4）
+    setFindBarSearchSubjectState(true);
+    setFindBarSearchBodyState(true);
     // 検索バー独自の場所フィルターは、ジャンプ先のメッセージを誤って除外しないよう全てONにリセットする
     // （検索モーダル側の場所フィルターは既に別に適用済みのため、ここでは絞り込みは引き継がない）
     setFindBarBoxFilter({ inbox: true, archive: true, sent: true, spam: true, trash: true });
