@@ -52,7 +52,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
   return (
               <div
                 ref={composeRef}
-                className={`px-2 pointer-fine:px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))] bg-app border-t border-line cursor-default ${documentScroll ? "rm-sticky-footer" : ""}`}
+                className={`px-2 pointer-fine:px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))] bg-app border-t border-line cursor-default ${documentScroll ? "rm-sticky-footer rm-sticky-footer-talk" : ""}`}
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={() => actions.setComposeActive(true)}
                 onFocus={() => actions.setComposeActive(true)}

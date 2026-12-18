@@ -201,6 +201,9 @@ export default function Home() {
   const showTalk = (!pageType || (pageType === "search" && !state.isMobile && !!state.selectedSender && searchTalkRoom === state.selectedSender))
     && (!state.isMobile || state.selectedSender);
 
+  // スマホはチャット（メッセージ画面）を開いている間ナビゲーションバーを出さない（2026-12-18 本人指示）
+  const talkOpenOnMobile = state.isMobile && !pageType && !!state.selectedSender;
+
   const selectedGroupConfig = state.selectedSender ? state.chatConfigs[state.selectedSender] : undefined;
   // 本文に何か書いてあるか、返信欄にキャレットがあるときだけ、送信元・送信先・返信元・件名を出す（PC・スマホ共通）
   // 送信先の欄を開いている間・入力欄から開いた確認画面や選ぶ画面を出している間も、たたまない（選んでいる途中で消えないように）
@@ -304,7 +307,7 @@ export default function Home() {
 {state.infoToast && !state.errorToast && <Toast>{state.infoToast}</Toast>}
 {state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>{state.errorToast}</Toast>}
 
-      {newUi && <NavBar app={app} hidden={navFullyHidden} />}
+      {newUi && !talkOpenOnMobile && <NavBar app={app} hidden={navFullyHidden} />}
       {pageType === "search" && <SearchModal app={app} page navHidden={navHidden} onOpenChat={setSearchTalkRoom} talkOpen={!!showTalk} />}
       {pageType === "settings" && <SettingsModal app={app} page navHidden={navHidden} />}
 

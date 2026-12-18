@@ -57,3 +57,12 @@ describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
     expect(navigation).toContain("window.history.replaceState({}, \"\", `${window.location.pathname}${window.location.search}`);");
   });
 });
+
+describe("スマホのメッセージ画面（2026-12-18 本人指示）", () => {
+  it("チャットを開いている間はナビバーを出さず、メッセージは下寄せ・入力欄は下端に貼り付ける", () => {
+    expect(read("app/HomePage.tsx")).toContain("!talkOpenOnMobile && <NavBar");
+    expect(read("app/components/TalkView.tsx")).toContain('"flex-1 justify-end px-3 py-4 flex flex-col cursor-default"');
+    expect(read("app/components/Composer.tsx")).toContain("rm-sticky-footer-talk");
+    expect(read("app/globals.css")).toMatch(/\.rm-sticky-footer-talk \{[^}]*transform: none;/);
+  });
+});

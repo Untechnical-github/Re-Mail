@@ -444,7 +444,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                 data-talk-scroll
                 data-document-scroll={documentScroll ? "1" : undefined}
                 className={documentScroll
-                  ? "px-3 py-4 flex flex-col cursor-default"
+                  ? "flex-1 justify-end px-3 py-4 flex flex-col cursor-default"
                   : "flex-1 overflow-y-auto overflow-x-hidden px-3 pointer-fine:px-4 py-4 flex flex-col-reverse scrollbar-thin cursor-default"}
                 // 横の指の動きは吹き出しの返信・端からの戻るに使う（縦のスクロールと拡大はブラウザのまま）
                 style={{ touchAction: "pan-y pinch-zoom" }}
@@ -626,7 +626,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                            >
                               {/* 件名は吹き出しの上に小さく太字で */}
                               {hasVisibleSubject && (
-                                <div className={`font-bold text-[0.8125rem] leading-snug mb-1 ${isMe ? 'text-white/90' : 'text-fg-2'}`}><HighlightText text={displaySubject} highlight={subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /></div>
+                                <div className={`font-bold text-[0.8125rem] leading-snug mb-1 ${hasBody ? `pb-1 mb-1.5 border-b ${isMe ? 'border-white/30' : 'border-line'}` : ''} ${isMe ? 'text-white/90' : 'text-fg-2'}`}><HighlightText text={displaySubject} highlight={subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /></div>
                               )}
                               <div
                                 style={isCollapsed && state.collapseLinesCount ? {

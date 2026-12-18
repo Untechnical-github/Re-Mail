@@ -260,6 +260,12 @@ html, body {
   transform: translate3d(0, calc(4.75rem * var(--rm-nav-progress, 0)), 0);
   will-change: transform;
 }
+/* メッセージ画面の入力欄：ナビバーを出さないので余白もずらしも要らない。画面の下端に貼り付ける */
+.rm-sticky-footer-talk {
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  transform: none;
+  will-change: auto;
+}
 .rm-sticky-footer::before {
   content: "";
   position: absolute;
