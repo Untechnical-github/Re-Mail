@@ -5,7 +5,7 @@ import { isSearchEntry, searchResume, type SearchResumeEntry } from "./searchRes
 const entry = (): SearchResumeEntry => ({
   modal: { type: "search", targetMode: "all_chats", targets: [] },
   fields: {
-    keyword: "請求", targetPick: null, advanced: { conditionSets: [] }, mode: "contains", applied: null, sortOrder: "newest",
+    keyword: "請求", targetPick: null, advanced: { conditionSets: [] }, mode: "contains", applied: null,
     boxes: ["inbox"], addrPick: null, tabPick: null, expandedAllSections: {}, view: "results",
   },
 });

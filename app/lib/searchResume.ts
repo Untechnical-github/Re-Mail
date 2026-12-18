@@ -10,7 +10,6 @@ export type SearchResumeFields = {
   advanced: AdvancedCriteria;
   mode: SearchMode;
   applied: AppliedSearch | null;
-  sortOrder: "newest" | "oldest" | "kana";
   boxes: string[];
   addrPick: string[] | null;
   tabPick: string[] | null;

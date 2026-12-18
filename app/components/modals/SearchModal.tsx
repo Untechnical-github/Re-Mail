@@ -22,14 +22,13 @@ import { searchTargetChoices, isRoomSection, sectionTitle, searchSections, roomM
 import { PaneResizer } from "../PaneResizer";
 import { usePaneWidth } from "../../hooks/usePaneWidth";
 import { LabelEditor } from "./LabelEditModal";
-import { Avatar, Button, CheckList, CheckMark, Chip, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
+import { Avatar, Button, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { menuHistory } from "../../lib/menuHistory";
 import { searchResume } from "../../lib/searchResume";
 import { markProgrammaticDocumentScroll } from "../../lib/scrollPosition";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../../lib/chatListUi";
 
-type SearchSort = "newest" | "oldest" | "kana";
 // 詳細条件の判定のために一度に本文を取るメールの数
 const SEARCH_BODY_LIMIT = 100;
 
@@ -61,7 +60,6 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const [mode, setMode] = useState<SearchMode>("contains");
   // 検索ボタン（か Enter）を押した時点の条件。結果はこれだけで決まり、押すまで（開いた直後も）出さない。押した後に入力を変えても、次に押すまで変わらない
   const [applied, setApplied] = useState<AppliedSearch | null>(null);
-  const [sortOrder, setSortOrder] = useState<SearchSort>("newest");
   // 場所の絞り込みの初期値は、表示中の場所にアーカイブを足したもの（アーカイブしたチャットは検索から開くため。visibleBoxes.ts の searchBoxDefaults）
   // 場所は「詳細条件」の中で選ぶ（何も選ばなければすべての場所）。初期値から変えただけでも探せる（下の canSearch）
   // 場所の選択肢に送信済みは無い（方向で選ぶ）。初期値のまま探すときだけ、一覧に出している送信済みも含める（searchBoxesWithSent）
@@ -168,7 +166,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     if (resumed) {
       const f = resumed.fields;
       setKeyword(f.keyword); setTargetPick(f.targetPick); setMode(f.mode); setApplied(f.applied); setView(f.view);
-      setSortOrder(f.sortOrder); setExpandedAllSections(f.expandedAllSections); setAddrPick(f.addrPick); setTabPick(f.tabPick);
+      setExpandedAllSections(f.expandedAllSections); setAddrPick(f.addrPick); setTabPick(f.tabPick);
       setAdvanced(f.advanced); setBoxes(f.boxes as BoxKey[]);
       setSelected(new Set()); setSelectedRooms(new Set()); setBulkPanel("none");
       const hasEntry = window.history.state?.action === "menu";
@@ -181,7 +179,6 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     setMode("contains");
     setApplied(null);
     setView("conditions");
-    setSortOrder("newest");
     setExpandedAllSections({});
     setAddrPick(null);
     setTabPick(null);
@@ -366,28 +363,11 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     }
   };
 
-  const sortRooms = (list: typeof roomInfos, order: SearchSort) => {
-    const arr = [...list];
-    if (order === "kana") arr.sort((a, b) => a.label.localeCompare(b.label, "ja"));
-    else if (order === "oldest") arr.sort((a, b) => a.latestDate - b.latestDate);
-    else arr.sort((a, b) => b.latestDate - a.latestDate);
-    return arr;
-  };
-  const sortEmailsByDate = (list: Email[], order: "newest" | "oldest") => {
-    const arr = [...list];
-    arr.sort((a, b) => order === "oldest"
-      ? new Date(a.date).getTime() - new Date(b.date).getTime()
-      : new Date(b.date).getTime() - new Date(a.date).getTime());
-    return arr;
-  };
-
-  // あいうえお順はチャットの一覧のときだけ（メールの一覧では新しい順として扱う）
-  const showKanaSort = !!results && results.length > 0 && results.every(r => isRoomSection(r.key));
-  const emailSortOrder: "newest" | "oldest" = sortOrder === "kana" ? "newest" : sortOrder;
+  // 検索結果は常に新しい順（並び順の選択は無い）
   const shownSections = (results || []).map(r => ({
     ...r,
-    rooms: sortRooms(r.rooms, showKanaSort ? sortOrder : emailSortOrder),
-    emails: sortEmailsByDate(r.emails, emailSortOrder),
+    rooms: [...r.rooms].sort((a, b) => b.latestDate - a.latestDate),
+    emails: [...r.emails].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()),
   }));
   // 結果の強調・抜粋に使う語（押した時点の語。「含まない」では強調しない）
   const hlWord = applied && applied.mode === "contains" ? applied.keyword : "";
@@ -420,7 +400,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const rememberSearch = () => {
     searchResume.save({
       modal: app.state.modal,
-      fields: { keyword, targetPick, advanced, mode, applied, sortOrder, boxes, addrPick, tabPick, expandedAllSections, view },
+      fields: { keyword, targetPick, advanced, mode, applied, boxes, addrPick, tabPick, expandedAllSections, view },
     });
     menuHistory.discardAll();
   };
@@ -740,14 +720,9 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const resultsContent = (<>
         {/* 検索結果専用画面：左上 ← で条件へ、右上 × で検索全体を閉じる（入力欄などの条件の項目は出さない） */}
         <SheetHeader title="検索結果" onBack={leaveResults} />
-        {/* 並び順の行（選択時はアクションバーを重ねる）はスクロール領域の外に固定する。結果をスクロールしても上下に動かない（2026-12-16） */}
-        <div className={`${documentScroll ? "sticky top-14" : "relative"} z-10 flex-shrink-0 bg-app border-b border-line`}>
-          <div className="relative flex flex-wrap items-center content-center gap-1.5 px-3 py-2 min-h-[5rem]">
-            {kind !== null && renderBulkBar()}
-            <Chip selected={sortOrder === "newest"} onClick={() => setSortOrder("newest")}>新しい順</Chip>
-            <Chip selected={sortOrder === "oldest"} onClick={() => setSortOrder("oldest")}>古い順</Chip>
-            {showKanaSort && <Chip selected={sortOrder === "kana"} onClick={() => setSortOrder("kana")}>あいうえお順</Chip>}
-          </div>
+        {/* 選択時のアクションバーは、結果の上端に重ねる（高さ0の固定枠。結果をスクロールしても上下に動かない） */}
+        <div className={`${documentScroll ? "sticky top-14" : "relative"} z-10 flex-shrink-0 h-0`}>
+          {kind !== null && <div className="absolute inset-x-0 top-0 h-[5rem] bg-app border-b border-line">{renderBulkBar()}</div>}
         </div>
         <div data-search-results className={documentScroll ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "flex-1 overflow-y-auto overscroll-contain min-h-0"}
           onScroll={(e) => {
