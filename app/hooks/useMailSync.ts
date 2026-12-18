@@ -20,7 +20,7 @@ import { logError, logWarn } from "../lib/safeLog";
 import { gatedFetch, chargeUnits } from "../lib/requestGate";
 import { UNITS } from "../lib/gmailQuota";
 import { SYNC_INTERVAL_MS, LINKED_STATUS_INTERVAL_MS } from "../lib/syncTiming";
-import { mapWithConcurrency, reconcileFakeSentEmails, restorableSelectionMode, restoredModalHistory } from "../lib/mailAppHelpers";
+import { mapWithConcurrency, reconcileFakeSentEmails, restorableSelectionMode } from "../lib/mailAppHelpers";
 import type { ChatConfig } from "../types/mail";
 import type { useEmailModals } from "./useEmailModals";
 import type { SetState, ConfigsApi } from "./mailAppTypes";
@@ -48,7 +48,7 @@ export function useMailSync({
   linkedAccountsRef, setLinkedAccounts, setLinkedAccountsLoaded, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
   visibleBoxes, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
   setCurrentNextPageTokens, currentNextPageTokensRef, groupMemberTokensRef, setChatNextPageToken, chatNextPageTokenRef, setChatStatusMessage,
-  setSelectionMode, setSelectedIds, setModal, setRenameInput, openEmailModal, openAttachmentModal, setRevealedCrossPrompts, activeLoadRef, searchTimeoutRef,
+  setSelectionMode, setSelectedIds, setModal, setStartupResolved, setRenameInput, openEmailModal, openAttachmentModal, setRevealedCrossPrompts, activeLoadRef, searchTimeoutRef,
 }: {
   session: Session | null;
   emailsRef: MutableRefObject<Email[]>;
@@ -91,6 +91,7 @@ export function useMailSync({
   setSelectionMode: SetState<SelectionMode>;
   setSelectedIds: SetState<string[]>;
   setModal: SetState<ModalState>;
+  setStartupResolved: SetState<boolean>;
   setRenameInput: SetState<string>;
   openEmailModal: EmailModalsApi["openEmailModal"];
   openAttachmentModal: EmailModalsApi["openAttachmentModal"];
@@ -488,6 +489,8 @@ export function useMailSync({
             if (a.account_email) profiles[a.account_email] = { name: a.name || undefined, picture: a.picture || undefined };
           });
           setLinkedAccountProfiles(profiles);
+          // 連携アカウントと共通設定（起動時のタブ）が揃った。ここから最初の画面を出せる
+          setStartupResolved(true);
 
           // 表示中の場所は受信箱＋送信済みで固定（場所のチェックボックスは廃止した。README §13.2）
           const initInbox = checkInbox;
@@ -580,12 +583,7 @@ export function useMailSync({
               if (ui.renameInput) setRenameInput(ui.renameInput);
               if (ui.emailModalEmail) openEmailModal(ui.emailModalEmail);
               if (ui.attachmentModal) openAttachmentModal(ui.attachmentModal);
-              // モーダルは履歴も積み直して復元する（積み直さないと ×・Esc・戻るで閉じられないことがある。lib/mailAppHelpers.ts）
-              if (ui.modal) {
-                const restored = restoredModalHistory(ui.modal, `${Date.now()}-${Math.random().toString(36).slice(2)}`);
-                for (const entry of restored.entries) window.history.pushState(entry, "", window.location.href);
-                setModal(restored.modal);
-              }
+              // モーダルは読み込みの前（useMailApp.ts の起動時の復元）に復元済み
             }
           } catch (e) { logError("uiState.restore", {}, e); }
 
@@ -598,7 +596,7 @@ export function useMailSync({
             if (mainScroll && mainEl) setScrollTopOf(mainEl as HTMLElement, parseInt(mainScroll, 10));
           }, 150);
 
-        } catch (err) { logError("initialLoad", {}, err); } finally { setIsLoading(false); hasLoadedOnceRef.current = true; }
+        } catch (err) { logError("initialLoad", {}, err); } finally { setStartupResolved(true); setIsLoading(false); hasLoadedOnceRef.current = true; }
       };
       initLoad();
     }

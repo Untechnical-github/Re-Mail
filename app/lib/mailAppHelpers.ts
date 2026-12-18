@@ -134,8 +134,16 @@ export function modalAfterPop(prev: ModalState, historyState: unknown): ModalSta
 // 保存されたモーダルだけ復元して履歴を作り直さないと、×・Esc・背景クリックが履歴の移動任せになり、
 // 戻る先が無い（新しいタブで開いた・履歴が途中で切れた・選択シートの履歴だけ残った）ときに閉じられなくなる。
 // 設定は画面の積み重ねの分だけ深さ付きで積み、印（sid）を付けて復元前の古い履歴と区別する
-export function restoredModalHistory(modal: ModalState, sid: string): { modal: ModalState; entries: Record<string, unknown>[] } {
+// currentState（リロード後も残っている今の履歴の記録）がそのモーダルの画面そのもの（検索・設定は種類と設定の深さまで同じ）なら、
+// 履歴は積み足さずその記録をそのまま使う（戻ると、そのモーダルを開く前の画面へ1つ戻る。ホームへは飛ばない）
+export function restoredModalHistory(modal: ModalState, sid: string, currentState?: unknown): { modal: ModalState; entries: Record<string, unknown>[] } {
   if (!modal) return { modal, entries: [] };
+  const cur = (currentState && typeof currentState === "object" ? currentState : null) as { action?: unknown; page?: unknown; sid?: unknown } | null;
+  if (cur && cur.action === "modal" && (modal.type === "search" || modal.type === "settings") && cur.page === modal.type) {
+    if (modal.type === "search") return { modal, entries: [] };
+    const stackLen = modal.settingsStack && modal.settingsStack.length > 0 ? modal.settingsStack.length : 1;
+    if (settingsDepthOf(currentState) === stackLen - 1) return { modal: { ...modal, historySid: undefined }, entries: [] };
+  }
   if (modal.type === "settings") {
     const stack = modal.settingsStack && modal.settingsStack.length > 0 ? modal.settingsStack : [{ page: "root" as const }];
     return {

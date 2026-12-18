@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type 
 import { applyLabelOverrides, loadLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
 import { menuHistory } from "../lib/menuHistory";
 import { scrollTopOf, setScrollTopOf } from "../lib/scrollPosition";
-import { modalAfterPop, shouldCloseChatOnPop } from "../lib/mailAppHelpers";
+import { modalAfterPop, restoredModalHistory, shouldCloseChatOnPop } from "../lib/mailAppHelpers";
 import { useGmailLabels } from "./useGmailLabels";
 import { ChatConfig, SelectionMode, ModalState } from "../types/mail";
 import { Email } from "../types/email";
@@ -15,7 +15,7 @@ import type { InlineImage } from "../lib/composeEditor";
 import type { ComposeEditorApi } from "../components/ComposeEditor";
 import { ChatListTab, chatConfigTab, parseChatListTab } from "../lib/filterMatch";
 import { RoomKeyStr, type LocalKey, decodeRoomKey, encodeRoomKey, keysOf } from "../lib/roomKey";
-import { logWarn } from "../lib/safeLog";
+import { logError, logWarn } from "../lib/safeLog";
 import { mailBodyModeOf, searchTapActionOf, type SearchTapAction, type AccountSettings, type CommonMailSettings } from "../lib/syncedSettings";
 
 import { type ComposeRecipient } from "../lib/composeRecipients";
@@ -60,7 +60,7 @@ const FIND_BAR_BODY_LIMIT = 100;
 const SHOWN_BODY_IDS_MAX = 200;
 import { ownAddressList, senderChoices, visibleSenderChoices, sendAsLoadStatus, checkReceiveOnlyAddress, receivingAddresses, discoverOwnAddresses } from "../lib/ownAddresses";
 import { parseAddress } from "../lib/mime";
-import { ACCOUNT_TAB_STORAGE_KEY, ALL_ACCOUNT_TAB, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, parseAccountTabKey, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
+import { ACCOUNT_TAB_STORAGE_KEY, ALL_ACCOUNT_TAB, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, sameAccount, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, parseAccountTabKey, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
 import { isShownEmail, resolveBoxes, boxDisplayMode, type BoxesResolver } from "../lib/visibleBoxes";
 import { getFindBarBoxKey } from "../lib/filterMatch";
 
@@ -329,11 +329,19 @@ export function useMailApp() {
   const { sendAsByAccount, setSendAsByAccount, sendAsFailed, applySendAsPatch, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor } = useSendAs({ sessionEmail: session?.user?.email || "", openRoomAccount, sendAsAccountsKey, accountSettings, linkedAccountsLoaded });
   // チャット一覧の上のタブの並び（アカウントごとに主アドレス → sendAs の別名・受信専用アドレス。app/lib/accountTabs.ts）
   // 並びは共通設定 uiPrefs.accountTabOrder の順（無いタブは後ろに元の順）。隠したタブ（hiddenAccountTabs）はタブバーにだけ出さない（「すべて」には入る）
-  const accountTabs = orderAccountTabs(accountTabList(allAccountEmails.map(account => ({ account, addresses: ownAddressesFor(account) }))), uiPrefs.accountTabOrder);
-  const barAccountTabs = orderAccountTabs(accountTabs, [], uiPrefs.hiddenAccountTabs);
-  const accountTabsKey = accountTabs.map(t => t.key).join(",");
   // 起動時のタブ（共通設定 uiPrefs.startupTab。前回のタブ＝この端末に保存したタブ〔既定〕・すべて・メインのアドレス）。隠したタブなら「すべて」
   const startupSaved = startupAccountTab(uiPrefs.startupTab, savedAccountTab, session?.user?.email || "", startupChosen);
+  // 保存してあった別名（sendAs）のタブは、sendAs が読めるまでは並びに無い。そのままだと主アドレスのタブ（すべて）から切り替わって見えるので、
+  // 読めるまでは（読めなかったときも含め、読み終えるまで）保存してあったタブをそのまま並べる。読めて無かったら外れ、今ある並びに合わせ直す
+  const pendingTab = parseAccountTabKey(startupSaved);
+  const pendingTabAccount = pendingTab.address ? allAccountEmails.find(a => sameAccount(a, pendingTab.account)) : undefined;
+  const pendingTabKeep = !!pendingTabAccount && sendAsByAccount[pendingTabAccount] === undefined && !sendAsFailed[pendingTabAccount];
+  const accountTabs = orderAccountTabs(accountTabList(allAccountEmails.map(account => ({
+    account,
+    addresses: pendingTabKeep && account === pendingTabAccount ? [...ownAddressesFor(account), pendingTab.address] : ownAddressesFor(account),
+  }))), uiPrefs.accountTabOrder);
+  const barAccountTabs = orderAccountTabs(accountTabs, [], uiPrefs.hiddenAccountTabs);
+  const accountTabsKey = accountTabs.map(t => t.key).join(",");
   const resolvedTab = resolveAccountTab(startupSaved, accountTabs);
   const activeAccountTab = barAccountTabs.some(t => t.key === resolvedTab) ? resolvedTab : resolveAccountTab("all", barAccountTabs);
   // 作成・フィルターツールの対象のタブ（「すべて」なら右隣＝先頭のアドレスのタブ）とそのアカウント
@@ -357,6 +365,23 @@ export function useMailApp() {
   const [selectionMode, setSelectionMode] = useState<SelectionMode>("none");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [modal, setModal] = useState<ModalState>(null);
+  // 起動時に直前の画面（検索・設定などのモーダル）を戻し終えたか・連携アカウントと起動時のタブの設定が揃ったか。
+  // どちらも済むまでは、ホームやすべてタブを一瞬も出さず読み込み表示にする（HomePage.tsx）
+  const [uiRestored, setUiRestored] = useState(false);
+  const [startupResolved, setStartupResolved] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("remail_ui_state");
+      const ui = saved ? JSON.parse(saved) : null;
+      if (ui?.modal) {
+        // 履歴はリロード後も残っているので、その記録がそのモーダルならそのまま使う（戻るで1つ前の画面へ。lib/mailAppHelpers.ts）
+        const restored = restoredModalHistory(ui.modal, `${Date.now()}-${Math.random().toString(36).slice(2)}`, window.history.state);
+        for (const entry of restored.entries) window.history.pushState(entry, "", window.location.href);
+        setModal(restored.modal);
+      }
+    } catch (e) { logError("uiState.restore", {}, e); }
+    setUiRestored(true);
+  }, []);
   const [renameInput, setRenameInput] = useState("");
   const [revealedCrossPrompts, setRevealedCrossPrompts] = useState<string[]>([]);
   // 返信元メッセージへジャンプしようとして見つからなかった場合のトースト表示
@@ -634,7 +659,7 @@ export function useMailApp() {
     linkedAccountsRef, setLinkedAccounts, setLinkedAccountsLoaded, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
     visibleBoxes, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
     setCurrentNextPageTokens, currentNextPageTokensRef, groupMemberTokensRef, setChatNextPageToken, chatNextPageTokenRef, setChatStatusMessage,
-    setSelectionMode, setSelectedIds, setModal, setRenameInput, openEmailModal, openAttachmentModal, setRevealedCrossPrompts, activeLoadRef, searchTimeoutRef,
+    setSelectionMode, setSelectedIds, setModal, setStartupResolved, setRenameInput, openEmailModal, openAttachmentModal, setRevealedCrossPrompts, activeLoadRef, searchTimeoutRef,
   });
   // 一覧が変わったら、端末のキャッシュ（本文なし）を少し待って保存する（useMailSync.ts の scheduleListCacheSave。README §8.7）
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 一覧が変わったときだけ（関数は描画ごとに作り直されるため入れない）
@@ -1176,7 +1201,7 @@ export function useMailApp() {
   return {
     auth: { session, status },
     state: {
-      emails, isLoading, selectedSender, chatConfigs: roomConfigs, customTabs, hiddenTabs, labelTabs, sendUndoSeconds, pendingSend,
+      appRestoring: !uiRestored || !startupResolved, emails, isLoading, selectedSender, chatConfigs: roomConfigs, customTabs, hiddenTabs, labelTabs, sendUndoSeconds, pendingSend,
       notifyStatus: notify.notifyStatus, notifyAccounts: notify.notifyAccounts, notifyEnabled: notify.notifyEnabled, notifyPermission: notify.notifyPermission, notifySubscribed: notify.notifySubscribed, notifyBusy: notify.notifyBusy, notifyError: notify.notifyError,
       isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, uiPrefs, resolvedTheme, accountSettings, commonMailSettings,
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,

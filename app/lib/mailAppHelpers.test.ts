@@ -147,6 +147,17 @@ describe("modalAfterPop（戻ったあとのモーダル）・設定の画面の
     expect(modalAfterPop(restored.modal, { action: "menu" })).toBeNull();
     expect(modalAfterPop(restored.modal, { action: "modal", settingsDepth: 1, sid: "old" })).toBeNull();
   });
+  it("リロード後の履歴の記録が同じ画面なら履歴を積み足さず、戻るで1つ前の画面へ戻る", () => {
+    const sRestored = restoredModalHistory(settings(deep), "sid-1", { action: "modal", page: "settings", settingsDepth: 3 });
+    expect(sRestored).toEqual({ modal: { ...settings(deep), historySid: undefined }, entries: [] });
+    expect(modalAfterPop(sRestored.modal, { action: "modal", page: "search" })).toMatchObject({ type: "search" });
+    expect(modalAfterPop(sRestored.modal, {})).toBeNull();
+    const search: ModalState = { type: "search", targetMode: "all_chats", targets: [] };
+    expect(restoredModalHistory(search, "sid-1", { action: "modal", page: "search" })).toEqual({ modal: search, entries: [] });
+    // 深さや種類が合わなければ従来どおり積み直す
+    expect(restoredModalHistory(settings(deep), "sid-1", { action: "modal", page: "settings", settingsDepth: 1 }).entries).toHaveLength(4);
+    expect(restoredModalHistory(search, "sid-1", { action: "modal", page: "settings", settingsDepth: 0 }).entries).toHaveLength(1);
+  });
   it("復元した設定以外のモーダルは履歴を1つ積み直す。モーダルが無ければ積まない", () => {
     const search: ModalState = { type: "search", targetMode: "all_chats", targets: [] };
     expect(restoredModalHistory(search, "sid-1")).toEqual({ modal: search, entries: [{ action: "modal", sid: "sid-1", page: "search" }] });

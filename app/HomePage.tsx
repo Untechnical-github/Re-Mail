@@ -195,6 +195,8 @@ export default function Home() {
   const collapseCompose = () => { setComposeActive(false); setRecipientsOpenRoom(null); setFullBarOpen(false); };
 
   if (auth.status === "loading") return <div className="flex h-[100lvh] items-center justify-center bg-app text-muted font-bold">読み込み中...</div>;
+  // 直前の画面・タブを戻し終えるまではホームやすべてタブを出さない（リロードで一瞬ホームが開く・タブが切り替わるのを防ぐ）
+  if (auth.session && !auth.session.error && state.appRestoring) return <div className="flex h-[100lvh] items-center justify-center bg-app text-muted font-bold">読み込み中...</div>;
   if (!auth.session || auth.session.error === "RefreshAccessTokenError") return (
     <div className="flex h-[100lvh] flex-col items-center justify-center bg-app text-fg px-6">
       <h1 className="mb-10"><Logo className="text-7xl" /></h1>
