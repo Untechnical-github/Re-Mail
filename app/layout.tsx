@@ -7,7 +7,7 @@ import "./globals.css";
 // （ビルド時に作った HTML〔nonce が無い〕を nonce の CSP で返すと、スクリプトが止まって画面が動かなくなるため。各ページの force-dynamic）
 
 // viewport-fit=cover：Safariの下部バーのエリアにもコンテンツを表示する（操作要素は safe-area と
-// --rm-browser-bottom の分だけ内側に置く。globals.css・NavBar.tsx）
+// 本体の中の操作要素は --rm-browser-bottom の分だけ内側に置く。globals.css）
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,

@@ -13,7 +13,7 @@ import { ROLE_LABELS, ROLE_HINTS, originalParticipants, uniqueContactsByAddress,
 // 選んだ人ごとに To / Cc / Bcc を選べるようにし、返信元があれば「元のメールに入っていた人」を一番上に出す
 // nav は検索結果から転送するとき（検索のシートの上に重ねる）：← は検索へ戻り、× は検索ごと閉じ、転送したら検索ごと閉じる（README §14.1）。
 // 渡さないときは、見出しの × でこの画面を閉じる
-export type ComposeNav = { onBack: () => void; onCloseAll: () => void; onForwarded: () => void };
+export type ComposeNav = { onBack: () => void; onCloseAll?: () => void; onForwarded: () => void };
 export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; modal: NonNullable<ModalState>; nav?: ComposeNav }) {
   const { contactDirectory } = app.computed;
   const { safeBack, createOrOpenChat, createGroupChat, forwardMessageTo, exitAfterAction } = app.actions;

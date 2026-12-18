@@ -97,6 +97,15 @@ export function settingsDepthOf(historyState: unknown): number {
 // 戻る（popstate）のあとのモーダル。ふつうは閉じる。設定を開いているときは、戻った先の履歴の深さまで設定の画面を戻す（← と同じ。README §14.6）。
 // 設定の最初の画面より前（設定を開く前の履歴）へ戻ったら設定を閉じる
 export function modalAfterPop(prev: ModalState, historyState: unknown): ModalState {
+  // 新しいUIでナビバーから検索⇄設定を切り替えた履歴へ戻ったら、前の画面に戻る（2026-12-18）
+  const page = (historyState as { page?: unknown } | null)?.page;
+  if ((prev?.type === "search" || prev?.type === "settings") && (page === "search" || page === "settings") && page !== prev.type) {
+    return {
+      type: page, targetMode: "all_chats", targets: [],
+      ...(page === "settings" && prev.settingsStack ? { settingsStack: prev.settingsStack } : {}),
+      navDepth: Math.max(1, (prev.navDepth || 1) - 1),
+    };
+  }
   if (prev?.type === "settings") {
     // 復元時に作り直した履歴より前（復元前の古い履歴）へ戻ったら、設定は閉じたままにする
     if (prev.historySid && (historyState as { sid?: unknown } | null)?.sid !== prev.historySid) return null;
@@ -119,8 +128,8 @@ export function restoredModalHistory(modal: ModalState, sid: string): { modal: M
     const stack = modal.settingsStack && modal.settingsStack.length > 0 ? modal.settingsStack : [{ page: "root" as const }];
     return {
       modal: { ...modal, settingsStack: stack, historySid: sid },
-      entries: stack.map((_, depth) => ({ action: "modal", settingsDepth: depth, sid })),
+      entries: stack.map((_, depth) => ({ action: "modal", page: "settings", settingsDepth: depth, sid })),
     };
   }
-  return { modal, entries: [{ action: "modal", sid }] };
+  return { modal, entries: [{ action: "modal", sid, ...(modal.type === "search" ? { page: "search" } : {}) }] };
 }

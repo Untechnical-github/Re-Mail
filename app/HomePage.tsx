@@ -9,6 +9,7 @@ import { useUiVariant } from "./hooks/useUiVariant";
 import { Composer } from "./components/Composer";
 import { TalkView } from "./components/TalkView";
 import { Modals, EmailModal, AttachmentModal, SearchModal } from "./components/Modals";
+import { SettingsModal } from "./components/modals/SettingsModal";
 import { WarningIcon } from "./components/ui";
 import { Button, Logo, Sheet, SheetFooter, SheetPage, Toast } from "./components/kit";
 import { isInsideComposeKeepOpen } from "./lib/composeKeepOpen";
@@ -58,8 +59,10 @@ export default function Home() {
     </div>
   );
 
-  const showChatList = !state.isMobile || !state.selectedSender;
-  const showTalk = !state.isMobile || state.selectedSender;
+  // 新しいUIでは検索・設定はモーダルではなく普通の画面（ホーム・検索・設定をナビバーで切り替える。2026-12-18）
+  const pageType = newUi && (state.modal?.type === "search" || state.modal?.type === "settings") ? state.modal.type : null;
+  const showChatList = !pageType && (!state.isMobile || !state.selectedSender);
+  const showTalk = !pageType && (!state.isMobile || state.selectedSender);
 
   const selectedGroupConfig = state.selectedSender ? state.chatConfigs[state.selectedSender] : undefined;
   // 本文に何か書いてあるか、返信欄にキャレットがあるときだけ、送信元・送信先・返信元・件名を出す（PC・スマホ共通）
@@ -75,8 +78,8 @@ export default function Home() {
 
   return (
     <div className="flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none" onClick={actions.handleBackgroundClick}>
-<Modals app={app} />
-<SearchModal app={app} />
+<Modals app={app} pageMode={!!pageType} />
+{!pageType && <SearchModal app={app} />}
 <EmailModal app={app} />
 <AttachmentModal app={app} />
 {state.replyNotFoundToast && <Toast>このメールは存在しません</Toast>}
@@ -161,6 +164,8 @@ export default function Home() {
 {state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>{state.errorToast}</Toast>}
 
       {newUi && <NavBar app={app} />}
+      {pageType === "search" && <SearchModal app={app} page />}
+      {pageType === "settings" && <SettingsModal app={app} page />}
 
       {showChatList && (
         <ChatList app={app} lastChatIdxRef={lastChatIdxRef} newUi={newUi} />

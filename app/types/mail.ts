@@ -55,6 +55,8 @@ export type ModalState = {
   settingsStack?: SettingsPage[];
   // settings を端末の保存から復元したとき、作り直した履歴の印。復元前の古い履歴へ戻っても設定が再び開かないようにする
   historySid?: string;
+  // 新しいUIで検索・設定を普通の画面として開いたとき、ナビバーで画面を切り替えた回数（ホームへ戻るときに履歴を戻す分）
+  navDepth?: number;
 } | null;
 
 // 設定の中の画面（README §14.6）。フィルターの中の段階も1画面として積み、← とブラウザの戻るで1つずつ戻る

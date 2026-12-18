@@ -28,7 +28,7 @@ import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, type ChatSort, typ
 // ← はブラウザの戻ると同じ（history.back()。popstate で useMailApp の modalAfterPop が積み重ねを戻った先の深さに揃える）。
 // × は設定全体を閉じる（設定を開く前の履歴まで一度に戻る。開いている選択シートの履歴も含める。未保存の編集は捨てる）
 const ROOT: SettingsPage = { page: "root" };
-export function SettingsModal({ app }: { app: MailAppHook }) {
+export function SettingsModal({ app, page = false }: { app: MailAppHook; page?: boolean }) {
   const modal = app.state.modal;
   if (modal?.type !== "settings") return null;
   const stack: SettingsPage[] = modal.settingsStack && modal.settingsStack.length > 0 ? modal.settingsStack : [ROOT];
@@ -37,12 +37,12 @@ export function SettingsModal({ app }: { app: MailAppHook }) {
   const push = (page: SettingsPage) => {
     const next = [...stack, page];
     setStack(next);
-    window.history.pushState({ action: "modal", settingsDepth: next.length - 1, ...(modal.historySid ? { sid: modal.historySid } : {}) }, "", href());
+    window.history.pushState({ action: "modal", page: "settings", settingsDepth: next.length - 1, ...(modal.historySid ? { sid: modal.historySid } : {}) }, "", href());
   };
   const replace = (page: SettingsPage) => {
     const next = [...stack.slice(0, -1), page];
     setStack(next);
-    window.history.replaceState({ action: "modal", settingsDepth: next.length - 1, ...(modal.historySid ? { sid: modal.historySid } : {}) }, "", href());
+    window.history.replaceState({ action: "modal", page: "settings", settingsDepth: next.length - 1, ...(modal.historySid ? { sid: modal.historySid } : {}) }, "", href());
   };
   // 履歴が画面の積み重ねと合っているときだけ履歴で戻る。合っていない（復元直後・履歴が切れた等）ときは
   // 履歴任せにせず画面の積み重ねを直接戻す（履歴任せだと ←・× で閉じられなくなる）
@@ -66,11 +66,17 @@ export function SettingsModal({ app }: { app: MailAppHook }) {
     app.actions.setModal(null);
     if (extra > 0 || settingsDepthOf(window.history.state) >= 0) window.history.go(-(stack.length + extra));
   };
+  const pages = <SettingsPages app={app} stack={stack} push={push} replace={replace} back={back} backTo={backTo} />;
   return (
-    <SheetNavContext.Provider value={{ closeAll }}>
-      <Sheet page onClose={closeAll} label="設定" className="sm:max-w-lg">
-        <SettingsPages app={app} stack={stack} push={push} replace={replace} back={back} backTo={backTo} />
-      </Sheet>
+    <SheetNavContext.Provider value={{ closeAll, page }}>
+      {page ? (
+        // 新しいUI：モーダルではなく普通の画面（× は無く、ナビバーと ← で行き来する。2026-12-18）
+        <div className="flex-1 min-w-0 h-full flex justify-center bg-app" onClick={(e) => e.stopPropagation()}>
+          <div className={`w-full max-w-2xl h-full min-h-0 flex flex-col relative ${app.state.isMobile ? "pb-[calc(5.5rem+env(safe-area-inset-bottom))]" : ""}`}>{pages}</div>
+        </div>
+      ) : (
+        <Sheet page onClose={closeAll} label="設定" className="sm:max-w-lg">{pages}</Sheet>
+      )}
     </SheetNavContext.Provider>
   );
 }

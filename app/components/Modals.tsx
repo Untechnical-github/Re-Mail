@@ -14,14 +14,14 @@ export { EmailModal } from "./modals/EmailModal";
 export { AttachmentModal } from "./modals/AttachmentModal";
 export { SearchModal } from "./modals/SearchModal";
 
-export function Modals({ app }: { app: MailAppHook }) {
+export function Modals({ app, pageMode = false }: { app: MailAppHook; pageMode?: boolean }) {
   // アカウントメニューで「ログアウト」を押したアカウント（確認を出している間だけ）
   const [logoutConfirm, setLogoutConfirm] = useState<string | null>(null);
   const { modal } = app.state;
 
   // 検索・設定は、それぞれ自分のシート（SearchModal・SettingsModal。中で画面が進み、見出しの ← と × を持つ）
   if (!modal || modal.type === "search") return null;
-  if (modal.type === "settings") return <SettingsModal app={app} />;
+  if (modal.type === "settings") return pageMode ? null : <SettingsModal app={app} />;
 
   // どのモーダルも、見出し（右上の ×）とフッター（中央の主ボタン）を動かさず、中身だけスクロールする画面
   return (

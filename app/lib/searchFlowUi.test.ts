@@ -8,9 +8,9 @@ const search = read("app/components/modals/SearchModal.tsx");
 const ui = read("app/components/ui.tsx");
 
 describe("検索から転送", () => {
-  it("検索のシートの上に重なる画面で、← は検索へ戻り × は検索ごと閉じ、転送したら検索ごと閉じる", () => {
+  it("検索のシートの上に重なる画面で、← は検索へ戻り × は検索ごと閉じ、転送したら検索ごと閉じる（新しいUIの普通の画面では × は無い）", () => {
     expect(search).toContain("setForwardMsg(oneMail)");
-    expect(search).toMatch(/nav=\{\{ onBack: \(\) => setForwardMsg\(null\), onCloseAll: handleClose, onForwarded/);
+    expect(search).toMatch(/nav=\{\{ onBack: \(\) => setForwardMsg\(null\), onCloseAll: page \? undefined : handleClose, onForwarded/);
     expect(search).not.toMatch(/forwardOne = \(\) => \{[^}]*setModal/);
   });
   it("転送の画面は見出し（←／×）とフッター（右下の転送だけ。左下のキャンセルは無い）を固定し、中身だけスクロールする", () => {

@@ -36,7 +36,7 @@ const SEARCH_BODY_LIMIT = 100;
 // メッセージ画面の検索は、このモーダルを経由せずメッセージ画面上部の検索バー（Ctrl+F風）で直接行う。
 // 結果は読み込み済みのデータ(allUniqueEmails/groupedEmails)から出す。検索ボタンを押したときだけ Gmail 本体も探して
 // 取り込み（相手の名前・アドレスは差出人・宛先を探してチャットを作る）、手元の判定で絞り直す。
-export function SearchModal({ app }: { app: MailAppHook }) {
+export function SearchModal({ app, page = false }: { app: MailAppHook; page?: boolean }) {
   const { modal, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, linkedAccounts } = app.state;
   const { setModal, safeBack, openChat, jumpToSearchResult } = app.actions;
   const { allUniqueEmails, groupedEmails, contactDirectory } = app.computed;
@@ -628,9 +628,7 @@ export function SearchModal({ app }: { app: MailAppHook }) {
   const noResults = !!applied && resultCount === 0;
 
   const inResults = view === "results" && !!applied;
-  return (
-    <SheetNavContext.Provider value={{ closeAll: handleClose }}>
-    <Sheet page onClose={handleClose} label="検索" className="min-h-[60dvh]">
+  const content = (<>
       {!inResults ? (
         <>
         <SheetHeader title="検索" />
@@ -773,10 +771,20 @@ export function SearchModal({ app }: { app: MailAppHook }) {
       {forwardMsg && (
         <Sheet page onClose={() => setForwardMsg(null)} label="メールを転送" z="z-[60]">
           <ComposeNewChatModal app={app} modal={{ type: "compose_new_chat", targetMode: "current_chat", targets: [], composeMode: "forward", forwardMessage: forwardMsg }}
-            nav={{ onBack: () => setForwardMsg(null), onCloseAll: handleClose, onForwarded: () => { handleClose(); } }} />
+            nav={{ onBack: () => setForwardMsg(null), onCloseAll: page ? undefined : handleClose, onForwarded: () => { handleClose(); } }} />
         </Sheet>
       )}
-    </Sheet>
+    </>);
+  return (
+    <SheetNavContext.Provider value={{ closeAll: handleClose, page }}>
+      {page ? (
+        // 新しいUI：モーダルではなく普通の画面（× は無く、ナビバーと ← で行き来する。2026-12-18）
+        <div className="flex-1 min-w-0 h-full flex justify-center bg-app" onClick={(e) => e.stopPropagation()}>
+          <div className={`w-full max-w-3xl h-full min-h-0 flex flex-col relative ${app.state.isMobile ? "pb-[calc(5.5rem+env(safe-area-inset-bottom))]" : ""}`}>{content}</div>
+        </div>
+      ) : (
+        <Sheet page onClose={handleClose} label="検索" className="min-h-[60dvh]">{content}</Sheet>
+      )}
     </SheetNavContext.Provider>
   );
 }

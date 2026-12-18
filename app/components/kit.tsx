@@ -199,7 +199,7 @@ export function Sheet({ open = true, onClose, label, className, children, z = "z
   }, [open, onClose]);
   if (!open) return null;
   const sheet = (
-    <div className={cx("fixed inset-0 bg-scrim flex items-end justify-center sm:items-center sm:p-4 pb-[var(--rm-browser-bottom)] sm:pb-4 rm-fade-in", z)}
+    <div className={cx("fixed inset-0 bg-scrim flex items-end justify-center sm:items-center sm:p-4 sm:pb-4 rm-fade-in", z)}
       onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose?.(); }}>
       <div ref={panelRef} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
         className={cx("relative w-full sm:max-w-sm max-h-[calc(100dvh-3.5rem)] overscroll-contain bg-app", page ? "flex flex-col overflow-hidden" : "overflow-y-auto", " text-fg-2 border border-line shadow-sheet sm:shadow-pop outline-none",
@@ -220,14 +220,15 @@ export function Sheet({ open = true, onClose, label, className, children, z = "z
 // × と ← は同じ大きさ（44px の丸いボタン・20px のアイコン）。設定・検索は SheetNavContext で「全体を閉じる」を渡し、
 // 中の画面（移動先・削除の確認・ラベル）は ← でその画面だけを閉じて親に戻り、× で全体を閉じる。
 // ∨の選択肢と日付選択は「モーダルの上のモーダル」で、← は無く、× はその上のモーダルだけを閉じる（下の設定・検索は閉じない。2026-12-15）
-export type SheetNav = { closeAll: () => void };
+export type SheetNav = { closeAll: () => void; page?: boolean };
 export const SheetNavContext = createContext<SheetNav | null>(null);
 const NAV_BUTTON = "w-11 h-11 inline-flex items-center justify-center rounded-full text-muted hover:text-fg hover:bg-hover focus-visible:bg-hover transition flex-shrink-0";
 const NavBackIcon = () => <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.5 4L6.5 10l6 6" /></svg>;
 const NavCloseIcon = () => <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 5l10 10M15 5L5 15" /></svg>;
 export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }: { title: ReactNode; onBack?: () => void; onClose?: () => void; closeLabel?: string }) {
   const nav = useContext(SheetNavContext);
-  const close = onClose ?? nav?.closeAll;
+  // 新しいUIの普通の画面（page）では × を出さない（ナビバーと ← で行き来する。2026-12-18）
+  const close = onClose ?? (nav?.page ? undefined : nav?.closeAll);
   return (
     <div className="flex items-center gap-1 px-2 py-1.5 flex-shrink-0">
       {onBack ? <button type="button" aria-label="戻る" title="戻る" onClick={onBack} className={NAV_BUTTON}><NavBackIcon /></button> : <span aria-hidden="true" className="w-2" />}
@@ -269,7 +270,9 @@ export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]",
   const nav = useSubSheetNav(onClose);
   // closeSelfOnly のときは ← も × もこのシートだけを閉じ、下の設定・検索は閉じない（フィルター追加・編集とその確認。2026-12-17）。
   // onBack を渡すと ← はそちら（モーダルの中で1画面戻る。タブの追加・編集）
-  const subNav = closeSelfOnly ? { onBack: onBack ?? onClose, onClose } : nav;
+  const pageNav = useContext(SheetNavContext)?.page;
+  // 普通の画面の上に重ねるシートは ← だけで閉じる（× で画面ごと閉じない）
+  const subNav = closeSelfOnly ? { onBack: onBack ?? onClose, onClose } : pageNav ? { onBack: onClose } : nav;
   useBackCloses(open, onClose, !!useContext(SheetNavContext));
   return (
     <Sheet open={open} onClose={onClose} label={label} z={z} page className={className}>
@@ -553,7 +556,7 @@ export function Select<T extends string>({ value, options, onChange, label, disa
 export function Toast({ kind = "info", icon, children }: { kind?: "info" | "error"; icon?: ReactNode; children: ReactNode }) {
   return (
     <div role={kind === "error" ? "alert" : "status"}
-      className={cx("fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))] left-1/2 -translate-x-1/2 z-[80] max-w-[90vw] px-4 py-3 rounded-2xl shadow-pop border bg-surface text-fg text-sm font-bold text-center flex items-center justify-center gap-2 rm-toast-in",
+      className={cx("fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] sm:bottom-6 left-1/2 -translate-x-1/2 z-[80] max-w-[90vw] px-4 py-3 rounded-2xl shadow-pop border bg-surface text-fg text-sm font-bold text-center flex items-center justify-center gap-2 rm-toast-in",
         kind === "error" ? "border-danger/60" : "border-line pointer-events-none")}>
       {icon}{children}
     </div>

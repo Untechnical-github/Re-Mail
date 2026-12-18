@@ -2,8 +2,11 @@
 
 // 新しいUIのナビゲーションバー（2026-12-18 本人指示。主にXを参考）。
 // PCは左端に上からホーム・検索・設定、スマホは下にリキッドグラスの横並び（半透明・ぼかし・丸い浮いた形）。
-// スマホでチャットを開いている間は出さない（入力欄と重なるため。戻るボタンで一覧へ戻れる）
+// 検索・設定はモーダルではなく普通の画面として開き、ナビバーで行き来する（戻るで前の画面へ）。
+// スマホでチャットを開いている間は出さない（入力欄と重なるため。戻るボタンで一覧へ戻れる）。
+// 検索・設定の画面では、チャットを開いていても出す
 import type { MailAppHook } from "../hooks/useMailApp";
+import { menuHistory } from "../lib/menuHistory";
 
 const HomeIcon = () => (
   <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -15,29 +18,47 @@ const SearchIcon = () => (
     <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" />
   </svg>
 );
+// 歯車（トークの「その他」メニュー・一覧ヘッダーの設定と同じ形）
 const SettingsIcon = () => (
-  <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="3.2" />
-    <path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" />
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor">
+    <path fillRule="evenodd" d="M11.078 2.25c-.917 0-1.699.663-1.85 1.567L9.05 4.889c-.02.12-.115.26-.297.348a7.493 7.493 0 00-.986.57c-.166.115-.334.126-.45.083L6.3 5.508a1.875 1.875 0 00-2.282.819l-.922 1.597a1.875 1.875 0 00.432 2.385l.84.692c.095.078.17.229.154.43a7.598 7.598 0 000 1.139c.015.2-.059.352-.153.43l-.841.692a1.875 1.875 0 00-.432 2.385l.922 1.597a1.875 1.875 0 002.282.818l1.019-.382c.115-.043.283-.031.45.082.312.214.641.405.985.57.182.088.277.228.297.35l.178 1.071c.151.904.933 1.567 1.85 1.567h1.844c.916 0 1.699-.663 1.85-1.567l.178-1.072c.02-.12.114-.26.297-.349.344-.165.673-.356.985-.57.167-.114.335-.125.45-.082l1.02.382a1.875 1.875 0 002.28-.819l.923-1.597a1.875 1.875 0 00-.432-2.385l-.84-.692c-.095-.078-.17-.229-.154-.43a7.614 7.614 0 000-1.139c-.016-.2.059-.352.153-.43l.84-.692c.708-.582.891-1.59.433-2.385l-.922-1.597a1.875 1.875 0 00-2.282-.818l-1.02.382c-.114.043-.282.031-.449-.083a7.49 7.49 0 00-.985-.57c-.183-.087-.277-.227-.297-.348l-.179-1.072a1.875 1.875 0 00-1.85-1.567h-1.843ZM12 15.75a3.75 3.75 0 100-7.5 3.75 3.75 0 000 7.5Z" clipRule="evenodd" />
   </svg>
 );
 
 export function NavBar({ app }: { app: MailAppHook }) {
   const { state, actions } = app;
-  const modalType = state.modal?.type;
-  const openModal = (type: "search" | "settings") => {
-    actions.setModal({ type, targetMode: "all_chats", targets: [] });
-    window.history.pushState({ action: "modal" }, "", window.location.href);
+  const modal = state.modal;
+  const pageType = modal?.type === "search" || modal?.type === "settings" ? modal.type : null;
+  const openPage = (type: "search" | "settings") => {
+    if (pageType === type) return;
+    // 検索⇄設定の切り替えも履歴に積む（戻るで前の画面へ。modalAfterPop）。
+    // 設定から検索へ移るときは設定の画面の積み重ねを持っていき、戻ったら続きから出す
+    actions.setModal({
+      type, targetMode: "all_chats", targets: [],
+      ...(type === "search" && modal?.type === "settings" && modal.settingsStack ? { settingsStack: modal.settingsStack } : {}),
+      navDepth: pageType ? (modal?.navDepth || 1) + 1 : 1,
+    });
+    window.history.pushState({ action: "modal", page: type, ...(type === "settings" ? { settingsDepth: 0 } : {}) }, "", window.location.href);
   };
   const goHome = () => {
+    if (pageType) {
+      // 検索・設定の画面からホームへ。積んだ履歴（切り替え・設定の中の画面・選択シート）を余さず戻す
+      const extra = menuHistory.discardAll();
+      const inner = modal?.type === "settings" ? Math.max(0, (modal.settingsStack?.length || 1) - 1) : 0;
+      const steps = (modal?.navDepth || 1) + inner + extra;
+      actions.setModal(null);
+      const hs = window.history.state as { action?: unknown } | null;
+      if (hs?.action === "modal" || hs?.action === "menu") window.history.go(-steps);
+      return;
+    }
     // 一覧へ戻る。選択モード中なら選択をやめる。PCで開いているチャットはそのまま（左に一覧が出ているため）
     if (state.selectionMode !== "none") actions.safeBack();
     else if (state.isMobile && state.selectedSender) actions.safeBack();
   };
   const items = [
-    { key: "home", label: "ホーム", icon: <HomeIcon />, active: !modalType && (!state.isMobile || !state.selectedSender), onClick: goHome },
-    { key: "search", label: "検索", icon: <SearchIcon />, active: modalType === "search", onClick: () => openModal("search") },
-    { key: "settings", label: "設定", icon: <SettingsIcon />, active: modalType === "settings", onClick: () => openModal("settings") },
+    { key: "home", label: "ホーム", icon: <HomeIcon />, active: !pageType && (!state.isMobile || !state.selectedSender), onClick: goHome },
+    { key: "search", label: "検索", icon: <SearchIcon />, active: pageType === "search", onClick: () => openPage("search") },
+    { key: "settings", label: "設定", icon: <SettingsIcon />, active: pageType === "settings", onClick: () => openPage("settings") },
   ] as const;
 
   if (!state.isMobile) {
@@ -54,13 +75,14 @@ export function NavBar({ app }: { app: MailAppHook }) {
     );
   }
 
-  // スマホ：下のリキッドグラスの横並び。Safari・Chromeの下部バーとかぶらないよう、
-  // ブラウザの下部バーの分（--rm-browser-bottom）とセーフエリアの分だけ上に置く
-  if (state.selectedSender) return null;
+  // スマホ：下のリキッドグラスの横並び。fixed の下端は今見えている表示領域の下端（Safari・Chromeの下部バーの上）なので、
+  // 下部バーの分を足さない（足すと二重に持ち上がって画面の真ん中に浮く。2026-12-18 実機）。
+  // セーフエリアはホーム画面に追加したとき（下部バーが無い）の分だけ効く
+  if (state.selectedSender && !pageType) return null;
   return (
     <nav aria-label="メニュー"
       className="fixed left-3 right-3 z-40 h-16 rounded-full bg-glass backdrop-blur-2xl backdrop-saturate-150 border border-line shadow-pop flex items-stretch p-1.5 cursor-default"
-      style={{ bottom: "calc(var(--rm-browser-bottom) + env(safe-area-inset-bottom) + 0.75rem)" }}
+      style={{ bottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}
       onClick={(e) => e.stopPropagation()}>
       {items.map(it => (
         <button key={it.key} type="button" aria-label={it.label} aria-current={it.active ? "page" : undefined} onClick={it.onClick}
