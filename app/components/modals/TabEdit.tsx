@@ -67,7 +67,7 @@ export function TabEditModal({ app, tab, onClose }: { app: MailAppHook; tab: Cus
         </div>
       </SubSheet>
       {/* 条件の追加・編集は別のモーダル（検索画面と同じUI）。×・←・背景・戻るではこのモーダルだけを閉じる */}
-      <SubSheet open={setIndex !== null} onClose={() => setSetIndex(null)} closeSelfOnly
+      <SubSheet open={setIndex !== null} onClose={() => setSetIndex(null)} onBack={() => setSetIndex(null)} closeSelfOnly
         label={setIndex === "new" ? "条件を追加" : "条件を編集"} z="z-[70]"
         footer={<SheetFooter><Button onClick={commitSet}>決定</Button></SheetFooter>}>
         <TabConditionForm value={draft} onChange={setDraft} ownAddressOptions={ownOptions} />

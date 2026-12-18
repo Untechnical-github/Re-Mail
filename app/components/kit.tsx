@@ -314,11 +314,11 @@ export function SheetFooter({ children, end = false }: { children: ReactNode; en
 // bare のときは、見出しの下に children をそのまま置く（中身が自分でスクロールとフッターを持つとき）
 export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]", className, bare = false, closeSelfOnly = false, onBack }: { open: boolean; onClose: () => void; label: string; footer?: ReactNode; children: ReactNode; z?: string; className?: string; bare?: boolean; closeSelfOnly?: boolean; onBack?: () => void }) {
   const nav = useSubSheetNav(onClose);
-  // closeSelfOnly のときは ← も × もこのシートだけを閉じ、下の設定・検索は閉じない（フィルター追加・編集とその確認。2026-12-17）。
-  // onBack を渡すと ← はそちら（モーダルの中で1画面戻る。タブの追加・編集）
+  // closeSelfOnly のときは × がこのシートだけを閉じ、下の設定・検索は閉じない（フィルター追加・編集とその確認。2026-12-17）。
+  // 戻る画面が無いので ← は出さない。onBack を渡したときだけ ← を出す（戻る先のモーダルがあるとき。タブの条件の追加・編集。2026-12-18）
   const pageNav = useContext(SheetNavContext)?.page;
   // 普通の画面の上に重ねるシートは ← だけで閉じる（× で画面ごと閉じない）
-  const subNav = closeSelfOnly ? { onBack: onBack ?? onClose, onClose } : pageNav ? { onBack: onClose } : nav;
+  const subNav = closeSelfOnly ? { onBack, onClose } : pageNav ? { onBack: onClose } : nav;
   useBackCloses(open, onClose, !!useContext(SheetNavContext));
   const parentNav = useContext(SheetNavContext);
   return (
