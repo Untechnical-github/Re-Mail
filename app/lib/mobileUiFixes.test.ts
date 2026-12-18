@@ -4,11 +4,19 @@ import { readFileSync } from "node:fs";
 const read = (path: string) => readFileSync(path, "utf8");
 
 describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
-  it("ナビバーは隠れるとき十分に画面外へ送り、遷移後に visibility でも消す", () => {
+  it("ナビバーとタブバーはスクロールの進み具合（--rm-nav-progress）で少しずつ引っ込む", () => {
     const nav = read("app/components/NavBar.tsx");
-    expect(nav).toContain("translate-y-[calc(100%+env(safe-area-inset-bottom)+10rem)]");
-    expect(nav).toContain("invisible [transition:transform_300ms_ease,visibility_0s_linear_300ms]");
+    expect(nav).toContain("rm-nav-bar");
+    expect(nav).toContain('hidden ? "pointer-events-none invisible" : ""');
     expect(nav).toContain("tabIndex={hidden ? -1 : undefined}");
+    const css = read("app/globals.css");
+    expect(css).toContain("transform: translateY(calc(var(--rm-nav-progress, 0) * (100% + env(safe-area-inset-bottom) + 4rem)));");
+    expect(css).toContain("transform: translateY(calc(var(--rm-nav-progress, 0) * -100%));");
+    const list = read("app/components/ChatList.tsx");
+    expect(list).toContain('state.selectionMode === "none" ? "rm-tab-bar" : ""');
+    const home = read("app/HomePage.tsx");
+    expect(home).toContain('rootRef.current?.style.setProperty("--rm-nav-progress", String(progress));');
+    expect(home).toContain("navSnapTarget(from, scrollTop)");
   });
 
   it("ナビバーのガラス背景は fixed の要素自体ではなく内側の絶対配置の層に置く", () => {

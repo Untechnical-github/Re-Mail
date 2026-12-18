@@ -77,7 +77,7 @@ export function SettingsModal({ app, page = false, navHidden = false }: { app: M
   };
   const pages = <SettingsPages app={app} stack={stack} push={push} replace={replace} back={back} backTo={backTo} />;
   // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）。
-  // 保存ボタン等の上下は HomePage の data-nav-hidden と globals.css の .rm-sticky-footer で行う
+  // 保存ボタン等の上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
   const documentScroll = page && app.state.isMobile;
   void navHidden;
   // PCの新しいUI：設定の最初の画面はチャット一覧の位置（380px）に置き、＞で開いた次の画面はその右側に開く（2026-12-18）。

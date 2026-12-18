@@ -3,7 +3,8 @@
 // 新しいUIのナビゲーションバー（2026-12-18 本人指示。主にXを参考）。
 // PCは左端に上からホーム・検索・設定、スマホは下にリキッドグラスの横並び（半透明・ぼかし・丸い浮いた形）。
 // 検索・設定はモーダルではなく普通の画面として開き、ナビバーで行き来する（戻るで前の画面へ）。
-// スマホではチャット画面でも出し、下へスクロールしたら隠す（2026-12-18）
+// スマホではチャット画面でも出し、下へスクロールしたら Safari のツールバーと同じように
+// スクロールの動きに追随して少しずつ引っ込める（2026-12-18。進み具合は --rm-nav-progress）
 import type { MailAppHook } from "../hooks/useMailApp";
 import { menuHistory } from "../lib/menuHistory";
 import { Logo } from "./kit";
@@ -84,13 +85,15 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
   // 下部バーの分を足さない（足すと二重に持ち上がって画面の真ん中に浮く。2026-12-18 実機）。
   // セーフエリアはホーム画面に追加したとき（下部バーが無い）の分だけ効く。
   // チャット画面でも出す（ホームで一覧へ戻る。2026-12-18）。
-  // 下へスクロールしたらブラウザの下部バーと一緒に隠す。ツールバーが引っ込むと見える範囲が下へ広がり、
-  // 少しだけ下へずらしただけでは上端と影が再び見えるため、十分に画面外へ送ってから visibility でも消す。
+  // 下へスクロールしたら Safari のツールバーと同じように、スクロールの動きに追随して少しずつ引っ込む
+  // （globals.css の .rm-nav-bar が --rm-nav-progress の分だけ下へずらす。半端な位置では止まらず、
+  // スクロールが止まったら HomePage が近いほうへ寄せる）。全部引っ込んだら visibility でも消し、
+  // ツールバーが引っ込んで見える範囲が広がっても上端や影が見えないようにする。
   // ガラスの背景・ぼかし・影は fixed の要素自体ではなく内側の絶対配置の層に置く。
   // Safari が下端近くの fixed 要素の背景色をツールバー周辺へ広げ、コンテンツを隠すのを避けるため（2026-12-18 実機）
   return (
     <nav aria-label="メニュー" aria-hidden={hidden || undefined}
-      className={`fixed left-3 right-3 z-40 h-16 flex items-stretch p-1.5 cursor-default ${hidden ? "translate-y-[calc(100%+env(safe-area-inset-bottom)+10rem)] pointer-events-none invisible [transition:transform_300ms_ease,visibility_0s_linear_300ms]" : "[transition:transform_300ms_ease,visibility_0s]"}`}
+      className={`fixed left-3 right-3 z-40 h-16 flex items-stretch p-1.5 cursor-default rm-nav-bar ${hidden ? "pointer-events-none invisible" : ""}`}
       style={{ bottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}
       onClick={(e) => e.stopPropagation()}>
       <span aria-hidden="true" className="absolute inset-0 rounded-full bg-glass backdrop-blur-2xl backdrop-saturate-150 border border-line shadow-pop" />

@@ -52,7 +52,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   const { auth, state, actions, computed } = app;
   // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）
   const documentScroll = newUi && state.isMobile;
-  void navHidden; // 作成ボタンの上下は HomePage の data-nav-hidden と globals.css の .rm-fab-bottom で行う
+  void navHidden; // 作成ボタンの上下は HomePage の --rm-nav-progress と globals.css の .rm-fab-bottom で行う
   // いちばん左の「すべて」と、アカウントと自分のアドレスを1列に並べたタブ（README §14.3。app/lib/accountTabs.ts）。
   // アドレスのタブが2つ以上のときだけ出す（そのときだけ「すべて」も並ぶ）
   // 並び替え・隠したタブは設定（共通設定 uiPrefs）。隠したタブのチャットは「すべて」に出る
@@ -503,8 +503,11 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
           </header>
           )}
 
-          {/* アドレスタブ・種類タブの2行。選択モードのアクションバーはこの2行の上にぴったり重ねる（一覧の位置が動かない） */}
-          <div className={`relative flex-shrink-0 ${documentScroll ? "sticky top-14 z-20 bg-surface" : ""}`}>
+          {/* アドレスタブ・種類タブの2行。選択モードのアクションバーはこの2行の上にぴったり重ねる（一覧の位置が動かない）。
+              スマホの新しいUIでは、ナビバーと同じように下へスクロールしたらヘッダーの下へ滑り込んで閉じ、
+              上へ戻したら出てくる（globals.css の .rm-tab-bar。ヘッダーは常時表示。2026-12-18）。
+              選択モード中はアクションバーを操作できるよう閉じない */}
+          <div className={`relative flex-shrink-0 ${documentScroll ? `sticky top-14 z-20 bg-surface ${state.selectionMode === "none" ? "rm-tab-bar" : ""}` : ""}`}>
           {/* 「すべて」とアカウントと自分のアドレスのピル（アカウントごとに主アドレス → エイリアス。横にスクロールできる1行）。
               選んでいるタブの紫のピルは滑って移る（一覧の横スワイプにも指で追随する）。選択モード中は切り替えない */}
           {showAccountTabs && (

@@ -13,7 +13,7 @@ import { SettingsModal } from "./components/modals/SettingsModal";
 import { WarningIcon } from "./components/ui";
 import { Button, Logo, Sheet, SheetFooter, SheetPage, Toast } from "./components/kit";
 import { isInsideComposeKeepOpen } from "./lib/composeKeepOpen";
-import { navHiddenOnScroll } from "./lib/navVisibility";
+import { navProgressOnScroll, navSnapTarget } from "./lib/navVisibility";
 import { markProgrammaticDocumentScroll } from "./lib/scrollPosition";
 
 export default function Home() {
@@ -37,14 +37,54 @@ export default function Home() {
   const recipientsOpen = !!selectedRoom && recipientsOpenRoom === selectedRoom;
   // 「Aa」で開く、すべての書式のバー（送信スペースを開いているときだけ出す）
   const [fullBarOpen, setFullBarOpen] = useState(false);
-  // スマホの新しいUI：下へスクロールしたらナビゲーションバーを隠す（ブラウザの下部バーと一緒。2026-12-18）
+  // スマホの新しいUI：下へスクロールしたらナビゲーションバーとタブバーを、Safari のツールバーと同じように
+  // スクロールの動きに追随して少しずつ引っ込める（2026-12-18）。進み具合（0〜1）は描き直しを避けるため
+  // CSS 変数 --rm-nav-progress に直接入れ、半分以上引っ込んだかどうか（押せなくする）と
+  // 全部引っ込んだかどうか（読み上げ・タブ移動から外す）だけを状態に持つ
   const [navHidden, setNavHidden] = useState(false);
+  const [navFullyHidden, setNavFullyHidden] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const navProgressRef = useRef(0);
+  const navSnapRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; raf: number | null }>({ timer: null, raf: null });
   const scrollTopsRef = useRef(new WeakMap<Element, number>());
+  const applyNavProgress = (progress: number) => {
+    navProgressRef.current = progress;
+    rootRef.current?.style.setProperty("--rm-nav-progress", String(progress));
+    setNavHidden(progress >= 0.5);
+    setNavFullyHidden(progress >= 1);
+  };
+  const cancelNavSnap = () => {
+    if (navSnapRef.current.timer) clearTimeout(navSnapRef.current.timer);
+    if (navSnapRef.current.raf) cancelAnimationFrame(navSnapRef.current.raf);
+    navSnapRef.current = { timer: null, raf: null };
+  };
+  // スクロールが止まったら半端な位置のままにせず、近いほうへ滑らかに寄せる（Safari のツールバーと同じ）
+  const scheduleNavSnap = (scrollTop: number) => {
+    cancelNavSnap();
+    const from = navProgressRef.current;
+    if (from <= 0 || from >= 1) return;
+    const target = navSnapTarget(from, scrollTop);
+    navSnapRef.current.timer = setTimeout(() => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { applyNavProgress(target); return; }
+      const startedAt = performance.now();
+      const step = (now: number) => {
+        const t = Math.min(1, (now - startedAt) / 260);
+        applyNavProgress(from + (target - from) * (1 - Math.pow(1 - t, 3)));
+        navSnapRef.current.raf = t < 1 ? requestAnimationFrame(step) : null;
+      };
+      navSnapRef.current.raf = requestAnimationFrame(step);
+    }, 140);
+  };
+  const onNavScroll = (prevTop: number, nextTop: number) => {
+    cancelNavSnap();
+    applyNavProgress(navProgressOnScroll(prevTop, nextTop, navProgressRef.current));
+    scheduleNavSnap(nextTop);
+  };
   // スマホの新しいUIは文書自体をスクロールさせる。枠の中だけスクロールさせると Safari は
   // ページのスクロールとみなさず、ツールバーが隠れず、ツールバーの下にもコンテンツが広がらない（2026-12-18 実機）
   const documentScroll = newUi && state.isMobile;
-  // 画面を切り替えたらナビバーは出し直す
-  useEffect(() => { setNavHidden(false); }, [pageType, state.selectedSender]);
+  // 画面を切り替えたらナビバーとタブバーは出し直す
+  useEffect(() => { cancelNavSnap(); applyNavProgress(0); }, [pageType, state.selectedSender]);
   // 文書スクロールでは前の画面の位置が残るので、検索・設定へ切り替えたら上端から出す
   // （一覧へ戻るときは一覧の位置の復元、メッセージ画面は最新への移動がそれぞれ行う）
   useEffect(() => {
@@ -52,7 +92,8 @@ export default function Home() {
     markProgrammaticDocumentScroll(0);
     window.scrollTo(0, 0);
   }, [documentScroll, pageType]);
-  // 文書スクロールの向きでナビバーを隠す／出す。位置の復元などプログラムからのスクロールでは切り替えない
+  // 文書スクロールの動きに追随してナビバーとタブバーを引っ込める／出す。
+  // 位置の復元などプログラムからのスクロールでは動かさない
   useEffect(() => {
     if (!documentScroll) return;
     let prev = window.scrollY;
@@ -62,12 +103,12 @@ export default function Home() {
       const markedAt = Number(root.dataset.rmProgrammaticScrollAt || 0);
       const markedY = Number(root.dataset.rmProgrammaticScrollY || NaN);
       if (Date.now() - markedAt < 400 && Math.abs(y - markedY) < 2) { prev = y; return; }
-      setNavHidden(h => navHiddenOnScroll(prev, y, h));
+      onNavScroll(prev, y);
       prev = y;
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, [documentScroll, pageType, state.selectedSender]);
+  }, [documentScroll, pageType, state.selectedSender]); // eslint-disable-line react-hooks/exhaustive-deps -- onNavScroll は ref と状態の更新だけを使う
   const onScrollCapture = (e: React.UIEvent) => {
     if (!newUi || !state.isMobile || documentScroll) return;
     const el = e.target as Element;
@@ -76,7 +117,7 @@ export default function Home() {
     const prev = scrollTopsRef.current.get(el);
     scrollTopsRef.current.set(el, el.scrollTop);
     if (prev === undefined) return;
-    setNavHidden(h => navHiddenOnScroll(prev, el.scrollTop, h));
+    onNavScroll(prev, el.scrollTop);
   };
   // 送信スペース以外を押したらたたむ。確認画面・モーダルの中を押したときはたたまない（送信スペースから開いたものを操作している途中のため）
   const setComposeActive = app.actions.setComposeActive;
@@ -121,7 +162,7 @@ export default function Home() {
   const bodyFindHighlight = state.findBarOpen && state.findBarSearchBody ? state.findBarKeyword : "";
 
   return (
-    <div data-nav-hidden={documentScroll && navHidden ? "1" : undefined}
+    <div ref={rootRef} data-nav-hidden={documentScroll && navHidden ? "1" : undefined}
       className={documentScroll
         ? "flex min-h-[100lvh] w-full bg-app overflow-x-clip text-fg-2 relative select-none"
         : "flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none"}
@@ -211,7 +252,7 @@ export default function Home() {
 {state.infoToast && !state.errorToast && <Toast>{state.infoToast}</Toast>}
 {state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>{state.errorToast}</Toast>}
 
-      {newUi && <NavBar app={app} hidden={navHidden} />}
+      {newUi && <NavBar app={app} hidden={navFullyHidden} />}
       {pageType === "search" && <SearchModal app={app} page navHidden={navHidden} />}
       {pageType === "settings" && <SettingsModal app={app} page navHidden={navHidden} />}
 

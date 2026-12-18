@@ -102,7 +102,7 @@ export function SearchModal({ app, page = false, navHidden = false }: { app: Mai
   const [renameValue, setRenameValue] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）。
-  // 検索ボタンの上下は HomePage の data-nav-hidden と globals.css の .rm-sticky-footer で行う
+  // 検索ボタンの上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
   const documentScroll = page && app.state.isMobile;
   void navHidden;
   const searchLoadRef = useRef({ isLoadingMoreChats: app.state.isLoadingMoreChats, chatStatusMessage: app.state.chatStatusMessage, actions: app.actions });

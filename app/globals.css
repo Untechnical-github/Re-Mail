@@ -213,16 +213,31 @@ html, body {
 .rm-toast-in { animation: rm-toast-in 220ms var(--ease-smooth); }
 
 /* スマホの新しいUI（文書スクロール。2026-12-18）：
-   下の操作要素はナビゲーションバーの表示・非表示に合わせて上下する。
+   ナビゲーションバーとタブバー（アドレス・種類のタブ）は、Safari のツールバーと同じように
+   スクロールの動きに追随して少しずつ引っ込む。進み具合（0＝全部出ている〜1＝全部引っ込んだ）は
+   HomePage が --rm-nav-progress に入れ、下の操作要素も同じ進み具合に合わせて上下する。
    fixed の下端は今見えている表示領域（Safari・Chrome の下部バーの上）を基準にするので、
-   下部バーの分（--rm-browser-bottom）は足さない。ナビバーが隠れたら下部バーのすぐ上まで下がる */
+   下部バーの分（--rm-browser-bottom）は足さない。ナビバーが引っ込んだら下部バーのすぐ上まで下がる */
 @media (max-width: 767px) {
-.rm-fab-bottom {
-  bottom: calc(5.75rem + env(safe-area-inset-bottom));
-  transition: bottom 300ms var(--ease-smooth), transform 220ms var(--ease-smooth), background-color 220ms var(--ease-smooth), opacity 220ms var(--ease-smooth);
+/* ナビバー：進み具合の分だけ下へずらす。全部引っ込んだときは影も含めて画面外に出る量にする */
+.rm-nav-bar {
+  transform: translateY(calc(var(--rm-nav-progress, 0) * (100% + env(safe-area-inset-bottom) + 4rem)));
+  will-change: transform;
 }
-[data-nav-hidden="1"] .rm-fab-bottom {
-  bottom: calc(1rem + env(safe-area-inset-bottom));
+/* タブバー：進み具合の分だけ上へずらし、常時表示のヘッダー（z-30）の下へ滑り込ませる。
+   場所はそのまま残すので一覧の位置は動かず、引っ込んだ分だけ一覧の行が見えるようになる */
+.rm-tab-bar {
+  transform: translateY(calc(var(--rm-nav-progress, 0) * -100%));
+  will-change: transform;
+}
+/* 半分以上引っ込んだら押せなくする（半端に見えている部分を誤って押さないため） */
+[data-nav-hidden="1"] .rm-nav-bar,
+[data-nav-hidden="1"] .rm-tab-bar {
+  pointer-events: none;
+}
+.rm-fab-bottom {
+  bottom: calc(5.75rem - 4.75rem * var(--rm-nav-progress, 0) + env(safe-area-inset-bottom));
+  transition: transform 220ms var(--ease-smooth), background-color 220ms var(--ease-smooth), opacity 220ms var(--ease-smooth);
 }
 /* 文書スクロールの画面の下部に貼り付くフッター・入力欄。
    ナビバーの分の余白を内側に取り、ナビバーが隠れたら余白も縮む（中身は下部バーと重ならない）。
@@ -235,8 +250,7 @@ html, body {
   isolation: isolate;
   background: transparent;
   border-top-color: transparent;
-  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
-  transition: padding-bottom 300ms var(--ease-smooth);
+  padding-bottom: calc(5.5rem - 4.75rem * var(--rm-nav-progress, 0) + env(safe-area-inset-bottom));
 }
 .rm-sticky-footer::before {
   content: "";
@@ -246,10 +260,7 @@ html, body {
   background: var(--rm-app);
   border-top: 1px solid var(--rm-line);
 }
-[data-nav-hidden="1"] .rm-sticky-footer {
-  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
-}
 @media (prefers-reduced-motion: reduce) {
-  .rm-fab-bottom, .rm-sticky-footer { transition: none; }
+  .rm-fab-bottom { transition: none; }
 }
 }

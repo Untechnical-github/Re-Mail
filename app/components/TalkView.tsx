@@ -107,7 +107,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     // eslint-disable-next-line react-hooks/exhaustive-deps -- フォーカスの移動と、読み込みボタンで出したときだけ追う
   }, [state.findBarOpen, state.findBarMatchIndex, state.revealedCrossPrompts]);
   // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）。
-  // 入力欄の上下は HomePage の data-nav-hidden と globals.css の .rm-sticky-footer で行う
+  // 入力欄の上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
   const documentScroll = newUi && state.isMobile;
   void navHidden;
   const docScrollRef = useRef<{ room: string | null; height: number; nearBottom: boolean }>({ room: null, height: 0, nearBottom: true });
