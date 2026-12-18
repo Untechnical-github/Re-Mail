@@ -71,7 +71,14 @@ export function toggleAllKeys(selected: ReadonlySet<string>, keys: readonly stri
   return next;
 }
 
-// 表示中の keys がすべて選ばれているか（全選択のトグル用。keys が空なら false）
+// 全選択：表示中の keys をすべて選ぶ（解除はしない。解除はアクションバーのキャンセル。2026-12-18）
+export function selectAllKeys(selected: ReadonlySet<string>, keys: readonly string[]): Set<string> {
+  const next = new Set(selected);
+  keys.forEach(k => next.add(k));
+  return next;
+}
+
+// 表示中の keys がすべて選ばれているか（keys が空なら false）
 export function allKeysSelected(selected: Iterable<string>, keys: readonly string[]): boolean {
   const set = new Set(selected);
   return keys.length > 0 && keys.every(k => set.has(k));

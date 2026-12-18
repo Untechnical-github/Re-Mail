@@ -7,7 +7,6 @@ import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import { shouldShowActionBar } from "../lib/accountTabs";
 import { isChatActionRestricted, actionBarTabState } from "../lib/chatListUi";
-import { allKeysSelected } from "../lib/searchSelection";
 import { Toast } from "./kit";
 
 // field/matchCountBefore/activeField/activeIndex は、メッセージ画面の検索バーで
@@ -548,17 +547,15 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
     ? ACTION_BAR_ROW
     : "flex flex-wrap px-2 pt-1 pb-4 gap-0.5";
 
-  // 全選択のトグル：表示中がすべて選ばれている状態で押したら選択を解除し、選択モードを抜ける（キャンセルボタンは廃止）
+  // 全選択は選択するだけ（解除はしない）。解除して選択モードを抜けるのは左のキャンセル（2026-12-18 本人指示）
   const handleSelectAll = () => {
     if (isChat) {
       // 現在表示中のタブ（個人 / グループ / フィルター）に含まれるチャットだけを対象にする
       const allIds = app.computed.listForChatTab(app.state.activeChatTab, app.state.activeAccountTab);
-      if (isAnySelection && allKeysSelected(selectedIds, allIds)) { safeBack(); return; }
       if (!isAnySelection) enterSelectionMode("chat", allIds[0]);
       setSelectedIds(allIds);
     } else {
       const allIds = (app.state.selectedSender ? (app.computed.groupedEmails[app.state.selectedSender] || []) : []).map((e) => e.id);
-      if (isAnySelection && allKeysSelected(selectedIds, allIds)) { safeBack(); return; }
       if (!isAnySelection) enterSelectionMode("msg", allIds[0]);
       setSelectedIds(allIds);
     }
@@ -589,7 +586,11 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
       {shouldShowActionBar(selectionMode, isChat) && (
       <ActionBarShell className={containerClass} rowClassName={rowClass} count={showBanner ? selectedIds.length : undefined} onClick={(e) => e.stopPropagation()}>
 
-      {/* 全選択 */}
+      {/* キャンセル（選択を解除して選択モードを抜ける。全選択の左。2026-12-18） */}
+      <button onClick={() => safeBack()} className={`${btnBase} ${plainBtn}`}>
+        {renderLabel("キャンセル", <CloseIcon className={iconSize} />)}
+      </button>
+      {/* 全選択（選択するだけ。解除はキャンセル） */}
       <button onClick={handleSelectAll} className={`${btnBase} ${plainBtn}`}>
         {renderLabel("全選択", <SelectAllIcon className={iconSize} />)}
       </button>

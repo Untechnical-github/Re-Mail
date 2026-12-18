@@ -67,12 +67,34 @@ export function SettingsModal({ app, page = false }: { app: MailAppHook; page?: 
     if (extra > 0 || settingsDepthOf(window.history.state) >= 0) window.history.go(-(stack.length + extra));
   };
   const pages = <SettingsPages app={app} stack={stack} push={push} replace={replace} back={back} backTo={backTo} />;
+  // PCの新しいUI：設定の最初の画面はチャット一覧の位置（380px）に置き、＞で開いた次の画面はその右側に開く（2026-12-18）。
+  // 左の最初の画面から別の項目を選んだら、右側はその画面に置き換わる。深い画面は右側の中で進み、←で戻る
+  const column = page && !app.state.isMobile;
+  const rootPush = (next: SettingsPage) => {
+    setStack([ROOT, next]);
+    window.history.pushState({ action: "modal", page: "settings", settingsDepth: 1, ...(modal.historySid ? { sid: modal.historySid } : {}) }, "", href());
+  };
   return (
-    <SheetNavContext.Provider value={{ closeAll, page }}>
-      {page ? (
-        // 新しいUI：モーダルではなく普通の画面（× は無く、ナビバーと ← で行き来する。2026-12-18）
+    <SheetNavContext.Provider value={{ closeAll, page, backOnlyHeader: column }}>
+      {column ? (
+        <div className="flex h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()}>
+          <section aria-label="設定" className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line bg-surface">
+            <SettingsPages app={app} stack={[ROOT]} push={rootPush} replace={replace} back={back} backTo={backTo} />
+          </section>
+          <section className="flex-1 min-w-0 h-full min-h-0 flex flex-col relative">
+            {stack.length > 1 ? pages : (
+              <>
+                <div aria-hidden="true" className="min-h-14 flex-shrink-0 border-b border-line bg-glass backdrop-blur-xl backdrop-saturate-150" />
+                <div className="flex-1 flex items-center justify-center text-faint font-bold">左の項目を選んでください</div>
+              </>
+            )}
+          </section>
+        </div>
+      ) : page ? (
+        // 新しいUI：モーダルではなく普通の画面（× は無く、ナビバーと ← で行き来する。2026-12-18）。
+        // スマホはナビゲーションバーとブラウザの下部バーの分のスペースを下に確保する
         <div className="flex-1 min-w-0 h-full flex justify-center bg-app" onClick={(e) => e.stopPropagation()}>
-          <div className={`w-full max-w-2xl h-full min-h-0 flex flex-col relative ${app.state.isMobile ? "pb-[calc(5.5rem+env(safe-area-inset-bottom))]" : ""}`}>{pages}</div>
+          <div className={`w-full max-w-2xl h-full min-h-0 flex flex-col relative ${app.state.isMobile ? "pb-[calc(5.5rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]" : ""}`}>{pages}</div>
         </div>
       ) : (
         <Sheet page onClose={closeAll} label="設定" className="sm:max-w-lg">{pages}</Sheet>

@@ -220,15 +220,26 @@ export function Sheet({ open = true, onClose, label, className, children, z = "z
 // × と ← は同じ大きさ（44px の丸いボタン・20px のアイコン）。設定・検索は SheetNavContext で「全体を閉じる」を渡し、
 // 中の画面（移動先・削除の確認・ラベル）は ← でその画面だけを閉じて親に戻り、× で全体を閉じる。
 // ∨の選択肢と日付選択は「モーダルの上のモーダル」で、← は無く、× はその上のモーダルだけを閉じる（下の設定・検索は閉じない。2026-12-15）
-export type SheetNav = { closeAll: () => void; page?: boolean };
+export type SheetNav = { closeAll: () => void; page?: boolean; backOnlyHeader?: boolean };
 export const SheetNavContext = createContext<SheetNav | null>(null);
 const NAV_BUTTON = "w-11 h-11 inline-flex items-center justify-center rounded-full text-muted hover:text-fg hover:bg-hover focus-visible:bg-hover transition flex-shrink-0";
 const NavBackIcon = () => <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12.5 4L6.5 10l6 6" /></svg>;
 const NavCloseIcon = () => <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 5l10 10M15 5L5 15" /></svg>;
-export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }: { title: ReactNode; onBack?: () => void; onClose?: () => void; closeLabel?: string }) {
+export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる", backOnly: backOnlyProp }: { title: ReactNode; onBack?: () => void; onClose?: () => void; closeLabel?: string; backOnly?: boolean }) {
   const nav = useContext(SheetNavContext);
+  const backOnly = backOnlyProp ?? nav?.backOnlyHeader ?? false;
   // 新しいUIの普通の画面（page）では × を出さない（ナビバーと ← で行き来する。2026-12-18）
   const close = onClose ?? (nav?.page ? undefined : nav?.closeAll);
+  // PCの新しいUIのカラム（チャット一覧・検索・設定）は、ヘッダーに「＜」だけを出す（2026-12-18 本人指示）。
+  // ロゴはナビゲーションバーの位置に固定し、画面名は出さない。戻る先が無くても高さは保つ（ヘッダーは常に表示）
+  if (backOnly) {
+    return (
+      <div className="flex items-center gap-1 px-2 min-h-14 flex-shrink-0 border-b border-line bg-glass backdrop-blur-xl backdrop-saturate-150">
+        {onBack ? <button type="button" aria-label="戻る" title="戻る" onClick={onBack} className={NAV_BUTTON}><NavBackIcon /></button> : <span aria-hidden="true" className="w-11 h-11" />}
+        <h2 className="sr-only">{title}</h2>
+      </div>
+    );
+  }
   return (
     <div className="flex items-center gap-1 px-2 py-1.5 flex-shrink-0">
       {onBack ? <button type="button" aria-label="戻る" title="戻る" onClick={onBack} className={NAV_BUTTON}><NavBackIcon /></button> : <span aria-hidden="true" className="w-2" />}
@@ -243,10 +254,10 @@ export function useSubSheetNav(close: () => void): { onBack?: () => void; onClos
   return nav ? { onBack: close, onClose: nav.closeAll } : { onClose: close };
 }
 // 1画面（見出し・スクロールする中身・フッター）。Sheet の page と組む
-export function SheetPage({ title, onBack, onClose, footer, children, bodyClassName }: { title: ReactNode; onBack?: () => void; onClose?: () => void; footer?: ReactNode; children: ReactNode; bodyClassName?: string }) {
+export function SheetPage({ title, onBack, onClose, footer, children, bodyClassName, backOnly }: { title: ReactNode; onBack?: () => void; onClose?: () => void; footer?: ReactNode; children: ReactNode; bodyClassName?: string; backOnly?: boolean }) {
   return (
     <>
-      <SheetHeader title={title} onBack={onBack} onClose={onClose} />
+      <SheetHeader title={title} onBack={onBack} onClose={onClose} backOnly={backOnly} />
       <div className={cx("flex-1 min-h-0 overflow-y-auto overscroll-contain", bodyClassName ?? "px-4 pt-2 pb-4")}>{children}</div>
       {footer}
     </>
@@ -274,10 +285,13 @@ export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]",
   // 普通の画面の上に重ねるシートは ← だけで閉じる（× で画面ごと閉じない）
   const subNav = closeSelfOnly ? { onBack: onBack ?? onClose, onClose } : pageNav ? { onBack: onClose } : nav;
   useBackCloses(open, onClose, !!useContext(SheetNavContext));
+  const parentNav = useContext(SheetNavContext);
   return (
+    <SheetNavContext.Provider value={parentNav ? { ...parentNav, backOnlyHeader: false } : parentNav}>
     <Sheet open={open} onClose={onClose} label={label} z={z} page className={className}>
       {bare ? <><SheetHeader title={label} {...subNav} />{children}</> : <SheetPage title={label} {...subNav} footer={footer}>{children}</SheetPage>}
     </Sheet>
+    </SheetNavContext.Provider>
   );
 }
 

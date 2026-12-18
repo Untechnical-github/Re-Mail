@@ -13,6 +13,7 @@ import { SettingsModal } from "./components/modals/SettingsModal";
 import { WarningIcon } from "./components/ui";
 import { Button, Logo, Sheet, SheetFooter, SheetPage, Toast } from "./components/kit";
 import { isInsideComposeKeepOpen } from "./lib/composeKeepOpen";
+import { navHiddenOnScroll } from "./lib/navVisibility";
 
 export default function Home() {
   const app = useMailApp();
@@ -20,6 +21,8 @@ export default function Home() {
   // 画面の形（もともとのUI／新しいUI。端末ごとに設定で選ぶ。2026-12-18）
   const [uiVariant] = useUiVariant();
   const newUi = uiVariant === "new";
+  // 新しいUIでは検索・設定はモーダルではなく普通の画面（ホーム・検索・設定をナビバーで切り替える。2026-12-18）
+  const pageType = newUi && (state.modal?.type === "search" || state.modal?.type === "settings") ? state.modal.type : null;
 
   // Shift+クリック範囲選択用の最終クリックインデックス
   const lastChatIdxRef = useRef<number>(-1);
@@ -33,6 +36,20 @@ export default function Home() {
   const recipientsOpen = !!selectedRoom && recipientsOpenRoom === selectedRoom;
   // 「Aa」で開く、すべての書式のバー（送信スペースを開いているときだけ出す）
   const [fullBarOpen, setFullBarOpen] = useState(false);
+  // スマホの新しいUI：下へスクロールしたらナビゲーションバーを隠す（ブラウザの下部バーと一緒。2026-12-18）
+  const [navHidden, setNavHidden] = useState(false);
+  const scrollTopsRef = useRef(new WeakMap<Element, number>());
+  // 画面を切り替えたらナビバーは出し直す
+  useEffect(() => { setNavHidden(false); }, [pageType, state.selectedSender]);
+  const onScrollCapture = (e: React.UIEvent) => {
+    if (!newUi || !state.isMobile) return;
+    const el = e.target as Element;
+    if (!(el instanceof Element) || el === document.documentElement) return;
+    const prev = scrollTopsRef.current.get(el);
+    scrollTopsRef.current.set(el, el.scrollTop);
+    if (prev === undefined) return;
+    setNavHidden(h => navHiddenOnScroll(prev, el.scrollTop, h));
+  };
   // 送信スペース以外を押したらたたむ。確認画面・モーダルの中を押したときはたたまない（送信スペースから開いたものを操作している途中のため）
   const setComposeActive = app.actions.setComposeActive;
   useEffect(() => {
@@ -59,10 +76,9 @@ export default function Home() {
     </div>
   );
 
-  // 新しいUIでは検索・設定はモーダルではなく普通の画面（ホーム・検索・設定をナビバーで切り替える。2026-12-18）
-  const pageType = newUi && (state.modal?.type === "search" || state.modal?.type === "settings") ? state.modal.type : null;
   const showChatList = !pageType && (!state.isMobile || !state.selectedSender);
-  const showTalk = !pageType && (!state.isMobile || state.selectedSender);
+  // PCの新しいUIでは、検索カラムの右側にメッセージ画面を開く（設定は右側が次の画面のカラム。2026-12-18）
+  const showTalk = (!pageType || (pageType === "search" && !state.isMobile)) && (!state.isMobile || state.selectedSender);
 
   const selectedGroupConfig = state.selectedSender ? state.chatConfigs[state.selectedSender] : undefined;
   // 本文に何か書いてあるか、返信欄にキャレットがあるときだけ、送信元・送信先・返信元・件名を出す（PC・スマホ共通）
@@ -77,7 +93,7 @@ export default function Home() {
   const bodyFindHighlight = state.findBarOpen && state.findBarSearchBody ? state.findBarKeyword : "";
 
   return (
-    <div className="flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none" onClick={actions.handleBackgroundClick}>
+    <div className="flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none" onClick={actions.handleBackgroundClick} onScrollCapture={onScrollCapture}>
 <Modals app={app} pageMode={!!pageType} />
 {!pageType && <SearchModal app={app} />}
 <EmailModal app={app} />
@@ -163,7 +179,7 @@ export default function Home() {
 {state.infoToast && !state.errorToast && <Toast>{state.infoToast}</Toast>}
 {state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>{state.errorToast}</Toast>}
 
-      {newUi && <NavBar app={app} />}
+      {newUi && <NavBar app={app} hidden={navHidden} />}
       {pageType === "search" && <SearchModal app={app} page />}
       {pageType === "settings" && <SettingsModal app={app} page />}
 
@@ -179,6 +195,7 @@ export default function Home() {
           selectedGroupConfig={selectedGroupConfig}
           subjectFindHighlight={subjectFindHighlight}
           bodyFindHighlight={bodyFindHighlight}
+          newUi={newUi}
           composer={
             <Composer
               app={app}

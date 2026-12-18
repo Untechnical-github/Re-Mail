@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo, type TouchEvent } from "react";
-import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, ReadIcon, StarIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
+import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, CloseIcon, ReadIcon, StarIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
 import { searchBoxDefaults } from "../../lib/visibleBoxes";
 import { decodeRoomKey, keysOf, type RoomKeyStr } from "../../lib/roomKey";
 import { mailIdentity } from "../../lib/historySync";
@@ -13,7 +13,7 @@ import { pickFilter, pickSummary, pickedOf, togglePick } from "../../lib/searchP
 import { customTabName, customTabValue } from "../../lib/customTabs";
 import { labelTabDisplayName } from "../../lib/labelTabs";
 import { ALL_ACCOUNT_TAB } from "../../lib/accountTabs";
-import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, toggleAllKeys, toggleKey, selectionKind, canToggleKind, singleMail, singleRoom, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
+import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, selectAllKeys, toggleKey, selectionKind, canToggleKind, singleMail, singleRoom, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { SearchConditionForm } from "./AdvancedConditionsEditor";
 import { planServerSearch, targetQuery } from "../../lib/searchQuery";
@@ -365,13 +365,14 @@ export function SearchModal({ app, page = false }: { app: MailAppHook; page?: bo
   // そのため、検索モーダルの履歴エントリは openChat 側で同期的に replaceState して片付ける
   // （jumpToSearchResult も同様の仕組みで検索バー用エントリを扱う）
   const handleOpenChat = (room: RoomKeyStr) => {
+    if (page && !app.state.isMobile) { openChat(room); return; }
     setModal(null);
     const cameFromModal = typeof window !== "undefined" && window.history.state?.action === "modal";
     openChat(room, { replaceHistory: cameFromModal });
   };
 
   const handleJumpToMessage = (room: RoomKeyStr, msgId: string, field: "subject" | "body") => {
-    jumpToSearchResult(room, msgId, hlWord, field);
+    jumpToSearchResult(room, msgId, hlWord, field, page && !app.state.isMobile);
   };
 
   // 選んだものの種類（チャットかメール。最初に選んだ種類で固定し、もう一方のチェックは押せない）
@@ -593,8 +594,12 @@ export function SearchModal({ app, page = false }: { app: MailAppHook; page?: bo
     const roomEmailsN = chosen.length;
     return (
       <ActionBarShell className={ACTION_BAR_COVER} count={n}>
+          {/* キャンセル（選択をすべて解除。全選択の左。2026-12-18） */}
+          <ActionBarButton plain label="キャンセル" icon={<CloseIcon className={ACTION_BAR_ICON} />}
+            onClick={() => { setSelectedRooms(new Set()); setSelected(new Set()); setBulkPanel("none"); }} />
+          {/* 全選択は選択するだけ（解除はキャンセル） */}
           <ActionBarButton plain label="全選択" icon={<SelectAllIcon className={ACTION_BAR_ICON} />} disabled={uniqueKeys.length === 0}
-            onClick={() => (isRoom ? setSelectedRooms(prev => toggleAllKeys(prev, uniqueKeys)) : setSelected(prev => toggleAllKeys(prev, uniqueKeys)))} />
+            onClick={() => (isRoom ? setSelectedRooms(prev => selectAllKeys(prev, uniqueKeys)) : setSelected(prev => selectAllKeys(prev, uniqueKeys)))} />
           {isRoom ? (
             <>
               {/* チャット：一覧のアクションバーと同じ並び（名前変更は1件） */}
@@ -628,9 +633,7 @@ export function SearchModal({ app, page = false }: { app: MailAppHook; page?: bo
   const noResults = !!applied && resultCount === 0;
 
   const inResults = view === "results" && !!applied;
-  const content = (<>
-      {!inResults ? (
-        <>
+  const conditionContent = (<>
         <SheetHeader title="検索" />
         <div className="flex-1 overflow-y-auto overscroll-contain min-h-0">
           {/* 「キーワード」の見出しの下に欄、その下に∨[対象]・∨[含む／含まない]。上に余白を取り、フォーカスの輪がスクロール領域の上端で見切れないようにする。
@@ -680,9 +683,8 @@ export function SearchModal({ app, page = false }: { app: MailAppHook; page?: bo
         <SheetFooter>
           <Button onClick={() => { void runSearch(); }} disabled={isServerSearching || !canSearch}>{isServerSearching ? "検索中…" : "検索"}</Button>
         </SheetFooter>
-        </>
-      ) : (
-        <>
+  </>);
+  const resultsContent = (<>
         {/* 検索結果専用画面：左上 ← で条件へ、右上 × で検索全体を閉じる（入力欄などの条件の項目は出さない） */}
         <SheetHeader title="検索結果" onBack={leaveResults} />
         {/* 並び順の行（選択時はアクションバーを重ねる）はスクロール領域の外に固定する。結果をスクロールしても上下に動かない（2026-12-16） */}
@@ -727,8 +729,8 @@ export function SearchModal({ app, page = false }: { app: MailAppHook; page?: bo
           )}
           </div>
         </div>
-        </>
-      )}
+  </>);
+  const overlays = (<>
       {/* 移動先（選ぶとそのまま移す。主ボタンが無いので、フッターのボタンは置かない。← で検索に戻る。2026-12-17 に復活） */}
       <SubSheet open={bulkPanel === "move" && kind !== null} onClose={() => setBulkPanel("none")} label="移動先">
           {([["INBOX", "受信箱"], ["ARCHIVE", "アーカイブ"], ["SPAM", "迷惑メール"], ["TRASH", "ゴミ箱"]] as const).map(([d, label]) => (
@@ -774,13 +776,31 @@ export function SearchModal({ app, page = false }: { app: MailAppHook; page?: bo
             nav={{ onBack: () => setForwardMsg(null), onCloseAll: page ? undefined : handleClose, onForwarded: () => { handleClose(); } }} />
         </Sheet>
       )}
-    </>);
+  </>);
+  const content = (<>{!inResults ? conditionContent : resultsContent}{overlays}</>);
+  // PCの新しいUI：条件はチャット一覧の位置（380px）、結果はその右側のカラムに開く（2026-12-18）
+  const column = page && !app.state.isMobile;
+
   return (
-    <SheetNavContext.Provider value={{ closeAll: handleClose, page }}>
-      {page ? (
-        // 新しいUI：モーダルではなく普通の画面（× は無く、ナビバーと ← で行き来する。2026-12-18）
+    <SheetNavContext.Provider value={{ closeAll: handleClose, page, backOnlyHeader: column }}>
+      {column ? (
+        <div className="flex h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()}>
+          <section aria-label="検索" className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line bg-surface">{conditionContent}</section>
+          <section aria-label="検索結果" className="w-[380px] flex-shrink-0 h-full min-h-0 flex flex-col relative border-r border-line">
+            {inResults ? resultsContent : (
+              <>
+                <div aria-hidden="true" className="min-h-14 flex-shrink-0 border-b border-line bg-glass backdrop-blur-xl backdrop-saturate-150" />
+                <div className="flex-1 flex items-center justify-center text-faint font-bold px-4 text-center">条件を選んで検索してください</div>
+              </>
+            )}
+          </section>
+          {overlays}
+        </div>
+      ) : page ? (
+        // 新しいUI：モーダルではなく普通の画面（× は無く、ナビバーと ← で行き来する。2026-12-18）。
+        // スマホはナビゲーションバーとブラウザの下部バーの分のスペースを下に確保する
         <div className="flex-1 min-w-0 h-full flex justify-center bg-app" onClick={(e) => e.stopPropagation()}>
-          <div className={`w-full max-w-3xl h-full min-h-0 flex flex-col relative ${app.state.isMobile ? "pb-[calc(5.5rem+env(safe-area-inset-bottom))]" : ""}`}>{content}</div>
+          <div className={`w-full max-w-3xl h-full min-h-0 flex flex-col relative ${app.state.isMobile ? "pb-[calc(5.5rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]" : ""}`}>{content}</div>
         </div>
       ) : (
         <Sheet page onClose={handleClose} label="検索" className="min-h-[60dvh]">{content}</Sheet>

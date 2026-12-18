@@ -436,43 +436,47 @@ export function ChatList({ app, lastChatIdxRef, newUi = false }: { app: MailAppH
     );
   };
 
-  const openModal = (type: "search" | "settings" | "account_menu") => {
+  const openModal = (type: "search" | "settings") => {
     actions.setModal({ type, targetMode: "all_chats", targets: [] });
     window.history.pushState({ action: "modal" }, "", window.location.href);
   };
 
   return (
         <aside className={`${state.isMobile ? 'w-full' : 'w-[380px] border-r'} border-line bg-surface flex flex-col h-full min-h-0 cursor-pointer`}>
-          {/* ヘッダー：左に戻るボタンの場所を常に空けてその右にロゴ（選択モードで戻るが出てもロゴが動かない。2026-12-17）、右に検索・設定・アカウント */}
-          <header className="flex items-center justify-between gap-2 pl-2 pr-2 min-h-14 bg-glass backdrop-blur-xl backdrop-saturate-150 cursor-default" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-1 min-w-0">
+          {/* ヘッダーは常に表示する。アカウントアイコンは出さない（2026-12-18）。
+              新しいUIのPCはロゴがナビバーに固定されるので、ここは「＜」だけ（選択モードのときだけ）。
+              新しいUIのスマホはロゴだけ（選択の解除はアクションバーのキャンセル）。
+              もともとのUIはロゴと検索・設定（選択モードでは戻る） */}
+          {newUi && !state.isMobile ? (
+            <header className="flex items-center gap-1 px-2 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 border-b border-line cursor-default" onClick={(e) => e.stopPropagation()}>
               {state.selectionMode !== "none" ? (
+                <IconButton label="選択をやめる" onClick={() => actions.safeBack()}>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6"><path d="M15 5l-7 7 7 7" /></svg>
+                </IconButton>
+              ) : <span aria-hidden="true" className="w-11 h-11" />}
+            </header>
+          ) : (
+          <header className="flex items-center justify-between gap-2 pl-2 pr-2 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 cursor-default" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-1 min-w-0">
+              {!newUi && state.selectionMode !== "none" ? (
                 <IconButton label="選択をやめる" onClick={() => actions.safeBack()}>
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6"><path d="M15 5l-7 7 7 7" /></svg>
                 </IconButton>
               ) : <span className="w-9 h-9 pointer-coarse:w-tap pointer-coarse:h-tap flex-shrink-0" aria-hidden="true" />}
               <h1><Logo className="text-[1.75rem] leading-none" /></h1>
             </div>
+            {!newUi && (
             <div className="flex items-center">
-              {/* 新しいUIでは検索・設定はナビゲーションバーにあるので、ヘッダーには出さない */}
-              {!newUi && (<>
               <IconButton label="検索" onClick={() => openModal("search")}>
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clipRule="evenodd" /></svg>
               </IconButton>
               <IconButton label="設定" onClick={() => openModal("settings")}>
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor"><path fillRule="evenodd" d="M11.078 2.25c-.917 0-1.699.663-1.85 1.567L9.05 4.889c-.02.12-.115.26-.297.348a7.493 7.493 0 00-.986.57c-.166.115-.334.126-.45.083L6.3 5.508a1.875 1.875 0 00-2.282.819l-.922 1.597a1.875 1.875 0 00.432 2.385l.84.692c.095.078.17.229.154.43a7.598 7.598 0 000 1.139c.015.2-.059.352-.153.43l-.841.692a1.875 1.875 0 00-.432 2.385l.922 1.597a1.875 1.875 0 002.282.818l1.019-.382c.115-.043.283-.031.45.082.312.214.641.405.985.57.182.088.277.228.297.35l.178 1.071c.151.904.933 1.567 1.85 1.567h1.844c.916 0 1.699-.663 1.85-1.567l.178-1.072c.02-.12.114-.26.297-.349.344-.165.673-.356.985-.57.167-.114.335-.125.45-.082l1.02.382a1.875 1.875 0 002.28-.819l.923-1.597a1.875 1.875 0 00-.432-2.385l-.84-.692c-.095-.078-.17-.229-.154-.43a7.614 7.614 0 000-1.139c-.016-.2.059-.352.153-.43l.84-.692c.708-.582.891-1.59.433-2.385l-.922-1.597a1.875 1.875 0 00-2.282-.818l-1.02.382c-.114.043-.282.031-.449-.083a7.49 7.49 0 00-.985-.57c-.183-.087-.277-.227-.297-.348l-.179-1.072a1.875 1.875 0 00-1.85-1.567h-1.843ZM12 15.75a3.75 3.75 0 100-7.5 3.75 3.75 0 000 7.5Z" clipRule="evenodd" /></svg>
               </IconButton>
-              </>)}
-              <IconButton label="アカウント" onClick={() => openModal("account_menu")}>
-                <img
-                  src={auth.session?.user?.image || `/api/avatar?name=${encodeURIComponent(auth.session?.user?.name || "U")}`}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  className="w-8 h-8 rounded-full"
-                />
-              </IconButton>
             </div>
+            )}
           </header>
+          )}
 
           {/* アドレスタブ・種類タブの2行。選択モードのアクションバーはこの2行の上にぴったり重ねる（一覧の位置が動かない） */}
           <div className="relative flex-shrink-0">

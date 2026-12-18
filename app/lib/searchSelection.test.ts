@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Email } from "../types/email";
 import { getFindBarBoxKey } from "./filterMatch";
-import { selectedEmails, bulkTargets, bulkCount, allStarred, allRead, toggleKey, toggleAllKeys, allKeysSelected, selectionKind, canToggleKind, singleMail, singleRoom } from "./searchSelection";
+import { selectedEmails, bulkTargets, bulkCount, allStarred, allRead, toggleKey, toggleAllKeys, selectAllKeys, allKeysSelected, selectionKind, canToggleKind, singleMail, singleRoom } from "./searchSelection";
 
 const ME = "me@example.com", B = "b@example.com";
 const mail = (id: string, labelIds: string[], accountId = ME, extra: Partial<Email> = {}): Email => ({ id, threadId: id, subject: "s", from: "a@example.com", to: ME, date: "", body: "", snippet: "", labelIds, accountId, ...extra });
@@ -48,7 +48,14 @@ describe("送信済みのメールのアーカイブ（2026-12-15 本番の確�
   });
 });
 
-describe("allKeysSelected（全選択のトグル：全部選んだ状態でもう一度押すと解除）", () => {
+describe("selectAllKeys（全選択は選択するだけ。解除はキャンセル）", () => {
+  it("すべて選ばれていても解除しない", () => {
+    expect([...selectAllKeys(new Set(["a", "b"]), ["a", "b"])].sort()).toEqual(["a", "b"]);
+    expect([...selectAllKeys(new Set(["c"]), ["a", "b"])].sort()).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("allKeysSelected（表示中のすべてが選ばれているか）", () => {
   it("表示中がすべて選ばれているときだけ true。空・一部は false", () => {
     expect(allKeysSelected(["a", "b"], ["a", "b"])).toBe(true);
     expect(allKeysSelected(["a", "b", "c"], ["a", "b"])).toBe(true);

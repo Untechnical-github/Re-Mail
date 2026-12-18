@@ -63,7 +63,7 @@ function hasTextSelectionIn(el: Element): boolean {
 }
 
 // トーク画面（見出し・ページ内検索・スターの帯・メッセージ一覧。入力欄は composer として受け取って下に置く）。README §14.4
-export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupConfig, subjectFindHighlight, bodyFindHighlight, composer }: {
+export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupConfig, subjectFindHighlight, bodyFindHighlight, composer, newUi = false }: {
   app: MailAppHook;
   lastMsgIdxRef: MutableRefObject<number>;
   collapseCompose: () => void;
@@ -71,6 +71,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   subjectFindHighlight: string;
   bodyFindHighlight: string;
   composer: ReactNode;
+  newUi?: boolean;
 }) {
   const { auth, state, actions, computed } = app;
   // 開いているチャットのトークに出すメール：個人チャット・グループは全メール、ほかのタブはそのタブの対象メールだけ（lib/chatTabEmails.ts）。
@@ -141,7 +142,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     const pinned = !!state.chatConfigs[room]?.isPinned;
     const archived = actions.isArchivedRoom(room);
     const items: MenuItem[] = [];
-    if (state.isMobile) {
+    if (state.isMobile && !newUi) {
       items.push(
         { key: "settings", label: "設定", icon: <SettingsIcon className={icon} />, onSelect: () => openAppModal("settings") },
         {
@@ -287,8 +288,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     // 自分のアドレスが2つ以上あるアカウントでは、このチャットの自分のアドレスを小さく出す
     const showOwn = full && actions.ownAddressesFor(acct).length > 1;
     return (
-      <header className="flex items-center gap-1 pl-1 pr-1 min-h-14 bg-glass backdrop-blur-xl backdrop-saturate-150 border-b border-line z-10 cursor-default" onClick={(e) => e.stopPropagation()}>
-        {state.isMobile ? <IconButton label="戻る" onClick={() => actions.safeBack()}><BackIcon /></IconButton> : <span className="w-2" aria-hidden="true" />}
+      <header className="flex items-center gap-1 pl-1 pr-1 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 border-b border-line z-10 cursor-default" onClick={(e) => e.stopPropagation()}>
+        {/* スマホの新しいUIではチャット画面のヘッダーに「＜」を出さない（一覧へはナビバーのホーム。2026-12-18） */}
+        {state.isMobile && !newUi ? <IconButton label="戻る" onClick={() => actions.safeBack()}><BackIcon /></IconButton> : <span className="w-2" aria-hidden="true" />}
         <Avatar name={name} className="w-10 h-10 text-base" />
         <div className="flex-1 min-w-0 ml-1.5">
           <h2 className="font-bold text-base pointer-coarse:text-[1.0625rem] leading-tight truncate text-fg">{name}</h2>
@@ -325,7 +327,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   return (
         <main
           ref={mainRef}
-          className={`${state.isMobile ? 'w-full' : 'flex-1'} flex flex-col bg-app relative cursor-pointer`}
+          className={`${state.isMobile ? 'w-full' : 'flex-1'} flex flex-col bg-app relative cursor-pointer ${newUi && state.isMobile ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]' : ''}`}
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}

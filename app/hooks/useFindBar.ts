@@ -190,8 +190,9 @@ export function useFindBar({
   // 消費してポップされてしまう（＝開いた直後に検索バーが消える不具合の原因だった）。
   // そのため、検索モーダル用のエントリはここで同期的に replaceState で上書きし、
   // go()/back() を一切使わずに済ませる。
-  const jumpToSearchResult = (sender: RoomKeyStr, msgId: string, keyword: string, field: "subject" | "body") => {
-    setModal(null);
+  const jumpToSearchResult = (sender: RoomKeyStr, msgId: string, keyword: string, field: "subject" | "body", keepModal = false) => {
+    // PCの新しいUIでは検索カラムを残し、右側にメッセージ画面を開く（2026-12-18）
+    if (!keepModal) setModal(null);
     setSelectionMode("none");
     setSelectedIds([]);
     // 現在のフィルターでは他の場所（アーカイブ等）に隠れている可能性があるため、reveal 済み扱いにする
@@ -208,10 +209,10 @@ export function useFindBar({
     const cameFromModal = typeof window !== "undefined" && window.history.state?.action === "modal";
     // モバイルでは openChat 自身が {chat: sender} を積む。検索モーダルのエントリは
     // そのままそのチャット用エントリへ置き換える（新規に積まない）
-    openChat(sender, { replaceHistory: cameFromModal });
+    openChat(sender, { replaceHistory: !keepModal && cameFromModal });
     // デスクトップは openChat がチャット用の履歴操作をしないため、ここで検索モーダルの
-    // エントリをそのまま検索バー用エントリへ置き換える
-    if (!isMobile && cameFromModal) {
+    // エントリをそのまま検索バー用エントリへ置き換える（検索カラムを残すときは履歴を触らない）
+    if (!keepModal && !isMobile && cameFromModal) {
       window.history.replaceState({ action: "findbar" }, "", window.location.href);
       hasPushedFindBarRef.current = true;
     }
@@ -236,7 +237,7 @@ export function useFindBar({
       // （戻るボタンを押すと検索バーだけ閉じ、チャットは開いたままになる）
       window.history.pushState({ action: "findbar" }, "", window.location.href);
       hasPushedFindBarRef.current = true;
-    } else if (!cameFromModal) {
+    } else if (!keepModal && !cameFromModal) {
       window.history.pushState({ action: "findbar" }, "", window.location.href);
       hasPushedFindBarRef.current = true;
     }

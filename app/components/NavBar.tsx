@@ -3,10 +3,10 @@
 // 新しいUIのナビゲーションバー（2026-12-18 本人指示。主にXを参考）。
 // PCは左端に上からホーム・検索・設定、スマホは下にリキッドグラスの横並び（半透明・ぼかし・丸い浮いた形）。
 // 検索・設定はモーダルではなく普通の画面として開き、ナビバーで行き来する（戻るで前の画面へ）。
-// スマホでチャットを開いている間は出さない（入力欄と重なるため。戻るボタンで一覧へ戻れる）。
-// 検索・設定の画面では、チャットを開いていても出す
+// スマホではチャット画面でも出し、下へスクロールしたら隠す（2026-12-18）
 import type { MailAppHook } from "../hooks/useMailApp";
 import { menuHistory } from "../lib/menuHistory";
+import { Logo } from "./kit";
 
 const HomeIcon = () => (
   <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -25,7 +25,7 @@ const SettingsIcon = () => (
   </svg>
 );
 
-export function NavBar({ app }: { app: MailAppHook }) {
+export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boolean }) {
   const { state, actions } = app;
   const modal = state.modal;
   const pageType = modal?.type === "search" || modal?.type === "settings" ? modal.type : null;
@@ -64,24 +64,29 @@ export function NavBar({ app }: { app: MailAppHook }) {
   if (!state.isMobile) {
     // PC：左端の縦のバー。幅の分はメッセージ画面（トーク）から削る（一覧の幅380pxは維持）
     return (
-      <nav aria-label="メニュー" className="w-[72px] flex-shrink-0 h-full bg-surface border-r border-line flex flex-col items-center pt-3 gap-1 cursor-default" onClick={(e) => e.stopPropagation()}>
+      <nav aria-label="メニュー" className="w-[72px] flex-shrink-0 h-full bg-surface border-r border-line flex flex-col items-center cursor-default" onClick={(e) => e.stopPropagation()}>
+        {/* ヘッダー（ロゴ）はナビゲーションバーの位置に固定する（2026-12-18）。各カラムのヘッダーは「＜」だけ */}
+        <div className="h-14 w-full flex-shrink-0 flex items-center justify-center border-b border-line"><Logo className="text-[1.35rem] leading-none" /></div>
+        <div className="flex flex-col items-center pt-3 gap-1">
         {items.map(it => (
           <button key={it.key} type="button" aria-label={it.label} title={it.label} aria-current={it.active ? "page" : undefined} onClick={it.onClick}
             className={`w-12 h-12 rounded-full flex items-center justify-center transition ${it.active ? "bg-primary/20 text-primary" : "text-fg-3 hover:bg-hover hover:text-fg"}`}>
             {it.icon}
           </button>
         ))}
+        </div>
       </nav>
     );
   }
 
   // スマホ：下のリキッドグラスの横並び。fixed の下端は今見えている表示領域の下端（Safari・Chromeの下部バーの上）なので、
   // 下部バーの分を足さない（足すと二重に持ち上がって画面の真ん中に浮く。2026-12-18 実機）。
-  // セーフエリアはホーム画面に追加したとき（下部バーが無い）の分だけ効く
-  if (state.selectedSender && !pageType) return null;
+  // セーフエリアはホーム画面に追加したとき（下部バーが無い）の分だけ効く。
+  // チャット画面でも出す（ヘッダーの「＜」は出さず、ホームで一覧へ戻る。2026-12-18）。
+  // 下へスクロールしたらブラウザの下部バーと一緒に隠れるよう、下へ滑らせて消す
   return (
-    <nav aria-label="メニュー"
-      className="fixed left-3 right-3 z-40 h-16 rounded-full bg-glass backdrop-blur-2xl backdrop-saturate-150 border border-line shadow-pop flex items-stretch p-1.5 cursor-default"
+    <nav aria-label="メニュー" aria-hidden={hidden || undefined}
+      className={`fixed left-3 right-3 z-40 h-16 rounded-full bg-glass backdrop-blur-2xl backdrop-saturate-150 border border-line shadow-pop flex items-stretch p-1.5 cursor-default transition-transform duration-300 ${hidden ? "translate-y-[calc(100%+1.5rem)] pointer-events-none" : ""}`}
       style={{ bottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}
       onClick={(e) => e.stopPropagation()}>
       {items.map(it => (
