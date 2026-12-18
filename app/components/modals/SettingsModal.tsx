@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { signOut } from "next-auth/react";
 import type { FilterStep, SettingsPage } from "../../types/mail";
 import { menuHistory } from "../../lib/menuHistory";
@@ -156,6 +156,8 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   const [logoutConfirm, setLogoutConfirm] = useState<string | null>(null);
   const reauth = (app.state.reauthNeededAccounts as string[]) || [];
   const onBack = stack.length > 1 ? back : undefined;
+  // PC の新しいUIの最初の画面（ヘッダーなし）だけ、一覧を縦横とも中央に寄せる（2026-12-18 本人指示）
+  const centered = useContext(SheetNavContext)?.columnHeader === "none";
   // ログアウトしたアカウントの画面を開いたままにしない（最初の画面を出す）。
   // 廃止した画面（アーカイブ・迷惑メール・ゴミ箱のリスト、自分のアドレス、タブの一覧画面）を開いたまま復元されたときも同じ
   const gone = ("account" in top && !accounts.includes(top.account)) || ["archive", "spam", "trash", "ownAddresses", "tabEdit"].includes(top.page as string);
@@ -244,7 +246,8 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
     );
   }
   return (
-    <SheetPage title="設定" onBack={gone ? onBack : undefined}>
+    <SheetPage title="設定" onBack={gone ? onBack : undefined} bodyClassName={centered ? "px-4 py-4 flex flex-col" : undefined}>
+      <div className={centered ? "my-auto w-full max-w-md mx-auto" : undefined}>
         {/* 「共通」と「アカウント」で分けず、表示の上にアカウントの欄を置く（2026-12-18 本人指示）。
             アカウントの欄の ＞ をタップするとアカウントの一覧が表示される */}
         <SettingsGroup footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
@@ -255,6 +258,7 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
           <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知" onClick={() => push({ page: "notifications" })} />
           <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="送信元" desc="送信元の選択に表示するアドレス" onClick={() => push({ page: "senders" })} />
         </SettingsGroup>
+      </div>
     </SheetPage>
   );
 }
