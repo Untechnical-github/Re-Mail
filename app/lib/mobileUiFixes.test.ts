@@ -7,7 +7,7 @@ describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
   it("ナビバーとタブバーはスクロールの進み具合（--rm-nav-progress）で少しずつ引っ込む", () => {
     const nav = read("app/components/NavBar.tsx");
     expect(nav).toContain("rm-nav-bar");
-    expect(nav).toContain('hidden ? "pointer-events-none invisible" : ""');
+    expect(nav).toContain('hidden ? "pointer-events-none invisible" : "pointer-events-auto"');
     expect(nav).toContain("tabIndex={hidden ? -1 : undefined}");
     const css = read("app/globals.css");
     expect(css).toContain("transform: translate3d(0, calc(var(--rm-nav-progress, 0) * (100% + env(safe-area-inset-bottom) + 4rem)), 0);");
@@ -24,6 +24,11 @@ describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
     const mobile = nav.slice(nav.indexOf("スマホ：下のリキッドグラス"));
     expect(mobile).toContain('<span aria-hidden="true" className="absolute inset-0 rounded-full bg-glass');
     expect(mobile).not.toMatch(/<nav[^>]*bg-glass/);
+    // Safari がツールバー周辺の色の元にするのは表示領域の90%以上の幅の fixed の要素だけなので、
+    // fixed の枠は幅88%にし、見た目のナビバーはその中から左右へはみ出させて元の幅（左右0.75rem空け）で描く
+    expect(mobile).toContain('<div className="fixed left-[6vw] right-[6vw] z-40 h-16 pointer-events-none"');
+    expect(mobile).toContain("absolute inset-y-0 left-[calc(0.75rem-6vw)] right-[calc(0.75rem-6vw)]");
+    expect(mobile).not.toMatch(/<nav[^>]*className=\{?`?"?fixed/);
     const css = read("app/globals.css");
     expect(css).toContain(".rm-sticky-footer::before");
     expect(css).toMatch(/\.rm-sticky-footer \{[^}]*background: transparent;/);

@@ -103,12 +103,18 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
   // （globals.css の .rm-nav-bar が --rm-nav-progress の分だけ下へずらす。半端な位置では止まらず、
   // スクロールが止まったら HomePage が近いほうへ寄せる）。全部引っ込んだら visibility でも消し、
   // ツールバーが引っ込んで見える範囲が広がっても上端や影が見えないようにする。
-  // ガラスの背景・ぼかし・影は fixed の要素自体ではなく内側の絶対配置の層に置く。
-  // Safari が下端近くの fixed 要素の背景色をツールバー周辺へ広げ、コンテンツを隠すのを避けるため（2026-12-18 実機）
+  // Safari（iOS 26）は、ツールバーが縮む・広がるたびに表示領域の下端の中央（下端から4px）にある fixed／sticky の要素を探し、
+  // 幅が表示領域の90%以上ならその背景（ぼかしなら周りの色）をツールバー周辺に広げて、次にツールバーが動くまで残す。
+  // 引っ込む途中のナビバーは下端をまたぐので、そこで拾われると一覧を覆う帯が残っていた（2026-12-18 実機）。
+  // そこで fixed の要素は位置決めだけの幅88%の枠（押せない・背景なし・動かない）にし、見た目のナビバーは
+  // その中の絶対配置で左右へはみ出させて今までと同じ幅に描く。Safari は幅が足りない fixed の要素を
+  // ツールバーの色の元にしないので、ナビバーが下端をまたいでも帯ができない。
+  // ガラスの背景・ぼかし・影も内側の絶対配置の層に置く
   return (
+    <div className="fixed left-[6vw] right-[6vw] z-40 h-16 pointer-events-none"
+      style={{ bottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>
     <nav aria-label="メニュー" aria-hidden={hidden || undefined}
-      className={`fixed left-3 right-3 z-40 h-16 flex items-stretch p-1.5 cursor-default rm-nav-bar ${hidden ? "pointer-events-none invisible" : ""}`}
-      style={{ bottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}
+      className={`absolute inset-y-0 left-[calc(0.75rem-6vw)] right-[calc(0.75rem-6vw)] flex items-stretch p-1.5 cursor-default rm-nav-bar ${hidden ? "pointer-events-none invisible" : "pointer-events-auto"}`}
       onClick={(e) => e.stopPropagation()}>
       <span aria-hidden="true" className="absolute inset-0 rounded-full bg-glass backdrop-blur-2xl backdrop-saturate-150 border border-line shadow-pop" />
       {items.map(it => (
@@ -118,5 +124,6 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
         </button>
       ))}
     </nav>
+    </div>
   );
 }
