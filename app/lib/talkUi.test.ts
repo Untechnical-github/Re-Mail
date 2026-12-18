@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   bubbleCornerClass, talkSwipeOwner, EDGE_BACK_ZONE,
-  replySwipeOffset, replySwipeEnd, REPLY_TRIGGER, REPLY_MAX, backSwipeOffset, backSwipeEnd,
+  replySwipeOffset, replySwipeEnd, REPLY_TRIGGER, REPLY_MAX, backSwipeOffset, backSwipeEnd, mailExcerpt, EXCERPT_MAX,
 } from "./talkUi";
 
 describe("bubbleCornerClass", () => {
@@ -70,5 +70,20 @@ describe("backSwipeOffset / backSwipeEnd", () => {
     expect(backSwipeEnd(NaN, 400, 0)).toBe("cancel");
     expect(backSwipeEnd(200, 0, 0)).toBe("cancel");
     expect(backSwipeEnd(300, 400, NaN)).toBe("back");
+  });
+});
+
+describe("mailExcerpt（本文を表示しないときの吹き出し）", () => {
+  const id = (t: string) => t;
+  it("snippet があれば snippet を整えたものを使い、本文は使わない", () => {
+    expect(mailExcerpt({ snippet: "抜粋", body: "全文の本文" }, t => `[${t}]`)).toBe("[抜粋]");
+  });
+  it("snippet が無ければ本文の冒頭", () => {
+    expect(mailExcerpt({ body: "送った本文" }, id)).toBe("送った本文");
+    expect(mailExcerpt({}, id)).toBe("");
+  });
+  it("上限ちょうどはそのまま、超えたら切って … を付ける", () => {
+    expect(mailExcerpt({ snippet: "a".repeat(EXCERPT_MAX) }, id)).toBe("a".repeat(EXCERPT_MAX));
+    expect(mailExcerpt({ snippet: "a".repeat(EXCERPT_MAX + 1) }, id)).toBe("a".repeat(EXCERPT_MAX) + "…");
   });
 });

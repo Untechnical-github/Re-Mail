@@ -236,6 +236,8 @@ export function useMailApp() {
   const mainAccountEmail = session?.user?.email || "";
   const visibleBoxes = useMemo<BoxesResolver>(() => { const r = resolveBoxes(commonMailSettings); return () => r; }, [commonMailSettings]);
   const checkInbox = true, checkSent = true;
+  // 「メールの本文を表示」（既定はオン）。オフなら、本文は自動では取らず、タップ・返信・転送・コピーのときに取る（README §14.4）
+  const showMailBody = commonMailSettings.showMailBody !== false;
   const checkArchive = boxDisplayMode(commonMailSettings, "archive") === "show";
   const checkSpam = boxDisplayMode(commonMailSettings, "spam") === "show";
   const checkTrash = boxDisplayMode(commonMailSettings, "trash") === "show";
@@ -614,10 +616,12 @@ export function useMailApp() {
   }, [selectedSender, isMobile, activeChatTab]);
 
   // メールの詳細と添付のプレビューのモーダル・メッセージの折りたたみは useEmailModals.ts
-  const { openEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal, toggleMsgExpand } = useEmailModals({ session, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast });
+  const { openEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal, toggleMsgExpand } = useEmailModals({ session, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast, loadBodies: (emails, opts) => loadBodiesRef.current(emails, opts) });
 
   // 本文をまだ取っていないメール（一覧の軽い取得・端末のキャッシュ）の本文を取るのは useBodyLoader.ts
   const { loadBodies } = useBodyLoader({ session, setEmails });
+  const loadBodiesRef = useRef(loadBodies);
+  loadBodiesRef.current = loadBodies;
 
   // 一覧の取得と差分同期は useMailSync.ts
   const { searchServerSide, hasLoadedOnceRef, scheduleListCacheSave, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, unloadedAutoRetry, retryUnloaded } = useMailSync({
@@ -706,7 +710,8 @@ export function useMailApp() {
     const retry = bodyRetryRef.current;
     if (retry.room !== room) { if (retry.timer) clearTimeout(retry.timer); retry.room = room; retry.attempt = 0; retry.timer = null; }
     const partial = (groupedEmails[room] || []).filter(e => e.partial);
-    if (partial.length === 0) { retry.attempt = 0; return; }
+    // 本文を表示しない設定のときは、チャットを開いただけでは本文を取らない（タップ・返信・転送・コピーのときに取る）
+    if (partial.length === 0 || !showMailBody) { retry.attempt = 0; return; }
     // 時計で呼ばれたとき（attempt が進んでいる）は、前の失敗の待ちを飛ばして取り直す
     void loadBodies(partial, { force: retry.attempt > 0 }).then(({ failed, rateLimited }) => {
       if (failed.length === 0) { retry.attempt = 0; return; }
@@ -721,7 +726,7 @@ export function useMailApp() {
       retry.timer = setTimeout(() => { retry.timer = null; retry.attempt += 1; setBodyRetryTick(t => t + 1); }, delays[retry.attempt]);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いているチャットとそのメールが変わったときだけ（関数は描画ごとに作り直されるため入れない）
-  }, [selectedSender, groupedEmails, bodyRetryTick]);
+  }, [selectedSender, groupedEmails, bodyRetryTick, showMailBody]);
   // 下書きチャットから離れたとき、何も書いていなければ一覧から消す（useDrafts.ts）
   useDraftChatCleanup({
     selectedSender, selectedSenderRef, draftChatsRef, groupedEmailsRef, carryDraftRef, draftReadyRoom, currentCompose, replySubject, insertedSignatureRef, replyToMessage, replyAttachments, recipients, recipientsBase, removeDraftChat,
@@ -913,9 +918,9 @@ export function useMailApp() {
     : [];
   const customTabPendingKey = customTabPending.map(e => e.id).join(",");
   useEffect(() => {
-    if (customTabPending.length > 0) void loadBodies(customTabPending);
+    if (customTabPending.length > 0 && showMailBody) void loadBodies(customTabPending);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 取る対象のメールが変わったときだけ（loadBodies は取れたメールを一覧に反映し、取れなかったものは30秒あけて取り直す）
-  }, [customTabPendingKey]);
+  }, [customTabPendingKey, showMailBody]);
 
   // タブの追加・編集・削除（共通設定として D1 に保存される。useConfigs.ts）。上限や条件が空のときは何もせず false を返す
   const addTab = (conditions: TabConditions): boolean => {
@@ -1131,7 +1136,7 @@ export function useMailApp() {
   });
 
   // さらに読み込む（チャット一覧・メッセージ。スクロールバーが出るまで自動で続ける）は useLoadMore.ts
-  const bodiesPending = !!selectedSender && (groupedEmails[selectedSender] || []).some(e => e.partial);
+  const bodiesPending = showMailBody && !!selectedSender && (groupedEmails[selectedSender] || []).some(e => e.partial);
   const { handleLoadMoreChats, handleLoadMoreMessage, chatAutoStopped, hasMoreChatsToLoad } = useLoadMore({
     session, linkedAccounts, setEmails, isLoading, selectedSender, groupedEmails, senderList, chatConfigsRef, isAccountVisible, accountTabKey: activeAccountTab, bodiesPending,
     checkInbox, checkArchive, checkSpam, checkTrash, checkSent,

@@ -18,13 +18,14 @@ type InlineImageRef = { contentId: string; attachmentId: string; mimeType: strin
 const INLINE_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
 export function useEmailModals({
-  session, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast,
+  session, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast, loadBodies,
 }: {
   session: Session | null;
   setEmailModal: SetState<EmailModalState>;
   setAttachmentModal: SetState<AttachmentModalState>;
   setExpandedMsgIds: SetState<string[]>;
   showErrorToast: (message: string) => void;
+  loadBodies: (emails: Email[], opts?: { force?: boolean }) => Promise<{ loaded: Email[]; failed: Email[] }>;
 }) {
   // 本文中の画像を1枚ずつ取りにいき、取れたものを本文に差し込む（本文は先に出しておき、あとから画像を足す）。
   // 取りにいくのは画像の数だけ（同時に3枚まで）。サーバーにもこの端末にも保存しない
@@ -66,6 +67,13 @@ export function useEmailModals({
     if (email.id.startsWith("fake-")) {
       setEmailModal({ email, htmlBody: null, isLoading: false });
       return;
+    }
+    // 本文をまだ取っていないメール（「メールの本文を表示」オフのとき）は、このときに本文を取り、モーダルの本文・一覧の吹き出しの添付に反映する
+    if (email.partial) {
+      void loadBodies([email], { force: true }).then(({ loaded, failed }) => {
+        if (loaded[0]) setEmailModal(prev => prev && prev.email.id === email.id ? { ...prev, email: loaded[0] } : prev);
+        else if (failed.length > 0) showErrorToast("本文を読み込めませんでした。少し待ってからもう一度お試しください。");
+      });
     }
     try {
       // キャッシュされた古いレスポンス（引用除去ロジック更新前のもの等）を掴まないよう、

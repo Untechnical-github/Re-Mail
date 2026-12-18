@@ -338,7 +338,8 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       const bodyTargets = [...pending, ...(needsBody || hasAdvanced(draft.advanced) ? partialImported : [])]
         .filter((e, i, arr) => arr.findIndex(x => mailIdentity(x, mainEmail) === mailIdentity(e, mainEmail)) === i)
         .slice(0, SEARCH_BODY_LIMIT);
-      if (bodyTargets.length > 0) await app.actions.loadBodies(bodyTargets);
+      // 「メールの本文を表示」がオフのときは、検索のために本文を取らない（本文が要る条件は、本文を取っていないメールには当てられない。README §14.4）
+      if (bodyTargets.length > 0 && app.state.commonMailSettings.showMailBody !== false) await app.actions.loadBodies(bodyTargets);
     } finally {
       setIsServerSearching(false);
     }

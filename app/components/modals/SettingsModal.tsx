@@ -280,6 +280,11 @@ function DisplaySettings({ app }: { app: MailAppHook }) {
           <SelectRow icon={<RowIcon name="text" color="teal" />} title="文字サイズ" value={app.state.uiPrefs.fontSize || "normal"} options={FONT_SIZE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ fontSize: v as FontSize })} />
           <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
         </SettingsGroup>
+        <SettingsGroup title="メールの本文"
+          footer="オフにすると、トークでは件名と抜粋だけを出し、チャットを開いても本文は読み込みません（読み込みが速くなります）。本文はメールをタップしたとき、返信・転送・コピーのときに取ります。オフの間は、本文が要る検索の条件・追加したタブの条件と、添付の表示は、本文を取ったメールにだけ働きます。">
+          <ToggleRow icon={<RowIcon name="text" color="teal" />} title="メールの本文を表示"
+            checked={app.state.commonMailSettings.showMailBody !== false} onChange={(on) => app.actions.setCommonMailSetting({ showMailBody: on })} />
+        </SettingsGroup>
         <SettingsGroup title="メールの外部の画像"
           footer="「毎回読み込む」にすると、メールを開くたびに「画像を表示」を押さなくても画像が出ます。ただし画像を読み込んだ時点で、送り手に「メールを開いたこと・開いた日時・おおよその場所（IP アドレス）」が伝わることがあります">
           <SelectRow icon={<RowIcon name="image" color="orange" />} title="外部の画像" value={app.state.commonMailSettings.alwaysLoadImages ? "always" : "ask"}

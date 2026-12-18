@@ -23,6 +23,8 @@ export const SYNCED_SETTING_TYPES = {
   autoReadOnOpenMail: "boolean",
   // Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出すか（既定はオン。保存していない＝オン）
   gmailDraftSync: "boolean",
+  // メールの本文を表示するか（既定はオン。保存していない＝オン）。オフならトークは件名と抜粋だけで、本文はタップしたときに取る
+  showMailBody: "boolean",
   // 宛先の表示（送ったメールに人数、受け取ったメールに自分の欄。既定はオフ）
   showSentRecipients: "boolean",
   showReceivedRecipients: "boolean",
@@ -44,11 +46,11 @@ export const SYNCED_SETTING_TYPES = {
 
 // アカウント設定から共通設定へ移した項目（2026-12-17）。画面はこのまとまりで持つ
 export const COMMON_MAIL_SETTING_KEYS = [
-  "alwaysLoadImages", "autoReadOnOpenChat", "autoReadOnOpenMail", "gmailDraftSync",
+  "alwaysLoadImages", "autoReadOnOpenChat", "autoReadOnOpenMail", "gmailDraftSync", "showMailBody",
   "showSentRecipients", "showReceivedRecipients", "archiveDisplay", "spamDisplay", "trashDisplay",
 ] as const;
 export type CommonMailSettings = {
-  alwaysLoadImages?: boolean; autoReadOnOpenChat?: boolean; autoReadOnOpenMail?: boolean; gmailDraftSync?: boolean;
+  alwaysLoadImages?: boolean; autoReadOnOpenChat?: boolean; autoReadOnOpenMail?: boolean; gmailDraftSync?: boolean; showMailBody?: boolean;
   showSentRecipients?: boolean; showReceivedRecipients?: boolean;
   archiveDisplay?: BoxDisplayMode; spamDisplay?: BoxDisplayMode; trashDisplay?: BoxDisplayMode;
 };

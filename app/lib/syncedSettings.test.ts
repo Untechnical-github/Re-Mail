@@ -113,3 +113,12 @@ describe("アーカイブ・迷惑メール・ゴミ箱の表示設定（共通�
     expect(sanitizeAccountSettings({ archiveDisplay: true, spamDisplay: 1 })).toEqual({});
   });
 });
+
+describe("showMailBody（メールの本文を表示）", () => {
+  it("boolean だけ残し、共通設定として選び出す", async () => {
+    expect(sanitizeSyncedSettings({ showMailBody: false })).toEqual({ showMailBody: false });
+    expect(sanitizeSyncedSettings({ showMailBody: "false" })).toEqual({});
+    const { pickCommonSettings } = await import("./syncedSettings");
+    expect(pickCommonSettings({ showMailBody: false, updatedAt: 1 })).toEqual({ showMailBody: false });
+  });
+});

@@ -52,3 +52,11 @@ export function backSwipeEnd(offset: number, width: number, velocity: number): "
   if (v < -0.3) return "cancel";
   return offset > width * 0.35 || (v > 0.5 && offset > 40) ? "back" : "cancel";
 }
+
+// 「メールの本文を表示」がオフのときにトークの吹き出しへ出す抜粋（Gmail の冒頭〔snippet〕を整えたもの）。
+// snippet が無いメール（送った直後の仮のメールなど）は、いまある本文の冒頭だけにする。本文を取っているかは問わない（取っても全文は出さない）
+export const EXCERPT_MAX = 200;
+export function mailExcerpt(email: { snippet?: string; body?: string }, clean: (text: string) => string): string {
+  const base = email.snippet ? clean(email.snippet) : (email.body || "");
+  return base.length > EXCERPT_MAX ? `${base.slice(0, EXCERPT_MAX)}…` : base;
+}

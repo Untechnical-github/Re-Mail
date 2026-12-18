@@ -24,7 +24,8 @@ import { FIND_BAR_BOX_CHOICES, FIND_BAR_DIRECTION_CHOICES } from "../lib/findBar
 import { swipeAxis } from "../lib/accountTabs";
 import { markProgrammaticDocumentScroll } from "../lib/scrollPosition";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../lib/chatListUi";
-import { backSwipeEnd, backSwipeOffset, bubbleCornerClass, REPLY_TRIGGER, replySwipeEnd, replySwipeOffset, talkSwipeOwner } from "../lib/talkUi";
+import { cleanseBody } from "../lib/messageParse";
+import { backSwipeEnd, backSwipeOffset, bubbleCornerClass, mailExcerpt, REPLY_TRIGGER, replySwipeEnd, replySwipeOffset, talkSwipeOwner } from "../lib/talkUi";
 
 // 指を離したあと、吹き出し・画面が元の位置（または戻る先）へ滑る時間
 const SETTLE_MS = 220;
@@ -535,14 +536,17 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const showBoxName = !isCurrentBox;
 
                     const msgIdx = chatEmails.indexOf(email);
-                    const isCollapsed = state.collapseLinesCount !== null && !state.expandedMsgIds.includes(email.id);
+                    // 「メールの本文を表示」がオフ：件名と抜粋だけを出し、タップで本文を取ってモーダルで開く（折りたたみは使わない）
+                    const showBody = state.commonMailSettings.showMailBody !== false;
+                    const isCollapsed = showBody && state.collapseLinesCount !== null && !state.expandedMsgIds.includes(email.id);
                     // 「返信先」チップ用: このメッセージがどのメッセージへの返信かを解決する
                     const replyTarget = (email.replyToId || email.inReplyTo)
                       ? computed.allUniqueEmails.find((e) => (email.replyToId && e.id === email.replyToId) || (email.inReplyTo && e.messageIdHeader === email.inReplyTo))
                       : null;
                     const displaySubject = (email.subject || "").trim();
                     const hasVisibleSubject = !!displaySubject;
-                    const hasBody = !!email.body && !!email.body.trim();
+                    const shownText = showBody ? email.body : mailExcerpt(email, t => cleanseBody(t, !!email.isForward));
+                    const hasBody = !!shownText && !!shownText.trim();
                     // スター・重要マーク・Gmail のラベル（README §14.4）。ラベルの名前はそのアカウントのラベルの一覧から
                     const userLabels = messageUserLabels(email, state.labelsByAccount[email.accountId || auth.session?.user?.email || ""]?.labels);
                     // チェックはPC（マウスのある端末。押すと選択モードに入る）だけ左に出す。スマホはアバターをチェックに変える（自分の吹き出しは左端に重ねて出し、位置を動かさない）
@@ -633,7 +637,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                                 } : undefined}
                               >
                                 {hasVisibleSubject || hasBody ? (
-                                  <BodyWithLinks text={email.body} highlight={bodyFindHighlight} htmlLinks={email.htmlLinks} field="body" activeField={activeFindField} activeIndex={activeFindIndex} />
+                                  <BodyWithLinks text={shownText || ""} highlight={bodyFindHighlight} htmlLinks={showBody ? email.htmlLinks : undefined} field="body" activeField={activeFindField} activeIndex={activeFindIndex} />
                                 ) : (
                                   <span>(件名なし)</span>
                                 )}
