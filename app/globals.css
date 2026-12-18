@@ -221,8 +221,7 @@ html, body {
   bottom: calc(5.75rem + env(safe-area-inset-bottom));
   transition: bottom 300ms var(--ease-smooth), transform 220ms var(--ease-smooth), background-color 220ms var(--ease-smooth), opacity 220ms var(--ease-smooth);
 }
-[data-nav-hidden="1"] @media (max-width: 767px) {
-.rm-fab-bottom {
+[data-nav-hidden="1"] .rm-fab-bottom {
   bottom: calc(1rem + env(safe-area-inset-bottom));
 }
 /* 文書スクロールの画面の下部に貼り付くフッター・入力欄。
@@ -240,4 +239,5 @@ html, body {
 }
 @media (prefers-reduced-motion: reduce) {
   .rm-fab-bottom, .rm-sticky-footer { transition: none; }
+}
 }
