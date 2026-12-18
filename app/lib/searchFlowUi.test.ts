@@ -37,9 +37,13 @@ describe("アクションバーの共通化と大きさ", () => {
   it("検索は一覧・トークと同じ部品（ボタン・枠・件数ラベル）で、並び順の行に重ねる", () => {
     expect(search).toContain("<ActionBarShell className={ACTION_BAR_COVER} count={n}>");
     expect(search).toContain("{kind !== null && renderBulkBar()}");
-    // 並び順の行はスクロール領域の外に固定し、結果をスクロールしてもアクションバーが上下に動かない（2026-12-16）
-    expect(search).not.toContain("sticky top-0");
-    expect(search.indexOf(">新しい順</Chip>")).toBeLessThan(search.indexOf("handleLoadMoreChats();")); // 並び順の行はスクロール領域（onScroll）より前
+    // 文書スクロールでは並び順の行をヘッダー（高さ14）の下に固定し、通常表示では結果のスクロール領域の外に置く。
+    // どちらも結果をスクロールしてもアクションバーが上下に動かない（2026-12-16、文書スクロール化に追随）
+    expect(search).toContain('${documentScroll ? "sticky top-14" : "relative"} z-10 flex-shrink-0 bg-app border-b border-line');
+    const results = search.slice(search.indexOf("const resultsContent"));
+    expect(results.indexOf("{kind !== null && renderBulkBar()}")).toBeLessThan(results.indexOf(">新しい順</Chip>"));
+    expect(results.indexOf(">新しい順</Chip>")).toBeLessThan(results.indexOf("data-search-results"));
+    expect(ui).toContain('ACTION_BAR_COVER = "absolute inset-0 z-20');
     expect(search).not.toContain("ACTION_BAR_MSG");
     expect(ui).toContain("const btnBase = ACTION_BAR_BTN_BASE;");
     expect(ui).toContain("? ACTION_BAR_COVER");
