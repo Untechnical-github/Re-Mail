@@ -58,5 +58,7 @@ export function backSwipeEnd(offset: number, width: number, velocity: number): "
 export const EXCERPT_MAX = 200;
 export function mailExcerpt(email: { snippet?: string; body?: string }, clean: (text: string) => string): string {
   const base = email.snippet ? clean(email.snippet) : (email.body || "");
-  return base.length > EXCERPT_MAX ? `${base.slice(0, EXCERPT_MAX)}…` : base;
+  if (!base) return "";
+  const cut = base.length > EXCERPT_MAX ? base.slice(0, EXCERPT_MAX) : base;
+  return cut.endsWith("…") ? cut : `${cut}…`;
 }

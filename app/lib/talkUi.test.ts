@@ -76,14 +76,15 @@ describe("backSwipeOffset / backSwipeEnd", () => {
 describe("mailExcerpt（本文を表示しないときの吹き出し）", () => {
   const id = (t: string) => t;
   it("snippet があれば snippet を整えたものを使い、本文は使わない", () => {
-    expect(mailExcerpt({ snippet: "抜粋", body: "全文の本文" }, t => `[${t}]`)).toBe("[抜粋]");
+    expect(mailExcerpt({ snippet: "抜粋", body: "全文の本文" }, t => `[${t}]`)).toBe("[抜粋]…");
   });
   it("snippet が無ければ本文の冒頭", () => {
-    expect(mailExcerpt({ body: "送った本文" }, id)).toBe("送った本文");
+    expect(mailExcerpt({ body: "送った本文" }, id)).toBe("送った本文…");
     expect(mailExcerpt({}, id)).toBe("");
+    expect(mailExcerpt({ snippet: "続く…" }, id)).toBe("続く…");
   });
   it("上限ちょうどはそのまま、超えたら切って … を付ける", () => {
-    expect(mailExcerpt({ snippet: "a".repeat(EXCERPT_MAX) }, id)).toBe("a".repeat(EXCERPT_MAX));
+    expect(mailExcerpt({ snippet: "a".repeat(EXCERPT_MAX) }, id)).toBe("a".repeat(EXCERPT_MAX) + "…");
     expect(mailExcerpt({ snippet: "a".repeat(EXCERPT_MAX + 1) }, id)).toBe("a".repeat(EXCERPT_MAX) + "…");
   });
 });
