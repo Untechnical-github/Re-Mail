@@ -5,6 +5,9 @@
    ダークが既定（data-theme が付く前の一瞬もダークで描く） */
 :root {
   color-scheme: dark;
+  /* Safari・Chromeの下部バーに隠れる分（大きな表示領域と今見えている表示領域の差）。
+     コンテンツは下部バーの下まで広げ、操作要素はこの分だけ上に置いてかぶらないようにする（2026-12-18） */
+  --rm-browser-bottom: calc(100lvh - 100dvh);
   /* 面（明るい順。app がいちばん広い面、sunken は入力欄など一段沈んだ面） */
   --rm-app: #24212E;
   --rm-surface: #1E1B27;
@@ -144,6 +147,7 @@ html[data-theme="light"] {
 }
 
 html, body {
+  height: 100%;
   background: var(--rm-app);
   color: var(--rm-fg);
   font-family: var(--font-sans);

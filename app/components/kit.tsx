@@ -199,7 +199,7 @@ export function Sheet({ open = true, onClose, label, className, children, z = "z
   }, [open, onClose]);
   if (!open) return null;
   const sheet = (
-    <div className={cx("fixed inset-0 bg-scrim flex items-end justify-center sm:items-center sm:p-4 rm-fade-in", z)}
+    <div className={cx("fixed inset-0 bg-scrim flex items-end justify-center sm:items-center sm:p-4 pb-[var(--rm-browser-bottom)] sm:pb-4 rm-fade-in", z)}
       onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose?.(); }}>
       <div ref={panelRef} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
         className={cx("relative w-full sm:max-w-sm max-h-[calc(100dvh-3.5rem)] overscroll-contain bg-app", page ? "flex flex-col overflow-hidden" : "overflow-y-auto", " text-fg-2 border border-line shadow-sheet sm:shadow-pop outline-none",
@@ -553,7 +553,7 @@ export function Select<T extends string>({ value, options, onChange, label, disa
 export function Toast({ kind = "info", icon, children }: { kind?: "info" | "error"; icon?: ReactNode; children: ReactNode }) {
   return (
     <div role={kind === "error" ? "alert" : "status"}
-      className={cx("fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-[80] max-w-[90vw] px-4 py-3 rounded-2xl shadow-pop border bg-surface text-fg text-sm font-bold text-center flex items-center justify-center gap-2 rm-toast-in",
+      className={cx("fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))] left-1/2 -translate-x-1/2 z-[80] max-w-[90vw] px-4 py-3 rounded-2xl shadow-pop border bg-surface text-fg text-sm font-bold text-center flex items-center justify-center gap-2 rm-toast-in",
         kind === "error" ? "border-danger/60" : "border-line pointer-events-none")}>
       {icon}{children}
     </div>

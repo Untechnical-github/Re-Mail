@@ -46,7 +46,7 @@ type DragSelect = {
 };
 
 // チャット一覧（左の列。スマホではチャットを開いていないときの全画面）。page.tsx から分けたもの（動きは同じ）
-export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatIdxRef: MutableRefObject<number> }) {
+export function ChatList({ app, lastChatIdxRef, newUi = false }: { app: MailAppHook; lastChatIdxRef: MutableRefObject<number>; newUi?: boolean }) {
   const { auth, state, actions, computed } = app;
   // いちばん左の「すべて」と、アカウントと自分のアドレスを1列に並べたタブ（README §14.3。app/lib/accountTabs.ts）。
   // アドレスのタブが2つ以上のときだけ出す（そのときだけ「すべて」も並ぶ）
@@ -454,12 +454,15 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               <h1><Logo className="text-[1.75rem] leading-none" /></h1>
             </div>
             <div className="flex items-center">
+              {/* 新しいUIでは検索・設定はナビゲーションバーにあるので、ヘッダーには出さない */}
+              {!newUi && (<>
               <IconButton label="検索" onClick={() => openModal("search")}>
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clipRule="evenodd" /></svg>
               </IconButton>
               <IconButton label="設定" onClick={() => openModal("settings")}>
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 24 24" fill="currentColor"><path fillRule="evenodd" d="M11.078 2.25c-.917 0-1.699.663-1.85 1.567L9.05 4.889c-.02.12-.115.26-.297.348a7.493 7.493 0 00-.986.57c-.166.115-.334.126-.45.083L6.3 5.508a1.875 1.875 0 00-2.282.819l-.922 1.597a1.875 1.875 0 00.432 2.385l.84.692c.095.078.17.229.154.43a7.598 7.598 0 000 1.139c.015.2-.059.352-.153.43l-.841.692a1.875 1.875 0 00-.432 2.385l.922 1.597a1.875 1.875 0 002.282.818l1.019-.382c.115-.043.283-.031.45.082.312.214.641.405.985.57.182.088.277.228.297.35l.178 1.071c.151.904.933 1.567 1.85 1.567h1.844c.916 0 1.699-.663 1.85-1.567l.178-1.072c.02-.12.114-.26.297-.349.344-.165.673-.356.985-.57.167-.114.335-.125.45-.082l1.02.382a1.875 1.875 0 002.28-.819l.923-1.597a1.875 1.875 0 00-.432-2.385l-.84-.692c-.095-.078-.17-.229-.154-.43a7.614 7.614 0 000-1.139c-.016-.2.059-.352.153-.43l.84-.692c.708-.582.891-1.59.433-2.385l-.922-1.597a1.875 1.875 0 00-2.282-.818l-1.02.382c-.114.043-.282.031-.449-.083a7.49 7.49 0 00-.985-.57c-.183-.087-.277-.227-.297-.348l-.179-1.072a1.875 1.875 0 00-1.85-1.567h-1.843ZM12 15.75a3.75 3.75 0 100-7.5 3.75 3.75 0 000 7.5Z" clipRule="evenodd" /></svg>
               </IconButton>
+              </>)}
               <IconButton label="アカウント" onClick={() => openModal("account_menu")}>
                 <img
                   src={auth.session?.user?.image || `/api/avatar?name=${encodeURIComponent(auth.session?.user?.name || "U")}`}
@@ -582,7 +585,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
               ))}
               <div
                 data-chat-list-scroll
-                className={`absolute inset-0 overflow-y-auto pb-[calc(6rem+env(safe-area-inset-bottom))] cursor-default ${dragSelecting ? "overscroll-none" : ""}`}
+                className={`absolute inset-0 overflow-y-auto ${newUi && state.isMobile ? "pb-[calc(11rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]" : "pb-[calc(6rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]"} cursor-default ${dragSelecting ? "overscroll-none" : ""}`}
                 onScroll={(e) => {
                   const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
                   if (scrollHeight - Math.abs(scrollTop) - clientHeight < 50 && !state.isLoadingMoreChats && !state.chatStatusMessage) {
@@ -620,7 +623,7 @@ export function ChatList({ app, lastChatIdxRef }: { app: MailAppHook; lastChatId
                 }}
                 title="作成"
                 aria-label="作成"
-                className="absolute right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center transition active:scale-95"
+                className={`absolute right-4 ${newUi && state.isMobile ? "bottom-[calc(6.25rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]" : "bottom-[calc(1rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]"} z-10 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center transition active:scale-95`}
               >
                 <EditIcon className="w-6 h-6" />
               </button>

@@ -4,6 +4,8 @@ import { useRef, useState, useEffect } from "react";
 import { signIn } from "next-auth/react";
 import { useMailApp } from "./hooks/useMailApp";
 import { ChatList } from "./components/ChatList";
+import { NavBar } from "./components/NavBar";
+import { useUiVariant } from "./hooks/useUiVariant";
 import { Composer } from "./components/Composer";
 import { TalkView } from "./components/TalkView";
 import { Modals, EmailModal, AttachmentModal, SearchModal } from "./components/Modals";
@@ -14,6 +16,9 @@ import { isInsideComposeKeepOpen } from "./lib/composeKeepOpen";
 export default function Home() {
   const app = useMailApp();
   const { auth, state, actions } = app;
+  // 画面の形（もともとのUI／新しいUI。端末ごとに設定で選ぶ。2026-12-18）
+  const [uiVariant] = useUiVariant();
+  const newUi = uiVariant === "new";
 
   // Shift+クリック範囲選択用の最終クリックインデックス
   const lastChatIdxRef = useRef<number>(-1);
@@ -44,9 +49,9 @@ export default function Home() {
   // メッセージ一覧のスクロールが始まったらたたむ（指やホイールで動かしたときだけ。読み込みでの自動のスクロールではたたまない）
   const collapseCompose = () => { setComposeActive(false); setRecipientsOpenRoom(null); setFullBarOpen(false); };
 
-  if (auth.status === "loading") return <div className="flex h-[100dvh] items-center justify-center bg-app text-muted font-bold">読み込み中...</div>;
+  if (auth.status === "loading") return <div className="flex h-[100lvh] items-center justify-center bg-app text-muted font-bold">読み込み中...</div>;
   if (!auth.session || auth.session.error === "RefreshAccessTokenError") return (
-    <div className="flex h-[100dvh] flex-col items-center justify-center bg-app text-fg px-6">
+    <div className="flex h-[100lvh] flex-col items-center justify-center bg-app text-fg px-6">
       <h1 className="mb-10"><Logo className="text-7xl" /></h1>
       <Button onClick={() => signIn("google", { callbackUrl: "/" })} className="px-8 min-h-12 text-base">Googleでログインして始める</Button>
       <a href="/privacy" className="mt-6 min-h-tap inline-flex items-center text-sm text-muted underline">プライバシーポリシー</a>
@@ -69,7 +74,7 @@ export default function Home() {
   const bodyFindHighlight = state.findBarOpen && state.findBarSearchBody ? state.findBarKeyword : "";
 
   return (
-    <div className="flex h-[100dvh] w-full bg-app overflow-hidden text-fg-2 relative select-none" onClick={actions.handleBackgroundClick}>
+    <div className="flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none" onClick={actions.handleBackgroundClick}>
 <Modals app={app} />
 <SearchModal app={app} />
 <EmailModal app={app} />
@@ -155,8 +160,10 @@ export default function Home() {
 {state.infoToast && !state.errorToast && <Toast>{state.infoToast}</Toast>}
 {state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>{state.errorToast}</Toast>}
 
+      {newUi && <NavBar app={app} />}
+
       {showChatList && (
-        <ChatList app={app} lastChatIdxRef={lastChatIdxRef} />
+        <ChatList app={app} lastChatIdxRef={lastChatIdxRef} newUi={newUi} />
       )}
 
       {showTalk && (

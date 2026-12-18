@@ -15,7 +15,7 @@ export async function clearLegacyPinnedCache(): Promise<void> {
 }
 
 // 個人の情報を含まない見た目の設定だけは、ログアウトしても残す
-const KEEP_ON_LOGOUT = new Set(["remail_chat_cache_limit"]);
+const KEEP_ON_LOGOUT = new Set(["remail_chat_cache_limit", "remail_ui_variant"]);
 
 // この端末で最後に使った人。別の人がログインしたら、前の人のデータを消す
 export const DEVICE_OWNER_KEY = "remail_device_owner";

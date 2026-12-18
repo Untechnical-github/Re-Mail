@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { signOut } from "next-auth/react";
 import type { FilterStep, SettingsPage } from "../../types/mail";
 import { menuHistory } from "../../lib/menuHistory";
 import { settingsDepthOf } from "../../lib/mailAppHelpers";
@@ -9,7 +10,11 @@ import { ROLE_HINTS } from "../../lib/composeRecipients";
 import { senderChoiceKey } from "../../lib/ownAddresses";
 import { accountTabLabel } from "./shared";
 import { GmailAccountSettings, SendAsPage, VacationPage } from "./GmailAccountSettings";
-import { RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
+import { Button, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
+import { WarningIcon } from "../ui";
+import { clearDeviceData } from "../../lib/deviceData";
+import { useUiVariant } from "../../hooks/useUiVariant";
+import { UI_VARIANT_CHOICES, type UiVariant } from "../../lib/uiVariant";
 import { AddressTabSettings, KindTabSettings, TabSettings } from "./TabSettings";
 import { FilterTool } from "./FilterTool";
 import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_KEY, DISPLAY_BOX_KEYS, boxDisplayMode } from "../../lib/visibleBoxes";
@@ -79,6 +84,9 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   const profileOf = (a: string) => a === me ? { name: app.auth?.session?.user?.name || undefined, picture: app.auth?.session?.user?.image || undefined } : profiles?.[a];
   const avatarSrc = (a: string) => profileOf(a)?.picture || `/api/avatar?name=${encodeURIComponent(profileOf(a)?.name || a)}`;
   const top = stack[stack.length - 1];
+  // 最初の画面で「ログアウト」を押したアカウント（確認を出している間だけ）
+  const [logoutConfirm, setLogoutConfirm] = useState<string | null>(null);
+  const reauth = (app.state.reauthNeededAccounts as string[]) || [];
   const onBack = stack.length > 1 ? back : undefined;
   // ログアウトしたアカウントの画面を開いたままにしない（最初の画面を出す）。
   // 廃止した画面（アーカイブ・迷惑メール・ゴミ箱のリスト、自分のアドレス、タブの一覧画面）を開いたまま復元されたときも同じ
@@ -114,6 +122,56 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
   }
   return (
     <SheetPage title="設定" onBack={gone ? onBack : undefined}>
+        {/* アカウントが上、共通が下（2026-12-18 本人指示で入れ替え）。
+            アカウントは1つずつ枠にし、枠の一番下中央にそのアカウントのログアウトを置く */}
+        {accounts.map((a, i) => (
+          <SettingsGroup key={a} title={i === 0 ? "アカウント" : undefined}
+            footer={i === accounts.length - 1 ? "アカウントごとの設定です。そのアカウントのメールにだけ使われます" : undefined}>
+            <SettingsRow title={profileOf(a)?.name || a} desc={profileOf(a)?.name ? a : undefined}
+              icon={
+                // eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ）
+                <img src={avatarSrc(a)} alt="" referrerPolicy="no-referrer" className="w-9 h-9 rounded-full flex-shrink-0" />
+              }
+              onClick={() => push({ page: "account", account: a })} />
+            {reauth.includes(a) && logoutConfirm !== a && (
+              <div className="px-4 py-2 text-xs text-pin flex items-center justify-between gap-2">
+                <span>ログインが切れているため、このアカウントのメールが読み込めていません。</span>
+                <Button size="sm" variant="secondary" className="text-pin flex-shrink-0"
+                  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
+                  onClick={() => { window.location.href = "/api/accounts/connect"; }}>
+                  <WarningIcon className="w-3.5 h-3.5" /> 再ログイン
+                </Button>
+              </div>
+            )}
+            {logoutConfirm === a ? (
+              <div className="px-4 py-3 text-center">
+                <div className="text-xs text-muted mb-2">このアカウントだけログアウトします。ほかのアカウントはそのまま使えます。このアカウントの設定は残り、もう一度ログインすれば元どおりに使えます</div>
+                <div className="flex items-center justify-center gap-2">
+                  <Button size="sm" variant="danger" onClick={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }}>はい</Button>
+                  <Button size="sm" variant="secondary" onClick={() => setLogoutConfirm(null)}>いいえ</Button>
+                </div>
+              </div>
+            ) : (
+              <div className="py-1.5 text-center">
+                <Button size="sm" variant="ghost" className="text-danger-fg" onClick={() => setLogoutConfirm(a)}>ログアウト</Button>
+              </div>
+            )}
+          </SettingsGroup>
+        ))}
+        {/* 一番下のアカウントの下に、別のアカウントでもログイン・すべてのアカウントからログアウト */}
+        <SettingsGroup>
+          <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="別のアカウントでもログイン" chevron={false}
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
+            onClick={() => { window.location.href = "/api/accounts/connect"; }} />
+          <SettingsRow icon={<RowIcon name="logout" color="red" />} danger chevron={false}
+            title="すべてのアカウントからログアウト"
+            onClick={async () => {
+              // ログアウトの前に、この端末の新着通知を止め、端末に残したメールの中身・下書き・添付を消す（共有の PC で次の人に見られないように）
+              await app.actions.disableNotificationsOnDevice();
+              await clearDeviceData();
+              await signOut({ callbackUrl: "/" });
+            }} />
+        </SettingsGroup>
         <SettingsGroup title="共通" footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
           <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="表示" desc="並び順・テーマ・文字サイズ・宛先と場所の表示" onClick={() => push({ page: "display" })} />
           <SettingsRow icon={<RowIcon name="enter" color="gray" />} title="操作" desc="送信・下書き・既読・リセット" onClick={() => push({ page: "operation" })} />
@@ -121,24 +179,20 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
           <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知" onClick={() => push({ page: "notifications" })} />
           <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="送信元" desc="送信元の選択に表示するアドレス" onClick={() => push({ page: "senders" })} />
         </SettingsGroup>
-        <SettingsGroup title="アカウント" footer="アカウントごとの設定です。そのアカウントのメールにだけ使われます">
-          {accounts.map(a => (
-            <SettingsRow key={a} title={profileOf(a)?.name || a} desc={profileOf(a)?.name ? a : undefined}
-              icon={
-                // eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ）
-                <img src={avatarSrc(a)} alt="" referrerPolicy="no-referrer" className="w-9 h-9 rounded-full flex-shrink-0" />
-              }
-              onClick={() => push({ page: "account", account: a })} />
-          ))}
-        </SettingsGroup>
     </SheetPage>
   );
 }
 
 // 共通設定（表示）：どのアカウントでログインしても同じ（あとから追加したアカウントにも使われる）
 function DisplaySettings({ app }: { app: MailAppHook }) {
+  const [uiVariant, setUiVariant] = useUiVariant();
   return (
       <>
+        {/* 画面の形は端末ごとに選ぶ（同期しない。切り替えは即時反映。2026-12-18） */}
+        <SettingsGroup title="この端末" footer="画面の形はこの端末だけの設定です。ほかの端末には影響しません">
+          <SelectRow icon={<RowIcon name="tabs" color="purple" />} title="画面の形" value={uiVariant} options={UI_VARIANT_CHOICES}
+            onChange={(v) => setUiVariant(v as UiVariant)} />
+        </SettingsGroup>
         {/* Re:Mail 独自の表示の設定（共通設定 uiPrefs。app/lib/uiPrefs.ts） */}
         <SettingsGroup title="表示" footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
           <SelectRow icon={<RowIcon name="sort" color="blue" />} title="並び順（個人チャット）" value={app.state.uiPrefs.chatSort || "date"} options={CHAT_SORT_CHOICES} onChange={(v) => app.actions.setUiPrefs({ chatSort: v as ChatSort })} />
