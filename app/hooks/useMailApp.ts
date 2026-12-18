@@ -4,6 +4,7 @@ import type { UndoWindow } from "../lib/sendUndo";
 import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type SetStateAction } from "react";
 import { applyLabelOverrides, loadLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
 import { menuHistory } from "../lib/menuHistory";
+import { isSearchEntry, searchResume } from "../lib/searchResume";
 import { scrollTopOf, setScrollTopOf } from "../lib/scrollPosition";
 import { isStaleAfterReload, modalAfterPop, restoredModalHistory, shouldCloseChatOnPop } from "../lib/mailAppHelpers";
 import { useGmailLabels } from "./useGmailLabels";
@@ -638,13 +639,19 @@ export function useMailApp() {
 
   useEffect(() => {
     const handlePopState = (e: PopStateEvent) => {
+      // 検索結果のメールをモーダルで開いていたなら、戻るでそのモーダルだけ閉じる（検索結果の画面と履歴はそのまま。README §14.7）
+      if (searchResume.takeEmailOverlay()) { setEmailModal(null); setAttachmentModal(null); return; }
       // メニューを開いたとき積んだ履歴の分は、メニューを閉じるだけ（モーダル・選択モードは触らない）
       if (menuHistory.handlePop()) return;
       // 起動時に古い記録を読み飛ばした分（上の復元）
       if (skipRestorePopsRef.current > 0) { skipRestorePopsRef.current--; return; }
       const state = e.state;
       // 検索から開いたフィルターを閉じた（戻った）ときは、検索に戻る（検索語・条件はそのまま。SearchModal の resume）
-      setModal(prev => modalAfterPop(prev, state));
+      // 検索結果から開いたチャットから戻ったときは、検索結果の画面へ戻す（条件・結果はそのまま。SearchModal の resume）
+      const resumeModal = isSearchEntry(state) ? searchResume.arm() : null;
+      // チャットの記録へ戻っただけ（チャットの上のモーダルを閉じたとき）なら、検索へ戻す分は残す
+      if (!resumeModal && !(state as { chat?: unknown } | null)?.chat) searchResume.clear();
+      setModal(prev => resumeModal && !prev ? resumeModal : modalAfterPop(prev, state));
       setEmailModal(null);
       setAttachmentModal(null);
       if (!state || state.action !== "select") { setSelectionMode("none"); setSelectedIds([]); hasPushedSelectRef.current = false; } else { hasPushedSelectRef.current = true; }

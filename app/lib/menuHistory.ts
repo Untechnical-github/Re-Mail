@@ -11,9 +11,10 @@ export function createMenuHistory(env: MenuHistoryEnv) {
   let expected = 0;
   return {
     /** メニューを開いた。返す関数は、メニューが閉じたときに呼ぶ（戻るキーで閉じたあとに呼んでも害はない） */
-    enter(close: () => void): () => void {
+    // adopt: 履歴にはすでにこのメニューの分の記録がある（検索結果から開いたチャットで戻って検索結果を作り直したとき）ので、積み足さない
+    enter(close: () => void, opts?: { adopt?: boolean }): () => void {
       open.push(close);
-      env.push();
+      if (!opts?.adopt) env.push();
       return () => {
         const i = open.lastIndexOf(close);
         if (i < 0) return;

@@ -10,6 +10,7 @@ import type { ComposeRecipient } from "../lib/composeRecipients";
 import type { ChatListTab } from "../lib/filterMatch";
 import { type RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey, keysOf } from "../lib/roomKey";
 import { mergeEmails } from "../lib/historySync";
+import { searchResume } from "../lib/searchResume";
 import type { useMailSync } from "./useMailSync";
 import type { useDrafts, CarriedDraft, Attachment } from "./useDrafts";
 import type { SetState, ConfigsApi } from "./mailAppTypes";
@@ -117,7 +118,9 @@ export function useChatNavigation({
     window.history.go(-steps);
   };
 
-  const openChat = async (sender: RoomKeyStr, opts?: { replaceHistory?: boolean }) => {
+  const openChat = async (sender: RoomKeyStr, opts?: { replaceHistory?: boolean; fromSearch?: boolean }) => {
+    // 検索結果から開いたのでなければ、検索へ戻す用に残した状態は捨てる（あとの戻る操作で検索を開き直さない）
+    if (!opts?.fromSearch) searchResume.clear();
     // 現在のチャットを LRU キャッシュに保存
     const prevSender = selectedSender;
     if (prevSender && prevSender !== sender && chatCacheLimitRef.current > 0) {

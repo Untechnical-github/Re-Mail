@@ -25,6 +25,7 @@ import { LabelEditor } from "./LabelEditModal";
 import { Avatar, Button, CheckList, CheckMark, Chip, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { menuHistory } from "../../lib/menuHistory";
+import { searchResume } from "../../lib/searchResume";
 import { markProgrammaticDocumentScroll } from "../../lib/scrollPosition";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../../lib/chatListUi";
 
@@ -141,6 +142,9 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   useEffect(() => { if (!active) setForwardMsg(null); }, [!!active]);
 
   // 条件の画面へ戻る（← とブラウザバック共通）。結果の選択は外す（アクションバーは結果専用画面にだけある）
+  const adoptResultsEntryRef = useRef(false);
+  // 戻ってきて結果を作り直したとき、結果のままでも履歴の登録をやり直す印
+  const [resumeEpoch, setResumeEpoch] = useState(0);
   const leaveResults = () => {
     setView(v => backToConditions({ view: v }).view);
     setSelected(new Set());
@@ -149,13 +153,29 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   };
   // 結果専用画面にいる間は履歴を1つ積む（ブラウザバックは ← と同じ＝条件の画面へ。app/lib/menuHistory.ts）
   useEffect(() => {
+    // チャットから戻って結果を作り直したときは、履歴に結果画面の記録がまだある（積み足さない）
+    const adopt = adoptResultsEntryRef.current;
+    adoptResultsEntryRef.current = false;
     if (view !== "results") return;
-    return menuHistory.enter(() => leaveResults());
-  }, [view]);
+    return menuHistory.enter(() => leaveResults(), { adopt });
+  }, [view, resumeEpoch]);
 
   // モーダルが開いた瞬間に入力を初期化し（結果は出さない）、入力欄にフォーカスする
   useEffect(() => {
     if (!active) return;
+    // 検索結果からチャット・メールを開いて戻ってきたときは、離れたときの条件と結果を戻す（README §14.7）
+    const resumed = searchResume.take();
+    if (resumed) {
+      const f = resumed.fields;
+      setKeyword(f.keyword); setTargetPick(f.targetPick); setMode(f.mode); setApplied(f.applied); setView(f.view);
+      setSortOrder(f.sortOrder); setExpandedAllSections(f.expandedAllSections); setAddrPick(f.addrPick); setTabPick(f.tabPick);
+      setAdvanced(f.advanced); setBoxes(f.boxes as BoxKey[]);
+      setSelected(new Set()); setSelectedRooms(new Set()); setBulkPanel("none");
+      const hasEntry = window.history.state?.action === "menu";
+      adoptResultsEntryRef.current = f.view === "results" && hasEntry;
+      setResumeEpoch(n => n + 1);
+      return;
+    }
     setKeyword("");
     setTargetPick(null);
     setMode("contains");
@@ -395,17 +415,32 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   // 履歴の位置がずれ、意図しないタイミングでポップされてチャットが開いた直後に閉じてしまう。
   // そのため、検索モーダルの履歴エントリは openChat 側で同期的に replaceState して片付ける
   // （jumpToSearchResult も同様の仕組みで検索バー用エントリを扱う）
+  // 検索結果から別の画面（チャット）へ移る前に、条件と結果を残す。戻る操作（ブラウザバック・「＜」）でそのまま検索結果へ戻す。
+  // 結果画面の履歴の記録（menuHistory）は残したまま手放す（積んだ分を戻すと、移った先の履歴を巻き戻してしまう）
+  const rememberSearch = () => {
+    searchResume.save({
+      modal: app.state.modal,
+      fields: { keyword, targetPick, advanced, mode, applied, sortOrder, boxes, addrPick, tabPick, expandedAllSections, view },
+    });
+    menuHistory.discardAll();
+  };
   const handleOpenChat = (room: RoomKeyStr) => {
     if (page && !app.state.isMobile) { onOpenChat?.(room); openChat(room); return; }
+    rememberSearch();
     setModal(null);
     const cameFromModal = typeof window !== "undefined" && window.history.state?.action === "modal";
-    openChat(room, { replaceHistory: cameFromModal });
+    // 検索を開いた記録は残す（戻る先）。チャットの記録は積み足す
+    openChat(room, { replaceHistory: false, fromSearch: true });
   };
 
   // 設定「検索結果をタップしたとき」に従う（チャットへ移動／その場でモーダル／移動してモーダル）。本文が省略・非表示でも本文を出す
   const handleJumpToMessage = (room: RoomKeyStr, email: Email, field: "subject" | "body", forceChat = false) => {
     const action = forceChat ? "chat" : searchTapActionOf(app.state.commonMailSettings);
+    const jumps = action !== "modal" && !!room;
     if (page && !app.state.isMobile && action !== "modal") onOpenChat?.(room);
+    // チャットへ移るとき（検索の画面が閉じるとき）は、戻る操作で検索結果へ戻せるよう残す。モーダルだけのときは、戻るでそのモーダルだけ閉じる
+    if (jumps && !(page && !app.state.isMobile)) rememberSearch();
+    if (!jumps) searchResume.setEmailOverlay(true);
     app.actions.openSearchResult(email, room, hlWord, field, page && !app.state.isMobile, action);
   };
 

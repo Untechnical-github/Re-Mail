@@ -11,6 +11,7 @@ import { countOccurrences } from "../lib/mailAppHelpers";
 import type { ComposeDialog } from "./useMailApp";
 import type { SetState } from "./mailAppTypes";
 import { smoothScrollBehavior } from "../lib/motion";
+import { searchResume } from "../lib/searchResume";
 
 type BoxKey = "inbox" | "archive" | "sent" | "spam" | "trash";
 
@@ -27,7 +28,7 @@ export function useFindBar({
   selectedSender: RoomKeyStr | null;
   groupedEmails: Record<RoomKeyStr, Email[]>;
   isMobile: boolean;
-  openChat: (sender: RoomKeyStr, opts?: { replaceHistory?: boolean }) => Promise<void>;
+  openChat: (sender: RoomKeyStr, opts?: { replaceHistory?: boolean; fromSearch?: boolean }) => Promise<void>;
   partnerLabel: (room: RoomKeyStr) => string;
   findBarOpen: boolean;
   setFindBarOpen: SetState<boolean>;
@@ -206,10 +207,12 @@ export function useFindBar({
     setFindBarBoxFilter({ inbox: true, archive: true, sent: true, spam: true, trash: true });
     setFindBarDirectionState("all");
 
-    const cameFromModal = typeof window !== "undefined" && window.history.state?.action === "modal";
+    // 検索結果から開いたとき（検索の画面が閉じるとき）は検索を開いた記録を置き換えず残す（戻る先。README §14.7）
+    const fromSearch = !keepModal && searchResume.isPending();
+    const cameFromModal = !fromSearch && typeof window !== "undefined" && window.history.state?.action === "modal";
     // モバイルでは openChat 自身が {chat: sender} を積む。検索モーダルのエントリは
     // そのままそのチャット用エントリへ置き換える（新規に積まない）
-    openChat(sender, { replaceHistory: !keepModal && cameFromModal });
+    openChat(sender, { replaceHistory: !keepModal && cameFromModal, fromSearch });
     // デスクトップは openChat がチャット用の履歴操作をしないため、ここで検索モーダルの
     // エントリをそのまま検索バー用エントリへ置き換える（検索カラムを残すときは履歴を触らない）
     if (!keepModal && !isMobile && cameFromModal) {
@@ -232,7 +235,9 @@ export function useFindBar({
     setFindBarOpen(true);
     setFindBarMatchIndex(idx);
 
-    if (isMobile) {
+    if (fromSearch) {
+      // 戻るで検索結果へ戻れるよう、検索バーの記録は積まない（検索バーは戻ると閉じる扱いだけ。チャットの記録の上に重ねない）
+    } else if (isMobile) {
       // モバイルは openChat が積んだ {chat: sender} の上に、検索バー用エントリを新たに積む
       // （戻るボタンを押すと検索バーだけ閉じ、チャットは開いたままになる）
       window.history.pushState({ action: "findbar" }, "", window.location.href);
