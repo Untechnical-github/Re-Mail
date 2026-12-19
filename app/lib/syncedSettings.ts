@@ -8,7 +8,6 @@ import { sanitizeCustomTabs, sanitizeHiddenTabs, type CustomTab, type HideableTa
 import { sanitizeUiPrefs, type UiPrefs } from "./uiPrefs";
 import { isBoxDisplayMode, type BoxDisplayMode } from "./visibleBoxes";
 import { isValidOwnAddress, normalizeAddress, MAX_RECEIVE_ONLY_ADDRESSES } from "./ownAddresses";
-import { sanitizePinnedMessageIds } from "./messagePins";
 
 export type MailBodyMode = "show" | "excerpt" | "hidden";
 export const MAIL_BODY_MODE_CHOICES: readonly { value: MailBodyMode; label: string }[] = [
@@ -92,11 +91,9 @@ export const ACCOUNT_SETTING_TYPES = {
   // 以前に手で足したものもそのまま残る）。手で外したアドレスの除外リスト（excludedOwnAddresses）も同日に廃止し、
   // 保存値が残っていても読まずに捨てる（次に保存したときに消える）
   receiveOnlyAddresses: "addressList",
-  // ピン留めしたメッセージの Gmail のメッセージ ID（ピン留めした順。中身は持たない。messagePins.ts。2026-12-20 復活）
-  pinnedMessageIds: "messageIdList",
 } as const;
 // 共通設定へ移す前のアカウント設定に残っている値（移行のために読むだけ。新しくは保存しない）
-export type AccountSettings = { receiveOnlyAddresses?: string[]; pinnedMessageIds?: string[] } & CommonMailSettings;
+export type AccountSettings = { receiveOnlyAddresses?: string[] } & CommonMailSettings;
 
 type SettingType = (typeof SYNCED_SETTING_TYPES)[keyof typeof SYNCED_SETTING_TYPES];
 type ValueOf<T extends SettingType> = T extends "boolean" ? boolean : T extends "number" ? number : T extends "boxDisplay" ? BoxDisplayMode : T extends "mailBodyMode" ? MailBodyMode : T extends "searchTapAction" ? SearchTapAction : T extends "customTabs" ? CustomTab[] : T extends "hiddenTabs" ? HideableTab[] : T extends "uiPrefs" ? UiPrefs : never;
@@ -145,8 +142,7 @@ export function sanitizeAccountSettings(value: unknown): AccountSettings {
     : undefined;
   const receiveOnly = addressList(o.receiveOnlyAddresses, MAX_RECEIVE_ONLY_ADDRESSES);
   if (receiveOnly) out.receiveOnlyAddresses = receiveOnly;
-  const pinned = sanitizePinnedMessageIds(o.pinnedMessageIds);
-  if (pinned) out.pinnedMessageIds = pinned;
+  // メッセージのピン留め（pinnedMessageIds。2026-12-20 02:01 に足し、同日 02:10 の本人指示で完全に廃止）は読まずに捨てる（次に保存したときに消える）
   for (const k of COMMON_MAIL_SETTING_KEYS) {
     const v = o[k];
     if (k === "archiveDisplay" || k === "spamDisplay" || k === "trashDisplay") { if (isBoxDisplayMode(v)) out[k] = v; }

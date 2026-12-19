@@ -95,6 +95,10 @@ describe("自分のアドレスの設定", () => {
   it("廃止した除外リスト（excludedOwnAddresses）は、保存値が残っていても読まずに捨てる", () => {
     expect(sanitizeAccountSettings({ excludedOwnAddresses: ["me+shop@example.com"] })).toEqual({});
   });
+  it("廃止したメッセージのピン留め（pinnedMessageIds）は、保存値が残っていても読まずに捨てる（D1 に書くピン留めはチャットだけ）", () => {
+    expect(sanitizeAccountSettings({ pinnedMessageIds: ["18c0a1b2c3d4e5f6"] })).toEqual({});
+    expect(sanitizeAccountSettings({ receiveOnlyAddresses: ["info@example.org"], pinnedMessageIds: ["18c0a1b2c3d4e5f6"] })).toEqual({ receiveOnlyAddresses: ["info@example.org"] });
+  });
 });
 
 describe("廃止した文字／アイコンの設定と uiPrefs", () => {

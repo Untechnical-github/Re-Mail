@@ -10,7 +10,7 @@ import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import {
   HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize,
-  StarIcon, ImportantIcon, PinIcon, WarningIcon, ReplyArrowIcon,
+  StarIcon, ImportantIcon, WarningIcon, ReplyArrowIcon,
 } from "./ui";
 import { Avatar, Button, CheckMark, Checkbox, Chip, IconButton } from "./kit";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
@@ -454,18 +454,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
               {/* メッセージ選択のアクションバー：ヘッダーの下に重ねる（高さ0の枠。選択モードに入ってもメッセージが動かない） */}
               <div className={`${documentScroll ? "sticky rm-below-header" : "relative"} h-0 z-20`}><ActionBar app={app} isChat={false} overlay="float" /></div>
 
-              {/* ピン留めしたメールの帯（2026-12-20 復活。スターの帯と同じ作り。押すとそのメールへ動く） */}
-              {computed.pinnedMsgsInChat.length > 0 && (
-                <div className="bg-surface border-b border-line px-3 py-1.5 flex gap-1.5 overflow-x-auto scrollbar-none items-center cursor-default">
-                   <PinIcon className="w-4 h-4 text-pin flex-shrink-0 mx-1" />
-                   {computed.pinnedMsgsInChat.map((m) => (
-                      <Chip key={`pin-${m.id}`} className="max-w-[200px]" onClick={(e) => { e.stopPropagation(); document.getElementById(`msg-${m.id}`)?.scrollIntoView({behavior: smoothScrollBehavior(), block: 'center'}); }}>
-                         <span className="truncate">{m.subject || m.snippet}</span>
-                      </Chip>
-                   ))}
-                </div>
-              )}
-
               {computed.starredMsgsInChat.length > 0 && (
                 <div className="bg-surface border-b border-line px-3 py-1.5 flex gap-1.5 overflow-x-auto scrollbar-none items-center cursor-default">
                    <StarIcon className="w-4 h-4 text-pin flex-shrink-0 mx-1" />
@@ -596,8 +584,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const userLabels = messageUserLabels(email, state.labelsByAccount[email.accountId || auth.session?.user?.email || ""]?.labels);
                     const starred = isStarred(email);
                     const important = isImportant(email);
-                    const pinned = actions.isMessagePinned(email);
-                    const hasMarks = pinned || starred || important || userLabels.length > 0;
+                    const hasMarks = starred || important || userLabels.length > 0;
                     // チェックはPC（マウスのある端末。押すと選択モードに入る）だけ左に出す。スマホはアバターをチェックに変える（自分の吹き出しは左端に重ねて出し、位置を動かさない）
                     const showCheck = !state.isMobile && (inMsgSelection || state.hasMouse);
                     const onCheck = (shiftKey: boolean) => {
@@ -751,10 +738,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                            )}
                            {/* 吹き出しの下に小さく：スター・重要マーク・ラベル・差出人（相手）・日時・場所・宛先の表示 */}
                            <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-1 mx-2 text-[11px] text-muted select-none ${isMe ? 'justify-end' : 'justify-start'}`}>
-                              {/* ピン留め・スター・重要マーク・ラベルは先頭に。相手のメールはアバターの下（差出人名の左）から並べ、印が短いときは差出人名の位置を変えない（2026-12-19 本人指示） */}
+                              {/* スター・重要マーク・ラベルは先頭に。相手のメールはアバターの下（差出人名の左）から並べ、印が短いときは差出人名の位置を変えない（2026-12-19 本人指示） */}
                               {hasMarks && (
                                 <span className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 ${isMe ? '' : '-ml-12 min-w-[42px]'}`}>
-                                  {pinned && <span title="ピン留め"><PinIcon className="w-3.5 h-3.5 text-pin flex-shrink-0" /></span>}
                                   {starred && <span title="スター"><StarIcon className="w-3.5 h-3.5 text-pin flex-shrink-0" /></span>}
                                   {important && <span title="重要"><ImportantIcon className="w-3.5 h-3.5 text-pin flex-shrink-0" /></span>}
                                   {userLabels.slice(0, 6).map(l => (

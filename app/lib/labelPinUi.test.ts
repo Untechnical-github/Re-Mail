@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// 2026-12-20 本人指示：ラベルの画面を差出人の選択と同じ部品に、「作成して付ける」を廃止して「適用」で作る、メッセージのピン留めを復活
+// 2026-12-20 本人指示：ラベルの画面を差出人の選択と同じ部品に、「作成して付ける」を廃止して「適用」で作る、メッセージのピン留めは同日に完全廃止
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 const fnBody = (src: string, name: string) => src.slice(src.indexOf(`export function ${name}`), src.indexOf("\n}\n", src.indexOf(`export function ${name}`)));
 
@@ -27,17 +27,16 @@ describe("ラベルの画面", () => {
   });
 });
 
-describe("メッセージのピン留め", () => {
-  it("メッセージのアクションバーにピン留め／ピン解除があり、確認なしで pinMessages を呼ぶ", () => {
+describe("メッセージのピン留め（2026-12-20 02:10 本人指示で完全に廃止）", () => {
+  it("メッセージのアクションバー・トーク・保存のどこにも無い", () => {
     const ui = read("app/components/ui.tsx");
-    expect(ui).toContain('msgsPinned ? "ピン解除" : "ピン留め"');
-    const actions = read("app/hooks/useMailboxActions.ts");
-    expect(actions).toContain('targetMode === "msg" && (act === "pin" || act === "unpin")');
-    expect(actions).toContain('pinMessages(targets, act === "pin")');
-  });
-  it("トークにピン留めの帯と吹き出しの印がある", () => {
+    expect(ui).not.toContain("msgsPinned");
+    expect(ui).not.toContain("isMessagePinned");
+    expect(read("app/hooks/useMailboxActions.ts")).not.toContain("pinMessages");
+    expect(read("app/hooks/useMailApp.ts")).not.toContain("pinnedMessageIds");
     const talk = read("app/components/TalkView.tsx");
-    expect(talk).toContain("computed.pinnedMsgsInChat");
-    expect(talk).toContain('title="ピン留め"');
+    expect(talk).not.toContain("pinnedMsgsInChat");
+    expect(talk).not.toContain('title="ピン留め"');
+    expect(read("app/lib/syncedSettings.ts")).not.toContain("pinnedMessageIds:");
   });
 });

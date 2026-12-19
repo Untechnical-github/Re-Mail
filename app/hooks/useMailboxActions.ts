@@ -34,7 +34,7 @@ export function useMailboxActions({
   chatConfigsRef, updateChatConfigByRoomKey,
   resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
   showErrorToast, commonMailSettings, emailModal,
-  selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack, pinMessages,
+  selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
 }: {
   session: Session | null;
   selectedSender: RoomKeyStr | null;
@@ -67,8 +67,6 @@ export function useMailboxActions({
   emailsRef: MutableRefObject<Email[]>;
   fetchChatCrossbox: ReturnType<typeof useMailSync>["fetchChatCrossbox"];
   safeBack: () => void;
-  // メッセージのピン留め・解除（アカウント設定に保存。useMailApp.ts）
-  pinMessages: (ids: string[], pinned: boolean) => void;
 }) {
   // メッセージのルーム。開いているチャットに入っていればそのチャット（複数のチャットに出るメールで、操作した場所を優先する）
   const roomOfMessage = (id: string): RoomKeyStr | undefined =>
@@ -446,11 +444,6 @@ export function useMailboxActions({
     } else if (act === "labels") {
       // メッセージのユーザーのラベルを選ぶ画面（スター・重要マークはアクションバーのボタン）。適用で選択も終える（exitAfterAction）
       setModal({ type: "label_edit", targetMode: "msg", targets });
-    } else if (targetMode === "msg" && (act === "pin" || act === "unpin")) {
-      // メッセージのピン留め（2026-12-20 復活）。付けるのも外すのも確認なしですぐ行う（Gmail には送らず、トーク画面の上の帯に出すだけ）
-      pinMessages(targets, act === "pin");
-      done();
-      return;
     } else if (act === "pin") {
       // チャットのピン留め。確認は出さずにすぐ行う（一覧の上に固定するだけ）
       applyPinToRooms(targets as RoomKeyStr[]);
