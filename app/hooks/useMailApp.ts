@@ -55,6 +55,7 @@ import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
 import { isListedStarred, isListedImportant, isListedUnread, isListedAttachment, markedRooms } from "../lib/starred";
 import { isListedLabel, labelTabsOf, parseLabelTab } from "../lib/labelTabs";
+import { labelBandItems } from "../lib/talkBands";
 import { resolveChatTab, customTabRooms, emailMatchesTab, emailsNeedingBodyForTab, customTabValue, customTabIdOf, addCustomTab, updateCustomTab, removeCustomTab, setTabHidden, type CustomTab, type TabConditions, type HideableTab } from "../lib/customTabs";
 
 // 追加したタブの条件が本文を要するとき、一度に本文を取る最大の通数（新しい順）。古いメールは「さらに読み込む」・チャットを開いたときに揃う
@@ -1261,6 +1262,10 @@ export function useMailApp() {
 
   // トーク画面のスター付きメールの帯（開いているチャットのスター付きメール。ゴミ箱・迷惑メールのものは出さない。lib/starred.ts）
   const starredMsgsInChat = selectedSender ? (groupedEmails[selectedSender] || []).filter(e => isListedStarred(e) && isAccountVisible(e.accountId)) : [];
+  // 重要マーク・ラベルの帯（設定で出すときだけ使う。lib/talkBands.ts）。ラベルは作成済みのユーザーのラベルだけ
+  const importantMsgsInChat = uiPrefs.importantBand && selectedSender ? (groupedEmails[selectedSender] || []).filter(e => isListedImportant(e) && isAccountVisible(e.accountId)) : [];
+  const labelBandInChat = uiPrefs.labelBand && selectedSender ? labelBandItems((groupedEmails[selectedSender] || []).filter(e => isAccountVisible(e.accountId)),
+    (account) => labelsByAccount[account || session?.user?.email || ""]?.labels) : [];
 
   return {
     auth: { session, status },
@@ -1304,7 +1309,7 @@ export function useMailApp() {
       addComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, chooseReplyTarget, setPendingReply, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),
     },
-    computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, tabEmailFilter, customTabPendingCount: customTabPending.length, pinnedChats, nameChangedChats, starredMsgsInChat, contactDirectory, groupReplyPools, findBarMatches, findBarBodyStatus, emailRoomMap, roomOfEmail },
+    computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, tabEmailFilter, customTabPendingCount: customTabPending.length, pinnedChats, nameChangedChats, starredMsgsInChat, importantMsgsInChat, labelBandInChat, contactDirectory, groupReplyPools, findBarMatches, findBarBodyStatus, emailRoomMap, roomOfEmail },
     refs: { hasPushedSelectRef, activeLoadRef, searchTimeoutRef, editorApiRef }
   };
 }

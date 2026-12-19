@@ -30,6 +30,7 @@ import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_
 import { ResetSelect } from "./ResetSelect";
 import { MAIL_BODY_MODE_CHOICES, SEARCH_TAP_ACTION_CHOICES, mailBodyModeOf, searchTapActionOf, type MailBodyMode, type SearchTapAction } from "../../lib/syncedSettings";
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, effectiveSwipeMode, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
+import { talkBandsOf } from "../../lib/talkBands";
 
 // 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「アカウント」「表示」「操作」「タブ」「通知」「送信元」に入り、フィルターはアカウントごとの画面の中に入り、
 // フィルター・タブの編集・設定のリセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
@@ -308,6 +309,7 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
 function DisplaySettings({ app }: { app: MailAppHook }) {
   const [uiVariant, setUiVariant] = useUiVariant();
   const [scrollHide, setScrollHide] = useScrollHide();
+  const bands = talkBandsOf(app.state.uiPrefs);
   return (
       <>
         {/* 画面の形は端末ごとに選ぶ（同期しない。切り替えは即時反映。2026-12-18） */}
@@ -328,6 +330,15 @@ function DisplaySettings({ app }: { app: MailAppHook }) {
           <SelectRow icon={<RowIcon name="theme" color="purple" />} title="テーマ" value={app.state.uiPrefs.theme || "dark"} options={THEME_CHOICES} onChange={(v) => app.actions.setUiPrefs({ theme: v as Theme })} />
           <SelectRow icon={<RowIcon name="text" color="teal" />} title="文字サイズ" value={app.state.uiPrefs.fontSize || "normal"} options={FONT_SIZE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ fontSize: v as FontSize })} />
           <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
+        </SettingsGroup>
+        {/* メッセージ画面の上の帯（共通設定 uiPrefs。lib/talkBands.ts。2026-12-20）。スターは以前から出しているので既定はオン、ほかは既定オフ */}
+        <SettingsGroup title="メッセージ画面の帯" footer="チャットを開いたとき、上にスター・重要マーク・ラベルの付いたメールを並べます。押すとそのメールまで動きます（ラベルは押すたびに同じラベルの次に古いメールへ）。ラベルは作成済みのラベルのうち、そのチャットのメールに付いているものを出します">
+          <ToggleRow icon={<RowIcon name="eye" color="orange" />} title="スター" checked={bands.starred} onChange={(on) => app.actions.setUiPrefs({ starBand: on })} />
+          <ToggleRow icon={<RowIcon name="eye" color="orange" />} title="重要マーク" checked={bands.important} onChange={(on) => app.actions.setUiPrefs({ importantBand: on })} />
+          <ToggleRow icon={<RowIcon name="eye" color="orange" />} title="ラベル" checked={bands.labels} onChange={(on) => app.actions.setUiPrefs({ labelBand: on })} />
+          <ToggleRow icon={<RowIcon name="tabs" color="blue" />} title="スクロールしたらまとめて隠す"
+            desc="古いメールのほうへスクロールしたら帯をまとめて隠し、新しいほうへ戻すと出します（スマホでブラウザのツールバーを隠す設定のときは、帯はメールと一緒に流れます）"
+            checked={bands.hideOnScroll} onChange={(on) => app.actions.setUiPrefs({ hideBandsOnScroll: on })} />
         </SettingsGroup>
         <SettingsGroup title="メールの本文"
           footer="「省略」は件名と抜粋だけ、「非表示」は件名だけをトークに出します。どちらもチャットを開いても本文は読み込みません（読み込みが速くなります）。本文はメールをタップしたとき、返信・転送・コピーのときに取ります。本文が要る検索の条件・追加したタブの条件・メッセージ画面内の検索は、判定のために必要な分の本文をそのとき取ります（件数に上限があります）。検索結果から開いたメールは本文を出します。">

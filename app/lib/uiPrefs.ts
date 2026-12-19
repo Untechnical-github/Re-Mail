@@ -55,6 +55,12 @@ export type UiPrefs = {
   kindTabOrder?: string[];
   // 送信元の選択に出さないアドレス（「アカウント アドレス」のキー。共通設定。2026-12-17）
   hiddenSenderAddresses?: string[];
+  // メッセージ画面の上の帯（talkBands.ts。2026-12-20）：スターは既定で表示（false で隠す）、重要・ラベルは既定で出さない。
+  // hideBandsOnScroll は、スクロールしたときに帯をまとめて隠す（既定オフ）
+  starBand?: boolean;
+  importantBand?: boolean;
+  labelBand?: boolean;
+  hideBandsOnScroll?: boolean;
 };
 
 const LIST_MAX = 64;
@@ -79,6 +85,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   const fontSize = pick(o.fontSize, FONT_SIZE_CHOICES); if (fontSize) out.fontSize = fontSize;
   if (typeof o.enterToSend === "boolean") out.enterToSend = o.enterToSend;
   if (typeof o.linkPreview === "boolean") out.linkPreview = o.linkPreview;
+  for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll"] as const) if (typeof o[k] === "boolean") out[k] = o[k];
   const startupTab = pick(o.startupTab, STARTUP_TAB_CHOICES); if (startupTab) out.startupTab = startupTab;
   const swipeTabs = pick(o.swipeTabs, SWIPE_TABS_CHOICES); if (swipeTabs) out.swipeTabs = swipeTabs;
   const swipeRight = pick(o.swipeChatRight, CHAT_SWIPE_ACTION_CHOICES); if (swipeRight) out.swipeChatRight = swipeRight;

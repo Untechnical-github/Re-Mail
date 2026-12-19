@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
 import { smoothScrollBehavior } from "../lib/motion";
 import type { MailAppHook } from "../hooks/useMailApp";
 import { useScrollHide } from "../hooks/useScrollHide";
@@ -10,7 +10,7 @@ import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import {
   HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize,
-  StarIcon, ImportantIcon, WarningIcon, ReplyArrowIcon,
+  StarIcon, ImportantIcon, LabelIcon, WarningIcon, ReplyArrowIcon,
 } from "./ui";
 import { Avatar, Button, CheckMark, Checkbox, Chip, IconButton } from "./kit";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
@@ -19,6 +19,7 @@ import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
 import { isInVisibleBoxes, isHiddenEmail, isChatViewReady, BOX_LABELS } from "../lib/visibleBoxes";
 import { emailsForChatTab } from "../lib/chatTabEmails";
 import { isStarred } from "../lib/starred";
+import { bandsAfterScroll, talkBandsOf, type BandScrollState } from "../lib/talkBands";
 import { isImportant, messageUserLabels } from "../lib/gmailLabels";
 import { sentRecipientCounts, receivedRole } from "../lib/composeRecipients";
 import { attachmentCacheKey } from "../lib/attachmentCache";
@@ -116,6 +117,20 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   // 入力欄の上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
   const [scrollHide] = useScrollHide();
   const documentScroll = effectiveScrollHide(scrollHide, newUi, state.isMobile).documentScroll;
+  // メッセージ画面の上の帯（設定で選ぶ。lib/talkBands.ts）と、スクロールでまとめて隠すときの状態（チャットを替えたら出し直す）
+  const bands = talkBandsOf(state.uiPrefs);
+  const hasBands = (bands.starred && computed.starredMsgsInChat.length > 0) || (bands.important && computed.importantMsgsInChat.length > 0) || (bands.labels && computed.labelBandInChat.length > 0);
+  const [bandScroll, setBandScroll] = useState<BandScrollState>({ hidden: false, anchor: 0 });
+  const bandScrollRef = useRef<BandScrollState>({ hidden: false, anchor: 0 });
+  const labelCycleRef = useRef(new Map<string, number>());
+  useEffect(() => {
+    bandScrollRef.current = { hidden: false, anchor: 0 };
+    setBandScroll(bandScrollRef.current);
+    labelCycleRef.current = new Map();
+  }, [state.selectedSender]);
+  const scrollToMessage = (id: string | undefined) => {
+    if (id) document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: smoothScrollBehavior(), block: "center" });
+  };
   void navHidden;
   const docScrollRef = useRef<{ room: string | null; height: number; nearBottom: boolean }>({ room: null, height: 0, nearBottom: true });
   useEffect(() => {
@@ -454,14 +469,47 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
               {/* メッセージ選択のアクションバー：ヘッダーの下に重ねる（高さ0の枠。選択モードに入ってもメッセージが動かない） */}
               <div className={`${documentScroll ? "sticky rm-below-header" : "relative"} h-0 z-20`}><ActionBar app={app} isChat={false} overlay="float" /></div>
 
-              {computed.starredMsgsInChat.length > 0 && (
-                <div className="bg-surface border-b border-line px-3 py-1.5 flex gap-1.5 overflow-x-auto scrollbar-none items-center cursor-default">
-                   <StarIcon className="w-4 h-4 text-pin flex-shrink-0 mx-1" />
-                   {computed.starredMsgsInChat.map((m) => (
-                      <Chip key={`star-${m.id}`} className="max-w-[200px]" onClick={(e) => { e.stopPropagation(); document.getElementById(`msg-${m.id}`)?.scrollIntoView({behavior: smoothScrollBehavior(), block: 'center'}); }}>
-                         <span className="truncate">{m.subject || m.snippet}</span>
-                      </Chip>
-                   ))}
+              {/* スター・重要マーク・ラベルの帯（どれを出すかは設定。押すとそのメールへ動く。ラベルは押すたびに同じラベルの次に古いメールへ。lib/talkBands.ts）。
+                  スクロールで隠す設定のときは、古いほうへスクロールしたらまとめて隠し、戻したら出す（文書ごとスクロールするときは帯も一緒に流れるので使わない） */}
+              {hasBands && !(bands.hideOnScroll && !documentScroll && bandScroll.hidden) && (
+                <div data-talk-bands>
+                  {bands.starred && computed.starredMsgsInChat.length > 0 && (
+                    <div className="bg-surface border-b border-line px-3 py-1.5 flex gap-1.5 overflow-x-auto scrollbar-none items-center cursor-default">
+                       <span title="スター"><StarIcon className="w-4 h-4 text-pin flex-shrink-0 mx-1" /></span>
+                       {computed.starredMsgsInChat.map((m) => (
+                          <Chip key={`star-${m.id}`} className="max-w-[200px]" onClick={(e) => { e.stopPropagation(); scrollToMessage(m.id); }}>
+                             <span className="truncate">{m.subject || m.snippet}</span>
+                          </Chip>
+                       ))}
+                    </div>
+                  )}
+                  {bands.important && computed.importantMsgsInChat.length > 0 && (
+                    <div className="bg-surface border-b border-line px-3 py-1.5 flex gap-1.5 overflow-x-auto scrollbar-none items-center cursor-default">
+                       <span title="重要"><ImportantIcon className="w-4 h-4 text-pin flex-shrink-0 mx-1" /></span>
+                       {computed.importantMsgsInChat.map((m) => (
+                          <Chip key={`important-${m.id}`} className="max-w-[200px]" onClick={(e) => { e.stopPropagation(); scrollToMessage(m.id); }}>
+                             <span className="truncate">{m.subject || m.snippet}</span>
+                          </Chip>
+                       ))}
+                    </div>
+                  )}
+                  {bands.labels && computed.labelBandInChat.length > 0 && (
+                    <div className="bg-surface border-b border-line px-3 py-1.5 flex gap-1.5 overflow-x-auto scrollbar-none items-center cursor-default">
+                       <span title="ラベル"><LabelIcon className="w-4 h-4 text-pin flex-shrink-0 mx-1" /></span>
+                       {computed.labelBandInChat.map((l) => (
+                          <Chip key={`label-${l.key}`} className="max-w-[200px]" onClick={(e) => {
+                            e.stopPropagation();
+                            const i = (labelCycleRef.current.get(l.key) ?? -1) + 1;
+                            const next = i < l.messageIds.length ? i : 0;
+                            labelCycleRef.current.set(l.key, next);
+                            scrollToMessage(l.messageIds[next]);
+                          }}>
+                             <span className="truncate">{l.name}</span>
+                             <span className="text-faint flex-shrink-0">{l.messageIds.length}</span>
+                          </Chip>
+                       ))}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -478,6 +526,11 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                 onTouchMove={collapseCompose}
                 onScroll={(e) => {
                   const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
+                  if (bands.hideOnScroll && !documentScroll) {
+                    const next = bandsAfterScroll(bandScrollRef.current, Math.abs(scrollTop));
+                    bandScrollRef.current = next;
+                    if (next.hidden !== bandScroll.hidden) setBandScroll(next);
+                  }
                   if (scrollHeight - Math.abs(scrollTop) - clientHeight < 50 && !state.isLoadingMore && !state.msgStatusMessage) {
                     actions.handleLoadMoreMessage();
                   }
