@@ -36,7 +36,9 @@ type DraftFull = GmailDraftMeta & {
 };
 
 // 「下書きを選ぶ」の一覧の1件（宛先・件名・本文の冒頭・日時）
-export type DraftChoice = { key: string; to: string; subject: string; preview: string; date: number; current: boolean };
+export type DraftChoice = { key: string; to: string; subject: string; preview: string; date: number };
+// 一覧の、入力欄が持っている下書き（隠している入力欄の中身）の key。ほかは Gmail の下書き ID
+const INPUT_KEY = "input";
 
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|bmp)$/;
 // 下書きの一覧を読めなかったときに読み直すまでの時間（ミリ秒）
@@ -214,7 +216,7 @@ export function useGmailDraftInbound({
       if (del !== 200) logWarn("draft.inbound.dropLeftover", { status: del ?? undefined });
       return "dropped";
     }
-    // 入れ替える直前に済ませておくこと（今の入力の保存）。false なら入れ替えない
+    // 入れ替える直前に済ませておくこと（入力欄の中身の保存）。false なら入れ替えない
     if (opts.beforeCommit && !(await opts.beforeCommit())) return "held";
     if (opts.expectNfp !== undefined && (await currentNfp(room)) !== opts.expectNfp) return "stale";
     // 件名も本文も無い下書きのためにチャットを作らない（一覧に出さない。中身は端末と Gmail に残す）
@@ -293,16 +295,19 @@ export function useGmailDraftInbound({
     // 照合を待つあいだに打った分があれば、消さずに残す
     const now = await localOf(v.room);
     if (now && normalizedFingerprint(now.content) !== nfp) { await keepInput(v.room, now); return; }
-    // 入力欄を既定に戻し、端末の下書きを消す
     core.sentRef.current.set(v.room, sentMarkOf(c));
-    if (core.isOpen(v.room)) {
-      core.setLink(v.room, { ...EMPTY_LINK });
+    await resetInput(v.room);
+    if (sent) showInfoToast("この下書きは Gmail から送信されました", 4000);
+  };
+  // 入力欄を既定に戻し、端末の下書きを消す
+  const resetInput = async (room: string) => {
+    if (core.isOpen(room)) {
+      core.setLink(room, { ...EMPTY_LINK });
       setReplySubject(""); setReplyToMessage(null); setReplyAttachments([]); setAttachError(null); setRecipients(null); setRecipientsBase(null);
       insertedSignatureRef.current = null;
       loadCompose("", []);
     }
-    await removeDraft(v.room);
-    if (sent) showInfoToast("この下書きは Gmail から送信されました", 4000);
+    await removeDraft(room);
   };
   // 消えた下書きの入力を残す：入力中の内容は消さず、下書きとのつながりだけ外す（次の保存では新しい下書きになる。スレッドと差出人は残す）
   const keepInput = async (room: string, local: { content: RoomContent["content"]; link: GmailDraftLink }) => {
@@ -515,10 +520,11 @@ export function useGmailDraftInbound({
 
   // 選んだ Gmail の下書きを入力欄に出す
   const pickDraft = (room: string, list: GmailDraftMeta[], key: string) => {
-    if (key === "current") return;
+    // 入力欄が持っている下書きを選んだら、そのまま入力欄に出す（入れ替えるものは無い）
+    if (key === INPUT_KEY) return;
     const meta = list.find(m => m.draftId === key);
     if (!meta) return;
-    // 選んだ下書きの読み込みと、今の入力の保存を同時に進める（待ち時間を短くする）。保存できなかったときは入れ替えない。
+    // 選んだ下書きの読み込みと、入力欄の中身の保存を同時に進める（待ち時間を短くする）。保存できなかったときは入れ替えない。
     // 入れ替わるまで入力欄は古い中身を見せない（pickBusy）
     setPickBusy(room);
     void (async () => {
@@ -530,7 +536,7 @@ export function useGmailDraftInbound({
             await core.enqueue(room);
             const after = await localOf(room);
             if (after && !isDefaultContent(after.content) && hasUnsavedChanges(after.content, after.link)) {
-              showErrorToast("今の入力を Gmail の下書きに保存できなかったため、入れ替えませんでした。入力は残っています。入力欄の近くの知らせを確かめてから、もう一度お試しください。");
+              showErrorToast("入力欄の中身を Gmail の下書きに保存できなかったため、入れ替えませんでした。入力は残っています。入力欄の近くの知らせを確かめてから、もう一度お試しください。");
               return false;
             }
           }
@@ -548,28 +554,37 @@ export function useGmailDraftInbound({
   };
 
   // 下書きを選ぶ（同じ相手への Gmail の下書きがほかにもあるチャットの、隠した入力欄を押したとき）。
+  // 入力欄が持っている下書きもほかの下書きと同じに並べ、どれも選べる・消せる（「今の入力」とは分けない。2026-12-19 20:52 本人指示）。
   // 件名も本文も無い下書きは出さない（Gmail には残す）
   const openPicker = (room: string, all: GmailDraftMeta[] = others[room] || [], fromGate = false) => {
     const list = all.filter(draftMetaHasText);
     if (!list.length) { if (fromGate) setGate({ room, status: "done" }); return; }
-    void localOf(room).then(local => {
+    void (async () => {
+      const local = await localOf(room);
+      const inputItem: DraftChoice[] = [];
+      if (local && hasDraftText(local.content)) {
+        const c = local.content;
+        const to = (c.recipients ?? [latest.current.partnerRecipient(room as RoomKeyStr)].filter(r => !!r))[0]?.address || "";
+        const date = (await loadDraft(room))?.updatedAt || nowMs();
+        inputItem.push({ key: INPUT_KEY, to, subject: subjectOf(c), preview: shortPreview(composeBodyText(c.html)), date });
+      }
       const items: DraftChoice[] = [
-        ...(local && hasDraftText(local.content) ? [{ key: "current", to: "", subject: subjectOf(local.content), preview: shortPreview(composeBodyText(local.content.html)), date: nowMs(), current: true }] : []),
-        ...list.map(m => ({ key: m.draftId, to: m.to, subject: m.subject, preview: shortPreview(m.snippet), date: m.internalDate, current: false })),
+        ...inputItem,
+        ...list.map(m => ({ key: m.draftId, to: m.to, subject: m.subject, preview: shortPreview(m.snippet), date: m.internalDate })),
       ];
       const dialog: ComposeDialog = {
         kind: "draftPicker",
         items,
-        onDelete: (key: string) => confirmDelete(room, list, key),
+        onDelete: (key: string) => (key === INPUT_KEY ? confirmDeleteInput(room, list) : confirmDelete(room, list, key)),
         onPick: (key: string) => pickDraft(room, list, key),
       };
       setComposeDialog(dialog);
       if (fromGate) setGate(g => (g && g.room === room && g.status === "pending" ? { room, status: "picking" } : g));
-    });
+    })();
   };
 
   // チャットを開いて下書きを読み戻したら、下書きの数を見る：2つ以上なら入力欄を隠す。入力欄に出していない Gmail の下書きが1つだけ
-  // （入力欄に件名も本文も無い）なら、それを入力欄に出す（今の入力は Gmail に保存してから入れ替える）
+  // （入力欄に件名も本文も無い）なら、それを入力欄に出す（入力欄の中身は Gmail に保存してから入れ替える）
   const othersWithText = selectedSender ? (others[selectedSender] || []).filter(draftMetaHasText) : [];
   useEffect(() => {
     const room = selectedSender;
@@ -611,6 +626,40 @@ export function useGmailDraftInbound({
           refreshAccount(core.accountOf(room));
         })();
       },
+    });
+  };
+
+  // 下書きを選ぶ画面で、入力欄が持っている下書きを消す：Gmail の下書きを消して（Gmail で書き換えられていれば消さない）、入力欄を既定に戻す。
+  // 保存と入れ違わないよう、保存と同じ列で行う（保存で下書きのメッセージ ID が変わっていても、そのときのつながりで消す）
+  const confirmDeleteInput = (room: string, list: GmailDraftMeta[]) => {
+    void localOf(room).then(local => {
+      if (!local) return;
+      setComposeDialog({
+        kind: "confirm",
+        message: `この下書き（${subjectOf(local.content) || "件名なし"}）を${local.link.draftId ? " Gmail から" : ""}削除しますか？ 削除すると元に戻せません。`,
+        confirmLabel: "削除する",
+        cancelLabel: "戻る",
+        onCancel: () => openPicker(room, list),
+        onConfirm: () => {
+          void core.enqueueTask(async () => {
+            const now = await localOf(room);
+            if (!now) return;
+            const status = now.link.draftId ? await core.deleteGmailDraft(core.accountOf(room), now.link.draftId, now.link.messageId ?? "") : 200;
+            // 404 は Gmail でもう送信・削除されていた
+            if (status === 200 || status === 404) {
+              await resetInput(room);
+              core.setNotice(room, null);
+              openPicker(room, list);
+            } else if (status === 409) {
+              showErrorToast("この下書きはほかの場所で変更されていたため、削除しませんでした。一覧を読み直したので、もう一度確かめてから削除してください。");
+              refreshAccount(core.accountOf(room));
+            } else {
+              logWarn("draft.inbound.deleteFailed", { status: status ?? undefined });
+              showErrorToast("下書きを削除できませんでした。通信を確かめて、もう一度お試しください。Gmail の下書きから削除することもできます。");
+            }
+          });
+        },
+      });
     });
   };
 

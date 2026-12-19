@@ -299,24 +299,22 @@ export default function Home() {
           </SheetPage>
         ) : d.kind === "draftPicker" ? (
           <SheetPage title="下書きを選ぶ" onClose={dismiss}>
-            <p className="text-xs text-muted mb-3">選んだ下書きを入力欄に出します。今の入力は Gmail の下書きとして残ります</p>
+            <p className="text-xs text-muted mb-3">選んだ下書きを入力欄に出します。ほかの下書きは Gmail の下書きとして残ります</p>
             {d.items.map(it => (
               <div key={it.key} className="flex items-center gap-1 mb-2">
-                <button disabled={it.current} onClick={() => { close(); d.onPick(it.key); }} className={`flex-1 min-w-0 text-left rounded-xl p-3 transition ${it.current ? "bg-surface opacity-70 cursor-default" : "bg-surface hover:bg-hover"}`}>
+                <button onClick={() => { close(); d.onPick(it.key); }} className="flex-1 min-w-0 text-left rounded-xl p-3 transition bg-surface hover:bg-hover">
                   <div className="flex justify-between gap-2 text-[11px] text-faint mb-0.5">
-                    <span className="truncate">{it.current ? "今の入力" : it.to ? `To ${it.to}` : "宛先なし"}</span>
+                    <span className="truncate">{it.to ? `To ${it.to}` : "宛先なし"}</span>
                     <span className="flex-shrink-0">{new Date(it.date).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
                   </div>
                   <div className="text-sm font-bold text-fg truncate">{it.subject || "(件名なし)"}</div>
                   <div className="text-xs text-muted truncate">{it.preview}</div>
                 </button>
-                {/* 右側の削除（Gmail の下書きを消す。今の入力は入力を失わないよう消さない。2026-12-19） */}
-                {it.current ? <span className="w-12 flex-shrink-0" aria-hidden="true" /> : (
-                  <button type="button" aria-label="この下書きを削除" title="削除" onClick={() => d.onDelete(it.key)}
-                    className="w-12 h-12 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover text-danger-fg">
-                    <TrashIcon className={ACTION_BAR_ICON} />
-                  </button>
-                )}
+                {/* 右側の削除（どの下書きも消せる。確認あり。2026-12-19 20:52 本人指示） */}
+                <button type="button" aria-label="この下書きを削除" title="削除" onClick={() => d.onDelete(it.key)}
+                  className="w-12 h-12 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover text-danger-fg">
+                  <TrashIcon className={ACTION_BAR_ICON} />
+                </button>
               </div>
             ))}
           </SheetPage>

@@ -30,10 +30,23 @@ describe("下書きを選ぶ・作成ボタン・一覧の編集／削除アイ�
     expect(inbound).toContain('else if (gateOf === "picking" && !composeDialogOpen && pickBusy !== selectedSender) setGate({ room: selectedSender, status: "done" });');
   });
 
-  it("今の入力の件名は送るときと同じ（返信は返信元から作る。「(件名なし)」にならない）", () => {
+  it("入力欄が持っている下書きの件名は送るときと同じ（返信は返信元から作る。「(件名なし)」にならない）", () => {
     const inbound = read("app/hooks/useGmailDraftInbound.ts");
     expect(inbound).toContain("const subjectOf = (c: { subject: string; replyToMessage: Email | null }) => (c.replyToMessage ? replySubjectFor(c.replyToMessage.subject) : c.subject);");
-    expect(inbound).toContain('{ key: "current", to: "", subject: subjectOf(local.content),');
+    expect(inbound).toContain("inputItem.push({ key: INPUT_KEY, to, subject: subjectOf(c),");
+  });
+
+  it("「今の入力」は出さず、入力欄が持っている下書きもほかと同じに選べる・消せる（2026-12-19 20:52 本人指示）", () => {
+    const home = read("app/HomePage.tsx");
+    expect(home).not.toContain('"今の入力"');
+    expect(home).not.toContain("it.current");
+    const inbound = read("app/hooks/useGmailDraftInbound.ts");
+    expect(inbound).not.toContain("current: true");
+    expect(inbound).toContain("onDelete: (key: string) => (key === INPUT_KEY ? confirmDeleteInput(room, list) : confirmDelete(room, list, key)),");
+    // 保存と入れ違わないよう保存の列で消し、Gmail で書き換えられていれば消さない。消せたら入力欄を既定に戻す
+    expect(inbound).toContain("void core.enqueueTask(async () => {");
+    expect(inbound).toContain('await core.deleteGmailDraft(core.accountOf(room), now.link.draftId, now.link.messageId ?? "")');
+    expect(inbound).toContain("await resetInput(room);");
   });
 
   it("入力欄の「…」（引用・署名を開く）ボタンは出さない。引用・署名はたたんだまま送る", () => {
@@ -42,10 +55,9 @@ describe("下書きを選ぶ・作成ボタン・一覧の編集／削除アイ�
     expect(editor).not.toContain("hasFoldable");
   });
 
-  it("各下書きの右に削除ボタン。今の入力には出さず、Gmail で書き換えられていれば消さない", () => {
+  it("各下書きの右に削除ボタン。Gmail で書き換えられていれば消さない", () => {
     const home = read("app/HomePage.tsx");
     expect(home).toContain('aria-label="この下書きを削除"');
-    expect(home).toContain("{it.current ? <span");
     const inbound = read("app/hooks/useGmailDraftInbound.ts");
     expect(inbound).toContain("core.deleteGmailDraft(core.accountOf(room), meta.draftId, meta.messageId)");
     expect(inbound).toContain('confirmLabel: "削除する"');
