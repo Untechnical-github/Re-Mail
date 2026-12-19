@@ -686,9 +686,15 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const conditionContent = (<>
         <SheetHeader title="検索" />
         <div className={documentScroll ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "flex-1 overflow-y-auto overscroll-contain min-h-0"}>
-          {/* 先に「アドレス」、その下の「キーワード」の見出しの下に欄、その下に∨[対象]・∨[含む／含まない]。上に余白を取り、フォーカスの輪がスクロール領域の上端で見切れないようにする。
+          {/* 「キーワード」の見出しの下に欄、その下に∨[対象]・∨[含む／含まない]。上に余白を取り、フォーカスの輪がスクロール領域の上端で見切れないようにする。
               その下に条件を見出し＋∨[値] で並べる（2026-12-16） */}
           <div className="px-3 pt-2 pb-4 space-y-4">
+            <SearchKeywordBlock keyword={keyword} onKeyword={setKeyword} targetPick={targetPick} onTargetPick={setTargetPick} mode={mode} onMode={setMode} inputRef={inputRef} onEnter={() => { void runSearch(); }} />
+
+            {canSearch && serverPlan.enabled && !serverPlan.narrowed && (
+              <div className="text-[11px] text-faint">この条件は Gmail の検索式にできません。「検索」は新しいメール（アカウントごとに200件まで）を取り込み、読み込み済みのメールと合わせて探します</div>
+            )}
+
             {addressOptions.length > 1 && (
               <PickField label="アドレス" value={pickSummary(addrPick, addressValues, a => a)}
                 footnote="選んだアドレスで受け取った・送ったメールだけを、そのアドレスのアカウントで探します">
@@ -697,12 +703,6 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
                   options={addressOptions.map(o => ({ value: o.address, label: <>{o.address}{o.account && o.account.toLowerCase() !== o.address.toLowerCase() && <span className="block text-[11px] text-faint break-all">{o.account}</span>}</> }))} />
               </PickField>
             )}
-            <SearchKeywordBlock keyword={keyword} onKeyword={setKeyword} targetPick={targetPick} onTargetPick={setTargetPick} mode={mode} onMode={setMode} inputRef={inputRef} onEnter={() => { void runSearch(); }} />
-
-            {canSearch && serverPlan.enabled && !serverPlan.narrowed && (
-              <div className="text-[11px] text-faint">この条件は Gmail の検索式にできません。「検索」は新しいメール（アカウントごとに200件まで）を取り込み、読み込み済みのメールと合わせて探します</div>
-            )}
-
             {/* タブ（一覧の種類のタブ。非表示にしたタブも選べる。既定は全部＝絞らない） */}
             <PickField label="タブ" value={pickSummary(tabPick, tabValues, v => tabChoices.find(c => c.value === v)?.label ?? v)}
               footnote="選んだタブのどれかに表示されるチャット・メールを出します">

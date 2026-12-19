@@ -229,6 +229,10 @@ export function TabConditionForm({ value, onChange, ownAddressOptions }: {
   const ownPick = value.ownAddresses?.length ? value.ownAddresses : null;
   return (
     <div className="space-y-4">
+      <SearchKeywordBlock keyword={k?.keyword || ""} targetPick={targetPick} mode={k?.mode || "contains"}
+        onKeyword={(keyword) => putKeyword({ keyword, targets: targetPick, mode: k?.mode || "contains" })}
+        onTargetPick={(targets) => putKeyword({ keyword: k?.keyword || "", targets, mode: k?.mode || "contains" })}
+        onMode={(mode) => putKeyword({ keyword: k?.keyword || "", targets: targetPick, mode })} />
       {own.length > 1 && (
         <PickField label="アドレス" value={pickSummary(ownPick, own, a => a)} footnote="選んだアドレスで受け取ったメールだけを出します">
           <CheckList label="アドレス" picked={pickedOf(ownPick, own)} onToggle={(a) => { const p = togglePick(ownPick, own, a); const { ownAddresses: _o, ...rest } = value; onChange(p ? { ...rest, ownAddresses: p } : rest); // eslint-disable-line @typescript-eslint/no-unused-vars -- 置き換える
@@ -236,10 +240,6 @@ export function TabConditionForm({ value, onChange, ownAddressOptions }: {
             options={own.map(a => ({ value: a, label: a }))} />
         </PickField>
       )}
-      <SearchKeywordBlock keyword={k?.keyword || ""} targetPick={targetPick} mode={k?.mode || "contains"}
-        onKeyword={(keyword) => putKeyword({ keyword, targets: targetPick, mode: k?.mode || "contains" })}
-        onTargetPick={(targets) => putKeyword({ keyword: k?.keyword || "", targets, mode: k?.mode || "contains" })}
-        onMode={(mode) => putKeyword({ keyword: k?.keyword || "", targets: targetPick, mode })} />
       <SearchConditionForm value={value} onChange={onChange} />
     </div>
   );
