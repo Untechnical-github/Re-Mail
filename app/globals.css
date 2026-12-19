@@ -215,7 +215,8 @@ html, body {
 /* スマホの新しいUI（文書スクロール。2026-12-18）：
    ナビゲーションバーとタブバー（アドレス・種類のタブ）は、Safari のツールバーと同じように
    スクロールの動きに追随して少しずつ引っ込む。進み具合（0＝全部出ている〜1＝全部引っ込んだ）は
-   HomePage が --rm-nav-progress に入れ、下の操作要素も同じ進み具合に合わせて上下する。
+   HomePage が --rm-nav-progress（ナビバーと下の操作要素）・--rm-tab-progress（タブバー）に入れる
+   （設定で隠さないことにしたほうは0のまま。2026-12-19）。
    fixed の下端は今見えている表示領域（Safari・Chrome の下部バーの上）を基準にするので、
    下部バーの分（--rm-browser-bottom）は足さない。ナビバーが引っ込んだら下部バーのすぐ上まで下がる */
 @media (max-width: 767px) {
@@ -229,14 +230,25 @@ html, body {
 /* タブバー：進み具合の分だけ上へずらし、常時表示のヘッダー（z-30）の下へ滑り込ませる。
    場所はそのまま残すので一覧の位置は動かず、引っ込んだ分だけ一覧の行が見えるようになる */
 .rm-tab-bar {
-  transform: translate3d(0, calc(var(--rm-nav-progress, 0) * -100%), 0);
+  transform: translate3d(0, calc(var(--rm-tab-progress, 0) * -100%), 0);
   will-change: transform;
   backface-visibility: hidden;
 }
 /* 半分以上引っ込んだら押せなくする（半端に見えている部分を誤って押さないため） */
 [data-nav-hidden="1"] .rm-nav-bar,
-[data-nav-hidden="1"] .rm-tab-bar {
+[data-tab-hidden="1"] .rm-tab-bar {
   pointer-events: none;
+}
+/* もともとのUIはナビバーが無いので、作成ボタンとフッターはブラウザの下部バーのすぐ上に置く（2026-12-19）。
+   ナビバーの分の余白は取らず、動かさない */
+[data-no-navbar="1"] .rm-fab-btn {
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  transform: none;
+}
+[data-no-navbar="1"] .rm-sticky-footer {
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  transform: none;
+  will-change: auto;
 }
 .rm-fab-bottom {
   bottom: calc(5.75rem + env(safe-area-inset-bottom));

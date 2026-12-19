@@ -21,6 +21,8 @@ import { planServerSearch, targetQuery } from "../../lib/searchQuery";
 import { searchTargetChoices, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, canRunSearch, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
 import { PaneResizer } from "../PaneResizer";
 import { usePaneWidth } from "../../hooks/usePaneWidth";
+import { useScrollHide } from "../../hooks/useScrollHide";
+import { effectiveScrollHide } from "../../lib/scrollHide";
 import { LabelEditor } from "./LabelEditModal";
 import { Avatar, Button, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, SettingsGroup, SettingsRow, SubSheet, ToggleRow } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
@@ -107,7 +109,9 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   // 検索ボタンの上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
   // legacy はもともとのUI：独立した画面だがナビバーは無いので、1列で × を出し、文書スクロール・カラムにしない（2026-12-19）
   const navPage = page && !legacy;
-  const documentScroll = navPage && app.state.isMobile;
+  // スマホは（新しいUI・もともとのUIとも）文書自体をスクロールさせる。設定でブラウザのツールバーを隠さないにしたときは枠の中（2026-12-19）
+  const [scrollHide] = useScrollHide();
+  const documentScroll = page && effectiveScrollHide(scrollHide, !legacy, app.state.isMobile).documentScroll;
   // PCの新しいUIの境界ドラッグで変える横幅（この端末だけ。2026-12-18）
   const [condWidth, setCondWidth] = usePaneWidth("search");
   const [resultsWidth, setResultsWidth] = usePaneWidth("searchResults");
@@ -820,7 +824,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const column = navPage && !app.state.isMobile;
 
   return (
-    <SheetNavContext.Provider value={{ closeAll: handleClose, page: navPage, appHeader: documentScroll, documentScroll }}>
+    <SheetNavContext.Provider value={{ closeAll: handleClose, page: navPage, legacyPage: page && legacy, appHeader: documentScroll, documentScroll }}>
       {column ? (
         <div className={`flex h-full min-w-0 bg-app ${talkOpen ? "" : "flex-1"}`} onClick={(e) => e.stopPropagation()}>
           <section aria-label="検索" style={{ width: condWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">

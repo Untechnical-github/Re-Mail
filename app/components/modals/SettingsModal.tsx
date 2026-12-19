@@ -17,6 +17,8 @@ import { clearDeviceData } from "../../lib/deviceData";
 import { useUiVariant } from "../../hooks/useUiVariant";
 import { PaneResizer } from "../PaneResizer";
 import { usePaneWidth } from "../../hooks/usePaneWidth";
+import { useScrollHide } from "../../hooks/useScrollHide";
+import { effectiveScrollHide } from "../../lib/scrollHide";
 import { UI_VARIANT_CHOICES, type UiVariant } from "../../lib/uiVariant";
 import { AddressTabSettings, KindTabSettings, TabSettings } from "./TabSettings";
 import { FilterTool } from "./FilterTool";
@@ -34,6 +36,7 @@ import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, type ChatSort, typ
 const ROOT: SettingsPage = { page: "root" };
 export function SettingsModal({ app, page = false, legacy = false, navHidden = false }: { app: MailAppHook; page?: boolean; legacy?: boolean; navHidden?: boolean }) {
   const modal = app.state.modal;
+  const [scrollHide] = useScrollHide();
   // 文書スクロール（スマホの新しいUI）では、設定の中の画面へ進む／戻るたびに上端から出す
   const stackKey = modal?.type === "settings" ? (modal.settingsStack || []).map(p => p.page).join("/") : "";
   useEffect(() => {
@@ -85,7 +88,7 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
   // 保存ボタン等の上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
   // legacy はもともとのUI：独立した画面だがナビバーは無いので、1列で × を出し、文書スクロール・カラムにしない（2026-12-19）
   const navPage = page && !legacy;
-  const documentScroll = navPage && app.state.isMobile;
+  const documentScroll = page && effectiveScrollHide(scrollHide, !legacy, app.state.isMobile).documentScroll;
   void navHidden;
   // PCの新しいUI：設定の最初の画面はナビゲーションバーの右隣（380px。ヘッダーも「＜」も出さない）に置き、
   // ＞で開いた次の画面はその右側に開いて右端まで広げる（アカウント・タブもほかの画面と同じ大きさ。2026-12-18）。
@@ -115,7 +118,7 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
   };
   const columnPages = <SettingsPages app={app} stack={stack} push={push} replace={replace} back={columnBack} backTo={columnBackTo} />;
   return (
-    <SheetNavContext.Provider value={{ closeAll, page: navPage, appHeader: documentScroll, documentScroll }}>
+    <SheetNavContext.Provider value={{ closeAll, page: navPage, legacyPage: page && legacy, appHeader: documentScroll, documentScroll }}>
       {column ? (
         <div className="flex flex-1 h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()}>
           {/* 最初の画面は右側が閉じている間も380pxのまま。右側の画面が開いたときだけ右端まで広げる */}
@@ -269,12 +272,20 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
 // 共通設定（表示）：どのアカウントでログインしても同じ（あとから追加したアカウントにも使われる）
 function DisplaySettings({ app }: { app: MailAppHook }) {
   const [uiVariant, setUiVariant] = useUiVariant();
+  const [scrollHide, setScrollHide] = useScrollHide();
   return (
       <>
         {/* 画面の形は端末ごとに選ぶ（同期しない。切り替えは即時反映。2026-12-18） */}
-        <SettingsGroup title="この端末" footer="画面の形はこの端末だけの設定です。ほかの端末には影響しません">
+        <SettingsGroup title="この端末" footer="この端末だけの設定です。ほかの端末には影響しません">
           <SelectRow icon={<RowIcon name="tabs" color="purple" />} title="画面の形" value={uiVariant} options={UI_VARIANT_CHOICES}
             onChange={(v) => setUiVariant(v as UiVariant)} />
+        </SettingsGroup>
+        {/* スクロールで隠すもの（スマホ。端末ごと・同期しない。ナビゲーションバーは新しいUIだけなのでもともとのUIではグレーアウト。2026-12-19） */}
+        <SettingsGroup title="スクロールで隠す" footer="スマホで下へスクロールしたときに隠し、上へ戻すと出します。ブラウザのツールバーを隠す設定をオフにすると、タブバーはスクロールしても隠れません">
+          <ToggleRow icon={<RowIcon name="tabs" color="blue" />} title="タブバー" checked={scrollHide.tabBar} onChange={(on) => setScrollHide("tabBar", on)} />
+          <ToggleRow icon={<RowIcon name="tabs" color="green" />} title="ナビゲーションバー" desc={uiVariant === "original" ? "新しいUIだけで使えます" : undefined}
+            checked={scrollHide.navBar} disabled={uiVariant === "original"} className={uiVariant === "original" ? "opacity-50" : undefined} onChange={(on) => setScrollHide("navBar", on)} />
+          <ToggleRow icon={<RowIcon name="tabs" color="orange" />} title="ブラウザのツールバー" checked={scrollHide.browserToolbar} onChange={(on) => setScrollHide("browserToolbar", on)} />
         </SettingsGroup>
         {/* Re:Mail 独自の表示の設定（共通設定 uiPrefs。app/lib/uiPrefs.ts） */}
         <SettingsGroup title="表示" footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">

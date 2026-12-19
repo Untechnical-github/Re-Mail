@@ -11,11 +11,11 @@ describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
     expect(nav).toContain("tabIndex={hidden ? -1 : undefined}");
     const css = read("app/globals.css");
     expect(css).toContain("transform: translate3d(0, calc(var(--rm-nav-progress, 0) * (100% + env(safe-area-inset-bottom) + 4rem)), 0);");
-    expect(css).toContain("transform: translate3d(0, calc(var(--rm-nav-progress, 0) * -100%), 0);");
+    expect(css).toContain("transform: translate3d(0, calc(var(--rm-tab-progress, 0) * -100%), 0);");
     const list = read("app/components/ChatList.tsx");
     expect(list).toContain('state.selectionMode === "none" ? "rm-tab-bar" : ""');
     const home = read("app/HomePage.tsx");
-    expect(home).toContain('rootRef.current?.style.setProperty("--rm-nav-progress", String(progress));');
+    expect(home).toContain('rootRef.current?.style.setProperty("--rm-nav-progress", String(hideRef.current.navBar ? progress : 0));');
     expect(home).toContain("navSnapTarget(from, scrollTop)");
   });
 

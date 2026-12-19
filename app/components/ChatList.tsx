@@ -5,6 +5,8 @@ import type { MailAppHook } from "../hooks/useMailApp";
 import type { RoomKeyStr } from "../lib/roomKey";
 import { PaneResizer } from "./PaneResizer";
 import { usePaneWidth } from "../hooks/usePaneWidth";
+import { useScrollHide } from "../hooks/useScrollHide";
+import { effectiveScrollHide } from "../lib/scrollHide";
 import { ActionBar, EditIcon, PinIcon, StarIcon, WarningIcon } from "./ui";
 import { Avatar, Badge, Chip, CheckMark, IconButton, Logo } from "./kit";
 import { isShownEmail } from "../lib/visibleBoxes";
@@ -53,7 +55,8 @@ type DragSelect = {
 export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false }: { app: MailAppHook; lastChatIdxRef: MutableRefObject<number>; newUi?: boolean; navHidden?: boolean }) {
   const { auth, state, actions, computed } = app;
   // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）
-  const documentScroll = newUi && state.isMobile;
+  const [scrollHide] = useScrollHide();
+  const documentScroll = effectiveScrollHide(scrollHide, newUi, state.isMobile).documentScroll;
   const [paneWidth, setPaneWidth] = usePaneWidth("home");
   const resizable = newUi && !state.isMobile;
   void navHidden; // 作成ボタンの上下は HomePage の --rm-nav-progress と globals.css の .rm-fab-bottom で行う
@@ -662,7 +665,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                 title="作成"
                 aria-label="作成"
                 className={documentScroll
-                  ? "fixed right-4 rm-fab-bottom z-40 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center active:scale-95"
+                  ? "fixed right-4 rm-fab-bottom rm-fab-btn z-40 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center active:scale-95"
                   : `absolute right-4 bottom-[calc(1rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))] z-10 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center transition active:scale-95`}
               >
                 <EditIcon className="w-6 h-6" />

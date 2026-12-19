@@ -6,6 +6,8 @@ import { useMailApp } from "./hooks/useMailApp";
 import { ChatList } from "./components/ChatList";
 import { NavBar } from "./components/NavBar";
 import { useUiVariant } from "./hooks/useUiVariant";
+import { useScrollHide } from "./hooks/useScrollHide";
+import { effectiveScrollHide } from "./lib/scrollHide";
 import { Composer } from "./components/Composer";
 import { TalkView } from "./components/TalkView";
 import { Modals, EmailModal, AttachmentModal, SearchModal } from "./components/Modals";
@@ -22,6 +24,11 @@ export default function Home() {
   // 画面の形（もともとのUI／新しいUI。端末ごとに設定で選ぶ。2026-12-18）
   const [uiVariant] = useUiVariant();
   const newUi = uiVariant === "new";
+  // スクロールで隠すもの（タブバー・ナビゲーションバー・ブラウザのツールバー。端末ごとに設定で選ぶ。2026-12-19）
+  const [scrollHide] = useScrollHide();
+  const hide = effectiveScrollHide(scrollHide, newUi, state.isMobile);
+  const hideRef = useRef(hide);
+  useEffect(() => { hideRef.current = hide; });
   // 検索・設定はモーダルではなく独立した画面（新しいUIはナビバーで切り替え、もともとのUIは × と戻るで閉じる。2026-12-18／2026-12-19）
   const pageType = (state.modal?.type === "search" || state.modal?.type === "settings") ? state.modal.type : null;
 
@@ -58,7 +65,9 @@ export default function Home() {
   const scrollTopsRef = useRef(new WeakMap<Element, number>());
   const drawNavProgress = (progress: number) => {
     navProgressRef.current = progress;
-    rootRef.current?.style.setProperty("--rm-nav-progress", String(progress));
+    // ナビゲーションバーとタブバーは別々に隠すかどうかを選べるので、進み具合も別の変数に入れる（隠さないほうは0のまま）
+    rootRef.current?.style.setProperty("--rm-nav-progress", String(hideRef.current.navBar ? progress : 0));
+    rootRef.current?.style.setProperty("--rm-tab-progress", String(hideRef.current.tabBar ? progress : 0));
     // 境目を越えたときだけ状態を変える（スクロールのたびに描き直さない）
     const hidden = progress >= 0.5;
     if (hidden !== navHiddenRef.current) { navHiddenRef.current = hidden; setNavHidden(hidden); }
@@ -128,9 +137,16 @@ export default function Home() {
     else followNavTarget();
     scheduleNavSnap(nextTop);
   };
-  // スマホの新しいUIは文書自体をスクロールさせる。枠の中だけスクロールさせると Safari は
-  // ページのスクロールとみなさず、ツールバーが隠れず、ツールバーの下にもコンテンツが広がらない（2026-12-18 実機）
-  const documentScroll = newUi && state.isMobile;
+  // スマホは（新しいUI・もともとのUIとも）文書自体をスクロールさせる。枠の中だけスクロールさせると Safari は
+  // ページのスクロールとみなさず、ツールバーが隠れず、ツールバーの下にもコンテンツが広がらない（2026-12-18 実機）。
+  // 設定でブラウザのツールバーを隠さないにしたときは枠の中でスクロールさせる（2026-12-19）
+  const documentScroll = hide.documentScroll;
+  const anyBarHides = hide.tabBar || hide.navBar;
+  // 隠すものの設定を切り替えたら、出した状態から始める
+  useEffect(() => {
+    cancelNavAnim();
+    applyNavProgress(0);
+  }, [hide.tabBar, hide.navBar]); // eslint-disable-line react-hooks/exhaustive-deps -- 設定を切り替えたときだけ出し直す
   // 検索画面を離れたら、検索結果から開いたメッセージの記録を消す（次に検索を開いても右側に出さない）
   useEffect(() => { if (pageType !== "search") setSearchTalkRoom(null); }, [pageType]);
   // 画面を切り替えたらナビバーとタブバーは出し直す
@@ -152,7 +168,7 @@ export default function Home() {
   // 文書スクロールの動きに追随してナビバーとタブバーを引っ込める／出す。
   // 位置の復元などプログラムからのスクロールでは動かさない
   useEffect(() => {
-    if (!documentScroll) return;
+    if (!documentScroll || !anyBarHides) return;
     let prev = window.scrollY;
     const onScroll = () => {
       const y = window.scrollY;
@@ -166,9 +182,9 @@ export default function Home() {
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, [documentScroll, pageType, state.selectedSender]); // eslint-disable-line react-hooks/exhaustive-deps -- onNavScroll は ref と状態の更新だけを使う
+  }, [documentScroll, anyBarHides, pageType, state.selectedSender]); // eslint-disable-line react-hooks/exhaustive-deps -- onNavScroll は ref と状態の更新だけを使う
   const onScrollCapture = (e: React.UIEvent) => {
-    if (!newUi || !state.isMobile || documentScroll) return;
+    if (!state.isMobile || documentScroll || !anyBarHides) return;
     const el = e.target as Element;
     if (!(el instanceof Element) || el === document.documentElement) return;
     if (el.closest("[role='dialog']")) return;
@@ -227,7 +243,7 @@ export default function Home() {
   const bodyFindHighlight = state.findBarOpen && state.findBarSearchBody ? state.findBarKeyword : "";
 
   return (
-    <div ref={rootRef} data-nav-hidden={documentScroll && navHidden ? "1" : undefined}
+    <div ref={rootRef} data-nav-hidden={hide.navBar && navHidden ? "1" : undefined} data-tab-hidden={hide.tabBar && navHidden ? "1" : undefined} data-no-navbar={newUi ? undefined : "1"}
       className={documentScroll
         ? "flex min-h-[100lvh] w-full bg-app overflow-x-clip text-fg-2 relative select-none"
         : "flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none"}
@@ -316,7 +332,7 @@ export default function Home() {
 {state.infoToast && !state.errorToast && <Toast>{state.infoToast}</Toast>}
 {state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>{state.errorToast}</Toast>}
 
-      {newUi && !talkOpenOnMobile && <NavBar app={app} hidden={navFullyHidden} />}
+      {newUi && !talkOpenOnMobile && <NavBar app={app} hidden={hide.navBar && navFullyHidden} />}
       {pageType === "search" && <SearchModal app={app} page legacy={!newUi} navHidden={navHidden} onOpenChat={setSearchTalkRoom} talkOpen={!!showTalk} />}
       {pageType === "settings" && <SettingsModal app={app} page legacy={!newUi} navHidden={navHidden} />}
 

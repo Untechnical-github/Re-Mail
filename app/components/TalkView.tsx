@@ -3,6 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
 import { smoothScrollBehavior } from "../lib/motion";
 import type { MailAppHook } from "../hooks/useMailApp";
+import { useScrollHide } from "../hooks/useScrollHide";
+import { effectiveScrollHide } from "../lib/scrollHide";
 import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
@@ -112,7 +114,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   }, [state.findBarOpen, state.findBarMatchIndex, state.revealedCrossPrompts]);
   // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）。
   // 入力欄の上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
-  const documentScroll = newUi && state.isMobile;
+  const [scrollHide] = useScrollHide();
+  const documentScroll = effectiveScrollHide(scrollHide, newUi, state.isMobile).documentScroll;
   void navHidden;
   const docScrollRef = useRef<{ room: string | null; height: number; nearBottom: boolean }>({ room: null, height: 0, nearBottom: true });
   useEffect(() => {
