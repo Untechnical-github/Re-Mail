@@ -383,7 +383,7 @@ PC でも、行にホバーしたときのアーカイブ・既読／未読の�
 | 共通設定・アカウント設定（`__GLOBAL_SETTINGS__` / `__ACCOUNT_SETTINGS__` 行） | 設定の JSON をまるごと AES-256-GCM で暗号化（中身は §12.3 の `syncedSettings.ts`。廃止した場所のチェックボックスと表示チェックボックス `accounts` / `ownAddresses` の値は、残っていても読まずに捨て、次に保存したときに消える） |
 | `linked_accounts` のアカウントの元のアドレス・表示名・画像 URL | AES-256-GCM（`encv1:`） |
 | OAuth トークン | AES-256-GCM（`encv1:`） |
-| フラグ（`is_pinned`・`is_hidden`・`hidden_at_date`・`unhide_on_new`・`needs_reauth`・`expires_at`・`created_at`） | 平文（個人情報を含まない）。`is_hidden`・`hidden_at_date`・`unhide_on_new` は非表示の廃止（2026-12-10）で使っていない（§8.3） |
+| フラグ（`is_pinned`・`needs_reauth`・`expires_at`・`created_at`） | 平文（個人情報を含まない） |
 
 - **暗号文の形**：`encv1:` ＋ base64(IV 12バイト) ＋ `:` ＋ base64(暗号文＋タグ)。鍵は `TOKEN_ENCRYPTION_KEY`（base64 の32バイト）を AES-GCM の raw 鍵として読み込む。
 - **HMAC**：`TOKEN_ENCRYPTION_KEY` を HKDF（SHA-256、salt は空、info は `remail-chat-id-hmac-v1`）にかけて HMAC-SHA256 の鍵を派生させる。出力は base64url（`+`→`-`、`/`→`_`、末尾の `=` を除く。43文字）。
@@ -392,8 +392,8 @@ PC でも、行にホバーしたときのアーカイブ・既読／未読の�
 - **この節の形（接頭辞・IV の長さ・base64 の種類・HKDF の info・`addr:` の付け方・封筒の名前）は、1文字でも変えると既存の D1 のデータが読めなくなる**（HMAC の値が変わり、設定が見つからなくなる）。変えるときは新旧どちらの形も読めるようにし、既存の行を読めることをテストで確かめる。
 
 ### 8.3 `chat_configs`（主キー `user_email, account_email, chat_id`）
-列：`user_email` / `account_email` / `chat_id` / `custom_name` / `is_pinned` / `is_hidden` / `hidden_at_date` / `unhide_on_new`（`migrations/0001_initial.sql`）。
-- **非表示は廃止した（2026-12-10）**。`is_hidden`・`hidden_at_date`・`unhide_on_new` の列は消さずに残す（適用済みの migration を変えない・`DROP` しない）が、画面は読まず、保存（`saveConfig`）は必ず `0` / `NULL` / `0` を書く。前に非表示にしていたチャット・メールは、変換せずにすべて表示に戻る（Gmail は変えない）。`custom_name` の JSON に残っている `groupHiddenMembers`・`filterHideOriginal` も読まない。
+列：`user_email` / `account_email` / `chat_id` / `custom_name` / `is_pinned`（`migrations/0001_initial.sql`。`0005_drop_hidden_columns.sql` で非表示の3列を落とした）。
+- **非表示は廃止した（2026-12-10）**。保存（`saveConfig`）も読み込み（`openConfigs`）も非表示の値を持たない。非表示の列（`is_hidden`・`hidden_at_date`・`unhide_on_new`）は、本番 D1 に非表示の行が0件なことを確かめたうえで、コードが参照しなくなってから `0005_drop_hidden_columns.sql` で落とした（2026-12-19、2段階）。`custom_name` の JSON に残っている `groupHiddenMembers`・`filterHideOriginal` も、共通設定の `hideFromPersonal` も読まない。チャットのアーカイブは Gmail のラベルを変えるだけで、D1 に非表示を書かない。
 
 - `account_email = ""` の行は予約行。`chat_id` が `__GLOBAL_SETTINGS__`（共通設定）・`__ACCOUNT_SETTINGS__`（アカウント設定）。予約行は `chat_id` を HMAC にせず、中身をまるごと暗号化する。
 - **`custom_name` の中身（復号したあと）**：
@@ -523,7 +523,7 @@ PC でも、行にホバーしたときのアーカイブ・既読／未読の�
 - `POST`：
   - `{ global_settings: {...} }` → `saveCommonSettings`（全アカウントに書く）。`{ success: true, settings }`。
   - `{ account_settings: {...}, account_email }` → `saveAccountSettings`。`account_email` がログインしているアカウントでなければ `400 { error: "Unknown account" }`。`{ success: true, settings }`。
-  - `{ account_email, chat_id, custom_name, is_pinned }` → `saveSessionConfig`（そのアカウントの置き場所に書く。非表示の値は受け取らず、列には「表示」を書く。§8.3）。`account_email` と `chat_id` が無ければ 400。`account_email` がログインしているアカウントでなければ `400 { error: "Unknown account" }`。
+  - `{ account_email, chat_id, custom_name, is_pinned }` → `saveSessionConfig`（そのアカウントの置き場所に書く。非表示の値は受け取らない。§8.3）。`account_email` と `chat_id` が無ければ 400。`account_email` がログインしているアカウントでなければ `400 { error: "Unknown account" }`。
 - `DELETE ?chat_id=&account_email=`（クエリ。どちらも必須）→ `deleteSessionConfig`。ログインしているアカウントでなければ 400。
 - D1 の失敗・暗号化の鍵が無いときは `500 { error: "Database Error", details }` を返し、画面は `configSaveQueue` で送り直す（§12.6）。`/api/accounts` も同じ形で失敗を返す。
 

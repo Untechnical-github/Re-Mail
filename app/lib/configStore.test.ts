@@ -17,24 +17,15 @@ beforeAll(async () => {
 beforeEach(() => { process.env.TOKEN_ENCRYPTION_KEY = TEST_KEY; });
 
 const insertRaw = (fake: FakeD1, user: string, account: string, chat: string, custom: string | null) =>
-  fake.prepare("INSERT INTO chat_configs (user_email, account_email, chat_id, custom_name, is_pinned, is_hidden, hidden_at_date, unhide_on_new) VALUES (?, ?, ?, ?, 1, 0, NULL, 0)")
+  fake.prepare("INSERT INTO chat_configs (user_email, account_email, chat_id, custom_name, is_pinned) VALUES (?, ?, ?, ?, 1)")
     .bind(user, account, chat, custom).exec();
 
 describe("saveConfig / openConfigs / deleteConfig", () => {
-  it("非表示は廃止したので、前に非表示だった行も保存し直すと「表示」の値で書く（列は消さない）", async () => {
-    const fake = createFakeD1(); const db = fake as unknown as Db;
-    await store.saveConfig(db, U, { chat_id: "田中太郎", account_email: U, custom_name: null });
-    await fake.prepare("UPDATE chat_configs SET is_hidden = 1, hidden_at_date = '2026-01-01T00:00:00.000Z', unhide_on_new = 1").bind().exec();
-    await store.saveConfig(db, U, { chat_id: "田中太郎", account_email: U, custom_name: "田中さん", is_pinned: true });
-    const rows = await store.openConfigs(db, U);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ is_pinned: 1, is_hidden: 0, hidden_at_date: null, unhide_on_new: 0 });
-  });
   it("保存した値が元どおりに読め、D1 にはアドレス・相手名・名前が平文で残らない", async () => {
     const fake = createFakeD1(); const db = fake as unknown as Db;
     const custom = JSON.stringify({ name: "田中さん", forceFetch: true, ids: ["18c2f0a1b2c3d4e5"] });
     await store.saveConfig(db, U, { chat_id: "田中太郎", account_email: U, custom_name: custom, is_pinned: true });
-    expect(await store.openConfigs(db, U)).toEqual([{ account_email: U, chat_id: "田中太郎", custom_name: custom, is_pinned: 1, is_hidden: 0, hidden_at_date: null, unhide_on_new: 0 }]);
+    expect(await store.openConfigs(db, U)).toEqual([{ account_email: U, chat_id: "田中太郎", custom_name: custom, is_pinned: 1 }]);
     const raw = fake.dump("chat_configs");
     expect(raw).toHaveLength(1);
     expect(String(raw[0].user_email)).toMatch(/^a1:/);

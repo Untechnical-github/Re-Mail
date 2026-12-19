@@ -22,22 +22,16 @@ type Row = {
   chat_id: string;
   custom_name?: string | null;
   is_pinned?: number | null;
-  is_hidden?: number | null;
-  hidden_at_date?: string | null;
-  unhide_on_new?: number | null;
 };
 
 // 画面に返す形（元のアドレス・chat_id・custom_name）
 export type OpenedConfig = Omit<Row, "user_email">;
 
-const UPSERT_SQL = `INSERT INTO chat_configs (user_email, account_email, chat_id, custom_name, is_pinned, is_hidden, hidden_at_date, unhide_on_new)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+const UPSERT_SQL = `INSERT INTO chat_configs (user_email, account_email, chat_id, custom_name, is_pinned)
+       VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(user_email, account_email, chat_id) DO UPDATE SET
        custom_name=excluded.custom_name,
-       is_pinned=excluded.is_pinned,
-       is_hidden=excluded.is_hidden,
-       hidden_at_date=excluded.hidden_at_date,
-       unhide_on_new=excluded.unhide_on_new`;
+       is_pinned=excluded.is_pinned`;
 
 const addressKey = (email: string) => addressKeyFor(email, hmacId);
 
@@ -47,7 +41,7 @@ export async function openConfigs(db: Db, userEmail: string): Promise<OpenedConf
   const { results } = await db.prepare("SELECT * FROM chat_configs WHERE user_email = ?").bind(await addressKey(userEmail)).all();
   const out: OpenedConfig[] = [];
   for (const row of (results || []) as Row[]) {
-    const flags = { is_pinned: row.is_pinned, is_hidden: row.is_hidden, hidden_at_date: row.hidden_at_date, unhide_on_new: row.unhide_on_new };
+    const flags = { is_pinned: row.is_pinned };
     if (isReservedRow(row.account_email)) {
       out.push({ account_email: "", chat_id: row.chat_id, custom_name: row.custom_name ?? null, ...flags });
       continue;
@@ -91,8 +85,7 @@ export async function saveConfig(db: Db, userEmail: string, input: ConfigInput):
   const sealed = await sealRow(input.chat_id, customName, rowCrypto, input.account_email);
   await db.prepare(UPSERT_SQL).bind(
     await addressKey(userEmail), await addressKey(input.account_email), sealed.chatId, sealed.customName,
-    // 非表示（is_hidden・hidden_at_date・unhide_on_new）は廃止した。列は残したまま、書くたびに「表示」に戻す（README §8.3）
-    input.is_pinned ? 1 : 0, 0, null, 0,
+    input.is_pinned ? 1 : 0,
   ).run();
 }
 
@@ -136,7 +129,7 @@ async function readReservedRow(db: Db, userEmail: string, chatId: string): Promi
 
 // 予約行を、渡した値そのもので置き換える（暗号化して書く）
 async function writeReservedRow(db: Db, userEmail: string, chatId: string, value: Record<string, unknown>): Promise<void> {
-  await db.prepare(UPSERT_SQL).bind(await addressKey(userEmail), "", chatId, await encryptSecret(JSON.stringify(value)), 0, 0, null, 0).run();
+  await db.prepare(UPSERT_SQL).bind(await addressKey(userEmail), "", chatId, await encryptSecret(JSON.stringify(value)), 0).run();
 }
 
 // ---- アカウントごとの置き場所 ----

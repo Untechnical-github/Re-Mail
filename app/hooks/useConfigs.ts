@@ -25,9 +25,6 @@ type D1ConfigRow = {
   account_email: string | null;
   custom_name: string | null;
   is_pinned: number | null;
-  is_hidden: number | null;
-  hidden_at_date: string | null;
-  unhide_on_new: number | null;
 };
 
 type SetState<T> = Dispatch<SetStateAction<T>>;
@@ -154,7 +151,7 @@ export function useConfigs({
               // 以前の永続読み込み（forceFetch・ids）と、フィルターチャットの filterIncludeExisting は廃止したので読まない（次に保存したときに消える）
               // 受信専用・送信専用のモード（groupMode）は廃止したので読まない（通常のグループにする）
               isGroupVal = parsed.isGroup; groupMembersVal = parsed.groupMembers; autoGroupVal = parsed.autoGroup === true ? true : undefined;
-              // 非表示にまつわる値（groupHiddenMembers・filterHideOriginal、is_hidden などの列）は、非表示を廃止したので読まない（README §13.10）
+              // 非表示は廃止したので、その値は読まない（README §13.10）
               groupMemberAddressesVal = parsed.groupMemberAddresses;
               filterCriteriaVal = parsed.filterCriteria;
               // 以前の「ピン留め」の継続フィルターは「スターを付ける」として読む（starred.ts の normalizeFilterAction）
