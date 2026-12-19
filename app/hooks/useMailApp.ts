@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type 
 import { applyLabelOverrides, loadLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
 import { menuHistory } from "../lib/menuHistory";
 import { isSearchEntry, searchResume } from "../lib/searchResume";
+import { navTabHistory } from "../lib/navTabHistory";
 import { scrollTopOf, setScrollTopOf } from "../lib/scrollPosition";
 import { isStaleAfterReload, modalAfterPop, restoredModalHistory, shouldCloseChatOnPop } from "../lib/mailAppHelpers";
 import { useGmailLabels } from "./useGmailLabels";
@@ -648,6 +649,8 @@ export function useMailApp() {
 
   useEffect(() => {
     const handlePopState = (e: PopStateEvent) => {
+      // ナビバーの検索⇄設定の切り替えで、前のタブの履歴を戻した分は画面の切り替えだけ（lib/navTabHistory.ts）
+      if (navTabHistory.handlePop()) return;
       // 検索結果のメールをモーダルで開いていたなら、戻るでそのモーダルだけ閉じる（検索結果の画面と履歴はそのまま。README §14.7）
       if (searchResume.takeEmailOverlay()) { setEmailModal(null); setAttachmentModal(null); return; }
       // メニューを開いたとき積んだ履歴の分は、メニューを閉じるだけ（モーダル・選択モードは触らない）

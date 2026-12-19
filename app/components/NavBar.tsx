@@ -2,12 +2,13 @@
 
 // 新しいUIのナビゲーションバー（2026-12-18 本人指示。主にXを参考）。
 // PCは左端に上からホーム・検索・設定、スマホは下にリキッドグラスの横並び（半透明・ぼかし・丸い浮いた形）。
-// 検索・設定はモーダルではなく普通の画面として開き、ナビバーで行き来する（戻るで前の画面へ）。
+// 検索・設定はモーダルではなく普通の画面として開き、ナビバーで行き来する（戻るはそのタブの中だけ。タブの最初の画面からはホームへ）。
 // スマホではチャット画面でも出し、下へスクロールしたら Safari のツールバーと同じように
 // スクロールの動きに追随して少しずつ引っ込める（2026-12-18。進み具合は --rm-nav-progress）
 import type { MailAppHook } from "../hooks/useMailApp";
 import { menuHistory } from "../lib/menuHistory";
 import { navPageMemory } from "../lib/navPageMemory";
+import { navTabHistory } from "../lib/navTabHistory";
 import type { NavPage } from "../lib/chatListUi";
 import { Logo } from "./kit";
 import { GearIcon, PlusIcon } from "./ui";
@@ -32,23 +33,32 @@ export function navPageControls(app: MailAppHook) {
   const pageType = modal?.type === "search" || modal?.type === "settings" ? modal.type : null;
   const openPage = (type: "search" | "settings") => {
     if (pageType === type) return;
-    // 検索⇄設定の切り替えも履歴に積む（戻るで前の画面へ。modalAfterPop）。
-    // 設定から検索へ移るときは設定の画面の積み重ねを持っていき、戻ったら続きから出す。
     // ナビバーで設定へ移るときは、前に離れたときの画面の積み重ねから出す（lib/navPageMemory.ts。2026-12-19 本人指示）。
     // 積み重ねの分だけ深さ付きの履歴を積み、← ・ブラウザバックで1画面ずつ戻れるようにする
     const restoredStack = type === "settings" ? navPageMemory.settingsStack() : null;
-    actions.setModal({
-      type, targetMode: "all_chats", targets: [],
-      ...(type === "search" && modal?.type === "settings" && modal.settingsStack ? { settingsStack: modal.settingsStack } : {}),
-      ...(restoredStack ? { settingsStack: restoredStack } : {}),
-      navDepth: pageType ? (modal?.navDepth || 1) + 1 : 1,
-    });
     const depth = restoredStack ? restoredStack.length : 1;
-    for (let i = 0; i < depth; i++) {
-      window.history.pushState({ action: "modal", page: type, ...(type === "settings" ? { settingsDepth: i } : {}) }, "", window.location.href);
+    const entries = Array.from({ length: depth }, (_, i) => ({ action: "modal", page: type, ...(type === "settings" ? { settingsDepth: i } : {}) }));
+    const apply = () => actions.setModal({
+      type, targetMode: "all_chats", targets: [],
+      ...(restoredStack ? { settingsStack: restoredStack } : {}),
+      navDepth: 1,
+    });
+    const hs = window.history.state as { action?: unknown } | null;
+    if (pageType && (hs?.action === "modal" || hs?.action === "menu")) {
+      // 検索⇄設定の切り替え：戻るはそのタブの中だけにする（2026-12-19 本人指示）。
+      // 前のタブが積んだ履歴（中の画面・シート）を最初の記録まで戻し、その記録を移った先のタブの記録に差し替える
+      // （タブの最初の画面から戻るとホームへ。lib/navTabHistory.ts）
+      const extra = menuHistory.discardAll();
+      const inner = modal?.type === "settings" ? Math.max(0, (modal.settingsStack?.length || 1) - 1) : 0;
+      navTabHistory.switchTab((modal?.navDepth || 1) - 1 + inner + extra, entries, apply);
+      return;
     }
+    apply();
+    for (const s of entries) window.history.pushState(s, "", window.location.href);
   };
   const goHome = () => {
+    // 検索⇄設定の切り替えで履歴を戻している途中なら、戻り終わったらホームへ（lib/navTabHistory.ts）
+    if (navTabHistory.isPending()) { navTabHistory.switchTab(0, [], () => actions.setModal(null)); return; }
     if (pageType) {
       // 検索・設定の画面からホームへ。積んだ履歴（切り替え・設定の中の画面・選択シート）を余さず戻す
       const extra = menuHistory.discardAll();
