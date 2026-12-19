@@ -284,9 +284,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     }
     const main = mainRef.current;
     if (backSwipeEnd(g.offset, g.width, g.velocity) === "back") {
-      // 画面を右へ滑らせきってから、戻るボタンと同じ処理で一覧へ戻る
+      // 画面を右へ滑らせきってから、戻るボタンと同じ処理で戻る
       moveEl(main, g.width, true);
-      settleTimerRef.current = setTimeout(() => { settleTimerRef.current = null; moveEl(main, 0, false); actions.backToChatList(); }, SETTLE_MS);
+      settleTimerRef.current = setTimeout(() => { settleTimerRef.current = null; moveEl(main, 0, false); actions.exitChat(); }, SETTLE_MS);
     } else moveEl(main, 0, true);
   };
   // ブラウザが指の操作を取り上げた（端末の戻るジェスチャーなど）ときは、動かしたものを元に戻すだけ
@@ -303,8 +303,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   // PC（新しいUI・もともとのUIとも）はチャットを開いている間だけメッセージ画面に「＜」を置く（2026-12-18 本人指示）。
   // 選択モード・検索バーなど戻る状態があればまずそれを戻し、無ければメッセージ画面を閉じる。
   // 閉じたあと（チャット未選択の空の画面）には「＜」を出さない。スマホは従来どおり1回で一覧へ戻る
+  // （行き先はブラウザの戻るでチャットから戻ったときと同じ。検索結果から開いたなら検索結果へ。useChatNavigation の exitChat）
   const onHeaderBack = () => {
-    if (state.isMobile) { actions.backToChatList(); return; }
+    if (state.isMobile) { actions.exitChat(); return; }
     if (state.selectionMode !== "none") { actions.safeBack(); return; }
     if (state.findBarOpen) { actions.closeFindBar(); return; }
     if (state.selectedSender) actions.closeChat();

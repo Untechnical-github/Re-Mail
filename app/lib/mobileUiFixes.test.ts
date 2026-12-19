@@ -61,11 +61,13 @@ describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
   it("メッセージ画面の＜・左端スワイプ・ホームは1回で一覧へ戻る処理を使う", () => {
     const talk = read("app/components/TalkView.tsx");
     expect(talk).toContain('<IconButton label="戻る" onClick={onHeaderBack}>');
-    expect(talk).toContain("if (state.isMobile) { actions.backToChatList(); return; }");
-    expect(talk).toContain("actions.backToChatList(); }, SETTLE_MS);");
+    // ＜・左端スワイプはブラウザの戻ると同じ行き先へ1回で戻る（戻れないときは直接一覧へ。lib/chatExitHistory.ts。2026-12-19 本人指摘）
+    expect(talk).toContain("if (state.isMobile) { actions.exitChat(); return; }");
+    expect(talk).toContain("actions.exitChat(); }, SETTLE_MS);");
     const nav = read("app/components/NavBar.tsx");
     expect(nav).toContain("if (state.isMobile && state.selectedSender) actions.backToChatList();");
     const navigation = read("app/hooks/useChatNavigation.ts");
+    expect(navigation).toContain("chatExitHistory.exit(selectedSender, window.history.state, backToChatList);");
     expect(navigation).toContain("window.history.replaceState({}, \"\", `${window.location.pathname}${window.location.search}`);");
   });
 });

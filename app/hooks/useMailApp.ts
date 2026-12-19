@@ -6,6 +6,7 @@ import { applyLabelOverrides, loadLabelOverrides, type LabelOverrides } from "..
 import { menuHistory } from "../lib/menuHistory";
 import { isSearchEntry, searchResume } from "../lib/searchResume";
 import { navTabHistory } from "../lib/navTabHistory";
+import { chatEntry, chatExitHistory } from "../lib/chatExitHistory";
 import { scrollTopOf, setScrollTopOf } from "../lib/scrollPosition";
 import { isStaleAfterReload, modalAfterPop, restoredModalHistory, shouldCloseChatOnPop, skippedSettingsForward } from "../lib/mailAppHelpers";
 import { useGmailLabels } from "./useGmailLabels";
@@ -645,7 +646,7 @@ export function useMailApp() {
   useEffect(() => {
     if (!isMobile || !selectedSender) return;
     if (window.location.hash !== '#chat') {
-      window.history.pushState({ chat: selectedSender }, '', '#chat');
+      window.history.pushState(chatEntry(selectedSender), '', '#chat');
     } else if (!window.history.state?.action && window.history.state?.chat !== selectedSender) {
       // #chat のまま履歴の記録だけが無い・古い場合は、今の履歴をこのチャットの記録に揃える
       // （古い #chat を残すと、次にチャットを開いたとき戻るを1回消費するだけの履歴になる）
@@ -657,6 +658,8 @@ export function useMailApp() {
     const handlePopState = (e: PopStateEvent) => {
       // ナビバーの検索⇄設定の切り替えで、前のタブの履歴を戻した分は画面の切り替えだけ（lib/navTabHistory.ts）
       if (navTabHistory.handlePop()) return;
+      // 「＜」でチャットから出る途中の、まだチャットの中の記録は続けて戻るだけ（着いた先は下の処理でブラウザの戻ると同じに。lib/chatExitHistory.ts）
+      if (chatExitHistory.handlePop(e.state, window.location.hash)) return;
       // 検索結果のメールをモーダルで開いていたなら、戻るでそのモーダルだけ閉じる（検索結果の画面と履歴はそのまま。README §14.7）
       if (searchResume.takeEmailOverlay()) { setEmailModal(null); setAttachmentModal(null); return; }
       // メニューを開いたとき積んだ履歴の分は、メニューを閉じるだけ（モーダル・選択モードは触らない）
@@ -1062,7 +1065,7 @@ export function useMailApp() {
   });
 
   // チャットを開く・作る・戻る・送信元のアドレスの切り替えは useChatNavigation.ts
-  const { safeBack, backToChatList, closeChat, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat } = useChatNavigation({
+  const { safeBack, backToChatList, exitChat, closeChat, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat } = useChatNavigation({
     session, isMobile, setEmails, emailsRef, selectedSender, setSelectedSender, groupedEmails, chatConfigs: roomConfigs, chatConfigsRef, activeChatTab, getRoomAddress, updateChatConfig,
     setModal, setSelectionMode, setSelectedIds, hasPushedSelectRef, setFindBarOpen, setFindBarKeyword, setFindBarMatchIndex, hasPushedFindBarRef, chatCacheRef, chatCacheLimitRef, chatNextPageTokenRef, setChatNextPageToken, groupMemberTokensRef,
     setMsgStatusMessage, fetchCrossboxForRoom, fetchChatCrossbox, addDraftChat, carryDraftRef, currentCompose, insertedSignatureRef,
@@ -1288,7 +1291,7 @@ export function useMailApp() {
       loadVacation: gmailSettings.loadVacation, saveVacation: gmailSettings.saveVacation, saveSendAs: gmailSettings.saveSendAs,
       setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, applyLabelsToIds,
       handleSend, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
-      openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, backToChatList, closeChat, exitAfterAction, enterSelectionMode, executeBatchMove,
+      openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, backToChatList, exitChat, closeChat, exitAfterAction, enterSelectionMode, executeBatchMove,
 
       setChatCacheLimit,
       openEmailModal, closeEmailModal, toggleMsgExpand, applyReadToIds, getActionableEmails,

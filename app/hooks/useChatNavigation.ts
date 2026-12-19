@@ -10,6 +10,8 @@ import type { ComposeRecipient } from "../lib/composeRecipients";
 import type { ChatListTab } from "../lib/filterMatch";
 import { type RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey, keysOf } from "../lib/roomKey";
 import { mergeEmails } from "../lib/historySync";
+import { chatEntry, chatExitHistory } from "../lib/chatExitHistory";
+import { menuHistory } from "../lib/menuHistory";
 import { searchResume } from "../lib/searchResume";
 import type { useMailSync } from "./useMailSync";
 import type { useDrafts, CarriedDraft, Attachment } from "./useDrafts";
@@ -77,6 +79,15 @@ export function useChatNavigation({
     setFindBarOpen(false); setFindBarKeyword(""); setFindBarMatchIndex(-1);
     hasPushedFindBarRef.current = false;
     window.history.replaceState({}, "", `${window.location.pathname}${window.location.search}`);
+  };
+
+  // スマホのメッセージ画面の「＜」・左端スワイプ用。ブラウザの戻るでチャットの記録から戻ったときと同じ行き先へ、1回で戻る
+  // （チャットが積んだ履歴を続けて戻り、着いた先の popstate で一覧・検索結果に揃える。lib/chatExitHistory.ts。2026-12-19 本人指摘）。
+  // 履歴で戻れないときは直接一覧へ戻す
+  const exitChat = () => {
+    if (!selectedSender) { backToChatList(); return; }
+    menuHistory.discardAll();
+    chatExitHistory.exit(selectedSender, window.history.state, backToChatList);
   };
 
   // PCのメッセージ画面の「＜」で、戻る状態が無くなったらメッセージ画面だけを閉じる（2026-12-18 本人指示）。
@@ -160,10 +171,10 @@ export function useChatNavigation({
       // その場でチャット用エントリに置き換えたい場合に replaceHistory を使う
       // （go()/back() は非同期のため、直後に別のpushStateを行うと競合してしまう。
       //   replaceStateは同期的なのでこの問題が起きない）
-      if (opts?.replaceHistory) window.history.replaceState({ chat: sender }, '', `#chat`);
+      if (opts?.replaceHistory) window.history.replaceState(chatEntry(sender), '', `#chat`);
       // 同じチャットをもう一度開いたときは履歴を重ねない（戻るを1回消費するだけの履歴を作らない）
       else if (!(prevSender === sender && window.location.hash === "#chat" && window.history.state?.chat === sender)) {
-        window.history.pushState({ chat: sender }, '', `#chat`);
+        window.history.pushState(chatEntry(sender), '', `#chat`);
       }
     }
 
@@ -240,7 +251,7 @@ export function useChatNavigation({
     const room = selectedSender;
     setModal(null);
     const cameFromModal = typeof window !== "undefined" && window.history.state?.action === "modal";
-    const closeModalEntry = () => { if (cameFromModal) window.history.replaceState(isMobile && room ? { chat: room } : {}, "", window.location.href); };
+    const closeModalEntry = () => { if (cameFromModal) window.history.replaceState(isMobile && room ? chatEntry(room) : {}, "", window.location.href); };
     if (!room) { closeModalEntry(); return; }
     const { accountEmail: current, ownAddress: currentOwn, partnerKey } = decodeRoomKey(room);
     const targetOwn = (targetAddress || targetAccount).trim().toLowerCase();
@@ -293,11 +304,11 @@ export function useChatNavigation({
       localStorage.removeItem("remail_scroll_main");
     }
     setReplyToMessage(null); setReplySubject("");
-    if (isMobile) window.history.pushState({ chat: groupRoom }, '', '#chat');
+    if (isMobile) window.history.pushState(chatEntry(groupRoom), '', '#chat');
 
     // 各メンバーの過去のやり取りを読み込んでおく（作成直後からグループの内容が見えるように）
     await Promise.all(localMembers.map(m => fetchChatCrossbox(m, myEmail, false).catch(() => {})));
   };
 
-  return { safeBack, backToChatList, closeChat, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat };
+  return { safeBack, backToChatList, exitChat, closeChat, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat };
 }
