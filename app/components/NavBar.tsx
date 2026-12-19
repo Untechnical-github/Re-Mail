@@ -11,9 +11,10 @@ import type { NavPage } from "../lib/chatListUi";
 import { Logo } from "./kit";
 import { EditIcon } from "./ui";
 
+const HOME_PATH = "M4 11l8-7 8 7v9a1 1 0 01-1 1h-5v-6h-4v6H5a1 1 0 01-1-1z";
 const HomeIcon = () => (
   <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M4 11l8-7 8 7v9a1 1 0 01-1 1h-5v-6h-4v6H5a1 1 0 01-1-1z" />
+    <path d={HOME_PATH} />
   </svg>
 );
 const SearchIcon = () => (
@@ -21,12 +22,32 @@ const SearchIcon = () => (
     <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" />
   </svg>
 );
+const SETTINGS_PATH =
+  "M11.078 2.25c-.917 0-1.699.663-1.85 1.567L9.05 4.889c-.02.12-.115.26-.297.348a7.493 7.493 0 00-.986.57c-.166.115-.334.126-.45.083L6.3 5.508a1.875 1.875 0 00-2.282.819l-.922 1.597a1.875 1.875 0 00.432 2.385l.84.692c.095.078.17.229.154.43a7.598 7.598 0 000 1.139c.015.2-.059.352-.153.43l-.841.692a1.875 1.875 0 00-.432 2.385l.922 1.597a1.875 1.875 0 002.282.818l1.019-.382c.115-.043.283-.031.45.082.312.214.641.405.985.57.182.088.277.228.297.35l.178 1.071c.151.904.933 1.567 1.85 1.567h1.844c.916 0 1.699-.663 1.85-1.567l.178-1.072c.02-.12.114-.26.297-.349.344-.165.673-.356.985-.57.167-.114.335-.125.45-.082l1.02.382a1.875 1.875 0 002.28-.819l.923-1.597a1.875 1.875 0 00-.432-2.385l-.84-.692c-.095-.078-.17-.229-.154-.43a7.614 7.614 0 000-1.139c-.016-.2.059-.352.153-.43l.84-.692c.708-.582.891-1.59.433-2.385l-.922-1.597a1.875 1.875 0 00-2.282-.818l-1.02.382c-.114.043-.282.031-.449-.083a7.49 7.49 0 00-.985-.57c-.183-.087-.277-.227-.297-.348l-.179-1.072a1.875 1.875 0 00-1.85-1.567h-1.843ZM12 15.75a3.75 3.75 0 100-7.5 3.75 3.75 0 000 7.5Z";
 // 歯車（トークの「その他」メニュー・一覧ヘッダーの設定と同じ形）
 const SettingsIcon = () => (
   <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor">
-    <path fillRule="evenodd" d="M11.078 2.25c-.917 0-1.699.663-1.85 1.567L9.05 4.889c-.02.12-.115.26-.297.348a7.493 7.493 0 00-.986.57c-.166.115-.334.126-.45.083L6.3 5.508a1.875 1.875 0 00-2.282.819l-.922 1.597a1.875 1.875 0 00.432 2.385l.84.692c.095.078.17.229.154.43a7.598 7.598 0 000 1.139c.015.2-.059.352-.153.43l-.841.692a1.875 1.875 0 00-.432 2.385l.922 1.597a1.875 1.875 0 002.282.818l1.019-.382c.115-.043.283-.031.45.082.312.214.641.405.985.57.182.088.277.228.297.35l.178 1.071c.151.904.933 1.567 1.85 1.567h1.844c.916 0 1.699-.663 1.85-1.567l.178-1.072c.02-.12.114-.26.297-.349.344-.165.673-.356.985-.57.167-.114.335-.125.45-.082l1.02.382a1.875 1.875 0 002.28-.819l.923-1.597a1.875 1.875 0 00-.432-2.385l-.84-.692c-.095-.078-.17-.229-.154-.43a7.614 7.614 0 000-1.139c-.016-.2.059-.352.153-.43l.84-.692c.708-.582.891-1.59.433-2.385l-.922-1.597a1.875 1.875 0 00-2.282-.818l-1.02.382c-.114.043-.282.031-.449-.083a7.49 7.49 0 00-.985-.57c-.183-.087-.277-.227-.297-.348l-.179-1.072a1.875 1.875 0 00-1.85-1.567h-1.843ZM12 15.75a3.75 3.75 0 100-7.5 3.75 3.75 0 000 7.5Z" clipRule="evenodd" />
+    <path fillRule="evenodd" d={SETTINGS_PATH} clipRule="evenodd" />
   </svg>
 );
+
+// スマホのナビバーの切り抜き：ガラスの層にホーム・検索・設定の形を3つの穴として開け、穴から背景が透けて見える（2026-12-19 本人指示）。
+// 見た目のアイコンは同じ形の SVG（上のアイコン）を透明にして、押す範囲と読み上げだけに使う。
+// ボタンは p-1.5 の内側を3等分するので、アイコンの中心は幅の 1/6・1/2・5/6 から 4px・0・-4px ずれる
+const maskSvg = (body: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>${body}</svg>`)}")`;
+const NAV_HOLE_MASK = {
+  maskImage: [
+    maskSvg(`<path d='${HOME_PATH}' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>`),
+    maskSvg("<circle cx='11' cy='11' r='7' fill='none' stroke='black' stroke-width='2'/><path d='M20 20l-3.5-3.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/>"),
+    maskSvg(`<path fill-rule='evenodd' d='${SETTINGS_PATH}'/>`),
+    "linear-gradient(#000,#000)",
+  ].join(","),
+  maskSize: "24px 24px, 24px 24px, 24px 24px, 100% 100%",
+  maskPosition: "calc(100% / 6 + 4px - 12px) 50%, calc(50% - 12px) 50%, calc(100% * 5 / 6 - 4px - 12px) 50%, 0 0",
+  maskRepeat: "no-repeat",
+  maskComposite: "exclude",
+  WebkitMaskComposite: "xor",
+} as const;
 
 // ホーム・検索・設定の行き来（ナビバーのボタンと、設定の「ナビゲーションバーを切り替える」の横スライドで同じ。2026-12-19）
 export function navPageControls(app: MailAppHook) {
@@ -126,11 +147,11 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
     <nav aria-label="メニュー" aria-hidden={hidden || undefined}
       className={`absolute inset-y-0 left-[calc(0.75rem-6vw)] right-[calc(0.75rem-6vw)] flex items-stretch p-1.5 cursor-default rm-nav-bar ${hidden ? "pointer-events-none invisible" : "pointer-events-auto"}`}
       onClick={(e) => e.stopPropagation()}>
-      <span aria-hidden="true" className="absolute inset-0 rounded-full rm-glass border border-line shadow-pop" />
+      <span aria-hidden="true" className="absolute inset-0 rounded-full rm-glass border border-line" style={NAV_HOLE_MASK} />
       {items.map(it => (
         <button key={it.key} type="button" aria-label={it.label} aria-current={it.active ? "page" : undefined} onClick={it.onClick} tabIndex={hidden ? -1 : undefined}
-          className={`relative flex-1 rounded-full flex items-center justify-center transition active:scale-95 ${it.active ? "bg-hover text-fg" : "text-fg-3"}`}>
-          {it.icon}
+          className={`relative flex-1 rounded-full flex items-center justify-center transition active:scale-95 ${it.active ? "bg-hover" : ""}`}>
+          <span className="opacity-0">{it.icon}</span>
         </button>
       ))}
     </nav>
