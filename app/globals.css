@@ -42,7 +42,8 @@
   /* 影（最小限）・ヘッダーの半透明 */
   --rm-shadow-pop: 0 8px 24px rgb(0 0 0 / 0.35);
   --rm-shadow-sheet: 0 -8px 32px rgb(0 0 0 / 0.4);
-  --rm-glass: rgb(36 33 46 / 0.78);
+  --rm-glass: rgb(36 33 46 / 0.5);
+  --rm-glass-sheen: rgb(255 255 255 / 0.1);
   --rm-glass-solid: #23202C; /* --rm-glass を --rm-surface に重ねた色（ブラウザの上端のヘッダー） */
   /* 相手の吹き出し（ダークは濃いグレー） */
   --rm-bubble: #363241;
@@ -77,7 +78,8 @@ html[data-theme="light"] {
   --rm-highlight-active: #FF7A00;
   --rm-shadow-pop: 0 8px 24px rgb(40 24 96 / 0.14);
   --rm-shadow-sheet: 0 -8px 32px rgb(40 24 96 / 0.16);
-  --rm-glass: rgb(255 255 255 / 0.8);
+  --rm-glass: rgb(255 255 255 / 0.5);
+  --rm-glass-sheen: rgb(255 255 255 / 0.45);
   --rm-glass-solid: #FDFDFF;
   /* 相手の吹き出し（ライトは薄いグレー） */
   --rm-bubble: #EEEDF2;
@@ -204,8 +206,10 @@ html, body {
 /* ヘッダーとナビゲーションバーの半透明＋ぼかし（両方この1つを使い、透明度をそろえる。2026-12-19 本人指示） */
 @utility rm-glass {
   background-color: var(--rm-glass);
-  -webkit-backdrop-filter: blur(24px) saturate(1.5);
-  backdrop-filter: blur(24px) saturate(1.5);
+  /* リキッドグラス風：薄く透けて背景の色を強めに拾い、上から下へ光を受けたような明るさの差を付ける */
+  background-image: linear-gradient(180deg, var(--rm-glass-sheen), transparent 70%);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8) brightness(1.06);
+  backdrop-filter: blur(20px) saturate(1.8) brightness(1.06);
 }
 /* 画面の上端のヘッダー：ホーム画面に追加したとき（statusBarStyle: black-translucent）はステータスバーの下まで
    画面が広がるので、上のセーフエリアの分だけ内側に余白を取り、ヘッダーと同じ半透明でその部分も塗る
@@ -221,6 +225,7 @@ html, body {
 @media (display-mode: browser) and (pointer: coarse) {
   .rm-top-header {
     background-color: var(--rm-glass-solid);
+    background-image: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
