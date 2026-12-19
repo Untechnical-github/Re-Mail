@@ -164,6 +164,12 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
   const inMsgSelection = state.selectionMode.startsWith("msg_");
   // 吹き出しのスワイプ・長押しのメニュー・端からの戻るは、選択モード中は効かせない
   const gestures = state.selectionMode === "none";
+  // メールの選択を外したら、選んでいた文字の選択も外す（次に選んだとき前の文字選択が残らないように。2026-12-19 本人指示）
+  const wasInMsgSelectionRef = useRef(false);
+  useEffect(() => {
+    if (wasInMsgSelectionRef.current && !inMsgSelection && typeof window !== "undefined") window.getSelection()?.removeAllRanges();
+    wasInMsgSelectionRef.current = inMsgSelection;
+  }, [inMsgSelection]);
   // 吹き出しの文字を選べるか。タッチ端末では長押しを選択モードに使うので、選択モードの外では文字を選ばせない。
   // 選択モード中は長押しで選択を外さず、文字を選んでコピーできるようにする（2026-12-19 本人指示）。
   // iOS Safari は user-select:none・-webkit-touch-callout:none でも長押しで文字が選ばれることが多い（ブラウザの制約）
