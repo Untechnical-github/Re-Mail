@@ -27,7 +27,7 @@ describe("下書きを選ぶ・作成ボタン・一覧の編集／削除アイ�
     const inbound = read("app/hooks/useGmailDraftInbound.ts");
     expect(inbound).toContain("if (gateOpenRoom !== selectedSender) { setGateOpenRoom(selectedSender); setGate(null); }");
     expect(inbound).toContain('if (composeActive && gateOf !== "done") setGate({ room: selectedSender, status: "done" });');
-    expect(inbound).toContain('else if (gateOf === "picking" && !composeDialogOpen) setGate({ room: selectedSender, status: "done" });');
+    expect(inbound).toContain('else if (gateOf === "picking" && !composeDialogOpen && pickBusy !== selectedSender) setGate({ room: selectedSender, status: "done" });');
   });
 
   it("今の入力の件名は送るときと同じ（返信は返信元から作る。「(件名なし)」にならない）", () => {

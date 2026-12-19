@@ -114,12 +114,13 @@ export function useGmailDraftInbound({
   const [gate, setGate] = useState<{ room: string; status: "pending" | "picking" | "done" } | null>(null);
   const [gateOpenRoom, setGateOpenRoom] = useState<string | null>(selectedSender);
   if (gateOpenRoom !== selectedSender) { setGateOpenRoom(selectedSender); setGate(null); }
+  const [pickBusy, setPickBusy] = useState<string | null>(null);
   const gateOf = gate && gate.room === selectedSender ? gate.status : null;
   if (selectedSender && gateOpenRoom === selectedSender) {
     // 入力欄を使い始めたら（下書きの一覧が届く前に打ち始めた・返信を選んだ など）、あとから割り込まない
     if (composeActive && gateOf !== "done") setGate({ room: selectedSender, status: "done" });
     // 選んだ・閉じた
-    else if (gateOf === "picking" && !composeDialogOpen) setGate({ room: selectedSender, status: "done" });
+    else if (gateOf === "picking" && !composeDialogOpen && pickBusy !== selectedSender) setGate({ room: selectedSender, status: "done" });
   }
 
   const getJson = async <T,>(params: Record<string, string>): Promise<{ status: number | null; data: T | null }> => {
@@ -168,7 +169,7 @@ export function useGmailDraftInbound({
   // expectNfp を渡したときは、書き換える直前に今の中身がその指紋のままかを見て、違えば（読み込みのあいだに打った）入れない（stale）
   // dropSentLeftover：このチャットで送ったばかりの中身の名残（件名だけ・本文だけなど。gmailDrafts.ts の isSentLeftover）なら、
   // 入力欄に入れずに Gmail の下書きを消す（送ったのに下書きが残らないように。中身は送ったメールにすべて入っている）
-  const applyDraft = async (room: string, meta: GmailDraftMeta, opts: { newChat?: boolean; expectNfp?: string | null; dropSentLeftover?: boolean } = {}): Promise<"ok" | "failed" | "stale" | "dropped"> => {
+  const applyDraft = async (room: string, meta: GmailDraftMeta, opts: { newChat?: boolean; expectNfp?: string | null; dropSentLeftover?: boolean; beforeCommit?: () => Promise<boolean> } = {}): Promise<"ok" | "failed" | "stale" | "dropped" | "held"> => {
     const account = core.accountOf(room);
     const r = await getJson<DraftFull>({ draft: meta.draftId, accountEmail: account });
     const full = r.data;
@@ -213,6 +214,8 @@ export function useGmailDraftInbound({
       if (del !== 200) logWarn("draft.inbound.dropLeftover", { status: del ?? undefined });
       return "dropped";
     }
+    // 入れ替える直前に済ませておくこと（今の入力の保存）。false なら入れ替えない
+    if (opts.beforeCommit && !(await opts.beforeCommit())) return "held";
     if (opts.expectNfp !== undefined && (await currentNfp(room)) !== opts.expectNfp) return "stale";
     // 件名も本文も無い下書きのためにチャットを作らない（一覧に出さない。中身は端末と Gmail に残す）
     if (opts.newChat && hasDraftText(content)) latest.current.addDraftChat(room);
@@ -515,22 +518,32 @@ export function useGmailDraftInbound({
     if (key === "current") return;
     const meta = list.find(m => m.draftId === key);
     if (!meta) return;
+    // 選んだ下書きの読み込みと、今の入力の保存を同時に進める（待ち時間を短くする）。保存できなかったときは入れ替えない。
+    // 入れ替わるまで入力欄は古い中身を見せない（pickBusy）
+    setPickBusy(room);
     void (async () => {
-      // 今の入力は、先に Gmail に保存してから入れ替える（入力を失わない）。保存できなかった（送信先が無い・25MB を超える・
-      // 通信断・競合中など）ときは入れ替えない
-      const before = await localOf(room);
-      if (before && !isDefaultContent(before.content)) {
-        await core.enqueue(room);
-        const after = await localOf(room);
-        if (after && !isDefaultContent(after.content) && hasUnsavedChanges(after.content, after.link)) {
-          showErrorToast("今の入力を Gmail の下書きに保存できなかったため、入れ替えませんでした。入力は残っています。入力欄の近くの知らせを確かめてから、もう一度お試しください。");
-          return;
-        }
+      try {
+        const nfp = await currentNfp(room);
+        const saved = (async (): Promise<boolean> => {
+          const before = await localOf(room);
+          if (before && !isDefaultContent(before.content)) {
+            await core.enqueue(room);
+            const after = await localOf(room);
+            if (after && !isDefaultContent(after.content) && hasUnsavedChanges(after.content, after.link)) {
+              showErrorToast("今の入力を Gmail の下書きに保存できなかったため、入れ替えませんでした。入力は残っています。入力欄の近くの知らせを確かめてから、もう一度お試しください。");
+              return false;
+            }
+          }
+          return true;
+        })();
+        const res = await applyDraft(room, meta, { expectNfp: nfp, beforeCommit: () => saved });
+        if (res === "held") return;
+        if (res === "stale") { showErrorToast("読み込みの途中で入力が変わったため、入れ替えませんでした。入力は残っています。もう一度選んでください。"); return; }
+        if (res === "failed") { await saved; showErrorToast("Gmail の下書きを読み込めませんでした。時間をおいてもう一度お試しください。Gmail の下書きから開くこともできます。"); return; }
+        refreshAccount(core.accountOf(room));
+      } finally {
+        setPickBusy(b => (b === room ? null : b));
       }
-      const res = await applyDraft(room, meta, { expectNfp: await currentNfp(room) });
-      if (res === "stale") { showErrorToast("読み込みの途中で入力が変わったため、入れ替えませんでした。入力は残っています。もう一度選んでください。"); return; }
-      if (res === "failed") { showErrorToast("Gmail の下書きを読み込めませんでした。時間をおいてもう一度お試しください。Gmail の下書きから開くこともできます。"); return; }
-      refreshAccount(core.accountOf(room));
     })();
   };
 
