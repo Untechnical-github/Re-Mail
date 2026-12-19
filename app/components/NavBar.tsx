@@ -126,7 +126,7 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
     <nav aria-label="メニュー" aria-hidden={hidden || undefined}
       className={`absolute inset-y-0 left-[calc(0.75rem-6vw)] right-[calc(0.75rem-6vw)] flex items-stretch p-1.5 cursor-default rm-nav-bar ${hidden ? "pointer-events-none invisible" : "pointer-events-auto"}`}
       onClick={(e) => e.stopPropagation()}>
-      <span aria-hidden="true" className="absolute inset-0 rounded-full bg-glass backdrop-blur-2xl backdrop-saturate-150 border border-line shadow-pop" />
+      <span aria-hidden="true" className="absolute inset-0 rounded-full rm-glass border border-line shadow-pop" />
       {items.map(it => (
         <button key={it.key} type="button" aria-label={it.label} aria-current={it.active ? "page" : undefined} onClick={it.onClick} tabIndex={hidden ? -1 : undefined}
           className={`relative flex-1 rounded-full flex items-center justify-center transition active:scale-95 ${it.active ? "bg-hover text-fg" : "text-fg-3"}`}>

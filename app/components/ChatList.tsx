@@ -582,7 +582,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
               スマホの新しいUIはロゴだけ（選択の解除はアクションバーのキャンセル）。
               スマホのもともとのUIはロゴと検索・設定（選択モードでは戻る） */}
           {newUi && !state.isMobile ? null : (
-          <header className={`flex items-center justify-between gap-2 ${state.isMobile && !newUi ? "pl-2" : "pl-4"} pr-2 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 cursor-default ${documentScroll ? "sticky top-0 z-30" : ""}`} onClick={(e) => e.stopPropagation()}>
+          <header className={`flex items-center justify-between gap-2 ${state.isMobile && !newUi ? "pl-2" : "pl-4"} pr-2 rm-top-header flex-shrink-0 rm-glass cursor-default ${documentScroll ? "sticky top-0 z-30" : ""}`} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-1 min-w-0">
               {state.isMobile && !newUi && state.selectionMode !== "none" ? (
                 <IconButton label="選択をやめる" onClick={() => actions.safeBack()}>
@@ -608,7 +608,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
               スマホの新しいUIでは、ナビバーと同じように下へスクロールしたらヘッダーの下へ滑り込んで閉じ、
               上へ戻したら出てくる（globals.css の .rm-tab-bar。ヘッダーは常時表示。2026-12-18）。
               選択モード中はアクションバーを操作できるよう閉じない */}
-          <div className={`relative flex-shrink-0 ${documentScroll ? `sticky top-14 z-20 bg-surface ${state.selectionMode === "none" ? "rm-tab-bar" : ""}` : ""}`}>
+          <div className={`relative flex-shrink-0 ${documentScroll ? `sticky rm-below-header z-20 bg-surface ${state.selectionMode === "none" ? "rm-tab-bar" : ""}` : ""}`}>
           {/* 「すべて」とアカウントと自分のアドレスのピル（アカウントごとに主アドレス → エイリアス。横にスクロールできる1行）。
               選んでいるタブの紫のピルは滑って移る（一覧の横スワイプにも指で追随する）。選択モード中は切り替えない */}
           {showAccountTabs && (

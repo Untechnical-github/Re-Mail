@@ -22,8 +22,8 @@ describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
   it("ナビバーのガラス背景は fixed の要素自体ではなく内側の絶対配置の層に置く", () => {
     const nav = read("app/components/NavBar.tsx");
     const mobile = nav.slice(nav.indexOf("スマホ：下のリキッドグラス"));
-    expect(mobile).toContain('<span aria-hidden="true" className="absolute inset-0 rounded-full bg-glass');
-    expect(mobile).not.toMatch(/<nav[^>]*bg-glass/);
+    expect(mobile).toContain('<span aria-hidden="true" className="absolute inset-0 rounded-full rm-glass');
+    expect(mobile).not.toMatch(/<nav[^>]*rm-glass/);
     // Safari がツールバー周辺の色の元にするのは表示領域の90%以上の幅の fixed の要素だけなので、
     // fixed の枠は幅88%にし、見た目のナビバーはその中から左右へはみ出させて元の幅（左右0.75rem空け）で描く
     expect(mobile).toContain('<div className="fixed left-[6vw] right-[6vw] z-40 h-16 pointer-events-none"');
@@ -69,5 +69,25 @@ describe("スマホのメッセージ画面（2026-12-18 本人指示）", () =>
     expect(read("app/components/TalkView.tsx")).toContain('"flex-1 justify-end px-3 py-4 flex flex-col cursor-default"');
     expect(read("app/components/Composer.tsx")).toContain("rm-sticky-footer-talk");
     expect(read("app/globals.css")).toMatch(/\.rm-sticky-footer-talk \{[^}]*transform: none;/);
+  });
+});
+
+describe("ステータスバーとヘッダー（2026-12-19 本人指示）", () => {
+  it("画面の上端のヘッダーは上のセーフエリアの分だけ下げ、その分も同じ半透明で塗る", () => {
+    const css = read("app/globals.css");
+    expect(css).toMatch(/@utility rm-top-header \{[^}]*padding-top: env\(safe-area-inset-top\);[^}]*min-height: calc\(3\.5rem \+ env\(safe-area-inset-top\)\);/);
+    expect(css).toMatch(/@utility rm-below-header \{[^}]*top: calc\(3\.5rem \+ env\(safe-area-inset-top\)\);/);
+    expect(read("app/components/ChatList.tsx")).toMatch(/<header className=\{`[^`]*rm-top-header[^`]*rm-glass/);
+    expect(read("app/components/TalkView.tsx")).toMatch(/<header className=\{`[^`]*rm-top-header[^`]*rm-glass/);
+    const kit = read("app/components/kit.tsx");
+    expect(kit.match(/rm-top-header/g)).toHaveLength(2);
+    // ヘッダーの下に貼り付く要素は、ヘッダーが下がった分だけ一緒に下げる（固定の top-14 を残さない）
+    for (const f of ["ChatList.tsx", "TalkView.tsx", "modals/SearchModal.tsx"]) expect(read(`app/components/${f}`)).not.toContain("sticky top-14");
+  });
+
+  it("ナビゲーションバーとヘッダーは同じ rm-glass で透明度をそろえる", () => {
+    expect(read("app/globals.css")).toMatch(/@utility rm-glass \{[^}]*background-color: var\(--rm-glass\);/);
+    expect(read("app/components/NavBar.tsx")).toContain("rounded-full rm-glass");
+    for (const f of ["NavBar.tsx", "ChatList.tsx", "TalkView.tsx", "kit.tsx"]) expect(read(`app/components/${f}`)).not.toMatch(/backdrop-blur-|bg-glass/);
   });
 });

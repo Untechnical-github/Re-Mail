@@ -252,7 +252,7 @@ export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }
   // 文書スクロールのときは上端に貼り付けて消えない（2026-12-19 本人指示）
   if (nav?.legacyPage) {
     return (
-      <header className={cx("flex items-center gap-1 px-2 min-h-14 flex-shrink-0 border-b border-line bg-glass backdrop-blur-xl backdrop-saturate-150", nav.appHeader && "sticky top-0 z-30")}>
+      <header className={cx("flex items-center gap-1 px-2 rm-top-header flex-shrink-0 border-b border-line rm-glass", nav.appHeader && "sticky top-0 z-30")}>
         <button type="button" aria-label="戻る" title="戻る" onClick={onBack ?? onClose ?? nav.closeAll} className={NAV_BUTTON}><NavBackIcon /></button>
         <h2 className="flex-1 min-w-0 truncate text-lg font-bold text-fg">{title}</h2>
       </header>
@@ -264,7 +264,7 @@ export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }
   // 「＜」は1つずつ戻り、最後はその画面を閉じる（戻る先が無いときは押しても反応しない）
   if (nav?.columnHeader === "back") {
     return (
-      <header className="flex items-center gap-1 px-2 min-h-14 flex-shrink-0 border-b border-line bg-glass backdrop-blur-xl backdrop-saturate-150">
+      <header className="flex items-center gap-1 px-2 min-h-14 flex-shrink-0 border-b border-line rm-glass">
         <button type="button" aria-label="戻る" title="戻る" onClick={onBack} className={NAV_BUTTON}><NavBackIcon /></button>
         <h2 className="flex-1 min-w-0 truncate text-lg font-bold text-fg">{title}</h2>
       </header>
@@ -277,7 +277,7 @@ export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }
   if (nav?.appHeader) {
     const hideTitle = title === "検索" || title === "設定";
     return (
-      <header className="sticky top-0 z-30 flex items-center gap-1 pl-4 pr-2 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 border-b border-line">
+      <header className="sticky top-0 z-30 flex items-center gap-1 pl-4 pr-2 rm-top-header flex-shrink-0 rm-glass border-b border-line">
         {onBack
           ? <button type="button" aria-label="戻る" title="戻る" onClick={onBack} className={NAV_BUTTON}><NavBackIcon /></button>
           : <Logo className="text-[1.75rem] leading-none" />}

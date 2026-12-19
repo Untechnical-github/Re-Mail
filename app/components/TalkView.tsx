@@ -313,7 +313,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     // 自分のアドレスが2つ以上あるアカウントでは、このチャットの自分のアドレスを小さく出す
     const showOwn = full && actions.ownAddressesFor(acct).length > 1;
     return (
-      <header className={`flex items-center gap-1 pl-1 pr-1 min-h-14 flex-shrink-0 bg-glass backdrop-blur-xl backdrop-saturate-150 border-b border-line cursor-default ${documentScroll ? "sticky top-0 z-30" : "z-10"}`} onClick={(e) => e.stopPropagation()}>
+      <header className={`flex items-center gap-1 pl-1 pr-1 rm-top-header flex-shrink-0 rm-glass border-b border-line cursor-default ${documentScroll ? "sticky top-0 z-30" : "z-10"}`} onClick={(e) => e.stopPropagation()}>
         {/* チャットを開いているメッセージ画面では「＜」を出す（スマホ・PC、新しいUI・もともとのUIとも。2026-12-18 本人指示） */}
         <IconButton label="戻る" onClick={onHeaderBack}><BackIcon /></IconButton>
         <Avatar name={name} className="w-10 h-10 text-base" />
@@ -384,7 +384,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
               )}
 
               {state.findBarOpen && (
-                <div className={`px-3 py-2 bg-surface border-b border-line flex-shrink-0 cursor-default ${documentScroll ? "sticky top-14 z-20" : ""}`} onClick={(e) => e.stopPropagation()}>
+                <div className={`px-3 py-2 bg-surface border-b border-line flex-shrink-0 cursor-default ${documentScroll ? "sticky rm-below-header z-20" : ""}`} onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center gap-1">
                     <input
                       autoFocus
@@ -441,7 +441,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
               )}
 
               {/* メッセージ選択のアクションバー：ヘッダーの下に重ねる（高さ0の枠。選択モードに入ってもメッセージが動かない） */}
-              <div className={`${documentScroll ? "sticky top-14" : "relative"} h-0 z-20`}><ActionBar app={app} isChat={false} overlay="float" /></div>
+              <div className={`${documentScroll ? "sticky rm-below-header" : "relative"} h-0 z-20`}><ActionBar app={app} isChat={false} overlay="float" /></div>
 
               {computed.starredMsgsInChat.length > 0 && (
                 <div className="bg-surface border-b border-line px-3 py-1.5 flex gap-1.5 overflow-x-auto scrollbar-none items-center cursor-default">

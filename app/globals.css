@@ -199,6 +199,24 @@ html, body {
   }
 }
 
+/* ヘッダーとナビゲーションバーの半透明＋ぼかし（両方この1つを使い、透明度をそろえる。2026-12-19 本人指示） */
+@utility rm-glass {
+  background-color: var(--rm-glass);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  backdrop-filter: blur(24px) saturate(1.5);
+}
+/* 画面の上端のヘッダー：ホーム画面に追加したとき（statusBarStyle: black-translucent）はステータスバーの下まで
+   画面が広がるので、上のセーフエリアの分だけ内側に余白を取り、ヘッダーと同じ半透明でその部分も塗る
+   （「＜」・ロゴ・設定ボタンがステータスバーに重なって押せなかった。2026-12-19）。ブラウザ・PC では0 */
+@utility rm-top-header {
+  padding-top: env(safe-area-inset-top);
+  min-height: calc(3.5rem + env(safe-area-inset-top));
+}
+/* ヘッダーのすぐ下に貼り付く要素（タブバー・検索の条件など） */
+@utility rm-below-header {
+  top: calc(3.5rem + env(safe-area-inset-top));
+}
+
 /* 内製部品の出入り（シートは下から、ポップオーバー・トーストはふわっと） */
 @keyframes rm-sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes rm-pop-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }

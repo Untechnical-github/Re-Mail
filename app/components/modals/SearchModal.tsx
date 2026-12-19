@@ -733,7 +733,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
         {/* 検索結果専用画面：左上 ← で条件へ、右上 × で検索全体を閉じる（入力欄などの条件の項目は出さない） */}
         <SheetHeader title="検索結果" onBack={leaveResults} />
         {/* 選択時のアクションバーは、結果の上端に重ねる（高さ0の固定枠。結果をスクロールしても上下に動かない） */}
-        <div className={`${documentScroll ? "sticky top-14" : "relative"} z-10 flex-shrink-0 h-0`}>
+        <div className={`${documentScroll ? "sticky rm-below-header" : "relative"} z-10 flex-shrink-0 h-0`}>
           {kind !== null && <div className="absolute inset-x-0 top-0 h-[5rem] bg-app border-b border-line">{renderBulkBar()}</div>}
         </div>
         <div data-search-results className={documentScroll ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "flex-1 overflow-y-auto overscroll-contain min-h-0"}
