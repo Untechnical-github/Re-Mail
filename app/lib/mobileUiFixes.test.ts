@@ -19,12 +19,11 @@ describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
     expect(home).toContain("navSnapTarget(from, scrollTop)");
   });
 
-  it("ナビバーはガラスの層にアイコンの形の穴を開け、全体を半透明にする", () => {
+  it("ナビバーのアイコンは白で、選択中のタブにも覆いを重ねない", () => {
     const nav = read("app/components/NavBar.tsx");
-    expect(nav).toContain("style={NAV_HOLE_MASK}");
-    expect(nav).toContain('maskComposite: "exclude"');
-    expect(nav).toContain('WebkitMaskComposite: "xor"');
-    expect(nav).toContain('<span className="opacity-0">{it.icon}</span>');
+    expect(nav).not.toContain("NAV_HOLE_MASK");
+    expect(nav).toContain('<span className="text-white">{it.icon}</span>');
+    expect(nav).not.toContain('it.active ? "bg-hover" : ""');
   });
 
   it("ナビバーのガラス背景は fixed の要素自体ではなく内側の絶対配置の層に置く", () => {

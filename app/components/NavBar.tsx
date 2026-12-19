@@ -31,24 +31,6 @@ const SettingsIcon = () => (
   </svg>
 );
 
-// スマホのナビバーの切り抜き：ガラスの層にホーム・検索・設定の形を3つの穴として開け、穴から背景が透けて見える（2026-12-19 本人指示）。
-// 見た目のアイコンは同じ形の SVG（上のアイコン）を透明にして、押す範囲と読み上げだけに使う。
-// ボタンは p-1.5 の内側を3等分するので、アイコンの中心は幅の 1/6・1/2・5/6 から 4px・0・-4px ずれる
-const maskSvg = (body: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>${body}</svg>`)}")`;
-const NAV_HOLE_MASK = {
-  maskImage: [
-    maskSvg(`<path d='${HOME_PATH}' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>`),
-    maskSvg("<circle cx='11' cy='11' r='7' fill='none' stroke='black' stroke-width='2'/><path d='M20 20l-3.5-3.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/>"),
-    maskSvg(`<path fill-rule='evenodd' d='${SETTINGS_PATH}'/>`),
-    "linear-gradient(#000,#000)",
-  ].join(","),
-  maskSize: "24px 24px, 24px 24px, 24px 24px, 100% 100%",
-  maskPosition: "calc(100% / 6 + 4px - 12px) 50%, calc(50% - 12px) 50%, calc(100% * 5 / 6 - 4px - 12px) 50%, 0 0",
-  maskRepeat: "no-repeat",
-  maskComposite: "exclude",
-  WebkitMaskComposite: "xor",
-} as const;
-
 // ホーム・検索・設定の行き来（ナビバーのボタンと、設定の「ナビゲーションバーを切り替える」の横スライドで同じ。2026-12-19）
 export function navPageControls(app: MailAppHook) {
   const { state, actions } = app;
@@ -147,11 +129,11 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
     <nav aria-label="メニュー" aria-hidden={hidden || undefined}
       className={`absolute inset-y-0 left-[calc(0.75rem-6vw)] right-[calc(0.75rem-6vw)] flex items-stretch p-1.5 cursor-default rm-nav-bar ${hidden ? "pointer-events-none invisible" : "pointer-events-auto"}`}
       onClick={(e) => e.stopPropagation()}>
-      <span aria-hidden="true" className="absolute inset-0 rounded-full rm-glass border border-line" style={NAV_HOLE_MASK} />
+      <span aria-hidden="true" className="absolute inset-0 rounded-full rm-glass border border-line" />
       {items.map(it => (
         <button key={it.key} type="button" aria-label={it.label} aria-current={it.active ? "page" : undefined} onClick={it.onClick} tabIndex={hidden ? -1 : undefined}
-          className={`relative flex-1 rounded-full flex items-center justify-center transition active:scale-95 ${it.active ? "bg-hover" : ""}`}>
-          <span className="opacity-0">{it.icon}</span>
+          className={`relative flex-1 rounded-full flex items-center justify-center transition active:scale-95`}>
+          <span className="text-white">{it.icon}</span>
         </button>
       ))}
     </nav>
