@@ -1,8 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { SenderChoice, SendAsLoadStatus } from "../../lib/ownAddresses";
 import { SheetPage } from "../kit";
-import { PlusAliasInput, SendAsLoadNotice } from "./shared";
+import { PlusAliasRow, SendAsLoadNotice, checkAliasTag } from "./shared";
 
 export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
   const { selectedSender } = app.state;
@@ -26,6 +26,17 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
     for (const a of accounts) app.actions.ensureSendAs(a);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・アカウントの顔ぶれが変わったときだけ読みにいく（関数は描画ごとに作り直されるため入れない）
   }, [accounts.join(",")]);
+  // アカウントごとの「エイリアスを指定」の行：打ったタグと、使おうとしているアカウント・確かめの結果
+  const [aliasTags, setAliasTags] = useState<Record<string, string>>({});
+  const [aliasActive, setAliasActive] = useState<string | null>(null);
+  const [aliasError, setAliasError] = useState<string | null>(null);
+  const submitAlias = (account: string) => {
+    const r = checkAliasTag(account, aliasTags[account] || "");
+    if (!r) return;
+    if (!r.ok) { setAliasError(r.reason); return; }
+    setAliasError(null);
+    pick(account, r.address);
+  };
   const pick = (account: string, address: string) => {
     if (reauth.includes(account)) { app.actions.showErrorToast(`${account} は再ログインが必要なため、このアドレスからは送れません。設定のアカウントから再ログインしてください。`); return; }
     // 指定したプラスエイリアスは自分のアドレスに足してから開く（返信がそのチャットに入るように）
@@ -35,8 +46,10 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
   return (
     <SheetPage title="送信元のアドレス" onClose={safeBack}>
       <div className="text-xs text-faint mb-4">選んだアドレスで、この相手とのチャットを開きます（やり取りが無ければ新しいチャットになります）。入力中の本文・添付・送信先は引き継ぎ、返信元は外します（スレッドはアドレスごとのチャットにあるため）</div>
-      <div className="flex flex-col gap-1 mb-3 max-h-[50dvh] overflow-y-auto">
-        {choices.map((c) => {
+      <div className="mb-4 max-h-[60dvh] overflow-y-auto">
+        {[...new Set(accounts)].map((acc, gi) => (
+          <div key={acc} className={`flex flex-col gap-1 ${gi > 0 ? "border-t border-line mt-2 pt-2" : ""}`}>
+        {choices.filter(c => c.account === acc).map((c) => {
           const isCurrent = c.account.toLowerCase() === currentAccount.toLowerCase() && c.address === currentAddress;
           const needsReauth = reauth.includes(c.account);
           const profile = c.account === me ? { name: app.auth?.session?.user?.name || undefined, picture: app.auth?.session?.user?.image || undefined } : profiles?.[c.account];
@@ -58,10 +71,22 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
             </button>
           );
         })}
+            {!reauth.includes(acc) && (
+              <PlusAliasRow
+                account={acc}
+                tag={aliasTags[acc] || ""}
+                onTag={(tag) => { setAliasTags(prev => ({ ...prev, [acc]: tag })); setAliasActive(tag ? acc : null); setAliasError(null); }}
+                active={aliasActive === acc}
+                disabled={sendAsStatus.loading.length > 0}
+                error={aliasActive === acc ? aliasError : null}
+                onSubmit={() => submitAlias(acc)}
+                submitLabel="開く"
+              />
+            )}
+          </div>
+        ))}
       </div>
       <div className="mb-4">
-        {/* エイリアスを読み込み中は手で指定させない（登録済みのエイリアスを、選択肢に出る前に指定して送らないように） */}
-        <PlusAliasInput accounts={accounts} onPick={pick} disabled={sendAsStatus.loading.length > 0} />
         <SendAsLoadNotice status={sendAsStatus} onRetry={app.actions.ensureSendAs} />
       </div>
     </SheetPage>

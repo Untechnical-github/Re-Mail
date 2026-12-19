@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
 import { Button, PickField, RadioGroup, Select, SheetFooter, SheetHeader } from "../kit";
-import { PlusAliasInput, SendAsLoadNotice } from "./shared";
+import { PlusAliasRow, SendAsLoadNotice, checkAliasTag } from "./shared";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
@@ -42,6 +42,11 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const baseChoices: SenderChoice[] = isCreate ? app.state.senderChoiceList : [];
   const choices = customAlias && !baseChoices.some(c => c.address === customAlias.address) ? [...baseChoices, customAlias] : baseChoices;
   const [fromChoice, setFromChoice] = useState<string | null>(null);
+  // 差出人の一覧の「エイリアスを指定」の行：アカウントごとに打ったタグと、いま使っている（ラジオボタンを選んでいる）アカウント
+  const [aliasTags, setAliasTags] = useState<Record<string, string>>({});
+  const [aliasActive, setAliasActive] = useState<string | null>(null);
+  const aliasCheck = aliasActive ? checkAliasTag(aliasActive, aliasTags[aliasActive] || "") : null;
+  const aliasInvalid = !!aliasCheck && !aliasCheck.ok;
   const chosen = (fromChoice ? choices.find(c => c.address === fromChoice) : undefined)
     || initialSender(choices, tabAccount, tabAddress, (app.state.sendAsByAccount[tabAccount] || []).find(s => s.isDefault)?.sendAsEmail);
   // 転送は元のメールのアカウントから送る（useSend.ts の forwardMessageTo）ので、候補もそのアカウントの相手にする
@@ -53,6 +58,14 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   // 自分で差出人を選ぶまで作成に進ませない（主アドレスのまま作って、そのまま送らないように）
   const sendAsStatus: SendAsLoadStatus = app.state.sendAsStatus;
   const waitingSendAs = isCreate && fromChoice === null && sendAsStatus.loading.includes(tabAccount);
+  // タグを打ち始めたのに、まだアドレスとして使えない間は作成に進ませない（別のアドレスで作ってしまわないように）
+  const onAliasTag = (acc: string, tag: string) => {
+    setAliasTags(prev => ({ ...prev, [acc]: tag }));
+    if (!tag) { setAliasActive(null); setCustomAlias(null); setFromChoice(null); return; }
+    setAliasActive(acc);
+    const r = checkAliasTag(acc, tag);
+    if (r?.ok) { setCustomAlias({ account: acc, address: r.address, isPrimary: false }); setFromChoice(r.address); }
+  };
   // 開いたときに、まだ読めていないアカウントのエイリアス（sendAs）を読みにいく（読めるまでは主アドレスだけ）
   useEffect(() => {
     if (!isCreate) return;
@@ -179,25 +192,38 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     <div className="px-3 pt-2 pb-2 border-b border-line flex-shrink-0">
       <PickField label="差出人" value={chosen?.address || fromAddress} footnote="選んだアドレスで、このアドレスのチャットを開く・作ります">
         {(close) => (
-          <RadioGroup
-            label="差出人"
-            value={fromAddress}
-            onChange={(address) => { setFromChoice(address); close(); }}
-            options={choices.map(c => ({
-              value: c.address,
-              disabled: reauth.includes(c.account),
-              label: <>{c.address}{!c.isPrimary && <span className="block text-[11px] text-faint break-all">{c.account} のエイリアス</span>}{reauth.includes(c.account) && <span className="block text-[11px] text-faint">再ログインが必要です</span>}</>,
-            }))}
-          />
+          <div role="group" aria-label="差出人">
+            {[...new Set(accounts)].map((acc, i) => {
+              // 使っているエイリアス（行で指定したもの）は、アカウントの行の中のエイリアスの行に出すので、一覧には出さない
+              const group = choices.filter(c => c.account === acc && !(aliasActive && c.address === customAlias?.address));
+              return (
+                <div key={acc} className={i > 0 ? "border-t border-line mt-2 pt-2" : ""}>
+                  <RadioGroup
+                    label={`${acc} の差出人`}
+                    value={aliasActive ? "" : fromAddress}
+                    onChange={(address) => { setAliasActive(null); setFromChoice(address); close(); }}
+                    options={group.map(c => ({
+                      value: c.address,
+                      disabled: reauth.includes(c.account),
+                      label: <>{c.address}{!c.isPrimary && <span className="block text-[11px] text-faint break-all">{c.account} のエイリアス</span>}{reauth.includes(c.account) && <span className="block text-[11px] text-faint">再ログインが必要です</span>}</>,
+                    }))}
+                  />
+                  {!reauth.includes(acc) && (
+                    <PlusAliasRow
+                      account={acc}
+                      tag={aliasTags[acc] || ""}
+                      onTag={(tag) => onAliasTag(acc, tag)}
+                      active={aliasActive === acc}
+                      disabled={sendAsStatus.loading.length > 0}
+                      error={aliasActive === acc && aliasCheck && !aliasCheck.ok ? aliasCheck.reason : null}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
       </PickField>
-      <div className="mt-1.5">
-        <PlusAliasInput
-          accounts={accounts}
-          disabled={sendAsStatus.loading.length > 0}
-          onPick={(acc, address) => { setCustomAlias({ account: acc, address, isPrimary: false }); setFromChoice(address); }}
-        />
-      </div>
       <SendAsLoadNotice status={sendAsStatus} onRetry={app.actions.ensureSendAs} />
       {accounts.length > 1 && chosen && <div className="text-[11px] text-faint mt-1.5 truncate">{senderNotice(chosen, nameOf(chosen.account))}</div>}
     </div>
@@ -362,7 +388,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       </div>
 
       <SheetFooter>
-        <Button disabled={selected.length === 0 || forwardTooLarge || waitingSendAs} onClick={handleNext}>
+        <Button disabled={selected.length === 0 || forwardTooLarge || waitingSendAs || aliasInvalid} onClick={handleNext}>
           {isRecipients ? "追加" : isForward ? "転送" : (selected.length > 1 ? "次へ (グループ設定)" : "チャットを作成する")}
         </Button>
       </SheetFooter>

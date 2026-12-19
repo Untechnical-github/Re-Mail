@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { signIn } from "next-auth/react";
 import type { Email } from "../../types/email";
-import { checkPlusAlias, type SendAsLoadStatus } from "../../lib/ownAddresses";
+import { checkPlusAlias, plusAliasParts, sanitizePlusTag, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import type { GmailLabel, LabelState } from "../../lib/gmailLabels";
 import { Checkbox, CheckMark, RadioGroup } from "../kit";
@@ -23,47 +23,55 @@ export function getSearchBoxInfo(e: Email): { key: BoxKey; name: string } {
   return { key, name: SEARCH_BOX_LABELS[key] };
 }
 
-// 差出人に主アドレスのプラスエイリアス（name+tag@example.com）を指定する欄（作成と送信元の切り替え）。
-// 初めは「＋ エイリアスを指定」だけを出し、押すと入力欄になる。ログイン中のアカウントの主アドレスのプラスエイリアスだけ受け付ける
+// 差出人の一覧の、アカウントごとの「エイリアスを指定」の行（作成の差出人の選択と送信元の切り替え）。
+// アカウントのメインアドレスの下に、ほかの行と同じ大きさのラジオボタンと入力欄を置く。入力欄は「ローカル部+」と「@ドメイン」が固定で、
+// 打てるのはタグ（英数字と . _ -）だけ。打ち始めたらラジオボタンを選ぶ（active）。ログイン中のアカウントの主アドレスのプラスエイリアスだけ作れる
 // disabled は sendAs（エイリアス）の読み込み中。登録済みのエイリアスが選択肢に出る前に手で指定させない
-export function PlusAliasInput({ accounts, onPick, disabled }: { accounts: string[]; onPick: (account: string, address: string) => void; disabled?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [input, setInput] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  if (!open || disabled) {
-    return (
-      <button type="button" disabled={disabled} onClick={() => setOpen(true)} className="text-xs font-bold px-2.5 py-1 rounded-full border border-dashed border-line-strong text-muted hover:text-fg-2 transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-muted">
-        ＋ エイリアスを指定
-      </button>
-    );
-  }
-  const submit = () => {
-    const r = checkPlusAlias(input, accounts);
-    if (!r.ok) { setError(r.reason); return; }
-    setError(null);
-    setInput("");
-    setOpen(false);
-    onPick(r.account, r.address);
-  };
+export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onSubmit, submitLabel }: {
+  account: string; tag: string; onTag: (tag: string) => void; active: boolean; disabled?: boolean; error?: string | null; onSubmit?: () => void; submitLabel?: string;
+}) {
+  const parts = plusAliasParts(account);
+  if (!parts) return null;
+  const inputId = `alias-tag-${account}`;
   return (
-    <div className="w-full">
-      <div className="flex gap-1.5">
-        <input
-          type="email"
-          autoFocus
-          value={input}
-          maxLength={254}
-          onChange={(e) => { setInput(e.target.value); setError(null); }}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
-          placeholder="主アドレスの @ の前に +タグ を付けたアドレス"
-          className="flex-1 min-w-0 bg-sunken text-xs text-fg-2 px-2.5 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-primary"
-        />
-        <button type="button" onClick={submit} disabled={!input.trim()} className="text-xs font-bold px-3 py-1 rounded bg-primary text-white hover:bg-primary-strong disabled:bg-control disabled:text-muted">指定</button>
-        <button type="button" onClick={() => { setOpen(false); setInput(""); setError(null); }} className="text-xs text-muted hover:underline px-1">やめる</button>
+    <div className={`min-h-9 pointer-coarse:min-h-tap py-1 ${disabled ? "opacity-40" : ""}`}>
+      <div className="flex items-center gap-3">
+        <label htmlFor={inputId} aria-hidden="true" className={`inline-flex items-center justify-center w-5 h-5 rounded-full border-2 flex-shrink-0 transition-colors ${active ? "border-primary" : "border-line-strong"}`}>
+          {active && <span className="w-2.5 h-2.5 rounded-full bg-primary" />}
+        </label>
+        <div className="flex-1 min-w-0 flex items-center bg-sunken text-sm text-fg-2 rounded px-2 py-1 focus-within:ring-1 focus-within:ring-primary">
+          <span className="flex-shrink-0 text-muted">{parts.prefix}</span>
+          <input
+            id={inputId}
+            type="text"
+            inputMode="email"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            disabled={disabled}
+            aria-label={`${account} のエイリアスのタグ`}
+            value={tag}
+            maxLength={parts.maxTag}
+            placeholder="タグ"
+            onChange={(e) => onTag(sanitizePlusTag(e.target.value, parts.maxTag))}
+            onKeyDown={(e) => { if (onSubmit && e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onSubmit(); } }}
+            className="flex-1 min-w-[3rem] bg-transparent text-fg-2 focus:outline-none"
+          />
+          <span className="flex-shrink-0 text-muted">{parts.suffix}</span>
+        </div>
+        {onSubmit && <button type="button" onClick={onSubmit} disabled={disabled || !tag} className="text-xs font-bold px-3 py-1 rounded bg-primary text-white hover:bg-primary-strong disabled:bg-control disabled:text-muted flex-shrink-0">{submitLabel || "指定"}</button>}
       </div>
-      {error && <div className="text-[11px] text-danger-fg mt-1 break-all">{error}</div>}
+      {error && <div className="text-[11px] text-danger-fg mt-1 pl-8 break-all">{error}</div>}
     </div>
   );
+}
+
+// エイリアスのタグから差出人のアドレスを確かめる（空なら null）。アカウントの主アドレスのプラスエイリアスだけ通る
+export function checkAliasTag(account: string, tag: string): { ok: true; address: string } | { ok: false; reason: string } | null {
+  const parts = plusAliasParts(account);
+  if (!parts || !tag) return null;
+  const r = checkPlusAlias(parts.prefix + tag + parts.suffix, [account]);
+  return r.ok ? { ok: true, address: r.address } : { ok: false, reason: r.reason };
 }
 
 // sendAs（エイリアス）の読み込みの状態（作成と送信元の切り替え）。読み込み中はそう出し、読めなかったアカウントがあれば

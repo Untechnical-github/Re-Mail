@@ -96,6 +96,21 @@ export function isPlusAliasOf(address: string, primary: string): boolean {
   return PLUS_TAG_RE.test(tag) && a.length - domain.length <= 64;
 }
 
+// プラスエイリアスの入力欄の固定部分（「ローカル部+」と「@ドメイン」）と、タグに入れられる最大の長さ（ローカル部全体が64文字まで）。
+// 主アドレスの形でなければ null。入力欄にはタグだけを打たせる
+export function plusAliasParts(primary: string): { prefix: string; suffix: string; maxTag: number } | null {
+  const p = normalizeAddress(primary);
+  const at = p.lastIndexOf("@");
+  if (at <= 0) return null;
+  const prefix = `${p.slice(0, at)}+`;
+  return { prefix, suffix: p.slice(at), maxTag: Math.max(0, 64 - prefix.length) };
+}
+
+// 入力されたタグから、使えない文字（英数字と . _ - 以外）を除き、最大の長さで切る
+export function sanitizePlusTag(input: string, maxTag: number): string {
+  return input.replace(/[^A-Za-z0-9._-]/g, "").slice(0, maxTag);
+}
+
 // 差出人に指定するプラスエイリアスの確かめ。ログイン中のアカウント（accounts）の主アドレスのプラスエイリアスだけ受け付け、アカウントはアドレスから決まる
 export function checkPlusAlias(input: string, accounts: string[]): { ok: true; address: string; account: string } | { ok: false; reason: string } {
   const address = normalizeAddress(input);

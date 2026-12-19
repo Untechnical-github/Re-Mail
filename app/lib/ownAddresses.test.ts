@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildOwnAddressBook, receivingAddresses, participantSelfAddresses, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom, discoverOwnAddresses,
-  MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, senderChoices, senderChoiceKey, visibleSenderChoices, senderNotice, initialSender, sendAsLoadStatus, type SenderChoice,
+  MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, plusAliasParts, sanitizePlusTag, senderChoices, senderChoiceKey, visibleSenderChoices, senderNotice, initialSender, sendAsLoadStatus, type SenderChoice,
 } from "./ownAddresses";
 import { isMineEmail } from "./filterMatch";
 
@@ -507,5 +507,23 @@ describe("discoverOwnAddresses（自分のアドレスの自動の見分け）",
       mail({ to: "me+spam@example.com", deliveredTo: "me+spam@example.com", labelIds: ["SPAM"], date: "2026-12-17T01:00:00Z" }),
       mail({ to: "me+news@example.com", deliveredTo: "me+news@example.com", date: "2026-12-16T01:00:00Z" }),
     ], almost)).toEqual(["me+news@example.com"]);
+  });
+});
+
+describe("plusAliasParts・sanitizePlusTag（エイリアス入力欄の固定部分）", () => {
+  it("主アドレスを「ローカル部+」と「@ドメイン」に分け、タグの最大長はローカル部64文字から引く", () => {
+    expect(plusAliasParts("Work@Example.org")).toEqual({ prefix: "work+", suffix: "@example.org", maxTag: 59 });
+    expect(plusAliasParts("a".repeat(63) + "@example.org")?.maxTag).toBe(0);
+    expect(plusAliasParts("no-at")).toBeNull();
+  });
+  it("タグに使えない文字を除き、最大長で切る（境界）", () => {
+    expect(sanitizePlusTag("a b+c@d.e_f-", 59)).toBe("abcd.e_f-");
+    expect(sanitizePlusTag("x".repeat(60), 59)).toHaveLength(59);
+    expect(sanitizePlusTag("abc", 0)).toBe("");
+  });
+  it("固定部分とタグを組むと checkPlusAlias を通る（最大長のタグも）", () => {
+    const parts = plusAliasParts("work@example.org")!;
+    const tag = sanitizePlusTag("t".repeat(100), parts.maxTag);
+    expect(checkPlusAlias(parts.prefix + tag + parts.suffix, ["work@example.org"]).ok).toBe(true);
   });
 });
