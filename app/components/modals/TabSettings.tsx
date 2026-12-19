@@ -268,8 +268,7 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
   const [editing, setEditing] = useState<CustomTab | "new" | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CustomTab | null>(null);
   const kinds: KindRow[] = orderByKeys([
-    { key: "individual", label: "個人チャット" },
-    { key: "group", label: "グループチャット" },
+    { key: "individual", label: "メイン" },
     { key: "archive", label: "アーカイブ", hideable: "archive" as HideableTab },
     { key: "spam", label: "迷惑メール", hideable: "spam" as HideableTab },
     { key: "trash", label: "ゴミ箱", hideable: "trash" as HideableTab },

@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { signIn } from "next-auth/react";
 import type { Email } from "../../types/email";
-import { checkPlusAlias, plusAliasParts, sanitizePlusTag, type SendAsLoadStatus } from "../../lib/ownAddresses";
+import { checkPlusAlias, plusAliasParts, sanitizePlusTag, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import type { GmailLabel, LabelState } from "../../lib/gmailLabels";
-import { RadioMark } from "../kit";
+import { RadioGroup, RadioMark } from "../kit";
 
 // タブに出すアカウントの短い名前（名前があれば名前、無ければアドレスの @ より前）
 export function accountTabLabel(account: string, name?: string): string {
@@ -21,6 +21,44 @@ export function getSearchBoxInfo(e: Email): { key: BoxKey; name: string } {
   // 場所の判定は filterMatch.ts の getFindBarBoxKey と同じ（ゴミ箱・迷惑メールは送信済みより優先）
   const key: BoxKey = getFindBarBoxKey(e);
   return { key, name: SEARCH_BOX_LABELS[key] };
+}
+
+// 差出人の一覧（作成の「差出人」と、入力欄の「送信元」を押したときで同じ画面。2026-12-20 本人指示）。
+// アカウントごとに境界線で分け、差出人に使えるアドレスのラジオボタンと「エイリアスを指定」の行を並べる。
+// 選んでも閉じない（「決定」で閉じる。2026-12-20 本人指示）。value はラジオボタンで選んでいるアドレス（エイリアスの行を使っているときは無視する）
+export function SenderRadioList({ accounts, choices, value, onPick, aliasTags, onAliasTag, aliasActive, aliasError, reauth, loading }: {
+  accounts: readonly string[]; choices: readonly SenderChoice[]; value: string; onPick: (address: string) => void;
+  aliasTags: Record<string, string>; onAliasTag: (account: string, tag: string) => void; aliasActive: string | null; aliasError: string | null;
+  reauth: readonly string[]; loading: boolean;
+}) {
+  return (
+    <div role="group" aria-label="差出人" className="overflow-x-hidden">
+      {[...new Set(accounts)].map((acc, i) => (
+        <div key={acc} className={i > 0 ? "border-t border-line mt-2 pt-2" : ""}>
+          <RadioGroup
+            label={`${acc} の差出人`}
+            value={aliasActive ? "" : value}
+            onChange={onPick}
+            options={choices.filter(c => c.account === acc).map(c => ({
+              value: c.address,
+              disabled: reauth.includes(c.account),
+              label: <>{c.address}{!c.isPrimary && <span className="block text-[11px] text-faint break-all">{c.account} のエイリアス</span>}{reauth.includes(c.account) && <span className="block text-[11px] text-faint">再ログインが必要です</span>}</>,
+            }))}
+          />
+          {!reauth.includes(acc) && (
+            <PlusAliasRow
+              account={acc}
+              tag={aliasTags[acc] || ""}
+              onTag={(tag) => onAliasTag(acc, tag)}
+              active={aliasActive === acc}
+              disabled={loading}
+              error={aliasActive === acc ? aliasError : null}
+            />
+          )}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 // 差出人の一覧の、アカウントごとの「エイリアスを指定」の行（作成の差出人の選択と送信元の切り替え）。

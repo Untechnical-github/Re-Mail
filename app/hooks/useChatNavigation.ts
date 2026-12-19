@@ -276,39 +276,5 @@ export function useChatNavigation({
     showInfoToast(`送信元を ${targetOwn} に切り替えました`, 2500);
   };
 
-  // 「作成」モーダルで複数の宛先を選んだ場合のグループチャット作成。
-  // members は contactDirectory 由来の複合キーと、新規入力の生アドレスが混在する。
-  // accountEmail はこのグループ自身をどのアカウント名義で作るか（「作成」モーダルのアカウント選択UIから
-  // 渡される。未指定時はメインアカウント）
-  // ownAddress はグループの自分のアドレス（差出人）。未指定なら、既存のチャットから選んだメンバーがみな同じ自分のアドレスならそれ、違えば主アドレス
-  const createGroupChat = async (name: string, members: string[], memberAddresses: string[], accountEmail?: string, ownAddress?: string) => {
-    const myEmail = accountEmail || session?.user?.email || "";
-    const memberOwns = new Set(members.map(m => { try { return decodeRoomKey(m).ownAddress; } catch { return ""; } }).filter(Boolean));
-    const groupOwn = (ownAddress || (memberOwns.size === 1 ? [...memberOwns][0] : myEmail)).trim().toLowerCase();
-    // グループの設定はローカルキー（自分のアドレス入り）で保存する。メンバーは同じ自分のアドレスの中の相手（partnerKey）
-    const groupRoom = encodeRoomKey(myEmail, asLocalKey(`group:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`), groupOwn);
-    const groupRoomLocal = decodeRoomKey(groupRoom).localKey;
-
-    const toMemberKey = (m: string): RoomKeyStr => {
-      try { decodeRoomKey(m); return m as RoomKeyStr; } catch { return encodeRoomKey(myEmail, asLocalKey(m), groupOwn); }
-    };
-    const localMembers = members.map(m => decodeRoomKey(toMemberKey(m)).partnerKey);
-
-    await updateChatConfig(groupRoomLocal, {
-      customName: name, createdName: name, isGroup: true, groupMembers: localMembers, groupMemberAddresses: memberAddresses,
-    }, myEmail);
-
-    setSelectedSender(groupRoom);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("remail_selected_sender", groupRoom);
-      localStorage.removeItem("remail_scroll_main");
-    }
-    setReplyToMessage(null); setReplySubject("");
-    if (isMobile) window.history.pushState(chatEntry(groupRoom), '', '#chat');
-
-    // 各メンバーの過去のやり取りを読み込んでおく（作成直後からグループの内容が見えるように）
-    await Promise.all(localMembers.map(m => fetchChatCrossbox(m, myEmail, false).catch(() => {})));
-  };
-
-  return { safeBack, backToChatList, exitChat, closeChat, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat };
+  return { safeBack, backToChatList, exitChat, closeChat, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount };
 }

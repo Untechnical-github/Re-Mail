@@ -1,11 +1,11 @@
 // 検索の「タブ」の条件（README §14.7。2026-12-16 にカテゴリ・スター・重要マーク・ラベルの条件の代わりに置いた）。
-// 一覧の種類のタブ（個人・グループ・プロモーション・ソーシャル・フォーラム・新着・OTP・スター付き・重要・追加したタブ）をチェックボックスで複数選ぶ（既定は全部＝絞らない。lib/searchPick.ts）。
+// 一覧の種類のタブ（メイン・プロモーション・ソーシャル・フォーラム・新着・OTP・スター付き・重要・追加したタブ）をチェックボックスで複数選ぶ（既定は全部＝絞らない。lib/searchPick.ts）。
 // 非表示にしたタブも選べる。選んだタブのどれかに出るチャット（宛先名・アドレスの結果）と、どれかのタブで見えるメール
 // （そのタブのチャットのメールのうち、タブの対象メール。lib/chatTabEmails.ts と同じ判定）だけを結果に出す
 import type { TabEmailFilter } from "./chatTabEmails";
 
 export const BUILTIN_SEARCH_TABS = [
-  ["individual", "個人チャット"], ["group", "グループチャット"], ["archive", "アーカイブ"], ["spam", "迷惑メール"], ["trash", "ゴミ箱"], ["promotions", "プロモーション"], ["social", "ソーシャル"], ["forums", "フォーラム"], ["updates", "新着"],
+  ["individual", "メイン"], ["archive", "アーカイブ"], ["spam", "迷惑メール"], ["trash", "ゴミ箱"], ["promotions", "プロモーション"], ["social", "ソーシャル"], ["forums", "フォーラム"], ["updates", "新着"],
   ["otp", "OTP"], ["starred", "スター付き"], ["important", "重要"], ["unread", "未読"], ["attachment", "添付"],
 ] as const;
 

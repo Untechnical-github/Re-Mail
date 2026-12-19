@@ -39,10 +39,7 @@ export default function Home() {
   // 送信スペース。本文が空で、送信スペースを開いていないときは（PC・スマホ共通）送信元・送信先・返信元・件名を隠して、
   // メッセージを読む場所を広くとる。開くのは送信スペースを押したとき・リプライを押したとき（state.composeActive）
   const composeRef = useRef<HTMLDivElement>(null);
-  // 送信先の欄を開いているか（たたんでいるときは1行の要約だけ出す）。開いたチャットを持っておき、ほかのチャットに移ったら自動でたたむ
   const selectedRoom = app.state.selectedSender;
-  const [recipientsOpenRoom, setRecipientsOpenRoom] = useState<string | null>(null);
-  const recipientsOpen = !!selectedRoom && recipientsOpenRoom === selectedRoom;
   // 「Aa」で開く、すべての書式のバー（送信スペースを開いているときだけ出す）
   const [fullBarOpen, setFullBarOpen] = useState(false);
   // スマホの新しいUI：下へスクロールしたらナビゲーションバーとタブバーを、Safari のツールバーと同じように
@@ -212,14 +209,13 @@ export default function Home() {
       if (!target || composeRef.current?.contains(target)) return;
       if (isInsideComposeKeepOpen(target)) return;
       setComposeActive(false);
-      setRecipientsOpenRoom(null);
       setFullBarOpen(false);
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [setComposeActive]);
   // メッセージ一覧のスクロールが始まったらたたむ（指やホイールで動かしたときだけ。読み込みでの自動のスクロールではたたまない）
-  const collapseCompose = () => { setComposeActive(false); setRecipientsOpenRoom(null); setFullBarOpen(false); };
+  const collapseCompose = () => { setComposeActive(false); setFullBarOpen(false); };
 
   if (auth.status === "loading") return <div className="flex h-[100lvh] items-center justify-center bg-app text-muted font-bold">読み込み中...</div>;
   // 直前の画面・タブを戻し終えるまではホームやすべてタブを出さない（リロードで一瞬ホームが開く・タブが切り替わるのを防ぐ）
@@ -241,15 +237,13 @@ export default function Home() {
   // スマホはチャット（メッセージ画面）を開いている間ナビゲーションバーを出さない（2026-12-18 本人指示）
   const talkOpenOnMobile = state.isMobile && !pageType && !!state.selectedSender;
 
-  const selectedGroupConfig = state.selectedSender ? state.chatConfigs[state.selectedSender] : undefined;
   // 本文に何か書いてあるか、返信欄にキャレットがあるときだけ、送信元・送信先・返信元・件名を出す（PC・スマホ共通）
-  // 送信先の欄を開いている間・入力欄から開いた確認画面や選ぶ画面を出している間も、たたまない（選んでいる途中で消えないように）
+  // 入力欄から開いた確認画面や選ぶ画面を出している間も、たたまない（選んでいる途中で消えないように）
   const composeModalOpen = !!state.composeDialog || ["select_recipients", "select_reply_target", "select_send_account"].includes(state.modal?.type || "");
   // 本文が空でも、添付・件名・返信元がある下書き（Gmail で作った添付だけの下書きなど）はたたまない（中身があるのに隠れて見えなくなるため）
   const hasDraftExtras = state.replyAttachments.length > 0 || !!state.replySubject.trim() || !!state.replyToMessage;
   // 下書きを選ぶまで入力欄を隠しているあいだは出さない
   const showComposeExtras = !state.draftPickerPending && (!state.composeBodyEmpty || hasDraftExtras || state.composeActive || composeModalOpen);
-  // グループでも個人チャットと同じく送信先（To／Cc／Bcc）を編集できる（初期値はメンバー全員の To）
   const noRecipients = state.recipients.length === 0;
   const subjectFindHighlight = state.findBarOpen && state.findBarSearchSubject ? state.findBarKeyword : "";
   const bodyFindHighlight = state.findBarOpen && state.findBarSearchBody ? state.findBarKeyword : "";
@@ -364,7 +358,6 @@ export default function Home() {
           app={app}
           lastMsgIdxRef={lastMsgIdxRef}
           collapseCompose={collapseCompose}
-          selectedGroupConfig={selectedGroupConfig}
           subjectFindHighlight={subjectFindHighlight}
           bodyFindHighlight={bodyFindHighlight}
           newUi={newUi}
@@ -374,8 +367,6 @@ export default function Home() {
               app={app}
               composeRef={composeRef}
               selectedRoom={selectedRoom}
-              recipientsOpen={recipientsOpen}
-              setRecipientsOpenRoom={setRecipientsOpenRoom}
               fullBarOpen={fullBarOpen}
               setFullBarOpen={setFullBarOpen}
               showComposeExtras={showComposeExtras}

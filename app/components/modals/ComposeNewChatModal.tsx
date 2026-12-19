@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
-import { Button, PickField, RadioGroup, Select, SheetFooter, SheetHeader } from "../kit";
-import { PlusAliasRow, SendAsLoadNotice, checkAliasTag } from "./shared";
+import { Button, Checkbox, PickField, RadioGroup, Select, SheetFooter, SheetHeader } from "../kit";
+import { SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
@@ -16,7 +16,7 @@ import { ROLE_LABELS, ROLE_HINTS, originalParticipants, uniqueContactsByAddress,
 export type ComposeNav = { onBack: () => void; onCloseAll?: () => void; onForwarded: () => void };
 export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; modal: NonNullable<ModalState>; nav?: ComposeNav }) {
   const { contactDirectory } = app.computed;
-  const { safeBack, createOrOpenChat, createGroupChat, forwardMessageTo, exitAfterAction } = app.actions;
+  const { safeBack, createOrOpenChat, forwardMessageTo, exitAfterAction } = app.actions;
   const isForward = modal?.composeMode === "forward";
   // 見出し（←・×）：検索から来たときは ← が検索へ戻る
   const headerNav = nav ? { onBack: nav.onBack, onClose: nav.onCloseAll } : { onClose: safeBack };
@@ -72,23 +72,21 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     for (const a of accounts) app.actions.ensureSendAs(a);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・アカウントの顔ぶれが変わったときだけ読みにいく（関数は描画ごとに作り直されるため入れない）
   }, [isCreate, accounts.join(",")]);
-  // 送信先を選ぶとき：選んだ人ごとの立場（既定は To）
-  const [roles, setRoles] = useState<Record<string, RecipientRole>>({});
   const currentRecipients: ComposeRecipient[] = isRecipients ? app.state.recipients : [];
-  const currentKeys = new Set(currentRecipients.map(r => r.address.toLowerCase()));
+  // 送信先を選ぶとき：今の送信先をチェック済みで出し、立場も引き継ぐ（外す・変えるのもこの画面。2026-12-20 本人指示）
+  const currentIdOf = (r: ComposeRecipient) => contactDirectory.find(c => c.accountEmail === account && c.address.toLowerCase() === r.address.toLowerCase())?.room || r.address;
+  const [roles, setRoles] = useState<Record<string, RecipientRole>>(() => Object.fromEntries(currentRecipients.map(r => [currentIdOf(r), r.role])));
   // 返信元のメールの差出人（Reply-To 優先）・To・Cc。自分のアドレスとエイリアスは除く
   const replySource = isRecipients ? app.state.replyToMessage : null;
   const participants: ComposeRecipient[] = replySource
-    ? originalParticipants({ from: replySource.from, to: replySource.to, cc: replySource.cc, replyTo: replySource.replyTo }, app.actions.myAddressesFor(account)).filter(p => !currentKeys.has(p.address.toLowerCase()))
+    ? originalParticipants({ from: replySource.from, to: replySource.to, cc: replySource.cc, replyTo: replySource.replyTo }, app.actions.myAddressesFor(account))
     : [];
   const participantOf = (id: string) => participants.find(p => p.address.toLowerCase() === id.toLowerCase());
 
-  const [step, setStep] = useState<"select" | "group_setup">("select");
   const [search, setSearch] = useState("");
   // アクションバーでチャットを選択した状態から開いた場合、それらを選択済みの状態にしておく
-  const [selected, setSelected] = useState<string[]>(() => (modal?.targets as string[]) || []);
+  const [selected, setSelected] = useState<string[]>(() => isRecipients ? currentRecipients.map(currentIdOf) : ((modal?.targets as string[]) || []));
 
-  const [groupName, setGroupName] = useState("");
 
   const isValidEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
@@ -100,13 +98,12 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   };
 
   // 候補は差出人のアカウントのものだけを表示する（差出人を切り替えると候補も切り替わる）。
-  // 送信先を選ぶときは、もう送信先に入っている人は出さない
+  // 送信先を選ぶときは、今の送信先もチェック済みで出す
   // 作成では、選んだ差出人（自分のアドレス）のチャットだけを候補にする（別のアドレスのチャットを開いて差出人が変わらないように）
-  const accountContacts = contactDirectory.filter(c => !selected.includes(c.room) && c.accountEmail === account && !(isRecipients && currentKeys.has(c.address.toLowerCase())) && (!isCreate || c.ownAddress === fromAddress));
+  const accountContacts = contactDirectory.filter(c => c.accountEmail === account && (!isCreate || c.ownAddress === fromAddress));
   // 転送・送信先の追加は自分のアドレス（タブ）で絞らないので、同じ相手がタブの数だけ出ないようアドレスごとに1件にする（作成は自分のアドレスで絞っているのでそのまま）。
   // 選んだ相手と同じアドレスの別のタブのチャットも出さない
-  const selectedAddresses = new Set(selected.map(id => contactDirectory.find(c => c.room === id)?.address.toLowerCase()).filter((a): a is string => !!a));
-  const availableContacts = isCreate ? accountContacts : uniqueContactsByAddress(accountContacts.filter(c => !selectedAddresses.has(c.address.toLowerCase())));
+  const availableContacts = isCreate ? accountContacts : uniqueContactsByAddress(accountContacts);
   const trimmedSearch = search.trim();
   const query = trimmedSearch.toLowerCase();
   const filteredContacts = query
@@ -116,8 +113,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   // 検索欄に英数字(メールアドレスを構成しうる文字)だけが入力されている場合、
   // それを候補の一番上に「新しい宛先」として表示する。メアド形式になるまではクリックできない
   const looksLikeAddressInput = /^[A-Za-z0-9._%+-]+@?[A-Za-z0-9.-]*$/.test(trimmedSearch);
-  const newAddressCandidate = (trimmedSearch.length > 0 && looksLikeAddressInput && !selected.includes(trimmedSearch)
-    && !availableContacts.some(c => c.address.toLowerCase() === query))
+  const newAddressCandidate = (trimmedSearch.length > 0 && looksLikeAddressInput     && !availableContacts.some(c => c.address.toLowerCase() === query))
     ? trimmedSearch : null;
 
   const addSelected = (id: string, role?: RecipientRole) => {
@@ -125,11 +121,15 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     setSelected(prev => (prev.includes(id) ? prev : [...prev, id]));
   };
   const removeSelected = (id: string) => setSelected(prev => prev.filter(x => x !== id));
+  // 候補のチェック状態はアドレスで見る（今の送信先はアドレスのまま、候補はチャットのキーで選ばれていることがある）
+  const addressOfId = (id: string) => (contactDirectory.find(c => c.room === id)?.address || id).toLowerCase();
+  const isCheckedAddress = (address: string) => selected.some(id => addressOfId(id) === address.toLowerCase());
+  const uncheckAddress = (address: string) => setSelected(prev => prev.filter(id => addressOfId(id) !== address.toLowerCase()));
 
   // 転送モード: 単数・複数を問わず、選択した宛先へその場で転送する（新規チャットは開かない）。
-  // 通常モード: 単数選択は従来通りその場でチャットを開く/作成する。複数選択はグループ設定画面へ進む
+  // 通常モード: ラジオボタンで1人だけ選び、その場でチャットを開く/作成する（グループチャットは 2026-12-20 に廃止）
   const handleNext = () => {
-    if (selected.length === 0) return;
+    if (selected.length === 0 && !isRecipients) return;
     if (isRecipients) {
       const list = selected.map((id): ComposeRecipient | null => {
         const role = roles[id] || "to";
@@ -138,11 +138,12 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
           return r ? { ...r, role } : null;
         }
         const p = participantOf(id);
-        return p?.name ? { address: p.address, name: p.name, role } : { address: id.trim(), role };
+        const cur = currentRecipients.find(r => r.address.toLowerCase() === id.trim().toLowerCase());
+        return p?.name ? { address: p.address, name: p.name, role } : cur ? { ...cur, role } : { address: id.trim(), role };
       }).filter((r): r is ComposeRecipient => !!r);
       if (list.length < selected.length) app.actions.showErrorToast("アドレスが分からない相手がいたため、その人は足せませんでした。");
       safeBack();
-      app.actions.addComposeRecipients(list);
+      app.actions.setComposeRecipients(list);
       return;
     }
     if (isForward && modal.forwardMessage) {
@@ -151,7 +152,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       forwardMessageTo(modal.forwardMessage, selected, { roles });
       return;
     }
-    if (selected.length === 1) {
+    {
       const target = selected[0];
       // 履歴のpushStateはopenChat内（モバイル時）でも行われるため、
       // 先にモーダルを閉じてから作成/オープンする（順序が逆だと履歴操作が競合する）。
@@ -161,26 +162,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       if (!app.actions.registerPlusAlias(account, fromAddress)) return;
       exitAfterAction();
       createOrOpenChat(target, account, undefined, fromAddress);
-      return;
     }
-    setGroupName("");
-    setStep("group_setup");
-  };
-
-  const resolveAddress = (id: string) => {
-    const contact = contactDirectory.find(c => c.room === id);
-    return (contact ? contact.address : id).toLowerCase();
-  };
-
-  const handleCreateGroup = () => {
-    const name = groupName.trim();
-    if (!name) return;
-    // メンバーの実メールアドレスは今この画面で分かっている情報から確定させておく
-    // （リロード直後などデータが揃っていないタイミングで送信済みメールとの照合に失敗しないようにするため）
-    const memberAddresses = selected.map(resolveAddress);
-    if (!app.actions.registerPlusAlias(account, fromAddress)) return;
-    exitAfterAction();
-    createGroupChat(name, selected, memberAddresses, account, fromAddress);
   };
 
   // 差出人の選択（作成だけ）。アカウントが複数あるときはアドレスにアカウントの名前を添える。
@@ -189,75 +171,31 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const nameOf = (a: string) => (a === mainEmail ? app.auth?.session?.user?.name : profiles?.[a]?.name) || a;
   const reauth = (app.state.reauthNeededAccounts as string[]) || [];
   const accountPicker = isCreate ? (
-    <div className="px-3 pt-2 pb-2 border-b border-line flex-shrink-0">
-      <PickField label="差出人" value={chosen?.address || fromAddress} footnote="選んだアドレスで、このアドレスのチャットを開く・作ります">
-        {(close) => (
-          <div role="group" aria-label="差出人" className="overflow-x-hidden">
-            {[...new Set(accounts)].map((acc, i) => {
-              // 使っているエイリアス（行で指定したもの）は、アカウントの行の中のエイリアスの行に出すので、一覧には出さない
-              const group = choices.filter(c => c.account === acc && !(aliasActive && c.address === customAlias?.address));
-              return (
-                <div key={acc} className={i > 0 ? "border-t border-line mt-2 pt-2" : ""}>
-                  <RadioGroup
-                    label={`${acc} の差出人`}
-                    value={aliasActive ? "" : fromAddress}
-                    onChange={(address) => { setAliasActive(null); setFromChoice(address); close(); }}
-                    options={group.map(c => ({
-                      value: c.address,
-                      disabled: reauth.includes(c.account),
-                      label: <>{c.address}{!c.isPrimary && <span className="block text-[11px] text-faint break-all">{c.account} のエイリアス</span>}{reauth.includes(c.account) && <span className="block text-[11px] text-faint">再ログインが必要です</span>}</>,
-                    }))}
-                  />
-                  {!reauth.includes(acc) && (
-                    <PlusAliasRow
-                      account={acc}
-                      tag={aliasTags[acc] || ""}
-                      onTag={(tag) => onAliasTag(acc, tag)}
-                      active={aliasActive === acc}
-                      disabled={sendAsStatus.loading.length > 0}
-                      error={aliasActive === acc && aliasCheck && !aliasCheck.ok ? aliasCheck.reason : null}
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </PickField>
+    <div className="px-3 pt-3 pb-2 border-b border-line flex-shrink-0">
+      {/* 「差出人」の文字は入力欄の左上に置く（2026-12-20 本人指示）。差出人と宛先の間には境界線を引く */}
+      <div className="relative">
+        <span className="absolute -top-2 left-3 z-10 bg-app px-1 text-xs font-bold text-muted">差出人</span>
+        <PickField heading={false} label="差出人" value={chosen?.address || fromAddress} footnote="選んだアドレスで、このアドレスのチャットを開く・作ります">
+          {() => (
+            <SenderRadioList
+              accounts={accounts}
+              choices={choices.filter(c => !(aliasActive && c.address === customAlias?.address))}
+              value={fromAddress}
+              onPick={(address) => { setAliasActive(null); setFromChoice(address); }}
+              aliasTags={aliasTags}
+              onAliasTag={onAliasTag}
+              aliasActive={aliasActive}
+              aliasError={aliasActive && aliasCheck && !aliasCheck.ok ? aliasCheck.reason : null}
+              reauth={reauth}
+              loading={sendAsStatus.loading.length > 0}
+            />
+          )}
+        </PickField>
+      </div>
       <SendAsLoadNotice status={sendAsStatus} onRetry={app.actions.ensureSendAs} />
       {accounts.length > 1 && chosen && <div className="text-[11px] text-faint mt-1.5 truncate">{senderNotice(chosen, nameOf(chosen.account))}</div>}
     </div>
   ) : null;
-
-  if (step === "group_setup") {
-    return (
-      <div className="flex flex-col flex-1 min-h-0">
-        <SheetHeader title="グループチャットの設定" onBack={() => setStep("select")} onClose={headerNav.onClose} />
-        {accountPicker}
-
-        <div className="overflow-y-auto flex-1 p-4 space-y-5">
-          <div>
-            <label className="text-xs font-bold text-muted mb-1.5 block">チャット名</label>
-            <input
-              type="text"
-              autoFocus
-              value={groupName}
-              onChange={(e) => setGroupName(e.target.value)}
-              placeholder="グループ名を入力"
-              className="w-full bg-sunken text-sm text-fg px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-primary"
-            />
-          </div>
-
-          <div className="text-xs text-faint">メンバー全員とのやり取り（参加者の組み合わせが同じメール）を集めます。送るときは To／Cc／Bcc を変えられます。</div>
-
-        </div>
-
-        <SheetFooter>
-          <Button disabled={!groupName.trim()} onClick={handleCreateGroup}>チャットを作成する</Button>
-        </SheetFooter>
-      </div>
-    );
-  }
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
@@ -280,7 +218,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       </div>
 
       {accountPicker}
-      <div className="p-3 border-b border-line flex-shrink-0">
+      <div className="p-3 pb-1 flex-shrink-0">
         <input
           type="text"
           value={search}
@@ -323,19 +261,14 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
           </div>
         )}
 
-        {participants.filter(p => !selected.includes(p.address)).length > 0 && (
+        {participants.length > 0 && (
           <div>
             <div className="text-xs font-bold text-muted mb-1.5 px-2">元のメールに入っていた人</div>
-            <div className="flex flex-col gap-1">
-              {participants.filter(p => !selected.includes(p.address)).map(p => (
-                <button
-                  key={p.address}
-                  onClick={() => addSelected(p.address, p.role)}
-                  className="flex flex-col items-start p-2 hover:bg-surface rounded text-left transition"
-                >
-                  <span className="text-sm text-fg-2 truncate w-full">{p.name || p.address}</span>
-                  <span className="text-[11px] text-faint truncate w-full">{p.name ? `${p.address}・` : ""}元は {p.role === "cc" ? "Cc" : "To"}</span>
-                </button>
+            <div className="flex flex-col px-2">
+              {participants.map(p => (
+                <Checkbox key={p.address} checked={isCheckedAddress(p.address)}
+                  onChange={(on) => on ? addSelected(p.address, roles[p.address] || p.role) : uncheckAddress(p.address)}
+                  label={<>{p.name || p.address}<span className="block text-[11px] text-faint break-all">{p.name ? `${p.address}・` : ""}元は {p.role === "cc" ? "Cc" : "To"}</span></>} />
               ))}
             </div>
           </div>
@@ -343,53 +276,50 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
 
         <div>
           <div className="text-xs font-bold text-muted mb-1.5 px-2">候補</div>
-          <div className="flex flex-col gap-1">
-            {newAddressCandidate && (
-              <button
-                onClick={() => { if (isValidEmail(newAddressCandidate)) addSelected(newAddressCandidate); }}
-                disabled={!isValidEmail(newAddressCandidate)}
-                className={`flex flex-col items-start p-2 rounded text-left transition ${isValidEmail(newAddressCandidate) ? "hover:bg-surface" : "opacity-50 cursor-default"}`}
-              >
-                <span className="text-sm text-fg-2 truncate w-full">{newAddressCandidate}</span>
-                <span className="text-[11px] text-faint truncate w-full">
-                  {isValidEmail(newAddressCandidate) ? "クリックしてこの宛先を選択" : "メールアドレスの形式で入力してください"}
-                </span>
-              </button>
-            )}
-            {filteredContacts.map((c) => (
-              <button
-                key={c.room}
-                onClick={() => addSelected(c.room)}
-                className="flex flex-col items-start p-2 hover:bg-surface rounded text-left transition"
-              >
-                <span className="text-sm text-fg-2 truncate w-full">{c.label}</span>
-                {c.address && c.address !== c.label.toLowerCase() && (
-                  <span className="text-[11px] text-faint truncate w-full">{c.address}</span>
-                )}
-              </button>
-            ))}
-            {filteredContacts.length === 0 && !newAddressCandidate && (
-              <div className="text-faint text-xs p-2 px-2">
-                {query ? "一致する宛先が見つかりません" : "やり取りした宛先はありません"}
-              </div>
-            )}
-            {app.state.isLoadingMoreChats && (
-              <div className="flex justify-center py-2">
-                <span className="text-xs text-primary animate-pulse">読み込み中...</span>
-              </div>
-            )}
-            {!app.state.isLoadingMoreChats && app.state.chatStatusMessage && (
-              <div className="flex justify-center py-2">
-                <span className="text-xs text-faint">{app.state.chatStatusMessage}</span>
-              </div>
-            )}
-          </div>
+          {/* 作成は他と同じラジオボタン（1人だけ）、送信先の追加・転送はチェックボックス（複数。2026-12-20 本人指示） */}
+          {isCreate ? (
+            <div className="px-2">
+              <RadioGroup label="宛先の候補" value={selected[0] || ""} onChange={(id) => setSelected([id])}
+                options={[
+                  ...(newAddressCandidate ? [{ value: newAddressCandidate, disabled: !isValidEmail(newAddressCandidate), label: <>{newAddressCandidate}<span className="block text-[11px] text-faint">{isValidEmail(newAddressCandidate) ? "新しい宛先" : "メールアドレスの形式で入力してください"}</span></> }] : []),
+                  ...filteredContacts.map(c => ({ value: c.room as string, label: <>{c.label}{c.address && c.address !== c.label.toLowerCase() && <span className="block text-[11px] text-faint break-all">{c.address}</span>}</> })),
+                ]} />
+            </div>
+          ) : (
+            <div className="flex flex-col px-2">
+              {newAddressCandidate && (
+                <Checkbox checked={selected.includes(newAddressCandidate)} disabled={!isValidEmail(newAddressCandidate)}
+                  onChange={(on) => on ? addSelected(newAddressCandidate) : removeSelected(newAddressCandidate)}
+                  label={<>{newAddressCandidate}<span className="block text-[11px] text-faint">{isValidEmail(newAddressCandidate) ? "新しい宛先" : "メールアドレスの形式で入力してください"}</span></>} />
+              )}
+              {filteredContacts.map(c => (
+                <Checkbox key={c.room} checked={isCheckedAddress(c.address)}
+                  onChange={(on) => on ? addSelected(c.room) : uncheckAddress(c.address)}
+                  label={<>{c.label}{c.address && c.address !== c.label.toLowerCase() && <span className="block text-[11px] text-faint break-all">{c.address}</span>}</>} />
+              ))}
+            </div>
+          )}
+          {filteredContacts.length === 0 && !newAddressCandidate && (
+            <div className="text-faint text-xs p-2 px-2">
+              {query ? "一致する宛先が見つかりません" : "やり取りした宛先はありません"}
+            </div>
+          )}
+          {app.state.isLoadingMoreChats && (
+            <div className="flex justify-center py-2">
+              <span className="text-xs text-primary animate-pulse">読み込み中...</span>
+            </div>
+          )}
+          {!app.state.isLoadingMoreChats && app.state.chatStatusMessage && (
+            <div className="flex justify-center py-2">
+              <span className="text-xs text-faint">{app.state.chatStatusMessage}</span>
+            </div>
+          )}
         </div>
       </div>
 
       <SheetFooter>
-        <Button disabled={selected.length === 0 || forwardTooLarge || waitingSendAs || aliasInvalid} onClick={handleNext}>
-          {isRecipients ? "追加" : isForward ? "転送" : (selected.length > 1 ? "次へ (グループ設定)" : "チャットを作成する")}
+        <Button disabled={(selected.length === 0 && !isRecipients) || forwardTooLarge || waitingSendAs || aliasInvalid} onClick={handleNext}>
+          {isRecipients ? "決定" : isForward ? "転送" : "チャットを作成する"}
         </Button>
       </SheetFooter>
     </div>

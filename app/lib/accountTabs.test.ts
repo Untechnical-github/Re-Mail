@@ -172,10 +172,11 @@ describe("「すべて」タブ", () => {
 });
 
 describe("種類のタブのスライド", () => {
-  it("グループへは右から、個人へは左から。同じ・知らない値は滑らせない", () => {
-    expect(chatTabSlideFrom("individual", "group")).toBe(1);
-    expect(chatTabSlideFrom("group", "individual")).toBe(-1);
-    expect(chatTabSlideFrom("group", "starred")).toBe(1);
+  it("右のタブへは右から、メインへは左から。同じ・知らない値（廃止したグループ含む）は滑らせない", () => {
+    expect(chatTabSlideFrom("individual", "archive")).toBe(1);
+    expect(chatTabSlideFrom("archive", "individual")).toBe(-1);
+    expect(chatTabSlideFrom("archive", "starred")).toBe(1);
+    expect(chatTabSlideFrom("individual", "group")).toBe(0);
     expect(chatTabSlideFrom("custom:abc12345", "individual", ["individual", "group", "starred", "custom:abc12345"])).toBe(-1);
     expect(chatTabSlideFrom("group", "group")).toBe(0);
     expect(chatTabSlideFrom("attachment", "draft")).toBe(1);

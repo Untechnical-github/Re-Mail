@@ -16,7 +16,7 @@ import { clearDeviceData, clearLegacyPinnedCache, DEVICE_OWNER_KEY } from "../li
 import { isComposeBodyEmpty } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
 import type { ComposeEditorApi } from "../components/ComposeEditor";
-import { ChatListTab, chatConfigTab, parseChatListTab } from "../lib/filterMatch";
+import { ChatListTab, parseChatListTab } from "../lib/filterMatch";
 import { RoomKeyStr, type LocalKey, decodeRoomKey, encodeRoomKey, keysOf } from "../lib/roomKey";
 import { logError, logWarn } from "../lib/safeLog";
 import { mailBodyModeOf, searchTapActionOf, type SearchTapAction, type AccountSettings, type CommonMailSettings } from "../lib/syncedSettings";
@@ -173,7 +173,7 @@ export function useMailApp() {
   // app/lib/accountTabs.ts）のアカウントか。場所の表示とは独立した、ハードなフィルター（revealedCrossPromptsによる個別解除は無い）
   // 「すべて」タブなら全アカウント
   const isAccountVisible = (accountId?: string) => isAccountInTab(accountTabs, activeAccountTab, accountId || (session?.user?.email || ""));
-  // チャット画面のタブ（個人チャット / グループチャット）。設定ではなく画面の状態なので、
+  // チャット画面のタブ（メイン・アーカイブ・追加したタブなど）。設定ではなく画面の状態なので、
   // この端末のブラウザにだけ保存する（D1には保存しない＝他の端末には同期されない）ので、
   // リロード・タブを閉じる・ログアウトをまたいでも維持されるが、別端末には影響しない
   const [rawChatTab, setActiveChatTab] = useState<ChatListTab>(() => {
@@ -1001,8 +1001,8 @@ export function useMailApp() {
       draft: r => draftChats.includes(r) && (groupedEmails[r] || []).length === 0,
     });
     if (customId) { const set = customRoomSets[customId]; return set ? byTabLatest(rooms.filter(r => set.has(r))) : []; }
-    if (chatTab === "individual") return rooms.filter(r => chatConfigTab(roomConfigs[r]) === "individual");
-    return byTabLatest(rooms.filter(r => chatConfigTab(roomConfigs[r]) === chatTab));
+    // グループチャットは 2026-12-20 に廃止し、チャットはすべてメインのタブ（"individual"）に出る
+    return chatTab === "individual" ? rooms : [];
   };
   // そのチャットが、その種類のタブに出るか（開いたチャットに合わせてタブを切り替えるかの判断）
   function chatTabContains(chatTab: string, room: RoomKeyStr): boolean {
@@ -1010,7 +1010,7 @@ export function useMailApp() {
     if (marked) return marked.includes(room);
     const customId = customTabIdOf(chatTab);
     if (customId) return !!customRoomSets[customId]?.has(room);
-    return chatConfigTab(roomConfigs[room]) === chatTab;
+    return chatTab === "individual";
   }
 
   // 追加したタブを開いていて、その条件が本文を要するとき（本文の設定が省略・非表示でも取る）：本文をまだ取っていないメール（画面に出す場所のもの。新しい順に最大 CUSTOM_TAB_BODY_LIMIT 通）の本文を取る
@@ -1045,10 +1045,9 @@ export function useMailApp() {
     if (hide && rawChatTab === tab) setActiveChatTab("individual");
   };
 
-  // 開いているチャットが個人/グループのどちらかに応じて、チャット一覧のタブも合わせる（一覧から今開いているチャットが消えないように）。
-  // 合わせるのは、開いているチャットが変わったときと、そのチャットの種類が変わった（読み込みで分かった）ときだけ。
-  // roomConfigs 全体を見ると、ほかのチャットのピン留めなどで設定が変わるたびに、手で切り替えたタブを開いているチャットのタブへ引き戻してしまう
-  const selectedChatTab = selectedSender ? chatConfigTab(roomConfigs[selectedSender]) : null;
+  // 開いているチャットが今のタブに出ていなければ、チャット一覧のタブをメインに合わせる（一覧から今開いているチャットが消えないように）。
+  // 合わせるのは、開いているチャットが変わったときだけ（手で切り替えたタブを引き戻さない）
+  const selectedChatTab: ChatListTab | null = selectedSender ? "individual" : null;
   useEffect(() => {
     if (!selectedSender || !selectedChatTab) return;
     // スター付き・追加したタブを見ているときは、そのタブにそのチャットが出ていれば、タブを変えない
@@ -1066,7 +1065,7 @@ export function useMailApp() {
   });
 
   // チャットを開く・作る・戻る・送信元のアドレスの切り替えは useChatNavigation.ts
-  const { safeBack, backToChatList, exitChat, closeChat, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount, createGroupChat } = useChatNavigation({
+  const { safeBack, backToChatList, exitChat, closeChat, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount } = useChatNavigation({
     session, isMobile, setEmails, emailsRef, selectedSender, setSelectedSender, groupedEmails, chatConfigs: roomConfigs, chatConfigsRef, activeChatTab, getRoomAddress, updateChatConfig,
     setModal, setSelectionMode, setSelectedIds, hasPushedSelectRef, setFindBarOpen, setFindBarKeyword, setFindBarMatchIndex, hasPushedFindBarRef, chatCacheRef, chatCacheLimitRef, chatNextPageTokenRef, setChatNextPageToken, groupMemberTokensRef,
     setMsgStatusMessage, fetchCrossboxForRoom, fetchChatCrossbox, addDraftChat, carryDraftRef, currentCompose, insertedSignatureRef,
@@ -1076,7 +1075,7 @@ export function useMailApp() {
   // 入力欄まわり（添付・送信先・返信元と引用・送信元と署名）は useCompose.ts
   const {
     MAX_TOTAL_ATTACHMENT_BYTES, addReplyAttachments, removeReplyAttachment, partnerRecipient, partnerAddressOf, effectiveRecipients, recipientsCustomized, partnerLabel,
-    askMoveForRecipients, addComposeRecipients, removeComposeRecipient, setComposeRecipientRole, clearReplyTarget, chooseReplyTarget, getSendFrom, fetchOriginalFull,
+    askMoveForRecipients, addComposeRecipients, setComposeRecipients, removeComposeRecipient, setComposeRecipientRole, clearReplyTarget, chooseReplyTarget, getSendFrom, fetchOriginalFull,
   } = useCompose({
     session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs: roomConfigs, groupedEmails, getRoomPartner, getGroupMembers, roomAccountEmail, resolveDirectRoom, openChat, ownAddressesFor,
     replyAttachments, setReplyAttachments, setAttachError, replyToMessage, setReplyToMessage, replyToMessageRef, recipients, setRecipients, recipientsBase, setRecipientsBase,
@@ -1302,11 +1301,11 @@ export function useMailApp() {
       setChatCacheLimit,
       openEmailModal, closeEmailModal, toggleMsgExpand, applyReadToIds, getActionableEmails,
       openAttachmentModal, retryAttachmentModal, closeAttachmentModal,
-      openSearchResult, jumpToReplyTarget, createOrOpenChat, createGroupChat, deleteChatConfig, forwardMessageTo,
+      openSearchResult, jumpToReplyTarget, createOrOpenChat, deleteChatConfig, forwardMessageTo,
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount,
       unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
       loadBodies,
-      addComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, chooseReplyTarget, setPendingReply, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
+      addComposeRecipients, setComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, chooseReplyTarget, setPendingReply, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),
     },
     computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, tabEmailFilter, customTabPendingCount: customTabPending.length, pinnedChats, nameChangedChats, starredMsgsInChat, importantMsgsInChat, labelBandInChat, contactDirectory, groupReplyPools, findBarMatches, findBarBodyStatus, emailRoomMap, roomOfEmail },

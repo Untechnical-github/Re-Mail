@@ -633,8 +633,6 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const roomEmails: Email[] = kind === "room" ? app.actions.getActionableEmails(chosenRooms, "chat") : [];
   // 移動・削除・既読の対象のメール（チャットを選んだときはそのチャットのメール）
   const chosen: Email[] = kind === "room" ? roomEmails : chosenMails;
-  const isGroupRoom = (r: RoomKeyStr) => !!chatConfigs[r]?.isGroup;
-  const allGroups = chosenRooms.length > 0 && chosenRooms.every(isGroupRoom);
   const allPinned = chosenRooms.length > 0 && chosenRooms.every(r => !!chatConfigs[r]?.isPinned);
   const allArchived = chosenRooms.length > 0 && chosenRooms.every(r => app.actions.isArchivedRoom(r));
   const oneMail = singleMail(kind, chosenMails);
@@ -659,11 +657,10 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   };
 
   // チャットへの操作（一覧のアクションバーと同じ意味。確認が要るものは下のシート。検索結果を閉じずに行う）
-  const runRoomAction = (act: "pin" | "unpin" | "archive" | "unarchive" | "deleteGroups") => {
+  const runRoomAction = (act: "pin" | "unpin" | "archive" | "unarchive") => {
     if (act === "pin" || act === "unpin") chosenRooms.forEach(r => app.actions.updateChatConfigByRoomKey(r, { isPinned: act === "pin" }));
     else if (act === "archive") void app.actions.archiveChats(chosenRooms, archiveFuture);
-    else if (act === "unarchive") void app.actions.unarchiveChats(chosenRooms);
-    else chosenRooms.forEach(r => app.actions.deleteChatConfigByRoomKey(r));
+    else void app.actions.unarchiveChats(chosenRooms);
     clearSelection();
   };
   const runRoomRead = () => {
@@ -823,11 +820,9 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       </SubSheet>
       {/* 削除の確認（削除するは右下。やめるときは ←） */}
       <SubSheet open={bulkPanel === "delete" && kind !== null} onClose={() => setBulkPanel("none")} label="削除の確認"
-        footer={<SheetFooter><Button variant="danger" onClick={() => (kind === "room" && allGroups ? runRoomAction("deleteGroups") : runBulk("delete"))}>削除する</Button></SheetFooter>}>
+        footer={<SheetFooter><Button variant="danger" onClick={() => runBulk("delete")}>削除する</Button></SheetFooter>}>
           {/* 送信済みのメールも 2026-12-14 から削除できる（isActionBoxRestricted）。対象外はゴミ箱のメールだけ */}
-          {kind === "room" && allGroups
-            ? <div className="text-sm text-fg-2">選んだ{chosenRooms.length}件のグループを一覧から消します（グループの設定だけを消し、メールは動かしません）。よろしいですか？</div>
-            : <div className="text-sm text-fg-2">{kind === "room" ? `選んだ${chosenRooms.length}件のチャットの` : ""}{bulkCount(bulkTargets("delete", chosen, mainEmail))}件をゴミ箱へ移します（ゴミ箱のメールは対象外）。よろしいですか？</div>}
+          <div className="text-sm text-fg-2">{kind === "room" ? `選んだ${chosenRooms.length}件のチャットの` : ""}{bulkCount(bulkTargets("delete", chosen, mainEmail))}件をゴミ箱へ移します（ゴミ箱のメールは対象外）。よろしいですか？</div>
       </SubSheet>
       {/* チャットの名前の変更（1件のとき。空にすると元の名前に戻る） */}
       <SubSheet open={bulkPanel === "rename" && !!oneRoom} onClose={() => setBulkPanel("none")} label="名前の変更"

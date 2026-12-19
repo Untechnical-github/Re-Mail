@@ -128,14 +128,14 @@ export function removeCustomTab(tabs: readonly CustomTab[], id: string): CustomT
   return tabs.filter(t => t.id !== id);
 }
 
-// 保存してある種類タブの値を、いまあるタブに照らして使える値にする（消したタブ・壊れた値は個人タブ）。
+// 保存してある種類タブの値を、いまあるタブに照らして使える値にする（消したタブ・壊れた値・廃止したグループのタブはメインのタブ）。
 // loaded が false（タブをまだ読んでいない）のときは、追加したタブの値をそのまま返す（読んだあとに消えていたら個人タブへ戻す）
-export type ChatTabValue = "individual" | "group" | HideableTab | CustomTabValue;
+export type ChatTabValue = "individual" | HideableTab | CustomTabValue;
 export function resolveChatTab(saved: string | null | undefined, tabs: readonly CustomTab[], loaded: boolean, hidden: readonly HideableTab[] = []): ChatTabValue {
   // 非表示にした種類タブを選んでいたら個人タブ
   const hideable = (HIDEABLE_TABS as readonly string[]).includes(saved || "") || isLabelTabValue(saved) ? (saved as HideableTab) : null;
   if (hideable && hidden.includes(hideable)) return "individual";
-  if (saved === "group" || hideable) return (hideable || "group");
+  if (hideable) return hideable;
   const id = customTabIdOf(saved);
   if (id && (!loaded || tabs.some(t => t.id === id))) return customTabValue(id);
   return "individual";

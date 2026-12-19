@@ -461,13 +461,7 @@ export function useMailboxActions({
         setModal({ type: "categorized_action_select", targetMode: "msg", targets, action: "archive" });
       }
     } else if (act === "delete") {
-      // 選択がすべてグループの場合は、実メールを一切触らない専用の削除フローにする（グループの設定を消すだけ）。
-      // 以前に保存した自動のグループも通常のグループとして同じ（自動のグループは 2026-12-14 に作るのをやめた）
-      if (targetMode === "chat" && targets.every(id => chatConfigsRef.current[id as RoomKeyStr]?.isGroup)) {
-        setModal({ type: "confirm_delete_group", targetMode: "chat", targets });
-      } else {
-        setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets, action: "delete" });
-      }
+      setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets, action: "delete" });
     } else if (act === "move") {
       setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets, action: "move" });
     } else if (act === "read" || act === "unread") {

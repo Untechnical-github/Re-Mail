@@ -71,9 +71,10 @@ const strList = (v: unknown, test: (s: string) => boolean = () => true, max = LI
   Array.isArray(v) ? [...new Set(v.slice(0, max * 2).filter((s): s is string => typeof s === "string" && s.length > 0 && s.length <= KEY_MAX && test(s)))].slice(0, max) : undefined;
 // 送信元の非表示のキー（アカウントとアドレスを空白でつないだもの。どちらも小文字のメールアドレス）
 const SENDER_KEY_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+ [^\s@]+@[^\s@]+\.[^\s@]+$/;
-const KIND_TAB_KEYS = ["group", "archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "attachment", "draft"] as const;
+// 以前の "group"（グループチャットのタブ。2026-12-20 に廃止）は読まずに捨てる
+const KIND_TAB_KEYS = ["archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "attachment", "draft"] as const;
 const isHideKey = (s: string) => (KIND_TAB_KEYS as readonly string[]).includes(s) || /^custom:[a-z0-9]{4,24}$/.test(s) || /^label:[^:]+:Label_[0-9]{1,20}$/.test(s);
-// 種類のタブのキー（個人・グループ・非表示にできる種類・追加したタブ・ラベルごとのタブ）
+// 種類のタブのキー（メイン・非表示にできる種類・追加したタブ・ラベルごとのタブ）
 const isKindTabKey = (s: string) => s === "individual" || isHideKey(s);
 
 export function sanitizeUiPrefs(v: unknown): UiPrefs {

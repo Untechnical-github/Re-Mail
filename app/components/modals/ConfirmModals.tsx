@@ -74,20 +74,6 @@ export function ConfirmDeleteModal({ app, modal }: { app: MailAppHook; modal: No
   );
 }
 
-// グループチャットの削除の確認
-export function ConfirmDeleteGroupModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const { safeBack, exitAfterAction } = app.actions;
-  return (
-    <SheetPage title="グループチャットの削除" onClose={safeBack}
-      footer={<SheetFooter><Button variant="danger" onClick={() => { modal.targets.forEach((room: string) => app.actions.deleteChatConfigByRoomKey(room as RoomKeyStr)); exitAfterAction(); }}>削除する</Button></SheetFooter>}>
-      <p className="text-sm text-fg-3 mb-0 leading-relaxed">
-        選択した{modal.targets.length}件のグループチャットのみを削除します。<br/>
-        <span className="text-primary font-bold">グループに含まれる個別のチャットや、実際のメール自体は削除されません。</span>
-      </p>
-    </SheetPage>
-  );
-}
-
 // メールのアーカイブの確認（Gmail の「アーカイブ」と同じ。その1通だけを動かし、チャットは一覧に残る）
 export function ConfirmArchiveModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
   const { executeConfirmedAction, safeBack } = app.actions;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isMineEmail, messageMatchesFilter, criteriaNeedsContent, matchesOwnAddressCondition, missingOwnAddresses, chatConfigTab, parseChatListTab, isLegacyFilterChat } from "./filterMatch";
+import { isMineEmail, messageMatchesFilter, criteriaNeedsContent, matchesOwnAddressCondition, missingOwnAddresses, parseChatListTab, isAbolishedGroupChat } from "./filterMatch";
 import { isOwnMail } from "./groupEmails";
 import { buildOwnAddressBook, ownAddressList, receivingAddresses } from "./ownAddresses";
 
@@ -171,29 +171,21 @@ describe("受け取ったアドレスの条件", () => {
   });
 });
 
-describe("種類のタブとフィルターチャットの廃止", () => {
+describe("種類のタブとグループチャットの廃止", () => {
   const crit = { conditionSets: [{ textRules: [{ field: "subject" as const, mode: "contains" as const, keyword: "報告" }] }] };
-  it("種類のタブは個人とグループの2つ（条件のあるグループもグループに分ける）", () => {
-    expect(chatConfigTab(undefined)).toBe("individual");
-    expect(chatConfigTab({})).toBe("individual");
-    expect(chatConfigTab({ isGroup: true })).toBe("group");
-  });
-  it("端末に保存された旧「フィルター」タブや壊れた値は個人タブとして読む", () => {
-    expect(parseChatListTab("group")).toBe("group");
+  it("端末に保存された旧「グループ」「フィルター」タブや壊れた値はメインのタブとして読む", () => {
     expect(parseChatListTab("individual")).toBe("individual");
-    for (const v of ["filter", "", "Group", null, undefined]) expect(parseChatListTab(v)).toBe("individual");
+    for (const v of ["group", "filter", "", "Group", null, undefined]) expect(parseChatListTab(v)).toBe("individual");
   });
-  it("フィルターチャット（isGroup かつ filterCriteria）だけを削除の対象にする", () => {
-    expect(isLegacyFilterChat({ isGroup: true, filterCriteria: crit })).toBe(true);
-    // 手動・自動のグループ、個人チャットの設定は残す
-    expect(isLegacyFilterChat({ isGroup: true, groupMembers: ["a"] } as { isGroup: boolean })).toBe(false);
-    expect(isLegacyFilterChat({ isGroup: true, autoGroup: true } as { isGroup: boolean })).toBe(false);
-    expect(isLegacyFilterChat({ customName: "山田さん" } as { isGroup?: boolean })).toBe(false);
-    expect(isLegacyFilterChat(undefined)).toBe(false);
+  it("グループチャットの設定行（手動・自動・フィルターチャット）は削除の対象にする", () => {
+    expect(isAbolishedGroupChat({ isGroup: true, filterCriteria: crit } as { isGroup: boolean })).toBe(true);
+    expect(isAbolishedGroupChat({ isGroup: true, groupMembers: ["a"] } as { isGroup: boolean })).toBe(true);
+    expect(isAbolishedGroupChat({ isGroup: true, autoGroup: true } as { isGroup: boolean })).toBe(true);
+    expect(isAbolishedGroupChat({ customName: "山田さん" } as { isGroup?: boolean })).toBe(false);
+    expect(isAbolishedGroupChat(undefined)).toBe(false);
     // 継続フィルター（アクション・チャットのアーカイブの継続ルール・廃止済みの非表示）は残す
-    expect(isLegacyFilterChat({ filterCriteria: crit, filterAction: "archive", filterContinuous: true } as { filterCriteria: unknown })).toBe(false);
-    expect(isLegacyFilterChat({ filterCriteria: crit, filterAction: "archive", filterArchiveRoom: "user@example.com" } as { filterCriteria: unknown })).toBe(false);
-    expect(isLegacyFilterChat({ filterCriteria: crit, filterAction: "hide" } as { filterCriteria: unknown })).toBe(false);
+    expect(isAbolishedGroupChat({ filterCriteria: crit, filterAction: "archive", filterContinuous: true } as { isGroup?: boolean })).toBe(false);
+    expect(isAbolishedGroupChat({ filterCriteria: crit, filterAction: "hide" } as { isGroup?: boolean })).toBe(false);
   });
 });
 

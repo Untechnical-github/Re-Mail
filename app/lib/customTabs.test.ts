@@ -122,7 +122,7 @@ describe("種類タブの値の解決", () => {
   it("タブをまだ読んでいないあいだは、保存した値のまま（読み込み前に個人タブへ戻さない）", () => {
     expect(resolveChatTab("custom:tab99999", [], false)).toBe("custom:tab99999");
     expect(resolveChatTab("starred", [], false)).toBe("starred");
-    expect(resolveChatTab("group", [], true)).toBe("group");
+    expect(resolveChatTab("group", [], true)).toBe("individual"); // 廃止したグループのタブはメインへ
     expect(resolveChatTab(null, [], true)).toBe("individual");
   });
 });

@@ -7,7 +7,7 @@ import type { ChatConfig } from "../types/mail";
 import { LocalKey, RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey } from "../lib/roomKey";
 import type { UiPrefs } from "../lib/uiPrefs";
 import { sanitizeSyncedSettings, sanitizeAccountSettings, commonMailSettingsToMigrate, pickCommonMailSettings, syncedSettingsKey, type SyncedSettings, type AccountSettings, type CommonMailSettings } from "../lib/syncedSettings";
-import { isLegacyFilterChat } from "../lib/filterMatch";
+import { isAbolishedGroupChat } from "../lib/filterMatch";
 import type { CustomTab, HideableTab } from "../lib/customTabs";
 import { chatConfigSaveName } from "../lib/configName";
 import { normalizeFilterAction, legacyPinsToStar, type LegacyMessagePin } from "../lib/starred";
@@ -116,7 +116,7 @@ export function useConfigs({
     const formatted: Record<RoomKeyStr, ChatConfig> = {} as Record<RoomKeyStr, ChatConfig>;
     // 以前のメッセージのピン留めの行（roomId を持つ行）。スターへ変換して、変換できた分だけ D1 から消す（下の migrateMessagePins）
     const legacyMessageRows: D1ConfigRow[] = [];
-    const legacyFilterChats: { stateKey: RoomKeyStr; chatId: string; account: string }[] = [];
+    const abolishedGroupChats: { stateKey: RoomKeyStr; chatId: string; account: string }[] = [];
     try {
       const res = await fetch("/api/config");
       if (res.ok) {
@@ -171,14 +171,14 @@ export function useConfigs({
             legacyMessageRows.push(c);
           } else {
             const cfg: ChatConfig = { customName: customNameVal, createdName: createdNameVal, isPinned: c.is_pinned === 1, isGroup: isGroupVal, groupMembers: groupMembersVal, groupMemberAddresses: groupMemberAddressesVal, autoGroup: autoGroupVal, filterCriteria: filterCriteriaVal, filterAction: filterActionVal, filterContinuous: filterContinuousVal, filterDestination: filterDestinationVal, filterCreatedAt: filterCreatedAtVal, filterLastAppliedAt: filterLastAppliedAtVal, filterArchiveRoom: filterArchiveRoomVal };
-            // 廃止したフィルターチャット（条件で集めるグループ）は一覧に出さず、D1 の行も消す。中身のメールは個人・グループのチャットに残る。
+            // 廃止したグループチャット（手動・自動のグループと、以前のフィルターチャット）は一覧に出さず、D1 の行も消す。中身のメールは個人チャットに残る。
             // 消せなくても一覧には出さず、次回の読み込みで再度消す
-            if (isLegacyFilterChat(cfg)) legacyFilterChats.push({ stateKey, chatId: c.chat_id, account: c.account_email || session?.user?.email || "" });
+            if (isAbolishedGroupChat(cfg)) abolishedGroupChats.push({ stateKey, chatId: c.chat_id, account: c.account_email || session?.user?.email || "" });
             else formatted[stateKey] = cfg;
           }
         });
         setChatConfigs(formatted);
-        removeLegacyFilterChats(legacyFilterChats);
+        removeAbolishedGroupChats(abolishedGroupChats);
         void migrateMessagePins(legacyMessageRows);
       }
       else {
@@ -321,9 +321,9 @@ export function useConfigs({
     }
   }
 
-  // 廃止したフィルターチャットの行を D1 から消す（読み込み時。state には最初から入れない）。開いていたら閉じる。
+  // 廃止したグループチャットの行を D1 から消す（読み込み時。state には最初から入れない）。開いていたら閉じる。
   // 失敗しても一覧には出ないので知らせず、次回の読み込みで再度消す（送り直しのキューは使わない。失敗のトーストが「元に戻る」と誤って伝えるため）
-  function removeLegacyFilterChats(rows: { stateKey: RoomKeyStr; chatId: string; account: string }[]) {
+  function removeAbolishedGroupChats(rows: { stateKey: RoomKeyStr; chatId: string; account: string }[]) {
     if (rows.length === 0) return;
     const keys = new Set<string>(rows.map(r => r.stateKey));
     setSelectedSender(prev => (prev && keys.has(prev) ? null : prev));
@@ -335,7 +335,7 @@ export function useConfigs({
     } catch { /* 使えない環境では何も残っていない */ }
     rows.forEach(r => {
       const url = `/api/config?chat_id=${encodeURIComponent(r.chatId)}&account_email=${encodeURIComponent(r.account)}`;
-      void sendConfigRequest("config.deleteLegacyFilterChat", url, { method: "DELETE" }).catch(() => { /* 次回の読み込みで再度消す */ });
+      void sendConfigRequest("config.deleteGroupChat", url, { method: "DELETE" }).catch(() => { /* 次回の読み込みで再度消す */ });
     });
   }
 

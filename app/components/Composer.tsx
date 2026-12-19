@@ -6,11 +6,9 @@ import { undoSecondsLeft } from "../lib/sendUndo";
 import dynamic from "next/dynamic";
 import type { MailAppHook } from "../hooks/useMailApp";
 import { getFileIcon, formatFileSize, PaperclipIcon, SendIcon } from "./ui";
-import { summarizeRecipients, ROLE_LABELS, ROLE_HINTS, type RecipientRole } from "../lib/composeRecipients";
-import { Button, Select } from "./kit";
+import { summarizeRecipients } from "../lib/composeRecipients";
+import { Button } from "./kit";
 
-// 送信先の立場の選択肢（宛先・Cc・Bcc）
-const ROLE_OPTIONS = (Object.keys(ROLE_LABELS) as RecipientRole[]).map(role => ({ value: role, label: ROLE_LABELS[role] }));
 // 書式付きの入力欄は、チャットを開いたときに読み込む（最初の表示を遅くしない）
 const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.ComposeEditor), { ssr: false, loading: () => <div className="flex-1 h-8" /> });
 
@@ -36,12 +34,10 @@ function SendUndoBanner({ until, onCancel }: { until: number; onCancel: () => vo
   );
 }
 
-export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRecipientsOpenRoom, fullBarOpen, setFullBarOpen, showComposeExtras, noRecipients, documentScroll = false }: {
+export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBarOpen, showComposeExtras, noRecipients, documentScroll = false }: {
   app: MailAppHook;
   composeRef: RefObject<HTMLDivElement | null>;
   selectedRoom: MailAppHook["state"]["selectedSender"];
-  recipientsOpen: boolean;
-  setRecipientsOpenRoom: Dispatch<SetStateAction<string | null>>;
   fullBarOpen: boolean;
   setFullBarOpen: Dispatch<SetStateAction<boolean>>;
   showComposeExtras: boolean;
@@ -70,8 +66,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                     const profile = from.account === me ? { name: auth.session?.user?.name || undefined, picture: auth.session?.user?.image || undefined } : state.linkedAccountProfiles[from.account];
                     // 表示する送信元が2つ以上あるか、今の送信元が非表示でほかに表示するものがあれば切り替えられる（連携アカウント・エイリアス）。
                     // グループでは送信元を切り替えない（グループはアカウント・自分のアドレスごとのため）
-                    const canSwitch = !(selectedRoom && state.chatConfigs[selectedRoom]?.isGroup)
-                      && (state.senderChoiceList.length > 1
+                    const canSwitch = (state.senderChoiceList.length > 1
                         || (state.senderChoiceList.length === 1 && !(state.senderChoiceList[0].account.toLowerCase() === from.account.toLowerCase() && state.senderChoiceList[0].address === from.address.toLowerCase())));
                     return (
                       <button
@@ -84,7 +79,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                           actions.setModal({ type: "select_send_account", targetMode: "current_chat", targets: [] });
                           window.history.pushState({ action: "modal" }, "", window.location.href);
                         }}
-                        className={`w-full flex items-start gap-2 bg-surface text-fg-3 min-h-10 px-3 py-1.5 rounded-xl text-xs mb-1.5 border border-line text-left transition ${canSwitch ? "hover:bg-hover" : "cursor-default"}`}
+                        className={`w-full flex items-center gap-2 bg-surface text-fg-3 min-h-10 px-3 py-1.5 rounded-xl text-xs mb-1.5 border border-line text-left transition ${canSwitch ? "hover:bg-hover" : "cursor-default"}`}
                       >
                         <span className="text-muted flex-shrink-0">送信元:</span>
                         {/* eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ） */}
@@ -104,68 +99,24 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       このアドレス（{computed.sendFrom.cannotSendFrom}）からは送信できないため、{computed.sendFrom.address} から送信されます
                     </div>
                   )}
-                  {/* 送信先：たたんでいるときは1行の要約。開くと1人ずつのチップ（押すと確認を挟んで外す）と「＋ 送信先を追加」 */}
-                  {/* グループでも個人チャットと同じく To／Cc／Bcc を編集できる（初期値はメンバー全員の To。送った宛先の組み合わせでチャットに振り分ける） */}
+                  {/* 送信先：押すと「送信先を追加」モーダルを直接開く（2026-12-20 本人指示）。中身は作成の宛先画面と同じで、候補はチェックボックス */}
                   {showComposeExtras && (
                     <div className="bg-surface text-fg-3 rounded-xl text-xs mb-1.5 border border-line">
                       <button
                         type="button"
-                        onClick={(e) => { e.stopPropagation(); setRecipientsOpenRoom(recipientsOpen ? null : selectedRoom); }}
-                        className="w-full flex items-start gap-2 min-h-10 px-3 py-1.5 text-left hover:bg-hover rounded-xl transition"
-                        aria-expanded={recipientsOpen}
-                        title={recipientsOpen ? "押すと送信先をたたみます" : "押すと送信先を1人ずつ表示します"}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          actions.setModal({ type: "select_recipients", targetMode: "current_chat", targets: [] });
+                          window.history.pushState({ action: "modal" }, "", window.location.href);
+                        }}
+                        className="w-full flex items-center gap-2 min-h-10 px-3 py-1.5 text-left hover:bg-hover rounded-xl transition"
+                        title="押すと送信先を追加します"
                       >
                         <span className="text-muted flex-shrink-0">送信先:</span>
                         <span className={`flex-1 min-w-0 break-all ${noRecipients ? "text-danger-fg font-bold" : ""}`}>
                           {noRecipients ? "送信先がありません" : summarizeRecipients(state.recipients)}
                         </span>
                       </button>
-                      {recipientsOpen && (
-                        <div className="px-2 pb-2 flex flex-col gap-1 max-h-[30dvh] overflow-y-auto">
-                          {state.recipients.map(r => (
-                            // 1人ずつ：立場（To / Cc / Bcc）をその場で変えられ、× で外す（確認あり）。個人・グループで同じ部品
-                            <div
-                              key={r.address}
-                              title={r.address}
-                              className="flex items-center gap-2 px-2 py-1.5 rounded-xl bg-sunken text-left"
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element -- 名前から作る小さなアイコン（Re:Mail 自身の /api/avatar。外部には通信しない） */}
-                              <img src={`/api/avatar?name=${encodeURIComponent(r.name || r.address)}`} alt="" className="w-5 h-5 rounded-full flex-shrink-0" />
-                              <span className="min-w-0 flex-1">
-                                <span className="block break-all text-fg-2 font-bold">{r.name || r.address}</span>
-                                {ROLE_HINTS[r.role] && <span className="block break-all text-[11px] text-faint">{ROLE_HINTS[r.role]}</span>}
-                              </span>
-                              <Select
-                                label={`${r.name || r.address}の立場`}
-                                value={r.role}
-                                options={ROLE_OPTIONS}
-                                onChange={(role) => actions.setComposeRecipientRole(r.address, role)}
-                                className="flex-shrink-0 w-[11rem] max-w-[45%]"
-                              />
-                              <button
-                                type="button"
-                                title={`${r.name || r.address}を送信先から外す`}
-                                aria-label={`${r.name || r.address}を送信先から外す`}
-                                onClick={(e) => { e.stopPropagation(); actions.removeComposeRecipient(r.address); }}
-                                className="text-muted hover:text-fg font-bold w-9 h-9 pointer-coarse:w-tap pointer-coarse:h-tap rounded-full hover:bg-hover flex-shrink-0"
-                              >
-                                ×
-                              </button>
-                            </div>
-                          ))}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              actions.setModal({ type: "select_recipients", targetMode: "current_chat", targets: [] });
-                              window.history.pushState({ action: "modal" }, "", window.location.href);
-                            }}
-                            className="font-bold px-2 min-h-10 text-left text-primary hover:text-fg"
-                          >
-                            ＋ 送信先を追加
-                          </button>
-                        </div>
-                      )}
                     </div>
                   )}
                   {showComposeExtras && (

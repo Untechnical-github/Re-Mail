@@ -5,7 +5,6 @@ import { smoothScrollBehavior } from "../lib/motion";
 import type { MailAppHook } from "../hooks/useMailApp";
 import { useScrollHide } from "../hooks/useScrollHide";
 import { effectiveScrollHide } from "../lib/scrollHide";
-import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import {
@@ -67,11 +66,10 @@ function hasTextSelectionIn(el: Element): boolean {
 }
 
 // トーク画面（見出し・ページ内検索・スターの帯・メッセージ一覧。入力欄は composer として受け取って下に置く）。README §14.4
-export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupConfig, subjectFindHighlight, bodyFindHighlight, composer, newUi = false, navHidden = false }: {
+export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighlight, bodyFindHighlight, composer, newUi = false, navHidden = false }: {
   app: MailAppHook;
   lastMsgIdxRef: MutableRefObject<number>;
   collapseCompose: () => void;
-  selectedGroupConfig: ChatConfig | undefined;
   subjectFindHighlight: string;
   bodyFindHighlight: string;
   composer: ReactNode;
@@ -331,7 +329,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     const needsReauth = state.reauthNeededAccounts.includes(acct);
     const subtitle = (() => {
       if (!full) return null;
-      if (selectedGroupConfig?.isGroup) return `グループ・${(selectedGroupConfig.groupMembers || []).length}人`;
       // 相手のアドレスは返信の宛先と同じ決め方（roomPartner）。送ったメールしか無いチャットや、連携アカウントのアドレスを sendAs に持つアカウントで
       // 届いたメールを「自分のメール」と見て相手が見つからず、自分のアドレスだけが出ていた（2026-12-15 本番）
       try { return actions.getRoomAddress(room) || null; } catch { return null; }
@@ -394,7 +391,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
           {room && isChatViewReady({
             emails: computed.groupedEmails[room],
             isDraft: state.draftChats.includes(room),
-            isManualGroup: !!state.chatConfigs[room]?.isGroup,
           }) ? (
             <>
               {renderHeader(room, true)}

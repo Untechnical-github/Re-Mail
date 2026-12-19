@@ -484,16 +484,14 @@ function messageMatchesFilterUnsafe(email: MatchableEmail, criteria: FilterCrite
   return true;
 }
 
-// チャット一覧のタブ種別（個人／グループ）。以前の「フィルター」タブ（条件で集めるフィルターチャット）は 2026-12-11 に廃止した
+// チャット一覧のタブ種別（"individual" は画面では「メイン」）。以前の「フィルター」タブ（条件で集めるフィルターチャット）は 2026-12-11、
+// 「グループチャット」のタブは 2026-12-20 に廃止した
 // "promotions"・"social"・"forums"・"updates" はプロモーション・ソーシャル・フォーラム・新着（Gmail のカテゴリ）、"otp" は OTP（確認コード・確認リンク。otpDetect.ts）、"starred" はスター付きタブ、"important" は重要タブ、`custom:<id>` は「タブを編集」で足したタブ（app/lib/customTabs.ts）
-export type ChatListTab = "individual" | "group" | "archive" | "spam" | "trash" | "promotions" | "social" | "forums" | "updates" | "otp" | "starred" | "important" | "unread" | "attachment" | "draft" | `custom:${string}` | `label:${string}`;
-export function chatConfigTab(cfg: { isGroup?: boolean } | null | undefined): ChatListTab {
-  return cfg?.isGroup ? "group" : "individual";
-}
+export type ChatListTab = "individual" | "archive" | "spam" | "trash" | "promotions" | "social" | "forums" | "updates" | "otp" | "starred" | "important" | "unread" | "attachment" | "draft" | `custom:${string}` | `label:${string}`;
 
-// 端末に保存されたタブの値を読む。旧 "filter"（廃止したフィルターのタブ）や壊れた値は個人タブとして読む
+// 端末に保存されたタブの値を読む。旧 "filter"（廃止したフィルターのタブ）・旧 "group"（廃止したグループのタブ）や壊れた値はメインのタブとして読む
 export function parseChatListTab(saved: string | null | undefined): ChatListTab {
-  if (saved === "group" || saved === "archive" || saved === "spam" || saved === "trash" || saved === "promotions" || saved === "social" || saved === "forums" || saved === "updates" || saved === "otp" || saved === "starred" || saved === "important" || saved === "unread" || saved === "attachment" || saved === "draft") return saved;
+  if (saved === "archive" || saved === "spam" || saved === "trash" || saved === "promotions" || saved === "social" || saved === "forums" || saved === "updates" || saved === "otp" || saved === "starred" || saved === "important" || saved === "unread" || saved === "attachment" || saved === "draft") return saved;
   // 追加したタブの値（custom:<id>）。そのタブがいまもあるかは resolveChatTab（customTabs.ts）で確かめる
   if (typeof saved === "string" && /^custom:[a-z0-9]{4,24}$/.test(saved)) return saved as ChatListTab;
   // ラベルごとのタブ（label:<アカウント>:<ラベルID>。lib/labelTabs.ts）
@@ -501,11 +499,11 @@ export function parseChatListTab(saved: string | null | undefined): ChatListTab 
   return "individual";
 }
 
-// 廃止したフィルターチャット（条件で集めるグループ。isGroup かつ filterCriteria のある設定行）か。
-// 設定の読み込み時にこの行を消す。継続フィルター（filterAction のある行。チャットのアーカイブの継続ルールや
-// 廃止済み「非表示」を含む）は isGroup を持たないので対象にならない。条件の無い手動・自動のグループも対象にならない
-export function isLegacyFilterChat(cfg: { isGroup?: boolean; filterCriteria?: unknown } | null | undefined): boolean {
-  return !!(cfg?.isGroup && cfg.filterCriteria);
+// 廃止したグループチャットの設定行（isGroup のある行。手動・自動のグループと、2026-12-11 に廃止したフィルターチャット〔条件で集めるグループ〕）か。
+// グループチャットは 2026-12-20 に廃止した。設定の読み込み時にこの行を消す（中身のメールは個人チャットに残る）。
+// 継続フィルター（filterAction のある行。チャットのアーカイブの継続ルールや廃止済み「非表示」を含む）は isGroup を持たないので対象にならない
+export function isAbolishedGroupChat(cfg: { isGroup?: boolean } | null | undefined): boolean {
+  return !!cfg?.isGroup;
 }
 
 // FilterCriteria が実質的に何も条件を持っていないか（誤って全件マッチするのを防ぐガード用）

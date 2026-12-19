@@ -190,6 +190,14 @@ export function useCompose({
     setRecipients(list);
   };
 
+  // 「送信先を追加」画面で選んだ顔ぶれに置き換える（既存の送信先もチェックで外せる。2026-12-20 本人指示）
+  const setComposeRecipients = (next: ComposeRecipient[]) => {
+    const { recipients: list, invalid, overLimit } = normalizeRecipients(next);
+    if (overLimit > 0) showErrorToast(`送信先は合計${500}件までです。${overLimit}件は足せませんでした。`);
+    else if (invalid > 0) showErrorToast(`メールアドレスの形が正しくないため、${invalid}件は足せませんでした。`);
+    applyRecipients(list);
+  };
+
   const addComposeRecipients = (additions: ComposeRecipient[]) => {
     const { recipients: list, invalid, overLimit } = normalizeRecipients([...effectiveRecipients, ...additions]);
     if (overLimit > 0) showErrorToast(`送信先は合計${500}件までです。${overLimit}件は足せませんでした。`);
@@ -385,6 +393,6 @@ export function useCompose({
 
   return {
     MAX_TOTAL_ATTACHMENT_BYTES, addReplyAttachments, removeReplyAttachment, getReplyBase, partnerRecipient, partnerAddressOf, effectiveRecipients, recipientsCustomized, partnerLabel,
-    askMoveForRecipients, addComposeRecipients, removeComposeRecipient, setComposeRecipientRole, clearReplyTarget, chooseReplyTarget, getSendFrom, fetchOriginalFull,
+    askMoveForRecipients, addComposeRecipients, setComposeRecipients, removeComposeRecipient, setComposeRecipientRole, clearReplyTarget, chooseReplyTarget, getSendFrom, fetchOriginalFull,
   };
 }
