@@ -5,7 +5,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
 import type { MoveGroup } from "../../lib/mailboxOps";
-import { Button, CheckMark, Chip, SettingsGroup, SheetFooter, SheetPage } from "../kit";
+import { Button, CheckMark, RadioGroup, SettingsGroup, SheetFooter, SheetPage } from "../kit";
 import { BOX_KEY_TO_LABEL, getFindBarBoxKey } from "../../lib/filterMatch";
 
 // 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル
@@ -194,14 +194,8 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
                   {action === "move" && checked && !restricted && (
                     <div className="px-4 pb-3 pl-12">
                       <div className="text-xs text-muted mb-1.5">移動先</div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {MOVE_DEST_BOXES.map(dest => (
-                          <Chip key={dest} selected={selectedDest === dest} disabled={dest === box}
-                            className="disabled:opacity-40 disabled:cursor-not-allowed" onClick={() => setBoxDest(key, dest)}>
-                            {BOX_LABELS[dest]}
-                          </Chip>
-                        ))}
-                      </div>
+                      <RadioGroup<string> label={`${BOX_LABELS[box]}の移動先`} value={selectedDest ?? ""} onChange={(d) => setBoxDest(key, d)}
+                        options={MOVE_DEST_BOXES.map(dest => ({ value: dest, label: BOX_LABELS[dest], disabled: dest === box }))} />
                       {!selectedDest && <div className="text-xs text-pin mt-1.5">移動先を選んでください</div>}
                     </div>
                   )}
