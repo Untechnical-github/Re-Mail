@@ -1116,17 +1116,9 @@ export function useMailApp() {
     gmailDrafts, settingsReady: accountSettingsLoaded, selectedSender, draftReadyRoom, emailsRef, resolveDirectRoom, addDraftChat, partnerRecipient, draftOwnAddress,
     setReplySubject, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError, loadCompose, insertedSignatureRef,
     setComposeDialog, showInfoToast, showErrorToast, isMailReady: () => hasLoadedOnceRef.current, isEditorReady: () => !!editorApiRef.current,
+    composeActive, composeDialogOpen: !!composeDialog,
   });
   useEffect(() => { draftSyncResultRef.current = gmailInbound.onSyncResult; });
-  // 下書きが複数あるチャットの入力欄を開いたら、先に「下書きを選ぶ」を出す（開くごと・チャットごとに1回）
-  const draftPickerShownRef = useRef<RoomKeyStr | null>(null);
-  useEffect(() => {
-    if (!composeActive || !selectedSender) { draftPickerShownRef.current = null; return; }
-    if (draftPickerShownRef.current === selectedSender) return;
-    draftPickerShownRef.current = selectedSender;
-    if (gmailInbound.othersCount > 0) gmailInbound.openOthersOnCompose();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 入力欄を開いたとき・開いたままチャットを移ったときだけ（あとから下書きが届いても入力中に割り込まない）
-  }, [composeActive, selectedSender]);
 
   // 検索結果で選んだメール1件への「返信」：そのチャットを開いてから返信先に決める（返信は開いているチャットの入力欄で行うため）。
   // チャットが開き、そのチャットの下書きの読み戻し（useDrafts.ts。返信先を上書きする）が終わった（draftReadyRoom が合った）ところで一度だけ実行する
@@ -1258,12 +1250,13 @@ export function useMailApp() {
       replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
       recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount, senderChoiceList, allSenderChoiceList, sendAsStatus,
       isDraftReady: draftReadyRoom === selectedSender,
+      draftPickerPending: gmailInbound.pickerPending,
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter, findBarDirection,
     },
     actions: {
       setUiPrefs, setAccountSetting, alwaysLoadImagesFor, neverLoadImagesFor, setCommonMailSetting, changeChatTab, changeAccountTab, accountTabScrollTop,
       ownAddressesFor, ownBookFor, roomOwnAddress, ownAddressOfEmail, ownContextOf,
-      setReplySubject, onEditorChange, clearReplyTarget, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
+      setReplySubject, onEditorChange, clearReplyTarget, openDraftPicker: gmailInbound.openPickerFromInput, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
       setRevealedCrossPrompts, updateChatConfig, setSelectedSender,
       handleMenuBarClick, runChatAction, exitSelectionMode, handleBackgroundClick, toggleSelection,
       jumpToSearchResult, updateFindBarKeyword, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,

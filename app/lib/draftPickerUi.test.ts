@@ -4,13 +4,42 @@ import { readFileSync } from "node:fs";
 const read = (path: string) => readFileSync(path, "utf8");
 
 describe("下書きを選ぶ・作成ボタン・一覧の編集／削除アイコン（2026-12-19 本人指示）", () => {
-  it("「ほかに下書きが○件」は出さず、入力欄を開いたら先に「下書きを選ぶ」を出す（ほかの確認画面があれば出さない）", () => {
+  it("「ほかに下書きが○件」は出さず、入力欄を開いても「下書きを選ぶ」を勝手には出さない", () => {
     expect(read("app/components/Composer.tsx")).not.toContain("ほかに下書きが");
     const app = read("app/hooks/useMailApp.ts");
-    expect(app).toContain("if (gmailInbound.othersCount > 0) gmailInbound.openOthersOnCompose();");
-    expect(app).toContain("}, [composeActive, selectedSender]);");
+    expect(app).not.toContain("openOthersOnCompose");
+    expect(app).toContain("composeActive, composeDialogOpen: !!composeDialog,");
+  });
+
+  it("下書きが2つ以上なら、選ぶまで入力欄に何も出さず、押したら入力欄を開かずに「下書きを選ぶ」（2026-12-19 20:10 本人指示）", () => {
     const inbound = read("app/hooks/useGmailDraftInbound.ts");
-    expect(inbound).toContain("setComposeDialog(prev => (auto && prev ? prev : dialog));");
+    expect(inbound).toContain('if ((local && hasDraftText(local.content)) || othersWithText.length >= 2) setGate(');
+    // 1つだけなら、そのまま入力欄に出す
+    expect(inbound).toContain("pickDraft(room, othersWithText, othersWithText[0].draftId);");
+    const composer = read("app/components/Composer.tsx");
+    expect(composer).toContain('aria-label="下書きを選ぶ"');
+    expect(composer).toContain("onPointerDown={(e) => e.stopPropagation()} onFocus={(e) => e.stopPropagation()}");
+    expect(composer).toContain("disabled={pickFirst ||");
+    expect(read("app/HomePage.tsx")).toContain("const showComposeExtras = !state.draftPickerPending && (");
+  });
+
+  it("選んだ・閉じた・入力欄を使ったら、チャットを開き直すまで出さない", () => {
+    const inbound = read("app/hooks/useGmailDraftInbound.ts");
+    expect(inbound).toContain("if (gateOpenRoom !== selectedSender) { setGateOpenRoom(selectedSender); setGate(null); }");
+    expect(inbound).toContain('if (composeActive && gateOf !== "done") setGate({ room: selectedSender, status: "done" });');
+    expect(inbound).toContain('else if (gateOf === "picking" && !composeDialogOpen) setGate({ room: selectedSender, status: "done" });');
+  });
+
+  it("今の入力の件名は送るときと同じ（返信は返信元から作る。「(件名なし)」にならない）", () => {
+    const inbound = read("app/hooks/useGmailDraftInbound.ts");
+    expect(inbound).toContain("const subjectOf = (c: { subject: string; replyToMessage: Email | null }) => (c.replyToMessage ? replySubjectFor(c.replyToMessage.subject) : c.subject);");
+    expect(inbound).toContain('{ key: "current", to: "", subject: subjectOf(local.content),');
+  });
+
+  it("入力欄の「…」（引用・署名を開く）ボタンは出さない。引用・署名はたたんだまま送る", () => {
+    const editor = read("app/components/ComposeEditor.tsx");
+    expect(editor).not.toContain("引用・署名を表示");
+    expect(editor).not.toContain("hasFoldable");
   });
 
   it("各下書きの右に削除ボタン。今の入力には出さず、Gmail で書き換えられていれば消さない", () => {

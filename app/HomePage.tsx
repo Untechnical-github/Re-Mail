@@ -236,7 +236,8 @@ export default function Home() {
   const composeModalOpen = !!state.composeDialog || ["select_recipients", "select_reply_target", "select_send_account"].includes(state.modal?.type || "");
   // 本文が空でも、添付・件名・返信元がある下書き（Gmail で作った添付だけの下書きなど）はたたまない（中身があるのに隠れて見えなくなるため）
   const hasDraftExtras = state.replyAttachments.length > 0 || !!state.replySubject.trim() || !!state.replyToMessage;
-  const showComposeExtras = !state.composeBodyEmpty || hasDraftExtras || state.composeActive || composeModalOpen;
+  // 下書きを選ぶまで入力欄を隠しているあいだは出さない
+  const showComposeExtras = !state.draftPickerPending && (!state.composeBodyEmpty || hasDraftExtras || state.composeActive || composeModalOpen);
   // グループでも個人チャットと同じく送信先（To／Cc／Bcc）を編集できる（初期値はメンバー全員の To）
   const noRecipients = state.recipients.length === 0;
   const subjectFindHighlight = state.findBarOpen && state.findBarSearchSubject ? state.findBarKeyword : "";

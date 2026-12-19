@@ -57,11 +57,13 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R
 // 今の時刻（描画の外で呼ぶ）
 const nowMs = () => Date.now();
 const shortPreview = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 60);
+// 送る件名（返信は返信元から作る。送信・Gmail への保存と同じ。outgoingMail.ts）
+const subjectOf = (c: { subject: string; replyToMessage: Email | null }) => (c.replyToMessage ? replySubjectFor(c.replyToMessage.subject) : c.subject);
 
 export function useGmailDraftInbound({
   gmailDrafts, settingsReady, selectedSender, draftReadyRoom, emailsRef, resolveDirectRoom, addDraftChat, partnerRecipient, draftOwnAddress,
   setReplySubject, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError, loadCompose, insertedSignatureRef,
-  setComposeDialog, showInfoToast, showErrorToast, isMailReady, isEditorReady,
+  setComposeDialog, showInfoToast, showErrorToast, isMailReady, isEditorReady, composeActive, composeDialogOpen,
 }: {
   gmailDrafts: GmailDraftSyncApi;
   settingsReady: boolean;
@@ -88,6 +90,9 @@ export function useGmailDraftInbound({
   isMailReady: () => boolean;
   // 入力欄の部品が出たか（出るまでは入力欄が整えたあとの中身を読めない）
   isEditorReady: () => boolean;
+  // 入力欄を使っているか（押した・返信を選んだ など）と、確認画面・選ぶ画面を出しているか
+  composeActive: boolean;
+  composeDialogOpen: boolean;
 }) {
   const core = gmailDrafts.core;
   // チャットごとの「ほかの下書き」（入力欄に出していない Gmail の下書き）
@@ -104,6 +109,18 @@ export function useGmailDraftInbound({
   const knownMsgIdsRef = useRef(new Map<string, Set<string>>());
   const latest = useRef({ partnerRecipient, resolveDirectRoom, addDraftChat, draftOwnAddress });
   useEffect(() => { latest.current = { partnerRecipient, resolveDirectRoom, addDraftChat, draftOwnAddress }; });
+  // 下書きが2つ以上あるチャットは、選ぶまで入力欄に何も出さず、押したら「下書きを選ぶ」を出す（チャットを開くごと。リロードも含む。2026-12-19 本人指示）
+  // pending：入力欄を隠している。picking：「下書きを選ぶ」を出している。done：選んだ・閉じた・入力欄を使った（このチャットを開き直すまで出さない）
+  const [gate, setGate] = useState<{ room: string; status: "pending" | "picking" | "done" } | null>(null);
+  const [gateOpenRoom, setGateOpenRoom] = useState<string | null>(selectedSender);
+  if (gateOpenRoom !== selectedSender) { setGateOpenRoom(selectedSender); setGate(null); }
+  const gateOf = gate && gate.room === selectedSender ? gate.status : null;
+  if (selectedSender && gateOpenRoom === selectedSender) {
+    // 入力欄を使い始めたら（下書きの一覧が届く前に打ち始めた・返信を選んだ など）、あとから割り込まない
+    if (composeActive && gateOf !== "done") setGate({ room: selectedSender, status: "done" });
+    // 選んだ・閉じた
+    else if (gateOf === "picking" && !composeDialogOpen) setGate({ room: selectedSender, status: "done" });
+  }
 
   const getJson = async <T,>(params: Record<string, string>): Promise<{ status: number | null; data: T | null }> => {
     try {
@@ -264,7 +281,7 @@ export function useGmailDraftInbound({
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "verifySent", accountEmail: core.accountOf(v.room), messageId: "<CAdraft0000000000@mail.gmail.com>", to: h.to, cc: h.cc, bcc: h.bcc,
-          subject: c.replyToMessage ? replySubjectFor(c.replyToMessage.subject) : c.subject,
+          subject: subjectOf(c),
           body: composeHtmlToText(normalizeComposeHtml(c.html)), sentAfterMs: nowMs() - 24 * 3600_000,
         }),
       });
@@ -493,47 +510,66 @@ export function useGmailDraftInbound({
     if (draftChanged || deleted.some(id => known.has(id))) refreshAccount(account);
   };
 
-  // 下書きを選ぶ（同じ相手への Gmail の下書きがほかにもあるチャットの入力欄を開いたとき）。
-  // auto は入力欄を開いたときに出すもので、ほかの確認画面（返信のしかた など）が出ていればそちらを優先して出さない
+  // 選んだ Gmail の下書きを入力欄に出す
+  const pickDraft = (room: string, list: GmailDraftMeta[], key: string) => {
+    if (key === "current") return;
+    const meta = list.find(m => m.draftId === key);
+    if (!meta) return;
+    void (async () => {
+      // 今の入力は、先に Gmail に保存してから入れ替える（入力を失わない）。保存できなかった（送信先が無い・25MB を超える・
+      // 通信断・競合中など）ときは入れ替えない
+      const before = await localOf(room);
+      if (before && !isDefaultContent(before.content)) {
+        await core.enqueue(room);
+        const after = await localOf(room);
+        if (after && !isDefaultContent(after.content) && hasUnsavedChanges(after.content, after.link)) {
+          showErrorToast("今の入力を Gmail の下書きに保存できなかったため、入れ替えませんでした。入力は残っています。入力欄の近くの知らせを確かめてから、もう一度お試しください。");
+          return;
+        }
+      }
+      const res = await applyDraft(room, meta, { expectNfp: await currentNfp(room) });
+      if (res === "stale") { showErrorToast("読み込みの途中で入力が変わったため、入れ替えませんでした。入力は残っています。もう一度選んでください。"); return; }
+      if (res === "failed") { showErrorToast("Gmail の下書きを読み込めませんでした。時間をおいてもう一度お試しください。Gmail の下書きから開くこともできます。"); return; }
+      refreshAccount(core.accountOf(room));
+    })();
+  };
+
+  // 下書きを選ぶ（同じ相手への Gmail の下書きがほかにもあるチャットの、隠した入力欄を押したとき）。
   // 件名も本文も無い下書きは出さない（Gmail には残す）
-  const openPicker = (room: string, all: GmailDraftMeta[] = others[room] || [], auto = false) => {
+  const openPicker = (room: string, all: GmailDraftMeta[] = others[room] || [], fromGate = false) => {
     const list = all.filter(draftMetaHasText);
-    if (!list.length) return;
+    if (!list.length) { if (fromGate) setGate({ room, status: "done" }); return; }
     void localOf(room).then(local => {
       const items: DraftChoice[] = [
-        ...(local && hasDraftText(local.content) ? [{ key: "current", to: "", subject: local.content.subject, preview: shortPreview(composeBodyText(local.content.html)), date: nowMs(), current: true }] : []),
+        ...(local && hasDraftText(local.content) ? [{ key: "current", to: "", subject: subjectOf(local.content), preview: shortPreview(composeBodyText(local.content.html)), date: nowMs(), current: true }] : []),
         ...list.map(m => ({ key: m.draftId, to: m.to, subject: m.subject, preview: shortPreview(m.snippet), date: m.internalDate, current: false })),
       ];
       const dialog: ComposeDialog = {
         kind: "draftPicker",
         items,
         onDelete: (key: string) => confirmDelete(room, list, key),
-        onPick: (key: string) => {
-          if (key === "current") return;
-          const meta = list.find(m => m.draftId === key);
-          if (!meta) return;
-          void (async () => {
-            // 今の入力は、先に Gmail に保存してから入れ替える（入力を失わない）。保存できなかった（送信先が無い・25MB を超える・
-            // 通信断・競合中など）ときは入れ替えない
-            const before = await localOf(room);
-            if (before && !isDefaultContent(before.content)) {
-              await core.enqueue(room);
-              const after = await localOf(room);
-              if (after && !isDefaultContent(after.content) && hasUnsavedChanges(after.content, after.link)) {
-                showErrorToast("今の入力を Gmail の下書きに保存できなかったため、入れ替えませんでした。入力は残っています。入力欄の近くの知らせを確かめてから、もう一度お試しください。");
-                return;
-              }
-            }
-            const res = await applyDraft(room, meta, { expectNfp: await currentNfp(room) });
-            if (res === "stale") { showErrorToast("読み込みの途中で入力が変わったため、入れ替えませんでした。入力は残っています。もう一度選んでください。"); return; }
-            if (res === "failed") { showErrorToast("Gmail の下書きを読み込めませんでした。時間をおいてもう一度お試しください。Gmail の下書きから開くこともできます。"); return; }
-            refreshAccount(core.accountOf(room));
-          })();
-        },
+        onPick: (key: string) => pickDraft(room, list, key),
       };
-      setComposeDialog(prev => (auto && prev ? prev : dialog));
+      setComposeDialog(dialog);
+      if (fromGate) setGate(g => (g && g.room === room && g.status === "pending" ? { room, status: "picking" } : g));
     });
   };
+
+  // チャットを開いて下書きを読み戻したら、下書きの数を見る：2つ以上なら入力欄を隠す。入力欄に出していない Gmail の下書きが1つだけ
+  // （入力欄に件名も本文も無い）なら、それを入力欄に出す（今の入力は Gmail に保存してから入れ替える）
+  const othersWithText = selectedSender ? (others[selectedSender] || []).filter(draftMetaHasText) : [];
+  useEffect(() => {
+    const room = selectedSender;
+    if (!room || draftReadyRoom !== room || composeActive || gateOf || !othersWithText.length) return;
+    let alive = true;
+    void localOf(room).then(local => {
+      if (!alive) return;
+      if ((local && hasDraftText(local.content)) || othersWithText.length >= 2) setGate(g => (g && g.room === room ? g : { room, status: "pending" }));
+      else { setGate({ room, status: "done" }); pickDraft(room, othersWithText, othersWithText[0].draftId); }
+    });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたチャット・読み戻し・下書きの数が変わったときだけ見る（関数は描画ごとに作り直される）
+  }, [selectedSender, draftReadyRoom, composeActive, gateOf, othersWithText.length]);
 
   // 下書きを選ぶ画面で、入力欄に出していない Gmail の下書きを消す（純正の「下書きを破棄」と同じ。Gmail で書き換えられていれば消さない）
   const confirmDelete = (room: string, list: GmailDraftMeta[], key: string) => {
@@ -566,10 +602,10 @@ export function useGmailDraftInbound({
   };
 
   return {
-    // 開いているチャットの、入力欄に出していない Gmail の下書きの数
-    othersCount: selectedSender ? (others[selectedSender] || []).filter(draftMetaHasText).length : 0,
-    // 入力欄を開いたときに「下書きを選ぶ」を出す（ほかの確認画面が出ていれば出さない）
-    openOthersOnCompose: () => { if (selectedSender) openPicker(selectedSender, undefined, true); },
+    // 下書きを選ぶまで入力欄を隠しているか（「下書きを選ぶ」を出しているあいだも）
+    pickerPending: gateOf === "pending" || gateOf === "picking",
+    // 隠した入力欄を押したとき
+    openPickerFromInput: () => { if (selectedSender && gateOf === "pending") openPicker(selectedSender, undefined, true); },
     // アカウントごとの「宛先のない下書き」「扱えない下書き」の数
     orphans,
     onSyncResult,

@@ -49,6 +49,8 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
   documentScroll?: boolean;
 }) {
   const { auth, state, actions, computed, refs } = app;
+  // 下書きが2つ以上あり、まだ選んでいない（useGmailDraftInbound.ts）
+  const pickFirst = state.draftPickerPending;
   return (
               <div
                 ref={composeRef}
@@ -226,7 +228,9 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       title="ファイルを添付"
                       aria-label="ファイルを添付"
                       className="flex-shrink-0 w-tap h-tap rounded-full flex items-center justify-center text-muted hover:text-fg hover:bg-hover transition cursor-pointer"
-                      onClick={(e) => e.stopPropagation()}
+                      // 下書きを選ぶまでは、添付も先に「下書きを選ぶ」を出す（どの下書きに付けるかを決めてから）
+                      onPointerDown={pickFirst ? (e) => e.stopPropagation() : undefined}
+                      onClick={(e) => { e.stopPropagation(); if (pickFirst) { e.preventDefault(); actions.openDraftPicker(); } }}
                     >
                       <input
                         type="file"
@@ -243,7 +247,7 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       </button>
                     )}
                     {/* 本文の丸いピル（複数行で伸びる。高さの上限は ComposeEditor の iframe が持つ） */}
-                    <div className="flex-1 min-w-0 flex items-center min-h-tap px-2 py-1.5 rounded-[22px] bg-sunken border border-line focus-within:border-primary transition-colors">
+                    <div className={`relative flex-1 min-w-0 flex items-center min-h-tap px-2 py-1.5 rounded-[22px] bg-sunken border border-line focus-within:border-primary transition-colors ${pickFirst ? "h-tap overflow-hidden" : ""}`}>
                     <ComposeEditor
                       loadSeq={state.editorLoad.seq}
                       loadHtml={state.editorLoad.html}
@@ -268,8 +272,16 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                         return true;
                       } : undefined}
                     />
+                    {/* 下書きが2つ以上あるあいだは中身を出さず、押したら「下書きを選ぶ」（入力欄は開かない。2026-12-19 本人指示） */}
+                    {pickFirst && (
+                      <button type="button" aria-label="下書きを選ぶ" className="absolute inset-0 w-full text-left px-4 text-[16px] text-faint truncate bg-sunken"
+                        onPointerDown={(e) => e.stopPropagation()} onFocus={(e) => e.stopPropagation()}
+                        onClick={(e) => { e.stopPropagation(); actions.openDraftPicker(); }}>
+                        {`Message to ${actions.roomDisplayName(state.selectedSender!)}`}
+                      </button>
+                    )}
                     </div>
-                    <button title={noRecipients ? "送信先がありません" : "送信"} aria-label={noRecipients ? "送信先がありません" : "送信"} onClick={(e) => { e.stopPropagation(); actions.handleSend(); }} disabled={state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients} className="flex-shrink-0 w-tap h-tap rounded-full flex items-center justify-center text-white font-bold text-sm bg-primary hover:bg-primary-strong transition disabled:bg-control disabled:text-faint active:scale-95">
+                    <button title={noRecipients ? "送信先がありません" : "送信"} aria-label={noRecipients ? "送信先がありません" : "送信"} onClick={(e) => { e.stopPropagation(); actions.handleSend(); }} disabled={pickFirst || state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients} className="flex-shrink-0 w-tap h-tap rounded-full flex items-center justify-center text-white font-bold text-sm bg-primary hover:bg-primary-strong transition disabled:bg-control disabled:text-faint active:scale-95">
                       {state.isSending ? "..." : <SendIcon className="w-5 h-5" />}
                     </button>
                   </div>
