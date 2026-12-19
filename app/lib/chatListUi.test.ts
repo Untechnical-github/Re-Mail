@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   avatarInitial, avatarHue, listTime, isChatActionRestricted, chatRowActions, movedBeyondSlop, TAP_SLOP,
-  swipeTabKeys, unreadCountOf, actionBarTabState, dragSelectRange, extendDragSelectVisited, edgeScrollStep,
+  swipeTabKeys, chatSwipeAct, chatSwipeOffset, chatSwipeEnd, adjacentNavPage, unreadCountOf, actionBarTabState, dragSelectRange, extendDragSelectVisited, edgeScrollStep,
 } from "./chatListUi";
 import { isOwnMail } from "./groupEmails";
 
@@ -92,6 +92,8 @@ describe("swipeTabKeys（横スライドで動かすタブ）", () => {
   });
   it("どちらも動かさないときは null", () => {
     expect(swipeTabKeys("none", address, kind)).toBeNull();
+    expect(swipeTabKeys("nav", address, kind)).toBeNull();
+    expect(swipeTabKeys("chat", address, kind)).toBeNull();
   });
   it("切り替え先が2つ未満なら null", () => {
     expect(swipeTabKeys("address", ["all"], kind)).toBeNull();
@@ -184,5 +186,63 @@ describe("edgeScrollStep（長押しドラッグ選択の自動スクロール�
   it("壊れた値では動かさない", () => {
     expect(edgeScrollStep(NaN, 100, 700)).toBe(0);
     expect(edgeScrollStep(100, 700, 100)).toBe(0);
+  });
+});
+
+describe("chatSwipeAct（横スライドでチャットの操作）", () => {
+  const unread = { labelIds: ["INBOX", "UNREAD"] };
+  const read = { labelIds: ["INBOX"] };
+  const base = { emails: [unread], readTargets: [unread], pinned: false, archived: false, activeChatTab: "individual" };
+  it("既読：未読があれば既読、すべて既読なら未読、対象のメールが無ければ使えない", () => {
+    expect(chatSwipeAct("read", base)).toBe("read");
+    expect(chatSwipeAct("read", { ...base, emails: [read], readTargets: [read] })).toBe("unread");
+    expect(chatSwipeAct("read", { ...base, readTargets: [] })).toBeNull();
+  });
+  it("ピン留め：留めてあれば外す", () => {
+    expect(chatSwipeAct("pin", base)).toBe("pin");
+    expect(chatSwipeAct("pin", { ...base, pinned: true })).toBe("unpin");
+  });
+  it("アーカイブ：アーカイブ済み・アーカイブタブでは解除", () => {
+    expect(chatSwipeAct("archive", base)).toBe("archive");
+    expect(chatSwipeAct("archive", { ...base, archived: true })).toBe("unarchive");
+    expect(chatSwipeAct("archive", { ...base, activeChatTab: "archive" })).toBe("unarchive");
+  });
+  it("削除：ゴミ箱タブ・ゴミ箱と送ったメールだけのチャットでは使えない", () => {
+    expect(chatSwipeAct("delete", base)).toBe("delete");
+    expect(chatSwipeAct("delete", { ...base, activeChatTab: "trash" })).toBeNull();
+    expect(chatSwipeAct("delete", { ...base, emails: [{ labelIds: ["TRASH"] }, { labelIds: ["SENT"] }] })).toBeNull();
+  });
+});
+
+describe("chatSwipeOffset / chatSwipeEnd（行の横スライド）", () => {
+  it("操作のある向きは指どおり、行の幅まで。無い向きは抵抗をつける", () => {
+    expect(chatSwipeOffset(100, 400, true, true)).toBe(100);
+    expect(chatSwipeOffset(-500, 400, true, true)).toBe(-400);
+    expect(chatSwipeOffset(100, 400, false, true)).toBeCloseTo(15);
+    expect(chatSwipeOffset(-100, 400, true, false)).toBeCloseTo(-15);
+    expect(chatSwipeOffset(Number.NaN, 400, true, true)).toBe(0);
+    expect(chatSwipeOffset(100, 0, true, true)).toBe(0);
+  });
+  it("幅の4割を超えたらその向きの操作。境目ちょうどは戻す", () => {
+    expect(chatSwipeEnd(161, 400, 0, true, true)).toBe("right");
+    expect(chatSwipeEnd(-161, 400, 0, true, true)).toBe("left");
+    expect(chatSwipeEnd(160, 400, 0, true, true)).toBeNull();
+    expect(chatSwipeEnd(161, 400, 0, false, true)).toBeNull();
+  });
+  it("速く払ったら短くても操作（60px以下・逆向きの払いは戻す）", () => {
+    expect(chatSwipeEnd(61, 400, 0.6, true, true)).toBe("right");
+    expect(chatSwipeEnd(60, 400, 0.6, true, true)).toBeNull();
+    expect(chatSwipeEnd(80, 400, -0.6, true, true)).toBeNull();
+    expect(chatSwipeEnd(-80, 400, -0.6, true, true)).toBe("left");
+  });
+});
+
+describe("adjacentNavPage（横スライドでナビゲーションバー）", () => {
+  it("ホーム→検索→設定の順。端は null", () => {
+    expect(adjacentNavPage("home", 1)).toBe("search");
+    expect(adjacentNavPage("search", 1)).toBe("settings");
+    expect(adjacentNavPage("settings", 1)).toBeNull();
+    expect(adjacentNavPage("settings", -1)).toBe("search");
+    expect(adjacentNavPage("home", -1)).toBeNull();
   });
 });

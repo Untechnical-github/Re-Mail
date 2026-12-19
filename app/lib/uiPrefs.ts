@@ -6,8 +6,11 @@ export type ChatSort = "date" | "unread" | "starred" | "important";
 export type Theme = "dark" | "light" | "auto";
 export type FontSize = "small" | "normal" | "large";
 export type StartupTab = "all" | "last" | "main";
-// 一覧の横スライドで動かすタブ：アドレスタブ（既定）／種類タブ／どちらも動かさない
-export type SwipeTabs = "address" | "kind" | "none";
+// 一覧の横スライドの動作：アドレスタブ（既定）／種類タブ／ナビゲーションバー（新しいUIだけ）／チャットの操作／何もしない。
+// 保存の名前は以前の「横スライドで動かすタブ」のまま（2026-12-19 本人指示で動作を選ぶ形に作り変え）
+export type SwipeTabs = "address" | "kind" | "nav" | "chat" | "none";
+// チャットの操作を選んだとき、チャットの行を右・左へスライドしたときの操作
+export type ChatSwipeAction = "read" | "pin" | "archive" | "delete";
 
 export const CHAT_SORT_CHOICES: readonly { value: ChatSort; label: string }[] = [
   { value: "unread", label: "未読優先" },
@@ -25,8 +28,14 @@ export const STARTUP_TAB_CHOICES: readonly { value: StartupTab; label: string }[
   { value: "all", label: "すべて" }, { value: "last", label: "前回のタブ" }, { value: "main", label: "メインのアドレス" },
 ];
 export const SWIPE_TABS_CHOICES: readonly { value: SwipeTabs; label: string }[] = [
-  { value: "address", label: "アドレスタブ" }, { value: "kind", label: "種類タブ" }, { value: "none", label: "どちらも動かさない" },
+  { value: "address", label: "アドレスタブを切り替える" }, { value: "kind", label: "種類タブを切り替える" },
+  { value: "nav", label: "ナビゲーションバーを切り替える" }, { value: "chat", label: "チャットの操作" }, { value: "none", label: "何もしない" },
 ];
+export const CHAT_SWIPE_ACTION_CHOICES: readonly { value: ChatSwipeAction; label: string }[] = [
+  { value: "read", label: "既読" }, { value: "pin", label: "ピン留め" }, { value: "archive", label: "アーカイブ" }, { value: "delete", label: "削除" },
+];
+// チャットの操作の既定（右へ＝既読、左へ＝アーカイブ）
+export const DEFAULT_CHAT_SWIPE: { right: ChatSwipeAction; left: ChatSwipeAction } = { right: "read", left: "archive" };
 export type UiPrefs = {
   chatSort?: ChatSort;
   theme?: Theme;
@@ -37,6 +46,8 @@ export type UiPrefs = {
   linkPreview?: boolean;
   startupTab?: StartupTab;
   swipeTabs?: SwipeTabs;
+  swipeChatRight?: ChatSwipeAction;
+  swipeChatLeft?: ChatSwipeAction;
   // チャット一覧の上のアドレスのタブの並び（タブのキー。無いものは後ろに元の順で）・隠すタブ
   accountTabOrder?: string[];
   hiddenAccountTabs?: string[];
@@ -70,6 +81,8 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   if (typeof o.linkPreview === "boolean") out.linkPreview = o.linkPreview;
   const startupTab = pick(o.startupTab, STARTUP_TAB_CHOICES); if (startupTab) out.startupTab = startupTab;
   const swipeTabs = pick(o.swipeTabs, SWIPE_TABS_CHOICES); if (swipeTabs) out.swipeTabs = swipeTabs;
+  const swipeRight = pick(o.swipeChatRight, CHAT_SWIPE_ACTION_CHOICES); if (swipeRight) out.swipeChatRight = swipeRight;
+  const swipeLeft = pick(o.swipeChatLeft, CHAT_SWIPE_ACTION_CHOICES); if (swipeLeft) out.swipeChatLeft = swipeLeft;
   // アドレスのタブは自動の見分けで1アカウント100件まで増えるので、並び・非表示も256件まで持つ
   const order = strList(o.accountTabOrder, () => true, 256); if (order) out.accountTabOrder = order;
   const hidden = strList(o.hiddenAccountTabs, () => true, 256); if (hidden) out.hiddenAccountTabs = hidden;
@@ -156,4 +169,11 @@ export function startupAccountTab(startup: StartupTab | undefined, saved: string
   if (startup === "all") return "all";
   const main = mainAccount.trim().toLowerCase();
   return main ? `${main} ${main}` : saved;
+}
+
+// ---- 一覧の横スライドの動作 ----
+// 今の画面の形で効く動作。ナビゲーションバーはもともとのUIに無いので、そこでは何もしない（画面の形は端末ごと、この設定は共通のため）
+export function effectiveSwipeMode(mode: SwipeTabs | undefined, newUi: boolean): SwipeTabs {
+  const m = mode ?? "address";
+  return m === "nav" && !newUi ? "none" : m;
 }

@@ -1,4 +1,4 @@
-// 設定の「タブ」（README §14.6）：起動時のタブ・横スライドで動かすタブと、「アドレスのタブ」「種類のタブ」の行（アイコン付き。＞で遷移した画面に一覧を出す。2026-12-18 本人指示）。
+// 設定の「タブ」（README §14.6）：起動時のタブ・横スライドの動作と、「アドレスのタブ」「種類のタブ」の行（アイコン付き。＞で遷移した画面に一覧を出す。2026-12-18 本人指示）。
 // どれも共通設定（uiPrefs・hiddenTabs・customTabs。どの端末でも同じ）。
 // アドレスのタブ・種類のタブは右端の「三」のつまみを上下にドラッグして入れ替えられる（2026-12-18 本人指示。タッチでも動く）。
 // 追加したタブは種類のタブ一覧にほかのタブと同じように並び、右側の編集・削除ボタン（フィルターと同じアイコン）で扱う。
@@ -8,9 +8,10 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { AccountTab } from "../../lib/accountTabs";
 import { customTabName, customTabValue, MAX_CUSTOM_TABS, type CustomTab, type HideableTab } from "../../lib/customTabs";
 import { labelTabDisplayName } from "../../lib/labelTabs";
-import { STARTUP_TAB_CHOICES, SWIPE_TABS_CHOICES, orderByKeys, reorderKeys, type StartupTab, type SwipeTabs } from "../../lib/uiPrefs";
+import { CHAT_SWIPE_ACTION_CHOICES, DEFAULT_CHAT_SWIPE, STARTUP_TAB_CHOICES, orderByKeys, reorderKeys, type ChatSwipeAction, type StartupTab, type SwipeTabs } from "../../lib/uiPrefs";
+import { useUiVariant } from "../../hooks/useUiVariant";
 import { clampDragOffset, dragRowShift, dragTargetIndex } from "../../lib/sortableDrag";
-import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SheetNavContext, SwitchMark } from "../kit";
+import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SheetNavContext, SwitchMark, ToggleRow } from "../kit";
 import { TabEditModal } from "./TabEdit";
 import { DeleteConfirmModal } from "./ConfirmModals";
 
@@ -188,7 +189,7 @@ function DisplayToggle({ label, checked, onChange }: { label: string; checked: b
   );
 }
 
-// 「タブ」画面：起動時・横スライドと、「アドレスのタブ」「種類のタブ」への行（＞で遷移。2026-12-18）
+// 「タブ」画面：起動時・横スライドの動作と、「アドレスのタブ」「種類のタブ」への行（＞で遷移。2026-12-18）
 export function TabSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; onAddressTabs: () => void; onKindTabs: () => void }) {
   const prefs = app.state.uiPrefs;
   const tabs = app.state.accountTabs as AccountTab[];
@@ -196,8 +197,8 @@ export function TabSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHo
     <>
       <SettingsGroup>
         <SelectRow icon={<RowIcon name="tabs" color="blue" />} title="起動時に開くタブ" value={prefs.startupTab || "last"} options={STARTUP_TAB_CHOICES} onChange={(v) => app.actions.setUiPrefs({ startupTab: v as StartupTab })} />
-        <SelectRow icon={<RowIcon name="tabs" color="blue" />} title="横スライドで動かすタブ" value={prefs.swipeTabs || "address"} options={SWIPE_TABS_CHOICES} onChange={(v) => app.actions.setUiPrefs({ swipeTabs: v as SwipeTabs })} />
       </SettingsGroup>
+      <SwipeSettings app={app} />
       <SettingsGroup>
         {tabs.length > 1 && (
           <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="アドレスのタブ" onClick={onAddressTabs} />
@@ -205,6 +206,35 @@ export function TabSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHo
         <SettingsRow icon={<RowIcon name="tabs" color="purple" />} title="種類のタブ" onClick={onKindTabs} />
       </SettingsGroup>
     </>
+  );
+}
+
+// 横スライドの動作（2026-12-19 本人指示で「横スライドで動かすタブ」を作り変え）。一覧の横スライドは1つの動作にしか使えないので、
+// トグルは1つだけオンになる（オンにするとほかはオフ。全部オフは「何もしない」）。ナビゲーションバーはもともとのUIに無いのでグレーアウトし、
+// もともとのUIの端末でナビゲーションバーを選んであるときは、その端末では何もしない（uiPrefs.ts の effectiveSwipeMode）。
+// チャットの操作をオンにしたときだけ、右・左へスライドしたときの操作（既読・ピン留め・アーカイブ・削除）を選ぶ行を出す
+function SwipeSettings({ app }: { app: MailAppHook }) {
+  const prefs = app.state.uiPrefs;
+  const [uiVariant] = useUiVariant();
+  const legacy = uiVariant === "original";
+  const mode: SwipeTabs = prefs.swipeTabs || "address";
+  const set = (value: SwipeTabs, on: boolean) => app.actions.setUiPrefs({ swipeTabs: on ? value : "none" });
+  return (
+    <SettingsGroup title="横スライドの動作" footer="チャット一覧を横にスライドしたときの動作です。選べるのは1つだけです">
+      <ToggleRow icon={<RowIcon name="mail" color="teal" />} title="アドレスタブを切り替える" checked={mode === "address"} onChange={(on) => set("address", on)} />
+      <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="種類タブを切り替える" checked={mode === "kind"} onChange={(on) => set("kind", on)} />
+      <ToggleRow icon={<RowIcon name="tabs" color="green" />} title="ナビゲーションバーを切り替える" desc={legacy ? "新しいUIだけで使えます" : "ホーム・検索・設定を行き来します"}
+        checked={mode === "nav"} disabled={legacy} className={legacy ? "opacity-50" : undefined} onChange={(on) => set("nav", on)} />
+      <ToggleRow icon={<RowIcon name="archive" color="orange" />} title="チャットの操作" checked={mode === "chat"} onChange={(on) => set("chat", on)} />
+      {mode === "chat" && (
+        <>
+          <SelectRow icon={<RowIcon name="check" color="blue" />} title="右へスライド" value={prefs.swipeChatRight || DEFAULT_CHAT_SWIPE.right} options={CHAT_SWIPE_ACTION_CHOICES}
+            onChange={(v) => app.actions.setUiPrefs({ swipeChatRight: v as ChatSwipeAction })} />
+          <SelectRow icon={<RowIcon name="check" color="blue" />} title="左へスライド" value={prefs.swipeChatLeft || DEFAULT_CHAT_SWIPE.left} options={CHAT_SWIPE_ACTION_CHOICES}
+            onChange={(v) => app.actions.setUiPrefs({ swipeChatLeft: v as ChatSwipeAction })} />
+        </>
+      )}
+    </SettingsGroup>
   );
 }
 

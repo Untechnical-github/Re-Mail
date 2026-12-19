@@ -5,9 +5,10 @@ import type { MailAppHook } from "../hooks/useMailApp";
 import type { RoomKeyStr } from "../lib/roomKey";
 import { PaneResizer } from "./PaneResizer";
 import { usePaneWidth } from "../hooks/usePaneWidth";
+import { useNavSwipe } from "../hooks/useNavSwipe";
 import { useScrollHide } from "../hooks/useScrollHide";
 import { effectiveScrollHide } from "../lib/scrollHide";
-import { ActionBar, EditIcon, PinIcon, StarIcon, WarningIcon } from "./ui";
+import { ActionBar, ArchiveIcon, EditIcon, PinIcon, ReadIcon, StarIcon, TrashIcon, UnarchiveIcon, WarningIcon } from "./ui";
 import { Avatar, Badge, Chip, CheckMark, IconButton, Logo } from "./kit";
 import { isShownEmail } from "../lib/visibleBoxes";
 import { isListedStarred } from "../lib/starred";
@@ -16,8 +17,8 @@ import { customTabValue, customTabName } from "../lib/customTabs";
 import { labelTabDisplayName } from "../lib/labelTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
-import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, dragSelectRange, extendDragSelectVisited, edgeScrollStep } from "../lib/chatListUi";
-import { orderByKeys } from "../lib/uiPrefs";
+import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, dragSelectRange, extendDragSelectVisited, edgeScrollStep, chatSwipeAct, chatSwipeOffset, chatSwipeEnd, type ChatSwipeAct } from "../lib/chatListUi";
+import { DEFAULT_CHAT_SWIPE, effectiveSwipeMode, orderByKeys } from "../lib/uiPrefs";
 import { setScrollTopOf } from "../lib/scrollPosition";
 import type { ChatListTab } from "../lib/filterMatch";
 
@@ -30,11 +31,23 @@ const SWIPE_SETTLE_MS = 200;
 // 押せる範囲を上下に4pxずつ広げる（見た目36pxのピル・チップを、タッチ端末で44pxの的にする）
 const TAP_EXTEND = "before:absolute before:inset-x-0 before:-inset-y-1";
 
-// 指の動き（一覧の横スライド＝設定で選んだタブの切り替え、長押し）の途中の値。
-// 指の動きごとに描き直さないよう、一覧・下線は DOM の style を直接動かす（行のスワイプは2026-12-15に廃止）
+// 指の動き（一覧の横スライド＝設定で選んだタブの切り替え・チャットの操作、長押し）の途中の値。
+// 指の動きごとに描き直さないよう、一覧・下線・行は DOM の style を直接動かす。
+// row は「チャットの操作」で動かしている行（2026-12-19。以前の行のスワイプは 2026-12-15 に廃止し、設定で選ぶ形で戻した）
 type Gesture = {
   x: number; y: number; dx: number; axis: "x" | "y" | null;
   lastX: number; lastT: number; velocity: number;
+  row?: { room: RoomKeyStr; el: HTMLElement; offset: number; acts: RowSwipe | null };
+};
+// 行を右・左へスライドしたときに行う操作（行の後ろに出す）
+type RowSwipe = { room: RoomKeyStr; right: ChatSwipeAct | null; left: ChatSwipeAct | null };
+const ROW_ACT_LABEL: Record<ChatSwipeAct, string> = {
+  read: "既読にする", unread: "未読にする", pin: "ピン留め", unpin: "ピン留めを外す", archive: "アーカイブ", unarchive: "アーカイブ解除", delete: "削除",
+};
+const rowActIcon = (act: ChatSwipeAct) => {
+  const c = "w-5 h-5";
+  return act === "read" || act === "unread" ? <ReadIcon className={c} /> : act === "pin" || act === "unpin" ? <PinIcon className={c} />
+    : act === "unarchive" ? <UnarchiveIcon className={c} /> : act === "delete" ? <TrashIcon className={c} /> : <ArchiveIcon className={c} />;
 };
 
 // 長押しドラッグ選択（スマホのチャット一覧だけ。2026-12-18）の途中の値。
@@ -82,8 +95,10 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   const overlayOpen = !!(state.modal || state.emailModal || state.attachmentModal || state.composeDialog || state.sendConfirm);
   const showComposeFab = shouldShowComposeFab({ isMobile: state.isMobile, selectedSender: state.selectedSender, selectionMode: state.selectionMode, overlayOpen });
   const inChatSelection = state.selectionMode.startsWith("chat_");
-  // 一覧の横スライドで動かすタブ（共通設定 uiPrefs.swipeTabs。既定はアドレスタブ）。種類タブを選んだときは種類のタブ（個人／グループ…）が切り替わる
-  const swipeMode = state.uiPrefs.swipeTabs ?? "address";
+  // 一覧の横スライドの動作（共通設定 uiPrefs.swipeTabs。既定はアドレスタブ）。種類タブを選んだときは種類のタブ（個人／グループ…）が切り替わる。
+  // ナビゲーションバーはホーム→検索→設定へ移り（新しいUIだけ。useNavSwipe.ts）、チャットの操作は行を右・左へ動かして選んだ操作をする（2026-12-19）
+  const swipeMode = effectiveSwipeMode(state.uiPrefs.swipeTabs, newUi);
+  const navSwipe = useNavSwipe(app, swipeMode === "nav" && state.selectionMode === "none");
   const chatTabKeys = chatTabs.map(([key]) => key);
   const swipeKeys = swipeTabKeys(swipeMode, showAccountTabs ? tabs : [], chatTabKeys);
   const swipeCurrent = swipeMode === "kind" ? state.activeChatTab : activeTab;
@@ -110,6 +125,35 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   // 選択モード中は横スワイプで切り替えない（選んだチャットがほかのタブに隠れないように）
   const canSwitchTab = canSwitchAccountTab(state.selectionMode);
   const canSwipe = !!swipeKeys && canSwitchTab;
+  // 「チャットの操作」で横に動かしている行（後ろに操作の名前を出す）。選択モード中は動かさない
+  const canRowSwipe = swipeMode === "chat" && state.selectionMode === "none";
+  const [rowSwipe, setRowSwipe] = useState<RowSwipe | null>(null);
+  const rowSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const moveRow = (el: HTMLElement | null, offset: number, animate: boolean) => {
+    if (!el) return;
+    el.style.transition = animate ? `transform ${SWIPE_SETTLE_MS}ms ease-out` : "none";
+    el.style.transform = offset ? `translateX(${offset}px)` : "";
+  };
+  // 戻りきったら、後ろの操作の名前を消し、行の動きの指定も外す（色の変わり方を元に戻す）
+  const settleRow = (el: HTMLElement) => {
+    if (rowSettleTimerRef.current) clearTimeout(rowSettleTimerRef.current);
+    rowSettleTimerRef.current = setTimeout(() => { rowSettleTimerRef.current = null; el.style.transition = ""; setRowSwipe(null); }, SWIPE_SETTLE_MS);
+  };
+  // そのチャットで、右・左へのスライドに選んだ操作をする向き（選択モードのアクションバーと同じ決まり。chatListUi.ts の chatSwipeAct）
+  const rowSwipeOf = (room: RoomKeyStr): RowSwipe => {
+    const facts = {
+      emails: computed.groupedEmails[room] || [],
+      readTargets: actions.getActionableEmails([room], "chat"),
+      pinned: !!state.chatConfigs[room]?.isPinned,
+      archived: actions.isArchivedRoom(room),
+      activeChatTab: state.activeChatTab,
+    };
+    return {
+      room,
+      right: chatSwipeAct(state.uiPrefs.swipeChatRight ?? DEFAULT_CHAT_SWIPE.right, facts),
+      left: chatSwipeAct(state.uiPrefs.swipeChatLeft ?? DEFAULT_CHAT_SWIPE.left, facts),
+    };
+  };
 
   // 選んでいるタブの紫のピルを、今のタブから dir の向きの隣のタブへ progress（0〜1）だけ寄せた位置に置く
   // 置けたら true（タブのボタンがまだ無いときは置かない）
@@ -251,6 +295,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
       return;
     }
     // 横スライドの途中でもタブ移動へ進ませない（選択モード中はもともと無効）
+    moveRow(gestureRef.current?.row?.el ?? null, 0, true);
     gestureRef.current = null;
     moveTrack(0, false);
     setSwiping(false);
@@ -274,6 +319,13 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     const room = (target.closest<HTMLElement>("[data-row-room]")?.dataset.rowRoom || null) as RoomKeyStr | null;
     const rowEl = target.closest<HTMLElement>("[data-row-content]");
     if (rowEl && room && !state.hasMouse) longPressRef.current = setTimeout(() => { longPressRef.current = null; onLongPress(room, t.clientX, t.clientY); }, LONG_PRESS_MS);
+    navSwipe.onTouchStart(e);
+    if (canRowSwipe) {
+      // メールの無い行（新規作成中・空のグループ）と、戻りきっていない行は動かさない
+      if (!rowEl || !room || rowSettleTimerRef.current || !(computed.groupedEmails[room]?.length)) return;
+      gestureRef.current = { x: t.clientX, y: t.clientY, dx: 0, axis: null, lastX: t.clientX, lastT: performance.now(), velocity: 0, row: { room, el: rowEl, offset: 0, acts: null } };
+      return;
+    }
     if (settleTimerRef.current || !canSwipe) return;
     gestureRef.current = { x: t.clientX, y: t.clientY, dx: 0, axis: null, lastX: t.clientX, lastT: performance.now(), velocity: 0 };
   };
@@ -287,6 +339,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
       applyDragSelectAt(t.clientX, t.clientY);
       return;
     }
+    navSwipe.onTouchMove(e);
     const g = gestureRef.current;
     if (!g || e.touches.length !== 1) { clearLongPress(); return; }
     const t = e.touches[0];
@@ -298,14 +351,21 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
       g.axis = swipeAxis(dx, dy);
       if (!g.axis) return;
       if (g.axis === "y") { gestureRef.current = null; return; }
-      // 横に決まったら、隣のタブの一覧を描く
-      setSwiping(true);
+      // 横に決まったら、タブなら隣のタブの一覧を、行なら行の後ろの操作を描く
+      if (g.row) { g.row.acts = rowSwipeOf(g.row.room); setRowSwipe(g.row.acts); }
+      else setSwiping(true);
     }
     const now = performance.now();
     if (now > g.lastT) g.velocity = (t.clientX - g.lastX) / (now - g.lastT);
     g.lastX = t.clientX;
     g.lastT = now;
     g.dx = dx;
+    if (g.row) {
+      const acts = g.row.acts;
+      g.row.offset = chatSwipeOffset(dx, width, !!acts?.right, !!acts?.left);
+      moveRow(g.row.el, g.row.offset, false);
+      return;
+    }
     const offset = swipeOffset(dx, width, !!prevTab, !!nextTab);
     moveTrack(offset, false);
     if (width > 0) placeUnderline(offset < 0 ? 1 : -1, Math.abs(offset) / width, false);
@@ -313,11 +373,22 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   const onTouchEnd = () => {
     clearLongPress();
     if (dragSelectRef.current) { stopDragSelect(); suppressClickRef.current = true; return; }
+    if (navSwipe.onTouchEnd()) { suppressClickRef.current = true; return; }
     const g = gestureRef.current;
     gestureRef.current = null;
     if (!g || g.axis !== "x") return;
     suppressClickRef.current = true;
     const width = listAreaRef.current?.clientWidth || 0;
+    if (g.row) {
+      // 行を元の位置へ戻してから、選んだ操作をする（確認が要る操作はアクションバーと同じ確認の画面）。後ろの操作の名前は戻りきってから消す
+      const { room, el, offset, acts } = g.row;
+      const result = chatSwipeEnd(offset, width, g.velocity, !!acts?.right, !!acts?.left);
+      moveRow(el, 0, true);
+      const act = result === "right" ? acts?.right : result === "left" ? acts?.left : null;
+      if (act) actions.runChatAction(room, act);
+      settleRow(el);
+      return;
+    }
     const result = swipeResult(g.dx, width, g.velocity, !!prevTab, !!nextTab);
     const target = result === 0 ? null : result < 0 ? prevTab : nextTab;
     moveTrack(target ? -result * width : 0, true);
@@ -329,6 +400,17 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
       else moveTrack(0, false);
       setSwiping(false);
     }, SWIPE_SETTLE_MS);
+  };
+
+  // 指が取り消されたとき（着信など）は、行の操作・ナビゲーションの移動はせずに戻すだけ（タブの切り替えは今までどおり）
+  const onTouchCancel = () => {
+    navSwipe.onTouchCancel();
+    const g = gestureRef.current;
+    if (!g?.row) { onTouchEnd(); return; }
+    clearLongPress();
+    gestureRef.current = null;
+    moveRow(g.row.el, 0, true);
+    settleRow(g.row.el);
   };
 
   // チャットの行。preview は横スワイプで滑り込んでくる隣のタブの一覧（見せるだけで押せない）。tab はどのタブの一覧の行か
@@ -409,8 +491,21 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
         lastChatIdxRef.current = senderIdx;
       }
     };
+    // 「チャットの操作」で動かしている行の後ろ。左側＝右へスライドしたときの操作、右側＝左へスライドしたときの操作
+    const behind = !preview && rowSwipe?.room === sender ? rowSwipe : null;
+    const behindSide = (act: ChatSwipeAct | null, side: "left" | "right") => act && (
+      <div className={`flex-1 flex items-center gap-2 text-sm font-bold text-on-primary ${act === "delete" ? "bg-danger" : "bg-primary"} ${side === "left" ? "justify-start pl-6" : "justify-end pr-6"}`}>
+        {rowActIcon(act)}{ROW_ACT_LABEL[act]}
+      </div>
+    );
     return (
       <div key={sender} className="relative overflow-hidden" data-chat-id={preview ? undefined : sender} data-row-room={preview ? undefined : sender}>
+        {behind && (
+          <div aria-hidden="true" className="absolute inset-0 flex">
+            {behindSide(behind.right, "left") || <div className="flex-1" />}
+            {behindSide(behind.left, "right") || <div className="flex-1" />}
+          </div>
+        )}
         <div
           data-row-content={preview ? undefined : sender}
           aria-label={`${name}、${isDraft ? "新規作成中" : `${count}件のメッセージ`}${hasUnread ? `、未読${unreadCount}件` : ""}`}
@@ -609,11 +704,11 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
           <div
             ref={listAreaRef}
             className={documentScroll ? "relative" : "relative flex-1 min-h-0 overflow-hidden"}
-            style={dragSelecting ? { touchAction: "none" } : canSwipe ? { touchAction: "pan-y" } : undefined}
+            style={dragSelecting ? { touchAction: "none" } : canSwipe || canRowSwipe || swipeMode === "nav" ? { touchAction: "pan-y" } : undefined}
             onTouchStart={onTouchStart}
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
-            onTouchCancel={onTouchEnd}
+            onTouchCancel={onTouchCancel}
           >
             <div ref={trackRef} className={documentScroll ? "relative" : "absolute inset-0"}>
               {swiping && ([[-1, prevTab], [1, nextTab]] as const).map(([dir, tab]) => tab && (

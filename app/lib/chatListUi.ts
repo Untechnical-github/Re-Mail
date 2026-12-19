@@ -128,9 +128,47 @@ export function edgeScrollStep(y: number, top: number, bottom: number, edge = 72
   return 0;
 }
 
-// 一覧の横スライドで動かすタブの並び（uiPrefs.swipeTabs）。アドレスタブ・種類タブ・どちらも動かさない。
-// 動かすタブが無い（none、または切り替え先が2つ未満）ときは null。選択モード中は呼ぶ側で切り替えない
-export function swipeTabKeys(mode: "address" | "kind" | "none", addressTabs: readonly string[], kindTabs: readonly string[]): readonly string[] | null {
+// 一覧の横スライドで動かすタブの並び（uiPrefs.swipeTabs）。アドレスタブ・種類タブのとき。
+// 動かすタブが無い（ほかの動作、または切り替え先が2つ未満）ときは null。選択モード中は呼ぶ側で切り替えない
+export function swipeTabKeys(mode: string, addressTabs: readonly string[], kindTabs: readonly string[]): readonly string[] | null {
   const keys = mode === "address" ? addressTabs : mode === "kind" ? kindTabs : null;
   return keys && keys.length > 1 ? keys : null;
+}
+
+// ---- 横スライドでチャットの操作（uiPrefs.swipeTabs が "chat"。2026-12-19） ----
+export type ChatSwipeAct = Exclude<ChatRowAct, "move">;
+// 右・左へのスライドに選んだ操作（既読・ピン留め・アーカイブ・削除）を、そのチャットで行う向きにする。
+// 選択モードのアクションバーと同じ決まり：既読はすべて既読なら未読にする（対象のメールが無ければ使えない）、ピン留めは留めてあれば外す、
+// アーカイブはアーカイブタブ・アーカイブ済みなら解除、削除はゴミ箱タブ・ゴミ箱と送ったメールだけのチャットでは使えない（null）
+export function chatSwipeAct(choice: "read" | "pin" | "archive" | "delete", s: { emails: readonly MailLike[]; readTargets: readonly MailLike[]; pinned: boolean; archived: boolean; activeChatTab: string }): ChatSwipeAct | null {
+  const acts = chatRowActions(s);
+  const tab = actionBarTabState(s.activeChatTab, s.archived);
+  if (choice === "read") return acts.read;
+  if (choice === "pin") return acts.pin;
+  if (choice === "archive") return tab.unarchive ? "unarchive" : "archive";
+  return acts.canDelete && !tab.deleteDisabled ? "delete" : null;
+}
+// 行をずらす量（右へ＝正）。その向きの操作が無いときは抵抗をつけて少しだけ動かし、行の幅を超えては動かさない
+export function chatSwipeOffset(dx: number, width: number, hasRight: boolean, hasLeft: boolean): number {
+  if (!Number.isFinite(dx) || width <= 0) return 0;
+  const clamped = Math.max(-width, Math.min(width, dx));
+  if ((clamped > 0 && !hasRight) || (clamped < 0 && !hasLeft)) return clamped * 0.15;
+  return clamped;
+}
+// 指を離したとき：幅の4割を超えたか、速く払ったら（60px以上）その向きの操作をする（右へ "right"、左へ "left"）。それ以外は戻す（null）
+export function chatSwipeEnd(offset: number, width: number, velocity: number, hasRight: boolean, hasLeft: boolean): "right" | "left" | null {
+  if (!Number.isFinite(offset) || width <= 0) return null;
+  const fast = Math.abs(velocity) > 0.5 && Math.abs(offset) > 60 && Math.sign(velocity) === Math.sign(offset);
+  const far = Math.abs(offset) > width * 0.4;
+  if (!fast && !far) return null;
+  if (offset > 0) return hasRight ? "right" : null;
+  return hasLeft ? "left" : null;
+}
+
+// ---- 横スライドでナビゲーションバーの切り替え（uiPrefs.swipeTabs が "nav"。新しいUIだけ。2026-12-19） ----
+// ナビゲーションバーの並び（NavBar.tsx。左から、PC は上から）。左へ払うと次（ホーム→検索→設定）、右へ払うと前
+export const NAV_PAGES = ["home", "search", "settings"] as const;
+export type NavPage = typeof NAV_PAGES[number];
+export function adjacentNavPage(current: NavPage, dir: -1 | 1): NavPage | null {
+  return NAV_PAGES[NAV_PAGES.indexOf(current) + dir] ?? null;
 }

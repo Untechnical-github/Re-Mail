@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { startupAccountTab, sanitizeUiPrefs, compareBySort, sortFactsOf, orderAccountTabs, orderByKeys, reorderKeys, moveTabKey, resolveTheme, type SortFacts } from "./uiPrefs";
+import { startupAccountTab, sanitizeUiPrefs, effectiveSwipeMode, compareBySort, sortFactsOf, orderAccountTabs, orderByKeys, reorderKeys, moveTabKey, resolveTheme, type SortFacts } from "./uiPrefs";
 
 const f = (o: Partial<SortFacts>): SortFacts => ({ unread: false, starred: false, important: false, latest: 0, ...o });
 
@@ -10,6 +10,9 @@ describe("sanitizeUiPrefs", () => {
     expect(sanitizeUiPrefs({ swipeTabs: "kind" })).toEqual({ swipeTabs: "kind" });
     expect(sanitizeUiPrefs({ swipeTabs: "none" })).toEqual({ swipeTabs: "none" });
     expect(sanitizeUiPrefs({ swipeTabs: "both" })).toEqual({});
+    expect(sanitizeUiPrefs({ swipeTabs: "nav" })).toEqual({ swipeTabs: "nav" });
+    expect(sanitizeUiPrefs({ swipeTabs: "chat", swipeChatRight: "pin", swipeChatLeft: "delete" })).toEqual({ swipeTabs: "chat", swipeChatRight: "pin", swipeChatLeft: "delete" });
+    expect(sanitizeUiPrefs({ swipeChatRight: "move", swipeChatLeft: "unread" })).toEqual({});
     expect(sanitizeUiPrefs({ chatSort: "name", theme: 1, fontSize: "huge", enterToSend: "yes", linkPreview: "on", startupTab: "x", evil: 1 })).toEqual({});
     expect(sanitizeUiPrefs(null)).toEqual({});
     expect(sanitizeUiPrefs([1])).toEqual({});
@@ -101,5 +104,22 @@ describe("起動時のタブ", () => {
     expect(startupAccountTab("main", "x", "A@Example.com", false)).toBe("a@example.com a@example.com");
     expect(startupAccountTab("main", "x", "", false)).toBe("x");
     expect(startupAccountTab("all", "x", "a@example.com", true)).toBe("x");
+  });
+});
+
+describe("effectiveSwipeMode（横スライドの動作）", () => {
+  it("未設定はアドレスタブ", () => {
+    expect(effectiveSwipeMode(undefined, true)).toBe("address");
+    expect(effectiveSwipeMode(undefined, false)).toBe("address");
+  });
+  it("ナビゲーションバーは新しいUIだけ。もともとのUIでは何もしない", () => {
+    expect(effectiveSwipeMode("nav", true)).toBe("nav");
+    expect(effectiveSwipeMode("nav", false)).toBe("none");
+  });
+  it("ほかの動作は画面の形によらずそのまま", () => {
+    for (const m of ["address", "kind", "chat", "none"] as const) {
+      expect(effectiveSwipeMode(m, false)).toBe(m);
+      expect(effectiveSwipeMode(m, true)).toBe(m);
+    }
   });
 });

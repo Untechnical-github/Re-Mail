@@ -7,6 +7,7 @@
 // スクロールの動きに追随して少しずつ引っ込める（2026-12-18。進み具合は --rm-nav-progress）
 import type { MailAppHook } from "../hooks/useMailApp";
 import { menuHistory } from "../lib/menuHistory";
+import type { NavPage } from "../lib/chatListUi";
 import { Logo } from "./kit";
 import { EditIcon } from "./ui";
 
@@ -27,7 +28,8 @@ const SettingsIcon = () => (
   </svg>
 );
 
-export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boolean }) {
+// ホーム・検索・設定の行き来（ナビバーのボタンと、設定の「ナビゲーションバーを切り替える」の横スライドで同じ。2026-12-19）
+export function navPageControls(app: MailAppHook) {
   const { state, actions } = app;
   const modal = state.modal;
   const pageType = modal?.type === "search" || modal?.type === "settings" ? modal.type : null;
@@ -58,6 +60,14 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
     if (state.isMobile && state.selectedSender) actions.backToChatList();
     else if (state.selectionMode !== "none") actions.safeBack();
   };
+  const current: NavPage = pageType ?? "home";
+  const go = (page: NavPage) => { if (page === "home") goHome(); else openPage(page); };
+  return { pageType, current, openPage, goHome, go };
+}
+
+export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boolean }) {
+  const { state, actions } = app;
+  const { pageType, openPage, goHome } = navPageControls(app);
   const items = [
     { key: "home", label: "ホーム", icon: <HomeIcon />, active: !pageType && (!state.isMobile || !state.selectedSender), onClick: goHome },
     { key: "search", label: "検索", icon: <SearchIcon />, active: pageType === "search", onClick: () => openPage("search") },

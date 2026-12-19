@@ -18,6 +18,7 @@ import { useUiVariant } from "../../hooks/useUiVariant";
 import { PaneResizer } from "../PaneResizer";
 import { usePaneWidth } from "../../hooks/usePaneWidth";
 import { useScrollHide } from "../../hooks/useScrollHide";
+import { useNavSwipe } from "../../hooks/useNavSwipe";
 import { effectiveScrollHide } from "../../lib/scrollHide";
 import { UI_VARIANT_CHOICES, type UiVariant } from "../../lib/uiVariant";
 import { AddressTabSettings, KindTabSettings, TabSettings } from "./TabSettings";
@@ -25,7 +26,7 @@ import { FilterTool } from "./FilterTool";
 import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_KEY, DISPLAY_BOX_KEYS, boxDisplayMode } from "../../lib/visibleBoxes";
 import { ResetSelect } from "./ResetSelect";
 import { MAIL_BODY_MODE_CHOICES, SEARCH_TAP_ACTION_CHOICES, mailBodyModeOf, searchTapActionOf, type MailBodyMode, type SearchTapAction } from "../../lib/syncedSettings";
-import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
+import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, effectiveSwipeMode, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
 
 // 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「アカウント」「表示」「操作」「タブ」「通知」「送信元」に入り、フィルターはアカウントごとの画面の中に入り、
 // フィルター・タブの編集・設定のリセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
@@ -47,6 +48,9 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
   }, [page, legacy, app.state.isMobile, stackKey]);
   // PCの新しいUIの境界ドラッグで変える横幅（この端末だけ。2026-12-18）
   const [paneWidth, setPaneWidth] = usePaneWidth("settings");
+  // 設定の「横スライドの動作」でナビゲーションバーを選んだとき、横スライドでホーム・検索・設定を行き来する（新しいUIだけ。2026-12-19）
+  const navSwipe = useNavSwipe(app, page && !legacy && effectiveSwipeMode(app.state.uiPrefs.swipeTabs, true) === "nav");
+  const navSwipeHandlers = { onTouchStart: navSwipe.onTouchStart, onTouchMove: navSwipe.onTouchMove, onTouchEnd: () => { navSwipe.onTouchEnd(); }, onTouchCancel: navSwipe.onTouchCancel };
   if (modal?.type !== "settings") return null;
   const stack: SettingsPage[] = modal.settingsStack && modal.settingsStack.length > 0 ? modal.settingsStack : [ROOT];
   const href = () => window.location.href;
@@ -120,7 +124,7 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
   return (
     <SheetNavContext.Provider value={{ closeAll, page: navPage, legacyPage: page && legacy, appHeader: documentScroll, documentScroll }}>
       {column ? (
-        <div className="flex flex-1 h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()}>
+        <div className="flex flex-1 h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()} {...navSwipeHandlers}>
           {/* 最初の画面は右側が閉じている間も380pxのまま。右側の画面が開いたときだけ右端まで広げる */}
           <section aria-label="設定" style={{ width: paneWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
             <SheetNavContext.Provider value={{ closeAll, page: navPage, columnHeader: "none" }}>
@@ -139,7 +143,7 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
       ) : page ? (
         // 新しいUI：モーダルではなく普通の画面（× は無く、ナビバーと ← で行き来する。2026-12-18）。
         // スマホはナビゲーションバーとブラウザの下部バーの分のスペースを下に確保する
-        <div className={`flex-1 min-w-0 flex justify-center bg-app ${documentScroll ? "" : "h-full"}`} onClick={(e) => e.stopPropagation()}>
+        <div className={`flex-1 min-w-0 flex justify-center bg-app ${documentScroll ? "" : "h-full"}`} onClick={(e) => e.stopPropagation()} {...navSwipeHandlers}>
           <div className={`w-full max-w-2xl flex flex-col relative ${documentScroll ? "min-h-[100lvh]" : "h-full min-h-0"}`}>{pages}</div>
         </div>
       ) : (

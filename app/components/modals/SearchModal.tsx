@@ -22,6 +22,8 @@ import { searchTargetChoices, isRoomSection, sectionTitle, searchSections, roomM
 import { PaneResizer } from "../PaneResizer";
 import { usePaneWidth } from "../../hooks/usePaneWidth";
 import { useScrollHide } from "../../hooks/useScrollHide";
+import { useNavSwipe } from "../../hooks/useNavSwipe";
+import { effectiveSwipeMode } from "../../lib/uiPrefs";
 import { effectiveScrollHide } from "../../lib/scrollHide";
 import { LabelEditor } from "./LabelEditModal";
 import { Avatar, Button, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, SettingsGroup, SettingsRow, SubSheet, ToggleRow } from "../kit";
@@ -47,6 +49,9 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const { setModal, safeBack, openChat, jumpToSearchResult } = app.actions;
   const { allUniqueEmails, groupedEmails, contactDirectory } = app.computed;
   const { session } = app.auth;
+  // 設定の「横スライドの動作」でナビゲーションバーを選んだとき、横スライドでホーム・検索・設定を行き来する（新しいUIだけ。2026-12-19）
+  const navSwipe = useNavSwipe(app, page && !legacy && effectiveSwipeMode(app.state.uiPrefs.swipeTabs, true) === "nav");
+  const navSwipeHandlers = { onTouchStart: navSwipe.onTouchStart, onTouchMove: navSwipe.onTouchMove, onTouchEnd: () => { navSwipe.onTouchEnd(); }, onTouchCancel: navSwipe.onTouchCancel };
 
   const active = modal?.type === "search" ? modal : null;
   const mainEmail = session?.user?.email || "";
@@ -826,7 +831,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   return (
     <SheetNavContext.Provider value={{ closeAll: handleClose, page: navPage, legacyPage: page && legacy, appHeader: documentScroll, documentScroll }}>
       {column ? (
-        <div className={`flex h-full min-w-0 bg-app ${talkOpen ? "" : "flex-1"}`} onClick={(e) => e.stopPropagation()}>
+        <div className={`flex h-full min-w-0 bg-app ${talkOpen ? "" : "flex-1"}`} onClick={(e) => e.stopPropagation()} {...navSwipeHandlers}>
           <section aria-label="検索" style={{ width: condWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
             <SheetNavContext.Provider value={{ closeAll: handleClose, page: navPage, columnHeader: "none" }}>{conditionContent}</SheetNavContext.Provider>
             {inResults && <PaneResizer width={condWidth} onChange={setCondWidth} label="検索条件と検索結果の境界" />}
@@ -844,7 +849,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       ) : page ? (
         // 新しいUI：モーダルではなく普通の画面（× は無く、ナビバーと ← で行き来する。2026-12-18）。
         // スマホはナビゲーションバーとブラウザの下部バーの分のスペースを下に確保する
-        <div className={`flex-1 min-w-0 flex justify-center bg-app ${documentScroll ? "" : "h-full"}`} onClick={(e) => e.stopPropagation()}>
+        <div className={`flex-1 min-w-0 flex justify-center bg-app ${documentScroll ? "" : "h-full"}`} onClick={(e) => e.stopPropagation()} {...navSwipeHandlers}>
           <div className={`w-full max-w-3xl flex flex-col relative ${documentScroll ? "min-h-[100lvh]" : "h-full min-h-0"}`}>{content}</div>
         </div>
       ) : (

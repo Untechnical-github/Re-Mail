@@ -487,6 +487,15 @@ export function useMailboxActions({
     runAction(targetMode, act, [...selectedIds], true);
   };
 
+  // 一覧の行の横スライド（設定の「チャットの操作」。2026-12-19）から1件のチャットに行う。選択モードに入ったときと同じく、
+  // そのチャットのほかの場所のメールを取りにいく。確認の画面が要る操作（アーカイブ・削除・ピン解除）はアクションバーと同じ画面を出す
+  const runChatAction = (room: RoomKeyStr, act: "pin" | "unpin" | "archive" | "unarchive" | "read" | "unread" | "delete") => {
+    if (selectionMode !== "none") return;
+    const { accountEmail, localKey } = decodeRoomKey(room);
+    fetchChatCrossbox(localKey, accountEmail, false, emailsRef.current, true);
+    runAction("chat", act, [room], false);
+  };
+
   const handleBackgroundClick = () => {
     if (selectionMode !== "none") safeBack();
   };
@@ -514,6 +523,6 @@ export function useMailboxActions({
 
   return {
     applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
-    enterSelectionMode, exitSelectionMode, handleMenuBarClick, handleBackgroundClick, toggleSelection,
+    enterSelectionMode, exitSelectionMode, handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
   };
 }
