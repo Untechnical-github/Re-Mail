@@ -1132,7 +1132,7 @@ type FilterCriteria = {
 | `Avatar` | 名前の頭文字と色の丸（`/api/avatar` と同じ見た目を通信せずに描く。`chatListUi.ts` の `avatarInitial` / `avatarHue`）。一覧の行・トークのヘッダーと吹き出しの横で使う |
 | `Button` / `IconButton` / `segmentClass` | 丸いボタン（`primary`・`secondary`・`ghost`・`danger`）、アイコンだけのボタン（ラベル必須）、2つ以上から1つを選ぶ並びのボタン |
 | `Chip` / `Badge` | 横に並べて選ぶピル（`aria-pressed`）、数のバッジ（0は出さない・99を超えたら「99+」。`badgeLabel`） |
-| `Toggle` / `Checkbox` / `CheckMark` / `RadioGroup` / `RadioMark`（ラジオ・チェックの印の大きさは `kit.tsx` の `RadioMark`・`CheckMark` だけで決め、どちらも 24px＝`w-6 h-6`。場所ごとに直書きしない。2026-12-19） | スイッチ（`role="switch"`）、3つの状態のチェック（一部だけ＝`aria-checked="mixed"`。`ariaChecked`）、ラジオ（矢印キーで移動） |
+| `Toggle` / `Checkbox` / `CheckMark` / `RadioGroup` / `RadioMark`（ラジオ・チェックの印の大きさは `kit.tsx` の `RadioMark`・`CheckMark` だけで決め、どちらも 24px＝`w-6 h-6`。場所ごとに直書きしない。印の行に並ぶ文字と「エイリアスを指定」の入力欄の文字も印に合わせて `text-base`〔16px以上。入力欄はタッチ端末で `globals.css` が16pxにするので Safari のズームも起きない〕にした。2026-12-19） | スイッチ（`role="switch"`）、3つの状態のチェック（一部だけ＝`aria-checked="mixed"`。`ariaChecked`）、ラジオ（矢印キーで移動） |
 | `Select` | ドロップダウンの代わり。スマホは下からのシート、PC はボタンの下に一覧（`body` に出して画面に固定。下に入らなければ広いほう〔上か下〕に出して高さを縮める〔`popoverPlacement`〕。スクロールする箱に切られて、作成画面の To／Cc／Bcc の一覧が件名の欄の下に隠れていたため。2026-12-15。矢印・Home・End・Enter・Esc。使えない項目は飛ばし端で回る。`moveIndex`） |
 | `Sheet` / `Menu` | スマホは下からのシート（つまみ・セーフエリア）、PC（幅640px以上）は中央のダイアログ。`onClose` を渡したときだけ外側・Esc で閉じる。メニューはシートの中の縦の並び |
 | `Toast` | 画面下中央の知らせ（情報は押せない、エラーは赤の枠で `role="alert"`） |

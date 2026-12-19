@@ -185,9 +185,9 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
                   <button type="button" role="checkbox" aria-checked={checked} disabled={restricted} onClick={() => toggleBox(key)}
                     className={`w-full flex items-center gap-3 px-4 min-h-14 text-left transition ${restricted ? "cursor-not-allowed" : "hover:bg-hover focus-visible:bg-hover"}`}>
                     <CheckMark state={checked} />
-                    <span className="flex-1 min-w-0 text-sm font-medium text-fg">{BOX_LABELS[box]}</span>
+                    <span className="flex-1 min-w-0 text-base font-medium text-fg">{BOX_LABELS[box]}</span>
                     {restricted && <span className="text-xs text-dim">対象外</span>}
-                    <span className={`text-sm font-bold ${restricted ? "text-dim" : "text-primary"}`}>{count}件</span>
+                    <span className={`text-base font-bold ${restricted ? "text-dim" : "text-primary"}`}>{count}件</span>
                   </button>
 
                   {/* 移動アクションでチェック済みの場合: 移動先を選ぶ */}

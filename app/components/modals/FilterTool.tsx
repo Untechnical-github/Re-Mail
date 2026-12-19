@@ -500,7 +500,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                     return (
                       <button key={l.id} type="button" role="radio" aria-checked={on}
                         onClick={() => { setNewLabelSelected(false); setActions(prev => ({ ...prev, label: l.id })); }}
-                        className={`w-full h-11 flex items-center gap-2 px-2 rounded text-left text-sm text-fg-2 hover:bg-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary ${on ? "bg-hover" : ""}`}>
+                        className={`w-full h-11 flex items-center gap-2 px-2 rounded text-left text-base text-fg-2 hover:bg-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary ${on ? "bg-hover" : ""}`}>
                         <RadioMark on={on} />
                         <LabelDot label={l} />
                         <span className="flex-1 min-w-0 truncate">{l.name}</span>

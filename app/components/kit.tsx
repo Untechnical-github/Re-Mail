@@ -133,7 +133,7 @@ export function Checkbox({ checked, onChange, label, disabled, className }: { ch
   const on = checked === true || checked === "all";
   return (
     <button type="button" role="checkbox" aria-checked={ariaChecked(checked)} disabled={disabled} onClick={() => onChange(!on)}
-      className={cx("flex items-center gap-3 min-h-9 pointer-coarse:min-h-tap text-left text-sm text-fg-2 disabled:opacity-40", className)}>
+      className={cx("flex items-center gap-3 min-h-9 pointer-coarse:min-h-tap text-left text-base text-fg-2 disabled:opacity-40", className)}>
       <CheckMark state={checked} />
       <span className="min-w-0">{label}</span>
     </button>
@@ -170,7 +170,7 @@ export function RadioGroup<T extends string>({ value, options, onChange, label, 
         return (
           <button key={o.value} ref={el => { refs.current[i] = el; }} type="button" role="radio" aria-checked={on} disabled={o.disabled}
             tabIndex={on || (current < 0 && i === 0) ? 0 : -1} onClick={() => onChange(o.value)}
-            className="flex items-center gap-3 min-h-9 pointer-coarse:min-h-tap text-left text-sm text-fg-2 disabled:opacity-40">
+            className="flex items-center gap-3 min-h-9 pointer-coarse:min-h-tap text-left text-base text-fg-2 disabled:opacity-40">
             <RadioMark on={on} />
             <span className="min-w-0">{o.label}</span>
           </button>
@@ -512,7 +512,7 @@ export function CheckList<T extends string>({ options, picked, onToggle, label }
           <button key={o.value} type="button" role="checkbox" aria-checked={on} aria-disabled={last || undefined} onClick={() => { if (!last) onToggle(o.value); }}
             className={cx("w-full flex items-start gap-2 px-2 py-2 min-h-tap rounded-xl text-left hover:bg-hover", last && "cursor-default")}>
             <CheckMark state={on} />
-            <span className="flex-1 min-w-0 text-sm text-fg-2 break-all">{o.label}</span>
+            <span className="flex-1 min-w-0 text-base text-fg-2 break-all">{o.label}</span>
           </button>
         );
       })}
