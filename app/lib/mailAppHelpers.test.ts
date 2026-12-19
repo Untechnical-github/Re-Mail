@@ -129,6 +129,8 @@ describe("modalAfterPop（戻ったあとのモーダル）・設定の画面の
     expect(modalAfterPop(settings(deep), { action: "modal", settingsDepth: 2 })).toEqual(settings(deep.slice(0, 3)));
     expect(modalAfterPop(settings(deep), { action: "modal", settingsDepth: 1 })).toEqual(settings(deep.slice(0, 2)));
     expect(modalAfterPop(settings(deep), { action: "modal" })).toEqual(settings([{ page: "root" }]));
+    // ナビバーで出し直している途中（まだ積んでいない残りがある）に戻ったら、残りは捨てる（lib/navTabHistory.ts）
+    expect(modalAfterPop({ ...settings(deep.slice(0, 2)), settingsPending: deep.slice(2) }, { action: "modal" })?.settingsPending).toBeUndefined();
     // 画面の積み重ねが無い（開いたばかり）なら最初の画面
     expect(modalAfterPop({ type: "settings", targetMode: "all_chats", targets: [] }, { action: "modal" })).toEqual(settings([{ page: "root" }]));
   });

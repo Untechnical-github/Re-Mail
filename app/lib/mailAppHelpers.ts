@@ -124,13 +124,15 @@ export function modalAfterPop(prev: ModalState, historyState: unknown): ModalSta
     const depth = settingsDepthOf(historyState);
     if (depth >= 0) {
       const stack = prev.settingsStack && prev.settingsStack.length > 0 ? prev.settingsStack : [{ page: "root" as const }];
-      return { ...prev, settingsStack: stack.slice(0, depth + 1) };
+      // まだ積んでいない残りの画面（ナビバーで出し直している途中。lib/navTabHistory.ts）は捨てる
+      return { ...prev, settingsStack: stack.slice(0, depth + 1), settingsPending: undefined };
     }
   }
   return null;
 }
 
-// 新しいUIでナビバーから設定を開き直し、前に離れた深い画面から出したときは、1回の操作で画面の数だけ履歴を積む（NavBar の openPage）。
+// 新しいUIでナビバーから設定を開き直し、前に離れた深い画面から出したときは、1回の操作のあと画面の数だけ続けて履歴を積む
+// （NavBar の openPage と SettingsModal。最初の画面を描き終えてから1画面ずつ。lib/navTabHistory.ts）。
 // Chrome などは、利用者の操作なしに次の記録が積まれた記録をブラウザの戻る（ボタン・スワイプ）で読み飛ばすので、
 // 最初の画面の記録が飛ばされ、設定を開く前の記録（ホーム）に着いてしまう（2026-12-19 本人指摘：「操作」→ホーム→設定→戻るでホームへ）。
 // そう着いたとき、先へ進む数（戻った先の1つ手前の画面の記録まで。読み飛ばされた記録は先にまだ残っている）を返す。0 なら普通に閉じる

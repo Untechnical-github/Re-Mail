@@ -1,9 +1,11 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { signOut } from "next-auth/react";
 import type { FilterStep, SettingsPage } from "../../types/mail";
 import { navPageMemory } from "../../lib/navPageMemory";
 import { menuHistory } from "../../lib/menuHistory";
 import { settingsDepthOf } from "../../lib/mailAppHelpers";
+import { afterPaint, nextSettingsStage } from "../../lib/navTabHistory";
 import { markProgrammaticDocumentScroll } from "../../lib/scrollPosition";
 import { NOTIFY_STATUS_TEXT, type NotifyStatus } from "../../lib/notifyClient";
 import { SEND_UNDO_CHOICES } from "../../lib/sendUndo";
@@ -58,15 +60,32 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
   const navSaveRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     navSaveRef.current = page && !legacy && modal?.type === "settings" ? () => {
-      navPageMemory.saveSettingsStack(modal.settingsStack);
+      navPageMemory.saveSettingsStack([...(modal.settingsStack || []), ...(modal.settingsPending || [])]);
       navPageMemory.captureScroll("settings", effectiveScrollHide(scrollHide, true, app.state.isMobile).documentScroll);
     } : null;
   });
   useLayoutEffect(() => () => { navSaveRef.current?.(); }, []);
+  // ナビバーで深い画面から出し直すときは、今の画面を描き終えてから次の画面の記録を積んで進む（1画面ずつ。lib/navTabHistory.ts。2026-12-20）。
+  // 描く前に積むと、Safari の戻るスワイプの途中に出る絵が戻った先の画面と違う（ホーム・前のタブが見える）。
+  // 戻る・別の画面へ進むなどで残りが消えたら（settingsPending が変わったら）取り消す
+  const settingsPending = modal?.type === "settings" ? modal.settingsPending : undefined;
+  const modalRef = useRef(modal);
+  useLayoutEffect(() => { modalRef.current = modal; });
+  useEffect(() => {
+    if (!settingsPending || settingsPending.length === 0) return;
+    return afterPaint(() => {
+      const step = nextSettingsStage(modalRef.current);
+      if (!step) return;
+      window.history.pushState(step.state, "", window.location.href);
+      // 次の画面の位置の復元（HomePage）を描く前に済ませる（同期の描画では effect も描く前に走る）
+      flushSync(() => app.actions.setModal(step.modal));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 残りの画面が変わったときだけ
+  }, [settingsPending]);
   if (modal?.type !== "settings") return null;
   const stack: SettingsPage[] = modal.settingsStack && modal.settingsStack.length > 0 ? modal.settingsStack : [ROOT];
   const href = () => window.location.href;
-  const setStack = (next: SettingsPage[]) => app.actions.setModal({ ...modal, settingsStack: next });
+  const setStack = (next: SettingsPage[]) => app.actions.setModal({ ...modal, settingsStack: next, settingsPending: undefined });
   const push = (page: SettingsPage) => {
     const next = [...stack, page];
     setStack(next);

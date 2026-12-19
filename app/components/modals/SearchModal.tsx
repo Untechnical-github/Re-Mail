@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, type TouchEvent } from "react";
+import { flushSync } from "react-dom";
 import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, CloseIcon, ReadIcon, StarIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
 import { searchTapActionOf } from "../../lib/syncedSettings";
 import { searchBoxDefaults } from "../../lib/visibleBoxes";
@@ -31,6 +32,7 @@ import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { menuHistory } from "../../lib/menuHistory";
 import { searchResume } from "../../lib/searchResume";
 import { navPageMemory } from "../../lib/navPageMemory";
+import { afterPaint } from "../../lib/navTabHistory";
 import { markProgrammaticDocumentScroll } from "../../lib/scrollPosition";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../../lib/chatListUi";
 
@@ -100,7 +102,9 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const pickedTabs = pickFilter(tabPick, tabValues);
   // 詳細条件（README §14.7。以前の Re:Mail 独自フィルターの条件。タブと共通の部品）。テキスト条件は無い（キーワードの欄と対象の選択が代わり）
   // 画面は条件（キーワード・対象・詳細条件。詳細条件も常に表示）と結果専用画面の2つ。検索ボタンで結果へ、← とブラウザバックで条件へ、× で閉じる（lib/searchRun.ts）
-  const [view, setView] = useState<SearchView>(navInit?.view ?? "conditions");
+  // 結果専用画面へ戻すときは、条件の画面を描き終えてから進む（下の resultsPending。lib/navTabHistory.ts。2026-12-20）
+  const resultsPending = !!active?.searchResultsPending && navInit?.view === "results";
+  const [view, setView] = useState<SearchView>(resultsPending ? "conditions" : navInit?.view ?? "conditions");
   const set0: AdvancedSet = advanced.conditionSets[0] || {};
   const putSet0 = (next: AdvancedSet) => setAdvanced({ conditionSets: Object.keys(next).length > 0 ? [next] : [] });
   // 検索は条件セット1つだけ（OR を使わない）
@@ -149,7 +153,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const navSaveRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     navSaveRef.current = navPage ? () => {
-      navPageMemory.saveSearch({ keyword, targetPick, advanced, mode, applied, boxes, addrPick, tabPick, expandedAllSections, view });
+      navPageMemory.saveSearch({ keyword, targetPick, advanced, mode, applied, boxes, addrPick, tabPick, expandedAllSections, view: resultsPending ? "results" : view });
       navPageMemory.captureScroll("search", documentScroll);
     } : null;
   });
@@ -182,6 +186,19 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     if (view !== "results") return;
     return menuHistory.enter(() => leaveResults(), { adopt });
   }, [view, resumeEpoch]);
+  // ナビバーで結果専用画面から出し直すときは、条件の画面を描き終えてから結果へ進み、上の effect で結果の記録を積む。
+  // 描く前に積むと、Safari の戻るスワイプの途中に出る絵が条件の画面にならない（ホーム・設定が見える。lib/navTabHistory.ts）
+  useEffect(() => {
+    if (!active?.searchResultsPending) return;
+    return afterPaint(() => {
+      // 位置の復元（HomePage）と結果の記録を描く前に済ませる（同期の描画では effect も描く前に走る）
+      flushSync(() => {
+        if (resultsPending) setView("results");
+        setModal(m => (m?.type === "search" && m.searchResultsPending ? { ...m, searchResultsPending: undefined } : m));
+      });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 印が付いている間だけ
+  }, [!!active?.searchResultsPending]);
 
   // モーダルが開いた瞬間に入力を初期化し（結果は出さない）、入力欄にフォーカスする
   useEffect(() => {

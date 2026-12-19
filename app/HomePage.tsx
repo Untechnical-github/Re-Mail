@@ -161,10 +161,13 @@ export default function Home() {
   }, [pageType, state.selectedSender, state.activeChatTab, state.activeAccountTab]); // eslint-disable-line react-hooks/exhaustive-deps -- 画面・タブを切り替えたときだけ出し直す
   // 文書スクロールでは前の画面の位置が残るので、検索・設定へ切り替えたら上端から出す
   // （一覧へ戻るときは一覧の位置の復元、メッセージ画面は最新への移動がそれぞれ行う）。
-  // 新しいUIでは、前に離れたときの位置から出す（枠の中のスクロールも。中身は検索・設定の画面が戻す。lib/navPageMemory.ts。2026-12-19 本人指示）
+  // 新しいUIでは、前に離れたときの位置から出す（枠の中のスクロールも。中身は検索・設定の画面が戻す。lib/navPageMemory.ts。2026-12-19 本人指示）。
+  // 離れたときの中の画面を1画面ずつ出し直している間（lib/navTabHistory.ts）は戻さず、出し終えた画面で戻す
+  const navStaging = !!(state.modal?.settingsPending?.length || state.modal?.searchResultsPending);
   useEffect(() => {
     if (!pageType) return;
     if (newUi) {
+      if (navStaging) return;
       if (documentScroll) markProgrammaticDocumentScroll(navPageMemory.documentScrollOf(pageType));
       navPageMemory.restoreScroll(pageType, documentScroll);
       return;
@@ -172,7 +175,7 @@ export default function Home() {
     if (!documentScroll) return;
     markProgrammaticDocumentScroll(0);
     window.scrollTo(0, 0);
-  }, [documentScroll, pageType]); // eslint-disable-line react-hooks/exhaustive-deps -- 画面を切り替えたときだけ（newUi は切り替えの途中で変わらない）
+  }, [documentScroll, pageType, navStaging]); // eslint-disable-line react-hooks/exhaustive-deps -- 画面を切り替えたとき・出し直し終えたときだけ（newUi は切り替えの途中で変わらない）
   // 文書スクロールの動きに追随してナビバーとタブバーを引っ込める／出す。
   // 位置の復元などプログラムからのスクロールでは動かさない
   useEffect(() => {

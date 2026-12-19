@@ -57,6 +57,11 @@ export type ModalState = {
   historySid?: string;
   // 新しいUIで検索・設定を普通の画面として開いたとき、ナビバーで画面を切り替えた回数（ホームへ戻るときに履歴を戻す分）
   navDepth?: number;
+  // 新しいUIでナビバーから設定の深い画面を出し直すとき、まだ履歴を積んでいない残りの画面（settingsStack の続き）。
+  // 1画面ずつ、前の画面を描き終えてから積む（Safari の戻るスワイプの途中に出す絵を、戻った先の画面と合わせるため。lib/navTabHistory.ts）
+  settingsPending?: SettingsPage[];
+  // 同じく検索の結果専用画面を出し直すとき、条件の画面を描き終えてから結果へ進む印
+  searchResultsPending?: boolean;
 } | null;
 
 // 設定の中の画面（README §14.6）。フィルターの中の段階も1画面として積み、← とブラウザの戻るで1つずつ戻る

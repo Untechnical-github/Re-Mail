@@ -8,7 +8,7 @@
 import type { MailAppHook } from "../hooks/useMailApp";
 import { menuHistory } from "../lib/menuHistory";
 import { navPageMemory } from "../lib/navPageMemory";
-import { navTabHistory } from "../lib/navTabHistory";
+import { navTabHistory, navTabStart } from "../lib/navTabHistory";
 import type { NavPage } from "../lib/chatListUi";
 import { Logo } from "./kit";
 import { GearIcon, PlusIcon } from "./ui";
@@ -33,17 +33,12 @@ export function navPageControls(app: MailAppHook) {
   const pageType = modal?.type === "search" || modal?.type === "settings" ? modal.type : null;
   const openPage = (type: "search" | "settings") => {
     if (pageType === type) return;
-    // ナビバーで設定へ移るときは、前に離れたときの画面の積み重ねから出す（lib/navPageMemory.ts。2026-12-19 本人指示）。
-    // 積み重ねの分だけ深さ付きの履歴を積み、← ・ブラウザバックで1画面ずつ戻れるようにする
-    // （1回の操作で積んだ記録はブラウザの戻るで読み飛ばされることがあり、そのときは useMailApp の popstate が進み直す。mailAppHelpers の skippedSettingsForward）
-    const restoredStack = type === "settings" ? navPageMemory.settingsStack() : null;
-    const depth = restoredStack ? restoredStack.length : 1;
-    const entries = Array.from({ length: depth }, (_, i) => ({ action: "modal", page: type, ...(type === "settings" ? { settingsDepth: i } : {}) }));
-    const apply = () => actions.setModal({
-      type, targetMode: "all_chats", targets: [],
-      ...(restoredStack ? { settingsStack: restoredStack } : {}),
-      navDepth: 1,
-    });
+    // ナビバーで設定へ移るときは、前に離れたときの画面の積み重ねから出す（検索は条件・結果の画面。lib/navPageMemory.ts。2026-12-19 本人指示）。
+    // 積むのはタブの最初の画面の記録だけ。中の画面は最初の画面を描き終えてから1画面ずつ積み、← ・ブラウザバックで1画面ずつ戻れるようにする
+    // （1度に積むと Safari の戻るスワイプの途中に前のタブ・ホームが見える。lib/navTabHistory.ts の navTabStart。2026-12-20 本人指摘）。
+    // 続けて積んだ記録は Chrome などのブラウザの戻るで読み飛ばされることがあり、そのときは useMailApp の popstate が進み直す（mailAppHelpers の skippedSettingsForward）
+    const start = navTabStart(type, type === "settings" ? navPageMemory.settingsStack() : null, type === "search" ? navPageMemory.search()?.view ?? null : null);
+    const apply = () => actions.setModal(start.modal);
     const hs = window.history.state as { action?: unknown } | null;
     if (pageType && (hs?.action === "modal" || hs?.action === "menu")) {
       // 検索⇄設定の切り替え：戻るはそのタブの中だけにする（2026-12-19 本人指示）。
@@ -51,11 +46,11 @@ export function navPageControls(app: MailAppHook) {
       // （タブの最初の画面から戻るとホームへ。lib/navTabHistory.ts）
       const extra = menuHistory.discardAll();
       const inner = modal?.type === "settings" ? Math.max(0, (modal.settingsStack?.length || 1) - 1) : 0;
-      navTabHistory.switchTab((modal?.navDepth || 1) - 1 + inner + extra, entries, apply);
+      navTabHistory.switchTab((modal?.navDepth || 1) - 1 + inner + extra, [start.entry], apply);
       return;
     }
     apply();
-    for (const s of entries) window.history.pushState(s, "", window.location.href);
+    window.history.pushState(start.entry, "", window.location.href);
   };
   const goHome = () => {
     // 検索⇄設定の切り替えで履歴を戻している途中なら、戻り終わったらホームへ（lib/navTabHistory.ts）
