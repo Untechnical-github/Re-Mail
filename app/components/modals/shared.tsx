@@ -4,7 +4,7 @@ import type { Email } from "../../types/email";
 import { checkPlusAlias, plusAliasParts, sanitizePlusTag, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import type { GmailLabel, LabelState } from "../../lib/gmailLabels";
-import { Checkbox, CheckMark, RadioGroup } from "../kit";
+import { Checkbox, CheckMark, RadioGroup, RadioMark } from "../kit";
 
 // タブに出すアカウントの短い名前（名前があれば名前、無ければアドレスの @ より前）
 export function accountTabLabel(account: string, name?: string): string {
@@ -36,9 +36,7 @@ export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onS
   return (
     <div className={`min-h-9 pointer-coarse:min-h-tap py-1 ${disabled ? "opacity-40" : ""}`}>
       <div className="flex items-center gap-3">
-        <label htmlFor={inputId} aria-hidden="true" className={`inline-flex items-center justify-center w-5 h-5 rounded-full border-2 flex-shrink-0 transition-colors ${active ? "border-primary" : "border-line-strong"}`}>
-          {active && <span className="w-2.5 h-2.5 rounded-full bg-primary" />}
-        </label>
+        <RadioMark as="label" htmlFor={inputId} on={active} />
         <div className="flex-1 min-w-0 flex items-center bg-sunken text-sm text-fg-2 rounded px-2 py-1 focus-within:ring-1 focus-within:ring-primary">
           <span className="flex-shrink-0 text-muted">{parts.prefix}</span>
           <input

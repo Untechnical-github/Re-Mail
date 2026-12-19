@@ -1,5 +1,5 @@
 import { useState, useEffect, useContext } from "react";
-import { Button, Checkbox, CheckList, FIELD_INPUT, PickField, RadioGroup, RowIcon, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, Toggle, ToggleRow, type RowIconColor, type RowIconName } from "../kit";
+import { Button, Checkbox, CheckList, RadioMark, FIELD_INPUT, PickField, RadioGroup, RowIcon, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, Toggle, ToggleRow, type RowIconColor, type RowIconName } from "../kit";
 import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type TextField, type TextRule } from "../../lib/filterMatch";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { FilterStep } from "../../types/mail";
@@ -501,7 +501,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                       <button key={l.id} type="button" role="radio" aria-checked={on}
                         onClick={() => { setNewLabelSelected(false); setActions(prev => ({ ...prev, label: l.id })); }}
                         className={`w-full h-11 flex items-center gap-2 px-2 rounded text-left text-sm text-fg-2 hover:bg-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary ${on ? "bg-hover" : ""}`}>
-                        <span aria-hidden="true" className={`inline-flex items-center justify-center w-5 h-5 rounded-full border-2 flex-shrink-0 ${on ? "border-primary" : "border-line-strong"}`}>{on && <span className="w-2.5 h-2.5 rounded-full bg-primary" />}</span>
+                        <RadioMark on={on} />
                         <LabelDot label={l} />
                         <span className="flex-1 min-w-0 truncate">{l.name}</span>
                       </button>
@@ -511,8 +511,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                   <div className={`w-full h-11 flex items-center gap-2 px-2 rounded text-left text-sm text-fg-2 hover:bg-hover focus-within:ring-1 focus-within:ring-primary ${newLabelSelected ? "bg-hover" : ""}`}>
                     <button type="button" role="radio" aria-checked={newLabelSelected} aria-label="新しいラベルを作って付ける"
                       onClick={() => { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
-                      className={`inline-flex items-center justify-center w-5 h-5 rounded-full border-2 flex-shrink-0 ${newLabelSelected ? "border-primary" : "border-line-strong"}`}>
-                      {newLabelSelected && <span className="w-2.5 h-2.5 rounded-full bg-primary" />}
+                      className="inline-flex flex-shrink-0">
+                      <RadioMark on={newLabelSelected} />
                     </button>
                     <span aria-hidden="true" className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: "var(--rm-faint)" }} />
                     <input value={newLabelName} maxLength={225} placeholder="新しいラベルの名前" aria-label="新しいラベルの名前"

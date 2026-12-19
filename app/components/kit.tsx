@@ -122,10 +122,10 @@ export function SwitchMark({ checked, disabled }: { checked: boolean; disabled?:
 export function CheckMark({ state, className }: { state: CheckState | boolean; className?: string }) {
   const s: CheckState = state === true ? "all" : state === false ? "none" : state;
   return (
-    <span aria-hidden="true" className={cx("inline-flex items-center justify-center w-5 h-5 rounded-md border-2 flex-shrink-0 transition-colors",
+    <span aria-hidden="true" className={cx("inline-flex items-center justify-center w-6 h-6 rounded-md border-2 flex-shrink-0 transition-colors",
       s === "none" ? "border-line-strong bg-transparent" : "border-primary bg-primary text-white", className)}>
-      {s === "all" && <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 8.5l3 3 6-7" /></svg>}
-      {s === "some" && <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M4 8h8" /></svg>}
+      {s === "all" && <svg viewBox="0 0 16 16" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 8.5l3 3 6-7" /></svg>}
+      {s === "some" && <svg viewBox="0 0 16 16" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M4 8h8" /></svg>}
     </span>
   );
 }
@@ -141,6 +141,14 @@ export function Checkbox({ checked, onChange, label, disabled, className }: { ch
 }
 
 // ---- ラジオ ----
+// 見た目だけのラジオの印（押せる行の中に置く）。ラジオの大きさはここだけで決める（チェックボックスの CheckMark と同じ大きさ）
+export function RadioMark({ on, as: Tag = "span", htmlFor }: { on: boolean; as?: "span" | "label"; htmlFor?: string }) {
+  return (
+    <Tag aria-hidden="true" htmlFor={htmlFor} className={cx("inline-flex items-center justify-center w-6 h-6 rounded-full border-2 flex-shrink-0 transition-colors", on ? "border-primary" : "border-line-strong")}>
+      {on && <span className="w-3 h-3 rounded-full bg-primary" />}
+    </Tag>
+  );
+}
 // text は検索できる選択（searchable）で、入力と照らす文字（label が文字列でないときに付ける）
 export type ChoiceOption<T extends string> = { value: T; label: ReactNode; disabled?: boolean; text?: string };
 export function RadioGroup<T extends string>({ value, options, onChange, label, className }: { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label: string; className?: string }) {
@@ -163,9 +171,7 @@ export function RadioGroup<T extends string>({ value, options, onChange, label, 
           <button key={o.value} ref={el => { refs.current[i] = el; }} type="button" role="radio" aria-checked={on} disabled={o.disabled}
             tabIndex={on || (current < 0 && i === 0) ? 0 : -1} onClick={() => onChange(o.value)}
             className="flex items-center gap-3 min-h-9 pointer-coarse:min-h-tap text-left text-sm text-fg-2 disabled:opacity-40">
-            <span aria-hidden="true" className={cx("inline-flex items-center justify-center w-5 h-5 rounded-full border-2 flex-shrink-0 transition-colors", on ? "border-primary" : "border-line-strong")}>
-              {on && <span className="w-2.5 h-2.5 rounded-full bg-primary" />}
-            </span>
+            <RadioMark on={on} />
             <span className="min-w-0">{o.label}</span>
           </button>
         );
