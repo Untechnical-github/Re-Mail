@@ -46,7 +46,7 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
   return (
     <SheetPage title="送信元のアドレス" onClose={safeBack}>
       <div className="text-xs text-faint mb-4">選んだアドレスで、この相手とのチャットを開きます（やり取りが無ければ新しいチャットになります）。入力中の本文・添付・送信先は引き継ぎ、返信元は外します（スレッドはアドレスごとのチャットにあるため）</div>
-      <div className="mb-4 max-h-[60dvh] overflow-y-auto">
+      <div className="mb-4 max-h-[60dvh] overflow-y-auto overflow-x-hidden">
         {[...new Set(accounts)].map((acc, gi) => (
           <div key={acc} className={`flex flex-col gap-1 ${gi > 0 ? "border-t border-line mt-2 pt-2" : ""}`}>
         {choices.filter(c => c.account === acc).map((c) => {
@@ -64,8 +64,8 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
               <img src={profile?.picture || `/api/avatar?name=${encodeURIComponent(profile?.name || c.account)}`} alt="" referrerPolicy="no-referrer" className="w-7 h-7 rounded-full flex-shrink-0" />
               <div className="min-w-0 flex-1">
                 {profile?.name && <div className="text-sm font-bold text-fg-2 truncate">{profile.name}</div>}
-                <div className={`truncate ${profile?.name ? "text-[11px] text-muted" : "text-sm text-fg-2"}`} title={c.address}>{c.address}</div>
-                {!c.isPrimary && <div className="text-[11px] text-faint truncate">{c.account} のエイリアス</div>}
+                <div className={`break-all ${profile?.name ? "text-[11px] text-muted" : "text-sm text-fg-2"}`} title={c.address}>{c.address}</div>
+                {!c.isPrimary && <div className="text-[11px] text-faint break-all">{c.account} のエイリアス</div>}
               </div>
               <span className="text-[11px] font-bold flex-shrink-0 text-muted">{isCurrent ? "使用中" : needsReauth ? "再ログインが必要" : ""}</span>
             </button>

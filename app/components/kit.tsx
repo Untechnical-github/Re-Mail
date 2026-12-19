@@ -172,7 +172,7 @@ export function RadioGroup<T extends string>({ value, options, onChange, label, 
             tabIndex={on || (current < 0 && i === 0) ? 0 : -1} onClick={() => onChange(o.value)}
             className="flex items-center gap-3 min-h-9 pointer-coarse:min-h-tap text-left text-base text-fg-2 disabled:opacity-40">
             <RadioMark on={on} />
-            <span className="min-w-0">{o.label}</span>
+            <span className="min-w-0 break-all">{o.label}</span>
           </button>
         );
       })}

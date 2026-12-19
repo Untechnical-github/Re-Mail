@@ -192,7 +192,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     <div className="px-3 pt-2 pb-2 border-b border-line flex-shrink-0">
       <PickField label="差出人" value={chosen?.address || fromAddress} footnote="選んだアドレスで、このアドレスのチャットを開く・作ります">
         {(close) => (
-          <div role="group" aria-label="差出人">
+          <div role="group" aria-label="差出人" className="overflow-x-hidden">
             {[...new Set(accounts)].map((acc, i) => {
               // 使っているエイリアス（行で指定したもの）は、アカウントの行の中のエイリアスの行に出すので、一覧には出さない
               const group = choices.filter(c => c.account === acc && !(aliasActive && c.address === customAlias?.address));

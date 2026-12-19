@@ -37,8 +37,8 @@ export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onS
     <div className={`min-h-9 pointer-coarse:min-h-tap py-1 ${disabled ? "opacity-40" : ""}`}>
       <div className="flex items-center gap-3">
         <RadioMark as="label" htmlFor={inputId} on={active} />
-        <div className="flex-1 min-w-0 flex items-center bg-sunken text-base text-fg-2 rounded px-2 py-1.5 focus-within:ring-1 focus-within:ring-primary">
-          <span className="flex-shrink-0 text-muted">{parts.prefix}</span>
+        <div className="flex-1 min-w-0 flex flex-wrap items-center bg-sunken text-base text-fg-2 rounded px-2 py-1.5 focus-within:ring-1 focus-within:ring-primary">
+          <span className="min-w-0 max-w-full break-all text-muted">{parts.prefix}</span>
           <input
             id={inputId}
             type="text"
@@ -55,7 +55,7 @@ export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onS
             onKeyDown={(e) => { if (onSubmit && e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onSubmit(); } }}
             className="flex-1 min-w-[3rem] bg-transparent text-fg-2 focus:outline-none"
           />
-          <span className="flex-shrink-0 text-muted">{parts.suffix}</span>
+          <span className="min-w-0 max-w-full break-all text-muted">{parts.suffix}</span>
         </div>
         {onSubmit && <button type="button" onClick={onSubmit} disabled={disabled || !tag} className="text-xs font-bold px-3 py-1 rounded bg-primary text-white hover:bg-primary-strong disabled:bg-control disabled:text-muted flex-shrink-0">{submitLabel || "指定"}</button>}
       </div>
