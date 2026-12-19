@@ -92,7 +92,7 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
     expect(css).not.toContain("bottom: calc(5.75rem - 4.75rem");
   });
 
-  it("PC新UIはナビバーに「チャットを作成」を置き、一覧の丸い鉛筆ボタンは出さない。境界は幅を変えられる", () => {
+  it("PC新UIはナビバーに「チャットを作成」を置き、一覧の丸い作成ボタンは出さない。境界は幅を変えられる", () => {
     const nav = read("app/components/NavBar.tsx");
     expect(nav).toContain("<span>チャットを作成</span>");
     expect(nav).toContain('type: "compose_new_chat"');

@@ -221,10 +221,6 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       )}
                     </div>
                   )}
-                  {/* 同じ相手への Gmail の下書きがほかにもあるとき（押すと一覧から選べる） */}
-                  {state.gmailDraftOthers > 0 && (
-                    <button onClick={(e) => { e.stopPropagation(); actions.openGmailDraftOthers(); }} className="text-[11px] text-muted hover:text-fg-2 hover:underline mb-1 block">ほかに下書きが{state.gmailDraftOthers}件</button>
-                  )}
                   <div className="flex items-end gap-1.5">
                     <label
                       title="ファイルを添付"

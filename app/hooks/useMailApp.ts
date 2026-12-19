@@ -73,8 +73,8 @@ export type ComposeDialog =
   | { kind: "replyChoice"; reply: ComposeRecipient[]; replyAll: ComposeRecipient[]; onPick: (list: ComposeRecipient[]) => void }
   // Gmail の下書きとこの画面の入力の両方が書き換えられた：どちらを残すか（閉じたら決めずに残す）
   | { kind: "draftConflict"; gmail: { preview: string; date: number }; local: { preview: string; date: number }; onUseGmail: () => void; onUseLocal: () => void }
-  // 「ほかに下書きが○件」から選ぶ
-  | { kind: "draftPicker"; items: DraftChoice[]; onPick: (key: string) => void };
+  // 同じ相手への Gmail の下書きが複数あるときに選ぶ（onDelete は入力欄に出していない下書きを消す）
+  | { kind: "draftPicker"; items: DraftChoice[]; onPick: (key: string) => void; onDelete: (key: string) => void };
 
 export function useMailApp() {
   const { data: session, status, update: updateSession } = useSession();
@@ -1105,6 +1105,15 @@ export function useMailApp() {
     setComposeDialog, showInfoToast, showErrorToast, isMailReady: () => hasLoadedOnceRef.current, isEditorReady: () => !!editorApiRef.current,
   });
   useEffect(() => { draftSyncResultRef.current = gmailInbound.onSyncResult; });
+  // 下書きが複数あるチャットの入力欄を開いたら、先に「下書きを選ぶ」を出す（開くごと・チャットごとに1回）
+  const draftPickerShownRef = useRef<RoomKeyStr | null>(null);
+  useEffect(() => {
+    if (!composeActive || !selectedSender) { draftPickerShownRef.current = null; return; }
+    if (draftPickerShownRef.current === selectedSender) return;
+    draftPickerShownRef.current = selectedSender;
+    if (gmailInbound.othersCount > 0) gmailInbound.openOthersOnCompose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 入力欄を開いたとき・開いたままチャットを移ったときだけ（あとから下書きが届いても入力中に割り込まない）
+  }, [composeActive, selectedSender]);
 
   // 検索結果で選んだメール1件への「返信」：そのチャットを開いてから返信先に決める（返信は開いているチャットの入力欄で行うため）。
   // チャットが開き、そのチャットの下書きの読み戻し（useDrafts.ts。返信先を上書きする）が終わった（draftReadyRoom が合った）ところで一度だけ実行する
@@ -1228,7 +1237,7 @@ export function useMailApp() {
       notifyStatus: notify.notifyStatus, notifyAccounts: notify.notifyAccounts, notifyEnabled: notify.notifyEnabled, notifyPermission: notify.notifyPermission, notifySubscribed: notify.notifySubscribed, notifyBusy: notify.notifyBusy, notifyError: notify.notifyError,
       isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, uiPrefs, resolvedTheme, accountSettings, commonMailSettings,
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
-      replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOthers: gmailInbound.othersCount, gmailDraftOrphans: gmailInbound.orphans,
+      replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOrphans: gmailInbound.orphans,
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
       revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, vacationByAccount: gmailSettings.vacationByAccount, unconvertibleFilters, labelsByAccount,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
@@ -1249,7 +1258,7 @@ export function useMailApp() {
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
       loadVacation: gmailSettings.loadVacation, saveVacation: gmailSettings.saveVacation, saveSendAs: gmailSettings.saveSendAs,
       setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, applyLabelsToIds,
-      handleSend, openGmailDraftOthers: gmailInbound.openOthers, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
+      handleSend, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, backToChatList, closeChat, exitAfterAction, enterSelectionMode, executeBatchMove,
 
       setChatCacheLimit,

@@ -12,20 +12,15 @@ import { CHAT_SWIPE_ACTION_CHOICES, DEFAULT_CHAT_SWIPE, STARTUP_TAB_CHOICES, ord
 import { useUiVariant } from "../../hooks/useUiVariant";
 import { clampDragOffset, dragRowShift, dragTargetIndex } from "../../lib/sortableDrag";
 import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SheetNavContext, SwitchMark, ToggleRow } from "../kit";
+import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { TabEditModal } from "./TabEdit";
 import { DeleteConfirmModal } from "./ConfirmModals";
 
-// 編集・削除のアイコン（フィルター一覧と同じ。FilterTool.tsx）
-const EditIcon = () => (
-  <svg aria-hidden="true" viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" /></svg>
-);
-const TrashIcon = () => (
-  <svg aria-hidden="true" viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /></svg>
-);
+// 編集・削除のボタン（フィルター一覧と同じ。FilterTool.tsx。アイコンはアクションバーの名前変更・削除と同じ）
 function IconAction({ label, danger, onClick, children }: { label: string; danger?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick}
-      className={`w-11 h-11 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover ${danger ? "text-danger-fg" : "text-primary hover:text-fg"}`}>
+      className={`w-12 h-12 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover ${danger ? "text-danger-fg" : "text-primary hover:text-fg"}`}>
       {children}
     </button>
   );
@@ -307,8 +302,8 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
                 <div className="flex items-center gap-1 min-h-11">
                   <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={k.label}>{k.label}</div>
                   {/* 追加したタブはフィルターと同じく右側に編集・削除ボタン（2026-12-18） */}
-                  {k.custom && <IconAction label="編集" onClick={() => setEditing(k.custom!)}><EditIcon /></IconAction>}
-                  {k.custom && <IconAction label="削除" danger onClick={() => setDeleteTarget(k.custom!)}><TrashIcon /></IconAction>}
+                  {k.custom && <IconAction label="編集" onClick={() => setEditing(k.custom!)}><EditIcon className={ACTION_BAR_ICON} /></IconAction>}
+                  {k.custom && <IconAction label="削除" danger onClick={() => setDeleteTarget(k.custom!)}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>}
                 </div>
                 {/* トグルは境界線の分だけ左に寄せる（2026-12-18） */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5">

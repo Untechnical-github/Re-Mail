@@ -2,7 +2,7 @@
 // - 知る：起動したとき（アカウントごとに drafts.list を1回）と、差分同期で下書きが変わったときだけ一覧を取る。
 //   知らない・変わった下書きだけ中身を取る（同時に3件まで）
 // - 出す：To の最初（無ければ Cc、Bcc）の人との同じアカウント・同じ自分のアドレス（From）の個人チャット。無ければ下書きチャットを作る。
-//   入力欄が既定のままなら黙って入れ、何か書いてあれば「ほかに下書きが○件」に並べる
+//   入力欄が既定のままなら黙って入れ、何か書いてあれば「下書きを選ぶ」に並べる（入力欄を開いたときに出す）
 // - 両方で書き換えたら黙って上書きせず、どちらを残すか聞く。純正で送信・削除されたら入力欄を戻す
 // 中身は Gmail と画面のあいだを通すだけ（D1・ログに残さない）。HTML は入力欄に入れるときに安全化される（composeEditor.ts の load）
 import { gatedFetch } from "../lib/requestGate";
@@ -35,7 +35,7 @@ type DraftFull = GmailDraftMeta & {
   attachments: { filename: string; mimeType: string; size: number }[];
 };
 
-// 「ほかに下書きが○件」の一覧の1件（宛先・件名・本文の冒頭・日時）
+// 「下書きを選ぶ」の一覧の1件（宛先・件名・本文の冒頭・日時）
 export type DraftChoice = { key: string; to: string; subject: string; preview: string; date: number; current: boolean };
 
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp|bmp)$/;
@@ -492,18 +492,19 @@ export function useGmailDraftInbound({
     if (draftChanged || deleted.some(id => known.has(id))) refreshAccount(account);
   };
 
-  // 「ほかに下書きが○件」から選ぶ
-  const openPicker = (room: string) => {
-    const list = others[room] || [];
+  // 下書きを選ぶ（同じ相手への Gmail の下書きがほかにもあるチャットの入力欄を開いたとき）。
+  // auto は入力欄を開いたときに出すもので、ほかの確認画面（返信のしかた など）が出ていればそちらを優先して出さない
+  const openPicker = (room: string, list: GmailDraftMeta[] = others[room] || [], auto = false) => {
     if (!list.length) return;
     void localOf(room).then(local => {
       const items: DraftChoice[] = [
         ...(local && !isDefaultContent(local.content) ? [{ key: "current", to: "", subject: local.content.subject, preview: shortPreview(composeBodyText(local.content.html)), date: nowMs(), current: true }] : []),
         ...list.map(m => ({ key: m.draftId, to: m.to, subject: m.subject, preview: shortPreview(m.snippet), date: m.internalDate, current: false })),
       ];
-      setComposeDialog({
+      const dialog: ComposeDialog = {
         kind: "draftPicker",
         items,
+        onDelete: (key: string) => confirmDelete(room, list, key),
         onPick: (key: string) => {
           if (key === "current") return;
           const meta = list.find(m => m.draftId === key);
@@ -526,14 +527,46 @@ export function useGmailDraftInbound({
             refreshAccount(core.accountOf(room));
           })();
         },
-      });
+      };
+      setComposeDialog(prev => (auto && prev ? prev : dialog));
+    });
+  };
+
+  // 下書きを選ぶ画面で、入力欄に出していない Gmail の下書きを消す（純正の「下書きを破棄」と同じ。Gmail で書き換えられていれば消さない）
+  const confirmDelete = (room: string, list: GmailDraftMeta[], key: string) => {
+    const meta = list.find(m => m.draftId === key);
+    if (!meta) return;
+    const reopen = (rest: GmailDraftMeta[]) => openPicker(room, rest);
+    setComposeDialog({
+      kind: "confirm",
+      message: `この下書き（${meta.subject || "件名なし"}）を Gmail から削除しますか？ 削除すると元に戻せません。`,
+      confirmLabel: "削除する",
+      cancelLabel: "戻る",
+      onCancel: () => reopen(list),
+      onConfirm: () => {
+        void (async () => {
+          const status = await core.deleteGmailDraft(core.accountOf(room), meta.draftId, meta.messageId);
+          const rest = list.filter(m => m.draftId !== meta.draftId);
+          if (status === 200) {
+            setOthers(prev => (prev[room] ? { ...prev, [room]: (prev[room] || []).filter(m => m.draftId !== meta.draftId) } : prev));
+            reopen(rest);
+          } else if (status === 409) {
+            showErrorToast("この下書きはほかの場所で変更されていたため、削除しませんでした。一覧を読み直したので、もう一度確かめてから削除してください。");
+          } else {
+            logWarn("draft.inbound.deleteFailed", { status: status ?? undefined });
+            showErrorToast("下書きを削除できませんでした。通信を確かめて、もう一度お試しください。Gmail の下書きから削除することもできます。");
+          }
+          refreshAccount(core.accountOf(room));
+        })();
+      },
     });
   };
 
   return {
-    // 開いているチャットの「ほかに下書きが○件」
+    // 開いているチャットの、入力欄に出していない Gmail の下書きの数
     othersCount: selectedSender ? (others[selectedSender] || []).length : 0,
-    openOthers: () => { if (selectedSender) openPicker(selectedSender); },
+    // 入力欄を開いたときに「下書きを選ぶ」を出す（ほかの確認画面が出ていれば出さない）
+    openOthersOnCompose: () => { if (selectedSender) openPicker(selectedSender, undefined, true); },
     // アカウントごとの「宛先のない下書き」「扱えない下書き」の数
     orphans,
     onSyncResult,

@@ -1,5 +1,6 @@
 import type { ReactNode, RefObject } from "react";
 import { CheckList, DatePicker, FIELD_INPUT, IconButton, PickField, RadioGroup, RowIcon, SettingsGroup, SettingsRow } from "../kit";
+import { ACTION_BAR_ICON, TrashIcon } from "../ui";
 import type { TextField, TextRule } from "../../lib/filterMatch";
 import { TEXT_FIELD_LABELS } from "../../lib/filterSummary";
 import { ADVANCED_BOX_LABELS, placeChoices, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, parseRangeInput, rangeInverted, type NumberRange, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
@@ -255,7 +256,7 @@ export function ConditionSetList({ sets, onEdit, onDelete, onAdd, max }: { sets:
           <SettingsRow className="flex-1 min-w-0" indicator="modal" onClick={() => onEdit(i)}
             title={summarizeAdvancedSet(s)} desc={i > 0 ? "または" : undefined} />
           <IconButton label="この条件セットを削除" onClick={() => onDelete(i)} className="mr-2 flex-shrink-0 text-danger-fg hover:text-danger-fg">
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /></svg>
+            <TrashIcon className={ACTION_BAR_ICON} />
           </IconButton>
         </div>
       ))}

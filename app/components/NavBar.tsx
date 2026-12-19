@@ -9,7 +9,7 @@ import type { MailAppHook } from "../hooks/useMailApp";
 import { menuHistory } from "../lib/menuHistory";
 import type { NavPage } from "../lib/chatListUi";
 import { Logo } from "./kit";
-import { EditIcon, GearIcon } from "./ui";
+import { GearIcon, PlusIcon } from "./ui";
 
 const HOME_PATH = "M4 11l8-7 8 7v9a1 1 0 01-1 1h-5v-6h-4v6H5a1 1 0 01-1-1z";
 // 選んだタブ：ホームと設定は塗りつぶし、検索は線を太くする（2026-12-19 本人指示）
@@ -71,7 +71,7 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
     { key: "settings", label: "設定", icon: <GearIcon filled={pageType === "settings"} />, active: pageType === "settings", onClick: () => openPage("settings") },
   ] as const;
 
-  // チャットを作成（一覧の丸い鉛筆ボタンと同じ操作。PCの新しいUIでは一覧に丸いボタンを出さず、ここに置く。2026-12-18）
+  // チャットを作成（一覧の丸い＋ボタンと同じ操作。PCの新しいUIでは一覧に丸いボタンを出さず、ここに置く。2026-12-18）
   const openComposeNewChat = () => {
     actions.setModal({ type: "compose_new_chat", targetMode: "current_chat", targets: [] });
     window.history.pushState({ action: "modal" }, "", window.location.href);
@@ -94,7 +94,7 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
         ))}
         <button type="button" onClick={openComposeNewChat}
           className="mt-3 h-12 px-3 rounded-full flex items-center justify-center gap-3 text-base font-bold bg-primary hover:bg-primary-strong text-white transition active:scale-95">
-          <EditIcon className="w-5 h-5" />
+          <PlusIcon className="w-5 h-5" />
           <span>チャットを作成</span>
         </button>
         </div>

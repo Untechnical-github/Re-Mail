@@ -1,5 +1,6 @@
 import { useState, useEffect, useContext } from "react";
 import { Button, Checkbox, CheckList, RadioMark, FIELD_INPUT, PickField, RadioGroup, RowIcon, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, Toggle, ToggleRow, type RowIconColor, type RowIconName } from "../kit";
+import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type TextField, type TextRule } from "../../lib/filterMatch";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { FilterStep } from "../../types/mail";
@@ -24,20 +25,14 @@ const EMPTY_SIZE: SizeInput = { comparison: "larger", value: "", unit: "MB" };
 const sizeInputBytes = (x: SizeInput): number | null => (x.value.trim() ? sizeToBytes(Number(x.value), x.unit) : null);
 const emptyRule = (): TextRule => ({ field: "subject", mode: "contains", keyword: "" });
 
-// 編集・削除のシンプルなアイコン（一覧の文字ボタンの代わり。2026-12-16）
-const EditIcon = () => (
-  <svg aria-hidden="true" viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16zM14 6l3 3" /></svg>
-);
+// 編集・削除のボタン（一覧の文字ボタンの代わり。2026-12-16。アイコンはアクションバーの名前変更・削除と同じ ui.tsx の EditIcon・TrashIcon・大きさ。2026-12-19）
 const SearchIcon = () => (
   <svg aria-hidden="true" viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-);
-const TrashIcon = () => (
-  <svg aria-hidden="true" viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" /></svg>
 );
 function IconAction({ label, danger, onClick, children }: { label: string; danger?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick}
-      className={`w-11 h-11 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover ${danger ? "text-danger-fg" : "text-primary hover:text-fg"}`}>
+      className={`w-12 h-12 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover ${danger ? "text-danger-fg" : "text-primary hover:text-fg"}`}>
       {children}
     </button>
   );
@@ -607,8 +602,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                       {editable && !parseGmailFilter(f) && <div className="text-[11px] text-faint">Gmail の形式で編集します</div>}
                       {!editable && !chatArchiveOf(f) && <div className="text-[11px] text-faint">{f.action?.forward ? "転送を含むため、Re:Mail では編集できません（削除はできます）" : "Re:Mail で設定できない実行・条件を含むため、ここでは削除だけできます"}</div>}
                     </div>
-                    {editable && <IconAction label="編集" onClick={() => openEdit(acc, f)}><EditIcon /></IconAction>}
-                    <IconAction label="削除" danger onClick={() => setDeleteTarget({ account: acc, id: f.id, name: gmailFilterName(f) })}><TrashIcon /></IconAction>
+                    {editable && <IconAction label="編集" onClick={() => openEdit(acc, f)}><EditIcon className={ACTION_BAR_ICON} /></IconAction>}
+                    <IconAction label="削除" danger onClick={() => setDeleteTarget({ account: acc, id: f.id, name: gmailFilterName(f) })}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>
                   </div>
                 );
               })}
@@ -623,7 +618,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                     <div className="text-sm font-bold text-fg truncate">{u.name || "（名前なし）"}</div>
                     <div className="text-[11px] text-faint">Gmail で表せない条件があります：{u.reasons.join("、")}。条件を変えて作り直してください</div>
                   </div>
-                  <IconAction label="削除" danger onClick={() => setDeleteLegacy({ room: u.room, name: u.name || "（名前なし）" })}><TrashIcon /></IconAction>
+                  <IconAction label="削除" danger onClick={() => setDeleteLegacy({ room: u.room, name: u.name || "（名前なし）" })}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>
                 </div>
               ))}
             </div>

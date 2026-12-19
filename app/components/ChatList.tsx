@@ -8,7 +8,7 @@ import { usePaneWidth } from "../hooks/usePaneWidth";
 import { useNavSwipe } from "../hooks/useNavSwipe";
 import { useScrollHide } from "../hooks/useScrollHide";
 import { effectiveScrollHide } from "../lib/scrollHide";
-import { ActionBar, ArchiveIcon, EditIcon, GearIcon, PinIcon, ReadIcon, TrashIcon, UnarchiveIcon, WarningIcon } from "./ui";
+import { ActionBar, ArchiveIcon, GearIcon, PinIcon, PlusIcon, ReadIcon, TrashIcon, UnarchiveIcon, WarningIcon } from "./ui";
 import { Avatar, Badge, Chip, CheckMark, IconButton, Logo } from "./kit";
 import { isShownEmail } from "../lib/visibleBoxes";
 import { latestTabEmail } from "../lib/chatTabEmails";
@@ -753,7 +753,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
               </div>
             </div>
 
-            {/* 一覧の右下の作成ボタン（直径60pxの紫の丸・鉛筆）。チャット一覧を見ているときだけ出す（shouldShowComposeFab） */}
+            {/* 一覧の右下の作成ボタン（直径60pxの紫の丸・＋。2026-12-19 鉛筆から変更）。チャット一覧を見ているときだけ出す（shouldShowComposeFab） */}
             {showComposeFab && !resizable && (
               <button
                 onClick={(e) => {
@@ -767,7 +767,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                   ? "fixed right-4 rm-fab-bottom rm-fab-btn z-40 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center active:scale-95"
                   : `absolute right-4 bottom-[calc(1rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))] z-10 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center transition active:scale-95`}
               >
-                <EditIcon className="w-6 h-6" />
+                <PlusIcon className="w-7 h-7" />
               </button>
             )}
             {resizable && <PaneResizer width={paneWidth} onChange={setPaneWidth} label="チャット一覧とメッセージの境界" />}

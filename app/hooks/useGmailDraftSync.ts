@@ -435,7 +435,7 @@ export function useGmailDraftSync({
         const stale = plan.staleDraft;
         if (!stale) return;
         // 移り先のもとの下書きは、保存と同じ列で消す（並行に動くと競合になる）。移り先の入力は既定だったので、消しても入力は失われない。
-        // 純正で書き換えられていた（409）・消せなかったときは残す（次の読み直しで「ほかに下書きが○件」に出る）
+        // 純正で書き換えられていた（409）・消せなかったときは残す（次の読み直しで「下書きを選ぶ」に出る）
         void enqueueTask(async () => {
           const r = await post({ action: "draftDelete", accountEmail: accountOf(toRoom), draftId: stale.draftId, expectMessageId: stale.messageId });
           if (r.status !== 200 && r.status !== 409) logWarn("draft.carry.delete", { status: r.status ?? undefined, reason: r.data.reason || r.data.error });
