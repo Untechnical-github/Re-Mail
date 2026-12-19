@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
-import { Button, Select, SheetFooter, SheetHeader } from "../kit";
+import { Button, PickField, RadioGroup, Select, SheetFooter, SheetHeader } from "../kit";
 import { PlusAliasInput, SendAsLoadNotice } from "./shared";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
@@ -176,20 +176,22 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const nameOf = (a: string) => (a === mainEmail ? app.auth?.session?.user?.name : profiles?.[a]?.name) || a;
   const reauth = (app.state.reauthNeededAccounts as string[]) || [];
   const accountPicker = isCreate ? (
-    <div className="px-3 pt-2 pb-2 border-b border-line">
-      <div className="text-[11px] font-bold text-faint mb-1.5">差出人</div>
-      <div className="flex flex-wrap gap-1.5">
-        {choices.map(c => (
-          <button
-            key={c.address}
-            title={c.isPrimary ? `${nameOf(c.account)} <${c.address}>` : `${c.address}（${c.account} のエイリアス）`}
-            disabled={reauth.includes(c.account)}
-            onClick={() => setFromChoice(c.address)}
-            className={`text-xs font-bold px-3 min-h-9 pointer-coarse:min-h-tap rounded-full border transition truncate max-w-[260px] disabled:opacity-50 disabled:cursor-not-allowed ${fromAddress === c.address ? "bg-surface border-primary-strong text-primary" : "bg-sunken border-line text-faint hover:text-fg-3"}`}
-          >
-            {c.address}
-          </button>
-        ))}
+    <div className="px-3 pt-2 pb-2 border-b border-line flex-shrink-0">
+      <PickField label="差出人" value={chosen?.address || fromAddress} footnote="選んだアドレスで、このアドレスのチャットを開く・作ります">
+        {(close) => (
+          <RadioGroup
+            label="差出人"
+            value={fromAddress}
+            onChange={(address) => { setFromChoice(address); close(); }}
+            options={choices.map(c => ({
+              value: c.address,
+              disabled: reauth.includes(c.account),
+              label: <>{c.address}{!c.isPrimary && <span className="block text-[11px] text-faint break-all">{c.account} のエイリアス</span>}{reauth.includes(c.account) && <span className="block text-[11px] text-faint">再ログインが必要です</span>}</>,
+            }))}
+          />
+        )}
+      </PickField>
+      <div className="mt-1.5">
         <PlusAliasInput
           accounts={accounts}
           disabled={sendAsStatus.loading.length > 0}
@@ -251,7 +253,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         )}
       </div>
 
-      <div className="p-3 border-b border-line">
+      <div className="p-3 border-b border-line flex-shrink-0">
         <input
           type="text"
           value={search}
