@@ -168,7 +168,16 @@ export function ComposeEditor(props: Props) {
     iframe.addEventListener("load", onLoad);
     // すでに読み終わっていたとき
     if (iframe.contentDocument?.readyState === "complete" && iframe.contentDocument.body) onLoad();
-    return () => { iframe.removeEventListener("load", onLoad); ctrl?.destroy(); ctrlRef.current = null; setReady(false); };
+    return () => {
+      iframe.removeEventListener("load", onLoad);
+      // 知らせの待ち時間のうちに閉じた（メッセージ画面を閉じた・作り直した）ときも、打った分を知らせてから外す（入力を失わない）
+      if (changeTimer.current && ctrl && ctrlRef.current === ctrl) {
+        clearTimeout(changeTimer.current);
+        changeTimer.current = null;
+        cbRef.current.onChange(ctrl.getHtml(), ctrl.getImages());
+      }
+      ctrl?.destroy(); ctrlRef.current = null; setReady(false);
+    };
   }, [srcDoc]);
 
   // 中身の入れ替え
@@ -184,12 +193,15 @@ export function ComposeEditor(props: Props) {
   }, [loadSeq, ready, attachSeq]);
 
   useEffect(() => {
-    apiRef.current = ready && ctrlRef.current ? {
+    const api: ComposeEditorApi | null = ready && ctrlRef.current ? {
       getHtml: () => ctrlRef.current?.getHtml() ?? "",
       getImages: () => ctrlRef.current?.getImages() ?? [],
       setContent: (html, images) => { ctrlRef.current?.setContent(html, images); setHasFoldable(!!ctrlRef.current?.hasFoldable()); },
       focus: () => ctrlRef.current?.focus(),
     } : null;
+    apiRef.current = api;
+    // 外したら（メッセージ画面を閉じた・作り直した）残さない。残すと空の中身を返し、下書きが空で上書きされていた（2026-12-19）
+    return () => { if (apiRef.current === api) apiRef.current = null; };
   }, [ready, apiRef]);
 
   // 下書きの準備ができていない・送信取り消しを待っているあいだは編集させない

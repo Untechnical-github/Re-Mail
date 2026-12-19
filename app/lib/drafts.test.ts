@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isEmptyDraft, hasDraftContent, noteDraftContent, draftContentRooms, subscribeDraftContent } from "./drafts";
+import { isEmptyDraft, hasDraftContent, hasDraftText, noteDraftContent, draftContentRooms, subscribeDraftContent } from "./drafts";
 
 describe("isEmptyDraft", () => {
   const empty = { subject: "", html: "", replyToMessage: null, attachments: [] };
@@ -49,6 +49,21 @@ describe("書式付きの本文", () => {
   it("本文中の画像・表だけでも空ではない", () => {
     expect(isEmptyDraft({ ...empty, html: '<div><img src="cid:ii_abc0"></div>' })).toBe(false);
     expect(hasDraftContent({ ...empty, html: "<table><tr><td>a</td></tr></table>" })).toBe(true);
+  });
+});
+
+describe("hasDraftText（画面に下書きとして出すか）", () => {
+  const empty = { subject: "", html: "" };
+  it("件名か本文があるときだけ出す", () => {
+    expect(hasDraftText(empty)).toBe(false);
+    expect(hasDraftText({ subject: " \n", html: "<div><br></div>" })).toBe(false);
+    expect(hasDraftText({ ...empty, subject: "件名" })).toBe(true);
+    expect(hasDraftText({ ...empty, html: "<div>あ</div>" })).toBe(true);
+  });
+  it("署名・引用だけの本文は書いていないとみなす（返信元・添付だけの下書きも出さない）", () => {
+    const sigOnly = '<div dir="ltr"><div><br></div><span class="gmail_signature_prefix">-- </span><br><div class="gmail_signature">署名</div></div>';
+    expect(hasDraftText({ ...empty, html: sigOnly })).toBe(false);
+    expect(hasDraftText({ ...empty, html: "<table><tr><td>a</td></tr></table>" })).toBe(true);
   });
 });
 

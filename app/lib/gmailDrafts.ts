@@ -237,6 +237,11 @@ export type GmailDraftMeta = {
   from?: string;
 };
 
+// 件名か本文（Gmail の冒頭の文）がある下書きか。どちらも無い下書きは「下書きを選ぶ」に出さない（Gmail には残す。2026-12-19 本人指示）
+export function draftMetaHasText(m: Pick<GmailDraftMeta, "subject" | "snippet">): boolean {
+  return !!m.subject.trim() || !!m.snippet.trim();
+}
+
 // 下書きの宛先（To / Cc / Bcc のヘッダー）から送信先の一覧を作る（壊れた・上限を超えた分は捨てる）
 export function draftRecipients(m: Pick<GmailDraftMeta, "to" | "cc" | "bcc">): ComposeRecipient[] {
   return normalizeRecipients([...recipientsFromHeader(m.to, "to"), ...recipientsFromHeader(m.cc, "cc"), ...recipientsFromHeader(m.bcc, "bcc")]).recipients;

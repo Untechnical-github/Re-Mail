@@ -178,6 +178,7 @@ describe("種類のタブのスライド", () => {
     expect(chatTabSlideFrom("group", "starred")).toBe(1);
     expect(chatTabSlideFrom("custom:abc12345", "individual", ["individual", "group", "starred", "custom:abc12345"])).toBe(-1);
     expect(chatTabSlideFrom("group", "group")).toBe(0);
+    expect(chatTabSlideFrom("attachment", "draft")).toBe(1);
     expect(chatTabSlideFrom("filter", "group")).toBe(0);
   });
 });

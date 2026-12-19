@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { draftFingerprint, planDraftSave, fitsKeepalive, KEEPALIVE_MAX_BYTES, judgeDraftSend, readGmailLink, isRetryableSaveStatus, EMPTY_LINK, draftTargetAddress, draftRecipients, recipientsOrDefault, planDraftReconcile, newestDraft, normalizeDraftCids, normalizedFingerprint, hasUnsavedChanges, planCarriedLink, sentMarkOf, isSentLeftover, type DraftContent, type GmailDraftLink } from "./gmailDrafts";
+import { draftFingerprint, planDraftSave, fitsKeepalive, KEEPALIVE_MAX_BYTES, judgeDraftSend, readGmailLink, isRetryableSaveStatus, EMPTY_LINK, draftTargetAddress, draftRecipients, recipientsOrDefault, planDraftReconcile, newestDraft, normalizeDraftCids, normalizedFingerprint, hasUnsavedChanges, planCarriedLink, sentMarkOf, isSentLeftover, draftMetaHasText, type DraftContent, type GmailDraftLink } from "./gmailDrafts";
 
 const content: DraftContent = { subject: "", html: "<div>本文</div>", images: [], attachments: [], replyToMessage: null, recipients: null };
 
@@ -255,5 +255,14 @@ describe("isSentLeftover（送ったばかりの中身の名残）", () => {
     const m = sentMarkOf(reply);
     expect(isSentLeftover({ ...reply, html: "" }, m)).toBe(true);
     expect(isSentLeftover({ ...reply, html: "", replyToMessage: { id: "m2" } }, m)).toBe(false);
+  });
+});
+
+describe("draftMetaHasText（下書きを選ぶに出すか）", () => {
+  it("件名も本文の冒頭も空白だけなら出さない", () => {
+    expect(draftMetaHasText({ subject: "", snippet: "" })).toBe(false);
+    expect(draftMetaHasText({ subject: "  ", snippet: "\n " })).toBe(false);
+    expect(draftMetaHasText({ subject: "件名", snippet: "" })).toBe(true);
+    expect(draftMetaHasText({ subject: "", snippet: "本文" })).toBe(true);
   });
 });

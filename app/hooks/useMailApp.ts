@@ -281,16 +281,26 @@ export function useMailApp() {
   // 最後に入れた署名（手で書き換えたかを見分けるため。下書きにも残す）
   const insertedSignatureRef = useRef<string | null>(null);
   const composeBodyEmpty = useMemo(() => isComposeBodyEmpty(composeHtml), [composeHtml]);
+  // 最後に知った入力欄の中身（入れ替え・変更の知らせのたびにすぐ書く）。入力欄が無い・準備中（メッセージ画面を閉じた・
+  // 設定や検索を開いた・iframe の読み込み中）のときの currentCompose はこれを返す（空と読んで下書きを空で上書きしないため。2026-12-19）
+  const composeLatestRef = useRef<{ html: string; images: InlineImage[] }>({ html: "", images: [] });
   const loadCompose = (html: string, images: InlineImage[]) => {
+    composeLatestRef.current = { html, images };
     setComposeHtml(html);
     setComposeImages(images);
     setEditorLoad(prev => ({ seq: prev.seq + 1, html, images }));
   };
-  const onEditorChange = (html: string, images: InlineImage[]) => { setComposeHtml(html); setComposeImages(images); };
+  // 入れ替えの中身も今の入力に合わせる（番号は変えない）。入力欄を開き直したとき（作り直したとき）に、最後に読み込んだ中身でなく打った中身を出すため
+  const onEditorChange = (html: string, images: InlineImage[]) => {
+    composeLatestRef.current = { html, images };
+    setComposeHtml(html);
+    setComposeImages(images);
+    setEditorLoad(prev => (prev.html === html && prev.images === images ? prev : { ...prev, html, images }));
+  };
   // 今の入力欄の中身（知らせの待ち時間のあいだに打った分も含める）
   const currentCompose = (): { html: string; images: InlineImage[] } => {
     const api = editorApiRef.current;
-    return api ? { html: api.getHtml(), images: api.getImages() } : { html: composeHtml, images: composeImages };
+    return api ? { html: api.getHtml(), images: api.getImages() } : composeLatestRef.current;
   };
   const [isSending, setIsSending] = useState(false);
   const [replyToMessage, setReplyToMessage] = useState<Email | null>(null);
@@ -925,6 +935,9 @@ export function useMailApp() {
     if (chatTab === "important") return importantSenderList;
     if (chatTab === "unread") return unreadSenderList;
     if (chatTab === "attachment") return attachmentSenderList;
+    // 下書きタブ：件名か本文のある下書きがあるチャット（個人・グループ・作成中のチャット。並びは一覧と同じ。lib/drafts.ts の hasDraftText）。
+    // メッセージ画面は個人チャットと同じ（tabEmailFilter は null）
+    if (chatTab === "draft") return allTabsSenderList.filter(r => draftContentRooms.has(r));
     if (chatTab === "otp") return otpSenderList;
     if (chatTab === "promotions" || chatTab === "social" || chatTab === "forums" || chatTab === "updates") return categorySenderLists[chatTab as CategoryTab];
     const ref = parseLabelTab(chatTab);

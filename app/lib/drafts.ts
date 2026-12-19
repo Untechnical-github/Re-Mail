@@ -57,7 +57,13 @@ export function hasDraftContent(d: Pick<ComposeDraft, "subject" | "html" | "repl
   return !!d.subject.trim() || hasBody(d.html) || !!d.replyToMessage || d.attachments.length > 0;
 }
 
-// 中身のある下書き（hasDraftContent）があるチャット。チャット一覧の「下書きあり」に使う（README §14.3）。
+// 件名か本文（署名・引用を除く）が書いてあるか。下書きとして画面に出す（一覧の「下書きあり」・下書きタブ・下書きを選ぶ）のはこれだけ
+// （返信元・添付・送信先だけの下書きは出さない。2026-12-19 本人指示）。端末の下書き自体は hasDraftContent の決まりのまま残す
+export function hasDraftText(d: Pick<ComposeDraft, "subject" | "html">): boolean {
+  return !!d.subject.trim() || hasBody(d.html);
+}
+
+// 件名か本文のある下書き（hasDraftText）があるチャット。チャット一覧の「下書きあり」と下書きタブに使う（README §14.3）。
 // 端末の下書きを書き換える所（保存・同期の状態の書き換え・削除）でここも合わせ、変わったら知らせる。中身は持たずチャットの複合キーだけ
 let contentRooms: ReadonlySet<string> = new Set<string>();
 const contentListeners = new Set<() => void>();
@@ -89,7 +95,7 @@ export async function scanDraftContent(): Promise<void> {
   try { keys = (await store.keys()).slice(0, DRAFT_CONTENT_SCAN_LIMIT); } catch { return; }
   for (const room of keys) {
     const d = await loadDraft(room);
-    noteDraftContent(room, !!d && hasDraftContent(d));
+    noteDraftContent(room, !!d && hasDraftText(d));
   }
 }
 
@@ -152,7 +158,7 @@ export function saveDraft(room: string, given: ComposeDraft): Promise<boolean> {
     }
     if (isEmptyDraft(draft) && !draft.gmail?.draftId) await store.removeItem(room);
     else await store.setItem(room, draft);
-    noteDraftContent(room, hasDraftContent(draft));
+    noteDraftContent(room, hasDraftText(draft));
     return true;
   } catch {
     // 端末の容量不足などで保存できなかった（呼び出し側で利用者に伝える）
@@ -171,7 +177,7 @@ export function updateDraftLink(room: string, link: GmailDraftLink): Promise<voi
     const next = { ...d, gmail: link };
     if (isEmptyDraft(next) && !link.draftId) await store.removeItem(room);
     else await store.setItem(room, next);
-    noteDraftContent(room, hasDraftContent(next));
+    noteDraftContent(room, hasDraftText(next));
   } catch { /* 書けなくても、次の保存でもう一度 Gmail と合わせる */ }
   });
 }

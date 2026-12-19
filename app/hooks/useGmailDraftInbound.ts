@@ -11,12 +11,12 @@ import type { Email } from "../types/email";
 import type { InlineImage } from "../lib/composeEditor";
 import { recipientsFromHeader, type ComposeRecipient } from "../lib/composeRecipients";
 import { type RoomKeyStr } from "../lib/roomKey";
-import { loadDraft, saveDraft, removeDraft, draftRooms, type ComposeDraft } from "../lib/drafts";
+import { loadDraft, saveDraft, removeDraft, draftRooms, hasDraftText, type ComposeDraft } from "../lib/drafts";
 import { textToComposeHtml, signatureOf, composeBodyText, composeHtmlToText, normalizeComposeHtml, COMPOSE_LIMITS } from "../lib/composeHtml";
 import { replySubjectFor } from "../lib/replyCompose";
 import { headersOf } from "../lib/outgoingMail";
 import {
-  EMPTY_LINK, draftFingerprint, normalizedFingerprint, hasUnsavedChanges, isDefaultContent, planDraftReconcile, draftTargetAddress, draftRecipients, recipientsOrDefault, newestDraft, normalizeDraftCids, sentMarkOf, isSentLeftover,
+  EMPTY_LINK, draftFingerprint, normalizedFingerprint, hasUnsavedChanges, isDefaultContent, planDraftReconcile, draftTargetAddress, draftRecipients, recipientsOrDefault, newestDraft, normalizeDraftCids, sentMarkOf, isSentLeftover, draftMetaHasText,
   type GmailDraftMeta, type GmailDraftLink, type LocalDraftState,
 } from "../lib/gmailDrafts";
 import { logWarn } from "../lib/safeLog";
@@ -197,7 +197,8 @@ export function useGmailDraftInbound({
       return "dropped";
     }
     if (opts.expectNfp !== undefined && (await currentNfp(room)) !== opts.expectNfp) return "stale";
-    if (opts.newChat) latest.current.addDraftChat(room);
+    // 件名も本文も無い下書きのためにチャットを作らない（一覧に出さない。中身は端末と Gmail に残す）
+    if (opts.newChat && hasDraftText(content)) latest.current.addDraftChat(room);
     if (core.isOpen(room)) {
       // 開いているチャット：入力欄を入れ替える（入力欄が整えたあとの中身を、少しあとで「保存済み」とみなす）
       setReplySubject(content.subject);
@@ -494,11 +495,13 @@ export function useGmailDraftInbound({
 
   // 下書きを選ぶ（同じ相手への Gmail の下書きがほかにもあるチャットの入力欄を開いたとき）。
   // auto は入力欄を開いたときに出すもので、ほかの確認画面（返信のしかた など）が出ていればそちらを優先して出さない
-  const openPicker = (room: string, list: GmailDraftMeta[] = others[room] || [], auto = false) => {
+  // 件名も本文も無い下書きは出さない（Gmail には残す）
+  const openPicker = (room: string, all: GmailDraftMeta[] = others[room] || [], auto = false) => {
+    const list = all.filter(draftMetaHasText);
     if (!list.length) return;
     void localOf(room).then(local => {
       const items: DraftChoice[] = [
-        ...(local && !isDefaultContent(local.content) ? [{ key: "current", to: "", subject: local.content.subject, preview: shortPreview(composeBodyText(local.content.html)), date: nowMs(), current: true }] : []),
+        ...(local && hasDraftText(local.content) ? [{ key: "current", to: "", subject: local.content.subject, preview: shortPreview(composeBodyText(local.content.html)), date: nowMs(), current: true }] : []),
         ...list.map(m => ({ key: m.draftId, to: m.to, subject: m.subject, preview: shortPreview(m.snippet), date: m.internalDate, current: false })),
       ];
       const dialog: ComposeDialog = {
@@ -564,7 +567,7 @@ export function useGmailDraftInbound({
 
   return {
     // 開いているチャットの、入力欄に出していない Gmail の下書きの数
-    othersCount: selectedSender ? (others[selectedSender] || []).length : 0,
+    othersCount: selectedSender ? (others[selectedSender] || []).filter(draftMetaHasText).length : 0,
     // 入力欄を開いたときに「下書きを選ぶ」を出す（ほかの確認画面が出ていれば出さない）
     openOthersOnCompose: () => { if (selectedSender) openPicker(selectedSender, undefined, true); },
     // アカウントごとの「宛先のない下書き」「扱えない下書き」の数
