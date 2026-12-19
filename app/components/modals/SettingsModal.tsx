@@ -1,6 +1,7 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { signOut } from "next-auth/react";
 import type { FilterStep, SettingsPage } from "../../types/mail";
+import { navPageMemory } from "../../lib/navPageMemory";
 import { menuHistory } from "../../lib/menuHistory";
 import { settingsDepthOf } from "../../lib/mailAppHelpers";
 import { markProgrammaticDocumentScroll } from "../../lib/scrollPosition";
@@ -51,6 +52,17 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
   // 設定の「横スライドの動作」でナビゲーションバーを選んだとき、横スライドでホーム・検索・設定を行き来する（新しいUIだけ。2026-12-19）
   const navSwipe = useNavSwipe(app, page && !legacy && effectiveSwipeMode(app.state.uiPrefs.swipeTabs, true) === "nav");
   const navSwipeHandlers = { onTouchStart: navSwipe.onTouchStart, onTouchMove: navSwipe.onTouchMove, onTouchEnd: () => { navSwipe.onTouchEnd(); }, onTouchCancel: navSwipe.onTouchCancel };
+  // 画面を閉じるとき（ナビバーでホーム・検索へ移るなど）、開いていた画面の積み重ねとスクロール位置を覚え、
+  // ナビバーで設定へ戻ったら同じ画面・位置から出す（新しいUIだけ。lib/navPageMemory.ts。2026-12-19 本人指示）。
+  // 閉じる前の DOM が残っているうちに読むため layout effect の後始末で
+  const navSaveRef = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    navSaveRef.current = page && !legacy && modal?.type === "settings" ? () => {
+      navPageMemory.saveSettingsStack(modal.settingsStack);
+      navPageMemory.captureScroll("settings", effectiveScrollHide(scrollHide, true, app.state.isMobile).documentScroll);
+    } : null;
+  });
+  useLayoutEffect(() => () => { navSaveRef.current?.(); }, []);
   if (modal?.type !== "settings") return null;
   const stack: SettingsPage[] = modal.settingsStack && modal.settingsStack.length > 0 ? modal.settingsStack : [ROOT];
   const href = () => window.location.href;

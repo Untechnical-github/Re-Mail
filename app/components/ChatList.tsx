@@ -115,6 +115,9 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   // 長押しタイマー・自動スクロールのコールバックから最新の選択状態と操作を使う
   const latestRef = useRef({ selectedIds: state.selectedIds, selectionMode: state.selectionMode, actions });
   useEffect(() => { latestRef.current = { selectedIds: state.selectedIds, selectionMode: state.selectionMode, actions }; });
+  // 一覧を閉じるとき（ナビバーで検索・設定へ移るなど）今の位置を覚え、ホームへ戻ったら同じ位置から出す（2026-12-19。
+  // 閉じる前の DOM が残っているうちに読むため layout effect の後始末で）
+  useLayoutEffect(() => () => { latestRef.current.actions.rememberChatListScroll(); }, []);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 長押し・スワイプのあとに来るクリックでチャットを開かない
   const suppressClickRef = useRef(false);

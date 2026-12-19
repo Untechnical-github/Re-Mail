@@ -188,7 +188,8 @@ export function RadioGroup<T extends string>({ value, options, onChange, label, 
 // columnHeader は PC の新しいUIのカラムのヘッダーの形（2026-12-18 本人指示）：
 // ナビゲーションバーの右隣の画面（チャット一覧・検索の条件・設定の最初の画面）は "none"（「＜」もヘッダーも出さない）、
 // その右隣の画面（メッセージ・検索結果・設定の次の画面）は "back"（ヘッダーと「＜」を出し、最後はその画面を閉じる）
-export type SheetNav = { closeAll: () => void; page?: boolean; columnHeader?: "none" | "back"; appHeader?: boolean; documentScroll?: boolean; legacyPage?: boolean };
+// inSheet は普通の画面の上に重ねたシートの中（ナビバーで行き来したときに戻すスクロール位置の対象にしない）
+export type SheetNav = { closeAll: () => void; page?: boolean; columnHeader?: "none" | "back"; appHeader?: boolean; documentScroll?: boolean; legacyPage?: boolean; inSheet?: boolean };
 export const SheetNavContext = createContext<SheetNav | null>(null);
 
 // ---- シート（スマホは下から、PC は中央のダイアログ） ----
@@ -225,7 +226,7 @@ export function Sheet({ open = true, onClose, label, className, children, z = "z
           "rounded-t-[20px] sm:rounded-card pb-[env(safe-area-inset-bottom)] sm:pb-0 rm-sheet-in touch-auto", className)}
         onClick={(e) => e.stopPropagation()}>
         <div aria-hidden="true" className="sm:hidden mx-auto mt-2 mb-1 w-9 h-1 rounded-full bg-line-strong flex-shrink-0" />
-        <SheetNavContext.Provider value={parentNav ? { ...parentNav, columnHeader: undefined, appHeader: false, documentScroll: false, legacyPage: false } : parentNav}>
+        <SheetNavContext.Provider value={parentNav ? { ...parentNav, columnHeader: undefined, appHeader: false, documentScroll: false, legacyPage: false, inSheet: true } : parentNav}>
           {children}
         </SheetNavContext.Provider>
       </div>
@@ -304,6 +305,8 @@ export function SheetPage({ title, onBack, onClose, footer, children, bodyClassN
   const nav = useContext(SheetNavContext);
   const documentScroll = nav?.documentScroll;
   const legacyPage = nav?.legacyPage;
+  // 新しいUIの画面（設定）の枠の中のスクロール。ナビバーで行き来して戻ったとき同じ位置から出す（lib/navPageMemory.ts）
+  const navScroll = nav?.page && !nav.inSheet && !documentScroll ? (nav.columnHeader ?? "main") : undefined;
   return (
     <>
       <SheetHeader title={title} onBack={onBack} onClose={onClose} />
@@ -311,7 +314,7 @@ export function SheetPage({ title, onBack, onClose, footer, children, bodyClassN
           中身が Safari のツールバーの下まで広がり、スクロールでツールバーが隠れる（2026-12-18） */}
       <div className={documentScroll
         ? cx((bodyClassName ?? "px-4 pt-2").replace(/\bpb-[^\s]+/g, ""), legacyPage ? "pb-[calc(6rem+env(safe-area-inset-bottom))]" : "pb-[calc(10rem+env(safe-area-inset-bottom))]")
-        : cx("flex-1 min-h-0 overflow-y-auto overscroll-contain", bodyClassName ?? "px-4 pt-2 pb-4")}>{children}</div>
+        : cx("flex-1 min-h-0 overflow-y-auto overscroll-contain", bodyClassName ?? "px-4 pt-2 pb-4")} data-nav-scroll={navScroll}>{children}</div>
       {footer}
     </>
   );

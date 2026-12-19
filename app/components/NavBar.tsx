@@ -7,6 +7,7 @@
 // スクロールの動きに追随して少しずつ引っ込める（2026-12-18。進み具合は --rm-nav-progress）
 import type { MailAppHook } from "../hooks/useMailApp";
 import { menuHistory } from "../lib/menuHistory";
+import { navPageMemory } from "../lib/navPageMemory";
 import type { NavPage } from "../lib/chatListUi";
 import { Logo } from "./kit";
 import { GearIcon, PlusIcon } from "./ui";
@@ -32,13 +33,20 @@ export function navPageControls(app: MailAppHook) {
   const openPage = (type: "search" | "settings") => {
     if (pageType === type) return;
     // 検索⇄設定の切り替えも履歴に積む（戻るで前の画面へ。modalAfterPop）。
-    // 設定から検索へ移るときは設定の画面の積み重ねを持っていき、戻ったら続きから出す
+    // 設定から検索へ移るときは設定の画面の積み重ねを持っていき、戻ったら続きから出す。
+    // ナビバーで設定へ移るときは、前に離れたときの画面の積み重ねから出す（lib/navPageMemory.ts。2026-12-19 本人指示）。
+    // 積み重ねの分だけ深さ付きの履歴を積み、← ・ブラウザバックで1画面ずつ戻れるようにする
+    const restoredStack = type === "settings" ? navPageMemory.settingsStack() : null;
     actions.setModal({
       type, targetMode: "all_chats", targets: [],
       ...(type === "search" && modal?.type === "settings" && modal.settingsStack ? { settingsStack: modal.settingsStack } : {}),
+      ...(restoredStack ? { settingsStack: restoredStack } : {}),
       navDepth: pageType ? (modal?.navDepth || 1) + 1 : 1,
     });
-    window.history.pushState({ action: "modal", page: type, ...(type === "settings" ? { settingsDepth: 0 } : {}) }, "", window.location.href);
+    const depth = restoredStack ? restoredStack.length : 1;
+    for (let i = 0; i < depth; i++) {
+      window.history.pushState({ action: "modal", page: type, ...(type === "settings" ? { settingsDepth: i } : {}) }, "", window.location.href);
+    }
   };
   const goHome = () => {
     if (pageType) {

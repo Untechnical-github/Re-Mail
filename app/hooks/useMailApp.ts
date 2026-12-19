@@ -838,6 +838,11 @@ export function useMailApp() {
     switchAccountTab(tab, false);
   };
   const accountTabScrollTop = (tab: string): number => accountTabScrollRef.current[`${tab}\n${activeChatTab}`] || 0;
+  // 一覧を閉じる（ナビバーで検索・設定へ移る・チャットを開く）ときに今の位置を覚え、ホームへ戻ったら同じ位置から出す（2026-12-19）
+  const rememberChatListScroll = () => {
+    const el = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
+    if (el) accountTabScrollRef.current[`${activeAccountTab}\n${activeChatTab}`] = scrollTopOf(el as HTMLElement);
+  };
   useEffect(() => {
     requestAnimationFrame(() => {
       const el = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
@@ -1254,7 +1259,7 @@ export function useMailApp() {
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter, findBarDirection,
     },
     actions: {
-      setUiPrefs, setAccountSetting, alwaysLoadImagesFor, neverLoadImagesFor, setCommonMailSetting, changeChatTab, changeAccountTab, accountTabScrollTop,
+      setUiPrefs, setAccountSetting, alwaysLoadImagesFor, neverLoadImagesFor, setCommonMailSetting, changeChatTab, changeAccountTab, accountTabScrollTop, rememberChatListScroll,
       ownAddressesFor, ownBookFor, roomOwnAddress, ownAddressOfEmail, ownContextOf,
       setReplySubject, onEditorChange, clearReplyTarget, openDraftPicker: gmailInbound.openPickerFromInput, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
       setRevealedCrossPrompts, updateChatConfig, setSelectedSender,

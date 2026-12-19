@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo, type TouchEvent } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, type TouchEvent } from "react";
 import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, CloseIcon, ReadIcon, StarIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
 import { searchTapActionOf } from "../../lib/syncedSettings";
 import { searchBoxDefaults } from "../../lib/visibleBoxes";
@@ -30,6 +30,7 @@ import { Avatar, Button, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, Sh
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { menuHistory } from "../../lib/menuHistory";
 import { searchResume } from "../../lib/searchResume";
+import { navPageMemory } from "../../lib/navPageMemory";
 import { markProgrammaticDocumentScroll } from "../../lib/scrollPosition";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../../lib/chatListUi";
 
@@ -57,16 +58,18 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const mainEmail = session?.user?.email || "";
   const searchAccountList: string[] = [mainEmail, ...linkedAccounts];
 
-  const [keyword, setKeyword] = useState("");
+  // 新しいUIでナビバーから検索へ戻ったときは、離れたときの条件・結果・画面から出す（lib/navPageMemory.ts。2026-12-19 本人指示）
+  const [navInit] = useState(() => (page && !legacy ? navPageMemory.search() : null));
+  const [keyword, setKeyword] = useState(navInit?.keyword ?? "");
   // 対象（相手の名前／…をチェックボックスで複数。null は全部＝既定。lib/searchPick.ts）と含む／含まない。キーワードが空のときは効かない（詳細条件だけで探す）
-  const [targetPick, setTargetPick] = useState<SearchTarget[] | null>(null);
-  const [advanced, setAdvanced] = useState<AdvancedCriteria>(EMPTY_ADVANCED);
+  const [targetPick, setTargetPick] = useState<SearchTarget[] | null>(navInit ? navInit.targetPick : null);
+  const [advanced, setAdvanced] = useState<AdvancedCriteria>(navInit?.advanced ?? EMPTY_ADVANCED);
   // 添付ファイル名は添付ファイルを「あり」にしなくても選べる。既定は全部選択
   const targetChoices = searchTargetChoices();
   const targets = pickedOf(targetPick, targetChoices);
-  const [mode, setMode] = useState<SearchMode>("contains");
+  const [mode, setMode] = useState<SearchMode>(navInit?.mode ?? "contains");
   // 検索ボタン（か Enter）を押した時点の条件。結果はこれだけで決まり、押すまで（開いた直後も）出さない。押した後に入力を変えても、次に押すまで変わらない
-  const [applied, setApplied] = useState<AppliedSearch | null>(null);
+  const [applied, setApplied] = useState<AppliedSearch | null>(navInit?.applied ?? null);
   // 場所の絞り込みの初期値は、表示中の場所にアーカイブを足したもの（アーカイブしたチャットは検索から開くため。visibleBoxes.ts の searchBoxDefaults）
   // 場所は「詳細条件」の中で選ぶ（何も選ばなければすべての場所）。初期値から変えただけでも探せる（下の canSearch）
   // 場所の選択肢に送信済みは無い（方向で選ぶ）。初期値のまま探すときだけ、一覧に出している送信済みも含める（searchBoxesWithSent）
@@ -75,19 +78,19 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     return (Object.keys(SEARCH_BOX_LABELS) as BoxKey[]).filter(k => d[k]);
   };
   const defaultBoxes = (): BoxKey[] => defaultBoxesAll().filter(k => k !== "sent");
-  const [boxes, setBoxes] = useState<BoxKey[]>(defaultBoxes);
+  const [boxes, setBoxes] = useState<BoxKey[]>(() => (navInit ? navInit.boxes as BoxKey[] : defaultBoxes()));
   const searchBoxes = searchBoxesWithSent(boxes, defaultBoxes(), checkSent) as BoxKey[];
   // 自分のアドレスの選択（README §14.7。アカウントのチェックの代わり。主アドレス・sendAs・受信専用をアカウントをまたいで並べる）。
   // 選んだアドレスでメールを絞り、選んだアドレスのアカウントだけを探す。チェックボックスで複数選び、全部（null。既定・開くたび）なら絞らない（lib/searchMarks.ts・searchPick.ts）
-  const [addrPick, setAddrPick] = useState<string[] | null>(null);
+  const [addrPick, setAddrPick] = useState<string[] | null>(navInit ? navInit.addrPick : null);
   const addressOptions = searchAddressOptions(searchAccountList, (a) => app.actions.ownAddressesFor(a) as string[]);
   const addressValues = addressOptions.map(o => o.address);
   const addrFilter = pickFilter(addrPick, addressValues);
   // 各区分で6件目以降を折りたたむかどうか（区分ごと）
-  const [expandedAllSections, setExpandedAllSections] = useState<Record<string, boolean>>({});
+  const [expandedAllSections, setExpandedAllSections] = useState<Record<string, boolean>>(navInit?.expandedAllSections ?? {});
   // タブの条件（README §14.7。lib/searchTab.ts。2026-12-16 にカテゴリ・スター・重要マーク・ラベルの条件の代わりに置いた）。チェックボックスで複数、null は全部（既定。絞らない）。
   // 非表示にしたタブも選べる。選んだタブのどれかに出るチャットと、どれかのタブで見えるメールだけを結果に出す
-  const [tabPick, setTabPick] = useState<string[] | null>(null);
+  const [tabPick, setTabPick] = useState<string[] | null>(navInit ? navInit.tabPick : null);
   const tabChoices = searchTabChoices(
     app.state.customTabs.map(t => ({ value: customTabValue(t.id), label: customTabName(t) })),
     app.state.hiddenTabs as string[],
@@ -97,7 +100,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const pickedTabs = pickFilter(tabPick, tabValues);
   // 詳細条件（README §14.7。以前の Re:Mail 独自フィルターの条件。タブと共通の部品）。テキスト条件は無い（キーワードの欄と対象の選択が代わり）
   // 画面は条件（キーワード・対象・詳細条件。詳細条件も常に表示）と結果専用画面の2つ。検索ボタンで結果へ、← とブラウザバックで条件へ、× で閉じる（lib/searchRun.ts）
-  const [view, setView] = useState<SearchView>("conditions");
+  const [view, setView] = useState<SearchView>(navInit?.view ?? "conditions");
   const set0: AdvancedSet = advanced.conditionSets[0] || {};
   const putSet0 = (next: AdvancedSet) => setAdvanced({ conditionSets: Object.keys(next).length > 0 ? [next] : [] });
   // 検索は条件セット1つだけ（OR を使わない）
@@ -141,6 +144,17 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     window.scrollTo(0, 0);
   }, [documentScroll, view]);
 
+  // 画面を閉じるとき（ナビバーでホーム・設定へ移る・チャットを開くなど）、条件・結果・画面とスクロール位置を覚える。
+  // 閉じる前の DOM が残っているうちに読むため layout effect の後始末で（新しいUIだけ。lib/navPageMemory.ts）
+  const navSaveRef = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => {
+    navSaveRef.current = navPage ? () => {
+      navPageMemory.saveSearch({ keyword, targetPick, advanced, mode, applied, boxes, addrPick, tabPick, expandedAllSections, view });
+      navPageMemory.captureScroll("search", documentScroll);
+    } : null;
+  });
+  useLayoutEffect(() => () => { navSaveRef.current?.(); }, []);
+
   // 転送の宛先選択（検索のシートの上に重ねる画面。開いている間は履歴を1つ積み、ブラウザバックは ← と同じ）
   const [forwardMsg, setForwardMsg] = useState<Email | null>(null);
   useEffect(() => {
@@ -183,8 +197,13 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       const hasEntry = window.history.state?.action === "menu";
       adoptResultsEntryRef.current = f.view === "results" && hasEntry;
       setResumeEpoch(n => n + 1);
+      // スクロール位置は従来どおり戻さない（ナビバーで戻したときだけ戻す）
+      navPageMemory.forgetScroll("search");
       return;
     }
+    // ナビバーで戻ってきたときは、最初に描いたときに戻した条件・結果をそのまま使う（入力欄にもフォーカスしない）。
+    // 新しいUIの検索は検索の間だけ置く画面なので、この effect は開くたびに作り直した画面で動く
+    if (navInit) return;
     setKeyword("");
     setTargetPick(null);
     setMode("contains");
@@ -696,7 +715,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const inResults = view === "results" && !!applied;
   const conditionContent = (<>
         <SheetHeader title="検索" />
-        <div className={documentScroll ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "flex-1 overflow-y-auto overscroll-contain min-h-0"}>
+        <div className={documentScroll ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "flex-1 overflow-y-auto overscroll-contain min-h-0"} data-nav-scroll={navPage && !documentScroll ? "conditions" : undefined}>
           {/* 「キーワード」の見出しの下に欄、その下に∨[対象]・∨[含む／含まない]。上に余白を取り、フォーカスの輪がスクロール領域の上端で見切れないようにする。
               その下に条件を見出し＋∨[値] で並べる（2026-12-16） */}
           <div className="px-3 pt-2 pb-4 space-y-4">
@@ -736,7 +755,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
         <div className={`${documentScroll ? "sticky rm-below-header" : "relative"} z-10 flex-shrink-0 h-0`}>
           {kind !== null && <div className="absolute inset-x-0 top-0 h-[5rem] bg-app border-b border-line">{renderBulkBar()}</div>}
         </div>
-        <div data-search-results className={documentScroll ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "flex-1 overflow-y-auto overscroll-contain min-h-0"}
+        <div data-search-results className={documentScroll ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "flex-1 overflow-y-auto overscroll-contain min-h-0"} data-nav-scroll={navPage && !documentScroll ? "results" : undefined}
           onScroll={(e) => {
             // 宛先・アドレス・件名・本文いずれも、まだ読み込んでいないチャットが残っていると
             // 検索対象に含まれないため、下までスクロールしたら追加読み込みする

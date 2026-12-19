@@ -1,6 +1,7 @@
 // アカウントを1つだけログアウトする・連携を外す（ほかのアカウントはそのまま。端末のそのアカウントのデータを消す）。
 // useMailApp.ts から分けた（動きは変えない）
 import type { MutableRefObject } from "react";
+import { navPageMemory } from "../lib/navPageMemory";
 import { signOut, type useSession } from "next-auth/react";
 import type { Session } from "next-auth";
 import type { Email } from "../types/email";
@@ -70,6 +71,8 @@ export function useAccounts({
 
   const unlinkAccount = async (accountEmail: string) => {
     const myEmail = session?.user?.email || "";
+    // ナビバーで戻すために覚えた検索・設定の中身（外したアカウントの画面・アドレスを含みうる）は捨てる
+    navPageMemory.clear();
     setLinkedAccounts(prev => prev.filter(a => a !== accountEmail));
     linkedAccountsRef.current = linkedAccountsRef.current.filter(a => a !== accountEmail);
     setReauthNeededAccounts(prev => prev.filter(a => a !== accountEmail));
