@@ -672,11 +672,11 @@ const ROW_ICON_PATHS = {
   reauth: "M12 4l9 16H3zM12 10v4M12 17h.01",
 } as const;
 export type RowIconName = keyof typeof ROW_ICON_PATHS;
-const ROW_ICON_COLORS = { purple: "#7C5CFF", blue: "#3B82F6", green: "#22A06B", orange: "#F08A24", red: "#E5484D", pink: "#E5589B", gray: "#7E7893", teal: "#14A3A3" } as const;
-export type RowIconColor = keyof typeof ROW_ICON_COLORS;
-export function RowIcon({ name, color = "purple" }: { name: RowIconName; color?: RowIconColor }) {
+export type RowIconColor = "purple" | "blue" | "green" | "orange" | "red" | "pink" | "gray" | "teal";
+/** 設定の行の左のアイコン。背景は透明で白い線だけ（2026-12-19 本人指示）。`color` は呼び出し側との互換のためだけに受け取り、描画には使わない */
+export function RowIcon({ name }: { name: RowIconName; color?: RowIconColor }) {
   return (
-    <span aria-hidden="true" className="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-white" style={{ background: ROW_ICON_COLORS[color] }}>
+    <span aria-hidden="true" className="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-white">
       <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ROW_ICON_PATHS[name]} /></svg>
     </span>
   );
