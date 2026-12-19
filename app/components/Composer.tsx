@@ -82,12 +82,12 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                           actions.setModal({ type: "select_send_account", targetMode: "current_chat", targets: [] });
                           window.history.pushState({ action: "modal" }, "", window.location.href);
                         }}
-                        className={`w-full flex items-center gap-2 bg-surface text-fg-3 min-h-10 px-3 py-1.5 rounded-xl text-xs mb-1.5 border border-line text-left transition ${canSwitch ? "hover:bg-hover" : "cursor-default"}`}
+                        className={`w-full flex items-start gap-2 bg-surface text-fg-3 min-h-10 px-3 py-1.5 rounded-xl text-xs mb-1.5 border border-line text-left transition ${canSwitch ? "hover:bg-hover" : "cursor-default"}`}
                       >
                         <span className="text-muted flex-shrink-0">送信元:</span>
                         {/* eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ） */}
                         <img src={profile?.picture || `/api/avatar?name=${encodeURIComponent(profile?.name || from.account)}`} alt="" referrerPolicy="no-referrer" className="w-5 h-5 rounded-full flex-shrink-0" />
-                        <span className="truncate flex-1" title={from.address}>
+                        <span className="flex-1 min-w-0 break-all" title={from.address}>
                           {/* 差出人の表示名がアカウントの名前と同じ（主アドレス・プラスエイリアスなど）なら、名前は1回だけ出す */}
                           {profile?.name && profile.name.trim() !== (from.displayName || "").trim() && <span className="font-bold text-fg-2 mr-1">{profile.name}</span>}
                           {from.displayName ? `${from.displayName} <${from.address}>` : from.address}
@@ -109,12 +109,12 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); setRecipientsOpenRoom(recipientsOpen ? null : selectedRoom); }}
-                        className="w-full flex items-center gap-2 min-h-10 px-3 py-1.5 text-left hover:bg-hover rounded-xl transition"
+                        className="w-full flex items-start gap-2 min-h-10 px-3 py-1.5 text-left hover:bg-hover rounded-xl transition"
                         aria-expanded={recipientsOpen}
                         title={recipientsOpen ? "押すと送信先をたたみます" : "押すと送信先を1人ずつ表示します"}
                       >
                         <span className="text-muted flex-shrink-0">送信先:</span>
-                        <span className={`truncate flex-1 ${noRecipients ? "text-danger-fg font-bold" : ""}`}>
+                        <span className={`flex-1 min-w-0 break-all ${noRecipients ? "text-danger-fg font-bold" : ""}`}>
                           {noRecipients ? "送信先がありません" : summarizeRecipients(state.recipients)}
                         </span>
                       </button>
@@ -130,8 +130,8 @@ export function Composer({ app, composeRef, selectedRoom, recipientsOpen, setRec
                               {/* eslint-disable-next-line @next/next/no-img-element -- 名前から作る小さなアイコン（Re:Mail 自身の /api/avatar。外部には通信しない） */}
                               <img src={`/api/avatar?name=${encodeURIComponent(r.name || r.address)}`} alt="" className="w-5 h-5 rounded-full flex-shrink-0" />
                               <span className="min-w-0 flex-1">
-                                <span className="block truncate text-fg-2 font-bold">{r.name || r.address}</span>
-                                {ROLE_HINTS[r.role] && <span className="block truncate text-[11px] text-faint">{ROLE_HINTS[r.role]}</span>}
+                                <span className="block break-all text-fg-2 font-bold">{r.name || r.address}</span>
+                                {ROLE_HINTS[r.role] && <span className="block break-all text-[11px] text-faint">{ROLE_HINTS[r.role]}</span>}
                               </span>
                               <Select
                                 label={`${r.name || r.address}の立場`}
