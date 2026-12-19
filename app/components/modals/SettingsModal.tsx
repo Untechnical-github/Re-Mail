@@ -32,16 +32,16 @@ import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, type ChatSort, typ
 // ← はブラウザの戻ると同じ（history.back()。popstate で useMailApp の modalAfterPop が積み重ねを戻った先の深さに揃える）。
 // × は設定全体を閉じる（設定を開く前の履歴まで一度に戻る。開いている選択シートの履歴も含める。未保存の編集は捨てる）
 const ROOT: SettingsPage = { page: "root" };
-export function SettingsModal({ app, page = false, navHidden = false }: { app: MailAppHook; page?: boolean; navHidden?: boolean }) {
+export function SettingsModal({ app, page = false, legacy = false, navHidden = false }: { app: MailAppHook; page?: boolean; legacy?: boolean; navHidden?: boolean }) {
   const modal = app.state.modal;
   // 文書スクロール（スマホの新しいUI）では、設定の中の画面へ進む／戻るたびに上端から出す
   const stackKey = modal?.type === "settings" ? (modal.settingsStack || []).map(p => p.page).join("/") : "";
   useEffect(() => {
-    if (!page || !app.state.isMobile || modal?.type !== "settings") return;
+    if (!page || legacy || !app.state.isMobile || modal?.type !== "settings") return;
     markProgrammaticDocumentScroll(0);
     window.scrollTo(0, 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 画面の積み重ねが変わったときだけ
-  }, [page, app.state.isMobile, stackKey]);
+  }, [page, legacy, app.state.isMobile, stackKey]);
   // PCの新しいUIの境界ドラッグで変える横幅（この端末だけ。2026-12-18）
   const [paneWidth, setPaneWidth] = usePaneWidth("settings");
   if (modal?.type !== "settings") return null;
@@ -83,12 +83,14 @@ export function SettingsModal({ app, page = false, navHidden = false }: { app: M
   const pages = <SettingsPages app={app} stack={stack} push={push} replace={replace} back={back} backTo={backTo} />;
   // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）。
   // 保存ボタン等の上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
-  const documentScroll = page && app.state.isMobile;
+  // legacy はもともとのUI：独立した画面だがナビバーは無いので、1列で × を出し、文書スクロール・カラムにしない（2026-12-19）
+  const navPage = page && !legacy;
+  const documentScroll = navPage && app.state.isMobile;
   void navHidden;
   // PCの新しいUI：設定の最初の画面はナビゲーションバーの右隣（380px。ヘッダーも「＜」も出さない）に置き、
   // ＞で開いた次の画面はその右側に開いて右端まで広げる（アカウント・タブもほかの画面と同じ大きさ。2026-12-18）。
   // 左の最初の画面から別の項目を選んだら、右側はその画面に置き換わる。深い画面は右側の中で進み、「＜」で1つずつ戻って最後は右側の画面を閉じる
-  const column = page && !app.state.isMobile;
+  const column = navPage && !app.state.isMobile;
   const rootPush = (next: SettingsPage) => {
     setStack([ROOT, next]);
     const state = { action: "modal", page: "settings", settingsDepth: 1, ...(modal.historySid ? { sid: modal.historySid } : {}) };
@@ -113,19 +115,19 @@ export function SettingsModal({ app, page = false, navHidden = false }: { app: M
   };
   const columnPages = <SettingsPages app={app} stack={stack} push={push} replace={replace} back={columnBack} backTo={columnBackTo} />;
   return (
-    <SheetNavContext.Provider value={{ closeAll, page, appHeader: documentScroll, documentScroll }}>
+    <SheetNavContext.Provider value={{ closeAll, page: navPage, appHeader: documentScroll, documentScroll }}>
       {column ? (
         <div className="flex flex-1 h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()}>
           {/* 最初の画面は右側が閉じている間も380pxのまま。右側の画面が開いたときだけ右端まで広げる */}
           <section aria-label="設定" style={{ width: paneWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
-            <SheetNavContext.Provider value={{ closeAll, page, columnHeader: "none" }}>
+            <SheetNavContext.Provider value={{ closeAll, page: navPage, columnHeader: "none" }}>
               <SettingsPages app={app} stack={[ROOT]} push={rootPush} replace={replace} back={columnBack} backTo={columnBackTo} />
             </SheetNavContext.Provider>
             {stack.length > 1 && <PaneResizer width={paneWidth} onChange={setPaneWidth} label="設定の最初の画面と遷移先の境界" />}
           </section>
           {stack.length > 1 && (
             <section className="flex-1 min-w-0 h-full min-h-0 flex flex-col relative">
-              <SheetNavContext.Provider value={{ closeAll, page, columnHeader: "back" }}>
+              <SheetNavContext.Provider value={{ closeAll, page: navPage, columnHeader: "back" }}>
                 {columnPages}
               </SheetNavContext.Provider>
             </section>

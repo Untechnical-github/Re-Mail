@@ -40,7 +40,7 @@ const SEARCH_BODY_LIMIT = 100;
 // メッセージ画面の検索は、このモーダルを経由せずメッセージ画面上部の検索バー（Ctrl+F風）で直接行う。
 // 結果は読み込み済みのデータ(allUniqueEmails/groupedEmails)から出す。検索ボタンを押したときだけ Gmail 本体も探して
 // 取り込み（相手の名前・アドレスは差出人・宛先を探してチャットを作る）、手元の判定で絞り直す。
-export function SearchModal({ app, page = false, navHidden = false, onOpenChat, talkOpen = false }: { app: MailAppHook; page?: boolean; navHidden?: boolean; onOpenChat?: (room: RoomKeyStr) => void; talkOpen?: boolean }) {
+export function SearchModal({ app, page = false, navHidden = false, onOpenChat, talkOpen = false, legacy = false }: { app: MailAppHook; page?: boolean; legacy?: boolean; navHidden?: boolean; onOpenChat?: (room: RoomKeyStr) => void; talkOpen?: boolean }) {
   const { modal, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, linkedAccounts } = app.state;
   const { setModal, safeBack, openChat, jumpToSearchResult } = app.actions;
   const { allUniqueEmails, groupedEmails, contactDirectory } = app.computed;
@@ -105,7 +105,9 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const inputRef = useRef<HTMLInputElement>(null);
   // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）。
   // 検索ボタンの上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
-  const documentScroll = page && app.state.isMobile;
+  // legacy はもともとのUI：独立した画面だがナビバーは無いので、1列で × を出し、文書スクロール・カラムにしない（2026-12-19）
+  const navPage = page && !legacy;
+  const documentScroll = navPage && app.state.isMobile;
   // PCの新しいUIの境界ドラッグで変える横幅（この端末だけ。2026-12-18）
   const [condWidth, setCondWidth] = usePaneWidth("search");
   const [resultsWidth, setResultsWidth] = usePaneWidth("searchResults");
@@ -405,7 +407,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     menuHistory.discardAll();
   };
   const handleOpenChat = (room: RoomKeyStr) => {
-    if (page && !app.state.isMobile) { onOpenChat?.(room); openChat(room); return; }
+    if (navPage && !app.state.isMobile) { onOpenChat?.(room); openChat(room); return; }
     rememberSearch();
     setModal(null);
     const cameFromModal = typeof window !== "undefined" && window.history.state?.action === "modal";
@@ -417,11 +419,11 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const handleJumpToMessage = (room: RoomKeyStr, email: Email, field: "subject" | "body", forceChat = false) => {
     const action = forceChat ? "chat" : searchTapActionOf(app.state.commonMailSettings);
     const jumps = action !== "modal" && !!room;
-    if (page && !app.state.isMobile && action !== "modal") onOpenChat?.(room);
+    if (navPage && !app.state.isMobile && action !== "modal") onOpenChat?.(room);
     // チャットへ移るとき（検索の画面が閉じるとき）は、戻る操作で検索結果へ戻せるよう残す。モーダルだけのときは、戻るでそのモーダルだけ閉じる
-    if (jumps && !(page && !app.state.isMobile)) rememberSearch();
+    if (jumps && !(navPage && !app.state.isMobile)) rememberSearch();
     if (!jumps) searchResume.setEmailOverlay(true);
-    app.actions.openSearchResult(email, room, hlWord, field, page && !app.state.isMobile, action);
+    app.actions.openSearchResult(email, room, hlWord, field, navPage && !app.state.isMobile, action);
   };
 
   // 選んだものの種類（チャットかメール。最初に選んだ種類で固定し、もう一方のチェックは押せない）
@@ -806,7 +808,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       {forwardMsg && (
         <Sheet page onClose={() => setForwardMsg(null)} label="メールを転送" z="z-[60]">
           <ComposeNewChatModal app={app} modal={{ type: "compose_new_chat", targetMode: "current_chat", targets: [], composeMode: "forward", forwardMessage: forwardMsg }}
-            nav={{ onBack: () => setForwardMsg(null), onCloseAll: page ? undefined : handleClose, onForwarded: () => { handleClose(); } }} />
+            nav={{ onBack: () => setForwardMsg(null), onCloseAll: navPage ? undefined : handleClose, onForwarded: () => { handleClose(); } }} />
         </Sheet>
       )}
   </>);
@@ -815,19 +817,19 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   // 結果はその右側に開いて右端まで広げる（ヘッダーと「＜」を出し、「＜」で結果のカラム自体を閉じて条件へ戻る）。
   // 条件は結果が閉じている間も380pxのまま。結果からメッセージ画面を開いている間だけ、
   // 結果も380pxにしてメッセージ画面を右端まで広げる（2026-12-18）
-  const column = page && !app.state.isMobile;
+  const column = navPage && !app.state.isMobile;
 
   return (
-    <SheetNavContext.Provider value={{ closeAll: handleClose, page, appHeader: documentScroll, documentScroll }}>
+    <SheetNavContext.Provider value={{ closeAll: handleClose, page: navPage, appHeader: documentScroll, documentScroll }}>
       {column ? (
         <div className={`flex h-full min-w-0 bg-app ${talkOpen ? "" : "flex-1"}`} onClick={(e) => e.stopPropagation()}>
           <section aria-label="検索" style={{ width: condWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
-            <SheetNavContext.Provider value={{ closeAll: handleClose, page, columnHeader: "none" }}>{conditionContent}</SheetNavContext.Provider>
+            <SheetNavContext.Provider value={{ closeAll: handleClose, page: navPage, columnHeader: "none" }}>{conditionContent}</SheetNavContext.Provider>
             {inResults && <PaneResizer width={condWidth} onChange={setCondWidth} label="検索条件と検索結果の境界" />}
           </section>
           {inResults && (
             <section aria-label="検索結果" style={talkOpen ? { width: resultsWidth } : undefined} className={`${talkOpen ? "flex-shrink-0 border-r border-line" : "flex-1 min-w-0"} h-full min-h-0 flex flex-col relative`}>
-              <SheetNavContext.Provider value={{ closeAll: handleClose, page, columnHeader: "back" }}>
+              <SheetNavContext.Provider value={{ closeAll: handleClose, page: navPage, columnHeader: "back" }}>
                 {resultsContent}
               </SheetNavContext.Provider>
               {talkOpen && <PaneResizer width={resultsWidth} onChange={setResultsWidth} label="検索結果とメッセージの境界" leftOffset={condWidth} />}

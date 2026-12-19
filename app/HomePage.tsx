@@ -22,8 +22,8 @@ export default function Home() {
   // 画面の形（もともとのUI／新しいUI。端末ごとに設定で選ぶ。2026-12-18）
   const [uiVariant] = useUiVariant();
   const newUi = uiVariant === "new";
-  // 新しいUIでは検索・設定はモーダルではなく普通の画面（ホーム・検索・設定をナビバーで切り替える。2026-12-18）
-  const pageType = newUi && (state.modal?.type === "search" || state.modal?.type === "settings") ? state.modal.type : null;
+  // 検索・設定はモーダルではなく独立した画面（新しいUIはナビバーで切り替え、もともとのUIは × と戻るで閉じる。2026-12-18／2026-12-19）
+  const pageType = (state.modal?.type === "search" || state.modal?.type === "settings") ? state.modal.type : null;
 
   // Shift+クリック範囲選択用の最終クリックインデックス
   const lastChatIdxRef = useRef<number>(-1);
@@ -232,8 +232,7 @@ export default function Home() {
         ? "flex min-h-[100lvh] w-full bg-app overflow-x-clip text-fg-2 relative select-none"
         : "flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none"}
       onClick={actions.handleBackgroundClick} onScrollCapture={onScrollCapture}>
-<Modals app={app} pageMode={!!pageType} />
-{!pageType && <SearchModal app={app} />}
+<Modals app={app} />
 <EmailModal app={app} />
 <AttachmentModal app={app} />
 {state.replyNotFoundToast && <Toast>このメールは存在しません</Toast>}
@@ -318,8 +317,8 @@ export default function Home() {
 {state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>{state.errorToast}</Toast>}
 
       {newUi && !talkOpenOnMobile && <NavBar app={app} hidden={navFullyHidden} />}
-      {pageType === "search" && <SearchModal app={app} page navHidden={navHidden} onOpenChat={setSearchTalkRoom} talkOpen={!!showTalk} />}
-      {pageType === "settings" && <SettingsModal app={app} page navHidden={navHidden} />}
+      {pageType === "search" && <SearchModal app={app} page legacy={!newUi} navHidden={navHidden} onOpenChat={setSearchTalkRoom} talkOpen={!!showTalk} />}
+      {pageType === "settings" && <SettingsModal app={app} page legacy={!newUi} navHidden={navHidden} />}
 
       {showChatList && (
         <ChatList app={app} lastChatIdxRef={lastChatIdxRef} newUi={newUi} navHidden={navHidden} />
