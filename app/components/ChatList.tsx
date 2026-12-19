@@ -8,10 +8,9 @@ import { usePaneWidth } from "../hooks/usePaneWidth";
 import { useNavSwipe } from "../hooks/useNavSwipe";
 import { useScrollHide } from "../hooks/useScrollHide";
 import { effectiveScrollHide } from "../lib/scrollHide";
-import { ActionBar, ArchiveIcon, EditIcon, GearIcon, PinIcon, ReadIcon, StarIcon, TrashIcon, UnarchiveIcon, WarningIcon } from "./ui";
+import { ActionBar, ArchiveIcon, EditIcon, GearIcon, PinIcon, ReadIcon, TrashIcon, UnarchiveIcon, WarningIcon } from "./ui";
 import { Avatar, Badge, Chip, CheckMark, IconButton, Logo } from "./kit";
 import { isShownEmail } from "../lib/visibleBoxes";
-import { isListedStarred } from "../lib/starred";
 import { latestTabEmail } from "../lib/chatTabEmails";
 import { customTabValue, customTabName } from "../lib/customTabs";
 import { labelTabDisplayName } from "../lib/labelTabs";
@@ -51,10 +50,9 @@ const rowActIcon = (act: ChatSwipeAct) => {
 };
 
 // 長押しドラッグ選択（スマホのチャット一覧だけ。2026-12-18）の途中の値。
-// selecting は長押しした行と同じ向き（選ぶ／外す）。base はドラッグ開始前の選択、anchor は長押し開始行。
-// visited は指が一度でも進んだ範囲。選ぶ向きでは、指を戻した分は開始前から選ばれていたものも解除する
+// 長押しでは選ぶだけ（外す向きは 2026-12-19 に廃止）。base はドラッグ開始前の選択、anchor は長押し開始行。
+// visited は指が一度でも進んだ範囲。指を戻した分は開始前から選ばれていたものも解除する
 type DragSelect = {
-  selecting: boolean;
   base: string[];
   anchor: RoomKeyStr;
   visited: string[];
@@ -265,7 +263,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     if (!rows.includes(room)) return;
     drag.lastRoom = room;
     drag.visited = extendDragSelectVisited(drag.visited, rows, drag.anchor, room);
-    drag.ids = dragSelectRange(drag.base, rows, drag.anchor, room, drag.selecting, drag.visited);
+    drag.ids = dragSelectRange(drag.base, rows, drag.anchor, room, true, drag.visited);
     latestRef.current.actions.setSelectedIds(drag.ids);
   };
   // 指が一覧の上下の端に近い間は自動でスクロールし、スクロールで指の下に来た行も選ぶ
@@ -283,15 +281,16 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     }
     drag.raf = requestAnimationFrame(dragAutoScroll);
   };
-  // 長押し：メニューは出さず、そのまま選択モードに入る（長押しした行は選ばれた状態。2026-12-15）。チャットの選択モード中は選ぶ／外す。
-  // そのまま指を滑らせると、長押し開始行から指の行までの範囲を同じ向きに選ぶ／外す。
-  // 選ぶ向きでは指を戻した分は開始前から選ばれていたものも解除し、越えれば反対側が対象になる（スマホのチャット一覧だけ。2026-12-18）。
+  // 長押し：メニューは出さず、そのまま選択モードに入る（長押しした行は選ばれた状態。2026-12-15）。チャットの選択モード中も選ぶだけ。
+  // 長押しでは選択を外さない（選んだ行を長押ししても選んだまま。2026-12-19 本人指示）。
+  // そのまま指を滑らせると、長押し開始行から指の行までの範囲を選ぶ。
+  // 指を戻した分は開始前から選ばれていたものも解除し、越えれば反対側が対象になる（スマホのチャット一覧だけ。2026-12-18）。
   // 移動・削除などの操作モード中は従来どおり長押しの1件だけ（使えない行を巻き込まない）
   const onLongPress = (room: RoomKeyStr, x: number, y: number) => {
     suppressClickRef.current = true;
     const latest = latestRef.current;
     if (latest.selectionMode !== "none" && latest.selectionMode !== "chat_select") {
-      latest.actions.toggleSelection(room);
+      if (!latest.selectedIds.includes(room)) latest.actions.toggleSelection(room);
       return;
     }
     // 横スライドの途中でもタブ移動へ進ませない（選択モード中はもともと無効）
@@ -299,12 +298,11 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     gestureRef.current = null;
     moveTrack(0, false);
     setSwiping(false);
-    const selecting = latest.selectionMode === "none" || !latest.selectedIds.includes(room);
     const base = latest.selectionMode === "none" ? [] : [...latest.selectedIds];
-    const ids = dragSelectRange(base, [room], room, room, selecting);
+    const ids = dragSelectRange(base, [room], room, room, true);
     if (latest.selectionMode === "none") latest.actions.enterSelectionMode("chat", room);
     else latest.actions.setSelectedIds(ids);
-    dragSelectRef.current = { selecting, base, anchor: room, visited: [room], ids, lastRoom: room, x, y, raf: null };
+    dragSelectRef.current = { base, anchor: room, visited: [room], ids, lastRoom: room, x, y, raf: null };
     setDragSelecting(true);
     dragSelectRef.current.raf = requestAnimationFrame(dragAutoScroll);
   };
@@ -444,7 +442,6 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     // 表示されているメールに未読があるチャットは、名前と件名を太く・濃く出し、未読の数を紫のバッジで出す（Gmail の未読と同じ。自分が送ったメールは数えない）
     const unreadCount = unreadCountOf(visibleEmails, (e) => actions.ownContextOf(e).isOwn);
     const hasUnread = unreadCount > 0;
-    const hasStar = visibleEmails.some(isListedStarred);
     const isOpened = state.selectedSender === sender && !state.isMobile;
     const count = visibleEmails.length;
     const fullDate = latestEmail ? new Date(latestEmail.date).toLocaleString("ja-JP", { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
@@ -527,7 +524,15 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
               <CheckMark state={isSelected} />
             </button>
           )}
-          <Avatar name={name} selected={state.isMobile && inChatSelection && isSelected} className="w-12 h-12 pointer-coarse:w-[52px] pointer-coarse:h-[52px] text-lg" />
+          {/* ピン留めの印はアバターの右下にアクセントの紫の丸で重ねる（2026-12-19 本人指示） */}
+          <span className="relative flex-shrink-0">
+            <Avatar name={name} selected={state.isMobile && inChatSelection && isSelected} className="w-12 h-12 pointer-coarse:w-[52px] pointer-coarse:h-[52px] text-lg" />
+            {config?.isPinned && (
+              <span title="ピン留め" className="absolute -right-0.5 -bottom-0.5 w-5 h-5 rounded-full bg-primary text-white ring-2 ring-surface flex items-center justify-center">
+                <PinIcon className="w-3 h-3" />
+              </span>
+            )}
+          </span>
           <div className="flex-1 min-w-0">
             <div className="flex items-baseline justify-between gap-2">
               <span className={`truncate text-[0.9375rem] pointer-coarse:text-[1.0625rem] ${hasUnread ? "font-bold text-fg" : "font-semibold text-fg-2"}`}>{name}</span>
@@ -555,10 +560,9 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                 {hasDraft && <span className="text-primary font-bold">下書きあり・</span>}
                 {isDraft ? <span className="text-primary font-bold">新規作成中</span> : isEmptyManualGroup ? "まだメッセージがありません" : previewSubject}
               </span>
-              {(config?.isPinned || hasStar || hasUnread) && (
+              {/* スター・重要・ラベルは一覧に出さず、トークの吹き出しの下に出す（2026-12-19 本人指示） */}
+              {hasUnread && (
                 <span className="flex-shrink-0 flex items-center gap-1.5">
-                  {hasStar && <StarIcon className="w-3.5 h-3.5 text-pin" />}
-                  {config?.isPinned && <PinIcon className="w-3.5 h-3.5 text-pin" />}
                   <Badge count={unreadCount} />
                 </span>
               )}

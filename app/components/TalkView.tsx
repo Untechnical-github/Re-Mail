@@ -162,8 +162,12 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     return () => window.removeEventListener("scroll", onScroll);
   }, [documentScroll]);
   const inMsgSelection = state.selectionMode.startsWith("msg_");
-  // 吹き出しのスワイプ・長押しのメニュー・端からの戻るは、選択モード中は効かせない（長押しは選ぶ／外すになる）
+  // 吹き出しのスワイプ・長押しのメニュー・端からの戻るは、選択モード中は効かせない
   const gestures = state.selectionMode === "none";
+  // 吹き出しの文字を選べるか。タッチ端末では長押しを選択モードに使うので、選択モードの外では文字を選ばせない。
+  // 選択モード中は長押しで選択を外さず、文字を選んでコピーできるようにする（2026-12-19 本人指示）。
+  // iOS Safari は user-select:none・-webkit-touch-callout:none でも長押しで文字が選ばれることが多い（ブラウザの制約）
+  const bubbleTextSelectable = state.hasMouse || inMsgSelection;
 
   const mainRef = useRef<HTMLElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
@@ -197,14 +201,14 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     const hint = bubbleEl?.parentElement?.querySelector<HTMLElement>("[data-reply-hint]");
     if (hint) hint.style.opacity = String(Math.max(0, Math.min(1, progress)));
   };
-  // 長押し：メニューは出さず、そのまま選択モードに入る（長押ししたメッセージは選ばれた状態。2026-12-15）。メッセージの選択モード中は選ぶ／外す
+  // 長押し：メニューは出さず、そのまま選択モードに入る（長押ししたメッセージは選ばれた状態。2026-12-15）。
+  // メッセージの選択モード中の長押しは選ぶ／外すをせず、ブラウザの文字の選択に任せる（2026-12-19 本人指示）
   const onLongPress = (msgId: string, bubbleEl: HTMLElement) => {
     // 文字の選択が始まっていたら、そちらに任せる
     if (hasTextSelectionIn(bubbleEl)) return;
     suppressClickRef.current = true;
     gestureRef.current = null;
-    if (inMsgSelection) actions.toggleSelection(msgId);
-    else actions.enterSelectionMode("msg", msgId);
+    actions.enterSelectionMode("msg", msgId);
   };
 
   const onTouchStart = (e: TouchEvent) => {
@@ -221,7 +225,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
     const bubbleEl = target.closest<HTMLElement>("[data-bubble-id]");
     const msgId = bubbleEl?.dataset.bubbleId || null;
     const selecting = !!bubbleEl && hasTextSelectionIn(bubbleEl);
-    if (bubbleEl && msgId && !state.hasMouse && !selecting && !target.closest(INTERACTIVE)) {
+    if (bubbleEl && msgId && !state.hasMouse && !inMsgSelection && !selecting && !target.closest(INTERACTIVE)) {
       longPressRef.current = setTimeout(() => { longPressRef.current = null; onLongPress(msgId, bubbleEl); }, LONG_PRESS_MS);
     }
     const rect = main.getBoundingClientRect();
@@ -571,6 +575,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                     const hasBody = !!shownText && !!shownText.trim();
                     // スター・重要マーク・Gmail のラベル（README §14.4）。ラベルの名前はそのアカウントのラベルの一覧から
                     const userLabels = messageUserLabels(email, state.labelsByAccount[email.accountId || auth.session?.user?.email || ""]?.labels);
+                    const starred = isStarred(email);
+                    const important = isImportant(email);
+                    const hasMarks = starred || important || userLabels.length > 0;
                     // チェックはPC（マウスのある端末。押すと選択モードに入る）だけ左に出す。スマホはアバターをチェックに変える（自分の吹き出しは左端に重ねて出し、位置を動かさない）
                     const showCheck = !state.isMobile && (inMsgSelection || state.hasMouse);
                     const onCheck = (shiftKey: boolean) => {
@@ -610,7 +617,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                           <span className="absolute left-0 top-1/2 -translate-y-1/2 pointer-events-none"><Avatar name={senderName} selected className="w-8 h-8 text-sm" /></span>
                         )}
 
-                        <div data-bubble-id={email.id} className={`flex flex-col max-w-[78%] min-w-0 ${isMe ? 'items-end' : 'items-start'}`}>
+                        <div data-bubble-id={email.id} className={`flex flex-col max-w-[78%] min-w-0 ${isMe ? 'items-end' : 'items-start'} ${bubbleTextSelectable ? '' : 'select-none [-webkit-touch-callout:none]'}`}
+                          // タッチ端末の選択モードの外では、長押しで標準のメニュー・文字の選択を出さない（右クリックのある PC は変えない）
+                          onContextMenu={bubbleTextSelectable ? undefined : (e) => { if (!(e.target as Element).closest(INTERACTIVE)) e.preventDefault(); }}>
                            {(email.replyToId || email.inReplyTo) && (
                              <button
                                type="button"
@@ -623,12 +632,14 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                              </button>
                            )}
                            <div
-                              className={`px-3.5 py-2.5 max-w-full text-[0.9375rem] pointer-coarse:text-base leading-relaxed whitespace-pre-wrap select-text transition-[box-shadow,transform] cursor-pointer ${bubbleCornerClass(isMe)} ${email.labelIds?.includes("UNREAD") ? 'font-semibold' : ''} ${isSelected ? 'ring-2 ring-fg ring-offset-2 ring-offset-app' : ''} ${isMe ? 'bg-primary text-white' : 'bg-bubble text-fg'}`}
+                              className={`px-3.5 py-2.5 max-w-full text-[0.9375rem] pointer-coarse:text-base leading-relaxed whitespace-pre-wrap ${bubbleTextSelectable ? 'select-text' : ''} transition-[box-shadow,transform] cursor-pointer ${bubbleCornerClass(isMe)} ${email.labelIds?.includes("UNREAD") ? 'font-semibold' : ''} ${isSelected ? 'ring-2 ring-fg ring-offset-2 ring-offset-app' : ''} ${isMe ? 'bg-primary text-white' : 'bg-bubble text-fg'}`}
                               style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 if (isActionGrayedOut) return;
                                 if (inMsgSelection) {
+                                  // 長押しで文字を選んだあとのクリックでは選択を外さない（2026-12-19）
+                                  if (hasTextSelectionIn(e.currentTarget)) return;
                                   if (e.shiftKey && lastMsgIdxRef.current >= 0) {
                                     const min = Math.min(msgIdx, lastMsgIdxRef.current);
                                     const max = Math.max(msgIdx, lastMsgIdxRef.current);
@@ -718,8 +729,20 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                                })}
                              </div>
                            )}
-                           {/* 吹き出しの下に小さく：差出人（相手）・日時・場所・宛先の表示・スター・重要マーク・ラベル */}
+                           {/* 吹き出しの下に小さく：スター・重要マーク・ラベル・差出人（相手）・日時・場所・宛先の表示 */}
                            <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-1 mx-2 text-[11px] text-muted select-none ${isMe ? 'justify-end' : 'justify-start'}`}>
+                              {/* スター・重要マーク・ラベルは先頭に。相手のメールはアバターの下（差出人名の左）から並べ、印が短いときは差出人名の位置を変えない（2026-12-19 本人指示） */}
+                              {hasMarks && (
+                                <span className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 ${isMe ? '' : '-ml-12 min-w-[42px]'}`}>
+                                  {starred && <span title="スター"><StarIcon className="w-3.5 h-3.5 text-pin flex-shrink-0" /></span>}
+                                  {important && <span title="重要"><ImportantIcon className="w-3.5 h-3.5 text-pin flex-shrink-0" /></span>}
+                                  {userLabels.slice(0, 6).map(l => (
+                                    <span key={l.id} className="text-[10px] leading-none px-1.5 py-0.5 rounded-full max-w-[140px] truncate"
+                                      style={{ background: l.color?.backgroundColor || "var(--rm-control)", color: l.color?.textColor || "inherit" }}>{l.name}</span>
+                                  ))}
+                                  {userLabels.length > 6 && <span className="text-[10px] opacity-70">+{userLabels.length - 6}</span>}
+                                </span>
+                              )}
                               {!isMe && <span className="font-bold text-fg-3">{senderName}</span>}
                               <span className="tabular-nums">{dateText}</span>
                               {showBoxName && <span className="px-1.5 rounded-full bg-sunken text-fg-3">{boxName}</span>}
@@ -731,13 +754,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, selectedGroupCon
                               {!isMe && state.commonMailSettings.showReceivedRecipients && (
                                 <span className="px-1.5 rounded-full bg-sunken text-fg-3">{receivedRole(email, actions.myAddressesFor(mailAccount))}</span>
                               )}
-                              {isStarred(email) && <span title="スター"><StarIcon className="w-3.5 h-3.5 text-pin flex-shrink-0" /></span>}
-                              {isImportant(email) && <span title="重要"><ImportantIcon className="w-3.5 h-3.5 text-pin flex-shrink-0" /></span>}
-                              {userLabels.slice(0, 6).map(l => (
-                                <span key={l.id} className="text-[10px] leading-none px-1.5 py-0.5 rounded-full max-w-[140px] truncate"
-                                  style={{ background: l.color?.backgroundColor || "var(--rm-control)", color: l.color?.textColor || "inherit" }}>{l.name}</span>
-                              ))}
-                              {userLabels.length > 6 && <span className="text-[10px] opacity-70">+{userLabels.length - 6}</span>}
                            </div>
                         </div>
                       </div>
