@@ -142,10 +142,11 @@ export function Checkbox({ checked, onChange, label, disabled, className }: { ch
 
 // ---- ラジオ ----
 // 見た目だけのラジオの印（押せる行の中に置く）。ラジオの大きさはここだけで決める（チェックボックスの CheckMark と同じ大きさ）
-export function RadioMark({ on, as: Tag = "span", htmlFor }: { on: boolean; as?: "span" | "label"; htmlFor?: string }) {
+// mixed は複数のメールのうち一部にだけ当てはまる（ラベルの画面。丸の中に横線を出す）
+export function RadioMark({ on, mixed, as: Tag = "span", htmlFor }: { on: boolean; mixed?: boolean; as?: "span" | "label"; htmlFor?: string }) {
   return (
-    <Tag aria-hidden="true" htmlFor={htmlFor} className={cx("inline-flex items-center justify-center w-6 h-6 rounded-full border-2 flex-shrink-0 transition-colors", on ? "border-primary" : "border-line-strong")}>
-      {on && <span className="w-3 h-3 rounded-full bg-primary" />}
+    <Tag aria-hidden="true" htmlFor={htmlFor} className={cx("inline-flex items-center justify-center w-6 h-6 rounded-full border-2 flex-shrink-0 transition-colors", on || mixed ? "border-primary" : "border-line-strong")}>
+      {on ? <span className="w-3 h-3 rounded-full bg-primary" /> : mixed && <span className="w-3 h-0.5 rounded-full bg-primary" />}
     </Tag>
   );
 }

@@ -4,7 +4,7 @@ import type { Email } from "../../types/email";
 import { checkPlusAlias, plusAliasParts, sanitizePlusTag, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import type { GmailLabel, LabelState } from "../../lib/gmailLabels";
-import { Checkbox, CheckMark, RadioGroup, RadioMark } from "../kit";
+import { RadioMark } from "../kit";
 
 // タブに出すアカウントの短い名前（名前があれば名前、無ければアドレスの @ より前）
 export function accountTabLabel(account: string, name?: string): string {
@@ -115,18 +115,14 @@ export function FilterAccessNotice({ account, status, sessionEmail, onRetry }: {
   );
 }
 
-// 3つの状態のチェック（全部＝✓、一部だけ＝−、無し＝空）。複数のメールを選んでいるときの「一部だけ付いている」を見分けるため
-export function TriCheck({ state }: { state: LabelState }) {
-  return <CheckMark state={state} />;
-}
-
 // ラベルの色の小さな印（Gmail で色を付けたラベルだけ）
 export function LabelDot({ label }: { label: GmailLabel }) {
   return <span className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: label.color?.backgroundColor || "var(--rm-faint)" }} />;
 }
 
 // ユーザーのラベルの一覧（ラベルを選ぶ画面）。stateOf で各ラベルのチェックの状態、onToggle で押したとき。
-// 見た目は作成画面の差出人の選択（RadioGroup の行・PlusAliasRow の入力）とそろえる（2026-12-20 本人指示）
+// 見た目と部品は作成画面の差出人の選択（RadioGroup の行・RadioMark）と同じにする（色の印は出さない。2026-12-20 本人指示）。
+// 複数を選べるので、行は role="checkbox"。一部のメールにだけ付いているものは丸の中に横線（RadioMark の mixed）
 export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { labels: GmailLabel[]; stateOf: (id: string) => LabelState; onToggle: (id: string) => void; disabled?: boolean }) {
   const [term, setTerm] = useState("");
   const t = term.trim().toLowerCase();
@@ -140,47 +136,35 @@ export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { label
       {labels.length === 0 && <div className="text-[11px] text-faint py-1">ラベルはまだありません</div>}
       {labels.length > 0 && shown.length === 0 && <div className="text-[11px] text-faint py-1">見つかりませんでした</div>}
       <div className="flex flex-col">
-        {shown.map(l => (
-          <button key={l.id} type="button" role="checkbox" aria-checked={stateOf(l.id) === "all" ? true : stateOf(l.id) === "some" ? "mixed" : false} disabled={disabled} onClick={() => onToggle(l.id)}
-            className="flex items-center gap-3 min-h-9 pointer-coarse:min-h-tap text-left text-base text-fg-2 disabled:opacity-40">
-            <TriCheck state={stateOf(l.id)} />
-            <LabelDot label={l} />
-            <span className="min-w-0 break-all">{l.name}</span>
-          </button>
-        ))}
+        {shown.map(l => {
+          const st = stateOf(l.id);
+          return (
+            <button key={l.id} type="button" role="checkbox" aria-checked={st === "all" ? true : st === "some" ? "mixed" : false} disabled={disabled} onClick={() => onToggle(l.id)}
+              className="flex items-center gap-3 min-h-9 pointer-coarse:min-h-tap text-left text-base text-fg-2 disabled:opacity-40">
+              <RadioMark on={st === "all"} mixed={st === "some"} />
+              <span className="min-w-0 break-all">{l.name}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-// 新しいラベルを作る入力欄（作ったら onCreated に渡す。作るのは Gmail の labels.create）。
-// 見た目は作成画面の「エイリアスを指定」の行（PlusAliasRow）とそろえる（左の印・灰色の入力・紫のボタン。2026-12-20 本人指示）
-export function NewLabelInput({ onCreate, disabled }: { onCreate: (name: string) => Promise<{ ok: boolean; message?: string }>; disabled?: boolean }) {
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const submit = async () => {
-    if (!name.trim() || busy) return;
-    setBusy(true);
-    setError(null);
-    const r = await onCreate(name);
-    setBusy(false);
-    if (r.ok) setName(""); else setError(r.message || "ラベルを作れませんでした。");
-  };
+// 新しいラベルの名前の入力欄。見た目は作成画面の「エイリアスを指定」の行（PlusAliasRow）と同じ（左の丸・横いっぱいの灰色の入力。ボタンは無い）。
+// 名前を打つと丸が付き、画面の「適用」でラベルを作って付ける（Gmail の labels.create。2026-12-20 本人指示で「作成して付ける」ボタンを廃止）。
+// Enter は onSubmit（適用と同じ）
+export function NewLabelInput({ id, value, onChange, onSubmit, error, disabled }: { id: string; value: string; onChange: (v: string) => void; onSubmit: () => void; error?: string | null; disabled?: boolean }) {
   return (
     <div className={`min-h-9 pointer-coarse:min-h-tap py-1 ${disabled ? "opacity-40" : ""}`}>
       <div className="flex items-center gap-3">
-        <TriCheck state="none" />
+        <RadioMark as="label" htmlFor={id} on={!!value.trim()} />
         <div className="flex-1 min-w-0 flex items-center bg-sunken text-base text-fg-2 rounded px-2 py-1.5 focus-within:ring-1 focus-within:ring-primary">
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={225} placeholder="新しいラベルの名前" disabled={disabled}
-            aria-label="新しいラベルの名前"
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
+          <input id={id} value={value} onChange={(e) => onChange(e.target.value)} maxLength={225} placeholder="新しいラベルの名前" disabled={disabled}
+            aria-label="新しいラベルの名前（適用で作って付けます）"
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onSubmit(); } }}
             className="flex-1 min-w-0 bg-transparent text-fg-2 focus:outline-none" />
         </div>
-        <button type="button" onClick={() => { void submit(); }} disabled={disabled || busy || !name.trim()}
-          className="text-xs font-bold px-3 py-1 rounded bg-primary text-white hover:bg-primary-strong disabled:bg-control disabled:text-muted flex-shrink-0">
-          {busy ? "作成中…" : "作成して付ける"}
-        </button>
       </div>
       {error && <div className="text-[11px] text-danger-fg mt-1 pl-9 break-all">{error}</div>}
     </div>

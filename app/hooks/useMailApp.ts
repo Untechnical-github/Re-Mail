@@ -53,6 +53,7 @@ import { orderAccountTabs, startupAccountTab, sanitizeUiPrefs, resolveTheme, FON
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
+import { updatePinnedMessageIds } from "../lib/messagePins";
 import { isListedStarred, isListedImportant, isListedUnread, isListedAttachment, markedRooms } from "../lib/starred";
 import { isListedLabel, labelTabsOf, parseLabelTab } from "../lib/labelTabs";
 import { resolveChatTab, customTabRooms, emailMatchesTab, emailsNeedingBodyForTab, customTabValue, customTabIdOf, addCustomTab, updateCustomTab, removeCustomTab, setTabHidden, type CustomTab, type TabConditions, type HideableTab } from "../lib/customTabs";
@@ -1157,6 +1158,25 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたチャットが返信を待っているものに変わったときだけ（関数は描画ごとに作り直される）
   }, [pendingReply, selectedSender, draftReadyRoom]);
 
+  // メッセージのピン留め（アカウント設定の pinnedMessageIds。Gmail には送らない。lib/messagePins.ts・README §8.3）
+  const pinnedMessageSets = useMemo(() => {
+    const m = new Map<string, Set<string>>();
+    for (const [account, st] of Object.entries(accountSettings)) if (st.pinnedMessageIds?.length) m.set(account.toLowerCase(), new Set(st.pinnedMessageIds));
+    return m;
+  }, [accountSettings]);
+  const isMessagePinned = (e: Pick<Email, "id" | "accountId">): boolean =>
+    !!pinnedMessageSets.get((e.accountId || session?.user?.email || "").toLowerCase())?.has(e.id);
+  // 選んだメッセージをアカウントごとに分けてピン留め・解除する（確認は出さない。すぐ戻せるため）
+  const pinMessages = (ids: string[], pinned: boolean) => {
+    const byAccount = new Map<string, string[]>();
+    for (const id of ids) {
+      if (id.startsWith("fake-")) continue;
+      const account = resolveMessageAccountEmail(id);
+      if (account) byAccount.set(account, [...(byAccount.get(account) || []), id]);
+    }
+    byAccount.forEach((list, account) => setAccountSetting(account, { pinnedMessageIds: updatePinnedMessageIds(accountSettings[account]?.pinnedMessageIds, list, pinned) }));
+  };
+
   // 選択したチャット・メールへの操作と、開いたら既読にする は useMailboxActions.ts
   const {
     applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
@@ -1166,7 +1186,7 @@ export function useMailApp() {
     chatConfigsRef, updateChatConfigByRoomKey,
     resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
     showErrorToast, commonMailSettings, emailModal,
-    selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
+    selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack, pinMessages,
   });
 
   // チャットのアーカイブ／解除（Gmail のアーカイブ＋Gmail のフィルター）は useChatArchive.ts
@@ -1258,6 +1278,8 @@ export function useMailApp() {
     if (action !== "chat") void openEmailModal(email);
   };
 
+  // トーク画面のピン留めしたメールの帯（開いているチャットのもの。ゴミ箱・迷惑メールのものは出さない）
+  const pinnedMsgsInChat = selectedSender ? (groupedEmails[selectedSender] || []).filter(e => isMessagePinned(e) && !e.labelIds?.includes("TRASH") && !e.labelIds?.includes("SPAM") && isAccountVisible(e.accountId)) : [];
   // トーク画面のスター付きメールの帯（開いているチャットのスター付きメール。ゴミ箱・迷惑メールのものは出さない。lib/starred.ts）
   const starredMsgsInChat = selectedSender ? (groupedEmails[selectedSender] || []).filter(e => isListedStarred(e) && isAccountVisible(e.accountId)) : [];
 
@@ -1290,7 +1312,7 @@ export function useMailApp() {
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
       loadVacation: gmailSettings.loadVacation, saveVacation: gmailSettings.saveVacation, saveSendAs: gmailSettings.saveSendAs,
       setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, applyLabelsToIds,
-      handleSend, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
+      handleSend, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy, isMessagePinned, pinMessages,
       openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, backToChatList, exitChat, closeChat, exitAfterAction, enterSelectionMode, executeBatchMove,
 
       setChatCacheLimit,
@@ -1303,7 +1325,7 @@ export function useMailApp() {
       addComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, chooseReplyTarget, setPendingReply, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),
     },
-    computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, tabEmailFilter, customTabPendingCount: customTabPending.length, pinnedChats, nameChangedChats, starredMsgsInChat, contactDirectory, groupReplyPools, findBarMatches, findBarBodyStatus, emailRoomMap, roomOfEmail },
+    computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, tabEmailFilter, customTabPendingCount: customTabPending.length, pinnedChats, nameChangedChats, starredMsgsInChat, pinnedMsgsInChat, contactDirectory, groupReplyPools, findBarMatches, findBarBodyStatus, emailRoomMap, roomOfEmail },
     refs: { hasPushedSelectRef, activeLoadRef, searchTimeoutRef, editorApiRef }
   };
 }

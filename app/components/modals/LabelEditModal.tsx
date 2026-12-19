@@ -9,7 +9,7 @@ import { Button, SheetFooter, SheetHeader } from "../kit";
 // メッセージの Gmail のユーザーのラベルを付け外しする画面（README §14.6 の label_edit）。
 // スター・重要マークは 2026-12-20 本人指示でこの画面から外し、アクションバーのボタンにした。
 // アクションバーの「ラベル」から開く。選んだメッセージすべてに当て、一部だけ付いているものは「−」で出し、押して揃える
-// （一部だけ → 全部 → 無し → 元のまま）。「適用」で Gmail に送る（applyLabelsToIds。画面は先に変え、失敗したら戻す）。
+// （一部だけ → 全部 → 無し → 元のまま）。新しいラベルの名前を打っておくと、「適用」でそのラベルを作って付ける。「適用」で Gmail に送る（applyLabelsToIds。画面は先に変え、失敗したら戻す）。
 // ユーザーのラベルはアカウントごとなので、選んだメッセージのアカウントごとに分けて出す
 export function LabelEditModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
   const { messageCopy, safeBack, exitAfterAction } = app.actions;
@@ -39,14 +39,42 @@ export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false 
     setPendingByAccount(p => ({ ...p, [account]: { ...(p[account] || {}), [id]: cycleLabelPending(labelState(own, id), p[account]?.[id]) } }));
   };
 
-  const changed = Object.values(pendingByAccount).some(m => Object.values(m).some(v => v !== undefined));
-  const apply = () => {
+  // 新しいラベルの名前（アカウントごと）。「適用」で作って付ける（2026-12-20 本人指示で「作成して付ける」ボタンを廃止）
+  const [newNames, setNewNames] = useState<Record<string, string>>({});
+  const [createErrors, setCreateErrors] = useState<Record<string, string | null>>({});
+  const [busy, setBusy] = useState(false);
+
+  const changed = Object.values(pendingByAccount).some(m => Object.values(m).some(v => v !== undefined))
+    || Object.values(newNames).some(n => !!n.trim());
+  const apply = async () => {
+    if (busy || !changed || emails.length === 0) return;
+    setBusy(true);
+    // 先に、名前を打ったアカウントのラベルを作る。1つでも作れなかったら、ほかの付け外しも送らずに画面に残す（理由を入力欄の下に出す。
+    // 作れた分は付ける予定に入れて入力を消すので、もう一度「適用」を押しても二重に作らない）
+    const created: Record<string, string> = {};
+    const errors: Record<string, string | null> = {};
+    for (const account of accounts) {
+      const name = (newNames[account] || "").trim();
+      if (!name) continue;
+      const r = await createLabel(account, name);
+      if (r.ok) created[account] = r.label.id; else errors[account] = r.message;
+    }
+    const withCreated = { ...pendingByAccount };
+    for (const [account, id] of Object.entries(created)) withCreated[account] = { ...(withCreated[account] || {}), [id]: true };
+    if (Object.keys(errors).length > 0) {
+      setPendingByAccount(withCreated);
+      setNewNames(n => { const next = { ...n }; for (const a of Object.keys(created)) next[a] = ""; return next; });
+      setCreateErrors(errors);
+      setBusy(false);
+      return;
+    }
     for (const account of accounts) {
       const ids = emails.filter(e => (e.accountId || myEmail) === account).map(e => e.id);
       const selection: Record<string, boolean> = {};
-      for (const [id, v] of Object.entries(pendingByAccount[account] || {})) if (v !== undefined) selection[id] = v;
+      for (const [id, v] of Object.entries(withCreated[account] || {})) if (v !== undefined) selection[id] = v;
       if (Object.keys(selection).length > 0) applyLabelsToIds(ids, selection, account);
     }
+    setBusy(false);
     onApplied();
   };
 
@@ -73,18 +101,14 @@ export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false 
               <LabelChoiceList labels={list}
                 stateOf={(id) => displayedLabelState(labelState(own, id), pendingByAccount[account]?.[id])}
                 onToggle={(id) => toggleAccount(account, id)} />
-              <NewLabelInput onCreate={async (name) => {
-                const r = await createLabel(account, name);
-                if (!r.ok) return { ok: false, message: r.message };
-                // 作ったラベルは、このアカウントの選んだメッセージに付ける予定にする
-                setPendingByAccount(p => ({ ...p, [account]: { ...(p[account] || {}), [r.label.id]: true } }));
-                return { ok: true };
-              }} />
+              <NewLabelInput id={`new-label-${account}`} value={newNames[account] || ""} disabled={busy} error={createErrors[account]}
+                onChange={(v) => { setNewNames(n => ({ ...n, [account]: v })); setCreateErrors(e => ({ ...e, [account]: null })); }}
+                onSubmit={() => { void apply(); }} />
             </div>
           );
         })}
       </div>
-      <SheetFooter><Button onClick={apply} disabled={!changed || emails.length === 0}>適用</Button></SheetFooter>
+      <SheetFooter><Button onClick={() => { void apply(); }} disabled={busy || !changed || emails.length === 0}>{busy ? "ラベルを作成中…" : "適用"}</Button></SheetFooter>
     </div>
   );
 }

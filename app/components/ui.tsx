@@ -504,6 +504,8 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
         // スターはどの場所のメールにも付けられる（純正 Gmail と同じ）。アーカイブはアーカイブ済み、削除はゴミ箱、移動は送信済みのメールには使えない（送信済みのアーカイブ・削除は 2026-12-14 から使える）
         // アーカイブタブでは「アーカイブ解除」になるので、アーカイブ済みのメールでも押せる（2026-12-17）
         if (action === "archive" && app.state.activeChatTab === "archive") return false;
+        // ピン留めはゴミ箱・迷惑メールのメールには付けない（帯に出さないため。以前のピン留めと同じ）。付いているものを外すのはどこでもできる
+        if (action === "pin") return !app.actions.isMessagePinned(msg) && (!!msg.labelIds?.includes("TRASH") || !!msg.labelIds?.includes("SPAM") || msg.id.startsWith("fake-"));
         if (action === "archive" || action === "delete" || action === "move") return isActionBoxRestricted(action, getFindBarBoxKey(msg));
       }
       return false;
@@ -571,6 +573,8 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
   // メッセージのスター・重要マーク（選んだものがすべて付いていれば「スター解除」「重要解除」。検索結果のバーと同じ。lib/searchSelection.ts）
   const selectedMsgs: Email[] = !isChat && isAnySelection && hasItems
     ? selectedIds.map((id: string) => app.actions.messageCopy(id)).filter((e): e is Email => !!e) : [];
+  // メッセージのピン留め（2026-12-20 復活。選んだものがすべてピン留め済みなら「ピン解除」。アカウント設定に保存し Gmail には送らない）
+  const msgsPinned = selectedMsgs.length > 0 && selectedMsgs.every(e => app.actions.isMessagePinned(e));
   const msgsStarred = allStarred(selectedMsgs);
   const msgsImportant = allImportant(selectedMsgs);
 
@@ -672,8 +676,8 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
         {renderLabel(allRead ? "未読" : "既読", <ReadIcon className={iconSize} />, true)}
       </button>
 
-      {/* チャットはピン留め / ピン解除。メッセージは、ピン留めの代わりの Gmail のスター（2026-12-13 にメッセージのピン留めをスターへ一本化）・
-          重要マーク（どちらも確認なしですぐ付け外し）と、ラベル（Gmail のユーザーのラベルを選ぶ画面 label_edit を開く）。
+      {/* チャットはピン留め / ピン解除。メッセージは、ピン留め（2026-12-20 本人指示で復活。Re:Mail だけの印）・Gmail のスター・
+          重要マーク（どれも確認なしですぐ付け外し）と、ラベル（Gmail のユーザーのラベルを選ぶ画面 label_edit を開く）。
           スター・重要マークは 2026-12-20 本人指示でラベルの画面から独立させ、検索結果のバーと同じボタンにした */}
       {isChat ? (
         <button onClick={() => handleMenuBarClick(`${modePrefix}_${allPinned ? "unpin" : "pin"}`)} className={getBtnClass("pin")}>
@@ -681,6 +685,9 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
         </button>
       ) : (
         <>
+          <button onClick={() => handleMenuBarClick(`${modePrefix}_${msgsPinned ? "unpin" : "pin"}`)} className={getBtnClass("pin")}>
+            {renderLabel(msgsPinned ? "ピン解除" : "ピン留め", <PinIcon className={iconSize} />, true)}
+          </button>
           <button onClick={() => handleMenuBarClick(`${modePrefix}_${msgsStarred ? "unstar" : "star"}`)} className={getBtnClass("star")}>
             {renderLabel(msgsStarred ? "スター解除" : "スター", <StarIcon className={iconSize} filled={msgsStarred} />, true)}
           </button>
