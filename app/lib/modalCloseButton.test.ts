@@ -26,10 +26,10 @@ describe("モーダルの × と中央の主ボタン", () => {
     expect(read(f)).not.toContain(">キャンセル<");
   });
   it("確認・名前の変更・送信元・リンクの入力などは SheetPage（見出しの ×）で組む", () => {
-    for (const f of ["app/components/modals/ConfirmModals.tsx", "app/components/modals/RenameModal.tsx", "app/components/modals/SelectSendAccountModal.tsx", "app/components/ComposeEditor.tsx"]) {
+    for (const f of ["app/components/modals/ConfirmModals.tsx", "app/components/modals/RenameModal.tsx", "app/components/modals/CategorizedActionSelect.tsx", "app/components/modals/SelectSendAccountModal.tsx", "app/components/ComposeEditor.tsx"]) {
       expect(read(f)).toContain("<SheetPage");
     }
-    for (const f of ["app/components/modals/ReplyTargetModal.tsx", "app/components/modals/CategorizedActionSelect.tsx", "app/components/modals/AccountMenuModal.tsx"]) {
+    for (const f of ["app/components/modals/ReplyTargetModal.tsx", "app/components/modals/AccountMenuModal.tsx"]) {
       expect(read(f)).toContain("<SheetHeader");
     }
   });

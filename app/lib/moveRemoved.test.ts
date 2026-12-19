@@ -19,11 +19,11 @@ describe("移動の入口がある（チャット一覧・トーク・検索。2
     expect(src).toContain('label="移動先"');
     expect(src).toContain('["SPAM", "迷惑メール"]');
   });
-  it("確認画面（categorized_action_select）は場所ごとに移動先を選べる（受信箱・迷惑メール・ゴミ箱。アーカイブは出さない）", () => {
+  it("確認画面（categorized_action_select）は場所ごとに移動先を選べる（受信箱・アーカイブ・迷惑メール・ゴミ箱。2026-12-19 にアーカイブを追加）", () => {
     expect(read("app/hooks/useMailboxActions.ts")).toMatch(/categorized_action_select[^\n]*action: "move"/);
     const src = read("app/components/modals/CategorizedActionSelect.tsx");
     expect(src).toContain('"archive" | "delete" | "move"');
-    expect(src).toContain('MOVE_DEST_BOXES = ["INBOX", "SPAM", "TRASH"]');
+    expect(src).toContain('MOVE_DEST_BOXES = ["INBOX", "ARCHIVE", "SPAM", "TRASH"]');
     expect(src).toContain("executeBatchMove");
   });
   it("迷惑メールへの移動は SPAM ラベルの付け外し（「報告」とは名乗らない）", () => {

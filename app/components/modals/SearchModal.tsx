@@ -22,7 +22,7 @@ import { searchTargetChoices, isRoomSection, sectionTitle, searchSections, roomM
 import { PaneResizer } from "../PaneResizer";
 import { usePaneWidth } from "../../hooks/usePaneWidth";
 import { LabelEditor } from "./LabelEditModal";
-import { Avatar, Button, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, SubSheet } from "../kit";
+import { Avatar, Button, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, SettingsGroup, SettingsRow, SubSheet, ToggleRow } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { menuHistory } from "../../lib/menuHistory";
 import { searchResume } from "../../lib/searchResume";
@@ -594,6 +594,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const clearSelection = () => { setSelected(new Set()); setSelectedRooms(new Set()); setBulkPanel("none"); };
 
   // 選んだメールにまとめて操作する（アカウントごとに Gmail へ送る。場所で使えないもの・すでにその状態のものは除く。lib/searchSelection.ts）
+  const [archiveFuture, setArchiveFuture] = useState(true);
   const runBulk = (action: SearchBulkAction, moveTo?: MoveTarget) => {
     const targets = bulkTargets(action, chosen, mainEmail, moveTo);
     const n = bulkCount(targets);
@@ -611,7 +612,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   // チャットへの操作（一覧のアクションバーと同じ意味。確認が要るものは下のシート。検索結果を閉じずに行う）
   const runRoomAction = (act: "pin" | "unpin" | "archive" | "unarchive" | "deleteGroups") => {
     if (act === "pin" || act === "unpin") chosenRooms.forEach(r => app.actions.updateChatConfigByRoomKey(r, { isPinned: act === "pin" }));
-    else if (act === "archive") void app.actions.archiveChats(chosenRooms);
+    else if (act === "archive") void app.actions.archiveChats(chosenRooms, archiveFuture);
     else if (act === "unarchive") void app.actions.unarchiveChats(chosenRooms);
     else chosenRooms.forEach(r => app.actions.deleteChatConfigByRoomKey(r));
     clearSelection();
@@ -761,12 +762,11 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const overlays = (<>
       {/* 移動先（選ぶとそのまま移す。主ボタンが無いので、フッターのボタンは置かない。← で検索に戻る。2026-12-17 に復活） */}
       <SubSheet open={bulkPanel === "move" && kind !== null} onClose={() => setBulkPanel("none")} label="移動先">
-          {([["INBOX", "受信箱"], ["ARCHIVE", "アーカイブ"], ["SPAM", "迷惑メール"], ["TRASH", "ゴミ箱"]] as const).map(([d, label]) => (
-            <button key={d} type="button" onClick={() => runBulk("move", d)}
-              className="w-full flex items-center justify-between min-h-tap px-3 rounded-xl text-left text-sm text-fg-2 hover:bg-hover">
-              <span>{label}</span><span className="text-xs text-faint">{bulkCount(bulkTargets("move", chosen, mainEmail, d))}件</span>
-            </button>
-          ))}
+          <SettingsGroup>
+            {([["INBOX", "受信箱"], ["ARCHIVE", "アーカイブ"], ["SPAM", "迷惑メール"], ["TRASH", "ゴミ箱"]] as const).map(([d, label]) => (
+              <SettingsRow key={d} title={label} value={`${bulkCount(bulkTargets("move", chosen, mainEmail, d))}件`} onClick={() => runBulk("move", d)} chevron={false} />
+            ))}
+          </SettingsGroup>
           {/* 送信済みのメールは移動できない（isActionBoxRestricted。アーカイブ・削除はできる） */}
           {chosen.some(e => getFindBarBoxKey(e) === "sent") && <div className="px-3 pt-1 text-xs text-muted">送信済みのメールは移動できないため、件数に入りません（アーカイブ・削除はできます）。</div>}
       </SubSheet>
@@ -787,11 +787,16 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       {/* チャットのアーカイブ／解除の確認（一覧のアクションバーと同じ操作。Gmail のフィルターも作る・消す） */}
       <SubSheet open={bulkPanel === "archive" && kind === "room"} onClose={() => setBulkPanel("none")} label={allArchived ? "アーカイブを解除" : "チャットをアーカイブ"}
         footer={<SheetFooter><Button variant="primary" onClick={() => runRoomAction(allArchived ? "unarchive" : "archive")}>{allArchived ? "解除する" : "アーカイブする"}</Button></SheetFooter>}>
-        <div className="text-sm text-fg-2 leading-relaxed">
+        <div className="text-sm text-fg-2 leading-relaxed mb-3">
           {allArchived
             ? `選んだ${chosenRooms.length}件のチャットの自動のアーカイブをやめ、アーカイブ済みのメールをすべて Gmail の受信箱に戻します。`
-            : `選んだ${chosenRooms.length}件のチャットの受信箱のメールを Gmail でアーカイブし、これから届くメールも Gmail のフィルターでアーカイブします（迷惑メール・ゴミ箱のメールは動かしません）。`}
+            : `選んだ${chosenRooms.length}件のチャットの受信箱のメールを Gmail でアーカイブします（迷惑メール・ゴミ箱のメールは動かしません）。`}
         </div>
+        {!allArchived && (
+          <SettingsGroup footer={archiveFuture ? "Gmail のフィルターを作ります。" : "今ある受信箱のメールだけをアーカイブします。フィルターは作りません。"}>
+            <ToggleRow title="これから届くメールもアーカイブ" desc="オフなら今あるメールだけ" checked={archiveFuture} onChange={setArchiveFuture} />
+          </SettingsGroup>
+        )}
       </SubSheet>
       {/* 選んだメールのラベル（トークの「ラベル」と同じ中身。LabelEditor。適用は右下） */}
       <SubSheet open={bulkPanel === "labels" && kind === "mail" && chosen.length > 0} onClose={() => setBulkPanel("none")} label="ラベル" bare>

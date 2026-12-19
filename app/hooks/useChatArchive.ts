@@ -154,14 +154,15 @@ export function useChatArchive({
     return chatArchiveFilter(spec.kind === "personal" ? [spec.partner] : spec.members, own);
   };
 
-  const archiveChats = async (rooms: RoomKeyStr[]) => {
+  // future=false のときは今あるメールだけをアーカイブし、これから届くメールのフィルターは作らない（既定は作る。2026-12-19）
+  const archiveChats = async (rooms: RoomKeyStr[], future = true) => {
     let result: ChatMoveResult = { ...EMPTY_CHAT_MOVE_RESULT };
     let filterFailed = 0, scopeMissing = false;
     for (const room of rooms) {
       try {
         const { accountEmail } = decodeRoomKey(room);
         // フィルターを先に作る（このあと届いたメールも取りこぼさない）。もうアーカイブしていれば作り直さない
-        if (!archivedRooms.has(room)) {
+        if (future && !archivedRooms.has(room)) {
           const f = filterForRoom(room);
           const state = filtersByAccount[accountEmail];
           if (!f) filterFailed++;

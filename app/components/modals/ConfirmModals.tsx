@@ -1,4 +1,5 @@
-import { Button, SheetFooter, SheetPage, SubSheet } from "../kit";
+import { useState } from "react";
+import { Button, SettingsGroup, SheetFooter, SheetPage, SubSheet, ToggleRow } from "../kit";
 import { isActionBoxRestricted, getFindBarBoxKey } from "../../lib/filterMatch";
 import { type RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
@@ -111,19 +112,25 @@ function ChatArchiveConfirm({ app, modal }: { app: MailAppHook; modal: NonNullab
   const { safeBack, exitAfterAction, archiveChats, roomDisplayName } = app.actions;
   const rooms = modal.targets as RoomKeyStr[];
   const hasGroup = rooms.some(r => !!app.state.chatConfigs[r]?.isGroup);
+  const [future, setFuture] = useState(true);
   return (
     <SheetPage title="チャットをアーカイブ" onClose={safeBack}
-      footer={<SheetFooter><Button onClick={() => { exitAfterAction(); void archiveChats(rooms); }}>アーカイブする</Button></SheetFooter>}>
+      footer={<SheetFooter><Button onClick={() => { exitAfterAction(); void archiveChats(rooms, future); }}>アーカイブする</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 mb-3 leading-relaxed">
-        {rooms.length === 1 ? `「${roomDisplayName(rooms[0])}」` : `選択した${rooms.length}件のチャット`}の受信箱のメールを、読み込んでいないものも含めてすべて Gmail でアーカイブします。これから届くメールも自動でアーカイブします。
+        {rooms.length === 1 ? `「${roomDisplayName(rooms[0])}」` : `選択した${rooms.length}件のチャット`}の受信箱のメールを、読み込んでいないものも含めてすべて Gmail でアーカイブします。
       </p>
+      <SettingsGroup className="mb-3"
+        footer={future
+          ? `Gmail のフィルター（${hasGroup ? "相手・参加者のいずれか" : "その相手"}から届いたメールをアーカイブ）を作ります。Re:Mail を開いていなくても効きます。`
+          : "今ある受信箱のメールだけをアーカイブします。フィルターは作らないので、これから届くメールは受信箱に届きます。"}>
+        <ToggleRow title="これから届くメールもアーカイブ" desc="オフなら今あるメールだけ" checked={future} onChange={setFuture} />
+      </SettingsGroup>
       <ul className="text-xs text-muted mb-3 space-y-1 list-disc pl-5">
-        <li>チャットは一覧に出なくなります（検索から開けます。ピン留めしたチャットは出たままです）</li>
+        {future && <li>チャットは一覧に出なくなります（検索から開けます。ピン留めしたチャットは出たままです）</li>}
         <li>迷惑メール・ゴミ箱のメールは動かしません</li>
-        <li>これから届くメールは、Gmail のフィルター（{hasGroup ? "相手・参加者のいずれか" : "その相手"}から届いたメールをアーカイブ）で Gmail がアーカイブします。Re:Mail を開いていなくても効きます</li>
-        <li>解除すると、そのフィルターを消して、アーカイブ済みのメールをすべて受信箱に戻します（設定のアーカイブ・フィルターの一覧から解除できます）</li>
+        {future && <li>解除すると、そのフィルターを消して、アーカイブ済みのメールをすべて受信箱に戻します（設定のアーカイブ・フィルターの一覧から解除できます）</li>}
       </ul>
-      {hasGroup && (
+      {hasGroup && future && (
         <p className="text-xs text-pin mb-0 leading-relaxed">
           グループのフィルターは「参加者のいずれかから届いたメール」をアーカイブします。参加者から届いた、このグループとは別の話題のメール（その人との1対1のメールなど）もアーカイブされます。
         </p>

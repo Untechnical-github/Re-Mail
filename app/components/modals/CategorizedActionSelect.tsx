@@ -5,7 +5,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
 import type { MoveGroup } from "../../lib/mailboxOps";
-import { Button, CheckMark, SheetFooter, SheetHeader } from "../kit";
+import { Button, CheckMark, Chip, SettingsGroup, SheetFooter, SheetPage } from "../kit";
 import { BOX_KEY_TO_LABEL, getFindBarBoxKey } from "../../lib/filterMatch";
 
 // 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル
@@ -22,8 +22,8 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   const BOX_LABELS: Record<string, string> = {
     INBOX: "受信箱", ARCHIVE: "アーカイブ", SENT: "送信済み", SPAM: "迷惑メール", TRASH: "ゴミ箱"
   };
-  // アーカイブは移動先に出さない（専用の「アーカイブ」の操作で行う。README §14.5）
-  const MOVE_DEST_BOXES = ["INBOX", "SPAM", "TRASH"];
+  // 移動先（2026-12-19 にアーカイブを追加。チャットを移すだけで、これから届くメールのフィルターは作らない。作るのはチャットの「アーカイブ」）
+  const MOVE_DEST_BOXES = ["INBOX", "ARCHIVE", "SPAM", "TRASH"];
   const BOX_ORDER = ["INBOX", "ARCHIVE", "SENT", "SPAM", "TRASH"];
   // アカウント×保存場所を1つのキーにまとめる（このコンポーネント内だけのローカルなUI用キーのため、
   // roomKey.tsのencodeRoomKeyとは無関係の単純な区切り文字で構わない）
@@ -162,101 +162,59 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   };
 
   return (
-    <div className="flex flex-col min-h-0 flex-1">
-      <SheetHeader title={actionTitle[action]} onClose={safeBack} />
-      <div className="px-4 pb-3 border-b border-line">
-        <p className="text-xs text-muted">
-          {targetMode === "chat" ? "選択チャット内の読み込み済みメール" : "選択メッセージ"}を場所ごとに表示しています
-        </p>
-      </div>
+    <SheetPage title={actionTitle[action]} onClose={safeBack}
+      footer={<SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{action === "move" ? `移動する (${totalCheckedCount}件)` : `次へ (${totalCheckedCount}件)`}</Button></SheetFooter>}>
+      <p className="text-xs text-muted leading-relaxed mb-4 px-1">
+        {targetMode === "chat" ? "選択チャット内の読み込み済みメール" : "選択メッセージ"}を場所ごとに表示しています。対象にする場所を選んでください。
+      </p>
 
-      <div className="overflow-y-auto flex-1 p-3 space-y-4">
-        {accounts.map(account => {
-          const boxesForAccount = availableKeysByAccount[account];
-          if (boxesForAccount.length === 0) return null;
-          return (
-            <div key={account}>
-              {/* 対象が複数アカウントにまたがる場合だけアカウント見出しを表示する（単一アカウントなら従来通り） */}
-              {accounts.length > 1 && (
-                <div className="text-xs font-bold text-primary mb-1.5 px-1 truncate">{account}</div>
-              )}
-              <div className="space-y-2">
-                {boxesForAccount.map(box => {
-                  const key = boxKey(account, box);
-                  const restricted = isBoxRestricted(box);
-                  const checked = checkedBoxes.includes(key);
-                  const count = boxCounts[key] || 0;
-                  const selectedDest = boxDestinations[key];
-                  return (
-                    <div
-                      key={key}
-                      className={`rounded transition border
-                        ${restricted
-                          ? "opacity-40 border-transparent bg-sunken"
-                          : checked
-                            ? "border-primary bg-primary/10"
-                            : "border-line bg-sunken"
-                        }`}
-                    >
-                      <button type="button" role="checkbox" aria-checked={checked} disabled={restricted} onClick={() => toggleBox(key)}
-                        className={`w-full text-left flex items-center justify-between gap-3 p-3 min-h-tap ${restricted ? "cursor-not-allowed" : "cursor-pointer"}`}>
-                        <span className="flex items-center gap-3">
-                          <CheckMark state={checked} />
-                          <span className={`text-sm font-bold ${restricted ? "text-dim" : "text-fg-2"}`}>
-                            {BOX_LABELS[box]}
-                          </span>
-                        </span>
-                        <span className="flex items-center gap-2">
-                          <span className={`text-sm font-bold ${restricted ? "text-dim" : "text-primary"}`}>
-                            {count}件
-                          </span>
-                          {restricted && <span className="text-xs text-dim">対象外</span>}
-                        </span>
-                      </button>
+      {accounts.map(account => {
+        const boxesForAccount = availableKeysByAccount[account];
+        if (boxesForAccount.length === 0) return null;
+        return (
+          // 対象が複数アカウントにまたがる場合だけアカウント見出しを表示する（単一アカウントなら見出しなし）
+          <SettingsGroup key={account} title={accounts.length > 1 ? account : undefined}>
+            {boxesForAccount.map(box => {
+              const key = boxKey(account, box);
+              const restricted = isBoxRestricted(box);
+              const checked = checkedBoxes.includes(key);
+              const count = boxCounts[key] || 0;
+              const selectedDest = boxDestinations[key];
+              return (
+                <div key={key} className={restricted ? "opacity-40" : ""}>
+                  <button type="button" role="checkbox" aria-checked={checked} disabled={restricted} onClick={() => toggleBox(key)}
+                    className={`w-full flex items-center gap-3 px-4 min-h-14 text-left transition ${restricted ? "cursor-not-allowed" : "hover:bg-hover focus-visible:bg-hover"}`}>
+                    <CheckMark state={checked} />
+                    <span className="flex-1 min-w-0 text-sm font-medium text-fg">{BOX_LABELS[box]}</span>
+                    {restricted && <span className="text-xs text-dim">対象外</span>}
+                    <span className={`text-sm font-bold ${restricted ? "text-dim" : "text-primary"}`}>{count}件</span>
+                  </button>
 
-                      {/* 移動アクションでチェック済みの場合: 移動先ボタンを表示 */}
-                      {action === "move" && checked && !restricted && (
-                        <div className="px-3 pb-3 flex flex-wrap gap-1.5">
-                          <span className="text-xs text-faint w-full mb-0.5">移動先:</span>
-                          {MOVE_DEST_BOXES.map(dest => {
-                            const isSame = dest === box;
-                            const isSelected = selectedDest === dest;
-                            return (
-                              <button
-                                key={dest}
-                                disabled={isSame}
-                                onClick={() => setBoxDest(key, dest)}
-                                className={`px-3 min-h-9 pointer-coarse:min-h-tap rounded-full text-xs font-bold border transition
-                                  ${isSame
-                                    ? "bg-sunken border-line text-dim cursor-not-allowed"
-                                    : isSelected
-                                      ? "bg-primary border-primary text-white"
-                                      : "bg-surface border-line text-muted hover:border-primary hover:text-fg"
-                                  }`}
-                              >
-                                {BOX_LABELS[dest]}
-                              </button>
-                            );
-                          })}
-                          {!selectedDest && (
-                            <span className="text-xs text-yellow-500/80 w-full mt-0.5">移動先を選んでください</span>
-                          )}
-                        </div>
-                      )}
+                  {/* 移動アクションでチェック済みの場合: 移動先を選ぶ */}
+                  {action === "move" && checked && !restricted && (
+                    <div className="px-4 pb-3 pl-12">
+                      <div className="text-xs text-muted mb-1.5">移動先</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {MOVE_DEST_BOXES.map(dest => (
+                          <Chip key={dest} selected={selectedDest === dest} disabled={dest === box}
+                            className="disabled:opacity-40 disabled:cursor-not-allowed" onClick={() => setBoxDest(key, dest)}>
+                            {BOX_LABELS[dest]}
+                          </Chip>
+                        ))}
+                      </div>
+                      {!selectedDest && <div className="text-xs text-pin mt-1.5">移動先を選んでください</div>}
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
+                  )}
+                </div>
+              );
+            })}
+          </SettingsGroup>
+        );
+      })}
 
-        {allAvailableKeys.length === 0 && (
-          <div className="text-faint text-sm text-center py-4">読み込まれたメールがありません</div>
-        )}
-      </div>
-
-      <SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{action === "move" ? `移動する (${totalCheckedCount}件)` : `次へ (${totalCheckedCount}件)`}</Button></SheetFooter>
-    </div>
+      {allAvailableKeys.length === 0 && (
+        <div className="text-faint text-sm text-center py-4">読み込まれたメールがありません</div>
+      )}
+    </SheetPage>
   );
 }
