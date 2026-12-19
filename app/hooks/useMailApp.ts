@@ -7,7 +7,7 @@ import { menuHistory } from "../lib/menuHistory";
 import { isSearchEntry, searchResume } from "../lib/searchResume";
 import { navTabHistory } from "../lib/navTabHistory";
 import { scrollTopOf, setScrollTopOf } from "../lib/scrollPosition";
-import { isStaleAfterReload, modalAfterPop, restoredModalHistory, shouldCloseChatOnPop } from "../lib/mailAppHelpers";
+import { isStaleAfterReload, modalAfterPop, restoredModalHistory, shouldCloseChatOnPop, skippedSettingsForward } from "../lib/mailAppHelpers";
 import { useGmailLabels } from "./useGmailLabels";
 import { ChatConfig, SelectionMode, ModalState } from "../types/mail";
 import { Email } from "../types/email";
@@ -62,6 +62,8 @@ const SHOWN_BODY_IDS_MAX = 200;
 // 起動時に読み飛ばす古い履歴の記録の数の上限と、戻るの1回を待つ時間
 const RESTORE_STALE_HISTORY_MAX = 10;
 const RESTORE_STALE_POP_WAIT_MS = 1000;
+// 読み飛ばされた設定の記録へ進み直すとき、popstate を待つ時間（来なければ設定を閉じる）
+const SETTINGS_FORWARD_WAIT_MS = 500;
 import { ownAddressList, senderChoices, visibleSenderChoices, sendAsLoadStatus, checkReceiveOnlyAddress, receivingAddresses, discoverOwnAddresses } from "../lib/ownAddresses";
 import { parseAddress } from "../lib/mime";
 import { ACCOUNT_TAB_STORAGE_KEY, ALL_ACCOUNT_TAB, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, sameAccount, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, parseAccountTabKey, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
@@ -379,6 +381,10 @@ export function useMailApp() {
   const [selectionMode, setSelectionMode] = useState<SelectionMode>("none");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [modal, setModal] = useState<ModalState>(null);
+  // popstate で今のモーダルを読むため（設定の記録が読み飛ばされたかの判定。lib/mailAppHelpers.ts の skippedSettingsForward）
+  const modalRef = useRef<ModalState>(null);
+  useEffect(() => { modalRef.current = modal; }, [modal]);
+  const settingsForwardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 起動時に直前の画面（検索・設定などのモーダル）を戻し終えたか・連携アカウントと起動時のタブの設定が揃ったか。
   // どちらも済むまでは、ホームやすべてタブを一瞬も出さず読み込み表示にする（HomePage.tsx）
   const [uiRestored, setUiRestored] = useState(false);
@@ -658,6 +664,15 @@ export function useMailApp() {
       // 起動時に古い記録を読み飛ばした分（上の復元）
       if (skipRestorePopsRef.current > 0) { skipRestorePopsRef.current--; return; }
       const state = e.state;
+      if (settingsForwardTimerRef.current) { clearTimeout(settingsForwardTimerRef.current); settingsForwardTimerRef.current = null; }
+      // 開き直した設定の最初の画面の記録がブラウザに読み飛ばされ、設定を開く前の記録に着いたら、
+      // 閉じずにその記録まで進み直す（着いた先の popstate で1つ手前の画面に揃う。先に記録が無く進めなければ閉じる）
+      const forward = skippedSettingsForward(modalRef.current, state);
+      if (forward > 0) {
+        settingsForwardTimerRef.current = setTimeout(() => { settingsForwardTimerRef.current = null; setModal(null); }, SETTINGS_FORWARD_WAIT_MS);
+        window.history.go(forward);
+        return;
+      }
       // 検索から開いたフィルターを閉じた（戻った）ときは、検索に戻る（検索語・条件はそのまま。SearchModal の resume）
       // 検索結果から開いたチャットから戻ったときは、検索結果の画面へ戻す（条件・結果はそのまま。SearchModal の resume）
       const resumeModal = isSearchEntry(state) ? searchResume.arm() : null;

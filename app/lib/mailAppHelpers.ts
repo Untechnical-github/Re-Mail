@@ -130,6 +130,17 @@ export function modalAfterPop(prev: ModalState, historyState: unknown): ModalSta
   return null;
 }
 
+// 新しいUIでナビバーから設定を開き直し、前に離れた深い画面から出したときは、1回の操作で画面の数だけ履歴を積む（NavBar の openPage）。
+// Chrome などは、利用者の操作なしに次の記録が積まれた記録をブラウザの戻る（ボタン・スワイプ）で読み飛ばすので、
+// 最初の画面の記録が飛ばされ、設定を開く前の記録（ホーム）に着いてしまう（2026-12-19 本人指摘：「操作」→ホーム→設定→戻るでホームへ）。
+// そう着いたとき、先へ進む数（戻った先の1つ手前の画面の記録まで。読み飛ばされた記録は先にまだ残っている）を返す。0 なら普通に閉じる
+export function skippedSettingsForward(prev: ModalState, historyState: unknown): number {
+  if (prev?.type !== "settings" || !prev.navDepth || prev.historySid) return 0;
+  const len = prev.settingsStack?.length || 0;
+  if (len <= 1 || settingsDepthOf(historyState) >= 0) return 0;
+  return len - 1;
+}
+
 // リロード後に残っていても画面には戻らない履歴の記録（下からのメニュー・選択シート・検索結果〔menuHistory.ts〕、検索バー）。
 // 起動時にこれより前の記録まで戻ってから画面を戻す。残したままだと、今の記録が戻した画面と合わず履歴を積み直すことになり、
 // 戻るで積み直す前の古い記録に着いて画面が閉じる（ホームへ飛ぶ）か、画面の変わらない戻るが要る

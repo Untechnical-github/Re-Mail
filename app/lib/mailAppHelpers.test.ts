@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mapWithConcurrency, reconcileFakeSentEmails, parseAddressSet, sameAddressSet, countOccurrences, restorableSelectionMode, shouldCloseChatOnPop, modalAfterPop, settingsDepthOf, restoredModalHistory, isStaleAfterReload } from "./mailAppHelpers";
+import { mapWithConcurrency, reconcileFakeSentEmails, parseAddressSet, sameAddressSet, countOccurrences, restorableSelectionMode, shouldCloseChatOnPop, modalAfterPop, settingsDepthOf, restoredModalHistory, isStaleAfterReload, skippedSettingsForward } from "./mailAppHelpers";
 import type { ModalState, SettingsPage } from "../types/mail";
 import type { Email } from "../types/email";
 
@@ -200,6 +200,26 @@ describe("modalAfterPop（戻ったあとのモーダル）・設定の画面の
       .toEqual({ type: "settings", targetMode: "all_chats", targets: [], settingsStack: deep, navDepth: 1 });
     expect(modalAfterPop({ ...settings(deep), navDepth: 2 }, { action: "modal", page: "search" }))
       .toEqual({ type: "search", targetMode: "all_chats", targets: [], navDepth: 1 });
+  });
+  it("ナビバーで開き直した深い画面から戻って最初の画面の記録が読み飛ばされ、設定の外に着いたら、1つ手前の画面の記録まで進み直す", () => {
+    // 「操作」→ホーム→設定：[ホーム, 設定(0), 操作(1)] の 操作 から戻ってホームに着いた → 1つ進んで設定(0)
+    const reopened = { ...settings([{ page: "root" }, { page: "operation" }]), navDepth: 1 };
+    expect(skippedSettingsForward(reopened, null)).toBe(1);
+    expect(skippedSettingsForward(reopened, { chat: "room" })).toBe(1);
+    // 4画面の深さからホームに着いた → 3つ進んで深さ2の記録へ（着いた先の popstate で modalAfterPop が揃える）
+    expect(skippedSettingsForward({ ...settings(deep), navDepth: 1 }, {})).toBe(3);
+    expect(modalAfterPop({ ...settings(deep), navDepth: 1 }, { action: "modal", page: "settings", settingsDepth: 2 })).toEqual({ ...settings(deep.slice(0, 3)), navDepth: 1 });
+  });
+  it("読み飛ばしでないとき（設定の中の記録・最初の画面・ナビバー以外で開いた・復元した設定・設定以外）は進み直さない", () => {
+    const reopened = { ...settings([{ page: "root" }, { page: "operation" }]), navDepth: 1 };
+    expect(skippedSettingsForward(reopened, { action: "modal", page: "settings", settingsDepth: 0 })).toBe(0);
+    expect(skippedSettingsForward(reopened, { action: "menu" })).toBe(0);
+    expect(skippedSettingsForward({ ...settings([{ page: "root" }]), navDepth: 1 }, null)).toBe(0);
+    expect(skippedSettingsForward({ type: "settings", targetMode: "all_chats", targets: [], navDepth: 1 }, null)).toBe(0);
+    expect(skippedSettingsForward(settings(deep), null)).toBe(0);
+    expect(skippedSettingsForward({ ...settings(deep), navDepth: 1, historySid: "sid-1" }, null)).toBe(0);
+    expect(skippedSettingsForward({ type: "search", targetMode: "all_chats", targets: [], navDepth: 1 }, null)).toBe(0);
+    expect(skippedSettingsForward(null, null)).toBe(0);
   });
   it("設定以外のモーダルは戻ったら閉じる", () => {
     expect(modalAfterPop({ type: "search", targetMode: "all_chats", targets: [] }, { action: "modal" })).toBeNull();

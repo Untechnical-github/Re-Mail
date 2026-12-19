@@ -35,6 +35,7 @@ export function navPageControls(app: MailAppHook) {
     if (pageType === type) return;
     // ナビバーで設定へ移るときは、前に離れたときの画面の積み重ねから出す（lib/navPageMemory.ts。2026-12-19 本人指示）。
     // 積み重ねの分だけ深さ付きの履歴を積み、← ・ブラウザバックで1画面ずつ戻れるようにする
+    // （1回の操作で積んだ記録はブラウザの戻るで読み飛ばされることがあり、そのときは useMailApp の popstate が進み直す。mailAppHelpers の skippedSettingsForward）
     const restoredStack = type === "settings" ? navPageMemory.settingsStack() : null;
     const depth = restoredStack ? restoredStack.length : 1;
     const entries = Array.from({ length: depth }, (_, i) => ({ action: "modal", page: type, ...(type === "settings" ? { settingsDepth: i } : {}) }));
