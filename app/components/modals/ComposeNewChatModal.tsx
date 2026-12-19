@@ -279,6 +279,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         )}
       </div>
 
+      {accountPicker}
       <div className="p-3 border-b border-line flex-shrink-0">
         <input
           type="text"
@@ -289,7 +290,6 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
           autoFocus
         />
       </div>
-      {accountPicker}
 
       <div
         className="overflow-y-auto flex-1 p-2 space-y-4"
