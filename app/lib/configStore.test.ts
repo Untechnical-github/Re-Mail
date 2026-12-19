@@ -21,6 +21,13 @@ const insertRaw = (fake: FakeD1, user: string, account: string, chat: string, cu
     .bind(user, account, chat, custom).exec();
 
 describe("saveConfig / openConfigs / deleteConfig", () => {
+  it("非表示の列（is_hidden・hidden_at_date・unhide_on_new）は migrations で落とし済みで、保存・読み込みに現れない", async () => {
+    const fake = createFakeD1(); const db = fake as unknown as Db;
+    await store.saveConfig(db, U, { chat_id: "田中太郎", account_email: U, custom_name: "田中さん", is_pinned: true });
+    const cols = (await fake.prepare("SELECT name FROM pragma_table_info('chat_configs')").bind().all()).results as { name: string }[];
+    expect(cols.map(c => c.name).sort()).toEqual(["account_email", "chat_id", "custom_name", "is_pinned", "user_email"]);
+    expect(Object.keys((await store.openConfigs(db, U))[0]).sort()).toEqual(["account_email", "chat_id", "custom_name", "is_pinned"]);
+  });
   it("保存した値が元どおりに読め、D1 にはアドレス・相手名・名前が平文で残らない", async () => {
     const fake = createFakeD1(); const db = fake as unknown as Db;
     const custom = JSON.stringify({ name: "田中さん", forceFetch: true, ids: ["18c2f0a1b2c3d4e5"] });
