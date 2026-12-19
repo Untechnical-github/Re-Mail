@@ -85,6 +85,13 @@ describe("ステータスバーとヘッダー（2026-12-19 本人指示）", ()
     for (const f of ["ChatList.tsx", "TalkView.tsx", "modals/SearchModal.tsx"]) expect(read(`app/components/${f}`)).not.toContain("sticky top-14");
   });
 
+  it("スマホのブラウザでは上端のヘッダーを不透明にしてブラウザの帯と境界線を出さない（ホーム画面・PC は半透明のまま）", () => {
+    const css = read("app/globals.css");
+    expect(css).toMatch(/@media \(display-mode: browser\) and \(pointer: coarse\) \{\s*\.rm-top-header \{[^}]*background-color: var\(--rm-glass-solid\);[^}]*backdrop-filter: none;/);
+    // ダーク・ライトの両方に色がある
+    expect(css.match(/--rm-glass-solid: #[0-9A-F]{6};/g)).toHaveLength(2);
+  });
+
   it("ナビゲーションバーとヘッダーは同じ rm-glass で透明度をそろえる", () => {
     expect(read("app/globals.css")).toMatch(/@utility rm-glass \{[^}]*background-color: var\(--rm-glass\);/);
     expect(read("app/components/NavBar.tsx")).toContain("rounded-full rm-glass");

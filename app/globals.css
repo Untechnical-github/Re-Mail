@@ -43,6 +43,7 @@
   --rm-shadow-pop: 0 8px 24px rgb(0 0 0 / 0.35);
   --rm-shadow-sheet: 0 -8px 32px rgb(0 0 0 / 0.4);
   --rm-glass: rgb(36 33 46 / 0.78);
+  --rm-glass-solid: #23202C; /* --rm-glass を --rm-surface に重ねた色（ブラウザの上端のヘッダー） */
   /* 相手の吹き出し（ダークは濃いグレー） */
   --rm-bubble: #363241;
   --rm-scrim: rgb(8 6 14 / 0.6);
@@ -77,6 +78,7 @@ html[data-theme="light"] {
   --rm-shadow-pop: 0 8px 24px rgb(40 24 96 / 0.14);
   --rm-shadow-sheet: 0 -8px 32px rgb(40 24 96 / 0.16);
   --rm-glass: rgb(255 255 255 / 0.8);
+  --rm-glass-solid: #FDFDFF;
   /* 相手の吹き出し（ライトは薄いグレー） */
   --rm-bubble: #EEEDF2;
   --rm-scrim: rgb(22 19 31 / 0.4);
@@ -211,6 +213,17 @@ html, body {
 @utility rm-top-header {
   padding-top: env(safe-area-inset-top);
   min-height: calc(3.5rem + env(safe-area-inset-top));
+}
+/* スマホのブラウザ（ホーム画面に追加していない）では、ステータスバー・アドレス欄の帯はブラウザが上端のヘッダーの
+   背景色を拾って塗る。半透明のままだと帯（不透明）とヘッダー（下が透ける）で濃さが違い境界線が見えるので、
+   上端のヘッダーだけ半透明を重ねた色の不透明にして帯と同じ色にする（2026-12-19 本人指示）。
+   ホーム画面に追加したとき（standalone）・PC は半透明のまま */
+@media (display-mode: browser) and (pointer: coarse) {
+  .rm-top-header {
+    background-color: var(--rm-glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 /* ヘッダーのすぐ下に貼り付く要素（タブバー・検索の条件など） */
 @utility rm-below-header {
