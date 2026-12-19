@@ -702,3 +702,14 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
     </>
   );
 }
+
+// 設定の歯車（2026-12-19 本人指示：線だけの8歯の歯車。filled のときは塗りつぶし、中央の輪は抜く）。
+// ナビゲーションバー・一覧ヘッダー（もともとのUI）で共通
+export function GearIcon({ className = "h-6 w-6", filled = false }: { className?: string; filled?: boolean }) {
+  const d = "M10.32 5.00L10.67 2.09L13.33 2.09L13.68 5.00L15.76 5.86L18.07 4.05L19.95 5.93L18.14 8.24L19.00 10.32L21.91 10.67L21.91 13.33L19.00 13.68L18.14 15.76L19.95 18.07L18.07 19.95L15.76 18.14L13.68 19.00L13.33 21.91L10.67 21.91L10.32 19.00L8.24 18.14L5.93 19.95L4.05 18.07L5.86 15.76L5.00 13.68L2.09 13.33L2.09 10.67L5.00 10.32L5.86 8.24L4.05 5.93L5.93 4.05L8.24 5.86z";
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={className} fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={filled ? 0 : 1.6} strokeLinejoin="round">
+      {filled ? <path fillRule="evenodd" d={d + "M12 8.6a3.4 3.4 0 100 6.8 3.4 3.4 0 000-6.8z"} /> : <><path d={d} /><circle cx="12" cy="12" r="3.4" /></>}
+    </svg>
+  );
+}

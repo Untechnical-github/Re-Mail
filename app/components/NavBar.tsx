@@ -9,25 +9,18 @@ import type { MailAppHook } from "../hooks/useMailApp";
 import { menuHistory } from "../lib/menuHistory";
 import type { NavPage } from "../lib/chatListUi";
 import { Logo } from "./kit";
-import { EditIcon } from "./ui";
+import { EditIcon, GearIcon } from "./ui";
 
 const HOME_PATH = "M4 11l8-7 8 7v9a1 1 0 01-1 1h-5v-6h-4v6H5a1 1 0 01-1-1z";
-const HomeIcon = () => (
-  <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+// 選んだタブ：ホームと設定は塗りつぶし、検索は線を太くする（2026-12-19 本人指示）
+const HomeIcon = ({ active }: { active: boolean }) => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d={HOME_PATH} />
   </svg>
 );
-const SearchIcon = () => (
-  <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+const SearchIcon = ({ active }: { active: boolean }) => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={active ? 3.4 : 2} strokeLinecap="round">
     <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" />
-  </svg>
-);
-const SETTINGS_PATH =
-  "M11.078 2.25c-.917 0-1.699.663-1.85 1.567L9.05 4.889c-.02.12-.115.26-.297.348a7.493 7.493 0 00-.986.57c-.166.115-.334.126-.45.083L6.3 5.508a1.875 1.875 0 00-2.282.819l-.922 1.597a1.875 1.875 0 00.432 2.385l.84.692c.095.078.17.229.154.43a7.598 7.598 0 000 1.139c.015.2-.059.352-.153.43l-.841.692a1.875 1.875 0 00-.432 2.385l.922 1.597a1.875 1.875 0 002.282.818l1.019-.382c.115-.043.283-.031.45.082.312.214.641.405.985.57.182.088.277.228.297.35l.178 1.071c.151.904.933 1.567 1.85 1.567h1.844c.916 0 1.699-.663 1.85-1.567l.178-1.072c.02-.12.114-.26.297-.349.344-.165.673-.356.985-.57.167-.114.335-.125.45-.082l1.02.382a1.875 1.875 0 002.28-.819l.923-1.597a1.875 1.875 0 00-.432-2.385l-.84-.692c-.095-.078-.17-.229-.154-.43a7.614 7.614 0 000-1.139c-.016-.2.059-.352.153-.43l.84-.692c.708-.582.891-1.59.433-2.385l-.922-1.597a1.875 1.875 0 00-2.282-.818l-1.02.382c-.114.043-.282.031-.449-.083a7.49 7.49 0 00-.985-.57c-.183-.087-.277-.227-.297-.348l-.179-1.072a1.875 1.875 0 00-1.85-1.567h-1.843ZM12 15.75a3.75 3.75 0 100-7.5 3.75 3.75 0 000 7.5Z";
-// 歯車（トークの「その他」メニュー・一覧ヘッダーの設定と同じ形）
-const SettingsIcon = () => (
-  <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor">
-    <path fillRule="evenodd" d={SETTINGS_PATH} clipRule="evenodd" />
   </svg>
 );
 
@@ -71,10 +64,11 @@ export function navPageControls(app: MailAppHook) {
 export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boolean }) {
   const { state, actions } = app;
   const { pageType, openPage, goHome } = navPageControls(app);
+  const homeActive = !pageType && (!state.isMobile || !state.selectedSender);
   const items = [
-    { key: "home", label: "ホーム", icon: <HomeIcon />, active: !pageType && (!state.isMobile || !state.selectedSender), onClick: goHome },
-    { key: "search", label: "検索", icon: <SearchIcon />, active: pageType === "search", onClick: () => openPage("search") },
-    { key: "settings", label: "設定", icon: <SettingsIcon />, active: pageType === "settings", onClick: () => openPage("settings") },
+    { key: "home", label: "ホーム", icon: <HomeIcon active={homeActive} />, active: homeActive, onClick: goHome },
+    { key: "search", label: "検索", icon: <SearchIcon active={pageType === "search"} />, active: pageType === "search", onClick: () => openPage("search") },
+    { key: "settings", label: "設定", icon: <GearIcon filled={pageType === "settings"} />, active: pageType === "settings", onClick: () => openPage("settings") },
   ] as const;
 
   // チャットを作成（一覧の丸い鉛筆ボタンと同じ操作。PCの新しいUIでは一覧に丸いボタンを出さず、ここに置く。2026-12-18）
