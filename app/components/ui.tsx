@@ -7,6 +7,7 @@ import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import { shouldShowActionBar } from "../lib/accountTabs";
 import { isChatActionRestricted, actionBarTabState } from "../lib/chatListUi";
+import { allStarred, allImportant } from "../lib/searchSelection";
 import { Toast } from "./kit";
 
 // field/matchCountBefore/activeField/activeIndex は、メッセージ画面の検索バーで
@@ -567,6 +568,11 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
 
   // チャットのピン留め（選んだものがすべてそうなら「ピン解除」になる）
   const allPinned = isChat && isAnySelection && hasItems && selectedIds.every((id: string) => app.state.chatConfigs[id as RoomKeyStr]?.isPinned);
+  // メッセージのスター・重要マーク（選んだものがすべて付いていれば「スター解除」「重要解除」。検索結果のバーと同じ。lib/searchSelection.ts）
+  const selectedMsgs: Email[] = !isChat && isAnySelection && hasItems
+    ? selectedIds.map((id: string) => app.actions.messageCopy(id)).filter((e): e is Email => !!e) : [];
+  const msgsStarred = allStarred(selectedMsgs);
+  const msgsImportant = allImportant(selectedMsgs);
 
   const showBanner = isAnySelection && hasItems;
   // 選んだチャットがすべてアーカイブ済み（継続ルールがある）か
@@ -666,15 +672,25 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
         {renderLabel(allRead ? "未読" : "既読", <ReadIcon className={iconSize} />, true)}
       </button>
 
-      {/* チャットはピン留め / ピン解除、メッセージはラベル（スター・重要マーク・Gmail のラベルを選ぶ画面 label_edit を開く） */}
+      {/* チャットはピン留め / ピン解除。メッセージは、ピン留めの代わりの Gmail のスター（2026-12-13 にメッセージのピン留めをスターへ一本化）・
+          重要マーク（どちらも確認なしですぐ付け外し）と、ラベル（Gmail のユーザーのラベルを選ぶ画面 label_edit を開く）。
+          スター・重要マークは 2026-12-20 本人指示でラベルの画面から独立させ、検索結果のバーと同じボタンにした */}
       {isChat ? (
         <button onClick={() => handleMenuBarClick(`${modePrefix}_${allPinned ? "unpin" : "pin"}`)} className={getBtnClass("pin")}>
           {renderLabel(allPinned ? "ピン解除" : "ピン留め", <PinIcon className={iconSize} />, true)}
         </button>
       ) : (
-        <button onClick={() => handleMenuBarClick(`${modePrefix}_labels`)} className={getBtnClass("star")}>
-          {renderLabel("ラベル", <LabelIcon className={iconSize} />, true)}
-        </button>
+        <>
+          <button onClick={() => handleMenuBarClick(`${modePrefix}_${msgsStarred ? "unstar" : "star"}`)} className={getBtnClass("star")}>
+            {renderLabel(msgsStarred ? "スター解除" : "スター", <StarIcon className={iconSize} filled={msgsStarred} />, true)}
+          </button>
+          <button onClick={() => handleMenuBarClick(`${modePrefix}_${msgsImportant ? "unimportant" : "important"}`)} className={getBtnClass("star")}>
+            {renderLabel(msgsImportant ? "重要解除" : "重要", <ImportantIcon className={iconSize} filled={msgsImportant} />, true)}
+          </button>
+          <button onClick={() => handleMenuBarClick(`${modePrefix}_labels`)} className={getBtnClass("star")}>
+            {renderLabel("ラベル", <LabelIcon className={iconSize} />, true)}
+          </button>
+        </>
       )}
 
       {/* 移動（場所ごとの確認画面で、場所ごとに移動先を選ぶ。アーカイブは移動先に出さない。2026-12-17 に復活） */}

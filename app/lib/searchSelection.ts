@@ -6,8 +6,9 @@ import type { Email } from "../types/email";
 import { getFindBarBoxKey, isActionBoxRestricted } from "./filterMatch";
 import { mailIdentity } from "./historySync";
 import { isStarred } from "./starred";
+import { isImportant } from "./gmailLabels";
 
-export type SearchBulkAction = "archive" | "star" | "unstar" | "delete" | "read" | "unread" | "move" | "labels";
+export type SearchBulkAction = "archive" | "star" | "unstar" | "important" | "unimportant" | "delete" | "read" | "unread" | "move" | "labels";
 export type MoveTarget = "INBOX" | "ARCHIVE" | "SPAM" | "TRASH";
 const MOVE_BOX: Record<MoveTarget, string> = { INBOX: "inbox", ARCHIVE: "archive", SPAM: "spam", TRASH: "trash" };
 
@@ -25,6 +26,10 @@ export function selectedEmails(selected: ReadonlySet<string>, emails: readonly E
 export function allStarred(list: readonly Email[]): boolean {
   return list.length > 0 && list.every(isStarred);
 }
+// 重要マークもスターと同じく、選んだものがすべて付いていれば外す（2026-12-20 にラベルの画面から独立させた）
+export function allImportant(list: readonly Email[]): boolean {
+  return list.length > 0 && list.every(isImportant);
+}
 export function allRead(list: readonly Email[]): boolean {
   return list.length > 0 && list.every(e => !e.labelIds?.includes("UNREAD"));
 }
@@ -40,6 +45,8 @@ export function bulkTargets(action: SearchBulkAction, list: readonly Email[], de
       : action === "move" ? !!moveTo && !isActionBoxRestricted("move", box) && MOVE_BOX[moveTo] !== box
       : action === "star" ? !isStarred(e)
       : action === "unstar" ? isStarred(e)
+      : action === "important" ? !isImportant(e)
+      : action === "unimportant" ? isImportant(e)
       : action === "read" ? unread
       : action === "unread" ? !unread
       : true;

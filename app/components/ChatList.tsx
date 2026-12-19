@@ -546,14 +546,21 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
               const acct = actions.roomAccountEmail(sender);
               const own = actions.roomOwnAddress(sender);
               const needsReauth = state.reauthNeededAccounts.includes(acct);
+              // アカウントのアイコンは作成画面の差出人と同じ実際のアイコン（無ければ名前から作るアイコン。2026-12-20 本人指示）
+              const profile = acct === auth.session?.user?.email ? { name: auth.session?.user?.name || undefined, picture: auth.session?.user?.image || undefined } : state.linkedAccountProfiles[acct];
               return (
                 <div className="flex items-center gap-1 min-w-0">
-                  <span
-                    title={needsReauth ? `${acct}（ログインが切れています。再ログインしてください）` : acct}
-                    className={`text-[9px] font-bold w-3.5 h-3.5 rounded-full flex-shrink-0 leading-none flex items-center justify-center ${needsReauth ? "bg-danger/25 text-danger-fg" : "bg-primary/25 text-primary"}`}
-                  >
-                    {needsReauth ? <WarningIcon className="w-2.5 h-2.5" /> : (acct[0]?.toUpperCase() || "?")}
-                  </span>
+                  {needsReauth ? (
+                    <span
+                      title={`${acct}（ログインが切れています。再ログインしてください）`}
+                      className="w-3.5 h-3.5 rounded-full flex-shrink-0 leading-none flex items-center justify-center bg-danger/25 text-danger-fg"
+                    >
+                      <WarningIcon className="w-2.5 h-2.5" />
+                    </span>
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ）
+                    <img title={acct} src={profile?.picture || `/api/avatar?name=${encodeURIComponent(profile?.name || acct)}`} alt="" referrerPolicy="no-referrer" className="w-3.5 h-3.5 rounded-full flex-shrink-0" />
+                  )}
                   <span title={own} className="text-[11px] text-faint truncate min-w-0">{own}</span>
                 </div>
               );

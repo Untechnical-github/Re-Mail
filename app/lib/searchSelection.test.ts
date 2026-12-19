@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Email } from "../types/email";
 import { getFindBarBoxKey } from "./filterMatch";
-import { selectedEmails, bulkTargets, bulkCount, allStarred, allRead, toggleKey, toggleAllKeys, selectAllKeys, allKeysSelected, selectionKind, canToggleKind, singleMail, singleRoom } from "./searchSelection";
+import { selectedEmails, bulkTargets, bulkCount, allStarred, allImportant, allRead, toggleKey, toggleAllKeys, selectAllKeys, allKeysSelected, selectionKind, canToggleKind, singleMail, singleRoom } from "./searchSelection";
 
 const ME = "me@example.com", B = "b@example.com";
 const mail = (id: string, labelIds: string[], accountId = ME, extra: Partial<Email> = {}): Email => ({ id, threadId: id, subject: "s", from: "a@example.com", to: ME, date: "", body: "", snippet: "", labelIds, accountId, ...extra });
@@ -28,6 +28,14 @@ describe("検索結果の選択と一括操作の対象", () => {
     expect(allStarred(list)).toBe(false);
     expect(allRead([list[1], list[4]])).toBe(true);
     expect(allRead([])).toBe(false);
+  });
+  it("重要マークもスターと同じく、すでにその状態のメールを送らない（どの場所でも付け外しできる）。全部付いていれば向きが変わる", () => {
+    const l = [mail("1", ["INBOX", "IMPORTANT"]), mail("2", ["TRASH"]), mail("3", ["SENT", "IMPORTANT"], ME, { isMe: true }), mail("fake-4", ["INBOX"])];
+    expect(Object.fromEntries(bulkTargets("important", l, ME))).toEqual({ [ME]: ["2"] });
+    expect(Object.fromEntries(bulkTargets("unimportant", l, ME))).toEqual({ [ME]: ["1", "3"] });
+    expect(allImportant([l[0], l[2]])).toBe(true);
+    expect(allImportant(l)).toBe(false);
+    expect(allImportant([])).toBe(false);
   });
   it("選択の付け外しと、表示中をすべて選ぶ／外す", () => {
     const s = toggleKey(new Set(), "a");

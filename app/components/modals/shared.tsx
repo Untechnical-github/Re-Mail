@@ -125,26 +125,27 @@ export function LabelDot({ label }: { label: GmailLabel }) {
   return <span className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: label.color?.backgroundColor || "var(--rm-faint)" }} />;
 }
 
-// ユーザーのラベルの一覧（ラベルを選ぶ画面・フィルターの「ラベルを付ける」で共通）。stateOf で各ラベルのチェックの状態、onToggle で押したとき
+// ユーザーのラベルの一覧（ラベルを選ぶ画面）。stateOf で各ラベルのチェックの状態、onToggle で押したとき。
+// 見た目は作成画面の差出人の選択（RadioGroup の行・PlusAliasRow の入力）とそろえる（2026-12-20 本人指示）
 export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { labels: GmailLabel[]; stateOf: (id: string) => LabelState; onToggle: (id: string) => void; disabled?: boolean }) {
   const [term, setTerm] = useState("");
   const t = term.trim().toLowerCase();
   const shown = t ? labels.filter(l => l.name.toLowerCase().includes(t)) : labels;
   return (
-    <div className="space-y-1">
+    <div>
       {labels.length > 8 && (
         <input value={term} onChange={(e) => setTerm(e.target.value)} maxLength={100} placeholder="ラベルを検索"
-          className="w-full bg-sunken text-fg text-sm px-2.5 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
+          className="w-full mb-1 bg-sunken text-base text-fg-2 px-2 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
       )}
-      {labels.length === 0 && <div className="text-xs text-faint py-1">ラベルはまだありません</div>}
-      {labels.length > 0 && shown.length === 0 && <div className="text-xs text-faint py-1">見つかりませんでした</div>}
-      <div className="max-h-56 overflow-y-auto space-y-0.5">
+      {labels.length === 0 && <div className="text-[11px] text-faint py-1">ラベルはまだありません</div>}
+      {labels.length > 0 && shown.length === 0 && <div className="text-[11px] text-faint py-1">見つかりませんでした</div>}
+      <div className="flex flex-col">
         {shown.map(l => (
-          <button key={l.id} type="button" disabled={disabled} onClick={() => onToggle(l.id)}
-            className="w-full flex items-center gap-2 px-2 py-1.5 rounded text-left text-sm text-fg-2 hover:bg-hover disabled:opacity-50">
+          <button key={l.id} type="button" role="checkbox" aria-checked={stateOf(l.id) === "all" ? true : stateOf(l.id) === "some" ? "mixed" : false} disabled={disabled} onClick={() => onToggle(l.id)}
+            className="flex items-center gap-3 min-h-9 pointer-coarse:min-h-tap text-left text-base text-fg-2 disabled:opacity-40">
             <TriCheck state={stateOf(l.id)} />
             <LabelDot label={l} />
-            <span className="truncate">{l.name}</span>
+            <span className="min-w-0 break-all">{l.name}</span>
           </button>
         ))}
       </div>
@@ -152,7 +153,8 @@ export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { label
   );
 }
 
-// 新しいラベルを作る入力欄（作ったら onCreated に渡す。作るのは Gmail の labels.create）
+// 新しいラベルを作る入力欄（作ったら onCreated に渡す。作るのは Gmail の labels.create）。
+// 見た目は作成画面の「エイリアスを指定」の行（PlusAliasRow）とそろえる（左の印・灰色の入力・紫のボタン。2026-12-20 本人指示）
 export function NewLabelInput({ onCreate, disabled }: { onCreate: (name: string) => Promise<{ ok: boolean; message?: string }>; disabled?: boolean }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -166,17 +168,21 @@ export function NewLabelInput({ onCreate, disabled }: { onCreate: (name: string)
     if (r.ok) setName(""); else setError(r.message || "ラベルを作れませんでした。");
   };
   return (
-    <div>
-      <div className="flex gap-2">
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={225} placeholder="新しいラベルの名前"
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
-          className="flex-1 min-w-0 bg-sunken text-fg text-sm px-2.5 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
+    <div className={`min-h-9 pointer-coarse:min-h-tap py-1 ${disabled ? "opacity-40" : ""}`}>
+      <div className="flex items-center gap-3">
+        <TriCheck state="none" />
+        <div className="flex-1 min-w-0 flex items-center bg-sunken text-base text-fg-2 rounded px-2 py-1.5 focus-within:ring-1 focus-within:ring-primary">
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={225} placeholder="新しいラベルの名前" disabled={disabled}
+            aria-label="新しいラベルの名前"
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
+            className="flex-1 min-w-0 bg-transparent text-fg-2 focus:outline-none" />
+        </div>
         <button type="button" onClick={() => { void submit(); }} disabled={disabled || busy || !name.trim()}
-          className="px-3 py-1.5 bg-control text-fg rounded text-xs font-bold hover:bg-control-hover disabled:opacity-40 flex-shrink-0">
+          className="text-xs font-bold px-3 py-1 rounded bg-primary text-white hover:bg-primary-strong disabled:bg-control disabled:text-muted flex-shrink-0">
           {busy ? "作成中…" : "作成して付ける"}
         </button>
       </div>
-      {error && <div className="text-[11px] text-danger-fg mt-1">{error}</div>}
+      {error && <div className="text-[11px] text-danger-fg mt-1 pl-9 break-all">{error}</div>}
     </div>
   );
 }

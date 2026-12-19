@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, type TouchEvent } from "react";
 import { flushSync } from "react-dom";
-import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, CloseIcon, ReadIcon, StarIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
+import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, CloseIcon, ReadIcon, StarIcon, ImportantIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
+import { IMPORTANT_LABEL_ID } from "../../lib/gmailLabels";
 import { searchTapActionOf } from "../../lib/syncedSettings";
 import { searchBoxDefaults } from "../../lib/visibleBoxes";
 import { decodeRoomKey, keysOf, type RoomKeyStr } from "../../lib/roomKey";
@@ -15,7 +16,7 @@ import { pickFilter, pickSummary, pickedOf, togglePick } from "../../lib/searchP
 import { customTabName, customTabValue } from "../../lib/customTabs";
 import { labelTabDisplayName } from "../../lib/labelTabs";
 import { ALL_ACCOUNT_TAB } from "../../lib/accountTabs";
-import { allRead, allStarred, bulkCount, bulkTargets, selectedEmails, selectAllKeys, toggleKey, selectionKind, canToggleKind, singleMail, singleRoom, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
+import { allRead, allStarred, allImportant, bulkCount, bulkTargets, selectedEmails, selectAllKeys, toggleKey, selectionKind, canToggleKind, singleMail, singleRoom, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { SearchConditionForm, SearchKeywordBlock } from "./AdvancedConditionsEditor";
 import { planServerSearch, targetQuery } from "../../lib/searchQuery";
@@ -649,6 +650,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     targets.forEach((ids, account) => {
       if (action === "archive") app.actions.applyArchiveToIds(ids, account);
       else if (action === "star" || action === "unstar") app.actions.applyStarToIds(ids, action === "star", account);
+      else if (action === "important" || action === "unimportant") app.actions.applyLabelsToIds(ids, { [IMPORTANT_LABEL_ID]: action === "important" }, account);
       else if (action === "delete") app.actions.applyDeleteToIds(ids, account);
       else if (action === "read" || action === "unread") app.actions.applyReadToIds(ids, action === "read", account);
       else if (action === "move" && moveTo) app.actions.applyMoveToIds([{ ids, destination: moveTo, account }]);
@@ -714,6 +716,8 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
               <ActionBarButton plain label="リプライ" icon={<ReplyArrowIcon className={ACTION_BAR_ICON} />} disabled={!oneMail} onClick={replyOne} />
               <ActionBarButton label={allRead(chosen) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runBulk(allRead(chosen) ? "unread" : "read")} />
               <ActionBarButton label={allStarred(chosen) ? "スター解除" : "スター"} icon={<StarIcon className={ACTION_BAR_ICON} filled={allStarred(chosen)} />} count={n} onClick={() => runBulk(allStarred(chosen) ? "unstar" : "star")} />
+              {/* 重要マーク（2026-12-20 にラベルの画面から独立させた。スターと同じく確認なし） */}
+              <ActionBarButton label={allImportant(chosen) ? "重要解除" : "重要"} icon={<ImportantIcon className={ACTION_BAR_ICON} filled={allImportant(chosen)} />} count={n} onClick={() => runBulk(allImportant(chosen) ? "unimportant" : "important")} />
               <ActionBarButton label="ラベル" icon={<LabelIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel("labels")} />
               <ActionBarButton label="移動" icon={<FolderIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel(p => (p === "move" ? "none" : "move"))} />
               <ActionBarButton label="アーカイブ" icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runBulk("archive")} />

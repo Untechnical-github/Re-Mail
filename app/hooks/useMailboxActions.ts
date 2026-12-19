@@ -436,8 +436,13 @@ export function useMailboxActions({
       applyStarToIds(targets, act === "star");
       done();
       return;
+    } else if (act === "important" || act === "unimportant") {
+      // メッセージの重要マーク。スターと同じく確認は出さずにすぐ行う（2026-12-20 にラベルの画面から独立させた）
+      applyLabelsToIds(targets, { [IMPORTANT_LABEL_ID]: act === "important" });
+      done();
+      return;
     } else if (act === "labels") {
-      // メッセージのラベル（スター・重要マーク・ユーザーのラベル）を選ぶ画面。適用で選択も終える（exitAfterAction）
+      // メッセージのユーザーのラベルを選ぶ画面（スター・重要マークはアクションバーのボタン）。適用で選択も終える（exitAfterAction）
       setModal({ type: "label_edit", targetMode: "msg", targets });
     } else if (act === "pin") {
       // チャットのピン留め。確認は出さずにすぐ行う（一覧の上に固定するだけ）
