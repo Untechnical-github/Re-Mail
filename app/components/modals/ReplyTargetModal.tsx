@@ -10,10 +10,14 @@ import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 import { REPLY_SEARCH_TARGETS, REPLY_SEARCH_TARGET_LABELS, replySearchResults, type ReplySearch, type ReplySearchTarget } from "../../lib/replyTargetSearch";
 import { FIND_BAR_DIRECTION_CHOICES } from "../../lib/findBarFilter";
 
-// 入力欄の「返信元を選択」。上に検索画面と同じ形の検索（キーワードの欄と、見出し＋∨[値] の対象・場所・方向。2026-12-20）を置き、
+// 入力欄の「返信元を選択」。上に今のチャットのメール（3件と「さらに表示」）、境界線を挟んで下に検索画面と同じ形の検索
+// （キーワードの欄と、見出し＋∨[値] の対象・場所・方向。2026-12-20）と検索結果を置く。
 // 下の「検索」ボタンか Enter を押したときに、読み込み済みのメールを絞り、Gmail からも探す（対象は件名・本文だけ。宛先名・アドレスでは探さない）。
-// その下に今のチャットのメールを出す。選べるのは送信元と同じアカウントのメールだけ（ほかのチャットのメールも選べる）。選んでも開いているチャットは変わらない
+// 選べるのは送信元と同じアカウントのメールだけ（ほかのチャットのメールも選べる）。選んでも開いているチャットは変わらない
 const REPLY_SEARCH_RESULT_LIMIT = 100;
+// このチャットのメールは最初に3件、「さらに表示」を押すたびに10件ずつ増やす
+const CHAT_INITIAL_COUNT = 3;
+const CHAT_MORE_STEP = 10;
 // 場所に送信済みは無く、送ったメールは方向で選ぶ（メッセージ画面の検索と同じ。findBarFilter.ts）
 const BOX_KEYS = (Object.keys(SEARCH_BOX_LABELS) as BoxKey[]).filter(k => k !== "sent");
 
@@ -31,6 +35,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
   }));
   const [applied, setApplied] = useState<ReplySearch<BoxKey> | null>(null);
   const [isServerSearching, setIsServerSearching] = useState(false);
+  const [chatShown, setChatShown] = useState(CHAT_INITIAL_COUNT);
   const canRun = !!draft.keyword.trim() && !!account && !isServerSearching;
 
   // 送信元と同じアカウントのメールだけ
@@ -92,40 +97,52 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
   return (
     <div className="flex flex-col max-h-[80vh]">
       <SheetHeader title="返信元を選択" onClose={safeBack} />
-      <div className="px-4 pb-3 border-b border-line">
-        <p className="text-[11px] text-muted mt-1 truncate">{account} のメールから選べます。選んでも開いているチャットは変わりません</p>
-        <div className="text-xs font-bold text-muted mt-2 mb-1">キーワード</div>
-        <input
-          type="text"
-          enterKeyHint="search"
-          aria-label="キーワード"
-          value={draft.keyword}
-          maxLength={MAX_KEYWORD_CHARS}
-          onChange={(e) => setDraft({ ...draft, keyword: e.target.value })}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runSearch(); } }}
-          placeholder="ほかのチャットのメールを検索..."
-          className={FIELD_INPUT}
-        />
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          <PickField label="対象" value={pickSummary(draft.targets, REPLY_SEARCH_TARGETS, t => REPLY_SEARCH_TARGET_LABELS[t])}
-            footnote="選んだ対象のどれかに含むメールを探します">
-            <CheckList<ReplySearchTarget> label="対象" options={REPLY_SEARCH_TARGETS.map(t => ({ value: t, label: REPLY_SEARCH_TARGET_LABELS[t] }))}
-              picked={pickedOf(draft.targets, REPLY_SEARCH_TARGETS)} onToggle={(t) => setDraft({ ...draft, targets: togglePick(draft.targets, REPLY_SEARCH_TARGETS, t) })} />
-          </PickField>
-          <PickField label="場所" value={pickedBoxes.length === 0 ? "なし" : pickedBoxes.length === BOX_KEYS.length ? "すべて" : pickedBoxes.map(k => SEARCH_BOX_LABELS[k]).join("・")}
-            footnote="送ったメールは方向で選びます">
-            <CheckList<BoxKey> label="場所" options={BOX_KEYS.map(k => ({ value: k, label: SEARCH_BOX_LABELS[k] }))} picked={pickedBoxes}
-              onToggle={(k) => setDraft({ ...draft, boxes: { ...draft.boxes, [k]: !draft.boxes[k] } })} />
-          </PickField>
-          <PickField label="方向" value={FIND_BAR_DIRECTION_CHOICES.find(([k]) => k === draft.direction)?.[1] ?? ""}>
-            {(close) => <RadioGroup label="方向" value={draft.direction} options={FIND_BAR_DIRECTION_CHOICES.map(([value, label]) => ({ value, label }))}
-              onChange={(v) => { setDraft({ ...draft, direction: v }); close(); }} />}
-          </PickField>
+      {/* 上にこのチャットのメール（新しい順に3件と「さらに表示」）、境界線を挟んで下に検索と検索結果（2026-12-20 本人指示）。全体を一緒にスクロールする */}
+      <div className="overflow-y-auto flex-1">
+        <div className="px-2 pb-3 space-y-1">
+          <p className="text-[11px] text-muted mt-1 mb-2 px-2 truncate">{account} のメールから選べます。選んでも開いているチャットは変わりません</p>
+          <div className="text-xs font-bold text-muted px-2 mb-1">このチャットのメール</div>
+          {currentMsgs.slice(0, chatShown).map(m => renderRow(m, false))}
+          {currentMsgs.length > chatShown && (
+            <button onClick={() => setChatShown(n => n + CHAT_MORE_STEP)}
+              className="w-full min-h-9 pointer-coarse:min-h-tap text-xs font-bold text-primary hover:bg-surface rounded">
+              さらに表示（残り{currentMsgs.length - chatShown}件）
+            </button>
+          )}
+          {currentMsgs.length === 0 && <div className="text-faint text-sm p-4 text-center">このチャットにはまだメッセージがありません</div>}
         </div>
-      </div>
-      <div className="p-2 overflow-y-auto flex-1 space-y-1">
+        <div className="px-4 pt-3 pb-3 border-t border-line">
+          <div className="text-xs font-bold text-muted mb-1">キーワード</div>
+          <input
+            type="text"
+            enterKeyHint="search"
+            aria-label="キーワード"
+            value={draft.keyword}
+            maxLength={MAX_KEYWORD_CHARS}
+            onChange={(e) => setDraft({ ...draft, keyword: e.target.value })}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runSearch(); } }}
+            placeholder="ほかのチャットのメールを検索..."
+            className={FIELD_INPUT}
+          />
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            <PickField label="対象" value={pickSummary(draft.targets, REPLY_SEARCH_TARGETS, t => REPLY_SEARCH_TARGET_LABELS[t])}
+              footnote="選んだ対象のどれかに含むメールを探します">
+              <CheckList<ReplySearchTarget> label="対象" options={REPLY_SEARCH_TARGETS.map(t => ({ value: t, label: REPLY_SEARCH_TARGET_LABELS[t] }))}
+                picked={pickedOf(draft.targets, REPLY_SEARCH_TARGETS)} onToggle={(t) => setDraft({ ...draft, targets: togglePick(draft.targets, REPLY_SEARCH_TARGETS, t) })} />
+            </PickField>
+            <PickField label="場所" value={pickedBoxes.length === 0 ? "なし" : pickedBoxes.length === BOX_KEYS.length ? "すべて" : pickedBoxes.map(k => SEARCH_BOX_LABELS[k]).join("・")}
+              footnote="送ったメールは方向で選びます">
+              <CheckList<BoxKey> label="場所" options={BOX_KEYS.map(k => ({ value: k, label: SEARCH_BOX_LABELS[k] }))} picked={pickedBoxes}
+                onToggle={(k) => setDraft({ ...draft, boxes: { ...draft.boxes, [k]: !draft.boxes[k] } })} />
+            </PickField>
+            <PickField label="方向" value={FIND_BAR_DIRECTION_CHOICES.find(([k]) => k === draft.direction)?.[1] ?? ""}>
+              {(close) => <RadioGroup label="方向" value={draft.direction} options={FIND_BAR_DIRECTION_CHOICES.map(([value, label]) => ({ value, label }))}
+                onChange={(v) => { setDraft({ ...draft, direction: v }); close(); }} />}
+            </PickField>
+          </div>
+        </div>
         {kw && (
-          <div className="mb-3">
+          <div className="px-2 pb-3 space-y-1">
             <div className="text-xs font-bold text-muted px-2 mb-1">検索結果 ({results.length}件)</div>
             {isServerSearching && <div className="text-center text-xs text-primary font-bold py-1 animate-pulse">Gmail から検索中...</div>}
             {results.slice(0, REPLY_SEARCH_RESULT_LIMIT).map(m => renderRow(m, true))}
@@ -133,9 +150,6 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
             {results.length === 0 && !isServerSearching && <div className="text-faint text-xs p-2">見つかりませんでした</div>}
           </div>
         )}
-        <div className="text-xs font-bold text-muted px-2 mb-1">このチャットのメール</div>
-        {currentMsgs.map(m => renderRow(m, false))}
-        {currentMsgs.length === 0 && <div className="text-faint text-sm p-4 text-center">このチャットにはまだメッセージがありません</div>}
       </div>
       {/* 検索ボタンは検索画面と同じく固定表示のまま中央。絞り込みも Gmail への検索も、このボタン（か Enter）を押したときだけ */}
       <SheetFooter>
