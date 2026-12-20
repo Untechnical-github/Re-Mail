@@ -44,6 +44,13 @@ export default function PrivacyPage() {
           <li>送信元のアドレス（エイリアス）や署名の設定を読む</li>
         </List>
         <p className="mt-2">これらはすべて、<strong className="text-fg">利用者が画面で操作したとき、または表示に必要なときにだけ</strong>行います。</p>
+        <Sub>Google コンタクトのデータ</Sub>
+        <p className="mb-2">本サービスは、Google に <code className="rounded bg-surface px-1">contacts</code> の権限を求めます。この権限で次のことを行います。</p>
+        <List>
+          <li>連絡先のラベルと、そのメンバーの名前・メールアドレスを読み、メールの宛先に入れる</li>
+          <li>利用者が本サービスで行ったラベルの作成・名前の変更・削除・メンバーの付け外しを Google コンタクトに反映する（連絡先そのものの作成・削除や、名前・アドレスの変更はしません）</li>
+        </List>
+        <p className="mt-2">連絡先のデータは本サービスのサーバーにも利用者の端末にも保存せず、画面を開いている間だけ使います。</p>
         <Sub>本サービスでの設定</Sub>
         <List>
           <li>チャットのピン留め・名前の変更・グループ・フィルター、共通の設定、アカウントごとの設定</li>
