@@ -460,7 +460,7 @@ export function useMailApp() {
   // Gmail から読み込んだ下書きの署名は入れ替えない（useCompose.ts の署名の決まりで1度だけ見る）
   const keepSignatureRef = useRef<((room: string) => boolean) | null>(null);
   const prepareOutgoingRef = useRef<((c: OutgoingContent, opts?: { noFetch?: boolean }) => Promise<PreparedOutgoing>) | null>(null);
-  const { draftChats, draftChatsRef, addDraftChat, removeDraftChat, draftReadyRoom, carryDraftRef, draftContentRooms } = useDrafts({
+  const { draftChats, draftChatsRef, addDraftChat, removeDraftChat, draftReadyRoom, carryDraftRef, draftContentRooms, presetRecipients } = useDrafts({
     selectedSender, showErrorToast, setReplySubject, insertedSignatureRef, loadCompose, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError, replySubject, composeHtml, composeImages, replyToMessage, replyAttachments, recipients, recipientsBase,
     linkRef: draftLinkRef, onCarriedRef,
   });
@@ -1068,7 +1068,7 @@ export function useMailApp() {
   const { safeBack, backToChatList, exitChat, closeChat, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount } = useChatNavigation({
     session, isMobile, setEmails, emailsRef, selectedSender, setSelectedSender, groupedEmails, chatConfigs: roomConfigs, chatConfigsRef, activeChatTab, getRoomAddress, updateChatConfig,
     setModal, setSelectionMode, setSelectedIds, hasPushedSelectRef, setFindBarOpen, setFindBarKeyword, setFindBarMatchIndex, hasPushedFindBarRef, chatCacheRef, chatCacheLimitRef, chatNextPageTokenRef, setChatNextPageToken, groupMemberTokensRef,
-    setMsgStatusMessage, fetchCrossboxForRoom, fetchChatCrossbox, addDraftChat, carryDraftRef, currentCompose, insertedSignatureRef,
+    setMsgStatusMessage, fetchCrossboxForRoom, fetchChatCrossbox, addDraftChat, presetRecipients, carryDraftRef, currentCompose, insertedSignatureRef,
     replyAttachments, replyToMessage, setReplyToMessage, replySubject, setReplySubject, recipients, showInfoToast,
   });
 

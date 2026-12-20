@@ -24,6 +24,9 @@ export const ROLE_HINTS: Record<RecipientRole, string> = {
   bcc: "ほかの受信者には、この人に送ったことが見えません",
 };
 
+// 選択中の宛先の行の、立場のボタンに出す短い名前
+export const ROLE_SHORT: Record<RecipientRole, string> = { to: "To", cc: "Cc", bcc: "Bcc" };
+
 const ROLE_RANK: Record<RecipientRole, number> = { to: 0, cc: 1, bcc: 2 };
 const ROLES: readonly RecipientRole[] = ["to", "cc", "bcc"];
 
@@ -128,6 +131,16 @@ export function summarizeRecipients(list: ComposeRecipient[]): string {
   const counts = [cc ? `Cc ${cc}` : "", bcc ? `Bcc ${bcc}` : ""].filter(Boolean).join("・");
   const head = list.length > 1 ? `${displayRecipientName(first)} ほか${list.length - 1}名` : displayRecipientName(first);
   return counts ? `${head}（${counts}）` : head;
+}
+
+// 「チャットを作成」で開くチャット：選んだ宛先のうち、すでにチャットがある一番上の人。どれも無ければ一番上の人（新しいチャット）
+export function pickChatTarget(selected: readonly string[], hasChat: (id: string) => boolean): string | null {
+  return selected.find(hasChat) ?? selected[0] ?? null;
+}
+
+// 「チャットを作成」で開いたチャットの送信先を置き換えるか。相手1人だけを To で選んだなら、今までどおり既定（下書きの送信先）のままにする
+export function needsPresetRecipients(list: readonly ComposeRecipient[]): boolean {
+  return list.length > 1 || (list.length === 1 && list[0].role !== "to");
 }
 
 // 今のチャットの相手が送信先から外れたときに移る先：To の最初、無ければ Cc の最初、無ければ Bcc の最初（追加した順）

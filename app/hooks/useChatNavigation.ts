@@ -24,7 +24,7 @@ type MailSyncApi = ReturnType<typeof useMailSync>;
 export function useChatNavigation({
   session, isMobile, setEmails, emailsRef, selectedSender, setSelectedSender, groupedEmails, chatConfigs, chatConfigsRef, activeChatTab, getRoomAddress, updateChatConfig,
   setModal, setSelectionMode, setSelectedIds, hasPushedSelectRef, setFindBarOpen, setFindBarKeyword, setFindBarMatchIndex, hasPushedFindBarRef, chatCacheRef, chatCacheLimitRef, chatNextPageTokenRef, setChatNextPageToken, groupMemberTokensRef,
-  setMsgStatusMessage, fetchCrossboxForRoom, fetchChatCrossbox, addDraftChat, carryDraftRef, currentCompose, insertedSignatureRef,
+  setMsgStatusMessage, fetchCrossboxForRoom, fetchChatCrossbox, addDraftChat, presetRecipients, carryDraftRef, currentCompose, insertedSignatureRef,
   replyAttachments, replyToMessage, setReplyToMessage, replySubject, setReplySubject, recipients, showInfoToast,
 }: {
   session: Session | null;
@@ -56,6 +56,7 @@ export function useChatNavigation({
   fetchCrossboxForRoom: MailSyncApi["fetchCrossboxForRoom"];
   fetchChatCrossbox: MailSyncApi["fetchChatCrossbox"];
   addDraftChat: ReturnType<typeof useDrafts>["addDraftChat"];
+  presetRecipients: ReturnType<typeof useDrafts>["presetRecipients"];
   carryDraftRef: MutableRefObject<CarriedDraft | null>;
   currentCompose: () => { html: string; images: InlineImage[] };
   insertedSignatureRef: MutableRefObject<string | null>;
@@ -236,10 +237,12 @@ export function useChatNavigation({
     return existingRoom ? { room: existingRoom, existing: true } : { room: directKey, existing: false };
   };
 
-  const createOrOpenChat = async (identifier: string, accountEmail?: string, opts?: { replaceHistory?: boolean }, ownAddress?: string): Promise<RoomKeyStr | null> => {
+  // recipients を渡すと、開いたチャットの送信先をその顔ぶれにする（「チャットを作成」で複数の宛先を選んだとき）
+  const createOrOpenChat = async (identifier: string, accountEmail?: string, opts?: { replaceHistory?: boolean; recipients?: ComposeRecipient[] }, ownAddress?: string): Promise<RoomKeyStr | null> => {
     const target = resolveDirectRoom(identifier, accountEmail, ownAddress);
     if (!target) return null;
     if (!target.existing) addDraftChat(target.room);
+    if (opts?.recipients) presetRecipients(target.room, opts.recipients);
     await openChat(target.room, opts);
     return target.room;
   };

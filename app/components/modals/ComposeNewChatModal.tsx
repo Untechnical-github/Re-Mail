@@ -1,16 +1,30 @@
 import { useState, useEffect } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
-import { Button, Checkbox, PickField, RadioGroup, Select, SheetFooter, SheetHeader } from "../kit";
+import { Button, Checkbox, OptionSheet, PickField, SheetFooter, SheetHeader } from "../kit";
 import { SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
-import { ROLE_LABELS, ROLE_HINTS, originalParticipants, uniqueContactsByAddress, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
+import { ROLE_LABELS, ROLE_HINTS, ROLE_SHORT, originalParticipants, uniqueContactsByAddress, pickChatTarget, needsPresetRecipients, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
+
+// 選択中の宛先の行の、立場（To / Cc / Bcc）のボタン。押すとモーダルで選ぶ（2026-12-20 本人指示）
+function RoleButton({ role, onChange }: { role: RecipientRole; onChange: (r: RecipientRole) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" aria-label={`宛先の種類: ${ROLE_LABELS[role]}`} onClick={() => setOpen(true)}
+        className="flex-shrink-0 min-w-12 min-h-9 pointer-coarse:min-h-tap px-2.5 rounded-xl bg-sunken text-sm font-bold text-fg-2 transition hover:bg-hover">{ROLE_SHORT[role]}</button>
+      {open && <OptionSheet label="宛先の種類（To／Cc／Bcc）" value={role} onChange={onChange} onClose={() => setOpen(false)}
+        options={(Object.keys(ROLE_LABELS) as RecipientRole[]).map(r => ({ value: r, label: ROLE_LABELS[r] }))} />}
+    </>
+  );
+}
 
 // 「作成」モーダル: 過去にやり取りした宛先の選択・検索・新規アドレス追加を行い、チャットを作成/オープンする。
 // 入力欄の「＋ 送信先を追加」（select_recipients）でも同じ画面を使う。そのときは候補を送信元と同じアカウントの相手に絞り、
-// 選んだ人ごとに To / Cc / Bcc を選べるようにし、返信元があれば「元のメールに入っていた人」を一番上に出す
+// 返信元があれば「元のメールに入っていた人」を一番上に出す。
+// 宛先はどの画面もチェックボックスで複数選び、選択中の宛先の行で To / Cc / Bcc を選ぶ（2026-12-20 本人指示）
 // nav は検索結果から転送するとき（検索のシートの上に重ねる）：← は検索へ戻り、× は検索ごと閉じ、転送したら検索ごと閉じる（README §14.1）。
 // 渡さないときは、見出しの × でこの画面を閉じる
 export type ComposeNav = { onBack: () => void; onCloseAll?: () => void; onForwarded: () => void };
@@ -127,21 +141,28 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const uncheckAddress = (address: string) => setSelected(prev => prev.filter(id => addressOfId(id) !== address.toLowerCase()));
 
   // 転送モード: 単数・複数を問わず、選択した宛先へその場で転送する（新規チャットは開かない）。
-  // 通常モード: ラジオボタンで1人だけ選び、その場でチャットを開く/作成する（グループチャットは 2026-12-20 に廃止）
+  // 通常モード: 選んだ宛先のうち、すでにチャットがある一番上の人（無ければ一番上の人）のチャットを開き/作成し、
+  // 送信先を選んだ宛先（立場も）にする（グループチャットは 2026-12-20 に廃止。2026-12-20 本人指示）
+  const isChatRoom = (id: string) => contactDirectory.some(c => c.room === id);
+  // 選んだ宛先を送信先の並びにする（チャットのキーは相手のアドレスに直す）
+  const recipientsOfSelected = (): ComposeRecipient[] => {
+    const list = selected.map((id): ComposeRecipient | null => {
+      const role = roles[id] || "to";
+      if (isChatRoom(id)) {
+        const r = app.actions.recipientForRoom(id as RoomKeyStr);
+        return r ? { ...r, role } : null;
+      }
+      const p = participantOf(id);
+      const cur = currentRecipients.find(r => r.address.toLowerCase() === id.trim().toLowerCase());
+      return p?.name ? { address: p.address, name: p.name, role } : cur ? { ...cur, role } : { address: id.trim(), role };
+    }).filter((r): r is ComposeRecipient => !!r);
+    if (list.length < selected.length) app.actions.showErrorToast("アドレスが分からない相手がいたため、その人は足せませんでした。");
+    return list;
+  };
   const handleNext = () => {
     if (selected.length === 0 && !isRecipients) return;
     if (isRecipients) {
-      const list = selected.map((id): ComposeRecipient | null => {
-        const role = roles[id] || "to";
-        if (contactDirectory.some(c => c.room === id)) {
-          const r = app.actions.recipientForRoom(id as RoomKeyStr);
-          return r ? { ...r, role } : null;
-        }
-        const p = participantOf(id);
-        const cur = currentRecipients.find(r => r.address.toLowerCase() === id.trim().toLowerCase());
-        return p?.name ? { address: p.address, name: p.name, role } : cur ? { ...cur, role } : { address: id.trim(), role };
-      }).filter((r): r is ComposeRecipient => !!r);
-      if (list.length < selected.length) app.actions.showErrorToast("アドレスが分からない相手がいたため、その人は足せませんでした。");
+      const list = recipientsOfSelected();
       safeBack();
       app.actions.setComposeRecipients(list);
       return;
@@ -153,7 +174,9 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       return;
     }
     {
-      const target = selected[0];
+      const target = pickChatTarget(selected, isChatRoom);
+      if (!target) return;
+      const list = recipientsOfSelected();
       // 履歴のpushStateはopenChat内（モバイル時）でも行われるため、
       // 先にモーダルを閉じてから作成/オープンする（順序が逆だと履歴操作が競合する）。
       // アクションバーの選択状態から開いた場合はその選択も一緒に終了させる必要があるため、
@@ -161,7 +184,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       // 指定したプラスエイリアスは自分のアドレスに足してから開く（返信がそのチャットに入るように。足せなければ開かない）
       if (!app.actions.registerPlusAlias(account, fromAddress)) return;
       exitAfterAction();
-      createOrOpenChat(target, account, undefined, fromAddress);
+      createOrOpenChat(target, account, needsPresetRecipients(list) ? { recipients: list } : undefined, fromAddress);
     }
   };
 
@@ -172,10 +195,9 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const reauth = (app.state.reauthNeededAccounts as string[]) || [];
   const accountPicker = isCreate ? (
     <div className="px-3 pt-3 pb-2 border-b border-line flex-shrink-0">
-      {/* 「差出人」の文字は入力欄の左上に置く（2026-12-20 本人指示）。差出人と宛先の間には境界線を引く */}
-      <div className="relative">
-        <span className="absolute -top-2 left-3 z-10 bg-app px-1 text-xs font-bold text-muted">差出人</span>
-        <PickField heading={false} label="差出人" value={chosen?.address || fromAddress} footnote="選んだアドレスで、このアドレスのチャットを開く・作ります">
+      {/* 「差出人」の文字は入力欄に被せず、入力欄の左上（上の行）に置く（2026-12-20 本人指示）。差出人と宛先の間には境界線を引く */}
+      <div>
+        <PickField label="差出人" value={chosen?.address || fromAddress} footnote="選んだアドレスで、このアドレスのチャットを開く・作ります">
           {() => (
             <SenderRadioList
               accounts={accounts}
@@ -219,7 +241,10 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
 
       {accountPicker}
       <div className="p-3 pb-1 flex-shrink-0">
+        {/* 「宛先」（送信先の追加では「送信先」）の文字も入力欄の左上に置く（2026-12-20 本人指示） */}
+        <label htmlFor="compose-recipient-search" className="block text-xs font-bold text-muted mb-1">{isRecipients ? "送信先" : "宛先"}</label>
         <input
+          id="compose-recipient-search"
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -242,19 +267,16 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
           <div>
             <div className="text-xs font-bold text-muted mb-1.5 px-2">選択中の宛先</div>
             <div className="flex flex-col gap-1">
+              {/* チェックボックス（外すと選択解除）・宛先の種類（To／Cc／Bcc）・削除を同じ行に並べ、長いアドレスはボタンの手前で折り返す（2026-12-20 本人指示） */}
               {selected.map((id) => (
-                <div key={id} className="p-2 bg-primary/15 rounded">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm text-fg truncate">{getLabel(id)}</span>
+                <div key={id} className="px-2 py-1 bg-primary/15 rounded">
+                  <div className="flex items-center gap-2">
+                    <Checkbox checked onChange={(on) => { if (!on) removeSelected(id); }} className="flex-1 min-w-0"
+                      label={<span className="block text-sm text-fg break-all">{getLabel(id)}</span>} />
+                    <RoleButton role={roles[id] || "to"} onChange={(v) => setRoles(prev => ({ ...prev, [id]: v }))} />
                     <button type="button" aria-label="この宛先を外す" onClick={() => removeSelected(id)} className="text-fg-3 hover:text-fg font-bold min-w-9 min-h-9 pointer-coarse:min-w-tap pointer-coarse:min-h-tap flex-shrink-0">×</button>
                   </div>
-                  {(isRecipients || isForward) && (
-                    <div className="mt-1.5">
-                      <Select label="宛先の種類（To／Cc／Bcc）" className="w-48 max-w-full" value={roles[id] || "to"} onChange={(v) => setRoles(prev => ({ ...prev, [id]: v }))}
-                        options={(Object.keys(ROLE_LABELS) as RecipientRole[]).map(r => ({ value: r, label: ROLE_LABELS[r] }))} />
-                      {ROLE_HINTS[roles[id] || "to"] && <div className="text-[11px] text-muted mt-1">{ROLE_HINTS[roles[id] || "to"]}</div>}
-                    </div>
-                  )}
+                  {ROLE_HINTS[roles[id] || "to"] && <div className="text-[11px] text-muted pl-9 pb-1">{ROLE_HINTS[roles[id] || "to"]}</div>}
                 </div>
               ))}
             </div>
@@ -276,29 +298,19 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
 
         <div>
           <div className="text-xs font-bold text-muted mb-1.5 px-2">候補</div>
-          {/* 作成は他と同じラジオボタン（1人だけ）、送信先の追加・転送はチェックボックス（複数。2026-12-20 本人指示） */}
-          {isCreate ? (
-            <div className="px-2">
-              <RadioGroup label="宛先の候補" value={selected[0] || ""} onChange={(id) => setSelected([id])}
-                options={[
-                  ...(newAddressCandidate ? [{ value: newAddressCandidate, disabled: !isValidEmail(newAddressCandidate), label: <>{newAddressCandidate}<span className="block text-[11px] text-faint">{isValidEmail(newAddressCandidate) ? "新しい宛先" : "メールアドレスの形式で入力してください"}</span></> }] : []),
-                  ...filteredContacts.map(c => ({ value: c.room as string, label: <>{c.label}{c.address && c.address !== c.label.toLowerCase() && <span className="block text-[11px] text-faint break-all">{c.address}</span>}</> })),
-                ]} />
-            </div>
-          ) : (
-            <div className="flex flex-col px-2">
-              {newAddressCandidate && (
-                <Checkbox checked={selected.includes(newAddressCandidate)} disabled={!isValidEmail(newAddressCandidate)}
-                  onChange={(on) => on ? addSelected(newAddressCandidate) : removeSelected(newAddressCandidate)}
-                  label={<>{newAddressCandidate}<span className="block text-[11px] text-faint">{isValidEmail(newAddressCandidate) ? "新しい宛先" : "メールアドレスの形式で入力してください"}</span></>} />
-              )}
-              {filteredContacts.map(c => (
-                <Checkbox key={c.room} checked={isCheckedAddress(c.address)}
-                  onChange={(on) => on ? addSelected(c.room) : uncheckAddress(c.address)}
-                  label={<>{c.label}{c.address && c.address !== c.label.toLowerCase() && <span className="block text-[11px] text-faint break-all">{c.address}</span>}</>} />
-              ))}
-            </div>
-          )}
+          {/* どの画面もチェックボックス（複数。作成も 2026-12-20 本人指示でラジオボタンから変更） */}
+          <div className="flex flex-col px-2">
+            {newAddressCandidate && (
+              <Checkbox checked={selected.includes(newAddressCandidate)} disabled={!isValidEmail(newAddressCandidate)}
+                onChange={(on) => on ? addSelected(newAddressCandidate) : removeSelected(newAddressCandidate)}
+                label={<>{newAddressCandidate}<span className="block text-[11px] text-faint">{isValidEmail(newAddressCandidate) ? "新しい宛先" : "メールアドレスの形式で入力してください"}</span></>} />
+            )}
+            {filteredContacts.map(c => (
+              <Checkbox key={c.room} checked={isCheckedAddress(c.address)}
+                onChange={(on) => on ? addSelected(c.room) : uncheckAddress(c.address)}
+                label={<>{c.label}{c.address && c.address !== c.label.toLowerCase() && <span className="block text-[11px] text-faint break-all">{c.address}</span>}</>} />
+            ))}
+          </div>
           {filteredContacts.length === 0 && !newAddressCandidate && (
             <div className="text-faint text-xs p-2 px-2">
               {query ? "一致する宛先が見つかりません" : "やり取りした宛先はありません"}

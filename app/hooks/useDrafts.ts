@@ -79,6 +79,8 @@ export function useDrafts({
   const [draftReadyRoom, setDraftReadyRoom] = useState<string | null>(null);
   // 送信元のアカウントを切り替えたとき・送信先を変えてほかのチャットへ移るときに、移り先のチャットへ持っていく入力中の内容
   const carryDraftRef = useRef<CarriedDraft | null>(null);
+  // 「チャットを作成」で複数の宛先を選んだとき、開いたチャットの送信先にする顔ぶれ（下書きを読み戻した後に入れる。2026-12-20 本人指示）
+  const presetRecipientsRef = useRef<{ room: string; recipients: ComposeRecipient[] } | null>(null);
   useEffect(() => {
     const room = selectedSender;
     let cancelled = false;
@@ -115,7 +117,9 @@ export function useDrafts({
       loadCompose(d?.html || "", d?.images || []);
       setReplyToMessage(d?.replyToMessage || null);
       setReplyAttachments(d?.attachments || []);
-      setRecipients(d?.recipients ?? null);
+      const preset = presetRecipientsRef.current && presetRecipientsRef.current.room === room ? presetRecipientsRef.current.recipients : null;
+      if (preset) presetRecipientsRef.current = null;
+      setRecipients(preset ?? d?.recipients ?? null);
       setRecipientsBase(d?.recipientsBase ?? null);
       setAttachError(null);
       setDraftReadyRoom(room);
@@ -169,7 +173,13 @@ export function useDrafts({
   // 中身のある下書きがあるチャット（一覧の「下書きあり」。保存・削除・送信・Gmail からの取り込みで drafts.ts が合わせる）
   const draftContentRooms = useSyncExternalStore(subscribeDraftContent, readDraftContentRooms, () => EMPTY_ROOMS);
   useEffect(() => { void scanDraftContent(); }, []);
-  return { draftChats, draftChatsRef, addDraftChat, removeDraftChat, draftReadyRoom, carryDraftRef, draftContentRooms };
+  // 開くチャットの送信先を決めておく。もう開いて読み戻し済みのチャットなら、その場で置き換える
+  const presetRecipients = (room: string, list: ComposeRecipient[]) => {
+    if (room === selectedSender && draftReadyRoom === room) { setRecipients(list); return; }
+    presetRecipientsRef.current = { room, recipients: list };
+  };
+
+  return { draftChats, draftChatsRef, addDraftChat, removeDraftChat, draftReadyRoom, carryDraftRef, draftContentRooms, presetRecipients };
 }
 
 export function useDraftChatCleanup({

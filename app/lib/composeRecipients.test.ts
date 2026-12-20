@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { headersOf } from "./outgoingMail";
 import {
   uniqueContactsByAddress,
-  normalizeRecipients, withRecipientRole, splitByRole, recipientsFromHeader, recipientsHeader, summarizeRecipients, pickMoveTarget, excludesPartner,
+  normalizeRecipients, withRecipientRole, splitByRole, recipientsFromHeader, recipientsHeader, summarizeRecipients, pickMoveTarget, excludesPartner, pickChatTarget, needsPresetRecipients, ROLE_SHORT,
   replyChoices, originalParticipants, quoteGoesToOutsiders, isValidRecipientAddress, recipientsKey, validateSendHeaders, sentRecipientCounts, receivedRole, MAX_RECIPIENTS,
   type ComposeRecipient,
 } from "./composeRecipients";
@@ -260,5 +260,34 @@ describe("転送の宛先の立場（splitByRole）", () => {
       { header: "d@example.com" }, { header: "e@example.com", role: "boss" as never }, { header: "", role: "cc" },
     ])).toEqual({ to: '"A" <a@example.com>, d@example.com, e@example.com', cc: "b@example.com", bcc: "c@example.com" });
     expect(splitByRole([{ header: "x@example.com", role: "bcc" }])).toEqual({ to: "", cc: "", bcc: "x@example.com" });
+  });
+});
+
+describe("pickChatTarget", () => {
+  const rooms = new Set(["room-b", "room-c"]);
+  const has = (id: string) => rooms.has(id);
+  it("チャットがある宛先のうち一番上を選ぶ", () => {
+    expect(pickChatTarget(["new@example.com", "room-c", "room-b"], has)).toBe("room-c");
+  });
+  it("どれもチャットが無ければ一番上", () => {
+    expect(pickChatTarget(["a@example.com", "b@example.com"], has)).toBe("a@example.com");
+  });
+  it("1人だけ・空", () => {
+    expect(pickChatTarget(["room-b"], has)).toBe("room-b");
+    expect(pickChatTarget([], has)).toBeNull();
+  });
+});
+
+describe("needsPresetRecipients", () => {
+  it("相手1人を To で選んだだけなら置き換えない", () => {
+    expect(needsPresetRecipients([{ address: "a@example.com", role: "to" }])).toBe(false);
+    expect(needsPresetRecipients([])).toBe(false);
+  });
+  it("1人でも Cc / Bcc、または2人以上なら置き換える", () => {
+    expect(needsPresetRecipients([{ address: "a@example.com", role: "cc" }])).toBe(true);
+    expect(needsPresetRecipients([{ address: "a@example.com", role: "to" }, { address: "b@example.com", role: "to" }])).toBe(true);
+  });
+  it("立場の短い名前", () => {
+    expect(ROLE_SHORT).toEqual({ to: "To", cc: "Cc", bcc: "Bcc" });
   });
 });
