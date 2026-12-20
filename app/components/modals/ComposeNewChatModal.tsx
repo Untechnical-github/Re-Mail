@@ -267,14 +267,13 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
           <div>
             <div className="text-xs font-bold text-muted mb-1.5 px-2">選択中の宛先</div>
             <div className="flex flex-col gap-1">
-              {/* チェックボックス（外すと選択解除）・宛先の種類（To／Cc／Bcc）・削除を同じ行に並べ、長いアドレスはボタンの手前で折り返す（2026-12-20 本人指示） */}
+              {/* チェックボックス（外すと選択解除）・宛先の種類（To／Cc／Bcc）を同じ行に並べ、長いアドレスはボタンの手前で折り返す（2026-12-20 本人指示） */}
               {selected.map((id) => (
                 <div key={id} className="px-2 py-1 bg-primary/15 rounded">
                   <div className="flex items-center gap-2">
                     <Checkbox checked onChange={(on) => { if (!on) removeSelected(id); }} className="flex-1 min-w-0"
                       label={<span className="block text-sm text-fg break-all">{getLabel(id)}</span>} />
                     <RoleButton role={roles[id] || "to"} onChange={(v) => setRoles(prev => ({ ...prev, [id]: v }))} />
-                    <button type="button" aria-label="この宛先を外す" onClick={() => removeSelected(id)} className="text-fg-3 hover:text-fg font-bold min-w-9 min-h-9 pointer-coarse:min-w-tap pointer-coarse:min-h-tap flex-shrink-0">×</button>
                   </div>
                   {ROLE_HINTS[roles[id] || "to"] && <div className="text-[11px] text-muted pl-9 pb-1">{ROLE_HINTS[roles[id] || "to"]}</div>}
                 </div>
