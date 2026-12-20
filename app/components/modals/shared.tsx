@@ -65,8 +65,8 @@ export function SenderRadioList({ accounts, choices, value, onPick, aliasTags, o
 // アカウントのメインアドレスの下に、ほかの行と同じ大きさのラジオボタンと入力欄を置く。入力欄は「ローカル部+」と「@ドメイン」が固定で、
 // 打てるのはタグ（英数字と . _ -）だけ。打ち始めたらラジオボタンを選ぶ（active）。ログイン中のアカウントの主アドレスのプラスエイリアスだけ作れる
 // disabled は sendAs（エイリアス）の読み込み中。登録済みのエイリアスが選択肢に出る前に手で指定させない
-export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onSubmit, submitLabel }: {
-  account: string; tag: string; onTag: (tag: string) => void; active: boolean; disabled?: boolean; error?: string | null; onSubmit?: () => void; submitLabel?: string;
+export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onSubmit, submitLabel, noRadio }: {
+  account: string; tag: string; onTag: (tag: string) => void; active: boolean; disabled?: boolean; error?: string | null; onSubmit?: () => void; submitLabel?: string; noRadio?: boolean;
 }) {
   const parts = plusAliasParts(account);
   if (!parts) return null;
@@ -74,7 +74,7 @@ export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onS
   return (
     <div className={`min-h-9 pointer-coarse:min-h-tap py-1 ${disabled ? "opacity-40" : ""}`}>
       <div className="flex items-center gap-3">
-        <RadioMark as="label" htmlFor={inputId} on={active} />
+        {!noRadio && <RadioMark as="label" htmlFor={inputId} on={active} />}
         <div className={`${FIELD_BOX} flex-1 flex-wrap py-1`}>
           <span className="min-w-0 max-w-full break-all text-muted">{parts.prefix}</span>
           <input
@@ -97,7 +97,7 @@ export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onS
         </div>
         {onSubmit && <button type="button" onClick={onSubmit} disabled={disabled || !tag} className="text-xs font-bold px-3 py-1 rounded bg-primary text-white hover:bg-primary-strong disabled:bg-control disabled:text-muted flex-shrink-0">{submitLabel || "指定"}</button>}
       </div>
-      {error && <div className="text-[11px] text-danger-fg mt-1 pl-8 break-all">{error}</div>}
+      {error && <div className={`text-[11px] text-danger-fg mt-1 break-all ${noRadio ? "" : "pl-8"}`}>{error}</div>}
     </div>
   );
 }

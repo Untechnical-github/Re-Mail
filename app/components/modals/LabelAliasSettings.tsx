@@ -182,7 +182,7 @@ function AliasAddModal({ app, account, onClose }: { app: MailAppHook; account: s
       footer={<SheetFooter><Button onClick={submit} disabled={loading || !tag}>追加</Button></SheetFooter>}>
       <div className="px-4 py-3">
         <div className="text-xs font-bold text-fg-3 mb-1">エイリアス</div>
-        <PlusAliasRow account={account} tag={tag} onTag={(t) => { setTag(t); setError(null); }} active={!!tag} disabled={loading} error={error} />
+        <PlusAliasRow account={account} tag={tag} onTag={(t) => { setTag(t); setError(null); }} active={!!tag} disabled={loading} error={error} noRadio />
         <div className="text-[11px] text-faint mt-1">追加したアドレスは、作成・送信元の切り替えの差出人に出て、このアドレス宛てのメールもそのチャットに入ります</div>
       </div>
     </SubSheet>
