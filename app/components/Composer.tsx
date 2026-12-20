@@ -7,7 +7,7 @@ import dynamic from "next/dynamic";
 import type { MailAppHook } from "../hooks/useMailApp";
 import { getFileIcon, formatFileSize, PaperclipIcon, SendIcon } from "./ui";
 import { summarizeRecipients } from "../lib/composeRecipients";
-import { Button } from "./kit";
+import { Button, ChevronDown } from "./kit";
 
 // 書式付きの入力欄は、チャットを開いたときに読み込む（最初の表示を遅くしない）
 const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.ComposeEditor), { ssr: false, loading: () => <div className="flex-1 h-8" /> });
@@ -90,6 +90,7 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                           {from.displayName ? `${from.displayName} <${from.address}>` : from.address}
                           {from.isAlias && <span className="text-faint">（{from.account} のエイリアス）</span>}
                         </span>
+                        <ChevronDown />
                       </button>
                     );
                   })()}
@@ -116,6 +117,7 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                         <span className={`flex-1 min-w-0 break-all ${noRecipients ? "text-danger-fg font-bold" : ""}`}>
                           {noRecipients ? "送信先がありません" : summarizeRecipients(state.recipients)}
                         </span>
+                        <ChevronDown />
                       </button>
                     </div>
                   )}

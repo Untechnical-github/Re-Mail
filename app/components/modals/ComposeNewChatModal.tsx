@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
-import { Button, Checkbox, OptionSheet, PickField, SheetFooter, SheetHeader } from "../kit";
+import { Button, Checkbox, ChevronDown, OptionSheet, PickField, SheetFooter, SheetHeader } from "../kit";
 import { SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
@@ -14,7 +14,7 @@ function RoleButton({ role, onChange }: { role: RecipientRole; onChange: (r: Rec
   return (
     <>
       <button type="button" aria-label={`宛先の種類: ${ROLE_LABELS[role]}`} onClick={() => setOpen(true)}
-        className="flex-shrink-0 min-w-12 min-h-9 pointer-coarse:min-h-tap px-2.5 rounded-xl bg-sunken text-sm font-bold text-fg-2 transition hover:bg-hover">{ROLE_SHORT[role]}</button>
+        className="flex-shrink-0 min-w-12 min-h-9 pointer-coarse:min-h-tap px-2.5 rounded-xl bg-sunken text-sm font-bold text-fg-2 transition hover:bg-hover inline-flex items-center justify-center gap-1">{ROLE_SHORT[role]}<ChevronDown /></button>
       {open && <OptionSheet label="宛先の種類（To／Cc／Bcc）" value={role} onChange={onChange} onClose={() => setOpen(false)}
         options={(Object.keys(ROLE_LABELS) as RecipientRole[]).map(r => ({ value: r, label: ROLE_LABELS[r] }))} />}
     </>
