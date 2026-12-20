@@ -30,6 +30,8 @@ export type EditorCallbacks = {
   onChange: () => void;
   onFormatState: (s: EditorFormatState) => void;
   onFocus: () => void;
+  // 入力欄を押した（フォーカスより先に届く）。iframe の中の押下は外の送信スペースに届かないため、ここで知らせる
+  onPress?: () => void;
   onError: (message: string) => void;
   onLinkRequest: () => void;
   // 50万文字を超える貼り付けを、文字だけで貼るか聞く
@@ -118,6 +120,9 @@ export class ComposeEditorController {
     on("dragover", (e) => { e.preventDefault(); });
     on("selectionchange", () => this.emitState());
     on("focus", () => this.cb.onFocus());
+    // iOS はフォーカスした時点の画面でキーボードの位置とスクロールを決めるため、送信元〜件名の欄をフォーカスより先に出しておく
+    //（フォーカスのあとで欄が出ると、キーボードと本文の欄の間が大きく空く。2026-12-20 本人指摘）
+    on("pointerdown", () => this.cb.onPress?.());
     on("click", (e) => this.onClick(e));
     // 見張り
     this.observer = new MutationObserver((records) => this.onMutations(records));

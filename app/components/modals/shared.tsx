@@ -4,7 +4,7 @@ import type { Email } from "../../types/email";
 import { checkPlusAlias, plusAliasParts, sanitizePlusTag, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import type { GmailLabel, LabelState } from "../../lib/gmailLabels";
-import { RadioGroup, RadioMark } from "../kit";
+import { FIELD_BOX, FIELD_INPUT, RadioGroup, RadioMark } from "../kit";
 
 // タブに出すアカウントの短い名前（名前があれば名前、無ければアドレスの @ より前）
 export function accountTabLabel(account: string, name?: string): string {
@@ -75,7 +75,7 @@ export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onS
     <div className={`min-h-9 pointer-coarse:min-h-tap py-1 ${disabled ? "opacity-40" : ""}`}>
       <div className="flex items-center gap-3">
         <RadioMark as="label" htmlFor={inputId} on={active} />
-        <div className="flex-1 min-w-0 flex flex-wrap items-center bg-sunken text-base text-fg-2 rounded px-2 py-1.5 focus-within:ring-1 focus-within:ring-primary">
+        <div className={`${FIELD_BOX} flex-1 flex-wrap py-1`}>
           <span className="min-w-0 max-w-full break-all text-muted">{parts.prefix}</span>
           <input
             id={inputId}
@@ -169,7 +169,7 @@ export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { label
     <div>
       {labels.length > 8 && (
         <input value={term} onChange={(e) => setTerm(e.target.value)} maxLength={100} placeholder="ラベルを検索"
-          className="w-full mb-1 bg-sunken text-base text-fg-2 px-2 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
+          className={`${FIELD_INPUT} mb-1`} />
       )}
       {labels.length === 0 && <div className="text-[11px] text-faint py-1">ラベルはまだありません</div>}
       {labels.length > 0 && shown.length === 0 && <div className="text-[11px] text-faint py-1">見つかりませんでした</div>}
@@ -197,7 +197,7 @@ export function NewLabelInput({ id, value, onChange, onSubmit, error, disabled }
     <div className={`min-h-9 pointer-coarse:min-h-tap py-1 ${disabled ? "opacity-40" : ""}`}>
       <div className="flex items-center gap-3">
         <RadioMark as="label" htmlFor={id} on={!!value.trim()} />
-        <div className="flex-1 min-w-0 flex items-center bg-sunken text-base text-fg-2 rounded px-2 py-1.5 focus-within:ring-1 focus-within:ring-primary">
+        <div className={`${FIELD_BOX} flex-1`}>
           <input id={id} value={value} onChange={(e) => onChange(e.target.value)} maxLength={225} placeholder="新しいラベルの名前" disabled={disabled}
             aria-label="新しいラベルの名前（適用で作って付けます）"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onSubmit(); } }}

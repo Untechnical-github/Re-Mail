@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import { CheckList, DatePicker, FIELD_INPUT, IconButton, PickField, RadioGroup, RowIcon, SettingsGroup, SettingsRow } from "../kit";
+import { CheckList, DatePicker, FIELD_INPUT, FIELD_SHAPE, IconButton, PickField, RadioGroup, RowIcon, SettingsGroup, SettingsRow } from "../kit";
 import { ACTION_BAR_ICON, TrashIcon } from "../ui";
 import type { TextField, TextRule } from "../../lib/filterMatch";
 import { TEXT_FIELD_LABELS } from "../../lib/filterSummary";
@@ -81,7 +81,7 @@ function NumberRangeField({ label, unit, limit, value, onChange }: { label: stri
     if (next[k] === undefined) delete next[k];
     onChange(next.min === undefined && next.max === undefined ? undefined : next);
   };
-  const field = "w-24 bg-sunken text-sm text-fg-2 rounded-xl px-3 min-h-9 pointer-coarse:min-h-tap focus:outline-none focus:ring-2 focus:ring-primary";
+  const field = `${FIELD_SHAPE} w-24`;
   return (
     <div>
       <div className="text-xs font-bold text-muted mb-1">{label}（{unit}。0〜{limit}）</div>

@@ -1,4 +1,4 @@
-import { Button, SheetFooter, SheetPage } from "../kit";
+import { Button, FIELD_INPUT, SheetFooter, SheetPage } from "../kit";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
@@ -19,7 +19,7 @@ export function RenameModal({ app, modal }: { app: MailAppHook; modal: NonNullab
         value={renameInput}
         onChange={(e) => setRenameInput(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") apply(); }}
-        className="w-full bg-sunken text-fg px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-primary"
+        className={FIELD_INPUT}
         autoFocus
         placeholder="カスタム名を入力..."
       />

@@ -10,6 +10,7 @@ import type { ComposeRecipient } from "../lib/composeRecipients";
 import type { ChatListTab } from "../lib/filterMatch";
 import { type RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey, keysOf } from "../lib/roomKey";
 import { mergeEmails } from "../lib/historySync";
+import { replySubjectEdited } from "../lib/replyCompose";
 import { chatEntry, chatExitHistory } from "../lib/chatExitHistory";
 import { menuHistory } from "../lib/menuHistory";
 import { searchResume } from "../lib/searchResume";
@@ -261,14 +262,16 @@ export function useChatNavigation({
     if (current.toLowerCase() === targetAccount.toLowerCase() && currentOwn === targetOwn) { closeModalEntry(); return; }
     const address = getRoomAddress(room) || partnerKey;
     const now = currentCompose();
-    const hasInput = !!(!isComposeBodyEmpty(now.html) || replyAttachments.length || (!replyToMessage && replySubject) || recipients);
+    // 返信元はほかのアカウントへは持っていけない。件名は返信元を選んだときに自動で入れたもの（Re: 元の件名）なら持っていかず、自分で書き換えた件名は持っていく（返信元を外したときと同じ）
+    const carriedSubject = replyToMessage && !replySubjectEdited(replySubject, replyToMessage.subject || "") ? "" : replySubject;
+    const hasInput = !!(!isComposeBodyEmpty(now.html) || replyAttachments.length || carriedSubject || recipients);
     const dest = resolveDirectRoom(address, targetAccount, targetOwn);
     if (!dest || dest.room === room) { closeModalEntry(); return; }
     // 開く前に決めておく（開いた直後に下書きの読み戻しが走るため）。
     // 持っていった内容は、切り替え先で読み戻せたら切り替え元の下書きから消す（両方に残って二重に送られないように）
     if (hasInput) {
       carryDraftRef.current = {
-        room: dest.room, fromRoom: room, subject: replyToMessage ? "" : replySubject, html: replyToMessage ? withQuote(now.html, null) : now.html, images: now.images,
+        room: dest.room, fromRoom: room, subject: carriedSubject, html: replyToMessage ? withQuote(now.html, null) : now.html, images: now.images,
         insertedSignature: insertedSignatureRef.current, attachments: replyAttachments,
         recipients, recipientsBase: null, replyToMessage: null,
       };

@@ -7,14 +7,15 @@ import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
 import { Button, CheckList, FIELD_INPUT, PickField, RadioGroup, SheetFooter, SheetHeader } from "../kit";
 import { MAX_KEYWORD_CHARS } from "../../lib/advancedConditions";
 import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
-import { REPLY_SEARCH_TARGETS, REPLY_SEARCH_TARGET_LABELS, REPLY_SORT_LABELS, replySearchResults, type ReplySearch, type ReplySearchTarget, type ReplySort } from "../../lib/replyTargetSearch";
+import { REPLY_SEARCH_TARGETS, REPLY_SEARCH_TARGET_LABELS, replySearchResults, type ReplySearch, type ReplySearchTarget } from "../../lib/replyTargetSearch";
+import { FIND_BAR_DIRECTION_CHOICES } from "../../lib/findBarFilter";
 
-// 入力欄の「返信元を選択」。上に検索画面と同じ形の検索（キーワードの欄と、見出し＋∨[値] の対象・場所・並び替え。2026-12-20）を置き、
+// 入力欄の「返信元を選択」。上に検索画面と同じ形の検索（キーワードの欄と、見出し＋∨[値] の対象・場所・方向。2026-12-20）を置き、
 // 下の「検索」ボタンか Enter を押したときに、読み込み済みのメールを絞り、Gmail からも探す（対象は件名・本文だけ。宛先名・アドレスでは探さない）。
 // その下に今のチャットのメールを出す。選べるのは送信元と同じアカウントのメールだけ（ほかのチャットのメールも選べる）。選んでも開いているチャットは変わらない
 const REPLY_SEARCH_RESULT_LIMIT = 100;
-const BOX_KEYS = Object.keys(SEARCH_BOX_LABELS) as BoxKey[];
-const SORTS: readonly ReplySort[] = ["newest", "oldest"];
+// 場所に送信済みは無く、送ったメールは方向で選ぶ（メッセージ画面の検索と同じ。findBarFilter.ts）
+const BOX_KEYS = (Object.keys(SEARCH_BOX_LABELS) as BoxKey[]).filter(k => k !== "sent");
 
 export function ReplyTargetModal({ app }: { app: MailAppHook }) {
   const { selectedSender, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent } = app.state;
@@ -24,8 +25,9 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
 
   // 欄と∨で選んでいる条件（draft）と、「検索」で当てた条件（applied。結果はこれで出す）
   const [draft, setDraft] = useState<ReplySearch<BoxKey>>(() => ({
-    keyword: "", targets: null, sort: "newest",
-    boxes: { inbox: checkInbox, archive: checkArchive, sent: checkSent, spam: checkSpam, trash: checkTrash },
+    // 送信済みは場所では選べないので常に通し、一覧に送信済みを出していないときは方向＝受信（今までの既定と同じ結果）
+    keyword: "", targets: null, direction: checkSent ? "all" : "received",
+    boxes: { inbox: checkInbox, archive: checkArchive, sent: true, spam: checkSpam, trash: checkTrash },
   }));
   const [applied, setApplied] = useState<ReplySearch<BoxKey> | null>(null);
   const [isServerSearching, setIsServerSearching] = useState(false);
@@ -110,13 +112,14 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
             <CheckList<ReplySearchTarget> label="対象" options={REPLY_SEARCH_TARGETS.map(t => ({ value: t, label: REPLY_SEARCH_TARGET_LABELS[t] }))}
               picked={pickedOf(draft.targets, REPLY_SEARCH_TARGETS)} onToggle={(t) => setDraft({ ...draft, targets: togglePick(draft.targets, REPLY_SEARCH_TARGETS, t) })} />
           </PickField>
-          <PickField label="場所" value={pickedBoxes.length === 0 ? "なし" : pickedBoxes.length === BOX_KEYS.length ? "すべて" : pickedBoxes.map(k => SEARCH_BOX_LABELS[k]).join("・")}>
+          <PickField label="場所" value={pickedBoxes.length === 0 ? "なし" : pickedBoxes.length === BOX_KEYS.length ? "すべて" : pickedBoxes.map(k => SEARCH_BOX_LABELS[k]).join("・")}
+            footnote="送ったメールは方向で選びます">
             <CheckList<BoxKey> label="場所" options={BOX_KEYS.map(k => ({ value: k, label: SEARCH_BOX_LABELS[k] }))} picked={pickedBoxes}
               onToggle={(k) => setDraft({ ...draft, boxes: { ...draft.boxes, [k]: !draft.boxes[k] } })} />
           </PickField>
-          <PickField label="並び替え" value={REPLY_SORT_LABELS[draft.sort]}>
-            {(close) => <RadioGroup label="並び替え" value={draft.sort} options={SORTS.map(v => ({ value: v, label: REPLY_SORT_LABELS[v] }))}
-              onChange={(v) => { setDraft({ ...draft, sort: v }); close(); }} />}
+          <PickField label="方向" value={FIND_BAR_DIRECTION_CHOICES.find(([k]) => k === draft.direction)?.[1] ?? ""}>
+            {(close) => <RadioGroup label="方向" value={draft.direction} options={FIND_BAR_DIRECTION_CHOICES.map(([value, label]) => ({ value, label }))}
+              onChange={(v) => { setDraft({ ...draft, direction: v }); close(); }} />}
           </PickField>
         </div>
       </div>

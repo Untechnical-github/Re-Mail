@@ -1,5 +1,5 @@
 import { useState, useEffect, useContext } from "react";
-import { Button, Checkbox, CheckList, RadioMark, FIELD_INPUT, PickField, RadioGroup, RowIcon, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, Toggle, ToggleRow, type RowIconColor, type RowIconName } from "../kit";
+import { Button, Checkbox, CheckList, RadioMark, FIELD_BOX, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup, RowIcon, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, Toggle, ToggleRow, type RowIconColor, type RowIconName } from "../kit";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type TextField, type TextRule } from "../../lib/filterMatch";
 import type { RoomKeyStr } from "../../lib/roomKey";
@@ -49,7 +49,7 @@ function SizeAndChatsFields({ size, onSize, excludeChats, onExcludeChats }: { si
           <Select label="サイズの条件" className="w-36" value={size.comparison} onChange={(v) => onSize({ ...size, comparison: v })}
             options={[{ value: "larger", label: "より大きい" }, { value: "smaller", label: "より小さい" }]} />
           <input inputMode="decimal" value={size.value} onChange={(e) => onSize({ ...size, value: e.target.value.slice(0, 12) })} placeholder="数" aria-label="サイズの数"
-            className="w-24 bg-sunken text-fg text-sm px-3 min-h-9 pointer-coarse:min-h-tap rounded-xl focus:outline-none focus:ring-1 focus:ring-primary" />
+            className={`${FIELD_SHAPE} w-24`} />
           <Select label="サイズの単位" className="w-28" value={size.unit} onChange={(v) => onSize({ ...size, unit: v })}
             options={[{ value: "MB", label: "MB" }, { value: "KB", label: "KB" }, { value: "B", label: "バイト" }]} />
         </div>
@@ -488,8 +488,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                 }} />
               {actions.label !== undefined && (
                 <div role="radiogroup" aria-label="付けるラベル" className="ml-6 mt-1 space-y-0.5">
-                  {/* 既存ラベル行と新しいラベル行は、高さ・幅・余白・背景・文字・ラジオと名前の位置まで完全に同じにする。
-                      入力欄は行の中に枠なしで置き、行そのものが入力欄の枠になる（2026-12-17） */}
+                  {/* 既存ラベル行と新しいラベル行は、幅・余白・ラジオの位置を同じにする。新しいラベルの入力欄は、ほかの画面の入力欄と同じ形・高さ
+                      （FIELD_BOX。2026-12-20 本人指示で全入力欄を揃える。2026-12-17 の「行そのものが入力欄の枠」から変更） */}
                   {userLabels.map(l => {
                     const on = !newLabelSelected && actions.label === l.id;
                     return (
@@ -503,17 +503,19 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                     );
                   })}
                   {/* 新しいラベル：入力欄の左のラジオを選んで保存すると、ラベル作成とフィルター保存をまとめて行う */}
-                  <div className={`w-full h-11 flex items-center gap-2 px-2 rounded text-left text-sm text-fg-2 hover:bg-hover focus-within:ring-1 focus-within:ring-primary ${newLabelSelected ? "bg-hover" : ""}`}>
+                  <div className={`w-full flex items-center gap-2 px-2 py-1 rounded text-left text-fg-2 ${newLabelSelected ? "bg-hover" : ""}`}>
                     <button type="button" role="radio" aria-checked={newLabelSelected} aria-label="新しいラベルを作って付ける"
                       onClick={() => { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
                       className="inline-flex flex-shrink-0">
                       <RadioMark on={newLabelSelected} />
                     </button>
-                    <span aria-hidden="true" className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: "var(--rm-faint)" }} />
-                    <input value={newLabelName} maxLength={225} placeholder="新しいラベルの名前" aria-label="新しいラベルの名前"
-                      onChange={(e) => { setNewLabelName(e.target.value); setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
-                      onFocus={() => { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
-                      className="flex-1 min-w-0 h-full bg-transparent text-sm text-fg-2 placeholder:text-faint focus:outline-none" />
+                    <div className={`${FIELD_BOX} flex-1 gap-2`}>
+                      <span aria-hidden="true" className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: "var(--rm-faint)" }} />
+                      <input value={newLabelName} maxLength={225} placeholder="新しいラベルの名前" aria-label="新しいラベルの名前"
+                        onChange={(e) => { setNewLabelName(e.target.value); setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
+                        onFocus={() => { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
+                        className="flex-1 min-w-0 bg-transparent placeholder:text-faint focus:outline-none" />
+                    </div>
                   </div>
                   {newLabelSelected && newLabelName.trim() && !cleanLabelName(newLabelName) && (
                     <div className="text-[11px] text-danger-fg px-2">ラベルの名前を確かめてください（225文字まで。「受信トレイ」などGmailの決まった名前は使えません）</div>
@@ -574,11 +576,11 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
         <div className="space-y-2">
           <FilterAccessNotice account={acc} status={state?.status} sessionEmail={myEmail} onRetry={() => { void app.actions.loadFilters(acc); }} />
           {filtersReadable(state) && (
-            <div className="flex items-center gap-2 min-h-12 rounded-full bg-sunken px-4 focus-within:ring-1 focus-within:ring-primary">
+            <div className={`${FIELD_BOX} gap-2`}>
               <span className="text-muted flex-shrink-0"><SearchIcon /></span>
               <input type="text" value={searchKeyword} onChange={(e) => setSearchKeyword(e.target.value.slice(0, 200))}
                 placeholder="フィルターを検索（削除・添付など）" aria-label="フィルターを検索"
-                className="flex-1 min-w-0 bg-transparent text-sm text-fg placeholder:text-faint focus:outline-none" />
+                className="flex-1 min-w-0 bg-transparent placeholder:text-faint focus:outline-none" />
               {searchKeyword && (
                 <button type="button" aria-label="検索を解除" onClick={() => setSearchKeyword("")}
                   className="text-xs font-bold text-primary hover:text-fg min-h-9 pointer-coarse:min-h-tap px-1 flex-shrink-0">解除</button>

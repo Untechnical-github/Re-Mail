@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
-import { Button, Checkbox, ChevronDown, OptionSheet, PickField, SheetFooter, SheetHeader } from "../kit";
+import { Button, Checkbox, ChevronDown, FIELD_INPUT, OptionSheet, PickField, SheetFooter, SheetHeader } from "../kit";
 import { SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
@@ -249,7 +249,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="宛先を検索、またはメールアドレスを入力"
-          className="w-full bg-sunken text-sm text-fg-2 px-3 min-h-9 pointer-coarse:min-h-tap rounded-xl focus:outline-none focus:ring-1 focus:ring-primary"
+          className={FIELD_INPUT}
           autoFocus
         />
       </div>

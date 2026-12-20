@@ -30,9 +30,9 @@ describe("下書きを選ぶ・作成ボタン・一覧の編集／削除アイ�
     expect(inbound).toContain('else if (gateOf === "picking" && !composeDialogOpen && pickBusy !== selectedSender) setGate({ room: selectedSender, status: "done" });');
   });
 
-  it("入力欄が持っている下書きの件名は送るときと同じ（返信は返信元から作る。「(件名なし)」にならない）", () => {
+  it("入力欄が持っている下書きの件名は送るときと同じ（返信は欄の件名、空なら返信元から作る。「(件名なし)」にならない）", () => {
     const inbound = read("app/hooks/useGmailDraftInbound.ts");
-    expect(inbound).toContain("const subjectOf = (c: { subject: string; replyToMessage: Email | null }) => (c.replyToMessage ? replySubjectFor(c.replyToMessage.subject) : c.subject);");
+    expect(inbound).toContain("const subjectOf = (c: { subject: string; replyToMessage: Email | null }) => (c.replyToMessage ? outgoingReplySubject(c.subject, c.replyToMessage.subject) : c.subject);");
     expect(inbound).toContain("inputItem.push({ key: INPUT_KEY, to, subject: subjectOf(c),");
   });
 

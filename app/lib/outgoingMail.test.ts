@@ -38,9 +38,14 @@ describe("finalizeOutgoing", () => {
     expect(r.bodyText).toBe("返事");
   });
 
-  it("返信は件名を「Re: 元の件名」に揃え、threadId・In-Reply-To・References を付ける", () => {
-    const r = finalizeOutgoing({ ...base, subject: "入力した件名", replyToMessage: { subject: "相談", threadId: "t1", messageIdHeader: "<m1@example.com>", references: "<m0@example.com>" } });
+  it("返信は threadId・In-Reply-To・References を付け、件名は欄のとおり（空なら「Re: 元の件名」）", () => {
+    const replyToMessage = { subject: "相談", threadId: "t1", messageIdHeader: "<m1@example.com>", references: "<m0@example.com>" };
+    const r = finalizeOutgoing({ ...base, subject: "Re: 相談", replyToMessage });
     expect(r.ok && r.payload).toMatchObject({ subject: "Re: 相談", threadId: "t1", inReplyTo: "<m1@example.com>", references: "<m0@example.com> <m1@example.com>" });
+    const edited = finalizeOutgoing({ ...base, subject: "入力した件名", replyToMessage });
+    expect(edited.ok && edited.payload).toMatchObject({ subject: "入力した件名", threadId: "t1", inReplyTo: "<m1@example.com>" });
+    const empty = finalizeOutgoing({ ...base, subject: "  ", replyToMessage });
+    expect(empty.ok && empty.payload).toMatchObject({ subject: "Re: 相談", threadId: "t1" });
   });
 
   it("本文から参照している画像だけをインライン画像にする", () => {

@@ -2,8 +2,9 @@
 // 書式付きの入力欄（画面の部品）。編集の処理は app/lib/composeEditor.ts、HTML の安全化・整形は app/lib/composeHtml.ts。
 // 書式のボタンは、文字を選んだとき（選んだ範囲の近くの小さなバー）と、送信スペースを開いて「Aa」を押したとき（すべての書式）だけ出す
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { ComposeEditorController, editorSrcDoc, type EditorFormatState, type InlineImage } from "../lib/composeEditor";
-import { Button, Sheet, SheetFooter, SheetPage } from "./kit";
+import { Button, FIELD_INPUT, Sheet, SheetFooter, SheetPage } from "./kit";
 import { GMAIL_COLORS, GMAIL_FONTS, GMAIL_SIZES, type ImageSizeMode } from "../lib/composeHtml";
 
 export type ComposeEditorApi = {
@@ -146,6 +147,8 @@ export function ComposeEditor(props: Props) {
         },
         onFormatState: setFmt,
         onFocus: () => cbRef.current.onFocus(),
+        // 押したときも送信スペースを開く（開くのは onFocus と同じ）。フォーカスより先に欄を出し終えておくため、その場で描き直す（composeEditor.ts）
+        onPress: () => flushSync(() => cbRef.current.onFocus()),
         onError: (m) => cbRef.current.onError(m),
         onLinkRequest: () => { setLinkUrl(""); setLinkOpen(true); },
         confirmPlainPaste: () => new Promise<boolean>((resolve) => setPlainAsk(() => resolve)),
@@ -313,7 +316,7 @@ export function ComposeEditor(props: Props) {
                 <Button onClick={() => { if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); }}>リンクにする</Button>
               </SheetFooter>
             }>
-            <input autoFocus type="url" inputMode="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://" onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); } }} className="w-full bg-sunken text-sm text-fg-2 px-3 py-2 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
+            <input autoFocus type="url" inputMode="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://" onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); } }} className={FIELD_INPUT} />
             <p className="text-[11px] text-muted mt-2">http・https・mailto のアドレスだけ使えます</p>
           </SheetPage>
         </Sheet>

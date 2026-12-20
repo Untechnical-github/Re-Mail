@@ -21,6 +21,18 @@ export function replySubjectFor(original: string): string {
   return s ? `Re: ${s}` : "Re: ";
 }
 
+// 返信で送る件名。返信元を選ぶと件名の欄に「Re: 元の件名」が入り、書き換えたらその件名で送る（純正 Gmail の「件名を編集」と同じ。2026-12-20 本人指示）。
+// 欄が空（空白だけ）なら「Re: 元の件名」（以前の下書きは返信のとき件名を空で持っているため）
+export function outgoingReplySubject(typed: string, originalSubject: string): string {
+  return (typed || "").trim() ? typed : replySubjectFor(originalSubject);
+}
+
+// 件名を「Re: 元の件名」から書き換えたか（前後の空白・空白の数の違いは同じとみなす）。書き換えると Gmail では別のスレッドとして表示されることがあるので、欄の下で伝える
+export function replySubjectEdited(typed: string, originalSubject: string): boolean {
+  const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+  return !!norm(typed || "") && norm(typed) !== norm(replySubjectFor(originalSubject));
+}
+
 // 返信の References は「元のメールの References ＋ 元のメールの Message-ID」（RFC 5322）。
 // 長いスレッドで際限なく伸びないよう、純正 Gmail と同じく直近のものだけ残す
 export function buildReferences(originalReferences: string | undefined, originalMessageId: string | undefined, max = 20): string {

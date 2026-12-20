@@ -353,8 +353,11 @@ export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]",
   );
 }
 
-// 入力欄の見た目（検索のキーワード・テキスト条件のキーワード〔検索・フィルター・タブ〕で共通。高さ48px・文字16px・丸い角・フォーカスの輪）
-export const FIELD_INPUT = "w-full min-w-0 bg-sunken text-base text-fg-2 px-4 min-h-12 rounded-full focus:outline-none focus:ring-2 focus:ring-primary";
+// 1行の入力欄の見た目（どの画面の入力欄もこれに揃える。高さ48px・文字16px・丸い形・フォーカスの輪。2026-12-20 本人指示で全入力欄を同じ形・同じ高さに）。
+// FIELD_SHAPE は幅を決めない形だけ（数の欄など幅の狭い欄に使う）。FIELD_BOX は前に文字を置く欄の外枠（中の input は枠なし・背景なし）
+export const FIELD_SHAPE = "min-w-0 bg-sunken text-base text-fg-2 px-4 min-h-12 rounded-full focus:outline-none focus:ring-2 focus:ring-primary";
+export const FIELD_INPUT = `w-full ${FIELD_SHAPE}`;
+export const FIELD_BOX = "min-w-0 flex items-center bg-sunken text-base text-fg-2 px-4 min-h-12 rounded-full focus-within:ring-2 focus-within:ring-primary";
 
 // 端末の「戻る」キーで、開いているメニュー・シートだけを閉じる（app/lib/menuHistory.ts。開くと履歴を1つ積み、閉じたら戻す）
 function useBackCloses(open: boolean, onClose: () => void, enabled = true) {
@@ -429,7 +432,7 @@ export function OptionSheet<T extends string>({ onClose, label, options, value, 
         {searchable && (
           <div className="px-3 pb-2">
             <input ref={inputRef} type="search" value={query} maxLength={MAX_OPTION_SEARCH_INPUT} onChange={e => setQuery(e.target.value)} placeholder="検索" aria-label={`${label}を検索`}
-              className="w-full min-h-tap bg-sunken text-sm text-fg px-4 rounded-full focus:outline-none focus:ring-2 focus:ring-primary" />
+              className={FIELD_INPUT} />
           </div>
         )}
         <ul role="listbox" aria-label={label} className="p-1.5">

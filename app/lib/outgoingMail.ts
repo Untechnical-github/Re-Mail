@@ -4,7 +4,7 @@
 import type { Email } from "../types/email";
 import { normalizeComposeHtml, composeHtmlToText, composeBodyText, imageCids, COMPOSE_LIMITS } from "./composeHtml";
 import { recipientsHeader, type ComposeRecipient } from "./composeRecipients";
-import { replySubjectFor, buildReferences, type SendAsInfo } from "./replyCompose";
+import { outgoingReplySubject, buildReferences, type SendAsInfo } from "./replyCompose";
 
 // /api/emails の送信・下書きの API に渡す内容
 export type SendApiPayload = {
@@ -69,8 +69,8 @@ export function fromHeaderOf(alias: FinalizeInput["alias"]): string | undefined 
 // 本文・署名・引用は組み立て直さず、入力欄の HTML を純正の形に整える。本文から参照している画像だけをインライン画像にする
 export function finalizeOutgoing(input: FinalizeInput): FinalizeResult {
   const reply = input.replyToMessage;
-  // 返信は純正 Gmail と同じ形にする（threadId・In-Reply-To・References を付け、件名は「Re: 元の件名」に揃える）
-  const subject = reply ? replySubjectFor(reply.subject) : input.subject;
+  // 返信は純正 Gmail と同じ形にする（threadId・In-Reply-To・References を付ける）。件名は欄のとおり（既定は「Re: 元の件名」、空なら「Re: 元の件名」）
+  const subject = reply ? outgoingReplySubject(input.subject, reply.subject) : input.subject;
   const ref = reply ? null : input.threadRef || null;
   const threadId = reply?.threadId || ref?.threadId || undefined;
   const finalHtml = normalizeComposeHtml(input.html, reply ? "reply" : "new");

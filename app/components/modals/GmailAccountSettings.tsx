@@ -1,7 +1,7 @@
 // 設定画面のアカウントのタブに出す Gmail の設定（README §14.6）。値は Gmail が正で、開いたときに読み、保存で Gmail に書く。
 // 送信元の名前と署名（sendAs ごと）・自動返信。保存ボタンは画面に1つだけ、最下部に固定する（フィルターの保存ボタンと同じ。2026-12-18 本人指示）
 import { useEffect, useState } from "react";
-import { Button, DatePicker, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetPage, ToggleRow } from "../kit";
+import { Button, DatePicker, FIELD_INPUT, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetPage, ToggleRow } from "../kit";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { GmailSettingsLoad, GmailSettingsSaveResult } from "../../hooks/useGmailSettings";
 import type { SendAsInfo } from "../../lib/replyCompose";
@@ -12,7 +12,8 @@ import {
 } from "../../lib/gmailSettings";
 
 const pad = "px-4 py-3";
-const input = "w-full min-w-0 min-h-tap bg-sunken text-sm text-fg px-4 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary";
+// 複数行の欄（署名・本文）。1行の欄はほかの画面と同じ FIELD_INPUT
+const textarea = "w-full min-w-0 min-h-tap bg-sunken text-sm text-fg px-4 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary";
 
 function LoadNote({ status }: { status: GmailSettingsLoad<unknown>["status"] | undefined }) {
   if (status === "loading" || status === undefined) return <div className="text-xs text-faint">読み込み中…</div>;
@@ -70,8 +71,8 @@ function SendAsForm({ app, account, sendAs, onBack }: { app: MailAppHook; accoun
           return (
             <div key={s.sendAsEmail} className={pad}>
               <div className="text-xs font-bold text-fg-3 mb-1.5 break-all">{s.sendAsEmail}</div>
-              <input value={d.name} maxLength={DISPLAY_NAME_MAX} onChange={e => set({ name: e.target.value })} placeholder="名前" className={`${input} mb-2`} />
-              <textarea value={d.sig} maxLength={SIGNATURE_MAX} rows={3} onChange={e => set({ sig: e.target.value })} placeholder="署名" className={`${input} resize-y`} />
+              <input value={d.name} maxLength={DISPLAY_NAME_MAX} onChange={e => set({ name: e.target.value })} placeholder="名前" className={`${FIELD_INPUT} mb-2`} />
+              <textarea value={d.sig} maxLength={SIGNATURE_MAX} rows={3} onChange={e => set({ sig: e.target.value })} placeholder="署名" className={`${textarea} resize-y`} />
               {sigChanged && signatureHasFormatting(s.signature) && <div className="text-xs text-pin mt-1">保存すると署名のリンク・画像・書式が外れます</div>}
               {errors[s.sendAsEmail] && <div className="text-xs text-danger-fg mt-1">{errors[s.sendAsEmail]}</div>}
             </div>
@@ -117,8 +118,8 @@ function VacationForm({ app, account, initial, onBack }: { app: MailAppHook; acc
             <span>終了</span>
             <DatePicker label="終了日" value={end} onChange={setEnd} />
           </div>
-          <input value={v.responseSubject} maxLength={VACATION_SUBJECT_MAX} onChange={e => setV({ ...v, responseSubject: e.target.value })} placeholder="件名" className={`${input} mb-2`} />
-          <textarea value={v.bodyText} maxLength={VACATION_BODY_MAX} rows={4} onChange={e => setV({ ...v, bodyText: e.target.value })} placeholder="本文" className={`${input} resize-y`} />
+          <input value={v.responseSubject} maxLength={VACATION_SUBJECT_MAX} onChange={e => setV({ ...v, responseSubject: e.target.value })} placeholder="件名" className={`${FIELD_INPUT} mb-2`} />
+          <textarea value={v.bodyText} maxLength={VACATION_BODY_MAX} rows={4} onChange={e => setV({ ...v, bodyText: e.target.value })} placeholder="本文" className={`${textarea} resize-y`} />
         </div>
         <ToggleRow title="連絡先にだけ返信する" checked={v.restrictToContacts} onChange={on => setV({ ...v, restrictToContacts: on })} />
         {error && <div className={`${pad} text-xs text-danger-fg`}>{error}</div>}

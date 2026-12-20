@@ -8,7 +8,7 @@ import { checkAliasTag, PlusAliasRow, SendAsLoadNotice } from "./shared";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { IconAction } from "./FilterTool";
 import { DeleteConfirmModal } from "./ConfirmModals";
-import { Button, RadioGroup, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetNavContext, SubSheet } from "../kit";
+import { Button, FIELD_INPUT, RadioGroup, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetNavContext, SubSheet } from "../kit";
 
 // 設定の「ラベル」「エイリアス」の画面（2026-12-20 本人指示）。一覧を出し、右下の＋ボタン（種類のタブ・フィルターと同じ位置・大きさ）で
 // 追加のモーダルを開く。ラベルは Gmail の labels.create（useGmailLabels の createLabel）、エイリアスは作成の差出人の「エイリアスを指定」と
@@ -110,7 +110,7 @@ function LabelAddModal({ app, accounts, onClose }: { app: MailAppHook; accounts:
         <input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} maxLength={LABEL_NAME_MAX} placeholder="新しいラベルの名前" disabled={busy}
           aria-label="新しいラベルの名前"
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
-          className="w-full bg-sunken text-base text-fg-2 px-2 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
+          className={FIELD_INPUT} />
         <div className="text-[11px] text-faint mt-1">「/」で区切ると、純正 Gmail と同じく入れ子のラベルになります</div>
         {error && <div className="text-[11px] text-danger-fg mt-1 break-all">{error}</div>}
       </div>
@@ -142,7 +142,7 @@ function LabelRenameModal({ app, account, label, onClose }: { app: MailAppHook; 
         <input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} maxLength={LABEL_NAME_MAX} disabled={busy}
           aria-label="ラベルの名前"
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
-          className="w-full bg-sunken text-base text-fg-2 px-2 py-1.5 rounded focus:outline-none focus:ring-1 focus:ring-primary" />
+          className={FIELD_INPUT} />
         <div className="text-[11px] text-faint mt-1">Gmail のラベルの名前が変わり、このラベルが付いたメールもこの名前で表示されます{hasChildren ? "。中に入っているラベルも新しい名前の下に移ります" : ""}</div>
         {error && <div className="text-[11px] text-danger-fg mt-1 break-all">{error}</div>}
       </div>

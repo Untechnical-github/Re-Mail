@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { replySubjectFor, buildReferences, pickSendAs, chatSendAs, signatureToText, formatQuoteHeader, quoteTimeOf, type QuoteTimeSource, composeReplyBodies, escapeHtml, extractHtmlBodyInner, forwardSubjectFor, composeForwardBodies, displayAddressList } from "./replyCompose";
+import { replySubjectFor, outgoingReplySubject, replySubjectEdited, buildReferences, pickSendAs, chatSendAs, signatureToText, formatQuoteHeader, quoteTimeOf, type QuoteTimeSource, composeReplyBodies, escapeHtml, extractHtmlBodyInner, forwardSubjectFor, composeForwardBodies, displayAddressList } from "./replyCompose";
 
 describe("replySubjectFor", () => {
   it("Re: を1回だけ付ける", () => {
@@ -267,5 +267,21 @@ describe("chatSendAs（チャットの差出人）", () => {
   it("ほかのアカウント・別ドメインのプラスアドレスは主アドレスから", () => {
     expect(chatSendAs(list, "other+shop@example.com", "me@example.com")?.sendAsEmail).toBe("me@example.com");
     expect(chatSendAs(list, "me+shop@example.org", "me@example.com")?.sendAsEmail).toBe("me@example.com");
+  });
+});
+
+describe("返信の件名（欄で変えられる）", () => {
+  it("欄に件名があればそのまま送り、空・空白だけなら「Re: 元の件名」", () => {
+    expect(outgoingReplySubject("Re: 相談", "相談")).toBe("Re: 相談");
+    expect(outgoingReplySubject("別の件名", "相談")).toBe("別の件名");
+    expect(outgoingReplySubject("", "相談")).toBe("Re: 相談");
+    expect(outgoingReplySubject("   ", "Re: 相談")).toBe("Re: 相談");
+  });
+  it("「Re: 元の件名」から書き換えたかを見る（前後・連続の空白の違いと空欄は書き換えとみなさない）", () => {
+    expect(replySubjectEdited("Re: 相談", "相談")).toBe(false);
+    expect(replySubjectEdited("  Re:  相談 ", "Re: 相談")).toBe(false);
+    expect(replySubjectEdited("", "相談")).toBe(false);
+    expect(replySubjectEdited("Re: 相談（追記）", "相談")).toBe(true);
+    expect(replySubjectEdited("相談", "相談")).toBe(true);
   });
 });

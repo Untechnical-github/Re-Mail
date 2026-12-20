@@ -13,7 +13,7 @@ import { recipientsFromHeader, type ComposeRecipient } from "../lib/composeRecip
 import { type RoomKeyStr } from "../lib/roomKey";
 import { loadDraft, saveDraft, removeDraft, draftRooms, hasDraftText, type ComposeDraft } from "../lib/drafts";
 import { textToComposeHtml, signatureOf, composeBodyText, composeHtmlToText, normalizeComposeHtml, COMPOSE_LIMITS } from "../lib/composeHtml";
-import { replySubjectFor } from "../lib/replyCompose";
+import { outgoingReplySubject, replySubjectFor } from "../lib/replyCompose";
 import { headersOf } from "../lib/outgoingMail";
 import {
   EMPTY_LINK, draftFingerprint, normalizedFingerprint, hasUnsavedChanges, isDefaultContent, planDraftReconcile, draftTargetAddress, draftRecipients, recipientsOrDefault, newestDraft, normalizeDraftCids, sentMarkOf, isSentLeftover, draftMetaHasText,
@@ -59,8 +59,8 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R
 // 今の時刻（描画の外で呼ぶ）
 const nowMs = () => Date.now();
 const shortPreview = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 60);
-// 送る件名（返信は返信元から作る。送信・Gmail への保存と同じ。outgoingMail.ts）
-const subjectOf = (c: { subject: string; replyToMessage: Email | null }) => (c.replyToMessage ? replySubjectFor(c.replyToMessage.subject) : c.subject);
+// 送る件名（返信は欄の件名、空なら返信元から作る。送信・Gmail への保存と同じ。outgoingMail.ts）
+const subjectOf = (c: { subject: string; replyToMessage: Email | null }) => (c.replyToMessage ? outgoingReplySubject(c.subject, c.replyToMessage.subject) : c.subject);
 
 export function useGmailDraftInbound({
   gmailDrafts, settingsReady, selectedSender, draftReadyRoom, emailsRef, resolveDirectRoom, addDraftChat, partnerRecipient, draftOwnAddress,

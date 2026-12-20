@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import type { MailAppHook } from "../hooks/useMailApp";
 import { getFileIcon, formatFileSize, PaperclipIcon, SendIcon } from "./ui";
 import { summarizeRecipients } from "../lib/composeRecipients";
+import { replySubjectEdited, replySubjectFor } from "../lib/replyCompose";
 import { Button, ChevronDown } from "./kit";
 
 // 書式付きの入力欄は、チャットを開いたときに読み込む（最初の表示を遅くしない）
@@ -149,8 +150,12 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                     )}
                   </div>
                   )}
-                  {/* 件名は返信元が無いとき（新しいメール）だけ。返信の件名はスレッドが分かれないよう元の件名に揃える */}
-                  {showComposeExtras && !state.replyToMessage && <input type="text" placeholder="件名 (省略可)" value={state.replySubject} onChange={(e) => actions.setReplySubject(e.target.value)} onClick={(e) => e.stopPropagation()} className="w-full text-sm px-3 min-h-10 mb-1.5 bg-surface rounded-xl border border-line text-fg focus:outline-none focus:border-primary placeholder-faint font-medium" />}
+                  {/* 件名。返信元を選んでいても変えられる（2026-12-20 本人指示。選ぶと「Re: 元の件名」が入る。空のまま送ると「Re: 元の件名」） */}
+                  {showComposeExtras && <input type="text" placeholder={state.replyToMessage ? replySubjectFor(state.replyToMessage.subject || "") : "件名 (省略可)"} aria-label="件名" value={state.replySubject} onChange={(e) => actions.setReplySubject(e.target.value)} onClick={(e) => e.stopPropagation()} className="w-full text-sm px-3 min-h-10 mb-1.5 bg-surface rounded-xl border border-line text-fg focus:outline-none focus:border-primary placeholder-faint font-medium" />}
+                  {/* 返信の件名を書き換えたとき：純正 Gmail の「件名を編集」と同じく、相手や自分の Gmail で別のスレッドになることがあるのを送る前に伝える（絶対ルール2） */}
+                  {showComposeExtras && state.replyToMessage && replySubjectEdited(state.replySubject, state.replyToMessage.subject || "") && (
+                    <div className="text-[11px] text-muted mb-1.5 px-2">件名を変えると、Gmail では別のスレッドとして表示されることがあります（純正 Gmail で件名を編集したときと同じ）</div>
+                  )}
                   {state.replyAttachments.length > 0 && (
                     <div className="flex flex-wrap gap-2 mb-2">
                       {state.replyAttachments.map((att, idx) => (
