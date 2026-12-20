@@ -203,7 +203,9 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   const centered = useContext(SheetNavContext)?.columnHeader === "none";
   // ログアウトしたアカウントの画面を開いたままにしない（最初の画面を出す）。
   // 廃止した画面（アーカイブ・迷惑メール・ゴミ箱のリスト、自分のアドレス、タブの一覧画面）を開いたまま復元されたときも同じ
-  const gone = ("account" in top && !accounts.includes(top.account)) || ["archive", "spam", "trash", "ownAddresses", "tabEdit"].includes(top.page as string);
+  // ラベル・エイリアスをアカウントごとの画面へ移す前（2026-12-20）の、アカウントの無い画面が復元されたときも同じ
+  const gone = ("account" in top && !accounts.includes(top.account)) || ["archive", "spam", "trash", "ownAddresses", "tabEdit"].includes(top.page as string)
+    || ((top.page === "labels" || top.page === "aliases") && !("account" in top));
 
   if (!gone && top.page === "filter") {
     const steps = stack.filter((p): p is { page: "filter"; account: string; step: FilterStep } => p.page === "filter").map(p => p.step);
@@ -225,8 +227,8 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   if (!gone && top.page === "notifications") return <SheetPage title="通知" onBack={onBack}><NotificationSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
   if (!gone && top.page === "senders") return <SheetPage title="送信元" onBack={onBack}><SenderSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
   // ラベル・エイリアスは右下の＋ボタンの分、下に余白を取る（種類のタブと同じ）
-  if (!gone && top.page === "labels") return <SheetPage title="ラベル" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><LabelSettings app={app} accounts={accounts} /></SheetPage>;
-  if (!gone && top.page === "aliases") return <SheetPage title="エイリアス" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><AliasSettings app={app} accounts={accounts} /></SheetPage>;
+  if (!gone && top.page === "labels") return <SheetPage title="ラベル" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><LabelSettings key={top.account} app={app} account={top.account} /></SheetPage>;
+  if (!gone && top.page === "aliases") return <SheetPage title="エイリアス" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><AliasSettings key={top.account} app={app} account={top.account} /></SheetPage>;
   if (!gone && top.page === "accounts") {
     return (
       <SheetPage title="アカウント" onBack={onBack}>
@@ -287,7 +289,8 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
     return (
       <SheetPage title={accountTabLabel(a, profileOf(a)?.name)} onBack={onBack}>
         <AccountSettings app={app} account={a} avatarSrc={avatarSrc(a)} name={profileOf(a)?.name}
-onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ page: "vacation", account: a })} onFilter={() => push({ page: "filter", account: a, step: "list" })} />
+onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ page: "vacation", account: a })} onFilter={() => push({ page: "filter", account: a, step: "list" })}
+          onLabels={() => push({ page: "labels", account: a })} onAliases={() => push({ page: "aliases", account: a })} />
       </SheetPage>
     );
   }
@@ -303,8 +306,6 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
           <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="タブ" desc="起動時のタブ・アドレスと種類のタブ" onClick={() => push({ page: "tabs" })} />
           <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知" onClick={() => push({ page: "notifications" })} />
           <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="送信元" desc="送信元の選択に表示するアドレス" onClick={() => push({ page: "senders" })} />
-          <SettingsRow icon={<RowIcon name="tag" color="orange" />} title="ラベル" desc="Gmail のラベルの一覧と追加" onClick={() => push({ page: "labels" })} />
-          <SettingsRow icon={<RowIcon name="at" color="teal" />} title="エイリアス" desc="送信元に使えるエイリアスの一覧と追加" onClick={() => push({ page: "aliases" })} />
         </SettingsGroup>
       </div>
     </SheetPage>
@@ -495,9 +496,9 @@ function SenderSettings({ app, accounts, nameOf, avatarSrc }: {
 }
 
 // アカウントごとの設定：そのアカウントのメールにだけ使われる。そのアカウントだけでログインしたときも同じ
-function AccountSettings({ app, account: a, avatarSrc, name, onSendAs, onVacation, onFilter }: {
+function AccountSettings({ app, account: a, avatarSrc, name, onSendAs, onVacation, onFilter, onLabels, onAliases }: {
   app: MailAppHook; account: string; avatarSrc: string; name?: string;
-  onSendAs: () => void; onVacation: () => void; onFilter: () => void;
+  onSendAs: () => void; onVacation: () => void; onFilter: () => void; onLabels: () => void; onAliases: () => void;
 }) {
       return (
         <>
@@ -514,6 +515,11 @@ function AccountSettings({ app, account: a, avatarSrc, name, onSendAs, onVacatio
           {/* フィルター：このアカウントのものだけを扱う設定の中の画面（フィルターはアカウントごとの画面へ移し、フィルター画面のアカウントタブは廃止。2026-12-16） */}
           <SettingsGroup title="フィルター">
             <SettingsRow icon={<RowIcon name="filter" color="orange" />} title="フィルター" onClick={onFilter} />
+          </SettingsGroup>
+          {/* ラベル・エイリアス：このアカウントの分だけの画面（2026-12-20 本人指示で最初の画面からアカウントごとの画面へ移した） */}
+          <SettingsGroup title="ラベル・エイリアス">
+            <SettingsRow icon={<RowIcon name="tag" color="orange" />} title="ラベル" desc="Gmail のラベルの一覧と追加" onClick={onLabels} />
+            <SettingsRow icon={<RowIcon name="at" color="teal" />} title="エイリアス" desc="送信元に使えるエイリアスの一覧と追加" onClick={onAliases} />
           </SettingsGroup>
         </>
       );
