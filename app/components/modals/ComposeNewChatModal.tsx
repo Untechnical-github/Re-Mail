@@ -1,12 +1,14 @@
 import { useState, useEffect } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
 import { Button, Checkbox, ChevronDown, FIELD_INPUT, OptionSheet, PickField, SheetFooter, SheetHeader } from "../kit";
-import { SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
+import { ContactAccessNotice, SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
-import { ROLE_LABELS, ROLE_HINTS, ROLE_SHORT, originalParticipants, uniqueContactsByAddress, pickChatTarget, needsPresetRecipients, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
+import { ROLE_LABELS, ROLE_HINTS, ROLE_SHORT, MAX_RECIPIENTS, originalParticipants, uniqueContactsByAddress, pickChatTarget, needsPresetRecipients, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
+import { contactGroupCheckState, membersToAdd, type ContactPerson } from "../../lib/contactGroups";
+import type { AccountContactGroups, ContactMembersResult } from "../../hooks/useContactGroups";
 
 // 選択中の宛先の行の、立場（To / Cc / Bcc）のボタン。押すとモーダルで選ぶ（2026-12-20 本人指示）
 function RoleButton({ role, onChange }: { role: RecipientRole; onChange: (r: RecipientRole) => void }) {
@@ -104,11 +106,14 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
 
   const isValidEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
+  // コンタクトのラベルから入れた人の名前（アドレスの小文字 → 名前）。チャットの無い相手の表示と送信先の名前に使う
+  const [contactNames, setContactNames] = useState<Record<string, string>>({});
   const getLabel = (id: string) => {
     const contact = contactDirectory.find(c => c.room === id);
     if (contact) return contact.label;
     const p = participantOf(id);
-    return p?.name ? `${p.name} <${p.address}>` : id;
+    const name = p?.name || contactNames[id.trim().toLowerCase()];
+    return name ? `${name} <${p?.address || id}>` : id;
   };
 
   // 候補は差出人のアカウントのものだけを表示する（差出人を切り替えると候補も切り替わる）。
@@ -140,6 +145,45 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const isCheckedAddress = (address: string) => selected.some(id => addressOfId(id) === address.toLowerCase());
   const uncheckAddress = (address: string) => setSelected(prev => prev.filter(id => addressOfId(id) !== address.toLowerCase()));
 
+  // Google コンタクトのラベル（README §13.19。2026-12-21 本人指示）：作成画面・送信先の画面で、そのアカウントのラベルを選ぶとメンバー全員が送信先に入る。
+  // 外すとメンバー全員を外す。メンバーはチェックボックスの宛先と同じ扱い（チャットのある相手はそのチャット、無ければアドレス。立場は To から変えられる）
+  const contactGroupsOn = (isCreate || isRecipients) && !!account;
+  useEffect(() => {
+    if (contactGroupsOn) void app.actions.loadContactGroups(account);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・アカウント（差出人）が変わったときだけ読む
+  }, [contactGroupsOn, account]);
+  const contactGroupState = contactGroupsOn ? (app.state.contactGroupsByAccount as Record<string, AccountContactGroups>)[account] : undefined;
+  const contactMembers = app.state.contactMembers as Record<string, ContactPerson[]>;
+  const contactGroupsShown = (contactGroupState?.groups || []).filter(g => !query || g.name.toLowerCase().includes(query));
+  const [contactGroupBusy, setContactGroupBusy] = useState<string | null>(null);
+  const myAddresses = contactGroupsOn ? app.actions.myAddressesFor(account) : [];
+  const toggleContactGroup = async (groupId: string, on: boolean) => {
+    if (contactGroupBusy) return;
+    setContactGroupBusy(groupId);
+    const r: ContactMembersResult = await app.actions.loadContactMembers(account, groupId);
+    setContactGroupBusy(null);
+    if (!r.ok) { app.actions.showErrorToast(r.message); return; }
+    if (!on) {
+      const drop = new Set(r.members.map(m => m.address.toLowerCase()));
+      setSelected(prev => prev.filter(id => !drop.has(addressOfId(id))));
+      return;
+    }
+    const add = membersToAdd(r.members, isCheckedAddress, myAddresses);
+    if (selected.length + add.length > MAX_RECIPIENTS) {
+      app.actions.showErrorToast(`送信先が${MAX_RECIPIENTS}件を超えるため、このラベルの人を入れられませんでした。選んでいる宛先を減らしてからもう一度お試しください。`);
+      return;
+    }
+    // チャットのある相手はそのチャットのキーで選ぶ（チェックボックスで選んだときと同じ。作成ではそのチャットを開く）
+    const ids = add.map(m => availableContacts.find(c => c.address.toLowerCase() === m.address.toLowerCase())?.room || m.address);
+    setContactNames(prev => ({ ...prev, ...Object.fromEntries(add.filter(m => m.name).map(m => [m.address.toLowerCase(), m.name as string])) }));
+    setSelected(prev => [...prev, ...ids.filter(id => !prev.includes(id))]);
+    if (r.members.length === 0 || r.noAddress > 0) {
+      app.actions.showErrorToast(r.members.length === 0
+        ? "このラベルにはメールアドレスのある人がいません。純正の Google コンタクトでメンバーを確かめてください。"
+        : `${r.noAddress}人はメールアドレスが無いため、送信先に入れていません。`);
+    }
+  };
+
   // 転送モード: 単数・複数を問わず、選択した宛先へその場で転送する（新規チャットは開かない）。
   // 通常モード: 選んだ宛先のうち、すでにチャットがある一番上の人（無ければ一番上の人）のチャットを開き/作成し、
   // 送信先を選んだ宛先（立場も）にする（グループチャットは 2026-12-20 に廃止。2026-12-20 本人指示）
@@ -154,7 +198,8 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       }
       const p = participantOf(id);
       const cur = currentRecipients.find(r => r.address.toLowerCase() === id.trim().toLowerCase());
-      return p?.name ? { address: p.address, name: p.name, role } : cur ? { ...cur, role } : { address: id.trim(), role };
+      const contactName = contactNames[id.trim().toLowerCase()];
+      return p?.name ? { address: p.address, name: p.name, role } : cur ? { ...cur, role } : contactName ? { address: id.trim(), name: contactName, role } : { address: id.trim(), role };
     }).filter((r): r is ComposeRecipient => !!r);
     if (list.length < selected.length) app.actions.showErrorToast("アドレスが分からない相手がいたため、その人は足せませんでした。");
     return list;
@@ -290,6 +335,24 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
                 <Checkbox key={p.address} checked={isCheckedAddress(p.address)}
                   onChange={(on) => on ? addSelected(p.address, roles[p.address] || p.role) : uncheckAddress(p.address)}
                   label={<>{p.name || p.address}<span className="block text-[11px] text-faint break-all">{p.name ? `${p.address}・` : ""}元は {p.role === "cc" ? "Cc" : "To"}</span></>} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {contactGroupsOn && contactGroupState?.status === "scope" && (
+          <ContactAccessNotice compact account={account} status="scope" sessionEmail={mainEmail} onRetry={() => { void app.actions.loadContactGroups(account); }} />
+        )}
+        {contactGroupsShown.length > 0 && (
+          <div>
+            <div className="text-xs font-bold text-muted mb-1.5 px-2">コンタクトのラベル</div>
+            {/* 選ぶとラベルの全員が宛先に入る（一部だけ選んでいれば横線） */}
+            <div className="flex flex-col px-2">
+              {contactGroupsShown.map(g => (
+                <Checkbox key={g.id} disabled={!!contactGroupBusy}
+                  checked={contactGroupCheckState(contactMembers[app.actions.contactMemberKey(account, g.id)], isCheckedAddress, myAddresses)}
+                  onChange={(on) => { void toggleContactGroup(g.id, on); }}
+                  label={<>{g.name}<span className="block text-[11px] text-faint">{contactGroupBusy === g.id ? "メンバーを読み込み中…" : `${g.memberCount}人`}</span></>} />
               ))}
             </div>
           </div>
