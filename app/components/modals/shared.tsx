@@ -127,14 +127,17 @@ export function SendAsLoadNotice({ status, onRetry }: { status: SendAsLoadStatus
 
 // Gmail のフィルターを読み書きできないアカウントの知らせ（README §13.11）。権限（gmail.settings.basic）に同意する前にログインしたアカウントは、
 // 「再ログイン」で同意し直してもらう（ログインのセッションのアカウントはログインし直し、ほかのアカウントは連携をし直す）。ほかの機能はこのまま使える
+// 新しい権限に同意し直す再ログイン（ログインのセッションのアカウントはログインし直し、ほかのアカウントは連携をし直す）
+export function reloginForScope(account: string, sessionEmail: string) {
+  const isSession = account.toLowerCase() === sessionEmail.toLowerCase();
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
+  if (isSession) void signIn("google", { callbackUrl: "/" }, { login_hint: account }); else window.location.href = "/api/accounts/connect";
+}
+
 export function FilterAccessNotice({ account, status, sessionEmail, onRetry }: { account: string; status: string | undefined; sessionEmail: string; onRetry: () => void }) {
   if (status === "ok") return null;
   if (status === undefined || status === "loading") return <div className="text-xs text-faint text-center py-4">Gmail のフィルターを読み込んでいます…</div>;
-  const isSession = account.toLowerCase() === sessionEmail.toLowerCase();
-  const relogin = () => {
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
-    if (isSession) void signIn("google", { callbackUrl: "/" }, { login_hint: account }); else window.location.href = "/api/accounts/connect";
-  };
+  const relogin = () => reloginForScope(account, sessionEmail);
   return (
     <div className="bg-surface rounded p-3 text-xs text-fg-3 space-y-2">
       {status === "scope" ? (
@@ -148,6 +151,40 @@ export function FilterAccessNotice({ account, status, sessionEmail, onRetry }: {
         {status === "scope" || status === "reauth"
           ? <button onClick={relogin} className="font-bold text-pin hover:text-fg">再ログイン</button>
           : <button onClick={onRetry} className="font-bold text-primary hover:text-fg">再読み込み</button>}
+      </div>
+    </div>
+  );
+}
+
+// Google コンタクトのラベルを読み書きできないアカウントの知らせ（README §13.19）。権限（contacts）に同意する前にログインしたアカウントは
+// 「再ログイン」で同意し直してもらう（FilterAccessNotice と同じ導線）。ほかの機能はこのまま使える。compact は作成画面・送信先の画面の1行の形
+export function ContactAccessNotice({ account, status, sessionEmail, onRetry, compact }: { account: string; status: string | undefined; sessionEmail: string; onRetry: () => void; compact?: boolean }) {
+  if (status === undefined || status === "ok" || status === "loading") return null;
+  if (compact) {
+    // 作成画面では権限が無いときだけ知らせる（読めない・ログイン切れは設定の画面と一覧の知らせに任せ、作成の邪魔をしない）
+    if (status !== "scope") return null;
+    return (
+      <div className="text-[11px] text-faint px-2 flex flex-wrap items-center gap-x-2">
+        <span>コンタクトのラベルを使うには、Google コンタクトの権限への同意が要ります。</span>
+        <button type="button" onClick={() => reloginForScope(account, sessionEmail)} className="font-bold text-pin hover:text-fg">再ログイン</button>
+      </div>
+    );
+  }
+  return (
+    <div className="bg-surface rounded p-3 text-xs text-fg-3 space-y-2 mb-2">
+      {status === "scope" ? (
+        <p>{account} は、Google コンタクトの権限（連絡先の読み書き）にまだ同意していないため、コンタクトのラベルを使えません。下の「再ログイン」から同意し直してください。メールの読み書きなど、ほかの機能はこのまま使えます。</p>
+      ) : status === "reauth" ? (
+        <p>ログインが切れているため、{account} のコンタクトのラベルを読めません。「再ログイン」からログインし直してください。</p>
+      ) : status === "apiDisabled" ? (
+        <p>Google コンタクト（People API）が使えない設定のため、コンタクトのラベルを読めません。管理者に Google Cloud で People API を有効にしてもらってください。ほかの機能はこのまま使えます。</p>
+      ) : (
+        <p>{account} のコンタクトのラベルを読み込めませんでした。時間をおいて「再読み込み」を押してください。</p>
+      )}
+      <div className="flex gap-3">
+        {status === "scope" || status === "reauth"
+          ? <button type="button" onClick={() => reloginForScope(account, sessionEmail)} className="font-bold text-pin hover:text-fg">再ログイン</button>
+          : <button type="button" onClick={onRetry} className="font-bold text-primary hover:text-fg">再読み込み</button>}
       </div>
     </div>
   );

@@ -16,7 +16,7 @@ import { Button, FIELD_INPUT, RowIcon, SettingsGroup, SettingsRow, SheetFooter, 
 // 削除（labels.delete）のボタンを置く（フィルターの一覧と同じボタン）。ID で持つので、付いているメール・ラベルのタブは名前だけ変わる
 
 // 右下の＋ボタン（TabSettings.tsx の種類のタブの＋ボタンと同じ見た目）
-function AddFab({ label, onClick }: { label: string; onClick: () => void }) {
+export function AddFab({ label, onClick }: { label: string; onClick: () => void }) {
   const documentScroll = useContext(SheetNavContext)?.documentScroll;
   return (
     <button type="button" onClick={onClick} title={label} aria-label={label}

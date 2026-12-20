@@ -73,7 +73,7 @@ export type SettingsPage =
   | { page: "account"; account: string }
   | { page: "reset" }
   | { page: "sendAs"; account: string } | { page: "vacation"; account: string }
-  | { page: "labels"; account: string } | { page: "aliases"; account: string }
+  | { page: "labels"; account: string } | { page: "aliases"; account: string } | { page: "contactGroups"; account: string }
   | { page: "filter"; account: string; step: FilterStep }
   | { page: "tabEdit"; step: TabEditStep };
 

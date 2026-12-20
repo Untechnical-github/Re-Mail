@@ -27,6 +27,7 @@ import { UI_VARIANT_CHOICES, type UiVariant } from "../../lib/uiVariant";
 import { AddressTabSettings, KindTabSettings, TabSettings } from "./TabSettings";
 import { FilterTool } from "./FilterTool";
 import { AliasSettings, LabelSettings } from "./LabelAliasSettings";
+import { ContactGroupSettings } from "./ContactGroupSettings";
 import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_KEY, DISPLAY_BOX_KEYS, boxDisplayMode } from "../../lib/visibleBoxes";
 import { ResetSelect } from "./ResetSelect";
 import { MAIL_BODY_MODE_CHOICES, SEARCH_TAP_ACTION_CHOICES, mailBodyModeOf, searchTapActionOf, type MailBodyMode, type SearchTapAction } from "../../lib/syncedSettings";
@@ -228,6 +229,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   if (!gone && top.page === "senders") return <SheetPage title="送信元" onBack={onBack}><SenderSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
   // ラベル・エイリアスは右下の＋ボタンの分、下に余白を取る（種類のタブと同じ）
   if (!gone && top.page === "labels") return <SheetPage title="ラベル" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><LabelSettings key={top.account} app={app} account={top.account} /></SheetPage>;
+  if (!gone && top.page === "contactGroups") return <SheetPage title="コンタクトのラベル" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><ContactGroupSettings key={top.account} app={app} account={top.account} /></SheetPage>;
   if (!gone && top.page === "aliases") return <SheetPage title="エイリアス" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><AliasSettings key={top.account} app={app} account={top.account} /></SheetPage>;
   if (!gone && top.page === "accounts") {
     return (
@@ -290,7 +292,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
       <SheetPage title={accountTabLabel(a, profileOf(a)?.name)} onBack={onBack}>
         <AccountSettings app={app} account={a} avatarSrc={avatarSrc(a)} name={profileOf(a)?.name}
 onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ page: "vacation", account: a })} onFilter={() => push({ page: "filter", account: a, step: "list" })}
-          onLabels={() => push({ page: "labels", account: a })} onAliases={() => push({ page: "aliases", account: a })} />
+          onLabels={() => push({ page: "labels", account: a })} onAliases={() => push({ page: "aliases", account: a })} onContactGroups={() => push({ page: "contactGroups", account: a })} />
       </SheetPage>
     );
   }
@@ -497,9 +499,9 @@ function SenderSettings({ app, accounts, nameOf, avatarSrc }: {
 }
 
 // アカウントごとの設定：そのアカウントのメールにだけ使われる。そのアカウントだけでログインしたときも同じ
-function AccountSettings({ app, account: a, avatarSrc, name, onSendAs, onVacation, onFilter, onLabels, onAliases }: {
+function AccountSettings({ app, account: a, avatarSrc, name, onSendAs, onVacation, onFilter, onLabels, onAliases, onContactGroups }: {
   app: MailAppHook; account: string; avatarSrc: string; name?: string;
-  onSendAs: () => void; onVacation: () => void; onFilter: () => void; onLabels: () => void; onAliases: () => void;
+  onSendAs: () => void; onVacation: () => void; onFilter: () => void; onLabels: () => void; onAliases: () => void; onContactGroups: () => void;
 }) {
       return (
         <>
@@ -521,6 +523,10 @@ function AccountSettings({ app, account: a, avatarSrc, name, onSendAs, onVacatio
           <SettingsGroup title="ラベル・エイリアス">
             <SettingsRow icon={<RowIcon name="tag" color="orange" />} title="ラベル" desc="Gmail のラベルの一覧と追加" onClick={onLabels} />
             <SettingsRow icon={<RowIcon name="at" color="teal" />} title="エイリアス" desc="送信元に使えるエイリアスの一覧と追加" onClick={onAliases} />
+          </SettingsGroup>
+          {/* Google コンタクトのラベル（グループとして使う。2026-12-21 本人指示） */}
+          <SettingsGroup title="コンタクト">
+            <SettingsRow icon={<RowIcon name="user" color="blue" />} title="コンタクトのラベル" desc="Google コンタクトのラベル（グループ）の一覧と追加・編集・削除" onClick={onContactGroups} />
           </SettingsGroup>
         </>
       );
