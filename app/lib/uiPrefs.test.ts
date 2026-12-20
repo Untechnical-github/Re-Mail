@@ -82,7 +82,7 @@ describe("種類のタブの並び（ドラッグで入れ替え）", () => {
     expect(reorderKeys(["a", "b"], -1, 0)).toEqual(["a", "b"]);
   });
   it("種類のタブのキーだけ残す", () => {
-    expect(sanitizeUiPrefs({ kindTabOrder: ["otp", "individual", "custom:abcd1234", "label:me@example.com:Label_12", "inbox", "otp", 1] }).kindTabOrder)
+    expect(sanitizeUiPrefs({ kindTabOrder: ["otp", "individual", "custom:abcd1234", "label:me@example.com:Label_12", "inbox", "otp", "attachment", 1] }).kindTabOrder)
       .toEqual(["otp", "individual", "custom:abcd1234", "label:me@example.com:Label_12"]);
   });
 });

@@ -32,14 +32,6 @@ export function isListedUnread(e: Pick<Email, "labelIds" | "id">): boolean {
   return !!e.labelIds?.includes("UNREAD") && !e.id.startsWith("fake-") && !e.labelIds?.includes("TRASH") && !e.labelIds?.includes("SPAM");
 }
 
-// 「添付」タブに出すメールか。添付ファイルがあり、ゴミ箱・迷惑メールでないもの。
-// 一覧の軽い取得では添付の有無が分からないので、添付タブの追加取得（has:attachment）で取ったメールには
-// hasAttachment の印を付けて判定する（本文を取ったメールは attachments の一覧でも分かる）
-export function isListedAttachment(e: Pick<Email, "labelIds" | "id" | "attachments" | "hasAttachment">): boolean {
-  const has = e.hasAttachment ?? !!(e.attachments && e.attachments.length > 0);
-  return has && !e.id.startsWith("fake-") && !e.labelIds?.includes("TRASH") && !e.labelIds?.includes("SPAM");
-}
-
 // 印の付いたメール（listed）を含むチャット。archived はアーカイブしたチャット（通常の一覧と同じく出さない）。
 // 並びは、チャットのピン留め（pinned）が先、そのあとは印の付いたメール（そのタブの対象メール）のうち最新のものの日時の新しい順
 // （印の付いていない最新のメールは並びに使わない）
@@ -65,10 +57,6 @@ export function importantRooms<K extends string>(grouped: Readonly<Record<K, rea
 // 未読メールを含むチャット（未読タブ。スター付きタブと同じ作り）
 export function unreadRooms<K extends string>(grouped: Readonly<Record<K, readonly Email[]>>, opts: { archived: (room: K) => boolean; pinned: (room: K) => boolean }): K[] {
   return markedRooms(grouped, isListedUnread, opts);
-}
-// 添付ファイルのあるメールを含むチャット（添付タブ。スター付きタブと同じ作り）
-export function attachmentRooms<K extends string>(grouped: Readonly<Record<K, readonly Email[]>>, opts: { archived: (room: K) => boolean; pinned: (room: K) => boolean }): K[] {
-  return markedRooms(grouped, isListedAttachment, opts);
 }
 
 // 以前のメッセージのピン留めの行（D1 の chat_configs で、roomId を持つ行）を、スターへ移す対象にまとめる。

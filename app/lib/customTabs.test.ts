@@ -186,7 +186,7 @@ describe("プロモーション・OTP のタブ（2026-12-14）", () => {
     expect(resolveChatTab("otp", [], true)).toBe("otp");
     expect(resolveChatTab("otp", [], true, ["otp"])).toBe("individual");
     expect(sanitizeHiddenTabs(["promotions", "otp", "x"])).toEqual(["promotions", "otp"]);
-    expect(sanitizeHiddenTabs(["unread", "attachment"])).toEqual(["unread", "attachment"]);
+    expect(sanitizeHiddenTabs(["unread", "attachment"])).toEqual(["unread"]);
     // 下書きタブ（2026-12-19）も同じく非表示にでき、開いていたタブとして読み戻せる
     expect(sanitizeHiddenTabs(["draft"])).toEqual(["draft"]);
     expect(resolveChatTab("draft", [], true)).toBe("draft");

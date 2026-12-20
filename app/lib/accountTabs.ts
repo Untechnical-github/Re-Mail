@@ -180,7 +180,7 @@ export function swipeResult(dx: number, width: number, velocity: number, hasPrev
 
 // 種類のタブ（個人／グループ。README §14.3）をタップで切り替えたとき、新しい一覧が滑り込んでくる向き。
 // 個人は左、グループは右に並ぶので、グループへは右から（1）、個人へは左から（-1）。同じタブ・知らない値なら滑らせない（0）
-export function chatTabSlideFrom(from: string, to: string, order: readonly string[] = ["individual", "archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "attachment", "draft"]): -1 | 0 | 1 {
+export function chatTabSlideFrom(from: string, to: string, order: readonly string[] = ["individual", "archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "draft"]): -1 | 0 | 1 {
   const a = order.indexOf(from), b = order.indexOf(to);
   if (a < 0 || b < 0 || a === b) return 0;
   return b > a ? 1 : -1;

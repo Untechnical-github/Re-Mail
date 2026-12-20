@@ -7,7 +7,7 @@ import type { Email } from "../types/email";
 import { type RoomKeyStr, keysOf } from "../lib/roomKey";
 import type { SetState } from "./mailAppTypes";
 import { isRenamed } from "../lib/configName";
-import { starredRooms, importantRooms, unreadRooms, attachmentRooms, markedRooms } from "../lib/starred";
+import { starredRooms, importantRooms, unreadRooms, markedRooms } from "../lib/starred";
 import { isListedCategory, isListedOtpCached, type CategoryTab } from "../lib/otpDetect";
 import type { ArchiveRef } from "../lib/chatArchive";
 import { isShownEmail, shouldListChat, type BoxesInput } from "../lib/visibleBoxes";
@@ -112,13 +112,9 @@ export function useChatList({
     () => markedRooms<RoomKeyStr>(groupedEmails, isListedOtpCached, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
     [groupedEmails, chatConfigs, archivedRooms],
   );
-  // 「未読」「添付」タブのチャット（スター付きタブと同じ作り。lib/starred.ts の unreadRooms / attachmentRooms）
+  // 「未読」タブのチャット（スター付きタブと同じ作り。lib/starred.ts の unreadRooms）
   const unreadSenderList = useMemo<RoomKeyStr[]>(
     () => unreadRooms<RoomKeyStr>(groupedEmails, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
-    [groupedEmails, chatConfigs, archivedRooms],
-  );
-  const attachmentSenderList = useMemo<RoomKeyStr[]>(
-    () => attachmentRooms<RoomKeyStr>(groupedEmails, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
     [groupedEmails, chatConfigs, archivedRooms],
   );
 
@@ -147,5 +143,5 @@ export function useChatList({
     prevSenderListRef.current = senderList;
   }, [senderList, isLoading]);
 
-  return { senderList, allTabsSenderList, starredSenderList, importantSenderList, promotionSenderList, categorySenderLists, otpSenderList, unreadSenderList, attachmentSenderList, pinnedChats, nameChangedChats };
+  return { senderList, allTabsSenderList, starredSenderList, importantSenderList, promotionSenderList, categorySenderLists, otpSenderList, unreadSenderList, pinnedChats, nameChangedChats };
 }

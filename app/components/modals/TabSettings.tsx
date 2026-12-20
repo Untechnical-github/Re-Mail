@@ -280,7 +280,6 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
     { key: "starred", label: "スター付き", hideable: "starred" as HideableTab },
     { key: "important", label: "重要", hideable: "important" as HideableTab },
     { key: "unread", label: "未読", hideable: "unread" as HideableTab },
-    { key: "attachment", label: "添付", hideable: "attachment" as HideableTab },
     { key: "draft", label: "下書き", hideable: "draft" as HideableTab },
     ...app.state.labelTabs.map(t => ({ key: t.value, label: labelTabDisplayName(t, app.state.labelTabs), hideable: t.value as HideableTab })),
     ...app.state.customTabs.map(t => ({ key: customTabValue(t.id), label: customTabName(t), custom: t })),

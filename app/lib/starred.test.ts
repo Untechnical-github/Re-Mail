@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Email } from "../types/email";
-import { isStarred, applyStarLabels, isListedStarred, starredRooms, importantRooms, isListedImportant, isListedUnread, isListedAttachment, unreadRooms, attachmentRooms, legacyPinsToStar, normalizeFilterAction, markedRooms } from "./starred";
+import { isStarred, applyStarLabels, isListedStarred, starredRooms, importantRooms, isListedImportant, isListedUnread, unreadRooms, legacyPinsToStar, normalizeFilterAction, markedRooms } from "./starred";
 import { starLabelChange } from "./mailboxOps";
 import { isActionBoxRestricted, parseChatListTab } from "./filterMatch";
 
@@ -129,15 +129,6 @@ describe("未読・添付タブ", () => {
     expect(isListedUnread(mail("a", ["SPAM", "UNREAD"]))).toBe(false);
     expect(isListedUnread(mail("fake-1", ["UNREAD"]))).toBe(false);
   });
-  it("添付は一覧か hasAttachment の印で判定し、ゴミ箱・迷惑メール・仮のものは出さない", () => {
-    const withList = { ...mail("a", ["INBOX"]), attachments: [{ filename: "a.pdf", mimeType: "application/pdf", size: 1 }] };
-    const marked = { ...mail("b", ["INBOX"]), hasAttachment: true };
-    expect(isListedAttachment(withList)).toBe(true);
-    expect(isListedAttachment(marked)).toBe(true);
-    expect(isListedAttachment(mail("c", ["INBOX"]))).toBe(false);
-    expect(isListedAttachment({ ...marked, labelIds: ["TRASH"] })).toBe(false);
-    expect(isListedAttachment({ ...marked, id: "fake-1" })).toBe(false);
-  });
   it("チャットは対象メールを含むものだけ、対象メールの新しい順。アーカイブ済みは出さない", () => {
     const grouped = {
       A: [mail("1", ["INBOX", "UNREAD"], "Mon, 1 Dec 2026 10:00:00 +0900")],
@@ -145,14 +136,9 @@ describe("未読・添付タブ", () => {
       C: [mail("3", ["INBOX"])],
     } as Record<string, Email[]>;
     expect(unreadRooms(grouped, { archived: r => r === "B", pinned: () => false })).toEqual(["A"]);
-    const groupedAtt = {
-      A: [{ ...mail("1", ["INBOX"], "Mon, 1 Dec 2026 10:00:00 +0900"), hasAttachment: true }],
-      B: [mail("2", ["INBOX"], "Tue, 2 Dec 2026 10:00:00 +0900")],
-    } as Record<string, Email[]>;
-    expect(attachmentRooms(groupedAtt, { archived: () => false, pinned: () => false })).toEqual(["A"]);
   });
   it("保存したタブの値として読める", () => {
     expect(parseChatListTab("unread")).toBe("unread");
-    expect(parseChatListTab("attachment")).toBe("attachment");
+    expect(parseChatListTab("attachment")).toBe("individual");
   });
 });

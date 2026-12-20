@@ -13,8 +13,8 @@ describe("tabFetchPlan", () => {
     expect(tabFetchPlan("updates")).toEqual({ labelId: "CATEGORY_UPDATES" });
     expect(tabFetchPlan("unread")).toEqual({ labelId: "UNREAD" });
   });
-  it("添付は has:attachment で取り、印を付ける。アーカイブは除外検索、ラベルタブはそのラベル", () => {
-    expect(tabFetchPlan("attachment")).toEqual({ query: "has:attachment", markAttachment: true });
+  it("アーカイブは除外検索、ラベルタブはそのラベル。廃止した添付は取らない", () => {
+    expect(tabFetchPlan("attachment")).toBeNull();
     expect(tabFetchPlan("archive")).toEqual({ query: "-in:inbox -in:sent -in:drafts -in:spam -in:trash" });
     expect(tabFetchPlan("label:x", "Label_3")).toEqual({ labelId: "Label_3" });
   });

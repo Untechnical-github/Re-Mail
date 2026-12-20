@@ -72,7 +72,7 @@ const strList = (v: unknown, test: (s: string) => boolean = () => true, max = LI
 // 送信元の非表示のキー（アカウントとアドレスを空白でつないだもの。どちらも小文字のメールアドレス）
 const SENDER_KEY_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+ [^\s@]+@[^\s@]+\.[^\s@]+$/;
 // 以前の "group"（グループチャットのタブ。2026-12-20 に廃止）は読まずに捨てる
-const KIND_TAB_KEYS = ["archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "attachment", "draft"] as const;
+const KIND_TAB_KEYS = ["archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "draft"] as const;
 const isHideKey = (s: string) => (KIND_TAB_KEYS as readonly string[]).includes(s) || /^custom:[a-z0-9]{4,24}$/.test(s) || /^label:[^:]+:Label_[0-9]{1,20}$/.test(s);
 // 種類のタブのキー（メイン・非表示にできる種類・追加したタブ・ラベルごとのタブ）
 const isKindTabKey = (s: string) => s === "individual" || isHideKey(s);

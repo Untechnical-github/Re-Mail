@@ -10,8 +10,6 @@ export type TabFetchPlan = {
   query?: string;
   // 迷惑メール・ゴミ箱は Gmail の既定では一覧から除かれるので、含める指定が要る
   includeSpamTrash?: boolean;
-  // has:attachment で取ったメールに hasAttachment の印を付ける（軽い取得では添付の有無が分からないため）
-  markAttachment?: boolean;
 };
 
 // 1アカウントあたりのページの大きさ（先頭が小さい。合計200通で従来の上限と同じ）
@@ -32,7 +30,6 @@ export function tabFetchPlan(chatTab: string, labelTabLabelId?: string): TabFetc
     case "starred": return { labelId: "STARRED" };
     case "important": return { labelId: "IMPORTANT" };
     case "unread": return { labelId: "UNREAD" };
-    case "attachment": return { query: "has:attachment", markAttachment: true };
     case "promotions": case "social": case "forums": case "updates":
       return { labelId: CATEGORY_TAB_LABELS[chatTab as CategoryTab] };
     default: return null;

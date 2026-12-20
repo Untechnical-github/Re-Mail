@@ -53,7 +53,7 @@ import { orderAccountTabs, startupAccountTab, sanitizeUiPrefs, resolveTheme, FON
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
-import { isListedStarred, isListedImportant, isListedUnread, isListedAttachment, markedRooms } from "../lib/starred";
+import { isListedStarred, isListedImportant, isListedUnread, markedRooms } from "../lib/starred";
 import { isListedLabel, labelTabsOf, parseLabelTab } from "../lib/labelTabs";
 import { labelBandItems } from "../lib/talkBands";
 import { resolveChatTab, customTabRooms, emailMatchesTab, emailsNeedingBodyForTab, customTabValue, customTabIdOf, addCustomTab, updateCustomTab, removeCustomTab, setTabHidden, type CustomTab, type TabConditions, type HideableTab } from "../lib/customTabs";
@@ -929,7 +929,7 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- roomAddressesOf は roomConfigs と groupedEmails から引くだけ（描画ごとに作り直されるため入れない）
   }, [roomConfigs, groupedEmails, archiveFilterInfos]);
   // チャット一覧（並び・ピン留め／名前を変えたものの一覧・消えたチャットを閉じる）は useChatList.ts
-  const { senderList, allTabsSenderList, starredSenderList, importantSenderList, categorySenderLists, otpSenderList, unreadSenderList, attachmentSenderList, pinnedChats, nameChangedChats } = useChatList({
+  const { senderList, allTabsSenderList, starredSenderList, importantSenderList, categorySenderLists, otpSenderList, unreadSenderList, pinnedChats, nameChangedChats } = useChatList({
     session, groupedEmails, chatConfigs: roomConfigs, isRoomVisible, roomVisibilityKey,
     visibleBoxes, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender, archivedRooms,
     chatSort: uiPrefs.chatSort || "date",
@@ -961,7 +961,6 @@ export function useMailApp() {
     if (chatTab === "starred") return starredSenderList;
     if (chatTab === "important") return importantSenderList;
     if (chatTab === "unread") return unreadSenderList;
-    if (chatTab === "attachment") return attachmentSenderList;
     // 下書きタブ：件名か本文のある下書きがあるチャット（個人・グループ・作成中のチャット。並びは一覧と同じ。lib/drafts.ts の hasDraftText）。
     // メッセージ画面は個人チャットと同じ（tabEmailFilter は null）
     if (chatTab === "draft") return allTabsSenderList.filter(r => draftContentRooms.has(r));
@@ -980,7 +979,6 @@ export function useMailApp() {
     if (chatTab === "starred") return isListedStarred;
     if (chatTab === "important") return isListedImportant;
     if (chatTab === "unread") return isListedUnread;
-    if (chatTab === "attachment") return isListedAttachment;
     if (chatTab === "promotions" || chatTab === "social" || chatTab === "forums" || chatTab === "updates") return e => isListedCategory(e, chatTab);
     if (chatTab === "otp") return isListedOtpCached;
     const labelRef = parseLabelTab(chatTab);

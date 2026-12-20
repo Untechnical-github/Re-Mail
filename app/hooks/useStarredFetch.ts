@@ -46,7 +46,7 @@ export function useStarredFetch({ session, plan, accounts, setEmails }: {
           const res = await gatedFetch(`/api/emails?${params.toString()}`, undefined, "normal");
           if (!res.ok) { logWarn("tab.fetch", { status: res.status }); fetchedAtRef.current[key] = 0; return; }
           const data = (await res.json()) as { messages?: Email[]; nextPageToken?: string | null };
-          const messages = (data.messages || []).map(m => ({ ...m, accountId: account, ...(plan.markAttachment ? { hasAttachment: true } : {}) }));
+          const messages = (data.messages || []).map(m => ({ ...m, accountId: account }));
           if (messages.length > 0 && !cancelled) setEmails(prev => mergeEmails(prev, messages, myEmail));
           pageToken = data.nextPageToken || "";
           if (!pageToken) return;
