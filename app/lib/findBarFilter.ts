@@ -17,3 +17,31 @@ export function initialFindBar(shown: Record<FindBarBoxKey, boolean>): { boxes: 
 export function matchesFindBarDirection(direction: FindBarDirection, isOwn: boolean): boolean {
   return direction === "all" || (direction === "sent" ? isOwn : !isOwn);
 }
+
+// 検索バーの条件（2026-12-20。検索画面と同じく、欄と∨で選んだ下書きを「検索」ボタンか Enter で当てる。当てた条件で一致・ハイライト・本文の取得をする）。
+// 対象は件名・本文だけ（宛先名・アドレスはこの画面では探さない）
+export type FindBarTarget = "subject" | "body";
+export const FIND_BAR_TARGETS: readonly FindBarTarget[] = ["subject", "body"];
+export const FIND_BAR_TARGET_LABELS: Record<FindBarTarget, string> = { subject: "件名", body: "本文" };
+export type FindBarConditions = { keyword: string; subject: boolean; body: boolean; boxes: Record<FindBarBoxKey, boolean>; direction: FindBarDirection };
+
+export function sameFindBarConditions(a: FindBarConditions, b: FindBarConditions): boolean {
+  return a.keyword === b.keyword && a.subject === b.subject && a.body === b.body && a.direction === b.direction
+    && (Object.keys(a.boxes) as FindBarBoxKey[]).every(k => a.boxes[k] === b.boxes[k]);
+}
+
+export function canRunFindBar(c: FindBarConditions): boolean {
+  return !!c.keyword.trim() && (c.subject || c.body);
+}
+
+// ∨の中のチェック（対象・場所）。どちらも検索画面と同じ CheckList で、全部なら∨に「すべて」
+export function findBarTargetsOf(c: FindBarConditions): FindBarTarget[] {
+  return FIND_BAR_TARGETS.filter(t => c[t]);
+}
+export function findBarBoxesOf(c: FindBarConditions): Exclude<FindBarBoxKey, "sent">[] {
+  return FIND_BAR_BOX_CHOICES.map(([k]) => k).filter(k => c.boxes[k]);
+}
+export function findBarPickLabel<T>(picked: readonly T[], all: readonly T[], labelOf: (x: T) => string): string {
+  if (picked.length === 0) return "なし";
+  return picked.length === all.length ? "すべて" : picked.map(labelOf).join("・");
+}

@@ -1229,7 +1229,7 @@ export function useMailApp() {
 
   // 検索バーと、検索結果・返信元へのジャンプは useFindBar.ts
   const {
-    findBarMatches, findBarBodyStatus, goToNextFindMatch, goToPrevFindMatch, updateFindBarKeyword, setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, findBarDirection, setFindBarDirection, closeFindBar, openFindBar,
+    findBarMatches, findBarBodyStatus, goToNextFindMatch, goToPrevFindMatch, applyFindBar, findBarDirection, closeFindBar, openFindBar,
     jumpToSearchResult, jumpToReplyTarget,
   } = useFindBar({
     session, emailsRef, setEmails, selectedSender, groupedEmails, isMobile, openChat, partnerLabel,
@@ -1290,8 +1290,7 @@ export function useMailApp() {
       setReplySubject, onEditorChange, clearReplyTarget, openDraftPicker: gmailInbound.openPickerFromInput, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
       setRevealedCrossPrompts, updateChatConfig, setSelectedSender,
       handleMenuBarClick, runChatAction, exitSelectionMode, handleBackgroundClick, toggleSelection,
-      jumpToSearchResult, updateFindBarKeyword, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,
-      setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, setFindBarDirection,
+      jumpToSearchResult, applyFindBar, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
       loadVacation: gmailSettings.loadVacation, saveVacation: gmailSettings.saveVacation, saveSendAs: gmailSettings.saveSendAs,
       setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, renameLabel, deleteLabel, applyLabelsToIds,

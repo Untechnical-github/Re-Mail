@@ -4,13 +4,17 @@ import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
-import { Chip, SheetHeader } from "../kit";
+import { Button, CheckList, FIELD_INPUT, PickField, RadioGroup, SheetFooter, SheetHeader } from "../kit";
+import { MAX_KEYWORD_CHARS } from "../../lib/advancedConditions";
+import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
+import { REPLY_SEARCH_TARGETS, REPLY_SEARCH_TARGET_LABELS, REPLY_SORT_LABELS, replySearchResults, type ReplySearch, type ReplySearchTarget, type ReplySort } from "../../lib/replyTargetSearch";
 
-// 入力欄の「返信元を選択」。上に検索モーダルと同じ形の検索（タブ・並び替え・場所の絞り込み。入力中は読み込み済みのメールを絞るだけで、
-// Gmail は「検索」ボタンか Enter のときだけ探す）を置き、その下に今のチャットのメールを出す。選べるのは送信元と同じアカウントのメールだけ
-// （ほかのチャットのメールも選べる）。選んでも開いているチャットは変わらない
-type ReplySearchTab = "all" | "recipient" | "address" | "subject" | "body";
+// 入力欄の「返信元を選択」。上に検索画面と同じ形の検索（キーワードの欄と、見出し＋∨[値] の対象・場所・並び替え。2026-12-20）を置き、
+// 下の「検索」ボタンか Enter を押したときに、読み込み済みのメールを絞り、Gmail からも探す（対象は件名・本文だけ。宛先名・アドレスでは探さない）。
+// その下に今のチャットのメールを出す。選べるのは送信元と同じアカウントのメールだけ（ほかのチャットのメールも選べる）。選んでも開いているチャットは変わらない
 const REPLY_SEARCH_RESULT_LIMIT = 100;
+const BOX_KEYS = Object.keys(SEARCH_BOX_LABELS) as BoxKey[];
+const SORTS: readonly ReplySort[] = ["newest", "oldest"];
 
 export function ReplyTargetModal({ app }: { app: MailAppHook }) {
   const { selectedSender, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent } = app.state;
@@ -18,12 +22,14 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
   const { allUniqueEmails, groupedEmails, contactDirectory, roomOfEmail, groupReplyPools } = app.computed;
   const account = selectedSender ? roomAccountEmail(selectedSender) : "";
 
-  const [keyword, setKeyword] = useState("");
-  const [tab, setTab] = useState<ReplySearchTab>("all");
-  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
-  const [boxFilter, setBoxFilter] = useState<Record<BoxKey, boolean>>({ inbox: checkInbox, archive: checkArchive, sent: checkSent, spam: checkSpam, trash: checkTrash });
+  // 欄と∨で選んでいる条件（draft）と、「検索」で当てた条件（applied。結果はこれで出す）
+  const [draft, setDraft] = useState<ReplySearch<BoxKey>>(() => ({
+    keyword: "", targets: null, sort: "newest",
+    boxes: { inbox: checkInbox, archive: checkArchive, sent: checkSent, spam: checkSpam, trash: checkTrash },
+  }));
+  const [applied, setApplied] = useState<ReplySearch<BoxKey> | null>(null);
   const [isServerSearching, setIsServerSearching] = useState(false);
-  const kw = keyword.trim().toLowerCase();
+  const canRun = !!draft.keyword.trim() && !!account && !isServerSearching;
 
   // 送信元と同じアカウントのメールだけ
   const accountEmails = useMemo(
@@ -33,37 +39,23 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
   );
   const contactOf = useMemo(() => new Map(contactDirectory.map(c => [c.room, c])), [contactDirectory]);
   const roomLabel = (room: RoomKeyStr | undefined) => (room ? (contactOf.get(room)?.label || roomDisplayName(room)) : "");
-  const roomAddress = (room: RoomKeyStr | undefined) => (room ? contactOf.get(room)?.address || "" : "");
+  // Gmail から取り込んだメールも一覧に入るので、当てた条件のまま結果に出る
+  const results = useMemo(() => (applied ? replySearchResults(accountEmails, applied, e => getSearchBoxInfo(e).key) : []), [applied, accountEmails]);
 
-  const matchField = (e: Email, field: Exclude<ReplySearchTab, "all">): boolean => {
-    const room = roomOfEmail(e);
-    if (field === "subject") return (e.subject || "").toLowerCase().includes(kw);
-    if (field === "body") return (e.body || "").toLowerCase().includes(kw);
-    if (field === "recipient") return roomLabel(room).toLowerCase().includes(kw) || (e.from || "").split("<")[0].toLowerCase().includes(kw);
-    return roomAddress(room).toLowerCase().includes(kw) || (e.from || "").toLowerCase().includes(kw);
-  };
-  const results = useMemo(() => {
-    if (!kw) return [] as Email[];
-    const fields: Exclude<ReplySearchTab, "all">[] = tab === "all" ? ["recipient", "address", "subject", "body"] : [tab];
-    const list = accountEmails.filter(e => boxFilter[getSearchBoxInfo(e).key] && fields.some(f => matchField(e, f)));
-    list.sort((a, b) => sortOrder === "oldest" ? new Date(a.date).getTime() - new Date(b.date).getTime() : new Date(b.date).getTime() - new Date(a.date).getTime());
-    return list;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- matchField は描画ごとに作り直されるが、中で使う値は依存に入れてある
-  }, [kw, tab, sortOrder, boxFilter, accountEmails, roomOfEmail, contactOf]);
-
-  // Gmail 本体を探すのは「検索」ボタンか Enter のときだけ（送信元のアカウントの件名・本文。見つかったメールは一覧に入り、上の絞り込みに出る）
-  const runGmailSearch = async () => {
-    if (!kw || !account || isServerSearching) return;
+  // 「検索」ボタンか Enter で条件を当て、Gmail 本体も探す（送信元のアカウントの、選んだ対象。見つかったメールは一覧に入り、結果に出る）
+  const runSearch = async () => {
+    if (!canRun) return;
+    const next = { ...draft, boxes: { ...draft.boxes } };
+    setApplied(next);
     setIsServerSearching(true);
     try {
-      await Promise.all([
-        app.actions.searchServerSide(keyword, "subject", account),
-        app.actions.searchServerSide(keyword, "body", account),
-      ]);
+      await Promise.all(pickedOf(next.targets, REPLY_SEARCH_TARGETS).map(field => app.actions.searchServerSide(next.keyword, field, account)));
     } finally {
       setIsServerSearching(false);
     }
   };
+  const kw = applied?.keyword.trim() || "";
+  const pickedBoxes = BOX_KEYS.filter(k => draft.boxes[k]);
 
   if (!selectedSender) return null;
   const isGroup = chatConfigs[selectedSender]?.isGroup;
@@ -80,7 +72,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
           <div className="text-muted text-[11px] truncate">
             {new Date(m.date).toLocaleString("ja-JP")}{showRoom && room && room !== selectedSender ? `・${roomLabel(room)}` : ""}・{getSearchBoxInfo(m).name}
           </div>
-          <div className="text-fg-2 truncate">{kw ? <HighlightText text={m.subject || m.snippet || "(件名なし)"} highlight={keyword} /> : (m.subject || m.snippet || "(件名なし)")}</div>
+          <div className="text-fg-2 truncate">{kw ? <HighlightText text={m.subject || m.snippet || "(件名なし)"} highlight={kw} /> : (m.subject || m.snippet || "(件名なし)")}</div>
           {!selectable && <div className="text-[11px] text-faint">送信直後・読み込めていないメールは選べません</div>}
         </div>
         <button
@@ -95,40 +87,38 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
     );
   };
 
-  const TABS: [ReplySearchTab, string][] = [["all", "すべて"], ["recipient", "宛先名"], ["address", "アドレス"], ["subject", "件名"], ["body", "本文"]];
   return (
     <div className="flex flex-col max-h-[80vh]">
       <SheetHeader title="返信元を選択" onClose={safeBack} />
-      <div className="px-4 pb-4 border-b border-line">
+      <div className="px-4 pb-3 border-b border-line">
         <p className="text-[11px] text-muted mt-1 truncate">{account} のメールから選べます。選んでも開いているチャットは変わりません</p>
-        <div className="flex gap-2 mt-2">
-          <input
-            type="text"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runGmailSearch(); } }}
-            placeholder="ほかのチャットのメールを検索..."
-            className="flex-1 min-w-0 bg-sunken text-base text-fg-2 px-4 min-h-11 rounded-full focus:outline-none focus:ring-2 focus:ring-primary"
-          />
-          <button type="button" onClick={() => { void runGmailSearch(); }} disabled={!kw || isServerSearching}
-            className="px-5 min-h-11 bg-primary text-white rounded-full text-sm font-bold hover:bg-primary-strong disabled:bg-active disabled:text-faint flex-shrink-0">
-            {isServerSearching ? "検索中…" : "検索"}
-          </button>
+        <div className="text-xs font-bold text-muted mt-2 mb-1">キーワード</div>
+        <input
+          type="text"
+          enterKeyHint="search"
+          aria-label="キーワード"
+          value={draft.keyword}
+          maxLength={MAX_KEYWORD_CHARS}
+          onChange={(e) => setDraft({ ...draft, keyword: e.target.value })}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runSearch(); } }}
+          placeholder="ほかのチャットのメールを検索..."
+          className={FIELD_INPUT}
+        />
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          <PickField label="対象" value={pickSummary(draft.targets, REPLY_SEARCH_TARGETS, t => REPLY_SEARCH_TARGET_LABELS[t])}
+            footnote="選んだ対象のどれかに含むメールを探します">
+            <CheckList<ReplySearchTarget> label="対象" options={REPLY_SEARCH_TARGETS.map(t => ({ value: t, label: REPLY_SEARCH_TARGET_LABELS[t] }))}
+              picked={pickedOf(draft.targets, REPLY_SEARCH_TARGETS)} onToggle={(t) => setDraft({ ...draft, targets: togglePick(draft.targets, REPLY_SEARCH_TARGETS, t) })} />
+          </PickField>
+          <PickField label="場所" value={pickedBoxes.length === 0 ? "なし" : pickedBoxes.length === BOX_KEYS.length ? "すべて" : pickedBoxes.map(k => SEARCH_BOX_LABELS[k]).join("・")}>
+            <CheckList<BoxKey> label="場所" options={BOX_KEYS.map(k => ({ value: k, label: SEARCH_BOX_LABELS[k] }))} picked={pickedBoxes}
+              onToggle={(k) => setDraft({ ...draft, boxes: { ...draft.boxes, [k]: !draft.boxes[k] } })} />
+          </PickField>
+          <PickField label="並び替え" value={REPLY_SORT_LABELS[draft.sort]}>
+            {(close) => <RadioGroup label="並び替え" value={draft.sort} options={SORTS.map(v => ({ value: v, label: REPLY_SORT_LABELS[v] }))}
+              onChange={(v) => { setDraft({ ...draft, sort: v }); close(); }} />}
+          </PickField>
         </div>
-        {kw && (
-          <>
-            <div className="flex gap-1 mt-2 overflow-x-auto scrollbar-none">
-              {TABS.map(([t, label]) => <Chip key={t} selected={tab === t} onClick={() => setTab(t)}>{label}</Chip>)}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 mt-2">
-              <Chip selected={sortOrder === "newest"} onClick={() => setSortOrder("newest")}>新しい順</Chip>
-              <Chip selected={sortOrder === "oldest"} onClick={() => setSortOrder("oldest")}>古い順</Chip>
-              {(Object.keys(SEARCH_BOX_LABELS) as BoxKey[]).map(key => (
-                <Chip key={key} selected={boxFilter[key]} onClick={() => setBoxFilter(prev => ({ ...prev, [key]: !prev[key] }))}>{SEARCH_BOX_LABELS[key]}</Chip>
-              ))}
-            </div>
-          </>
-        )}
       </div>
       <div className="p-2 overflow-y-auto flex-1 space-y-1">
         {kw && (
@@ -137,13 +127,17 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
             {isServerSearching && <div className="text-center text-xs text-primary font-bold py-1 animate-pulse">Gmail から検索中...</div>}
             {results.slice(0, REPLY_SEARCH_RESULT_LIMIT).map(m => renderRow(m, true))}
             {results.length > REPLY_SEARCH_RESULT_LIMIT && <div className="text-[11px] text-faint px-2">ほか{results.length - REPLY_SEARCH_RESULT_LIMIT}件。語を足して絞り込んでください</div>}
-            {results.length === 0 && !isServerSearching && <div className="text-faint text-xs p-2">読み込み済みのメールには見つかりません。「検索」を押すと Gmail から探します</div>}
+            {results.length === 0 && !isServerSearching && <div className="text-faint text-xs p-2">見つかりませんでした</div>}
           </div>
         )}
         <div className="text-xs font-bold text-muted px-2 mb-1">このチャットのメール</div>
         {currentMsgs.map(m => renderRow(m, false))}
         {currentMsgs.length === 0 && <div className="text-faint text-sm p-4 text-center">このチャットにはまだメッセージがありません</div>}
       </div>
+      {/* 検索ボタンは検索画面と同じく固定表示のまま中央。絞り込みも Gmail への検索も、このボタン（か Enter）を押したときだけ */}
+      <SheetFooter>
+        <Button onClick={() => { void runSearch(); }} disabled={!canRun}>{isServerSearching ? "検索中…" : "検索"}</Button>
+      </SheetFooter>
     </div>
   );
 }

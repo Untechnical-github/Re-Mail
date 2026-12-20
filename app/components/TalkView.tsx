@@ -11,7 +11,8 @@ import {
   HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize,
   StarIcon, ImportantIcon, LabelIcon, WarningIcon, ReplyArrowIcon,
 } from "./ui";
-import { Avatar, Button, CheckMark, Checkbox, Chip, IconButton } from "./kit";
+import { Avatar, Button, CheckMark, Chip, IconButton } from "./kit";
+import { FindBar } from "./FindBar";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { LinkPreviews } from "./LinkPreviews";
 import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
@@ -22,7 +23,6 @@ import { bandsAfterScroll, talkBandsOf, type BandScrollState } from "../lib/talk
 import { isImportant, messageUserLabels } from "../lib/gmailLabels";
 import { sentRecipientCounts, receivedRole } from "../lib/composeRecipients";
 import { attachmentCacheKey } from "../lib/attachmentCache";
-import { FIND_BAR_BOX_CHOICES, FIND_BAR_DIRECTION_CHOICES } from "../lib/findBarFilter";
 import { swipeAxis } from "../lib/accountTabs";
 import { markProgrammaticDocumentScroll } from "../lib/scrollPosition";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../lib/chatListUi";
@@ -405,62 +405,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                 </div>
               )}
 
-              {state.findBarOpen && (
-                <div className={`px-3 py-2 bg-surface border-b border-line flex-shrink-0 cursor-default ${documentScroll ? "sticky rm-below-header z-20" : ""}`} onClick={(e) => e.stopPropagation()}>
-                  <div className="flex items-center gap-1">
-                    <input
-                      autoFocus
-                      type="text"
-                      aria-label="トークの中を検索"
-                      value={state.findBarKeyword}
-                      onChange={(e) => actions.updateFindBarKeyword(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          if (e.shiftKey) actions.goToPrevFindMatch(); else actions.goToNextFindMatch();
-                        }
-                      }}
-                      placeholder="キーワードで検索..."
-                      className="flex-1 min-w-0 bg-sunken text-sm text-fg-2 px-4 min-h-9 pointer-coarse:min-h-tap rounded-full focus:outline-none focus:ring-2 focus:ring-primary"
-                    />
-                    <span className="text-xs text-faint flex-shrink-0 min-w-[36px] text-center select-none tabular-nums">
-                      {computed.findBarMatches.length > 0 ? `${state.findBarMatchIndex >= 0 ? state.findBarMatchIndex + 1 : "-"}/${computed.findBarMatches.length}` : "0/0"}
-                    </span>
-                    <IconButton label="前の一致" onClick={() => actions.goToPrevFindMatch()} disabled={computed.findBarMatches.length === 0}>
-                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5"><path d="M6 15l6-6 6 6" /></svg>
-                    </IconButton>
-                    <IconButton label="次の一致" onClick={() => actions.goToNextFindMatch()} disabled={computed.findBarMatches.length === 0}>
-                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5"><path d="M6 9l6 6 6-6" /></svg>
-                    </IconButton>
-                    <IconButton label="検索を閉じる" onClick={() => actions.closeFindBar()}>
-                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="w-5 h-5"><path d="M6 6l12 12M18 6L6 18" /></svg>
-                    </IconButton>
-                  </div>
-                  {(() => {
-                    // 本文を取る状況を正直に出す（取れていない分・上限で対象外の古いメールがあるとき）
-                    const st = computed.findBarBodyStatus;
-                    const skip = st.skipped > 0 ? `新しい${st.limit}通までの本文を探しています（古い${st.skipped}通は探していません）` : "";
-                    const note = st.loading ? `本文を読み込んでいます（残り${st.pending}通）。読み込めた分から件数に入ります${skip ? `。${skip}` : ""}`
-                      : st.pending > 0 ? `${st.pending}通の本文を読み込めていません。少し待つと自動で読み込み直します（その分は件数に入っていません）${skip ? `。${skip}` : ""}`
-                      : skip;
-                    return note ? <div role="status" className="mt-1 px-1 text-[11px] text-muted">{note}</div> : null;
-                  })()}
-                  <div className="flex gap-4 mt-1 px-1">
-                    <Checkbox checked={state.findBarSearchSubject} onChange={actions.setFindBarSearchSubject} label="件名" />
-                    <Checkbox checked={state.findBarSearchBody} onChange={actions.setFindBarSearchBody} label="本文" />
-                  </div>
-                  <div className="flex gap-1.5 mt-1.5 pt-2 border-t border-line overflow-x-auto scrollbar-none">
-                    {FIND_BAR_BOX_CHOICES.map(([key, label]) => (
-                      <Chip key={key} selected={state.findBarBoxFilter[key]} onClick={() => actions.setFindBarBox(key, !state.findBarBoxFilter[key])}>{label}</Chip>
-                    ))}
-                    {/* 送信済みは場所ではなく方向で選ぶ（検索・タブの条件と同じ。送ったメールを探すときは「送信」） */}
-                    <span aria-hidden="true" className="w-px self-stretch bg-line flex-shrink-0" />
-                    {FIND_BAR_DIRECTION_CHOICES.map(([key, label]) => (
-                      <Chip key={key} selected={state.findBarDirection === key} onClick={() => actions.setFindBarDirection(key)}>{label}</Chip>
-                    ))}
-                  </div>
-                </div>
-              )}
+              {state.findBarOpen && <FindBar app={app} sticky={documentScroll} />}
 
               {/* メッセージ選択のアクションバー：ヘッダーの下に重ねる（高さ0の枠。選択モードに入ってもメッセージが動かない） */}
               <div className={`${documentScroll ? "sticky rm-below-header" : "relative"} h-0 z-20`}><ActionBar app={app} isChat={false} overlay="float" /></div>

@@ -5,7 +5,7 @@ import type { Session } from "next-auth";
 import type { SelectionMode, ModalState } from "../types/mail";
 import type { Email } from "../types/email";
 import { getFindBarBoxKey } from "../lib/filterMatch";
-import { initialFindBar, matchesFindBarDirection, type FindBarDirection } from "../lib/findBarFilter";
+import { initialFindBar, matchesFindBarDirection, type FindBarConditions, type FindBarDirection } from "../lib/findBarFilter";
 import { type RoomKeyStr, keysOf } from "../lib/roomKey";
 import { countOccurrences } from "../lib/mailAppHelpers";
 import type { ComposeDialog } from "./useMailApp";
@@ -195,29 +195,15 @@ export function useFindBar({
     else goToFindMatch(findBarMatchIndex - 1);
   };
 
-  const updateFindBarKeyword = (val: string) => {
+  // 欄と∨で選んだ条件を、「検索」ボタンか Enter で当てる（検索画面と同じ方式。2026-12-20）。当てた条件で一致・ハイライト・本文の取得をする
+  const applyFindBar = (c: FindBarConditions) => {
     pendingFocusRef.current = null;
-    setFindBarKeyword(val);
-    setFindBarMatchIndex(-1);
-  };
-
-  const setFindBarSearchSubject = (checked: boolean) => {
-    setFindBarSearchSubjectState(checked);
-    setFindBarMatchIndex(-1);
-  };
-
-  const setFindBarSearchBody = (checked: boolean) => {
-    setFindBarSearchBodyState(checked);
-    setFindBarMatchIndex(-1);
-  };
-
-  const setFindBarDirection = (d: FindBarDirection) => {
-    setFindBarDirectionState(d);
-    setFindBarMatchIndex(-1);
-  };
-
-  const setFindBarBox = (key: "inbox" | "archive" | "sent" | "spam" | "trash", checked: boolean) => {
-    setFindBarBoxFilter(prev => ({ ...prev, [key]: checked }));
+    focusRef.current = null;
+    setFindBarKeyword(c.keyword);
+    setFindBarSearchSubjectState(c.subject);
+    setFindBarSearchBodyState(c.body);
+    setFindBarBoxFilter({ ...c.boxes });
+    setFindBarDirectionState(c.direction);
     setFindBarMatchIndex(-1);
   };
 
@@ -414,7 +400,7 @@ export function useFindBar({
   };
 
   return {
-    findBarMatches, findBarBodyStatus, goToNextFindMatch, goToPrevFindMatch, updateFindBarKeyword, setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, findBarDirection, setFindBarDirection, closeFindBar, openFindBar,
+    findBarMatches, findBarBodyStatus, goToNextFindMatch, goToPrevFindMatch, applyFindBar, findBarDirection, closeFindBar, openFindBar,
     jumpToSearchResult, jumpToReplyTarget,
   };
 }
