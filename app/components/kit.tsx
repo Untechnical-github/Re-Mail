@@ -672,6 +672,8 @@ const ROW_ICON_PATHS = {
   signal: "M5 12a10 10 0 0114 0M8 15a6 6 0 018 0M12 19h.01",
   calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
   plus: "M12 5v14M5 12h14",
+  tag: "M3 12V4h8l10 10-8 8zM7.5 7.5h.01",
+  at: "M16 12a4 4 0 11-8 0 4 4 0 018 0zM16 12v1.5a2.5 2.5 0 005 0V12a9 9 0 10-3.5 7.1",
   logout: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
   reauth: "M12 4l9 16H3zM12 10v4M12 17h.01",
 } as const;

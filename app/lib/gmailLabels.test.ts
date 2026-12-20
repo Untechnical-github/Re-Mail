@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   sanitizeLabels, selectableLabels, cleanLabelName, labelState, cycleLabelPending, displayedLabelState, labelChangeFromSelection, applyLabelChange, labelChangeAffects,
   restoreLabels, messageUserLabels, upsertCreatedLabel, mergeCreatedLabels, isEditableLabelId, isListLabelId, isImportant, LABEL_NAME_MAX,
+  labelRenamePlan, applyLabelRenames,
 } from "./gmailLabels";
 
 const m = (labelIds: string[]) => ({ labelIds });
@@ -99,5 +100,40 @@ describe("ラベルを作った直後の一覧", () => {
     expect(selectableLabels(mergeCreatedLabels(stale, [made])).map(l => l.id)).toContain("Label_5");
     const fresh = sanitizeLabels([{ id: "Label_5", name: "新規", type: "user" }]);
     expect(mergeCreatedLabels(fresh, [made])).toHaveLength(1);
+  });
+});
+
+describe("ラベルの名前の変更", () => {
+  const L = (id: string, name: string, type: "user" | "system" = "user") => ({ id, name, type });
+  const labels = [L("INBOX", "INBOX", "system"), L("Label_1", "取引先"), L("Label_2", "取引先/A社"), L("Label_3", "取引先/A社/見積"), L("Label_4", "取引先X"), L("Label_5", "個人")];
+  it("子ラベルも新しい親の名前に付け替える（名前の前方一致は「/」まで）", () => {
+    const r = labelRenamePlan(labels, "Label_1", " 顧客 ");
+    expect(r).toEqual({ ok: true, renames: [{ id: "Label_1", name: "顧客" }, { id: "Label_2", name: "顧客/A社" }, { id: "Label_3", name: "顧客/A社/見積" }] });
+  });
+  it("子ラベルだけを変えると親はそのまま", () => {
+    expect(labelRenamePlan(labels, "Label_2", "取引先/B社")).toEqual({ ok: true, renames: [{ id: "Label_2", name: "取引先/B社" }, { id: "Label_3", name: "取引先/B社/見積" }] });
+  });
+  it("名前がぶつかる・同じ・空・システムラベル・無いラベルは送らない", () => {
+    expect(labelRenamePlan(labels, "Label_1", "個人")).toEqual({ ok: false, reason: "exists" });
+    expect(labelRenamePlan(labels, "Label_5", "取引先x")).toEqual({ ok: false, reason: "exists" });
+    expect(labelRenamePlan(labels, "Label_5", "個人")).toEqual({ ok: false, reason: "same" });
+    expect(labelRenamePlan(labels, "Label_5", "  ")).toEqual({ ok: false, reason: "invalid" });
+    expect(labelRenamePlan(labels, "Label_5", "inbox")).toEqual({ ok: false, reason: "invalid" });
+    expect(labelRenamePlan(labels, "INBOX", "受信")).toEqual({ ok: false, reason: "missing" });
+    expect(labelRenamePlan(labels, "Label_9", "受信")).toEqual({ ok: false, reason: "missing" });
+  });
+  it("大文字・小文字だけの変更はできる", () => {
+    expect(labelRenamePlan([L("Label_1", "abc")], "Label_1", "ABC")).toEqual({ ok: true, renames: [{ id: "Label_1", name: "ABC" }] });
+  });
+  it("名前の長さは上限ちょうどまで。子の名前が上限を超えるなら送らない", () => {
+    const max = "あ".repeat(LABEL_NAME_MAX);
+    expect(labelRenamePlan([L("Label_1", "a")], "Label_1", max)).toEqual({ ok: true, renames: [{ id: "Label_1", name: max }] });
+    expect(labelRenamePlan([L("Label_1", "a")], "Label_1", max + "あ")).toEqual({ ok: false, reason: "invalid" });
+    const nested = [L("Label_1", "a"), L("Label_2", "a/b")];
+    expect(labelRenamePlan(nested, "Label_1", "あ".repeat(LABEL_NAME_MAX - 2)).ok).toBe(true);
+    expect(labelRenamePlan(nested, "Label_1", "あ".repeat(LABEL_NAME_MAX - 1))).toEqual({ ok: false, reason: "tooLong" });
+  });
+  it("名前を変えた一覧は ID を保ったまま名前だけ変わる", () => {
+    expect(applyLabelRenames(labels, [{ id: "Label_2", name: "x" }]).map(l => l.name)).toEqual(["INBOX", "取引先", "x", "取引先/A社/見積", "取引先X", "個人"]);
   });
 });

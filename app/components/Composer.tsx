@@ -138,6 +138,7 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                       <span className={`truncate flex-1 ${state.replyToMessage ? "" : "text-faint"}`}>
                         {state.replyToMessage ? (state.replyToMessage.subject || state.replyToMessage.snippet || "(件名なし)") : "なし（新しいメール）"}
                       </span>
+                      <ChevronDown />
                     </button>
                     {state.replyToMessage && (
                       <button title="返信元を外す" onClick={(e) => {

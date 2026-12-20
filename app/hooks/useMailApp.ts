@@ -892,7 +892,7 @@ export function useMailApp() {
   const allAccountsForFilters = [session?.user?.email || "", ...linkedAccounts].filter(Boolean);
   const { filtersByAccount, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail } = useGmailFilters({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
   // Gmail のラベル（アカウントごと。吹き出しの表示・ラベルを選ぶ画面・フィルターの「ラベルを付ける」。useGmailLabels.ts）
-  const { labelsByAccount, loadLabels, createLabel } = useGmailLabels({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
+  const { labelsByAccount, loadLabels, createLabel, renameLabel, deleteLabel } = useGmailLabels({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
   // ラベルごとのタブ（重要の後・追加したタブの前。ラベル一覧は既存の取得結果を使い、API取得は増やさない。2026-12-17）
   const allAccountsKey = allAccountsForFilters.join(",");
   const labelTabs = useMemo(() => labelTabsOf(labelsByAccount, allAccountsKey ? allAccountsKey.split(",") : []), [labelsByAccount, allAccountsKey]);
@@ -1294,7 +1294,7 @@ export function useMailApp() {
       setFindBarSearchSubject, setFindBarSearchBody, setFindBarBox, setFindBarDirection,
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
       loadVacation: gmailSettings.loadVacation, saveVacation: gmailSettings.saveVacation, saveSendAs: gmailSettings.saveSendAs,
-      setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, applyLabelsToIds,
+      setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, renameLabel, deleteLabel, applyLabelsToIds,
       handleSend, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, backToChatList, exitChat, closeChat, exitAfterAction, enterSelectionMode, executeBatchMove,
 

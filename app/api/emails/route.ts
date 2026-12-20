@@ -13,7 +13,7 @@ import { labelChangeFor, readLabelChange, starLabelChange, sanitizeMessageIds, c
 import { GMAIL_BATCH_URL, BATCH_CHUNK, buildBatchBody, boundaryOf, parseBatchResponse, type BatchItemResult } from "../../lib/gmailBatch";
 import { validateSendHeaders } from "../../lib/composeRecipients";
 import { validateInlineImages } from "../../lib/inlineImages";
-import { sanitizeLabels, cleanLabelName, isEditableLabelId, isListLabelId } from "../../lib/gmailLabels";
+import { sanitizeLabels, cleanLabelName, isEditableLabelId, isListLabelId, isUserLabelId } from "../../lib/gmailLabels";
 import { isScopeMissing } from "../../lib/gmailScopeError";
 
 
@@ -1160,6 +1160,25 @@ export async function POST(request: Request) {
       if (!res.ok) { logWarn("labels.create", { status: res.status, reason: gmailErrorReason(await res.json().catch(() => null)) }); return NextResponse.json({ error: "LABEL_CREATE_FAILED" }, { status: 502 }); }
       const [label] = sanitizeLabels([await res.json().catch(() => null)]);
       return label ? NextResponse.json({ label }) : NextResponse.json({ error: "LABEL_CREATE_FAILED" }, { status: 502 });
+    }
+
+    // ラベルの名前の変更（labels.patch）と削除（labels.delete）。設定の「ラベル」から1つずつ（子ラベルの付け替えは画面が順に送る）。
+    // どちらも同じものを送り直しても結果が変わらないので fetchWithRetry を通す（削除の送り直しで 404 なら消えている）
+    if (action === "labelRename" || action === "labelDelete") {
+      const labelId = typeof bodyData.labelId === "string" && isUserLabelId(bodyData.labelId) ? bodyData.labelId : null;
+      const name = action === "labelRename" && typeof bodyData.name === "string" ? cleanLabelName(bodyData.name) : null;
+      if (!labelId || (action === "labelRename" && !name)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+      const res = await fetchWithRetry(`${GMAIL_LABELS_URL}/${encodeURIComponent(labelId)}`, action === "labelRename"
+        ? { method: "PATCH", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" }, body: JSON.stringify({ name }) }
+        : { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } });
+      if (res.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      if (action === "labelDelete" && res.status === 404) return NextResponse.json({ success: true, gone: true });
+      if (res.status === 404) return NextResponse.json({ error: "LABEL_GONE" }, { status: 404 });
+      if (res.status === 409) return NextResponse.json({ error: "LABEL_EXISTS" }, { status: 409 });
+      if (!res.ok) { logWarn(action === "labelRename" ? "labels.rename" : "labels.delete", { status: res.status, reason: gmailErrorReason(await res.json().catch(() => null)) }); return NextResponse.json({ error: "LABEL_UPDATE_FAILED" }, { status: 502 }); }
+      if (action === "labelDelete") return NextResponse.json({ success: true });
+      const [label] = sanitizeLabels([await res.json().catch(() => null)]);
+      return label ? NextResponse.json({ label }) : NextResponse.json({ error: "LABEL_UPDATE_FAILED" }, { status: 502 });
     }
 
     // スター・重要マーク・ユーザーのラベルの付け外し（batchModify。純正 Gmail のラベルのチェックと同じ）。場所（受信箱・ゴミ箱など）は move で扱う

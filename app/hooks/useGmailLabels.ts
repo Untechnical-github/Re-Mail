@@ -6,10 +6,11 @@ import { useEffect, useRef, useState } from "react";
 import type { Session } from "next-auth";
 import { gatedFetch } from "../lib/requestGate";
 import { logWarn } from "../lib/safeLog";
-import { cleanLabelName, mergeCreatedLabels, upsertCreatedLabel, type GmailLabel } from "../lib/gmailLabels";
+import { applyLabelRenames, cleanLabelName, labelRenamePlan, mergeCreatedLabels, upsertCreatedLabel, type GmailLabel } from "../lib/gmailLabels";
 
 export type AccountLabels = { status: "loading" | "ok" | "reauth" | "error"; labels: GmailLabel[] };
 export type LabelCreateResult = { ok: true; label: GmailLabel } | { ok: false; message: string };
+export type LabelUpdateResult = { ok: true } | { ok: false; message: string };
 
 export function useGmailLabels({ session, accounts, enabled }: { session: Session | null; accounts: string[]; enabled: boolean }) {
   const [byAccount, setByAccount] = useState<Record<string, AccountLabels>>({});
@@ -95,5 +96,66 @@ export function useGmailLabels({ session, accounts, enabled }: { session: Sessio
     }
   };
 
-  return { labelsByAccount: byAccount, loadLabels, createLabel };
+  // 名前の変更・削除（設定の「ラベル」。2026-12-20）。ラベルは ID で持つので、メールに付いたラベル・ラベルのタブは名前だけが変わる／消える
+  const reauthMessage = "ログインが切れているため、ラベルを変えられませんでした。プロフィールのボタンから再ログインしてから、もう一度お試しください。";
+  const sendLabelUpdate = async (body: Record<string, unknown>): Promise<Response | null> => {
+    try {
+      return await fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    } catch (e) {
+      logWarn("labels.update", {}, e);
+      return null;
+    }
+  };
+  // この端末で作ったラベルの控えも合わせる（古い取得結果に重ねたときに古い名前・消したラベルが戻らないように）
+  const updateCreated = (account: string, f: (labels: GmailLabel[]) => GmailLabel[]) => {
+    const key = account.toLowerCase();
+    if (createdRef.current[key]) createdRef.current[key] = f(createdRef.current[key]);
+  };
+
+  const renameLabel = async (account: string, labelId: string, rawName: string): Promise<LabelUpdateResult> => {
+    const plan = labelRenamePlan(byAccount[account]?.labels || [], labelId, rawName);
+    if (!plan.ok) {
+      if (plan.reason === "same") return { ok: true };
+      return { ok: false, message: plan.reason === "exists" ? "同じ名前のラベルがすでにあります。別の名前にしてください。"
+        : plan.reason === "tooLong" ? "中に入っているラベルの名前が225文字を超えるため、この名前にできません。短い名前にしてください。"
+        : plan.reason === "missing" ? "このラベルが見つかりませんでした。開き直して一覧を確かめてください。"
+        : "ラベルの名前を確かめてください（空・225文字を超える・「受信トレイ」などGmailの決まった名前は使えません）。" };
+    }
+    // 親から順に1つずつ送る（子ラベルの付け替え）。途中で失敗したら止めて、一覧を読み直して今の名前を出す
+    const done: typeof plan.renames = [];
+    let failed: Response | null | undefined;
+    for (const r of plan.renames) {
+      const res = await sendLabelUpdate({ action: "labelRename", accountEmail: account, labelId: r.id, name: r.name });
+      if (!res?.ok) { failed = res; break; }
+      done.push(r);
+    }
+    if (done.length) {
+      updateCreated(account, l => applyLabelRenames(l, done));
+      setByAccount(prev => ({ ...prev, [account]: { status: prev[account]?.status || "ok", labels: applyLabelRenames(prev[account]?.labels || [], done) } }));
+    }
+    if (failed === undefined) return { ok: true };
+    if (failed) logWarn("labels.rename", { status: failed.status, count: done.length });
+    void loadLabels(account);
+    const partial = done.length ? `（${plan.renames.length}件のうち${done.length}件は変わりました）` : "";
+    return { ok: false, message: failed?.status === 401 ? reauthMessage
+      : failed?.status === 409 ? `同じ名前のラベルがすでにあります。別の名前にしてください。${partial}`
+      : `ラベルの名前を変えられませんでした${partial}。一覧を読み直したので、確かめてもう一度お試しいただくか、純正 Gmail で変えてください。` };
+  };
+
+  const deleteLabel = async (account: string, labelId: string): Promise<LabelUpdateResult> => {
+    const res = await sendLabelUpdate({ action: "labelDelete", accountEmail: account, labelId });
+    if (res?.ok) {
+      updateCreated(account, l => l.filter(x => x.id !== labelId));
+      setByAccount(prev => ({ ...prev, [account]: { status: prev[account]?.status || "ok", labels: (prev[account]?.labels || []).filter(l => l.id !== labelId) } }));
+      return { ok: true };
+    }
+    if (res) logWarn("labels.delete", { status: res.status });
+    // 消せたか分からないときは一覧を読み直す（消えていれば一覧からも消える）
+    if (!res) void loadLabels(account);
+    return { ok: false, message: res?.status === 401 ? reauthMessage
+      : !res ? "ラベルを削除できたか確かめられませんでした。一覧を読み直したので、確かめてもう一度お試しください。"
+      : "ラベルを削除できませんでした。時間をおいてもう一度お試しいただくか、純正 Gmail で削除してください。" };
+  };
+
+  return { labelsByAccount: byAccount, loadLabels, createLabel, renameLabel, deleteLabel };
 }

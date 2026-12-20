@@ -26,13 +26,14 @@ import { effectiveScrollHide } from "../../lib/scrollHide";
 import { UI_VARIANT_CHOICES, type UiVariant } from "../../lib/uiVariant";
 import { AddressTabSettings, KindTabSettings, TabSettings } from "./TabSettings";
 import { FilterTool } from "./FilterTool";
+import { AliasSettings, LabelSettings } from "./LabelAliasSettings";
 import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_KEY, DISPLAY_BOX_KEYS, boxDisplayMode } from "../../lib/visibleBoxes";
 import { ResetSelect } from "./ResetSelect";
 import { MAIL_BODY_MODE_CHOICES, SEARCH_TAP_ACTION_CHOICES, mailBodyModeOf, searchTapActionOf, type MailBodyMode, type SearchTapAction } from "../../lib/syncedSettings";
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, effectiveSwipeMode, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
 import { talkBandsOf } from "../../lib/talkBands";
 
-// 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「アカウント」「表示」「操作」「タブ」「通知」「送信元」に入り、フィルターはアカウントごとの画面の中に入り、
+// 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「アカウント」「表示」「操作」「タブ」「通知」「送信元」「ラベル」「エイリアス」に入り、フィルターはアカウントごとの画面の中に入り、
 // フィルター・タブの編集・設定のリセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
 // アーカイブ・迷惑メール・ゴミ箱のリストは 2026-12-17 に廃止（場所タブと検索が代わり）。
 // 開いている画面の積み重ねは modal.settingsStack（types/mail.ts の SettingsPage）。1画面進むごとにブラウザの履歴を1つ積み（{ action: "modal", settingsDepth }）、
@@ -223,6 +224,9 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   if (!gone && top.page === "kindTabs") return <SheetPage title="種類のタブ" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><KindTabSettings app={app} /></SheetPage>;
   if (!gone && top.page === "notifications") return <SheetPage title="通知" onBack={onBack}><NotificationSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
   if (!gone && top.page === "senders") return <SheetPage title="送信元" onBack={onBack}><SenderSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
+  // ラベル・エイリアスは右下の＋ボタンの分、下に余白を取る（種類のタブと同じ）
+  if (!gone && top.page === "labels") return <SheetPage title="ラベル" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><LabelSettings app={app} accounts={accounts} /></SheetPage>;
+  if (!gone && top.page === "aliases") return <SheetPage title="エイリアス" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><AliasSettings app={app} accounts={accounts} /></SheetPage>;
   if (!gone && top.page === "accounts") {
     return (
       <SheetPage title="アカウント" onBack={onBack}>
@@ -299,6 +303,8 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
           <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="タブ" desc="起動時のタブ・アドレスと種類のタブ" onClick={() => push({ page: "tabs" })} />
           <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知" onClick={() => push({ page: "notifications" })} />
           <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="送信元" desc="送信元の選択に表示するアドレス" onClick={() => push({ page: "senders" })} />
+          <SettingsRow icon={<RowIcon name="tag" color="orange" />} title="ラベル" desc="Gmail のラベルの一覧と追加" onClick={() => push({ page: "labels" })} />
+          <SettingsRow icon={<RowIcon name="at" color="teal" />} title="エイリアス" desc="送信元に使えるエイリアスの一覧と追加" onClick={() => push({ page: "aliases" })} />
         </SettingsGroup>
       </div>
     </SheetPage>
