@@ -6,5 +6,9 @@
 // - gmail.modify：メールの読み取り・送信・ラベルの付け外し（完全削除はできない）
 // - gmail.settings.basic：Gmail のフィルターの一覧・作成・削除（フィルターを Gmail に一本化したため。2026-12-13 本人承認。README §7・§13.11）。
 //   この権限に同意する前にログインしたアカウントはフィルターの画面だけが使えず、再ログイン（同意し直す）を促す
+// - contacts：Google コンタクトのラベル（連絡先グループ）の一覧・メンバーの読み取りと、ラベルの作成・名前の変更・削除・メンバーの付け外し
+//   （作成画面・送信先の画面でラベルを選ぶとその全員が送信先に入る。2026-12-21 本人承認。README §7.1・§13.19）。
+//   この権限に同意する前にログインしたアカウントはコンタクトのラベルだけが使えず、再ログインを促す（ほかの機能はそのまま）
 export const GMAIL_SETTINGS_SCOPE = "https://www.googleapis.com/auth/gmail.settings.basic";
-export const GOOGLE_OAUTH_SCOPE = `openid email profile https://www.googleapis.com/auth/gmail.modify ${GMAIL_SETTINGS_SCOPE}`;
+export const CONTACTS_SCOPE = "https://www.googleapis.com/auth/contacts";
+export const GOOGLE_OAUTH_SCOPE = `openid email profile https://www.googleapis.com/auth/gmail.modify ${GMAIL_SETTINGS_SCOPE} ${CONTACTS_SCOPE}`;
