@@ -80,8 +80,8 @@ describe("タブの条件の移行（以前に保存したタブも読める）"
   it("条件セットだけの以前のタブ（Gmail の条件の範囲で保存したもの）はそのまま読み、場所・受け取ったアドレスは問わない", () => {
     const old = [{ id: "abcd1234", conditionSets: [{ textRules: [{ field: "from", mode: "contains", keyword: "shop" }], hasAttachment: true }] }];
     const tabs = sanitizeCustomTabs(old);
-    // 1つのテキスト条件は検索と同じキーワードに読み替える（2026-12-18。意味は変えない）
-    expect(tabs).toEqual([{ id: "abcd1234", conditionSets: [{ keywordSearch: { keyword: "shop", targets: ["from"], mode: "contains" }, hasAttachment: true }] }]);
+    // 1つのテキスト条件は検索と同じキーワードに読み替える（2026-12-18）。差出人はキーワードの対象にないので条件のまま残す（2026-12-20）
+    expect(tabs).toEqual([{ id: "abcd1234", conditionSets: [{ textRules: [{ field: "from", mode: "contains", keyword: "shop" }], hasAttachment: true }] }]);
     expect(emailMatchesTab(mail({ id: "1", from: "shop@example.com", attachments: [{ filename: "a", mimeType: "x", size: 1, attachmentId: "a" }] }), tabs[0], ME)).toBe(true);
   });
   it("保存済みタブに残る廃止したサイズ条件は無視する（ほかの条件は残し、サイズだけのタブは作らない）", () => {

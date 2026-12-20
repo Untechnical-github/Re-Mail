@@ -206,23 +206,28 @@ describe("タブの条件を検索画面と同じにした読み替え（2026-12
     expect(read({ attachmentName: "請求書" })[0].conditionSets[0]).toEqual({ keywordSearch: { keyword: "請求書", targets: ["attachmentName"], mode: "contains" } });
     // キーワードがあるときは、両立しない添付ファイル名の語と2つ目以降のテキスト条件は外す
     const both = read({ textRules: [{ field: "from", mode: "not_contains", keyword: "a" }, { field: "body", mode: "contains", keyword: "b" }], attachmentName: "c" });
-    expect(both[0].conditionSets[0]).toEqual({ keywordSearch: { keyword: "a", targets: ["from"], mode: "not_contains" } });
+    // 差出人はキーワードの対象にないので、条件のまま残す（意味を変えない）
+    expect(both[0].conditionSets[0]).toEqual({ textRules: [{ field: "from", mode: "not_contains", keyword: "a" }] });
   });
   it("キーワードの対象は複数：どれかに含む、含まないならどれにも含まない。全部の対象は targets を空にして保存", () => {
     const m = (set: ConditionSet, e: Partial<Email>) => emailMatchesTab(mail("m1", e), { conditionSets: [set] }, ME);
-    const two: ConditionSet = { keywordSearch: { keyword: "請求", targets: ["subject", "from"], mode: "contains" } };
-    expect(m(two, { subject: "請求書", from: "a@example.com" })).toBe(true);
-    expect(m(two, { subject: "x", from: "請求 <a@example.com>" })).toBe(true);
-    expect(m(two, { subject: "x", from: "a@example.com" })).toBe(false);
-    const not: ConditionSet = { keywordSearch: { keyword: "請求", targets: ["subject", "from"], mode: "not_contains" } };
-    expect(m(not, { subject: "x", from: "請求 <a@example.com>" })).toBe(false);
-    expect(m(not, { subject: "x", from: "a@example.com" })).toBe(true);
+    const two: ConditionSet = { keywordSearch: { keyword: "請求", targets: ["subject", "to"], mode: "contains" } };
+    expect(m(two, { subject: "請求書", to: "a@example.com" })).toBe(true);
+    expect(m(two, { subject: "x", to: "請求 <a@example.com>" })).toBe(true);
+    expect(m(two, { subject: "x", to: "a@example.com" })).toBe(false);
+    // 保存されていた差出人は読まない（差出人にだけ語があっても当たらず、残りが無ければ全対象）
+    const fromOnly = { keywordSearch: { keyword: "請求", targets: ["subject", "from"], mode: "contains" } } as unknown as ConditionSet;
+    expect(m(fromOnly, { subject: "x", from: "請求 <a@example.com>" })).toBe(false);
+    expect(sanitizeConditionSet({ keywordSearch: { keyword: "k", mode: "contains", targets: ["from"] } })?.keywordSearch?.targets).toEqual([]);
+    const not: ConditionSet = { keywordSearch: { keyword: "請求", targets: ["subject", "to"], mode: "not_contains" } };
+    expect(m(not, { subject: "x", to: "請求 <a@example.com>" })).toBe(false);
+    expect(m(not, { subject: "x", to: "a@example.com" })).toBe(true);
     const all = sanitizeConditionSet({ keywordSearch: { keyword: "k", mode: "contains", targets: ["recipientName", "recipientAddress", "from", "to", "subject", "body", "attachmentName", "zzz"] } });
     expect(all?.keywordSearch?.targets).toEqual([]);
     expect(sanitizeConditionSet({ keywordSearch: { keyword: "  ", mode: "contains", targets: [] } })).toBeNull();
   });
   it("対象に本文・添付ファイル名（または全部）を含むキーワードは、本文を取ってから判定する", () => {
     expect(tabNeedsContent({ conditionSets: [{ keywordSearch: { keyword: "k", targets: [], mode: "contains" } }] })).toBe(true);
-    expect(tabNeedsContent({ conditionSets: [{ keywordSearch: { keyword: "k", targets: ["subject", "from"], mode: "contains" } }] })).toBe(false);
+    expect(tabNeedsContent({ conditionSets: [{ keywordSearch: { keyword: "k", targets: ["subject", "to"], mode: "contains" } }] })).toBe(false);
   });
 });

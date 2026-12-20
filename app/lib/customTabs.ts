@@ -67,7 +67,8 @@ export function readTabSet(s: AdvancedSet): AdvancedSet | null {
   const next: AdvancedSet = { ...rest };
   if (!next.keywordSearch) {
     const r = textRules?.[0];
-    if (r) next.keywordSearch = { keyword: r.keyword, targets: [r.field], mode: r.mode };
+    if (r?.field === "from") next.textRules = [r]; // 差出人はキーワードの対象にないので、条件のまま残す
+    else if (r) next.keywordSearch = { keyword: r.keyword, targets: [r.field], mode: r.mode };
     else if (attachmentName) next.keywordSearch = { keyword: attachmentName, targets: ["attachmentName"], mode: "contains" };
   }
   if (recipientRole && !next.recipientRoles?.length) next.recipientRoles = [recipientRole];

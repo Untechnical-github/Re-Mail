@@ -83,8 +83,8 @@ export const SELECTABLE_TEXT_FIELDS: readonly TextField[] = ["from", "to", "subj
 export type DateDirection = "received" | "sent";
 // 検索画面と同じキーワード（2026-12-18 タブの条件を検索と同じ画面にしたため）：語1つ・対象は複数（どれかに含む。含まないなら、どれにも含まない）。
 // 対象は textRules の項目に添付ファイル名を足したもの。targets が空なら全部
-export type KeywordTarget = TextField | "attachmentName";
-export const KEYWORD_TARGETS: readonly KeywordTarget[] = ["recipientName", "recipientAddress", "from", "to", "subject", "body", "attachmentName"];
+export type KeywordTarget = Exclude<TextField, "from"> | "attachmentName"; // 差出人は対象にしない（2026-12-20）。保存されていても読まない
+export const KEYWORD_TARGETS: readonly KeywordTarget[] = ["recipientName", "recipientAddress", "to", "subject", "body", "attachmentName"];
 export type KeywordSearch = { keyword: string; targets: KeywordTarget[]; mode: "contains" | "not_contains" };
 export type TextRule = {
   field: TextField;
@@ -232,7 +232,8 @@ function matchesTextRule(email: MatchableEmail, rule: TextRule, isSent: boolean,
 
 function matchesKeywordSearch(email: MatchableEmail, k: KeywordSearch, isSent: boolean, direction: DateDirection | undefined): boolean {
   if (typeof k?.keyword !== "string" || !k.keyword) return false;
-  const targets = Array.isArray(k.targets) && k.targets.length > 0 ? k.targets : KEYWORD_TARGETS;
+  const picked = Array.isArray(k.targets) ? KEYWORD_TARGETS.filter(t => k.targets.includes(t)) : [];
+  const targets = picked.length > 0 ? picked : KEYWORD_TARGETS;
   const low = k.keyword.toLowerCase();
   const hit = targets.some(t => t === "attachmentName"
     ? (email.attachments || []).some(a => (a.filename || "").toLowerCase().includes(low))

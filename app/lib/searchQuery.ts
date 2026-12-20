@@ -75,7 +75,7 @@ export function conditionQueryTerms(set: ConditionSet | undefined, now: number):
 // 名前変更したチャット名・手動グループ名などヘッダーに無い名前は Gmail で探せないので、読み込み済みチャットの
 // 手元の判定（roomMatchesSection）も併用する。取り込んだメールから作ったチャットにも手元の判定を当て直すので、
 // 同名の別人・グループの参加者など、対象に合わないチャットは混ざらない
-const FIELD_HEADS = { from: ["from"], to: ["to", "cc"], subject: ["subject"], attachmentName: ["filename"] } as const;
+const FIELD_HEADS = { to: ["to", "cc"], subject: ["subject"], attachmentName: ["filename"] } as const;
 type FieldTarget = keyof typeof FIELD_HEADS;
 const headsOf = (picked: readonly FieldTarget[], k: string) => picked.flatMap(t => FIELD_HEADS[t].map(h => `${h}:("${k}")`));
 // 「含む」は候補を広く取り込む：引用符のフレーズ一致に加え、引用符なし・語ごとに分けた形も OR で足す
