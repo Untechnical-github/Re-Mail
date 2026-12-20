@@ -324,12 +324,16 @@ function DisplaySettings({ app }: { app: MailAppHook }) {
           <SelectRow icon={<RowIcon name="tabs" color="purple" />} title="画面の形" value={uiVariant} options={UI_VARIANT_CHOICES}
             onChange={(v) => setUiVariant(v as UiVariant)} />
         </SettingsGroup>
-        {/* スクロールで隠すもの（スマホ。端末ごと・同期しない。ナビゲーションバーは新しいUIだけなのでもともとのUIではグレーアウト。2026-12-19） */}
+        {/* スクロールで隠すもの（スマホ。端末ごと・同期しない。メッセージ画面の帯だけは共通設定。ナビゲーションバーは新しいUIだけなのでもともとのUIではグレーアウト。2026-12-19） */}
         <SettingsGroup title="スクロールで隠す" footer="スマホで下へスクロールしたときに隠し、上へ戻すと出します。ブラウザのツールバーを隠す設定をオフにすると、タブバーはスクロールしても隠れません">
           <ToggleRow icon={<RowIcon name="tabs" color="blue" />} title="タブバー" checked={scrollHide.tabBar} onChange={(on) => setScrollHide("tabBar", on)} />
           <ToggleRow icon={<RowIcon name="tabs" color="green" />} title="ナビゲーションバー" desc={uiVariant === "original" ? "新しいUIだけで使えます" : undefined}
             checked={scrollHide.navBar} disabled={uiVariant === "original"} className={uiVariant === "original" ? "opacity-50" : undefined} onChange={(on) => setScrollHide("navBar", on)} />
           <ToggleRow icon={<RowIcon name="tabs" color="orange" />} title="ブラウザのツールバー" checked={scrollHide.browserToolbar} onChange={(on) => setScrollHide("browserToolbar", on)} />
+          {/* メッセージ画面の帯は共通設定 uiPrefs.hideBandsOnScroll のまま（PC でも効く。2026-12-21 本人指示でここへ移す） */}
+          <ToggleRow icon={<RowIcon name="eye" color="purple" />} title="メッセージ画面の帯"
+            desc="古いメールのほうへスクロールしたらスター・重要マーク・ラベルの帯をまとめて隠し、新しいほうへ戻すと出します。PC でも使え、どの端末でも同じ設定になります"
+            checked={bands.hideOnScroll} onChange={(on) => app.actions.setUiPrefs({ hideBandsOnScroll: on })} />
         </SettingsGroup>
         {/* Re:Mail 独自の表示の設定（共通設定 uiPrefs。app/lib/uiPrefs.ts） */}
         <SettingsGroup title="表示" footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
@@ -343,9 +347,6 @@ function DisplaySettings({ app }: { app: MailAppHook }) {
           <ToggleRow icon={<RowIcon name="eye" color="orange" />} title="スター" checked={bands.starred} onChange={(on) => app.actions.setUiPrefs({ starBand: on })} />
           <ToggleRow icon={<RowIcon name="eye" color="orange" />} title="重要マーク" checked={bands.important} onChange={(on) => app.actions.setUiPrefs({ importantBand: on })} />
           <ToggleRow icon={<RowIcon name="eye" color="orange" />} title="ラベル" checked={bands.labels} onChange={(on) => app.actions.setUiPrefs({ labelBand: on })} />
-          <ToggleRow icon={<RowIcon name="tabs" color="blue" />} title="スクロールしたらまとめて隠す"
-            desc="古いメールのほうへスクロールしたら帯をまとめて隠し、新しいほうへ戻すと出します（スマホでブラウザのツールバーを隠す設定のときは、帯はメールと一緒に流れます）"
-            checked={bands.hideOnScroll} onChange={(on) => app.actions.setUiPrefs({ hideBandsOnScroll: on })} />
         </SettingsGroup>
         <SettingsGroup title="メールの本文"
           footer="「省略」は件名と抜粋だけ、「非表示」は件名だけをトークに出します。どちらもチャットを開いても本文は読み込みません（読み込みが速くなります）。本文はメールをタップしたとき、返信・転送・コピーのときに取ります。本文が要る検索の条件・追加したタブの条件・メッセージ画面内の検索は、判定のために必要な分の本文をそのとき取ります（件数に上限があります）。検索結果から開いたメールは本文を出します。">
