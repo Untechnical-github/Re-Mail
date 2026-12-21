@@ -28,6 +28,7 @@ import { swipeAxis } from "../lib/accountTabs";
 import { markProgrammaticDocumentScroll } from "../lib/scrollPosition";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../lib/chatListUi";
 import { selectionInput } from "../lib/selectionInput";
+import { showsTalkUnreadAccent, showsTalkUnreadBold } from "../lib/readSync";
 import { mailBodyModeOf } from "../lib/syncedSettings";
 import { cleanseBody } from "../lib/messageParse";
 import { backSwipeEnd, backSwipeOffset, bubbleCornerClass, mailExcerpt, REPLY_TRIGGER, replySwipeEnd, replySwipeOffset, talkSwipeOwner } from "../lib/talkUi";
@@ -119,6 +120,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   const documentScroll = effectiveScrollHide(scrollHide, newUi, state.isMobile).documentScroll;
   // メッセージ画面の上の帯（設定で選ぶ。lib/talkBands.ts）と、スクロールでまとめて隠すときの状態（チャットを替えたら出し直す）
   const bands = talkBandsOf(state.uiPrefs);
+  const talkUnreadBold = showsTalkUnreadBold(state.uiPrefs);
+  const talkUnreadAccent = showsTalkUnreadAccent(state.uiPrefs);
   const hasBands = (bands.starred && computed.starredMsgsInChat.length > 0) || (bands.important && computed.importantMsgsInChat.length > 0) || (bands.labels && computed.labelBandInChat.length > 0);
   // スクロールで帯・ヘッダー・入力欄を隠す・出すは、タブバー・ナビゲーションバーと同じ共通の仕組み（useNavProgress）でスクロール量に1対1で追随する。
   // 1つの進み具合で、設定で隠すことにしたものだけを動かす（入力欄・帯は設定の「メッセージ」の「スクロールで隠す」、ヘッダーは「共通」の「ヘッダー」。lib/talkBands.ts の talkScrollHideOf）。
@@ -710,7 +713,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                              </button>
                            )}
                            <div
-                              className={`px-3.5 py-2.5 max-w-full text-[0.9375rem] pointer-coarse:text-base leading-relaxed whitespace-pre-wrap ${bubbleTextSelectable ? 'select-text' : ''} transition-[box-shadow,transform] cursor-pointer ${bubbleCornerClass(isMe)} ${email.labelIds?.includes("UNREAD") ? 'font-semibold' : ''} ${isSelected ? 'ring-2 ring-fg ring-offset-2 ring-offset-app' : ''} ${isMe ? 'bg-primary text-white' : 'bg-bubble text-fg'}`}
+                              className={`px-3.5 py-2.5 max-w-full text-[0.9375rem] pointer-coarse:text-base leading-relaxed whitespace-pre-wrap ${bubbleTextSelectable ? 'select-text' : ''} transition-[box-shadow,transform] cursor-pointer ${bubbleCornerClass(isMe)} ${email.labelIds?.includes("UNREAD") ? `${talkUnreadBold ? 'font-semibold' : ''} ${talkUnreadAccent ? 'ring-2 ring-inset ring-primary' : ''}` : ''} ${isSelected ? 'ring-2 ring-fg ring-offset-2 ring-offset-app' : ''} ${isMe ? 'bg-primary text-white' : 'bg-bubble text-fg'}`}
                               style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}
                               onClick={(e) => {
                                 e.stopPropagation();

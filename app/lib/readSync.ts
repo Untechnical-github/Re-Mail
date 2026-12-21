@@ -61,6 +61,19 @@ export const UNREAD_STYLE_CHOICES: readonly { value: UnreadStyle; label: string 
 export function unreadStylePicked(s: ReadSyncSettings | undefined, prefs: Pick<UiPrefs, "unreadBold" | "unreadAccent">): UnreadStyle[] {
   return UNREAD_STYLE_CHOICES.map(c => c.value).filter(v => v === "bold" ? showsUnreadBold(s, prefs) : showsUnreadAccent(s, prefs));
 }
+// メッセージ画面の未読メール（別の設定 talkUnreadBold / talkUnreadAccent。既読の同期の有無に関わらず効く＝従来から未読メールは太字だった）
+export function showsTalkUnreadBold(prefs: Pick<UiPrefs, "talkUnreadBold">): boolean {
+  return prefs.talkUnreadBold !== false;
+}
+export function showsTalkUnreadAccent(prefs: Pick<UiPrefs, "talkUnreadAccent">): boolean {
+  return !!prefs.talkUnreadAccent;
+}
+export function talkUnreadStylePicked(prefs: Pick<UiPrefs, "talkUnreadBold" | "talkUnreadAccent">): UnreadStyle[] {
+  return UNREAD_STYLE_CHOICES.map(c => c.value).filter(v => v === "bold" ? showsTalkUnreadBold(prefs) : showsTalkUnreadAccent(prefs));
+}
+export function talkUnreadStyleToggle(prefs: Pick<UiPrefs, "talkUnreadBold" | "talkUnreadAccent">, v: UnreadStyle): Pick<UiPrefs, "talkUnreadBold" | "talkUnreadAccent"> {
+  return v === "bold" ? { talkUnreadBold: prefs.talkUnreadBold === false } : { talkUnreadAccent: !prefs.talkUnreadAccent };
+}
 export function unreadStyleToggle(prefs: Pick<UiPrefs, "unreadBold" | "unreadAccent">, v: UnreadStyle): Pick<UiPrefs, "unreadBold" | "unreadAccent"> {
   return v === "bold" ? { unreadBold: prefs.unreadBold === false } : { unreadAccent: !prefs.unreadAccent };
 }

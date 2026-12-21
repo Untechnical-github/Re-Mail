@@ -94,6 +94,9 @@ export type UiPrefs = {
   // 未読のチャットの見せ方（2026-12-21。Gmail と既読を同期しているときだけ選べる）：太字は既定で有効（false で太字にしない）、アクセントの枠は既定で無効
   unreadBold?: boolean;
   unreadAccent?: boolean;
+  // メッセージ画面の未読メールの見せ方（2026-12-22。ホームの unreadBold / unreadAccent とは別。同期の有無に関わらず効く）：太字は既定で有効（false で太字にしない）、アクセントの枠は既定で無効
+  talkUnreadBold?: boolean;
+  talkUnreadAccent?: boolean;
 };
 
 const LIST_MAX = 64;
@@ -120,7 +123,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   const language = pick(o.language, LANGUAGE_CHOICES); if (language) out.language = language;
   if (typeof o.enterToSend === "boolean") out.enterToSend = o.enterToSend;
   if (typeof o.linkPreview === "boolean") out.linkPreview = o.linkPreview;
-  for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll", "hideComposerOnScroll", "chatUnreadCount", "navUnreadCount", "unreadBold", "unreadAccent"] as const) if (typeof o[k] === "boolean") out[k] = o[k];
+  for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll", "hideComposerOnScroll", "chatUnreadCount", "navUnreadCount", "unreadBold", "unreadAccent", "talkUnreadBold", "talkUnreadAccent"] as const) if (typeof o[k] === "boolean") out[k] = o[k];
   const startupTab = pick(o.startupTab, STARTUP_TAB_CHOICES); if (startupTab) out.startupTab = startupTab;
   const swipeTabs = pick(o.swipeTabs, SWIPE_TABS_CHOICES); if (swipeTabs) out.swipeTabs = swipeTabs;
   const swipeRight = pick(o.swipeChatRight, CHAT_SWIPE_ACTION_CHOICES); if (swipeRight) out.swipeChatRight = swipeRight;

@@ -32,7 +32,7 @@ import { ResetSelect } from "./ResetSelect";
 import { MAIL_BODY_MODE_CHOICES, SEARCH_TAP_ACTION_CHOICES, mailBodyModeOf, searchTapActionOf, type MailBodyMode, type SearchTapAction } from "../../lib/syncedSettings";
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, LANGUAGE_CHOICES, DEFAULT_LANGUAGE, effectiveSwipeMode, type ChatSort, type Theme, type FontSize, type Language } from "../../lib/uiPrefs";
 import { talkBandsOf, talkScrollHideOf } from "../../lib/talkBands";
-import { READ_ON_OPEN_CHOICES, UNREAD_STYLE_CHOICES, isReadSyncOn, readOnOpenPicked, readOnOpenToggle, unreadStylePicked, unreadStyleToggle } from "../../lib/readSync";
+import { READ_ON_OPEN_CHOICES, UNREAD_STYLE_CHOICES, isReadSyncOn, readOnOpenPicked, readOnOpenToggle, talkUnreadStylePicked, talkUnreadStyleToggle, unreadStylePicked, unreadStyleToggle } from "../../lib/readSync";
 
 // 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「アカウント」「通知」「ホーム」「メッセージ」「検索」「共通」に入り（設定のリセットは最後に単独。2026-12-21 に画面の動きで分け直し、21:55 の本人指示で「送信」はメッセージの中へ移した）、アカウントごとの画面から「ラベル」「エイリアス」、フィルターはアカウントごとの画面の中に入り、
 // フィルター・タブの編集・設定のリセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
@@ -349,16 +349,28 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
   );
 }
 
-// 未読の見せ方（2026-12-21 本人指示。ホームとメッセージの両方に同じ設定を出す）。22:10 の本人指示で、設定画面には∨の行だけを出し、
+// 未読の見せ方（2026-12-21 本人指示。22:10 の本人指示で、設定画面には∨の行だけを出し、
 // 押して開くモーダルの中で「太字で表示する」「アクセントカラーで囲む」をチェックボックスで選ぶ（「両方」「なし」の選択肢は作らない）。
 // 保存は uiPrefs.unreadBold / unreadAccent。同期していなければグレーアウト
+// 2026-12-22 本人指示でホーム（チャット一覧）とメッセージ（メッセージ画面の未読メール）を別々の設定に分けた。
 function UnreadStyleGroup({ app }: { app: MailAppHook }) {
   const readSyncOn = isReadSyncOn(app.state.commonMailSettings);
   return (
-    <SettingsGroup title="未読の見せ方" footer={readSyncOn ? "チャット一覧の未読のチャットの見せ方です。ホームとメッセージのどちらで選んでも同じ設定になります" : "既読を同期しているときだけ選べます"}>
+    <SettingsGroup title="未読の見せ方" footer={readSyncOn ? "チャット一覧の未読のチャットの見せ方です。メッセージ画面の未読メールの見せ方はメッセージの設定で別に選べます" : "既読を同期しているときだけ選べます"}>
       <SettingsMultiRow icon={<RowIcon name="eye" color="purple" />} title="未読の見せ方" options={UNREAD_STYLE_CHOICES}
         picked={unreadStylePicked(app.state.commonMailSettings, app.state.uiPrefs)} emptyText="強調しない" disabled={!readSyncOn}
         onToggle={(v) => app.actions.setUiPrefs(unreadStyleToggle(app.state.uiPrefs, v))} />
+    </SettingsGroup>
+  );
+}
+
+// メッセージ：メッセージ画面の未読メールの見せ方（保存は uiPrefs.talkUnreadBold / talkUnreadAccent。同期の有無に関わらず選べる）
+function TalkUnreadStyleGroup({ app }: { app: MailAppHook }) {
+  return (
+    <SettingsGroup title="未読の見せ方" footer="メッセージ画面の未読のメールの見せ方です。チャット一覧の未読のチャットの見せ方はホームの設定で別に選べます">
+      <SettingsMultiRow icon={<RowIcon name="eye" color="purple" />} title="未読メールの見せ方" options={UNREAD_STYLE_CHOICES}
+        picked={talkUnreadStylePicked(app.state.uiPrefs)} emptyText="強調しない"
+        onToggle={(v) => app.actions.setUiPrefs(talkUnreadStyleToggle(app.state.uiPrefs, v))} />
     </SettingsGroup>
   );
 }
@@ -422,7 +434,7 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
             picked={readOnOpenPicked(app.state.commonMailSettings)} emptyText="既読にしない"
             onToggle={(v) => app.actions.setCommonMailSetting(readOnOpenToggle(app.state.commonMailSettings, v))} />
         </SettingsGroup>
-        <UnreadStyleGroup app={app} />
+        <TalkUnreadStyleGroup app={app} />
         <SendSettings app={app} onSenders={onSenders} />
       </>
   );

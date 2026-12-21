@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { READ_ON_OPEN_CHOICES, UNREAD_STYLE_CHOICES, homeUnreadCount, isReadSyncOn, readOnOpenPicked, readOnOpenToggle, showsChatUnreadCount, showsNavUnreadCount, showsUnreadAccent, showsUnreadBold, unreadStylePicked, unreadStyleToggle } from "./readSync";
+import { READ_ON_OPEN_CHOICES, UNREAD_STYLE_CHOICES, homeUnreadCount, isReadSyncOn, readOnOpenPicked, readOnOpenToggle, showsChatUnreadCount, showsNavUnreadCount, showsUnreadAccent, showsUnreadBold, showsTalkUnreadAccent, showsTalkUnreadBold, talkUnreadStylePicked, talkUnreadStyleToggle, unreadStylePicked, unreadStyleToggle } from "./readSync";
 import { sanitizeUiPrefs } from "./uiPrefs";
 
 // 2026-12-21 本人指示：未読の太字・アクションバーの「既読」・未読の数は Gmail と既読を同期しているときだけ。送信元は「送信」の中の「送信元」から開く
@@ -122,7 +122,7 @@ describe("画面のつなぎ", () => {
   });
 
   // 22:10 本人指示：どの画面の動きを変えるかで置く（ブラウザのツールバーはどの画面にも効くので共通）。複数選べる∨は SettingsMultiRow（モーダルの中はチェックボックス）
-  it("設定の置き場所：送信はメッセージの中、未読の数はホーム、未読の見せ方は両方、ヘッダー・ナビゲーションバー・ブラウザのツールバーは共通", () => {
+  it("設定の置き場所：送信はメッセージの中、未読の数はホーム、未読の見せ方は別々、ヘッダー・ナビゲーションバー・ブラウザのツールバーは共通", () => {
     const s = read("app/components/modals/SettingsModal.tsx");
     const part = (from: string, to: string) => s.slice(s.indexOf(from), s.indexOf(to));
     const home = part("function HomeSettings", "function UnreadStyleGroup");
@@ -134,7 +134,7 @@ describe("画面のつなぎ", () => {
     expect(home).toContain('title="未読の数"');
     expect(message).not.toContain('title="未読の数"');
     expect(home).toContain("<UnreadStyleGroup app={app} />");
-    expect(message).toContain("<UnreadStyleGroup app={app} />");
+    expect(message).toContain("<TalkUnreadStyleGroup app={app} />");
     expect(message).toMatch(/<SettingsMultiRow icon=\{<RowIcon [^}]*\} title="Gmail でも既読にする" options=\{READ_ON_OPEN_CHOICES\}/);
     expect(s).toMatch(/<SettingsMultiRow icon=\{<RowIcon [^}]*\} title="未読の見せ方" options=\{UNREAD_STYLE_CHOICES\}/);
     expect(s).not.toContain("<Checkbox");
@@ -170,5 +170,20 @@ describe("画面のつなぎ", () => {
     const homePage = read("app/HomePage.tsx");
     expect(homePage).toContain("useNavProgress(drawNavProgress)");
     expect(homePage).toContain("if (y <= 0) onNavScroll(prev, y);");
+  });
+});
+
+describe("メッセージ画面の未読メールの見せ方（ホームとは別の設定）", () => {
+  it("既定は太字のみ。同期の有無に関わらない", () => {
+    expect(showsTalkUnreadBold({})).toBe(true);
+    expect(showsTalkUnreadBold({ talkUnreadBold: false })).toBe(false);
+    expect(showsTalkUnreadAccent({})).toBe(false);
+    expect(talkUnreadStylePicked({})).toEqual(["bold"]);
+  });
+  it("ホームの設定とは独立に保存・反転する", () => {
+    expect(talkUnreadStyleToggle({}, "accent")).toEqual({ talkUnreadAccent: true });
+    expect(talkUnreadStyleToggle({ talkUnreadBold: false }, "bold")).toEqual({ talkUnreadBold: true });
+    expect(talkUnreadStylePicked({ talkUnreadBold: false, talkUnreadAccent: true })).toEqual(["accent"]);
+    expect(sanitizeUiPrefs({ talkUnreadBold: false, talkUnreadAccent: true })).toEqual({ talkUnreadBold: false, talkUnreadAccent: true });
   });
 });
