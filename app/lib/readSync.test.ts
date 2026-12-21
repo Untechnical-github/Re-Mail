@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { READ_ON_OPEN_CHOICES, UNREAD_STYLE_CHOICES, homeUnreadCount, isReadSyncOn, readOnOpenOf, readOnOpenSettings, showsChatUnreadCount, showsNavUnreadCount, showsUnreadAccent, showsUnreadBold, unreadStyleOf, unreadStylePrefs } from "./readSync";
+import { READ_ON_OPEN_CHOICES, UNREAD_STYLE_CHOICES, homeUnreadCount, isReadSyncOn, readOnOpenPicked, readOnOpenToggle, showsChatUnreadCount, showsNavUnreadCount, showsUnreadAccent, showsUnreadBold, unreadStylePicked, unreadStyleToggle } from "./readSync";
 import { sanitizeUiPrefs } from "./uiPrefs";
 
 // 2026-12-21 本人指示：未読の太字・アクションバーの「既読」・未読の数は Gmail と既読を同期しているときだけ。送信元は「送信」の中の「送信元」から開く
@@ -34,26 +34,33 @@ describe("既読の同期", () => {
     expect(sanitizeUiPrefs({ unreadBold: false, unreadAccent: true, x: 1 })).toEqual({ unreadBold: false, unreadAccent: true });
   });
 
-  it("既読の∨は2つの真偽値の組み合わせと行き来する（保存の形は変えない）", () => {
-    expect(readOnOpenOf(undefined)).toBe("off");
-    expect(readOnOpenOf({})).toBe("off");
-    expect(readOnOpenOf({ autoReadOnOpenChat: true })).toBe("chat");
-    expect(readOnOpenOf({ autoReadOnOpenMail: true })).toBe("mail");
-    expect(readOnOpenOf({ autoReadOnOpenChat: true, autoReadOnOpenMail: true })).toBe("both");
-    for (const { value } of READ_ON_OPEN_CHOICES) expect(readOnOpenOf(readOnOpenSettings(value))).toBe(value);
-    expect(readOnOpenSettings("off")).toEqual({ autoReadOnOpenChat: false, autoReadOnOpenMail: false });
-    expect(isReadSyncOn(readOnOpenSettings("off"))).toBe(false);
+  // 2026-12-21 22:10 本人指示：∨で開くモーダルの中は、複数選べるものはそれぞれのチェックボックス（「両方」「なし」の選択肢は作らない）
+  it("既読の∨は「チャットを開いたら」「メールを開いたら」の2つだけで、押した1つだけを反転して保存する（保存の形は変えない）", () => {
+    expect(READ_ON_OPEN_CHOICES.map(c => c.value)).toEqual(["chat", "mail"]);
+    expect(readOnOpenPicked(undefined)).toEqual([]);
+    expect(readOnOpenPicked({})).toEqual([]);
+    expect(readOnOpenPicked({ autoReadOnOpenChat: true })).toEqual(["chat"]);
+    expect(readOnOpenPicked({ autoReadOnOpenMail: true })).toEqual(["mail"]);
+    expect(readOnOpenPicked({ autoReadOnOpenChat: true, autoReadOnOpenMail: true })).toEqual(["chat", "mail"]);
+    expect(readOnOpenToggle(undefined, "chat")).toEqual({ autoReadOnOpenChat: true });
+    expect(readOnOpenToggle({ autoReadOnOpenChat: true, autoReadOnOpenMail: true }, "mail")).toEqual({ autoReadOnOpenMail: false });
+    expect(isReadSyncOn({ autoReadOnOpenChat: false, ...readOnOpenToggle({ autoReadOnOpenMail: true }, "mail") })).toBe(false);
   });
 
-  it("未読の見せ方の∨は太字・アクセントの組み合わせと行き来し、同期していなければ「強調しない」と出す", () => {
+  it("未読の見せ方の∨は「太字で表示する」「アクセントカラーで囲む」の2つだけで、同期していなければどちらも選んでいない表示", () => {
+    expect(UNREAD_STYLE_CHOICES.map(c => c.value)).toEqual(["bold", "accent"]);
     const on = { autoReadOnOpenMail: true };
-    expect(unreadStyleOf(on, {})).toBe("bold");
-    expect(unreadStyleOf(on, { unreadBold: false })).toBe("none");
-    expect(unreadStyleOf(on, { unreadAccent: true })).toBe("both");
-    expect(unreadStyleOf(on, { unreadBold: false, unreadAccent: true })).toBe("accent");
-    expect(unreadStyleOf({}, { unreadAccent: true })).toBe("none");
-    for (const { value } of UNREAD_STYLE_CHOICES) expect(unreadStyleOf(on, unreadStylePrefs(value))).toBe(value);
-    expect(sanitizeUiPrefs(unreadStylePrefs("accent"))).toEqual({ unreadBold: false, unreadAccent: true });
+    expect(unreadStylePicked(on, {})).toEqual(["bold"]);
+    expect(unreadStylePicked(on, { unreadBold: false })).toEqual([]);
+    expect(unreadStylePicked(on, { unreadAccent: true })).toEqual(["bold", "accent"]);
+    expect(unreadStylePicked(on, { unreadBold: false, unreadAccent: true })).toEqual(["accent"]);
+    expect(unreadStylePicked({}, { unreadAccent: true })).toEqual([]);
+    // 太字は既定オン（未保存）を外すと false、外したものを選ぶと true。アクセントは既定オフ
+    expect(unreadStyleToggle({}, "bold")).toEqual({ unreadBold: false });
+    expect(unreadStyleToggle({ unreadBold: false }, "bold")).toEqual({ unreadBold: true });
+    expect(unreadStyleToggle({}, "accent")).toEqual({ unreadAccent: true });
+    expect(unreadStyleToggle({ unreadAccent: true }, "accent")).toEqual({ unreadAccent: false });
+    expect(sanitizeUiPrefs(unreadStyleToggle({}, "bold"))).toEqual({ unreadBold: false });
   });
 
   it("ナビゲーションバーの未読の数は既定で出さない。同期していなければオンでも出さない", () => {
@@ -105,7 +112,17 @@ describe("画面のつなぎ", () => {
   });
 
   // 2026-12-21 21:55 本人指示：「送信」はメッセージへ、未読の数はホームへ、未読の見せ方はホームとメッセージの両方、既読と未読の見せ方は∨、スクロールで隠すのヘッダー・ナビゲーションバーは共通へ
-  it("設定の置き場所：送信はメッセージの中、未読の数はホーム、未読の見せ方は両方、ヘッダー・ナビゲーションバーは共通", () => {
+  it("複数選べる∨の行は ∨（indicator=\"modal\"）で開き、モーダルの中は全部外せるチェックボックス（CheckList）と「決定」", () => {
+    const kit = read("app/components/kit.tsx");
+    const row = kit.slice(kit.indexOf("export function SettingsMultiRow"), kit.indexOf("// ---- 日付選択"));
+    expect(row).toContain('indicator="modal"');
+    expect(row).toContain("<CheckList label={name} options={options} picked={picked} onToggle={onToggle} allowEmpty />");
+    expect(row).toContain(">決定</Button>");
+    expect(kit).toContain("const last = !allowEmpty && on && picked.length === 1;");
+  });
+
+  // 22:10 本人指示：どの画面の動きを変えるかで置く（ブラウザのツールバーはどの画面にも効くので共通）。複数選べる∨は SettingsMultiRow（モーダルの中はチェックボックス）
+  it("設定の置き場所：送信はメッセージの中、未読の数はホーム、未読の見せ方は両方、ヘッダー・ナビゲーションバー・ブラウザのツールバーは共通", () => {
     const s = read("app/components/modals/SettingsModal.tsx");
     const part = (from: string, to: string) => s.slice(s.indexOf(from), s.indexOf(to));
     const home = part("function HomeSettings", "function UnreadStyleGroup");
@@ -118,15 +135,17 @@ describe("画面のつなぎ", () => {
     expect(message).not.toContain('title="未読の数"');
     expect(home).toContain("<UnreadStyleGroup app={app} />");
     expect(message).toContain("<UnreadStyleGroup app={app} />");
-    expect(message).toContain("options={READ_ON_OPEN_CHOICES}");
-    expect(s).toContain("options={UNREAD_STYLE_CHOICES}");
+    expect(message).toMatch(/<SettingsMultiRow icon=\{<RowIcon [^}]*\} title="Gmail でも既読にする" options=\{READ_ON_OPEN_CHOICES\}/);
+    expect(s).toMatch(/<SettingsMultiRow icon=\{<RowIcon [^}]*\} title="未読の見せ方" options=\{UNREAD_STYLE_CHOICES\}/);
     expect(s).not.toContain("<Checkbox");
+    expect(s).not.toContain("<CheckList");
     expect(common).toContain('setScrollHide("homeHeader", on)');
     expect(common).toContain('setScrollHide("navBar", on)');
     expect(home).not.toContain('setScrollHide("homeHeader"');
     expect(home).not.toContain('setScrollHide("navBar"');
     expect(home).toContain('setScrollHide("tabBar", on)');
-    expect(home).toContain('setScrollHide("browserToolbar", on)');
+    expect(home).not.toContain('setScrollHide("browserToolbar"');
+    expect(common).toContain('setScrollHide("browserToolbar", on)');
     expect(message).toContain("setUiPrefs({ hideTalkHeaderOnScroll: on })");
   });
 });

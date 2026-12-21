@@ -527,13 +527,14 @@ export function PickField({ label, value, children, footnote, heading = true, cl
   );
 }
 
-// 選択肢の左にチェックボックスを並べた一覧（PickField の中身。長い値も折り返す）。最後に残った1つは外せない（lib/searchPick.ts）
-export function CheckList<T extends string>({ options, picked, onToggle, label }: { options: readonly { value: T; label: ReactNode }[]; picked: readonly T[]; onToggle: (v: T) => void; label: string }) {
+// 選択肢の左にチェックボックスを並べた一覧（PickField の中身。長い値も折り返す）。最後に残った1つは外せない（lib/searchPick.ts）。
+// allowEmpty なら全部外せる（設定の複数選択の∨。SettingsMultiRow）
+export function CheckList<T extends string>({ options, picked, onToggle, label, allowEmpty = false }: { options: readonly { value: T; label: ReactNode }[]; picked: readonly T[]; onToggle: (v: T) => void; label: string; allowEmpty?: boolean }) {
   return (
     <div role="group" aria-label={label} className="space-y-1">
       {options.map(o => {
         const on = picked.includes(o.value);
-        const last = on && picked.length === 1;
+        const last = !allowEmpty && on && picked.length === 1;
         return (
           <button key={o.value} type="button" role="checkbox" aria-checked={on} aria-disabled={last || undefined} onClick={() => { if (!last) onToggle(o.value); }}
             className={cx("w-full flex items-start gap-2 px-2 py-2 min-h-tap rounded-xl text-left hover:bg-hover", last && "cursor-default")}>
@@ -747,6 +748,33 @@ export function SelectRow<T extends string>({ icon, title, desc, value, options,
     <>
       <SettingsRow icon={icon} title={title} desc={desc} value={current?.label ?? ""} disabled={disabled} className={className} indicator="modal" onClick={() => setOpen(true)} />
       {open && <OptionSheet label={label ?? (typeof title === "string" ? title : "選択")} options={options} value={value} onChange={onChange} onClose={() => setOpen(false)} searchable={searchable} />}
+    </>
+  );
+}
+
+// 複数選べる行（右に選んでいるものを並べ、押すと MultiPickRow と同じ「モーダルの上のモーダル」でチェックボックスを選ぶ。新たにモーダルが出るので右端は ∨）。
+// 1つだけ選ぶものは SelectRow（ラジオ）。「両方」「なし」の選択肢は作らず、それぞれを選ぶ（2026-12-21 本人指示）。選ぶとすぐ反映し、× と「決定」はこのモーダルだけを閉じる
+export function SettingsMultiRow<T extends string>({ icon, title, desc, options, picked, onToggle, label, emptyText = "なし", footnote, disabled, className }: RowBase & {
+  options: readonly { value: T; label: string }[]; picked: readonly T[]; onToggle: (v: T) => void; label?: string; emptyText?: string; footnote?: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  useBackCloses(open, close, !!useContext(SheetNavContext));
+  const name = label ?? (typeof title === "string" ? title : "選択");
+  const value = options.filter(o => picked.includes(o.value)).map(o => o.label).join("・") || emptyText;
+  return (
+    <>
+      <SettingsRow icon={icon} title={title} desc={desc} value={value} disabled={disabled} className={className} indicator="modal" onClick={() => setOpen(true)} />
+      {open && (
+        <Sheet onClose={close} label={name} z="z-[95]" page portal>
+          <SheetHeader title={name} onClose={close} />
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">
+            <CheckList label={name} options={options} picked={picked} onToggle={onToggle} allowEmpty />
+            {footnote && <div className="text-[11px] text-faint mt-2">{footnote}</div>}
+          </div>
+          <SheetFooter><Button variant="primary" onClick={close}>決定</Button></SheetFooter>
+        </Sheet>
+      )}
     </>
   );
 }
