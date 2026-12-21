@@ -177,6 +177,10 @@ describe("種類のタブとグループチャットの廃止", () => {
     expect(parseChatListTab("individual")).toBe("individual");
     for (const v of ["group", "filter", "", "Group", null, undefined]) expect(parseChatListTab(v)).toBe("individual");
   });
+  it("コンタクトのラベルごとのタブの値はそのまま読み、壊れた値はメインのタブとして読む", () => {
+    expect(parseChatListTab("contact:me%40example.com:abc_123-x")).toBe("contact:me%40example.com:abc_123-x");
+    for (const v of ["contact:me%40example.com:", "contact:me%40example.com:a/b", `contact:me%40example.com:${"a".repeat(65)}`]) expect(parseChatListTab(v)).toBe("individual");
+  });
   it("グループチャットの設定行（手動・自動・フィルターチャット）は削除の対象にする", () => {
     expect(isAbolishedGroupChat({ isGroup: true, filterCriteria: crit } as { isGroup: boolean })).toBe(true);
     expect(isAbolishedGroupChat({ isGroup: true, groupMembers: ["a"] } as { isGroup: boolean })).toBe(true);

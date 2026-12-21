@@ -7,6 +7,7 @@ import type { Email } from "../types/email";
 import type { ConditionSet, OwnMatchContext } from "./filterMatch";
 import { sanitizeAdvanced, cleanConditionSet, emailMatchesAdvanced, advancedNeedsContent, advancedSetLabel, type AdvancedSet } from "./advancedConditions";
 import { isLabelTabValue } from "./labelTabs";
+import { isContactTabValue } from "./contactTabs";
 
 // 条件は検索の詳細条件と同じ（advancedConditions.ts の AdvancedCriteria）。場所（boxes）・受け取ったアドレス（ownAddresses）は条件セットごと（2026-12-15）。
 // 読める以前の形：conditionSets だけ（〜2026-12-13）、条件セットの外の boxes / ownAddresses（2026-12-13〜12-15。sanitizeAdvanced が各セットへ引き継ぐ）。保存は新しい形
@@ -134,7 +135,7 @@ export function removeCustomTab(tabs: readonly CustomTab[], id: string): CustomT
 export type ChatTabValue = "individual" | HideableTab | CustomTabValue;
 export function resolveChatTab(saved: string | null | undefined, tabs: readonly CustomTab[], loaded: boolean, hidden: readonly HideableTab[] = []): ChatTabValue {
   // 非表示にした種類タブを選んでいたら個人タブ
-  const hideable = (HIDEABLE_TABS as readonly string[]).includes(saved || "") || isLabelTabValue(saved) ? (saved as HideableTab) : null;
+  const hideable = (HIDEABLE_TABS as readonly string[]).includes(saved || "") || isLabelTabValue(saved) || isContactTabValue(saved) ? (saved as HideableTab) : null;
   if (hideable && hidden.includes(hideable)) return "individual";
   if (hideable) return hideable;
   const id = customTabIdOf(saved);
@@ -144,15 +145,16 @@ export function resolveChatTab(saved: string | null | undefined, tabs: readonly 
 
 // ---- スター付き・重要タブの非表示（「タブを編集」。共通設定 hiddenTabs。削除ではなく、戻せる） ----
 export type BuiltinHideableTab = "archive" | "spam" | "trash" | "promotions" | "social" | "forums" | "updates" | "otp" | "starred" | "important" | "unread" | "draft";
-// ラベルごとのタブ（label:<アカウント>:<ラベルID>）も同じく非表示にできる
-export type HideableTab = BuiltinHideableTab | `label:${string}`;
+// ラベルごとのタブ（label:<アカウント>:<ラベルID>）・コンタクトのラベルごとのタブ（contact:<アカウント>:<ラベルID>。contactTabs.ts）も同じく非表示にできる
+export type HideableTab = BuiltinHideableTab | `label:${string}` | `contact:${string}`;
 export const HIDEABLE_TABS: readonly BuiltinHideableTab[] = ["archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "draft"];
 export const HIDEABLE_TAB_LABELS: Record<BuiltinHideableTab, string> = { archive: "アーカイブ", spam: "迷惑メール", trash: "ゴミ箱", promotions: "プロモーション", social: "ソーシャル", forums: "フォーラム", updates: "新着", otp: "OTP", starred: "スター付き", important: "重要", unread: "未読", draft: "下書き" };
 export function sanitizeHiddenTabs(v: unknown): HideableTab[] {
   if (!Array.isArray(v)) return [];
   const builtin = HIDEABLE_TABS.filter(t => v.includes(t));
   const labels = [...new Set(v.filter((x): x is HideableTab => typeof x === "string" && isLabelTabValue(x)))].slice(0, 200);
-  return [...builtin, ...labels];
+  const contacts = [...new Set(v.filter((x): x is HideableTab => typeof x === "string" && isContactTabValue(x)))].slice(0, 200);
+  return [...builtin, ...labels, ...contacts];
 }
 export function setTabHidden(hidden: readonly HideableTab[], tab: HideableTab, hide: boolean): HideableTab[] {
   const next = hide ? [...hidden.filter(t => t !== tab), tab] : hidden.filter(t => t !== tab);

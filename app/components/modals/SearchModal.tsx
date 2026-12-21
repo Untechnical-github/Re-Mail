@@ -15,6 +15,7 @@ import { emailInSearchTabs, roomInSearchTabs, searchTabChoices } from "../../lib
 import { pickFilter, pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 import { customTabName, customTabValue } from "../../lib/customTabs";
 import { labelTabDisplayName } from "../../lib/labelTabs";
+import { contactTabDisplayName } from "../../lib/contactTabs";
 import { ALL_ACCOUNT_TAB } from "../../lib/accountTabs";
 import { allRead, allStarred, allImportant, bulkCount, bulkTargets, selectedEmails, selectAllKeys, toggleKey, selectionKind, canToggleKind, singleMail, singleRoom, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
@@ -97,10 +98,19 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const tabChoices = searchTabChoices(
     app.state.customTabs.map(t => ({ value: customTabValue(t.id), label: customTabName(t) })),
     app.state.hiddenTabs as string[],
-    app.state.labelTabs.map(t => ({ value: t.value, label: labelTabDisplayName(t, app.state.labelTabs) })),
+    [
+      ...app.state.labelTabs.map(t => ({ value: t.value, label: labelTabDisplayName(t, app.state.labelTabs) })),
+      ...app.state.contactTabs.map(t => ({ value: t.value, label: contactTabDisplayName(t, app.state.contactTabs, app.state.labelTabs.map(l => l.name)) })),
+    ],
   );
   const tabValues = tabChoices.map(c => c.value);
   const pickedTabs = pickFilter(tabPick, tabValues);
+  // コンタクトのラベルのタブを選んだら、そのメンバーを（まだなら）読む（読むまではそのタブのチャットが分からない）
+  const pickedTabsKey = pickedTabs.join("\n");
+  useEffect(() => {
+    if (pickedTabs.length > 0) app.actions.ensureContactTabMembers(pickedTabs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 選んだタブが変わったときだけ
+  }, [pickedTabsKey]);
   // 詳細条件（README §14.7。以前の Re:Mail 独自フィルターの条件。タブと共通の部品）。テキスト条件は無い（キーワードの欄と対象の選択が代わり）
   // 画面は条件（キーワード・対象・詳細条件。詳細条件も常に表示）と結果専用画面の2つ。検索ボタンで結果へ、← とブラウザバックで条件へ、× で閉じる（lib/searchRun.ts）
   // 結果専用画面へ戻すときは、条件の画面を描き終えてから進む（下の resultsPending。lib/navTabHistory.ts。2026-12-20）

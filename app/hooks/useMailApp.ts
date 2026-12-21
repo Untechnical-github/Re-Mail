@@ -56,6 +56,7 @@ import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
 import { isListedStarred, isListedImportant, isListedUnread, markedRooms } from "../lib/starred";
 import { isListedLabel, labelTabsOf, parseLabelTab } from "../lib/labelTabs";
+import { contactMemberAddresses, contactTabGone, contactTabRooms, contactTabsOf, parseContactTab } from "../lib/contactTabs";
 import { labelBandItems } from "../lib/talkBands";
 import { resolveChatTab, customTabRooms, emailMatchesTab, emailsNeedingBodyForTab, customTabValue, customTabIdOf, addCustomTab, updateCustomTab, removeCustomTab, setTabHidden, type CustomTab, type TabConditions, type HideableTab } from "../lib/customTabs";
 
@@ -910,11 +911,66 @@ export function useMailApp() {
   }, [activeChatTab, labelTabs, labelsByAccount]);
   // ラベルタブは「すべて」と、そのラベルのアカウントのアドレスタブのときだけ出す。
   // ほかのアカウントのタブへ移って表示されなくなったら個人チャットへ戻す（2026-12-17）
+  // コンタクトのラベルごとのタブも同じ（2026-12-21）
   useEffect(() => {
-    const ref = parseLabelTab(activeChatTab);
+    const ref = parseLabelTab(activeChatTab) || parseContactTab(activeChatTab);
     if (!ref || activeAccountTab === ALL_ACCOUNT_TAB) return;
     if (parseAccountTabKey(activeAccountTab).account !== ref.account) setActiveChatTab("individual");
   }, [activeChatTab, activeAccountTab]);
+  // Google コンタクトのラベルごとのタブ（Gmail のラベルタブの後。2026-12-21 本人指示。lib/contactTabs.ts）。
+  // ラベルの一覧は起動時に裏で（優先度 low）アカウントごとに1回だけ読む（People API 1回／アカウント）。権限の無いアカウントは "scope" になり、タブを出さない
+  const contactGroupsRequestedRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (!linkedAccountsLoaded) return;
+    for (const a of allAccountsKey.split(",")) {
+      const key = a.toLowerCase();
+      if (!a || contactGroupsRequestedRef.current.has(key)) continue;
+      contactGroupsRequestedRef.current.add(key);
+      void contactGroups.loadContactGroups(a, "low");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- アカウントがそろったとき・増えたときだけ（読むのは1アカウント1回）
+  }, [linkedAccountsLoaded, allAccountsKey]);
+  const contactTabs = useMemo(() => contactTabsOf(contactGroups.contactGroupsByAccount, allAccountsKey ? allAccountsKey.split(",") : []), [contactGroups.contactGroupsByAccount, allAccountsKey]);
+  const activeContactTab = contactTabs.find(t => t.value === activeChatTab) || null;
+  // 読み終えたラベルのメンバーの主のアドレス（キーは contactMemberKey）
+  const contactMemberSets = useMemo(() => {
+    const out: Record<string, Set<string>> = {};
+    for (const [key, list] of Object.entries(contactGroups.contactMembers)) out[key] = contactMemberAddresses(list);
+    return out;
+  }, [contactGroups.contactMembers]);
+  // タブのメンバーを、まだ読んでいなければ読む（タブを開いたとき・検索のタブ条件で選んだとき。読めなければ理由と次の行動をトーストで伝える）
+  const contactMembersRequestedRef = useRef(new Set<string>());
+  const ensureContactTabMembers = (values: readonly string[]) => {
+    for (const v of values) {
+      const tab = contactTabs.find(t => t.value === v);
+      if (!tab) continue;
+      const key = contactGroups.contactMemberKey(tab.account, tab.groupId);
+      if (contactGroups.contactMembers[key] || contactMembersRequestedRef.current.has(key)) continue;
+      contactMembersRequestedRef.current.add(key);
+      void contactGroups.loadContactMembers(tab.account, tab.groupId).then(r => {
+        contactMembersRequestedRef.current.delete(key);
+        if (!r.ok) showErrorToast(r.message);
+      });
+    }
+  };
+  useEffect(() => {
+    if (activeContactTab) ensureContactTabMembers([activeContactTab.value]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたタブが変わったときだけ
+  }, [activeContactTab?.value]);
+  // 選んでいたコンタクトのタブのラベルが消えた・権限が無いと分かった・アカウントがいなくなったらメインへ戻す
+  useEffect(() => {
+    const ref = parseContactTab(activeChatTab);
+    if (!ref || activeContactTab) return;
+    const accountGone = linkedAccountsLoaded && !allAccountsKey.split(",").some(a => a.toLowerCase() === ref.account);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- ラベルの一覧は裏で読むので、消えたと分かるのは読み終えた後だけ
+    if (accountGone || contactTabGone(contactGroups.contactGroupsByAccount, ref)) setActiveChatTab("individual");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ラベルの一覧・アカウントが変わったときだけ
+  }, [activeChatTab, contactTabs, contactGroups.contactGroupsByAccount, linkedAccountsLoaded, allAccountsKey]);
+  // そのコンタクトのタブに出すチャット（rooms の並びのまま。メンバーを読むまでは空）
+  const contactRoomsOf = (ref: { account: string; groupId: string }, rooms: readonly RoomKeyStr[]): RoomKeyStr[] =>
+    contactTabRooms(rooms, ref, contactMemberSets[contactGroups.contactMemberKey(ref.account, ref.groupId)] || new Set<string>(), room => {
+      try { return { account: decodeRoomKey(room).accountEmail, address: getRoomAddress(room) || null }; } catch { return null; }
+    });
   // チャットのアーカイブの Gmail のフィルター（その相手・参加者のいずれかからのメールをアーカイブ。gmailFilters.ts の chatArchiveOf）
   const archiveFilterInfos = useMemo<ArchiveFilterInfo[]>(() => Object.entries(filtersByAccount).flatMap(([account, st]) =>
     filtersReadable(st) ? st.filters.flatMap(f => { const a = chatArchiveOf(f); return a ? [{ account, filterId: f.id, addresses: a.addresses, ownAddress: a.ownAddress }] : []; }) : []), [filtersByAccount]);
@@ -1002,6 +1058,9 @@ export function useMailApp() {
       draft: r => draftChats.includes(r) && (groupedEmails[r] || []).length === 0,
     });
     if (customId) { const set = customRoomSets[customId]; return set ? byTabLatest(rooms.filter(r => set.has(r))) : []; }
+    // コンタクトのラベルごとのタブ：メンバーとのチャット（トークは全メール。tabEmailFilter は null）
+    const contactRef = parseContactTab(chatTab);
+    if (contactRef) return byTabLatest(contactRoomsOf(contactRef, rooms));
     // グループチャットは 2026-12-20 に廃止し、チャットはすべてメインのタブ（"individual"）に出る
     return chatTab === "individual" ? rooms : [];
   };
@@ -1011,6 +1070,8 @@ export function useMailApp() {
     if (marked) return marked.includes(room);
     const customId = customTabIdOf(chatTab);
     if (customId) return !!customRoomSets[customId]?.has(room);
+    const contactRef = parseContactTab(chatTab);
+    if (contactRef) return contactRoomsOf(contactRef, [room]).length > 0;
     return chatTab === "individual";
   }
 
@@ -1270,7 +1331,7 @@ export function useMailApp() {
   return {
     auth: { session, status },
     state: {
-      appRestoring: !uiRestored || !startupResolved, emails, isLoading, selectedSender, chatConfigs: roomConfigs, customTabs, hiddenTabs, labelTabs, sendUndoSeconds, pendingSend,
+      appRestoring: !uiRestored || !startupResolved, emails, isLoading, selectedSender, chatConfigs: roomConfigs, customTabs, hiddenTabs, labelTabs, contactTabs, sendUndoSeconds, pendingSend,
       notifyStatus: notify.notifyStatus, notifyAccounts: notify.notifyAccounts, notifyEnabled: notify.notifyEnabled, notifyPermission: notify.notifyPermission, notifySubscribed: notify.notifySubscribed, notifyBusy: notify.notifyBusy, notifyError: notify.notifyError,
       isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, uiPrefs, resolvedTheme, accountSettings, commonMailSettings,
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
@@ -1296,6 +1357,7 @@ export function useMailApp() {
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
       loadVacation: gmailSettings.loadVacation, saveVacation: gmailSettings.saveVacation, saveSendAs: gmailSettings.saveSendAs,
       setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, renameLabel, deleteLabel, applyLabelsToIds,
+      ensureContactTabMembers,
       contactMemberKey: contactGroups.contactMemberKey, loadContactGroups: contactGroups.loadContactGroups, loadContactMembers: contactGroups.loadContactMembers, searchContacts: contactGroups.searchContacts, loadContactCandidates: contactGroups.loadContactCandidates,
       createContactGroup: contactGroups.createContactGroup, renameContactGroup: contactGroups.renameContactGroup, deleteContactGroup: contactGroups.deleteContactGroup, modifyContactMembers: contactGroups.modifyContactMembers,
       handleSend, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,

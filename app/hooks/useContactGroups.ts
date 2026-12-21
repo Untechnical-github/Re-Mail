@@ -1,10 +1,11 @@
 // Google コンタクトのラベル（連絡先グループ）をグループとして使う（README §13.19。2026-12-21）。
-// アカウントごとに、設定のコンタクトのラベルの画面・作成画面・送信先の画面を開いたときだけ読む（起動時には読まない）。
+// ラベルの一覧は、起動時に裏で（優先度 low）1回と、設定のコンタクトのラベルの画面・作成画面・送信先の画面を開いたときに読む（種類タブに出すため。2026-12-21）。
+// メンバーはラベルを選んだとき・編集を開いたとき・そのラベルの種類タブを開いたときに読む。
 // 値はメモリにだけ持つ（Google が正。端末にも D1 にも置かない）。権限（contacts）に同意する前のアカウントは "scope" にして再ログインを促し、
 // ほかの機能・ほかのアカウントは止めない。書き込みは送り直さない（失敗・結果が分からないときは一覧を読み直して確かめる）
 import { useRef, useState } from "react";
 import type { Session } from "next-auth";
-import { gatedFetch } from "../lib/requestGate";
+import { gatedFetch, type GatePriority } from "../lib/requestGate";
 import { logWarn } from "../lib/safeLog";
 import { CONTACT_GROUP_MEMBER_LIMIT, cleanContactGroupName, sortContactGroups, type ContactGroup, type ContactPerson } from "../lib/contactGroups";
 
@@ -40,9 +41,9 @@ export function useContactGroups({ session }: { session: Session | null }) {
   const scopeMissingRef = useRef(new Set<string>());
   const memberKey = (account: string, groupId: string) => `${account.toLowerCase()} ${groupId}`;
 
-  const get = async (query: string): Promise<ApiResult> => {
+  const get = async (query: string, priority: GatePriority = "normal"): Promise<ApiResult> => {
     try {
-      const res = await gatedFetch(`/api/contacts?${query}`, { cache: "no-store" }, "normal");
+      const res = await gatedFetch(`/api/contacts?${query}`, { cache: "no-store" }, priority);
       return { ok: res.ok, status: res.status, data: (await res.json().catch(() => null)) as Record<string, unknown> | null };
     } catch (e) {
       logWarn("contacts.get", {}, e);
@@ -71,12 +72,13 @@ export function useContactGroups({ session }: { session: Session | null }) {
   const setGroups = (account: string, f: (groups: ContactGroup[]) => ContactGroup[]) =>
     setByAccount(prev => ({ ...prev, [account]: { status: prev[account]?.status || "ok", groups: sortContactGroups(f(prev[account]?.groups || [])) } }));
 
-  const loadContactGroups = async (account: string): Promise<void> => {
+  // priority は起動時の裏の読み込みだけ low（最初の表示のメールの取得を待たせない）
+  const loadContactGroups = async (account: string, priority: GatePriority = "normal"): Promise<void> => {
     const key = account.toLowerCase();
     if (!account || loadingRef.current.has(key)) return;
     loadingRef.current.add(key);
     setByAccount(prev => ({ ...prev, [account]: { status: "loading", groups: prev[account]?.groups || [] } }));
-    const r = await get(`kind=groups${acct(account)}`);
+    const r = await get(`kind=groups${acct(account)}`, priority);
     loadingRef.current.delete(key);
     const groups = Array.isArray(r.data?.groups) ? (r.data.groups as ContactGroup[]) : null;
     if (r.ok && groups) {

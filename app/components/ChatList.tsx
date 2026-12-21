@@ -14,6 +14,7 @@ import { isShownEmail } from "../lib/visibleBoxes";
 import { latestTabEmail } from "../lib/chatTabEmails";
 import { customTabValue, customTabName } from "../lib/customTabs";
 import { labelTabDisplayName } from "../lib/labelTabs";
+import { contactTabDisplayName } from "../lib/contactTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
 import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, dragSelectRange, extendDragSelectVisited, edgeScrollStep, chatSwipeAct, chatSwipeOffset, chatSwipeEnd, type ChatSwipeAct } from "../lib/chatListUi";
@@ -86,6 +87,10 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     ...state.labelTabs.filter(t => !(state.hiddenTabs as string[]).includes(t.value) &&
       (activeTab === ALL_ACCOUNT_TAB || accountTabs.find(x => x.key === activeTab)?.account.toLowerCase() === t.account.toLowerCase()))
       .map(t => [t.value as ChatListTab, labelTabDisplayName(t, state.labelTabs)] as const),
+    // Google コンタクトのラベルごとのタブ（ラベルタブの後。出し方はラベルタブと同じ。2026-12-21）
+    ...state.contactTabs.filter(t => !(state.hiddenTabs as string[]).includes(t.value) &&
+      (activeTab === ALL_ACCOUNT_TAB || accountTabs.find(x => x.key === activeTab)?.account.toLowerCase() === t.account.toLowerCase()))
+      .map(t => [t.value as ChatListTab, contactTabDisplayName(t, state.contactTabs, state.labelTabs.map(l => l.name))] as const),
     ...state.customTabs.map(t => [customTabValue(t.id), customTabName(t)] as const),
   ], ([k]) => k, state.uiPrefs.kindTabOrder);
   // 今の種類のタブ（個人／グループ／スター付き／追加したタブ）で、そのアカウント・自分のアドレスのタブに出すチャット（app/hooks/useMailApp.ts の listForChatTab）

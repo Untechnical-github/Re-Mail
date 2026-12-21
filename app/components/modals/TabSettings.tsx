@@ -8,6 +8,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { AccountTab } from "../../lib/accountTabs";
 import { customTabName, customTabValue, MAX_CUSTOM_TABS, type CustomTab, type HideableTab } from "../../lib/customTabs";
 import { labelTabDisplayName } from "../../lib/labelTabs";
+import { contactTabDisplayName } from "../../lib/contactTabs";
 import { CHAT_SWIPE_ACTION_CHOICES, DEFAULT_CHAT_SWIPE, SWIPE_TABS_CHOICES, STARTUP_TAB_CHOICES, orderByKeys, reorderKeys, type ChatSwipeAction, type StartupTab, type SwipeTabs } from "../../lib/uiPrefs";
 import { useUiVariant } from "../../hooks/useUiVariant";
 import { clampDragOffset, dragRowShift, dragTargetIndex } from "../../lib/sortableDrag";
@@ -282,6 +283,8 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
     { key: "unread", label: "未読", hideable: "unread" as HideableTab },
     { key: "draft", label: "下書き", hideable: "draft" as HideableTab },
     ...app.state.labelTabs.map(t => ({ key: t.value, label: labelTabDisplayName(t, app.state.labelTabs), hideable: t.value as HideableTab })),
+    // Google コンタクトのラベルごとのタブ（2026-12-21）
+    ...app.state.contactTabs.map(t => ({ key: t.value, label: contactTabDisplayName(t, app.state.contactTabs, app.state.labelTabs.map(l => l.name)), hideable: t.value as HideableTab })),
     ...app.state.customTabs.map(t => ({ key: customTabValue(t.id), label: customTabName(t), custom: t })),
   ], k => k.key, prefs.kindTabOrder);
   const full = app.state.customTabs.length >= MAX_CUSTOM_TABS;

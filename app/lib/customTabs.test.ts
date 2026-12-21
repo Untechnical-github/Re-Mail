@@ -125,6 +125,14 @@ describe("種類タブの値の解決", () => {
     expect(resolveChatTab("group", [], true)).toBe("individual"); // 廃止したグループのタブはメインへ
     expect(resolveChatTab(null, [], true)).toBe("individual");
   });
+  it("コンタクトのラベルごとのタブは非表示にでき、非表示なら個人タブへ戻る", () => {
+    const v = "contact:me%40example.com:abc123";
+    expect(resolveChatTab(v, [], true)).toBe(v);
+    expect(resolveChatTab(v, [], true, [v])).toBe("individual");
+    expect(sanitizeHiddenTabs([v, v, "contact:me%40example.com:a/b", "starred"])).toEqual(["starred", v]);
+    expect(sanitizeHiddenTabs(Array.from({ length: 250 }, (_, i) => `contact:me%40example.com:g${i}`))).toHaveLength(200);
+    expect(setTabHidden([], v, true)).toEqual([v]);
+  });
 });
 
 describe("条件に合うチャットの絞り込み（フィルターと同じ判定）", () => {

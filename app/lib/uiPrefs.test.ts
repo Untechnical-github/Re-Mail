@@ -85,6 +85,10 @@ describe("種類のタブの並び（ドラッグで入れ替え）", () => {
     expect(sanitizeUiPrefs({ kindTabOrder: ["otp", "individual", "custom:abcd1234", "label:me@example.com:Label_12", "inbox", "otp", "attachment", 1] }).kindTabOrder)
       .toEqual(["otp", "individual", "custom:abcd1234", "label:me@example.com:Label_12"]);
   });
+  it("コンタクトのラベルごとのタブの並びも残し、壊れた値は捨てる", () => {
+    expect(sanitizeUiPrefs({ kindTabOrder: ["contact:me%40example.com:abc123", "contact:me%40example.com:bad/id", "contact::x", "individual"] }).kindTabOrder)
+      .toEqual(["contact:me%40example.com:abc123", "individual"]);
+  });
 });
 
 describe("テーマ", () => {
