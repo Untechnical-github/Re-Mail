@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
 import { smoothScrollBehavior } from "../lib/motion";
 import type { MailAppHook } from "../hooks/useMailApp";
 import { useScrollHide } from "../hooks/useScrollHide";
@@ -19,7 +19,8 @@ import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
 import { isInVisibleBoxes, isHiddenEmail, isChatViewReady, BOX_LABELS } from "../lib/visibleBoxes";
 import { emailsForChatTab } from "../lib/chatTabEmails";
 import { isStarred } from "../lib/starred";
-import { bandsAfterScroll, talkBandsOf, type BandScrollState } from "../lib/talkBands";
+import { bandScrollTop, talkBandsOf } from "../lib/talkBands";
+import { useNavProgress } from "../hooks/useNavProgress";
 import { isImportant, messageUserLabels } from "../lib/gmailLabels";
 import { sentRecipientCounts, receivedRole } from "../lib/composeRecipients";
 import { attachmentCacheKey } from "../lib/attachmentCache";
@@ -118,14 +119,33 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   // メッセージ画面の上の帯（設定で選ぶ。lib/talkBands.ts）と、スクロールでまとめて隠すときの状態（チャットを替えたら出し直す）
   const bands = talkBandsOf(state.uiPrefs);
   const hasBands = (bands.starred && computed.starredMsgsInChat.length > 0) || (bands.important && computed.importantMsgsInChat.length > 0) || (bands.labels && computed.labelBandInChat.length > 0);
-  const [bandScroll, setBandScroll] = useState<BandScrollState>({ hidden: false, anchor: 0 });
-  const bandScrollRef = useRef<BandScrollState>({ hidden: false, anchor: 0 });
+  // スクロールで帯を隠す・出すは、タブバー・ナビゲーションバーと同じ共通の仕組み（useNavProgress）でスクロール量に1対1で追随する。
+  // 文書スクロール（スマホ）は場所を残したまま上へずらし、枠内スクロール（PC）は高さも詰める（2026-12-21 本人指示）
+  const bandsRef = useRef<HTMLDivElement>(null);
+  const bandPrevRef = useRef(0);
+  const bandNav = useNavProgress((progress) => {
+    const wrap = bandsRef.current;
+    const inner = wrap?.firstElementChild as HTMLElement | null | undefined;
+    if (!wrap || !inner) return;
+    const h = inner.offsetHeight;
+    inner.style.transform = progress > 0 ? `translate3d(0, ${-progress * h}px, 0)` : "";
+    wrap.style.height = progress > 0 && !documentScroll ? `${(1 - progress) * h}px` : "";
+    const hidden = progress >= 0.5;
+    wrap.inert = hidden;
+    if (hidden) wrap.setAttribute("aria-hidden", "true"); else wrap.removeAttribute("aria-hidden");
+  });
+  const onBandScroll = (distance: number) => {
+    const top = bandScrollTop(distance);
+    bandNav.onScroll(bandPrevRef.current, top);
+    bandPrevRef.current = top;
+  };
   const labelCycleRef = useRef(new Map<string, number>());
   useEffect(() => {
-    bandScrollRef.current = { hidden: false, anchor: 0 };
-    setBandScroll(bandScrollRef.current);
-    labelCycleRef.current = new Map();
-  }, [state.selectedSender]);
+    bandNav.cancel();
+    bandPrevRef.current = 0;
+    bandNav.apply(0);
+  }, [state.selectedSender, hasBands, documentScroll, bands.hideOnScroll]); // eslint-disable-line react-hooks/exhaustive-deps -- bandNav の関数は ref と描画コールバックだけを使う
+  useEffect(() => { labelCycleRef.current = new Map(); }, [state.selectedSender]);
   const scrollToMessage = (id: string | undefined) => {
     if (id) document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: smoothScrollBehavior(), block: "center" });
   };
@@ -175,14 +195,11 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   useEffect(() => {
     if (!documentScroll || !bands.hideOnScroll) return;
     const onScroll = () => {
-      const next = bandsAfterScroll(bandScrollRef.current, document.documentElement.scrollHeight - window.scrollY - window.innerHeight);
-      const changed = next.hidden !== bandScrollRef.current.hidden;
-      bandScrollRef.current = next;
-      if (changed) setBandScroll(next);
+      onBandScroll(document.documentElement.scrollHeight - window.scrollY - window.innerHeight);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, [documentScroll, bands.hideOnScroll]);
+  }, [documentScroll, bands.hideOnScroll]); // eslint-disable-line react-hooks/exhaustive-deps -- onBandScroll は ref だけを使う
   void navHidden;
   const docScrollRef = useRef<{ room: string | null; height: number; nearBottom: boolean }>({ room: null, height: 0, nearBottom: true });
   useEffect(() => {
@@ -462,18 +479,15 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
               {state.findBarOpen && !documentScroll && <FindBar app={app} sticky={false} />}
 
               {/* スター・重要マーク・ラベルの帯（どれを出すかは設定。押すとそのメールへ動く。ラベルは押すたびに同じラベルの次に古いメールへ。lib/talkBands.ts）。
-                  スクロールで隠す設定のときは、古いほうへスクロールしたらまとめて隠し、戻したら出す。
+スクロールで隠す設定のときは、古いほうへスクロールした量に1対1で追随して引っ込め、戻したら出す（useNavProgress）。
                   文書ごとスクロールするとき（スマホ）は、トークの中の検索と一緒にヘッダーの下へ貼り付け（最新のメールから開くので、
                   流れに置くと一番上までスクロールしないと見えないため。2026-12-21 本人指示）、隠すときは場所を残したままヘッダーの下へ滑り込ませる
-                  （場所を詰めるとメールの位置が動き、下端からの距離が変わって出し直しを繰り返すため） */}
+                  （場所を詰めるとメールの位置が動き、下端からの距離が変わって出し直しを繰り返すため）。枠内スクロール（PC）は高さも詰める */}
               {documentScroll && (state.findBarOpen || hasBands) && (
                 <div className="sticky rm-below-header z-20">
                   {state.findBarOpen && <div className="relative z-10"><FindBar app={app} sticky={false} /></div>}
                   {hasBands && (
-                    <div data-talk-bands aria-hidden={bands.hideOnScroll && bandScroll.hidden ? true : undefined} inert={bands.hideOnScroll && bandScroll.hidden}
-                      className={`transition-transform duration-200 ${bands.hideOnScroll && bandScroll.hidden ? "-translate-y-full pointer-events-none" : ""}`}>
-                      {renderBandRows()}
-                    </div>
+                    <div ref={bandsRef} data-talk-bands className="overflow-hidden"><div className="will-change-transform">{renderBandRows()}</div></div>
                   )}
                 </div>
               )}
@@ -481,8 +495,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                   文書スクロールの貼り付ける枠より後に置き、同じ高さに貼り付いたとき上に重なるようにする */}
               <div className={`${documentScroll ? "sticky rm-below-header" : "relative"} h-0 z-20`}><ActionBar app={app} isChat={false} overlay="float" /></div>
 
-              {!documentScroll && hasBands && !(bands.hideOnScroll && bandScroll.hidden) && (
-                <div data-talk-bands>{renderBandRows()}</div>
+              {!documentScroll && hasBands && (
+                <div ref={bandsRef} data-talk-bands className="overflow-hidden"><div className="will-change-transform">{renderBandRows()}</div></div>
               )}
 
               <div
@@ -499,9 +513,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                 onScroll={(e) => {
                   const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
                   if (bands.hideOnScroll) {
-                    const next = bandsAfterScroll(bandScrollRef.current, Math.abs(scrollTop));
-                    bandScrollRef.current = next;
-                    if (next.hidden !== bandScroll.hidden) setBandScroll(next);
+                    onBandScroll(Math.abs(scrollTop));
                   }
                   if (scrollHeight - Math.abs(scrollTop) - clientHeight < 50 && !state.isLoadingMore && !state.msgStatusMessage) {
                     actions.handleLoadMoreMessage();

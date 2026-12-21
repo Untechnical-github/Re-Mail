@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { bandsAfterScroll, BAND_SHOW_NEAR_BOTTOM, BAND_TOGGLE_DELTA, labelBandItems, MAX_LABEL_BAND_CHIPS, talkBandsOf } from "./talkBands";
+import { bandScrollTop, BAND_SHOW_NEAR_BOTTOM, labelBandItems, MAX_LABEL_BAND_CHIPS, talkBandsOf } from "./talkBands";
 import { sanitizeUiPrefs } from "./uiPrefs";
 import type { GmailLabel } from "./gmailLabels";
 
@@ -48,29 +48,17 @@ describe("labelBandItems", () => {
   });
 });
 
-describe("bandsAfterScroll", () => {
-  const start = { hidden: false, anchor: 0 };
-  it("一番下の近くでは出す", () => {
-    expect(bandsAfterScroll({ hidden: true, anchor: 500 }, BAND_SHOW_NEAR_BOTTOM).hidden).toBe(false);
-    expect(bandsAfterScroll({ hidden: true, anchor: 500 }, Number.NaN).hidden).toBe(false);
+describe("bandScrollTop", () => {
+  it("一番下の近く（境目ちょうどを含む）では 0、そこから先は距離の増えた分だけ増える", () => {
+    expect(bandScrollTop(0)).toBe(0);
+    expect(bandScrollTop(BAND_SHOW_NEAR_BOTTOM)).toBe(0);
+    expect(bandScrollTop(BAND_SHOW_NEAR_BOTTOM + 1)).toBe(1);
+    expect(bandScrollTop(BAND_SHOW_NEAR_BOTTOM + 500)).toBe(500);
   });
-  it("古いほうへ少しずつ動かしても、合わせて BAND_TOGGLE_DELTA 以上で隠す（境目ちょうどで切り替わる）", () => {
-    const base = BAND_SHOW_NEAR_BOTTOM;
-    let s = bandsAfterScroll(start, base);
-    expect(s).toEqual({ hidden: false, anchor: base });
-    s = bandsAfterScroll(s, base + BAND_TOGGLE_DELTA - 1);
-    expect(s.hidden).toBe(false);
-    s = bandsAfterScroll(s, base + BAND_TOGGLE_DELTA);
-    expect(s.hidden).toBe(true);
-  });
-  it("隠したあと新しいほうへ BAND_TOGGLE_DELTA 戻すと出す。小さな揺れでは切り替えない", () => {
-    let s = { hidden: true, anchor: 400 };
-    s = bandsAfterScroll(s, 420);
-    expect(s).toEqual({ hidden: true, anchor: 420 });
-    s = bandsAfterScroll(s, 420 - BAND_TOGGLE_DELTA + 1);
-    expect(s.hidden).toBe(true);
-    s = bandsAfterScroll(s, 420 - BAND_TOGGLE_DELTA);
-    expect(s.hidden).toBe(false);
+  it("数でない距離・負の距離は 0", () => {
+    expect(bandScrollTop(Number.NaN)).toBe(0);
+    expect(bandScrollTop(Number.POSITIVE_INFINITY)).toBe(0);
+    expect(bandScrollTop(-30)).toBe(0);
   });
 });
 
@@ -81,7 +69,8 @@ describe("メッセージ画面の帯の画面", () => {
     expect(talk).toContain("bands.starred && computed.starredMsgsInChat");
     expect(talk).toContain("bands.important && computed.importantMsgsInChat");
     expect(talk).toContain("bands.labels && computed.labelBandInChat");
-    expect(talk).toContain("bandsAfterScroll(");
+    expect(talk).toContain("useNavProgress(");
+    expect(talk).toContain("bandScrollTop(");
   });
   it("設定に4つの切り替えがある", () => {
     const settings = read("app/components/modals/SettingsModal.tsx");

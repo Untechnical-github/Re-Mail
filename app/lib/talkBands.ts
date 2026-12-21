@@ -35,14 +35,10 @@ export function labelBandItems(
   return [...items.values()].sort((a, b) => a.name.localeCompare(b.name, "ja")).slice(0, MAX_LABEL_BAND_CHIPS);
 }
 
-// スクロールしたときに帯をまとめて隠すか。distance は最新のメッセージ（一番下）からの距離（px）。
-// 古いほうへ BAND_TOGGLE_DELTA 以上動かしたら隠し、新しいほうへ同じだけ戻すか一番下の近くに来たら出す（小さな揺れでは切り替えない）。
-// anchor は向きを数え始めた位置（出しているあいだは一番新しい側、隠しているあいだは一番古い側へ寄せる）
+// スクロールしたときに帯を隠す・出す。タブバー・ナビゲーションバーと同じ共通の仕組み（hooks/useNavProgress.ts）に、
+// 「最新のメッセージ（一番下）からの距離（px）」を scrollTop の代わりに渡す（古いほうへ進むと増え、増えた分だけ1対1で引っ込む。2026-12-21 本人指示）。
+// 一番下の近く（BAND_SHOW_NEAR_BOTTOM 以内）では常に出すので、その分を引いた値にする
 export const BAND_SHOW_NEAR_BOTTOM = 80;
-export const BAND_TOGGLE_DELTA = 24;
-export type BandScrollState = { hidden: boolean; anchor: number };
-export function bandsAfterScroll(s: BandScrollState, distance: number): BandScrollState {
-  if (!Number.isFinite(distance) || distance <= BAND_SHOW_NEAR_BOTTOM) return { hidden: false, anchor: Number.isFinite(distance) ? distance : 0 };
-  if (!s.hidden) return distance - s.anchor >= BAND_TOGGLE_DELTA ? { hidden: true, anchor: distance } : { hidden: false, anchor: Math.min(s.anchor, distance) };
-  return s.anchor - distance >= BAND_TOGGLE_DELTA ? { hidden: false, anchor: distance } : { hidden: true, anchor: Math.max(s.anchor, distance) };
+export function bandScrollTop(distance: number): number {
+  return Number.isFinite(distance) ? Math.max(0, distance - BAND_SHOW_NEAR_BOTTOM) : 0;
 }
