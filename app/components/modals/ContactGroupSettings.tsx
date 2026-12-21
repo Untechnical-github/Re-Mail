@@ -31,8 +31,7 @@ export function ContactGroupSettings({ app, account }: { app: MailAppHook; accou
   }, [account]);
   const deleteNow = async (g: ContactGroup) => {
     const r: ContactGroupResult = await app.actions.deleteContactGroup(account, g.id);
-    if (r.ok) app.actions.showInfoToast(`ラベル「${g.name}」を削除しました`);
-    else app.actions.showErrorToast(r.message);
+    if (!r.ok) app.actions.showErrorToast(r.message);
   };
   const st = byAccount[account];
   const usable = st?.status !== "scope" && st?.status !== "apiDisabled";
@@ -53,7 +52,7 @@ export function ContactGroupSettings({ app, account }: { app: MailAppHook; accou
       </SettingsGroup>
       <div className="text-[11px] text-faint px-4 pb-2">Google コンタクトのラベルです。チャットの作成・送信先の画面でラベルを選ぶと、そのラベルの全員（メールアドレスのある人）が送信先に入ります</div>
       {usable && <AddFab label="コンタクトのラベルを追加" onClick={() => setAdding(true)} />}
-      {adding && <ContactGroupAddModal app={app} account={account} onClose={() => setAdding(false)} />}
+      {adding && <ContactGroupEditModal app={app} account={account} group={null} onClose={() => setAdding(false)} />}
       {editing && <ContactGroupEditModal app={app} account={account} group={editing} onClose={() => setEditing(null)} />}
       <DeleteConfirmModal closeSelfOnly open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
         message={deleteTarget ? `「${deleteTarget.name}」のラベルを Google コンタクトから削除しますか？（連絡先は消えず、このラベルが外れます）` : ""}
@@ -62,42 +61,14 @@ export function ContactGroupSettings({ app, account }: { app: MailAppHook; accou
   );
 }
 
-function ContactGroupAddModal({ app, account, onClose }: { app: MailAppHook; account: string; onClose: () => void }) {
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const submit = async () => {
-    if (busy || !name.trim()) return;
-    setBusy(true);
-    setError(null);
-    // 作るのは送り直さない（作れたか分からなければ一覧を読み直す）
-    const r: ContactGroupResult = await app.actions.createContactGroup(account, name);
-    setBusy(false);
-    if (!r.ok) { setError(r.message); return; }
-    onClose();
-  };
-  return (
-    <SubSheet open onClose={onClose} closeSelfOnly label="コンタクトのラベルを追加" z="z-[65]"
-      footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !name.trim()}>{busy ? "追加中…" : "追加"}</Button></SheetFooter>}>
-      <div className="px-4 py-3">
-        <div className="text-xs font-bold text-fg-3 mb-1">ラベルの名前</div>
-        <input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} maxLength={CONTACT_GROUP_NAME_MAX} placeholder="新しいラベルの名前" disabled={busy}
-          aria-label="新しいラベルの名前"
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
-          className={FIELD_INPUT} />
-        <div className="text-[11px] text-faint mt-1">メンバーは、追加したあとに行の編集ボタンから足せます</div>
-        {error && <div className="text-[11px] text-danger-fg mt-1 break-all">{error}</div>}
-      </div>
-    </SubSheet>
-  );
-}
-
-// 編集：名前の変更（contactGroups.update）と、メンバーの付け外し（members:modify）。メンバーは外すとチェックが外れ、
+// 追加・編集（group が null なら追加。同じ画面でメンバーも選べる）：名前の変更（contactGroups.update）と、メンバーの付け外し（members:modify）。メンバーは外すとチェックが外れ、
 // 候補は検索語が空でも出す（最近変えた連絡先）。検索語を入れると Google コンタクトを探し、連絡先にないメールアドレスを入れると
 // 「このアドレスを追加」の行を出す（保存のとき、名前なしの連絡先をアドレスだけで作ってからラベルに足す。README §13.19）
-function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppHook; account: string; group: ContactGroup; onClose: () => void }) {
-  const [name, setName] = useState(group.name);
-  const [members, setMembers] = useState<ContactPerson[] | null>(null);
+function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppHook; account: string; group: ContactGroup | null; onClose: () => void }) {
+  const [name, setName] = useState(group?.name || "");
+  const [members, setMembers] = useState<ContactPerson[] | null>(group ? null : []);
+  // 追加で、ラベルは作れたがメンバーの付け外しが失敗したとき、押し直しで二重に作らないよう作れたラベルの id を持つ
+  const createdIdRef = useRef<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [keep, setKeep] = useState<Set<string>>(new Set());
   const [added, setAdded] = useState<ContactPerson[]>([]);
@@ -109,6 +80,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
   const [error, setError] = useState<string | null>(null);
   const warmedRef = useRef(false);
   useEffect(() => {
+    if (!group) return;
     let cancelled = false;
     void (async () => {
       const r: ContactMembersResult = await app.actions.loadContactMembers(account, group.id, true);
@@ -117,7 +89,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたときだけ読む
-  }, [account, group.id]);
+  }, [account, group?.id]);
   // 候補（検索語が空のときの一覧）は開いたときに読む。読めなくても検索とアドレスの入力は使える
   useEffect(() => {
     let cancelled = false;
@@ -147,9 +119,9 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     warmedRef.current = true;
     void app.actions.searchContacts(account, "");
   };
-  const nameChanged = name.trim() !== group.name && !!name.trim();
+  const nameChanged = !!group && name.trim() !== group.name && !!name.trim();
   const changes = members ? memberChanges(members, keep, added) : { add: [], addAddresses: [], remove: [] };
-  const dirty = nameChanged || changes.add.length + changes.remove.length + changes.addAddresses.length > 0;
+  const dirty = nameChanged || (!group && !!name.trim()) || changes.add.length + changes.remove.length + changes.addAddresses.length > 0;
   const isMember = (p: ContactPerson) => keep.has(p.resourceName) || added.some(a => personKey(a) === personKey(p));
   const toggle = (p: ContactPerson, on: boolean) => {
     if (p.resourceName && members?.some(m => m.resourceName === p.resourceName)) {
@@ -162,18 +134,23 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     if (busy || !dirty) return;
     setBusy(true);
     setError(null);
-    // 名前を先に変え、失敗したらメンバーは変えない（どこまで変わったかを分かりやすくする）
-    if (nameChanged) {
-      const r: ContactGroupResult = await app.actions.renameContactGroup(account, group.id, name);
+    // 名前を先に変え（追加なら先にラベルを作り。作るのは送り直さない）、失敗したらメンバーは変えない（どこまで変わったかを分かりやすくする）
+    let groupId = group?.id || createdIdRef.current;
+    if (!group && !groupId) {
+      const r: ContactGroupResult = await app.actions.createContactGroup(account, name);
+      if (!r.ok || !r.group) { setBusy(false); setError(r.ok ? "ラベルを作れたか確かめられませんでした。一覧を開き直して確かめてください" : r.message); return; }
+      groupId = r.group.id;
+      createdIdRef.current = groupId;
+    } else if (group && nameChanged && groupId) {
+      const r: ContactGroupResult = await app.actions.renameContactGroup(account, groupId, name);
       if (!r.ok) { setBusy(false); setError(r.message); return; }
     }
-    if (changes.add.length + changes.remove.length + changes.addAddresses.length > 0) {
-      const r = await app.actions.modifyContactMembers(account, group.id, changes.add, changes.remove, changes.addAddresses);
-      if (!r.ok) { setBusy(false); setError(nameChanged ? `名前は変わりましたが、${r.message}` : r.message); return; }
+    if (groupId && changes.add.length + changes.remove.length + changes.addAddresses.length > 0) {
+      const r = await app.actions.modifyContactMembers(account, groupId, changes.add, changes.remove, changes.addAddresses);
+      if (!r.ok) { setBusy(false); setError(!group ? `ラベルは作りましたが、${r.message}（もう一度押すとメンバーだけを足し直します）` : nameChanged ? `名前は変わりましたが、${r.message}` : r.message); return; }
       if (r.skipped) app.actions.showErrorToast(`${r.skipped}人は付け外しできませんでした（連絡先が見つからない・ほかにラベルが無いなど）。純正の Google コンタクトで確かめてください。`);
     }
     setBusy(false);
-    app.actions.showInfoToast("ラベルを変更しました");
     onClose();
   };
   const memberRows = [...(members || []), ...added];
@@ -184,13 +161,13 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
   const newAddress = isValidRecipientAddress(typed) && !inMembers({ resourceName: "", address: typed }) && !shownResults.some(p => p.address.toLowerCase() === typed.toLowerCase())
     ? { resourceName: "", address: typed } : null;
   return (
-    <SubSheet open onClose={onClose} closeSelfOnly label="コンタクトのラベルを編集" z="z-[65]"
-      footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !dirty || !name.trim()}>{busy ? "保存中…" : "保存"}</Button></SheetFooter>}>
+    <SubSheet open onClose={onClose} closeSelfOnly label={group ? "コンタクトのラベルを編集" : "コンタクトのラベルを追加"} z="z-[65]"
+      footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !dirty || !name.trim()}>{busy ? (group ? "保存中…" : "追加中…") : (group ? "保存" : "追加")}</Button></SheetFooter>}>
       <div className="px-4 py-3 space-y-4">
         <div>
           <div className="text-xs font-bold text-fg-3 mb-1">ラベルの名前</div>
           <input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} maxLength={CONTACT_GROUP_NAME_MAX} disabled={busy}
-            aria-label="ラベルの名前" className={FIELD_INPUT} />
+            placeholder={group ? undefined : "新しいラベルの名前"} aria-label="ラベルの名前" className={FIELD_INPUT} />
         </div>
         <div>
           <div className="text-xs font-bold text-fg-3 mb-1">メンバー</div>
