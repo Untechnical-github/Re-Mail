@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { homeUnreadCount, isReadSyncOn, showsChatUnreadCount, showsNavUnreadCount, showsUnreadAccent, showsUnreadBold } from "./readSync";
+import { READ_ON_OPEN_CHOICES, UNREAD_STYLE_CHOICES, homeUnreadCount, isReadSyncOn, readOnOpenOf, readOnOpenSettings, showsChatUnreadCount, showsNavUnreadCount, showsUnreadAccent, showsUnreadBold, unreadStyleOf, unreadStylePrefs } from "./readSync";
 import { sanitizeUiPrefs } from "./uiPrefs";
 
 // 2026-12-21 本人指示：未読の太字・アクションバーの「既読」・未読の数は Gmail と既読を同期しているときだけ。送信元は「送信」の中の「送信元」から開く
@@ -32,6 +32,28 @@ describe("既読の同期", () => {
     expect(showsUnreadAccent(on, { unreadAccent: true })).toBe(true);
     expect(showsUnreadAccent({}, { unreadAccent: true })).toBe(false);
     expect(sanitizeUiPrefs({ unreadBold: false, unreadAccent: true, x: 1 })).toEqual({ unreadBold: false, unreadAccent: true });
+  });
+
+  it("既読の∨は2つの真偽値の組み合わせと行き来する（保存の形は変えない）", () => {
+    expect(readOnOpenOf(undefined)).toBe("off");
+    expect(readOnOpenOf({})).toBe("off");
+    expect(readOnOpenOf({ autoReadOnOpenChat: true })).toBe("chat");
+    expect(readOnOpenOf({ autoReadOnOpenMail: true })).toBe("mail");
+    expect(readOnOpenOf({ autoReadOnOpenChat: true, autoReadOnOpenMail: true })).toBe("both");
+    for (const { value } of READ_ON_OPEN_CHOICES) expect(readOnOpenOf(readOnOpenSettings(value))).toBe(value);
+    expect(readOnOpenSettings("off")).toEqual({ autoReadOnOpenChat: false, autoReadOnOpenMail: false });
+    expect(isReadSyncOn(readOnOpenSettings("off"))).toBe(false);
+  });
+
+  it("未読の見せ方の∨は太字・アクセントの組み合わせと行き来し、同期していなければ「強調しない」と出す", () => {
+    const on = { autoReadOnOpenMail: true };
+    expect(unreadStyleOf(on, {})).toBe("bold");
+    expect(unreadStyleOf(on, { unreadBold: false })).toBe("none");
+    expect(unreadStyleOf(on, { unreadAccent: true })).toBe("both");
+    expect(unreadStyleOf(on, { unreadBold: false, unreadAccent: true })).toBe("accent");
+    expect(unreadStyleOf({}, { unreadAccent: true })).toBe("none");
+    for (const { value } of UNREAD_STYLE_CHOICES) expect(unreadStyleOf(on, unreadStylePrefs(value))).toBe(value);
+    expect(sanitizeUiPrefs(unreadStylePrefs("accent"))).toEqual({ unreadBold: false, unreadAccent: true });
   });
 
   it("ナビゲーションバーの未読の数は既定で出さない。同期していなければオンでも出さない", () => {
@@ -80,5 +102,31 @@ describe("画面のつなぎ", () => {
     expect(send).not.toContain("<SenderSettings");
     expect(s).toContain('title="ナビゲーションバーのホームに表示する"');
     expect(s).toContain('title="チャットの横に表示する"');
+  });
+
+  // 2026-12-21 21:55 本人指示：「送信」はメッセージへ、未読の数はホームへ、未読の見せ方はホームとメッセージの両方、既読と未読の見せ方は∨、スクロールで隠すのヘッダー・ナビゲーションバーは共通へ
+  it("設定の置き場所：送信はメッセージの中、未読の数はホーム、未読の見せ方は両方、ヘッダー・ナビゲーションバーは共通", () => {
+    const s = read("app/components/modals/SettingsModal.tsx");
+    const part = (from: string, to: string) => s.slice(s.indexOf(from), s.indexOf(to));
+    const home = part("function HomeSettings", "function UnreadStyleGroup");
+    const message = part("function MessageSettings", "function SearchSettings");
+    const common = part("function CommonSettings", "function NotificationSettings");
+    expect(s).not.toContain('push({ page: "send" })');
+    expect(s).toContain('"tabs", "send"].includes');
+    expect(message).toContain("<SendSettings app={app} onSenders={onSenders} />");
+    expect(home).toContain('title="未読の数"');
+    expect(message).not.toContain('title="未読の数"');
+    expect(home).toContain("<UnreadStyleGroup app={app} />");
+    expect(message).toContain("<UnreadStyleGroup app={app} />");
+    expect(message).toContain("options={READ_ON_OPEN_CHOICES}");
+    expect(s).toContain("options={UNREAD_STYLE_CHOICES}");
+    expect(s).not.toContain("<Checkbox");
+    expect(common).toContain('setScrollHide("homeHeader", on)');
+    expect(common).toContain('setScrollHide("navBar", on)');
+    expect(home).not.toContain('setScrollHide("homeHeader"');
+    expect(home).not.toContain('setScrollHide("navBar"');
+    expect(home).toContain('setScrollHide("tabBar", on)');
+    expect(home).toContain('setScrollHide("browserToolbar", on)');
+    expect(message).toContain("setUiPrefs({ hideTalkHeaderOnScroll: on })");
   });
 });
