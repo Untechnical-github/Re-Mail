@@ -308,7 +308,7 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
           <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="ホーム" desc="タブ・並び順・未読の数（チャットの横）・未読の見せ方・スクロールで隠す（タブバー）" onClick={() => push({ page: "home" })} />
           <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="メッセージ" desc="本文・帯・スクロールで隠す・外部の画像・宛先・リンクプレビュー・既読・未読の見せ方・送信" onClick={() => push({ page: "message" })} />
           <SettingsRow icon={<RowIcon name="link" color="orange" />} title="検索" desc="検索結果をタップしたとき" onClick={() => push({ page: "search" })} />
-          <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="共通" desc="テーマ・文字サイズ・言語・未読の数（ナビゲーションバー）・スクロールで隠す（ヘッダー・ナビゲーションバー・ブラウザのツールバー）・画面の形" onClick={() => push({ page: "common" })} />
+          <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="共通" desc="テーマ・文字サイズ・言語・未読の数（ナビゲーションバー）・スクロールで隠す（全画面のヘッダー・ナビゲーションバー・ブラウザのツールバー）・画面の形" onClick={() => push({ page: "common" })} />
         </SettingsGroup>
         {/* 設定のリセットは最後に単独で置く（アクションバーから移した）。全アカウントのチャットのピン留め・名前変更を選んで元に戻す（メッセージのスターは対象外） */}
         <SettingsGroup footer="全アカウントのチャットのピン留めと名前変更を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールは変わりません">
@@ -341,7 +341,7 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
         </SettingsGroup>
         <UnreadStyleGroup app={app} />
         {/* スクロールで隠すもの（スマホ。端末ごと・同期しない。2026-12-19）。ヘッダー・ナビゲーションバーは 2026-12-21 21:55 の本人指示で「共通」へ移し、
-            ブラウザのツールバーはどの画面にも効くので 22:10 の本人指示（どの画面の動きを変えるかで置く）で「共通」へ移した。メッセージ画面のヘッダー・入力欄・帯のぶんはメッセージの画面にある */}
+            ブラウザのツールバーはどの画面にも効くので 22:10 の本人指示（どの画面の動きを変えるかで置く）で「共通」へ移した。メッセージ画面の入力欄・帯のぶんはメッセージの画面にある（ヘッダーは 2026-12-22 から共通の1つで全画面） */}
         <SettingsGroup title="スクロールで隠す" footer="スマホで下へスクロールしたときに隠し、上へ戻すと出します。この端末だけの設定です">
           <ToggleRow icon={<RowIcon name="tabs" color="blue" />} title="タブバー" checked={scrollHide.tabBar} onChange={(on) => setScrollHide("tabBar", on)} />
         </SettingsGroup>
@@ -366,7 +366,7 @@ function UnreadStyleGroup({ app }: { app: MailAppHook }) {
 // メッセージ：メッセージ画面（トーク）の表示（アーカイブ・迷惑メール・ゴミ箱の見せ方を含む）と送信。どのアカウントでログインしても同じ
 function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () => void }) {
   const bands = talkBandsOf(app.state.uiPrefs);
-  const talkHide = talkScrollHideOf(app.state.uiPrefs);
+  const talkHide = talkScrollHideOf(app.state.uiPrefs, false); // ヘッダーは「共通」で選ぶので、ここでは入力欄・帯だけ使う
   return (
       <>
         <SettingsGroup title="アーカイブ・迷惑メール・ゴミ箱の表示"
@@ -388,11 +388,9 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
           <ToggleRow icon={<RowIcon name="eye" color="orange" />} title="重要マーク" checked={bands.important} onChange={(on) => app.actions.setUiPrefs({ importantBand: on })} />
           <ToggleRow icon={<RowIcon name="eye" color="orange" />} title="ラベル" checked={bands.labels} onChange={(on) => app.actions.setUiPrefs({ labelBand: on })} />
         </SettingsGroup>
-        {/* メッセージ画面のスクロールで隠すもの（共通設定 uiPrefs。lib/talkBands.ts の talkScrollHideOf。PC でも効く。2026-12-21 本人指示で帯の切り替えをここへ移し、ヘッダー・入力欄を足した。どれも既定オフ）。
-            隠す動きはホームのタブバー・ナビゲーションバーと同じ共通の仕組み（hooks/useNavProgress.ts） */}
-        <SettingsGroup title="スクロールで隠す" footer="古いメールのほうへスクロールしたときに隠し、新しいほうへ戻すと出します。入力欄は、入力中（カーソルがあるとき）は隠しません。PC でも使え、どの端末でも同じ設定になります">
-          <ToggleRow icon={<RowIcon name="eye" color="purple" />} title="ヘッダー" desc="相手の名前と戻る・検索の欄"
-            checked={talkHide.header} onChange={(on) => app.actions.setUiPrefs({ hideTalkHeaderOnScroll: on })} />
+        {/* メッセージ画面のスクロールで隠すもの（共通設定 uiPrefs。lib/talkBands.ts の talkScrollHideOf。PC でも効く。2026-12-21 本人指示で帯の切り替えをここへ移し、入力欄を足した。どれも既定オフ）。
+            ヘッダーは 2026-12-22 の本人指示で「共通」の「ヘッダー」1つにまとめた。隠す動きはホームのタブバー・ナビゲーションバーと同じ共通の仕組み（hooks/useNavProgress.ts） */}
+        <SettingsGroup title="スクロールで隠す" footer="古いメールのほうへスクロールしたときに隠し、新しいほうへ戻すと出します。入力欄は、入力中（カーソルがあるとき）は隠しません。PC でも使え、どの端末でも同じ設定になります。ヘッダーは「共通」で選びます">
           <ToggleRow icon={<RowIcon name="eye" color="purple" />} title="入力欄"
             checked={talkHide.composer} onChange={(on) => app.actions.setUiPrefs({ hideComposerOnScroll: on })} />
           <ToggleRow icon={<RowIcon name="eye" color="purple" />} title="帯" desc="スター・重要マーク・ラベルの帯をまとめて隠します"
@@ -487,9 +485,10 @@ function CommonSettings({ app }: { app: MailAppHook }) {
         </SettingsGroup>
         {/* スクロールで隠すもの（ホームから 2026-12-21 21:55 の本人指示で移した。端末ごと・同期しない。ヘッダーは既定オフ。
             ヘッダーは 22:22 の本人指示でホームだけでなく検索・設定の画面のヘッダーにも効かせる（kit.tsx の SheetHeader。保存の形は homeHeader のまま）。
-            メッセージ画面のヘッダーはメッセージの設定の「スクロールで隠す」で選ぶ。ナビゲーションバーは新しいUIだけなのでもともとのUIではグレーアウト） */}
-        <SettingsGroup title="スクロールで隠す" footer="スマホで下へスクロールしたときに隠し、上へ戻すと出します。この端末だけの設定です。ブラウザのツールバーを隠す設定をオフにすると、ヘッダーとホームのタブバーはスクロールしても隠れません">
-          <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ヘッダー" desc="ホーム・検索・設定の画面の上の欄（メッセージ画面はメッセージの設定で選びます）" checked={scrollHide.homeHeader} onChange={(on) => setScrollHide("homeHeader", on)} />
+            2026-12-22 の本人指示でメッセージ画面のヘッダーもこの1つで切り替える（メッセージの設定にあった専用の項目は廃止。メッセージ画面は以前のとおり PC でも効く）。
+            ナビゲーションバーは新しいUIだけなのでもともとのUIではグレーアウト） */}
+        <SettingsGroup title="スクロールで隠す" footer="スマホで下へスクロールしたときに隠し、上へ戻すと出します。この端末だけの設定です。ブラウザのツールバーを隠す設定をオフにすると、ヘッダー（メッセージ画面を除く）とホームのタブバーはスクロールしても隠れません">
+          <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ヘッダー" desc="ホーム・メッセージ・検索・設定の画面の上の欄（メッセージ画面は PC でも隠します）" checked={scrollHide.homeHeader} onChange={(on) => setScrollHide("homeHeader", on)} />
           <ToggleRow icon={<RowIcon name="tabs" color="green" />} title="ナビゲーションバー" desc={uiVariant === "original" ? "新しいUIだけで使えます" : undefined}
             checked={scrollHide.navBar} disabled={uiVariant === "original"} className={uiVariant === "original" ? "opacity-50" : undefined} onChange={(on) => setScrollHide("navBar", on)} />
           <ToggleRow icon={<RowIcon name="tabs" color="orange" />} title="ブラウザのツールバー" desc="ホーム・メッセージ・検索・設定の画面"

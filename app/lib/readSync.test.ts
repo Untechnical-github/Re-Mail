@@ -146,7 +146,7 @@ describe("画面のつなぎ", () => {
     expect(home).toContain('setScrollHide("tabBar", on)');
     expect(home).not.toContain('setScrollHide("browserToolbar"');
     expect(common).toContain('setScrollHide("browserToolbar", on)');
-    expect(message).toContain("setUiPrefs({ hideTalkHeaderOnScroll: on })");
+    expect(message).not.toContain('title="ヘッダー"');
   });
 
   // 22:22 本人指示：ナビゲーションバーのホームの未読の数は共通へ。共通のヘッダーのスクロールで隠すは検索・設定の画面のヘッダーにも効かせる

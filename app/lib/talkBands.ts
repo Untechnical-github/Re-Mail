@@ -36,11 +36,12 @@ export function labelBandItems(
 }
 
 // メッセージ画面でスクロールしたときに隠すもの（設定の「メッセージ」の「スクロールで隠す」。2026-12-21 本人指示）。
-// 帯（以前から）に、ヘッダーと入力欄を足した。どれも共通設定 uiPrefs で既定オフ。PC でも効き、どの端末でも同じ
+// 帯（以前から）に、ヘッダーと入力欄を足した。入力欄・帯は共通設定 uiPrefs で既定オフ。PC でも効き、どの端末でも同じ。
+// ヘッダーは 2026-12-22 の本人指示で「共通」の「ヘッダー」（この端末の scrollHide.homeHeader。lib/scrollHide.ts）1つで全画面を切り替えるので、引数で受け取る
 export type TalkScrollHide = { header: boolean; composer: boolean; bands: boolean };
 
-export function talkScrollHideOf(p: UiPrefs): TalkScrollHide {
-  return { header: !!p.hideTalkHeaderOnScroll, composer: !!p.hideComposerOnScroll, bands: !!p.hideBandsOnScroll };
+export function talkScrollHideOf(p: UiPrefs, header: boolean): TalkScrollHide {
+  return { header, composer: !!p.hideComposerOnScroll, bands: !!p.hideBandsOnScroll };
 }
 
 export function anyTalkScrollHide(h: TalkScrollHide): boolean {

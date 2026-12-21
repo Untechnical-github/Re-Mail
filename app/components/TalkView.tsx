@@ -121,9 +121,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   const bands = talkBandsOf(state.uiPrefs);
   const hasBands = (bands.starred && computed.starredMsgsInChat.length > 0) || (bands.important && computed.importantMsgsInChat.length > 0) || (bands.labels && computed.labelBandInChat.length > 0);
   // スクロールで帯・ヘッダー・入力欄を隠す・出すは、タブバー・ナビゲーションバーと同じ共通の仕組み（useNavProgress）でスクロール量に1対1で追随する。
-  // 1つの進み具合で、設定で隠すことにしたものだけを動かす（設定の「メッセージ」の「スクロールで隠す」。lib/talkBands.ts の talkScrollHideOf）。
+  // 1つの進み具合で、設定で隠すことにしたものだけを動かす（入力欄・帯は設定の「メッセージ」の「スクロールで隠す」、ヘッダーは「共通」の「ヘッダー」。lib/talkBands.ts の talkScrollHideOf）。
   // 文書スクロール（スマホ）は場所を残したままずらし、枠内スクロール（PC）は高さも詰める（2026-12-21 本人指示）
-  const talkHide = talkScrollHideOf(state.uiPrefs);
+  const talkHide = talkScrollHideOf(state.uiPrefs, scrollHide.homeHeader);
   const anyTalkHide = anyTalkScrollHide(talkHide);
   // 選択モード中はアクションバーをヘッダーの下に重ねるので、ヘッダーは隠さない（ホームのタブバーと同じ）
   const selecting = state.selectionMode !== "none";

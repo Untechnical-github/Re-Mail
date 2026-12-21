@@ -84,8 +84,8 @@ export type UiPrefs = {
   importantBand?: boolean;
   labelBand?: boolean;
   hideBandsOnScroll?: boolean;
-  // メッセージ画面のヘッダー・入力欄もスクロールで隠す（talkBands.ts の talkScrollHideOf。2026-12-21。どちらも既定オフ）
-  hideTalkHeaderOnScroll?: boolean;
+  // メッセージ画面の入力欄もスクロールで隠す（talkBands.ts の talkScrollHideOf。2026-12-21。既定オフ）。
+  // ヘッダーの hideTalkHeaderOnScroll は 2026-12-22 に「共通」の「ヘッダー」（scrollHide.ts の homeHeader）へまとめて廃止し、残っていても読まずに捨てる
   hideComposerOnScroll?: boolean;
   // 未読の数（2026-12-21。どちらも Gmail と既読を同期しているときだけ出す。readSync.ts）：チャットの行のバッジは既定で表示（false で隠す）、
   // ナビゲーションバーのホームは既定で出さない
@@ -120,7 +120,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   const language = pick(o.language, LANGUAGE_CHOICES); if (language) out.language = language;
   if (typeof o.enterToSend === "boolean") out.enterToSend = o.enterToSend;
   if (typeof o.linkPreview === "boolean") out.linkPreview = o.linkPreview;
-  for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll", "hideTalkHeaderOnScroll", "hideComposerOnScroll", "chatUnreadCount", "navUnreadCount", "unreadBold", "unreadAccent"] as const) if (typeof o[k] === "boolean") out[k] = o[k];
+  for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll", "hideComposerOnScroll", "chatUnreadCount", "navUnreadCount", "unreadBold", "unreadAccent"] as const) if (typeof o[k] === "boolean") out[k] = o[k];
   const startupTab = pick(o.startupTab, STARTUP_TAB_CHOICES); if (startupTab) out.startupTab = startupTab;
   const swipeTabs = pick(o.swipeTabs, SWIPE_TABS_CHOICES); if (swipeTabs) out.swipeTabs = swipeTabs;
   const swipeRight = pick(o.swipeChatRight, CHAT_SWIPE_ACTION_CHOICES); if (swipeRight) out.swipeChatRight = swipeRight;

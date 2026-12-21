@@ -18,15 +18,17 @@ describe("talkBandsOf", () => {
 });
 
 describe("talkScrollHideOf", () => {
-  it("ヘッダー・入力欄・帯のどれも既定オフで、帯は以前の hideBandsOnScroll のまま", () => {
-    expect(talkScrollHideOf({})).toEqual({ header: false, composer: false, bands: false });
-    expect(anyTalkScrollHide(talkScrollHideOf({}))).toBe(false);
-    expect(talkScrollHideOf({ hideBandsOnScroll: true })).toEqual({ header: false, composer: false, bands: true });
-    expect(talkScrollHideOf({ hideTalkHeaderOnScroll: true, hideComposerOnScroll: true })).toEqual({ header: true, composer: true, bands: false });
-    expect(anyTalkScrollHide(talkScrollHideOf({ hideComposerOnScroll: true }))).toBe(true);
+  it("入力欄・帯は既定オフで、帯は以前の hideBandsOnScroll のまま。ヘッダーは共通の設定（引数）に従う", () => {
+    expect(talkScrollHideOf({}, false)).toEqual({ header: false, composer: false, bands: false });
+    expect(anyTalkScrollHide(talkScrollHideOf({}, false))).toBe(false);
+    expect(talkScrollHideOf({ hideBandsOnScroll: true }, false)).toEqual({ header: false, composer: false, bands: true });
+    expect(talkScrollHideOf({ hideComposerOnScroll: true }, true)).toEqual({ header: true, composer: true, bands: false });
+    expect(anyTalkScrollHide(talkScrollHideOf({}, true))).toBe(true);
+    expect(anyTalkScrollHide(talkScrollHideOf({ hideComposerOnScroll: true }, false))).toBe(true);
   });
-  it("uiPrefs は boolean だけ残す", () => {
-    expect(sanitizeUiPrefs({ hideTalkHeaderOnScroll: true, hideComposerOnScroll: "yes" })).toEqual({ hideTalkHeaderOnScroll: true });
+  it("以前のメッセージ画面専用のヘッダーの設定（hideTalkHeaderOnScroll）は読まずに捨てる", () => {
+    expect(talkScrollHideOf({ hideTalkHeaderOnScroll: true } as Parameters<typeof talkScrollHideOf>[0], false).header).toBe(false);
+    expect(sanitizeUiPrefs({ hideTalkHeaderOnScroll: true, hideComposerOnScroll: "yes" })).toEqual({});
     expect(sanitizeUiPrefs({ hideTalkHeaderOnScroll: 1, hideComposerOnScroll: false })).toEqual({ hideComposerOnScroll: false });
   });
 });
@@ -86,8 +88,10 @@ describe("メッセージ画面の帯の画面", () => {
     expect(talk).toContain("useNavProgress(");
     expect(talk).toContain("bandScrollTop(");
   });
-  it("設定に4つの切り替えがある", () => {
+  it("設定に帯と入力欄の切り替えがあり、メッセージ画面のヘッダーは共通のヘッダーの1つで切り替える", () => {
     const settings = read("app/components/modals/SettingsModal.tsx");
-    for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll", "hideTalkHeaderOnScroll", "hideComposerOnScroll"]) expect(settings).toContain(`setUiPrefs({ ${k}: on })`);
+    for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll", "hideComposerOnScroll"]) expect(settings).toContain(`setUiPrefs({ ${k}: on })`);
+    expect(settings).not.toContain("hideTalkHeaderOnScroll");
+    expect(read("app/components/TalkView.tsx")).toContain("talkScrollHideOf(state.uiPrefs, scrollHide.homeHeader)");
   });
 });

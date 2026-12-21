@@ -3,6 +3,7 @@
 // 個人の情報を含まない見た目の設定なので、ログアウトしても残す（deviceData.ts）。
 // 保存が無い・壊れた値は「隠す」（これまでの動き）。
 // あとから足したホーム画面のヘッダー（2026-12-21 本人指示）は新しい機能なので、保存が無い・壊れた値は「隠さない」
+// ヘッダー（homeHeader）は名前はそのままで、検索・設定（2026-12-21 22:22）とメッセージ画面（2026-12-22。talkBands.ts の talkScrollHideOf）のヘッダーにも効く
 export type ScrollHideKey = "tabBar" | "navBar" | "browserToolbar" | "homeHeader";
 
 export const SCROLL_HIDE_STORAGE_KEYS: Record<ScrollHideKey, string> = {
