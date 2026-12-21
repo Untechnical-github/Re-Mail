@@ -220,7 +220,7 @@ export function useGmailDraftInbound({
     if (opts.beforeCommit && !(await opts.beforeCommit())) return "held";
     if (opts.expectNfp !== undefined && (await currentNfp(room)) !== opts.expectNfp) return "stale";
     // 件名も本文も無い下書きのためにチャットを作らない（一覧に出さない。中身は端末と Gmail に残す）
-    if (opts.newChat && hasDraftText(content)) latest.current.addDraftChat(room);
+    if (opts.newChat && hasDraftText(content, room)) latest.current.addDraftChat(room);
     if (core.isOpen(room)) {
       // 開いているチャット：入力欄を入れ替える（入力欄が整えたあとの中身を、少しあとで「保存済み」とみなす）
       setReplySubject(content.subject);
@@ -562,7 +562,7 @@ export function useGmailDraftInbound({
     void (async () => {
       const local = await localOf(room);
       const inputItem: DraftChoice[] = [];
-      if (local && hasDraftText(local.content)) {
+      if (local && hasDraftText(local.content, room)) {
         const c = local.content;
         const to = (c.recipients ?? [latest.current.partnerRecipient(room as RoomKeyStr)].filter(r => !!r))[0]?.address || "";
         const date = (await loadDraft(room))?.updatedAt || nowMs();
@@ -592,7 +592,7 @@ export function useGmailDraftInbound({
     let alive = true;
     void localOf(room).then(local => {
       if (!alive) return;
-      if ((local && hasDraftText(local.content)) || othersWithText.length >= 2) setGate(g => (g && g.room === room ? g : { room, status: "pending" }));
+      if ((local && hasDraftText(local.content, room)) || othersWithText.length >= 2) setGate(g => (g && g.room === room ? g : { room, status: "pending" }));
       else { setGate({ room, status: "done" }); pickDraft(room, othersWithText, othersWithText[0].draftId); }
     });
     return () => { alive = false; };

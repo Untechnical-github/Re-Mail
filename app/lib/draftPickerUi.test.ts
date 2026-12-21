@@ -13,7 +13,7 @@ describe("下書きを選ぶ・作成ボタン・一覧の編集／削除アイ�
 
   it("下書きが2つ以上なら、選ぶまで入力欄に何も出さず、押したら入力欄を開かずに「下書きを選ぶ」（2026-12-19 20:10 本人指示）", () => {
     const inbound = read("app/hooks/useGmailDraftInbound.ts");
-    expect(inbound).toContain('if ((local && hasDraftText(local.content)) || othersWithText.length >= 2) setGate(');
+    expect(inbound).toContain('if ((local && hasDraftText(local.content, room)) || othersWithText.length >= 2) setGate(');
     // 1つだけなら、そのまま入力欄に出す
     expect(inbound).toContain("pickDraft(room, othersWithText, othersWithText[0].draftId);");
     const composer = read("app/components/Composer.tsx");

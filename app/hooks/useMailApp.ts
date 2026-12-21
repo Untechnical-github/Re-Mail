@@ -2,6 +2,7 @@ import { useSession } from "next-auth/react";
 import { useNotifications } from "./useNotifications";
 import type { UndoWindow } from "../lib/sendUndo";
 import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type SetStateAction } from "react";
+import { setDefaultRecipientsResolver, scanDraftContent } from "../lib/drafts";
 import { applyLabelOverrides, loadLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
 import { menuHistory } from "../lib/menuHistory";
 import { isSearchEntry, searchResume } from "../lib/searchResume";
@@ -1146,7 +1147,7 @@ export function useMailApp() {
 
   // 入力欄まわり（添付・送信先・返信元と引用・送信元と署名）は useCompose.ts
   const {
-    MAX_TOTAL_ATTACHMENT_BYTES, addReplyAttachments, removeReplyAttachment, partnerRecipient, partnerAddressOf, effectiveRecipients, recipientsCustomized, partnerLabel,
+    MAX_TOTAL_ATTACHMENT_BYTES, addReplyAttachments, removeReplyAttachment, partnerRecipient, partnerAddressOf, defaultRecipientsFor, effectiveRecipients, recipientsCustomized, partnerLabel,
     askMoveForRecipients, addComposeRecipients, setComposeRecipients, removeComposeRecipient, setComposeRecipientRole, clearReplyTarget, chooseReplyTarget, getSendFrom, fetchOriginalFull,
   } = useCompose({
     session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs: roomConfigs, groupedEmails, getRoomPartner, getGroupMembers, roomAccountEmail, resolveDirectRoom, openChat, ownAddressesFor,
@@ -1154,6 +1155,15 @@ export function useMailApp() {
     replySubject, setReplySubject, setComposeDialog, currentCompose, loadCompose, insertedSignatureRef, editorLoad, carryDraftRef, addDraftChat, draftReadyRoom,
     sendAsByAccount, setSendAsByAccount, getSendAs, showInfoToast, showErrorToast, keepSignatureRef,
   });
+
+  // 下書きの送信先が既定と同じなら「変えた」とみなさない（lib/drafts.ts の hasDraftText）。登録後に、端末の下書きから一覧を作り直す
+  const defaultRecipientsRef = useRef(defaultRecipientsFor);
+  defaultRecipientsRef.current = defaultRecipientsFor;
+  useEffect(() => {
+    setDefaultRecipientsResolver(room => defaultRecipientsRef.current(room as RoomKeyStr));
+    void scanDraftContent();
+    return () => setDefaultRecipientsResolver(null);
+  }, []);
 
   // Gmail の下書きとの同期（書きかけを Gmail の下書きに保存する）は useGmailDraftSync.ts。共通設定で切れる（既定はオン）
   const gmailDrafts = useGmailDraftSync({

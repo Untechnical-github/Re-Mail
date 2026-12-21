@@ -4,7 +4,7 @@
 import localforage from "localforage";
 import type { Email } from "../types/email";
 import { decodeRoomKey } from "./roomKey";
-import { normalizeRecipients, type ComposeRecipient } from "./composeRecipients";
+import { normalizeRecipients, recipientsKey, type ComposeRecipient } from "./composeRecipients";
 import { isComposeBodyEmpty, textToComposeHtml, COMPOSE_LIMITS } from "./composeHtml";
 import { readGmailLink, type GmailDraftLink } from "./gmailDrafts";
 
@@ -57,11 +57,22 @@ export function hasDraftContent(d: Pick<ComposeDraft, "subject" | "html" | "repl
   return !!d.subject.trim() || hasBody(d.html) || !!d.replyToMessage || d.attachments.length > 0;
 }
 
+// チャットの既定の送信先（相手を To に1人、グループはメンバー全員）。useMailApp が登録する。無ければ「既定との比較」はしない
+let defaultRecipientsOf: ((room: string) => ComposeRecipient[]) | null = null;
+export function setDefaultRecipientsResolver(fn: ((room: string) => ComposeRecipient[]) | null): void {
+  defaultRecipientsOf = fn;
+}
+
 // 下書きとして画面に出す（一覧の「下書きあり」・下書きタブ・下書きを選ぶ）か：件名か本文（署名・引用を除く）が書いてある、
-// または送信先を既定から変えた（recipients が null でない）・返信元を選んだ。添付だけの下書きは出さない
-// （2026-12-19 本人指示。送信先・返信元の変更だけでも下書き扱いにしたのは 2026-12-21 本人指示）。端末の下書き自体は hasDraftContent の決まりのまま残す
-export function hasDraftText(d: Pick<ComposeDraft, "subject" | "html"> & Partial<Pick<ComposeDraft, "recipients" | "replyToMessage">>): boolean {
-  return !!d.subject.trim() || hasBody(d.html) || !!d.recipients || !!d.replyToMessage;
+// または送信先を既定から変えた・返信元を選んだ。添付だけの下書きは出さない
+// （2026-12-19 本人指示。送信先・返信元の変更だけでも下書き扱いにしたのは 2026-12-21 本人指示。
+// 保存された送信先が既定と同じ顔ぶれ・役割のときは変えていないので出さない。同日の不具合修正。room を渡したときだけ既定と比べる）。
+// 端末の下書き自体は hasDraftContent の決まりのまま残す
+export function hasDraftText(d: Pick<ComposeDraft, "subject" | "html"> & Partial<Pick<ComposeDraft, "recipients" | "recipientsBase" | "replyToMessage">>, room?: string): boolean {
+  if (d.subject.trim() || hasBody(d.html) || d.replyToMessage) return true;
+  if (!d.recipients) return false;
+  if (!room || !defaultRecipientsOf || d.recipientsBase) return true;
+  return recipientsKey(d.recipients) !== recipientsKey(defaultRecipientsOf(room));
 }
 
 // 件名か本文のある下書き（hasDraftText）があるチャット。チャット一覧の「下書きあり」と下書きタブに使う（README §14.3）。
@@ -96,7 +107,7 @@ export async function scanDraftContent(): Promise<void> {
   try { keys = (await store.keys()).slice(0, DRAFT_CONTENT_SCAN_LIMIT); } catch { return; }
   for (const room of keys) {
     const d = await loadDraft(room);
-    noteDraftContent(room, !!d && hasDraftText(d));
+    noteDraftContent(room, !!d && hasDraftText(d, room));
   }
 }
 
@@ -159,7 +170,7 @@ export function saveDraft(room: string, given: ComposeDraft): Promise<boolean> {
     }
     if (isEmptyDraft(draft) && !draft.gmail?.draftId) await store.removeItem(room);
     else await store.setItem(room, draft);
-    noteDraftContent(room, hasDraftText(draft));
+    noteDraftContent(room, hasDraftText(draft, room));
     return true;
   } catch {
     // 端末の容量不足などで保存できなかった（呼び出し側で利用者に伝える）
@@ -178,7 +189,7 @@ export function updateDraftLink(room: string, link: GmailDraftLink): Promise<voi
     const next = { ...d, gmail: link };
     if (isEmptyDraft(next) && !link.draftId) await store.removeItem(room);
     else await store.setItem(room, next);
-    noteDraftContent(room, hasDraftText(next));
+    noteDraftContent(room, hasDraftText(next, room));
   } catch { /* 書けなくても、次の保存でもう一度 Gmail と合わせる */ }
   });
 }

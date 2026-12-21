@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isEmptyDraft, hasDraftContent, hasDraftText, noteDraftContent, draftContentRooms, subscribeDraftContent } from "./drafts";
+import { isEmptyDraft, hasDraftContent, hasDraftText, setDefaultRecipientsResolver, noteDraftContent, draftContentRooms, subscribeDraftContent } from "./drafts";
 
 describe("isEmptyDraft", () => {
   const empty = { subject: "", html: "", replyToMessage: null, attachments: [] };
@@ -47,6 +47,16 @@ describe("hasDraftText", () => {
     expect(hasDraftText({ ...empty, recipients: [] })).toBe(true);
     expect(hasDraftText({ ...empty, replyToMessage: { id: "a", threadId: "", subject: "", from: "", to: "", date: "", body: "", snippet: "", labelIds: [] } })).toBe(true);
     expect(hasDraftText({ subject: " ", html: "<div>&nbsp;</div>" })).toBe(false);
+  });
+  it("既定と同じ送信先が保存されていても、変えていなければ下書き扱いにしない（room と既定の登録があるとき）", () => {
+    setDefaultRecipientsResolver(() => [{ address: "a@example.com", role: "to" }]);
+    try {
+      const same = [{ address: "A@example.com", role: "to" as const }];
+      expect(hasDraftText({ ...empty, recipients: same }, "r")).toBe(false);
+      expect(hasDraftText({ ...empty, recipients: [{ address: "a@example.com", role: "cc" }] }, "r")).toBe(true);
+      expect(hasDraftText({ ...empty, recipients: [] }, "r")).toBe(true);
+      expect(hasDraftText({ ...empty, recipients: same, recipientsBase: same }, "r")).toBe(true);
+    } finally { setDefaultRecipientsResolver(null); }
   });
 });
 
