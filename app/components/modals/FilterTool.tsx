@@ -436,11 +436,11 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                     )}
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <PickField heading={false} size="field" label="対象" className="flex-1 min-w-[8rem]" value={TEXT_FIELD_LABELS[rule.field]}>
+                    <PickField heading={false} label="対象" className="flex-1 min-w-[8rem]" value={TEXT_FIELD_LABELS[rule.field]}>
                       {(close) => <RadioGroup label="対象" value={rule.field} options={fieldOptions(rule.field).map(f => ({ value: f, label: TEXT_FIELD_LABELS[f] }))}
                         onChange={(f) => { updateRule(i, { field: f }); close(); }} />}
                     </PickField>
-                    <PickField heading={false} size="field" label="含む／含まない" className="w-36 flex-shrink-0" value={rule.mode === "contains" ? "含む" : "含まない"}>
+                    <PickField heading={false} label="含む／含まない" className="w-36 flex-shrink-0" value={rule.mode === "contains" ? "含む" : "含まない"}>
                       {(close) => <RadioGroup label="含む／含まない" value={rule.mode} options={[{ value: "contains" as const, label: "含む" }, { value: "not_contains" as const, label: "含まない" }]}
                         onChange={(m) => { updateRule(i, { mode: m }); close(); }} />}
                     </PickField>

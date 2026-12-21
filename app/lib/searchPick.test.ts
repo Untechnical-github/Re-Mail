@@ -99,8 +99,8 @@ describe("検索画面の並び（見出しの下に∨[値]）", () => {
     const kw = v.indexOf(">キーワード</div>");
     expect(kw).toBeGreaterThan(0);
     expect(v.indexOf('aria-label="キーワード"')).toBeGreaterThan(kw);
-    expect(v.indexOf('<PickField heading={false} size="field" label="対象"')).toBeGreaterThan(v.indexOf('aria-label="キーワード"'));
-    expect(v.indexOf('<PickField heading={false} size="field" label="含む／含まない"')).toBeGreaterThan(v.indexOf('label="対象"'));
+    expect(v.indexOf('<PickField heading={false} label="対象"')).toBeGreaterThan(v.indexOf('aria-label="キーワード"'));
+    expect(v.indexOf('<PickField heading={false} label="含む／含まない"')).toBeGreaterThan(v.indexOf('label="対象"'));
     expect(v).toContain('<SearchKeywordBlock ');
     expect(v).toContain('<PickField label="アドレス"');
     expect(v).toContain('<PickField label="タブ"');

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
-import { Button, Checkbox, ChevronDown, FIELD_INPUT, OptionSheet, PickField, SheetFooter, SheetHeader, ToggleRow } from "../kit";
+import { Button, Checkbox, ChevronDown, FIELD_INPUT, FIELD_PICK_SHAPE, OptionSheet, PickField, SheetFooter, SheetHeader, ToggleRow } from "../kit";
 import { ContactAccessNotice, SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { useNavProgress } from "../../hooks/useNavProgress";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
@@ -11,13 +11,13 @@ import { ROLE_LABELS, ROLE_HINTS, ROLE_SHORT, MAX_RECIPIENTS, originalParticipan
 import { CONTACT_GROUP_NAME_MAX, CONTACT_NEW_ADDRESS_MAX, cleanContactGroupName, contactGroupCheckState, membersToAdd, splitByContact, type ContactPerson } from "../../lib/contactGroups";
 import type { AccountContactGroups, ContactGroupResult, ContactMembersResult, ContactSearchResult } from "../../hooks/useContactGroups";
 
-// 選択中の宛先の行の、立場（To / Cc / Bcc）のボタン。押すとモーダルで選ぶ（2026-12-20 本人指示）
+// 選択中の宛先の行の、立場（To / Cc / Bcc）のボタン。押すとモーダルで選ぶ（2026-12-20 本人指示）。形はほかの∨の欄と同じ（FIELD_PICK_SHAPE。2026-12-21）
 function RoleButton({ role, onChange }: { role: RecipientRole; onChange: (r: RecipientRole) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" aria-label={`宛先の種類: ${ROLE_LABELS[role]}`} onClick={() => setOpen(true)}
-        className="flex-shrink-0 min-w-12 min-h-9 pointer-coarse:min-h-tap px-2.5 rounded-xl bg-sunken text-sm font-bold text-fg-2 transition hover:bg-hover inline-flex items-center justify-center gap-1">{ROLE_SHORT[role]}<ChevronDown /></button>
+        className={`${FIELD_PICK_SHAPE} flex-shrink-0 font-bold`}>{ROLE_SHORT[role]}<ChevronDown /></button>
       {open && <OptionSheet label="宛先の種類（To／Cc／Bcc）" value={role} onChange={onChange} onClose={() => setOpen(false)}
         options={(Object.keys(ROLE_LABELS) as RecipientRole[]).map(r => ({ value: r, label: ROLE_LABELS[r] }))} />}
     </>

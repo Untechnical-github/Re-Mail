@@ -4,7 +4,7 @@ import type { Email } from "../../types/email";
 import { checkPlusAlias, plusAliasParts, sanitizePlusTag, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import type { GmailLabel, LabelState } from "../../lib/gmailLabels";
-import { FIELD_BOX, FIELD_INPUT, RadioGroup, RadioMark } from "../kit";
+import { FIELD_BOX, FIELD_INPUT, CheckMark, RadioGroup, RadioMark } from "../kit";
 
 // タブに出すアカウントの短い名前（名前があれば名前、無ければアドレスの @ より前）
 export function accountTabLabel(account: string, name?: string): string {
@@ -196,8 +196,9 @@ export function LabelDot({ label }: { label: GmailLabel }) {
 }
 
 // ユーザーのラベルの一覧（ラベルを選ぶ画面）。stateOf で各ラベルのチェックの状態、onToggle で押したとき。
-// 見た目と部品は作成画面の差出人の選択（RadioGroup の行・RadioMark）と同じにする（色の印は出さない。2026-12-20 本人指示）。
-// 複数を選べるので、行は role="checkbox"。一部のメールにだけ付いているものは丸の中に横線（RadioMark の mixed）
+// 行の形は作成画面の差出人の選択（RadioGroup の行）と同じにする（色の印は出さない。2026-12-20 本人指示）。
+// 複数を選べるので、行は role="checkbox" で印は左のチェックボックス（CheckMark。2026-12-21 本人指示で複数選択はチェックボックスに統一）。
+// 一部のメールにだけ付いているものは四角の中に横線（CheckMark の some）
 export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { labels: GmailLabel[]; stateOf: (id: string) => LabelState; onToggle: (id: string) => void; disabled?: boolean }) {
   const [term, setTerm] = useState("");
   const t = term.trim().toLowerCase();
@@ -216,7 +217,7 @@ export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { label
           return (
             <button key={l.id} type="button" role="checkbox" aria-checked={st === "all" ? true : st === "some" ? "mixed" : false} disabled={disabled} onClick={() => onToggle(l.id)}
               className="flex items-center gap-3 min-h-9 pointer-coarse:min-h-tap text-left text-base text-fg-2 disabled:opacity-40">
-              <RadioMark on={st === "all"} mixed={st === "some"} />
+              <CheckMark state={st} />
               <span className="min-w-0 break-all">{l.name}</span>
             </button>
           );
@@ -226,14 +227,14 @@ export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { label
   );
 }
 
-// 新しいラベルの名前の入力欄。見た目は作成画面の「エイリアスを指定」の行（PlusAliasRow）と同じ（左の丸・横いっぱいの灰色の入力。ボタンは無い）。
-// 名前を打つと丸が付き、画面の「適用」でラベルを作って付ける（Gmail の labels.create。2026-12-20 本人指示で「作成して付ける」ボタンを廃止）。
+// 新しいラベルの名前の入力欄。見た目は作成画面の「エイリアスを指定」の行（PlusAliasRow）と同じ（左の印・横いっぱいの灰色の入力。ボタンは無い）。
+// ラベルは複数選べるので、左の印はほかのラベルの行と同じチェックボックス（2026-12-21）。名前を打つとチェックが付き、画面の「適用」でラベルを作って付ける（Gmail の labels.create。2026-12-20 本人指示で「作成して付ける」ボタンを廃止）。
 // Enter は onSubmit（適用と同じ）
 export function NewLabelInput({ id, value, onChange, onSubmit, error, disabled }: { id: string; value: string; onChange: (v: string) => void; onSubmit: () => void; error?: string | null; disabled?: boolean }) {
   return (
     <div className={`min-h-9 pointer-coarse:min-h-tap py-1 ${disabled ? "opacity-40" : ""}`}>
       <div className="flex items-center gap-3">
-        <RadioMark as="label" htmlFor={id} on={!!value.trim()} />
+        <label aria-hidden="true" htmlFor={id} className="inline-flex flex-shrink-0"><CheckMark state={!!value.trim()} /></label>
         <div className={`${FIELD_BOX} flex-1`}>
           <input id={id} value={value} onChange={(e) => onChange(e.target.value)} maxLength={225} placeholder="新しいラベルの名前" disabled={disabled}
             aria-label="新しいラベルの名前（適用で作って付けます）"

@@ -32,10 +32,10 @@ export function KeywordFields<F extends string>({ keyword, onKeyword, field, onF
         {trailing}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <PickField heading={false} size="field" label="対象" className="flex-1 min-w-[8rem]" value={fieldOptions.find(o => o.value === field)?.label || field}>
+        <PickField heading={false} label="対象" className="flex-1 min-w-[8rem]" value={fieldOptions.find(o => o.value === field)?.label || field}>
           {(close) => <RadioGroup label="対象" value={field} options={fieldOptions} onChange={(v) => { onField(v); close(); }} />}
         </PickField>
-        <PickField heading={false} size="field" label="含む／含まない" className="w-36 flex-shrink-0" value={mode === "contains" ? "含む" : "含まない"}>
+        <PickField heading={false} label="含む／含まない" className="w-36 flex-shrink-0" value={mode === "contains" ? "含む" : "含まない"}>
           {(close) => <RadioGroup label="含む／含まない" value={mode} options={[{ value: "contains", label: "含む" }, { value: "not_contains", label: "含まない" }]} onChange={(v) => { onMode(v); close(); }} />}
         </PickField>
       </div>
@@ -146,11 +146,11 @@ export function SearchKeywordBlock({ keyword, onKeyword, targetPick, onTargetPic
         onKeyDown={onEnter ? (e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } } : undefined}
         placeholder="キーワードを入力..." aria-label="キーワード" className={FIELD_INPUT} />
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <PickField heading={false} size="field" label="対象" className="flex-1 min-w-[8rem]" value={pickSummary(targetPick, targetChoices, t => SEARCH_TARGET_LABELS[t])}
+        <PickField heading={false} label="対象" className="flex-1 min-w-[8rem]" value={pickSummary(targetPick, targetChoices, t => SEARCH_TARGET_LABELS[t])}
           footnote="選んだ対象のどれかに含む（含まないなら、どれにも含まない）ものを出します">
           <CheckList label="対象" options={targetChoices.map(t => ({ value: t, label: SEARCH_TARGET_LABELS[t] }))} picked={targets} onToggle={(t) => onTargetPick(togglePick(targetPick, targetChoices, t))} />
         </PickField>
-        <PickField heading={false} size="field" label="含む／含まない" className="w-36 flex-shrink-0" value={SEARCH_MODE_LABELS[mode]}>
+        <PickField heading={false} label="含む／含まない" className="w-36 flex-shrink-0" value={SEARCH_MODE_LABELS[mode]}>
           {(close) => <RadioGroup label="含む／含まない" value={mode} options={(["contains", "not_contains"] as const).map(m => ({ value: m, label: SEARCH_MODE_LABELS[m] }))} onChange={(m) => { onMode(m); close(); }} />}
         </PickField>
       </div>

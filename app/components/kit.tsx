@@ -143,11 +143,10 @@ export function Checkbox({ checked, onChange, label, disabled, className }: { ch
 
 // ---- ラジオ ----
 // 見た目だけのラジオの印（押せる行の中に置く）。ラジオの大きさはここだけで決める（チェックボックスの CheckMark と同じ大きさ）
-// mixed は複数のメールのうち一部にだけ当てはまる（ラベルの画面。丸の中に横線を出す）
-export function RadioMark({ on, mixed, as: Tag = "span", htmlFor }: { on: boolean; mixed?: boolean; as?: "span" | "label"; htmlFor?: string }) {
+export function RadioMark({ on, as: Tag = "span", htmlFor }: { on: boolean; as?: "span" | "label"; htmlFor?: string }) {
   return (
-    <Tag aria-hidden="true" htmlFor={htmlFor} className={cx("inline-flex items-center justify-center w-6 h-6 rounded-full border-2 flex-shrink-0 transition-colors", on || mixed ? "border-primary" : "border-line-strong")}>
-      {on ? <span className="w-3 h-3 rounded-full bg-primary" /> : mixed && <span className="w-3 h-0.5 rounded-full bg-primary" />}
+    <Tag aria-hidden="true" htmlFor={htmlFor} className={cx("inline-flex items-center justify-center w-6 h-6 rounded-full border-2 flex-shrink-0 transition-colors", on ? "border-primary" : "border-line-strong")}>
+      {on && <span className="w-3 h-3 rounded-full bg-primary" />}
     </Tag>
   );
 }
@@ -355,10 +354,16 @@ export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]",
 }
 
 // 1行の入力欄の見た目（どの画面の入力欄もこれに揃える。高さ48px・文字16px・丸い形・フォーカスの輪。2026-12-20 本人指示で全入力欄を同じ形・同じ高さに）。
-// FIELD_SHAPE は幅を決めない形だけ（数の欄など幅の狭い欄に使う）。FIELD_BOX は前に文字を置く欄の外枠（中の input は枠なし・背景なし）
-export const FIELD_SHAPE = "min-w-0 bg-sunken text-base text-fg-2 px-4 min-h-12 rounded-full focus:outline-none focus:ring-2 focus:ring-primary";
+// FIELD_SHAPE は幅を決めない形だけ（数の欄など幅の狭い欄に使う）。FIELD_BOX は前に文字を置く欄の外枠（中の input は枠なし・背景なし）。
+// FIELD_PICK は選択肢を選ぶ∨の欄（Select・PickField・DatePicker。幅を決めない形だけは FIELD_PICK_SHAPE）。高さ・丸み・文字の大きさ・余白・背景は入力欄と同じ FIELD_BASE（2026-12-21 本人指示で入力欄と∨の欄を揃える）
+const FIELD_BASE = "min-w-0 bg-sunken text-base text-fg-2 px-4 min-h-12 rounded-full";
+export const FIELD_SHAPE = `${FIELD_BASE} focus:outline-none focus:ring-2 focus:ring-primary`;
 export const FIELD_INPUT = `w-full ${FIELD_SHAPE}`;
-export const FIELD_BOX = "min-w-0 flex items-center bg-sunken text-base text-fg-2 px-4 min-h-12 rounded-full focus-within:ring-2 focus-within:ring-primary";
+export const FIELD_BOX = `${FIELD_BASE} flex items-center focus-within:ring-2 focus-within:ring-primary`;
+export const FIELD_PICK_SHAPE = `${FIELD_BASE} flex items-center justify-between gap-2 text-left transition hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40`;
+export const FIELD_PICK = `w-full ${FIELD_PICK_SHAPE}`;
+// 複数行の欄（署名・自動返信の本文）。文字の大きさ・余白・背景・フォーカスの輪は1行の欄と同じで、丸みだけ行が増えても崩れない角丸にする
+export const FIELD_AREA = "w-full min-w-0 bg-sunken text-base text-fg-2 px-4 py-3 min-h-12 rounded-3xl focus:outline-none focus:ring-2 focus:ring-primary";
 
 // 端末の「戻る」キーで、開いているメニュー・シートだけを閉じる（app/lib/menuHistory.ts。開くと履歴を1つ積み、閉じたら戻す）
 function useBackCloses(open: boolean, onClose: () => void, enabled = true) {
@@ -406,6 +411,7 @@ export function Menu({ open = true, onClose, items, label }: { open?: boolean; o
 }
 
 // ---- 選択肢のシート（選択の押した先。スマホは下から、PC は中央。searchable なら上に検索欄を出す〔選択肢が多いもの〕） ----
+// 選んでいるものは左のラジオボタン（RadioMark）で示す（2026-12-21 本人指示で右端のチェックを廃止）
 const optionText = <T extends string>(o: ChoiceOption<T>): string => o.text ?? (typeof o.label === "string" ? o.label : "");
 export function OptionSheet<T extends string>({ onClose, label, options, value, onChange, searchable = false, z = "z-[95]" }: { onClose: () => void; label: string; options: readonly ChoiceOption<T>[]; value: T; onChange: (v: T) => void; searchable?: boolean; z?: string }) {
   const [query, setQuery] = useState("");
@@ -443,9 +449,9 @@ export function OptionSheet<T extends string>({ onClose, label, options, value, 
               <li key={o.value} role="presentation">
                 <button ref={el => { refs.current[i] = el; }} type="button" role="option" aria-selected={on} disabled={o.disabled}
                   onClick={() => { onChange(o.value); onClose(); }}
-                  className={cx("w-full flex items-center justify-between gap-3 min-h-tap px-3 rounded-xl text-sm text-left transition hover:bg-hover focus-visible:bg-hover disabled:opacity-40", on ? "text-primary font-bold" : "text-fg-2")}>
+                  className="w-full flex items-center gap-3 min-h-tap px-3 rounded-xl text-base text-fg-2 text-left transition hover:bg-hover focus-visible:bg-hover disabled:opacity-40">
+                  <RadioMark on={on} />
                   <span className="min-w-0 truncate">{o.label}</span>
-                  {on && <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 8.5l3 3 6-7" /></svg>}
                 </button>
               </li>
             );
@@ -468,11 +474,11 @@ export function MultiPickRow({ label, value, children, footnote }: { label: stri
   return (
     <>
       <button ref={buttonRef} type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
-        className="w-full flex items-center justify-between gap-2 min-h-tap px-3 rounded-xl bg-surface-2 text-sm text-fg-2 hover:bg-hover transition">
+        className={FIELD_PICK}>
         <span className="font-bold">{label}</span>
-        <span className="flex items-center gap-2 min-w-0 text-xs text-muted">
+        <span className="flex items-center gap-2 min-w-0 text-muted">
           <span className="truncate">{value}</span>
-          <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4" /></svg>
+          <ChevronDown />
         </span>
       </button>
       {open && (
@@ -491,9 +497,9 @@ export function MultiPickRow({ label, value, children, footnote }: { label: stri
 
 // ---- ∨[値] の選択（検索の条件。2026-12-16）。見出しを上に置き、その下の∨を押すと MultiPickRow と同じ「モーダルの上のモーダル」で選ぶ ----
 // × と「決定」はこのモーダルだけを閉じる（下の検索は閉じない）。選ぶとすぐ反映する。children に関数を渡すと閉じる関数を受け取る（ラジオは選ぶと閉じる）。
-// heading が false なら見出しを出さない（キーワードの欄の下の対象・含む／含まない）
-export function PickField({ label, value, children, footnote, heading = true, size = "md", className }: {
-  label: string; value: string; children: ReactNode | ((close: () => void) => ReactNode); footnote?: ReactNode; heading?: boolean; size?: "md" | "field"; className?: string;
+// heading が false なら見出しを出さない（キーワードの欄の下の対象・含む／含まない）。∨の欄は入力欄と同じ形（FIELD_PICK）
+export function PickField({ label, value, children, footnote, heading = true, className }: {
+  label: string; value: string; children: ReactNode | ((close: () => void) => ReactNode); footnote?: ReactNode; heading?: boolean; className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -503,10 +509,9 @@ export function PickField({ label, value, children, footnote, heading = true, si
     <div className={className}>
       {heading && <div className="text-xs font-bold text-muted mb-1">{label}</div>}
       <button ref={buttonRef} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${value}`} onClick={() => setOpen(true)}
-        className={cx("w-full flex items-center justify-between gap-2 bg-sunken text-fg-2 text-left transition hover:bg-hover",
-          size === "field" ? "min-h-12 px-4 rounded-full text-base focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" : "min-h-9 pointer-coarse:min-h-tap px-3 rounded-xl text-sm")}>
+        className={FIELD_PICK}>
         <span className="min-w-0 truncate">{value}</span>
-        <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4" /></svg>
+        <ChevronDown />
       </button>
       {open && (
         <Sheet onClose={close} label={label} z="z-[95]" page portal>
@@ -542,8 +547,8 @@ export function CheckList<T extends string>({ options, picked, onToggle, label }
 }
 
 // ---- 選択（ドロップダウンの代わり。押すとスマホは下からのシート、PC はボタンの下に一覧を出す。searchable なら両方とも検索できるシート） ----
-// size が "field" のときは、入力欄（FIELD_INPUT）と同じ高さ・丸み・文字の大きさ（テキスト条件の対象・含む／含まない）
-export function Select<T extends string>({ value, options, onChange, label, disabled, className, searchable = false, size = "md" }: { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label: string; disabled?: boolean; className?: string; searchable?: boolean; size?: "md" | "field" }) {
+// ボタンは入力欄と同じ形（FIELD_PICK）。一覧は選んでいるものを左のラジオボタンで示す
+export function Select<T extends string>({ value, options, onChange, label, disabled, className, searchable = false }: { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label: string; disabled?: boolean; className?: string; searchable?: boolean }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const listId = useId();
@@ -593,10 +598,10 @@ export function Select<T extends string>({ value, options, onChange, label, disa
         return (
           <li key={o.value} role="option" aria-selected={on} aria-disabled={o.disabled || undefined}
             onClick={() => pick(i)} onPointerEnter={() => setActive(i)}
-            className={cx("flex items-center justify-between gap-3 min-h-10 pointer-coarse:min-h-tap px-3 rounded-lg text-sm cursor-pointer",
-              o.disabled ? "opacity-40 cursor-default" : i === active ? "bg-hover" : "", on ? "text-primary font-bold" : "text-fg-2")}>
+            className={cx("flex items-center gap-3 min-h-10 pointer-coarse:min-h-tap px-3 rounded-lg text-base text-fg-2 cursor-pointer",
+              o.disabled ? "opacity-40 cursor-default" : i === active ? "bg-hover" : "")}>
+            <RadioMark on={on} />
             <span className="min-w-0 truncate">{o.label}</span>
-            {on && <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 8.5l3 3 6-7" /></svg>}
           </li>
         );
       })}
@@ -606,10 +611,9 @@ export function Select<T extends string>({ value, options, onChange, label, disa
     <div ref={wrapRef} className={cx("relative", className)}>
       <button ref={buttonRef} type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-label={label}
         onClick={() => (open ? close() : openList())} onKeyDown={onKeyDown}
-        className={cx("w-full flex items-center justify-between gap-2 bg-sunken text-fg-2 text-left transition hover:bg-hover disabled:opacity-40",
-          size === "field" ? "min-h-12 px-4 rounded-full text-base focus:outline-none focus-visible:ring-2 focus-visible:ring-primary" : "min-h-9 pointer-coarse:min-h-tap px-3 rounded-xl text-sm")}>
+        className={FIELD_PICK}>
         <span className="min-w-0 truncate">{current?.label ?? ""}</span>
-        <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("w-4 h-4 flex-shrink-0 text-muted transition-transform", open && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4" /></svg>
+        <ChevronDown open={open} />
       </button>
       {open && modal && <OptionSheet label={label} options={options} value={value} onChange={onChange} onClose={close} searchable={searchable} />}
       {open && !modal && (
@@ -694,7 +698,7 @@ export function RowIcon({ name }: { name: RowIconName; color?: RowIconColor }) {
 
 // 行の右端の印（2026-12-18 本人指示で統一）：同じモーダルの中で画面が進むときは ＞、新たにモーダルが表示されるときは ∨
 const Chevron = () => <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0 text-faint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3l5 5-5 5" /></svg>;
-export const ChevronDown = () => <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0 text-faint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6l5 5 5-5" /></svg>;
+export const ChevronDown = ({ open = false }: { open?: boolean }) => <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("w-4 h-4 flex-shrink-0 text-faint transition-transform", open && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6l5 5 5-5" /></svg>;
 
 type RowBase = { icon?: ReactNode; title: ReactNode; desc?: ReactNode; danger?: boolean; disabled?: boolean; className?: string };
 const ROW_BODY = "w-full flex items-center gap-3 min-h-[56px] px-4 py-2 text-left";
@@ -824,8 +828,8 @@ export function DatePicker({ value, onChange, label, min, max, placeholder = "�
   return (
     <>
       <button ref={buttonRef} type="button" disabled={disabled} aria-haspopup="dialog" aria-label={`${label}：${text || placeholder}`} onClick={() => setOpen(true)}
-        className={cx("w-full flex items-center justify-between gap-2 min-h-9 pointer-coarse:min-h-tap px-3 rounded-xl bg-sunken text-sm text-left transition hover:bg-hover disabled:opacity-40", text ? "text-fg-2" : "text-faint", className)}>
-        <span className="min-w-0 truncate">{text || placeholder}</span>
+        className={cx(FIELD_PICK, className)}>
+        <span className={cx("min-w-0 truncate", !text && "text-faint")}>{text || placeholder}</span>
         <span className="flex items-center gap-1 flex-shrink-0">
           <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ROW_ICON_PATHS.calendar} /></svg>
           {/* 押すと新たにモーダルが出るので ∨（2026-12-18 統一） */}

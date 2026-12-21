@@ -19,6 +19,9 @@ const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.Compos
 // 書式のツールバー（「Aa」で開くすべての書式）を出すか。2026-12-14 に一旦やめた（README §14.4）。部品（ComposeEditor の fullBar）は残してある。
 // 貼り付けた書式（太字・リンク・箇条書きなど）は、今までどおり安全化して残し、HTML パートとして送る
 const FORMAT_TOOLBAR_ENABLED = false;
+// 送信スペースの欄（送信元・送信先・返信元の∨と件名の入力）の枠・丸み・文字の大きさ・背景。画面を取らないようほかの画面の欄（FIELD_INPUT）より低いまま、
+// この4つは同じにする（2026-12-21 本人指示で入力欄と∨の欄を揃える。∨の欄は小さい文字だった）
+const COMPOSE_FIELD_FRAME = "bg-surface rounded-xl text-sm mb-1.5 border border-line";
 
 // 送信取り消しの帯：「n秒後に送信します」と「取り消す」。秒は1秒ごとに数え直す
 function SendUndoBanner({ until, onCancel }: { until: number; onCancel: () => void }) {
@@ -80,7 +83,7 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                           actions.setModal({ type: "select_send_account", targetMode: "current_chat", targets: [] });
                           window.history.pushState({ action: "modal" }, "", window.location.href);
                         }}
-                        className={`w-full flex items-center gap-2 bg-surface text-fg-3 min-h-10 px-3 py-1.5 rounded-xl text-xs mb-1.5 border border-line text-left transition ${canSwitch ? "hover:bg-hover" : "cursor-default"}`}
+                        className={`w-full flex items-center gap-2 ${COMPOSE_FIELD_FRAME} text-fg-3 min-h-10 px-3 py-1.5 text-left transition ${canSwitch ? "hover:bg-hover" : "cursor-default"}`}
                       >
                         <span className="text-muted flex-shrink-0">送信元:</span>
                         {/* eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ） */}
@@ -103,7 +106,7 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                   )}
                   {/* 送信先：押すと「送信先を追加」モーダルを直接開く（2026-12-20 本人指示）。中身は作成の宛先画面と同じで、候補はチェックボックス */}
                   {showComposeExtras && (
-                    <div className="bg-surface text-fg-3 rounded-xl text-xs mb-1.5 border border-line">
+                    <div className={`${COMPOSE_FIELD_FRAME} text-fg-3`}>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -123,7 +126,7 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                     </div>
                   )}
                   {showComposeExtras && (
-                  <div className="flex items-center bg-surface text-fg-3 rounded-xl text-xs mb-1.5 border border-line">
+                  <div className={`flex items-center ${COMPOSE_FIELD_FRAME} text-fg-3`}>
                     {/* 欄を押すと返信元を選ぶ画面を開く */}
                     <button
                       type="button"
@@ -151,7 +154,7 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                   </div>
                   )}
                   {/* 件名。返信元を選んでいても変えられる（2026-12-20 本人指示。選ぶと「Re: 元の件名」が入る。空のまま送ると「Re: 元の件名」） */}
-                  {showComposeExtras && <input type="text" placeholder={state.replyToMessage ? replySubjectFor(state.replyToMessage.subject || "") : "件名 (省略可)"} aria-label="件名" value={state.replySubject} onChange={(e) => actions.setReplySubject(e.target.value)} onClick={(e) => e.stopPropagation()} className="w-full text-sm px-3 min-h-10 mb-1.5 bg-surface rounded-xl border border-line text-fg focus:outline-none focus:border-primary placeholder-faint font-medium" />}
+                  {showComposeExtras && <input type="text" placeholder={state.replyToMessage ? replySubjectFor(state.replyToMessage.subject || "") : "件名 (省略可)"} aria-label="件名" value={state.replySubject} onChange={(e) => actions.setReplySubject(e.target.value)} onClick={(e) => e.stopPropagation()} className={`w-full px-3 min-h-10 ${COMPOSE_FIELD_FRAME} text-fg focus:outline-none focus:border-primary placeholder-faint font-medium`} />}
                   {/* 返信の件名を書き換えたとき：純正 Gmail の「件名を編集」と同じく、相手や自分の Gmail で別のスレッドになることがあるのを送る前に伝える（絶対ルール2） */}
                   {showComposeExtras && state.replyToMessage && replySubjectEdited(state.replySubject, state.replyToMessage.subject || "") && (
                     <div className="text-[11px] text-muted mb-1.5 px-2">件名を変えると、Gmail では別のスレッドとして表示されることがあります（純正 Gmail で件名を編集したときと同じ）</div>

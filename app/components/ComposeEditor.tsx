@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { ComposeEditorController, editorSrcDoc, type EditorFormatState, type InlineImage } from "../lib/composeEditor";
-import { Button, FIELD_INPUT, Sheet, SheetFooter, SheetPage } from "./kit";
+import { Button, FIELD_INPUT, RadioMark, Sheet, SheetFooter, SheetPage } from "./kit";
 import { GMAIL_COLORS, GMAIL_FONTS, GMAIL_SIZES, type ImageSizeMode } from "../lib/composeHtml";
 
 export type ComposeEditorApi = {
@@ -235,12 +235,12 @@ export function ComposeEditor(props: Props) {
         <div className="flex flex-wrap items-center gap-0.5 mb-1 pb-1 border-b border-line" role="toolbar" aria-label="書式">
           <Menu label="フォント" current={currentFont}>
             {(close) => GMAIL_FONTS.map(f => (
-              <button key={f.label} type="button" role="menuitemradio" aria-checked={currentFont === f.label} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); run(x => x.setFont(f.face)); close(); }} className="block w-full text-left px-2 py-1 rounded text-sm text-fg-2 hover:bg-active" style={{ fontFamily: f.face }}>{f.label}</button>
+              <button key={f.label} type="button" role="menuitemradio" aria-checked={currentFont === f.label} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); run(x => x.setFont(f.face)); close(); }} className="flex items-center gap-2 w-full text-left px-2 py-1 rounded text-sm text-fg-2 hover:bg-active" style={{ fontFamily: f.face }}><RadioMark on={currentFont === f.label} />{f.label}</button>
             ))}
           </Menu>
           <Menu label="文字の大きさ" current={currentSize}>
             {(close) => GMAIL_SIZES.map(s => (
-              <button key={s.label} type="button" role="menuitemradio" aria-checked={currentSize === s.label} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); run(x => x.setSize(s.size)); close(); }} className="block w-full text-left px-2 py-1 rounded text-fg-2 hover:bg-active">{s.label}</button>
+              <button key={s.label} type="button" role="menuitemradio" aria-checked={currentSize === s.label} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); run(x => x.setSize(s.size)); close(); }} className="flex items-center gap-2 w-full text-left px-2 py-1 rounded text-fg-2 hover:bg-active"><RadioMark on={currentSize === s.label} />{s.label}</button>
             ))}
           </Menu>
           <Btn label="太字（Ctrl+B）" active={fmt.bold} onClick={() => run(x => x.exec("bold"))}><b>B</b></Btn>
