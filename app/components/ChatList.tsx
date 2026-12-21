@@ -18,6 +18,7 @@ import { contactTabDisplayName } from "../lib/contactTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, documentSlidePreview, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
 import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, dragSelectRange, extendDragSelectVisited, edgeScrollStep, chatSwipeAct, chatSwipeOffset, chatSwipeEnd, type ChatSwipeAct } from "../lib/chatListUi";
+import { selectionInput } from "../lib/selectionInput";
 import { DEFAULT_CHAT_SWIPE, effectiveSwipeMode, orderByKeys } from "../lib/uiPrefs";
 import { setScrollTopOf } from "../lib/scrollPosition";
 import type { ChatListTab } from "../lib/filterMatch";
@@ -99,6 +100,8 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   const overlayOpen = !!(state.modal || state.emailModal || state.attachmentModal || state.composeDialog || state.sendConfirm);
   const showComposeFab = shouldShowComposeFab({ isMobile: state.isMobile, selectedSender: state.selectedSender, selectionMode: state.selectionMode, overlayOpen });
   const inChatSelection = state.selectionMode.startsWith("chat_");
+  // 選択の仕組み（マウスがあれば左のチェック、無ければ長押し＋アバターのチェック。画面の幅では決めない。selectionInput.ts）
+  const selectInput = selectionInput(state.hasMouse);
   // 一覧の横スライドの動作（共通設定 uiPrefs.swipeTabs。既定はアドレスタブ）。種類タブを選んだときは種類のタブ（個人／グループ…）が切り替わる。
   // ナビゲーションバーはホーム→検索→設定へ移り（新しいUIだけ。useNavSwipe.ts）、チャットの操作は行を右・左へ動かして選んだ操作をする（2026-12-19）
   const swipeMode = effectiveSwipeMode(state.uiPrefs.swipeTabs, newUi);
@@ -363,7 +366,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     const target = e.target as Element;
     const room = (target.closest<HTMLElement>("[data-row-room]")?.dataset.rowRoom || null) as RoomKeyStr | null;
     const rowEl = target.closest<HTMLElement>("[data-row-content]");
-    if (rowEl && room && !state.hasMouse) longPressRef.current = setTimeout(() => { longPressRef.current = null; onLongPress(room, t.clientX, t.clientY); }, LONG_PRESS_MS);
+    if (rowEl && room && selectInput.longPress) longPressRef.current = setTimeout(() => { longPressRef.current = null; onLongPress(room, t.clientX, t.clientY); }, LONG_PRESS_MS);
     navSwipe.onTouchStart(e);
     if (canRowSwipe) {
       // メールの無い行（新規作成中・空のグループ）と、戻りきっていない行は動かさない
@@ -511,9 +514,9 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
 
     const isActionGrayedOut = isMoveGrayedOut || isPinGrayedOut || isDeleteGrayedOut;
 
-    // チェックはPC（マウスのある端末。押すと選択モードに入る）だけ左に出す。スマホは左にボタンを足さず、
-    // 選んだ行のアバター自体をチェックに変える（選択前後で行の位置・幅が変わらない。2026-12-17）
-    const showCheck = !state.isMobile && (inChatSelection || state.hasMouse);
+    // チェックはマウスのある端末だけ左に出す（押すと選択モードに入る）。マウスの無い端末（スマホ・タブレット）は左にボタンを足さず、
+    // 選んだ行のアバター自体をチェックに変える（選択前後で行の位置・幅が変わらない。2026-12-17。判定は 2026-12-21 に画面の幅からマウスの有無へ）
+    const showCheck = selectInput.checkbox;
 
     const name = actions.roomDisplayName(sender);
     const stateClass = isActionGrayedOut ? "opacity-30 pointer-events-none grayscale" : "";
@@ -574,7 +577,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
           )}
           {/* ピン留めの印はアバターの右下にアクセントの紫の丸で重ねる（2026-12-19 本人指示） */}
           <span className="relative flex-shrink-0">
-            <Avatar name={name} selected={state.isMobile && inChatSelection && isSelected} className="w-12 h-12 pointer-coarse:w-[52px] pointer-coarse:h-[52px] text-lg" />
+            <Avatar name={name} selected={selectInput.avatarCheck && inChatSelection && isSelected} className="w-12 h-12 pointer-coarse:w-[52px] pointer-coarse:h-[52px] text-lg" />
             {config?.isPinned && (
               <span title="ピン留め" className="absolute -right-0.5 -bottom-0.5 w-5 h-5 rounded-full bg-primary text-white ring-2 ring-surface flex items-center justify-center">
                 <PinIcon className="w-3 h-3" />

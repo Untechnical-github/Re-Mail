@@ -73,6 +73,7 @@ import { parseAddress } from "../lib/mime";
 import { ACCOUNT_TAB_STORAGE_KEY, ALL_ACCOUNT_TAB, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, sameAccount, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, parseAccountTabKey, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
 import { isShownEmail, resolveBoxes, boxDisplayMode, type BoxesResolver } from "../lib/visibleBoxes";
 import { getFindBarBoxKey } from "../lib/filterMatch";
+import { MOUSE_QUERY } from "../lib/selectionInput";
 
 // 入力欄の確認画面（送信先を外す・チャットを移る・送信先を置き換える・返信／全員に返信・引用の注意）
 export type ComposeDialog =
@@ -634,7 +635,8 @@ export function useMailApp() {
   });
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia('(pointer: fine)');
+    // マウスの有無（選択の仕組みの共通の判定。selectionInput.ts）
+    const mediaQuery = window.matchMedia(MOUSE_QUERY);
     setHasMouse(mediaQuery.matches);
     const handler = (e: MediaQueryListEvent) => setHasMouse(e.matches);
     mediaQuery.addEventListener('change', handler);

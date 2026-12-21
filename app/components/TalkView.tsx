@@ -27,6 +27,7 @@ import { attachmentCacheKey } from "../lib/attachmentCache";
 import { swipeAxis } from "../lib/accountTabs";
 import { markProgrammaticDocumentScroll } from "../lib/scrollPosition";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../lib/chatListUi";
+import { selectionInput } from "../lib/selectionInput";
 import { mailBodyModeOf } from "../lib/syncedSettings";
 import { cleanseBody } from "../lib/messageParse";
 import { backSwipeEnd, backSwipeOffset, bubbleCornerClass, mailExcerpt, REPLY_TRIGGER, replySwipeEnd, replySwipeOffset, talkSwipeOwner } from "../lib/talkUi";
@@ -246,6 +247,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     return () => window.removeEventListener("scroll", onScroll);
   }, [documentScroll]);
   const inMsgSelection = state.selectionMode.startsWith("msg_");
+  // 選択の仕組み（マウスがあれば左のチェック、無ければ長押し＋アバターのチェック。画面の幅では決めない。selectionInput.ts）
+  const selectInput = selectionInput(state.hasMouse);
   // 吹き出しのスワイプ・長押しのメニュー・端からの戻るは、選択モード中は効かせない
   const gestures = state.selectionMode === "none";
   // メールの選択を外したら、選んでいた文字の選択も外す（次に選んだとき前の文字選択が残らないように。2026-12-19 本人指示）
@@ -257,7 +260,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   // 吹き出しの文字を選べるか。タッチ端末では長押しを選択モードに使うので、選択モードの外では文字を選ばせない。
   // 選択モード中は長押しで選択を外さず、文字を選んでコピーできるようにする（2026-12-19 本人指示）。
   // iOS Safari は user-select:none・-webkit-touch-callout:none でも長押しで文字が選ばれることが多い（ブラウザの制約）
-  const bubbleTextSelectable = state.hasMouse || inMsgSelection;
+  const bubbleTextSelectable = !selectInput.longPress || inMsgSelection;
 
   const mainRef = useRef<HTMLElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
@@ -315,7 +318,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     const bubbleEl = target.closest<HTMLElement>("[data-bubble-id]");
     const msgId = bubbleEl?.dataset.bubbleId || null;
     const selecting = !!bubbleEl && hasTextSelectionIn(bubbleEl);
-    if (bubbleEl && msgId && !state.hasMouse && !inMsgSelection && !selecting && !target.closest(INTERACTIVE)) {
+    if (bubbleEl && msgId && selectInput.longPress && !inMsgSelection && !selecting && !target.closest(INTERACTIVE)) {
       longPressRef.current = setTimeout(() => { longPressRef.current = null; onLongPress(msgId, bubbleEl); }, LONG_PRESS_MS);
     }
     const rect = main.getBoundingClientRect();
@@ -551,7 +554,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                     const senderName = email.from.split("<")[0].replace(/"/g, "").trim() || "Unknown";
                     const dateText = new Date(email.date).toLocaleString("ja-JP", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
                     // 選択モード中もアバターは消さない。スマホは選んだものだけチェックに変え、PCはアバターのまま左にチェックを出す（2026-12-17）
-                    const partnerAvatar = !isMe && <Avatar name={senderName} selected={state.isMobile && inMsgSelection && isSelected} className="w-8 h-8 text-sm mb-6" />;
+                    const partnerAvatar = !isMe && <Avatar name={senderName} selected={selectInput.avatarCheck && inMsgSelection && isSelected} className="w-8 h-8 text-sm mb-6" />;
 
                     // 表示中の場所（受信箱＋送信済み）のメールか。ほかの場所のメールは、読み込みボタンを押すまで中身を出さない
                     // 「完全に非表示」の場所のメールは、出さず読み込みボタンも出さない（共通設定。README §13.2）
@@ -622,8 +625,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                     const starred = isStarred(email);
                     const important = isImportant(email);
                     const hasMarks = starred || important || userLabels.length > 0;
-                    // チェックはPC（マウスのある端末。押すと選択モードに入る）だけ左に出す。スマホはアバターをチェックに変える（自分の吹き出しは左端に重ねて出し、位置を動かさない）
-                    const showCheck = !state.isMobile && (inMsgSelection || state.hasMouse);
+                    // チェックはマウスのある端末だけ左に出す（押すと選択モードに入る）。マウスの無い端末（スマホ・タブレット）はアバターをチェックに変える（自分の吹き出しは左端に重ねて出し、位置を動かさない）
+                    const showCheck = selectInput.checkbox;
                     const onCheck = (shiftKey: boolean) => {
                       if (isActionGrayedOut) return;
                       if (shiftKey && lastMsgIdxRef.current >= 0 && inMsgSelection) {
@@ -656,8 +659,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                           </button>
                         )}
                         {partnerAvatar}
-                        {/* 自分の吹き出しにはアバターが無いので、スマホで選んだときだけ左端にチェックの丸を重ねる（場所を取らないので吹き出しは動かない） */}
-                        {state.isMobile && inMsgSelection && isSelected && isMe && (
+                        {/* 自分の吹き出しにはアバターが無いので、マウスの無い端末で選んだときだけ左端にチェックの丸を重ねる（場所を取らないので吹き出しは動かない） */}
+                        {selectInput.avatarCheck && inMsgSelection && isSelected && isMe && (
                           <span className="absolute left-0 top-1/2 -translate-y-1/2 pointer-events-none"><Avatar name={senderName} selected className="w-8 h-8 text-sm" /></span>
                         )}
 

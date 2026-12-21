@@ -10,6 +10,7 @@ import { ariaChecked, badgeLabel, createOverlayStack, filterOptions, isNavKey, m
 import { WEEKDAY_LABELS, displayDate, formatDateInput, inRange, isCalendarKey, monthGrid, moveDate, parseDateInput, shiftMonth, todayInput, type YMD } from "../lib/calendar";
 import { avatarHue, avatarInitial } from "../lib/chatListUi";
 import { menuHistory } from "../lib/menuHistory";
+import { matchesMouse } from "../lib/selectionInput";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
@@ -415,7 +416,7 @@ export function OptionSheet<T extends string>({ onClose, label, options, value, 
   const shown = searchable ? filterOptions(options.map(o => ({ ...o, text: optionText(o) })), query) : options;
   useEffect(() => {
     // 検索欄は、キーボードで使う端末だけ最初から入力できる状態にする（スマホでは勝手にキーボードを出さない）
-    if (searchable && window.matchMedia("(pointer: fine)").matches) inputRef.current?.focus();
+    if (searchable && matchesMouse()) inputRef.current?.focus();
     else refs.current.find(el => el?.getAttribute("aria-selected") === "true")?.scrollIntoView({ block: "center" });
   }, [searchable]);
   const onKeyDown = (e: KeyboardEvent) => {
