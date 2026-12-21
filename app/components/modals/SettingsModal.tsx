@@ -318,7 +318,7 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
   );
 }
 
-// ホーム：一覧の画面の動き（タブ・並び順・場所の表示・スクロールで隠す）
+// ホーム：一覧の画面の動き（タブ・並び順・スクロールで隠す）
 function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; onAddressTabs: () => void; onKindTabs: () => void }) {
   const [uiVariant] = useUiVariant();
   const [scrollHide, setScrollHide] = useScrollHide();
@@ -327,14 +327,6 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
         <TabSettings app={app} onAddressTabs={onAddressTabs} onKindTabs={onKindTabs} />
         <SettingsGroup title="並び順">
           <SelectRow icon={<RowIcon name="sort" color="blue" />} title="並び順（メイン）" value={app.state.uiPrefs.chatSort || "date"} options={CHAT_SORT_CHOICES} onChange={(v) => app.actions.setUiPrefs({ chatSort: v as ChatSort })} />
-        </SettingsGroup>
-        <SettingsGroup title="アーカイブ・迷惑メール・ゴミ箱の表示"
-          footer="普通に表示：受信箱・送信済みと同じに、チャット一覧とトークに出します。ボタン読み込み：トークの「読み込みますか？」を押したメールだけ出します。完全に非表示：一覧にもトークにも出さず、読み込みボタンも出しません（検索で場所を指定したときと、アーカイブ・迷惑メール・ゴミ箱タブでは扱えます）。Gmail のメールは動かしません。">
-          {DISPLAY_BOX_KEYS.map(box => (
-            <SelectRow key={box} icon={<RowIcon name={box === "archive" ? "archive" : box === "spam" ? "reauth" : "trash"} color={box === "spam" ? "orange" : "gray"} />} title={BOX_LABELS[box]}
-              value={boxDisplayMode(app.state.commonMailSettings, box)} options={BOX_DISPLAY_MODES.map(m => ({ value: m, label: BOX_DISPLAY_LABELS[m] }))}
-              onChange={(v) => app.actions.setCommonMailSetting({ [BOX_DISPLAY_SETTING_KEY[box]]: v })} />
-          ))}
         </SettingsGroup>
         {/* スクロールで隠すもの（スマホ。端末ごと・同期しない。ナビゲーションバーは新しいUIだけなのでもともとのUIではグレーアウト。2026-12-19。メッセージ画面の帯のぶんはメッセージの画面にある） */}
         <SettingsGroup title="スクロールで隠す" footer="スマホで下へスクロールしたときに隠し、上へ戻すと出します。ブラウザのツールバーを隠す設定をオフにすると、タブバーはスクロールしても隠れません">
@@ -347,11 +339,19 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
   );
 }
 
-// メッセージ：メッセージ画面（トーク）の表示。どのアカウントでログインしても同じ
+// メッセージ：メッセージ画面（トーク）の表示（アーカイブ・迷惑メール・ゴミ箱の見せ方を含む）。どのアカウントでログインしても同じ
 function MessageSettings({ app }: { app: MailAppHook }) {
   const bands = talkBandsOf(app.state.uiPrefs);
   return (
       <>
+        <SettingsGroup title="アーカイブ・迷惑メール・ゴミ箱の表示"
+          footer="普通に表示：受信箱・送信済みと同じに、チャット一覧とトークに出します。ボタン読み込み：トークの「読み込みますか？」を押したメールだけ出します。完全に非表示：一覧にもトークにも出さず、読み込みボタンも出しません（検索で場所を指定したときと、アーカイブ・迷惑メール・ゴミ箱タブでは扱えます）。Gmail のメールは動かしません。">
+          {DISPLAY_BOX_KEYS.map(box => (
+            <SelectRow key={box} icon={<RowIcon name={box === "archive" ? "archive" : box === "spam" ? "reauth" : "trash"} color={box === "spam" ? "orange" : "gray"} />} title={BOX_LABELS[box]}
+              value={boxDisplayMode(app.state.commonMailSettings, box)} options={BOX_DISPLAY_MODES.map(m => ({ value: m, label: BOX_DISPLAY_LABELS[m] }))}
+              onChange={(v) => app.actions.setCommonMailSetting({ [BOX_DISPLAY_SETTING_KEY[box]]: v })} />
+          ))}
+        </SettingsGroup>
         <SettingsGroup title="メールの本文"
           footer="「省略」は件名と抜粋だけ、「非表示」は件名だけをトークに出します。どちらもチャットを開いても本文は読み込みません（読み込みが速くなります）。本文はメールをタップしたとき、返信・転送・コピーのときに取ります。本文が要る検索の条件・追加したタブの条件・メッセージ画面内の検索は、判定のために必要な分の本文をそのとき取ります（件数に上限があります）。検索結果から開いたメールは本文を出します。">
           <SelectRow icon={<RowIcon name="text" color="teal" />} title="メールの本文" value={mailBodyModeOf(app.state.commonMailSettings)} options={MAIL_BODY_MODE_CHOICES}
