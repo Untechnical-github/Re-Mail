@@ -115,6 +115,17 @@ export function parseSearchPeople(data: unknown): ContactPerson[] {
   return list.slice(0, CONTACT_SEARCH_LIMIT).map(r => personFromPeople((r as { person?: unknown } | null)?.person)).filter((p): p is ContactPerson => !!p);
 }
 
+// 検索結果を、実際に送られる主のアドレスと名前に当たるものだけにする（主でないアドレスで見つかると、送られないのに候補に出て誤解を招くため）。
+// 検索語は空白で分け、すべての語が「名前 アドレス」に含まれる人だけ（大文字小文字は区別しない）
+export function filterByPrimary(people: readonly ContactPerson[], query: string): ContactPerson[] {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [...people];
+  return people.filter(p => {
+    const hay = `${p.name || ""} ${p.address}`.toLowerCase();
+    return words.every(w => hay.includes(w));
+  });
+}
+
 // People API の失敗の分け方。scope は権限（contacts）に同意する前のアカウント（再ログインを促す）。
 // apiDisabled は Google Cloud のプロジェクトで People API が有効になっていない（再ログインしても直らないので、再ログインを促さない）
 export type PeopleFailure = "unauthorized" | "scope" | "apiDisabled" | "notFound" | "conflict" | "rejected" | "failed";

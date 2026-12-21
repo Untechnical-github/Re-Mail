@@ -15,7 +15,7 @@ import { gmailErrorReason } from "../../lib/sendVerify";
 import {
   CONTACT_CANDIDATES_LIMIT, CONTACT_GROUP_MEMBER_LIMIT, CONTACT_GROUPS_LIMIT, CONTACT_NEW_ADDRESS_MAX, CONTACT_SEARCH_LIMIT, CONTACT_SEARCH_QUERY_MAX, PEOPLE_BATCH_SIZE,
   classifyPeopleFailure, cleanContactGroupName, isContactGroupId, isPersonResourceName, parseBatchPeople, parseContactGroup, parseContactGroups,
-  parseConnections, parseMemberIds, parseSearchPeople, personFromPeople, type ContactPerson,
+  filterByPrimary, parseConnections, parseMemberIds, parseSearchPeople, personFromPeople, type ContactPerson,
 } from "../../lib/contactGroups";
 
 const BASE = "https://people.googleapis.com/v1";
@@ -93,7 +93,7 @@ export async function GET(request: Request) {
       // 空の検索は People API の検索の準備（warmup。最初の検索の前に送るよう求められている）。結果は返さない
       const res = await fetchWithRetry(`${BASE}/people:searchContacts?query=${encodeURIComponent(q)}&pageSize=${CONTACT_SEARCH_LIMIT}&readMask=${PERSON_FIELDS}`, { headers });
       if (!res.ok) return failure("contacts.search", res);
-      return NextResponse.json({ people: q ? parseSearchPeople(await res.json()) : [] });
+      return NextResponse.json({ people: q ? filterByPrimary(parseSearchPeople(await res.json()), q) : [] });
     }
   } catch (e) {
     logError("contacts.get", {}, e);

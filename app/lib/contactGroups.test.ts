@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   CONTACT_GROUP_MEMBER_LIMIT, CONTACT_GROUP_NAME_MAX, CONTACT_SEARCH_LIMIT, classifyPeopleFailure, cleanContactGroupName, contactGroupCheckState,
-  CONTACT_CANDIDATES_LIMIT, CONTACT_NEW_ADDRESS_MAX, isContactGroupId, isPersonResourceName, memberChanges, parseConnections, personKey, membersToAdd, parseBatchPeople, parseContactGroups, parseMemberIds, parseSearchPeople,
+  CONTACT_CANDIDATES_LIMIT, CONTACT_NEW_ADDRESS_MAX, isContactGroupId, isPersonResourceName, memberChanges, filterByPrimary, parseConnections, personKey, membersToAdd, parseBatchPeople, parseContactGroups, parseMemberIds, parseSearchPeople,
   personFromPeople, type ContactPerson,
 } from "./contactGroups";
 import { GOOGLE_OAUTH_SCOPE } from "./googleScopes";
@@ -151,5 +151,23 @@ describe("設定のラベルの編集", () => {
     expect(parseConnections({ connections: [{ resourceName: "people/c1", emailAddresses: [{ value: "a@example.com" }] }, { resourceName: "people/c2" }] })).toHaveLength(1);
     expect(parseConnections({ connections: Array.from({ length: 40 }, (_, i) => ({ resourceName: `people/c${i}`, emailAddresses: [{ value: `u${i}@example.com` }] })) })).toHaveLength(CONTACT_CANDIDATES_LIMIT);
     expect(parseConnections(null)).toEqual([]);
+  });
+});
+
+describe("filterByPrimary", () => {
+  const people = [
+    { resourceName: "people/c1", address: "main@example.com", name: "Taro Yamada" },
+    { resourceName: "people/c2", address: "other@example.org" },
+  ];
+  it("主のアドレスと名前に当たる人だけ残す（大文字小文字・複数語）", () => {
+    expect(filterByPrimary(people, "MAIN@")).toEqual([people[0]]);
+    expect(filterByPrimary(people, "taro yamada")).toEqual([people[0]]);
+    expect(filterByPrimary(people, "taro other")).toEqual([]);
+  });
+  it("主でないアドレスだけに当たる人は出ない", () => {
+    expect(filterByPrimary(people, "sub-address@example.net")).toEqual([]);
+  });
+  it("空の検索語はそのまま", () => {
+    expect(filterByPrimary(people, "  ")).toEqual(people);
   });
 });
