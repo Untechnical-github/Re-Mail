@@ -47,7 +47,7 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
     expect(settings).toContain('columnHeader: "back"');
     expect(settings).toContain('<div className="flex flex-1 h-full min-w-0 bg-app"');
     expect(settings).toContain('<section className="flex-1 min-w-0 h-full min-h-0 flex flex-col relative">');
-    expect(settings).toContain('<section aria-label="設定" style={{ width: paneWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">');
+    expect(settings).toContain('<section ref={firstPaneRef} aria-label="設定" style={{ width: paneWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">');
     const search = read("app/components/modals/SearchModal.tsx");
     expect(search).toContain('columnHeader: "none"');
     expect(search).toContain('columnHeader: "back"');
@@ -69,7 +69,7 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
     const search = read("app/components/modals/SearchModal.tsx");
     expect(search).toContain("{inResults && (");
     expect(search).not.toContain("条件を選んで検索してください");
-    expect(search).toContain('<section aria-label="検索" style={{ width: condWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">');
+    expect(search).toContain('<section ref={firstPaneRef} aria-label="検索" style={{ width: condWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">');
     expect(search).not.toContain('inResults || talkOpen ? "w-[380px] flex-shrink-0 border-r border-line" : "flex-1 min-w-0"');
     expect(search).toContain('<SheetHeader title="検索結果" onBack={leaveResults} />');
   });

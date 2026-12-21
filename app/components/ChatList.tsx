@@ -6,6 +6,7 @@ import type { RoomKeyStr } from "../lib/roomKey";
 import { PaneResizer } from "./PaneResizer";
 import { usePaneWidth } from "../hooks/usePaneWidth";
 import { useNavSwipe } from "../hooks/useNavSwipe";
+import { useWheelSlide } from "../hooks/useWheelSlide";
 import { useScrollHide } from "../hooks/useScrollHide";
 import { effectiveScrollHide } from "../lib/scrollHide";
 import { ActionBar, ArchiveIcon, GearIcon, PinIcon, PlusIcon, ReadIcon, TrashIcon, UnarchiveIcon, WarningIcon } from "./ui";
@@ -367,15 +368,23 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     const room = (target.closest<HTMLElement>("[data-row-room]")?.dataset.rowRoom || null) as RoomKeyStr | null;
     const rowEl = target.closest<HTMLElement>("[data-row-content]");
     if (rowEl && room && selectInput.longPress) longPressRef.current = setTimeout(() => { longPressRef.current = null; onLongPress(room, t.clientX, t.clientY); }, LONG_PRESS_MS);
-    navSwipe.onTouchStart(e);
+    startSlide(t.clientX, t.clientY, target, e.currentTarget);
+  };
+  // 横スライドの始まり・動き・終わり（指とトラックパッドの2本指〔useWheelSlide.ts〕で共通）
+  const startSlide = (x: number, y: number, target: EventTarget | null, root: Element) => {
+    gestureRef.current = null;
+    navSwipe.slide.start(x, y, target, root);
     if (canRowSwipe) {
       // メールの無い行（新規作成中・空のグループ）と、戻りきっていない行は動かさない
+      const el = target instanceof Element ? target : null;
+      const room = (el?.closest<HTMLElement>("[data-row-room]")?.dataset.rowRoom || null) as RoomKeyStr | null;
+      const rowEl = el?.closest<HTMLElement>("[data-row-content]");
       if (!rowEl || !room || rowSettleTimerRef.current || !(computed.groupedEmails[room]?.length)) return;
-      gestureRef.current = { x: t.clientX, y: t.clientY, dx: 0, axis: null, lastX: t.clientX, lastT: performance.now(), velocity: 0, row: { room, el: rowEl, offset: 0, acts: null } };
+      gestureRef.current = { x, y, dx: 0, axis: null, lastX: x, lastT: performance.now(), velocity: 0, row: { room, el: rowEl, offset: 0, acts: null } };
       return;
     }
     if (settleTimerRef.current || !canSwipe) return;
-    gestureRef.current = { x: t.clientX, y: t.clientY, dx: 0, axis: null, lastX: t.clientX, lastT: performance.now(), velocity: 0 };
+    gestureRef.current = { x, y, dx: 0, axis: null, lastX: x, lastT: performance.now(), velocity: 0 };
   };
   const onTouchMove = (e: TouchEvent) => {
     const drag = dragSelectRef.current;
@@ -387,12 +396,16 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
       applyDragSelectAt(t.clientX, t.clientY);
       return;
     }
-    navSwipe.onTouchMove(e);
+    // 2本目の指が来たら、ナビゲーションの移動はやめ、タブ・行は今の位置のまま（離したときに決める）
+    if (e.touches.length !== 1) { navSwipe.slide.cancel(); clearLongPress(); return; }
+    moveSlide(e.touches[0].clientX, e.touches[0].clientY);
+  };
+  const moveSlide = (x: number, y: number) => {
+    navSwipe.slide.move(x, y);
     const g = gestureRef.current;
-    if (!g || e.touches.length !== 1) { clearLongPress(); return; }
-    const t = e.touches[0];
-    const dx = t.clientX - g.x;
-    const dy = t.clientY - g.y;
+    if (!g) { clearLongPress(); return; }
+    const dx = x - g.x;
+    const dy = y - g.y;
     if (movedBeyondSlop(dx, dy)) clearLongPress();
     const width = listAreaRef.current?.clientWidth || 0;
     if (!g.axis) {
@@ -404,8 +417,8 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
       else setSwiping(true);
     }
     const now = performance.now();
-    if (now > g.lastT) g.velocity = (t.clientX - g.lastX) / (now - g.lastT);
-    g.lastX = t.clientX;
+    if (now > g.lastT) g.velocity = (x - g.lastX) / (now - g.lastT);
+    g.lastX = x;
     g.lastT = now;
     g.dx = dx;
     if (g.row) {
@@ -421,11 +434,14 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   const onTouchEnd = () => {
     clearLongPress();
     if (dragSelectRef.current) { stopDragSelect(); suppressClickRef.current = true; return; }
-    if (navSwipe.onTouchEnd()) { suppressClickRef.current = true; return; }
+    if (endSlide()) suppressClickRef.current = true;
+  };
+  // 横に動かしたら true（指のときは、そのあとに来るクリックを受けない）
+  const endSlide = (): boolean => {
+    if (navSwipe.slide.end()) return true;
     const g = gestureRef.current;
     gestureRef.current = null;
-    if (!g || g.axis !== "x") return;
-    suppressClickRef.current = true;
+    if (!g || g.axis !== "x") return false;
     const width = listAreaRef.current?.clientWidth || 0;
     if (g.row) {
       // 行を元の位置へ戻してから、選んだ操作をする（確認が要る操作はアクションバーと同じ確認の画面）。後ろの操作の名前は戻りきってから消す
@@ -435,7 +451,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
       const act = result === "right" ? acts?.right : result === "left" ? acts?.left : null;
       if (act) actions.runChatAction(room, act);
       settleRow(el);
-      return;
+      return true;
     }
     const result = swipeResult(g.dx, width, g.velocity, !!prevTab, !!nextTab);
     const target = result === 0 ? null : result < 0 ? prevTab : nextTab;
@@ -448,6 +464,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
       else moveTrack(0, false);
       setSwiping(false);
     }, SWIPE_SETTLE_MS);
+    return true;
   };
 
   // 指が取り消されたとき（着信など）は、行の操作・ナビゲーションの移動はせずに戻すだけ（タブの切り替えは今までどおり）
@@ -460,6 +477,19 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     moveRow(g.row.el, 0, true);
     settleRow(g.row.el);
   };
+
+  // トラックパッドの2本指の横スライド（PC でマウスがあるとき、ヘッダーの無いチャット一覧の上でだけ。ほかの画面の上ではブラウザのジェスチャー。
+  // useWheelSlide.ts。2026-12-21 本人指示）。指と同じ処理で、止まったら離したとみなす。クリックは来ないので、あとのクリックは止めない。
+  // 取り消されたら、指と同じく行・ナビゲーションは戻すだけ、タブは今の位置で決める
+  const cancelSlide = () => {
+    navSwipe.slide.cancel();
+    const g = gestureRef.current;
+    if (!g?.row) { endSlide(); return; }
+    gestureRef.current = null;
+    moveRow(g.row.el, 0, true);
+    settleRow(g.row.el);
+  };
+  const wheelSlideRef = useWheelSlide(newUi && !state.isMobile && state.hasMouse && (canSwipe || canRowSwipe || (swipeMode === "nav" && state.selectionMode === "none")), { start: startSlide, move: moveSlide, end: () => { endSlide(); }, cancel: cancelSlide });
 
   // チャットの行。preview は横スワイプで滑り込んでくる隣のタブの一覧（見せるだけで押せない）。tab・chatTab はどのアドレスタブ・種類のタブの一覧の行か
   // （隣の種類のタブの一覧も、切り替えたあとと同じ件名・時刻・件数で出す。2026-12-21）
@@ -664,7 +694,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   };
 
   return (
-        <aside style={resizable ? { width: paneWidth } : undefined} className={`${state.isMobile ? 'w-full' : `${resizable ? 'flex-shrink-0 relative' : 'w-[380px]'} border-r`} border-line bg-surface flex flex-col ${documentScroll ? 'min-h-[100lvh]' : 'h-full min-h-0'} cursor-pointer`}>
+        <aside ref={wheelSlideRef} style={resizable ? { width: paneWidth } : undefined} className={`${state.isMobile ? 'w-full' : `${resizable ? 'flex-shrink-0 relative' : 'w-[380px]'} border-r`} border-line bg-surface flex flex-col ${documentScroll ? 'min-h-[100lvh]' : 'h-full min-h-0'} cursor-pointer`}>
           {/* ヘッダー。アカウントアイコンは出さない（2026-12-18）。
               PCの新しいUIはナビゲーションバーの右隣の画面なので、「＜」もヘッダーも出さない（2026-12-18 本人指示）。
               PCのもともとのUIはロゴを左端に置き、「＜」はチャット画面には出さない（チャットを開いたメッセージ画面に出す）。

@@ -26,6 +26,7 @@ import { PaneResizer } from "../PaneResizer";
 import { usePaneWidth } from "../../hooks/usePaneWidth";
 import { useScrollHide } from "../../hooks/useScrollHide";
 import { useNavSwipe } from "../../hooks/useNavSwipe";
+import { useWheelSlide } from "../../hooks/useWheelSlide";
 import { effectiveSwipeMode } from "../../lib/uiPrefs";
 import { effectiveScrollHide } from "../../lib/scrollHide";
 import { LabelEditor } from "./LabelEditModal";
@@ -56,7 +57,10 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const { allUniqueEmails, groupedEmails, contactDirectory } = app.computed;
   const { session } = app.auth;
   // 設定の「横スライドの動作」でナビゲーションバーを選んだとき、横スライドでホーム・検索・設定を行き来する（新しいUIだけ。2026-12-19）
-  const navSwipe = useNavSwipe(app, page && !legacy && effectiveSwipeMode(app.state.uiPrefs.swipeTabs, true) === "nav");
+  const navSwipeOn = page && !legacy && effectiveSwipeMode(app.state.uiPrefs.swipeTabs, true) === "nav";
+  const navSwipe = useNavSwipe(app, navSwipeOn);
+  // PC でマウスがあれば、ヘッダーの無い最初の画面の上でのトラックパッドの2本指の横スライドでも行き来する（ほかの画面の上ではブラウザのジェスチャー。useWheelSlide.ts。2026-12-21）
+  const firstPaneRef = useWheelSlide(navSwipeOn && !app.state.isMobile && app.state.hasMouse, navSwipe.slide);
   const navSwipeHandlers = { onTouchStart: navSwipe.onTouchStart, onTouchMove: navSwipe.onTouchMove, onTouchEnd: () => { navSwipe.onTouchEnd(); }, onTouchCancel: navSwipe.onTouchCancel };
 
   const active = modal?.type === "search" ? modal : null;
@@ -880,7 +884,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     <SheetNavContext.Provider value={{ closeAll: handleClose, page: navPage, legacyPage: page && legacy, appHeader: documentScroll, documentScroll }}>
       {column ? (
         <div className={`flex h-full min-w-0 bg-app ${talkOpen ? "" : "flex-1"}`} onClick={(e) => e.stopPropagation()} {...navSwipeHandlers}>
-          <section aria-label="検索" style={{ width: condWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
+          <section ref={firstPaneRef} aria-label="検索" style={{ width: condWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
             <SheetNavContext.Provider value={{ closeAll: handleClose, page: navPage, columnHeader: "none" }}>{conditionContent}</SheetNavContext.Provider>
             {inResults && <PaneResizer width={condWidth} onChange={setCondWidth} label="検索条件と検索結果の境界" />}
           </section>

@@ -20,6 +20,7 @@ import { PaneResizer } from "../PaneResizer";
 import { usePaneWidth } from "../../hooks/usePaneWidth";
 import { useScrollHide } from "../../hooks/useScrollHide";
 import { useNavSwipe } from "../../hooks/useNavSwipe";
+import { useWheelSlide } from "../../hooks/useWheelSlide";
 import { effectiveScrollHide } from "../../lib/scrollHide";
 import { UI_VARIANT_CHOICES, type UiVariant } from "../../lib/uiVariant";
 import { AddressTabSettings, KindTabSettings, TabSettings } from "./TabSettings";
@@ -53,7 +54,10 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
   // PCの新しいUIの境界ドラッグで変える横幅（この端末だけ。2026-12-18）
   const [paneWidth, setPaneWidth] = usePaneWidth("settings");
   // 設定の「横スライドの動作」でナビゲーションバーを選んだとき、横スライドでホーム・検索・設定を行き来する（新しいUIだけ。2026-12-19）
-  const navSwipe = useNavSwipe(app, page && !legacy && effectiveSwipeMode(app.state.uiPrefs.swipeTabs, true) === "nav");
+  const navSwipeOn = page && !legacy && effectiveSwipeMode(app.state.uiPrefs.swipeTabs, true) === "nav";
+  const navSwipe = useNavSwipe(app, navSwipeOn);
+  // PC でマウスがあれば、ヘッダーの無い最初の画面の上でのトラックパッドの2本指の横スライドでも行き来する（ほかの画面の上ではブラウザのジェスチャー。useWheelSlide.ts。2026-12-21）
+  const firstPaneRef = useWheelSlide(navSwipeOn && !app.state.isMobile && app.state.hasMouse, navSwipe.slide);
   const navSwipeHandlers = { onTouchStart: navSwipe.onTouchStart, onTouchMove: navSwipe.onTouchMove, onTouchEnd: () => { navSwipe.onTouchEnd(); }, onTouchCancel: navSwipe.onTouchCancel };
   // 画面を閉じるとき（ナビバーでホーム・検索へ移るなど）、開いていた画面の積み重ねとスクロール位置を覚え、
   // ナビバーで設定へ戻ったら同じ画面・位置から出す（新しいUIだけ。lib/navPageMemory.ts。2026-12-19 本人指示）。
@@ -158,7 +162,7 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
       {column ? (
         <div className="flex flex-1 h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()} {...navSwipeHandlers}>
           {/* 最初の画面は右側が閉じている間も380pxのまま。右側の画面が開いたときだけ右端まで広げる */}
-          <section aria-label="設定" style={{ width: paneWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
+          <section ref={firstPaneRef} aria-label="設定" style={{ width: paneWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
             <SheetNavContext.Provider value={{ closeAll, page: navPage, columnHeader: "none" }}>
               <SettingsPages app={app} stack={[ROOT]} push={rootPush} replace={replace} back={columnBack} backTo={columnBackTo} />
             </SheetNavContext.Provider>
