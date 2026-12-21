@@ -1,6 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { signOut } from "next-auth/react";
 import type { FilterStep, SettingsPage } from "../../types/mail";
 import { navPageMemory } from "../../lib/navPageMemory";
 import { menuHistory } from "../../lib/menuHistory";
@@ -16,7 +15,6 @@ import { accountTabLabel } from "./shared";
 import { GmailAccountSettings, SendAsPage, VacationPage } from "./GmailAccountSettings";
 import { Button, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
 import { WarningIcon } from "../ui";
-import { clearDeviceData } from "../../lib/deviceData";
 import { useUiVariant } from "../../hooks/useUiVariant";
 import { PaneResizer } from "../PaneResizer";
 import { usePaneWidth } from "../../hooks/usePaneWidth";
@@ -276,12 +274,8 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
             onClick={() => { window.location.href = "/api/accounts/connect"; }} />
           <SettingsRow icon={<RowIcon name="logout" color="red" />} danger chevron={false}
             title="すべてのアカウントからログアウト"
-            onClick={async () => {
-              // ログアウトの前に、この端末の新着通知を止め、端末に残したメールの中身・下書き・添付を消す（共有の PC で次の人に見られないように）
-              await app.actions.disableNotificationsOnDevice();
-              await clearDeviceData();
-              await signOut({ callbackUrl: "/" });
-            }} />
+            // 連携もすべて外し、端末の通知・データを消してからログアウトする（useAccounts.ts の logoutAll）
+            onClick={() => { void app.actions.logoutAll(); }} />
         </SettingsGroup>
       </SheetPage>
     );

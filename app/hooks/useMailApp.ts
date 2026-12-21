@@ -1060,7 +1060,7 @@ export function useMailApp() {
   // アカウントを1つだけログアウトする・連携を外すは useAccounts.ts
   // 新着通知（この端末で通知するアカウント。PWA の Service Worker の登録も。useNotifications.ts）
   const notify = useNotifications({ session, loggedInAccounts: allAccountsForFilters, ready: linkedAccountsLoaded });
-  const { logoutAccount, unlinkAccount } = useAccounts({
+  const { logoutAccount, logoutAll, unlinkAccount } = useAccounts({
     session, updateSession, linkedAccountsRef, setLinkedAccounts, reauthNeededAccounts, setReauthNeededAccounts, setLinkedAccountProfiles,
     setEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showInfoToast, showErrorToast, disableNotificationsOnDevice: notify.disableNotificationsOnDevice,
   });
@@ -1305,7 +1305,7 @@ export function useMailApp() {
       openEmailModal, closeEmailModal, toggleMsgExpand, applyReadToIds, getActionableEmails,
       openAttachmentModal, retryAttachmentModal, closeAttachmentModal,
       openSearchResult, jumpToReplyTarget, createOrOpenChat, deleteChatConfig, forwardMessageTo,
-      updateChatConfigByRoomKey, deleteChatConfigByRoomKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount,
+      updateChatConfigByRoomKey, deleteChatConfigByRoomKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount, logoutAll,
       unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
       loadBodies,
       addComposeRecipients, setComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, chooseReplyTarget, setPendingReply, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,

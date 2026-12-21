@@ -109,3 +109,29 @@ describe("listLinkedAccountEmails（設定の読み書きのたびに使う、�
     expect(await store.listLinkedAccountEmails(db, "nobody@example.com")).toEqual([]);
   });
 });
+
+describe("deleteAllLinkedAccounts（すべてのアカウントからログアウトするとき、連携をすべて外す）", () => {
+  it("本人の連携をすべて消し、外したアドレスを返す。ほかの人の行は残す", async () => {
+    const fake = createFakeD1();
+    const db = fake as unknown as Db;
+    await store.saveLinkedAccount(db, ME, LINKED, tokens);
+    await store.saveLinkedAccount(db, ME, "third@example.com", tokens);
+    await store.saveLinkedAccount(db, "other@example.com", LINKED, tokens);
+    const removed = await store.deleteAllLinkedAccounts(db, ME.toUpperCase());
+    expect(removed.map(e => e.toLowerCase()).sort()).toEqual([LINKED.toLowerCase(), "third@example.com"].sort());
+    // ログインし直しても前の連携は戻らない
+    expect(await store.listLinkedAccounts(db, ME)).toEqual([]);
+    expect(await store.listLinkedAccounts(db, "other@example.com")).toHaveLength(1);
+  });
+
+  it("開けない行（古い形式）も本人の行なら消す。連携が無くても例外にしない", async () => {
+    const fake = createFakeD1();
+    const db = fake as unknown as Db;
+    await store.saveLinkedAccount(db, ME, LINKED, tokens);
+    const userKey = String(fake.dump("linked_accounts")[0].user_email);
+    fake.prepare("INSERT INTO linked_accounts (user_email, account_email, account_enc, refresh_token) VALUES (?, ?, ?, ?)").bind(userKey, "a1:broken", "not-encrypted", "rt-plain").exec();
+    expect(await store.deleteAllLinkedAccounts(db, ME)).toEqual([LINKED]);
+    expect(fake.dump("linked_accounts")).toHaveLength(0);
+    expect(await store.deleteAllLinkedAccounts(db, ME)).toEqual([]);
+  });
+});

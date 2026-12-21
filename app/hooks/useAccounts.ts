@@ -1,4 +1,5 @@
 // アカウントを1つだけログアウトする・連携を外す（ほかのアカウントはそのまま。端末のそのアカウントのデータを消す）。
+// すべてのアカウントからログアウトする（連携もすべて外す）。
 // useMailApp.ts から分けた（動きは変えない）
 import type { MutableRefObject } from "react";
 import { navPageMemory } from "../lib/navPageMemory";
@@ -45,9 +46,7 @@ export function useAccounts({
     }
     const next = linkedAccountsRef.current.find(a => !reauthNeededAccounts.includes(a));
     if (!next) {
-      await disableNotificationsOnDevice();
-      await clearDeviceData();
-      await signOut({ callbackUrl: "/" });
+      await logoutAll();
       return;
     }
     showInfoToast(`${account} からログアウトしています…`);
@@ -67,6 +66,24 @@ export function useAccounts({
       localStorage.removeItem("remail_scroll_main");
     } catch { /* 端末の保存領域が使えなくても続ける */ }
     window.location.reload();
+  };
+
+  // すべてのアカウントからログアウトする。先にサーバーの連携（linked_accounts）をすべて外す。
+  // 外さずにセッションだけ切ると、同じアカウントでログインし直したときに前の連携アカウントまでログインしたように戻る（2026-12-21 本人報告）。
+  // 外せなかったときはログアウトせずに伝える（このまま切ると連携が残るため）
+  const logoutAll = async () => {
+    try {
+      const res = await fetch("/api/accounts?all=1", { method: "DELETE" });
+      if (!res.ok) throw new Error(`status ${res.status}`);
+    } catch (e) {
+      logError("accounts.logoutAll", {}, e);
+      showErrorToast("ログアウトできませんでした。通信状況を確認して、もう一度お試しください。");
+      return;
+    }
+    // ログアウトの前に、この端末の新着通知を止め、端末に残したメールの中身・下書き・添付を消す（共有の PC で次の人に見られないように）
+    await disableNotificationsOnDevice();
+    await clearDeviceData();
+    await signOut({ callbackUrl: "/" });
   };
 
   const unlinkAccount = async (accountEmail: string) => {
@@ -109,5 +126,5 @@ export function useAccounts({
     }
   };
 
-  return { logoutAccount, unlinkAccount };
+  return { logoutAccount, logoutAll, unlinkAccount };
 }

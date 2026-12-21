@@ -73,6 +73,14 @@ export async function deleteLinkedAccount(db: Db, userEmail: string, accountEmai
     .bind(await addressKey(userEmail), await addressKey(accountEmail)).run();
 }
 
+// すべてのアカウントからログアウトするとき、本人に付いている連携をすべて外す（ログインし直したときに前の連携が戻らないように）。
+// 外したアカウントのアドレスを返す（新着通知の後始末に使う）。開けない行も含めて本人の行はすべて消す
+export async function deleteAllLinkedAccounts(db: Db, userEmail: string): Promise<string[]> {
+  const emails = await listLinkedAccountEmails(db, userEmail);
+  await db.prepare("DELETE FROM linked_accounts WHERE user_email = ?").bind(await addressKey(userEmail)).run();
+  return emails;
+}
+
 // ログイン中のアカウント（from）だけをログアウトし、残りのアカウントの1つ（to）にログインを引き継ぐ。
 // - to のトークン・表示名・画像を返す（ログインのセッションを to のものに置き換えるため）
 // - from に付いていたほかのアカウントは、to に付け替える（暗号化した値は持ち主に関係なく同じ鍵で読めるので、そのまま写す）

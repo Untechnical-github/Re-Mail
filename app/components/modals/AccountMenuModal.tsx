@@ -1,8 +1,6 @@
-import { signOut } from "next-auth/react";
 import { WarningIcon } from "../ui";
 import { Button, RowIcon, SettingsGroup, SettingsRow, SheetHeader } from "../kit";
 import type { MailAppHook } from "../../hooks/useMailApp";
-import { clearDeviceData } from "../../lib/deviceData";
 
 // アカウントメニュー: ログインしているアカウントの一覧・アカウントごとのログアウト・別のアカウントでのログイン
 export function AccountMenuModal({ app, logoutConfirm, setLogoutConfirm }: { app: MailAppHook; logoutConfirm: string | null; setLogoutConfirm: (account: string | null) => void }) {
@@ -77,12 +75,8 @@ export function AccountMenuModal({ app, logoutConfirm, setLogoutConfirm }: { app
         onClick={() => { window.location.href = "/api/accounts/connect"; }} />
       <SettingsRow icon={<RowIcon name="logout" color="red" />} danger chevron={false}
         title={accounts.length > 1 ? "すべてのアカウントからログアウト" : "ログアウト"}
-        onClick={async () => {
-          // ログアウトの前に、この端末の新着通知を止め、端末に残したメールの中身・下書き・添付を消す（共有の PC で次の人に見られないように）
-          await app.actions.disableNotificationsOnDevice();
-          await clearDeviceData();
-          await signOut({ callbackUrl: "/" });
-        }} />
+        // 連携もすべて外し、端末の通知・データを消してからログアウトする（useAccounts.ts の logoutAll）
+        onClick={() => { void app.actions.logoutAll(); }} />
     </SettingsGroup>
   </div>
   );
