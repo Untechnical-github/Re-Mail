@@ -20,7 +20,7 @@ import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, documentSlidePreview, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
 import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, dragSelectRange, extendDragSelectVisited, edgeScrollStep, chatSwipeAct, chatSwipeOffset, chatSwipeEnd, type ChatSwipeAct } from "../lib/chatListUi";
 import { selectionInput } from "../lib/selectionInput";
-import { isReadSyncOn, showsChatUnreadCount } from "../lib/readSync";
+import { isReadSyncOn, showsChatUnreadCount, showsUnreadBold, showsUnreadAccent } from "../lib/readSync";
 import { DEFAULT_CHAT_SWIPE, effectiveSwipeMode, orderByKeys } from "../lib/uiPrefs";
 import { setScrollTopOf } from "../lib/scrollPosition";
 import type { ChatListTab } from "../lib/filterMatch";
@@ -495,6 +495,8 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   // 未読の太字とバッジは Gmail と既読を同期しているときだけ（lib/readSync.ts）
   const readSyncOn = isReadSyncOn(state.commonMailSettings);
   const showUnreadCount = showsChatUnreadCount(state.commonMailSettings, state.uiPrefs);
+  const unreadBold = showsUnreadBold(state.commonMailSettings, state.uiPrefs);
+  const unreadAccent = showsUnreadAccent(state.commonMailSettings, state.uiPrefs);
 
   // チャットの行。preview は横スワイプで滑り込んでくる隣のタブの一覧（見せるだけで押せない）。tab・chatTab はどのアドレスタブ・種類のタブの一覧の行か
   // （隣の種類のタブの一覧も、切り替えたあとと同じ件名・時刻・件数で出す。2026-12-21）
@@ -602,7 +604,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
           }}
           // 長押し・右クリックのメニューは 2026-12-15 に廃止（長押しは選択モードに入るだけ。操作はアクションバー）。標準のメニューも出さない
           onContextMenu={(e) => e.preventDefault()}
-          className={`relative flex items-center gap-3 px-4 py-2.5 min-h-[68px] pointer-coarse:min-h-[72px] cursor-pointer transition-colors select-none [-webkit-touch-callout:none] ${bgClass} ${stateClass}`}
+          className={`relative flex items-center gap-3 px-4 py-2.5 min-h-[68px] pointer-coarse:min-h-[72px] cursor-pointer transition-colors select-none [-webkit-touch-callout:none] ${bgClass} ${stateClass} ${hasUnread && unreadAccent ? "ring-2 ring-inset ring-primary" : ""}`}
         >
           {showCheck && (
             <button type="button" role="checkbox" aria-checked={isSelected} aria-label={`${name}を選ぶ`}
@@ -622,8 +624,8 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
           </span>
           <div className="flex-1 min-w-0">
             <div className="flex items-baseline justify-between gap-2">
-              <span className={`truncate text-[0.9375rem] pointer-coarse:text-[1.0625rem] ${hasUnread ? "font-bold text-fg" : "font-semibold text-fg-2"}`}>{name}</span>
-              <span title={fullDate} className={`flex-shrink-0 text-xs tabular-nums ${hasUnread ? "text-primary font-bold" : "text-faint"}`}>{latestDate}</span>
+              <span className={`truncate text-[0.9375rem] pointer-coarse:text-[1.0625rem] ${hasUnread ? `${unreadBold ? "font-bold" : "font-semibold"} text-fg` : "font-semibold text-fg-2"}`}>{name}</span>
+              <span title={fullDate} className={`flex-shrink-0 text-xs tabular-nums ${hasUnread ? `text-primary ${unreadBold ? "font-bold" : ""}` : "text-faint"}`}>{latestDate}</span>
             </div>
             {/* 「すべて」タブでは、どのアカウントのどの自分のアドレスで受け取ったチャットかを出す（ログインが切れていれば警告） */}
             {showOwnAddress && (() => {
@@ -650,7 +652,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
               );
             })()}
             <div className="flex items-center gap-2 mt-0.5">
-              <span className={`flex-1 min-w-0 truncate text-[0.875rem] pointer-coarse:text-[0.9375rem] ${hasUnread ? "font-semibold text-fg-3" : "text-muted"}`}>
+              <span className={`flex-1 min-w-0 truncate text-[0.875rem] pointer-coarse:text-[0.9375rem] ${hasUnread ? `${unreadBold ? "font-semibold" : ""} text-fg-3` : "text-muted"}`}>
                 {hasDraft && <span className="text-primary font-bold">下書きあり・</span>}
                 {isDraft ? <span className="text-primary font-bold">新規作成中</span> : isEmptyManualGroup ? "まだメッセージがありません" : previewSubject}
               </span>

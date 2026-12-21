@@ -13,7 +13,7 @@ import { ROLE_HINTS } from "../../lib/composeRecipients";
 import { senderChoiceKey } from "../../lib/ownAddresses";
 import { accountTabLabel } from "./shared";
 import { GmailAccountSettings, SendAsPage, VacationPage } from "./GmailAccountSettings";
-import { Button, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
+import { Button, Checkbox, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
 import { WarningIcon } from "../ui";
 import { useUiVariant } from "../../hooks/useUiVariant";
 import { PaneResizer } from "../PaneResizer";
@@ -411,6 +411,16 @@ function MessageSettings({ app }: { app: MailAppHook }) {
             desc={uiVariant === "original" ? "新しいUIだけで使えます" : readSyncOn ? "「未読」タブのチャットにある未読のメッセージの数を、ホームのボタンに出します" : "既読を同期しているときだけ使えます"}
             checked={!navUnreadOff && !!app.state.uiPrefs.navUnreadCount} disabled={navUnreadOff} className={navUnreadOff ? "opacity-50" : undefined}
             onChange={(on) => app.actions.setUiPrefs({ navUnreadCount: on })} />
+        </SettingsGroup>
+        {/* 未読の見せ方（2026-12-21 本人指示）。チェックボックスで選ぶ。同期していなければグレーアウト */}
+        <SettingsGroup title="未読の見せ方"
+          footer={readSyncOn ? "未読のチャットの見せ方を選びます" : "既読を同期しているときだけ選べます"}>
+          <div className="px-4 py-1">
+            <Checkbox label="太字で表示する" checked={readSyncOn && app.state.uiPrefs.unreadBold !== false} disabled={!readSyncOn}
+              onChange={(on) => app.actions.setUiPrefs({ unreadBold: on })} />
+            <Checkbox label="アクセントカラーで囲む" checked={readSyncOn && !!app.state.uiPrefs.unreadAccent} disabled={!readSyncOn}
+              onChange={(on) => app.actions.setUiPrefs({ unreadAccent: on })} />
+          </div>
         </SettingsGroup>
       </>
   );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { homeUnreadCount, isReadSyncOn, showsChatUnreadCount, showsNavUnreadCount } from "./readSync";
+import { homeUnreadCount, isReadSyncOn, showsChatUnreadCount, showsNavUnreadCount, showsUnreadAccent, showsUnreadBold } from "./readSync";
 import { sanitizeUiPrefs } from "./uiPrefs";
 
 // 2026-12-21 本人指示：未読の太字・アクションバーの「既読」・未読の数は Gmail と既読を同期しているときだけ。送信元は「送信」の中の「送信元」から開く
@@ -21,6 +21,17 @@ describe("既読の同期", () => {
     expect(showsChatUnreadCount({ autoReadOnOpenChat: true }, { chatUnreadCount: false })).toBe(false);
     expect(showsChatUnreadCount({}, {})).toBe(false);
     expect(showsChatUnreadCount({}, { chatUnreadCount: true })).toBe(false);
+  });
+
+  it("未読の太字は既定で有効（false で外す）、アクセントの枠は既定で無効。同期していなければどちらも出さない", () => {
+    const on = { autoReadOnOpenChat: true };
+    expect(showsUnreadBold(on, {})).toBe(true);
+    expect(showsUnreadBold(on, { unreadBold: false })).toBe(false);
+    expect(showsUnreadBold({}, { unreadBold: true })).toBe(false);
+    expect(showsUnreadAccent(on, {})).toBe(false);
+    expect(showsUnreadAccent(on, { unreadAccent: true })).toBe(true);
+    expect(showsUnreadAccent({}, { unreadAccent: true })).toBe(false);
+    expect(sanitizeUiPrefs({ unreadBold: false, unreadAccent: true, x: 1 })).toEqual({ unreadBold: false, unreadAccent: true });
   });
 
   it("ナビゲーションバーの未読の数は既定で出さない。同期していなければオンでも出さない", () => {

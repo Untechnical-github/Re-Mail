@@ -20,6 +20,14 @@ export function showsNavUnreadCount(s: ReadSyncSettings | undefined, prefs: Pick
   return isReadSyncOn(s) && !!prefs.navUnreadCount;
 }
 
+// 未読のチャットの太字（既定で有効。false で太字にしない）・アクセントカラーの枠（既定で無効）。同期していなければどちらも出さない
+export function showsUnreadBold(s: ReadSyncSettings | undefined, prefs: Pick<UiPrefs, "unreadBold">): boolean {
+  return isReadSyncOn(s) && prefs.unreadBold !== false;
+}
+export function showsUnreadAccent(s: ReadSyncSettings | undefined, prefs: Pick<UiPrefs, "unreadAccent">): boolean {
+  return isReadSyncOn(s) && !!prefs.unreadAccent;
+}
+
 // ホームの未読の数：「未読」タブのチャット（アーカイブしたチャットは除く）にある未読メールの数。
 // 自分が送ったメール（isOwn）は数えない（チャットの行のバッジと同じ。chatListUi.ts の unreadCountOf）
 export function homeUnreadCount<K extends string, E extends Pick<Email, "labelIds" | "id">>(rooms: readonly K[], emailsOf: (room: K) => readonly E[],
