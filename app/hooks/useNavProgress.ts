@@ -2,18 +2,16 @@
 
 // スクロールの動きに追随して「隠す／出す」の進み具合（0〜1）を動かす共通の仕組み。
 // タブバー・ナビゲーションバー（HomePage）と、作成画面の差出人〜宛先の入力欄（ComposeNewChatModal）が同じ動きになるよう、
-// 追随（毎フレーム行き先へ寄せる）と、止まったあとの近いほうへの寄せを1か所にまとめる（2026-12-21 本人指示）。
+// 追随（スクロール量に1対1。遅らせて寄せない）と、止まったあとの近いほうへの寄せを1か所にまとめる（2026-12-21 本人指示）。
 // 進み具合の計算は lib/navVisibility.ts。描くのは呼び出し側（draw。CSS 変数へ入れるなど）
 import { useRef } from "react";
 import { navProgressOnScroll, navSnapTarget } from "../lib/navVisibility";
 
 export function useNavProgress(draw: (progress: number) => void) {
-  // progressRef は今描いている進み具合、targetRef はスクロール量から決まる行き先。
-  // スクロールのたびにそのまま描くと、イベントの間隔のばらつきがそのまま動きのぎこちなさになるため、
-  // 行き先へ毎フレーム少しずつ寄せて描く（慣性スクロール中も追随し、指の動きからは大きく遅れない）
+  // progressRef は今描いている進み具合、targetRef はスクロール量から決まる進み具合（追随では同じ値）
   const progressRef = useRef(0);
   const targetRef = useRef(0);
-  const animRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; raf: number | null; lastAt: number; snapping: boolean }>({ timer: null, raf: null, lastAt: 0, snapping: false });
+  const animRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; raf: number | null; snapping: boolean }>({ timer: null, raf: null, snapping: false });
   const drawRef = useRef(draw);
   drawRef.current = draw;
 
@@ -28,23 +26,7 @@ export function useNavProgress(draw: (progress: number) => void) {
   const cancel = () => {
     if (animRef.current.timer) clearTimeout(animRef.current.timer);
     if (animRef.current.raf) cancelAnimationFrame(animRef.current.raf);
-    animRef.current = { timer: null, raf: null, lastAt: 0, snapping: false };
-  };
-  // 行き先へ滑らかに寄せる。寄せ具合は経過時間で決めるので、フレームの間隔がばらついても速さが変わらない
-  const follow = () => {
-    if (animRef.current.raf) return;
-    animRef.current.lastAt = performance.now();
-    const step = (now: number) => {
-      const dt = Math.min(64, Math.max(0, now - animRef.current.lastAt));
-      animRef.current.lastAt = now;
-      const target = targetRef.current;
-      const current = progressRef.current;
-      const next = current + (target - current) * (1 - Math.exp(-dt / 45));
-      if (Math.abs(target - next) < 0.001) { drawProgress(target); animRef.current.raf = null; return; }
-      drawProgress(next);
-      animRef.current.raf = requestAnimationFrame(step);
-    };
-    animRef.current.raf = requestAnimationFrame(step);
+    animRef.current = { timer: null, raf: null, snapping: false };
   };
   // スクロールが止まったら半端な位置のままにせず、近いほうへ滑らかに寄せる（Safari のツールバーと同じ）。
   // 慣性スクロールのイベントの切れ目で寄せ始めないよう、少し長めに待つ
@@ -80,8 +62,8 @@ export function useNavProgress(draw: (progress: number) => void) {
       targetRef.current = progressRef.current;
     }
     targetRef.current = navProgressOnScroll(prevTop, nextTop, targetRef.current);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) drawProgress(targetRef.current);
-    else follow();
+    // スクロール量に1対1で追随する（遅らせて寄せない。スクロールと同じ速さで折りたたむ・展開する）
+    drawProgress(targetRef.current);
     scheduleSnap(nextTop);
   };
   return { apply, cancel, onScroll };

@@ -82,9 +82,10 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
     expect(search).toContain("onOpenChat?.(room)");
   });
 
-  it("ナビバー・タブバーの追随は行き先へ毎フレーム寄せ、transformだけで動かす", () => {
+  it("ナビバー・タブバーの追随はスクロール量に1対1で、transformだけで動かす", () => {
     const hook = read("app/hooks/useNavProgress.ts");
-    expect(hook).toContain("1 - Math.exp(-dt / 45)");
+    expect(hook).not.toContain("Math.exp(");
+    expect(hook).not.toContain("follow()");
     expect(hook).toContain("targetRef.current = navProgressOnScroll");
     expect(read("app/HomePage.tsx")).toContain("useNavProgress(drawNavProgress)");
     const css = read("app/globals.css");
