@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   CONTACT_GROUP_MEMBER_LIMIT, CONTACT_GROUP_NAME_MAX, CONTACT_SEARCH_LIMIT, classifyPeopleFailure, cleanContactGroupName, contactGroupCheckState,
   CONTACT_CANDIDATES_LIMIT, CONTACT_NEW_ADDRESS_MAX, isContactGroupId, isPersonResourceName, memberChanges, filterByPrimary, parseConnections, personKey, membersToAdd, parseBatchPeople, parseContactGroups, parseMemberIds, parseSearchPeople,
-  personFromPeople, type ContactPerson,
+  personFromPeople, splitByContact, type ContactPerson,
 } from "./contactGroups";
 import { GOOGLE_OAUTH_SCOPE } from "./googleScopes";
 
@@ -169,5 +169,30 @@ describe("filterByPrimary", () => {
   });
   it("空の検索語はそのまま", () => {
     expect(filterByPrimary(people, "  ")).toEqual(people);
+  });
+});
+
+describe("作成画面でラベルを作る（選んだ宛先を連絡先と新しいアドレスに分ける）", () => {
+  const known: ContactPerson[] = [
+    { resourceName: "people/c1", address: "a@example.com", name: "A" },
+    { resourceName: "people/c2", address: "B@Example.com" },
+    { resourceName: "people/c1", address: "a@example.com" },
+  ];
+  it("連絡先のある人は resourceName、無い人はアドレス（小文字）", () => {
+    expect(splitByContact(["A@example.com", "b@example.com", "New@Example.com"], known, [])).toEqual({ add: ["people/c1", "people/c2"], addAddresses: ["new@example.com"] });
+  });
+  it("自分のアドレス・重なり・形の正しくないアドレスは除く", () => {
+    expect(splitByContact(["me@example.com", "x@example.com", " X@example.com ", "not-an-address", ""], known, ["Me@example.com"])).toEqual({ add: [], addAddresses: ["x@example.com"] });
+  });
+  it("同じ連絡先を2回足さない", () => {
+    expect(splitByContact(["a@example.com", "a@example.com"], known, []).add).toEqual(["people/c1"]);
+  });
+  it("空なら空", () => {
+    expect(splitByContact([], known, [])).toEqual({ add: [], addAddresses: [] });
+  });
+  it("連絡先の無いアドレスの数は上限の判定に使える（ちょうど上限・上限+1）", () => {
+    const at = Array.from({ length: CONTACT_NEW_ADDRESS_MAX }, (_, i) => `u${i}@example.com`);
+    expect(splitByContact(at, [], []).addAddresses).toHaveLength(CONTACT_NEW_ADDRESS_MAX);
+    expect(splitByContact([...at, "extra@example.com"], [], []).addAddresses).toHaveLength(CONTACT_NEW_ADDRESS_MAX + 1);
   });
 });

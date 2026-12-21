@@ -183,3 +183,22 @@ export function memberChanges(current: readonly ContactPerson[], keep: ReadonlyS
   const addAddresses = [...new Set(added.filter(m => !m.resourceName).map(m => m.address.toLowerCase()))].filter(a => !nowAddr.has(a)).slice(0, CONTACT_NEW_ADDRESS_MAX);
   return { add, addAddresses, remove };
 }
+
+// 作成画面の「コンタクトのラベルに追加」（2026-12-21 本人指示）：選んだ宛先のアドレスを、連絡先のある人（resourceName。known の主のアドレスで照らす）と
+// 連絡先の無いアドレス（連絡先を作ってから足す）に分ける。自分のアドレス・重なり・形の正しくないアドレスは除く
+export function splitByContact(addresses: readonly string[], known: readonly ContactPerson[], myAddresses: readonly string[]): { add: string[]; addAddresses: string[] } {
+  const mine = new Set(myAddresses.map(a => a.toLowerCase()));
+  const byAddress = new Map<string, string>();
+  for (const p of known) if (p.resourceName && !byAddress.has(p.address.toLowerCase())) byAddress.set(p.address.toLowerCase(), p.resourceName);
+  const add: string[] = [];
+  const addAddresses: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of addresses) {
+    const key = raw.trim().toLowerCase();
+    if (!isValidRecipientAddress(key) || mine.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    const rn = byAddress.get(key);
+    if (rn) { if (!add.includes(rn)) add.push(rn); } else addAddresses.push(key);
+  }
+  return { add, addAddresses };
+}

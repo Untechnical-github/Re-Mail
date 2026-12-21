@@ -1,14 +1,14 @@
 import { useState, useEffect } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
-import { Button, Checkbox, ChevronDown, FIELD_INPUT, OptionSheet, PickField, SheetFooter, SheetHeader } from "../kit";
+import { Button, Checkbox, ChevronDown, FIELD_INPUT, OptionSheet, PickField, SheetFooter, SheetHeader, ToggleRow } from "../kit";
 import { ContactAccessNotice, SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
 import { ROLE_LABELS, ROLE_HINTS, ROLE_SHORT, MAX_RECIPIENTS, originalParticipants, uniqueContactsByAddress, pickChatTarget, needsPresetRecipients, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
-import { contactGroupCheckState, membersToAdd, type ContactPerson } from "../../lib/contactGroups";
-import type { AccountContactGroups, ContactMembersResult } from "../../hooks/useContactGroups";
+import { CONTACT_GROUP_NAME_MAX, CONTACT_NEW_ADDRESS_MAX, cleanContactGroupName, contactGroupCheckState, membersToAdd, splitByContact, type ContactPerson } from "../../lib/contactGroups";
+import type { AccountContactGroups, ContactGroupResult, ContactMembersResult, ContactSearchResult } from "../../hooks/useContactGroups";
 
 // 選択中の宛先の行の、立場（To / Cc / Bcc）のボタン。押すとモーダルで選ぶ（2026-12-20 本人指示）
 function RoleButton({ role, onChange }: { role: RecipientRole; onChange: (r: RecipientRole) => void }) {
@@ -221,6 +221,9 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     {
       const target = pickChatTarget(selected, isChatRoom);
       if (!target) return;
+      // 複数の宛先を選んで初めて押したときは、「コンタクトのラベルに追加」のトグルを出す（もう一度押すと作る。既定オフ）
+      if (labelStepAvailable && !labelStep) { setLabelStep(true); return; }
+      if (labelStepShown && labelOn) { void createWithContactGroup(target); return; }
       const list = recipientsOfSelected();
       // 履歴のpushStateはopenChat内（モバイル時）でも行われるため、
       // 先にモーダルを閉じてから作成/オープンする（順序が逆だと履歴操作が競合する）。
@@ -228,9 +231,64 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       // safeBack（モーダルの履歴だけ1つ戻す）ではなく exitAfterAction を使う
       // 指定したプラスエイリアスは自分のアドレスに足してから開く（返信がそのチャットに入るように。足せなければ開かない）
       if (!app.actions.registerPlusAlias(account, fromAddress)) return;
-      exitAfterAction();
-      createOrOpenChat(target, account, needsPresetRecipients(list) ? { recipients: list } : undefined, fromAddress);
+      openChat(target, list);
     }
+  };
+  const openChat = (target: string, list: ComposeRecipient[]) => {
+    exitAfterAction();
+    createOrOpenChat(target, account, needsPresetRecipients(list) ? { recipients: list } : undefined, fromAddress);
+  };
+
+  // 「コンタクトのラベルに追加」（README §13.19。2026-12-21 本人指示）：作成で複数の宛先を選んで「チャットを作成する」を押すとトグルを出し、
+  // オンにするとラベルの名前を打てる。もう一度押すと、選んだ宛先（自分は除く）を入れた新しいラベルを作ってからチャットを開く。
+  // コンタクトの権限が無い・使えないアカウントでは出さず、今までどおりそのまま開く
+  const [labelStep, setLabelStep] = useState(false);
+  const [labelOn, setLabelOn] = useState(false);
+  const [labelName, setLabelName] = useState("");
+  const [labelBusy, setLabelBusy] = useState(false);
+  const [labelError, setLabelError] = useState<string | null>(null);
+  const contactStatus = contactGroupState?.status;
+  const labelStepAvailable = isCreate && selected.length >= 2 && contactStatus !== "scope" && contactStatus !== "reauth" && contactStatus !== "apiDisabled";
+  const labelStepShown = labelStep && labelStepAvailable;
+  const labelNameInvalid = labelOn && !cleanContactGroupName(labelName);
+  const createWithContactGroup = async (target: string) => {
+    if (labelBusy) return;
+    const name = cleanContactGroupName(labelName);
+    if (!name) { setLabelError("ラベルの名前を入れてください（改行・長すぎる名前は使えません）。"); return; }
+    const list = recipientsOfSelected();
+    // 連絡先のある人は、読み終えたラベルのメンバーから探す。無い人だけ Google コンタクトを検索し、見つからなければ連絡先を作って足す
+    const prefix = `${account.toLowerCase()} `;
+    const known = Object.entries(contactMembers).filter(([k]) => k.startsWith(prefix)).flatMap(([, v]) => v);
+    const first = splitByContact(list.map(r => r.address), known, myAddresses);
+    if (first.add.length + first.addAddresses.length === 0) { setLabelError("ラベルに入れられる宛先がありません（自分のアドレスは入れません）。"); return; }
+    if (first.addAddresses.length > CONTACT_NEW_ADDRESS_MAX) {
+      setLabelError(`コンタクトのラベルから選んでいない宛先が${CONTACT_NEW_ADDRESS_MAX}人を超えるため、ここではラベルを作れません。トグルをオフにして作成し、設定の「コンタクトのラベル」から足してください。`);
+      return;
+    }
+    // 指定したプラスエイリアスは先に自分のアドレスに足す（足せずにチャットを開けないのにラベルだけ作らないように）
+    if (!app.actions.registerPlusAlias(account, fromAddress)) return;
+    setLabelBusy(true);
+    setLabelError(null);
+    const found: ContactPerson[] = [];
+    if (first.addAddresses.length > 0) {
+      // 検索の前に一度だけ準備（People API の warmup）を送る
+      await app.actions.searchContacts(account, "");
+      for (const address of first.addAddresses) {
+        const r: ContactSearchResult = await app.actions.searchContacts(account, address);
+        if (!r.ok) { setLabelBusy(false); setLabelError(r.message); return; }
+        found.push(...r.people.filter(p => p.address.toLowerCase() === address));
+      }
+    }
+    const { add, addAddresses } = splitByContact(list.map(r => r.address), [...known, ...found], myAddresses);
+    // 作るのは送り直さない（作れたか分からなければ一覧を読み直す。useContactGroups.ts）
+    const created: ContactGroupResult = await app.actions.createContactGroup(account, name);
+    if (!created.ok || !created.group) { setLabelBusy(false); setLabelError(created.ok ? "ラベルを作れませんでした。もう一度お試しください。" : created.message); return; }
+    const m = await app.actions.modifyContactMembers(account, created.group.id, add, [], addAddresses);
+    setLabelBusy(false);
+    // ラベルはできているので、メンバーを足せなくてもチャットは開く（もう一度押して同じラベルを二重に作らないように）
+    if (!m.ok) app.actions.showErrorToast(`ラベル「${name}」は作りましたが、メンバーを足せませんでした。設定の「コンタクトのラベル」から足してください。（${m.message}）`);
+    else if (m.skipped) app.actions.showErrorToast(`ラベル「${name}」を作りましたが、${m.skipped}人は足せませんでした。設定の「コンタクトのラベル」から確かめてください。`);
+    openChat(target, list);
   };
 
   // 差出人の選択（作成だけ）。アカウントが複数あるときはアドレスにアカウントの名前を添える。
@@ -391,9 +449,23 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         </div>
       </div>
 
+      {labelStepShown && (
+        <div className="border-t border-line flex-shrink-0 pb-1">
+          <ToggleRow title="コンタクトのラベルに追加" desc={`選んだ宛先で新しいコンタクトのラベルを作ります（${account}）`} checked={labelOn} disabled={labelBusy}
+            onChange={(on) => { setLabelOn(on); setLabelError(null); }} />
+          <div className="px-4">
+            {/* トグルがオフの間は灰色で打てない */}
+            <input value={labelName} onChange={(e) => { setLabelName(e.target.value); setLabelError(null); }} maxLength={CONTACT_GROUP_NAME_MAX}
+              placeholder="ラベルの名前" aria-label="ラベルの名前" disabled={!labelOn || labelBusy}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); handleNext(); } }}
+              className={`${FIELD_INPUT} disabled:opacity-40`} />
+            {labelError && <div className="text-[11px] text-danger-fg mt-1 break-all">{labelError}</div>}
+          </div>
+        </div>
+      )}
       <SheetFooter>
-        <Button disabled={(selected.length === 0 && !isRecipients) || forwardTooLarge || waitingSendAs || aliasInvalid} onClick={handleNext}>
-          {isRecipients ? "決定" : isForward ? "転送" : "チャットを作成する"}
+        <Button disabled={(selected.length === 0 && !isRecipients) || forwardTooLarge || waitingSendAs || aliasInvalid || (labelStepShown && (labelBusy || labelNameInvalid))} onClick={handleNext}>
+          {isRecipients ? "決定" : isForward ? "転送" : labelBusy ? "ラベルを作成中…" : "チャットを作成する"}
         </Button>
       </SheetFooter>
     </div>
