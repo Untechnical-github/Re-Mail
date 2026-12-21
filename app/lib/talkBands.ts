@@ -35,7 +35,19 @@ export function labelBandItems(
   return [...items.values()].sort((a, b) => a.name.localeCompare(b.name, "ja")).slice(0, MAX_LABEL_BAND_CHIPS);
 }
 
-// スクロールしたときに帯を隠す・出す。タブバー・ナビゲーションバーと同じ共通の仕組み（hooks/useNavProgress.ts）に、
+// メッセージ画面でスクロールしたときに隠すもの（設定の「メッセージ」の「スクロールで隠す」。2026-12-21 本人指示）。
+// 帯（以前から）に、ヘッダーと入力欄を足した。どれも共通設定 uiPrefs で既定オフ。PC でも効き、どの端末でも同じ
+export type TalkScrollHide = { header: boolean; composer: boolean; bands: boolean };
+
+export function talkScrollHideOf(p: UiPrefs): TalkScrollHide {
+  return { header: !!p.hideTalkHeaderOnScroll, composer: !!p.hideComposerOnScroll, bands: !!p.hideBandsOnScroll };
+}
+
+export function anyTalkScrollHide(h: TalkScrollHide): boolean {
+  return h.header || h.composer || h.bands;
+}
+
+// スクロールしたときに帯（とヘッダー・入力欄）を隠す・出す。タブバー・ナビゲーションバーと同じ共通の仕組み（hooks/useNavProgress.ts）に、
 // 「最新のメッセージ（一番下）からの距離（px）」を scrollTop の代わりに渡す（古いほうへ進むと増え、増えた分だけ1対1で引っ込む。2026-12-21 本人指示）。
 // 一番下の近く（BAND_SHOW_NEAR_BOTTOM 以内）では常に出すので、その分を引いた値にする
 export const BAND_SHOW_NEAR_BOTTOM = 80;

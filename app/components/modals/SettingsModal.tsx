@@ -31,7 +31,7 @@ import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_
 import { ResetSelect } from "./ResetSelect";
 import { MAIL_BODY_MODE_CHOICES, SEARCH_TAP_ACTION_CHOICES, mailBodyModeOf, searchTapActionOf, type MailBodyMode, type SearchTapAction } from "../../lib/syncedSettings";
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, LANGUAGE_CHOICES, DEFAULT_LANGUAGE, effectiveSwipeMode, type ChatSort, type Theme, type FontSize, type Language } from "../../lib/uiPrefs";
-import { talkBandsOf } from "../../lib/talkBands";
+import { talkBandsOf, talkScrollHideOf } from "../../lib/talkBands";
 import { isReadSyncOn } from "../../lib/readSync";
 
 // 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「アカウント」「通知」「ホーム」「メッセージ」「検索」「送信」「共通」に入り（設定のリセットは最後に単独。2026-12-21 に画面の動きで分け直した）、アカウントごとの画面から「ラベル」「エイリアス」、フィルターはアカウントごとの画面の中に入り、
@@ -307,7 +307,7 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
           <SettingsRow icon={<RowIcon name="user" color="purple" />} title="アカウント" desc="ログイン中のアカウントとログアウト" onClick={() => push({ page: "accounts" })} />
           <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知" onClick={() => push({ page: "notifications" })} />
           <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="ホーム" desc="タブ・並び順・場所の表示・スクロールで隠す" onClick={() => push({ page: "home" })} />
-          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="メッセージ" desc="本文・帯・外部の画像・宛先・リンクプレビュー・既読・未読の数" onClick={() => push({ page: "message" })} />
+          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="メッセージ" desc="本文・帯・スクロールで隠す・外部の画像・宛先・リンクプレビュー・既読・未読の数" onClick={() => push({ page: "message" })} />
           <SettingsRow icon={<RowIcon name="link" color="orange" />} title="検索" desc="検索結果をタップしたとき" onClick={() => push({ page: "search" })} />
           <SettingsRow icon={<RowIcon name="enter" color="gray" />} title="送信" desc="送信元・Enter キー・送信取り消し・下書きの同期" onClick={() => push({ page: "send" })} />
           <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="共通" desc="テーマ・文字サイズ・言語・画面の形" onClick={() => push({ page: "common" })} />
@@ -331,8 +331,10 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
         <SettingsGroup title="並び順">
           <SelectRow icon={<RowIcon name="sort" color="blue" />} title="並び順（メイン）" value={app.state.uiPrefs.chatSort || "date"} options={CHAT_SORT_CHOICES} onChange={(v) => app.actions.setUiPrefs({ chatSort: v as ChatSort })} />
         </SettingsGroup>
-        {/* スクロールで隠すもの（スマホ。端末ごと・同期しない。ナビゲーションバーは新しいUIだけなのでもともとのUIではグレーアウト。2026-12-19。メッセージ画面の帯のぶんはメッセージの画面にある） */}
-        <SettingsGroup title="スクロールで隠す" footer="スマホで下へスクロールしたときに隠し、上へ戻すと出します。ブラウザのツールバーを隠す設定をオフにすると、タブバーはスクロールしても隠れません">
+        {/* スクロールで隠すもの（スマホ。端末ごと・同期しない。ナビゲーションバーは新しいUIだけなのでもともとのUIではグレーアウト。2026-12-19。
+            ホーム画面のヘッダーは 2026-12-21 に足した（既定オフ）。メッセージ画面のヘッダー・入力欄・帯のぶんはメッセージの画面にある） */}
+        <SettingsGroup title="スクロールで隠す" footer="スマホで下へスクロールしたときに隠し、上へ戻すと出します。ブラウザのツールバーを隠す設定をオフにすると、ヘッダーとタブバーはスクロールしても隠れません">
+          <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ヘッダー" desc="ホーム画面の上の Re:Mail の欄" checked={scrollHide.homeHeader} onChange={(on) => setScrollHide("homeHeader", on)} />
           <ToggleRow icon={<RowIcon name="tabs" color="blue" />} title="タブバー" checked={scrollHide.tabBar} onChange={(on) => setScrollHide("tabBar", on)} />
           <ToggleRow icon={<RowIcon name="tabs" color="green" />} title="ナビゲーションバー" desc={uiVariant === "original" ? "新しいUIだけで使えます" : undefined}
             checked={scrollHide.navBar} disabled={uiVariant === "original"} className={uiVariant === "original" ? "opacity-50" : undefined} onChange={(on) => setScrollHide("navBar", on)} />
@@ -345,6 +347,7 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
 // メッセージ：メッセージ画面（トーク）の表示（アーカイブ・迷惑メール・ゴミ箱の見せ方を含む）。どのアカウントでログインしても同じ
 function MessageSettings({ app }: { app: MailAppHook }) {
   const bands = talkBandsOf(app.state.uiPrefs);
+  const talkHide = talkScrollHideOf(app.state.uiPrefs);
   const [uiVariant] = useUiVariant();
   // 未読の数は Gmail と既読を同期しているときだけ出すので、同期していなければグレーアウト（ナビゲーションバーはもともとのUIでも。lib/readSync.ts）
   const readSyncOn = isReadSyncOn(app.state.commonMailSettings);
@@ -364,14 +367,21 @@ function MessageSettings({ app }: { app: MailAppHook }) {
           <SelectRow icon={<RowIcon name="text" color="teal" />} title="メールの本文" value={mailBodyModeOf(app.state.commonMailSettings)} options={MAIL_BODY_MODE_CHOICES}
             onChange={(v) => app.actions.setCommonMailSetting({ mailBodyMode: v as MailBodyMode })} />
         </SettingsGroup>
-        {/* メッセージ画面の上の帯（共通設定 uiPrefs。lib/talkBands.ts。2026-12-20）。スターは以前から出しているので既定はオン、ほかは既定オフ。スクロールで隠すのは uiPrefs.hideBandsOnScroll（PC でも効く） */}
+        {/* メッセージ画面の上の帯（共通設定 uiPrefs。lib/talkBands.ts。2026-12-20）。スターは以前から出しているので既定はオン、ほかは既定オフ。スクロールで隠すのは下の「スクロールで隠す」 */}
         <SettingsGroup title="メッセージ画面の帯" footer="チャットを開いたとき、上にスター・重要マーク・ラベルの付いたメールを並べます。押すとそのメールまで動きます（ラベルは押すたびに同じラベルの次に古いメールへ）。ラベルは作成済みのラベルのうち、そのチャットのメールに付いているものを出します">
           <ToggleRow icon={<RowIcon name="eye" color="orange" />} title="スター" checked={bands.starred} onChange={(on) => app.actions.setUiPrefs({ starBand: on })} />
           <ToggleRow icon={<RowIcon name="eye" color="orange" />} title="重要マーク" checked={bands.important} onChange={(on) => app.actions.setUiPrefs({ importantBand: on })} />
           <ToggleRow icon={<RowIcon name="eye" color="orange" />} title="ラベル" checked={bands.labels} onChange={(on) => app.actions.setUiPrefs({ labelBand: on })} />
-          <ToggleRow icon={<RowIcon name="eye" color="purple" />} title="スクロールで隠す"
-            desc="古いメールのほうへスクロールしたらスター・重要マーク・ラベルの帯をまとめて隠し、新しいほうへ戻すと出します。PC でも使え、どの端末でも同じ設定になります"
-            checked={bands.hideOnScroll} onChange={(on) => app.actions.setUiPrefs({ hideBandsOnScroll: on })} />
+        </SettingsGroup>
+        {/* メッセージ画面のスクロールで隠すもの（共通設定 uiPrefs。lib/talkBands.ts の talkScrollHideOf。PC でも効く。2026-12-21 本人指示で帯の切り替えをここへ移し、ヘッダー・入力欄を足した。どれも既定オフ）。
+            隠す動きはホームのタブバー・ナビゲーションバーと同じ共通の仕組み（hooks/useNavProgress.ts） */}
+        <SettingsGroup title="スクロールで隠す" footer="古いメールのほうへスクロールしたときに隠し、新しいほうへ戻すと出します。入力欄は、入力中（カーソルがあるとき）は隠しません。PC でも使え、どの端末でも同じ設定になります">
+          <ToggleRow icon={<RowIcon name="eye" color="purple" />} title="ヘッダー" desc="相手の名前と戻る・検索の欄"
+            checked={talkHide.header} onChange={(on) => app.actions.setUiPrefs({ hideTalkHeaderOnScroll: on })} />
+          <ToggleRow icon={<RowIcon name="eye" color="purple" />} title="入力欄"
+            checked={talkHide.composer} onChange={(on) => app.actions.setUiPrefs({ hideComposerOnScroll: on })} />
+          <ToggleRow icon={<RowIcon name="eye" color="purple" />} title="帯" desc="スター・重要マーク・ラベルの帯をまとめて隠します"
+            checked={talkHide.bands} onChange={(on) => app.actions.setUiPrefs({ hideBandsOnScroll: on })} />
         </SettingsGroup>
         <SettingsGroup title="メールの外部の画像"
           footer="「毎回読み込む」にすると、メールを開くたびに「画像を表示」を押さなくても画像が出ます。ただし画像を読み込んだ時点で、送り手に「メールを開いたこと・開いた日時・おおよその場所（IP アドレス）」が伝わることがあります。「読み込まない」にすると、「画像を表示」も出さず、外部の画像を一切読み込みません">

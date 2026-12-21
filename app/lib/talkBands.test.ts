@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { bandScrollTop, BAND_SHOW_NEAR_BOTTOM, labelBandItems, MAX_LABEL_BAND_CHIPS, talkBandsOf } from "./talkBands";
+import { anyTalkScrollHide, bandScrollTop, BAND_SHOW_NEAR_BOTTOM, labelBandItems, MAX_LABEL_BAND_CHIPS, talkBandsOf, talkScrollHideOf } from "./talkBands";
 import { sanitizeUiPrefs } from "./uiPrefs";
 import type { GmailLabel } from "./gmailLabels";
 
@@ -14,6 +14,20 @@ describe("talkBandsOf", () => {
   });
   it("uiPrefs は boolean だけ残す", () => {
     expect(sanitizeUiPrefs({ starBand: false, importantBand: true, labelBand: "yes", hideBandsOnScroll: 1 })).toEqual({ starBand: false, importantBand: true });
+  });
+});
+
+describe("talkScrollHideOf", () => {
+  it("ヘッダー・入力欄・帯のどれも既定オフで、帯は以前の hideBandsOnScroll のまま", () => {
+    expect(talkScrollHideOf({})).toEqual({ header: false, composer: false, bands: false });
+    expect(anyTalkScrollHide(talkScrollHideOf({}))).toBe(false);
+    expect(talkScrollHideOf({ hideBandsOnScroll: true })).toEqual({ header: false, composer: false, bands: true });
+    expect(talkScrollHideOf({ hideTalkHeaderOnScroll: true, hideComposerOnScroll: true })).toEqual({ header: true, composer: true, bands: false });
+    expect(anyTalkScrollHide(talkScrollHideOf({ hideComposerOnScroll: true }))).toBe(true);
+  });
+  it("uiPrefs は boolean だけ残す", () => {
+    expect(sanitizeUiPrefs({ hideTalkHeaderOnScroll: true, hideComposerOnScroll: "yes" })).toEqual({ hideTalkHeaderOnScroll: true });
+    expect(sanitizeUiPrefs({ hideTalkHeaderOnScroll: 1, hideComposerOnScroll: false })).toEqual({ hideComposerOnScroll: false });
   });
 });
 
@@ -74,6 +88,6 @@ describe("メッセージ画面の帯の画面", () => {
   });
   it("設定に4つの切り替えがある", () => {
     const settings = read("app/components/modals/SettingsModal.tsx");
-    for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll"]) expect(settings).toContain(`setUiPrefs({ ${k}: on })`);
+    for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll", "hideTalkHeaderOnScroll", "hideComposerOnScroll"]) expect(settings).toContain(`setUiPrefs({ ${k}: on })`);
   });
 });

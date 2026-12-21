@@ -276,10 +276,25 @@ html, body {
   will-change: transform;
   backface-visibility: hidden;
 }
+/* ホーム画面のヘッダー（設定で隠すときだけ。既定は常時表示。2026-12-21 本人指示）：タブバーと同じく進み具合の分だけ上へずらす。
+   ヘッダーを隠すときは、タブバーもヘッダーの高さの分だけ一緒に上へずらす（ヘッダーの抜けた所に隙間を残さない） */
+.rm-home-header {
+  transform: translate3d(0, calc(var(--rm-home-head-progress, 0) * -100%), 0);
+  will-change: transform;
+  backface-visibility: hidden;
+}
+[data-home-head-hide="1"] .rm-tab-bar {
+  transform: translate3d(0, calc(var(--rm-tab-progress, 0) * -100% - var(--rm-home-head-progress, 0) * (3.5rem + env(safe-area-inset-top))), 0);
+}
 /* 半分以上引っ込んだら押せなくする（半端に見えている部分を誤って押さないため） */
 [data-nav-hidden="1"] .rm-nav-bar,
-[data-tab-hidden="1"] .rm-tab-bar {
+[data-tab-hidden="1"] .rm-tab-bar,
+[data-home-head-hidden="1"] .rm-home-header {
   pointer-events: none;
+}
+/* 全部引っ込んだヘッダーは読み上げ・タブ移動から外す */
+[data-home-head-gone="1"] .rm-home-header {
+  visibility: hidden;
 }
 /* もともとのUIはナビバーが無いので、作成ボタンとフッターはブラウザの下部バーのすぐ上に置く（2026-12-19）。
    ナビバーの分の余白は取らず、動かさない */

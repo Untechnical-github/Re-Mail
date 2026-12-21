@@ -1,16 +1,16 @@
 "use client";
 
-// スクロールで隠すもの（タブバー・ナビゲーションバー・ブラウザのツールバー）をこの端末にだけ保存し、
+// スクロールで隠すもの（タブバー・ナビゲーションバー・ブラウザのツールバー・ホーム画面のヘッダー）をこの端末にだけ保存し、
 // 切り替えたら即時に全画面へ反映する（useUiVariant と同じ作り）
 import { useSyncExternalStore } from "react";
-import { SCROLL_HIDE_KEYS, SCROLL_HIDE_STORAGE_KEYS, decodeScrollHide, encodeScrollHide, parseScrollHideValue, type ScrollHide, type ScrollHideKey } from "../lib/scrollHide";
+import { SCROLL_HIDE_DEFAULTS, SCROLL_HIDE_KEYS, SCROLL_HIDE_STORAGE_KEYS, decodeScrollHide, encodeScrollHide, parseScrollHideValue, type ScrollHide, type ScrollHideKey } from "../lib/scrollHide";
 
 const EVENT = "remail-scroll-hide-change";
-const DEFAULT_CODE = "111";
+const DEFAULT_CODE = encodeScrollHide(SCROLL_HIDE_DEFAULTS);
 
 function read(): string {
   try {
-    return encodeScrollHide(Object.fromEntries(SCROLL_HIDE_KEYS.map(k => [k, parseScrollHideValue(localStorage.getItem(SCROLL_HIDE_STORAGE_KEYS[k]))])) as ScrollHide);
+    return encodeScrollHide(Object.fromEntries(SCROLL_HIDE_KEYS.map(k => [k, parseScrollHideValue(localStorage.getItem(SCROLL_HIDE_STORAGE_KEYS[k]), SCROLL_HIDE_DEFAULTS[k])])) as ScrollHide);
   } catch { return DEFAULT_CODE; }
 }
 

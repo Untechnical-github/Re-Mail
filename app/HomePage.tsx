@@ -25,7 +25,7 @@ export default function Home() {
   // 画面の形（もともとのUI／新しいUI。端末ごとに設定で選ぶ。2026-12-18）
   const [uiVariant] = useUiVariant();
   const newUi = uiVariant === "new";
-  // スクロールで隠すもの（タブバー・ナビゲーションバー・ブラウザのツールバー。端末ごとに設定で選ぶ。2026-12-19）
+  // スクロールで隠すもの（タブバー・ナビゲーションバー・ブラウザのツールバー。端末ごとに設定で選ぶ。2026-12-19。ホーム画面のヘッダーは 2026-12-21）
   const [scrollHide] = useScrollHide();
   const hide = effectiveScrollHide(scrollHide, newUi, state.isMobile);
   const hideRef = useRef(hide);
@@ -60,6 +60,8 @@ export default function Home() {
     // ナビゲーションバーとタブバーは別々に隠すかどうかを選べるので、進み具合も別の変数に入れる（隠さないほうは0のまま）
     rootRef.current?.style.setProperty("--rm-nav-progress", String(hideRef.current.navBar ? progress : 0));
     rootRef.current?.style.setProperty("--rm-tab-progress", String(hideRef.current.tabBar ? progress : 0));
+    // ホーム画面のヘッダーも同じ進み具合で上へ引っ込める（globals.css の .rm-home-header。2026-12-21 本人指示）
+    rootRef.current?.style.setProperty("--rm-home-head-progress", String(hideRef.current.homeHeader ? progress : 0));
     // 境目を越えたときだけ状態を変える（スクロールのたびに描き直さない）
     const hidden = progress >= 0.5;
     if (hidden !== navHiddenRef.current) { navHiddenRef.current = hidden; setNavHidden(hidden); }
@@ -71,12 +73,12 @@ export default function Home() {
   // ページのスクロールとみなさず、ツールバーが隠れず、ツールバーの下にもコンテンツが広がらない（2026-12-18 実機）。
   // 設定でブラウザのツールバーを隠さないにしたときは枠の中でスクロールさせる（2026-12-19）
   const documentScroll = hide.documentScroll;
-  const anyBarHides = hide.tabBar || hide.navBar;
+  const anyBarHides = hide.tabBar || hide.navBar || hide.homeHeader;
   // 隠すものの設定を切り替えたら、出した状態から始める
   useEffect(() => {
     cancelNavAnim();
     applyNavProgress(0);
-  }, [hide.tabBar, hide.navBar]); // eslint-disable-line react-hooks/exhaustive-deps -- 設定を切り替えたときだけ出し直す
+  }, [hide.tabBar, hide.navBar, hide.homeHeader]); // eslint-disable-line react-hooks/exhaustive-deps -- 設定を切り替えたときだけ出し直す
   // 検索画面を離れたら、検索結果から開いたメッセージの記録を消す（次に検索を開いても右側に出さない）
   useEffect(() => { if (pageType !== "search") setSearchTalkRoom(null); }, [pageType]);
   // 画面を切り替えたらナビバーとタブバーは出し直す
@@ -181,7 +183,8 @@ export default function Home() {
   const bodyFindHighlight = state.findBarOpen && state.findBarSearchBody ? state.findBarKeyword : "";
 
   return (
-    <div ref={rootRef} data-nav-hidden={hide.navBar && navHidden ? "1" : undefined} data-tab-hidden={hide.tabBar && navHidden ? "1" : undefined} data-no-navbar={newUi ? undefined : "1"}
+    <div ref={rootRef} data-nav-hidden={hide.navBar && navHidden ? "1" : undefined} data-tab-hidden={hide.tabBar && navHidden ? "1" : undefined}
+      data-home-head-hide={hide.homeHeader ? "1" : undefined} data-home-head-hidden={hide.homeHeader && navHidden ? "1" : undefined} data-home-head-gone={hide.homeHeader && navFullyHidden ? "1" : undefined} data-no-navbar={newUi ? undefined : "1"}
       className={documentScroll
         ? "flex min-h-[100lvh] w-full bg-app overflow-x-clip text-fg-2 relative select-none"
         : "flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none"}
