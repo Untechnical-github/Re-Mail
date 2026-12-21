@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { startupAccountTab, sanitizeUiPrefs, effectiveSwipeMode, compareBySort, sortFactsOf, orderAccountTabs, orderByKeys, reorderKeys, moveTabKey, resolveTheme, type SortFacts } from "./uiPrefs";
+import { startupAccountTab, sanitizeUiPrefs, effectiveSwipeMode, compareBySort, sortFactsOf, orderAccountTabs, orderByKeys, reorderKeys, moveTabKey, resolveTheme, resolveLanguage, type SortFacts } from "./uiPrefs";
 
 const f = (o: Partial<SortFacts>): SortFacts => ({ unread: false, starred: false, important: false, latest: 0, ...o });
 
@@ -8,6 +8,7 @@ describe("sanitizeUiPrefs", () => {
     expect(sanitizeUiPrefs({ chatSort: "unread", theme: "light", fontSize: "large", enterToSend: true, linkPreview: true, startupTab: "main" }))
       .toEqual({ chatSort: "unread", theme: "light", fontSize: "large", enterToSend: true, linkPreview: true, startupTab: "main" });
     expect(sanitizeUiPrefs({ language: "ja" })).toEqual({ language: "ja" });
+    expect(sanitizeUiPrefs({ language: "system" })).toEqual({ language: "system" });
     expect(sanitizeUiPrefs({ language: "xx" })).toEqual({});
     expect(sanitizeUiPrefs({ swipeTabs: "kind" })).toEqual({ swipeTabs: "kind" });
     expect(sanitizeUiPrefs({ swipeTabs: "none" })).toEqual({ swipeTabs: "none" });
@@ -127,5 +128,20 @@ describe("effectiveSwipeMode（横スライドの動作）", () => {
       expect(effectiveSwipeMode(m, false)).toBe(m);
       expect(effectiveSwipeMode(m, true)).toBe(m);
     }
+  });
+});
+
+describe("resolveLanguage", () => {
+  it("選んだ言語はそのまま", () => {
+    expect(resolveLanguage("ja", ["en-US"])).toBe("ja");
+  });
+  it("デフォルト・未設定はシステムの言語の先頭から対応するものを選ぶ", () => {
+    expect(resolveLanguage("system", ["en-US", "ja-JP"])).toBe("ja");
+    expect(resolveLanguage(undefined, ["JA"])).toBe("ja");
+  });
+  it("対応する言語が無い・空なら日本語", () => {
+    expect(resolveLanguage("system", ["fr-FR"])).toBe("ja");
+    expect(resolveLanguage("system", [])).toBe("ja");
+    expect(resolveLanguage(undefined)).toBe("ja");
   });
 });

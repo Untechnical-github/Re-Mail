@@ -6,7 +6,9 @@ export type ChatSort = "date" | "unread" | "starred" | "important";
 export type Theme = "dark" | "light" | "auto";
 export type FontSize = "small" | "normal" | "large";
 // 表示の言語（コード）。翻訳はまだ無いので選べるのは日本語だけ。翻訳を足すときは、型とLANGUAGE_CHOICESに足し、画面の文言を引く仕組みを入れる
-export type Language = "ja";
+// "system" は「デフォルト」＝システム（ブラウザ）の言語に合わせる。実際に使う言語は resolveLanguage で決める
+export type Language = "system" | "ja";
+export type ResolvedLanguage = Exclude<Language, "system">;
 export type StartupTab = "all" | "last" | "main";
 // 一覧の横スライドの動作：アドレスタブ（既定）／種類タブ／ナビゲーションバー（新しいUIだけ）／チャットの操作／何もしない。
 // 保存の名前は以前の「横スライドで動かすタブ」のまま（2026-12-19 本人指示で動作を選ぶ形に作り変え）
@@ -27,9 +29,22 @@ export const FONT_SIZE_CHOICES: readonly { value: FontSize; label: string }[] = 
   { value: "small", label: "小" }, { value: "normal", label: "標準" }, { value: "large", label: "大" },
 ];
 export const LANGUAGE_CHOICES: readonly { value: Language; label: string }[] = [
-  { value: "ja", label: "日本語" },
+  { value: "system", label: "デフォルト" }, { value: "ja", label: "日本語" },
 ];
-export const DEFAULT_LANGUAGE: Language = "ja";
+export const DEFAULT_LANGUAGE: Language = "system";
+// 画面の文言が揃っている言語。翻訳を足すときはここと Language 型に足す
+const RESOLVED_LANGUAGES: readonly ResolvedLanguage[] = ["ja"];
+const FALLBACK_LANGUAGE: ResolvedLanguage = "ja";
+// 設定の言語から、実際に使う言語を決める。「デフォルト」（未設定も同じ）は、システムの言語の並び（navigator.languages）の先頭から、対応しているものを選び、無ければ日本語
+export function resolveLanguage(pref: Language | undefined, systemLanguages: readonly string[] = []): ResolvedLanguage {
+  if (pref && pref !== "system") return pref;
+  for (const tag of systemLanguages.slice(0, 20)) {
+    const primary = String(tag).toLowerCase().split("-")[0];
+    const hit = RESOLVED_LANGUAGES.find((l) => l === primary);
+    if (hit) return hit;
+  }
+  return FALLBACK_LANGUAGE;
+}
 export const STARTUP_TAB_CHOICES: readonly { value: StartupTab; label: string }[] = [
   { value: "all", label: "すべて" }, { value: "last", label: "前回のタブ" }, { value: "main", label: "メインのアドレス" },
 ];
@@ -46,7 +61,7 @@ export type UiPrefs = {
   chatSort?: ChatSort;
   theme?: Theme;
   fontSize?: FontSize;
-  // 表示の言語（既定は日本語。2026-12-21。翻訳は未実装で、今は保存だけ）
+  // 表示の言語（既定は「デフォルト」＝システムの言語。2026-12-21。翻訳は未実装で、今は保存だけ）
   language?: Language;
   // Enter で送る（Shift+Enter で改行）。既定はオフ（Enter は改行）
   enterToSend?: boolean;
