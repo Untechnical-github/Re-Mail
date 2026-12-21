@@ -19,8 +19,8 @@ describe("selectionInput（選択の仕組みはマウスの有無で決める�
 
 describe("matchesMouse", () => {
   afterEach(() => vi.unstubAllGlobals());
-  it("主な入力がマウスのときだけ true（pointer: fine を見る）", () => {
-    expect(MOUSE_QUERY).toBe("(pointer: fine)");
+  it("どれか1つでもマウス等の細かいポインタがあれば true（any-pointer: fine を見る）", () => {
+    expect(MOUSE_QUERY).toBe("(any-pointer: fine)");
     const matchMedia = vi.fn((q: string) => ({ matches: q === MOUSE_QUERY }));
     vi.stubGlobal("window", { matchMedia });
     expect(matchesMouse()).toBe(true);
