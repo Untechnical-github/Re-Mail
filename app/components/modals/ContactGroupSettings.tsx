@@ -73,7 +73,6 @@ function ContactGroupAddModal({ app, account, onClose }: { app: MailAppHook; acc
     const r: ContactGroupResult = await app.actions.createContactGroup(account, name);
     setBusy(false);
     if (!r.ok) { setError(r.message); return; }
-    app.actions.showInfoToast(`ラベル「${r.group?.name || name.trim()}」を追加しました`);
     onClose();
   };
   return (
@@ -93,7 +92,7 @@ function ContactGroupAddModal({ app, account, onClose }: { app: MailAppHook; acc
 }
 
 // 編集：名前の変更（contactGroups.update）と、メンバーの付け外し（members:modify）。メンバーは外すとチェックが外れ、
-// 「メンバーを追加」で Google コンタクトにいる人を検索して足す（コンタクトにいない人は純正の Google コンタクトで登録してから）
+// メンバー欄の検索で Google コンタクトにいる人を探して足す（コンタクトにいない人は純正の Google コンタクトで登録してから）
 function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppHook; account: string; group: ContactGroup; onClose: () => void }) {
   const [name, setName] = useState(group.name);
   const [members, setMembers] = useState<ContactPerson[] | null>(null);
@@ -178,24 +177,23 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
           <div className="text-xs font-bold text-fg-3 mb-1">メンバー</div>
           {loadError ? <div className="text-[11px] text-danger-fg break-all">{loadError}</div>
             : !members ? <div className="text-[11px] text-faint py-1">読み込み中…</div>
-            : memberRows.length === 0 ? <div className="text-[11px] text-faint py-1">メンバーはいません（メールアドレスのある人だけを出します）</div>
-            : <div className="flex flex-col">
-              {memberRows.map(p => <Checkbox key={p.resourceName} checked={isMember(p)} disabled={busy} onChange={(on) => toggle(p, on)} label={personLabel(p)} />)}
-            </div>}
+            : <>
+              <input value={term} onChange={(e) => setTerm(e.target.value)} onFocus={warmUp} maxLength={CONTACT_SEARCH_QUERY_MAX} disabled={busy}
+                placeholder="名前・メールアドレスで連絡先を検索して追加" aria-label="連絡先を検索" className={FIELD_INPUT} />
+              {searchError && <div className="text-[11px] text-danger-fg mt-1 break-all">{searchError}</div>}
+              {memberRows.length === 0 ? <div className="text-[11px] text-faint py-1">メンバーはいません（メールアドレスのある人だけを出します）</div>
+                : <div className="flex flex-col mt-1">
+                  {memberRows.map(p => <Checkbox key={p.resourceName} checked={isMember(p)} disabled={busy} onChange={(on) => toggle(p, on)} label={personLabel(p)} />)}
+                </div>}
+              {term.trim() && !searchError && shownResults.length === 0 && <div className="text-[11px] text-faint py-1">見つかりませんでした（Google コンタクトにいる人だけを検索します）</div>}
+              {shownResults.length > 0 && (
+                <div className="flex flex-col mt-1 border-t border-line pt-1">
+                  {shownResults.map(p => <Checkbox key={p.resourceName} checked={false} disabled={busy} onChange={(on) => toggle(p, on)} label={personLabel(p)} />)}
+                </div>
+              )}
+              <div className="text-[11px] text-faint mt-1">Google コンタクトにいない人は、純正の Google コンタクトで登録してから足してください</div>
+            </>}
         </div>
-        {members && (
-          <div>
-            <div className="text-xs font-bold text-fg-3 mb-1">メンバーを追加</div>
-            <input value={term} onChange={(e) => setTerm(e.target.value)} onFocus={warmUp} maxLength={CONTACT_SEARCH_QUERY_MAX} disabled={busy}
-              placeholder="名前・メールアドレスで連絡先を検索" aria-label="連絡先を検索" className={FIELD_INPUT} />
-            {searchError && <div className="text-[11px] text-danger-fg mt-1 break-all">{searchError}</div>}
-            {term.trim() && !searchError && shownResults.length === 0 && <div className="text-[11px] text-faint py-1">見つかりませんでした（Google コンタクトにいる人だけを検索します）</div>}
-            <div className="flex flex-col">
-              {shownResults.map(p => <Checkbox key={p.resourceName} checked={false} disabled={busy} onChange={(on) => toggle(p, on)} label={personLabel(p)} />)}
-            </div>
-            <div className="text-[11px] text-faint mt-1">Google コンタクトにいない人は、純正の Google コンタクトで登録してから足してください</div>
-          </div>
-        )}
         {error && <div className="text-[11px] text-danger-fg break-all">{error}</div>}
       </div>
     </SubSheet>
