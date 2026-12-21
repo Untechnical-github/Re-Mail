@@ -32,6 +32,7 @@ import { ResetSelect } from "./ResetSelect";
 import { MAIL_BODY_MODE_CHOICES, SEARCH_TAP_ACTION_CHOICES, mailBodyModeOf, searchTapActionOf, type MailBodyMode, type SearchTapAction } from "../../lib/syncedSettings";
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, LANGUAGE_CHOICES, DEFAULT_LANGUAGE, effectiveSwipeMode, type ChatSort, type Theme, type FontSize, type Language } from "../../lib/uiPrefs";
 import { talkBandsOf } from "../../lib/talkBands";
+import { isReadSyncOn } from "../../lib/readSync";
 
 // 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「アカウント」「通知」「ホーム」「メッセージ」「検索」「送信」「共通」に入り（設定のリセットは最後に単独。2026-12-21 に画面の動きで分け直した）、アカウントごとの画面から「ラベル」「エイリアス」、フィルターはアカウントごとの画面の中に入り、
 // フィルター・タブの編集・設定のリセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
@@ -207,7 +208,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   // ログアウトしたアカウントの画面を開いたままにしない（最初の画面を出す）。
   // 廃止した画面（アーカイブ・迷惑メール・ゴミ箱のリスト、自分のアドレス、タブの一覧画面）を開いたまま復元されたときも同じ
   // ラベル・エイリアスをアカウントごとの画面へ移す前（2026-12-20）の、アカウントの無い画面が復元されたときも同じ
-  const gone = ("account" in top && !accounts.includes(top.account)) || ["archive", "spam", "trash", "ownAddresses", "tabEdit", "display", "operation", "tabs", "senders"].includes(top.page as string)
+  const gone = ("account" in top && !accounts.includes(top.account)) || ["archive", "spam", "trash", "ownAddresses", "tabEdit", "display", "operation", "tabs"].includes(top.page as string)
     || ((top.page === "labels" || top.page === "aliases") && !("account" in top));
 
   if (!gone && top.page === "filter") {
@@ -224,7 +225,9 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   if (!gone && top.page === "home") return <SheetPage title="ホーム" onBack={onBack}><HomeSettings app={app} onAddressTabs={() => push({ page: "addressTabs" })} onKindTabs={() => push({ page: "kindTabs" })} /></SheetPage>;
   if (!gone && top.page === "message") return <SheetPage title="メッセージ" onBack={onBack}><MessageSettings app={app} /></SheetPage>;
   if (!gone && top.page === "search") return <SheetPage title="検索" onBack={onBack}><SearchSettings app={app} /></SheetPage>;
-  if (!gone && top.page === "send") return <SheetPage title="送信" onBack={onBack}><SendSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
+  if (!gone && top.page === "send") return <SheetPage title="送信" onBack={onBack}><SendSettings app={app} onSenders={() => push({ page: "senders" })} /></SheetPage>;
+  // 送信元に表示するアドレス（2026-12-21 本人指示で「送信」の中の「送信元」を選んだら出す画面にした。保存の形は変えていない）
+  if (!gone && top.page === "senders") return <SheetPage title="送信元" onBack={onBack}><SenderSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
   if (!gone && top.page === "common") return <SheetPage title="共通" onBack={onBack}><CommonSettings app={app} /></SheetPage>;
   if (!gone && top.page === "addressTabs") return <SheetPage title="アドレスのタブ" onBack={onBack}><AddressTabSettings app={app} /></SheetPage>;
   // 種類のタブは右下の＋ボタン（フィルターと同じ位置）の分、下に余白を取る
@@ -304,7 +307,7 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
           <SettingsRow icon={<RowIcon name="user" color="purple" />} title="アカウント" desc="ログイン中のアカウントとログアウト" onClick={() => push({ page: "accounts" })} />
           <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知" onClick={() => push({ page: "notifications" })} />
           <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="ホーム" desc="タブ・並び順・場所の表示・スクロールで隠す" onClick={() => push({ page: "home" })} />
-          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="メッセージ" desc="本文・帯・外部の画像・宛先・リンクプレビュー・既読" onClick={() => push({ page: "message" })} />
+          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="メッセージ" desc="本文・帯・外部の画像・宛先・リンクプレビュー・既読・未読の数" onClick={() => push({ page: "message" })} />
           <SettingsRow icon={<RowIcon name="link" color="orange" />} title="検索" desc="検索結果をタップしたとき" onClick={() => push({ page: "search" })} />
           <SettingsRow icon={<RowIcon name="enter" color="gray" />} title="送信" desc="送信元・Enter キー・送信取り消し・下書きの同期" onClick={() => push({ page: "send" })} />
           <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="共通" desc="テーマ・文字サイズ・言語・画面の形" onClick={() => push({ page: "common" })} />
@@ -342,6 +345,10 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
 // メッセージ：メッセージ画面（トーク）の表示（アーカイブ・迷惑メール・ゴミ箱の見せ方を含む）。どのアカウントでログインしても同じ
 function MessageSettings({ app }: { app: MailAppHook }) {
   const bands = talkBandsOf(app.state.uiPrefs);
+  const [uiVariant] = useUiVariant();
+  // 未読の数は Gmail と既読を同期しているときだけ出すので、同期していなければグレーアウト（ナビゲーションバーはもともとのUIでも。lib/readSync.ts）
+  const readSyncOn = isReadSyncOn(app.state.commonMailSettings);
+  const navUnreadOff = !readSyncOn || uiVariant === "original";
   return (
       <>
         <SettingsGroup title="アーカイブ・迷惑メール・ゴミ箱の表示"
@@ -393,6 +400,18 @@ function MessageSettings({ app }: { app: MailAppHook }) {
             desc="オンにすると、メールを開いて詳細を表示したとき、そのメールを Gmail でも既読にします"
             checked={!!app.state.commonMailSettings.autoReadOnOpenMail} onChange={(on) => app.actions.setCommonMailSetting({ autoReadOnOpenMail: on })} />
         </SettingsGroup>
+        {/* 未読の数（2026-12-21 本人指示）。チャットの行は以前から出していたので既定で表示、ナビゲーションバーは既定で出さない */}
+        <SettingsGroup title="未読の数"
+          footer="上の「既読」のどちらかがオン（Gmail と既読を同期している）のときだけ表示します。同期していないときは、未読のチャットの太字とアクションバーの「既読」も出しません">
+          <ToggleRow icon={<RowIcon name="mail" color="purple" />} title="チャットの横に表示する"
+            desc={readSyncOn ? "チャット一覧の各チャットの右に、未読のメッセージの数を出します" : "既読を同期しているときだけ使えます"}
+            checked={readSyncOn && app.state.uiPrefs.chatUnreadCount !== false} disabled={!readSyncOn} className={!readSyncOn ? "opacity-50" : undefined}
+            onChange={(on) => app.actions.setUiPrefs({ chatUnreadCount: on })} />
+          <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ナビゲーションバーのホームに表示する"
+            desc={uiVariant === "original" ? "新しいUIだけで使えます" : readSyncOn ? "「未読」タブのチャットにある未読のメッセージの数を、ホームのボタンに出します" : "既読を同期しているときだけ使えます"}
+            checked={!navUnreadOff && !!app.state.uiPrefs.navUnreadCount} disabled={navUnreadOff} className={navUnreadOff ? "opacity-50" : undefined}
+            onChange={(on) => app.actions.setUiPrefs({ navUnreadCount: on })} />
+        </SettingsGroup>
       </>
   );
 }
@@ -409,14 +428,12 @@ function SearchSettings({ app }: { app: MailAppHook }) {
   );
 }
 
-// 送信：送信元・Enter キー・送信取り消し・下書きの同期
-function SendSettings({ app, accounts, nameOf, avatarSrc }: {
-  app: MailAppHook; accounts: string[]; nameOf: (a: string) => string | undefined; avatarSrc: (a: string) => string;
-}) {
+// 送信：送信元（押すと送信元に表示するアドレスの画面）・Enter キー・送信取り消し・下書きの同期
+function SendSettings({ app, onSenders }: { app: MailAppHook; onSenders: () => void }) {
   return (
       <>
-        <SenderSettings app={app} accounts={accounts} nameOf={nameOf} avatarSrc={avatarSrc} />
         <SettingsGroup title="送信">
+          <SettingsRow icon={<RowIcon name="at" color="teal" />} title="送信元" desc="作成と送信元の切り替えに出すアドレス" onClick={onSenders} />
           <ToggleRow icon={<RowIcon name="enter" color="gray" />} title="Enter キーで送信" checked={!!app.state.uiPrefs.enterToSend} onChange={(on) => app.actions.setUiPrefs({ enterToSend: on })} />
           {/* 送信取り消し（既定はオフ。lib/sendUndo.ts） */}
           <SelectRow icon={<RowIcon name="undo" color="orange" />} title="送信取り消し"

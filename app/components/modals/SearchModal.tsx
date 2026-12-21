@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, CloseIcon, ReadIcon, StarIcon, ImportantIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
 import { IMPORTANT_LABEL_ID } from "../../lib/gmailLabels";
 import { searchTapActionOf } from "../../lib/syncedSettings";
+import { isReadSyncOn } from "../../lib/readSync";
 import { searchBoxDefaults } from "../../lib/visibleBoxes";
 import { decodeRoomKey, keysOf, type RoomKeyStr } from "../../lib/roomKey";
 import { mailIdentity } from "../../lib/historySync";
@@ -680,6 +681,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     else void app.actions.unarchiveChats(chosenRooms);
     clearSelection();
   };
+  const readSyncOn = isReadSyncOn(app.state.commonMailSettings);
   const runRoomRead = () => {
     const read = !allRead(roomEmails);
     // アカウントごとに送る（bulkTargets が既にその状態のメールを外す）
@@ -717,7 +719,8 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
             <>
               {/* チャット：一覧のアクションバーと同じ並び（名前変更は1件） */}
               <ActionBarButton plain label="名前変更" icon={<EditIcon className={ACTION_BAR_ICON} />} disabled={!oneRoom} onClick={() => { if (oneRoom) { setRenameValue(app.actions.roomDisplayName(oneRoom as RoomKeyStr)); setBulkPanel("rename"); } }} />
-              <ActionBarButton label={allRead(roomEmails) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} disabled={roomEmailsN === 0} onClick={runRoomRead} />
+              {/* 既読・未読は Gmail と既読を同期しているときだけ（一覧のアクションバーと同じ。lib/readSync.ts） */}
+              {readSyncOn && <ActionBarButton label={allRead(roomEmails) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} disabled={roomEmailsN === 0} onClick={runRoomRead} />}
               <ActionBarButton label={allPinned ? "ピン解除" : "ピン留め"} icon={<PinIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runRoomAction(allPinned ? "unpin" : "pin")} />
               <ActionBarButton label="移動" icon={<FolderIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel(p => (p === "move" ? "none" : "move"))} />
               <ActionBarButton label={allArchived ? "アーカイブ解除" : "アーカイブ"} icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel("archive")} />
@@ -728,7 +731,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
               {/* メール：トークのアクションバーと同じ（転送・リプライは1件のとき） */}
               <ActionBarButton plain label="転送" icon={<ForwardArrowIcon className={ACTION_BAR_ICON} />} disabled={!oneMail} onClick={forwardOne} />
               <ActionBarButton plain label="リプライ" icon={<ReplyArrowIcon className={ACTION_BAR_ICON} />} disabled={!oneMail} onClick={replyOne} />
-              <ActionBarButton label={allRead(chosen) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runBulk(allRead(chosen) ? "unread" : "read")} />
+              {readSyncOn && <ActionBarButton label={allRead(chosen) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runBulk(allRead(chosen) ? "unread" : "read")} />}
               <ActionBarButton label={allStarred(chosen) ? "スター解除" : "スター"} icon={<StarIcon className={ACTION_BAR_ICON} filled={allStarred(chosen)} />} count={n} onClick={() => runBulk(allStarred(chosen) ? "unstar" : "star")} />
               {/* 重要マーク（2026-12-20 にラベルの画面から独立させた。スターと同じく確認なし） */}
               <ActionBarButton label={allImportant(chosen) ? "重要解除" : "重要"} icon={<ImportantIcon className={ACTION_BAR_ICON} filled={allImportant(chosen)} />} count={n} onClick={() => runBulk(allImportant(chosen) ? "unimportant" : "important")} />

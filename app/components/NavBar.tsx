@@ -10,7 +10,9 @@ import { menuHistory } from "../lib/menuHistory";
 import { navPageMemory } from "../lib/navPageMemory";
 import { navTabHistory, navTabStart } from "../lib/navTabHistory";
 import type { NavPage } from "../lib/chatListUi";
-import { Logo } from "./kit";
+import { ALL_ACCOUNT_TAB } from "../lib/accountTabs";
+import { homeUnreadCount, showsNavUnreadCount } from "../lib/readSync";
+import { Badge, Logo } from "./kit";
 import { GearIcon, PlusIcon } from "./ui";
 
 const HOME_PATH = "M4 11l8-7 8 7v9a1 1 0 01-1 1h-5v-6h-4v6H5a1 1 0 01-1-1z";
@@ -79,10 +81,14 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
   const { state, actions } = app;
   const { pageType, openPage, goHome } = navPageControls(app);
   const homeActive = !pageType && (!state.isMobile || !state.selectedSender);
+  // ホームの未読の数（設定でオンにし、Gmail と既読を同期しているときだけ。「未読」タブのチャットの未読メールの数。2026-12-21 本人指示。lib/readSync.ts）
+  const homeUnread = showsNavUnreadCount(state.commonMailSettings, state.uiPrefs)
+    ? homeUnreadCount(app.computed.listForChatTab("unread", ALL_ACCOUNT_TAB), r => app.computed.groupedEmails[r] || [], e => actions.ownContextOf(e).isOwn)
+    : 0;
   const items = [
-    { key: "home", label: "ホーム", icon: <HomeIcon active={homeActive} />, active: homeActive, onClick: goHome },
-    { key: "search", label: "検索", icon: <SearchIcon active={pageType === "search"} />, active: pageType === "search", onClick: () => openPage("search") },
-    { key: "settings", label: "設定", icon: <GearIcon filled={pageType === "settings"} />, active: pageType === "settings", onClick: () => openPage("settings") },
+    { key: "home", label: "ホーム", icon: <HomeIcon active={homeActive} />, active: homeActive, onClick: goHome, unread: homeUnread },
+    { key: "search", label: "検索", icon: <SearchIcon active={pageType === "search"} />, active: pageType === "search", onClick: () => openPage("search"), unread: 0 },
+    { key: "settings", label: "設定", icon: <GearIcon filled={pageType === "settings"} />, active: pageType === "settings", onClick: () => openPage("settings"), unread: 0 },
   ] as const;
 
   // チャットを作成（一覧の丸い＋ボタンと同じ操作。PCの新しいUIでは一覧に丸いボタンを出さず、ここに置く。2026-12-18）
@@ -104,6 +110,7 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
             className={`h-12 px-3 rounded-full flex items-center gap-4 text-base transition ${it.active ? "bg-primary/20 text-primary font-bold" : "text-fg-3 hover:bg-hover hover:text-fg"}`}>
             {it.icon}
             <span>{it.label}</span>
+            {it.unread > 0 && <Badge count={it.unread} className="ml-auto" />}
           </button>
         ))}
         <button type="button" onClick={openComposeNewChat}
@@ -139,9 +146,11 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
       onClick={(e) => e.stopPropagation()}>
       <span aria-hidden="true" className="absolute inset-0 rounded-full rm-glass border border-line" />
       {items.map(it => (
-        <button key={it.key} type="button" aria-label={it.label} aria-current={it.active ? "page" : undefined} onClick={it.onClick} tabIndex={hidden ? -1 : undefined}
+        <button key={it.key} type="button" aria-label={it.unread > 0 ? `${it.label}、未読${it.unread}件` : it.label} aria-current={it.active ? "page" : undefined} onClick={it.onClick} tabIndex={hidden ? -1 : undefined}
           className={`relative flex-1 rounded-full flex items-center justify-center transition active:scale-95`}>
           <span className="text-white">{it.icon}</span>
+          {/* 未読の数はアイコンの右上に重ねる（ボタンが relative） */}
+          {it.unread > 0 && <Badge count={it.unread} className="absolute top-1 left-[calc(50%+0.375rem)]" />}
         </button>
       ))}
     </nav>

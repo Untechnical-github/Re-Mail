@@ -8,6 +8,7 @@ import type { RoomKeyStr } from "../lib/roomKey";
 import { shouldShowActionBar } from "../lib/accountTabs";
 import { isChatActionRestricted, actionBarTabState } from "../lib/chatListUi";
 import { allStarred, allImportant } from "../lib/searchSelection";
+import { isReadSyncOn } from "../lib/readSync";
 import { Toast } from "./kit";
 
 // field/matchCountBefore/activeField/activeIndex は、メッセージ画面の検索バーで
@@ -664,13 +665,13 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
         </>
       )}
 
-      {/* 既読 / 未読（Gmail の既読と同じ。選んだものがすべて既読なら「未読」になる） */}
-      <button
+      {/* 既読 / 未読（Gmail の既読と同じ。選んだものがすべて既読なら「未読」になる）。Gmail と既読を同期しているときだけ出す（2026-12-21 本人指示。lib/readSync.ts） */}
+      {isReadSyncOn(app.state.commonMailSettings) && <button
         onClick={() => { if (readTargets.length > 0) handleMenuBarClick(`${modePrefix}_${allRead ? "unread" : "read"}`); }}
         className={`${getBtnClass("read")} ${readTargets.length === 0 ? "opacity-30 pointer-events-none grayscale" : ""}`}
       >
         {renderLabel(allRead ? "未読" : "既読", <ReadIcon className={iconSize} />, true)}
-      </button>
+      </button>}
 
       {/* チャットはピン留め / ピン解除。メッセージは、Gmail のスター・重要マーク（どちらも確認なしですぐ付け外し。
           メッセージのピン留めは 2026-12-13 にスターへ一本化し、2026-12-20 に一度戻したが同日の本人指示で完全に廃止）と、ラベル（Gmail のユーザーのラベルを選ぶ画面 label_edit を開く）。

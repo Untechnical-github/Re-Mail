@@ -20,6 +20,7 @@ import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, documentSlidePreview, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
 import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, dragSelectRange, extendDragSelectVisited, edgeScrollStep, chatSwipeAct, chatSwipeOffset, chatSwipeEnd, type ChatSwipeAct } from "../lib/chatListUi";
 import { selectionInput } from "../lib/selectionInput";
+import { isReadSyncOn, showsChatUnreadCount } from "../lib/readSync";
 import { DEFAULT_CHAT_SWIPE, effectiveSwipeMode, orderByKeys } from "../lib/uiPrefs";
 import { setScrollTopOf } from "../lib/scrollPosition";
 import type { ChatListTab } from "../lib/filterMatch";
@@ -491,6 +492,10 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   };
   const wheelSlideRef = useWheelSlide(newUi && !state.isMobile && state.hasMouse && (canSwipe || canRowSwipe || (swipeMode === "nav" && state.selectionMode === "none")), { start: startSlide, move: moveSlide, end: () => { endSlide(); }, cancel: cancelSlide });
 
+  // 未読の太字とバッジは Gmail と既読を同期しているときだけ（lib/readSync.ts）
+  const readSyncOn = isReadSyncOn(state.commonMailSettings);
+  const showUnreadCount = showsChatUnreadCount(state.commonMailSettings, state.uiPrefs);
+
   // チャットの行。preview は横スワイプで滑り込んでくる隣のタブの一覧（見せるだけで押せない）。tab・chatTab はどのアドレスタブ・種類のタブの一覧の行か
   // （隣の種類のタブの一覧も、切り替えたあとと同じ件名・時刻・件数で出す。2026-12-21）
   const renderRow = (sender: RoomKeyStr, preview: boolean, tab: string, chatTab: string) => {
@@ -520,8 +525,9 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     if (!latestEmail && !isDraft && !isEmptyManualGroup) return null;
 
     const isSelected = state.selectedIds.includes(sender);
-    // 表示されているメールに未読があるチャットは、名前と件名を太く・濃く出し、未読の数を紫のバッジで出す（Gmail の未読と同じ。自分が送ったメールは数えない）
-    const unreadCount = unreadCountOf(visibleEmails, (e) => actions.ownContextOf(e).isOwn);
+    // 表示されているメールに未読があるチャットは、名前と件名を太く・濃く出し、未読の数を紫のバッジで出す（Gmail の未読と同じ。自分が送ったメールは数えない）。
+    // どちらも Gmail と既読を同期しているときだけ（同期していないと未読が溜まる一方なので。バッジは設定で隠せる。2026-12-21 本人指示。lib/readSync.ts）
+    const unreadCount = readSyncOn ? unreadCountOf(visibleEmails, (e) => actions.ownContextOf(e).isOwn) : 0;
     const hasUnread = unreadCount > 0;
     const isOpened = state.selectedSender === sender && !state.isMobile;
     const count = visibleEmails.length;
@@ -649,7 +655,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                 {isDraft ? <span className="text-primary font-bold">新規作成中</span> : isEmptyManualGroup ? "まだメッセージがありません" : previewSubject}
               </span>
               {/* スター・重要・ラベルは一覧に出さず、トークの吹き出しの下に出す（2026-12-19 本人指示） */}
-              {hasUnread && (
+              {hasUnread && showUnreadCount && (
                 <span className="flex-shrink-0 flex items-center gap-1.5">
                   <Badge count={unreadCount} />
                 </span>
