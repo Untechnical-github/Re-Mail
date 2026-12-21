@@ -1296,7 +1296,7 @@ export function useMailApp() {
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
       loadVacation: gmailSettings.loadVacation, saveVacation: gmailSettings.saveVacation, saveSendAs: gmailSettings.saveSendAs,
       setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, renameLabel, deleteLabel, applyLabelsToIds,
-      contactMemberKey: contactGroups.contactMemberKey, loadContactGroups: contactGroups.loadContactGroups, loadContactMembers: contactGroups.loadContactMembers, searchContacts: contactGroups.searchContacts,
+      contactMemberKey: contactGroups.contactMemberKey, loadContactGroups: contactGroups.loadContactGroups, loadContactMembers: contactGroups.loadContactMembers, searchContacts: contactGroups.searchContacts, loadContactCandidates: contactGroups.loadContactCandidates,
       createContactGroup: contactGroups.createContactGroup, renameContactGroup: contactGroups.renameContactGroup, deleteContactGroup: contactGroups.deleteContactGroup, modifyContactMembers: contactGroups.modifyContactMembers,
       handleSend, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, backToChatList, exitChat, closeChat, exitAfterAction, enterSelectionMode, executeBatchMove,

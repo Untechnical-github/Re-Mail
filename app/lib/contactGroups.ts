@@ -21,6 +21,10 @@ export const PEOPLE_BATCH_SIZE = 200;
 // 連絡先の検索（people:searchContacts）は1回 30 件まで。検索語は短く切る
 export const CONTACT_SEARCH_LIMIT = 30;
 export const CONTACT_SEARCH_QUERY_MAX = 100;
+// 編集画面の候補（検索語が空のときに出す連絡先。people.connections.list の1ページ）
+export const CONTACT_CANDIDATES_LIMIT = 30;
+// 1回の保存で、連絡先にないアドレスから新しく連絡先を作って足せる数（作るのは送り直せないので、一度に作る数を絞る）
+export const CONTACT_NEW_ADDRESS_MAX = 20;
 
 // API の URL に入れる値の形（パスに入るので、形の違うものは送らない）
 export const isContactGroupId = (v: unknown): v is string => typeof v === "string" && /^contactGroups\/[A-Za-z0-9_-]{1,64}$/.test(v);
@@ -97,6 +101,13 @@ export function parseBatchPeople(data: unknown): { people: ContactPerson[]; noAd
   return { people, noAddress };
 }
 
+// people.connections.list の応答（編集画面の候補。アドレスの無い人は出さない）
+export function parseConnections(data: unknown): ContactPerson[] {
+  const list = (data as { connections?: unknown } | null)?.connections;
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, CONTACT_CANDIDATES_LIMIT).map(personFromPeople).filter((p): p is ContactPerson => !!p);
+}
+
 // people:searchContacts の応答（アドレスの無い人は出さない）
 export function parseSearchPeople(data: unknown): ContactPerson[] {
   const list = (data as { results?: unknown } | null)?.results;
@@ -148,10 +159,16 @@ export function contactGroupCheckState(members: readonly ContactPerson[] | undef
   return n === 0 ? "none" : n === others.length ? "all" : "some";
 }
 
-// 設定のラベルの編集：メンバーの付け外しの差分（残す人と、検索から足した人）
-export function memberChanges(current: readonly ContactPerson[], keep: ReadonlySet<string>, added: readonly ContactPerson[]): { add: string[]; remove: string[] } {
+// 設定のラベルの編集：人の見分け。連絡先にないアドレス（resourceName が空）はアドレス（小文字）で見分ける
+export const personKey = (p: ContactPerson): string => p.resourceName || `address:${p.address.toLowerCase()}`;
+
+// 設定のラベルの編集：メンバーの付け外しの差分（残す人と、足した人）。連絡先にないアドレスは addAddresses（連絡先を作ってから足す。
+// すでにメンバーのアドレス・重なりは除き、上限 CONTACT_NEW_ADDRESS_MAX まで）
+export function memberChanges(current: readonly ContactPerson[], keep: ReadonlySet<string>, added: readonly ContactPerson[]): { add: string[]; addAddresses: string[]; remove: string[] } {
   const now = new Set(current.map(m => m.resourceName));
+  const nowAddr = new Set(current.map(m => m.address.toLowerCase()));
   const remove = current.filter(m => !keep.has(m.resourceName)).map(m => m.resourceName);
-  const add = [...new Set(added.map(m => m.resourceName))].filter(r => !now.has(r));
-  return { add, remove };
+  const add = [...new Set(added.filter(m => m.resourceName).map(m => m.resourceName))].filter(r => !now.has(r));
+  const addAddresses = [...new Set(added.filter(m => !m.resourceName).map(m => m.address.toLowerCase()))].filter(a => !nowAddr.has(a)).slice(0, CONTACT_NEW_ADDRESS_MAX);
+  return { add, addAddresses, remove };
 }

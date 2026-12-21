@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { AccountContactGroups, ContactGroupResult, ContactMembersResult, ContactSearchResult } from "../../hooks/useContactGroups";
-import { CONTACT_GROUP_NAME_MAX, CONTACT_SEARCH_QUERY_MAX, memberChanges, type ContactGroup, type ContactPerson } from "../../lib/contactGroups";
+import { CONTACT_GROUP_NAME_MAX, CONTACT_SEARCH_QUERY_MAX, memberChanges, personKey, type ContactGroup, type ContactPerson } from "../../lib/contactGroups";
+import { isValidRecipientAddress } from "../../lib/composeRecipients";
 import { ContactAccessNotice } from "./shared";
 import { AddFab } from "./LabelAliasSettings";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
@@ -92,7 +93,8 @@ function ContactGroupAddModal({ app, account, onClose }: { app: MailAppHook; acc
 }
 
 // 編集：名前の変更（contactGroups.update）と、メンバーの付け外し（members:modify）。メンバーは外すとチェックが外れ、
-// メンバー欄の検索で Google コンタクトにいる人を探して足す（コンタクトにいない人は純正の Google コンタクトで登録してから）
+// 候補は検索語が空でも出す（最近変えた連絡先）。検索語を入れると Google コンタクトを探し、連絡先にないメールアドレスを入れると
+// 「このアドレスを追加」の行を出す（保存のとき、名前なしの連絡先をアドレスだけで作ってからラベルに足す。README §13.19）
 function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppHook; account: string; group: ContactGroup; onClose: () => void }) {
   const [name, setName] = useState(group.name);
   const [members, setMembers] = useState<ContactPerson[] | null>(null);
@@ -100,6 +102,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
   const [keep, setKeep] = useState<Set<string>>(new Set());
   const [added, setAdded] = useState<ContactPerson[]>([]);
   const [term, setTerm] = useState("");
+  const [candidates, setCandidates] = useState<ContactPerson[]>([]);
   const [results, setResults] = useState<ContactPerson[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -115,6 +118,17 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたときだけ読む
   }, [account, group.id]);
+  // 候補（検索語が空のときの一覧）は開いたときに読む。読めなくても検索とアドレスの入力は使える
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const r: ContactSearchResult = await app.actions.loadContactCandidates(account);
+      if (cancelled) return;
+      if (r.ok) setCandidates(r.people); else setSearchError(r.message);
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたときだけ読む
+  }, [account]);
   // 検索は打ち終えてから（300ms）。最初の検索の前に一度だけ準備（People API の warmup）を送る
   useEffect(() => {
     const q = term.trim();
@@ -134,14 +148,14 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     void app.actions.searchContacts(account, "");
   };
   const nameChanged = name.trim() !== group.name && !!name.trim();
-  const changes = members ? memberChanges(members, keep, added) : { add: [], remove: [] };
-  const dirty = nameChanged || changes.add.length + changes.remove.length > 0;
-  const isMember = (p: ContactPerson) => keep.has(p.resourceName) || added.some(a => a.resourceName === p.resourceName);
+  const changes = members ? memberChanges(members, keep, added) : { add: [], addAddresses: [], remove: [] };
+  const dirty = nameChanged || changes.add.length + changes.remove.length + changes.addAddresses.length > 0;
+  const isMember = (p: ContactPerson) => keep.has(p.resourceName) || added.some(a => personKey(a) === personKey(p));
   const toggle = (p: ContactPerson, on: boolean) => {
-    if (members?.some(m => m.resourceName === p.resourceName)) {
+    if (p.resourceName && members?.some(m => m.resourceName === p.resourceName)) {
       setKeep(prev => { const next = new Set(prev); if (on) next.add(p.resourceName); else next.delete(p.resourceName); return next; });
     } else {
-      setAdded(prev => on ? (prev.some(a => a.resourceName === p.resourceName) ? prev : [...prev, p]) : prev.filter(a => a.resourceName !== p.resourceName));
+      setAdded(prev => on ? (prev.some(a => personKey(a) === personKey(p)) ? prev : [...prev, p]) : prev.filter(a => personKey(a) !== personKey(p)));
     }
   };
   const submit = async () => {
@@ -153,8 +167,8 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
       const r: ContactGroupResult = await app.actions.renameContactGroup(account, group.id, name);
       if (!r.ok) { setBusy(false); setError(r.message); return; }
     }
-    if (changes.add.length + changes.remove.length > 0) {
-      const r = await app.actions.modifyContactMembers(account, group.id, changes.add, changes.remove);
+    if (changes.add.length + changes.remove.length + changes.addAddresses.length > 0) {
+      const r = await app.actions.modifyContactMembers(account, group.id, changes.add, changes.remove, changes.addAddresses);
       if (!r.ok) { setBusy(false); setError(nameChanged ? `名前は変わりましたが、${r.message}` : r.message); return; }
       if (r.skipped) app.actions.showErrorToast(`${r.skipped}人は付け外しできませんでした（連絡先が見つからない・ほかにラベルが無いなど）。純正の Google コンタクトで確かめてください。`);
     }
@@ -163,7 +177,12 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     onClose();
   };
   const memberRows = [...(members || []), ...added];
-  const shownResults = !term.trim() ? [] : results.filter(p => !memberRows.some(m => m.resourceName === p.resourceName));
+  const typed = term.trim();
+  const inMembers = (p: ContactPerson) => memberRows.some(m => personKey(m) === personKey(p) || m.address.toLowerCase() === p.address.toLowerCase());
+  const shownResults = (typed ? results : candidates).filter(p => !inMembers(p));
+  // 連絡先にないアドレス：入れたアドレスが形として正しく、メンバーにも候補にもいないときだけ「追加」の行を出す
+  const newAddress = isValidRecipientAddress(typed) && !inMembers({ resourceName: "", address: typed }) && !shownResults.some(p => p.address.toLowerCase() === typed.toLowerCase())
+    ? { resourceName: "", address: typed } : null;
   return (
     <SubSheet open onClose={onClose} closeSelfOnly label="コンタクトのラベルを編集" z="z-[65]"
       footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !dirty || !name.trim()}>{busy ? "保存中…" : "保存"}</Button></SheetFooter>}>
@@ -179,19 +198,20 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
             : !members ? <div className="text-[11px] text-faint py-1">読み込み中…</div>
             : <>
               <input value={term} onChange={(e) => setTerm(e.target.value)} onFocus={warmUp} maxLength={CONTACT_SEARCH_QUERY_MAX} disabled={busy}
-                placeholder="名前・メールアドレスで連絡先を検索して追加" aria-label="連絡先を検索" className={FIELD_INPUT} />
+                placeholder="名前・メールアドレスで検索（メールアドレスをそのまま入れて追加もできます）" aria-label="連絡先を検索" className={FIELD_INPUT} />
               {searchError && <div className="text-[11px] text-danger-fg mt-1 break-all">{searchError}</div>}
               {memberRows.length === 0 ? <div className="text-[11px] text-faint py-1">メンバーはいません（メールアドレスのある人だけを出します）</div>
                 : <div className="flex flex-col mt-1">
-                  {memberRows.map(p => <Checkbox key={p.resourceName} checked={isMember(p)} disabled={busy} onChange={(on) => toggle(p, on)} label={personLabel(p)} />)}
+                  {memberRows.map(p => <Checkbox key={personKey(p)} checked={isMember(p)} disabled={busy} onChange={(on) => toggle(p, on)} label={personLabel(p)} />)}
                 </div>}
-              {term.trim() && !searchError && shownResults.length === 0 && <div className="text-[11px] text-faint py-1">見つかりませんでした（Google コンタクトにいる人だけを検索します）</div>}
-              {shownResults.length > 0 && (
-                <div className="flex flex-col mt-1 border-t border-line pt-1">
-                  {shownResults.map(p => <Checkbox key={p.resourceName} checked={false} disabled={busy} onChange={(on) => toggle(p, on)} label={personLabel(p)} />)}
-                </div>
-              )}
-              <div className="text-[11px] text-faint mt-1">Google コンタクトにいない人は、純正の Google コンタクトで登録してから足してください</div>
+              <div className="text-xs font-bold text-fg-3 mt-3">候補</div>
+              <div className="flex flex-col mt-1 border-t border-line pt-1">
+                {newAddress && <Checkbox key={personKey(newAddress)} checked={isMember(newAddress)} disabled={busy} onChange={(on) => toggle(newAddress, on)}
+                  label={<>{newAddress.address}<span className="block text-[11px] text-faint">連絡先にないアドレスを追加（保存すると Google コンタクトに作られます）</span></>} />}
+                {shownResults.map(p => <Checkbox key={p.resourceName} checked={false} disabled={busy} onChange={(on) => toggle(p, on)} label={personLabel(p)} />)}
+                {!newAddress && shownResults.length === 0 && <div className="text-[11px] text-faint py-1">{typed && !searchError ? "見つかりませんでした（メールアドレスを最後まで入れると、そのまま追加できます）" : "候補はありません"}</div>}
+              </div>
+              <div className="text-[11px] text-faint mt-1">連絡先にないメールアドレスは、保存すると名前なしの連絡先として Google コンタクトに作られ、ラベルに入ります</div>
             </>}
         </div>
         {error && <div className="text-[11px] text-danger-fg break-all">{error}</div>}

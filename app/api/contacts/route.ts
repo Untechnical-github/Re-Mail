@@ -10,11 +10,12 @@ import { auth } from "../../../auth";
 import { resolveAccessToken } from "../../lib/serverAccessToken";
 import { fetchWithRetry } from "../../lib/gmailFetch";
 import { logError, logWarn } from "../../lib/safeLog";
+import { isValidRecipientAddress } from "../../lib/composeRecipients";
 import { gmailErrorReason } from "../../lib/sendVerify";
 import {
-  CONTACT_GROUP_MEMBER_LIMIT, CONTACT_GROUPS_LIMIT, CONTACT_SEARCH_LIMIT, CONTACT_SEARCH_QUERY_MAX, PEOPLE_BATCH_SIZE,
+  CONTACT_CANDIDATES_LIMIT, CONTACT_GROUP_MEMBER_LIMIT, CONTACT_GROUPS_LIMIT, CONTACT_NEW_ADDRESS_MAX, CONTACT_SEARCH_LIMIT, CONTACT_SEARCH_QUERY_MAX, PEOPLE_BATCH_SIZE,
   classifyPeopleFailure, cleanContactGroupName, isContactGroupId, isPersonResourceName, parseBatchPeople, parseContactGroup, parseContactGroups,
-  parseMemberIds, parseSearchPeople, type ContactPerson,
+  parseConnections, parseMemberIds, parseSearchPeople, personFromPeople, type ContactPerson,
 } from "../../lib/contactGroups";
 
 const BASE = "https://people.googleapis.com/v1";
@@ -81,6 +82,12 @@ export async function GET(request: Request) {
       }
       return NextResponse.json({ members: people, noAddress });
     }
+    if (kind === "candidates") {
+      // 編集画面の候補（検索語が空のとき）。最近変えた連絡先から30件
+      const res = await fetchWithRetry(`${BASE}/people/me/connections?pageSize=${CONTACT_CANDIDATES_LIMIT}&sortOrder=LAST_MODIFIED_DESCENDING&personFields=${PERSON_FIELDS}`, { headers });
+      if (!res.ok) return failure("contacts.candidates", res);
+      return NextResponse.json({ people: parseConnections(await res.json()) });
+    }
     if (kind === "search") {
       const q = (searchParams.get("q") || "").trim().slice(0, CONTACT_SEARCH_QUERY_MAX);
       // 空の検索は People API の検索の準備（warmup。最初の検索の前に送るよう求められている）。結果は返さない
@@ -145,12 +152,29 @@ export async function POST(request: Request) {
     if (body.action === "members") {
       const add = personList(body.add);
       const remove = personList(body.remove);
-      if (!add || !remove || add.length + remove.length === 0) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+      // 連絡先にないアドレス：連絡先を作ってから足す（作るのは送り直さない。作った連絡先は名前なし・アドレスだけ）
+      const addrs = body.addAddresses === undefined ? [] : body.addAddresses;
+      if (!Array.isArray(addrs) || addrs.length > CONTACT_NEW_ADDRESS_MAX || !addrs.every(isValidRecipientAddress)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+      if (!add || !remove || add.length + remove.length + addrs.length === 0) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+      let createFailed = 0;
+      let lastCreate: Response | null = null;
+      const newAddresses = [...new Set(addrs.map(a => a.toLowerCase()))];
+      let created = 0;
+      for (const address of newAddresses) {
+        const c = await fetch(`${BASE}/people:createContact?personFields=${PERSON_FIELDS}`, { method: "POST", headers, body: JSON.stringify({ emailAddresses: [{ value: address }] }) });
+        const person = c.ok ? personFromPeople(await c.json().catch(() => null)) : null;
+        if (person) { add.push(person.resourceName); created++; continue; }
+        createFailed = newAddresses.length - created;
+        lastCreate = c;
+        break;
+      }
+      if (lastCreate && add.length + remove.length === 0) return failure("contacts.create", lastCreate);
+      if (add.length + remove.length === 0) return NextResponse.json({ notFound: 0, cannotRemove: 0, createFailed });
       const res = await fetch(`${BASE}/${group}/members:modify`, { method: "POST", headers, body: JSON.stringify({ resourceNamesToAdd: add, resourceNamesToRemove: remove }) });
       if (!res.ok) return failure("contacts.members.modify", res);
       const data = (await res.json().catch(() => null)) as { notFoundResourceNames?: unknown; canNotRemoveLastContactGroupResourceNames?: unknown } | null;
       const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
-      return NextResponse.json({ notFound: len(data?.notFoundResourceNames), cannotRemove: len(data?.canNotRemoveLastContactGroupResourceNames) });
+      return NextResponse.json({ notFound: len(data?.notFoundResourceNames), cannotRemove: len(data?.canNotRemoveLastContactGroupResourceNames), createFailed });
     }
   } catch (e) {
     logError("contacts.post", {}, e);

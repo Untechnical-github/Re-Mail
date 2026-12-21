@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   CONTACT_GROUP_MEMBER_LIMIT, CONTACT_GROUP_NAME_MAX, CONTACT_SEARCH_LIMIT, classifyPeopleFailure, cleanContactGroupName, contactGroupCheckState,
-  isContactGroupId, isPersonResourceName, memberChanges, membersToAdd, parseBatchPeople, parseContactGroups, parseMemberIds, parseSearchPeople,
+  CONTACT_CANDIDATES_LIMIT, CONTACT_NEW_ADDRESS_MAX, isContactGroupId, isPersonResourceName, memberChanges, parseConnections, personKey, membersToAdd, parseBatchPeople, parseContactGroups, parseMemberIds, parseSearchPeople,
   personFromPeople, type ContactPerson,
 } from "./contactGroups";
 import { GOOGLE_OAUTH_SCOPE } from "./googleScopes";
@@ -132,7 +132,24 @@ describe("設定のラベルの編集", () => {
   it("外した人は remove、検索から足した人のうちまだいない人は add", () => {
     const current = [person("c1", "a@example.com"), person("c2", "b@example.com")];
     expect(memberChanges(current, new Set(["people/c1"]), [person("c2", "b@example.com"), person("c3", "c@example.com"), person("c3", "c@example.com")]))
-      .toEqual({ add: ["people/c3"], remove: ["people/c2"] });
-    expect(memberChanges(current, new Set(["people/c1", "people/c2"]), [])).toEqual({ add: [], remove: [] });
+      .toEqual({ add: ["people/c3"], addAddresses: [], remove: ["people/c2"] });
+    expect(memberChanges(current, new Set(["people/c1", "people/c2"]), [])).toEqual({ add: [], addAddresses: [], remove: [] });
+  });
+  it("連絡先にないアドレスは addAddresses（小文字・重なりとすでにいる人は除く・20件まで）", () => {
+    const current = [person("c1", "a@example.com")];
+    const typed = (address: string) => ({ resourceName: "", address });
+    expect(memberChanges(current, new Set(["people/c1"]), [typed("New@Example.com"), typed("new@example.com"), typed("A@example.com")]).addAddresses).toEqual(["new@example.com"]);
+    const many = Array.from({ length: 25 }, (_, i) => typed(`u${i}@example.com`));
+    expect(memberChanges([], new Set(), many).addAddresses).toHaveLength(CONTACT_NEW_ADDRESS_MAX);
+    expect(memberChanges([], new Set(), [typed("x@example.com")]).add).toEqual([]);
+  });
+  it("personKey は連絡先があれば resourceName、なければアドレス（小文字）", () => {
+    expect(personKey(person("c1", "a@example.com"))).toBe("people/c1");
+    expect(personKey({ resourceName: "", address: "X@Example.com" })).toBe("address:x@example.com");
+  });
+  it("people.connections.list の応答：アドレスの無い人は出さず30件まで", () => {
+    expect(parseConnections({ connections: [{ resourceName: "people/c1", emailAddresses: [{ value: "a@example.com" }] }, { resourceName: "people/c2" }] })).toHaveLength(1);
+    expect(parseConnections({ connections: Array.from({ length: 40 }, (_, i) => ({ resourceName: `people/c${i}`, emailAddresses: [{ value: `u${i}@example.com` }] })) })).toHaveLength(CONTACT_CANDIDATES_LIMIT);
+    expect(parseConnections(null)).toEqual([]);
   });
 });

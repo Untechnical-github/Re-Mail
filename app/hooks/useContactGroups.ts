@@ -114,6 +114,15 @@ export function useContactGroups({ session }: { session: Session | null }) {
     return { ok: false, message: failureMessage(r, "連絡先を検索でき") };
   };
 
+  // 編集画面の候補（検索語が空のとき）。最近変えた連絡先から
+  const loadContactCandidates = async (account: string): Promise<ContactSearchResult> => {
+    const r = await get(`kind=candidates${acct(account)}`);
+    if (r.ok && Array.isArray(r.data?.people)) return { ok: true, people: r.data.people as ContactPerson[] };
+    logWarn("contacts.candidates", { status: r.status });
+    noteFailure(account, r);
+    return { ok: false, message: failureMessage(r, "連絡先を読め") };
+  };
+
   const createContactGroup = async (account: string, rawName: string): Promise<ContactGroupResult> => {
     const name = cleanContactGroupName(rawName);
     if (!name) return { ok: false, message: failureMessage({ ok: false, status: 400, data: { error: "INVALID_NAME" } }, "") };
@@ -159,11 +168,12 @@ export function useContactGroups({ session }: { session: Session | null }) {
   };
 
   // メンバーの付け外し。終わったらメンバーと人数を読み直す（付け外しできなかった人があれば数を返す）
-  const modifyContactMembers = async (account: string, groupId: string, add: string[], remove: string[]): Promise<ContactGroupResult & { skipped?: number }> => {
-    if (add.length + remove.length === 0) return { ok: true };
-    const r = await post(account, { action: "members", group: groupId, add, remove });
+  const modifyContactMembers = async (account: string, groupId: string, add: string[], remove: string[], addAddresses: string[] = []): Promise<ContactGroupResult & { skipped?: number }> => {
+    if (add.length + remove.length + addAddresses.length === 0) return { ok: true };
+    const r = await post(account, { action: "members", group: groupId, add, remove, addAddresses });
     if (r.ok) {
-      const skipped = (typeof r.data?.notFound === "number" ? r.data.notFound : 0) + (typeof r.data?.cannotRemove === "number" ? r.data.cannotRemove : 0);
+      const num = (v: unknown) => (typeof v === "number" ? v : 0);
+      const skipped = num(r.data?.notFound) + num(r.data?.cannotRemove) + num(r.data?.createFailed);
       await loadContactMembers(account, groupId, true);
       void loadContactGroups(account);
       return { ok: true, skipped };
@@ -171,11 +181,11 @@ export function useContactGroups({ session }: { session: Session | null }) {
     logWarn("contacts.members.modify", { status: r.status });
     noteFailure(account, r);
     if (r.status !== 401 && r.status !== 403) void loadContactMembers(account, groupId, true);
-    return { ok: false, message: failureMessage(r, "メンバーを変えられ") };
+    return { ok: false, message: failureMessage(r, addAddresses.length ? "連絡先を作って足せ" : "メンバーを変えられ") };
   };
 
   return {
     contactGroupsByAccount: byAccount, contactMembers: members, contactMemberKey: memberKey,
-    loadContactGroups, loadContactMembers, searchContacts, createContactGroup, renameContactGroup, deleteContactGroup, modifyContactMembers,
+    loadContactGroups, loadContactMembers, searchContacts, loadContactCandidates, createContactGroup, renameContactGroup, deleteContactGroup, modifyContactMembers,
   };
 }
