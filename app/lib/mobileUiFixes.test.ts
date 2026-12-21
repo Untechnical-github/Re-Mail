@@ -16,7 +16,7 @@ describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
     expect(list).toContain('state.selectionMode === "none" ? "rm-tab-bar" : ""');
     const home = read("app/HomePage.tsx");
     expect(home).toContain('rootRef.current?.style.setProperty("--rm-nav-progress", String(hideRef.current.navBar ? progress : 0));');
-    expect(home).toContain("navSnapTarget(from, scrollTop)");
+    expect(read("app/hooks/useNavProgress.ts")).toContain("navSnapTarget(from, scrollTop)");
   });
 
   it("ナビバーのアイコンは白で、選択中のタブにも覆いを重ねない", () => {

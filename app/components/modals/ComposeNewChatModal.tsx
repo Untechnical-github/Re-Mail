@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ReactNode } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
 import { Button, Checkbox, ChevronDown, FIELD_INPUT, OptionSheet, PickField, SheetFooter, SheetHeader, ToggleRow } from "../kit";
 import { ContactAccessNotice, SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
-import { composeHeadOnScroll } from "../../lib/navVisibility";
+import { useNavProgress } from "../../hooks/useNavProgress";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
@@ -101,9 +101,16 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const participantOf = (id: string) => participants.find(p => p.address.toLowerCase() === id.toLowerCase());
 
   const [search, setSearch] = useState("");
-  // 作成で下へスクロールしたら差出人〜宛先の入力欄を隠す（composeHeadOnScroll。anchor は最後に切り替えた位置）
-  const [headHidden, setHeadHidden] = useState(false);
-  const headAnchorRef = useRef(0);
+  // 作成で下へスクロールしたら差出人〜宛先の入力欄を、タブバー・ナビゲーションバーと同じ仕組み（useNavProgress）で滑らかに隠す・出す
+  const headRef = useRef<HTMLDivElement>(null);
+  const headScrollTopRef = useRef(0);
+  const headNav = useNavProgress((progress) => {
+    const el = headRef.current;
+    if (!el) return;
+    el.style.setProperty("--rm-head-progress", String(progress));
+    // 半分以上引っ込んだら押せなくする（タブバーと同じ）
+    el.style.pointerEvents = progress >= 0.5 ? "none" : "";
+  });
   // アクションバーでチャットを選択した状態から開いた場合、それらを選択済みの状態にしておく
   const [selected, setSelected] = useState<string[]>(() => isRecipients ? currentRecipients.map(currentIdOf) : ((modal?.targets as string[]) || []));
 
@@ -382,19 +389,18 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         onScroll={(e) => {
           const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
           if (isCreate) {
-            const next = composeHeadOnScroll(headAnchorRef.current, scrollTop, headHidden);
-            headAnchorRef.current = next.anchor;
-            if (next.hidden !== headHidden) setHeadHidden(next.hidden);
+            headNav.onScroll(headScrollTopRef.current, scrollTop);
+            headScrollTopRef.current = scrollTop;
           }
           if (scrollHeight - Math.abs(scrollTop) - clientHeight < 50 && !app.state.isLoadingMoreChats && !app.state.chatStatusMessage) {
             app.actions.handleLoadMoreChats();
           }
         }}
       >
-        {/* 作成では差出人〜宛先の入力欄も一覧の先頭に置き、下へスクロールしたら一緒に流して隠し、上へ戻したら上に貼り付けて出す（2026-12-21 本人指示。
-            高さが変わらないのでスクロール位置は飛ばない。navVisibility.ts の composeHeadOnScroll） */}
+        {/* 作成では差出人〜宛先の入力欄も一覧の先頭に上へ貼り付けて置き、進み具合の分だけ上へずらして隠す（2026-12-21 本人指示。
+            タブバーと同じく場所は残し transform だけ動かすので、スクロール位置は飛ばない。globals.css の .rm-compose-head） */}
         {isCreate && (
-          <div className={`${headHidden ? "" : "sticky top-0"} z-10 bg-app`}>
+          <div ref={headRef} className="rm-compose-head sticky top-0 z-10 bg-app">
             {accountPicker}
             {searchField}
           </div>

@@ -83,9 +83,10 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
   });
 
   it("ナビバー・タブバーの追随は行き先へ毎フレーム寄せ、transformだけで動かす", () => {
-    const home = read("app/HomePage.tsx");
-    expect(home).toContain("1 - Math.exp(-dt / 45)");
-    expect(home).toContain("navTargetRef.current = navProgressOnScroll");
+    const hook = read("app/hooks/useNavProgress.ts");
+    expect(hook).toContain("1 - Math.exp(-dt / 45)");
+    expect(hook).toContain("targetRef.current = navProgressOnScroll");
+    expect(read("app/HomePage.tsx")).toContain("useNavProgress(drawNavProgress)");
     const css = read("app/globals.css");
     expect(css).toContain("transform: translate3d(0, calc(4.75rem * var(--rm-nav-progress, 0)), 0);");
     expect(css).not.toContain("padding-bottom: calc(5.5rem - 4.75rem");

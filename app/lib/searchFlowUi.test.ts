@@ -83,9 +83,10 @@ describe("作成・送信先を追加の画面の宛先の種類と、作成の�
     expect(c).toContain("filteredContacts.map(c => candidateRow(c.room, selectedIdOfAddress(c.address),");
     expect(c).toContain('candidateRow("new", selected.includes(newAddressCandidate) ? newAddressCandidate : undefined,');
   });
-  it("作成では差出人〜宛先の入力欄を一覧の先頭に置き、下へスクロールしたら貼り付けをやめて流し、上へ戻したら貼り付ける（ほかの画面の入力欄は今までどおり固定）", () => {
+  it("作成では差出人〜宛先の入力欄を一覧の先頭に上へ貼り付けて置き、タブバー・ナビゲーションバーと同じ useNavProgress の進み具合の分だけ上へずらして隠す（ほかの画面の入力欄は今までどおり固定）", () => {
     expect(c).toContain("{!isCreate && searchField}");
-    expect(c).toMatch(/\{isCreate && \(\n\s+<div className=\{`\$\{headHidden \? "" : "sticky top-0"\} z-10 bg-app`\}>\n\s+\{accountPicker\}\n\s+\{searchField\}/);
-    expect(c).toContain("composeHeadOnScroll(headAnchorRef.current, scrollTop, headHidden)");
+    expect(c).toMatch(/\{isCreate && \(\n\s+<div ref=\{headRef\} className="rm-compose-head sticky top-0 z-10 bg-app">\n\s+\{accountPicker\}\n\s+\{searchField\}/);
+    expect(c).toContain("headNav.onScroll(headScrollTopRef.current, scrollTop)");
+    expect(c).toContain("useNavProgress(");
   });
 });

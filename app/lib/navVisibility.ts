@@ -22,16 +22,3 @@ export function navSnapTarget(progress: number, scrollTop: number): number {
   if (scrollTop < 24) return 0;
   return progress >= 0.5 ? 1 : 0;
 }
-
-// 作成画面：下へスクロールしたら差出人〜宛先の入力欄を隠し、上へ戻したら出す（2026-12-21 本人指示）。
-// 隠す・出すは段で切り替える（入力欄は一覧の中の先頭にあり、出している間だけ上に貼り付ける。高さが変わらないのでスクロール位置は飛ばない）。
-// 小さな揺れ（慣性の終わり・指のぶれ）では切り替えない。1回のスクロールの動きは数pxずつ届くので、最後に切り替えた位置（anchor）からの量で見る。上端では常に出す
-export const COMPOSE_HEAD_TOGGLE_PX = 12;
-
-export function composeHeadOnScroll(anchor: number, nextTop: number, hidden: boolean): { hidden: boolean; anchor: number } {
-  if (nextTop <= 0) return { hidden: false, anchor: 0 };
-  const d = nextTop - anchor;
-  if (d > COMPOSE_HEAD_TOGGLE_PX) return { hidden: true, anchor: nextTop };
-  if (d < -COMPOSE_HEAD_TOGGLE_PX) return { hidden: false, anchor: nextTop };
-  return { hidden, anchor };
-}

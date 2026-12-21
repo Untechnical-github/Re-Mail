@@ -248,6 +248,12 @@ html, body {
 .rm-fade-in { animation: rm-fade-in 200ms var(--ease-smooth); }
 .rm-toast-in { animation: rm-toast-in 220ms var(--ease-smooth); }
 
+/* 作成画面の差出人〜宛先の入力欄：タブバーと同じ動き（進み具合の分だけ上へずらす）。スマホ・PCとも（2026-12-21） */
+.rm-compose-head {
+  transform: translate3d(0, calc(var(--rm-head-progress, 0) * -100%), 0);
+  will-change: transform;
+  backface-visibility: hidden;
+}
 /* スマホの新しいUI（文書スクロール。2026-12-18）：
    ナビゲーションバーとタブバー（アドレス・種類のタブ）は、Safari のツールバーと同じように
    スクロールの動きに追随して少しずつ引っ込む。進み具合（0＝全部出ている〜1＝全部引っ込んだ）は
