@@ -59,3 +59,12 @@ describe("アクションバーの共通化と大きさ", () => {
     expect(ui).not.toMatch(/ACTION_BAR_FLOAT = "[^"]*overflow-x-auto/);
   });
 });
+
+describe("作成画面の「コンタクトのラベルに追加」", () => {
+  it("トグルは宛先を2つ以上選んだ時点で出し、「チャットを作成する」はオフなら1回目の押下で開く（押してからトグルを出すと開かなかった。2026-12-21 本人報告）", () => {
+    const c = read("app/components/modals/ComposeNewChatModal.tsx");
+    expect(c).not.toContain("setLabelStep");
+    expect(c).toContain('const labelStepShown = isCreate && selected.length >= 2');
+    expect(c).toMatch(/if \(labelStepShown && labelOn\) \{ void createWithContactGroup\(target\); return; \}\n(?:.*\n)*?\s+openChat\(target, list\);/);
+  });
+});

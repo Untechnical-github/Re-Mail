@@ -221,8 +221,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     {
       const target = pickChatTarget(selected, isChatRoom);
       if (!target) return;
-      // 複数の宛先を選んで初めて押したときは、「コンタクトのラベルに追加」のトグルを出す（もう一度押すと作る。既定オフ）
-      if (labelStepAvailable && !labelStep) { setLabelStep(true); return; }
+      // 「コンタクトのラベルに追加」がオンならラベルを作ってから開く（オフ・出ていないときはそのまま開く）
       if (labelStepShown && labelOn) { void createWithContactGroup(target); return; }
       const list = recipientsOfSelected();
       // 履歴のpushStateはopenChat内（モバイル時）でも行われるため、
@@ -239,17 +238,16 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     createOrOpenChat(target, account, needsPresetRecipients(list) ? { recipients: list } : undefined, fromAddress);
   };
 
-  // 「コンタクトのラベルに追加」（README §13.19。2026-12-21 本人指示）：作成で複数の宛先を選んで「チャットを作成する」を押すとトグルを出し、
-  // オンにするとラベルの名前を打てる。もう一度押すと、選んだ宛先（自分は除く）を入れた新しいラベルを作ってからチャットを開く。
+  // 「コンタクトのラベルに追加」（README §13.19。2026-12-21 本人指示）：作成で複数の宛先を選ぶとトグル（既定オフ）を出し、
+  // オンにするとラベルの名前を打てる。オンで「チャットを作成する」を押すと、選んだ宛先（自分は除く）を入れた新しいラベルを作ってからチャットを開く。
+  // 押してからトグルを出すと、その1回目の押下でチャットが開かない（2026-12-21 本人報告）ので、選んだ時点で出す。
   // コンタクトの権限が無い・使えないアカウントでは出さず、今までどおりそのまま開く
-  const [labelStep, setLabelStep] = useState(false);
   const [labelOn, setLabelOn] = useState(false);
   const [labelName, setLabelName] = useState("");
   const [labelBusy, setLabelBusy] = useState(false);
   const [labelError, setLabelError] = useState<string | null>(null);
   const contactStatus = contactGroupState?.status;
-  const labelStepAvailable = isCreate && selected.length >= 2 && contactStatus !== "scope" && contactStatus !== "reauth" && contactStatus !== "apiDisabled";
-  const labelStepShown = labelStep && labelStepAvailable;
+  const labelStepShown = isCreate && selected.length >= 2 && contactStatus !== "scope" && contactStatus !== "reauth" && contactStatus !== "apiDisabled";
   const labelNameInvalid = labelOn && !cleanContactGroupName(labelName);
   const createWithContactGroup = async (target: string) => {
     if (labelBusy) return;
