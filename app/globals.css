@@ -276,7 +276,7 @@ html, body {
   will-change: transform;
   backface-visibility: hidden;
 }
-/* ホーム画面のヘッダー（設定で隠すときだけ。既定は常時表示。2026-12-21 本人指示）：タブバーと同じく進み具合の分だけ上へずらす。
+/* ホーム画面のヘッダー（設定で隠すときだけ。既定は常時表示。2026-12-21 本人指示。22:22 の本人指示で検索・設定の画面のヘッダーにも付ける）：タブバーと同じく進み具合の分だけ上へずらす。
    ヘッダーを隠すときは、タブバーもヘッダーの高さの分だけ一緒に上へずらす（ヘッダーの抜けた所に隙間を残さない） */
 .rm-home-header {
   transform: translate3d(0, calc(var(--rm-home-head-progress, 0) * -100%), 0);
@@ -285,6 +285,11 @@ html, body {
 }
 [data-home-head-hide="1"] .rm-tab-bar {
   transform: translate3d(0, calc(var(--rm-tab-progress, 0) * -100% - var(--rm-home-head-progress, 0) * (3.5rem + env(safe-area-inset-top))), 0);
+}
+/* 検索結果の選択時のアクションバーなど、ヘッダーのすぐ下に貼り付く要素も、ヘッダーを隠すときはヘッダーの高さの分だけ一緒に上へずらす
+   （検索・設定の画面のヘッダーも隠す。2026-12-21 22:22 本人指示） */
+[data-home-head-hide="1"] .rm-follow-header {
+  transform: translate3d(0, calc(var(--rm-home-head-progress, 0) * -1 * (3.5rem + env(safe-area-inset-top))), 0);
 }
 /* 半分以上引っ込んだら押せなくする（半端に見えている部分を誤って押さないため） */
 [data-nav-hidden="1"] .rm-nav-bar,

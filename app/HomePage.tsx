@@ -60,7 +60,8 @@ export default function Home() {
     // ナビゲーションバーとタブバーは別々に隠すかどうかを選べるので、進み具合も別の変数に入れる（隠さないほうは0のまま）
     rootRef.current?.style.setProperty("--rm-nav-progress", String(hideRef.current.navBar ? progress : 0));
     rootRef.current?.style.setProperty("--rm-tab-progress", String(hideRef.current.tabBar ? progress : 0));
-    // ホーム画面のヘッダーも同じ進み具合で上へ引っ込める（globals.css の .rm-home-header。2026-12-21 本人指示）
+    // ホーム画面のヘッダーも同じ進み具合で上へ引っ込める（globals.css の .rm-home-header。2026-12-21 本人指示）。
+    // 検索・設定の画面のヘッダー（kit.tsx の SheetHeader）もこの中に描くので同じ変数で動く（22:22 本人指示）
     rootRef.current?.style.setProperty("--rm-home-head-progress", String(hideRef.current.homeHeader ? progress : 0));
     // 境目を越えたときだけ状態を変える（スクロールのたびに描き直さない）
     const hidden = progress >= 0.5;
@@ -117,7 +118,8 @@ export default function Home() {
       const root = document.documentElement;
       const markedAt = Number(root.dataset.rmProgrammaticScrollAt || 0);
       const markedY = Number(root.dataset.rmProgrammaticScrollY || NaN);
-      if (Date.now() - markedAt < 400 && Math.abs(y - markedY) < 2) { prev = y; return; }
+      // ただし上端へ戻したとき（検索の条件⇄結果の切り替えなど）は出す。隠れたヘッダーの「＜」が上端で出せなくならないように
+      if (Date.now() - markedAt < 400 && Math.abs(y - markedY) < 2) { if (y <= 0) onNavScroll(prev, y); prev = y; return; }
       if (Date.now() < navSettleUntilRef.current) { prev = y; return; }
       onNavScroll(prev, y);
       prev = y;

@@ -148,4 +148,27 @@ describe("画面のつなぎ", () => {
     expect(common).toContain('setScrollHide("browserToolbar", on)');
     expect(message).toContain("setUiPrefs({ hideTalkHeaderOnScroll: on })");
   });
+
+  // 22:22 本人指示：ナビゲーションバーのホームの未読の数は共通へ。共通のヘッダーのスクロールで隠すは検索・設定の画面のヘッダーにも効かせる
+  it("ナビゲーションバーの未読の数は共通にあり、ヘッダーを隠すのは検索・設定のヘッダーにも効く", () => {
+    const s = read("app/components/modals/SettingsModal.tsx");
+    const part = (from: string, to: string) => s.slice(s.indexOf(from), s.indexOf(to));
+    const home = part("function HomeSettings", "function UnreadStyleGroup");
+    const common = part("function CommonSettings", "function NotificationSettings");
+    expect(home).not.toContain("navUnreadCount");
+    expect(home).toContain("setUiPrefs({ chatUnreadCount: on })");
+    expect(common).toContain('title="ナビゲーションバーのホームに表示する"');
+    expect(common).toContain("setUiPrefs({ navUnreadCount: on })");
+    expect(common).toContain("const navUnreadOff = !readSyncOn || uiVariant === \"original\";");
+    // 検索・設定の画面のヘッダー（文書スクロールのとき）にホームのヘッダーと同じ隠す印を付け、HomePage の進み具合（useNavProgress）で動かす
+    const kit = read("app/components/kit.tsx");
+    const header = kit.slice(kit.indexOf("export function SheetHeader"), kit.indexOf("export function useSubSheetNav"));
+    expect(header).toContain('nav.appHeader && "sticky top-0 z-30 rm-home-header"');
+    expect(header).toMatch(/className="sticky top-0 z-30 [^"]*rm-home-header"/);
+    expect(read("app/components/modals/SearchModal.tsx")).toContain("sticky rm-below-header rm-follow-header");
+    expect(read("app/globals.css")).toContain('[data-home-head-hide="1"] .rm-follow-header');
+    const homePage = read("app/HomePage.tsx");
+    expect(homePage).toContain("useNavProgress(drawNavProgress)");
+    expect(homePage).toContain("if (y <= 0) onNavScroll(prev, y);");
+  });
 });

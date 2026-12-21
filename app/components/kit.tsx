@@ -251,10 +251,12 @@ export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }
   // 新しいUIの普通の画面（page）では × を出さない（ナビバーと ← で行き来する。2026-12-18）
   const close = onClose ?? (nav?.page ? undefined : nav?.closeAll);
   // もともとのUIの検索・設定：左上に「＜」を常に出し（戻る画面があれば1つ戻り、最初の画面ではその画面を閉じる）、× は出さない。
-  // 文書スクロールのときは上端に貼り付けて消えない（2026-12-19 本人指示）
+  // 文書スクロールのときは上端に貼り付けて消えない（2026-12-19 本人指示）。
+  // 設定の「共通」でヘッダーをスクロールで隠すときは、ホームのヘッダーと同じ進み具合で上へ引っ込める
+  // （globals.css の .rm-home-header。進み具合は HomePage の useNavProgress。2026-12-21 22:22 本人指示）
   if (nav?.legacyPage) {
     return (
-      <header className={cx("flex items-center gap-1 px-2 rm-top-header flex-shrink-0 border-b border-line rm-glass", nav.appHeader && "sticky top-0 z-30")}>
+      <header className={cx("flex items-center gap-1 px-2 rm-top-header flex-shrink-0 border-b border-line rm-glass", nav.appHeader && "sticky top-0 z-30 rm-home-header")}>
         <button type="button" aria-label="戻る" title="戻る" onClick={onBack ?? onClose ?? nav.closeAll} className={NAV_BUTTON}><NavBackIcon /></button>
         <h2 className="flex-1 min-w-0 truncate text-lg font-bold text-fg">{title}</h2>
       </header>
@@ -275,11 +277,11 @@ export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }
   // スマホの新しいUIの検索・設定は、チャット画面と同じヘッダーを常時表示する（2026-12-18 本人指示）。
   // 高さ・半透明＋ぼかし・下の線はチャット一覧／メッセージ画面と共通。最初の画面はロゴをもとの位置（左端）に置き、
   // 「検索」「設定」の画面名は出さない（読み上げ用には残す）。中の画面は「＜」と画面名を出す。
-  // 文書スクロールでも上端に貼り付いて消えない
+  // 文書スクロールでも上端に貼り付く（設定でヘッダーをスクロールで隠すときは、上と同じくホームのヘッダーと一緒に引っ込める）
   if (nav?.appHeader) {
     const hideTitle = title === "検索" || title === "設定";
     return (
-      <header className="sticky top-0 z-30 flex items-center gap-1 pl-4 pr-2 rm-top-header flex-shrink-0 rm-glass border-b border-line">
+      <header className="sticky top-0 z-30 flex items-center gap-1 pl-4 pr-2 rm-top-header flex-shrink-0 rm-glass border-b border-line rm-home-header">
         {onBack
           ? <button type="button" aria-label="戻る" title="戻る" onClick={onBack} className={NAV_BUTTON}><NavBackIcon /></button>
           : <Logo className="text-[1.75rem] leading-none" />}

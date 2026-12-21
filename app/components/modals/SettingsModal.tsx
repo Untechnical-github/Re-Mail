@@ -305,10 +305,10 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
         <SettingsGroup footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
           <SettingsRow icon={<RowIcon name="user" color="purple" />} title="アカウント" desc="ログイン中のアカウントとログアウト" onClick={() => push({ page: "accounts" })} />
           <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知" onClick={() => push({ page: "notifications" })} />
-          <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="ホーム" desc="タブ・並び順・未読の数・未読の見せ方・スクロールで隠す（タブバー）" onClick={() => push({ page: "home" })} />
+          <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="ホーム" desc="タブ・並び順・未読の数（チャットの横）・未読の見せ方・スクロールで隠す（タブバー）" onClick={() => push({ page: "home" })} />
           <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="メッセージ" desc="本文・帯・スクロールで隠す・外部の画像・宛先・リンクプレビュー・既読・未読の見せ方・送信" onClick={() => push({ page: "message" })} />
           <SettingsRow icon={<RowIcon name="link" color="orange" />} title="検索" desc="検索結果をタップしたとき" onClick={() => push({ page: "search" })} />
-          <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="共通" desc="テーマ・文字サイズ・言語・スクロールで隠す（ヘッダー・ナビゲーションバー・ブラウザのツールバー）・画面の形" onClick={() => push({ page: "common" })} />
+          <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="共通" desc="テーマ・文字サイズ・言語・未読の数（ナビゲーションバー）・スクロールで隠す（ヘッダー・ナビゲーションバー・ブラウザのツールバー）・画面の形" onClick={() => push({ page: "common" })} />
         </SettingsGroup>
         {/* 設定のリセットは最後に単独で置く（アクションバーから移した）。全アカウントのチャットのピン留め・名前変更を選んで元に戻す（メッセージのスターは対象外） */}
         <SettingsGroup footer="全アカウントのチャットのピン留めと名前変更を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールは変わりません">
@@ -321,28 +321,23 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
 
 // ホーム：一覧の画面の動き（タブ・並び順・未読の数・未読の見せ方・スクロールで隠す）
 function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; onAddressTabs: () => void; onKindTabs: () => void }) {
-  const [uiVariant] = useUiVariant();
   const [scrollHide, setScrollHide] = useScrollHide();
-  // 未読の数は Gmail と既読を同期しているときだけ出すので、同期していなければグレーアウト（ナビゲーションバーはもともとのUIでも。lib/readSync.ts）
+  // 未読の数は Gmail と既読を同期しているときだけ出すので、同期していなければグレーアウト（lib/readSync.ts）
   const readSyncOn = isReadSyncOn(app.state.commonMailSettings);
-  const navUnreadOff = !readSyncOn || uiVariant === "original";
   return (
       <>
         <TabSettings app={app} onAddressTabs={onAddressTabs} onKindTabs={onKindTabs} />
         <SettingsGroup title="並び順">
           <SelectRow icon={<RowIcon name="sort" color="blue" />} title="並び順（メイン）" value={app.state.uiPrefs.chatSort || "date"} options={CHAT_SORT_CHOICES} onChange={(v) => app.actions.setUiPrefs({ chatSort: v as ChatSort })} />
         </SettingsGroup>
-        {/* 未読の数（2026-12-21 本人指示。21:55 の本人指示でメッセージからホームへ移した）。チャットの行は以前から出していたので既定で表示、ナビゲーションバーは既定で出さない */}
+        {/* 未読の数（2026-12-21 本人指示。21:55 の本人指示でメッセージからホームへ移した）。チャットの行は以前から出していたので既定で表示。
+            ナビゲーションバーのホームのぶんは 22:22 の本人指示で「共通」へ移した */}
         <SettingsGroup title="未読の数"
           footer="メッセージの「既読」で Gmail と既読を同期しているときだけ表示します。同期していないときは、未読のチャットの見せ方とアクションバーの「既読」も出しません">
           <ToggleRow icon={<RowIcon name="mail" color="purple" />} title="チャットの横に表示する"
             desc={readSyncOn ? "チャット一覧の各チャットの右に、未読のメッセージの数を出します" : "既読を同期しているときだけ使えます"}
             checked={readSyncOn && app.state.uiPrefs.chatUnreadCount !== false} disabled={!readSyncOn} className={!readSyncOn ? "opacity-50" : undefined}
             onChange={(on) => app.actions.setUiPrefs({ chatUnreadCount: on })} />
-          <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ナビゲーションバーのホームに表示する"
-            desc={uiVariant === "original" ? "新しいUIだけで使えます" : readSyncOn ? "「未読」タブのチャットにある未読のメッセージの数を、ホームのボタンに出します" : "既読を同期しているときだけ使えます"}
-            checked={!navUnreadOff && !!app.state.uiPrefs.navUnreadCount} disabled={navUnreadOff} className={navUnreadOff ? "opacity-50" : undefined}
-            onChange={(on) => app.actions.setUiPrefs({ navUnreadCount: on })} />
         </SettingsGroup>
         <UnreadStyleGroup app={app} />
         {/* スクロールで隠すもの（スマホ。端末ごと・同期しない。2026-12-19）。ヘッダー・ナビゲーションバーは 2026-12-21 21:55 の本人指示で「共通」へ移し、
@@ -473,6 +468,9 @@ function SendSettings({ app, onSenders }: { app: MailAppHook; onSenders: () => v
 function CommonSettings({ app }: { app: MailAppHook }) {
   const [uiVariant, setUiVariant] = useUiVariant();
   const [scrollHide, setScrollHide] = useScrollHide();
+  // ナビゲーションバーのホームの未読の数は、既読を同期していないとき・もともとのUI（ナビバーが無い）ではグレーアウト（lib/readSync.ts）
+  const readSyncOn = isReadSyncOn(app.state.commonMailSettings);
+  const navUnreadOff = !readSyncOn || uiVariant === "original";
   return (
       <>
         <SettingsGroup title="表示" footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
@@ -480,10 +478,18 @@ function CommonSettings({ app }: { app: MailAppHook }) {
           <SelectRow icon={<RowIcon name="text" color="teal" />} title="文字サイズ" value={app.state.uiPrefs.fontSize || "normal"} options={FONT_SIZE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ fontSize: v as FontSize })} />
           <SelectRow icon={<RowIcon name="globe" color="blue" />} title="言語" value={app.state.uiPrefs.language || DEFAULT_LANGUAGE} options={LANGUAGE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ language: v as Language })} />
         </SettingsGroup>
-        {/* スクロールで隠すもの（ホームから 2026-12-21 21:55 の本人指示で移した。端末ごと・同期しない。ホーム画面のヘッダーは既定オフ。
-            ナビゲーションバーは新しいUIだけなのでもともとのUIではグレーアウト） */}
+        {/* ナビゲーションバーのホームの未読の数（ナビゲーションバーはどの画面にも出るので、22:22 の本人指示でホームから移した。既定は出さない） */}
+        <SettingsGroup title="未読の数" footer="メッセージの「既読」で Gmail と既読を同期しているときだけ表示します">
+          <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ナビゲーションバーのホームに表示する"
+            desc={uiVariant === "original" ? "新しいUIだけで使えます" : readSyncOn ? "「未読」タブのチャットにある未読のメッセージの数を、ホームのボタンに出します" : "既読を同期しているときだけ使えます"}
+            checked={!navUnreadOff && !!app.state.uiPrefs.navUnreadCount} disabled={navUnreadOff} className={navUnreadOff ? "opacity-50" : undefined}
+            onChange={(on) => app.actions.setUiPrefs({ navUnreadCount: on })} />
+        </SettingsGroup>
+        {/* スクロールで隠すもの（ホームから 2026-12-21 21:55 の本人指示で移した。端末ごと・同期しない。ヘッダーは既定オフ。
+            ヘッダーは 22:22 の本人指示でホームだけでなく検索・設定の画面のヘッダーにも効かせる（kit.tsx の SheetHeader。保存の形は homeHeader のまま）。
+            メッセージ画面のヘッダーはメッセージの設定の「スクロールで隠す」で選ぶ。ナビゲーションバーは新しいUIだけなのでもともとのUIではグレーアウト） */}
         <SettingsGroup title="スクロールで隠す" footer="スマホで下へスクロールしたときに隠し、上へ戻すと出します。この端末だけの設定です。ブラウザのツールバーを隠す設定をオフにすると、ヘッダーとホームのタブバーはスクロールしても隠れません">
-          <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ヘッダー" desc="ホーム画面の上の Re:Mail の欄" checked={scrollHide.homeHeader} onChange={(on) => setScrollHide("homeHeader", on)} />
+          <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ヘッダー" desc="ホーム・検索・設定の画面の上の欄（メッセージ画面はメッセージの設定で選びます）" checked={scrollHide.homeHeader} onChange={(on) => setScrollHide("homeHeader", on)} />
           <ToggleRow icon={<RowIcon name="tabs" color="green" />} title="ナビゲーションバー" desc={uiVariant === "original" ? "新しいUIだけで使えます" : undefined}
             checked={scrollHide.navBar} disabled={uiVariant === "original"} className={uiVariant === "original" ? "opacity-50" : undefined} onChange={(on) => setScrollHide("navBar", on)} />
           <ToggleRow icon={<RowIcon name="tabs" color="orange" />} title="ブラウザのツールバー" desc="ホーム・メッセージ・検索・設定の画面"
