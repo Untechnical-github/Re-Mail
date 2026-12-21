@@ -64,7 +64,28 @@ describe("作成画面の「コンタクトのラベルに追加」", () => {
   it("トグルは宛先を2つ以上選んだ時点で出し、「チャットを作成する」はオフなら1回目の押下で開く（押してからトグルを出すと開かなかった。2026-12-21 本人報告）", () => {
     const c = read("app/components/modals/ComposeNewChatModal.tsx");
     expect(c).not.toContain("setLabelStep");
-    expect(c).toContain('const labelStepShown = isCreate && selected.length >= 2');
-    expect(c).toMatch(/if \(labelStepShown && labelOn\) \{ void createWithContactGroup\(target\); return; \}\n(?:.*\n)*?\s+openChat\(target, list\);/);
+    expect(c).toContain('const labelStepShown = (isCreate || isRecipients) && selected.length >= 2');
+    expect(c).toMatch(/if \(labelStepShown && labelOn\) \{ void createWithContactGroup\(\(list\) => openChat\(target, list\)\); return; \}\n(?:.*\n)*?\s+openChat\(target, list\);/);
+  });
+  it("送信先を追加の画面でも同じトグルを出し、オンなら「決定」でラベルを作ってから送信先を置き換える（差出人は選ばないのでプラスエイリアスは足さない。2026-12-21 本人指示）", () => {
+    const c = read("app/components/modals/ComposeNewChatModal.tsx");
+    expect(c).toMatch(/if \(labelStepShown && labelOn\) \{ void createWithContactGroup\(applyRecipients\); return; \}\n\s+applyRecipients\(recipientsOfSelected\(\)\);/);
+    expect(c).toContain("if (isCreate && !app.actions.registerPlusAlias(account, fromAddress)) return;");
+    expect(c).toContain('{labelBusy ? "ラベルを作成中…" : isRecipients ? "決定"');
+  });
+});
+
+describe("作成・送信先を追加の画面の宛先の種類と、作成の入力欄の隠し方（2026-12-21 本人指示）", () => {
+  const c = read("app/components/modals/ComposeNewChatModal.tsx");
+  it("候補（元のメールに入っていた人・候補・新しい宛先）でチェックした行にも To／Cc／Bcc のボタンを出し、選択中の宛先と同じキーの立場を変える", () => {
+    expect(c).toContain("{id && <RoleButton role={roles[id] || \"to\"} onChange={(v) => setRole(id, v)} />}");
+    expect(c).toContain("participants.map(p => candidateRow(p.address, selectedIdOfAddress(p.address),");
+    expect(c).toContain("filteredContacts.map(c => candidateRow(c.room, selectedIdOfAddress(c.address),");
+    expect(c).toContain('candidateRow("new", selected.includes(newAddressCandidate) ? newAddressCandidate : undefined,');
+  });
+  it("作成では差出人〜宛先の入力欄を一覧の先頭に置き、下へスクロールしたら貼り付けをやめて流し、上へ戻したら貼り付ける（ほかの画面の入力欄は今までどおり固定）", () => {
+    expect(c).toContain("{!isCreate && searchField}");
+    expect(c).toMatch(/\{isCreate && \(\n\s+<div className=\{`\$\{headHidden \? "" : "sticky top-0"\} z-10 bg-app`\}>\n\s+\{accountPicker\}\n\s+\{searchField\}/);
+    expect(c).toContain("composeHeadOnScroll(headAnchorRef.current, scrollTop, headHidden)");
   });
 });

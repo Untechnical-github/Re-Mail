@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
 import { Button, Checkbox, ChevronDown, FIELD_INPUT, OptionSheet, PickField, SheetFooter, SheetHeader, ToggleRow } from "../kit";
 import { ContactAccessNotice, SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
+import { composeHeadOnScroll } from "../../lib/navVisibility";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
@@ -100,6 +101,9 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const participantOf = (id: string) => participants.find(p => p.address.toLowerCase() === id.toLowerCase());
 
   const [search, setSearch] = useState("");
+  // 作成で下へスクロールしたら差出人〜宛先の入力欄を隠す（composeHeadOnScroll。anchor は最後に切り替えた位置）
+  const [headHidden, setHeadHidden] = useState(false);
+  const headAnchorRef = useRef(0);
   // アクションバーでチャットを選択した状態から開いた場合、それらを選択済みの状態にしておく
   const [selected, setSelected] = useState<string[]>(() => isRecipients ? currentRecipients.map(currentIdOf) : ((modal?.targets as string[]) || []));
 
@@ -144,6 +148,16 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const addressOfId = (id: string) => (contactDirectory.find(c => c.room === id)?.address || id).toLowerCase();
   const isCheckedAddress = (address: string) => selected.some(id => addressOfId(id) === address.toLowerCase());
   const uncheckAddress = (address: string) => setSelected(prev => prev.filter(id => addressOfId(id) !== address.toLowerCase()));
+  const setRole = (id: string, role: RecipientRole) => setRoles(prev => ({ ...prev, [id]: role }));
+  // 候補（元のメールに入っていた人・候補）でチェックした行にも、宛先の種類（To／Cc／Bcc）のボタンを出す（2026-12-21 本人指示）。
+  // 選択中の宛先の行と同じ宛先のキーの立場を変えるので、どちらで変えても揃う
+  const selectedIdOfAddress = (address: string) => selected.find(id => addressOfId(id) === address.toLowerCase());
+  const candidateRow = (key: string, id: string | undefined, checkbox: ReactNode) => (
+    <div key={key} className="flex items-center gap-2">
+      {checkbox}
+      {id && <RoleButton role={roles[id] || "to"} onChange={(v) => setRole(id, v)} />}
+    </div>
+  );
 
   // Google コンタクトのラベル（README §13.19。2026-12-21 本人指示）：作成画面・送信先の画面で、そのアカウントのラベルを選ぶとメンバー全員が送信先に入る。
   // 外すとメンバー全員を外す。メンバーはチェックボックスの宛先と同じ扱い（チャットのある相手はそのチャット、無ければアドレス。立場は To から変えられる）
@@ -207,9 +221,9 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const handleNext = () => {
     if (selected.length === 0 && !isRecipients) return;
     if (isRecipients) {
-      const list = recipientsOfSelected();
-      safeBack();
-      app.actions.setComposeRecipients(list);
+      // 「コンタクトのラベルに追加」がオンならラベルを作ってから送信先を置き換える（作成と同じ。2026-12-21 本人指示）
+      if (labelStepShown && labelOn) { void createWithContactGroup(applyRecipients); return; }
+      applyRecipients(recipientsOfSelected());
       return;
     }
     if (isForward && modal.forwardMessage) {
@@ -222,7 +236,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       const target = pickChatTarget(selected, isChatRoom);
       if (!target) return;
       // 「コンタクトのラベルに追加」がオンならラベルを作ってから開く（オフ・出ていないときはそのまま開く）
-      if (labelStepShown && labelOn) { void createWithContactGroup(target); return; }
+      if (labelStepShown && labelOn) { void createWithContactGroup((list) => openChat(target, list)); return; }
       const list = recipientsOfSelected();
       // 履歴のpushStateはopenChat内（モバイル時）でも行われるため、
       // 先にモーダルを閉じてから作成/オープンする（順序が逆だと履歴操作が競合する）。
@@ -237,9 +251,14 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     exitAfterAction();
     createOrOpenChat(target, account, needsPresetRecipients(list) ? { recipients: list } : undefined, fromAddress);
   };
+  const applyRecipients = (list: ComposeRecipient[]) => {
+    safeBack();
+    app.actions.setComposeRecipients(list);
+  };
 
-  // 「コンタクトのラベルに追加」（README §13.19。2026-12-21 本人指示）：作成で複数の宛先を選ぶとトグル（既定オフ）を出し、
-  // オンにするとラベルの名前を打てる。オンで「チャットを作成する」を押すと、選んだ宛先（自分は除く）を入れた新しいラベルを作ってからチャットを開く。
+  // 「コンタクトのラベルに追加」（README §13.19。2026-12-21 本人指示）：作成・送信先の追加で複数の宛先を選ぶとトグル（既定オフ）を出し、
+  // オンにするとラベルの名前を打てる。オンで「チャットを作成する」（送信先の追加では「決定」）を押すと、選んだ宛先（自分は除く）を入れた
+  // 新しいラベルを作ってからチャットを開く（送信先を置き換える）。転送には出さない。
   // 押してからトグルを出すと、その1回目の押下でチャットが開かない（2026-12-21 本人報告）ので、選んだ時点で出す。
   // コンタクトの権限が無い・使えないアカウントでは出さず、今までどおりそのまま開く
   const [labelOn, setLabelOn] = useState(false);
@@ -247,9 +266,9 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const [labelBusy, setLabelBusy] = useState(false);
   const [labelError, setLabelError] = useState<string | null>(null);
   const contactStatus = contactGroupState?.status;
-  const labelStepShown = isCreate && selected.length >= 2 && contactStatus !== "scope" && contactStatus !== "reauth" && contactStatus !== "apiDisabled";
+  const labelStepShown = (isCreate || isRecipients) && selected.length >= 2 && contactStatus !== "scope" && contactStatus !== "reauth" && contactStatus !== "apiDisabled";
   const labelNameInvalid = labelOn && !cleanContactGroupName(labelName);
-  const createWithContactGroup = async (target: string) => {
+  const createWithContactGroup = async (done: (list: ComposeRecipient[]) => void) => {
     if (labelBusy) return;
     const name = cleanContactGroupName(labelName);
     if (!name) { setLabelError("ラベルの名前を入れてください（改行・長すぎる名前は使えません）。"); return; }
@@ -260,11 +279,11 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     const first = splitByContact(list.map(r => r.address), known, myAddresses);
     if (first.add.length + first.addAddresses.length === 0) { setLabelError("ラベルに入れられる宛先がありません（自分のアドレスは入れません）。"); return; }
     if (first.addAddresses.length > CONTACT_NEW_ADDRESS_MAX) {
-      setLabelError(`コンタクトのラベルから選んでいない宛先が${CONTACT_NEW_ADDRESS_MAX}人を超えるため、ここではラベルを作れません。トグルをオフにして作成し、設定の「コンタクトのラベル」から足してください。`);
+      setLabelError(`コンタクトのラベルから選んでいない宛先が${CONTACT_NEW_ADDRESS_MAX}人を超えるため、ここではラベルを作れません。トグルをオフにして${isRecipients ? "決定" : "作成"}し、設定の「コンタクトのラベル」から足してください。`);
       return;
     }
-    // 指定したプラスエイリアスは先に自分のアドレスに足す（足せずにチャットを開けないのにラベルだけ作らないように）
-    if (!app.actions.registerPlusAlias(account, fromAddress)) return;
+    // 指定したプラスエイリアスは先に自分のアドレスに足す（足せずにチャットを開けないのにラベルだけ作らないように）。送信先の追加では差出人を選ばない
+    if (isCreate && !app.actions.registerPlusAlias(account, fromAddress)) return;
     setLabelBusy(true);
     setLabelError(null);
     const found: ContactPerson[] = [];
@@ -283,10 +302,10 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     if (!created.ok || !created.group) { setLabelBusy(false); setLabelError(created.ok ? "ラベルを作れませんでした。もう一度お試しください。" : created.message); return; }
     const m = await app.actions.modifyContactMembers(account, created.group.id, add, [], addAddresses);
     setLabelBusy(false);
-    // ラベルはできているので、メンバーを足せなくてもチャットは開く（もう一度押して同じラベルを二重に作らないように）
+    // ラベルはできているので、メンバーを足せなくてもチャットは開く・送信先は置き換える（もう一度押して同じラベルを二重に作らないように）
     if (!m.ok) app.actions.showErrorToast(`ラベル「${name}」は作りましたが、メンバーを足せませんでした。設定の「コンタクトのラベル」から足してください。（${m.message}）`);
     else if (m.skipped) app.actions.showErrorToast(`ラベル「${name}」を作りましたが、${m.skipped}人は足せませんでした。設定の「コンタクトのラベル」から確かめてください。`);
-    openChat(target, list);
+    done(list);
   };
 
   // 差出人の選択（作成だけ）。アカウントが複数あるときはアドレスにアカウントの名前を添える。
@@ -320,6 +339,22 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     </div>
   ) : null;
 
+  const searchField = (
+    <div className="p-3 pb-1 flex-shrink-0">
+      {/* 「宛先」（送信先の追加では「送信先」）の文字も入力欄の左上に置く（2026-12-20 本人指示） */}
+      <label htmlFor="compose-recipient-search" className="block text-xs font-bold text-muted mb-1">{isRecipients ? "送信先" : "宛先"}</label>
+      <input
+        id="compose-recipient-search"
+        type="text"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="宛先を検索、またはメールアドレスを入力"
+        className={FIELD_INPUT}
+        autoFocus
+      />
+    </div>
+  );
+
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <SheetHeader title={isRecipients ? "送信先を追加" : isForward ? "メールを転送" : "チャットを作成"} {...headerNav} />
@@ -340,110 +375,112 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         )}
       </div>
 
-      {accountPicker}
-      <div className="p-3 pb-1 flex-shrink-0">
-        {/* 「宛先」（送信先の追加では「送信先」）の文字も入力欄の左上に置く（2026-12-20 本人指示） */}
-        <label htmlFor="compose-recipient-search" className="block text-xs font-bold text-muted mb-1">{isRecipients ? "送信先" : "宛先"}</label>
-        <input
-          id="compose-recipient-search"
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="宛先を検索、またはメールアドレスを入力"
-          className={FIELD_INPUT}
-          autoFocus
-        />
-      </div>
+      {!isCreate && searchField}
 
       <div
-        className="overflow-y-auto flex-1 p-2 space-y-4"
+        className="overflow-y-auto flex-1"
         onScroll={(e) => {
           const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
+          if (isCreate) {
+            const next = composeHeadOnScroll(headAnchorRef.current, scrollTop, headHidden);
+            headAnchorRef.current = next.anchor;
+            if (next.hidden !== headHidden) setHeadHidden(next.hidden);
+          }
           if (scrollHeight - Math.abs(scrollTop) - clientHeight < 50 && !app.state.isLoadingMoreChats && !app.state.chatStatusMessage) {
             app.actions.handleLoadMoreChats();
           }
         }}
       >
-        {selected.length > 0 && (
-          <div>
-            <div className="text-xs font-bold text-muted mb-1.5 px-2">選択中の宛先</div>
-            <div className="flex flex-col gap-1">
-              {/* チェックボックス（外すと選択解除）・宛先の種類（To／Cc／Bcc）を同じ行に並べ、長いアドレスはボタンの手前で折り返す（2026-12-20 本人指示） */}
-              {selected.map((id) => (
-                <div key={id} className="px-2 py-1 bg-primary/15 rounded">
-                  <div className="flex items-center gap-2">
-                    <Checkbox checked onChange={(on) => { if (!on) removeSelected(id); }} className="flex-1 min-w-0"
-                      label={<span className="block text-sm text-fg break-all">{getLabel(id)}</span>} />
-                    <RoleButton role={roles[id] || "to"} onChange={(v) => setRoles(prev => ({ ...prev, [id]: v }))} />
+        {/* 作成では差出人〜宛先の入力欄も一覧の先頭に置き、下へスクロールしたら一緒に流して隠し、上へ戻したら上に貼り付けて出す（2026-12-21 本人指示。
+            高さが変わらないのでスクロール位置は飛ばない。navVisibility.ts の composeHeadOnScroll） */}
+        {isCreate && (
+          <div className={`${headHidden ? "" : "sticky top-0"} z-10 bg-app`}>
+            {accountPicker}
+            {searchField}
+          </div>
+        )}
+        <div className="p-2 space-y-4">
+          {selected.length > 0 && (
+            <div>
+              <div className="text-xs font-bold text-muted mb-1.5 px-2">選択中の宛先</div>
+              <div className="flex flex-col gap-1">
+                {/* チェックボックス（外すと選択解除）・宛先の種類（To／Cc／Bcc）を同じ行に並べ、長いアドレスはボタンの手前で折り返す（2026-12-20 本人指示） */}
+                {selected.map((id) => (
+                  <div key={id} className="px-2 py-1 bg-primary/15 rounded">
+                    <div className="flex items-center gap-2">
+                      <Checkbox checked onChange={(on) => { if (!on) removeSelected(id); }} className="flex-1 min-w-0"
+                        label={<span className="block text-sm text-fg break-all">{getLabel(id)}</span>} />
+                      <RoleButton role={roles[id] || "to"} onChange={(v) => setRole(id, v)} />
+                    </div>
+                    {ROLE_HINTS[roles[id] || "to"] && <div className="text-[11px] text-muted pl-9 pb-1">{ROLE_HINTS[roles[id] || "to"]}</div>}
                   </div>
-                  {ROLE_HINTS[roles[id] || "to"] && <div className="text-[11px] text-muted pl-9 pb-1">{ROLE_HINTS[roles[id] || "to"]}</div>}
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {participants.length > 0 && (
+          {participants.length > 0 && (
+            <div>
+              <div className="text-xs font-bold text-muted mb-1.5 px-2">元のメールに入っていた人</div>
+              <div className="flex flex-col px-2">
+                {participants.map(p => candidateRow(p.address, selectedIdOfAddress(p.address),
+                  <Checkbox checked={isCheckedAddress(p.address)} className="flex-1 min-w-0"
+                    onChange={(on) => on ? addSelected(p.address, roles[p.address] || p.role) : uncheckAddress(p.address)}
+                    label={<>{p.name || p.address}<span className="block text-[11px] text-faint break-all">{p.name ? `${p.address}・` : ""}元は {p.role === "cc" ? "Cc" : "To"}</span></>} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {contactGroupsOn && contactGroupState?.status === "scope" && (
+            <ContactAccessNotice compact account={account} status="scope" sessionEmail={mainEmail} onRetry={() => { void app.actions.loadContactGroups(account); }} />
+          )}
+          {contactGroupsShown.length > 0 && (
+            <div>
+              <div className="text-xs font-bold text-muted mb-1.5 px-2">コンタクトのラベル</div>
+              {/* 選ぶとラベルの全員が宛先に入る（一部だけ選んでいれば横線） */}
+              <div className="flex flex-col px-2">
+                {contactGroupsShown.map(g => (
+                  <Checkbox key={g.id} disabled={!!contactGroupBusy}
+                    checked={contactGroupCheckState(contactMembers[app.actions.contactMemberKey(account, g.id)], isCheckedAddress, myAddresses)}
+                    onChange={(on) => { void toggleContactGroup(g.id, on); }}
+                    label={<>{g.name}<span className="block text-[11px] text-faint">{contactGroupBusy === g.id ? "メンバーを読み込み中…" : `${g.memberCount}人`}</span></>} />
+                ))}
+              </div>
+            </div>
+          )}
+
           <div>
-            <div className="text-xs font-bold text-muted mb-1.5 px-2">元のメールに入っていた人</div>
+            <div className="text-xs font-bold text-muted mb-1.5 px-2">候補</div>
+            {/* どの画面もチェックボックス（複数。作成も 2026-12-20 本人指示でラジオボタンから変更） */}
             <div className="flex flex-col px-2">
-              {participants.map(p => (
-                <Checkbox key={p.address} checked={isCheckedAddress(p.address)}
-                  onChange={(on) => on ? addSelected(p.address, roles[p.address] || p.role) : uncheckAddress(p.address)}
-                  label={<>{p.name || p.address}<span className="block text-[11px] text-faint break-all">{p.name ? `${p.address}・` : ""}元は {p.role === "cc" ? "Cc" : "To"}</span></>} />
+              {newAddressCandidate && candidateRow("new", selected.includes(newAddressCandidate) ? newAddressCandidate : undefined,
+                <Checkbox checked={selected.includes(newAddressCandidate)} disabled={!isValidEmail(newAddressCandidate)} className="flex-1 min-w-0"
+                  onChange={(on) => on ? addSelected(newAddressCandidate) : removeSelected(newAddressCandidate)}
+                  label={<span className="break-all">{newAddressCandidate}<span className="block text-[11px] text-faint">{isValidEmail(newAddressCandidate) ? "新しい宛先" : "メールアドレスの形式で入力してください"}</span></span>} />
+              )}
+              {filteredContacts.map(c => candidateRow(c.room, selectedIdOfAddress(c.address),
+                <Checkbox checked={isCheckedAddress(c.address)} className="flex-1 min-w-0"
+                  onChange={(on) => on ? addSelected(c.room) : uncheckAddress(c.address)}
+                  label={<>{c.label}{c.address && c.address !== c.label.toLowerCase() && <span className="block text-[11px] text-faint break-all">{c.address}</span>}</>} />
               ))}
             </div>
-          </div>
-        )}
-
-        {contactGroupsOn && contactGroupState?.status === "scope" && (
-          <ContactAccessNotice compact account={account} status="scope" sessionEmail={mainEmail} onRetry={() => { void app.actions.loadContactGroups(account); }} />
-        )}
-        {contactGroupsShown.length > 0 && (
-          <div>
-            <div className="text-xs font-bold text-muted mb-1.5 px-2">コンタクトのラベル</div>
-            {/* 選ぶとラベルの全員が宛先に入る（一部だけ選んでいれば横線） */}
-            <div className="flex flex-col px-2">
-              {contactGroupsShown.map(g => (
-                <Checkbox key={g.id} disabled={!!contactGroupBusy}
-                  checked={contactGroupCheckState(contactMembers[app.actions.contactMemberKey(account, g.id)], isCheckedAddress, myAddresses)}
-                  onChange={(on) => { void toggleContactGroup(g.id, on); }}
-                  label={<>{g.name}<span className="block text-[11px] text-faint">{contactGroupBusy === g.id ? "メンバーを読み込み中…" : `${g.memberCount}人`}</span></>} />
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div>
-          <div className="text-xs font-bold text-muted mb-1.5 px-2">候補</div>
-          {/* どの画面もチェックボックス（複数。作成も 2026-12-20 本人指示でラジオボタンから変更） */}
-          <div className="flex flex-col px-2">
-            {newAddressCandidate && (
-              <Checkbox checked={selected.includes(newAddressCandidate)} disabled={!isValidEmail(newAddressCandidate)}
-                onChange={(on) => on ? addSelected(newAddressCandidate) : removeSelected(newAddressCandidate)}
-                label={<>{newAddressCandidate}<span className="block text-[11px] text-faint">{isValidEmail(newAddressCandidate) ? "新しい宛先" : "メールアドレスの形式で入力してください"}</span></>} />
+            {filteredContacts.length === 0 && !newAddressCandidate && (
+              <div className="text-faint text-xs p-2 px-2">
+                {query ? "一致する宛先が見つかりません" : "やり取りした宛先はありません"}
+              </div>
             )}
-            {filteredContacts.map(c => (
-              <Checkbox key={c.room} checked={isCheckedAddress(c.address)}
-                onChange={(on) => on ? addSelected(c.room) : uncheckAddress(c.address)}
-                label={<>{c.label}{c.address && c.address !== c.label.toLowerCase() && <span className="block text-[11px] text-faint break-all">{c.address}</span>}</>} />
-            ))}
+            {app.state.isLoadingMoreChats && (
+              <div className="flex justify-center py-2">
+                <span className="text-xs text-primary animate-pulse">読み込み中...</span>
+              </div>
+            )}
+            {!app.state.isLoadingMoreChats && app.state.chatStatusMessage && (
+              <div className="flex justify-center py-2">
+                <span className="text-xs text-faint">{app.state.chatStatusMessage}</span>
+              </div>
+            )}
           </div>
-          {filteredContacts.length === 0 && !newAddressCandidate && (
-            <div className="text-faint text-xs p-2 px-2">
-              {query ? "一致する宛先が見つかりません" : "やり取りした宛先はありません"}
-            </div>
-          )}
-          {app.state.isLoadingMoreChats && (
-            <div className="flex justify-center py-2">
-              <span className="text-xs text-primary animate-pulse">読み込み中...</span>
-            </div>
-          )}
-          {!app.state.isLoadingMoreChats && app.state.chatStatusMessage && (
-            <div className="flex justify-center py-2">
-              <span className="text-xs text-faint">{app.state.chatStatusMessage}</span>
-            </div>
-          )}
         </div>
       </div>
 
@@ -463,7 +500,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       )}
       <SheetFooter>
         <Button disabled={(selected.length === 0 && !isRecipients) || forwardTooLarge || waitingSendAs || aliasInvalid || (labelStepShown && (labelBusy || labelNameInvalid))} onClick={handleNext}>
-          {isRecipients ? "決定" : isForward ? "転送" : labelBusy ? "ラベルを作成中…" : "チャットを作成する"}
+          {labelBusy ? "ラベルを作成中…" : isRecipients ? "決定" : isForward ? "転送" : "チャットを作成する"}
         </Button>
       </SheetFooter>
     </div>
