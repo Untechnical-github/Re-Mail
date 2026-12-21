@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   accountTabKey, accountTabList, parseAccountTabKey, isAccountTabOf, resolveAccountTab, accountOfTab, roomTabKey, isRoomShownInTab, canSwitchAccountTab,
   adjacentTab, swipeOffset, swipeResult, shouldShowComposeFab, shouldShowActionBar, sameAccount, swipeAxis, underlineAt,
-  ALL_ACCOUNT_TAB, tabBarKeys, actionTabOf, isAccountInTab, showsRoomOwnAddress, chatTabSlideFrom,
+  ALL_ACCOUNT_TAB, tabBarKeys, actionTabOf, isAccountInTab, showsRoomOwnAddress, chatTabSlideFrom, documentSlidePreview,
 } from "./accountTabs";
 
 const A = "user@example.com";
@@ -279,5 +279,49 @@ describe("横スワイプの向きと下線", () => {
     expect(underlineAt(from, to, -1)).toEqual(from);
     expect(underlineAt(from, to, 2)).toEqual(to);
     expect(underlineAt(from, to, NaN)).toEqual(from);
+  });
+});
+
+describe("documentSlidePreview（横スライドで滑り込む隣の一覧の縦位置。文書ごとスクロールする画面）", () => {
+  // 一覧の画面は文書の上端から、最低の高さは画面と同じ 800px。一覧は 120px から始まる
+  const base = { viewportHeight: 800, listTop: 120, paneTop: 0, paneMinHeight: 800, belowPane: 0 };
+  // 切り替え後に中身の y が画面のどこに出るか（スライド中の位置）：一覧の上端 + 枠の位置 + ずらす量 + y − 今のスクロール
+  const shownAt = (f: { top: number; shift: number }, scrollY: number, y: number) => base.listTop + f.top + f.shift + y - scrollY;
+
+  it("切り替え後に戻す位置で見たときと同じ所に中身を置き、枠は見えている部分だけを覆う", () => {
+    const f = documentSlidePreview({ ...base, saved: 1000, scrollY: 300, previewHeight: 5000 });
+    expect(f).toEqual({ top: 180, height: 800, shift: -880 });
+    // 切り替え後（スクロール 1000）に y=1200 の行は 120+1200−1000=320 に出る。スライド中も同じ
+    expect(shownAt(f, 300, 1200)).toBe(320);
+    // 枠の下端は画面の下端（文書を伸ばさない）
+    expect(base.listTop + f.top + f.height).toBe(300 + 800);
+  });
+
+  it("一覧の上端が画面の中にあるときは、枠を一覧の上端から画面の下端までにする", () => {
+    const f = documentSlidePreview({ ...base, saved: 0, scrollY: 0, previewHeight: 5000 });
+    expect(f).toEqual({ top: 0, height: 680, shift: 0 });
+    const g = documentSlidePreview({ ...base, saved: 0, scrollY: 120, previewHeight: 5000 });
+    expect(g).toEqual({ top: 0, height: 800, shift: 120 });
+    expect(shownAt(g, 120, 0)).toBe(120);
+  });
+
+  it("戻す位置は、切り替え後の文書の長さで切り詰める（境界ちょうども）", () => {
+    // 隣の一覧 1000px → 文書 1120px → いちばん下までのスクロールは 320
+    expect(shownAt(documentSlidePreview({ ...base, saved: 320, scrollY: 0, previewHeight: 1000 }), 0, 0)).toBe(120 - 320);
+    expect(shownAt(documentSlidePreview({ ...base, saved: 321, scrollY: 0, previewHeight: 1000 }), 0, 0)).toBe(120 - 320);
+    expect(shownAt(documentSlidePreview({ ...base, saved: 5000, scrollY: 2000, previewHeight: 1000 }), 2000, 0)).toBe(120 - 320);
+    // 一覧の下に続くものがあれば、その分も足す
+    expect(shownAt(documentSlidePreview({ ...base, saved: 5000, scrollY: 0, previewHeight: 1000, belowPane: 50 }), 0, 0)).toBe(120 - 370);
+  });
+
+  it("隣の一覧が短くても、一覧の画面の最低の高さまではスクロールできる", () => {
+    // 文書は最低 800px なので、いちばん下までのスクロールは 0
+    expect(shownAt(documentSlidePreview({ ...base, saved: 400, scrollY: 0, previewHeight: 100 }), 0, 0)).toBe(120);
+    expect(shownAt(documentSlidePreview({ ...base, saved: 400, scrollY: 0, previewHeight: 100, paneMinHeight: 1000 }), 0, 0)).toBe(120 - 200);
+  });
+
+  it("負の値・数でない値は 0 として扱う", () => {
+    const f = documentSlidePreview({ ...base, saved: -50, scrollY: Number.NaN, previewHeight: Number.POSITIVE_INFINITY });
+    expect(f).toEqual({ top: 0, height: 680, shift: 0 });
   });
 });

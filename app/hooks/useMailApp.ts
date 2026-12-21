@@ -213,13 +213,18 @@ export function useMailApp() {
     setActiveChatTab(newTab);
   };
 
+  // その種類のタブで保存してあるスクロール位置（切り替え後に戻す位置。横スライド中の隣の一覧も同じ位置で見せる。ChatList.tsx）
+  const chatTabScrollTop = (chatTab: string): number => {
+    if (typeof window === "undefined") return 0;
+    const saved = parseInt(localStorage.getItem(`remail_scroll_aside_${chatTab}`) || "", 10);
+    return Number.isFinite(saved) ? saved : 0;
+  };
   // 切り替え後、そのタブ自身の保存済みスクロール位置を復元する
   useEffect(() => {
     if (typeof window === "undefined") return;
     requestAnimationFrame(() => {
-      const saved = localStorage.getItem(`remail_scroll_aside_${activeChatTab}`);
       const asideEl = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
-      if (asideEl) setScrollTopOf(asideEl as HTMLElement, saved ? parseInt(saved, 10) : 0);
+      if (asideEl) setScrollTopOf(asideEl as HTMLElement, chatTabScrollTop(activeChatTab));
     });
   }, [activeChatTab]);
 
@@ -1077,10 +1082,13 @@ export function useMailApp() {
 
   // 追加したタブを開いていて、その条件が本文を要するとき（本文の設定が省略・非表示でも取る）：本文をまだ取っていないメール（画面に出す場所のもの。新しい順に最大 CUSTOM_TAB_BODY_LIMIT 通）の本文を取る
   // （取るまでは条件に合うか判定できない〔messageMatchesFilter〕。取れたぶん順にタブに出る。README §11.1・§14.3）
-  const activeCustomTab = customTabs.find(t => customTabValue(t.id) === activeChatTab) || null;
-  const customTabPending = activeCustomTab
-    ? emailsNeedingBodyForTab(activeCustomTab, allUniqueEmails.filter(e => isAccountVisible(e.accountId)), e => isShownEmail(e, visibleBoxes, new Set(revealedCrossPrompts)), CUSTOM_TAB_BODY_LIMIT)
-    : [];
+  const customTabPendingOf = (chatTab: string) => {
+    const tab = customTabs.find(t => customTabValue(t.id) === chatTab);
+    return tab
+      ? emailsNeedingBodyForTab(tab, allUniqueEmails.filter(e => isAccountVisible(e.accountId)), e => isShownEmail(e, visibleBoxes, new Set(revealedCrossPrompts)), CUSTOM_TAB_BODY_LIMIT)
+      : [];
+  };
+  const customTabPending = customTabPendingOf(activeChatTab);
   const customTabPendingKey = customTabPending.map(e => e.id).join(",");
   useEffect(() => {
     if (customTabPending.length > 0) void loadBodies(customTabPending);
@@ -1348,7 +1356,7 @@ export function useMailApp() {
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter, findBarDirection,
     },
     actions: {
-      setUiPrefs, setAccountSetting, alwaysLoadImagesFor, neverLoadImagesFor, setCommonMailSetting, changeChatTab, changeAccountTab, accountTabScrollTop, rememberChatListScroll,
+      setUiPrefs, setAccountSetting, alwaysLoadImagesFor, neverLoadImagesFor, setCommonMailSetting, changeChatTab, changeAccountTab, accountTabScrollTop, chatTabScrollTop, rememberChatListScroll,
       ownAddressesFor, ownBookFor, roomOwnAddress, ownAddressOfEmail, ownContextOf,
       setReplySubject, onEditorChange, clearReplyTarget, openDraftPicker: gmailInbound.openPickerFromInput, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
       setRevealedCrossPrompts, updateChatConfig, setSelectedSender,
@@ -1373,7 +1381,7 @@ export function useMailApp() {
       addComposeRecipients, setComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, chooseReplyTarget, setPendingReply, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),
     },
-    computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, tabEmailFilter, customTabPendingCount: customTabPending.length, pinnedChats, nameChangedChats, starredMsgsInChat, importantMsgsInChat, labelBandInChat, contactDirectory, groupReplyPools, findBarMatches, findBarBodyStatus, emailRoomMap, roomOfEmail },
+    computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, tabEmailFilter, customTabPendingCount: customTabPending.length, customTabPendingCountFor: (chatTab: string) => customTabPendingOf(chatTab).length, pinnedChats, nameChangedChats, starredMsgsInChat, importantMsgsInChat, labelBandInChat, contactDirectory, groupReplyPools, findBarMatches, findBarBodyStatus, emailRoomMap, roomOfEmail },
     refs: { hasPushedSelectRef, activeLoadRef, searchTimeoutRef, editorApiRef }
   };
 }

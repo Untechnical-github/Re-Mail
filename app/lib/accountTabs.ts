@@ -178,6 +178,27 @@ export function swipeResult(dx: number, width: number, velocity: number, hasPrev
   return hasPrev ? -1 : 0;
 }
 
+// 横スライドで滑り込む隣のタブの一覧の縦の置き方（文書ごとスクロールする画面。スマホの新しいUI。2026-12-21 Playlist 方式）。
+// 切り替えたあとに戻すスクロール位置（saved。切り替え後の文書の長さで切り詰める）で見たときと同じ所に中身を置く
+// （スライド中と切り替え後で中身の縦位置がずれると、終わった瞬間に一覧が飛ぶ）。
+// 位置はどれも文書の上端からの px。切り替え後の文書の高さは、一覧の中身を隣の一覧に置き換えたもの（一覧の画面の最低の高さは下回らない）。
+// 返すのは、一覧の上端から見た枠の位置（top）と高さ（今画面に見えている部分だけ。文書を伸ばさない）と、枠の中で中身をずらす量（shift）
+export function documentSlidePreview(m: {
+  saved: number; scrollY: number; viewportHeight: number;
+  listTop: number; previewHeight: number;
+  paneTop: number; paneMinHeight: number; belowPane: number;
+}): { top: number; height: number; shift: number } {
+  const n = (v: number) => (Number.isFinite(v) ? v : 0);
+  const scrollY = Math.max(0, n(m.scrollY));
+  const viewportHeight = Math.max(0, n(m.viewportHeight));
+  const listTop = n(m.listTop);
+  const docAfter = Math.max(n(m.paneTop) + Math.max(0, n(m.paneMinHeight)), listTop + Math.max(0, n(m.previewHeight))) + Math.max(0, n(m.belowPane));
+  const target = Math.min(Math.max(0, n(m.saved)), Math.max(0, docAfter - viewportHeight));
+  const top = Math.max(0, scrollY - listTop);
+  const height = Math.max(0, viewportHeight - Math.max(0, listTop - scrollY));
+  return { top, height, shift: scrollY - target - top };
+}
+
 // 種類のタブ（個人／グループ。README §14.3）をタップで切り替えたとき、新しい一覧が滑り込んでくる向き。
 // 個人は左、グループは右に並ぶので、グループへは右から（1）、個人へは左から（-1）。同じタブ・知らない値なら滑らせない（0）
 export function chatTabSlideFrom(from: string, to: string, order: readonly string[] = ["individual", "archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "draft"]): -1 | 0 | 1 {

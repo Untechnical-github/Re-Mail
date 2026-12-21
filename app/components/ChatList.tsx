@@ -16,7 +16,7 @@ import { customTabValue, customTabName } from "../lib/customTabs";
 import { labelTabDisplayName } from "../lib/labelTabs";
 import { contactTabDisplayName } from "../lib/contactTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
-import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
+import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, documentSlidePreview, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
 import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, dragSelectRange, extendDragSelectVisited, edgeScrollStep, chatSwipeAct, chatSwipeOffset, chatSwipeEnd, type ChatSwipeAct } from "../lib/chatListUi";
 import { DEFAULT_CHAT_SWIPE, effectiveSwipeMode, orderByKeys } from "../lib/uiPrefs";
 import { setScrollTopOf } from "../lib/scrollPosition";
@@ -27,6 +27,9 @@ const BASE_CHAT_TABS: readonly (readonly [ChatListTab, string])[] = [["individua
 
 // 横スワイプで指を離したあと、一覧が切り替え先（または元の位置）へ滑る時間
 const SWIPE_SETTLE_MS = 200;
+// 一覧の下の余白（作成ボタン・ナビバーに隠れないように）。横スライドで滑り込む隣の一覧も同じ余白にする（切り詰めるスクロール位置が同じになる）
+const LIST_PAD = "pb-[calc(6rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]";
+const DOC_LIST_PAD = "pb-[calc(10rem+env(safe-area-inset-bottom))]";
 
 // 押せる範囲を上下に4pxずつ広げる（見た目36pxのピル・チップを、タッチ端末で44pxの的にする）
 const TAP_EXTEND = "before:absolute before:inset-x-0 before:-inset-y-1";
@@ -93,8 +96,6 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
       .map(t => [t.value as ChatListTab, contactTabDisplayName(t, state.contactTabs, state.labelTabs.map(l => l.name))] as const),
     ...state.customTabs.map(t => [customTabValue(t.id), customTabName(t)] as const),
   ], ([k]) => k, state.uiPrefs.kindTabOrder);
-  // 今の種類のタブ（個人／グループ／スター付き／追加したタブ）で、そのアカウント・自分のアドレスのタブに出すチャット（app/hooks/useMailApp.ts の listForChatTab）
-  const listFor = (accountTab: string) => computed.listForChatTab(state.activeChatTab, accountTab);
   const overlayOpen = !!(state.modal || state.emailModal || state.attachmentModal || state.composeDialog || state.sendConfirm);
   const showComposeFab = shouldShowComposeFab({ isMobile: state.isMobile, selectedSender: state.selectedSender, selectionMode: state.selectionMode, overlayOpen });
   const inChatSelection = state.selectionMode.startsWith("chat_");
@@ -195,8 +196,46 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     if (list) setScrollTopOf(list, actions.accountTabScrollTop(activeTab));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- タブが変わったときだけ戻す
   }, [activeTab]);
-  // 種類タブを横スライドで切り替えたときも、一覧を元の位置に戻す（スクロール位置は useMailApp.ts が戻す）
-  useLayoutEffect(() => { moveTrack(0, false); }, [state.activeChatTab]);
+  // 種類タブを切り替えたときも、一覧を元の位置に戻し、そのタブのスクロール位置に戻す（useMailApp.ts も次のフレームで同じ位置に戻す）。
+  // 描く前に戻して、横スライドで見えていた隣の一覧と同じ位置から出す（次のフレームまで前のタブの位置が見えて飛ばないように。2026-12-21）。
+  // 最初に出したとき（ホームへ戻ったときなど）は、アドレスタブの位置（上）のまま
+  const shownChatTabRef = useRef(state.activeChatTab);
+  useLayoutEffect(() => {
+    moveTrack(0, false);
+    if (shownChatTabRef.current === state.activeChatTab) return;
+    shownChatTabRef.current = state.activeChatTab;
+    const list = listAreaRef.current?.querySelector<HTMLElement>("[data-chat-list-scroll]");
+    if (list) setScrollTopOf(list, actions.chatTabScrollTop(state.activeChatTab));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 種類のタブが変わったときだけ戻す
+  }, [state.activeChatTab]);
+  // 横スライドで隣のタブの一覧を出したら、切り替えたあとに戻すスクロール位置で見たときと同じ縦位置に置く（Playlist 方式。2026-12-21）。
+  // 枠の中だけスクロールする画面は、隣の一覧の枠を同じ位置までスクロールする（ブラウザが同じように切り詰める）。
+  // 文書ごとスクロールする画面は、見えている部分を覆う枠を置き、中身を切り替え後の位置へずらす（documentSlidePreview）
+  useLayoutEffect(() => {
+    if (!swiping) return;
+    const area = listAreaRef.current;
+    if (!area) return;
+    const pane = area.closest("aside");
+    for (const el of area.querySelectorAll<HTMLElement>("[data-swipe-preview]")) {
+      const saved = Number(el.dataset.scrollTarget) || 0;
+      if (!documentScroll) { el.scrollTop = saved; continue; }
+      const body = el.querySelector<HTMLElement>("[data-swipe-preview-body]");
+      if (!body || !pane) continue;
+      const scrollY = window.scrollY;
+      const paneRect = pane.getBoundingClientRect();
+      const paneTop = paneRect.top + scrollY;
+      const frame = documentSlidePreview({
+        saved, scrollY, viewportHeight: window.innerHeight,
+        listTop: area.getBoundingClientRect().top + scrollY, previewHeight: body.offsetHeight,
+        paneTop, paneMinHeight: parseFloat(getComputedStyle(pane).minHeight) || 0,
+        belowPane: document.documentElement.scrollHeight - (paneTop + paneRect.height),
+      });
+      el.style.top = `${frame.top}px`;
+      el.style.height = `${frame.height}px`;
+      body.style.transform = `translateY(${frame.shift}px)`;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 隣の一覧を出したときだけ置く
+  }, [swiping]);
   useLayoutEffect(() => {
     const animate = placedTabRef.current !== null && placedTabRef.current !== activeTab;
     // 置けなかった（タブバーが出ていない）ら、次に出たときを最初の配置として扱う
@@ -419,16 +458,17 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     settleRow(g.row.el);
   };
 
-  // チャットの行。preview は横スワイプで滑り込んでくる隣のタブの一覧（見せるだけで押せない）。tab はどのタブの一覧の行か
-  const renderRow = (sender: RoomKeyStr, preview: boolean, tab: string) => {
+  // チャットの行。preview は横スワイプで滑り込んでくる隣のタブの一覧（見せるだけで押せない）。tab・chatTab はどのアドレスタブ・種類のタブの一覧の行か
+  // （隣の種類のタブの一覧も、切り替えたあとと同じ件名・時刻・件数で出す。2026-12-21）
+  const renderRow = (sender: RoomKeyStr, preview: boolean, tab: string, chatTab: string) => {
     const allEmails = computed.groupedEmails[sender] || [];
     const config = state.chatConfigs[sender];
 
     // 表示中の場所（受信箱＋送信済み）のメールと、読み込みボタンで読み込んだメールだけを数える（app/lib/visibleBoxes.ts）
     // チャットはどれも1つのアカウントのもので、一覧の上のタブではチャット単位で絞っている（隣のタブの一覧にも同じ形で出す）
     // アーカイブ・迷惑メール・ゴミ箱タブでは、その場所のメールで件数・未読を数える（表示設定にかかわらずタブ内では見られる）
-    const boxTabFilter = state.activeChatTab === "archive" || state.activeChatTab === "spam" || state.activeChatTab === "trash"
-      ? computed.tabEmailFilter(state.activeChatTab) : null;
+    const boxTabFilter = chatTab === "archive" || chatTab === "spam" || chatTab === "trash"
+      ? computed.tabEmailFilter(chatTab) : null;
     const visibleEmails = boxTabFilter ? allEmails.filter(boxTabFilter)
       : allEmails.filter((e) => isShownEmail(e, state.visibleBoxes, state.revealedCrossPrompts));
     const isDraft = state.draftChats.includes(sender) && allEmails.length === 0;
@@ -440,7 +480,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     // 手動で作ったばかりのメール0通のグループも出す（senderList と同じ決まり）
     const isEmptyManualGroup = allEmails.length === 0 && !!config?.isGroup;
     // 個人チャット・グループ以外のタブでは、そのタブの対象メール（OTP タブなら OTP のメール）のうち最新のものを見出しにする（最新のメールが対象でなくても、その件名・時刻は出さない）
-    const tabFilter = computed.tabEmailFilter(state.activeChatTab);
+    const tabFilter = computed.tabEmailFilter(chatTab);
     const latestEmail = tabFilter
       ? latestTabEmail(tabFilter, visibleEmails, allEmails)
       : visibleEmails[0] || (config?.isPinned ? allEmails[0] : undefined);
@@ -588,6 +628,33 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     );
   };
 
+  // 一覧の中身（読み込み中の知らせ・チャットの行・下の読み込みの知らせ）。横スライドで滑り込む隣のタブの一覧も同じものを描く
+  // （中身や上下の知らせが違うと、切り替えた瞬間に行がずれる。2026-12-21）
+  const renderListBody = (tab: string, chatTab: string, preview: boolean) => {
+    const pending = chatTab === state.activeChatTab ? computed.customTabPendingCount : computed.customTabPendingCountFor(chatTab);
+    return (
+      <>
+        {state.isLoading && <div className="text-xs text-primary font-bold p-2 text-center animate-pulse">読み込み中...</div>}
+        {pending > 0 && <div className="text-xs text-faint p-2 text-center">本文を読み込んで、このタブの条件を確かめています…（{pending}通）</div>}
+        {computed.listForChatTab(chatTab, tab).map((sender) => renderRow(sender, preview, tab, chatTab))}
+        {computed.senderList.length > 0 && (
+          <div className="flex flex-col items-center p-3 mt-2">
+            {state.chatStatusMessage ? (
+              <span className="text-xs text-faint font-medium px-3 py-1.5 bg-surface-2 rounded-full text-center">{state.chatStatusMessage}</span>
+            ) : state.isLoadingMoreChats ? (
+              <span className="text-xs text-primary font-medium animate-pulse">チャットを追加読み込み中...</span>
+            ) : state.isLoading ? (
+              <span className="text-xs text-primary font-medium animate-pulse">初期データ読み込み中...</span>
+            ) : state.hasMoreChatsToLoad && (state.chatAutoStopped || state.selectedSender) ? (
+              // 画面が埋まらないままの自動の読み込みは途中で止めている（見えていない分で Gmail の利用上限を使わないため）。続きはここかスクロールで読む
+              <button tabIndex={preview ? -1 : undefined} onClick={() => { void actions.handleLoadMoreChats(); }} className="min-h-tap px-4 text-sm text-primary font-bold hover:text-fg">さらに読み込む</button>
+            ) : null}
+          </div>
+        )}
+      </>
+    );
+  };
+
   const openModal = (type: "search" | "settings") => {
     actions.setModal({ type, targetMode: "all_chats", targets: [] });
     window.history.pushState({ action: "modal" }, "", window.location.href);
@@ -730,17 +797,29 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
             onTouchCancel={onTouchCancel}
           >
             <div ref={trackRef} className={documentScroll ? "relative" : "absolute inset-0"}>
+              {/* 隣のタブの一覧は、切り替えたあとの一覧と同じ中身・同じ縦位置で描く（Playlist 方式。2026-12-21）。
+                  中身は下の一覧と同じ renderListBody、縦位置は切り替え後に戻すスクロール位置（useLayoutEffect で合わせる） */}
               {swiping && ([[-1, prevTab], [1, nextTab]] as const).map(([dir, tab]) => tab && (
-                <div key={tab} aria-hidden="true" className="absolute inset-y-0 w-full overflow-hidden pointer-events-none" style={{ left: `${dir * 100}%` }}>
-                  {(swipeMode === "kind" ? computed.listForChatTab(tab as ChatListTab, activeTab) : listFor(tab)).map((sender) => renderRow(sender, true, swipeMode === "kind" ? activeTab : tab))}
+                <div
+                  key={tab}
+                  data-swipe-preview
+                  data-scroll-target={swipeMode === "kind" ? actions.chatTabScrollTop(tab) : actions.accountTabScrollTop(tab)}
+                  aria-hidden="true"
+                  className={documentScroll ? "absolute top-0 w-full overflow-hidden pointer-events-none" : `absolute inset-y-0 w-full overflow-hidden pointer-events-none ${LIST_PAD}`}
+                  // 文書ごとスクロールする画面では、置くまで高さ0（測る間に文書を伸ばさない）
+                  style={documentScroll ? { left: `${dir * 100}%`, height: 0 } : { left: `${dir * 100}%` }}
+                >
+                  {documentScroll
+                    ? <div data-swipe-preview-body className={DOC_LIST_PAD}>{renderListBody(swipeMode === "kind" ? activeTab : tab, swipeMode === "kind" ? tab : state.activeChatTab, true)}</div>
+                    : renderListBody(swipeMode === "kind" ? activeTab : tab, swipeMode === "kind" ? tab : state.activeChatTab, true)}
                 </div>
               ))}
               <div
                 data-chat-list-scroll
                 data-document-scroll={documentScroll ? "1" : undefined}
                 className={documentScroll
-                  ? `pb-[calc(10rem+env(safe-area-inset-bottom))] cursor-default ${dragSelecting ? "overscroll-none" : ""}`
-                  : `absolute inset-0 overflow-y-auto pb-[calc(6rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))] cursor-default ${dragSelecting ? "overscroll-none" : ""}`}
+                  ? `${DOC_LIST_PAD} cursor-default ${dragSelecting ? "overscroll-none" : ""}`
+                  : `absolute inset-0 overflow-y-auto ${LIST_PAD} cursor-default ${dragSelecting ? "overscroll-none" : ""}`}
                 onScroll={(e) => {
                   const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
                   if (scrollHeight - Math.abs(scrollTop) - clientHeight < 50 && !state.isLoadingMoreChats && !state.chatStatusMessage) {
@@ -748,23 +827,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                   }
                 }}
               >
-                 {state.isLoading && <div className="text-xs text-primary font-bold p-2 text-center animate-pulse">読み込み中...</div>}
-                 {computed.customTabPendingCount > 0 && <div className="text-xs text-faint p-2 text-center">本文を読み込んで、このタブの条件を確かめています…（{computed.customTabPendingCount}通）</div>}
-                 {listFor(activeTab).map((sender) => renderRow(sender, false, activeTab))}
-                 {computed.senderList.length > 0 && (
-                  <div className="flex flex-col items-center p-3 mt-2">
-                    {state.chatStatusMessage ? (
-                      <span className="text-xs text-faint font-medium px-3 py-1.5 bg-surface-2 rounded-full text-center">{state.chatStatusMessage}</span>
-                    ) : state.isLoadingMoreChats ? (
-                      <span className="text-xs text-primary font-medium animate-pulse">チャットを追加読み込み中...</span>
-                    ) : state.isLoading ? (
-                      <span className="text-xs text-primary font-medium animate-pulse">初期データ読み込み中...</span>
-                    ) : state.hasMoreChatsToLoad && (state.chatAutoStopped || state.selectedSender) ? (
-                      // 画面が埋まらないままの自動の読み込みは途中で止めている（見えていない分で Gmail の利用上限を使わないため）。続きはここかスクロールで読む
-                      <button onClick={() => { void actions.handleLoadMoreChats(); }} className="min-h-tap px-4 text-sm text-primary font-bold hover:text-fg">さらに読み込む</button>
-                    ) : null}
-                  </div>
-                 )}
+                {renderListBody(activeTab, state.activeChatTab, false)}
               </div>
             </div>
 
