@@ -57,10 +57,11 @@ export function hasDraftContent(d: Pick<ComposeDraft, "subject" | "html" | "repl
   return !!d.subject.trim() || hasBody(d.html) || !!d.replyToMessage || d.attachments.length > 0;
 }
 
-// 件名か本文（署名・引用を除く）が書いてあるか。下書きとして画面に出す（一覧の「下書きあり」・下書きタブ・下書きを選ぶ）のはこれだけ
-// （返信元・添付・送信先だけの下書きは出さない。2026-12-19 本人指示）。端末の下書き自体は hasDraftContent の決まりのまま残す
-export function hasDraftText(d: Pick<ComposeDraft, "subject" | "html">): boolean {
-  return !!d.subject.trim() || hasBody(d.html);
+// 下書きとして画面に出す（一覧の「下書きあり」・下書きタブ・下書きを選ぶ）か：件名か本文（署名・引用を除く）が書いてある、
+// または送信先を既定から変えた（recipients が null でない）・返信元を選んだ。添付だけの下書きは出さない
+// （2026-12-19 本人指示。送信先・返信元の変更だけでも下書き扱いにしたのは 2026-12-21 本人指示）。端末の下書き自体は hasDraftContent の決まりのまま残す
+export function hasDraftText(d: Pick<ComposeDraft, "subject" | "html"> & Partial<Pick<ComposeDraft, "recipients" | "replyToMessage">>): boolean {
+  return !!d.subject.trim() || hasBody(d.html) || !!d.recipients || !!d.replyToMessage;
 }
 
 // 件名か本文のある下書き（hasDraftText）があるチャット。チャット一覧の「下書きあり」と下書きタブに使う（README §14.3）。

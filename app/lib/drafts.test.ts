@@ -39,6 +39,17 @@ describe("hasDraftContent", () => {
   });
 });
 
+describe("hasDraftText", () => {
+  const empty = { subject: "", html: "", replyToMessage: null, recipients: null };
+  it("送信先・返信元の変更だけでも下書き扱い、既定のままの空は違う", () => {
+    expect(hasDraftText(empty)).toBe(false);
+    expect(hasDraftText({ ...empty, recipients: [{ address: "a@example.com", role: "cc" }] })).toBe(true);
+    expect(hasDraftText({ ...empty, recipients: [] })).toBe(true);
+    expect(hasDraftText({ ...empty, replyToMessage: { id: "a", threadId: "", subject: "", from: "", to: "", date: "", body: "", snippet: "", labelIds: [] } })).toBe(true);
+    expect(hasDraftText({ subject: " ", html: "<div>&nbsp;</div>" })).toBe(false);
+  });
+});
+
 describe("書式付きの本文", () => {
   const empty = { subject: "", html: "", replyToMessage: null, attachments: [] };
   it("署名と引用だけの下書きは空とみなす（開き直したときに署名を入れ直す）", () => {
