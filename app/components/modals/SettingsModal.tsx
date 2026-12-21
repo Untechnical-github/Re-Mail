@@ -30,7 +30,7 @@ import { ContactGroupSettings } from "./ContactGroupSettings";
 import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_KEY, DISPLAY_BOX_KEYS, boxDisplayMode } from "../../lib/visibleBoxes";
 import { ResetSelect } from "./ResetSelect";
 import { MAIL_BODY_MODE_CHOICES, SEARCH_TAP_ACTION_CHOICES, mailBodyModeOf, searchTapActionOf, type MailBodyMode, type SearchTapAction } from "../../lib/syncedSettings";
-import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, effectiveSwipeMode, type ChatSort, type Theme, type FontSize } from "../../lib/uiPrefs";
+import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, LANGUAGE_CHOICES, DEFAULT_LANGUAGE, effectiveSwipeMode, type ChatSort, type Theme, type FontSize, type Language } from "../../lib/uiPrefs";
 import { talkBandsOf } from "../../lib/talkBands";
 
 // 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「アカウント」「表示」「操作」「タブ」「通知」「送信元」「ラベル」「エイリアス」に入り、フィルターはアカウントごとの画面の中に入り、
@@ -340,6 +340,7 @@ function DisplaySettings({ app }: { app: MailAppHook }) {
           <SelectRow icon={<RowIcon name="sort" color="blue" />} title="並び順（メイン）" value={app.state.uiPrefs.chatSort || "date"} options={CHAT_SORT_CHOICES} onChange={(v) => app.actions.setUiPrefs({ chatSort: v as ChatSort })} />
           <SelectRow icon={<RowIcon name="theme" color="purple" />} title="テーマ" value={app.state.uiPrefs.theme || "dark"} options={THEME_CHOICES} onChange={(v) => app.actions.setUiPrefs({ theme: v as Theme })} />
           <SelectRow icon={<RowIcon name="text" color="teal" />} title="文字サイズ" value={app.state.uiPrefs.fontSize || "normal"} options={FONT_SIZE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ fontSize: v as FontSize })} />
+          <SelectRow icon={<RowIcon name="globe" color="blue" />} title="言語" value={app.state.uiPrefs.language || DEFAULT_LANGUAGE} options={LANGUAGE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ language: v as Language })} />
           <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
         </SettingsGroup>
         {/* メッセージ画面の上の帯（共通設定 uiPrefs。lib/talkBands.ts。2026-12-20）。スターは以前から出しているので既定はオン、ほかは既定オフ */}

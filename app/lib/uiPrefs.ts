@@ -5,6 +5,8 @@ import type { Email } from "../types/email";
 export type ChatSort = "date" | "unread" | "starred" | "important";
 export type Theme = "dark" | "light" | "auto";
 export type FontSize = "small" | "normal" | "large";
+// 表示の言語（コード）。翻訳はまだ無いので選べるのは日本語だけ。翻訳を足すときは、型とLANGUAGE_CHOICESに足し、画面の文言を引く仕組みを入れる
+export type Language = "ja";
 export type StartupTab = "all" | "last" | "main";
 // 一覧の横スライドの動作：アドレスタブ（既定）／種類タブ／ナビゲーションバー（新しいUIだけ）／チャットの操作／何もしない。
 // 保存の名前は以前の「横スライドで動かすタブ」のまま（2026-12-19 本人指示で動作を選ぶ形に作り変え）
@@ -24,6 +26,10 @@ export const THEME_CHOICES: readonly { value: Theme; label: string }[] = [
 export const FONT_SIZE_CHOICES: readonly { value: FontSize; label: string }[] = [
   { value: "small", label: "小" }, { value: "normal", label: "標準" }, { value: "large", label: "大" },
 ];
+export const LANGUAGE_CHOICES: readonly { value: Language; label: string }[] = [
+  { value: "ja", label: "日本語" },
+];
+export const DEFAULT_LANGUAGE: Language = "ja";
 export const STARTUP_TAB_CHOICES: readonly { value: StartupTab; label: string }[] = [
   { value: "all", label: "すべて" }, { value: "last", label: "前回のタブ" }, { value: "main", label: "メインのアドレス" },
 ];
@@ -40,6 +46,8 @@ export type UiPrefs = {
   chatSort?: ChatSort;
   theme?: Theme;
   fontSize?: FontSize;
+  // 表示の言語（既定は日本語。2026-12-21。翻訳は未実装で、今は保存だけ）
+  language?: Language;
   // Enter で送る（Shift+Enter で改行）。既定はオフ（Enter は改行）
   enterToSend?: boolean;
   // 本文のリンクのプレビューを出す（サーバーがリンク先に接続する）。既定はオフ（オフのときは一切つながない）
@@ -84,6 +92,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   const chatSort = pick(o.chatSort, CHAT_SORT_CHOICES); if (chatSort) out.chatSort = chatSort;
   const theme = pick(o.theme, THEME_CHOICES); if (theme) out.theme = theme;
   const fontSize = pick(o.fontSize, FONT_SIZE_CHOICES); if (fontSize) out.fontSize = fontSize;
+  const language = pick(o.language, LANGUAGE_CHOICES); if (language) out.language = language;
   if (typeof o.enterToSend === "boolean") out.enterToSend = o.enterToSend;
   if (typeof o.linkPreview === "boolean") out.linkPreview = o.linkPreview;
   for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll"] as const) if (typeof o[k] === "boolean") out[k] = o[k];
