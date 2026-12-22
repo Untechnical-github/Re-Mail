@@ -670,6 +670,8 @@ export function useGmailDraftInbound({
     openPickerFromInput: () => { if (selectedSender && gateOf === "pending") openPicker(selectedSender, undefined, true); },
     // アカウントごとの「宛先のない下書き」「扱えない下書き」の数
     orphans,
+    // チャットごとの入力欄に出していない Gmail の下書き（チャットの行の「下書きが○件あります」に数える）
+    others,
     onSyncResult,
   };
 }

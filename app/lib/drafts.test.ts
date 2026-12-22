@@ -88,7 +88,7 @@ describe("hasDraftText（画面に下書きとして出すか）", () => {
   });
 });
 
-describe("中身のある下書きがあるチャット（一覧の「下書きあり」）", () => {
+describe("中身のある下書きがあるチャット（一覧の下書きの数）", () => {
   it("増えた・減ったときだけ別の一覧にして知らせる", () => {
     let calls = 0;
     const off = subscribeDraftContent(() => { calls++; });

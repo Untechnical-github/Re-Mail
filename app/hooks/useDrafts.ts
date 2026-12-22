@@ -170,7 +170,7 @@ export function useDrafts({
     });
   };
 
-  // 中身のある下書きがあるチャット（一覧の「下書きあり」。保存・削除・送信・Gmail からの取り込みで drafts.ts が合わせる）
+  // 中身のある下書きがあるチャット（一覧の下書きの数・下書きタブ。保存・削除・送信・Gmail からの取り込みで drafts.ts が合わせる）
   const draftContentRooms = useSyncExternalStore(subscribeDraftContent, readDraftContentRooms, () => EMPTY_ROOMS);
   useEffect(() => { void scanDraftContent(); }, []);
   // 開くチャットの宛先を決めておく。もう開いて読み戻し済みのチャットなら、その場で置き換える

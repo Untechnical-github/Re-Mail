@@ -31,6 +31,11 @@ describe("sanitizeUiPrefs", () => {
     expect(sanitizeUiPrefs({ hiddenSenderAddresses: ["Me@Example.com Me+Shop@Example.com", "me@example.com me+shop@example.com", "bad", "a@example.com", 1] }).hiddenSenderAddresses)
       .toEqual(["me@example.com me+shop@example.com"]);
   });
+  it("チャットの行の下書きの数（chatDraftCount）は真偽値だけ残す", () => {
+    expect(sanitizeUiPrefs({ chatDraftCount: true })).toEqual({ chatDraftCount: true });
+    expect(sanitizeUiPrefs({ chatDraftCount: false })).toEqual({ chatDraftCount: false });
+    expect(sanitizeUiPrefs({ chatDraftCount: "on" })).toEqual({});
+  });
   it("廃止したアカウントの色は読まない", () => {
     expect(sanitizeUiPrefs({ accountColors: { "me@example.com": "#3BA55D" } })).toEqual({});
   });

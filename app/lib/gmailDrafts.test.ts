@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { draftFingerprint, planDraftSave, fitsKeepalive, KEEPALIVE_MAX_BYTES, judgeDraftSend, readGmailLink, isRetryableSaveStatus, EMPTY_LINK, draftTargetAddress, draftRecipients, recipientsOrDefault, planDraftReconcile, newestDraft, normalizeDraftCids, normalizedFingerprint, hasUnsavedChanges, planCarriedLink, sentMarkOf, isSentLeftover, draftMetaHasText, type DraftContent, type GmailDraftLink } from "./gmailDrafts";
+import { draftFingerprint, planDraftSave, fitsKeepalive, KEEPALIVE_MAX_BYTES, judgeDraftSend, readGmailLink, isRetryableSaveStatus, EMPTY_LINK, draftTargetAddress, draftRecipients, recipientsOrDefault, planDraftReconcile, newestDraft, normalizeDraftCids, normalizedFingerprint, hasUnsavedChanges, planCarriedLink, sentMarkOf, isSentLeftover, draftMetaHasText, showsChatDraftCount, roomDraftCount, type DraftContent, type GmailDraftLink } from "./gmailDrafts";
 
 const content: DraftContent = { subject: "", html: "<div>本文</div>", images: [], attachments: [], replyToMessage: null, recipients: null };
 
@@ -264,5 +264,26 @@ describe("draftMetaHasText（下書きを選ぶに出すか）", () => {
     expect(draftMetaHasText({ subject: "  ", snippet: "\n " })).toBe(false);
     expect(draftMetaHasText({ subject: "件名", snippet: "" })).toBe(true);
     expect(draftMetaHasText({ subject: "", snippet: "本文" })).toBe(true);
+  });
+});
+
+describe("showsChatDraftCount（チャットの行の下書きの数を出すか）", () => {
+  it("既定は出さない。オンにしても Gmail の下書きと同期していなければ出さない", () => {
+    expect(showsChatDraftCount({}, {})).toBe(false);
+    expect(showsChatDraftCount(undefined, { chatDraftCount: true })).toBe(true);
+    expect(showsChatDraftCount({ gmailDraftSync: true }, { chatDraftCount: true })).toBe(true);
+    expect(showsChatDraftCount({ gmailDraftSync: false }, { chatDraftCount: true })).toBe(false);
+    expect(showsChatDraftCount({ gmailDraftSync: true }, { chatDraftCount: false })).toBe(false);
+  });
+});
+
+describe("roomDraftCount（チャットの下書きの数）", () => {
+  const meta = (subject: string, snippet: string) => ({ subject, snippet });
+  it("入力欄の下書きと、件名か本文のある Gmail の下書きを数える", () => {
+    expect(roomDraftCount(false, undefined)).toBe(0);
+    expect(roomDraftCount(true, undefined)).toBe(1);
+    expect(roomDraftCount(false, [meta("", "")])).toBe(0);
+    expect(roomDraftCount(false, [meta("件名", ""), meta("", "本文"), meta(" ", " ")])).toBe(2);
+    expect(roomDraftCount(true, [meta("件名", "本文")])).toBe(2);
   });
 });

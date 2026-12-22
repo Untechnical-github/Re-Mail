@@ -63,7 +63,7 @@ export function setDefaultRecipientsResolver(fn: ((room: string) => ComposeRecip
   defaultRecipientsOf = fn;
 }
 
-// 下書きとして画面に出す（一覧の「下書きあり」・下書きタブ・下書きを選ぶ）か：件名か本文（署名・引用を除く）が書いてある、
+// 下書きとして画面に出す（一覧の下書きの数・下書きタブ・下書きを選ぶ）か：件名か本文（署名・引用を除く）が書いてある、
 // または宛先を既定から変えた・返信元を選んだ。添付だけの下書きは出さない
 // （2026-12-19 本人指示。宛先・返信元の変更だけでも下書き扱いにしたのは 2026-12-21 本人指示。
 // 保存された宛先が既定と同じ顔ぶれ・役割のときは変えていないので出さない。同日の不具合修正。room を渡したときだけ既定と比べる）。
@@ -75,7 +75,7 @@ export function hasDraftText(d: Pick<ComposeDraft, "subject" | "html"> & Partial
   return recipientsKey(d.recipients) !== recipientsKey(defaultRecipientsOf(room));
 }
 
-// 件名か本文のある下書き（hasDraftText）があるチャット。チャット一覧の「下書きあり」と下書きタブに使う（README §14.3）。
+// 件名か本文のある下書き（hasDraftText）があるチャット。チャット一覧の下書きの数と下書きタブに使う（README §14.3）。
 // 端末の下書きを書き換える所（保存・同期の状態の書き換え・削除）でここも合わせ、変わったら知らせる。中身は持たずチャットの複合キーだけ
 let contentRooms: ReadonlySet<string> = new Set<string>();
 const contentListeners = new Set<() => void>();

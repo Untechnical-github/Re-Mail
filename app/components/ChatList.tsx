@@ -21,6 +21,7 @@ import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, do
 import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, dragSelectRange, extendDragSelectVisited, edgeScrollStep, chatSwipeAct, chatSwipeOffset, chatSwipeEnd, type ChatSwipeAct } from "../lib/chatListUi";
 import { selectionInput } from "../lib/selectionInput";
 import { isReadSyncOn, showsChatUnreadCount, showsUnreadBold, showsUnreadAccent } from "../lib/readSync";
+import { roomDraftCount, showsChatDraftCount } from "../lib/gmailDrafts";
 import { DEFAULT_CHAT_SWIPE, effectiveSwipeMode, orderByKeys } from "../lib/uiPrefs";
 import { setScrollTopOf } from "../lib/scrollPosition";
 import type { ChatListTab } from "../lib/filterMatch";
@@ -495,6 +496,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   // 未読の太字とバッジは Gmail と既読を同期しているときだけ（lib/readSync.ts）
   const readSyncOn = isReadSyncOn(state.commonMailSettings);
   const showUnreadCount = showsChatUnreadCount(state.commonMailSettings, state.uiPrefs);
+  const showDraftCount = showsChatDraftCount(state.commonMailSettings, state.uiPrefs);
   const unreadBold = showsUnreadBold(state.commonMailSettings, state.uiPrefs);
   const unreadAccent = showsUnreadAccent(state.commonMailSettings, state.uiPrefs);
 
@@ -512,8 +514,9 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     const visibleEmails = boxTabFilter ? allEmails.filter(boxTabFilter)
       : allEmails.filter((e) => isShownEmail(e, state.visibleBoxes, state.revealedCrossPrompts));
     const isDraft = state.draftChats.includes(sender) && allEmails.length === 0;
-    // 入力欄の下書き（端末の下書き・Gmail から取り込んだ分）に中身があるか（「新規作成中」のチャットも同じ）
-    const hasDraft = state.draftContentRooms.has(sender);
+    // 下書きの数：入力欄の下書き（端末の下書き・Gmail から取り込んだ分）に中身があれば1つ、入力欄に出していない Gmail の下書きを足す
+    // （「新規作成中」のチャットも同じ。設定でオンにしたときだけ出す。2026-12-22 本人指示で「下書きあり・」から変えた）
+    const draftCount = showDraftCount ? roomDraftCount(state.draftContentRooms.has(sender), state.gmailOtherDrafts[sender]) : 0;
     // 受け取ったアドレスとアカウントのアイコンは「すべて」タブの一覧でだけ出す
     const showOwnAddress = showsRoomOwnAddress(tab);
     // ピン留めしたチャットは、表示中の場所のメールが無くても出す（いちばん新しいメールを見出しにする）。
@@ -651,9 +654,10 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                 </div>
               );
             })()}
+            {/* 下書きの数は宛先（名前）と件名の間に出す（2026-12-22 本人指示） */}
+            {draftCount > 0 && <div className="truncate text-xs text-primary font-bold">下書きが{draftCount}件あります</div>}
             <div className="flex items-center gap-2 mt-0.5">
               <span className={`flex-1 min-w-0 truncate text-[0.875rem] pointer-coarse:text-[0.9375rem] ${hasUnread ? `${unreadBold ? "font-semibold" : ""} text-fg-3` : "text-muted"}`}>
-                {hasDraft && <span className="text-primary font-bold">下書きあり・</span>}
                 {isDraft ? <span className="text-primary font-bold">新規作成中</span> : isEmptyManualGroup ? "まだメッセージがありません" : previewSubject}
               </span>
               {/* スター・重要・ラベルは一覧に出さず、トークの吹き出しの下に出す（2026-12-19 本人指示） */}

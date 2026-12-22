@@ -1352,7 +1352,7 @@ export function useMailApp() {
       notifyStatus: notify.notifyStatus, notifyAccounts: notify.notifyAccounts, notifyEnabled: notify.notifyEnabled, notifyPermission: notify.notifyPermission, notifySubscribed: notify.notifySubscribed, notifyBusy: notify.notifyBusy, notifyError: notify.notifyError,
       isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, uiPrefs, resolvedTheme, accountSettings, commonMailSettings,
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
-      replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOrphans: gmailInbound.orphans,
+      replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailDraftOrphans: gmailInbound.orphans, gmailOtherDrafts: gmailInbound.others,
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
       revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, vacationByAccount: gmailSettings.vacationByAccount, unconvertibleFilters, labelsByAccount,
       contactGroupsByAccount: contactGroups.contactGroupsByAccount, contactMembers: contactGroups.contactMembers,

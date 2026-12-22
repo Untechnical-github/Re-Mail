@@ -88,6 +88,8 @@ export type UiPrefs = {
   // ナビゲーションバーのホームは既定で出さない
   chatUnreadCount?: boolean;
   navUnreadCount?: boolean;
+  // チャットの行の「下書きが○件あります」（2026-12-22。Gmail の下書きと同期しているときだけ出す。gmailDrafts.ts の showsChatDraftCount）。既定は出さない
+  chatDraftCount?: boolean;
   // 未読のチャットの見せ方（2026-12-21。Gmail と既読を同期しているときだけ選べる）：太字は既定で有効（false で太字にしない）、アクセントの枠は既定で無効
   unreadBold?: boolean;
   unreadAccent?: boolean;
@@ -120,7 +122,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   const language = pick(o.language, LANGUAGE_CHOICES); if (language) out.language = language;
   if (typeof o.enterToSend === "boolean") out.enterToSend = o.enterToSend;
   if (typeof o.linkPreview === "boolean") out.linkPreview = o.linkPreview;
-  for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll", "hideComposerOnScroll", "chatUnreadCount", "navUnreadCount", "unreadBold", "unreadAccent", "talkUnreadBold", "talkUnreadAccent"] as const) if (typeof o[k] === "boolean") out[k] = o[k];
+  for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll", "hideComposerOnScroll", "chatUnreadCount", "navUnreadCount", "chatDraftCount", "unreadBold", "unreadAccent", "talkUnreadBold", "talkUnreadAccent"] as const) if (typeof o[k] === "boolean") out[k] = o[k];
   // 起動時に開くタブ（startupTab）は 2026-12-22 本人指示で廃止。残っていても捨てる（いつも前回のタブで開く）
   const swipeTabs = pick(o.swipeTabs, SWIPE_TABS_CHOICES); if (swipeTabs) out.swipeTabs = swipeTabs;
   const swipeRight = pick(o.swipeChatRight, CHAT_SWIPE_ACTION_CHOICES); if (swipeRight) out.swipeChatRight = swipeRight;

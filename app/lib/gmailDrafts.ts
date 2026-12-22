@@ -242,6 +242,17 @@ export function draftMetaHasText(m: Pick<GmailDraftMeta, "subject" | "snippet">)
   return !!m.subject.trim() || !!m.snippet.trim();
 }
 
+// チャットの行の「下書きが○件あります」（2026-12-22 本人指示。以前の「下書きあり・」は廃止）。Gmail の下書きと同期しているときだけ、既定は出さない
+export function showsChatDraftCount(s: { gmailDraftSync?: boolean } | undefined, prefs: { chatDraftCount?: boolean }): boolean {
+  return s?.gmailDraftSync !== false && !!prefs.chatDraftCount;
+}
+
+// チャットの下書きの数：入力欄が持っている下書き（件名か本文があるなど。drafts.ts の hasDraftText）と、
+// 入力欄に出していない Gmail の下書きのうち件名か本文があるもの（「下書きを選ぶ」に並ぶものと同じ）
+export function roomDraftCount(hasInputDraft: boolean, others: readonly Pick<GmailDraftMeta, "subject" | "snippet">[] | undefined): number {
+  return (hasInputDraft ? 1 : 0) + (others || []).filter(draftMetaHasText).length;
+}
+
 // 下書きの宛先（To / Cc / Bcc のヘッダー）から宛先の一覧を作る（壊れた・上限を超えた分は捨てる）
 export function draftRecipients(m: Pick<GmailDraftMeta, "to" | "cc" | "bcc">): ComposeRecipient[] {
   return normalizeRecipients([...recipientsFromHeader(m.to, "to"), ...recipientsFromHeader(m.cc, "cc"), ...recipientsFromHeader(m.bcc, "bcc")]).recipients;

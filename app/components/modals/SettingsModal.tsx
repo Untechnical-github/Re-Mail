@@ -306,7 +306,7 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
         <SettingsGroup footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
           <SettingsRow icon={<RowIcon name="user" color="purple" />} title="アカウント" desc="ログイン中のアカウントとログアウト" onClick={() => push({ page: "accounts" })} />
           <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知" onClick={() => push({ page: "notifications" })} />
-          <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="ホーム" desc="ジェスチャー・タブバー・並び順・チャットの表示（未読の数）・未読のチャット・スクロールで隠す（タブバー）" onClick={() => push({ page: "home" })} />
+          <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="ホーム" desc="ジェスチャー・タブバー・並び順・チャットの表示（未読の数・下書きの数）・未読のチャット・スクロールで隠す（タブバー）" onClick={() => push({ page: "home" })} />
           <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="メッセージ" desc="受信トレイ以外のメール・本文・固定バー・スクロールで隠す・HTMLメールの画像・メールの表示・リンクプレビュー・既読・未読のメール・送信" onClick={() => push({ page: "message" })} />
           <SettingsRow icon={<RowIcon name="link" color="orange" />} title="検索" desc="検索結果の開き方" onClick={() => push({ page: "search" })} />
           <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="共通" desc="テーマ・文字サイズ・言語・UI・ナビゲーションバーの表示（未読の数）・スクロールで隠す（全画面のヘッダー・ナビゲーションバー・ブラウザのツールバー）" onClick={() => push({ page: "common" })} />
@@ -325,6 +325,8 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
   const [scrollHide, setScrollHide] = useScrollHide();
   // 未読の数は Gmail と既読を同期しているときだけ出すので、同期していなければグレーアウト（lib/readSync.ts）
   const readSyncOn = isReadSyncOn(app.state.commonMailSettings);
+  // 下書きの数は Gmail の下書きと同期しているときだけ出すので、同期していなければグレーアウト（gmailDrafts.ts の showsChatDraftCount）
+  const draftSyncOn = app.state.commonMailSettings.gmailDraftSync !== false;
   return (
       <>
         <TabSettings app={app} onAddressTabs={onAddressTabs} onKindTabs={onKindTabs} />
@@ -332,13 +334,18 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
           <SelectRow icon={<RowIcon name="sort" color="blue" />} title="並び順（メイン）" value={app.state.uiPrefs.chatSort || "date"} options={CHAT_SORT_CHOICES} onChange={(v) => app.actions.setUiPrefs({ chatSort: v as ChatSort })} />
         </SettingsGroup>
         {/* 未読の数（2026-12-21 本人指示。21:55 の本人指示でメッセージからホームへ移した）。チャットの行は以前から出していたので既定で表示。
-            ナビゲーションバーのホームのぶんは 22:22 の本人指示で「共通」へ移した */}
+            ナビゲーションバーのホームのぶんは 22:22 の本人指示で「共通」へ移した。
+            下書きの数は 2026-12-22 本人指示（以前の「下書きあり・」を廃止。既定は出さない） */}
         <SettingsGroup title="チャットの表示"
-          footer="メッセージの「既読」で Gmail と既読を同期しているときだけ表示します。同期していないときは、未読のチャットの見せ方とアクションバーの「既読」も出しません">
+          footer="未読の数は、メッセージの「既読」で Gmail と既読を同期しているときだけ表示します。同期していないときは、未読のチャットの見せ方とアクションバーの「既読」も出しません。下書きの数は、メッセージの「送信」の「Gmail の下書きと同期する」がオンのときだけ表示します">
           <ToggleRow icon={<RowIcon name="mail" color="purple" />} title="未読の数"
             desc={readSyncOn ? "チャット一覧の各チャットの右に、未読のメッセージの数を出します" : "既読を同期しているときだけ使えます"}
             checked={readSyncOn && app.state.uiPrefs.chatUnreadCount !== false} disabled={!readSyncOn} className={!readSyncOn ? "opacity-50" : undefined}
             onChange={(on) => app.actions.setUiPrefs({ chatUnreadCount: on })} />
+          <ToggleRow icon={<RowIcon name="pen" color="purple" />} title="下書きの数"
+            desc={draftSyncOn ? "下書きのあるチャットの名前と件名の間に「下書きが○件あります」と出します" : "Gmail の下書きと同期しているときだけ使えます"}
+            checked={draftSyncOn && !!app.state.uiPrefs.chatDraftCount} disabled={!draftSyncOn} className={!draftSyncOn ? "opacity-50" : undefined}
+            onChange={(on) => app.actions.setUiPrefs({ chatDraftCount: on })} />
         </SettingsGroup>
         <UnreadStyleGroup app={app} />
         {/* スクロールで隠すもの（スマホ。端末ごと・同期しない。2026-12-19）。ヘッダー・ナビゲーションバーは 2026-12-21 21:55 の本人指示で「共通」へ移し、
