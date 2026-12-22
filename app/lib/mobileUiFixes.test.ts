@@ -28,7 +28,8 @@ describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
 
   it("ナビバーのガラス背景は fixed の要素自体ではなく内側の絶対配置の層に置く", () => {
     const nav = read("app/components/NavBar.tsx");
-    const mobile = nav.slice(nav.indexOf("スマホ：下のリキッドグラス"));
+    // 下端に貼り付くバー（Liquid Glass オフ。ぼかし・背景の透け無し）はこの前に分けてあるので、ガラス側だけを見る
+    const mobile = nav.slice(nav.indexOf("  return (\n    <div className=\"fixed left-[6vw]"));
     expect(mobile).toContain('<span aria-hidden="true" className="absolute inset-0 rounded-full rm-glass');
     expect(mobile).not.toMatch(/<nav[^>]*rm-glass/);
     // Safari がツールバー周辺の色の元にするのは表示領域の90%以上の幅の fixed の要素だけなので、

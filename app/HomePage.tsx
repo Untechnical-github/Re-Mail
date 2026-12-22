@@ -161,7 +161,7 @@ export default function Home() {
 
   return (
     <div ref={rootRef} data-nav-hidden={hide.navBar && navHidden ? "1" : undefined} data-tab-hidden={hide.tabBar && navHidden ? "1" : undefined}
-      data-home-head-hide={hide.homeHeader ? "1" : undefined} data-home-head-hidden={hide.homeHeader && navHidden ? "1" : undefined} data-home-head-gone={hide.homeHeader && navFullyHidden ? "1" : undefined} data-no-navbar={newUi ? undefined : "1"}
+      data-home-head-hide={hide.homeHeader ? "1" : undefined} data-home-head-hidden={hide.homeHeader && navHidden ? "1" : undefined} data-home-head-gone={hide.homeHeader && navFullyHidden ? "1" : undefined} data-no-navbar={newUi ? undefined : "1"} data-nav-docked={newUi && app.state.uiPrefs.navGlass === false ? "1" : undefined}
       className="flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none"
       onClick={actions.handleBackgroundClick} onScrollCapture={onScrollCapture}>
 <Modals app={app} />

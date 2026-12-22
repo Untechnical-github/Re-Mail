@@ -527,6 +527,11 @@ function CommonSettings({ app }: { app: MailAppHook }) {
         <SettingsGroup title="UI" footer="この端末だけの設定です。ほかの端末には影響しません。オフにするともともとのUIになります">
           <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ナビゲーションバーを表示する"
             checked={uiVariant === "new"} onChange={(on) => setUiVariant(on ? "new" : "original")} />
+          {/* 2026-12-23 本人指示：オフは下端に貼り付いた横いっぱいのバー（Xのよう）。ナビゲーションバーを出さないときはグレーアウト（隠さない） */}
+          <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ナビゲーションバーをLiquid Glassにする"
+            desc={uiVariant === "original" ? "ナビゲーションバーを表示するときだけ使えます" : "オフにすると、画面の下端に貼り付いたバーになります（スマホ）"}
+            checked={app.state.uiPrefs.navGlass !== false} disabled={uiVariant === "original"} className={uiVariant === "original" ? "opacity-50" : undefined}
+            onChange={(on) => app.actions.setUiPrefs({ navGlass: on })} />
         </SettingsGroup>
         {/* ナビゲーションバーのホームの未読の数（ナビゲーションバーはどの画面にも出るので、22:22 の本人指示でホームから移した。既定は出さない） */}
         <SettingsGroup title="ナビゲーションバーの表示" footer="メッセージの「既読」で Gmail と既読を同期しているときだけ表示します">

@@ -354,6 +354,16 @@ html {
   padding-bottom: max(calc(var(--rm-inset-bottom, 0px) + 1rem), calc(var(--rm-nav-room, 10rem) + env(safe-area-inset-bottom) + var(--rm-browser-bottom)));
   scroll-padding-bottom: var(--rm-inset-bottom, 0px);
 }
+/* ナビバーを下端に貼り付ける設定（Liquid Glass オフ。2026-12-23）：バーは高さ3.5rem＋セーフエリアで浮かないので、＋ボタン・フッターの余白を詰める */
+[data-nav-docked="1"] .rm-fab-bottom {
+  bottom: calc(4.75rem + env(safe-area-inset-bottom));
+}
+[data-nav-docked="1"] .rm-sticky-footer {
+  padding-bottom: calc(4.25rem + env(safe-area-inset-bottom) + var(--rm-browser-bottom));
+}
+[data-nav-docked="1"] .rm-float-scroll {
+  --rm-nav-room: 8.5rem;
+}
 /* もともとのUIはナビバーが無いので、＋ボタンの分だけ */
 [data-no-navbar="1"] .rm-float-scroll {
   --rm-nav-room: 6rem;

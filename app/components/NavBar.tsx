@@ -138,6 +138,23 @@ export function NavBar({ app, hidden = false }: { app: MailAppHook; hidden?: boo
   // その中の絶対配置で左右へはみ出させて今までと同じ幅に描く。Safari は幅が足りない fixed の要素を
   // ツールバーの色の元にしないので、ナビバーが下端をまたいでも帯ができない。
   // ガラスの背景・ぼかし・影も内側の絶対配置の層に置く
+  // Liquid Glass をオフにしたときは、下端に貼り付いた横いっぱいのバー（Xのよう。2026-12-23 本人指示）。引っ込める動きは同じ .rm-nav-bar の transform
+  if (state.uiPrefs.navGlass === false) {
+    return (
+      <nav aria-label="メニュー" aria-hidden={hidden || undefined}
+        className={`fixed inset-x-0 bottom-0 z-40 h-14 box-content flex items-stretch cursor-default bg-surface border-t border-line rm-nav-bar ${hidden ? "pointer-events-none invisible" : ""}`}
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }} onClick={(e) => e.stopPropagation()}>
+        {items.map(it => (
+          <button key={it.key} type="button" aria-label={it.unread > 0 ? `${it.label}、未読${it.unread}件` : it.label} aria-current={it.active ? "page" : undefined} onClick={it.onClick} tabIndex={hidden ? -1 : undefined}
+            className={`relative flex-1 flex items-center justify-center transition active:scale-95 ${it.active ? "text-primary" : "text-fg-3"}`}>
+            {it.icon}
+            {it.unread > 0 && <Badge count={it.unread} className="absolute top-1 left-[calc(50%+0.375rem)]" />}
+          </button>
+        ))}
+      </nav>
+    );
+  }
+
   return (
     <div className="fixed left-[6vw] right-[6vw] z-40 h-16 pointer-events-none"
       style={{ bottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>

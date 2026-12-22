@@ -163,6 +163,15 @@ describe("画面のつなぎ", () => {
     expect(message).not.toContain('title="ヘッダー"');
   });
 
+  it("ナビゲーションバーのLiquid Glassのトグルは共通にあり、既定オン・オフで下端に貼り付くバーになる", () => {
+    expect(sanitizeUiPrefs({ navGlass: false })).toEqual({ navGlass: false });
+    expect(sanitizeUiPrefs({ navGlass: "no" })).toEqual({});
+    const common = read("app/components/modals/SettingsModal.tsx");
+    expect(common).toContain('title="ナビゲーションバーをLiquid Glassにする"');
+    expect(common).toContain("checked={app.state.uiPrefs.navGlass !== false} disabled={uiVariant === \"original\"}");
+    expect(read("app/components/NavBar.tsx")).toContain("state.uiPrefs.navGlass === false");
+  });
+
   // 22:22 本人指示：ナビゲーションバーのホームの未読の数は共通へ。共通のヘッダーのスクロールで隠すは検索・設定の画面のヘッダーにも効かせる
   it("ナビゲーションバーの未読の数は共通にあり、ヘッダーを隠すのは検索・設定のヘッダーにも効く", () => {
     const s = read("app/components/modals/SettingsModal.tsx");

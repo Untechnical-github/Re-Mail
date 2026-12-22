@@ -31,6 +31,7 @@ const ITEMS: readonly PrefResetItem[] = [
   { id: "fontSize", label: "共通：文字サイズ", keys: ["fontSize"], defaults: { fontSize: "normal" } },
   { id: "language", label: "共通：言語", keys: ["language"], defaults: { language: DEFAULT_LANGUAGE } },
   { id: "navUnreadCount", label: "共通：ナビゲーションバーの未読の数", keys: ["navUnreadCount"], defaults: { navUnreadCount: false } },
+  { id: "navGlass", label: "共通：ナビゲーションバーをLiquid Glassにする", keys: ["navGlass"], defaults: { navGlass: true } },
 ];
 
 // 既定から変えているか（保存値が無い・既定と同じ・空のリストは変えていない）
