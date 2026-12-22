@@ -134,6 +134,17 @@ export class ComposeEditorController {
       vv.addEventListener("resize", onResize);
       this.listeners.push(() => vv.removeEventListener("resize", onResize));
     }
+    // スマホで本文の欄を指で動かしても画面ごと動かさない（キーボードのすぐ上に置いた入力欄がずれる。2026-12-23 本人指示。
+    // 親の画面は hooks/useKeyboardViewport.ts）。中がスクロールするときは中だけを動かし、端に着いても外へ伝えない
+    doc.documentElement.style.overscrollBehavior = "contain";
+    const onTouchMove = (e: TouchEvent) => {
+      const se = doc.scrollingElement;
+      if (e.touches.length !== 1 || !e.cancelable || !se) return;
+      if (se.scrollHeight > se.clientHeight + 1) return;
+      e.preventDefault();
+    };
+    doc.addEventListener("touchmove", onTouchMove, { passive: false });
+    this.listeners.push(() => doc.removeEventListener("touchmove", onTouchMove));
     this.setFolded(true);
     return true;
   }

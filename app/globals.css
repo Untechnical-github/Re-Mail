@@ -354,6 +354,19 @@ html, body {
   --rm-nav-room: 6rem;
 }
 }
+/* スマホのキーボードが出ている間（hooks/useKeyboardViewport.ts が本体を見えている範囲＝キーボードの上までに合わせ、data-keyboard を付ける。2026-12-23 本人指示）：
+   本体の下端はキーボードのすぐ上なので、下部バー・下のセーフエリアの分の余白を取らない。下の余白はどれも
+   「env(safe-area-inset-bottom) + var(--rm-browser-bottom)」の形なので、--rm-browser-bottom でセーフエリアの分を打ち消して0にする。
+   検索・設定の下に浮かせたフッターもナビバー（キーボードの裏に隠れる）の分を空けず、キーボードのすぐ上に置く */
+[data-keyboard="1"] {
+  --rm-browser-bottom: calc(0px - env(safe-area-inset-bottom));
+}
+@media (max-width: 767px) {
+[data-keyboard="1"] .rm-sticky-footer {
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom) + var(--rm-browser-bottom));
+  transform: none;
+}
+}
 /* 浮かせたバーの裏に潜り込むスクロールの枠の上の余白：上に浮かせたバーの高さ（--rm-inset-top。hooks/useOverlayInset.ts）＋すき間（--rm-float-gap）。
    スマホ・PC 共通（PC はバーを隠さないので、中身がバーの裏へ流れるだけ）。scrollIntoView もバーの下に止める */
 .rm-float-scroll {

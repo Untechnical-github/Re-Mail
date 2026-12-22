@@ -8,6 +8,7 @@ import { NavBar } from "./components/NavBar";
 import { useUiVariant } from "./hooks/useUiVariant";
 import { useScrollHide } from "./hooks/useScrollHide";
 import { useNavProgress } from "./hooks/useNavProgress";
+import { useKeyboardViewport } from "./hooks/useKeyboardViewport";
 import { effectiveScrollHide } from "./lib/scrollHide";
 import { Composer } from "./components/Composer";
 import { TalkView } from "./components/TalkView";
@@ -68,6 +69,8 @@ export default function Home() {
     if (fully !== navFullyHiddenRef.current) { navFullyHiddenRef.current = fully; setNavFullyHidden(fully); }
   };
   const { apply: applyNavProgress, cancel: cancelNavAnim, onScroll: onNavScroll } = useNavProgress(drawNavProgress);
+  // スマホのキーボードが出ている間は本体を見えている範囲に合わせ、入力欄をキーボードのすぐ上に置く（閉じたら戻す。2026-12-23 本人指示）
+  useKeyboardViewport(rootRef);
   // どの画面も文書ではなく画面の中の枠をスクロールさせ、Safari のツールバーは隠さない（2026-12-22 本人指示。
   // 以前は Safari のツールバーを隠すため文書自体をスクロールさせていたが、バーの折りたたみがガクガクしたのでやめた）。
   // タブバー・ヘッダー・ナビゲーションバーは枠に浮かせ（hooks/useOverlayInset.ts）、位置（transform）だけで動かす。中身はバーの裏に潜り込む
