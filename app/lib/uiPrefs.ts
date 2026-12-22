@@ -22,7 +22,7 @@ export const CHAT_SORT_CHOICES: readonly { value: ChatSort; label: string }[] = 
   { value: "important", label: "重要優先" },
 ];
 export const THEME_CHOICES: readonly { value: Theme; label: string }[] = [
-  { value: "light", label: "ライト" }, { value: "dark", label: "ダーク" }, { value: "auto", label: "自動" },
+  { value: "auto", label: "自動" }, { value: "light", label: "ライト" }, { value: "dark", label: "ダーク" },
 ];
 export const FONT_SIZE_CHOICES: readonly { value: FontSize; label: string }[] = [
   { value: "small", label: "小" }, { value: "normal", label: "標準" }, { value: "large", label: "大" },
@@ -197,8 +197,8 @@ export function moveTabKey(keys: readonly string[], key: string, dir: -1 | 1): s
 export const FONT_SIZE_PX: Record<FontSize, number> = { small: 14, normal: 16, large: 18 };
 export function resolveTheme(theme: Theme | undefined, prefersLight: boolean): "light" | "dark" {
   if (theme === "light") return "light";
-  if (theme === "auto") return prefersLight ? "light" : "dark";
-  return "dark";
+  if (theme === "dark") return "dark";
+  return prefersLight ? "light" : "dark";
 }
 // 次に開いたとき、D1 から読む前に一瞬いつもと違う見た目にならないよう、この端末にも写しを置く（ログアウトで消える。deviceData.ts）
 export const THEME_STORAGE_KEY = "remail_theme";

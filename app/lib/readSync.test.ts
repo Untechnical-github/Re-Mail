@@ -115,8 +115,8 @@ describe("画面のつなぎ", () => {
     expect(send).toContain('title="差出人" desc=');
     expect(send).toContain('title="Enterキーで送信する"');
     expect(send).not.toContain("<SenderSettings");
-    expect(s).toContain('title="ナビゲーションバーのホームに表示する"');
-    expect(s).toContain('title="チャットの横に表示する"');
+    expect(s).toContain('<SettingsGroup title="ナビゲーションバーの表示"');
+    expect(s).toContain('<SettingsGroup title="チャットの表示"');
   });
 
   // 2026-12-21 21:55 本人指示：「送信」はメッセージへ、未読の数はホームへ、未読の見せ方はホームとメッセージの両方、既読と未読の見せ方は∨、スクロールで隠すのヘッダー・ナビゲーションバーは共通へ
@@ -169,7 +169,7 @@ describe("画面のつなぎ", () => {
     const common = part("function CommonSettings", "function NotificationSettings");
     expect(home).not.toContain("navUnreadCount");
     expect(home).toContain("setUiPrefs({ chatUnreadCount: on })");
-    expect(common).toContain('title="ナビゲーションバーのホームに表示する"');
+    expect(common).toContain('<SettingsGroup title="ナビゲーションバーの表示"');
     expect(common).toContain("setUiPrefs({ navUnreadCount: on })");
     expect(common).toContain("const navUnreadOff = !readSyncOn || uiVariant === \"original\";");
     // 検索・設定の画面のヘッダー（文書スクロールのとき）にホームのヘッダーと同じ隠す印を付け、HomePage の進み具合（useNavProgress）で動かす

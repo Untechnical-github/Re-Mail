@@ -98,7 +98,8 @@ describe("テーマ", () => {
   it("自動は端末の明るさに合わせる", () => {
     expect(resolveTheme("auto", true)).toBe("light");
     expect(resolveTheme("auto", false)).toBe("dark");
-    expect(resolveTheme(undefined, true)).toBe("dark");
+    expect(resolveTheme(undefined, true)).toBe("light");
+    expect(resolveTheme(undefined, false)).toBe("dark");
     expect(resolveTheme("light", false)).toBe("light");
   });
 });

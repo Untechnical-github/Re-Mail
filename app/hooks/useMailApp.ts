@@ -147,7 +147,7 @@ export function useMailApp() {
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
-  const resolvedTheme = resolveTheme(uiPrefs.theme || storedLook.theme || "dark", prefersLight);
+  const resolvedTheme = resolveTheme(uiPrefs.theme || storedLook.theme || "auto", prefersLight);
   const fontSizePref: FontSize = uiPrefs.fontSize || storedLook.fontSize || "normal";
   // <html> に当てる（色の置き換えは globals.css）
   useEffect(() => {

@@ -23,7 +23,7 @@ export function mailBodyModeOf(s: { mailBodyMode?: unknown; showMailBody?: unkno
 // 検索結果をタップしたときの動き（"chat"=チャットに移動・"modal"=その場でメールのモーダルを開く・"chatModal"=チャットに移動してメールのモーダルも開く。既定は chat＝従来の動き）
 export type SearchTapAction = "chat" | "modal" | "chatModal";
 export const SEARCH_TAP_ACTION_CHOICES: readonly { value: SearchTapAction; label: string }[] = [
-  { value: "chat", label: "チャットに移動" }, { value: "modal", label: "メールのモーダルを開く" }, { value: "chatModal", label: "チャットに移動してモーダルを開く" },
+  { value: "chat", label: "チャットを開く" }, { value: "modal", label: "メールを開く" }, { value: "chatModal", label: "チャットを開いてメールを開く" },
 ];
 export function isSearchTapAction(v: unknown): v is SearchTapAction { return v === "chat" || v === "modal" || v === "chatModal"; }
 export function searchTapActionOf(s: { searchTapAction?: unknown } | undefined): SearchTapAction {
