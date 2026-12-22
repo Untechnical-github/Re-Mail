@@ -102,10 +102,10 @@ describe("otherRecipients", () => {
 });
 
 describe("画面", () => {
-  it("設定の「メールの表示」は∨（SettingsMultiRow）で、TalkView は差出人名の下に MailMetaLine を出す（時間の横の宛先の表示はやめた）", () => {
+  it("設定の「メールの表示」は転送元・To/Cc/Bcc のトグル（ToggleRow）で、TalkView は差出人名の下に MailMetaLine を出す（時間の横の宛先の表示はやめた）", () => {
     const s = read("app/components/modals/SettingsModal.tsx");
     const message = s.slice(s.indexOf("function MessageSettings"), s.indexOf("function SearchSettings"));
-    expect(message).toMatch(/<SettingsGroup title="メールの表示"[\s\S]*<SettingsMultiRow icon=\{<RowIcon [^}]*\} title="メールの表示" options=\{MAIL_META_CHOICES\}/);
+    expect(message).toMatch(/<SettingsGroup title="メールの表示"[\s\S]*MAIL_META_CHOICES\.map\(c => \(\s*<ToggleRow/);
     expect(message).not.toContain('title="宛先の表示"');
     const talk = read("app/components/TalkView.tsx");
     expect(talk).toContain("<MailMetaLine email={email} isMe={isMe}");

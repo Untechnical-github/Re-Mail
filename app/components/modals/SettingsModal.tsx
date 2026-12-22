@@ -13,7 +13,7 @@ import { ROLE_HINTS } from "../../lib/composeRecipients";
 import { senderChoiceKey } from "../../lib/ownAddresses";
 import { accountTabLabel } from "./shared";
 import { GmailAccountSettings, SendAsPage, VacationPage } from "./GmailAccountSettings";
-import { Button, RowIcon, SelectRow, SettingsGroup, SettingsMultiRow, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
+import { Button, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
 import { WarningIcon } from "../ui";
 import { useUiVariant } from "../../hooks/useUiVariant";
 import { PaneResizer } from "../PaneResizer";
@@ -426,12 +426,14 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
             options={[{ value: "ask", label: "ボタンを押して表示" }, { value: "always", label: "表示" }, { value: "never", label: "非表示" }]}
             onChange={(v) => app.actions.setCommonMailSetting({ alwaysLoadImages: v === "always", neverLoadImages: v === "never" })} />
         </SettingsGroup>
-        {/* メールの表示（2026-12-22 本人指示で「宛先の表示」の2つのトグルを∨にし、モーダルの中を「転送元」「To/Cc/Bcc」のチェックボックスにした。既定はどちらもオフ）。
+        {/* メールの表示（2026-12-22 本人指示で「宛先の表示」の2つのトグルを∨にし、さらに17:20の本人指示で∨モーダルをやめて「転送元」「To/Cc/Bcc」をそれぞれトグル（ToggleRow）にした。既定はどちらもオフ）。
             選んだものは各メールの差出人名の下に出す（TalkView の MailMetaLine）。メールの詳細には、設定に関係なく To / Cc（送ったメールなら Bcc も）を出す */}
         <SettingsGroup title="メールの表示" footer={`To：宛先 ／ Cc：ほかの人にも見せる（${ROLE_HINTS.cc}）／ Bcc：こっそり送る（${ROLE_HINTS.bcc}）`}>
-          <SettingsMultiRow icon={<RowIcon name="eye" color="blue" />} title="メールの表示" options={MAIL_META_CHOICES}
-            picked={mailMetaPicked(app.state.commonMailSettings)} emptyText="なし"
-            onToggle={(v) => app.actions.setCommonMailSetting(mailMetaToggle(app.state.commonMailSettings, v))} />
+          {MAIL_META_CHOICES.map(c => (
+            <ToggleRow key={c.value} icon={<RowIcon name="eye" color="blue" />} title={c.label}
+              checked={mailMetaPicked(app.state.commonMailSettings).includes(c.value)}
+              onChange={() => app.actions.setCommonMailSetting(mailMetaToggle(app.state.commonMailSettings, c.value))} />
+          ))}
         </SettingsGroup>
         <SettingsGroup title="リンクプレビュー">
           <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
