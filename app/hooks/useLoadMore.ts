@@ -12,7 +12,7 @@ import { mergeEmails } from "../lib/historySync";
 import type { useMailSync } from "./useMailSync";
 import type { SetState } from "./mailAppTypes";
 import { CHAT_LIST_SCROLL_SELECTOR } from "../lib/accountTabs";
-import { isDocumentScrollElement, scrollMetricsOf } from "../lib/scrollPosition";
+import { scrollMetricsOf } from "../lib/scrollPosition";
 import { boxSearchTerms } from "../lib/visibleBoxes";
 
 type MailSyncApi = ReturnType<typeof useMailSync>;
@@ -239,11 +239,8 @@ export function useLoadMore({
     const mainEl = document.querySelector("[data-talk-scroll]");
     if (!mainEl) return;
     const { scrollHeight, clientHeight, scrollTop } = scrollMetricsOf(mainEl as HTMLElement);
-    // 文書スクロール（スマホの新しいUI）では古いメールは上にある。画面が埋まっていないときか、
-    // 上の端に近いときに読み込む（下の端で読み込むと、最新を見ているだけで古い分を取り続ける）
-    const nearOlder = isDocumentScrollElement(mainEl as HTMLElement)
-      ? scrollHeight <= clientHeight + 100 || scrollTop < 100
-      : scrollHeight - Math.abs(scrollTop) - clientHeight < 100;
+    // メッセージ一覧は新しいものが下の逆向きの枠（scrollTop は下端で0、上へ行くほど負）。古いほうの端に近いときに読み込む
+    const nearOlder = scrollHeight - Math.abs(scrollTop) - clientHeight < 100;
     if (nearOlder) {
       handleLoadMoreMessage();
     }

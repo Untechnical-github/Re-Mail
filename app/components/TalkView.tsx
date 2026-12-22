@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
+import { useCallback, useEffect, useRef, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
 import { smoothScrollBehavior } from "../lib/motion";
 import type { MailAppHook } from "../hooks/useMailApp";
 import { useScrollHide } from "../hooks/useScrollHide";
-import { effectiveScrollHide } from "../lib/scrollHide";
+import { useOverlayInset } from "../hooks/useOverlayInset";
 import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import {
@@ -26,7 +26,6 @@ import { showsForwardChain, showsRecipients } from "../lib/mailMeta";
 import { MailMetaLine } from "./MailMetaLine";
 import { attachmentCacheKey } from "../lib/attachmentCache";
 import { swipeAxis } from "../lib/accountTabs";
-import { markProgrammaticDocumentScroll } from "../lib/scrollPosition";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../lib/chatListUi";
 import { selectionInput } from "../lib/selectionInput";
 import { showsTalkUnreadAccent, showsTalkUnreadBold } from "../lib/readSync";
@@ -70,14 +69,13 @@ function hasTextSelectionIn(el: Element): boolean {
 }
 
 // トーク画面（見出し・ページ内検索・スターの帯・メッセージ一覧。入力欄は composer として受け取って下に置く）。README §14.4
-export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighlight, bodyFindHighlight, composer, newUi = false, navHidden = false }: {
+export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighlight, bodyFindHighlight, composer, navHidden = false }: {
   app: MailAppHook;
   lastMsgIdxRef: MutableRefObject<number>;
   collapseCompose: () => void;
   subjectFindHighlight: string;
   bodyFindHighlight: string;
   composer: ReactNode;
-  newUi?: boolean;
   navHidden?: boolean;
 }) {
   const { auth, state, actions, computed } = app;
@@ -117,10 +115,11 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     return () => { cancelled = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- フォーカスの移動と、読み込みボタンで出したときだけ追う
   }, [state.findBarOpen, state.findBarMatchIndex, state.revealedCrossPrompts]);
-  // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）。
-  // 入力欄の上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
+  // スクロールはメッセージ一覧の枠の中だけ（スマホ・PC とも。2026-12-22 本人指示で文書スクロールをやめた）。
+  // 上のヘッダー・検索・帯と下の入力欄は枠に浮かせ（高さは useOverlayInset が測る）、メッセージはその裏まで広げる
   const [scrollHide] = useScrollHide();
-  const documentScroll = effectiveScrollHide(scrollHide, newUi, state.isMobile).documentScroll;
+  const topBarsRef = useOverlayInset("--rm-inset-top");
+  const bottomBarRef = useOverlayInset("--rm-inset-bottom");
   // メッセージ画面の上の帯（設定で選ぶ。lib/talkBands.ts）と、スクロールでまとめて隠すときの状態（チャットを替えたら出し直す）
   const bands = talkBandsOf(state.uiPrefs);
   const talkUnreadBold = showsTalkUnreadBold(state.commonMailSettings, state.uiPrefs);
@@ -128,39 +127,39 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   const hasBands = (bands.starred && computed.starredMsgsInChat.length > 0) || (bands.important && computed.importantMsgsInChat.length > 0) || (bands.labels && computed.labelBandInChat.length > 0);
   // スクロールで帯・ヘッダー・入力欄を隠す・出すは、タブバー・ナビゲーションバーと同じ共通の仕組み（useNavProgress）でスクロール量に1対1で追随する。
   // 1つの進み具合で、設定で隠すことにしたものだけを動かす（入力欄・帯は設定の「メッセージ」の「スクロールで隠す」、ヘッダーは「共通」の「ヘッダー」。lib/talkBands.ts の talkScrollHideOf）。
-  // 文書スクロール（スマホ）は場所を残したままずらし、枠内スクロール（PC）は高さも詰める（2026-12-21 本人指示）
+  // どれも枠に浮かせたまま位置（transform）だけで動かし、高さは変えない（メッセージはバーの裏に潜り込む。2026-12-22 本人指示）
   const talkHide = talkScrollHideOf(state.uiPrefs, scrollHide.homeHeader);
   const anyTalkHide = anyTalkScrollHide(talkHide);
   // 選択モード中はアクションバーをヘッダーの下に重ねるので、ヘッダーは隠さない（ホームのタブバーと同じ）
   const selecting = state.selectionMode !== "none";
   const bandsRef = useRef<HTMLDivElement>(null);
   const headWrapRef = useRef<HTMLDivElement>(null);
-  const composerWrapRef = useRef<HTMLDivElement>(null);
+  const composerWrapRef = useRef<HTMLDivElement | null>(null);
+  const composerWrapCb = useCallback((el: HTMLDivElement | null) => { composerWrapRef.current = el; bottomBarRef(el); }, [bottomBarRef]);
   const bandPrevRef = useRef(0);
-  // wrap の中身（inner）を進み具合の分だけ dir の向き（-1 上・1 下）へずらす。collapse のときは wrap の高さも詰める。
-  // 半分以上引っ込んだら押せなくし、読み上げからも外す（ずらしを外したら元に戻す）
-  const slideAway = (wrap: HTMLElement, inner: HTMLElement, progress: number, dir: -1 | 1, collapse: boolean, inertEl: HTMLElement) => {
+  // inner を進み具合の分だけ dir の向き（-1 上・1 下）へずらす（transform だけ。高さは変えない）。
+  // 半分以上引っ込んだら押せなくし（隠れて空いた所は下のメッセージを押せる）、読み上げからも外す（ずらしを外したら元に戻す）
+  const slideAway = (inner: HTMLElement, progress: number, dir: -1 | 1, inertEl: HTMLElement) => {
     const h = inner.offsetHeight;
     inner.style.transform = progress > 0 ? `translate3d(0, ${dir * progress * h}px, 0)` : "";
-    wrap.style.height = progress > 0 && collapse ? `${(1 - progress) * h}px` : "";
-    wrap.style.overflow = progress > 0 && collapse ? "hidden" : "";
     const hidden = progress >= 0.5;
     inertEl.inert = hidden;
+    inertEl.style.pointerEvents = hidden ? "none" : "";
     if (hidden) inertEl.setAttribute("aria-hidden", "true"); else inertEl.removeAttribute("aria-hidden");
     return h;
   };
   const bandNav = useNavProgress((progress) => {
     const wrap = bandsRef.current;
     const inner = wrap?.firstElementChild as HTMLElement | null | undefined;
-    if (wrap && inner) slideAway(wrap, inner, talkHide.bands ? progress : 0, -1, !documentScroll, wrap);
-    // ヘッダー：上へ。文書スクロールでは、ヘッダーの下に貼り付けた検索・帯の枠もヘッダーの分だけ一緒に上へずらす
+    if (wrap && inner) slideAway(inner, talkHide.bands ? progress : 0, -1, wrap);
+    // ヘッダー：上へ。ヘッダーの下に浮かせた検索・帯の枠もヘッダーの分だけ一緒に上へずらす
     const headWrap = headWrapRef.current;
     const head = headWrap?.firstElementChild as HTMLElement | null | undefined;
     if (headWrap && head) {
       const p = talkHide.header && !selecting ? progress : 0;
-      const h = slideAway(headWrap, head, p, -1, !documentScroll, head);
+      const h = slideAway(head, p, -1, head);
       mainRef.current?.querySelectorAll<HTMLElement>("[data-talk-below-head]").forEach(el => {
-        el.style.transform = p > 0 && documentScroll ? `translate3d(0, ${-p * h}px, 0)` : "";
+        el.style.transform = p > 0 ? `translate3d(0, ${-p * h}px, 0)` : "";
       });
     }
     // 入力欄：下へ。入力中（入力欄の中にフォーカスがあるとき）は隠さない（入力している本文を見えなくしない）
@@ -168,7 +167,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     const composerEl = composerWrap?.firstElementChild as HTMLElement | null | undefined;
     if (composerWrap && composerEl) {
       const typing = !!document.activeElement && composerWrap.contains(document.activeElement);
-      slideAway(composerWrap, composerEl, talkHide.composer && !typing ? progress : 0, 1, !documentScroll, composerEl);
+      slideAway(composerEl, talkHide.composer && !typing ? progress : 0, 1, composerEl);
     }
   });
   const onBandScroll = (distance: number) => {
@@ -181,12 +180,12 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     bandNav.cancel();
     bandPrevRef.current = 0;
     bandNav.apply(0);
-  }, [state.selectedSender, hasBands, documentScroll, talkHide.bands, talkHide.header, talkHide.composer, selecting]); // eslint-disable-line react-hooks/exhaustive-deps -- bandNav の関数は ref と描画コールバックだけを使う
+  }, [state.selectedSender, hasBands, talkHide.bands, talkHide.header, talkHide.composer, selecting]); // eslint-disable-line react-hooks/exhaustive-deps -- bandNav の関数は ref と描画コールバックだけを使う
   useEffect(() => { labelCycleRef.current = new Map(); }, [state.selectedSender]);
   const scrollToMessage = (id: string | undefined) => {
     if (id) document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: smoothScrollBehavior(), block: "center" });
   };
-  // 帯の行（文書スクロールのときは貼り付ける枠に、そうでないときはスクロール枠の上に置く）
+  // 帯の行（ヘッダーの下に浮かせた枠に置く）
   const renderBandRows = () => (
     <>
                   {bands.starred && computed.starredMsgsInChat.length > 0 && (
@@ -228,60 +227,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                   )}
     </>
   );
-  // 文書ごとスクロールするときの「スクロールしたらまとめて隠す」（最新のメール〔一番下〕からの距離で決める。枠内スクロールは onScroll で行う）
-  useEffect(() => {
-    if (!documentScroll || !anyTalkHide) return;
-    const onScroll = () => {
-      onBandScroll(document.documentElement.scrollHeight - window.scrollY - window.innerHeight);
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [documentScroll, anyTalkHide]); // eslint-disable-line react-hooks/exhaustive-deps -- onBandScroll は ref だけを使う
   void navHidden;
-  const docScrollRef = useRef<{ room: string | null; height: number; nearBottom: boolean }>({ room: null, height: 0, nearBottom: true });
-  useEffect(() => {
-    if (!documentScroll) return;
-    const onScroll = () => {
-      docScrollRef.current.nearBottom = document.documentElement.scrollHeight - window.scrollY - window.innerHeight < 160;
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [documentScroll]);
-  // 開いたときは最新（いちばん下）から。古いメールが上に追加されたときは見ている位置を保ち、
-  // 下の端を見ているときに新しいメール・画像で高さが伸びたら下端に追随する
-  useLayoutEffect(() => {
-    if (!documentScroll || !state.selectedSender) return;
-    const height = document.documentElement.scrollHeight;
-    const prev = docScrollRef.current;
-    if (prev.room !== state.selectedSender) {
-      docScrollRef.current = { room: state.selectedSender, height, nearBottom: true };
-      markProgrammaticDocumentScroll(height);
-      window.scrollTo(0, height);
-      return;
-    }
-    if (height === prev.height) return;
-    const delta = height - prev.height;
-    prev.height = height;
-    if (delta > 0 && window.scrollY < 240 && !prev.nearBottom) {
-      markProgrammaticDocumentScroll(window.scrollY + delta);
-      window.scrollBy(0, delta);
-    } else if (prev.nearBottom) {
-      markProgrammaticDocumentScroll(height);
-      window.scrollTo(0, height);
-    }
-  });
-  // 上の端に近づいたら古いメールを追加読み込みする（枠内スクロールの onScroll の代わり）
-  const loadOlderRef = useRef({ isLoadingMore: state.isLoadingMore, msgStatusMessage: state.msgStatusMessage, actions });
-  useEffect(() => { loadOlderRef.current = { isLoadingMore: state.isLoadingMore, msgStatusMessage: state.msgStatusMessage, actions }; });
-  useEffect(() => {
-    if (!documentScroll) return;
-    const onScroll = () => {
-      const st = loadOlderRef.current;
-      if (window.scrollY < 50 && !st.isLoadingMore && !st.msgStatusMessage) st.actions.handleLoadMoreMessage();
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [documentScroll]);
   const inMsgSelection = state.selectionMode.startsWith("msg_");
   // 選択の仕組み（マウスがあれば左のチェック、無ければ長押し＋アバターのチェック。画面の幅では決めない。selectionInput.ts）
   const selectInput = selectionInput(state.hasMouse);
@@ -446,7 +392,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     // 自分のアドレスが2つ以上あるアカウントでは、このチャットの自分のアドレスを小さく出す
     const showOwn = full && actions.ownAddressesFor(acct).length > 1;
     return (
-      <header className={`flex items-center gap-1 pl-1 pr-1 rm-top-header flex-shrink-0 rm-glass border-b border-line cursor-default ${documentScroll ? "sticky top-0 z-30" : "z-10"}`} onClick={(e) => e.stopPropagation()}>
+      <header className="flex items-center gap-1 pl-1 pr-1 rm-top-header flex-shrink-0 rm-glass border-b border-line cursor-default relative z-30 pointer-events-auto" onClick={(e) => e.stopPropagation()}>
         {/* チャットを開いているメッセージ画面では「＜」を出す（スマホ・PC、新しいUI・もともとのUIとも。2026-12-18 本人指示） */}
         <IconButton label="戻る" onClick={onHeaderBack}><BackIcon /></IconButton>
         <Avatar name={name} className="w-10 h-10 text-base" />
@@ -484,7 +430,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   return (
         <main
           ref={mainRef}
-          className={`${state.isMobile ? 'w-full' : 'flex-1 min-w-0'} flex flex-col bg-app relative cursor-pointer ${documentScroll ? 'min-h-[100lvh]' : ''}`}
+          className={`${state.isMobile ? 'w-full' : 'flex-1 min-w-0'} flex flex-col bg-app relative cursor-pointer`}
           onTouchStart={onTouchStart}
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}
@@ -503,49 +449,38 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
             isDraft: state.draftChats.includes(room),
           }) ? (
             <>
-              {/* ヘッダー：スクロールで隠すときに中身をずらす枠（文書スクロールでは箱を作らず、ヘッダーをそのまま上端に貼り付ける） */}
-              <div ref={headWrapRef} className={documentScroll ? "contents" : "flex-shrink-0 z-10"}>{renderHeader(room, true)}</div>
-              {/* アーカイブしているチャット（検索などから開いたとき）。解除はここか、フィルターの一覧から */}
-              {actions.isArchivedRoom(room) && (
-                <div className="flex items-center gap-2 pl-4 pr-2 py-1 text-xs text-muted bg-surface border-b border-line cursor-default" onClick={(e) => e.stopPropagation()}>
-                  <span className="flex-1 min-w-0">このチャットはアーカイブしています（新しく届くメールも自動でアーカイブします）</span>
-                  <Button variant="ghost" size="sm" className="flex-shrink-0 !text-primary"
-                    onClick={() => { actions.setModal({ type: "confirm_unarchive", targetMode: "chat", targets: [room] }); pushModalHistory(); }}>
-                    アーカイブを解除
-                  </Button>
-                </div>
-              )}
-
-              {state.findBarOpen && !documentScroll && <FindBar app={app} sticky={false} />}
-
-              {/* スター・重要マーク・ラベルの帯（どれを出すかは設定。押すとそのメールへ動く。ラベルは押すたびに同じラベルの次に古いメールへ。lib/talkBands.ts）。
-スクロールで隠す設定のときは、古いほうへスクロールした量に1対1で追随して引っ込め、戻したら出す（useNavProgress）。
-                  文書ごとスクロールするとき（スマホ）は、トークの中の検索と一緒にヘッダーの下へ貼り付け（最新のメールから開くので、
-                  流れに置くと一番上までスクロールしないと見えないため。2026-12-21 本人指示）、隠すときは場所を残したままヘッダーの下へ滑り込ませる
-                  （場所を詰めるとメールの位置が動き、下端からの距離が変わって出し直しを繰り返すため）。枠内スクロール（PC）は高さも詰める */}
-              {documentScroll && (state.findBarOpen || hasBands) && (
-                <div data-talk-below-head className="sticky rm-below-header z-20">
-                  {state.findBarOpen && <div className="relative z-10"><FindBar app={app} sticky={false} /></div>}
+              {/* ヘッダー・アーカイブの知らせ・トークの中の検索・帯・選択のアクションバーは、メッセージ一覧の枠の上に浮かせる（.rm-float-top。2026-12-22 本人指示）。
+                  メッセージはその裏まで広がり、スクロールで隠すときは位置（transform）だけで動かす（useNavProgress）。
+                  帯は最新のメールから開いても見えるようヘッダーの下に置き（2026-12-21 本人指示）、隠すときはヘッダーの下へ滑り込ませる。
+                  ヘッダーを隠すときは、その下の枠（data-talk-below-head）もヘッダーの分だけ一緒に上へずらす */}
+              <div ref={topBarsRef} className="rm-float-top z-20">
+                <div ref={headWrapRef} className="relative z-30">{renderHeader(room, true)}</div>
+                <div data-talk-below-head className="relative">
+                  {/* メッセージ選択のアクションバー：ヘッダーのすぐ下に重ねる（高さ0の枠。選択モードに入ってもメッセージが動かない） */}
+                  <div className="relative h-0 z-20 pointer-events-auto"><ActionBar app={app} isChat={false} overlay="float" /></div>
+                  {/* アーカイブしているチャット（検索などから開いたとき）。解除はここか、フィルターの一覧から */}
+                  {actions.isArchivedRoom(room) && (
+                    <div className="flex items-center gap-2 pl-4 pr-2 py-1 text-xs text-muted bg-surface border-b border-line cursor-default pointer-events-auto" onClick={(e) => e.stopPropagation()}>
+                      <span className="flex-1 min-w-0">このチャットはアーカイブしています（新しく届くメールも自動でアーカイブします）</span>
+                      <Button variant="ghost" size="sm" className="flex-shrink-0 !text-primary"
+                        onClick={() => { actions.setModal({ type: "confirm_unarchive", targetMode: "chat", targets: [room] }); pushModalHistory(); }}>
+                        アーカイブを解除
+                      </Button>
+                    </div>
+                  )}
+                  {state.findBarOpen && <div className="relative z-10 pointer-events-auto"><FindBar app={app} sticky={false} /></div>}
+                  {/* スター・重要マーク・ラベルの帯（どれを出すかは設定。押すとそのメールへ動く。ラベルは押すたびに同じラベルの次に古いメールへ。lib/talkBands.ts）。
+                      スクロールで隠す設定のときは、古いほうへスクロールした量に1対1で追随して引っ込め、戻したら出す（useNavProgress） */}
                   {hasBands && (
-                    <div ref={bandsRef} data-talk-bands className="overflow-hidden"><div className="will-change-transform">{renderBandRows()}</div></div>
+                    <div ref={bandsRef} data-talk-bands className="overflow-hidden pointer-events-auto"><div className="will-change-transform">{renderBandRows()}</div></div>
                   )}
                 </div>
-              )}
-              {/* メッセージ選択のアクションバー：ヘッダーの下に重ねる（高さ0の枠。選択モードに入ってもメッセージが動かない）。
-                  文書スクロールの貼り付ける枠より後に置き、同じ高さに貼り付いたとき上に重なるようにする */}
-              <div className={`${documentScroll ? "sticky rm-below-header" : "relative"} h-0 z-20`}><ActionBar app={app} isChat={false} overlay="float" /></div>
-
-              {!documentScroll && hasBands && (
-                <div ref={bandsRef} data-talk-bands className="overflow-hidden"><div className="will-change-transform">{renderBandRows()}</div></div>
-              )}
+              </div>
 
               <div
                 key={room} // 宛先が変わるたびにスクロール枠を完全に作り直し、位置を一番下へリセットする
                 data-talk-scroll
-                data-document-scroll={documentScroll ? "1" : undefined}
-                className={documentScroll
-                  ? "flex-1 justify-end px-3 py-4 flex flex-col cursor-default"
-                  : "flex-1 overflow-y-auto overflow-x-hidden px-3 pointer-fine:px-4 py-4 flex flex-col-reverse scrollbar-thin cursor-default"}
+                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pointer-fine:px-4 py-4 flex flex-col-reverse scrollbar-thin cursor-default scroll-pt-[var(--rm-inset-top,0px)] scroll-pb-[var(--rm-inset-bottom,0px)]"
                 // 横の指の動きは吹き出しの返信・端からの戻るに使う（縦のスクロールと拡大はブラウザのまま）
                 style={{ touchAction: "pan-y pinch-zoom" }}
                 onWheel={collapseCompose}
@@ -560,21 +495,14 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                   }
                 }}
               >
+                {/* 下に浮かせた入力欄の裏に潜り込む分（新しいものが下の flex-col-reverse なので最初の子が一番下）。余白ではなく箱で取る（逆向きの枠の端の余白はブラウザによって効かない） */}
+                <div aria-hidden="true" className="flex-shrink-0 h-[var(--rm-inset-bottom,0px)]" />
                 {chatEmails.length === 0 && (
-                  <div className={`${documentScroll ? "min-h-[50dvh]" : "flex-1"} flex items-center justify-center text-faint text-sm cursor-default`}>
+                  <div className="flex-1 flex items-center justify-center text-faint text-sm cursor-default">
                     まだメッセージがありません。最初のメッセージを送信しましょう。
                   </div>
                 )}
-                {documentScroll && computed.groupedEmails[room] && (state.msgStatusMessage || state.isLoadingMore) && (
-                  <div className="flex justify-center my-4 w-full">
-                    {state.msgStatusMessage ? (
-                      <span className="text-xs text-faint font-medium px-3 py-1.5 bg-surface rounded-full border border-line">{state.msgStatusMessage}</span>
-                    ) : (
-                      <span className="text-xs text-primary font-medium px-3 py-1.5 animate-pulse">過去のメッセージを読み込み中...</span>
-                    )}
-                  </div>
-                )}
-                {(documentScroll ? [...chatEmails].reverse() : chatEmails).map((email) => {
+                {chatEmails.map((email) => {
                     const isTrash = email.labelIds?.includes("TRASH");
                     const isSpam = email.labelIds?.includes("SPAM");
                     const isInbox = email.labelIds?.includes("INBOX");
@@ -842,7 +770,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                     );
                 })}
 
-                {!documentScroll && computed.groupedEmails[room] && (
+                {computed.groupedEmails[room] && (
                   <div className="flex justify-center my-4 w-full">
                     {state.msgStatusMessage ? (
                       <span className="text-xs text-faint font-medium px-3 py-1.5 bg-surface rounded-full border border-line">{state.msgStatusMessage}</span>
@@ -851,14 +779,16 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                     ) : null}
                   </div>
                 )}
+                {/* 上に浮かせたヘッダー・帯の裏に潜り込む分（逆向きの枠なので最後の子が一番上） */}
+                <div aria-hidden="true" className="flex-shrink-0 h-[var(--rm-inset-top,0px)]" />
               </div>
 
-              {/* 入力欄：スクロールで隠すときに中身をずらす枠（文書スクロールでは箱を作らず、入力欄をそのまま下端に貼り付ける。
-                  設定を切り替えても枠の形は変えず、入力中の本文を作り直さない。引っ込みかけのところを押して入力を始めたら、すぐ全部出す） */}
-              <div ref={composerWrapRef} className={documentScroll ? "contents" : undefined}
+              {/* 入力欄：メッセージ一覧の枠の下に浮かせる枠（高さは useOverlayInset が測る）。スクロールで隠すときは中身を transform だけで下へずらす。
+                  設定を切り替えても枠の形は変えず、入力中の本文を作り直さない。引っ込みかけのところを押して入力を始めたら、すぐ全部出す */}
+              <div ref={composerWrapCb} className="absolute inset-x-0 bottom-0 z-20 pointer-events-none"
                 onFocusCapture={() => {
                   const el = composerWrapRef.current?.firstElementChild as HTMLElement | null | undefined;
-                  if (composerWrapRef.current && el) slideAway(composerWrapRef.current, el, 0, 1, !documentScroll, el);
+                  if (el) slideAway(el, 0, 1, el);
                 }}>{composer}</div>
 
             </>

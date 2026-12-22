@@ -25,11 +25,9 @@ import { planServerSearch, targetQuery } from "../../lib/searchQuery";
 import { searchTargetChoices, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, canRunSearch, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
 import { PaneResizer } from "../PaneResizer";
 import { usePaneWidth } from "../../hooks/usePaneWidth";
-import { useScrollHide } from "../../hooks/useScrollHide";
 import { useNavSwipe } from "../../hooks/useNavSwipe";
 import { useWheelSlide } from "../../hooks/useWheelSlide";
 import { effectiveSwipeMode } from "../../lib/uiPrefs";
-import { effectiveScrollHide } from "../../lib/scrollHide";
 import { LabelEditor } from "./LabelEditModal";
 import { Avatar, Button, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, SettingsGroup, SettingsRow, SubSheet, ToggleRow } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
@@ -37,7 +35,6 @@ import { menuHistory } from "../../lib/menuHistory";
 import { searchResume } from "../../lib/searchResume";
 import { navPageMemory } from "../../lib/navPageMemory";
 import { afterPaint } from "../../lib/navTabHistory";
-import { markProgrammaticDocumentScroll } from "../../lib/scrollPosition";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../../lib/chatListUi";
 import { selectionInput } from "../../lib/selectionInput";
 
@@ -52,7 +49,7 @@ const SEARCH_BODY_LIMIT = 100;
 // メッセージ画面の検索は、このモーダルを経由せずメッセージ画面上部の検索バー（Ctrl+F風）で直接行う。
 // 結果は読み込み済みのデータ(allUniqueEmails/groupedEmails)から出す。検索ボタンを押したときだけ Gmail 本体も探して
 // 取り込み（相手の名前・アドレスは差出人・宛先を探してチャットを作る）、手元の判定で絞り直す。
-export function SearchModal({ app, page = false, navHidden = false, onOpenChat, talkOpen = false, legacy = false }: { app: MailAppHook; page?: boolean; legacy?: boolean; navHidden?: boolean; onOpenChat?: (room: RoomKeyStr) => void; talkOpen?: boolean }) {
+export function SearchModal({ app, page = false, navHidden = false, onOpenChat, talkOpen = false, legacy = false, onShowBars }: { app: MailAppHook; page?: boolean; legacy?: boolean; navHidden?: boolean; onOpenChat?: (room: RoomKeyStr) => void; talkOpen?: boolean; onShowBars?: () => void }) {
   const { modal, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, linkedAccounts } = app.state;
   const { setModal, safeBack, openChat, jumpToSearchResult } = app.actions;
   const { allUniqueEmails, groupedEmails, contactDirectory } = app.computed;
@@ -134,44 +131,29 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const [selectedRooms, setSelectedRooms] = useState<Set<string>>(new Set());
   const [renameValue, setRenameValue] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）。
-  // 検索ボタンの上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
-  // legacy はもともとのUI：独立した画面だがナビバーは無いので、1列で × を出し、文書スクロール・カラムにしない（2026-12-19）
+  // スマホの検索の画面（新しいUI・もともとのUIとも）は、見出し・検索ボタンを枠に浮かせ、中身は枠の中でスクロールしてその裏に潜り込む
+  // （floatBars。2026-12-22 本人指示で文書スクロールをやめた）。検索ボタンの上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
+  // legacy はもともとのUI：独立した画面だがナビバーは無いので、1列で × を出し、カラムにしない（2026-12-19）
   const navPage = page && !legacy;
-  // スマホは（新しいUI・もともとのUIとも）文書自体をスクロールさせる。設定でブラウザのツールバーを隠さないにしたときは枠の中（2026-12-19）
-  const [scrollHide] = useScrollHide();
-  const documentScroll = page && effectiveScrollHide(scrollHide, !legacy, app.state.isMobile).documentScroll;
+  const floatBars = page && app.state.isMobile;
   // PCの新しいUIの境界ドラッグで変える横幅（この端末だけ。2026-12-18）
   const [condWidth, setCondWidth] = usePaneWidth("search");
   const [resultsWidth, setResultsWidth] = usePaneWidth("searchResults");
   void navHidden;
   const searchLoadRef = useRef({ isLoadingMoreChats: app.state.isLoadingMoreChats, chatStatusMessage: app.state.chatStatusMessage, actions: app.actions });
   useEffect(() => { searchLoadRef.current = { isLoadingMoreChats: app.state.isLoadingMoreChats, chatStatusMessage: app.state.chatStatusMessage, actions: app.actions }; });
+  // 条件⇄結果を切り替えたら、隠したヘッダー・ナビバーを出し直す（新しい枠は上端から出るのでスクロールで出せない。隠れたヘッダーの「＜」を押せなくしない）
   useEffect(() => {
-    if (!documentScroll) return;
-    const onScroll = () => {
-      if (!document.querySelector("[data-search-results]")) return;
-      const st = searchLoadRef.current;
-      const nearBottom = document.documentElement.scrollHeight - window.scrollY - window.innerHeight < 50;
-      if (nearBottom && !st.isLoadingMoreChats && !st.chatStatusMessage) st.actions.handleLoadMoreChats();
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [documentScroll]);
-  // 条件⇄結果を切り替えたら上端から出す（文書スクロールでは前の画面の位置が残るため）
-  useEffect(() => {
-    if (!documentScroll) return;
-    markProgrammaticDocumentScroll(0);
-    window.scrollTo(0, 0);
-  }, [documentScroll, view]);
-
+    if (floatBars) onShowBars?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 条件⇄結果を切り替えたときだけ
+  }, [view]);
   // 画面を閉じるとき（ナビバーでホーム・設定へ移る・チャットを開くなど）、条件・結果・画面とスクロール位置を覚える。
   // 閉じる前の DOM が残っているうちに読むため layout effect の後始末で（新しいUIだけ。lib/navPageMemory.ts）
   const navSaveRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     navSaveRef.current = navPage ? () => {
       navPageMemory.saveSearch({ keyword, targetPick, advanced, mode, applied, boxes, addrPick, tabPick, expandedAllSections, view: resultsPending ? "results" : view });
-      navPageMemory.captureScroll("search", documentScroll);
+      navPageMemory.captureScroll("search", false);
     } : null;
   });
   useLayoutEffect(() => () => { navSaveRef.current?.(); }, []);
@@ -753,7 +735,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const inResults = view === "results" && !!applied;
   const conditionContent = (<>
         <SheetHeader title="検索" />
-        <div className={documentScroll ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "flex-1 overflow-y-auto overscroll-contain min-h-0"} data-nav-scroll={navPage && !documentScroll ? "conditions" : undefined}>
+        <div className={`flex-1 overflow-y-auto overscroll-contain min-h-0 ${floatBars ? "rm-float-scroll [--rm-float-gap:0px] [--rm-nav-room:6.5rem]" : ""}`} data-nav-scroll={navPage ? "conditions" : undefined}>
           {/* 「キーワード」の見出しの下に欄、その下に∨[対象]・∨[含む／含まない]。上に余白を取り、フォーカスの輪がスクロール領域の上端で見切れないようにする。
               その下に条件を見出し＋∨[値] で並べる（2026-12-16） */}
           <div className="px-3 pt-2 pb-4 space-y-4">
@@ -791,10 +773,10 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
         <SheetHeader title="検索結果" onBack={leaveResults} />
         {/* 選択時のアクションバーは、結果の上端に重ねる（高さ0の固定枠。結果をスクロールしても上下に動かない）。
             ヘッダーをスクロールで隠すときは一緒に上へずらす（globals.css の .rm-follow-header） */}
-        <div className={`${documentScroll ? "sticky rm-below-header rm-follow-header" : "relative"} z-10 flex-shrink-0 h-0`}>
+        <div className={`${floatBars ? "absolute inset-x-0 top-[var(--rm-inset-top,0px)] rm-follow-header" : "relative"} z-10 flex-shrink-0 h-0`}>
           {kind !== null && <div className="absolute inset-x-0 top-0 h-[5rem] bg-app border-b border-line">{renderBulkBar()}</div>}
         </div>
-        <div data-search-results className={documentScroll ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "flex-1 overflow-y-auto overscroll-contain min-h-0"} data-nav-scroll={navPage && !documentScroll ? "results" : undefined}
+        <div data-search-results className={`flex-1 overflow-y-auto overscroll-contain min-h-0 ${floatBars ? "rm-float-scroll [--rm-float-gap:0px] [--rm-nav-room:6.5rem]" : ""}`} data-nav-scroll={navPage ? "results" : undefined}
           onScroll={(e) => {
             // 宛先・アドレス・件名・本文いずれも、まだ読み込んでいないチャットが残っていると
             // 検索対象に含まれないため、下までスクロールしたら追加読み込みする
@@ -885,7 +867,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const column = navPage && !app.state.isMobile;
 
   return (
-    <SheetNavContext.Provider value={{ closeAll: handleClose, page: navPage, legacyPage: page && legacy, appHeader: documentScroll, documentScroll }}>
+    <SheetNavContext.Provider value={{ closeAll: handleClose, page: navPage, legacyPage: page && legacy, appHeader: floatBars, floatBars }}>
       {column ? (
         <div className={`flex h-full min-w-0 bg-app ${talkOpen ? "" : "flex-1"}`} onClick={(e) => e.stopPropagation()} {...navSwipeHandlers}>
           <section ref={firstPaneRef} aria-label="検索" style={{ width: condWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">
@@ -905,8 +887,8 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       ) : page ? (
         // 新しいUI：モーダルではなく普通の画面（× は無く、ナビバーと ← で行き来する。2026-12-18）。
         // スマホはナビゲーションバーとブラウザの下部バーの分のスペースを下に確保する
-        <div className={`flex-1 min-w-0 flex justify-center bg-app ${documentScroll ? "" : "h-full"}`} onClick={(e) => e.stopPropagation()} {...navSwipeHandlers}>
-          <div className={`w-full max-w-3xl flex flex-col relative ${documentScroll ? "min-h-[100lvh]" : "h-full min-h-0"}`}>{content}</div>
+        <div className="flex-1 min-w-0 flex justify-center bg-app h-full" onClick={(e) => e.stopPropagation()} {...navSwipeHandlers}>
+          <div className="w-full max-w-3xl flex flex-col relative h-full min-h-0">{content}</div>
         </div>
       ) : (
         <Sheet page onClose={handleClose} label="検索" className="min-h-[60dvh]">{content}</Sheet>

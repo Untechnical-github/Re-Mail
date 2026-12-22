@@ -5,7 +5,6 @@ import { navPageMemory } from "../../lib/navPageMemory";
 import { menuHistory } from "../../lib/menuHistory";
 import { settingsDepthOf } from "../../lib/mailAppHelpers";
 import { afterPaint, nextSettingsStage } from "../../lib/navTabHistory";
-import { markProgrammaticDocumentScroll } from "../../lib/scrollPosition";
 import { NOTIFY_STATUS_TEXT, type NotifyStatus } from "../../lib/notifyClient";
 import { SEND_UNDO_CHOICES } from "../../lib/sendUndo";
 import type { MailAppHook } from "../../hooks/useMailApp";
@@ -21,7 +20,6 @@ import { usePaneWidth } from "../../hooks/usePaneWidth";
 import { useScrollHide } from "../../hooks/useScrollHide";
 import { useNavSwipe } from "../../hooks/useNavSwipe";
 import { useWheelSlide } from "../../hooks/useWheelSlide";
-import { effectiveScrollHide } from "../../lib/scrollHide";
 import { AddressTabSettings, KindTabSettings, TabSettings } from "./TabSettings";
 import { FilterTool } from "./FilterTool";
 import { AliasSettings, LabelSettings } from "./LabelAliasSettings";
@@ -42,15 +40,16 @@ import { READ_TIMING_CHOICES, UNREAD_STYLE_CHOICES, isReadSyncOn, readTimingOf, 
 // ← はブラウザの戻ると同じ（history.back()。popstate で useMailApp の modalAfterPop が積み重ねを戻った先の深さに揃える）。
 // × は設定全体を閉じる（設定を開く前の履歴まで一度に戻る。開いている選択シートの履歴も含める。未保存の編集は捨てる）
 const ROOT: SettingsPage = { page: "root" };
-export function SettingsModal({ app, page = false, legacy = false, navHidden = false }: { app: MailAppHook; page?: boolean; legacy?: boolean; navHidden?: boolean }) {
+export function SettingsModal({ app, page = false, legacy = false, navHidden = false, onShowBars }: { app: MailAppHook; page?: boolean; legacy?: boolean; navHidden?: boolean; onShowBars?: () => void }) {
   const modal = app.state.modal;
-  const [scrollHide] = useScrollHide();
-  // 文書スクロール（スマホの新しいUI）では、設定の中の画面へ進む／戻るたびに上端から出す
+  // スマホの新しいUIでは、設定の中の画面へ進む／戻るたびに上端から出す（本文の枠は画面が替わっても使い回されるので、前の画面の位置を残さない。
+  // ナビバーで戻ったときの位置は、このあと HomePage が lib/navPageMemory.ts で戻す）。隠したヘッダー・ナビバーも出し直す（上端ではスクロールで出せないため）
   const stackKey = modal?.type === "settings" ? (modal.settingsStack || []).map(p => p.page).join("/") : "";
+  const pageBoxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!page || legacy || !app.state.isMobile || modal?.type !== "settings") return;
-    markProgrammaticDocumentScroll(0);
-    window.scrollTo(0, 0);
+    pageBoxRef.current?.querySelectorAll<HTMLElement>("[data-nav-scroll]").forEach(el => { el.scrollTop = 0; });
+    onShowBars?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 画面の積み重ねが変わったときだけ
   }, [page, legacy, app.state.isMobile, stackKey]);
   // PCの新しいUIの境界ドラッグで変える横幅（この端末だけ。2026-12-18）
@@ -68,7 +67,7 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
   useLayoutEffect(() => {
     navSaveRef.current = page && !legacy && modal?.type === "settings" ? () => {
       navPageMemory.saveSettingsStack([...(modal.settingsStack || []), ...(modal.settingsPending || [])]);
-      navPageMemory.captureScroll("settings", effectiveScrollHide(scrollHide, true, app.state.isMobile).documentScroll);
+      navPageMemory.captureScroll("settings", false);
     } : null;
   });
   useLayoutEffect(() => () => { navSaveRef.current?.(); }, []);
@@ -126,11 +125,11 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
     if (extra > 0 || settingsDepthOf(window.history.state) >= 0) window.history.go(-(stack.length + extra));
   };
   const pages = <SettingsPages app={app} stack={stack} push={push} replace={replace} back={back} backTo={backTo} />;
-  // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）。
-  // 保存ボタン等の上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
-  // legacy はもともとのUI：独立した画面だがナビバーは無いので、1列で × を出し、文書スクロール・カラムにしない（2026-12-19）
+  // スマホの設定の画面（新しいUI・もともとのUIとも）は、見出し・保存ボタン等を枠に浮かせ、中身は枠の中でスクロールしてその裏に潜り込む
+  // （floatBars。2026-12-22 本人指示で文書スクロールをやめた）。保存ボタン等の上下は HomePage の --rm-nav-progress と globals.css の .rm-sticky-footer で行う
+  // legacy はもともとのUI：独立した画面だがナビバーは無いので、1列で × を出し、カラムにしない（2026-12-19）
   const navPage = page && !legacy;
-  const documentScroll = page && effectiveScrollHide(scrollHide, !legacy, app.state.isMobile).documentScroll;
+  const floatBars = page && app.state.isMobile;
   void navHidden;
   // PCの新しいUI：設定の最初の画面はナビゲーションバーの右隣（380px。ヘッダーも「＜」も出さない）に置き、
   // ＞で開いた次の画面はその右側に開いて右端まで広げる（アカウント・タブもほかの画面と同じ大きさ。2026-12-18）。
@@ -160,7 +159,7 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
   };
   const columnPages = <SettingsPages app={app} stack={stack} push={push} replace={replace} back={columnBack} backTo={columnBackTo} />;
   return (
-    <SheetNavContext.Provider value={{ closeAll, page: navPage, legacyPage: page && legacy, appHeader: documentScroll, documentScroll }}>
+    <SheetNavContext.Provider value={{ closeAll, page: navPage, legacyPage: page && legacy, appHeader: floatBars, floatBars }}>
       {column ? (
         <div className="flex flex-1 h-full min-w-0 bg-app" onClick={(e) => e.stopPropagation()} {...navSwipeHandlers}>
           {/* 最初の画面は右側が閉じている間も380pxのまま。右側の画面が開いたときだけ右端まで広げる */}
@@ -181,8 +180,8 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
       ) : page ? (
         // 新しいUI：モーダルではなく普通の画面（× は無く、ナビバーと ← で行き来する。2026-12-18）。
         // スマホはナビゲーションバーとブラウザの下部バーの分のスペースを下に確保する
-        <div className={`flex-1 min-w-0 flex justify-center bg-app ${documentScroll ? "" : "h-full"}`} onClick={(e) => e.stopPropagation()} {...navSwipeHandlers}>
-          <div className={`w-full max-w-2xl flex flex-col relative ${documentScroll ? "min-h-[100lvh]" : "h-full min-h-0"}`}>{pages}</div>
+        <div className="flex-1 min-w-0 flex justify-center bg-app h-full" onClick={(e) => e.stopPropagation()} {...navSwipeHandlers}>
+          <div ref={pageBoxRef} className="w-full max-w-2xl flex flex-col relative h-full min-h-0">{pages}</div>
         </div>
       ) : (
         <Sheet page onClose={closeAll} label="設定" className="sm:max-w-lg">{pages}</Sheet>
@@ -539,13 +538,12 @@ function CommonSettings({ app }: { app: MailAppHook }) {
         {/* スクロールで隠すもの（ホームから 2026-12-21 21:55 の本人指示で移した。端末ごと・同期しない。ヘッダーは既定オフ。
             ヘッダーは 22:22 の本人指示でホームだけでなく検索・設定の画面のヘッダーにも効かせる（kit.tsx の SheetHeader。保存の形は homeHeader のまま）。
             2026-12-22 の本人指示でメッセージ画面のヘッダーもこの1つで切り替える（メッセージの設定にあった専用の項目は廃止。メッセージ画面は以前のとおり PC でも効く）。
-            ナビゲーションバーは新しいUIだけなのでもともとのUIではグレーアウト） */}
-        <SettingsGroup title="スクロールで隠す" footer="スマホで下へスクロールしたときに隠し、上へ戻すと出します。この端末だけの設定です。ブラウザのツールバーを隠す設定をオフにすると、ヘッダー（メッセージ画面を除く）とホームのタブバーはスクロールしても隠れません">
+            ナビゲーションバーは新しいUIだけなのでもともとのUIではグレーアウト。
+            ブラウザのツールバーは 2026-12-22 の本人指示で廃止（どの画面も枠の中でスクロールさせ、ツールバーは隠さない）） */}
+        <SettingsGroup title="スクロールで隠す" footer="スマホで下へスクロールしたときに隠し、上へ戻すと出します。この端末だけの設定です">
           <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ヘッダー" desc="ホーム・メッセージ・検索・設定の画面の上の欄（メッセージ画面は PC でも隠します）" checked={scrollHide.homeHeader} onChange={(on) => setScrollHide("homeHeader", on)} />
           <ToggleRow icon={<RowIcon name="tabs" color="green" />} title="ナビゲーションバー" desc={uiVariant === "original" ? "新しいUIだけで使えます" : undefined}
             checked={scrollHide.navBar} disabled={uiVariant === "original"} className={uiVariant === "original" ? "opacity-50" : undefined} onChange={(on) => setScrollHide("navBar", on)} />
-          <ToggleRow icon={<RowIcon name="tabs" color="orange" />} title="ブラウザのツールバー" desc="ホーム・メッセージ・検索・設定の画面"
-            checked={scrollHide.browserToolbar} onChange={(on) => setScrollHide("browserToolbar", on)} />
         </SettingsGroup>
       </>
   );

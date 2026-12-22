@@ -157,7 +157,9 @@ describe("画面のつなぎ", () => {
     expect(home).not.toContain('setScrollHide("navBar"');
     expect(home).toContain('setScrollHide("tabBar", on)');
     expect(home).not.toContain('setScrollHide("browserToolbar"');
-    expect(common).toContain('setScrollHide("browserToolbar", on)');
+    // ブラウザのツールバーを隠す設定は 2026-12-22 本人指示で廃止（入口も消す）
+    expect(common).not.toContain("browserToolbar");
+    expect(common).not.toContain('title="ブラウザのツールバー"');
     expect(message).not.toContain('title="ヘッダー"');
   });
 
@@ -172,16 +174,19 @@ describe("画面のつなぎ", () => {
     expect(common).toContain('<SettingsGroup title="ナビゲーションバーの表示"');
     expect(common).toContain("setUiPrefs({ navUnreadCount: on })");
     expect(common).toContain("const navUnreadOff = !readSyncOn || uiVariant === \"original\";");
-    // 検索・設定の画面のヘッダー（文書スクロールのとき）にホームのヘッダーと同じ隠す印を付け、HomePage の進み具合（useNavProgress）で動かす
+    // 検索・設定の画面のヘッダー（スマホで枠に浮かせるとき）にホームのヘッダーと同じ隠す印を付け、HomePage の進み具合（useNavProgress）で動かす
     const kit = read("app/components/kit.tsx");
     const header = kit.slice(kit.indexOf("export function SheetHeader"), kit.indexOf("export function useSubSheetNav"));
-    expect(header).toContain('nav.appHeader && "sticky top-0 z-30 rm-home-header"');
-    expect(header).toMatch(/className="sticky top-0 z-30 [^"]*rm-home-header"/);
-    expect(read("app/components/modals/SearchModal.tsx")).toContain("sticky rm-below-header rm-follow-header");
+    expect(header).toContain('nav.appHeader && "absolute inset-x-0 top-0 z-30 rm-home-header"');
+    expect(header).toMatch(/className="absolute inset-x-0 top-0 z-30 [^"]*rm-home-header"/);
+    expect(read("app/components/modals/SearchModal.tsx")).toContain("absolute inset-x-0 top-[var(--rm-inset-top,0px)] rm-follow-header");
     expect(read("app/globals.css")).toContain('[data-home-head-hide="1"] .rm-follow-header');
     const homePage = read("app/HomePage.tsx");
     expect(homePage).toContain("useNavProgress(drawNavProgress)");
-    expect(homePage).toContain("if (y <= 0) onNavScroll(prev, y);");
+    // 検索の条件⇄結果・設定の画面の切り替えでは、隠れたヘッダーの「＜」を押せなくしないよう出し直す（新しい枠は上端から出るのでスクロールで出せない）
+    expect(homePage).toContain("onShowBars={showBars}");
+    expect(read("app/components/modals/SearchModal.tsx")).toContain("if (floatBars) onShowBars?.();");
+    expect(read("app/components/modals/SettingsModal.tsx")).toContain("onShowBars?.();");
   });
 });
 

@@ -11,6 +11,7 @@ import { WEEKDAY_LABELS, displayDate, formatDateInput, inRange, isCalendarKey, m
 import { avatarHue, avatarInitial } from "../lib/chatListUi";
 import { menuHistory } from "../lib/menuHistory";
 import { matchesMouse } from "../lib/selectionInput";
+import { useOverlayInset } from "../hooks/useOverlayInset";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
@@ -182,15 +183,16 @@ export function RadioGroup<T extends string>({ value, options, onChange, label, 
 }
 
 // 設定・検索の画面の行き来（全体を閉じる・普通の画面か・ヘッダーの形）。
-// documentScroll はスマホの新しいUI（文書自体をスクロールさせる画面。2026-12-18）。
+// floatBars はスマホの普通の画面（検索・設定）：見出し・フッターを枠に浮かせ、中身は枠の中でスクロールしてバーの裏に潜り込む
+// （2026-12-22 本人指示。それまでは文書自体をスクロールさせていた）。
 // legacyPage はもともとのUIの検索・設定の画面（ナビゲーションバーが無いので、左上に「＜」を常に出し、× は出さない。2026-12-19 本人指示）。
-// その画面のヘッダーはチャット画面と同じ形（appHeader）で常時表示し、本文は枠の中でスクロールさせない。
+// その画面のヘッダーはチャット画面と同じ形（appHeader）で常時表示する。
 // 上に重ねるシート（Sheet）の中では両方とも外す（シートは従来どおり枠の中でスクロールする）
 // columnHeader は PC の新しいUIのカラムのヘッダーの形（2026-12-18 本人指示）：
 // ナビゲーションバーの右隣の画面（チャット一覧・検索の条件・設定の最初の画面）は "none"（「＜」もヘッダーも出さない）、
 // その右隣の画面（メッセージ・検索結果・設定の次の画面）は "back"（ヘッダーと「＜」を出し、最後はその画面を閉じる）
 // inSheet は普通の画面の上に重ねたシートの中（ナビバーで行き来したときに戻すスクロール位置の対象にしない）
-export type SheetNav = { closeAll: () => void; page?: boolean; columnHeader?: "none" | "back"; appHeader?: boolean; documentScroll?: boolean; legacyPage?: boolean; inSheet?: boolean };
+export type SheetNav = { closeAll: () => void; page?: boolean; columnHeader?: "none" | "back"; appHeader?: boolean; floatBars?: boolean; legacyPage?: boolean; inSheet?: boolean };
 export const SheetNavContext = createContext<SheetNav | null>(null);
 
 // ---- シート（スマホは下から、PC は中央のダイアログ） ----
@@ -219,7 +221,7 @@ export function Sheet({ open = true, onClose, label, className, children, z = "z
   }, [open, onClose]);
   if (!open) return null;
   const sheet = (
-    // touch-none：文書スクロールの画面の上で開いても、背景の文書を指でスクロールさせない（中身のスクロールはパネル側で受ける）
+    // touch-none：開いている間、背景の画面を指でスクロールさせない（中身のスクロールはパネル側で受ける）
     <div className={cx("fixed inset-0 bg-scrim flex items-end justify-center sm:items-center sm:p-4 sm:pb-4 rm-fade-in touch-none", z)}
       onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose?.(); }}>
       <div ref={panelRef} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
@@ -227,7 +229,7 @@ export function Sheet({ open = true, onClose, label, className, children, z = "z
           "rounded-t-[20px] sm:rounded-card pb-[env(safe-area-inset-bottom)] sm:pb-0 rm-sheet-in touch-auto", className)}
         onClick={(e) => e.stopPropagation()}>
         <div aria-hidden="true" className="sm:hidden mx-auto mt-2 mb-1 w-9 h-1 rounded-full bg-line-strong flex-shrink-0" />
-        <SheetNavContext.Provider value={parentNav ? { ...parentNav, columnHeader: undefined, appHeader: false, documentScroll: false, legacyPage: false, inSheet: true } : parentNav}>
+        <SheetNavContext.Provider value={parentNav ? { ...parentNav, columnHeader: undefined, appHeader: false, floatBars: false, legacyPage: false, inSheet: true } : parentNav}>
           {children}
         </SheetNavContext.Provider>
       </div>
@@ -248,15 +250,17 @@ const NavBackIcon = () => <svg aria-hidden="true" viewBox="0 0 20 20" className=
 const NavCloseIcon = () => <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 5l10 10M15 5L5 15" /></svg>;
 export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }: { title: ReactNode; onBack?: () => void; onClose?: () => void; closeLabel?: string }) {
   const nav = useContext(SheetNavContext);
+  // 浮かせるヘッダー（appHeader）の高さを画面の枠に入れる（中身はその分の余白を取ってヘッダーの裏に潜り込む。hooks/useOverlayInset.ts）
+  const floatRef = useOverlayInset("--rm-inset-top");
   // 新しいUIの普通の画面（page）では × を出さない（ナビバーと ← で行き来する。2026-12-18）
   const close = onClose ?? (nav?.page ? undefined : nav?.closeAll);
   // もともとのUIの検索・設定：左上に「＜」を常に出し（戻る画面があれば1つ戻り、最初の画面ではその画面を閉じる）、× は出さない。
-  // 文書スクロールのときは上端に貼り付けて消えない（2026-12-19 本人指示）。
+  // スマホでは画面の上端に浮かせて消えない（2026-12-19 本人指示。2026-12-22 から枠に浮かせる）。
   // 設定の「共通」でヘッダーをスクロールで隠すときは、ホームのヘッダーと同じ進み具合で上へ引っ込める
   // （globals.css の .rm-home-header。進み具合は HomePage の useNavProgress。2026-12-21 22:22 本人指示）
   if (nav?.legacyPage) {
     return (
-      <header className={cx("flex items-center gap-1 px-2 rm-top-header flex-shrink-0 border-b border-line rm-glass", nav.appHeader && "sticky top-0 z-30 rm-home-header")}>
+      <header ref={nav.appHeader ? floatRef : undefined} className={cx("flex items-center gap-1 px-2 rm-top-header flex-shrink-0 border-b border-line rm-glass", nav.appHeader && "absolute inset-x-0 top-0 z-30 rm-home-header")}>
         <button type="button" aria-label="戻る" title="戻る" onClick={onBack ?? onClose ?? nav.closeAll} className={NAV_BUTTON}><NavBackIcon /></button>
         <h2 className="flex-1 min-w-0 truncate text-lg font-bold text-fg">{title}</h2>
       </header>
@@ -277,11 +281,11 @@ export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }
   // スマホの新しいUIの検索・設定は、チャット画面と同じヘッダーを常時表示する（2026-12-18 本人指示）。
   // 高さ・半透明＋ぼかし・下の線はチャット一覧／メッセージ画面と共通。最初の画面はロゴをもとの位置（左端）に置き、
   // 「検索」「設定」の画面名は出さない（読み上げ用には残す）。中の画面は「＜」と画面名を出す。
-  // 文書スクロールでも上端に貼り付く（設定でヘッダーをスクロールで隠すときは、上と同じくホームのヘッダーと一緒に引っ込める）
+  // 画面の上端に浮かせる（設定でヘッダーをスクロールで隠すときは、上と同じくホームのヘッダーと一緒に引っ込める）
   if (nav?.appHeader) {
     const hideTitle = title === "検索" || title === "設定";
     return (
-      <header className="sticky top-0 z-30 flex items-center gap-1 pl-4 pr-2 rm-top-header flex-shrink-0 rm-glass border-b border-line rm-home-header">
+      <header ref={floatRef} className="absolute inset-x-0 top-0 z-30 flex items-center gap-1 pl-4 pr-2 rm-top-header flex-shrink-0 rm-glass border-b border-line rm-home-header">
         {onBack
           ? <button type="button" aria-label="戻る" title="戻る" onClick={onBack} className={NAV_BUTTON}><NavBackIcon /></button>
           : <Logo className="text-[1.75rem] leading-none" />}
@@ -306,18 +310,14 @@ export function useSubSheetNav(close: () => void): { onBack?: () => void; onClos
 // 1画面（見出し・スクロールする中身・フッター）。Sheet の page と組む
 export function SheetPage({ title, onBack, onClose, footer, children, bodyClassName }: { title: ReactNode; onBack?: () => void; onClose?: () => void; footer?: ReactNode; children: ReactNode; bodyClassName?: string }) {
   const nav = useContext(SheetNavContext);
-  const documentScroll = nav?.documentScroll;
-  const legacyPage = nav?.legacyPage;
   // 新しいUIの画面（設定）の枠の中のスクロール。ナビバーで行き来して戻ったとき同じ位置から出す（lib/navPageMemory.ts）
-  const navScroll = nav?.page && !nav.inSheet && !documentScroll ? (nav.columnHeader ?? "main") : undefined;
+  const navScroll = nav?.page && !nav.inSheet ? (nav.columnHeader ?? "main") : undefined;
   return (
     <>
       <SheetHeader title={title} onBack={onBack} onClose={onClose} />
-      {/* 文書スクロール（スマホの新しいUI）では本文をそのまま文書に流し、下にナビバーの分の余白を取る。
-          中身が Safari のツールバーの下まで広がり、スクロールでツールバーが隠れる（2026-12-18） */}
-      <div className={documentScroll
-        ? cx((bodyClassName ?? "px-4 pt-2").replace(/\bpb-[^\s]+/g, ""), legacyPage ? "pb-[calc(6rem+env(safe-area-inset-bottom))]" : "pb-[calc(10rem+env(safe-area-inset-bottom))]")
-        : cx("flex-1 min-h-0 overflow-y-auto overscroll-contain", bodyClassName ?? "px-4 pt-2 pb-4")} data-nav-scroll={navScroll}>{children}</div>
+      {/* スマホの普通の画面（floatBars）では、本文の枠を浮かせた見出し・フッターの裏まで広げ、上下にその分とナビバーの分の余白を取る
+          （globals.css の .rm-float-scroll。2026-12-22 本人指示） */}
+      <div className={cx("flex-1 min-h-0 overflow-y-auto overscroll-contain", bodyClassName ?? "px-4 pt-2 pb-4", nav?.floatBars && "rm-float-scroll")} data-nav-scroll={navScroll}>{children}</div>
       {footer}
     </>
   );
@@ -325,10 +325,12 @@ export function SheetPage({ title, onBack, onClose, footer, children, bodyClassN
 // フッター：主ボタン（保存・次へ・決定・適用・削除する など）だけを中央に置く。主ボタンの無い画面には置かない。
 // 左下のキャンセル・戻るは 2026-12-16 に無くした（見出しの ← ／ × と役割が重なるため。やめるときは ← か ×）。
 // 主ボタンは中央（検索も固定表示のまま中央）。end を付けると右下
+// スマホの普通の画面（floatBars）では画面の枠の下端に浮かせ（中身はその裏に潜り込む）、ナビバーと一緒に transform だけで上下する（globals.css の .rm-sticky-footer）
 export function SheetFooter({ children, end = false }: { children: ReactNode; end?: boolean }) {
-  const documentScroll = useContext(SheetNavContext)?.documentScroll;
+  const floatBars = useContext(SheetNavContext)?.floatBars;
+  const floatRef = useOverlayInset("--rm-inset-bottom");
   return (
-    <div className={cx("flex items-center gap-3 px-4 py-3 border-t border-line flex-shrink-0", end ? "justify-end" : "justify-center", documentScroll && "rm-sticky-footer")}>
+    <div ref={floatBars ? floatRef : undefined} className={cx("flex items-center gap-3 px-4 py-3 border-t border-line flex-shrink-0", end ? "justify-end" : "justify-center", floatBars && "absolute inset-x-0 bottom-0 rm-sticky-footer")}>
       <div className="flex items-center gap-2 min-w-0">{children}</div>
     </div>
   );
@@ -347,7 +349,7 @@ export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]",
   useBackCloses(open, onClose, !!useContext(SheetNavContext));
   const parentNav = useContext(SheetNavContext);
   return (
-    <SheetNavContext.Provider value={parentNav ? { ...parentNav, columnHeader: undefined, appHeader: false, documentScroll: false, legacyPage: false } : parentNav}>
+    <SheetNavContext.Provider value={parentNav ? { ...parentNav, columnHeader: undefined, appHeader: false, floatBars: false, legacyPage: false } : parentNav}>
     <Sheet open={open} onClose={onClose} label={label} z={z} page className={className}>
       {bare ? <><SheetHeader title={label} {...subNav} />{children}</> : <SheetPage title={label} {...subNav} footer={footer}>{children}</SheetPage>}
     </Sheet>

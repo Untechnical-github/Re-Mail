@@ -38,7 +38,7 @@ function SendUndoBanner({ until, onCancel }: { until: number; onCancel: () => vo
   );
 }
 
-export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBarOpen, showComposeExtras, noRecipients, documentScroll = false }: {
+export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBarOpen, showComposeExtras, noRecipients }: {
   app: MailAppHook;
   composeRef: RefObject<HTMLDivElement | null>;
   selectedRoom: MailAppHook["state"]["selectedSender"];
@@ -46,7 +46,6 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
   setFullBarOpen: Dispatch<SetStateAction<boolean>>;
   showComposeExtras: boolean;
   noRecipients: boolean;
-  documentScroll?: boolean;
 }) {
   const { auth, state, actions, computed, refs } = app;
   // 下書きが2つ以上あり、まだ選んでいない（useGmailDraftInbound.ts）
@@ -54,7 +53,7 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
   return (
               <div
                 ref={composeRef}
-                className={`px-2 pointer-fine:px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))] bg-app border-t border-line cursor-default ${documentScroll ? "rm-sticky-footer rm-sticky-footer-talk" : ""}`}
+                className={`px-2 pointer-fine:px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))] bg-app border-t border-line cursor-default pointer-events-auto`}
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={() => actions.setComposeActive(true)}
                 onFocus={() => actions.setComposeActive(true)}

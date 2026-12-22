@@ -17,7 +17,6 @@ import { ACTION_BAR_ICON, TrashIcon, WarningIcon } from "./components/ui";
 import { Button, Logo, Sheet, SheetFooter, SheetPage, Toast } from "./components/kit";
 import { isInsideComposeKeepOpen } from "./lib/composeKeepOpen";
 import { navPageMemory } from "./lib/navPageMemory";
-import { markProgrammaticDocumentScroll } from "./lib/scrollPosition";
 
 export default function Home() {
   const app = useMailApp();
@@ -25,7 +24,7 @@ export default function Home() {
   // 画面の形（もともとのUI／新しいUI。端末ごとに設定で選ぶ。2026-12-18）
   const [uiVariant] = useUiVariant();
   const newUi = uiVariant === "new";
-  // スクロールで隠すもの（タブバー・ナビゲーションバー・ブラウザのツールバー。端末ごとに設定で選ぶ。2026-12-19。ホーム画面のヘッダーは 2026-12-21）
+  // スクロールで隠すもの（タブバー・ナビゲーションバー。端末ごとに設定で選ぶ。2026-12-19。ホーム画面のヘッダーは 2026-12-21）
   const [scrollHide] = useScrollHide();
   const hide = effectiveScrollHide(scrollHide, newUi, state.isMobile);
   const hideRef = useRef(hide);
@@ -42,8 +41,7 @@ export default function Home() {
   const selectedRoom = app.state.selectedSender;
   // 「Aa」で開く、すべての書式のバー（送信スペースを開いているときだけ出す）
   const [fullBarOpen, setFullBarOpen] = useState(false);
-  // スマホの新しいUI：下へスクロールしたらナビゲーションバーとタブバーを、Safari のツールバーと同じように
-  // スクロールの動きに追随して少しずつ引っ込める（2026-12-18）。進み具合（0〜1）は描き直しを避けるため
+  // スマホ：下へスクロールしたらナビゲーションバーとタブバーを、スクロールの動きに追随して少しずつ引っ込める（2026-12-18）。進み具合（0〜1）は描き直しを避けるため
   // CSS 変数 --rm-nav-progress に直接入れ、半分以上引っ込んだかどうか（押せなくする）と
   // 全部引っ込んだかどうか（読み上げ・タブ移動から外す）だけを状態に持つ
   const [navHidden, setNavHidden] = useState(false);
@@ -70,10 +68,9 @@ export default function Home() {
     if (fully !== navFullyHiddenRef.current) { navFullyHiddenRef.current = fully; setNavFullyHidden(fully); }
   };
   const { apply: applyNavProgress, cancel: cancelNavAnim, onScroll: onNavScroll } = useNavProgress(drawNavProgress);
-  // スマホは（新しいUI・もともとのUIとも）文書自体をスクロールさせる。枠の中だけスクロールさせると Safari は
-  // ページのスクロールとみなさず、ツールバーが隠れず、ツールバーの下にもコンテンツが広がらない（2026-12-18 実機）。
-  // 設定でブラウザのツールバーを隠さないにしたときは枠の中でスクロールさせる（2026-12-19）
-  const documentScroll = hide.documentScroll;
+  // どの画面も文書ではなく画面の中の枠をスクロールさせ、Safari のツールバーは隠さない（2026-12-22 本人指示。
+  // 以前は Safari のツールバーを隠すため文書自体をスクロールさせていたが、バーの折りたたみがガクガクしたのでやめた）。
+  // タブバー・ヘッダー・ナビゲーションバーは枠に浮かせ（hooks/useOverlayInset.ts）、位置（transform）だけで動かす。中身はバーの裏に潜り込む
   const anyBarHides = hide.tabBar || hide.navBar || hide.homeHeader;
   // 隠すものの設定を切り替えたら、出した状態から始める
   useEffect(() => {
@@ -86,55 +83,30 @@ export default function Home() {
   // 切り替え直後は一覧の長さが変わって位置が丸められるなど、位置の復元だけでは印と合わない scroll イベントが
   // 出ることがある。それを利用者のスクロールと取り違えて引っ込めないよう、しばらくは無視する（ホームへ切り替えた瞬間に閉じる不具合）
   const navSettleUntilRef = useRef(0);
-  useEffect(() => {
+  const showBars = () => {
     navSettleUntilRef.current = Date.now() + 700;
     cancelNavAnim();
     applyNavProgress(0);
-  }, [pageType, state.selectedSender, state.activeChatTab, state.activeAccountTab]); // eslint-disable-line react-hooks/exhaustive-deps -- 画面・タブを切り替えたときだけ出し直す
-  // 文書スクロールでは前の画面の位置が残るので、検索・設定へ切り替えたら上端から出す
-  // （一覧へ戻るときは一覧の位置の復元、メッセージ画面は最新への移動がそれぞれ行う）。
-  // 新しいUIでは、前に離れたときの位置から出す（枠の中のスクロールも。中身は検索・設定の画面が戻す。lib/navPageMemory.ts。2026-12-19 本人指示）。
+  };
+  useEffect(showBars, [pageType, state.selectedSender, state.activeChatTab, state.activeAccountTab]); // eslint-disable-line react-hooks/exhaustive-deps -- 画面・タブを切り替えたときだけ出し直す
+  // 新しいUIでは、前に離れたときの位置から出す（枠の中のスクロール。中身は検索・設定の画面が戻す。lib/navPageMemory.ts。2026-12-19 本人指示）。
   // 離れたときの中の画面を1画面ずつ出し直している間（lib/navTabHistory.ts）は戻さず、出し終えた画面で戻す
   const navStaging = !!(state.modal?.settingsPending?.length || state.modal?.searchResultsPending);
   useEffect(() => {
-    if (!pageType) return;
-    if (newUi) {
-      if (navStaging) return;
-      if (documentScroll) markProgrammaticDocumentScroll(navPageMemory.documentScrollOf(pageType));
-      navPageMemory.restoreScroll(pageType, documentScroll);
-      return;
-    }
-    if (!documentScroll) return;
-    markProgrammaticDocumentScroll(0);
-    window.scrollTo(0, 0);
-  }, [documentScroll, pageType, navStaging]); // eslint-disable-line react-hooks/exhaustive-deps -- 画面を切り替えたとき・出し直し終えたときだけ（newUi は切り替えの途中で変わらない）
-  // 文書スクロールの動きに追随してナビバーとタブバーを引っ込める／出す。
-  // 位置の復元などプログラムからのスクロールでは動かさない
-  useEffect(() => {
-    if (!documentScroll || !anyBarHides) return;
-    let prev = window.scrollY;
-    const onScroll = () => {
-      const y = window.scrollY;
-      const root = document.documentElement;
-      const markedAt = Number(root.dataset.rmProgrammaticScrollAt || 0);
-      const markedY = Number(root.dataset.rmProgrammaticScrollY || NaN);
-      // ただし上端へ戻したとき（検索の条件⇄結果の切り替えなど）は出す。隠れたヘッダーの「＜」が上端で出せなくならないように
-      if (Date.now() - markedAt < 400 && Math.abs(y - markedY) < 2) { if (y <= 0) onNavScroll(prev, y); prev = y; return; }
-      if (Date.now() < navSettleUntilRef.current) { prev = y; return; }
-      onNavScroll(prev, y);
-      prev = y;
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [documentScroll, anyBarHides, pageType, state.selectedSender]); // eslint-disable-line react-hooks/exhaustive-deps -- onNavScroll は ref と状態の更新だけを使う
+    if (!pageType || !newUi || navStaging) return;
+    navPageMemory.restoreScroll(pageType, false);
+  }, [pageType, navStaging]); // eslint-disable-line react-hooks/exhaustive-deps -- 画面を切り替えたとき・出し直し終えたときだけ（newUi は切り替えの途中で変わらない）
+  // 枠の中のスクロールの動きに追随してナビバー・タブバー・ヘッダーを引っ込める／出す（どの枠のスクロールもここで拾う）。
+  // 画面・タブを切り替えた直後（位置の復元などプログラムからのスクロール）と、横だけのスクロール（タブのピル・広い表）では動かさない
   const onScrollCapture = (e: React.UIEvent) => {
-    if (!state.isMobile || documentScroll || !anyBarHides) return;
+    if (!state.isMobile || !anyBarHides) return;
     const el = e.target as Element;
     if (!(el instanceof Element) || el === document.documentElement) return;
     if (el.closest("[role='dialog']")) return;
     const prev = scrollTopsRef.current.get(el);
     scrollTopsRef.current.set(el, el.scrollTop);
-    if (prev === undefined) return;
+    if (prev === undefined || prev === el.scrollTop) return;
+    if (Date.now() < navSettleUntilRef.current) return;
     onNavScroll(prev, el.scrollTop);
   };
   // 送信スペース以外を押したらたたむ。確認画面・モーダルの中を押したときはたたまない（送信スペースから開いたものを操作している途中のため）
@@ -187,9 +159,7 @@ export default function Home() {
   return (
     <div ref={rootRef} data-nav-hidden={hide.navBar && navHidden ? "1" : undefined} data-tab-hidden={hide.tabBar && navHidden ? "1" : undefined}
       data-home-head-hide={hide.homeHeader ? "1" : undefined} data-home-head-hidden={hide.homeHeader && navHidden ? "1" : undefined} data-home-head-gone={hide.homeHeader && navFullyHidden ? "1" : undefined} data-no-navbar={newUi ? undefined : "1"}
-      className={documentScroll
-        ? "flex min-h-[100lvh] w-full bg-app overflow-x-clip text-fg-2 relative select-none"
-        : "flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none"}
+      className="flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none"
       onClick={actions.handleBackgroundClick} onScrollCapture={onScrollCapture}>
 <Modals app={app} />
 <EmailModal app={app} />
@@ -283,8 +253,8 @@ export default function Home() {
 {state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>{state.errorToast}</Toast>}
 
       {newUi && !talkOpenOnMobile && <NavBar app={app} hidden={hide.navBar && navFullyHidden} />}
-      {pageType === "search" && <SearchModal app={app} page legacy={!newUi} navHidden={navHidden} onOpenChat={setSearchTalkRoom} talkOpen={!!showTalk} />}
-      {pageType === "settings" && <SettingsModal app={app} page legacy={!newUi} navHidden={navHidden} />}
+      {pageType === "search" && <SearchModal app={app} page legacy={!newUi} navHidden={navHidden} onOpenChat={setSearchTalkRoom} talkOpen={!!showTalk} onShowBars={showBars} />}
+      {pageType === "settings" && <SettingsModal app={app} page legacy={!newUi} navHidden={navHidden} onShowBars={showBars} />}
 
       {showChatList && (
         <ChatList app={app} lastChatIdxRef={lastChatIdxRef} newUi={newUi} navHidden={navHidden} />
@@ -297,7 +267,6 @@ export default function Home() {
           collapseCompose={collapseCompose}
           subjectFindHighlight={subjectFindHighlight}
           bodyFindHighlight={bodyFindHighlight}
-          newUi={newUi}
           navHidden={navHidden}
           composer={
             <Composer
@@ -308,7 +277,6 @@ export default function Home() {
               setFullBarOpen={setFullBarOpen}
               showComposeExtras={showComposeExtras}
               noRecipients={noRecipients}
-              documentScroll={documentScroll}
               />
           }
         />

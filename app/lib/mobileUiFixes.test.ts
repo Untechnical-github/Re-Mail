@@ -75,9 +75,12 @@ describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
 describe("スマホのメッセージ画面（2026-12-18 本人指示）", () => {
   it("チャットを開いている間はナビバーを出さず、メッセージは下寄せ・入力欄は下端に貼り付ける", () => {
     expect(read("app/HomePage.tsx")).toContain("!talkOpenOnMobile && <NavBar");
-    expect(read("app/components/TalkView.tsx")).toContain('"flex-1 justify-end px-3 py-4 flex flex-col cursor-default"');
-    expect(read("app/components/Composer.tsx")).toContain("rm-sticky-footer-talk");
-    expect(read("app/globals.css")).toMatch(/\.rm-sticky-footer-talk \{[^}]*transform: none;/);
+    // メッセージは枠の中の逆向きのスクロール（新しいものが下・少ないときも下寄せ）。入力欄は枠の下端に浮かせる（2026-12-22 本人指示）
+    const talk = read("app/components/TalkView.tsx");
+    expect(talk).toContain("flex flex-col-reverse scrollbar-thin cursor-default");
+    expect(talk).toContain('<div ref={composerWrapCb} className="absolute inset-x-0 bottom-0 z-20 pointer-events-none"');
+    expect(read("app/components/Composer.tsx")).not.toContain("rm-sticky-footer");
+    expect(read("app/globals.css")).not.toContain(".rm-sticky-footer-talk");
   });
 });
 
@@ -87,7 +90,7 @@ describe("ステータスバーとヘッダー（2026-12-19 本人指示）", ()
     expect(css).toMatch(/@utility rm-top-header \{[^}]*padding-top: env\(safe-area-inset-top\);[^}]*min-height: calc\(3\.5rem \+ env\(safe-area-inset-top\)\);/);
     expect(css).toMatch(/@utility rm-below-header \{[^}]*top: calc\(3\.5rem \+ env\(safe-area-inset-top\)\);/);
     expect(read("app/components/ChatList.tsx")).toMatch(/<header className=\{`[^`]*rm-top-header[^`]*rm-glass/);
-    expect(read("app/components/TalkView.tsx")).toMatch(/<header className=\{`[^`]*rm-top-header[^`]*rm-glass/);
+    expect(read("app/components/TalkView.tsx")).toMatch(/<header className="[^"]*rm-top-header[^"]*rm-glass/);
     const kit = read("app/components/kit.tsx");
     expect(kit.match(/rm-top-header/g)).toHaveLength(2);
     // ヘッダーの下に貼り付く要素は、ヘッダーが下がった分だけ一緒に下げる（固定の top-14 を残さない）
@@ -105,5 +108,57 @@ describe("ステータスバーとヘッダー（2026-12-19 本人指示）", ()
     expect(read("app/globals.css")).toMatch(/@utility rm-glass \{[^}]*background-color: var\(--rm-glass\);/);
     expect(read("app/components/NavBar.tsx")).toContain("rounded-full rm-glass");
     for (const f of ["NavBar.tsx", "ChatList.tsx", "TalkView.tsx", "kit.tsx"]) expect(read(`app/components/${f}`)).not.toMatch(/backdrop-blur-|bg-glass/);
+  });
+});
+
+// 2026-12-22 23:36 本人指示：Safari のツールバーは隠さない。スクロールは画面の中の枠に閉じ込め、
+// タブバー・ヘッダー・ナビゲーションバー・固定バー・入力欄・＋ボタンは浮かせて位置（transform）だけで動かし、中身はバーの裏に潜り込む
+describe("スクロールは枠の中、バーは浮かせて transform だけで動かす（2026-12-22 本人指示）", () => {
+  const files = ["app/HomePage.tsx", "app/components/ChatList.tsx", "app/components/TalkView.tsx", "app/components/Composer.tsx", "app/components/kit.tsx",
+    "app/components/modals/SearchModal.tsx", "app/components/modals/SettingsModal.tsx", "app/components/modals/FilterTool.tsx",
+    "app/components/modals/LabelAliasSettings.tsx", "app/components/modals/TabSettings.tsx"];
+  it("文書スクロール（ブラウザのツールバーを隠す仕組み）を残さない", () => {
+    for (const f of files) {
+      const src = read(f);
+      expect(src, f).not.toMatch(/\bdocumentScroll\b(?!\s*=\s*!scroller)/);
+      // 文書のスクロールを追う仕組み（ポップオーバーの位置合わせの capture のスクロールは別）
+      expect(src, f).not.toMatch(/window\.addEventListener\("scroll", \w+, \{ passive: true \}\)/);
+      expect(src, f).not.toContain("window.scrollTo(");
+      expect(src, f).not.toContain("browserToolbar");
+      expect(src, f).not.toContain("min-h-[100lvh]");
+    }
+    expect(read("app/HomePage.tsx")).toContain('className="flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none"');
+  });
+  it("上下のバーは枠に浮かせ、高さを測って中身の余白にする（共通の useOverlayInset）", () => {
+    const hook = read("app/hooks/useOverlayInset.ts");
+    expect(hook).toContain("new ResizeObserver(put)");
+    expect(hook).toContain("host.style.setProperty(name, `${el.offsetHeight}px`)");
+    const list = read("app/components/ChatList.tsx");
+    expect(list).toContain('<div ref={topBarsRef} className="rm-float-top z-20">');
+    expect(list).toContain('const LIST_PAD = "rm-float-scroll');
+    const talk = read("app/components/TalkView.tsx");
+    expect(talk).toContain('<div ref={topBarsRef} className="rm-float-top z-20">');
+    expect(talk).toContain('const bottomBarRef = useOverlayInset("--rm-inset-bottom");');
+    expect(talk).toContain('h-[var(--rm-inset-top,0px)]');
+    expect(talk).toContain('h-[var(--rm-inset-bottom,0px)]');
+    const kit = read("app/components/kit.tsx");
+    expect(kit).toContain('floatBars && "absolute inset-x-0 bottom-0 rm-sticky-footer"');
+    expect(kit).toContain('nav?.floatBars && "rm-float-scroll"');
+    const css = read("app/globals.css");
+    expect(css).toMatch(/\.rm-float-scroll \{[^}]*padding-top: calc\(var\(--rm-inset-top, 0px\) \+ var\(--rm-float-gap, 0\.5rem\)\);/);
+    expect(css).toMatch(/\.rm-float-top \{[^}]*position: absolute;[^}]*pointer-events: none;/);
+    expect(css).not.toMatch(/\.rm-sticky-footer \{[^}]*position: sticky;/);
+  });
+  it("隠す・出すは transform だけで、高さを変えない（ヘッダー・帯・入力欄・＋ボタンも同じ useNavProgress）", () => {
+    const talk = read("app/components/TalkView.tsx");
+    const slide = talk.slice(talk.indexOf("const slideAway"), talk.indexOf("const bandNav"));
+    expect(slide).toContain("inner.style.transform");
+    expect(slide).not.toContain("style.height");
+    expect(slide).not.toContain("style.overflow");
+    expect(talk).toContain("const bandNav = useNavProgress(");
+    expect(read("app/HomePage.tsx")).toContain("useNavProgress(drawNavProgress)");
+    // ＋ボタンはスマホではナビバーと一緒に transform で上下する
+    expect(read("app/components/ChatList.tsx")).toContain('className={state.isMobile\n                  ? "fixed right-4 rm-fab-bottom');
+    expect(read("app/globals.css")).toMatch(/\.rm-fab-bottom \{[^}]*transform: translate3d\(0, calc\(4\.75rem \* var\(--rm-nav-progress, 0\)\), 0\);/);
   });
 });

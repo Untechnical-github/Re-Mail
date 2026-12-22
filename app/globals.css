@@ -153,8 +153,7 @@ html[data-theme="light"] {
 }
 
 html, body {
-  /* スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーをスクロールで隠すため。2026-12-18）。
-     height: 100% で固定すると文書が伸びず、内部スクロールになってツールバーが隠れない */
+  /* どの画面も文書ではなく画面の中の枠をスクロールさせる（Safari のツールバーは隠さない。2026-12-22 本人指示） */
   min-height: 100%;
   background: var(--rm-app);
   color: var(--rm-fg);
@@ -254,9 +253,9 @@ html, body {
   will-change: transform;
   backface-visibility: hidden;
 }
-/* スマホの新しいUI（文書スクロール。2026-12-18）：
-   ナビゲーションバーとタブバー（アドレス・種類のタブ）は、Safari のツールバーと同じように
-   スクロールの動きに追随して少しずつ引っ込む。進み具合（0＝全部出ている〜1＝全部引っ込んだ）は
+/* スマホ（2026-12-18。2026-12-22 本人指示で文書スクロールをやめ、枠の中のスクロール＋浮かせたバーにした）：
+   ナビゲーションバーとタブバー（アドレス・種類のタブ）は、スクロールの動きに追随して少しずつ引っ込む。
+   バーは画面の枠に浮かせ（hooks/useOverlayInset.ts）、動かすのは transform だけ。中身はバーの裏に潜り込む。進み具合（0＝全部出ている〜1＝全部引っ込んだ）は
    HomePage が --rm-nav-progress（ナビバーと下の操作要素）・--rm-tab-progress（タブバー）に入れる
    （設定で隠さないことにしたほうは0のまま。2026-12-19）。
    fixed の下端は今見えている表示領域（Safari・Chrome の下部バーの上）を基準にするので、
@@ -270,7 +269,7 @@ html, body {
   backface-visibility: hidden;
 }
 /* タブバー：進み具合の分だけ上へずらし、常時表示のヘッダー（z-30）の下へ滑り込ませる。
-   場所はそのまま残すので一覧の位置は動かず、引っ込んだ分だけ一覧の行が見えるようになる */
+   一覧はタブバーの裏まで広がっているので位置は動かず、引っ込んだ分だけ一覧の行が見えるようになる */
 .rm-tab-bar {
   transform: translate3d(0, calc(var(--rm-tab-progress, 0) * -100%), 0);
   will-change: transform;
@@ -308,7 +307,7 @@ html, body {
   transform: none;
 }
 [data-no-navbar="1"] .rm-sticky-footer {
-  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom) + var(--rm-browser-bottom));
   transform: none;
   will-change: auto;
 }
@@ -318,29 +317,19 @@ html, body {
   will-change: transform;
   transition: background-color 220ms var(--ease-smooth), opacity 220ms var(--ease-smooth);
 }
-/* 文書スクロールの画面の下部に貼り付くフッター・入力欄。
+/* 検索・設定の画面の下に浮かせるフッター（置き場所は kit.tsx の SheetFooter が枠の下端に absolute で決める。2026-12-22）。
    ナビバーの分の余白を内側に取り、ナビバーが隠れたら全体を transform で下げる（中身は下部バーと重ならない。
    余白そのものを変えると毎フレームレイアウトを計算し直して動きがぎこちなくなるため、ずらすだけにする）。
-   背景と上の線は sticky の要素自体ではなく疑似要素に置く。
-   なお Safari（iOS 26）は下端の中央に貼り付いた幅いっぱいの sticky の要素の色を（疑似要素の色も含めて）
-   ツールバー周辺に広げる。フッター・入力欄はもともと画面の下端を埋める面なので、その色が広がるのは見た目どおり。
-   一覧の上に浮くナビバーは NavBar.tsx の幅88%の fixed の枠で、この色の元にならないようにしている（2026-12-18 実機） */
+   枠は Safari の下部バーの下まで広がっているので、下部バーの分（--rm-browser-bottom）も余白に足す。
+   背景と上の線は要素自体ではなく疑似要素に置く */
 .rm-sticky-footer {
-  position: sticky;
-  bottom: 0;
   z-index: 30;
   isolation: isolate;
   background: transparent;
   border-top-color: transparent;
-  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom) + var(--rm-browser-bottom));
   transform: translate3d(0, calc(5rem * var(--rm-nav-progress, 0)), 0);
   will-change: transform;
-}
-/* メッセージ画面の入力欄：ナビバーを出さないので余白もずらしも要らない。画面の下端に貼り付ける */
-.rm-sticky-footer-talk {
-  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
-  transform: none;
-  will-change: auto;
 }
 .rm-sticky-footer::before {
   content: "";
@@ -353,4 +342,30 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .rm-fab-bottom { transition: none; }
 }
+/* 浮かせたバーの裏に潜り込むスクロールの枠（一覧・検索・設定の画面）の下の余白：
+   下に浮かせたフッター（--rm-inset-bottom）か、ナビバー・＋ボタンの分（--rm-nav-room）の大きいほう。
+   枠は Safari の下部バーの下まで広がっているので、下部バーの分も足す */
+.rm-float-scroll {
+  padding-bottom: max(calc(var(--rm-inset-bottom, 0px) + 1rem), calc(var(--rm-nav-room, 10rem) + env(safe-area-inset-bottom) + var(--rm-browser-bottom)));
+  scroll-padding-bottom: var(--rm-inset-bottom, 0px);
+}
+/* もともとのUIはナビバーが無いので、＋ボタンの分だけ */
+[data-no-navbar="1"] .rm-float-scroll {
+  --rm-nav-room: 6rem;
+}
+}
+/* 浮かせたバーの裏に潜り込むスクロールの枠の上の余白：上に浮かせたバーの高さ（--rm-inset-top。hooks/useOverlayInset.ts）＋すき間（--rm-float-gap）。
+   スマホ・PC 共通（PC はバーを隠さないので、中身がバーの裏へ流れるだけ）。scrollIntoView もバーの下に止める */
+.rm-float-scroll {
+  padding-top: calc(var(--rm-inset-top, 0px) + var(--rm-float-gap, 0.5rem));
+  scroll-padding-top: var(--rm-inset-top, 0px);
+}
+/* 上に浮かせたバーの枠：枠自体は押せず、中のバーに pointer-events-auto を付けたものだけ押せる
+   （隠れて空いた所は下の中身を押せる。隠したバーは .rm-tab-bar などの規則か、TalkView が style で押せなくする） */
+.rm-float-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: none;
 }

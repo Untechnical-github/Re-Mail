@@ -17,6 +17,7 @@ import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SheetNavContext, Toggle
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { TabEditModal } from "./TabEdit";
 import { DeleteConfirmModal } from "./ConfirmModals";
+import { overlayInsetTopOf } from "../../hooks/useOverlayInset";
 
 // 編集・削除のボタン（フィルター一覧と同じ。FilterTool.tsx。アイコンはアクションバーの名前変更・削除と同じ）
 function IconAction({ label, danger, onClick, children }: { label: string; danger?: boolean; onClick: () => void; children: ReactNode }) {
@@ -85,15 +86,17 @@ function SortableRows<T>({ items, keyOf, onReorder, render }: {
     if (!d || !list) return;
     let scroller: HTMLElement | null = list.parentElement;
     while (scroller && scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement;
-    // 文書スクロール（スマホの新しいUI）ではスクロールするのは window。端は表示領域の端で判定する
-    const documentScroll = !scroller || scroller === document.documentElement || scroller === document.body;
-    const rect = documentScroll ? { top: 56, bottom: window.innerHeight } : scroller!.getBoundingClientRect();
+    // 枠が無ければ（中身が画面に収まっている）window。端は表示領域の端で判定する。
+    // 枠は浮かせた見出しの裏まで広がっているので、上の端は見出しの下で判定する（hooks/useOverlayInset.ts）
+    const windowScroll = !scroller || scroller === document.documentElement || scroller === document.body;
+    const box = windowScroll ? null : scroller!.getBoundingClientRect();
+    const rect = box ? { top: box.top + overlayInsetTopOf(scroller!), bottom: box.bottom } : { top: 56, bottom: window.innerHeight };
     const edge = 56;
     const speed = d.clientY < rect.top + edge ? -Math.ceil((rect.top + edge - d.clientY) / 4)
       : d.clientY > rect.bottom - edge ? Math.ceil((d.clientY - (rect.bottom - edge)) / 4) : 0;
     if (speed !== 0) {
       const step = Math.max(-16, Math.min(16, speed));
-      if (documentScroll) {
+      if (windowScroll) {
         const before = window.scrollY;
         window.scrollBy(0, step);
         if (window.scrollY !== before) update(d.clientY);
@@ -271,7 +274,7 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
     ...app.state.customTabs.map(t => ({ key: customTabValue(t.id), label: customTabName(t), custom: t })),
   ], k => k.key, prefs.kindTabOrder);
   const full = app.state.customTabs.length >= MAX_CUSTOM_TABS;
-  const documentScroll = useContext(SheetNavContext)?.documentScroll;
+  const floatBars = useContext(SheetNavContext)?.floatBars;
   return (
     <>
       <SettingsGroup footer={full ? `追加したタブは${MAX_CUSTOM_TABS}個までです` : undefined}>
@@ -296,7 +299,7 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
       </SettingsGroup>
       {/* タブを追加：フィルターの＋ボタンと同じ位置（右下）・同じ大きさ（直径60pxの紫の丸） */}
       <button type="button" onClick={() => setEditing("new")} disabled={full} title="タブを追加" aria-label="タブを追加"
-        className={documentScroll
+        className={floatBars
           ? "fixed right-4 rm-fab-bottom rm-fab-btn z-40 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center active:scale-95 disabled:opacity-40 disabled:active:scale-100"
           : "absolute right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center transition active:scale-95 disabled:opacity-40 disabled:active:scale-100"}>
         <svg aria-hidden="true" viewBox="0 0 24 24" className="w-7 h-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>

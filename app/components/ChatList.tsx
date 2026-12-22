@@ -7,8 +7,7 @@ import { PaneResizer } from "./PaneResizer";
 import { usePaneWidth } from "../hooks/usePaneWidth";
 import { useNavSwipe } from "../hooks/useNavSwipe";
 import { useWheelSlide } from "../hooks/useWheelSlide";
-import { useScrollHide } from "../hooks/useScrollHide";
-import { effectiveScrollHide } from "../lib/scrollHide";
+import { useOverlayInset, overlayInsetTopOf } from "../hooks/useOverlayInset";
 import { ActionBar, ArchiveIcon, GearIcon, PinIcon, PlusIcon, ReadIcon, TrashIcon, UnarchiveIcon, WarningIcon } from "./ui";
 import { Avatar, Badge, Chip, CheckMark, IconButton, Logo } from "./kit";
 import { isShownEmail } from "../lib/visibleBoxes";
@@ -17,7 +16,7 @@ import { customTabValue, customTabName } from "../lib/customTabs";
 import { labelTabDisplayName } from "../lib/labelTabs";
 import { contactTabDisplayName } from "../lib/contactTabs";
 import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
-import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, documentSlidePreview, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
+import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
 import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, dragSelectRange, extendDragSelectVisited, edgeScrollStep, chatSwipeAct, chatSwipeOffset, chatSwipeEnd, type ChatSwipeAct } from "../lib/chatListUi";
 import { selectionInput } from "../lib/selectionInput";
 import { isReadSyncOn, showsChatUnreadCount, showsUnreadBold, showsUnreadAccent } from "../lib/readSync";
@@ -32,8 +31,8 @@ const BASE_CHAT_TABS: readonly (readonly [ChatListTab, string])[] = [["individua
 // 横スワイプで指を離したあと、一覧が切り替え先（または元の位置）へ滑る時間
 const SWIPE_SETTLE_MS = 200;
 // 一覧の下の余白（作成ボタン・ナビバーに隠れないように）。横スライドで滑り込む隣の一覧も同じ余白にする（切り詰めるスクロール位置が同じになる）
-const LIST_PAD = "pb-[calc(6rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]";
-const DOC_LIST_PAD = "pb-[calc(10rem+env(safe-area-inset-bottom))]";
+// 上は浮かせたヘッダー・タブバーの裏に潜り込む分（globals.css の .rm-float-scroll。すき間なし）。スマホの下はナビバー・＋ボタンの分（同じく .rm-float-scroll）
+const LIST_PAD = "rm-float-scroll [--rm-float-gap:0px] pb-[calc(6rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))]";
 
 // 押せる範囲を上下に4pxずつ広げる（見た目36pxのピル・チップを、タッチ端末で44pxの的にする）
 const TAP_EXTEND = "before:absolute before:inset-x-0 before:-inset-y-1";
@@ -73,9 +72,8 @@ type DragSelect = {
 // チャット一覧（左の列。スマホではチャットを開いていないときの全画面）。page.tsx から分けたもの（動きは同じ）
 export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false }: { app: MailAppHook; lastChatIdxRef: MutableRefObject<number>; newUi?: boolean; navHidden?: boolean }) {
   const { auth, state, actions, computed } = app;
-  // スマホの新しいUIは文書自体をスクロールさせる（Safari のツールバーを隠すため。2026-12-18）
-  const [scrollHide] = useScrollHide();
-  const documentScroll = effectiveScrollHide(scrollHide, newUi, state.isMobile).documentScroll;
+  // ヘッダーとタブバーは一覧の枠に浮かせ、一覧はその裏まで広げる（高さは useOverlayInset が測る。2026-12-22 本人指示）
+  const topBarsRef = useOverlayInset("--rm-inset-top");
   const [paneWidth, setPaneWidth] = usePaneWidth("home");
   const resizable = newUi && !state.isMobile;
   void navHidden; // 作成ボタンの上下は HomePage の --rm-nav-progress と globals.css の .rm-fab-bottom で行う
@@ -215,32 +213,14 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 種類のタブが変わったときだけ戻す
   }, [state.activeChatTab]);
   // 横スライドで隣のタブの一覧を出したら、切り替えたあとに戻すスクロール位置で見たときと同じ縦位置に置く（Playlist 方式。2026-12-21）。
-  // 枠の中だけスクロールする画面は、隣の一覧の枠を同じ位置までスクロールする（ブラウザが同じように切り詰める）。
-  // 文書ごとスクロールする画面は、見えている部分を覆う枠を置き、中身を切り替え後の位置へずらす（documentSlidePreview）
+  // 隣の一覧の枠を同じ位置までスクロールする（ブラウザが同じように切り詰める）
   useLayoutEffect(() => {
     if (!swiping) return;
     const area = listAreaRef.current;
     if (!area) return;
-    const pane = area.closest("aside");
     for (const el of area.querySelectorAll<HTMLElement>("[data-swipe-preview]")) {
-      const saved = Number(el.dataset.scrollTarget) || 0;
-      if (!documentScroll) { el.scrollTop = saved; continue; }
-      const body = el.querySelector<HTMLElement>("[data-swipe-preview-body]");
-      if (!body || !pane) continue;
-      const scrollY = window.scrollY;
-      const paneRect = pane.getBoundingClientRect();
-      const paneTop = paneRect.top + scrollY;
-      const frame = documentSlidePreview({
-        saved, scrollY, viewportHeight: window.innerHeight,
-        listTop: area.getBoundingClientRect().top + scrollY, previewHeight: body.offsetHeight,
-        paneTop, paneMinHeight: parseFloat(getComputedStyle(pane).minHeight) || 0,
-        belowPane: document.documentElement.scrollHeight - (paneTop + paneRect.height),
-      });
-      el.style.top = `${frame.top}px`;
-      el.style.height = `${frame.height}px`;
-      body.style.transform = `translateY(${frame.shift}px)`;
+      el.scrollTop = Number(el.dataset.scrollTarget) || 0;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 隣の一覧を出したときだけ置く
   }, [swiping]);
   useLayoutEffect(() => {
     const animate = placedTabRef.current !== null && placedTabRef.current !== activeTab;
@@ -264,19 +244,6 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     el.addEventListener("touchmove", block, { passive: false });
     return () => el.removeEventListener("touchmove", block);
   }, []);
-  // 文書スクロールでは一覧の箱の onScroll が来ないので、window のスクロールで下端に近づいたら追加読み込みする
-  const loadMoreStateRef = useRef({ isLoadingMoreChats: state.isLoadingMoreChats, chatStatusMessage: state.chatStatusMessage, actions });
-  useEffect(() => { loadMoreStateRef.current = { isLoadingMoreChats: state.isLoadingMoreChats, chatStatusMessage: state.chatStatusMessage, actions }; });
-  useEffect(() => {
-    if (!documentScroll) return;
-    const onScroll = () => {
-      const st = loadMoreStateRef.current;
-      const nearBottom = document.documentElement.scrollHeight - window.scrollY - window.innerHeight < 50;
-      if (nearBottom && !st.isLoadingMoreChats && !st.chatStatusMessage) st.actions.handleLoadMoreChats();
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [documentScroll]);
   // 種類のタブ（個人／グループ）をタップで切り替えたら、新しい一覧を向きに合わせて横から滑り込ませる（個人は左、グループは右から）。
   // 一覧のスクロール位置（種類のタブごと）は useMailApp.ts が戻す。transform で動かすだけなのでスクロール位置は変わらない
   const chatTabSlideRef = useRef<-1 | 0 | 1>(0);
@@ -324,12 +291,11 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     const drag = dragSelectRef.current;
     const list = listAreaRef.current?.querySelector<HTMLElement>("[data-chat-list-scroll]");
     if (!drag || !list) return;
-    // 文書スクロールでは一覧の箱は画面より大きいので、端は表示領域の端（ヘッダー＋タブの下〜画面下端）で判定する
-    const rect = documentScroll ? { top: 112, bottom: window.innerHeight } : list.getBoundingClientRect();
-    const step = edgeScrollStep(drag.y, rect.top, rect.bottom);
+    // 一覧の枠は浮かせたヘッダー・タブバーの裏まで広がっているので、上の端はバーの下で判定する
+    const rect = list.getBoundingClientRect();
+    const step = edgeScrollStep(drag.y, rect.top + overlayInsetTopOf(list), rect.bottom);
     if (step) {
-      if (documentScroll) window.scrollBy(0, step);
-      else list.scrollTop += step;
+      list.scrollTop += step;
       applyDragSelectAt(drag.x, drag.y);
     }
     drag.raf = requestAnimationFrame(dragAutoScroll);
@@ -706,7 +672,9 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   };
 
   return (
-        <aside ref={wheelSlideRef} style={resizable ? { width: paneWidth } : undefined} className={`${state.isMobile ? 'w-full' : `${resizable ? 'flex-shrink-0 relative' : 'w-[380px]'} border-r`} border-line bg-surface flex flex-col ${documentScroll ? 'min-h-[100lvh]' : 'h-full min-h-0'} cursor-pointer`}>
+        <aside ref={wheelSlideRef} style={resizable ? { width: paneWidth } : undefined} className={`${state.isMobile ? 'w-full' : `${resizable ? 'flex-shrink-0 relative' : 'w-[380px]'} border-r`} border-line bg-surface flex flex-col h-full min-h-0 relative cursor-pointer`}>
+          {/* ヘッダーとタブバーは一覧の枠に浮かせ（.rm-float-top）、一覧はその裏まで広げる。スクロールで隠すときも transform だけで動かす（2026-12-22 本人指示） */}
+          <div ref={topBarsRef} className="rm-float-top z-20">
           {/* ヘッダー。アカウントアイコンは出さない（2026-12-18）。
               PCの新しいUIはナビゲーションバーの右隣の画面なので、「＜」もヘッダーも出さない（2026-12-18 本人指示）。
               PCのもともとのUIはロゴを左端に置き、「＜」はチャット画面には出さない（チャットを開いたメッセージ画面に出す）。
@@ -715,7 +683,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
               設定でホーム画面のヘッダーをスクロールで隠すときは、タブバーと同じ進み具合で上へ引っ込める（globals.css の .rm-home-header。
               選択モード中は戻るを押せるよう閉じない。2026-12-21 本人指示） */}
           {newUi && !state.isMobile ? null : (
-          <header className={`flex items-center justify-between gap-2 ${state.isMobile && !newUi ? "pl-2" : "pl-4"} pr-2 rm-top-header flex-shrink-0 rm-glass cursor-default ${documentScroll ? `sticky top-0 z-30 ${state.selectionMode === "none" ? "rm-home-header" : ""}` : ""}`} onClick={(e) => e.stopPropagation()}>
+          <header className={`flex items-center justify-between gap-2 ${state.isMobile && !newUi ? "pl-2" : "pl-4"} pr-2 rm-top-header flex-shrink-0 rm-glass cursor-default relative z-30 pointer-events-auto ${state.selectionMode === "none" ? "rm-home-header" : ""}`} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-1 min-w-0">
               {state.isMobile && !newUi && state.selectionMode !== "none" ? (
                 <IconButton label="選択をやめる" onClick={() => actions.safeBack()}>
@@ -740,8 +708,9 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
           {/* アドレスタブ・種類タブの2行。選択モードのアクションバーはこの2行の上にぴったり重ねる（一覧の位置が動かない）。
               スマホの新しいUIでは、ナビバーと同じように下へスクロールしたらヘッダーの下へ滑り込んで閉じ、
               上へ戻したら出てくる（globals.css の .rm-tab-bar。2026-12-18）。ヘッダーも隠すときは、ヘッダーの分も一緒に上へずらす。
-              選択モード中はアクションバーを操作できるよう閉じない */}
-          <div className={`relative flex-shrink-0 ${documentScroll ? `sticky rm-below-header z-20 bg-surface ${state.selectionMode === "none" ? "rm-tab-bar" : ""}` : ""}`}>
+              選択モード中はアクションバーを操作できるよう閉じない。下の知らせ（読み込めなかったメール・扱えない下書き）もタブバーと一緒に動かす */}
+          <div className={`bg-surface pointer-events-auto ${state.selectionMode === "none" ? "rm-tab-bar" : ""}`}>
+          <div className="relative">
           {/* 「すべて」とアカウントと自分のアドレスのピル（アカウントごとに主アドレス → エイリアス。横にスクロールできる1行）。
               選んでいるタブの紫のピルは滑って移る（一覧の横スワイプにも指で追随する）。選択モード中は切り替えない */}
           {showAccountTabs && (
@@ -831,19 +800,21 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
               <span className="flex-shrink-0 font-bold text-primary">Gmail で開く</span>
             </a>
           ))}
+          </div>
+          </div>
 
           {/* 一覧。設定の「横スライドで動かすタブ」（既定はアドレスタブ）のタブが2つ以上あれば、横スライドで隣のタブの一覧が指に追随して滑り込む（Playlist 方式。accountTabs.ts）。
               種類タブを選んだときは種類のタブが、どちらも動かさないときは何も起きない。行の横スワイプは廃止（2026-12-15）。長押しは選択モードに入る */}
           <div
             ref={listAreaRef}
-            className={documentScroll ? "relative" : "relative flex-1 min-h-0 overflow-hidden"}
+            className="relative flex-1 min-h-0 overflow-hidden"
             style={dragSelecting ? { touchAction: "none" } : canSwipe || canRowSwipe || swipeMode === "nav" ? { touchAction: "pan-y" } : undefined}
             onTouchStart={onTouchStart}
             onTouchMove={onTouchMove}
             onTouchEnd={onTouchEnd}
             onTouchCancel={onTouchCancel}
           >
-            <div ref={trackRef} className={documentScroll ? "relative" : "absolute inset-0"}>
+            <div ref={trackRef} className="absolute inset-0">
               {/* 隣のタブの一覧は、切り替えたあとの一覧と同じ中身・同じ縦位置で描く（Playlist 方式。2026-12-21）。
                   中身は下の一覧と同じ renderListBody、縦位置は切り替え後に戻すスクロール位置（useLayoutEffect で合わせる） */}
               {swiping && ([[-1, prevTab], [1, nextTab]] as const).map(([dir, tab]) => tab && (
@@ -852,21 +823,15 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                   data-swipe-preview
                   data-scroll-target={swipeMode === "kind" ? actions.chatTabScrollTop(tab) : actions.accountTabScrollTop(tab)}
                   aria-hidden="true"
-                  className={documentScroll ? "absolute top-0 w-full overflow-hidden pointer-events-none" : `absolute inset-y-0 w-full overflow-hidden pointer-events-none ${LIST_PAD}`}
-                  // 文書ごとスクロールする画面では、置くまで高さ0（測る間に文書を伸ばさない）
-                  style={documentScroll ? { left: `${dir * 100}%`, height: 0 } : { left: `${dir * 100}%` }}
+                  className={`absolute inset-y-0 w-full overflow-hidden pointer-events-none ${LIST_PAD}`}
+                  style={{ left: `${dir * 100}%` }}
                 >
-                  {documentScroll
-                    ? <div data-swipe-preview-body className={DOC_LIST_PAD}>{renderListBody(swipeMode === "kind" ? activeTab : tab, swipeMode === "kind" ? tab : state.activeChatTab, true)}</div>
-                    : renderListBody(swipeMode === "kind" ? activeTab : tab, swipeMode === "kind" ? tab : state.activeChatTab, true)}
+                  {renderListBody(swipeMode === "kind" ? activeTab : tab, swipeMode === "kind" ? tab : state.activeChatTab, true)}
                 </div>
               ))}
               <div
                 data-chat-list-scroll
-                data-document-scroll={documentScroll ? "1" : undefined}
-                className={documentScroll
-                  ? `${DOC_LIST_PAD} cursor-default ${dragSelecting ? "overscroll-none" : ""}`
-                  : `absolute inset-0 overflow-y-auto ${LIST_PAD} cursor-default ${dragSelecting ? "overscroll-none" : ""}`}
+                className={`absolute inset-0 overflow-y-auto ${LIST_PAD} cursor-default ${dragSelecting ? "overscroll-none" : "overscroll-contain"}`}
                 onScroll={(e) => {
                   const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
                   if (scrollHeight - Math.abs(scrollTop) - clientHeight < 50 && !state.isLoadingMoreChats && !state.chatStatusMessage) {
@@ -888,7 +853,8 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                 }}
                 title="作成"
                 aria-label="作成"
-                className={documentScroll
+                // スマホはナビバーと一緒に transform だけで上下する（globals.css の .rm-fab-bottom）
+                className={state.isMobile
                   ? "fixed right-4 rm-fab-bottom rm-fab-btn z-40 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center active:scale-95"
                   : `absolute right-4 bottom-[calc(1rem+env(safe-area-inset-bottom)+var(--rm-browser-bottom))] z-10 w-[60px] h-[60px] rounded-full bg-primary hover:bg-primary-strong text-white shadow-pop flex items-center justify-center transition active:scale-95`}
               >

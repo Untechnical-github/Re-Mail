@@ -39,7 +39,7 @@ describe("アクションバーの共通化と大きさ", () => {
     expect(search).toContain("renderBulkBar()");
     // 文書スクロールでは高さ0の固定枠をヘッダー（高さ14）の下に固定し、通常表示では結果のスクロール領域の外に置く。
     // どちらも結果をスクロールしてもアクションバーが上下に動かない（2026-12-16、文書スクロール化に追随）
-    expect(search).toContain('${documentScroll ? "sticky rm-below-header rm-follow-header" : "relative"} z-10 flex-shrink-0 h-0');
+    expect(search).toContain('${floatBars ? "absolute inset-x-0 top-[var(--rm-inset-top,0px)] rm-follow-header" : "relative"} z-10 flex-shrink-0 h-0');
     const results = search.slice(search.indexOf("const resultsContent"));
     expect(results.indexOf("renderBulkBar()")).toBeLessThan(results.indexOf("data-search-results"));
     expect(ui).toContain('ACTION_BAR_COVER = "absolute inset-0 z-20');
