@@ -146,9 +146,9 @@ describe("画面のつなぎ", () => {
     expect(message).toMatch(/<SelectRow icon=\{<RowIcon [^}]*\} title="既読にするタイミング" value=\{readTimingOf\(app\.state\.commonMailSettings\)\} options=\{READ_TIMING_CHOICES\}/);
     expect(message).not.toContain('title="Gmail でも既読にする"');
     // 2026-12-22 16:24 本人指示でメッセージの「未読の見せ方」「未読メールの見せ方」は「未読のメール」に改名
-    expect(s.slice(s.indexOf("function TalkUnreadStyleGroup"), s.indexOf("function MessageSettings"))).toMatch(/<SettingsGroup title="未読のメール"[\s\S]*<SettingsMultiRow icon=\{<RowIcon [^}]*\} title="未読のメール" options=\{UNREAD_STYLE_CHOICES\}/);
+    expect(s.slice(s.indexOf("function TalkUnreadStyleGroup"), s.indexOf("function MessageSettings"))).toMatch(/<SettingsGroup title="未読のメール"[\s\S]*UNREAD_STYLE_CHOICES\.map[\s\S]*<ToggleRow /);
     // 2026-12-22 本人指示でホームの「未読の見せ方」は「未読のチャット」に改名
-    expect(home + s.slice(s.indexOf("function UnreadStyleGroup"), s.indexOf("function TalkUnreadStyleGroup"))).toMatch(/<SettingsMultiRow icon=\{<RowIcon [^}]*\} title="未読のチャット" options=\{UNREAD_STYLE_CHOICES\}/);
+    expect(home + s.slice(s.indexOf("function UnreadStyleGroup"), s.indexOf("function TalkUnreadStyleGroup"))).toMatch(/<SettingsGroup title="未読のチャット"[\s\S]*UNREAD_STYLE_CHOICES\.map[\s\S]*<ToggleRow /);
     expect(s).not.toContain("<Checkbox");
     expect(s).not.toContain("<CheckList");
     expect(common).toContain('setScrollHide("homeHeader", on)');

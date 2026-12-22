@@ -352,16 +352,18 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
 }
 
 // 未読のチャット（2026-12-22 本人指示で「未読の見せ方」から改名。2026-12-21 本人指示。22:10 の本人指示で、設定画面には∨の行だけを出し、
-// 押して開くモーダルの中で「太字で表示する」「アクセントカラーで囲む」をチェックボックスで選ぶ（「両方」「なし」の選択肢は作らない）。
+// 「太字で表示する」「アクセントカラーで囲む」をそれぞれトグル（ToggleRow）で選ぶ（2026-12-22 17:18 の本人指示で∨モーダルのチェックボックスから変更。「両方」「なし」の選択肢は作らない）。
 // 保存は uiPrefs.unreadBold / unreadAccent。同期していなければグレーアウト
 // 2026-12-22 本人指示でホーム（チャット一覧）とメッセージ（メッセージ画面の未読メール）を別々の設定に分けた。
 function UnreadStyleGroup({ app }: { app: MailAppHook }) {
   const readSyncOn = isReadSyncOn(app.state.commonMailSettings);
   return (
     <SettingsGroup title="未読のチャット" footer={readSyncOn ? "チャット一覧の未読のチャットの見せ方です。メッセージ画面の未読メールの見せ方はメッセージの設定で別に選べます" : "既読を同期しているときだけ選べます"}>
-      <SettingsMultiRow icon={<RowIcon name="eye" color="purple" />} title="未読のチャット" options={UNREAD_STYLE_CHOICES}
-        picked={unreadStylePicked(app.state.commonMailSettings, app.state.uiPrefs)} emptyText="強調しない" disabled={!readSyncOn}
-        onToggle={(v) => app.actions.setUiPrefs(unreadStyleToggle(app.state.uiPrefs, v))} />
+      {UNREAD_STYLE_CHOICES.map(c => (
+        <ToggleRow key={c.value} icon={<RowIcon name="eye" color="purple" />} title={c.label}
+          checked={unreadStylePicked(app.state.commonMailSettings, app.state.uiPrefs).includes(c.value)} disabled={!readSyncOn} className={!readSyncOn ? "opacity-50" : undefined}
+          onChange={() => app.actions.setUiPrefs(unreadStyleToggle(app.state.uiPrefs, c.value))} />
+      ))}
     </SettingsGroup>
   );
 }
@@ -370,9 +372,11 @@ function UnreadStyleGroup({ app }: { app: MailAppHook }) {
 function TalkUnreadStyleGroup({ app }: { app: MailAppHook }) {
   return (
     <SettingsGroup title="未読のメール" footer="メッセージ画面の未読のメールの見せ方です。チャット一覧の未読のチャットの見せ方はホームの設定で別に選べます">
-      <SettingsMultiRow icon={<RowIcon name="eye" color="purple" />} title="未読のメール" options={UNREAD_STYLE_CHOICES}
-        picked={talkUnreadStylePicked(app.state.uiPrefs)} emptyText="強調しない"
-        onToggle={(v) => app.actions.setUiPrefs(talkUnreadStyleToggle(app.state.uiPrefs, v))} />
+      {UNREAD_STYLE_CHOICES.map(c => (
+        <ToggleRow key={c.value} icon={<RowIcon name="eye" color="purple" />} title={c.label}
+          checked={talkUnreadStylePicked(app.state.uiPrefs).includes(c.value)}
+          onChange={() => app.actions.setUiPrefs(talkUnreadStyleToggle(app.state.uiPrefs, c.value))} />
+      ))}
     </SettingsGroup>
   );
 }
