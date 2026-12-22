@@ -532,8 +532,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
               </PickField>
             </div>
             <div className="py-1">
-              <PickField label="カテゴリを設定" value={actions.category ? CATEGORY_NAMES[actions.category] : "指定しない"}>
-                {(close) => <RadioGroup label="カテゴリを設定" value={actions.category ?? ""} onChange={(v) => { setActions(prev => ({ ...prev, category: (v || undefined) as FilterCategory | undefined })); close(); }}
+              <PickField label="カテゴリを指定" value={actions.category ? CATEGORY_NAMES[actions.category] : "指定しない"}>
+                {(close) => <RadioGroup label="カテゴリを指定" value={actions.category ?? ""} onChange={(v) => { setActions(prev => ({ ...prev, category: (v || undefined) as FilterCategory | undefined })); close(); }}
                   options={[{ value: "", label: "指定しない" }, ...FILTER_CATEGORIES.map(c => ({ value: c, label: CATEGORY_NAMES[c] }))]} />}
               </PickField>
             </div>
