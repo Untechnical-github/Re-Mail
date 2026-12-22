@@ -118,7 +118,7 @@ export function useChatList({
     [groupedEmails, chatConfigs, archivedRooms],
   );
 
-  // ピン留めしたチャット・名前を変えたチャットの一覧（設定のリセットの画面で使う）
+  // ピン留めしたチャット・名前を変えたチャットの一覧（リセットの画面で使う）
   const pinnedChats = keysOf(chatConfigs).filter(k => chatConfigs[k]?.isPinned);
   const nameChangedChats = keysOf(chatConfigs).filter(k => isRenamed(chatConfigs[k]));
 

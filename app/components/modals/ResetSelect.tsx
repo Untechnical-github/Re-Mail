@@ -1,48 +1,60 @@
 import { useState } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
-import { Button, Checkbox, SheetFooter, SheetPage } from "../kit";
+import { changedPrefItems, prefsResetPatch } from "../../lib/prefsReset";
+import { ariaChecked } from "../../lib/uiKit";
+import { Button, CheckMark, SettingsGroup, SettingsMultiRow, SheetFooter, SheetPage } from "../kit";
 
-// 設定のリセット（チャットのピン留め・名前変更を元に戻す）の項目選び（README §14.6。共通設定から入る、設定の中の1画面）。
-// 全アカウントのチャットが対象。メッセージのスター（Gmail のスター）は対象にしない。リセットしたら、← と同じく前の画面に戻る
+// リセット（チャットのピン留め・名前変更と、Re:Mail の表示の設定を元に戻す）の項目選び（README §14.6。設定の最後の「リセット」から入る、設定の中の1画面）。
+// 全アカウントのチャットが対象。メッセージのスター（Gmail のスター）は対象にしない。リセットしたら、← と同じく前の画面に戻る。
+// 2026-12-22 本人指示：ピン留め・名前変更・設定の行ごとに、左のチェックボックス（押すと全部選ぶ／全部外す）と、それ以外を押すと∨のモーダルで中身を選ぶ形（SettingsMultiRow）
+type Category = { cat: string; title: string; items: { value: string; label: string }[] };
+
 export function ResetSelect({ app, onBack }: { app: MailAppHook; onBack: () => void }) {
   const { pinnedChats, nameChangedChats } = app.computed;
-  // 選んだ項目（"pin:chat:<room>" / "name:chat:<room>"。executeResetSelection の形）。この画面の中だけで持つ
+  // 選んだ項目（"pin:chat:<room>" / "name:chat:<room>"〔executeResetSelection の形〕・"setting:pref:<id>"〔lib/prefsReset.ts〕）。この画面の中だけで持つ
   const [selected, setSelected] = useState<string[]>([]);
-  const pinChatItems: string[] = pinnedChats;
-  const nameChatItems: string[] = nameChangedChats;
-
-  const key = (category: string, level: string, id: string) => `${category}:${level}:${id}`;
-  const totalCount = pinChatItems.length + nameChatItems.length;
+  const chatItems = (cat: string, rooms: string[]) => rooms.map(c => ({ value: `${cat}:chat:${c}`, label: app.actions.roomDisplayName(c) }));
+  const categories: Category[] = [
+    { cat: "pin", title: "ピン留め", items: chatItems("pin", pinnedChats) },
+    { cat: "name", title: "名前変更", items: chatItems("name", nameChangedChats) },
+    { cat: "setting", title: "設定", items: changedPrefItems(app.state.uiPrefs).map(p => ({ value: `setting:pref:${p.id}`, label: p.label })) },
+  ];
+  // 今ある項目のうち選んでいるもの（リセットなどで消えた項目は数えない）
+  const picked = categories.flatMap(c => c.items.map(i => i.value)).filter(v => selected.includes(v));
   const toggle = (k: string) => setSelected(prev => (prev.includes(k) ? prev.filter(x => x !== k) : [...prev, k]));
+  const setAll = (values: string[], on: boolean) => setSelected(prev => (on ? [...new Set([...prev, ...values])] : prev.filter(x => !values.includes(x))));
 
-  const renderChatRow = (category: string, c: string) => (
-    <Checkbox key={key(category, "chat", c)} className="w-full px-3 rounded-xl hover:bg-hover" label={<span className="truncate block">{app.actions.roomDisplayName(c)}</span>}
-      checked={selected.includes(key(category, "chat", c))} onChange={() => toggle(key(category, "chat", c))} />
-  );
+  const reset = () => {
+    const prefIds = picked.filter(k => k.startsWith("setting:pref:")).map(k => k.slice("setting:pref:".length));
+    if (prefIds.length > 0) app.actions.setUiPrefs(prefsResetPatch(prefIds));
+    app.actions.executeResetSelection(picked.filter(k => !k.startsWith("setting:")));
+    onBack();
+  };
+
   return (
-    <SheetPage title="設定のリセット" onBack={onBack} footer={
+    <SheetPage title="リセット" onBack={onBack} footer={
       <SheetFooter>
-        <Button variant="danger" disabled={selected.length === 0} onClick={() => { app.actions.executeResetSelection(selected); onBack(); }}>
-          リセットする ({selected.length})
-        </Button>
+        <Button variant="danger" disabled={picked.length === 0} onClick={reset}>リセット</Button>
       </SheetFooter>
     }>
-      <p className="text-xs text-muted mb-3">
-        全アカウントのチャットのピン留めと名前変更が対象です（メッセージのスターは Gmail のスターなので、対象外です）
-      </p>
-      <div className="space-y-4">
-        <div>
-          <div className="text-xs font-bold text-muted mb-1.5 px-2">ピン留め（チャットのみ）</div>
-          {pinChatItems.map((c: string) => renderChatRow("pin", c))}
-          {pinChatItems.length === 0 && <div className="text-faint text-xs p-2 px-4">対象はありません</div>}
-        </div>
-        <div className="border-t border-line pt-2">
-          <div className="text-xs font-bold text-muted mb-1.5 px-2">名前変更（チャットのみ）</div>
-          {nameChatItems.map((c: string) => renderChatRow("name", c))}
-          {nameChatItems.length === 0 && <div className="text-faint text-xs p-2 px-4">対象はありません</div>}
-        </div>
-        {totalCount === 0 && <div className="text-faint text-sm p-4 text-center">リセットできる項目がありません</div>}
-      </div>
+      <SettingsGroup footer="ピン留め・名前変更は全アカウントのチャットが対象です（メッセージのスターは Gmail のスターなので、対象外です）。設定は、既定から変えた Re:Mail の表示の設定が対象で、既定に戻します（アカウントごとの設定・Gmail の設定・この端末だけの設定・通知は対象外です）">
+        {categories.map(({ cat, title, items }) => {
+          const values = items.map(i => i.value);
+          const n = values.filter(v => selected.includes(v)).length;
+          const empty = values.length === 0;
+          const state = !empty && n === values.length ? "all" : n > 0 ? "some" : "none";
+          return (
+            <SettingsMultiRow key={cat} title={title} desc={empty ? "対象はありません" : `${values.length}件`} label={title} emptyText="選択なし"
+              options={items} picked={selected} onToggle={toggle} disabled={empty}
+              lead={
+                <button type="button" role="checkbox" aria-checked={ariaChecked(state)} aria-label={`${title}をすべて選ぶ`} disabled={empty}
+                  onClick={() => setAll(values, state !== "all")} className="flex items-center pl-4 disabled:opacity-40">
+                  <CheckMark state={state} />
+                </button>
+              } />
+          );
+        })}
+      </SettingsGroup>
     </SheetPage>
   );
 }

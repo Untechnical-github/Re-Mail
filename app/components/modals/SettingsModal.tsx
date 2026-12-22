@@ -35,8 +35,8 @@ import { MAIL_META_CHOICES, mailMetaPicked, mailMetaToggle } from "../../lib/mai
 import { labelTabDisplayName } from "../../lib/labelTabs";
 import { READ_TIMING_CHOICES, UNREAD_STYLE_CHOICES, isReadSyncOn, readTimingOf, readTimingSettings, type ReadTiming, talkUnreadStylePicked, talkUnreadStyleToggle, unreadStylePicked, unreadStyleToggle } from "../../lib/readSync";
 
-// 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「アカウント」「通知」「ホーム」「メッセージ」「検索」「共通」に入り（設定のリセットは最後に単独。2026-12-21 に画面の動きで分け直し、21:55 の本人指示で「送信」はメッセージの中へ移した）、アカウントごとの画面から「ラベル」「エイリアス」、フィルターはアカウントごとの画面の中に入り、
-// フィルター・タブの編集・設定のリセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
+// 設定（README §14.6）：iOS 風のグループ化リストを、1つのシートの中で画面が進む形で出す。最初の画面（root）から「アカウント」「通知」「ホーム」「メッセージ」「検索」「共通」に入り（リセットは最後に単独。2026-12-21 に画面の動きで分け直し、21:55 の本人指示で「送信」はメッセージの中へ移した）、アカウントごとの画面から「ラベル」「エイリアス」、フィルターはアカウントごとの画面の中に入り、
+// フィルター・タブの編集・リセットも、この中の画面（以前は別のモーダル。2026-12-15 に組み込んだ）。
 // アーカイブ・迷惑メール・ゴミ箱のリストは 2026-12-17 に廃止（場所タブと検索が代わり）。
 // 開いている画面の積み重ねは modal.settingsStack（types/mail.ts の SettingsPage）。1画面進むごとにブラウザの履歴を1つ積み（{ action: "modal", settingsDepth }）、
 // ← はブラウザの戻ると同じ（history.back()。popstate で useMailApp の modalAfterPop が積み重ねを戻った先の深さに揃える）。
@@ -311,9 +311,9 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
           <SettingsRow icon={<RowIcon name="link" color="orange" />} title="検索" desc="検索結果の開き方" onClick={() => push({ page: "search" })} />
           <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="共通" desc="テーマ・文字サイズ・言語・UI・ナビゲーションバーの表示（未読の数）・スクロールで隠す（全画面のヘッダー・ナビゲーションバー・ブラウザのツールバー）" onClick={() => push({ page: "common" })} />
         </SettingsGroup>
-        {/* 設定のリセットは最後に単独で置く（アクションバーから移した）。全アカウントのチャットのピン留め・名前変更を選んで元に戻す（メッセージのスターは対象外） */}
-        <SettingsGroup footer="全アカウントのチャットのピン留めと名前変更を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールは変わりません">
-          <SettingsRow icon={<RowIcon name="reset" color="red" />} title="設定のリセット" desc="リセットする項目を選ぶ" danger onClick={() => push({ page: "reset" })} />
+        {/* リセットは最後に単独で置く（アクションバーから移した。2026-12-22 本人指示で「設定のリセット」から「リセット」に）。全アカウントのチャットのピン留め・名前変更と、Re:Mail の表示の設定を選んで元に戻す（メッセージのスターは対象外） */}
+        <SettingsGroup footer="全アカウントのチャットのピン留めと名前変更、Re:Mail の表示の設定を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールと設定は変わりません">
+          <SettingsRow icon={<RowIcon name="reset" color="red" />} title="リセット" desc="リセットする項目を選ぶ" danger onClick={() => push({ page: "reset" })} />
         </SettingsGroup>
       </div>
     </SheetPage>

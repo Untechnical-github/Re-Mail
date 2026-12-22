@@ -790,8 +790,9 @@ export function SelectRow<T extends string>({ icon, title, desc, value, options,
 
 // 複数選べる行（右に選んでいるものを並べ、押すと MultiPickRow と同じ「モーダルの上のモーダル」でチェックボックスを選ぶ。新たにモーダルが出るので右端は ∨）。
 // 1つだけ選ぶものは SelectRow（ラジオ）。「両方」「なし」の選択肢は作らず、それぞれを選ぶ（2026-12-21 本人指示）。選ぶとすぐ反映し、× と「決定」はこのモーダルだけを閉じる
-export function SettingsMultiRow<T extends string>({ icon, title, desc, options, picked, onToggle, label, emptyText = "なし", footnote, disabled, className }: RowBase & {
-  options: readonly { value: T; label: string }[]; picked: readonly T[]; onToggle: (v: T) => void; label?: string; emptyText?: string; footnote?: ReactNode;
+// lead は行の左に置く、∨とは別に押せる部品（リセットの画面の「全部選ぶ」チェックボックス。2026-12-22）。行のボタンの外に並べる（ボタンを入れ子にしない）
+export function SettingsMultiRow<T extends string>({ icon, title, desc, options, picked, onToggle, label, emptyText = "なし", footnote, disabled, className, lead }: RowBase & {
+  options: readonly { value: T; label: string }[]; picked: readonly T[]; onToggle: (v: T) => void; label?: string; emptyText?: string; footnote?: ReactNode; lead?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
@@ -800,7 +801,12 @@ export function SettingsMultiRow<T extends string>({ icon, title, desc, options,
   const value = options.filter(o => picked.includes(o.value)).map(o => o.label).join("・") || emptyText;
   return (
     <>
-      <SettingsRow icon={icon} title={title} desc={desc} value={value} disabled={disabled} className={className} indicator="modal" onClick={() => setOpen(true)} />
+      {lead ? (
+        <div className="flex items-stretch">
+          {lead}
+          <div className="flex-1 min-w-0"><SettingsRow icon={icon} title={title} desc={desc} value={value} disabled={disabled} className={className} indicator="modal" onClick={() => setOpen(true)} /></div>
+        </div>
+      ) : <SettingsRow icon={icon} title={title} desc={desc} value={value} disabled={disabled} className={className} indicator="modal" onClick={() => setOpen(true)} />}
       {open && (
         <Sheet onClose={close} label={name} z="z-[95]" page portal>
           <SheetHeader title={name} onClose={close} />
