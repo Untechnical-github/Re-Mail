@@ -56,6 +56,19 @@ describe("labelBandItems", () => {
       { id: "m4", accountId: "c@example.com", labelIds: ["Label_1"] },
     ], of)).toEqual([]);
   });
+  // 2026-12-22 16:24 本人指示：設定のラベルごとのトグルでオフにしたラベル（uiPrefs.hiddenBandLabels）は出さない。同じ ID でもアカウントが違えば別
+  it("オフにしたラベルは出さず、accountId の無いメールは既定のアカウントのものとして見る", () => {
+    const emails = [
+      { id: "m3", accountId: "a@example.com", labelIds: ["Label_1", "Label_2"] },
+      { id: "m1", accountId: "b@example.com", labelIds: ["Label_1"] },
+      { id: "m0", labelIds: ["Label_1"] },
+    ];
+    const ofDefault = (acc: string | undefined) => labels[acc || "a@example.com"];
+    expect(labelBandItems(emails, ofDefault, ["label:a%40example.com:Label_1"], "a@example.com").map(i => [i.key, i.messageIds]))
+      .toEqual([["a@example.com:Label_2", ["m3"]], ["b@example.com:Label_1", ["m1"]]]);
+    expect(labelBandItems(emails, ofDefault, [], "a@example.com").map(i => i.messageIds)).toEqual([["m3"], ["m3"], ["m1"], ["m0"]]);
+    expect(sanitizeUiPrefs({ hiddenBandLabels: ["label:a%40example.com:Label_1", "label:x:INBOX", "bad", 1] }).hiddenBandLabels).toEqual(["label:a%40example.com:Label_1"]);
+  });
   it(`ラベルは ${MAX_LABEL_BAND_CHIPS} 個まで`, () => {
     const many = Array.from({ length: MAX_LABEL_BAND_CHIPS + 1 }, (_, i) => label(`Label_${i}`, `L${String(i).padStart(3, "0")}`));
     const items = labelBandItems([{ id: "m1", accountId: "a@example.com", labelIds: many.map(l => l.id) }], () => many);

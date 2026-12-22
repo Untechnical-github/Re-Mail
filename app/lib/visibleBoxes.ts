@@ -13,7 +13,7 @@ export type VisibleBoxes = Record<FindBarBoxKey, boolean>;
 // - hidden：一覧にもトークにも出さず、読み込みボタンも出さない（検索で場所を指定したときと場所タブでは扱える）
 export type BoxDisplayMode = "show" | "button" | "hidden";
 export const BOX_DISPLAY_MODES: readonly BoxDisplayMode[] = ["show", "button", "hidden"];
-export const BOX_DISPLAY_LABELS: Readonly<Record<BoxDisplayMode, string>> = Object.freeze({ show: "普通に表示", button: "ボタン読み込み", hidden: "完全に非表示" });
+export const BOX_DISPLAY_LABELS: Readonly<Record<BoxDisplayMode, string>> = Object.freeze({ show: "表示", button: "ボタンを押して表示", hidden: "非表示" }); // 2026-12-22 本人指示で 普通に表示／ボタン読み込み／完全に非表示 から改名
 export const DEFAULT_BOX_DISPLAY: BoxDisplayMode = "button";
 export type DisplayBoxKey = "archive" | "spam" | "trash";
 export const DISPLAY_BOX_KEYS: readonly DisplayBoxKey[] = ["archive", "spam", "trash"];

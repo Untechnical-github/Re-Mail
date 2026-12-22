@@ -22,7 +22,8 @@ import { isStarred } from "../lib/starred";
 import { anyTalkScrollHide, bandScrollTop, talkBandsOf, talkScrollHideOf } from "../lib/talkBands";
 import { useNavProgress } from "../hooks/useNavProgress";
 import { isImportant, messageUserLabels } from "../lib/gmailLabels";
-import { sentRecipientCounts, receivedRole } from "../lib/composeRecipients";
+import { showsForwardChain, showsRecipients } from "../lib/mailMeta";
+import { MailMetaLine } from "./MailMetaLine";
 import { attachmentCacheKey } from "../lib/attachmentCache";
 import { swipeAxis } from "../lib/accountTabs";
 import { markProgrammaticDocumentScroll } from "../lib/scrollPosition";
@@ -80,6 +81,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   navHidden?: boolean;
 }) {
   const { auth, state, actions, computed } = app;
+  const showForwardChain = showsForwardChain(state.commonMailSettings);
+  const showRecipientsMeta = showsRecipients(state.commonMailSettings);
   // 開いているチャットのトークに出すメール：個人チャット・グループは全メール、ほかのタブはそのタブの対象メールだけ（lib/chatTabEmails.ts）。
   // 検索バーで今フォーカスしている一致箇所のメールは、タブの対象外でも出す（∧∨でそこへスクロールして見せるため。2026-12-17）
   const findTargetId = state.findBarOpen && state.findBarMatchIndex >= 0 ? computed.findBarMatches[state.findBarMatchIndex]?.id : undefined;
@@ -827,15 +830,13 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                               {!isMe && <span className="font-bold text-fg-3">{senderName}</span>}
                               <span className="tabular-nums">{dateText}</span>
                               {showBoxName && <span className="px-1.5 rounded-full bg-sunken text-fg-3">{boxName}</span>}
-                              {/* 宛先の表示設定（共通設定・既定オフ）。送ったメールは人数、受け取ったメールは自分がどの欄で受け取ったか */}
-                              {isMe && state.commonMailSettings.showSentRecipients && (() => {
-                                const counts = sentRecipientCounts(email);
-                                return counts ? <span className="px-1.5 rounded-full bg-sunken text-fg-3">{counts}</span> : null;
-                              })()}
-                              {!isMe && state.commonMailSettings.showReceivedRecipients && (
-                                <span className="px-1.5 rounded-full bg-sunken text-fg-3">{receivedRole(email, actions.myAddressesFor(mailAccount))}</span>
-                              )}
                            </div>
+                           {/* メールの表示（共通設定・既定オフ。2026-12-22 本人指示で時間の横から差出人名の下へ移し、転送元を足した）：転送元と To/Cc/Bcc（MailMetaLine.tsx） */}
+                           {(showForwardChain || showRecipientsMeta) && (
+                             <MailMetaLine email={email} isMe={isMe} myAddresses={actions.myAddressesFor(mailAccount)}
+                               myName={mailAccount.toLowerCase() === (auth.session?.user?.email || "").toLowerCase() ? auth.session?.user?.name || undefined : (state.linkedAccountProfiles as Record<string, { name?: string }> | undefined)?.[mailAccount]?.name}
+                               showForward={showForwardChain} showRecipients={showRecipientsMeta} />
+                           )}
                         </div>
                       </div>
                     );

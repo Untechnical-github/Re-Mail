@@ -1343,7 +1343,7 @@ export function useMailApp() {
   // 重要マーク・ラベルの帯（設定で出すときだけ使う。lib/talkBands.ts）。ラベルは作成済みのユーザーのラベルだけ
   const importantMsgsInChat = uiPrefs.importantBand && selectedSender ? (groupedEmails[selectedSender] || []).filter(e => isListedImportant(e) && isAccountVisible(e.accountId)) : [];
   const labelBandInChat = uiPrefs.labelBand && selectedSender ? labelBandItems((groupedEmails[selectedSender] || []).filter(e => isAccountVisible(e.accountId)),
-    (account) => labelsByAccount[account || session?.user?.email || ""]?.labels) : [];
+    (account) => labelsByAccount[account || session?.user?.email || ""]?.labels, uiPrefs.hiddenBandLabels, session?.user?.email || "") : [];
 
   return {
     auth: { session, status },

@@ -37,19 +37,24 @@ export function homeUnreadCount<K extends string, E extends Pick<Email, "labelId
   return n;
 }
 
-// 設定の∨（2026-12-21 21:55 本人指示。22:10 の本人指示で、∨で開くモーダルの中はそれぞれのチェックボックスにした。「両方」「なし」の選択肢は作らない）。
+// 設定の∨（2026-12-21 21:55 本人指示）。未読の見せ方の∨の中はそれぞれのチェックボックス（22:10 の本人指示。「両方」「なし」の選択肢は作らない）。
+// 既読は 2026-12-22 本人指示で「既読にするタイミング」のラジオボタン（既読にしない／チャットを開く／メールを開く）にした。
 // 保存の形はそのまま（既読は autoReadOnOpenChat / autoReadOnOpenMail、未読の見せ方は unreadBold / unreadAccent）
-export type ReadOnOpen = "chat" | "mail";
-export const READ_ON_OPEN_CHOICES: readonly { value: ReadOnOpen; label: string }[] = [
-  { value: "chat", label: "チャットを開いたら" },
-  { value: "mail", label: "メールを開いたら" },
+export type ReadTiming = "never" | "chat" | "mail";
+export const READ_TIMING_CHOICES: readonly { value: ReadTiming; label: string }[] = [
+  { value: "never", label: "既読にしない" },
+  { value: "chat", label: "チャットを開く" },
+  { value: "mail", label: "メールを開く" },
 ];
-export function readOnOpenPicked(s: ReadSyncSettings | undefined): ReadOnOpen[] {
-  return READ_ON_OPEN_CHOICES.map(c => c.value).filter(v => v === "chat" ? !!s?.autoReadOnOpenChat : !!s?.autoReadOnOpenMail);
+// チャットを開いたら既読にしていれば「チャットを開く」（メールを開いたときだけのほうが遅い）
+export function readTimingOf(s: ReadSyncSettings | undefined): ReadTiming {
+  return s?.autoReadOnOpenChat ? "chat" : s?.autoReadOnOpenMail ? "mail" : "never";
 }
-// 押した1つだけを反転した保存値（もう一方は送らない）
-export function readOnOpenToggle(s: ReadSyncSettings | undefined, v: ReadOnOpen): ReadSyncSettings {
-  return v === "chat" ? { autoReadOnOpenChat: !s?.autoReadOnOpenChat } : { autoReadOnOpenMail: !s?.autoReadOnOpenMail };
+// 選んだタイミングの保存値。「チャットを開く」はメールを開いたときも既読にする（検索結果からメールだけを開いたときも既読になるように）
+export function readTimingSettings(v: ReadTiming): Required<ReadSyncSettings> {
+  return v === "chat" ? { autoReadOnOpenChat: true, autoReadOnOpenMail: true }
+    : v === "mail" ? { autoReadOnOpenChat: false, autoReadOnOpenMail: true }
+    : { autoReadOnOpenChat: false, autoReadOnOpenMail: false };
 }
 
 export type UnreadStyle = "bold" | "accent";

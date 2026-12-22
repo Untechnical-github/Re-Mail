@@ -4,6 +4,7 @@
 import type { Email } from "../types/email";
 import { messageUserLabels, type GmailLabel } from "./gmailLabels";
 import type { UiPrefs } from "./uiPrefs";
+import { labelTabValue } from "./labelTabs";
 
 export type TalkBands = { starred: boolean; important: boolean; labels: boolean; hideOnScroll: boolean };
 
@@ -17,15 +18,19 @@ export const MAX_LABEL_BAND_CHIPS = 50;
 export type LabelBandItem = { key: string; name: string; messageIds: string[] };
 
 // 開いているチャットのメールに付いている、作成済みのユーザーのラベルを、名前の順に1つずつ（同じ名前でもアカウントが違えば別）。
-// messageIds は渡した順（呼ぶ側の並び）のまま。ゴミ箱・迷惑メール・送信直後の仮 ID のメールは数えない（スターの帯と同じ）
+// messageIds は渡した順（呼ぶ側の並び）のまま。ゴミ箱・迷惑メール・送信直後の仮 ID のメールは数えない（スターの帯と同じ）。
+// hidden（uiPrefs.hiddenBandLabels。設定のラベルごとのトグルでオフにしたもの）のラベルは出さない。accountId の無いメールは defaultAccount のもの
 export function labelBandItems(
   emails: readonly Pick<Email, "id" | "labelIds" | "accountId">[],
   labelsOf: (accountId: string | undefined) => readonly GmailLabel[] | undefined,
+  hidden: readonly string[] = [], defaultAccount = "",
 ): LabelBandItem[] {
   const items = new Map<string, LabelBandItem>();
+  const hiddenSet = new Set(hidden);
   for (const e of emails) {
     if (e.id.startsWith("fake-") || e.labelIds?.includes("TRASH") || e.labelIds?.includes("SPAM")) continue;
     for (const l of messageUserLabels(e, labelsOf(e.accountId))) {
+      if (hiddenSet.size > 0 && hiddenSet.has(labelTabValue(e.accountId || defaultAccount, l.id))) continue;
       const key = `${(e.accountId || "").toLowerCase()}:${l.id}`;
       const item = items.get(key);
       if (item) item.messageIds.push(e.id);

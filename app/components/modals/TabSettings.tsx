@@ -1,6 +1,6 @@
 // 設定の「タブ」（README §14.6）：ジェスチャー（一覧の横スライドの動作）と、「上段のタブ」（アドレス）「下段のタブ」（種類）の行（アイコン付き。＞で遷移した画面に一覧を出す。2026-12-18 本人指示）。
 // どれも共通設定（uiPrefs・hiddenTabs・customTabs。どの端末でも同じ）。起動時に開くタブの設定は 2026-12-22 本人指示で廃止（いつも前回のタブ）。
-// 名前は 2026-12-22 本人指示で アドレスタブ→上段のタブ、種類タブ→下段のタブ、横スライドの動作→ジェスチャー。
+// 名前は 2026-12-22 本人指示で アドレスタブ→上段のタブ、種類タブ→下段のタブ、横スライドの動作→ジェスチャー。同日 16:24 の本人指示で 上段のタブバー・下段のタブバー、スター付き→スター。
 // アドレスのタブ・種類のタブは右端の「三」のつまみを上下にドラッグして入れ替えられる（2026-12-18 本人指示。タッチでも動く）。
 // 追加したタブは種類のタブ一覧にほかのタブと同じように並び、右側の編集・削除ボタン（フィルターと同じアイコン）で扱う。
 // 追加は種類のタブ画面の右下の＋ボタン（フィルターの＋ボタンと同じ位置・大きさ）、追加・編集は新たにモーダルを出して開く（TabEdit.tsx の TabEditModal）
@@ -183,9 +183,9 @@ export function TabSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHo
       <SwipeSettings app={app} />
       <SettingsGroup>
         {tabs.length > 1 && (
-          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="上段のタブ" onClick={onAddressTabs} />
+          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="上段のタブバー" onClick={onAddressTabs} />
         )}
-        <SettingsRow icon={<RowIcon name="tabs" color="purple" />} title="下段のタブ" onClick={onKindTabs} />
+        <SettingsRow icon={<RowIcon name="tabs" color="purple" />} title="下段のタブバー" onClick={onKindTabs} />
       </SettingsGroup>
     </>
   );
@@ -194,7 +194,7 @@ export function TabSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHo
 // ジェスチャー＝一覧の横スライドの動作（2026-12-19 本人指示で「横スライドで動かすタブ」を作り変え、同日トグルから「∨」の選択シートに変更。2026-12-22 名前を「ジェスチャー」に）。
 // 一覧の横スライドは1つの動作にしか使えないので、選ぶのは1つ（「何もしない」を含む）。ナビゲーションバーはもともとのUIに無いので
 // 選べず、もともとのUIの端末でナビゲーションバーを選んであるときは、その端末では何もしない（uiPrefs.ts の effectiveSwipeMode）。
-// チャットの操作を選んだときだけ、右・左へスライドしたときの操作（既読・ピン留め・アーカイブ・削除）を選ぶ行を出す
+// 右・左へスライドしたときの操作（既読・ピン留め・アーカイブ・削除）は、チャットの操作を選んだときだけ選べる（ほかのときはグレーアウト）
 function SwipeSettings({ app }: { app: MailAppHook }) {
   const prefs = app.state.uiPrefs;
   const [uiVariant] = useUiVariant();
@@ -205,14 +205,11 @@ function SwipeSettings({ app }: { app: MailAppHook }) {
     <SettingsGroup title="ジェスチャー" footer="チャット一覧を横にスライドしたときの動作です。選べるのは1つだけです">
       <SelectRow icon={<RowIcon name="tabs" color="purple" />} title="ジェスチャー" value={mode} options={options}
         onChange={(v) => app.actions.setUiPrefs({ swipeTabs: v as SwipeTabs })} />
-      {mode === "chat" && (
-        <>
-          <SelectRow icon={<RowIcon name="check" color="blue" />} title="右へスライド" value={prefs.swipeChatRight || DEFAULT_CHAT_SWIPE.right} options={CHAT_SWIPE_ACTION_CHOICES}
-            onChange={(v) => app.actions.setUiPrefs({ swipeChatRight: v as ChatSwipeAction })} />
-          <SelectRow icon={<RowIcon name="check" color="blue" />} title="左へスライド" value={prefs.swipeChatLeft || DEFAULT_CHAT_SWIPE.left} options={CHAT_SWIPE_ACTION_CHOICES}
-            onChange={(v) => app.actions.setUiPrefs({ swipeChatLeft: v as ChatSwipeAction })} />
-        </>
-      )}
+      {/* ジェスチャーがチャットの操作でないときは、非表示ではなくグレーアウト（2026-12-22 本人指示） */}
+      <SelectRow icon={<RowIcon name="check" color="blue" />} title="右へスライド" value={prefs.swipeChatRight || DEFAULT_CHAT_SWIPE.right} options={CHAT_SWIPE_ACTION_CHOICES}
+        disabled={mode !== "chat"} onChange={(v) => app.actions.setUiPrefs({ swipeChatRight: v as ChatSwipeAction })} />
+      <SelectRow icon={<RowIcon name="check" color="blue" />} title="左へスライド" value={prefs.swipeChatLeft || DEFAULT_CHAT_SWIPE.left} options={CHAT_SWIPE_ACTION_CHOICES}
+        disabled={mode !== "chat"} onChange={(v) => app.actions.setUiPrefs({ swipeChatLeft: v as ChatSwipeAction })} />
     </SettingsGroup>
   );
 }
@@ -260,7 +257,7 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
     { key: "forums", label: "フォーラム", hideable: "forums" as HideableTab },
     { key: "updates", label: "新着", hideable: "updates" as HideableTab },
     { key: "otp", label: "OTP", hideable: "otp" as HideableTab },
-    { key: "starred", label: "スター付き", hideable: "starred" as HideableTab },
+    { key: "starred", label: "スター", hideable: "starred" as HideableTab },
     { key: "important", label: "重要", hideable: "important" as HideableTab },
     { key: "unread", label: "未読", hideable: "unread" as HideableTab },
     { key: "draft", label: "下書き", hideable: "draft" as HideableTab },

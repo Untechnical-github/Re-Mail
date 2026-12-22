@@ -51,9 +51,11 @@ export const SYNCED_SETTING_TYPES = {
   mailBodyMode: "mailBodyMode",
   showMailBody: "boolean",
   searchTapAction: "searchTapAction",
-  // 宛先の表示（送ったメールに人数、受け取ったメールに自分の欄。既定はオフ）
+  // 宛先の表示（送ったメールに人数、受け取ったメールに自分の欄。既定はオフ）。2026-12-22 から設定の「メールの表示」の「To/Cc/Bcc」で2つまとめて切り替える（lib/mailMeta.ts）
   showSentRecipients: "boolean",
   showReceivedRecipients: "boolean",
+  // 「メールの表示」の「転送元」（転送メールに「〇〇から転送」を出す。既定はオフ。2026-12-22。lib/mailMeta.ts）
+  showForwardChain: "boolean",
   // アーカイブ・迷惑メール・ゴミ箱のメールの見せ方（show／button〔既定〕／hidden。app/lib/visibleBoxes.ts）
   archiveDisplay: "boxDisplay",
   spamDisplay: "boxDisplay",
@@ -73,11 +75,11 @@ export const SYNCED_SETTING_TYPES = {
 // アカウント設定から共通設定へ移した項目（2026-12-17）。画面はこのまとまりで持つ
 export const COMMON_MAIL_SETTING_KEYS = [
   "alwaysLoadImages", "neverLoadImages", "autoReadOnOpenChat", "autoReadOnOpenMail", "gmailDraftSync", "showMailBody", "mailBodyMode", "searchTapAction",
-  "showSentRecipients", "showReceivedRecipients", "archiveDisplay", "spamDisplay", "trashDisplay",
+  "showSentRecipients", "showReceivedRecipients", "showForwardChain", "archiveDisplay", "spamDisplay", "trashDisplay",
 ] as const;
 export type CommonMailSettings = {
   alwaysLoadImages?: boolean; neverLoadImages?: boolean; autoReadOnOpenChat?: boolean; autoReadOnOpenMail?: boolean; gmailDraftSync?: boolean; showMailBody?: boolean; mailBodyMode?: MailBodyMode; searchTapAction?: SearchTapAction;
-  showSentRecipients?: boolean; showReceivedRecipients?: boolean;
+  showSentRecipients?: boolean; showReceivedRecipients?: boolean; showForwardChain?: boolean;
   archiveDisplay?: BoxDisplayMode; spamDisplay?: BoxDisplayMode; trashDisplay?: BoxDisplayMode;
 };
 

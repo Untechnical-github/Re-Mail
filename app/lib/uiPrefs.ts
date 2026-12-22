@@ -78,6 +78,8 @@ export type UiPrefs = {
   starBand?: boolean;
   importantBand?: boolean;
   labelBand?: boolean;
+  // ラベルの固定バーに出さないラベル（labelTabs.ts の labelTabValue。設定のラベルごとのトグル。2026-12-22 本人指示。無いラベルは出す）
+  hiddenBandLabels?: string[];
   hideBandsOnScroll?: boolean;
   // メッセージ画面の入力欄もスクロールで隠す（talkBands.ts の talkScrollHideOf。2026-12-21。既定オフ）。
   // ヘッダーの hideTalkHeaderOnScroll は 2026-12-22 に「共通」の「ヘッダー」（scrollHide.ts の homeHeader）へまとめて廃止し、残っていても読まずに捨てる
@@ -127,6 +129,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   const order = strList(o.accountTabOrder, () => true, 256); if (order) out.accountTabOrder = order;
   const hidden = strList(o.hiddenAccountTabs, () => true, 256); if (hidden) out.hiddenAccountTabs = hidden;
   const kindOrder = strList(o.kindTabOrder, isKindTabKey, 256); if (kindOrder) out.kindTabOrder = kindOrder;
+  const hiddenBandLabels = strList(o.hiddenBandLabels, s => /^label:[^:]+:Label_[0-9]{1,20}$/.test(s), 256); if (hiddenBandLabels) out.hiddenBandLabels = hiddenBandLabels;
   const hiddenSenders = strList(o.hiddenSenderAddresses, s => SENDER_KEY_RE.test(s), 256); if (hiddenSenders) out.hiddenSenderAddresses = [...new Set(hiddenSenders.map(s => s.toLowerCase()))];
   // 以前の hideFromPersonal（個人チャットに表示）は 2026-12-18 に廃止。読まずに捨て、次回保存で消える
   return out;

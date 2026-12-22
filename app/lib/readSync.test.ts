@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { READ_ON_OPEN_CHOICES, UNREAD_STYLE_CHOICES, homeUnreadCount, isReadSyncOn, readOnOpenPicked, readOnOpenToggle, showsChatUnreadCount, showsNavUnreadCount, showsUnreadAccent, showsUnreadBold, showsTalkUnreadAccent, showsTalkUnreadBold, talkUnreadStylePicked, talkUnreadStyleToggle, unreadStylePicked, unreadStyleToggle } from "./readSync";
+import { READ_TIMING_CHOICES, UNREAD_STYLE_CHOICES, homeUnreadCount, isReadSyncOn, readTimingOf, readTimingSettings, showsChatUnreadCount, showsNavUnreadCount, showsUnreadAccent, showsUnreadBold, showsTalkUnreadAccent, showsTalkUnreadBold, talkUnreadStylePicked, talkUnreadStyleToggle, unreadStylePicked, unreadStyleToggle } from "./readSync";
 import { sanitizeUiPrefs } from "./uiPrefs";
 
 // 2026-12-21 本人指示：未読の太字・アクションバーの「既読」・未読の数は Gmail と既読を同期しているときだけ。送信元は「送信」の中の「送信元」から開く
@@ -34,17 +34,21 @@ describe("既読の同期", () => {
     expect(sanitizeUiPrefs({ unreadBold: false, unreadAccent: true, x: 1 })).toEqual({ unreadBold: false, unreadAccent: true });
   });
 
-  // 2026-12-21 22:10 本人指示：∨で開くモーダルの中は、複数選べるものはそれぞれのチェックボックス（「両方」「なし」の選択肢は作らない）
-  it("既読の∨は「チャットを開いたら」「メールを開いたら」の2つだけで、押した1つだけを反転して保存する（保存の形は変えない）", () => {
-    expect(READ_ON_OPEN_CHOICES.map(c => c.value)).toEqual(["chat", "mail"]);
-    expect(readOnOpenPicked(undefined)).toEqual([]);
-    expect(readOnOpenPicked({})).toEqual([]);
-    expect(readOnOpenPicked({ autoReadOnOpenChat: true })).toEqual(["chat"]);
-    expect(readOnOpenPicked({ autoReadOnOpenMail: true })).toEqual(["mail"]);
-    expect(readOnOpenPicked({ autoReadOnOpenChat: true, autoReadOnOpenMail: true })).toEqual(["chat", "mail"]);
-    expect(readOnOpenToggle(undefined, "chat")).toEqual({ autoReadOnOpenChat: true });
-    expect(readOnOpenToggle({ autoReadOnOpenChat: true, autoReadOnOpenMail: true }, "mail")).toEqual({ autoReadOnOpenMail: false });
-    expect(isReadSyncOn({ autoReadOnOpenChat: false, ...readOnOpenToggle({ autoReadOnOpenMail: true }, "mail") })).toBe(false);
+  // 2026-12-22 16:24 本人指示：「Gmail でも既読にする」のチェックボックスを「既読にするタイミング」のラジオボタン（既読にしない／チャットを開く／メールを開く）に
+  it("既読にするタイミングは3つのうち1つで、保存の形（autoReadOnOpenChat / autoReadOnOpenMail）は変えない", () => {
+    expect(READ_TIMING_CHOICES.map(c => c.label)).toEqual(["既読にしない", "チャットを開く", "メールを開く"]);
+    expect(readTimingOf(undefined)).toBe("never");
+    expect(readTimingOf({})).toBe("never");
+    expect(readTimingOf({ autoReadOnOpenChat: true })).toBe("chat");
+    expect(readTimingOf({ autoReadOnOpenMail: true })).toBe("mail");
+    expect(readTimingOf({ autoReadOnOpenChat: true, autoReadOnOpenMail: true })).toBe("chat");
+    expect(readTimingSettings("never")).toEqual({ autoReadOnOpenChat: false, autoReadOnOpenMail: false });
+    expect(readTimingSettings("chat")).toEqual({ autoReadOnOpenChat: true, autoReadOnOpenMail: true });
+    expect(readTimingSettings("mail")).toEqual({ autoReadOnOpenChat: false, autoReadOnOpenMail: true });
+    for (const c of READ_TIMING_CHOICES) {
+      expect(readTimingOf(readTimingSettings(c.value))).toBe(c.value);
+      expect(isReadSyncOn(readTimingSettings(c.value))).toBe(c.value !== "never");
+    }
   });
 
   it("未読の見せ方の∨は「太字で表示する」「アクセントカラーで囲む」の2つだけで、同期していなければどちらも選んでいない表示", () => {
@@ -101,11 +105,15 @@ describe("画面のつなぎ", () => {
     expect(nav).toContain('listForChatTab("unread", ALL_ACCOUNT_TAB)');
   });
 
-  it("送信元に表示するアドレスは「送信」の中の「送信元」から開く画面に出す", () => {
+  // 2026-12-22 16:24 本人指示で「送信元」→「宛先」、「送信元に表示するアドレス」→「宛先に表示するアドレス」に改名
+  it("宛先に表示するアドレスは「送信」の中の「宛先」から開く画面に出す", () => {
     const s = read("app/components/modals/SettingsModal.tsx");
     expect(s).toContain('onSenders={() => push({ page: "senders" })}');
-    expect(s).toContain('top.page === "senders") return <SheetPage title="送信元"');
+    expect(s).toContain('top.page === "senders") return <SheetPage title="宛先"');
+    expect(s).toContain('<SettingsGroup title="宛先に表示するアドレス"');
     const send = s.slice(s.indexOf("function SendSettings"), s.indexOf("function CommonSettings"));
+    expect(send).toContain('title="宛先" desc=');
+    expect(send).toContain('title="Enterキーで送信する"');
     expect(send).not.toContain("<SenderSettings");
     expect(s).toContain('title="ナビゲーションバーのホームに表示する"');
     expect(s).toContain('title="チャットの横に表示する"');
@@ -135,7 +143,10 @@ describe("画面のつなぎ", () => {
     expect(message).not.toContain('title="未読の数"');
     expect(home).toContain("<UnreadStyleGroup app={app} />");
     expect(message).toContain("<TalkUnreadStyleGroup app={app} />");
-    expect(message).toMatch(/<SettingsMultiRow icon=\{<RowIcon [^}]*\} title="Gmail でも既読にする" options=\{READ_ON_OPEN_CHOICES\}/);
+    expect(message).toMatch(/<SelectRow icon=\{<RowIcon [^}]*\} title="既読にするタイミング" value=\{readTimingOf\(app\.state\.commonMailSettings\)\} options=\{READ_TIMING_CHOICES\}/);
+    expect(message).not.toContain('title="Gmail でも既読にする"');
+    // 2026-12-22 16:24 本人指示でメッセージの「未読の見せ方」「未読メールの見せ方」は「未読のメール」に改名
+    expect(s.slice(s.indexOf("function TalkUnreadStyleGroup"), s.indexOf("function MessageSettings"))).toMatch(/<SettingsGroup title="未読のメール"[\s\S]*<SettingsMultiRow icon=\{<RowIcon [^}]*\} title="未読のメール" options=\{UNREAD_STYLE_CHOICES\}/);
     // 2026-12-22 本人指示でホームの「未読の見せ方」は「未読のチャット」に改名
     expect(home + s.slice(s.indexOf("function UnreadStyleGroup"), s.indexOf("function TalkUnreadStyleGroup"))).toMatch(/<SettingsMultiRow icon=\{<RowIcon [^}]*\} title="未読のチャット" options=\{UNREAD_STYLE_CHOICES\}/);
     expect(s).not.toContain("<Checkbox");

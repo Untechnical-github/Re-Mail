@@ -6,7 +6,7 @@ import type { TabEmailFilter } from "./chatTabEmails";
 
 export const BUILTIN_SEARCH_TABS = [
   ["individual", "メイン"], ["archive", "アーカイブ"], ["spam", "迷惑メール"], ["trash", "ゴミ箱"], ["promotions", "プロモーション"], ["social", "ソーシャル"], ["forums", "フォーラム"], ["updates", "新着"],
-  ["otp", "OTP"], ["starred", "スター付き"], ["important", "重要"], ["unread", "未読"], 
+  ["otp", "OTP"], ["starred", "スター"], ["important", "重要"], ["unread", "未読"], 
 ] as const;
 
 export type SearchTabChoice = { value: string; label: string };
