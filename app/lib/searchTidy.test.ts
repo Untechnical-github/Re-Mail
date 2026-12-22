@@ -156,11 +156,22 @@ describe("7. カテゴリ→タブ（検索だけ）・スター・重要マー�
     expect(s).toContain("tabs: pickedTabs");
     expect(s).toContain("|| pickedTabs.length > 0");
   });
-  it("タブの条件は別のモーダルで開き、検索画面と同じUI（TabConditionForm）で編集する", () => {
+  it("タブの条件の編集は別のモーダル、追加は下に展開し、どちらも検索画面と同じUI（TabConditionForm）", () => {
     const t = read("app/components/modals/TabEdit.tsx");
     expect(t).toContain("<TabConditionForm value={draft} onChange={setDraft} ownAddressOptions={ownOptions} />");
     expect(t).toContain("open={setIndex !== null}");
-    expect(t).toContain('label={setIndex === "new" ? "条件を追加" : "条件を編集"}');
+    expect(t).toContain('label="条件を編集"');
+    expect(t).not.toContain("条件を追加");
+    // 2026-12-22：追加はフィルターの条件と同じ開閉の見出し（kit の CollapsibleSection）で下に展開する。追加を押さずに保存しても入力中のセットを含める
+    expect(t).toContain("<TabConditionForm value={newSet}");
+    expect(t).toContain("const conditions = { ...withPending,");
+    const ed = read("app/components/modals/AdvancedConditionsEditor.tsx");
+    const list = ed.slice(ed.indexOf("export function ConditionSetList"));
+    expect(list).toContain("<CollapsibleSection title=\"条件セットを追加\"");
+    expect(list).not.toContain("onAdd");
+    expect(read("app/components/modals/FilterTool.tsx")).not.toContain("function CollapsibleSection");
+    // タブの名前はほかの画面と同じ見出し付きの入力欄（kit の InputField）
+    expect(t).toContain('<InputField label="タブの名前"');
   });
 });
 

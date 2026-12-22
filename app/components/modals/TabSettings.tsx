@@ -1,5 +1,6 @@
-// 設定の「タブ」（README §14.6）：起動時のタブ・横スライドの動作と、「アドレスのタブ」「種類のタブ」の行（アイコン付き。＞で遷移した画面に一覧を出す。2026-12-18 本人指示）。
-// どれも共通設定（uiPrefs・hiddenTabs・customTabs。どの端末でも同じ）。
+// 設定の「タブ」（README §14.6）：ジェスチャー（一覧の横スライドの動作）と、「上段のタブ」（アドレス）「下段のタブ」（種類）の行（アイコン付き。＞で遷移した画面に一覧を出す。2026-12-18 本人指示）。
+// どれも共通設定（uiPrefs・hiddenTabs・customTabs。どの端末でも同じ）。起動時に開くタブの設定は 2026-12-22 本人指示で廃止（いつも前回のタブ）。
+// 名前は 2026-12-22 本人指示で アドレスタブ→上段のタブ、種類タブ→下段のタブ、横スライドの動作→ジェスチャー。
 // アドレスのタブ・種類のタブは右端の「三」のつまみを上下にドラッグして入れ替えられる（2026-12-18 本人指示。タッチでも動く）。
 // 追加したタブは種類のタブ一覧にほかのタブと同じように並び、右側の編集・削除ボタン（フィルターと同じアイコン）で扱う。
 // 追加は種類のタブ画面の右下の＋ボタン（フィルターの＋ボタンと同じ位置・大きさ）、追加・編集は新たにモーダルを出して開く（TabEdit.tsx の TabEditModal）
@@ -9,10 +10,10 @@ import type { AccountTab } from "../../lib/accountTabs";
 import { customTabName, customTabValue, MAX_CUSTOM_TABS, type CustomTab, type HideableTab } from "../../lib/customTabs";
 import { labelTabDisplayName } from "../../lib/labelTabs";
 import { contactTabDisplayName } from "../../lib/contactTabs";
-import { CHAT_SWIPE_ACTION_CHOICES, DEFAULT_CHAT_SWIPE, SWIPE_TABS_CHOICES, STARTUP_TAB_CHOICES, orderByKeys, reorderKeys, type ChatSwipeAction, type StartupTab, type SwipeTabs } from "../../lib/uiPrefs";
+import { CHAT_SWIPE_ACTION_CHOICES, DEFAULT_CHAT_SWIPE, SWIPE_TABS_CHOICES, orderByKeys, reorderKeys, type ChatSwipeAction, type SwipeTabs } from "../../lib/uiPrefs";
 import { useUiVariant } from "../../hooks/useUiVariant";
 import { clampDragOffset, dragRowShift, dragTargetIndex } from "../../lib/sortableDrag";
-import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SheetNavContext, SwitchMark, ToggleRow } from "../kit";
+import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SheetNavContext, Toggle } from "../kit";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { TabEditModal } from "./TabEdit";
 import { DeleteConfirmModal } from "./ConfirmModals";
@@ -174,38 +175,23 @@ function SortableRows<T>({ items, keyOf, onReorder, render }: {
 
 type KindRow = { key: string; label: string; hideable?: HideableTab; custom?: CustomTab };
 
-// 表示する／しないの切り替え（2026-12-18 本人指示でチェックボックスからトグルへ。保存値・意味は同じ）
-function DisplayToggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (next: boolean) => void }) {
-  return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
-      className="flex items-center justify-between gap-3 min-h-tap py-1 text-left text-sm text-fg-2">
-      <span>{label}</span>
-      <SwitchMark checked={checked} />
-    </button>
-  );
-}
-
-// 「タブ」画面：起動時・横スライドの動作と、「アドレスのタブ」「種類のタブ」への行（＞で遷移。2026-12-18）
+// 「タブ」画面：ジェスチャーと、「上段のタブ」「下段のタブ」への行（＞で遷移。2026-12-18）
 export function TabSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; onAddressTabs: () => void; onKindTabs: () => void }) {
-  const prefs = app.state.uiPrefs;
   const tabs = app.state.accountTabs as AccountTab[];
   return (
     <>
-      <SettingsGroup>
-        <SelectRow icon={<RowIcon name="tabs" color="blue" />} title="起動時に開くタブ" value={prefs.startupTab || "last"} options={STARTUP_TAB_CHOICES} onChange={(v) => app.actions.setUiPrefs({ startupTab: v as StartupTab })} />
-      </SettingsGroup>
       <SwipeSettings app={app} />
       <SettingsGroup>
         {tabs.length > 1 && (
-          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="アドレスのタブ" onClick={onAddressTabs} />
+          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="上段のタブ" onClick={onAddressTabs} />
         )}
-        <SettingsRow icon={<RowIcon name="tabs" color="purple" />} title="種類のタブ" onClick={onKindTabs} />
+        <SettingsRow icon={<RowIcon name="tabs" color="purple" />} title="下段のタブ" onClick={onKindTabs} />
       </SettingsGroup>
     </>
   );
 }
 
-// 横スライドの動作（2026-12-19 本人指示で「横スライドで動かすタブ」を作り変え、同日トグルから「∨」の選択シートに変更）。
+// ジェスチャー＝一覧の横スライドの動作（2026-12-19 本人指示で「横スライドで動かすタブ」を作り変え、同日トグルから「∨」の選択シートに変更。2026-12-22 名前を「ジェスチャー」に）。
 // 一覧の横スライドは1つの動作にしか使えないので、選ぶのは1つ（「何もしない」を含む）。ナビゲーションバーはもともとのUIに無いので
 // 選べず、もともとのUIの端末でナビゲーションバーを選んであるときは、その端末では何もしない（uiPrefs.ts の effectiveSwipeMode）。
 // チャットの操作を選んだときだけ、右・左へスライドしたときの操作（既読・ピン留め・アーカイブ・削除）を選ぶ行を出す
@@ -216,8 +202,8 @@ function SwipeSettings({ app }: { app: MailAppHook }) {
   const mode: SwipeTabs = prefs.swipeTabs || "address";
   const options = SWIPE_TABS_CHOICES.map(o => (o.value === "nav" && legacy ? { ...o, label: `${o.label}（新しいUIだけ）`, text: o.label, disabled: true } : o));
   return (
-    <SettingsGroup title="横スライドの動作" footer="チャット一覧を横にスライドしたときの動作です。選べるのは1つだけです">
-      <SelectRow icon={<RowIcon name="tabs" color="purple" />} title="横スライドの動作" value={mode} options={options}
+    <SettingsGroup title="ジェスチャー" footer="チャット一覧を横にスライドしたときの動作です。選べるのは1つだけです">
+      <SelectRow icon={<RowIcon name="tabs" color="purple" />} title="ジェスチャー" value={mode} options={options}
         onChange={(v) => app.actions.setUiPrefs({ swipeTabs: v as SwipeTabs })} />
       {mode === "chat" && (
         <>
@@ -231,7 +217,8 @@ function SwipeSettings({ app }: { app: MailAppHook }) {
   );
 }
 
-// アドレスのタブ一覧（並び替え・タブに表示）
+// 上段（アドレス）のタブ一覧（並び替え・タブに表示）。
+// タブに表示のトグルは「タブに表示」の文字を出さず、アドレス／名前の右に置く（2026-12-22 本人指示。長いアドレスはトグルに被らないよう折り返す）
 export function AddressTabSettings({ app }: { app: MailAppHook }) {
   const prefs = app.state.uiPrefs;
   const tabs = app.state.accountTabs as AccountTab[];
@@ -242,15 +229,10 @@ export function AddressTabSettings({ app }: { app: MailAppHook }) {
         onReorder={keys => app.actions.setUiPrefs({ accountTabOrder: keys })}
         render={(t, handle) => (
           <div className="flex pl-4 pr-1 py-2">
-            <div className="flex-1 min-w-0 pr-3">
-              <div className="flex items-center min-h-11">
-                <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={t.address}>{t.address}</div>
-              </div>
-              {/* トグルは種類のタブのトグルと同じ位置（名前の下、同じ列の幅。2026-12-18） */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5">
-                <DisplayToggle label="タブに表示" checked={!hiddenAcc.includes(t.key)}
-                  onChange={on => app.actions.setUiPrefs({ hiddenAccountTabs: on ? hiddenAcc.filter(k => k !== t.key) : [...hiddenAcc, t.key] })} />
-              </div>
+            <div className="flex-1 min-w-0 pr-3 flex items-center gap-3 min-h-11">
+              <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={t.address}>{t.address}</div>
+              <Toggle label={`${t.address}をタブに表示`} checked={!hiddenAcc.includes(t.key)}
+                onChange={on => app.actions.setUiPrefs({ hiddenAccountTabs: on ? hiddenAcc.filter(k => k !== t.key) : [...hiddenAcc, t.key] })} />
             </div>
             {/* 縦の境界線の右側、欄の上下中央に「三」を置く（2026-12-18） */}
             <div className="border-l border-line flex items-center pl-1">{handle}</div>
@@ -260,7 +242,7 @@ export function AddressTabSettings({ app }: { app: MailAppHook }) {
   );
 }
 
-// 種類のタブ一覧（並び替え・タブに表示・追加したタブの編集と削除）。
+// 下段（種類）のタブ一覧（並び替え・タブに表示・追加したタブの編集と削除）。トグルは上段と同じく名前の右（2026-12-22）。
 // 追加は右下の＋ボタン（フィルターの＋ボタンと同じ位置・大きさ。2026-12-18）
 export function KindTabSettings({ app }: { app: MailAppHook }) {
   const prefs = app.state.uiPrefs;
@@ -296,20 +278,15 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
           onReorder={keys => app.actions.setUiPrefs({ kindTabOrder: keys })}
           render={(k, handle) => (
             <div className="flex pl-4 pr-1 py-2">
-              <div className="flex-1 min-w-0 pr-3">
-                {/* タブ名の文字・編集・削除ボタンは同じ高さで揃える（2026-12-18） */}
-                <div className="flex items-center gap-1 min-h-11">
-                  <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={k.label}>{k.label}</div>
-                  {/* 追加したタブはフィルターと同じく右側に編集・削除ボタン（2026-12-18） */}
-                  {k.custom && <IconAction label="編集" onClick={() => setEditing(k.custom!)}><EditIcon className={ACTION_BAR_ICON} /></IconAction>}
-                  {k.custom && <IconAction label="削除" danger onClick={() => setDeleteTarget(k.custom!)}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>}
-                </div>
-                {/* トグルは境界線の分だけ左に寄せる（2026-12-18） */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5">
-                  {k.hideable && (
-                    <DisplayToggle label="タブに表示" checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
-                  )}
-                </div>
+              {/* タブ名の文字・編集・削除ボタン・トグルは同じ高さで揃える（2026-12-18） */}
+              <div className="flex-1 min-w-0 pr-3 flex items-center gap-1 min-h-11">
+                <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={k.label}>{k.label}</div>
+                {/* 追加したタブはフィルターと同じく右側に編集・削除ボタン（2026-12-18） */}
+                {k.custom && <IconAction label="編集" onClick={() => setEditing(k.custom!)}><EditIcon className={ACTION_BAR_ICON} /></IconAction>}
+                {k.custom && <IconAction label="削除" danger onClick={() => setDeleteTarget(k.custom!)}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>}
+                {k.hideable && (
+                  <Toggle className="ml-2" label={`${k.label}をタブに表示`} checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
+                )}
               </div>
               {/* 縦の境界線の右側、欄の上下中央に「三」を置く（2026-12-18） */}
               <div className="border-l border-line flex items-center pl-1">{handle}</div>

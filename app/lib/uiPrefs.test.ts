@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { startupAccountTab, sanitizeUiPrefs, effectiveSwipeMode, compareBySort, sortFactsOf, orderAccountTabs, orderByKeys, reorderKeys, moveTabKey, resolveTheme, resolveLanguage, type SortFacts } from "./uiPrefs";
+import { sanitizeUiPrefs, effectiveSwipeMode, compareBySort, sortFactsOf, orderAccountTabs, orderByKeys, reorderKeys, moveTabKey, resolveTheme, resolveLanguage, type SortFacts } from "./uiPrefs";
 
 const f = (o: Partial<SortFacts>): SortFacts => ({ unread: false, starred: false, important: false, latest: 0, ...o });
 
 describe("sanitizeUiPrefs", () => {
   it("決まった値だけ残す", () => {
-    expect(sanitizeUiPrefs({ chatSort: "unread", theme: "light", fontSize: "large", enterToSend: true, linkPreview: true, startupTab: "main" }))
-      .toEqual({ chatSort: "unread", theme: "light", fontSize: "large", enterToSend: true, linkPreview: true, startupTab: "main" });
+    expect(sanitizeUiPrefs({ chatSort: "unread", theme: "light", fontSize: "large", enterToSend: true, linkPreview: true }))
+      .toEqual({ chatSort: "unread", theme: "light", fontSize: "large", enterToSend: true, linkPreview: true });
     expect(sanitizeUiPrefs({ language: "ja" })).toEqual({ language: "ja" });
     expect(sanitizeUiPrefs({ language: "system" })).toEqual({ language: "system" });
     expect(sanitizeUiPrefs({ language: "xx" })).toEqual({});
@@ -103,14 +103,9 @@ describe("テーマ", () => {
   });
 });
 
-describe("起動時のタブ", () => {
-  it("前回（既定）・すべて・メインのアドレス。起動のあとに選んだら選んだタブ", () => {
-    expect(startupAccountTab(undefined, "a@example.com b@example.com", "a@example.com", false)).toBe("a@example.com b@example.com");
-    expect(startupAccountTab("last", "x", "a@example.com", false)).toBe("x");
-    expect(startupAccountTab("all", "x", "a@example.com", false)).toBe("all");
-    expect(startupAccountTab("main", "x", "A@Example.com", false)).toBe("a@example.com a@example.com");
-    expect(startupAccountTab("main", "x", "", false)).toBe("x");
-    expect(startupAccountTab("all", "x", "a@example.com", true)).toBe("x");
+describe("起動時のタブ（廃止）", () => {
+  it("以前の startupTab は残っていても捨てる", () => {
+    expect(sanitizeUiPrefs({ startupTab: "main", theme: "light" })).toEqual({ theme: "light" });
   });
 });
 

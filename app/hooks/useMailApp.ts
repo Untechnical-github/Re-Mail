@@ -51,7 +51,7 @@ import { useGmailFilters } from "./useGmailFilters";
 import { useGmailSettings } from "./useGmailSettings";
 import { isListedCategory, isListedOtpCached, type CategoryTab } from "../lib/otpDetect";
 import { sortRoomsByTabLatest } from "../lib/chatTabEmails";
-import { orderAccountTabs, startupAccountTab, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
+import { orderAccountTabs, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
@@ -268,8 +268,6 @@ export function useMailApp() {
     if (typeof window === "undefined") return "";
     try { return localStorage.getItem(ACCOUNT_TAB_STORAGE_KEY) || ""; } catch { return ""; }
   });
-  // 起動のあとにタブを選んだか（選んだら、起動時のタブの設定ではなく選んだタブを使う）
-  const [startupChosen, setStartupChosen] = useState(false);
   const allAccountEmails = [session?.user?.email || "", ...linkedAccounts].filter(Boolean);
   // リフレッシュトークンが失効し再連携が必要な連携アカウント（linkedAccountsの部分集合）。
   // トークンリフレッシュに失敗しても連携アカウントのフェッチは黙ってスキップされるだけなので、
@@ -356,8 +354,8 @@ export function useMailApp() {
   const { sendAsByAccount, setSendAsByAccount, sendAsFailed, applySendAsPatch, myAddressesFor, getSendAs, ensureSendAs, ownBooks, ownBookFor, ownAddressesFor } = useSendAs({ sessionEmail: session?.user?.email || "", openRoomAccount, sendAsAccountsKey, accountSettings, linkedAccountsLoaded });
   // チャット一覧の上のタブの並び（アカウントごとに主アドレス → sendAs の別名・受信専用アドレス。app/lib/accountTabs.ts）
   // 並びは共通設定 uiPrefs.accountTabOrder の順（無いタブは後ろに元の順）。隠したタブ（hiddenAccountTabs）はタブバーにだけ出さない（「すべて」には入る）
-  // 起動時のタブ（共通設定 uiPrefs.startupTab。前回のタブ＝この端末に保存したタブ〔既定〕・すべて・メインのアドレス）。隠したタブなら「すべて」
-  const startupSaved = startupAccountTab(uiPrefs.startupTab, savedAccountTab, session?.user?.email || "", startupChosen);
+  // 起動時は前回のタブ（この端末に保存したタブ）。隠したタブなら「すべて」。起動時に開くタブの設定は 2026-12-22 本人指示で廃止
+  const startupSaved = savedAccountTab;
   // 保存してあった別名（sendAs）のタブは、sendAs が読めるまでは並びに無い。そのままだと主アドレスのタブ（すべて）から切り替わって見えるので、
   // 読めるまでは（読めなかったときも含め、読み終えるまで）保存してあったタブをそのまま並べる。読めて無かったら外れ、今ある並びに合わせ直す
   const pendingTab = parseAccountTabKey(startupSaved);
@@ -857,7 +855,6 @@ export function useMailApp() {
     const el = document.querySelector(CHAT_LIST_SCROLL_SELECTOR);
     if (el) accountTabScrollRef.current[`${activeAccountTab}\n${activeChatTab}`] = scrollTopOf(el as HTMLElement);
     setSavedAccountTab(next);
-    setStartupChosen(true);
     try { localStorage.setItem(ACCOUNT_TAB_STORAGE_KEY, next); } catch { /* 保存できない環境では、この画面の間だけ覚える */ }
     if (!keepSelected && selectedSender && !isRoomVisibleIn(next, selectedSender)) {
       setSelectedSender(null);

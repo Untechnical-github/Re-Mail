@@ -529,6 +529,20 @@ export function PickField({ label, value, children, footnote, heading = true, cl
   );
 }
 
+// ---- 見出し付きの1行の入力欄（PickField の入力版。見出し・欄・注記の形を PickField と同じにする。2026-12-22 本人指示でタブの名前に使う） ----
+export function InputField({ label, value, onChange, placeholder, maxLength, footnote, className }: {
+  label: string; value: string; onChange: (v: string) => void; placeholder?: string; maxLength?: number; footnote?: ReactNode; className?: string;
+}) {
+  const id = useId();
+  return (
+    <div className={className}>
+      <label htmlFor={id} className="block text-xs font-bold text-muted mb-1">{label}</label>
+      <input id={id} type="text" value={value} maxLength={maxLength} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={FIELD_INPUT} />
+      {footnote && <div className="text-[11px] text-faint mt-1">{footnote}</div>}
+    </div>
+  );
+}
+
 // 選択肢の左にチェックボックスを並べた一覧（PickField の中身。長い値も折り返す）。最後に残った1つは外せない（lib/searchPick.ts）。
 // allowEmpty なら全部外せる（設定の複数選択の∨。SettingsMultiRow）
 export function CheckList<T extends string>({ options, picked, onToggle, label, allowEmpty = false }: { options: readonly { value: T; label: ReactNode }[]; picked: readonly T[]; onToggle: (v: T) => void; label: string; allowEmpty?: boolean }) {
@@ -701,6 +715,26 @@ export function RowIcon({ name }: { name: RowIconName; color?: RowIconColor }) {
 
 // 行の右端の印（2026-12-18 本人指示で統一）：同じモーダルの中で画面が進むときは ＞、新たにモーダルが表示されるときは ∨
 const Chevron = () => <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0 text-faint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3l5 5-5 5" /></svg>;
+// 開閉できる見出し（フィルターの条件・アクション、タブの条件セットの追加。設定画面の行のような、丸いアイコン・見出し・説明・∨／∧。閉じても中身は保持する。
+// 2026-12-17 に FilterTool で作り、2026-12-22 本人指示でタブの条件セットの追加にも使うため kit へ移した）
+export function CollapsibleSection({ title, desc, icon, color, open, onToggle, disabled, className, children }: {
+  title: string; desc: string; icon: RowIconName; color: RowIconColor; open: boolean; onToggle: () => void; disabled?: boolean; className?: string; children: ReactNode;
+}) {
+  return (
+    <div className={cx("bg-surface rounded-card border border-line overflow-hidden", className)}>
+      <button type="button" aria-expanded={open} onClick={onToggle} disabled={disabled}
+        className="w-full flex items-center gap-3 px-4 py-3 text-left transition hover:bg-hover focus-visible:bg-hover disabled:opacity-40 disabled:pointer-events-none">
+        <span className="[&>span]:w-11! [&>span]:h-11! [&>span]:rounded-full! [&_svg]:w-6! [&_svg]:h-6!"><RowIcon name={icon} color={color} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-bold text-fg">{title}</span>
+          <span className="block text-xs text-faint leading-relaxed mt-0.5">{desc}</span>
+        </span>
+        <svg aria-hidden="true" viewBox="0 0 20 20" className={`w-5 h-5 flex-shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8l5 5 5-5" /></svg>
+      </button>
+      <div className={open ? "space-y-4 px-4 pb-4 pt-1 border-t border-line" : "hidden"}>{children}</div>
+    </div>
+  );
+}
 export const ChevronDown = ({ open = false }: { open?: boolean }) => <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("w-4 h-4 flex-shrink-0 text-faint transition-transform", open && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6l5 5 5-5" /></svg>;
 
 type RowBase = { icon?: ReactNode; title: ReactNode; desc?: ReactNode; danger?: boolean; disabled?: boolean; className?: string };

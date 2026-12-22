@@ -9,8 +9,7 @@ export type FontSize = "small" | "normal" | "large";
 // "system" は「デフォルト」＝システム（ブラウザ）の言語に合わせる。実際に使う言語は resolveLanguage で決める
 export type Language = "system" | "ja";
 export type ResolvedLanguage = Exclude<Language, "system">;
-export type StartupTab = "all" | "last" | "main";
-// 一覧の横スライドの動作：アドレスタブ（既定）／種類タブ／ナビゲーションバー（新しいUIだけ）／チャットの操作／何もしない。
+// 一覧の横スライドの動作（画面の名前は「ジェスチャー」）：上段のタブ＝アドレス（既定）／下段のタブ＝種類／ナビゲーションバー（新しいUIだけ）／チャットの操作／何もしない。
 // 保存の名前は以前の「横スライドで動かすタブ」のまま（2026-12-19 本人指示で動作を選ぶ形に作り変え）
 export type SwipeTabs = "address" | "kind" | "nav" | "chat" | "none";
 // チャットの操作を選んだとき、チャットの行を右・左へスライドしたときの操作
@@ -19,8 +18,8 @@ export type ChatSwipeAction = "read" | "pin" | "archive" | "delete";
 export const CHAT_SORT_CHOICES: readonly { value: ChatSort; label: string }[] = [
   { value: "unread", label: "未読優先" },
   { value: "date", label: "日時優先" },
-  { value: "starred", label: "スター付き優先" },
-  { value: "important", label: "重要ラベル優先" },
+  { value: "starred", label: "スター優先" },
+  { value: "important", label: "重要優先" },
 ];
 export const THEME_CHOICES: readonly { value: Theme; label: string }[] = [
   { value: "light", label: "ライト" }, { value: "dark", label: "ダーク" }, { value: "auto", label: "自動" },
@@ -45,11 +44,8 @@ export function resolveLanguage(pref: Language | undefined, systemLanguages: rea
   }
   return FALLBACK_LANGUAGE;
 }
-export const STARTUP_TAB_CHOICES: readonly { value: StartupTab; label: string }[] = [
-  { value: "all", label: "すべて" }, { value: "last", label: "前回のタブ" }, { value: "main", label: "メインのアドレス" },
-];
 export const SWIPE_TABS_CHOICES: readonly { value: SwipeTabs; label: string }[] = [
-  { value: "address", label: "アドレスタブを切り替える" }, { value: "kind", label: "種類タブを切り替える" },
+  { value: "address", label: "上段のタブを切り替える" }, { value: "kind", label: "下段のタブを切り替える" },
   { value: "nav", label: "ナビゲーションバーを切り替える" }, { value: "chat", label: "チャットの操作" }, { value: "none", label: "何もしない" },
 ];
 export const CHAT_SWIPE_ACTION_CHOICES: readonly { value: ChatSwipeAction; label: string }[] = [
@@ -67,7 +63,6 @@ export type UiPrefs = {
   enterToSend?: boolean;
   // 本文のリンクのプレビューを出す（サーバーがリンク先に接続する）。既定はオフ（オフのときは一切つながない）
   linkPreview?: boolean;
-  startupTab?: StartupTab;
   swipeTabs?: SwipeTabs;
   swipeChatRight?: ChatSwipeAction;
   swipeChatLeft?: ChatSwipeAction;
@@ -124,7 +119,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   if (typeof o.enterToSend === "boolean") out.enterToSend = o.enterToSend;
   if (typeof o.linkPreview === "boolean") out.linkPreview = o.linkPreview;
   for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll", "hideComposerOnScroll", "chatUnreadCount", "navUnreadCount", "unreadBold", "unreadAccent", "talkUnreadBold", "talkUnreadAccent"] as const) if (typeof o[k] === "boolean") out[k] = o[k];
-  const startupTab = pick(o.startupTab, STARTUP_TAB_CHOICES); if (startupTab) out.startupTab = startupTab;
+  // 起動時に開くタブ（startupTab）は 2026-12-22 本人指示で廃止。残っていても捨てる（いつも前回のタブで開く）
   const swipeTabs = pick(o.swipeTabs, SWIPE_TABS_CHOICES); if (swipeTabs) out.swipeTabs = swipeTabs;
   const swipeRight = pick(o.swipeChatRight, CHAT_SWIPE_ACTION_CHOICES); if (swipeRight) out.swipeChatRight = swipeRight;
   const swipeLeft = pick(o.swipeChatLeft, CHAT_SWIPE_ACTION_CHOICES); if (swipeLeft) out.swipeChatLeft = swipeLeft;
@@ -205,16 +200,6 @@ export function resolveTheme(theme: Theme | undefined, prefersLight: boolean): "
 // 次に開いたとき、D1 から読む前に一瞬いつもと違う見た目にならないよう、この端末にも写しを置く（ログアウトで消える。deviceData.ts）
 export const THEME_STORAGE_KEY = "remail_theme";
 export const FONT_SIZE_STORAGE_KEY = "remail_font_size";
-
-// ---- 起動時のタブ ----
-// 起動のあと、まだタブを選んでいないあいだに使うタブの値（accountTabs.ts の resolveAccountTab に渡す）。
-// 「前回のタブ」（既定）はこの端末に保存したタブ、「すべて」は "all"、「メインのアドレス」はログインのアカウントの主アドレスのタブ
-export function startupAccountTab(startup: StartupTab | undefined, saved: string, mainAccount: string, userChose: boolean): string {
-  if (userChose || !startup || startup === "last") return saved;
-  if (startup === "all") return "all";
-  const main = mainAccount.trim().toLowerCase();
-  return main ? `${main} ${main}` : saved;
-}
 
 // ---- 一覧の横スライドの動作 ----
 // 今の画面の形で効く動作。ナビゲーションバーはもともとのUIに無いので、そこでは何もしない（画面の形は端末ごと、この設定は共通のため）

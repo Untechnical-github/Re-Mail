@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import { CheckList, DatePicker, FIELD_INPUT, FIELD_SHAPE, IconButton, PickField, RadioGroup, RowIcon, SettingsGroup, SettingsRow } from "../kit";
+import { CheckList, CollapsibleSection, DatePicker, FIELD_INPUT, FIELD_SHAPE, IconButton, PickField, RadioGroup, SettingsGroup, SettingsRow } from "../kit";
 import { ACTION_BAR_ICON, TrashIcon } from "../ui";
 import type { TextField, TextRule } from "../../lib/filterMatch";
 import { TEXT_FIELD_LABELS } from "../../lib/filterSummary";
@@ -10,7 +10,7 @@ import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 // 検索とタブで共通の「詳細条件」の部品（README §14.7・§14.3）。以前の Re:Mail 独自フィルターの条件画面を、絞り込み用の部品にしたもの。
 // Gmail のフィルターの条件画面（FilterTool。Gmail で表せる条件だけ）とは別。条件セット（AND）に場所・受け取ったアドレスも入る（2026-12-15。OR のセットごとに違う指定ができる）。
 
-// 条件セットの追加・編集はタブのモーダルの上に別のモーダルを出し、検索は画面の中に展開する
+// 条件セットの追加はタブのモーダルの中で下に展開し（2026-12-22 本人指示。フィルターの条件と同じ CollapsibleSection）、編集はタブのモーダルの上に別のモーダルを出す。検索は画面の中に展開する
 
 type ThreeWay = "any" | "yes" | "no";
 const toThree = (v: boolean | undefined): ThreeWay => (v === undefined ? "any" : v ? "yes" : "no");
@@ -246,22 +246,34 @@ export function TabConditionForm({ value, onChange, ownAddressOptions }: {
   );
 }
 
-// 条件セットの一覧（OR。タブの条件の画面）。セットごとの要約（場所・受け取ったアドレスも）と、編集・削除・追加
-export function ConditionSetList({ sets, onEdit, onDelete, onAdd, max }: { sets: AdvancedSet[]; onEdit: (i: number) => void; onDelete: (i: number) => void; onAdd: () => void; max: number }) {
-  // 設定画面と同じグループ化リスト。行を押すと条件のモーダル（∨）、右の削除は別のボタン
+// 条件セットの一覧（OR。タブの条件の画面）。セットごとの要約（場所・受け取ったアドレスも）と、編集・削除・追加。
+// 追加はフィルターの条件と同じ開閉の見出し（CollapsibleSection）で下に展開し、中に addForm（入力中のセットの条件）を出す（2026-12-22 本人指示でモーダルから変更）
+export function ConditionSetList({ sets, onEdit, onDelete, max, adding, onToggleAdd, addForm }: {
+  sets: AdvancedSet[]; onEdit: (i: number) => void; onDelete: (i: number) => void; max: number;
+  adding: boolean; onToggleAdd: () => void; addForm: ReactNode;
+}) {
+  const full = sets.length >= max;
   return (
-    <SettingsGroup title="条件セット" footer="いずれか1つに一致すれば対象になります（OR）。場所・受け取ったアドレスもセットごとに指定します">
-      {sets.map((s, i) => (
-        <div key={i} className="flex items-center">
-          <SettingsRow className="flex-1 min-w-0" indicator="modal" onClick={() => onEdit(i)}
-            title={summarizeAdvancedSet(s)} desc={i > 0 ? "または" : undefined} />
-          <IconButton label="この条件セットを削除" onClick={() => onDelete(i)} className="mr-2 flex-shrink-0 text-danger-fg hover:text-danger-fg">
-            <TrashIcon className={ACTION_BAR_ICON} />
-          </IconButton>
-        </div>
-      ))}
-      <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="条件セットを追加" desc={sets.length === 0 ? "条件セットはありません" : undefined}
-        indicator="modal" disabled={sets.length >= max} onClick={onAdd} />
-    </SettingsGroup>
+    <div className="mt-6">
+      {/* 設定画面と同じグループ化リスト。行を押すと条件のモーダル（∨）、右の削除は別のボタン */}
+      {sets.length > 0 && (
+        <SettingsGroup title="条件セット" className="mb-3">
+          {sets.map((s, i) => (
+            <div key={i} className="flex items-center">
+              <SettingsRow className="flex-1 min-w-0" indicator="modal" onClick={() => onEdit(i)}
+                title={summarizeAdvancedSet(s)} desc={i > 0 ? "または" : undefined} />
+              <IconButton label="この条件セットを削除" onClick={() => onDelete(i)} className="mr-2 flex-shrink-0 text-danger-fg hover:text-danger-fg">
+                <TrashIcon className={ACTION_BAR_ICON} />
+              </IconButton>
+            </div>
+          ))}
+        </SettingsGroup>
+      )}
+      <CollapsibleSection title="条件セットを追加" icon="plus" color="purple" open={adding && !full} onToggle={onToggleAdd} disabled={full}
+        desc={full ? `条件セットは${max}個までです` : sets.length === 0 ? "条件セットはありません" : "もう1つ条件セットを足します（または）"}>
+        {addForm}
+      </CollapsibleSection>
+      <p className="px-4 mt-1.5 text-xs text-faint leading-relaxed">いずれか1つに一致すれば対象になります（OR）。場所・受け取ったアドレスもセットごとに指定します</p>
+    </div>
   );
 }

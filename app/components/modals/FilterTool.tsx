@@ -1,5 +1,5 @@
 import { useState, useEffect, useContext } from "react";
-import { Button, Checkbox, CheckList, RadioMark, FIELD_BOX, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup, RowIcon, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, Toggle, ToggleRow, type RowIconColor, type RowIconName } from "../kit";
+import { Button, Checkbox, CheckList, CollapsibleSection, RadioMark, FIELD_BOX, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, Toggle, ToggleRow } from "../kit";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type TextField, type TextRule } from "../../lib/filterMatch";
 import type { RoomKeyStr } from "../../lib/roomKey";
@@ -70,26 +70,6 @@ function ThreeWayPick({ label, value, onChange, yesLabel, noLabel }: { label: st
     <PickField label={label} value={options.find(o => o.value === value)!.label}>
       {(close) => <RadioGroup label={label} value={value} options={options} onChange={(v) => { onChange(v); close(); }} />}
     </PickField>
-  );
-}
-
-// 開閉できる見出し（条件・アクション。設定画面の行のような、丸い色付きアイコン・見出し・説明・∨／∧。閉じても中身は保持する。2026-12-17）
-function CollapsibleSection({ title, desc, icon, color, open, onToggle, children }: {
-  title: string; desc: string; icon: RowIconName; color: RowIconColor; open: boolean; onToggle: () => void; children: React.ReactNode;
-}) {
-  return (
-    <div className="bg-surface rounded-card border border-line overflow-hidden">
-      <button type="button" aria-expanded={open} onClick={onToggle}
-        className="w-full flex items-center gap-3 px-4 py-3 text-left transition hover:bg-hover focus-visible:bg-hover">
-        <span className="[&>span]:w-11! [&>span]:h-11! [&>span]:rounded-full! [&_svg]:w-6! [&_svg]:h-6!"><RowIcon name={icon} color={color} /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-base font-bold text-fg">{title}</span>
-          <span className="block text-xs text-faint leading-relaxed mt-0.5">{desc}</span>
-        </span>
-        <svg aria-hidden="true" viewBox="0 0 20 20" className={`w-5 h-5 flex-shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8l5 5 5-5" /></svg>
-      </button>
-      <div className={open ? "space-y-4 px-4 pb-4 pt-1 border-t border-line" : "hidden"}>{children}</div>
-    </div>
   );
 }
 
@@ -526,8 +506,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
             {check("trash", "削除する（ゴミ箱へ）")}
             {check("neverSpam", "迷惑メールにしない")}
             <div className="py-1">
-              <PickField label="重要マーク" value={actions.important === "always" ? "常に重要マークを付ける" : actions.important === "never" ? "常に重要マークをつけない" : "自動判定"}>
-                {(close) => <RadioGroup label="重要マーク" value={actions.important ?? ""} onChange={(v) => { setActions(prev => ({ ...prev, important: v || undefined })); close(); }}
+              <PickField label="重要" value={actions.important === "always" ? "常に重要マークを付ける" : actions.important === "never" ? "常に重要マークをつけない" : "自動判定"}>
+                {(close) => <RadioGroup label="重要" value={actions.important ?? ""} onChange={(v) => { setActions(prev => ({ ...prev, important: v || undefined })); close(); }}
                   options={[{ value: "", label: "自動判定" }, { value: "always", label: "常に重要マークを付ける" }, { value: "never", label: "常に重要マークをつけない" }]} />}
               </PickField>
             </div>

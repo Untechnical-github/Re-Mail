@@ -136,7 +136,8 @@ describe("画面のつなぎ", () => {
     expect(home).toContain("<UnreadStyleGroup app={app} />");
     expect(message).toContain("<TalkUnreadStyleGroup app={app} />");
     expect(message).toMatch(/<SettingsMultiRow icon=\{<RowIcon [^}]*\} title="Gmail でも既読にする" options=\{READ_ON_OPEN_CHOICES\}/);
-    expect(s).toMatch(/<SettingsMultiRow icon=\{<RowIcon [^}]*\} title="未読の見せ方" options=\{UNREAD_STYLE_CHOICES\}/);
+    // 2026-12-22 本人指示でホームの「未読の見せ方」は「未読のチャット」に改名
+    expect(home + s.slice(s.indexOf("function UnreadStyleGroup"), s.indexOf("function TalkUnreadStyleGroup"))).toMatch(/<SettingsMultiRow icon=\{<RowIcon [^}]*\} title="未読のチャット" options=\{UNREAD_STYLE_CHOICES\}/);
     expect(s).not.toContain("<Checkbox");
     expect(s).not.toContain("<CheckList");
     expect(common).toContain('setScrollHide("homeHeader", on)');
