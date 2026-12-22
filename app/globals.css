@@ -161,6 +161,11 @@ html, body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
+/* 文書はスクロールさせないので、端で引っ張っても文書ごと弾ませない（入力欄を指で動かしても画面がずれない。2026-12-23 00:46 本人指示。
+   hooks/useKeyboardViewport.ts） */
+html {
+  overscroll-behavior: none;
+}
 
 /* アクセント・危険の色の面の上では、文字の色のトークンを白に寄せる（ボタンの中のアイコン・件数などがライトのテーマで暗くならないように） */
 .bg-primary, .bg-primary-strong, .bg-danger, .bg-danger-strong {

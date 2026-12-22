@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { ANCESTOR_MAX_DEPTH, KEYBOARD_MIN_HEIGHT, canScrollBox, isLockedBox, keyboardViewOf } from "./keyboardViewport";
+import { ANCESTOR_MAX_DEPTH, KEYBOARD_MIN_HEIGHT, REVEAL_GRACE_MS, canScrollBox, canScrollToward, containsOverscroll, isLockedBox, keyboardViewOf } from "./keyboardViewport";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const m = (height: number, extra: Partial<{ layoutHeight: number; offsetTop: number; scale: number }> = {}) =>
@@ -48,6 +48,40 @@ describe("スクロールできる枠・させない枠", () => {
   });
 });
 
+describe("指の動きの向きに枠がまだ動けるか（2026-12-23 00:46 本人指示）", () => {
+  const box = { overflowX: "hidden", overflowY: "auto", scrollWidth: 300, clientWidth: 300, scrollHeight: 1000, clientHeight: 400, scrollTop: 0, scrollLeft: 0 };
+  it("上端では指を下へ動かしても動けず、上へは動ける", () => {
+    expect(canScrollToward(box, 0, 5)).toBe(false);
+    expect(canScrollToward(box, 0, -5)).toBe(true);
+  });
+  it("下端（scrollHeight − clientHeight − 1 以上）では指を上へ動かしても動けない（境界値）", () => {
+    expect(canScrollToward({ ...box, scrollTop: 599 }, 0, -5)).toBe(false);
+    expect(canScrollToward({ ...box, scrollTop: 598.5 }, 0, -5)).toBe(true);
+    expect(canScrollToward({ ...box, scrollTop: 599 }, 0, 5)).toBe(true);
+  });
+  it("縦横は動きの大きいほうで決め、スクロールしない向きは動けない", () => {
+    expect(canScrollToward({ ...box, scrollTop: 100 }, 6, 5)).toBe(false);
+    expect(canScrollToward({ ...box, scrollTop: 100 }, 5, 5)).toBe(true);
+    const wide = { ...box, overflowX: "auto", scrollWidth: 600, scrollLeft: 0 };
+    expect(canScrollToward(wide, 5, 0)).toBe(false);
+    expect(canScrollToward(wide, -5, 0)).toBe(true);
+    expect(canScrollToward({ ...wide, scrollLeft: 299 }, -5, 0)).toBe(false);
+  });
+  it("動いていない・おかしな値のときは止めない", () => {
+    expect(canScrollToward(box, 0, 0)).toBe(true);
+    expect(canScrollToward(box, Number.NaN, 5)).toBe(true);
+  });
+  it("overscroll-behavior が contain／none の枠は外へ伝えない", () => {
+    expect(containsOverscroll("contain")).toBe(true);
+    expect(containsOverscroll("none")).toBe(true);
+    expect(containsOverscroll("auto")).toBe(false);
+  });
+  it("ブラウザがフォーカスした欄を見せるのを待つ時間は1秒未満", () => {
+    expect(REVEAL_GRACE_MS).toBeGreaterThan(0);
+    expect(REVEAL_GRACE_MS).toBeLessThan(1000);
+  });
+});
+
 describe("キーボードが出ている間は本体を見えている範囲に合わせる（2026-12-23 本人指示）", () => {
   it("HomePage の本体に付け、出ている間は fixed で見えている範囲の上端・高さに置き、閉じたら戻す", () => {
     expect(read("app/HomePage.tsx")).toContain("useKeyboardViewport(rootRef);");
@@ -56,17 +90,28 @@ describe("キーボードが出ている間は本体を見えている範囲に�
     expect(hook).toContain("root.style.top = `${next.top}px`;");
     expect(hook).toContain("root.style.height = `${next.height}px`;");
     expect(hook).toContain("window.scrollTo(0, 0)");
-    expect(hook).toContain('vv.addEventListener("resize", schedule);');
+    expect(hook).toContain('vv.addEventListener("resize", onResize);');
     expect(hook).toContain('vv.addEventListener("scroll", schedule);');
   });
   it("スクロールさせない枠がフォーカスで動いたら戻し、スクロールできる枠の外は指で動かさない", () => {
     const hook = read("app/hooks/useKeyboardViewport.ts");
     expect(hook).toContain("if (isLockedBox(getComputedStyle(el).overflowY)) el.scrollTop = 0;");
     expect(hook).toContain('document.addEventListener("touchmove", onTouchMove, { capture: true, passive: false });');
-    expect(hook).toContain("if (blockDrag) e.preventDefault();");
+    expect(hook).toContain("if (!movable) e.preventDefault();");
+    expect(hook).toContain("if (containsOverscroll(s.overscrollBehaviorX) && containsOverscroll(s.overscrollBehaviorY)) { d.free = true; break; }");
+    expect(hook).not.toContain("blockDrag = false"); // 入力欄・件名などの欄の中も素通しにしない
     const editor = read("app/lib/composeEditor.ts");
     expect(editor).toContain('doc.documentElement.style.overscrollBehavior = "contain";');
     expect(editor).toContain('doc.addEventListener("touchmove", onTouchMove, { passive: false });');
+    expect(editor).toContain("canScrollToward(");
+    expect(read("app/globals.css")).toContain("html {\n  overscroll-behavior: none;\n}");
+  });
+  it("文書が動いたら、フォーカスが残っていても欄を見せる間を過ぎればすぐ 0 に戻し、指を離したときも戻す（2026-12-23 00:46 本人指示）", () => {
+    const hook = read("app/hooks/useKeyboardViewport.ts");
+    expect(hook).toContain("if (performance.now() < revealUntil) return;");
+    expect(hook).toContain("const onTouchEnd = () => { drag = null; resetDocument(); schedule(); };");
+    expect(hook).toContain("if (el === document) {\n        resetDocument();");
+    expect(hook).not.toContain("!view.open && !isTypingTarget(active)");
   });
   it("出ている間は下部バー・下のセーフエリアの分の余白を取らない（入力欄をキーボードのすぐ上に置く）", () => {
     const css = read("app/globals.css");

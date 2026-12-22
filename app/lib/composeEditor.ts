@@ -13,6 +13,7 @@ import {
   imageDimensions, makeInlineContentId, isComposeBodyEmpty, GMAIL_FONTS, type ImageSizeMode,
 } from "./composeHtml";
 import { logWarn } from "./safeLog";
+import { canScrollToward } from "./keyboardViewport";
 
 export type InlineImage = { cid: string; filename: string; mimeType: string; size: number; data: string /* base64 */ };
 
@@ -136,14 +137,27 @@ export class ComposeEditorController {
     }
     // スマホで本文の欄を指で動かしても画面ごと動かさない（キーボードのすぐ上に置いた入力欄がずれる。2026-12-23 本人指示。
     // 親の画面は hooks/useKeyboardViewport.ts）。中がスクロールするときは中だけを動かし、端に着いても外へ伝えない
+    // （overscroll-behavior: contain に加え、指の向きに中がもう動けないときは止める。2026-12-23 00:46 本人指示）
     doc.documentElement.style.overscrollBehavior = "contain";
+    let last: { x: number; y: number } | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      const t = e.touches[0];
+      last = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null;
+    };
     const onTouchMove = (e: TouchEvent) => {
       const se = doc.scrollingElement;
-      if (e.touches.length !== 1 || !e.cancelable || !se) return;
-      if (se.scrollHeight > se.clientHeight + 1) return;
+      const t = e.touches[0];
+      if (e.touches.length !== 1 || !t || !last || !se) return;
+      const dx = t.clientX - last.x;
+      const dy = t.clientY - last.y;
+      last = { x: t.clientX, y: t.clientY };
+      if (!e.cancelable) return;
+      if (canScrollToward({ overflowX: "auto", overflowY: "auto", scrollWidth: se.scrollWidth, clientWidth: se.clientWidth, scrollHeight: se.scrollHeight, clientHeight: se.clientHeight, scrollTop: se.scrollTop, scrollLeft: se.scrollLeft }, dx, dy)) return;
       e.preventDefault();
     };
+    doc.addEventListener("touchstart", onTouchStart, { passive: true });
     doc.addEventListener("touchmove", onTouchMove, { passive: false });
+    this.listeners.push(() => doc.removeEventListener("touchstart", onTouchStart));
     this.listeners.push(() => doc.removeEventListener("touchmove", onTouchMove));
     this.setFolded(true);
     return true;

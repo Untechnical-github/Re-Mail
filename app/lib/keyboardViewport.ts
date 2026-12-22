@@ -42,3 +42,28 @@ export function canScrollBox(b: BoxScroll): boolean {
 export function isLockedBox(overflowY: string): boolean {
   return overflowY === "hidden" || overflowY === "clip";
 }
+
+// 枠の中身がスクロールを外（親の枠・画面）へ伝えないか（overscroll-behavior が contain／none）
+export function containsOverscroll(overscrollY: string): boolean {
+  return overscrollY === "contain" || overscrollY === "none";
+}
+
+export type BoxScrollPos = BoxScroll & { scrollTop: number; scrollLeft: number };
+
+// 指が前回から (dx, dy) 動いたとき（正＝右・下へ）、この枠の中身がその向きにまだ動けるか（端に着いていれば外へ伝わるので動けないとみなす）。
+// 縦横は動きの大きいほうで決め、動いていないときは動けるとみなす（止めない）
+export function canScrollToward(b: BoxScrollPos, dx: number, dy: number): boolean {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) return true;
+  const scrolls = (v: string) => v === "auto" || v === "scroll";
+  if (Math.abs(dy) >= Math.abs(dx)) {
+    if (!scrolls(b.overflowY)) return false;
+    // 指を下へ動かすと中身は上（scrollTop が減る向き）へ戻る
+    return dy > 0 ? b.scrollTop > 0 : b.scrollTop < b.scrollHeight - b.clientHeight - 1;
+  }
+  if (!scrolls(b.overflowX)) return false;
+  return dx > 0 ? b.scrollLeft > 0 : b.scrollLeft < b.scrollWidth - b.clientWidth - 1;
+}
+
+// キーボードが出る・閉じる・欄にフォーカスした直後に、ブラウザがフォーカスした欄を見せるため文書を動かすのを待つ時間（ms）。
+// これを過ぎて文書が動いていたら 0 に戻す（入力欄の位置がずれたまま残らない）
+export const REVEAL_GRACE_MS = 700;

@@ -6,10 +6,12 @@
 //   （下部バー・下のセーフエリアの分の余白を取らず、入力欄をキーボードのすぐ上に置く。globals.css）
 // ・ブラウザがフォーカスした欄を見せるために動かした、スクロールさせない枠（overflow: hidden）は 0 に戻し、
 //   閉じたら文書の位置も 0 に戻す（押し上げられたまま入力欄の下に空白を残さない）
-// ・スクロールできる枠の外（入力欄など）を指で動かしても画面ごと動かさない（閉じているときも。2026-12-23 00:33 本人指示）。
-//   閉じているときに文書が動いたら（フォーカスした欄を見せる途中でなければ）0 に戻す（入力欄の下に空白を残さない）
+// ・入力欄（本文の欄・件名などの欄も）を指で動かしても画面ごと動かさない（閉じているときも。2026-12-23 00:33・00:46 本人指示）。
+//   外へ伝えない枠（overscroll-behavior: contain）の中はブラウザに任せ、それ以外は指の向きにまだ動ける枠があるときだけ動かす
+// ・文書が動いたら（キーボードが出る・閉じる・欄にフォーカスした直後でブラウザが欄を見せている間でなければ）すぐ 0 に戻す。
+//   出ているときも閉じているときも、フォーカスが残っていても戻す（入力欄の位置がずれたまま・下に空白が残ったままにしない）
 import { useEffect, type RefObject } from "react";
-import { ANCESTOR_MAX_DEPTH, canScrollBox, isLockedBox, keyboardViewOf, type KeyboardView } from "../lib/keyboardViewport";
+import { ANCESTOR_MAX_DEPTH, REVEAL_GRACE_MS, canScrollBox, canScrollToward, containsOverscroll, isLockedBox, keyboardViewOf, type KeyboardView } from "../lib/keyboardViewport";
 
 // 文字を入れる欄か（本文の欄は iframe なので、親の文書からは iframe がフォーカスを持つ）
 function isTypingTarget(el: Element | null): boolean {
@@ -19,6 +21,9 @@ function isTypingTarget(el: Element | null): boolean {
 }
 
 const FIXED_PROPS = ["position", "left", "right", "top", "height"] as const;
+
+// 指の動きで動きうる枠（向きと端は動くたびに確かめる）
+type DragBox = { el: HTMLElement; overflowX: string; overflowY: string };
 
 export function useKeyboardViewport(rootRef: RefObject<HTMLElement | null>): void {
   useEffect(() => {
@@ -35,12 +40,30 @@ export function useKeyboardViewport(rootRef: RefObject<HTMLElement | null>): voi
       fixedRoot = null;
     };
 
+    // ブラウザがフォーカスした欄を見せるために文書を動かすのを待つ期限（performance.now()）と、過ぎたら位置を確かめるタイマー
+    let revealUntil = 0;
+    let settleTimer = 0;
+    // どの画面も文書はスクロールさせない（README §14.1）。待つ期限を過ぎていれば 0 に戻す
+    const resetDocument = () => {
+      if (performance.now() < revealUntil) return;
+      if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+    };
+    const settleLater = (ms: number) => {
+      if (settleTimer) clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => { settleTimer = 0; resetDocument(); schedule(); }, ms);
+    };
+    const waitReveal = () => {
+      revealUntil = performance.now() + REVEAL_GRACE_MS;
+      settleLater(REVEAL_GRACE_MS + 50);
+    };
+
     const apply = () => {
       frame = 0;
       const root = rootRef.current;
       if (!root) return;
       const next = keyboardViewOf({ layoutHeight: document.documentElement.clientHeight, height: vv.height, offsetTop: vv.offsetTop, scale: vv.scale });
       if (next.open) {
+        if (!view.open) waitReveal();
         if (fixedRoot !== root) release();
         if (fixedRoot !== root || !view.open || view.top !== next.top || view.height !== next.height) {
           fixedRoot = root;
@@ -53,20 +76,29 @@ export function useKeyboardViewport(rootRef: RefObject<HTMLElement | null>): voi
         }
       } else if (view.open) {
         release();
+        revealUntil = 0;
         if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+        // 閉じたあとにブラウザが遅れて文書を動かしても戻す
+        settleLater(REVEAL_GRACE_MS);
       }
       view = next;
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(apply); };
+    // キーボードの伸び縮みの間（文字を入れる欄にフォーカスがある）はブラウザが欄を見せ終わるのを待つ
+    const onResize = () => {
+      if (isTypingTarget(document.activeElement)) waitReveal();
+      schedule();
+    };
+    const onFocusIn = (e: FocusEvent) => { if (isTypingTarget(e.target instanceof Element ? e.target : null)) waitReveal(); };
 
     // フォーカスした欄を見せるためにブラウザ（と本文の欄の scrollIntoView）が動かした、スクロールさせない枠を 0 に戻す。
     // 動いた枠がフォーカスした欄を含むときだけ戻し、ほかの枠のプログラムからのスクロールには触らない
     const onScroll = (e: Event) => {
       const el = e.target;
       const active = document.activeElement;
-      // どの画面も文書はスクロールさせない（README §14.1）。キーボードが出る途中（文字を入れる欄にフォーカス）はブラウザに任せる
       if (el === document) {
-        if (!view.open && !isTypingTarget(active) && (window.scrollX !== 0 || window.scrollY !== 0)) window.scrollTo(0, 0);
+        resetDocument();
+        schedule(); // 本体を見えている範囲に合わせ直す（visualViewport の scroll が来ないブラウザでもずれたまま残さない）
         return;
       }
       if (!(el instanceof HTMLElement) || el.scrollTop === 0) return;
@@ -74,41 +106,71 @@ export function useKeyboardViewport(rootRef: RefObject<HTMLElement | null>): voi
       if (isLockedBox(getComputedStyle(el).overflowY)) el.scrollTop = 0;
     };
 
-    // 1回の指の動きにつき、最初の touchmove で画面ごと動かすのを止めるかを決める（毎回祖先の computed style を読まない）
-    let blockDrag: boolean | null = null;
-    const onTouchStart = () => { blockDrag = null; };
-    const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length !== 1 || !e.cancelable) return;
-      if (blockDrag === null) {
-        blockDrag = true;
-        const root = rootRef.current;
-        let el: Element | null = e.target instanceof Element ? e.target : null;
-        // 文字を入れる欄の中（カーソルを動かす・長い文字を送る）はブラウザに任せる
-        if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) blockDrag = false;
-        for (let i = 0; blockDrag && el && i < ANCESTOR_MAX_DEPTH; i++, el = el.parentElement) {
-          if (el instanceof HTMLElement) {
-            const s = getComputedStyle(el);
-            if (canScrollBox({ overflowX: s.overflowX, overflowY: s.overflowY, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight })) blockDrag = false;
-          }
-          if (el === root) break;
-        }
-      }
-      if (blockDrag) e.preventDefault();
+    // 1本指の動きごとに、最初の touchmove で指の下から上へたどって動きうる枠を集める（毎回祖先の computed style を読まない）。
+    // 外へ伝えない枠（overscroll-behavior: contain）の中ならブラウザに任せ、それ以外は指の向きにまだ動ける枠が無ければ止める
+    // （入力欄・件名などの欄・スクロールできない所・端に着いた枠から画面ごと動かさない）
+    let drag: { x: number; y: number; boxes: DragBox[] | null; free: boolean } | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      const t = e.touches[0];
+      drag = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY, boxes: null, free: false } : null;
     };
+    const collect = (target: EventTarget | null, d: { boxes: DragBox[] | null; free: boolean }) => {
+      const boxes: DragBox[] = [];
+      const root = rootRef.current;
+      let el: Element | null = target instanceof Element ? target : null;
+      for (let i = 0; el && i < ANCESTOR_MAX_DEPTH; i++, el = el.parentElement) {
+        if (el instanceof HTMLInputElement) {
+          // 1行の欄は長い文字を横に送るだけ（縦の動きは画面へ伝わるので止める）
+          boxes.push({ el, overflowX: "auto", overflowY: "hidden" });
+        } else if (el instanceof HTMLElement) {
+          const s = getComputedStyle(el);
+          if (canScrollBox({ overflowX: s.overflowX, overflowY: s.overflowY, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight })) {
+            if (containsOverscroll(s.overscrollBehaviorX) && containsOverscroll(s.overscrollBehaviorY)) { d.free = true; break; }
+            boxes.push({ el, overflowX: s.overflowX, overflowY: s.overflowY });
+          }
+        }
+        if (el === root) break;
+      }
+      d.boxes = boxes;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (e.touches.length !== 1 || !t || !drag) return;
+      const dx = t.clientX - drag.x;
+      const dy = t.clientY - drag.y;
+      drag.x = t.clientX;
+      drag.y = t.clientY;
+      if (!e.cancelable) return;
+      if (!drag.boxes) collect(e.target, drag);
+      if (drag.free) return;
+      const movable = (drag.boxes ?? []).some(({ el, overflowX, overflowY }) => canScrollToward({
+        overflowX, overflowY, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, scrollTop: el.scrollTop, scrollLeft: el.scrollLeft,
+      }, dx, dy));
+      if (!movable) e.preventDefault();
+    };
+    // 指を離したら、ずれていればすぐ戻す
+    const onTouchEnd = () => { drag = null; resetDocument(); schedule(); };
 
-    vv.addEventListener("resize", schedule);
+    vv.addEventListener("resize", onResize);
     vv.addEventListener("scroll", schedule);
     document.addEventListener("scroll", onScroll, true);
+    document.addEventListener("focusin", onFocusIn, true);
     document.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
     document.addEventListener("touchmove", onTouchMove, { capture: true, passive: false });
+    document.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
+    document.addEventListener("touchcancel", onTouchEnd, { capture: true, passive: true });
     apply();
     return () => {
       if (frame) cancelAnimationFrame(frame);
-      vv.removeEventListener("resize", schedule);
+      if (settleTimer) clearTimeout(settleTimer);
+      vv.removeEventListener("resize", onResize);
       vv.removeEventListener("scroll", schedule);
       document.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("touchstart", onTouchStart, true);
       document.removeEventListener("touchmove", onTouchMove, true);
+      document.removeEventListener("touchend", onTouchEnd, true);
+      document.removeEventListener("touchcancel", onTouchEnd, true);
+      document.removeEventListener("focusin", onFocusIn, true);
       release();
     };
   }, [rootRef]);
