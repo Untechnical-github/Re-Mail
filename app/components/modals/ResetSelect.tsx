@@ -2,11 +2,11 @@ import { useState } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { changedPrefItems, prefsResetPatch } from "../../lib/prefsReset";
 import { ariaChecked } from "../../lib/uiKit";
-import { Button, CheckMark, SettingsGroup, SettingsMultiRow, SheetFooter, SheetPage } from "../kit";
+import { Button, CheckMark, SettingsGroup, SettingsMultiRow, SettingsRow, SheetFooter, SheetPage } from "../kit";
 
 // リセット（チャットのピン留め・名前変更と、Re:Mail の表示の設定を元に戻す）の項目選び（README §14.6。設定の最後の「リセット」から入る、設定の中の1画面）。
 // 全アカウントのチャットが対象。メッセージのスター（Gmail のスター）は対象にしない。リセットしたら、← と同じく前の画面に戻る。
-// 2026-12-22 本人指示：ピン留め・名前変更・設定の行ごとに、左のチェックボックス（押すと全部選ぶ／全部外す）と、それ以外を押すと∨のモーダルで中身を選ぶ形（SettingsMultiRow）
+// 2026-12-22 本人指示：ピン留め・名前変更の行ごとに、左のチェックボックス（押すと全部選ぶ／全部外す）と、それ以外を押すと∨のモーダルで中身を選ぶ形（SettingsMultiRow）。設定の行は∨のモーダルなしで、チェックボックスだけで全部選ぶ（22:55 本人指示）
 type Category = { cat: string; title: string; items: { value: string; label: string }[] };
 
 export function ResetSelect({ app, onBack }: { app: MailAppHook; onBack: () => void }) {
@@ -43,15 +43,23 @@ export function ResetSelect({ app, onBack }: { app: MailAppHook; onBack: () => v
           const n = values.filter(v => selected.includes(v)).length;
           const empty = values.length === 0;
           const state = !empty && n === values.length ? "all" : n > 0 ? "some" : "none";
+          const checkbox = (
+            <button type="button" role="checkbox" aria-checked={ariaChecked(state)} aria-label={`${title}をすべて選ぶ`} disabled={empty}
+              onClick={() => setAll(values, state !== "all")} className="flex items-center pl-4 disabled:opacity-40">
+              <CheckMark state={state} />
+            </button>
+          );
+          // 設定は∨のモーダルなし（2026-12-22 22:55 本人指示）：チェックボックスか行を押すと全部選ぶ／全部外す
+          if (cat === "setting") return (
+            <div key={cat} className="flex items-stretch">
+              {checkbox}
+              <div className="flex-1 min-w-0"><SettingsRow title={title} desc={empty ? "対象はありません" : `${values.length}件`} indicator="none" disabled={empty} onClick={() => setAll(values, state !== "all")} /></div>
+            </div>
+          );
           return (
             <SettingsMultiRow key={cat} title={title} desc={empty ? "対象はありません" : `${values.length}件`} label={title} emptyText="選択なし"
               options={items} picked={selected} onToggle={toggle} disabled={empty}
-              lead={
-                <button type="button" role="checkbox" aria-checked={ariaChecked(state)} aria-label={`${title}をすべて選ぶ`} disabled={empty}
-                  onClick={() => setAll(values, state !== "all")} className="flex items-center pl-4 disabled:opacity-40">
-                  <CheckMark state={state} />
-                </button>
-              } />
+              lead={checkbox} />
           );
         })}
       </SettingsGroup>
