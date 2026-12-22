@@ -1,5 +1,5 @@
 // Gmail の設定（users.settings。権限 gmail.settings.basic の範囲だけ）の値を整える純粋関数（README §9.9・§14.6）。
-// - 自動返信（vacation）・送信元の名前と署名（sendAs の displayName / signature）
+// - 自動返信（vacation）・差出人の名前と署名（sendAs の displayName / signature）
 // 値はサーバー・画面のどちらでも使う（どこにも保存しない。Gmail だけが持つ）
 import { composeHtmlToText, textToComposeHtml } from "./composeHtml";
 
@@ -118,10 +118,10 @@ export function endToDateInput(ms: number | null): string {
   return ms ? toInput(new Date(ms - 1)) : "";
 }
 
-// ---- 送信元の名前と署名 ----
+// ---- 差出人の名前と署名 ----
 export type SendAsPatch = { displayName?: string; signature?: string };
 
-// 画面から来た値を整える（送信元のアドレスの形・名前の改行・長さ）。変えるものが無ければ null
+// 画面から来た値を整える（差出人のアドレスの形・名前の改行・長さ）。変えるものが無ければ null
 export function parseSendAsPatch(raw: unknown): { sendAsEmail: string; patch: SendAsPatch } | { error: string } {
   if (!raw || typeof raw !== "object") return { error: "Invalid request" };
   const o = raw as Record<string, unknown>;

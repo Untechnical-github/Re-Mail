@@ -27,7 +27,7 @@ describe("sanitizeUiPrefs", () => {
   it("廃止した個人チャットに表示（hideFromPersonal）は読まない", () => {
     expect(sanitizeUiPrefs({ hideFromPersonal: ["group", "otp"] })).toEqual({});
   });
-  it("送信元の非表示はアカウントとアドレスの組だけ・小文字で残す", () => {
+  it("差出人の非表示はアカウントとアドレスの組だけ・小文字で残す", () => {
     expect(sanitizeUiPrefs({ hiddenSenderAddresses: ["Me@Example.com Me+Shop@Example.com", "me@example.com me+shop@example.com", "bad", "a@example.com", 1] }).hiddenSenderAddresses)
       .toEqual(["me@example.com me+shop@example.com"]);
   });

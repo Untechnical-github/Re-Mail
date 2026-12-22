@@ -43,7 +43,7 @@ describe("pickSendAs", () => {
     expect(pickSendAs(list, "相手 <a@example.com>, Sales@Example.com", "me@example.com")?.sendAsEmail).toBe("sales@example.com");
   });
 
-  it("それ以外は既定の送信元", () => {
+  it("それ以外は既定の差出人", () => {
     expect(pickSendAs(list, "me@example.com", "me@example.com")?.sendAsEmail).toBe("me@example.com");
     expect(pickSendAs(list, "", "me@example.com")?.sendAsEmail).toBe("me@example.com");
   });
@@ -54,7 +54,7 @@ describe("pickSendAs", () => {
     expect(pickSendAs(linked, "連携 <other@example.com>", "me@example.com", "Me <me@example.com>")?.sendAsEmail).toBe("me@example.com");
     // エイリアスから送ったメールは、そのエイリアスから
     expect(pickSendAs(linked, "a@example.net", "me@example.com", "営業部 <Sales@example.com>")?.sendAsEmail).toBe("sales@example.com");
-    // From が sendAs に無い・空なら既定の送信元（宛先は見ない）
+    // From が sendAs に無い・空なら既定の差出人（宛先は見ない）
     expect(pickSendAs(linked, "other@example.com", "me@example.com", "unknown@example.com")?.sendAsEmail).toBe("me@example.com");
     expect(pickSendAs(linked, "other@example.com", "me@example.com", "")?.sendAsEmail).toBe("me@example.com");
     // 受け取ったメール（ownFrom なし）は今までどおり宛先から

@@ -1,4 +1,4 @@
-// 入力欄の「送信先」（To / Cc / Bcc）を扱う純粋関数。
+// 入力欄の「宛先」（To / Cc / Bcc）を扱う純粋関数。
 // - 同じアドレスは1回だけ。重なったら To > Cc > Bcc の順で残す（位置は最初に出てきた所）
 // - 合計の上限は 500 件（純正 Gmail の1通あたりの上限）、1件のアドレスは 320 文字まで。形が正しくないものは足さない
 // - 返信元を選んだときの「返信」「全員に返信」の宛先と、引用が元のやり取りにいなかった人に届くかの判定
@@ -49,7 +49,7 @@ function cleanName(name: unknown): string | undefined {
   return n || undefined;
 }
 
-// 壊れた値・重なり・上限を整えた送信先の並び。invalid は形が正しくなくて捨てた件数、overLimit は上限を超えて捨てた件数
+// 壊れた値・重なり・上限を整えた宛先の並び。invalid は形が正しくなくて捨てた件数、overLimit は上限を超えて捨てた件数
 export function normalizeRecipients(list: unknown): { recipients: ComposeRecipient[]; invalid: number; overLimit: number } {
   const out: ComposeRecipient[] = [];
   const index = new Map<string, number>();
@@ -59,7 +59,7 @@ export function normalizeRecipients(list: unknown): { recipients: ComposeRecipie
   // 入力の件数そのものにも上限を置く（巨大な配列で固まらないように）
   for (const raw of list.slice(0, MAX_RECIPIENTS * 4)) {
     const r = raw as Partial<ComposeRecipient> | null;
-    // 立場の無い送信先（立場を持つ前の下書き）は To として読む。知らない立場の値は壊れたものとして捨てる
+    // 立場の無い宛先（立場を持つ前の下書き）は To として読む。知らない立場の値は壊れたものとして捨てる
     if (!r || typeof r !== "object" || !isValidRecipientAddress(r.address) || (r.role !== undefined && !ROLES.includes(r.role as RecipientRole))) { invalid++; continue; }
     const address = r.address.trim();
     const role: RecipientRole = r.role === undefined ? "to" : r.role as RecipientRole;
@@ -94,7 +94,7 @@ export function withRecipientRole(list: ComposeRecipient[], address: string, rol
   return list.map(r => (recipientKey(r.address) === key ? { ...r, role } : r));
 }
 
-// 「表示名 <アドレス>, アドレス」の並びを送信先にする（形が正しくないものは捨てる）
+// 「表示名 <アドレス>, アドレス」の並びを宛先にする（形が正しくないものは捨てる）
 export function recipientsFromHeader(list: string | undefined, role: RecipientRole): ComposeRecipient[] {
   const entries = splitAddressList((list || "").slice(0, 200_000)).map(e => {
     const { name, address } = parseAddress(e);
@@ -138,12 +138,12 @@ export function pickChatTarget(selected: readonly string[], hasChat: (id: string
   return selected.find(hasChat) ?? selected[0] ?? null;
 }
 
-// 「チャットを作成」で開いたチャットの送信先を置き換えるか。相手1人だけを To で選んだなら、今までどおり既定（下書きの送信先）のままにする
+// 「チャットを作成」で開いたチャットの宛先を置き換えるか。相手1人だけを To で選んだなら、今までどおり既定（下書きの宛先）のままにする
 export function needsPresetRecipients(list: readonly ComposeRecipient[]): boolean {
   return list.length > 1 || (list.length === 1 && list[0].role !== "to");
 }
 
-// 今のチャットの相手が送信先から外れたときに移る先：To の最初、無ければ Cc の最初、無ければ Bcc の最初（追加した順）
+// 今のチャットの相手が宛先から外れたときに移る先：To の最初、無ければ Cc の最初、無ければ Bcc の最初（追加した順）
 export function pickMoveTarget(list: ComposeRecipient[]): ComposeRecipient | null {
   for (const role of ROLES) {
     const hit = list.find(r => r.role === role);
@@ -152,7 +152,7 @@ export function pickMoveTarget(list: ComposeRecipient[]): ComposeRecipient | nul
   return null;
 }
 
-// 送信先が1人以上いて、今のチャットの相手が含まれないか（相手のアドレスが分からないときは判定しない）
+// 宛先が1人以上いて、今のチャットの相手が含まれないか（相手のアドレスが分からないときは判定しない）
 export function excludesPartner(list: ComposeRecipient[], partnerAddress: string): boolean {
   if (!isValidRecipientAddress(partnerAddress)) return false;
   return list.length > 0 && !includesAddress(list, partnerAddress);
@@ -184,7 +184,7 @@ export function replyChoices(src: ReplySource, partner: ComposeRecipient | null,
   return { reply, replyAll, needsChoice: plan.extra.length > 0 };
 }
 
-// 送信先を選ぶ画面の「元のメールに入っていた人」：差出人（Reply-To 優先）・To・Cc を元の立場付きで。自分とエイリアスは除く
+// 宛先を選ぶ画面の「元のメールに入っていた人」：差出人（Reply-To 優先）・To・Cc を元の立場付きで。自分とエイリアスは除く
 export function originalParticipants(src: ReplySource, myAddresses: string[]): ComposeRecipient[] {
   const me = lowerSet(myAddresses);
   const sender = recipientsFromHeader(src.replyTo, "to").length > 0 ? recipientsFromHeader(src.replyTo, "to") : recipientsFromHeader(src.from, "to");
@@ -195,7 +195,7 @@ export function originalParticipants(src: ReplySource, myAddresses: string[]): C
   ]).recipients;
 }
 
-// 返信元があり、送信先に返信元のメールの差出人・Reply-To・To・Cc（自分を除く）が1人もいない＝
+// 返信元があり、宛先に返信元のメールの差出人・Reply-To・To・Cc（自分を除く）が1人もいない＝
 // 元のメールの内容（引用）が、元のやり取りにいなかった人にだけ届く
 export function quoteGoesToOutsiders(list: ComposeRecipient[], src: ReplySource | null, myAddresses: string[]): boolean {
   if (!src || list.length === 0) return false;

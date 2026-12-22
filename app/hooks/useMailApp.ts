@@ -76,7 +76,7 @@ import { isShownEmail, resolveBoxes, boxDisplayMode, type BoxesResolver } from "
 import { getFindBarBoxKey } from "../lib/filterMatch";
 import { MOUSE_QUERY } from "../lib/selectionInput";
 
-// 入力欄の確認画面（送信先を外す・チャットを移る・送信先を置き換える・返信／全員に返信・引用の注意）
+// 入力欄の確認画面（宛先を外す・チャットを移る・宛先を置き換える・返信／全員に返信・引用の注意）
 export type ComposeDialog =
   | { kind: "confirm"; message: string; confirmLabel: string; cancelLabel?: string; onConfirm: () => void; onCancel?: () => void }
   | { kind: "replyChoice"; reply: ComposeRecipient[]; replyAll: ComposeRecipient[]; onPick: (list: ComposeRecipient[]) => void }
@@ -316,18 +316,18 @@ export function useMailApp() {
   };
   const [isSending, setIsSending] = useState(false);
   const [replyToMessage, setReplyToMessage] = useState<Email | null>(null);
-  // 非同期の処理（送信元の設定を待つあいだ）で、まだ同じ返信元を選んでいるかを見るため
+  // 非同期の処理（差出人の設定を待つあいだ）で、まだ同じ返信元を選んでいるかを見るため
   const replyToMessageRef = useRef<Email | null>(null);
   useEffect(() => { replyToMessageRef.current = replyToMessage; }, [replyToMessage]);
   // 作成中のメールに添付するファイル（送信するまではローカルのbase64として保持する）
   const [replyAttachments, setReplyAttachments] = useState<{ filename: string; mimeType: string; size: number; data: string }[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
-  // 入力中の送信先（To / Cc / Bcc）。null は既定（開いているチャットの相手を To に1人）のまま。
+  // 入力中の宛先（To / Cc / Bcc）。null は既定（開いているチャットの相手を To に1人）のまま。
   // recipientsBase は返信元を選んで置き換えたときの内容（そこから自分で変えたかの判定に使う。null は既定）
   const [recipients, setRecipients] = useState<ComposeRecipient[] | null>(null);
   const [recipientsBase, setRecipientsBase] = useState<ComposeRecipient[] | null>(null);
   const [composeDialog, setComposeDialog] = useState<ComposeDialog | null>(null);
-  // 送信スペース（送信元・送信先・返信元・件名）を開いているか。送信スペースを押す・リプライを押すと開き、
+  // 送信スペース（差出人・宛先・返信元・件名）を開いているか。送信スペースを押す・リプライを押すと開き、
   // 送信スペース以外を押す・メッセージ一覧のスクロールが始まるとたたむ（page.tsx。スクロールは TalkView.tsx から呼ぶ）
   const [composeActive, setComposeActive] = useState(false);
 
@@ -372,11 +372,11 @@ export function useMailApp() {
   // 作成・フィルターツールの対象のタブ（「すべて」なら右隣＝先頭のアドレスのタブ）とそのアカウント
   const activeActionTab = actionTabOf(accountTabs, activeAccountTab);
   const activeTabAccount = accountOfTab(accountTabs, activeAccountTab);
-  // 差出人の選択肢（作成と送信元の切り替え。アカウントの順に、差出人に使えるアドレス。sendAs が読めるまでは主アドレスと自動で見分けたプラスエイリアスだけ）。
-  // 共通設定で非表示にした送信元は選択肢に出さない（allSenderChoiceList は設定画面で表示／非表示を切り替えるための全部）
+  // 差出人の選択肢（作成と差出人の切り替え。アカウントの順に、差出人に使えるアドレス。sendAs が読めるまでは主アドレスと自動で見分けたプラスエイリアスだけ）。
+  // 共通設定で非表示にした差出人は選択肢に出さない（allSenderChoiceList は設定画面で表示／非表示を切り替えるための全部）
   const allSenderChoiceList = senderChoices(allAccountEmails, ownBooks);
   const senderChoiceList = visibleSenderChoices(allSenderChoiceList, uiPrefs.hiddenSenderAddresses);
-  // sendAs の読み込みの状態（読み込み中・読めなかったアカウント）。作成と送信元の切り替えで、エイリアスが揃う前に手で指定させない
+  // sendAs の読み込みの状態（読み込み中・読めなかったアカウント）。作成と差出人の切り替えで、エイリアスが揃う前に手で指定させない
   const sendAsStatus = sendAsLoadStatus(allAccountEmails, sendAsByAccount, sendAsFailed, reauthNeededAccounts);
   // アカウントの名前（プラスエイリアスから送るときの表示名）
   const accountNameOf = (account: string): string | undefined =>
@@ -893,14 +893,14 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたチャットが変わったとき・タブの並びが変わったときだけ合わせる
   }, [selectedSender, accountTabsKey]);
   const roomVisibilityKey = JSON.stringify([activeAccountTab, accountTabsKey]);
-  // Gmail の設定（自動返信・送信元の名前と署名。設定画面で読む。useGmailSettings.ts）
+  // Gmail の設定（自動返信・差出人の名前と署名。設定画面で読む。useGmailSettings.ts）
   const gmailSettings = useGmailSettings({ session, onSendAsSaved: applySendAsPatch });
   // Gmail のフィルター（アカウントごと。フィルターの保存先・実行は Gmail だけ。useGmailFilters.ts）
   const allAccountsForFilters = [session?.user?.email || "", ...linkedAccounts].filter(Boolean);
   const { filtersByAccount, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail } = useGmailFilters({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
   // Gmail のラベル（アカウントごと。吹き出しの表示・ラベルを選ぶ画面・フィルターの「ラベルを付ける」。useGmailLabels.ts）
   const { labelsByAccount, loadLabels, createLabel, renameLabel, deleteLabel } = useGmailLabels({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
-  // Google コンタクトのラベル（グループとして使う。設定・作成画面・送信先の画面を開いたときだけ読む。useContactGroups.ts）
+  // Google コンタクトのラベル（グループとして使う。設定・作成画面・宛先の画面を開いたときだけ読む。useContactGroups.ts）
   const contactGroups = useContactGroups({ session });
   // ラベルごとのタブ（重要の後・追加したタブの前。ラベル一覧は既存の取得結果を使い、API取得は増やさない。2026-12-17）
   const allAccountsKey = allAccountsForFilters.join(",");
@@ -1134,7 +1134,7 @@ export function useMailApp() {
     setEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showInfoToast, showErrorToast, disableNotificationsOnDevice: notify.disableNotificationsOnDevice,
   });
 
-  // チャットを開く・作る・戻る・送信元のアドレスの切り替えは useChatNavigation.ts
+  // チャットを開く・作る・戻る・差出人のアドレスの切り替えは useChatNavigation.ts
   const { safeBack, backToChatList, exitChat, closeChat, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount } = useChatNavigation({
     session, isMobile, setEmails, emailsRef, selectedSender, setSelectedSender, groupedEmails, chatConfigs: roomConfigs, chatConfigsRef, activeChatTab, getRoomAddress, updateChatConfig,
     setModal, setSelectionMode, setSelectedIds, hasPushedSelectRef, setFindBarOpen, setFindBarKeyword, setFindBarMatchIndex, hasPushedFindBarRef, chatCacheRef, chatCacheLimitRef, chatNextPageTokenRef, setChatNextPageToken, groupMemberTokensRef,
@@ -1142,7 +1142,7 @@ export function useMailApp() {
     replyAttachments, replyToMessage, setReplyToMessage, replySubject, setReplySubject, recipients, showInfoToast,
   });
 
-  // 入力欄まわり（添付・送信先・返信元と引用・送信元と署名）は useCompose.ts
+  // 入力欄まわり（添付・宛先・返信元と引用・差出人と署名）は useCompose.ts
   const {
     MAX_TOTAL_ATTACHMENT_BYTES, addReplyAttachments, removeReplyAttachment, partnerRecipient, partnerAddressOf, defaultRecipientsFor, effectiveRecipients, recipientsCustomized, partnerLabel,
     askMoveForRecipients, addComposeRecipients, setComposeRecipients, removeComposeRecipient, setComposeRecipientRole, clearReplyTarget, chooseReplyTarget, getSendFrom, fetchOriginalFull,
@@ -1153,7 +1153,7 @@ export function useMailApp() {
     sendAsByAccount, setSendAsByAccount, getSendAs, showInfoToast, showErrorToast, keepSignatureRef,
   });
 
-  // 下書きの送信先が既定と同じなら「変えた」とみなさない（lib/drafts.ts の hasDraftText）。登録後に、端末の下書きから一覧を作り直す
+  // 下書きの宛先が既定と同じなら「変えた」とみなさない（lib/drafts.ts の hasDraftText）。登録後に、端末の下書きから一覧を作り直す
   const defaultRecipientsRef = useRef(defaultRecipientsFor);
   defaultRecipientsRef.current = defaultRecipientsFor;
   useEffect(() => {

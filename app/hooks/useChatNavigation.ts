@@ -1,5 +1,5 @@
 // チャットを開く・戻る：チャットを開く（前のチャットを端末内に置いておき、戻ったらすぐ出す）・相手やグループのチャットを作る・
-// 送信元のアドレスを切り替える・モバイルの戻る。useMailApp.ts から分けた（動きは変えない）
+// 差出人のアドレスを切り替える・モバイルの戻る。useMailApp.ts から分けた（動きは変えない）
 import type { MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { ChatConfig, ModalState, SelectionMode } from "../types/mail";
@@ -238,7 +238,7 @@ export function useChatNavigation({
     return existingRoom ? { room: existingRoom, existing: true } : { room: directKey, existing: false };
   };
 
-  // recipients を渡すと、開いたチャットの送信先をその顔ぶれにする（「チャットを作成」で複数の宛先を選んだとき）
+  // recipients を渡すと、開いたチャットの宛先をその顔ぶれにする（「チャットを作成」で複数の宛先を選んだとき）
   const createOrOpenChat = async (identifier: string, accountEmail?: string, opts?: { replaceHistory?: boolean; recipients?: ComposeRecipient[] }, ownAddress?: string): Promise<RoomKeyStr | null> => {
     const target = resolveDirectRoom(identifier, accountEmail, ownAddress);
     if (!target) return null;
@@ -248,8 +248,8 @@ export function useChatNavigation({
     return target.room;
   };
 
-  // 返信欄の「送信元」を別の差出人のアドレス（ほかのアカウントのアドレス・同じアカウントのエイリアス）に切り替える。
-  // そのアカウントとアドレスで、同じ相手との既存のチャット（無ければ新しいチャット）を開く。入力中の本文・添付・送信先は切り替え先へ持っていく。
+  // 返信欄の「差出人」を別の差出人のアドレス（ほかのアカウントのアドレス・同じアカウントのエイリアス）に切り替える。
+  // そのアカウントとアドレスで、同じ相手との既存のチャット（無ければ新しいチャット）を開く。入力中の本文・添付・宛先は切り替え先へ持っていく。
   // 返信元は外す（スレッドはアカウント・自分のアドレスごとのチャットにあるため）
   const switchSendAccount = async (targetAccount: string, targetAddress?: string) => {
     const room = selectedSender;
@@ -279,7 +279,7 @@ export function useChatNavigation({
     if (!dest.existing) addDraftChat(dest.room);
     await openChat(dest.room, { replaceHistory: cameFromModal });
     if (!isMobile && cameFromModal) window.history.replaceState({}, "", window.location.href);
-    showInfoToast(`送信元を ${targetOwn} に切り替えました`, 2500);
+    showInfoToast(`差出人を ${targetOwn} に切り替えました`, 2500);
   };
 
   return { safeBack, backToChatList, exitChat, closeChat, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount };

@@ -1,4 +1,4 @@
-// 下書き：チャットごとの入力中の内容を端末に保存して読み戻す・送信元や送信先を変えてほかのチャットへ移るときに持っていく・
+// 下書き：チャットごとの入力中の内容を端末に保存して読み戻す・差出人や宛先を変えてほかのチャットへ移るときに持っていく・
 // まだ1通も送っていない下書きチャット。useMailApp.ts から分けた（動きは変えない）。端末の下書きの中身は app/lib/drafts.ts
 import { useState, useEffect, useRef, useSyncExternalStore, type Dispatch, type SetStateAction, type MutableRefObject } from "react";
 import type { Email } from "../types/email";
@@ -17,7 +17,7 @@ function sameAccountRooms(a: string, b: string): boolean {
 
 // fromDraft は Gmail から読み込んだ下書きの添付（data は空。保存・送信のときにサーバーが下書きから取り直す）
 export type Attachment = { filename: string; mimeType: string; size: number; data: string; fromDraft?: boolean };
-// 送信元の切り替え・送信先の変更でほかのチャットへ移るときに持っていく入力中の内容
+// 差出人の切り替え・宛先の変更でほかのチャットへ移るときに持っていく入力中の内容
 export type CarriedDraft = {
   room: string;
   fromRoom: string;
@@ -77,9 +77,9 @@ export function useDrafts({
   // 再読み込みで失わないため。また、別のチャットで書きかけた文が今のチャットに残って誤送信されないため）。
   // draftReadyRoom が今のチャットになるまでは、入力欄と送信ボタンを使えないようにする
   const [draftReadyRoom, setDraftReadyRoom] = useState<string | null>(null);
-  // 送信元のアカウントを切り替えたとき・送信先を変えてほかのチャットへ移るときに、移り先のチャットへ持っていく入力中の内容
+  // 差出人のアカウントを切り替えたとき・宛先を変えてほかのチャットへ移るときに、移り先のチャットへ持っていく入力中の内容
   const carryDraftRef = useRef<CarriedDraft | null>(null);
-  // 「チャットを作成」で複数の宛先を選んだとき、開いたチャットの送信先にする顔ぶれ（下書きを読み戻した後に入れる。2026-12-20 本人指示）
+  // 「チャットを作成」で複数の宛先を選んだとき、開いたチャットの宛先にする顔ぶれ（下書きを読み戻した後に入れる。2026-12-20 本人指示）
   const presetRecipientsRef = useRef<{ room: string; recipients: ComposeRecipient[] } | null>(null);
   useEffect(() => {
     const room = selectedSender;
@@ -173,7 +173,7 @@ export function useDrafts({
   // 中身のある下書きがあるチャット（一覧の「下書きあり」。保存・削除・送信・Gmail からの取り込みで drafts.ts が合わせる）
   const draftContentRooms = useSyncExternalStore(subscribeDraftContent, readDraftContentRooms, () => EMPTY_ROOMS);
   useEffect(() => { void scanDraftContent(); }, []);
-  // 開くチャットの送信先を決めておく。もう開いて読み戻し済みのチャットなら、その場で置き換える
+  // 開くチャットの宛先を決めておく。もう開いて読み戻し済みのチャットなら、その場で置き換える
   const presetRecipients = (room: string, list: ComposeRecipient[]) => {
     if (room === selectedSender && draftReadyRoom === room) { setRecipients(list); return; }
     presetRecipientsRef.current = { room, recipients: list };
@@ -202,10 +202,10 @@ export function useDraftChatCleanup({
 }) {
   // 下書きチャットから他のチャットへ離脱した際、まだ何も送信しておらず、入力中の内容（下書き）も無ければ破棄する
   // （リロード/タブ復元では selectedSender が変化しないのでここは発火せず維持される）。
-  // 下書きが残っているのに一覧から消すと、移った先・送信元を切り替えた先に持っていった本文や添付に戻れなくなる
+  // 下書きが残っているのに一覧から消すと、移った先・差出人を切り替えた先に持っていった本文や添付に戻れなくなる
   const prevDraftCheckSenderRef = useRef<RoomKeyStr | null>(selectedSender);
   // メールも下書きも無ければ一覧から消す。開き直していたら消さない
-  // 書いた内容（本文・件名・返信元・添付）もやり取りも無ければ、一覧から消す。送信先を変えただけの下書きも一緒に消す。
+  // 書いた内容（本文・件名・返信元・添付）もやり取りも無ければ、一覧から消す。宛先を変えただけの下書きも一緒に消す。
   // known は離れる直前の入力（保存の待ち時間のうちに消した分を、古い下書きで上書きして判断しないため）。開き直していたら消さない
   const dropDraftChatIfEmpty = async (room: RoomKeyStr, known?: ComposeDraft) => {
     if (!draftChatsRef.current.includes(room)) return;

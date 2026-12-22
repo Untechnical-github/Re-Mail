@@ -1,4 +1,4 @@
-// Gmail の設定（自動返信・送信元の名前と署名）を、設定画面のアカウントのタブを開いたときに読み、書き換える（README §13.17）。
+// Gmail の設定（自動返信・差出人の名前と署名）を、設定画面のアカウントのタブを開いたときに読み、書き換える（README §13.17）。
 // 値はメモリにだけ持つ（Gmail が正。端末にも D1 にも保存しない）
 import { useRef, useState } from "react";
 import type { Session } from "next-auth";
@@ -23,7 +23,7 @@ const loadStatus = (status: number, data: { error?: string } | null): GmailSetti
 
 export function useGmailSettings({ session, onSendAsSaved }: {
   session: Session | null;
-  // 送信元の名前・署名を保存できたとき（作成画面の署名を入れ替えるため useSendAs に入れる）
+  // 差出人の名前・署名を保存できたとき（作成画面の署名を入れ替えるため useSendAs に入れる）
   onSendAsSaved: (account: string, sendAsEmail: string, saved: { displayName: string; signature: string }) => void;
 }) {
   const me = session?.user?.email || "";

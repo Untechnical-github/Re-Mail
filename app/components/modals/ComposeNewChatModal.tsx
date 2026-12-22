@@ -25,7 +25,7 @@ function RoleButton({ role, onChange }: { role: RecipientRole; onChange: (r: Rec
 }
 
 // 「作成」モーダル: 過去にやり取りした宛先の選択・検索・新規アドレス追加を行い、チャットを作成/オープンする。
-// 入力欄の「＋ 送信先を追加」（select_recipients）でも同じ画面を使う。そのときは候補を送信元と同じアカウントの相手に絞り、
+// 入力欄の「＋ 宛先を追加」（select_recipients）でも同じ画面を使う。そのときは候補を差出人と同じアカウントの相手に絞り、
 // 返信元があれば「元のメールに入っていた人」を一番上に出す。
 // 宛先はどの画面もチェックボックスで複数選び、選択中の宛先の行で To / Cc / Bcc を選ぶ（2026-12-20 本人指示）
 // nav は検索結果から転送するとき（検索のシートの上に重ねる）：← は検索へ戻り、× は検索ごと閉じ、転送したら検索ごと閉じる（README §14.1）。
@@ -48,7 +48,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const linkedAccounts: string[] = app.state.linkedAccounts || [];
   const accounts = [mainEmail, ...linkedAccounts].filter(Boolean);
   // 新しいチャット・グループの差出人。全アカウントの差出人に使えるアドレス（主アドレス・確認済みの sendAs・登録したプラスエイリアス）から選び、
-  // 選んだアドレスでアカウントも決まる（README §7.7）。転送・送信先の追加では選ばない
+  // 選んだアドレスでアカウントも決まる（README §7.7）。転送・宛先の追加では選ばない
   const isCreate = !isForward && !isRecipients;
   // 初期値は選んでいるタブのアドレス（「すべて」タブなら右隣＝先頭のアドレスのタブ。accountTabs.ts の actionTabOf）が差出人に使えるならそれ、
   // そうでなければそのタブのアカウントの既定の差出人（Gmail の isDefault。無ければ主アドレス）
@@ -90,7 +90,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・アカウントの顔ぶれが変わったときだけ読みにいく（関数は描画ごとに作り直されるため入れない）
   }, [isCreate, accounts.join(",")]);
   const currentRecipients: ComposeRecipient[] = isRecipients ? app.state.recipients : [];
-  // 送信先を選ぶとき：今の送信先をチェック済みで出し、立場も引き継ぐ（外す・変えるのもこの画面。2026-12-20 本人指示）
+  // 宛先を選ぶとき：今の宛先をチェック済みで出し、立場も引き継ぐ（外す・変えるのもこの画面。2026-12-20 本人指示）
   const currentIdOf = (r: ComposeRecipient) => contactDirectory.find(c => c.accountEmail === account && c.address.toLowerCase() === r.address.toLowerCase())?.room || r.address;
   const [roles, setRoles] = useState<Record<string, RecipientRole>>(() => Object.fromEntries(currentRecipients.map(r => [currentIdOf(r), r.role])));
   // 返信元のメールの差出人（Reply-To 優先）・To・Cc。自分のアドレスとエイリアスは除く
@@ -117,7 +117,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
 
   const isValidEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
-  // コンタクトのラベルから入れた人の名前（アドレスの小文字 → 名前）。チャットの無い相手の表示と送信先の名前に使う
+  // コンタクトのラベルから入れた人の名前（アドレスの小文字 → 名前）。チャットの無い相手の表示と宛先の名前に使う
   const [contactNames, setContactNames] = useState<Record<string, string>>({});
   const getLabel = (id: string) => {
     const contact = contactDirectory.find(c => c.room === id);
@@ -128,10 +128,10 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   };
 
   // 候補は差出人のアカウントのものだけを表示する（差出人を切り替えると候補も切り替わる）。
-  // 送信先を選ぶときは、今の送信先もチェック済みで出す
+  // 宛先を選ぶときは、今の宛先もチェック済みで出す
   // 作成では、選んだ差出人（自分のアドレス）のチャットだけを候補にする（別のアドレスのチャットを開いて差出人が変わらないように）
   const accountContacts = contactDirectory.filter(c => c.accountEmail === account && (!isCreate || c.ownAddress === fromAddress));
-  // 転送・送信先の追加は自分のアドレス（タブ）で絞らないので、同じ相手がタブの数だけ出ないようアドレスごとに1件にする（作成は自分のアドレスで絞っているのでそのまま）。
+  // 転送・宛先の追加は自分のアドレス（タブ）で絞らないので、同じ相手がタブの数だけ出ないようアドレスごとに1件にする（作成は自分のアドレスで絞っているのでそのまま）。
   // 選んだ相手と同じアドレスの別のタブのチャットも出さない
   const availableContacts = isCreate ? accountContacts : uniqueContactsByAddress(accountContacts);
   const trimmedSearch = search.trim();
@@ -151,7 +151,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     setSelected(prev => (prev.includes(id) ? prev : [...prev, id]));
   };
   const removeSelected = (id: string) => setSelected(prev => prev.filter(x => x !== id));
-  // 候補のチェック状態はアドレスで見る（今の送信先はアドレスのまま、候補はチャットのキーで選ばれていることがある）
+  // 候補のチェック状態はアドレスで見る（今の宛先はアドレスのまま、候補はチャットのキーで選ばれていることがある）
   const addressOfId = (id: string) => (contactDirectory.find(c => c.room === id)?.address || id).toLowerCase();
   const isCheckedAddress = (address: string) => selected.some(id => addressOfId(id) === address.toLowerCase());
   const uncheckAddress = (address: string) => setSelected(prev => prev.filter(id => addressOfId(id) !== address.toLowerCase()));
@@ -166,7 +166,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     </div>
   );
 
-  // Google コンタクトのラベル（README §13.19。2026-12-21 本人指示）：作成画面・送信先の画面で、そのアカウントのラベルを選ぶとメンバー全員が送信先に入る。
+  // Google コンタクトのラベル（README §13.19。2026-12-21 本人指示）：作成画面・宛先の画面で、そのアカウントのラベルを選ぶとメンバー全員が宛先に入る。
   // 外すとメンバー全員を外す。メンバーはチェックボックスの宛先と同じ扱い（チャットのある相手はそのチャット、無ければアドレス。立場は To から変えられる）
   const contactGroupsOn = (isCreate || isRecipients) && !!account;
   useEffect(() => {
@@ -191,7 +191,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     }
     const add = membersToAdd(r.members, isCheckedAddress, myAddresses);
     if (selected.length + add.length > MAX_RECIPIENTS) {
-      app.actions.showErrorToast(`送信先が${MAX_RECIPIENTS}件を超えるため、このラベルの人を入れられませんでした。選んでいる宛先を減らしてからもう一度お試しください。`);
+      app.actions.showErrorToast(`宛先が${MAX_RECIPIENTS}件を超えるため、このラベルの人を入れられませんでした。選んでいる宛先を減らしてからもう一度お試しください。`);
       return;
     }
     // チャットのある相手はそのチャットのキーで選ぶ（チェックボックスで選んだときと同じ。作成ではそのチャットを開く）
@@ -201,15 +201,15 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     if (r.members.length === 0 || r.noAddress > 0) {
       app.actions.showErrorToast(r.members.length === 0
         ? "このラベルにはメールアドレスのある人がいません。純正の Google コンタクトでメンバーを確かめてください。"
-        : `${r.noAddress}人はメールアドレスが無いため、送信先に入れていません。`);
+        : `${r.noAddress}人はメールアドレスが無いため、宛先に入れていません。`);
     }
   };
 
   // 転送モード: 単数・複数を問わず、選択した宛先へその場で転送する（新規チャットは開かない）。
   // 通常モード: 選んだ宛先のうち、すでにチャットがある一番上の人（無ければ一番上の人）のチャットを開き/作成し、
-  // 送信先を選んだ宛先（立場も）にする（グループチャットは 2026-12-20 に廃止。2026-12-20 本人指示）
+  // 宛先を選んだ宛先（立場も）にする（グループチャットは 2026-12-20 に廃止。2026-12-20 本人指示）
   const isChatRoom = (id: string) => contactDirectory.some(c => c.room === id);
-  // 選んだ宛先を送信先の並びにする（チャットのキーは相手のアドレスに直す）
+  // 選んだ宛先を宛先の並びにする（チャットのキーは相手のアドレスに直す）
   const recipientsOfSelected = (): ComposeRecipient[] => {
     const list = selected.map((id): ComposeRecipient | null => {
       const role = roles[id] || "to";
@@ -228,7 +228,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const handleNext = () => {
     if (selected.length === 0 && !isRecipients) return;
     if (isRecipients) {
-      // 「連絡先のラベルに追加」がオンならラベルを作ってから送信先を置き換える（作成と同じ。2026-12-21 本人指示）
+      // 「連絡先のラベルに追加」がオンならラベルを作ってから宛先を置き換える（作成と同じ。2026-12-21 本人指示）
       if (labelStepShown && labelOn) { void createWithContactGroup(applyRecipients); return; }
       applyRecipients(recipientsOfSelected());
       return;
@@ -263,9 +263,9 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     app.actions.setComposeRecipients(list);
   };
 
-  // 「連絡先のラベルに追加」（README §13.19。2026-12-21 本人指示）：作成・送信先の追加で複数の宛先を選ぶとトグル（既定オフ）を出し、
-  // オンにするとラベルの名前を打てる。オンで「チャットを作成する」（送信先の追加では「決定」）を押すと、選んだ宛先（自分は除く）を入れた
-  // 新しいラベルを作ってからチャットを開く（送信先を置き換える）。転送には出さない。
+  // 「連絡先のラベルに追加」（README §13.19。2026-12-21 本人指示）：作成・宛先の追加で複数の宛先を選ぶとトグル（既定オフ）を出し、
+  // オンにするとラベルの名前を打てる。オンで「チャットを作成する」（宛先の追加では「決定」）を押すと、選んだ宛先（自分は除く）を入れた
+  // 新しいラベルを作ってからチャットを開く（宛先を置き換える）。転送には出さない。
   // 押してからトグルを出すと、その1回目の押下でチャットが開かない（2026-12-21 本人報告）ので、選んだ時点で出す。
   // コンタクトの権限が無い・使えないアカウントでは出さず、今までどおりそのまま開く
   const [labelOn, setLabelOn] = useState(false);
@@ -289,7 +289,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       setLabelError(`コンタクトのラベルから選んでいない宛先が${CONTACT_NEW_ADDRESS_MAX}人を超えるため、ここではラベルを作れません。トグルをオフにして${isRecipients ? "決定" : "作成"}し、設定の「連絡先のラベル」から足してください。`);
       return;
     }
-    // 指定したプラスエイリアスは先に自分のアドレスに足す（足せずにチャットを開けないのにラベルだけ作らないように）。送信先の追加では差出人を選ばない
+    // 指定したプラスエイリアスは先に自分のアドレスに足す（足せずにチャットを開けないのにラベルだけ作らないように）。宛先の追加では差出人を選ばない
     if (isCreate && !app.actions.registerPlusAlias(account, fromAddress)) return;
     setLabelBusy(true);
     setLabelError(null);
@@ -309,14 +309,14 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     if (!created.ok || !created.group) { setLabelBusy(false); setLabelError(created.ok ? "ラベルを作れませんでした。もう一度お試しください。" : created.message); return; }
     const m = await app.actions.modifyContactMembers(account, created.group.id, add, [], addAddresses);
     setLabelBusy(false);
-    // ラベルはできているので、メンバーを足せなくてもチャットは開く・送信先は置き換える（もう一度押して同じラベルを二重に作らないように）
+    // ラベルはできているので、メンバーを足せなくてもチャットは開く・宛先は置き換える（もう一度押して同じラベルを二重に作らないように）
     if (!m.ok) app.actions.showErrorToast(`ラベル「${name}」は作りましたが、メンバーを足せませんでした。設定の「連絡先のラベル」から足してください。（${m.message}）`);
     else if (m.skipped) app.actions.showErrorToast(`ラベル「${name}」を作りましたが、${m.skipped}人は足せませんでした。設定の「連絡先のラベル」から確かめてください。`);
     done(list);
   };
 
   // 差出人の選択（作成だけ）。アカウントが複数あるときはアドレスにアカウントの名前を添える。
-  // 転送は転送元メッセージ自身のアカウントから、送信先の追加は入力欄の送信元から送るため出さない
+  // 転送は転送元メッセージ自身のアカウントから、宛先の追加は入力欄の差出人から送るため出さない
   const profiles = app.state.linkedAccountProfiles as Record<string, { name?: string }>;
   const nameOf = (a: string) => (a === mainEmail ? app.auth?.session?.user?.name : profiles?.[a]?.name) || a;
   const reauth = (app.state.reauthNeededAccounts as string[]) || [];
@@ -348,8 +348,8 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
 
   const searchField = (
     <div className="p-3 pb-1 flex-shrink-0">
-      {/* 「宛先」（送信先の追加では「送信先」）の文字も入力欄の左上に置く（2026-12-20 本人指示） */}
-      <label htmlFor="compose-recipient-search" className="block text-xs font-bold text-muted mb-1">{isRecipients ? "送信先" : "宛先"}</label>
+      {/* 「宛先」の文字も入力欄の左上に置く（2026-12-20 本人指示） */}
+      <label htmlFor="compose-recipient-search" className="block text-xs font-bold text-muted mb-1">宛先</label>
       <input
         id="compose-recipient-search"
         type="text"
@@ -364,7 +364,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      <SheetHeader title={isRecipients ? "送信先を追加" : isForward ? "メールを転送" : "チャットを作成"} {...headerNav} />
+      <SheetHeader title={isRecipients ? "宛先を追加" : isForward ? "メールを転送" : "チャットを作成"} {...headerNav} />
       <div className="px-4 pb-3 border-b border-line flex-shrink-0">
         {isRecipients && <p className="text-xs text-muted mt-1 truncate">{sendAccount} でやり取りした相手から選べます</p>}
         {isForward && (

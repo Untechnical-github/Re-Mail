@@ -1,4 +1,4 @@
-// 返信の宛先を、純正 Gmail と同じ決まりで計算する純粋関数（返信元を選んだときの送信先の初期値づくりに使う。composeRecipients.ts）。
+// 返信の宛先を、純正 Gmail と同じ決まりで計算する純粋関数（返信元を選んだときの宛先の初期値づくりに使う。composeRecipients.ts）。
 // - 返信（相手のみ）: Reply-To があればそこへ、なければ差出人へ。自分が送ったメールへの返信なら、元の To へ
 // - 全員に返信: 上に加えて元の To の残りを To に、元の Cc を Cc に入れる。自分のアドレスと重複は除く
 import { splitAddressList, parseAddress } from "./mime";

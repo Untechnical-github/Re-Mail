@@ -41,7 +41,7 @@ export default function PrivacyPage() {
           <li>利用者が書いたメールを、利用者のアカウントから送る</li>
           <li>下書きを Gmail に保存し、Gmail の下書きを本サービスに表示する</li>
           <li>既読・ボックスの移動・ゴミ箱への移動・完全な削除など、利用者が本サービスで行った操作を Gmail に反映する</li>
-          <li>送信元のアドレス（エイリアス）や署名の設定を読む</li>
+          <li>差出人のアドレス（エイリアス）や署名の設定を読む</li>
         </List>
         <p className="mt-2">これらはすべて、<strong className="text-fg">利用者が画面で操作したとき、または表示に必要なときにだけ</strong>行います。</p>
         <Sub>Google コンタクトのデータ</Sub>

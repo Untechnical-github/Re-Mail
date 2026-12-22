@@ -120,7 +120,7 @@ export class ComposeEditorController {
     on("dragover", (e) => { e.preventDefault(); });
     on("selectionchange", () => this.emitState());
     on("focus", () => this.cb.onFocus());
-    // iOS はフォーカスした時点の画面でキーボードの位置とスクロールを決めるため、送信元〜件名の欄をフォーカスより先に出しておく
+    // iOS はフォーカスした時点の画面でキーボードの位置とスクロールを決めるため、差出人〜件名の欄をフォーカスより先に出しておく
     //（フォーカスのあとで欄が出ると、キーボードと本文の欄の間が大きく空く。2026-12-20 本人指摘）
     on("pointerdown", () => this.cb.onPress?.());
     on("click", (e) => this.onClick(e));

@@ -35,7 +35,7 @@ async function failure(name: string, res: Response): Promise<NextResponse> {
   if (await isScopeMissing(res)) return NextResponse.json({ error: "SCOPE_MISSING" }, { status: 403 });
   const reason = gmailErrorReason(await res.json().catch(() => null));
   logWarn(name, { status: res.status, reason });
-  // 送信元の書き換えを Gmail が断った（エイリアスの書き換えが許されていないなど）
+  // 差出人の書き換えを Gmail が断った（エイリアスの書き換えが許されていないなど）
   if (res.status === 403 || res.status === 400) return NextResponse.json({ error: "REJECTED", reason }, { status: 400 });
   return NextResponse.json({ error: "FAILED" }, { status: 502 });
 }

@@ -12,7 +12,7 @@ import { Button, Checkbox, FIELD_INPUT, RowIcon, SettingsGroup, SettingsRow, She
 
 // 設定のアカウントの中の「コンタクトのラベル」（README §13.19。2026-12-21 本人指示）。Google コンタクトのラベル（連絡先グループ）の一覧を出し、
 // 右下の＋ボタンで追加、行の右の編集（名前とメンバー）・削除で変える。見た目と部品は Gmail のラベルの画面（LabelAliasSettings.tsx）と同じ。
-// Google が正（純正の Google コンタクトで変えたものも開くたびに読み直す）。作成画面・送信先の画面でラベルを選ぶと、その全員が送信先に入る
+// Google が正（純正の Google コンタクトで変えたものも開くたびに読み直す）。作成画面・宛先の画面でラベルを選ぶと、その全員が宛先に入る
 
 const personLabel = (p: ContactPerson) => (
   <>{p.name || p.address}{p.name && <span className="block text-[11px] text-faint break-all">{p.address}</span>}</>
@@ -50,7 +50,7 @@ export function ContactGroupSettings({ app, account }: { app: MailAppHook; accou
               </span> : undefined} />
           ))}
       </SettingsGroup>
-      <div className="text-[11px] text-faint px-4 pb-2">連絡先のラベルです。チャットの作成・送信先の画面でラベルを選ぶと、そのラベルの全員（メールアドレスのある人）が送信先に入ります</div>
+      <div className="text-[11px] text-faint px-4 pb-2">連絡先のラベルです。チャットの作成・宛先の画面でラベルを選ぶと、そのラベルの全員（メールアドレスのある人）が宛先に入ります</div>
       {usable && <AddFab label="連絡先のラベルを追加" onClick={() => setAdding(true)} />}
       {adding && <ContactGroupEditModal app={app} account={account} group={null} onClose={() => setAdding(false)} />}
       {editing && <ContactGroupEditModal app={app} account={account} group={editing} onClose={() => setEditing(null)} />}

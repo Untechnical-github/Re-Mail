@@ -1,4 +1,4 @@
-// 返信メールの件名・References・送信元エイリアス・署名・引用を、純正 Gmail と同じ形で組み立てる純粋関数。
+// 返信メールの件名・References・差出人エイリアス・署名・引用を、純正 Gmail と同じ形で組み立てる純粋関数。
 // 相手から見て Gmail 純正で送ったものと区別がつかないようにする（絶対ルール2）
 import { splitAddressList, parseAddress } from "./mime";
 import { isPlusAliasOf } from "./ownAddresses";
@@ -42,8 +42,8 @@ export function buildReferences(originalReferences: string | undefined, original
   return unique.slice(-max).join(" ");
 }
 
-// 返信に使う送信元。元のメールが自分のエイリアス宛てに届いていたらそのエイリアスから、
-// そうでなければ既定の送信元から送る（純正 Gmail の「メールを受信したアドレスから返信する」と同じ）。
+// 返信に使う差出人。元のメールが自分のエイリアス宛てに届いていたらそのエイリアスから、
+// そうでなければ既定の差出人から送る（純正 Gmail の「メールを受信したアドレスから返信する」と同じ）。
 // ownFrom は、元のメールが自分の送ったメールのときのその From（受け取ったメールなら渡さない）。自分の送ったメールは送ったアドレスから送り、
 // 宛先は見ない（宛先が sendAs のアドレス〔相互に sendAs 登録した連携アカウントなど〕だと、送り先のアドレスを差出人にしていた。
 // backup から the.takazawas あてに送ったメールの転送が the.takazawas の From になり、相手側で自分自身のチャット・送信済みに入っていた。2026-12-11 本番）

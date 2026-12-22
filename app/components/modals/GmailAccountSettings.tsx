@@ -1,5 +1,5 @@
 // 設定画面のアカウントのタブに出す Gmail の設定（README §14.6）。値は Gmail が正で、開いたときに読み、保存で Gmail に書く。
-// 送信元の名前と署名（sendAs ごと）・自動返信。保存ボタンは画面に1つだけ、最下部に固定する（フィルターの保存ボタンと同じ。2026-12-18 本人指示）
+// 差出人の名前と署名（sendAs ごと）・自動返信。保存ボタンは画面に1つだけ、最下部に固定する（フィルターの保存ボタンと同じ。2026-12-18 本人指示）
 import { useEffect, useState } from "react";
 import { Button, DatePicker, FIELD_AREA, FIELD_INPUT, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetPage, ToggleRow } from "../kit";
 import type { MailAppHook } from "../../hooks/useMailApp";
@@ -23,7 +23,7 @@ function LoadNote({ status }: { status: GmailSettingsLoad<unknown>["status"] | u
 
 type SendAsDraft = { name: string; sig: string };
 
-// 送信元ごとの名前と署名（署名は作成画面で差出人に合わせて入る署名と同じもの）。
+// 差出人ごとの名前と署名（署名は作成画面で差出人に合わせて入る署名と同じもの）。
 // 複数アドレス分あっても保存は最下部に固定した1つのボタンでまとめて行う（2026-12-18）
 function SendAsForm({ app, account, sendAs, onBack }: { app: MailAppHook; account: string; sendAs: SendAsInfo[]; onBack: () => void }) {
   const initial = () => Object.fromEntries(sendAs.map(s => [s.sendAsEmail, { name: s.displayName || "", sig: signatureToText(s.signature) }]));
@@ -62,7 +62,7 @@ function SendAsForm({ app, account, sendAs, onBack }: { app: MailAppHook; accoun
   return (
     <SheetPage title="名前と署名" onBack={onBack}
       footer={<SheetFooter><Button disabled={busy || changed.length === 0} onClick={() => { void save(); }}>{busy ? "保存しています…" : "保存"}</Button></SheetFooter>}>
-      <SettingsGroup footer="送信元のアドレスごとの名前と署名です。保存すると Gmail の設定に書き込みます">
+      <SettingsGroup footer="差出人のアドレスごとの名前と署名です。保存すると Gmail の設定に書き込みます">
         {sendAs.map(s => {
           const d = draftOf(s);
           const sigChanged = d.sig !== savedOf(s).sig;
@@ -145,7 +145,7 @@ export function SendAsPage({ app, account, onBack }: { app: MailAppHook; account
   if (!sendAs) {
     return (
       <SheetPage title="名前と署名" onBack={onBack}>
-        <SettingsGroup footer="送信元のアドレスごとの名前と署名です。保存すると Gmail の設定に書き込みます">
+        <SettingsGroup footer="差出人のアドレスごとの名前と署名です。保存すると Gmail の設定に書き込みます">
           <div className={`${pad} text-xs text-faint`}>読み込み中…</div>
         </SettingsGroup>
       </SheetPage>

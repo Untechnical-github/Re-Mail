@@ -25,7 +25,7 @@ describe("モーダルの × と中央の主ボタン", () => {
   it.each(MODAL_FILES)("%s にキャンセルのボタンが無い", (f) => {
     expect(read(f)).not.toContain(">キャンセル<");
   });
-  it("確認・名前の変更・送信元・リンクの入力などは SheetPage（見出しの ×）で組む", () => {
+  it("確認・名前の変更・差出人・リンクの入力などは SheetPage（見出しの ×）で組む", () => {
     for (const f of ["app/components/modals/ConfirmModals.tsx", "app/components/modals/RenameModal.tsx", "app/components/modals/CategorizedActionSelect.tsx", "app/components/modals/SelectSendAccountModal.tsx", "app/components/ComposeEditor.tsx"]) {
       expect(read(f)).toContain("<SheetPage");
     }

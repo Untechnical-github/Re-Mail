@@ -34,7 +34,7 @@ export type OutgoingContent = {
   insertedSignature: string | null;
   replyToMessage: Email | null;
   attachments: Attachment[];
-  // 送信先（既定のときは開いているチャットの相手を To に1人）
+  // 宛先（既定のときは開いているチャットの相手を To に1人）
   recipients: ComposeRecipient[];
   // Gmail から読み込んだ下書きで、返信元のメールが見つからなかったときに残すスレッドの情報
   threadRef?: { threadId?: string; inReplyTo?: string; references?: string };
@@ -172,25 +172,25 @@ export function useSend({
   };
 
   // 送る中身を組み立てる（送信と Gmail の下書きの保存で同じものを使う：絶対ルール2）。
-  // 送信元（エイリアス）と署名は Gmail の設定に従い、引用がまだ入っていなければ元のメールから取りにいく。
+  // 差出人（エイリアス）と署名は Gmail の設定に従い、引用がまだ入っていなければ元のメールから取りにいく。
   // noFetch のときは通信が要る補い（引用の取り直し）をせず、要るなら失敗にする（タブを閉じるときの保存の下ごしらえ用）
   const prepareOutgoing = async (c: OutgoingContent, opts: { allowNoSendAs?: boolean; allowFallbackQuote?: boolean; noFetch?: boolean } = {}): Promise<PreparedOutgoing> => {
     const { accountEmail, ownAddress } = decodeRoomKey(c.room);
     let to = "";
     let cc = "";
     let bcc = "";
-    // 宛先は入力欄の送信先そのもの（個人チャットは相手、グループはメンバー全員を To にした初期値を入れてあり、To／Cc／Bcc を変えられる。
+    // 宛先は入力欄の宛先そのもの（個人チャットは相手、グループはメンバー全員を To にした初期値を入れてあり、To／Cc／Bcc を変えられる。
     // 返信元を選んだときは、純正 Gmail と同じ決まりで初期値を入れてある）。送ったメールは宛先の組み合わせでチャットに振り分ける
     ({ to, cc, bcc } = headersOf(c.recipients));
-    // 送信元（エイリアス）と署名は Gmail の設定に従う。元のメールが自分のエイリアス宛てなら、そのエイリアスから返す
+    // 差出人（エイリアス）と署名は Gmail の設定に従う。元のメールが自分のエイリアス宛てなら、そのエイリアスから返す
     const sendAsList = await getSendAs(accountEmail);
-    // 読めなかったときは、純正と違う形（署名なし・既定の送信元）になる。送信なら送る前に確かめる（絶対ルール2）
+    // 読めなかったときは、純正と違う形（署名なし・既定の差出人）になる。送信なら送る前に確かめる（絶対ルール2）
     if (sendAsList === null && !opts.allowNoSendAs) return { ok: false, kind: "noSendAs" };
     // 差出人はチャットの自分のアドレスで固定する（README §7.7）。送れないアドレス（受信専用・確認待ち）のチャットは主アドレスから送り、
     // 入力欄にその旨を出してある。Gmail の下書きは From でチャットに振り分けているので、下書きの差出人もこれと同じになる
     const alias = chatSendAs(sendAsList || [], ownAddress, accountEmail, accountNameOf(accountEmail));
 
-    // 署名を一度も入れられていない（送信元の設定が今まで読めなかった）のに入力欄に署名が無ければ、ここで入れる
+    // 署名を一度も入れられていない（差出人の設定が今まで読めなかった）のに入力欄に署名が無ければ、ここで入れる
     // （黙って署名なしで送らない。自分で消した署名は入れ直さない）
     let html = c.html;
     if (alias?.signature?.trim() && c.insertedSignature === null && signatureOf(html) === null) {
@@ -221,9 +221,9 @@ export function useSend({
       : r.code === "DRAFT_ATTACHMENTS_FAILED" ? "下書きの添付ファイルを取得できなかったため、送信しませんでした。時間をおいてもう一度お試しください。本文は入力欄に残っています。"
       : r.status === 401 ? `ログインの有効期限が切れたため${label}できませんでした。再読み込みしてからもう一度お試しください。`
       : r.status === 413 ? `添付ファイルが大きすぎるため${label}できませんでした（合計25MBまで）。`
-      : r.code === "NO_RECIPIENTS" ? `送信先がないため${label}できませんでした。送信先を足してからもう一度お試しください。`
-      : r.code === "TOO_MANY_RECIPIENTS" ? `送信先が多すぎるため${label}できませんでした（合計500件まで）。`
-      : r.code === "INVALID_RECIPIENTS" ? `送信先のメールアドレスに正しくないものがあるため${label}できませんでした。送信先を確認してください。`
+      : r.code === "NO_RECIPIENTS" ? `宛先がないため${label}できませんでした。宛先を足してからもう一度お試しください。`
+      : r.code === "TOO_MANY_RECIPIENTS" ? `宛先が多すぎるため${label}できませんでした（合計500件まで）。`
+      : r.code === "INVALID_RECIPIENTS" ? `宛先のメールアドレスに正しくないものがあるため${label}できませんでした。宛先を確認してください。`
       : `メールの${label}に失敗しました。宛先が正しいか確認してください。`
     );
   };
@@ -326,14 +326,14 @@ export function useSend({
     const compose = currentCompose();
     if (isComposeBodyEmpty(compose.html)) return;
     const groupCfg = chatConfigs[selectedSender];
-    // 送る直前にも送信先を確かめる（どこかで抜けていても、相手を含まない送信先のまま今のチャットから送らない）
+    // 送る直前にも宛先を確かめる（どこかで抜けていても、相手を含まない宛先のまま今のチャットから送らない）
     const sendRecipients = effectiveRecipients;
     {
       if (sendRecipients.length === 0) {
-        showErrorToast("送信先がありません。「＋ 送信先を追加」から選んでください。本文は入力欄に残っています。");
+        showErrorToast("宛先がありません。「＋ 宛先を追加」から選んでください。本文は入力欄に残っています。");
         return;
       }
-      // 個人チャットでは、相手を含まない送信先のまま今のチャットから送らない（グループは送った宛先の組み合わせで振り分けるので確かめない）
+      // 個人チャットでは、相手を含まない宛先のまま今のチャットから送らない（グループは送った宛先の組み合わせで振り分けるので確かめない）
       if (!groupCfg?.isGroup && excludesPartner(sendRecipients, partnerAddressOf(selectedSender))) { askMoveForRecipients(sendRecipients); return; }
       // 引用が元のやり取りにいなかった人にだけ届くときは、送る前に確かめる（純正と違う結果になりうるため）
       if (replyToMessage && !opts.allowQuoteToOutsiders && quoteGoesToOutsiders(sendRecipients, replyToMessage, myAddressesFor(roomAccountEmail(selectedSender)))) {
@@ -349,7 +349,7 @@ export function useSend({
     }
     setIsSending(true);
     try {
-      // 送信元アカウントはチャット自身の複合キーから決める（開いているチャットがどの連携アカウント
+      // 差出人アカウントはチャット自身の複合キーから決める（開いているチャットがどの連携アカウント
       // 宛のやり取りかによって、送信に使うGmailアカウントを切り替えるため）
       const { accountEmail: sendAccountEmail, localKey: sendLocalKey } = decodeRoomKey(selectedSender);
       // 返信は純正 Gmail と同じ形にする（threadId・In-Reply-To・References を付ける。件名は欄のとおりで、既定は「Re: 元の件名」。
@@ -364,7 +364,7 @@ export function useSend({
       const prep = await prepareOutgoing(content, opts);
       if (!prep.ok) {
         if (prep.kind === "noSendAs") setSendConfirm({
-          message: "署名と送信元の設定を読み込めませんでした。純正 Gmail と違い、署名なし・既定のアドレスで送ることになります。このまま送りますか？",
+          message: "署名と差出人の設定を読み込めませんでした。純正 Gmail と違い、署名なし・既定のアドレスで送ることになります。このまま送りますか？",
           actionLabel: "このまま送る",
           resend: async () => { setSendConfirm(null); await handleSend({ ...opts, allowNoSendAs: true }); },
         });
@@ -496,7 +496,7 @@ export function useSend({
 
   const forwardMessageToInner = async (message: Email, recipientIds: string[], opts: { allowNoSendAs?: boolean; roles?: Record<string, RecipientRole> }) => {
     const myEmail = session?.user?.email || "";
-    // 転送は元メッセージを受信したのと同じアカウントから送る（reply同様、相手から見て自然な送信元にするため）
+    // 転送は元メッセージを受信したのと同じアカウントから送る（reply同様、相手から見て自然な差出人にするため）
     const sendAccountEmail = message.accountId || myEmail;
     // recipientIds は contactDirectory 由来の複合キーと、新規入力の生アドレスが混在する
     const toRoomKey = (id: string): RoomKeyStr => {
@@ -521,11 +521,11 @@ export function useSend({
       return;
     }
 
-    // 送信元と署名は返信と同じく Gmail の設定に従う（元のメールが自分のエイリアス宛てなら、そのエイリアスから送る）
+    // 差出人と署名は返信と同じく Gmail の設定に従う（元のメールが自分のエイリアス宛てなら、そのエイリアスから送る）
     const sendAsList = await getSendAs(sendAccountEmail);
     if (sendAsList === null && !opts.allowNoSendAs) {
       setSendConfirm({
-        message: "署名と送信元の設定を読み込めませんでした。純正 Gmail と違い、署名なし・既定のアドレスで送ることになります。このまま送りますか？",
+        message: "署名と差出人の設定を読み込めませんでした。純正 Gmail と違い、署名なし・既定のアドレスで送ることになります。このまま送りますか？",
         actionLabel: "このまま送る",
         resend: async () => { setSendConfirm(null); await forwardMessageTo(message, recipientIds, { allowNoSendAs: true, roles: opts.roles }); },
       });

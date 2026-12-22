@@ -93,12 +93,12 @@ export function draftFingerprint(d: DraftContent): string {
   return fnv(text, 0x811c9dc5).toString(36) + fnv(text, 0x01234567).toString(36);
 }
 
-// 入力が既定のまま（件名・本文・添付が無く、送信先と返信元も既定）。drafts.ts の isEmptyDraft と同じ決まり
+// 入力が既定のまま（件名・本文・添付が無く、宛先と返信元も既定）。drafts.ts の isEmptyDraft と同じ決まり
 export function isDefaultContent(d: DraftContent): boolean {
   return !d.subject.trim() && (!d.html || isComposeBodyEmpty(d.html)) && !d.replyToMessage && d.attachments.length === 0 && !d.recipients;
 }
 
-// 送った・ほかで送信済みだった中身の印（useGmailDraftSync.ts の sentRef）。送信先は見ない
+// 送った・ほかで送信済みだった中身の印（useGmailDraftSync.ts の sentRef）。宛先は見ない
 export type SentMark = { fp: string; subject: string; body: string; images: string; attachments: string; replyToId: string | null };
 const imagesKey = (d: DraftContent) => JSON.stringify((d.images || []).map(i => [i.cid, i.size, i.mimeType]));
 const attachmentsKey = (d: DraftContent) => JSON.stringify(d.attachments.map(a => [a.filename, a.size, a.mimeType]));
@@ -158,7 +158,7 @@ export function hasUnsavedChanges(content: DraftContent, link: GmailDraftLink): 
 export type SavePlan = "skip" | "save" | "delete" | "forget";
 
 // 保存のときに何をするか。
-// - skip: 何もしない（同期しない・変わっていない・送信先が無い）
+// - skip: 何もしない（同期しない・変わっていない・宛先が無い）
 // - save: drafts.create / update
 // - delete: 中身が既定に戻ったので drafts.delete（純正の「下書きを破棄」と同じ）
 // - forget: 中身が既定に戻ったが Gmail の下書きはまだ無い（指紋だけ進める）
@@ -172,7 +172,7 @@ export function planDraftSave(input: {
   if (!input.enabled || input.isGroup) return "skip";
   if (draftFingerprint(input.content) === input.link.syncedFingerprint) return "skip";
   if (isDefaultContent(input.content)) return input.link.draftId ? "delete" : "forget";
-  // 送信先が1人もいない書きかけは Gmail に保存しない
+  // 宛先が1人もいない書きかけは Gmail に保存しない
   if (input.recipientCount === 0) return "skip";
   return "save";
 }
@@ -242,7 +242,7 @@ export function draftMetaHasText(m: Pick<GmailDraftMeta, "subject" | "snippet">)
   return !!m.subject.trim() || !!m.snippet.trim();
 }
 
-// 下書きの宛先（To / Cc / Bcc のヘッダー）から送信先の一覧を作る（壊れた・上限を超えた分は捨てる）
+// 下書きの宛先（To / Cc / Bcc のヘッダー）から宛先の一覧を作る（壊れた・上限を超えた分は捨てる）
 export function draftRecipients(m: Pick<GmailDraftMeta, "to" | "cc" | "bcc">): ComposeRecipient[] {
   return normalizeRecipients([...recipientsFromHeader(m.to, "to"), ...recipientsFromHeader(m.cc, "cc"), ...recipientsFromHeader(m.bcc, "bcc")]).recipients;
 }
@@ -252,7 +252,7 @@ export function draftTargetAddress(m: Pick<GmailDraftMeta, "to" | "cc" | "bcc">)
   return pickMoveTarget(draftRecipients(m))?.address.toLowerCase() || null;
 }
 
-// 送信先が「チャットの相手を To に1人」だけなら、既定（null）として扱う（本文を消したときに下書きを消せるように）
+// 宛先が「チャットの相手を To に1人」だけなら、既定（null）として扱う（本文を消したときに下書きを消せるように）
 export function recipientsOrDefault(list: ComposeRecipient[], partnerAddress: string): ComposeRecipient[] | null {
   if (list.length === 1 && list[0].role === "to" && list[0].address.toLowerCase() === partnerAddress.toLowerCase()) return null;
   return list;

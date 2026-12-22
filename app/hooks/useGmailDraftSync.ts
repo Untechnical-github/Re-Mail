@@ -24,7 +24,7 @@ type PrepareFn = (c: OutgoingContent, opts?: { noFetch?: boolean }) => Promise<P
 const NOTICE = {
   failed: "Gmail に保存できていません（この端末には残っています）",
   reauth: "ログインの有効期限が切れたため Gmail に保存できていません。再読み込みしてください（この端末には残っています）",
-  noSendAs: "署名と送信元の設定を読み込めないため Gmail に保存できていません（この端末には残っています）",
+  noSendAs: "署名と差出人の設定を読み込めないため Gmail に保存できていません（この端末には残っています）",
   tooLarge: "添付ファイルと本文中の画像が25MBを超えるため、Gmail の下書きには保存していません（この端末には残っています）",
   tooLong: "本文が長すぎるため、Gmail の下書きには保存していません（この端末には残っています）",
   conflict: "この下書きは別の場所でも変更されたため、Gmail に上書きしていません（この端末には残っています）",
@@ -180,7 +180,7 @@ export function useGmailDraftSync({
     if (isRetryableSaveStatus(status, reason)) scheduleRetry(room);
   };
 
-  // 送ったばかりの中身（送信先を除いた指紋）。送ったあと画面が空に戻るまでのあいだや、移るときの保存が割り込んでも、
+  // 送ったばかりの中身（宛先を除いた指紋）。送ったあと画面が空に戻るまでのあいだや、移るときの保存が割り込んでも、
   // 同じ中身で Gmail に下書きを作り直さない（送ったのに純正に下書きが残っていた：2026-10-25 に実機で確認）
   // 送った中身の一部だけが残った状態（件名だけ・本文だけなど）も同じに扱う（isSentLeftover）
   const sentRef = useRef(new Map<string, SentMark>());
@@ -204,7 +204,7 @@ export function useGmailDraftSync({
     // Gmail から読み込んだばかりで、入力欄が整えただけ（書き換えていない）なら保存しない
     if (link.fromGmail && link.baseNormFp && normalizedFingerprint(c) === link.baseNormFp) return;
     const list = effectiveRecipientsOf(room, c.recipients);
-    // 既定の送信先（チャットの相手）がまだ分からない（メールの読み込み前）ときは、飛ばさずに少しあとで試し直す
+    // 既定の宛先（チャットの相手）がまだ分からない（メールの読み込み前）ときは、飛ばさずに少しあとで試し直す
     if (list.length === 0 && c.recipients === null && !isDefaultContent(c)) { scheduleRetry(room); return; }
     const plan = planDraftSave({ enabled: true, isGroup: false, content: c, link, recipientCount: list.length });
     if (plan === "skip") return;
@@ -265,7 +265,7 @@ export function useGmailDraftSync({
   };
 
   // ---- 保存のきっかけ ----
-  // 1. ほかのチャットへ移るとき（送信元の切り替え・送信先を変えて移るときは、持っていった先で保存するのでここでは保存しない）。
+  // 1. ほかのチャットへ移るとき（差出人の切り替え・宛先を変えて移るときは、持っていった先で保存するのでここでは保存しない）。
   // liveRef を今の入力に書き換える前に、移る前のチャットの入力を保存する（入力欄はまだ移る前の中身のまま。移り先の下書きは非同期で読み戻す）
   useEffect(() => {
     const before = liveRef.current;
@@ -352,7 +352,7 @@ export function useGmailDraftSync({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 中で使う値は ref から読む
   }, []);
 
-  // 4. 起動したとき：端末にまだ保存していない下書きが残っていれば、送信元の設定を読み終えてから1件ずつ保存する
+  // 4. 起動したとき：端末にまだ保存していない下書きが残っていれば、差出人の設定を読み終えてから1件ずつ保存する
   // アカウントは後から読み込まれる（連携しているアカウント）ので、まだ見ていないアカウントの分だけを見る
   const flushedAccountsRef = useRef(new Set<string>());
   const onStartupFlushedRef = useRef<((account: string) => void) | null>(null);
@@ -411,7 +411,7 @@ export function useGmailDraftSync({
     forgetLink: (room: string) => { resetRetry(room); setNotice(room, null); clearPendingCreate(room); setLink(room, { ...EMPTY_LINK }); },
     // 入力中の内容を持ってほかのチャットへ移ったとき：同じアカウントなら Gmail の下書きもそのまま持っていく
     // （移り先が既に下書きとつながっていても差し替え、移り先のもとの下書きは消す。添付を持ってきた下書きから取り出せるように・2つ残らないように）。
-    // 送信元のアカウントを変えたときは、元のアカウントの下書きを消す（同じ内容が2つのアカウントに残らないように）
+    // 差出人のアカウントを変えたときは、元のアカウントの下書きを消す（同じ内容が2つのアカウントに残らないように）
     // 元の下書きにしか無い添付（fromDraft）を持っていくときは、元の下書きを消さない（消すと添付を取り出せなくなる）
     onCarried: (fromRoom: string, toRoom: string, fromLink: GmailDraftLink | undefined, hasDraftAttachments: boolean) => {
       if (!fromLink?.draftId) return;

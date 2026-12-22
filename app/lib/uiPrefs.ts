@@ -45,7 +45,7 @@ export function resolveLanguage(pref: Language | undefined, systemLanguages: rea
   return FALLBACK_LANGUAGE;
 }
 export const SWIPE_TABS_CHOICES: readonly { value: SwipeTabs; label: string }[] = [
-  { value: "address", label: "上段のタブを切り替える" }, { value: "kind", label: "下段のタブを切り替える" },
+  { value: "address", label: "上段のタブバーを切り替える" }, { value: "kind", label: "下段のタブバーを切り替える" },
   { value: "nav", label: "ナビゲーションバーを切り替える" }, { value: "chat", label: "チャットの操作" }, { value: "none", label: "何もしない" },
 ];
 export const CHAT_SWIPE_ACTION_CHOICES: readonly { value: ChatSwipeAction; label: string }[] = [
@@ -71,7 +71,7 @@ export type UiPrefs = {
   hiddenAccountTabs?: string[];
   // 種類のタブの並び（タブのキー。無いものは後ろに元の順で。2026-12-18 ドラッグで入れ替え）
   kindTabOrder?: string[];
-  // 送信元の選択に出さないアドレス（「アカウント アドレス」のキー。共通設定。2026-12-17）
+  // 差出人の選択に出さないアドレス（「アカウント アドレス」のキー。共通設定。2026-12-17）
   hiddenSenderAddresses?: string[];
   // メッセージ画面の上の帯（talkBands.ts。2026-12-20）：スターは既定で表示（false で隠す）、重要・ラベルは既定で出さない。
   // hideBandsOnScroll は、スクロールしたときに帯をまとめて隠す（既定オフ）
@@ -102,7 +102,7 @@ const pick = <T extends string>(v: unknown, choices: readonly { value: T }[]): T
   choices.some(c => c.value === v) ? (v as T) : undefined;
 const strList = (v: unknown, test: (s: string) => boolean = () => true, max = LIST_MAX): string[] | undefined =>
   Array.isArray(v) ? [...new Set(v.slice(0, max * 2).filter((s): s is string => typeof s === "string" && s.length > 0 && s.length <= KEY_MAX && test(s)))].slice(0, max) : undefined;
-// 送信元の非表示のキー（アカウントとアドレスを空白でつないだもの。どちらも小文字のメールアドレス）
+// 差出人の非表示のキー（アカウントとアドレスを空白でつないだもの。どちらも小文字のメールアドレス）
 const SENDER_KEY_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+ [^\s@]+@[^\s@]+\.[^\s@]+$/;
 // 以前の "group"（グループチャットのタブ。2026-12-20 に廃止）は読まずに捨てる
 const KIND_TAB_KEYS = ["archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "draft"] as const;

@@ -7,9 +7,9 @@ export type MimeAttachment = { filename: string; mimeType: string; data: string 
 export type MimeInlinePart = MimeAttachment & { contentId: string /* <> なし */ };
 
 export type MimeInput = {
-  // 省略すると Gmail がアカウントの既定の送信元を入れる（純正と同じ）。エイリアスから送るときだけ指定する
+  // 省略すると Gmail がアカウントの既定の差出人を入れる（純正と同じ）。エイリアスから送るときだけ指定する
   from?: string;
-  // 送信元エイリアスに「返信先アドレス」が設定されているときに付ける（純正 Gmail と同じ）
+  // 差出人エイリアスに「返信先アドレス」が設定されているときに付ける（純正 Gmail と同じ）
   replyTo?: string;
   to: string;
   cc?: string;

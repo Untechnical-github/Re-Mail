@@ -4,7 +4,7 @@ import type { SenderChoice, SendAsLoadStatus } from "../../lib/ownAddresses";
 import { Button, SheetFooter, SheetPage } from "../kit";
 import { SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 
-// 返信欄の「送信元」を押したときの差出人の選択。作成画面の「差出人」のモーダルと同じ見た目（2026-12-20 本人指示）：
+// 返信欄の「差出人」を押したときの差出人の選択。作成画面の「差出人」のモーダルと同じ見た目（2026-12-20 本人指示）：
 // アカウントごとのラジオボタンと「エイリアスを指定」の行を並べ、選んでも閉じず、「決定」で選んだアドレスに切り替える
 export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
   const { selectedSender } = app.state;
@@ -12,11 +12,11 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
   // 全アカウントの差出人に使えるアドレスから選び、そのアドレスで同じ相手とのチャットを開く（README §7.7）
   const me = app.auth?.session?.user?.email || "";
   const accounts = [me, ...((app.state.linkedAccounts as string[]) || [])].filter(Boolean);
-  // 共通設定で非表示にした送信元は出さない。ただし今のチャットの送信元だけは、選んでいる状態で出して見分けられるようにする
+  // 共通設定で非表示にした差出人は出さない。ただし今のチャットの差出人だけは、選んでいる状態で出して見分けられるようにする
   const visibleChoices: SenderChoice[] = app.state.senderChoiceList;
   const sendAsStatus: SendAsLoadStatus = app.state.sendAsStatus;
   const currentAccount = selectedSender ? app.actions.roomAccountEmail(selectedSender) : "";
-  // 今のチャットの差出人（送れないアドレスのチャットなら主アドレス。入力欄の「送信元」と同じ）
+  // 今のチャットの差出人（送れないアドレスのチャットなら主アドレス。入力欄の「差出人」と同じ）
   const currentAddress = (app.computed.sendFrom?.address || currentAccount).toLowerCase();
   const currentChoice = (app.state.allSenderChoiceList as SenderChoice[]).find(c => c.account.toLowerCase() === currentAccount.toLowerCase() && c.address === currentAddress);
   const choices = currentChoice && !visibleChoices.some(c => c.account.toLowerCase() === currentChoice.account.toLowerCase() && c.address === currentChoice.address)
@@ -27,7 +27,7 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
     for (const a of accounts) app.actions.ensureSendAs(a);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・アカウントの顔ぶれが変わったときだけ読みにいく（関数は描画ごとに作り直されるため入れない）
   }, [accounts.join(",")]);
-  // ラジオボタンで選んでいるアドレス（初期値は今の送信元）
+  // ラジオボタンで選んでいるアドレス（初期値は今の差出人）
   const [picked, setPicked] = useState<SenderChoice | null>(currentChoice || null);
   // アカウントごとの「エイリアスを指定」の行：打ったタグと、使っている（ラジオボタンを選んでいる）アカウント
   const [aliasTags, setAliasTags] = useState<Record<string, string>>({});
@@ -37,7 +37,7 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
     setAliasTags(prev => ({ ...prev, [acc]: tag }));
     setAliasActive(tag ? acc : null);
   };
-  // 決定：エイリアスの行を使っていればそのアドレス、そうでなければラジオボタンのアドレスに切り替える（今の送信元のままなら閉じるだけ）
+  // 決定：エイリアスの行を使っていればそのアドレス、そうでなければラジオボタンのアドレスに切り替える（今の差出人のままなら閉じるだけ）
   const decide = () => {
     const target = aliasActive
       ? (aliasCheck?.ok ? { account: aliasActive, address: aliasCheck.address } : null)
@@ -64,7 +64,7 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
         loading={sendAsStatus.loading.length > 0}
       />
       <SendAsLoadNotice status={sendAsStatus} onRetry={app.actions.ensureSendAs} />
-      <div className="text-[11px] text-faint mt-2">選んだアドレスで、この相手とのチャットを開きます（やり取りが無ければ新しいチャットになります）。入力中の本文・添付・送信先は引き継ぎ、返信元は外します（スレッドはアドレスごとのチャットにあるため）</div>
+      <div className="text-[11px] text-faint mt-2">選んだアドレスで、この相手とのチャットを開きます（やり取りが無ければ新しいチャットになります）。入力中の本文・添付・宛先は引き継ぎ、返信元は外します（スレッドはアドレスごとのチャットにあるため）</div>
     </SheetPage>
   );
 }

@@ -1,4 +1,4 @@
-// 送信元の設定（自分のアドレスとエイリアス・署名）。useMailApp.ts から分けた（動きは変えない）。
+// 差出人の設定（自分のアドレスとエイリアス・署名）。useMailApp.ts から分けた（動きは変えない）。
 // アカウントごとの sendAs を取りにいき、読めた分を sendAsByAccount に持つ
 import { gatedFetch } from "../lib/requestGate";
 import { useState, useEffect, useRef, useMemo } from "react";
@@ -12,7 +12,7 @@ import { type OwnAddressBook, buildOwnAddressBook, ownAddressList } from "../lib
 // accountSettings: アカウント設定（受信専用アドレスを自分のアドレスに足すのに使う）
 // linkedAccountsLoaded: 連携アカウントの一覧を読み終えたか（読むまでは、ほかのアカウントの主アドレスが分からないので、受け取るアドレスを広げない。ownAddresses.ts の receivingAddresses）
 export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, accountSettings, linkedAccountsLoaded }: { sessionEmail: string; openRoomAccount: string; sendAsAccountsKey: string; accountSettings: Record<string, AccountSettings>; linkedAccountsLoaded: boolean }) {
-  // アカウントごとの送信元（自分のアドレスとエイリアス）。開いたチャットのアカウントの分だけ取りにいく（下の getSendAs）
+  // アカウントごとの差出人（自分のアドレスとエイリアス）。開いたチャットのアカウントの分だけ取りにいく（下の getSendAs）
   const [sendAsByAccount, setSendAsByAccount] = useState<Record<string, SendAsInfo[]>>({});
   const sendAsByAccountRef = useRef(sendAsByAccount);
   useEffect(() => { sendAsByAccountRef.current = sendAsByAccount; }, [sendAsByAccount]);
@@ -39,11 +39,11 @@ export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, ac
   // 自分のメールか（isMineEmail）の判定に使う、そのアカウントの自分のアドレスすべて（主アドレス・sendAs・受信専用アドレス）
   const ownAddressesFor = (account: string): string[] => ownAddressList(ownBookFor(account));
 
-  // 送信元（自分のアドレスとエイリアス）と署名の設定。アカウントごとに一度だけ取りにいく（送信のたびに API を呼ばない）。
+  // 差出人（自分のアドレスとエイリアス）と署名の設定。アカウントごとに一度だけ取りにいく（送信のたびに API を呼ばない）。
   // 読めなかったときは null を返し、次の送信で取り直す
   const sendAsCacheRef = useRef(new Map<string, { promise: Promise<SendAsInfo[] | null>; at: number }>());
-  // 読みにいって読めなかったアカウント（読めるまで残す。取り直すたびに戻すと、起動時の取り直し・作成や送信元の切り替えを開いたときの読み直しのたびに
-  // 「読み込み中」に戻り、エイリアスの指定が止まっていた。2026-12-11 本番）。作成・送信元の切り替えに「読み込み中」「読めなかった」を出すのに使う
+  // 読みにいって読めなかったアカウント（読めるまで残す。取り直すたびに戻すと、起動時の取り直し・作成や差出人の切り替えを開いたときの読み直しのたびに
+  // 「読み込み中」に戻り、エイリアスの指定が止まっていた。2026-12-11 本番）。作成・差出人の切り替えに「読み込み中」「読めなかった」を出すのに使う
   const [sendAsFailed, setSendAsFailed] = useState<Record<string, boolean>>({});
   const getSendAs = (account: string): Promise<SendAsInfo[] | null> => {
     // Gmail で署名を変えたときに、再読み込みしなくても反映されるよう10分で取り直す
@@ -54,7 +54,7 @@ export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, ac
     if (account !== myEmail) params.append("accountEmail", account);
     const loadOnce = async (): Promise<SendAsInfo[] | null> => {
       try {
-        // 署名・送信元は一覧・本文より後に流す（requestGate.ts。送るときは getSendAs が結果を待つ）
+        // 署名・差出人は一覧・本文より後に流す（requestGate.ts。送るときは getSendAs が結果を待つ）
         const res = await gatedFetch(`/api/emails?${params.toString()}`, undefined, "low");
         if (!res.ok) { logWarn("sendAs.load", { status: res.status }); return null; }
         const data = (await res.json()) as { sendAs?: SendAsInfo[]; receiveAddresses?: string[] };
@@ -86,8 +86,8 @@ export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, ac
     return promise;
   };
 
-  // 返信欄に出す「送信元」：送るときと同じ決め方（元のメールが自分のエイリアス宛てならそのエイリアス）で、実際の From を出す。
-  // 送信元の設定はアカウントごとに10分に1回だけ取る（getSendAs のキャッシュ）。開いた直後の一括取得とぶつからないよう少し待つ
+  // 返信欄に出す「差出人」：送るときと同じ決め方（元のメールが自分のエイリアス宛てならそのエイリアス）で、実際の From を出す。
+  // 差出人の設定はアカウントごとに10分に1回だけ取る（getSendAs のキャッシュ）。開いた直後の一括取得とぶつからないよう少し待つ
   // チャットのまとめ方（Reply-To が自分のエイリアスなら無視する）と返信の宛先（自分のエイリアスを除く）に要るので、
   // 起動時にログイン中のすべてのアカウントの分を1回ずつ取る（開いているチャットのアカウントを先に。1件ずつ間をあけて、
   // 開いた直後のメールの一括取得と Gmail のレート制限でぶつからないようにする）。読めなかった分は、チャットを開いたときに取り直す
@@ -125,7 +125,7 @@ export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, ac
       if (list) setSendAsByAccount(prev => (prev[account] ? prev : { ...prev, [account]: list }));
     });
   };
-  // 設定画面で Gmail の送信元の名前・署名を書き換えたあと、保存された値を持っている一覧と10分のキャッシュに入れる
+  // 設定画面で Gmail の差出人の名前・署名を書き換えたあと、保存された値を持っている一覧と10分のキャッシュに入れる
   // （作成画面の署名は sendAsByAccount から決まるので、開いている入力欄の署名もこれで入れ替わる。useCompose.ts）
   const applySendAsPatch = (account: string, sendAsEmail: string, patch: { displayName?: string; signature?: string }) => {
     const update = (list: SendAsInfo[]) => list.map(s => (s.sendAsEmail.toLowerCase() === sendAsEmail.toLowerCase() ? { ...s, ...patch } : s));

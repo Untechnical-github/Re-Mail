@@ -74,7 +74,7 @@ describe("isValidRecipientAddress", () => {
 });
 
 describe("recipientsFromHeader / recipientsHeader", () => {
-  it("ヘッダーの並びを送信先にし、立場ごとのヘッダーに戻せる", () => {
+  it("ヘッダーの並びを宛先にし、立場ごとのヘッダーに戻せる", () => {
     const list = [
       ...recipientsFromHeader('"山田, 太郎" <yamada@example.com>, b@example.com', "to"),
       ...recipientsFromHeader("鈴木 <suzuki@example.com>", "cc"),
@@ -156,7 +156,7 @@ describe("originalParticipants", () => {
 
 describe("quoteGoesToOutsiders", () => {
   const src = { from: "s@example.com", replyTo: "r@example.com", to: ME, cc: "c@example.com" };
-  it("送信先に元のやり取りの人が1人もいないときだけ true", () => {
+  it("宛先に元のやり取りの人が1人もいないときだけ true", () => {
     expect(quoteGoesToOutsiders([{ address: "new@example.com", role: "to" }], src, [ME])).toBe(true);
     expect(quoteGoesToOutsiders([{ address: "new@example.com", role: "to" }, { address: "C@example.com", role: "bcc" }], src, [ME])).toBe(false);
     expect(quoteGoesToOutsiders([{ address: "s@example.com", role: "to" }], src, [ME])).toBe(false);
@@ -234,7 +234,7 @@ describe("uniqueContactsByAddress", () => {
 });
 
 describe("宛先ごとの立場（To / Cc / Bcc）", () => {
-  it("立場の無い送信先（以前の下書き）は To として読む。知らない立場は捨てる", () => {
+  it("立場の無い宛先（以前の下書き）は To として読む。知らない立場は捨てる", () => {
     const r = normalizeRecipients([{ address: "a@example.com" }, { address: "b@example.com", role: "cc" }, { address: "c@example.com", role: "boss" }]);
     expect(r.recipients).toEqual([{ address: "a@example.com", role: "to" }, { address: "b@example.com", role: "cc" }]);
     expect(r.invalid).toBe(1);

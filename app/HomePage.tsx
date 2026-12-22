@@ -36,7 +36,7 @@ export default function Home() {
   // Shift+クリック範囲選択用の最終クリックインデックス
   const lastChatIdxRef = useRef<number>(-1);
   const lastMsgIdxRef = useRef<number>(-1);
-  // 送信スペース。本文が空で、送信スペースを開いていないときは（PC・スマホ共通）送信元・送信先・返信元・件名を隠して、
+  // 送信スペース。本文が空で、送信スペースを開いていないときは（PC・スマホ共通）差出人・宛先・返信元・件名を隠して、
   // メッセージを読む場所を広くとる。開くのは送信スペースを押したとき・リプライを押したとき（state.composeActive）
   const composeRef = useRef<HTMLDivElement>(null);
   const selectedRoom = app.state.selectedSender;
@@ -173,7 +173,7 @@ export default function Home() {
   // スマホはチャット（メッセージ画面）を開いている間ナビゲーションバーを出さない（2026-12-18 本人指示）
   const talkOpenOnMobile = state.isMobile && !pageType && !!state.selectedSender;
 
-  // 本文に何か書いてあるか、返信欄にキャレットがあるときだけ、送信元・送信先・返信元・件名を出す（PC・スマホ共通）
+  // 本文に何か書いてあるか、返信欄にキャレットがあるときだけ、差出人・宛先・返信元・件名を出す（PC・スマホ共通）
   // 入力欄から開いた確認画面や選ぶ画面を出している間も、たたまない（選んでいる途中で消えないように）
   const composeModalOpen = !!state.composeDialog || ["select_recipients", "select_reply_target", "select_send_account"].includes(state.modal?.type || "");
   // 本文が空でも、添付・件名・返信元がある下書き（Gmail で作った添付だけの下書きなど）はたたまない（中身があるのに隠れて見えなくなるため）
@@ -205,7 +205,7 @@ export default function Home() {
     </SheetPage>
   </Sheet>
 )}
-{/* 入力欄の確認画面（送信先を外す・チャットを移る・送信先を置き換える・返信／全員に返信・引用の注意） */}
+{/* 入力欄の確認画面（宛先を外す・チャットを移る・宛先を置き換える・返信／全員に返信・引用の注意） */}
 {state.composeDialog && (() => {
   const d = state.composeDialog;
   const close = () => actions.setComposeDialog(null);
@@ -262,8 +262,8 @@ export default function Home() {
           </SheetPage>
         ) : (
           <SheetPage title="返信のしかた" onClose={dismiss}
-            footer={<SheetFooter><Button variant="ghost" onClick={close}>送信先はそのまま</Button></SheetFooter>}>
-            <p className="text-xs text-muted mb-3">返信元のメールには、自分と相手のほかにも宛先があります。どちらで送るか選んでください（あとから送信先の欄で変えられます）</p>
+            footer={<SheetFooter><Button variant="ghost" onClick={close}>宛先はそのまま</Button></SheetFooter>}>
+            <p className="text-xs text-muted mb-3">返信元のメールには、自分と相手のほかにも宛先があります。どちらで送るか選んでください（あとから宛先の欄で変えられます）</p>
             {([["返信", d.reply], ["全員に返信", d.replyAll]] as const).map(([label, list]) => (
               <button key={label} onClick={() => { close(); d.onPick([...list]); }} className="w-full text-left bg-surface hover:bg-hover rounded-xl p-3 mb-2 transition">
                 <div className="text-sm font-bold text-fg mb-1">{label}</div>

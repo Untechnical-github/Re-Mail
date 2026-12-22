@@ -1,4 +1,4 @@
-// 入力欄まわり：添付・送信先（To / Cc / Bcc）・返信元と引用・送信元と署名・引用のための元のメールの取り直し。
+// 入力欄まわり：添付・宛先（To / Cc / Bcc）・返信元と引用・差出人と署名・引用のための元のメールの取り直し。
 // useMailApp.ts から分けた（動きは変えない。送ること自体は useSend.ts）
 import { useEffect, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
@@ -32,7 +32,7 @@ export function useCompose({
   chatConfigs: Record<RoomKeyStr, ChatConfig>;
   groupedEmails: Record<RoomKeyStr, Email[]>;
   getRoomPartner: (room: RoomKeyStr) => { name: string; address: string };
-  // グループのメンバー（送信先の初期値。useRooms.ts）
+  // グループのメンバー（宛先の初期値。useRooms.ts）
   getGroupMembers: (room: RoomKeyStr) => { address: string; name: string }[];
   roomAccountEmail: (room: string) => string;
   resolveDirectRoom: (identifier: string, accountEmail?: string, ownAddress?: string) => { room: RoomKeyStr; existing: boolean } | null;
@@ -118,7 +118,7 @@ export function useCompose({
     return replyToMessage || (groupedEmails[room] || []).find(e => !isMineEmail(e, ownAddressesFor(accountEmail))) || null;
   };
 
-  // ---- 送信先（To / Cc / Bcc） ----
+  // ---- 宛先（To / Cc / Bcc） ----
   // 開いている個別チャットの相手（To）。アドレスが分からない（形が正しくない）ときは null
   const partnerRecipient = (room: RoomKeyStr | null): ComposeRecipient | null => {
     if (!room || chatConfigs[room]?.isGroup) return null;
@@ -130,7 +130,7 @@ export function useCompose({
     return name ? { address: addr, name, role: "to" } : { address: addr, role: "to" };
   };
   const partnerAddressOf = (room: RoomKeyStr | null): string => partnerRecipient(room)?.address || "";
-  // 既定の送信先：開いているチャットの相手を To に1人。グループはメンバー全員を To に
+  // 既定の宛先：開いているチャットの相手を To に1人。グループはメンバー全員を To に
   const defaultRecipientsFor = (room: RoomKeyStr | null): ComposeRecipient[] => {
     if (room && chatConfigs[room]?.isGroup) {
       return normalizeRecipients(getGroupMembers(room).map(m => (m.name ? { address: m.address, name: m.name, role: "to" as const } : { address: m.address, role: "to" as const }))).recipients;
@@ -147,7 +147,7 @@ export function useCompose({
     return displayRecipientName({ name: label || undefined, address: p?.address || decodeRoomKey(room).partnerKey });
   };
 
-  // 入力中の内容（本文・添付・送信先・返信元・件名）を持って、送信先の人とのチャットへ移る。
+  // 入力中の内容（本文・添付・宛先・返信元・件名）を持って、宛先の人とのチャットへ移る。
   // 同じアカウントにその相手のチャットがあればそこ、無ければ下書きチャットを作る。移り元の下書きは、移り先で読み戻せたら消す
   const moveComposeTo = async (list: ComposeRecipient[]) => {
     const room = selectedSender;
@@ -166,21 +166,21 @@ export function useCompose({
     showInfoToast(`${displayRecipientName(target)}とのチャットに移りました`, 2500);
   };
 
-  // 今のチャットの相手が送信先から外れるときの確認（「外す確認」と「移る確認」を分けず、この1つだけ出す）
+  // 今のチャットの相手が宛先から外れるときの確認（「外す確認」と「移る確認」を分けず、この1つだけ出す）
   const askMoveForRecipients = (list: ComposeRecipient[]) => {
     const room = selectedSender;
     const target = pickMoveTarget(list);
     if (!room || !target) return;
     setComposeDialog({
       kind: "confirm",
-      message: `${partnerLabel(room)}を外すと、このチャットからは送れません。${displayRecipientName(target)}とのチャットに移って続けますか？ 入力中の本文・添付・送信先・返信元はそのまま持っていきます。`,
+      message: `${partnerLabel(room)}を外すと、このチャットからは送れません。${displayRecipientName(target)}とのチャットに移って続けますか？ 入力中の本文・添付・宛先・返信元はそのまま持っていきます。`,
       confirmLabel: "移る",
       cancelLabel: "やめる",
       onConfirm: () => { void moveComposeTo(list); },
     });
   };
 
-  // 送信先を変える（足す・外す）。今のチャットの相手が含まれなくなるなら、変える前に移るか確かめる（やめたら変えない）
+  // 宛先を変える（足す・外す）。今のチャットの相手が含まれなくなるなら、変える前に移るか確かめる（やめたら変えない）
   const applyRecipients = (next: ComposeRecipient[]) => {
     const room = selectedSender;
     if (!room) return;
@@ -190,22 +190,22 @@ export function useCompose({
     setRecipients(list);
   };
 
-  // 「送信先を追加」画面で選んだ顔ぶれに置き換える（既存の送信先もチェックで外せる。2026-12-20 本人指示）
+  // 「宛先を追加」画面で選んだ顔ぶれに置き換える（既存の宛先もチェックで外せる。2026-12-20 本人指示）
   const setComposeRecipients = (next: ComposeRecipient[]) => {
     const { recipients: list, invalid, overLimit } = normalizeRecipients(next);
-    if (overLimit > 0) showErrorToast(`送信先は合計${500}件までです。${overLimit}件は足せませんでした。`);
+    if (overLimit > 0) showErrorToast(`宛先は合計${500}件までです。${overLimit}件は足せませんでした。`);
     else if (invalid > 0) showErrorToast(`メールアドレスの形が正しくないため、${invalid}件は足せませんでした。`);
     applyRecipients(list);
   };
 
   const addComposeRecipients = (additions: ComposeRecipient[]) => {
     const { recipients: list, invalid, overLimit } = normalizeRecipients([...effectiveRecipients, ...additions]);
-    if (overLimit > 0) showErrorToast(`送信先は合計${500}件までです。${overLimit}件は足せませんでした。`);
+    if (overLimit > 0) showErrorToast(`宛先は合計${500}件までです。${overLimit}件は足せませんでした。`);
     else if (invalid > 0) showErrorToast(`メールアドレスの形が正しくないため、${invalid}件は足せませんでした。`);
     applyRecipients(list);
   };
 
-  // 送信先の1人の立場（To / Cc / Bcc）を変える。顔ぶれは変わらないので、移る確認は要らない
+  // 宛先の1人の立場（To / Cc / Bcc）を変える。顔ぶれは変わらないので、移る確認は要らない
   const setComposeRecipientRole = (address: string, role: RecipientRole) => {
     setRecipients(withRecipientRole(effectiveRecipients, address, role));
   };
@@ -221,15 +221,15 @@ export function useCompose({
     if (!chatConfigs[room]?.isGroup && excludesPartner(next, partnerAddressOf(room))) { askMoveForRecipients(next); return; }
     setComposeDialog({
       kind: "confirm",
-      message: `${displayRecipientName(removed)}を送信先から外しますか？`,
+      message: `${displayRecipientName(removed)}を宛先から外しますか？`,
       confirmLabel: "外す",
       cancelLabel: "やめる",
       onConfirm: () => setRecipients(next),
     });
   };
 
-  // 返信元を選ぶ。自分と相手以外の宛先があるメールなら「返信」「全員に返信」を選んでもらい、送信先を置き換える。
-  // 送信先を自分で変えていたときは、置き換える前に確かめる（やめたら送信先はそのまま）
+  // 返信元を選ぶ。自分と相手以外の宛先があるメールなら「返信」「全員に返信」を選んでもらい、宛先を置き換える。
+  // 宛先を自分で変えていたときは、置き換える前に確かめる（やめたら宛先はそのまま）
   // 返信元のメールを取り、入力欄に引用を入れる（純正と同じ「本文 → 引用 → 署名」）。取れなかったら知らせ、送る前にもう一度取りにいく
   const insertQuoteFor = async (m: Email, room: RoomKeyStr) => {
     const original = await fetchOriginalFull(m, roomAccountEmail(room));
@@ -253,8 +253,8 @@ export function useCompose({
     if (hasQuote(now.html)) loadCompose(withQuote(now.html, null), now.images);
   };
 
-  // 送信先の候補から自分のエイリアスを除くため、そのアカウントの送信元の設定が読めるまで待ってから決める
-  // （読む前に決めると、自分のエイリアスが送信先に入って自分にも届く）
+  // 宛先の候補から自分のエイリアスを除くため、そのアカウントの差出人の設定が読めるまで待ってから決める
+  // （読む前に決めると、自分のエイリアスが宛先に入って自分にも届く）
   const chooseReplyTarget = async (m: Email) => {
     const room = selectedSender;
     if (!room) return;
@@ -263,12 +263,12 @@ export function useCompose({
     void insertQuoteFor(m, room);
     if (chatConfigs[room]?.isGroup) return;
     const account = roomAccountEmail(room);
-    // 待っているあいだに変わりうるので、押したときの送信先を先に持っておく
+    // 待っているあいだに変わりうるので、押したときの宛先を先に持っておく
     const customizedAtClick = recipientsCustomized;
     const recipientsAtClick = effectiveRecipients;
     let aliases = sendAsByAccount[account];
     if (!aliases) {
-      showInfoToast("送信元の設定を読み込んでいます…", 4000);
+      showInfoToast("差出人の設定を読み込んでいます…", 4000);
       const list = await getSendAs(account);
       if (list) { aliases = list; setSendAsByAccount(prev => ({ ...prev, [account]: list })); }
       // 待っているあいだにほかのチャットへ移ったり、別のメールを選び直したりしたら、ここでは何もしない
@@ -285,9 +285,9 @@ export function useCompose({
       if (customizedAtClick && recipientsKey(recipientsAtClick) !== recipientsKey(choices.reply)) {
         setComposeDialog({
           kind: "confirm",
-          message: "送信先を置き換えます。自分で足した人は外れます。",
+          message: "宛先を置き換えます。自分で足した人は外れます。",
           confirmLabel: "置き換える",
-          cancelLabel: "送信先はそのまま",
+          cancelLabel: "宛先はそのまま",
           onConfirm: proceed,
         });
         return;
@@ -298,9 +298,9 @@ export function useCompose({
     if (!aliases) {
       setComposeDialog({
         kind: "confirm",
-        message: "署名と送信元の設定を読み込めませんでした。純正 Gmail と違い、自分のエイリアスが送信先に入ることがあります（そのときは自分にも届きます）。このまま送信先を決めますか？",
+        message: "署名と差出人の設定を読み込めませんでした。純正 Gmail と違い、自分のエイリアスが宛先に入ることがあります（そのときは自分にも届きます）。このまま宛先を決めますか？",
         confirmLabel: "このまま決める",
-        cancelLabel: "送信先はそのまま",
+        cancelLabel: "宛先はそのまま",
         onConfirm: proceedChecked,
       });
       return;
@@ -317,12 +317,12 @@ export function useCompose({
     const alias = chatSendAs(list || [], own, account, accountNameOf(account));
     const address = alias?.sendAsEmail || account;
     // チャットの自分のアドレスから送れない（受信専用アドレス・確認待ち）ときは、そのアドレス（入力欄に「〇〇から送信されます」と出す）
-    // （送信元の設定を読めるまでは分からないので出さない）
+    // （差出人の設定を読めるまでは分からないので出さない）
     const cannotSendFrom = list && own !== address.toLowerCase() ? own : undefined;
     return { account, address, displayName: alias?.displayName || undefined, isAlias: address.toLowerCase() !== account.toLowerCase(), cannotSendFrom };
   };
 
-  // 署名：送信元（アカウント・エイリアス）の sendAs の署名を入力欄に入れる。送信元が変わったら署名の部分だけを入れ替える（純正と同じ）。
+  // 署名：差出人（アカウント・エイリアス）の sendAs の署名を入力欄に入れる。差出人が変わったら署名の部分だけを入れ替える（純正と同じ）。
   // 署名を手で書き換えていたら、入れ替える前に確かめる。sendAs が読めるまでは何もしない（読めなければ送る前の確認で伝える）
   const signatureRoom = selectedSender || null;
   const desiredSignature: string | null | undefined = (() => {
@@ -367,7 +367,7 @@ export function useCompose({
       return;
     }
     apply();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- チャット・送信元の署名・入力欄の入れ替えが変わったときだけ見る（入力のたびには動かさない）
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- チャット・差出人の署名・入力欄の入れ替えが変わったときだけ見る（入力のたびには動かさない）
   }, [selectedSender, draftReadyRoom, desiredSignature, editorLoad.seq]);
 
   // 返信・転送で引用するために、元のメールの HTML 本文を取り直す（画面用のテキストは整形済みで情報が欠けるため）。

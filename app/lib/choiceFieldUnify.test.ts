@@ -74,7 +74,7 @@ describe("入力欄と∨の欄", () => {
     expect(g.split("className={`${FIELD_AREA} resize-y`}").length - 1).toBe(2);
     expect(g).not.toContain("const textarea =");
   });
-  it("送信スペースの送信元・送信先・返信元の∨と件名の欄は同じ枠・文字の大きさ（COMPOSE_FIELD_FRAME）", () => {
+  it("送信スペースの差出人・宛先・返信元の∨と件名の欄は同じ枠・文字の大きさ（COMPOSE_FIELD_FRAME）", () => {
     const c = read("app/components/Composer.tsx");
     expect(c.split("${COMPOSE_FIELD_FRAME}").length - 1).toBe(4);
     expect(c).not.toContain("text-xs mb-1.5 border border-line");

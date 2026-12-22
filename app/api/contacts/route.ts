@@ -65,7 +65,7 @@ export async function GET(request: Request) {
     if (kind === "members") {
       const group = searchParams.get("group");
       if (!isContactGroupId(group)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-      // 上限より1人多く取り、超えていれば送信先に入れない（途中までだけ入れると、全員に送ったつもりで漏れるため）
+      // 上限より1人多く取り、超えていれば宛先に入れない（途中までだけ入れると、全員に送ったつもりで漏れるため）
       const res = await fetchWithRetry(`${BASE}/${group}?maxMembers=${CONTACT_GROUP_MEMBER_LIMIT + 1}&groupFields=name,memberCount`, { headers });
       if (!res.ok) return failure("contacts.members.group", res);
       const ids = parseMemberIds(await res.json());

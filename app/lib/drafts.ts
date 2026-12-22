@@ -1,4 +1,4 @@
-// 入力中の返信（本文・件名・返信元・送信先・添付）を、チャットごとに端末の IndexedDB に置いておく。
+// 入力中の返信（本文・件名・返信元・宛先・添付）を、チャットごとに端末の IndexedDB に置いておく。
 // 送信の失敗・通信断・再読み込み・チャットの切り替えで入力を失わないため（絶対ルール3）。
 // キーはチャットの複合キー（アカウント＋相手）なので、連携解除・ログアウトでアカウントごとに消せる
 import localforage from "localforage";
@@ -20,7 +20,7 @@ export type ComposeDraft = {
   insertedSignature?: string | null;
   replyToMessage: Email | null;
   attachments: { filename: string; mimeType: string; size: number; data: string; fromDraft?: boolean }[];
-  // 入力中の送信先。null は「既定（開いているチャットの相手を To に1人）」のまま。
+  // 入力中の宛先。null は「既定（開いているチャットの相手を To に1人）」のまま。
   // recipientsBase は返信元を選んで置き換えたときの内容（自分で変えたかどうかの判定に使う。null は既定）
   recipients?: ComposeRecipient[] | null;
   recipientsBase?: ComposeRecipient[] | null;
@@ -51,22 +51,22 @@ export function isEmptyDraft(d: Pick<ComposeDraft, "subject" | "html" | "replyTo
   return !d.subject.trim() && !hasBody(d.html) && !d.replyToMessage && d.attachments.length === 0 && !d.recipients;
 }
 
-// 本文・件名・返信元・添付のどれかがあるか（送信先を変えただけの下書きは含めない）。
+// 本文・件名・返信元・添付のどれかがあるか（宛先を変えただけの下書きは含めない）。
 // 新しいチャットを一覧に残すかの判断に使う（書いた内容が無く、やり取りも無ければチャットは片付ける）
 export function hasDraftContent(d: Pick<ComposeDraft, "subject" | "html" | "replyToMessage" | "attachments">): boolean {
   return !!d.subject.trim() || hasBody(d.html) || !!d.replyToMessage || d.attachments.length > 0;
 }
 
-// チャットの既定の送信先（相手を To に1人、グループはメンバー全員）。useMailApp が登録する。無ければ「既定との比較」はしない
+// チャットの既定の宛先（相手を To に1人、グループはメンバー全員）。useMailApp が登録する。無ければ「既定との比較」はしない
 let defaultRecipientsOf: ((room: string) => ComposeRecipient[]) | null = null;
 export function setDefaultRecipientsResolver(fn: ((room: string) => ComposeRecipient[]) | null): void {
   defaultRecipientsOf = fn;
 }
 
 // 下書きとして画面に出す（一覧の「下書きあり」・下書きタブ・下書きを選ぶ）か：件名か本文（署名・引用を除く）が書いてある、
-// または送信先を既定から変えた・返信元を選んだ。添付だけの下書きは出さない
-// （2026-12-19 本人指示。送信先・返信元の変更だけでも下書き扱いにしたのは 2026-12-21 本人指示。
-// 保存された送信先が既定と同じ顔ぶれ・役割のときは変えていないので出さない。同日の不具合修正。room を渡したときだけ既定と比べる）。
+// または宛先を既定から変えた・返信元を選んだ。添付だけの下書きは出さない
+// （2026-12-19 本人指示。宛先・返信元の変更だけでも下書き扱いにしたのは 2026-12-21 本人指示。
+// 保存された宛先が既定と同じ顔ぶれ・役割のときは変えていないので出さない。同日の不具合修正。room を渡したときだけ既定と比べる）。
 // 端末の下書き自体は hasDraftContent の決まりのまま残す
 export function hasDraftText(d: Pick<ComposeDraft, "subject" | "html"> & Partial<Pick<ComposeDraft, "recipients" | "recipientsBase" | "replyToMessage">>, room?: string): boolean {
   if (d.subject.trim() || hasBody(d.html) || d.replyToMessage) return true;
@@ -122,7 +122,7 @@ function readImages(v: unknown): DraftImage[] {
     .map(i => ({ cid: i.cid, filename: typeof i.filename === "string" ? i.filename : "image.png", mimeType: i.mimeType, size: i.size, data: i.data }));
 }
 
-// 端末に残っていた送信先を読み戻す（壊れた値・上限を超えた分は捨てる）
+// 端末に残っていた宛先を読み戻す（壊れた値・上限を超えた分は捨てる）
 function readRecipients(v: unknown): ComposeRecipient[] | null {
   return Array.isArray(v) ? normalizeRecipients(v).recipients : null;
 }

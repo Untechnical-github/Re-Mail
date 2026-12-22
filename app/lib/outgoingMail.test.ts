@@ -66,7 +66,7 @@ describe("finalizeOutgoing", () => {
 });
 
 describe("headersOf / fromHeaderOf", () => {
-  it("送信先を To / Cc / Bcc に分ける", () => {
+  it("宛先を To / Cc / Bcc に分ける", () => {
     expect(headersOf([{ address: "a@example.com", role: "to" }, { address: "b@example.com", role: "cc" }, { address: "c@example.com", role: "bcc" }]))
       .toEqual({ to: "a@example.com", cc: "b@example.com", bcc: "c@example.com" });
   });

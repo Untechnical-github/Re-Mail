@@ -13,7 +13,7 @@ import { FIND_BAR_DIRECTION_CHOICES } from "../../lib/findBarFilter";
 // 入力欄の「返信元を選択」。上に今のチャットのメール（3件と「さらに表示」）、境界線を挟んで下に検索画面と同じ形の検索
 // （キーワードの欄と、見出し＋∨[値] の対象・場所・方向。2026-12-20）と検索結果を置く。
 // 下の「検索」ボタンか Enter を押したときに、読み込み済みのメールを絞り、Gmail からも探す（対象は件名・本文だけ。宛先名・アドレスでは探さない）。
-// 選べるのは送信元と同じアカウントのメールだけ（ほかのチャットのメールも選べる）。選んでも開いているチャットは変わらない
+// 選べるのは差出人と同じアカウントのメールだけ（ほかのチャットのメールも選べる）。選んでも開いているチャットは変わらない
 const REPLY_SEARCH_RESULT_LIMIT = 100;
 // このチャットのメールは最初に3件、「さらに表示」を押すたびに10件ずつ増やす
 const CHAT_INITIAL_COUNT = 3;
@@ -38,7 +38,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
   const [chatShown, setChatShown] = useState(CHAT_INITIAL_COUNT);
   const canRun = !!draft.keyword.trim() && !!account && !isServerSearching;
 
-  // 送信元と同じアカウントのメールだけ
+  // 差出人と同じアカウントのメールだけ
   const accountEmails = useMemo(
     () => (allUniqueEmails as Email[]).filter(e => (e.accountId || app.auth.session?.user?.email || "").toLowerCase() === account.toLowerCase()),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- セッションのアドレスは開いている間は変わらない
@@ -49,7 +49,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
   // Gmail から取り込んだメールも一覧に入るので、当てた条件のまま結果に出る
   const results = useMemo(() => (applied ? replySearchResults(accountEmails, applied, e => getSearchBoxInfo(e).key) : []), [applied, accountEmails]);
 
-  // 「検索」ボタンか Enter で条件を当て、Gmail 本体も探す（送信元のアカウントの、選んだ対象。見つかったメールは一覧に入り、結果に出る）
+  // 「検索」ボタンか Enter で条件を当て、Gmail 本体も探す（差出人のアカウントの、選んだ対象。見つかったメールは一覧に入り、結果に出る）
   const runSearch = async () => {
     if (!canRun) return;
     const next = { ...draft, boxes: { ...draft.boxes } };

@@ -1,5 +1,5 @@
 // Google コンタクトのラベル（連絡先グループ）をグループとして使う（README §13.19。2026-12-21）。
-// ラベルの一覧は、起動時に裏で（優先度 low）1回と、設定のコンタクトのラベルの画面・作成画面・送信先の画面を開いたときに読む（種類タブに出すため。2026-12-21）。
+// ラベルの一覧は、起動時に裏で（優先度 low）1回と、設定のコンタクトのラベルの画面・作成画面・宛先の画面を開いたときに読む（種類タブに出すため。2026-12-21）。
 // メンバーはラベルを選んだとき・編集を開いたとき・そのラベルの種類タブを開いたときに読む。
 // 値はメモリにだけ持つ（Google が正。端末にも D1 にも置かない）。権限（contacts）に同意する前のアカウントは "scope" にして再ログインを促し、
 // ほかの機能・ほかのアカウントは止めない。書き込みは送り直さない（失敗・結果が分からないときは一覧を読み直して確かめる）
@@ -26,7 +26,7 @@ const failureMessage = (r: ApiResult, doing: string): string => {
   if (r.data?.error === "CONFLICT") return "同じ名前のラベルがすでにあります。別の名前にしてください。";
   if (r.data?.error === "INVALID_NAME") return `ラベルの名前を確かめてください（空・改行・長すぎる名前は使えません）。`;
   if (r.data?.error === "NOT_FOUND") return "このラベルが見つかりませんでした。一覧を読み直したので、確かめてもう一度お試しください。";
-  if (r.data?.error === "TOO_MANY") return `このラベルは${CONTACT_GROUP_MEMBER_LIMIT}人を超えるため、Re:Mail では扱えません（1通の送信先は${CONTACT_GROUP_MEMBER_LIMIT}件まで）。純正の Google コンタクト・Gmail でお使いください。`;
+  if (r.data?.error === "TOO_MANY") return `このラベルは${CONTACT_GROUP_MEMBER_LIMIT}人を超えるため、Re:Mail では扱えません（1通の宛先は${CONTACT_GROUP_MEMBER_LIMIT}件まで）。純正の Google コンタクト・Gmail でお使いください。`;
   if (r.status === 0) return `${doing}たか確かめられませんでした。通信を確かめて、もう一度お試しください。`;
   return `${doing}ませんでした。時間をおいてもう一度お試しいただくか、純正の Google コンタクトでお試しください。`;
 };

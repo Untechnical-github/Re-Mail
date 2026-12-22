@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { READ_TIMING_CHOICES, UNREAD_STYLE_CHOICES, homeUnreadCount, isReadSyncOn, readTimingOf, readTimingSettings, showsChatUnreadCount, showsNavUnreadCount, showsUnreadAccent, showsUnreadBold, showsTalkUnreadAccent, showsTalkUnreadBold, talkUnreadStylePicked, talkUnreadStyleToggle, unreadStylePicked, unreadStyleToggle } from "./readSync";
 import { sanitizeUiPrefs } from "./uiPrefs";
 
-// 2026-12-21 本人指示：未読の太字・アクションバーの「既読」・未読の数は Gmail と既読を同期しているときだけ。送信元は「送信」の中の「送信元」から開く
+// 2026-12-21 本人指示：未読の太字・アクションバーの「既読」・未読の数は Gmail と既読を同期しているときだけ。差出人は「送信」の中の「差出人」から開く
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
 describe("既読の同期", () => {
@@ -105,14 +105,14 @@ describe("画面のつなぎ", () => {
     expect(nav).toContain('listForChatTab("unread", ALL_ACCOUNT_TAB)');
   });
 
-  // 2026-12-22 16:24 本人指示で「送信元」→「宛先」、「送信元に表示するアドレス」→「宛先に表示するアドレス」に改名
-  it("宛先に表示するアドレスは「送信」の中の「宛先」から開く画面に出す", () => {
+  // 2026-12-22 本人指示で名前を「送信元」→「宛先」→「差出人」、「差出人に表示するアドレス」に改名
+  it("差出人に表示するアドレスは「送信」の中の「差出人」から開く画面に出す", () => {
     const s = read("app/components/modals/SettingsModal.tsx");
     expect(s).toContain('onSenders={() => push({ page: "senders" })}');
-    expect(s).toContain('top.page === "senders") return <SheetPage title="宛先"');
-    expect(s).toContain('<SettingsGroup title="宛先に表示するアドレス"');
+    expect(s).toContain('top.page === "senders") return <SheetPage title="差出人"');
+    expect(s).toContain('<SettingsGroup title="差出人に表示するアドレス"');
     const send = s.slice(s.indexOf("function SendSettings"), s.indexOf("function CommonSettings"));
-    expect(send).toContain('title="宛先" desc=');
+    expect(send).toContain('title="差出人" desc=');
     expect(send).toContain('title="Enterキーで送信する"');
     expect(send).not.toContain("<SenderSettings");
     expect(s).toContain('title="ナビゲーションバーのホームに表示する"');

@@ -227,8 +227,8 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   if (!gone && top.page === "home") return <SheetPage title="ホーム" onBack={onBack}><HomeSettings app={app} onAddressTabs={() => push({ page: "addressTabs" })} onKindTabs={() => push({ page: "kindTabs" })} /></SheetPage>;
   if (!gone && top.page === "message") return <SheetPage title="メッセージ" onBack={onBack}><MessageSettings app={app} onSenders={() => push({ page: "senders" })} /></SheetPage>;
   if (!gone && top.page === "search") return <SheetPage title="検索" onBack={onBack}><SearchSettings app={app} /></SheetPage>;
-  // 送信元に表示するアドレス（2026-12-21 本人指示で「送信」の中の「送信元」を選んだら出す画面にした。「送信」の欄はメッセージの中。保存の形は変えていない）
-  if (!gone && top.page === "senders") return <SheetPage title="宛先" onBack={onBack}><SenderSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
+  // 差出人に表示するアドレス（2026-12-21 本人指示で「送信」の中の「差出人」を選んだら出す画面にした。「送信」の欄はメッセージの中。保存の形は変えていない）
+  if (!gone && top.page === "senders") return <SheetPage title="差出人" onBack={onBack}><SenderSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
   if (!gone && top.page === "common") return <SheetPage title="共通" onBack={onBack}><CommonSettings app={app} /></SheetPage>;
   if (!gone && top.page === "addressTabs") return <SheetPage title="上段のタブバー" onBack={onBack}><AddressTabSettings app={app} /></SheetPage>;
   // 種類のタブは右下の＋ボタン（フィルターと同じ位置）の分、下に余白を取る
@@ -473,12 +473,12 @@ function SearchSettings({ app }: { app: MailAppHook }) {
   );
 }
 
-// 送信の欄：宛先（2026-12-22 本人指示で「送信元」から改名。押すと宛先に表示するアドレスの画面）・Enter キー・送信取り消し・下書きの同期（21:55 の本人指示で「送信」の画面からメッセージの中へ移した）
+// 送信の欄：差出人（2026-12-22 本人指示で名前を「送信元」→「宛先」→「差出人」に。押すと差出人に表示するアドレスの画面）・Enter キー・送信取り消し・下書きの同期（21:55 の本人指示で「送信」の画面からメッセージの中へ移した）
 function SendSettings({ app, onSenders }: { app: MailAppHook; onSenders: () => void }) {
   return (
       <>
         <SettingsGroup title="送信">
-          <SettingsRow icon={<RowIcon name="at" color="teal" />} title="宛先" desc="作成と送信元の切り替えに出すアドレス" onClick={onSenders} />
+          <SettingsRow icon={<RowIcon name="at" color="teal" />} title="差出人" desc="作成と差出人の切り替えに出すアドレス" onClick={onSenders} />
           <ToggleRow icon={<RowIcon name="enter" color="gray" />} title="Enterキーで送信する" checked={!!app.state.uiPrefs.enterToSend} onChange={(on) => app.actions.setUiPrefs({ enterToSend: on })} />
           {/* 送信取り消し（既定はオフ。lib/sendUndo.ts） */}
           <SelectRow icon={<RowIcon name="undo" color="orange" />} title="送信取り消し"
@@ -572,9 +572,9 @@ function NotificationSettings({ app, accounts, nameOf, avatarSrc }: {
   );
 }
 
-// 共通設定（送信元）：作成・送信元の切り替えの選択肢に出すアドレス（全アカウント。2026-12-17 本人指示）。
+// 共通設定（差出人）：作成・差出人の切り替えの選択肢に出すアドレス（全アカウント。2026-12-17 本人指示）。
 // 自分のアドレスは送受信から自動で見分けるので、手で登録する画面は無い。ここでは表示／非表示だけを切り替える。
-// 全部非表示にはできない（送信元が無くなるため。最後の1つは切り替えられない）
+// 全部非表示にはできない（差出人が無くなるため。最後の1つは切り替えられない）
 function SenderSettings({ app, accounts, nameOf, avatarSrc }: {
   app: MailAppHook; accounts: string[]; nameOf: (a: string) => string | undefined; avatarSrc: (a: string) => string;
 }) {
@@ -591,8 +591,8 @@ function SenderSettings({ app, accounts, nameOf, avatarSrc }: {
     app.actions.setUiPrefs({ hiddenSenderAddresses: next });
   };
   return (
-    <SettingsGroup title="宛先に表示するアドレス"
-      footer="オフにしたアドレスは、作成と送信元の切り替えの選択肢に出ません。今開いているチャットの送信元は、そのチャットではそのまま使えます。タブの表示は「タブ」の設定で切り替えられます">
+    <SettingsGroup title="差出人に表示するアドレス"
+      footer="オフにしたアドレスは、作成と差出人の切り替えの選択肢に出ません。今開いているチャットの差出人は、そのチャットではそのまま使えます。タブの表示は「タブ」の設定で切り替えられます">
       {choices.map(c => {
         const key = senderChoiceKey(c);
         const shown = !hidden.has(key);
@@ -636,7 +636,7 @@ function AccountSettings({ app, account: a, avatarSrc, name, onSendAs, onVacatio
           {/* ラベル・エイリアス：このアカウントの分だけの画面（2026-12-20 本人指示で最初の画面からアカウントごとの画面へ移した） */}
           <SettingsGroup title="ラベル・エイリアス">
             <SettingsRow icon={<RowIcon name="tag" color="orange" />} title="Gmailのラベル" desc="Gmail のラベルの一覧と追加" onClick={onLabels} />
-            <SettingsRow icon={<RowIcon name="at" color="teal" />} title="エイリアス" desc="送信元に使えるエイリアスの一覧と追加" onClick={onAliases} />
+            <SettingsRow icon={<RowIcon name="at" color="teal" />} title="エイリアス" desc="差出人に使えるエイリアスの一覧と追加" onClick={onAliases} />
           </SettingsGroup>
           {/* Google コンタクトのラベル（グループとして使う。2026-12-21 本人指示） */}
           <SettingsGroup title="コンタクト">

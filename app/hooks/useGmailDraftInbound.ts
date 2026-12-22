@@ -189,7 +189,7 @@ export function useGmailDraftInbound({
     const baseHtml = full.html || textToComposeHtml(full.text || "");
     const { html, map } = normalizeDraftCids(baseHtml, fetched.map(f => f.contentId), () => Math.random().toString(36).slice(2));
     const images: InlineImage[] = fetched.map(f => ({ cid: map[f.contentId], filename: f.filename, mimeType: f.mimeType, size: f.size, data: f.data }));
-    // 送信先：下書きの To / Cc / Bcc をそのまま。チャットの相手を To に1人だけなら既定として扱う
+    // 宛先：下書きの To / Cc / Bcc をそのまま。チャットの相手を To に1人だけなら既定として扱う
     const list = draftRecipients(full);
     const partner = latest.current.partnerRecipient(room as RoomKeyStr)?.address || "";
     const recipients = recipientsOrDefault(list, partner);

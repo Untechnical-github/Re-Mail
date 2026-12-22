@@ -422,7 +422,7 @@ type PreparedMime =
 // 送信・下書きの保存で同じ MIME を作る（宛先・本文中の画像・添付・大きさを確かめる。転送では元のメールの添付を取り直す）
 async function prepareSendMime(bodyData: Record<string, unknown>, accessToken: string): Promise<PreparedMime> {
   const { subject, body, bodyHtml, threadId, inReplyTo, references, from, replyTo } = bodyData;
-  // 宛先（To / Cc / Bcc）は画面の送信先から作られて届く。件数（合計500）・長さ・改行をここでも確かめ、
+  // 宛先（To / Cc / Bcc）は画面の宛先から作られて届く。件数（合計500）・長さ・改行をここでも確かめ、
   // 1件も無い・壊れているときは送らない（宛先を勝手に直さない）
   const checked = validateSendHeaders({ to: bodyData.to, cc: bodyData.cc, bcc: bodyData.bcc });
   if (!checked.ok) {
@@ -504,8 +504,8 @@ async function prepareSendMime(bodyData: Record<string, unknown>, accessToken: s
     inline,
     inReplyTo: typeof inReplyTo === "string" ? inReplyTo : undefined,
     references: typeof references === "string" ? references : undefined,
-    // エイリアスから送るときだけ From を付ける（付けなければ Gmail が既定の送信元を純正と同じ形で入れる）。
-    // 登録されていないアドレスを指定しても、Gmail 側で既定の送信元に置き換えられる
+    // エイリアスから送るときだけ From を付ける（付けなければ Gmail が既定の差出人を純正と同じ形で入れる）。
+    // 登録されていないアドレスを指定しても、Gmail 側で既定の差出人に置き換えられる
     from: typeof from === "string" ? from : undefined,
     replyTo: typeof replyTo === "string" ? replyTo : undefined,
     messageId,
@@ -637,7 +637,7 @@ export async function GET(request: Request) {
     }
   }
 
-  // 送信元（自分のアドレスとエイリアス）と署名の設定。返信を純正 Gmail と同じ送信元・署名で送るために使う
+  // 差出人（自分のアドレスとエイリアス）と署名の設定。返信を純正 Gmail と同じ差出人・署名で送るために使う
   // Gmail のフィルターの一覧（Gmail で作ったものも出る）。権限が足りなければ 403 SCOPE_MISSING（画面は再ログインを促す）
   if (searchParams.get("filters") === "1") {
     try {

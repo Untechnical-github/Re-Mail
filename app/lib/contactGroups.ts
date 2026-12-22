@@ -1,5 +1,5 @@
 // Google コンタクトのラベル（People API の連絡先グループ）をグループとして使う（README §13.19。2026-12-21 本人指示）。
-// 作成画面・送信先の画面でラベルを選ぶとそのラベルの全員が送信先に入り、設定のアカウントの中でラベルの追加・編集・削除をする。
+// 作成画面・宛先の画面でラベルを選ぶとそのラベルの全員が宛先に入り、設定のアカウントの中でラベルの追加・編集・削除をする。
 // Google が正。値はメモリにだけ持ち、D1・端末・ログに置かない（名前・アドレスは個人情報）。ここは応答の読み取りと上限の確かめだけの純粋関数
 import type { CheckState } from "./uiKit";
 import { MAX_RECIPIENTS, isValidRecipientAddress } from "./composeRecipients";
@@ -7,12 +7,12 @@ import { gmailErrorReason, isRateLimitReason } from "./sendVerify";
 
 // ラベル（連絡先グループ）。id は People API の resourceName（contactGroups/xxxx）
 export type ContactGroup = { id: string; name: string; memberCount: number };
-// ラベルのメンバー・連絡先の検索結果。メールアドレスの無い人は持たない（送信先に入れられないため）
+// ラベルのメンバー・連絡先の検索結果。メールアドレスの無い人は持たない（宛先に入れられないため）
 export type ContactPerson = { resourceName: string; address: string; name?: string };
 
 // 入力の上限（ルール3）。名前は Google の上限が公表されていないので、作成画面の入力欄と同じく短めに切る
 export const CONTACT_GROUP_NAME_MAX = 100;
-// 1つのラベルから送信先に入れる人数の上限（1通の送信先の上限と同じ）。これより多いラベルは送信先に入れない
+// 1つのラベルから宛先に入れる人数の上限（1通の宛先の上限と同じ）。これより多いラベルは宛先に入れない
 export const CONTACT_GROUP_MEMBER_LIMIT = MAX_RECIPIENTS;
 // ラベルの一覧は1ページ（People API の上限 1000 件）だけ読む
 export const CONTACT_GROUPS_LIMIT = 1000;
@@ -61,7 +61,7 @@ export function parseContactGroups(data: unknown): ContactGroup[] {
   return sortContactGroups(groups);
 }
 
-// contactGroups.get（maxMembers 付き）の応答のメンバー。上限を超えるときは tooMany（送信先に入れない）
+// contactGroups.get（maxMembers 付き）の応答のメンバー。上限を超えるときは tooMany（宛先に入れない）
 export function parseMemberIds(data: unknown, limit = CONTACT_GROUP_MEMBER_LIMIT): { ids: string[]; tooMany: boolean; total: number } {
   const d = data as { memberResourceNames?: unknown; memberCount?: unknown } | null;
   const ids = Array.isArray(d?.memberResourceNames) ? d.memberResourceNames.filter(isPersonResourceName) : [];

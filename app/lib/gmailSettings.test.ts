@@ -63,7 +63,7 @@ describe("自動返信", () => {
   });
 });
 
-describe("送信元の名前と署名", () => {
+describe("差出人の名前と署名", () => {
   it("名前・署名を整える", () => {
     expect(parseSendAsPatch({ sendAsEmail: "me@example.com", displayName: " 山田 " })).toEqual({ sendAsEmail: "me@example.com", patch: { displayName: "山田" } });
     expect(parseSendAsPatch({ sendAsEmail: "me@example.com", signature: "" })).toEqual({ sendAsEmail: "me@example.com", patch: { signature: "" } });

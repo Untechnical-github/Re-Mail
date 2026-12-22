@@ -13,13 +13,13 @@ import { Button, ChevronDown } from "./kit";
 // 書式付きの入力欄は、チャットを開いたときに読み込む（最初の表示を遅くしない）
 const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.ComposeEditor), { ssr: false, loading: () => <div className="flex-1 h-8" /> });
 
-// 入力欄（送信スペース：送信元・送信先・返信元・件名・添付・書式・本文・送信ボタン）。page.tsx から分けたもの（動きは同じ）。
+// 入力欄（送信スペース：差出人・宛先・返信元・件名・添付・書式・本文・送信ボタン）。page.tsx から分けたもの（動きは同じ）。
 // 見た目（2026-12-15 UI刷新の段階3）：下の行は左に添付、真ん中に丸いピル型の本文、右に紫の丸い送信ボタン。下はセーフエリアの分だけ空ける
-// 送信スペースの開閉の状態（送信先の欄・書式のバー）と、外を押したらたたむ処理は、チャットを移っても続くよう page.tsx に置いたまま
+// 送信スペースの開閉の状態（宛先の欄・書式のバー）と、外を押したらたたむ処理は、チャットを移っても続くよう page.tsx に置いたまま
 // 書式のツールバー（「Aa」で開くすべての書式）を出すか。2026-12-14 に一旦やめた（README §14.4）。部品（ComposeEditor の fullBar）は残してある。
 // 貼り付けた書式（太字・リンク・箇条書きなど）は、今までどおり安全化して残し、HTML パートとして送る
 const FORMAT_TOOLBAR_ENABLED = false;
-// 送信スペースの欄（送信元・送信先・返信元の∨と件名の入力）の枠・丸み・文字の大きさ・背景。画面を取らないようほかの画面の欄（FIELD_INPUT）より低いまま、
+// 送信スペースの欄（差出人・宛先・返信元の∨と件名の入力）の枠・丸み・文字の大きさ・背景。画面を取らないようほかの画面の欄（FIELD_INPUT）より低いまま、
 // この4つは同じにする（2026-12-21 本人指示で入力欄と∨の欄を揃える。∨の欄は小さい文字だった）
 const COMPOSE_FIELD_FRAME = "bg-surface rounded-xl text-sm mb-1.5 border border-line";
 
@@ -62,21 +62,21 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                 {/* 送信取り消しを待っているあいだ（設定でオンの人だけ）。ほかのチャットを開いていても、送るまで出す */}
                 {state.pendingSend && <SendUndoBanner until={state.pendingSend.until} onCancel={actions.cancelPendingSend} />}
                 <div>
-                  {/* 送信元：実際に使う From（元のメールが自分のエイリアス宛てなら、そのエイリアス）を、アカウントのアイコン・名前と一緒に出す（送り間違えを防ぐ）。
-                      押すと送信元のアドレスを選ぶ画面を開く。差出人に使えるアドレスが全アカウントで1つだけなら押せない */}
+                  {/* 差出人：実際に使う From（元のメールが自分のエイリアス宛てなら、そのエイリアス）を、アカウントのアイコン・名前と一緒に出す（送り間違えを防ぐ）。
+                      押すと差出人のアドレスを選ぶ画面を開く。差出人に使えるアドレスが全アカウントで1つだけなら押せない */}
                   {showComposeExtras && computed.sendFrom && (() => {
                     const from = computed.sendFrom!;
                     const me = auth.session?.user?.email || "";
                     const profile = from.account === me ? { name: auth.session?.user?.name || undefined, picture: auth.session?.user?.image || undefined } : state.linkedAccountProfiles[from.account];
-                    // 表示する送信元が2つ以上あるか、今の送信元が非表示でほかに表示するものがあれば切り替えられる（連携アカウント・エイリアス）。
-                    // グループでは送信元を切り替えない（グループはアカウント・自分のアドレスごとのため）
+                    // 表示する差出人が2つ以上あるか、今の差出人が非表示でほかに表示するものがあれば切り替えられる（連携アカウント・エイリアス）。
+                    // グループでは差出人を切り替えない（グループはアカウント・自分のアドレスごとのため）
                     const canSwitch = (state.senderChoiceList.length > 1
                         || (state.senderChoiceList.length === 1 && !(state.senderChoiceList[0].account.toLowerCase() === from.account.toLowerCase() && state.senderChoiceList[0].address === from.address.toLowerCase())));
                     return (
                       <button
                         type="button"
                         disabled={!canSwitch}
-                        title={canSwitch ? "押すと送信元を変更します" : undefined}
+                        title={canSwitch ? "押すと差出人を変更します" : undefined}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (!canSwitch) return;
@@ -85,7 +85,7 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                         }}
                         className={`w-full flex items-center gap-2 ${COMPOSE_FIELD_FRAME} text-fg-3 min-h-10 px-3 py-1.5 text-left transition ${canSwitch ? "hover:bg-hover" : "cursor-default"}`}
                       >
-                        <span className="text-muted flex-shrink-0">送信元:</span>
+                        <span className="text-muted flex-shrink-0">差出人:</span>
                         {/* eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ） */}
                         <img src={profile?.picture || `/api/avatar?name=${encodeURIComponent(profile?.name || from.account)}`} alt="" referrerPolicy="no-referrer" className="w-5 h-5 rounded-full flex-shrink-0" />
                         <span className="flex-1 min-w-0 break-all" title={from.address}>
@@ -98,13 +98,13 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                       </button>
                     );
                   })()}
-                  {/* Gmail の送信元に無いアドレス（手で足したアドレス・確認待ちのアドレス）のチャットでは、そのアドレスからは送れないので主アドレスから送ることを伝える（絶対ルール2）。主アドレスのプラスエイリアスは送れるので出ない */}
+                  {/* Gmail の差出人に無いアドレス（手で足したアドレス・確認待ちのアドレス）のチャットでは、そのアドレスからは送れないので主アドレスから送ることを伝える（絶対ルール2）。主アドレスのプラスエイリアスは送れるので出ない */}
                   {showComposeExtras && computed.sendFrom?.cannotSendFrom && (
                     <div className="text-[11px] text-muted mb-1.5 px-2">
                       このアドレス（{computed.sendFrom.cannotSendFrom}）からは送信できないため、{computed.sendFrom.address} から送信されます
                     </div>
                   )}
-                  {/* 送信先：押すと「送信先を追加」モーダルを直接開く（2026-12-20 本人指示）。中身は作成の宛先画面と同じで、候補はチェックボックス */}
+                  {/* 宛先：押すと「宛先を追加」モーダルを直接開く（2026-12-20 本人指示）。中身は作成の宛先画面と同じで、候補はチェックボックス */}
                   {showComposeExtras && (
                     <div className={`${COMPOSE_FIELD_FRAME} text-fg-3`}>
                       <button
@@ -115,11 +115,11 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                           window.history.pushState({ action: "modal" }, "", window.location.href);
                         }}
                         className="w-full flex items-center gap-2 min-h-10 px-3 py-1.5 text-left hover:bg-hover rounded-xl transition"
-                        title="押すと送信先を追加します"
+                        title="押すと宛先を追加します"
                       >
-                        <span className="text-muted flex-shrink-0">送信先:</span>
+                        <span className="text-muted flex-shrink-0">宛先:</span>
                         <span className={`flex-1 min-w-0 break-all ${noRecipients ? "text-danger-fg font-bold" : ""}`}>
-                          {noRecipients ? "送信先がありません" : summarizeRecipients(state.recipients)}
+                          {noRecipients ? "宛先がありません" : summarizeRecipients(state.recipients)}
                         </span>
                         <ChevronDown />
                       </button>
@@ -227,7 +227,7 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                       onDropFiles={(files) => actions.addReplyAttachments(files)}
                       onOpenFullBar={FORMAT_TOOLBAR_ENABLED ? () => { actions.setComposeActive(true); setFullBarOpen(true); } : undefined}
                       light={state.resolvedTheme === "light"}
-                      // Enter で送信（共通設定。オフなら Enter は改行のまま）。送信ボタンを押せないとき（本文が空・送信先なし・送信中）は改行にする
+                      // Enter で送信（共通設定。オフなら Enter は改行のまま）。送信ボタンを押せないとき（本文が空・宛先なし・送信中）は改行にする
                       onEnterSend={state.uiPrefs.enterToSend ? () => {
                         if (state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients) return false;
                         actions.handleSend();
@@ -243,7 +243,7 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                       </button>
                     )}
                     </div>
-                    <button title={noRecipients ? "送信先がありません" : "送信"} aria-label={noRecipients ? "送信先がありません" : "送信"} onClick={(e) => { e.stopPropagation(); actions.handleSend(); }} disabled={pickFirst || state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients} className="flex-shrink-0 w-tap h-tap rounded-full flex items-center justify-center text-white font-bold text-sm bg-primary hover:bg-primary-strong transition disabled:bg-control disabled:text-faint active:scale-95">
+                    <button title={noRecipients ? "宛先がありません" : "送信"} aria-label={noRecipients ? "宛先がありません" : "送信"} onClick={(e) => { e.stopPropagation(); actions.handleSend(); }} disabled={pickFirst || state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients} className="flex-shrink-0 w-tap h-tap rounded-full flex items-center justify-center text-white font-bold text-sm bg-primary hover:bg-primary-strong transition disabled:bg-control disabled:text-faint active:scale-95">
                       {state.isSending ? "..." : <SendIcon className="w-5 h-5" />}
                     </button>
                   </div>

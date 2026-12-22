@@ -16,7 +16,7 @@ describe("isEmptyDraft", () => {
     expect(isEmptyDraft({ ...empty, attachments: [{ filename: "a.pdf", mimeType: "application/pdf", size: 1, data: "QQ==" }] })).toBe(false);
   });
 
-  it("送信先を自分で変えていれば（既定でなければ）空ではない", () => {
+  it("宛先を自分で変えていれば（既定でなければ）空ではない", () => {
     expect(isEmptyDraft({ ...empty, recipients: null })).toBe(true);
     expect(isEmptyDraft({ ...empty, recipients: [] })).toBe(false);
     expect(isEmptyDraft({ ...empty, recipients: [{ address: "a@example.com", role: "cc" }] })).toBe(false);
@@ -26,7 +26,7 @@ describe("isEmptyDraft", () => {
 describe("hasDraftContent", () => {
   const empty = { subject: "", html: "", replyToMessage: null, attachments: [] };
 
-  it("送信先を変えただけなら書いた内容は無い（新しいチャットを片付けてよい）", () => {
+  it("宛先を変えただけなら書いた内容は無い（新しいチャットを片付けてよい）", () => {
     expect(hasDraftContent({ ...empty, recipients: [{ address: "a@example.com", role: "cc" }] } as typeof empty)).toBe(false);
     expect(hasDraftContent({ ...empty, subject: " ", html: "<div>&nbsp;</div>" })).toBe(false);
   });
@@ -41,14 +41,14 @@ describe("hasDraftContent", () => {
 
 describe("hasDraftText", () => {
   const empty = { subject: "", html: "", replyToMessage: null, recipients: null };
-  it("送信先・返信元の変更だけでも下書き扱い、既定のままの空は違う", () => {
+  it("宛先・返信元の変更だけでも下書き扱い、既定のままの空は違う", () => {
     expect(hasDraftText(empty)).toBe(false);
     expect(hasDraftText({ ...empty, recipients: [{ address: "a@example.com", role: "cc" }] })).toBe(true);
     expect(hasDraftText({ ...empty, recipients: [] })).toBe(true);
     expect(hasDraftText({ ...empty, replyToMessage: { id: "a", threadId: "", subject: "", from: "", to: "", date: "", body: "", snippet: "", labelIds: [] } })).toBe(true);
     expect(hasDraftText({ subject: " ", html: "<div>&nbsp;</div>" })).toBe(false);
   });
-  it("既定と同じ送信先が保存されていても、変えていなければ下書き扱いにしない（room と既定の登録があるとき）", () => {
+  it("既定と同じ宛先が保存されていても、変えていなければ下書き扱いにしない（room と既定の登録があるとき）", () => {
     setDefaultRecipientsResolver(() => [{ address: "a@example.com", role: "to" }]);
     try {
       const same = [{ address: "A@example.com", role: "to" as const }];

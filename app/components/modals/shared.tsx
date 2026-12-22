@@ -23,7 +23,7 @@ export function getSearchBoxInfo(e: Email): { key: BoxKey; name: string } {
   return { key, name: SEARCH_BOX_LABELS[key] };
 }
 
-// 差出人の一覧（作成の「差出人」と、入力欄の「送信元」を押したときで同じ画面。2026-12-20 本人指示）。
+// 差出人の一覧（作成の「差出人」と、入力欄の「差出人」を押したときで同じ画面。2026-12-20 本人指示）。
 // アカウントごとに境界線で分け、差出人に使えるアドレスのラジオボタンと「エイリアスを指定」の行を並べる。
 // 選んでも閉じない（「決定」で閉じる。2026-12-20 本人指示）。value はラジオボタンで選んでいるアドレス（エイリアスの行を使っているときは無視する）
 export function SenderRadioList({ accounts, choices, value, onPick, aliasTags, onAliasTag, aliasActive, aliasError, reauth, loading }: {
@@ -61,7 +61,7 @@ export function SenderRadioList({ accounts, choices, value, onPick, aliasTags, o
   );
 }
 
-// 差出人の一覧の、アカウントごとの「エイリアスを指定」の行（作成の差出人の選択と送信元の切り替え）。
+// 差出人の一覧の、アカウントごとの「エイリアスを指定」の行（作成の差出人の選択と差出人の切り替え）。
 // アカウントのメインアドレスの下に、ほかの行と同じ大きさのラジオボタンと入力欄を置く。入力欄は「ローカル部+」と「@ドメイン」が固定で、
 // 打てるのはタグ（英数字と . _ -）だけ。打ち始めたらラジオボタンを選ぶ（active）。ログイン中のアカウントの主アドレスのプラスエイリアスだけ作れる
 // disabled は sendAs（エイリアス）の読み込み中。登録済みのエイリアスが選択肢に出る前に手で指定させない
@@ -110,11 +110,11 @@ export function checkAliasTag(account: string, tag: string): { ok: true; address
   return r.ok ? { ok: true, address: r.address } : { ok: false, reason: r.reason };
 }
 
-// sendAs（エイリアス）の読み込みの状態（作成と送信元の切り替え）。読み込み中はそう出し、読めなかったアカウントがあれば
+// sendAs（エイリアス）の読み込みの状態（作成と差出人の切り替え）。読み込み中はそう出し、読めなかったアカウントがあれば
 // もう一度読みにいくボタンを添える（押したときだけ読む。読めないまま送ると、送る前に「署名なし・既定のアドレスで送る」かを確かめる）
 export function SendAsLoadNotice({ status, onRetry }: { status: SendAsLoadStatus; onRetry: (account: string) => void }) {
   if (status.loading.length > 0) {
-    return <div className="text-[11px] text-primary font-bold animate-pulse mt-1.5">エイリアス（送信元のアドレス）を読み込み中...</div>;
+    return <div className="text-[11px] text-primary font-bold animate-pulse mt-1.5">エイリアス（差出人のアドレス）を読み込み中...</div>;
   }
   if (status.failed.length === 0) return null;
   return (
@@ -157,7 +157,7 @@ export function FilterAccessNotice({ account, status, sessionEmail, onRetry }: {
 }
 
 // Google コンタクトのラベルを読み書きできないアカウントの知らせ（README §13.19）。権限（contacts）に同意する前にログインしたアカウントは
-// 「再ログイン」で同意し直してもらう（FilterAccessNotice と同じ導線）。ほかの機能はこのまま使える。compact は作成画面・送信先の画面の1行の形
+// 「再ログイン」で同意し直してもらう（FilterAccessNotice と同じ導線）。ほかの機能はこのまま使える。compact は作成画面・宛先の画面の1行の形
 export function ContactAccessNotice({ account, status, sessionEmail, onRetry, compact }: { account: string; status: string | undefined; sessionEmail: string; onRetry: () => void; compact?: boolean }) {
   if (status === undefined || status === "ok" || status === "loading") return null;
   if (compact) {

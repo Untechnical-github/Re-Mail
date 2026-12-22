@@ -635,7 +635,7 @@ export function Select<T extends string>({ value, options, onChange, label, disa
       {open && modal && <OptionSheet label={label} options={options} value={value} onChange={onChange} onClose={close} searchable={searchable} />}
       {open && !modal && (
         <>
-          {/* PC：ボタンの下（入らなければ上）に重ねる。body に出すのは、スクロールする箱（送信先の一覧など）に切られて Cc／Bcc が選べなかったため（2026-12-15） */}
+          {/* PC：ボタンの下（入らなければ上）に重ねる。body に出すのは、スクロールする箱（宛先の一覧など）に切られて Cc／Bcc が選べなかったため（2026-12-15） */}
           {place && createPortal(
             <div ref={popRef} className="hidden sm:block fixed z-[96] overflow-y-auto bg-app border border-line rounded-xl shadow-pop rm-pop-in"
               style={{ top: place.top, bottom: place.bottom, left: place.left, minWidth: place.width, maxHeight: place.maxHeight }}>{list}</div>,

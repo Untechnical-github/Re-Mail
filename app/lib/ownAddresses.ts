@@ -122,7 +122,7 @@ export function checkPlusAlias(input: string, accounts: string[]): { ok: true; a
   return { ok: false, reason: `指定できるのは、ログイン中のアカウントのアドレスの @ の前に「+タグ」（英数字と . _ -）を付けたアドレスだけです（例：${examples.join("、")}）` };
 }
 
-// 差出人の選択肢（作成と送信元の切り替え）。アカウントの順（accounts）に、そのアカウントの差出人に使えるアドレス（主アドレスが先頭）を並べる。
+// 差出人の選択肢（作成と差出人の切り替え）。アカウントの順（accounts）に、そのアカウントの差出人に使えるアドレス（主アドレスが先頭）を並べる。
 // ほかの連携アカウントの主アドレスは、エイリアスとしては出さず、そのアカウントの主アドレスとして1つだけ出す
 // （先に出たエイリアス側が残り、あとのアカウントの主アドレス側が落ちていた。2026-12-11 本番）
 export type SenderChoice = { account: string; address: string; isPrimary: boolean };
@@ -143,9 +143,9 @@ export function senderChoices(accounts: string[], books: Record<string, OwnAddre
   return out;
 }
 
-// 送信元の表示／非表示（共通設定 uiPrefs.hiddenSenderAddresses。2026-12-17 本人指示）。
+// 差出人の表示／非表示（共通設定 uiPrefs.hiddenSenderAddresses。2026-12-17 本人指示）。
 // キーはアカウントとアドレスの組（同じアドレスがほかのアカウントの sendAs にもあることがあるため）。
-// 非表示にしたものは作成・送信元の切り替えの選択肢に出さない。全部非表示なら、送信元が無くならないよう全部出す
+// 非表示にしたものは作成・差出人の切り替えの選択肢に出さない。全部非表示なら、差出人が無くならないよう全部出す
 export function senderChoiceKey(choice: Pick<SenderChoice, "account" | "address">): string {
   return `${normalizeAddress(choice.account)} ${normalizeAddress(choice.address)}`;
 }
@@ -155,7 +155,7 @@ export function visibleSenderChoices(choices: readonly SenderChoice[], hidden: r
   return shown.length > 0 ? shown : [...choices];
 }
 
-// sendAs（エイリアス）の読み込みの状態（作成と送信元の切り替えに出す）。loaded は読めたアカウント（useSendAs の sendAsByAccount）、
+// sendAs（エイリアス）の読み込みの状態（作成と差出人の切り替えに出す）。loaded は読めたアカウント（useSendAs の sendAsByAccount）、
 // failed は読みにいって読めなかったアカウント（読めるまで残す）、reauth は再ログインが必要なアカウント（読めないと分かっているので、読みにいく前から読めなかったものにする）。
 // どれでもないアカウントは読み込み中（起動時に順に読みにいく途中）。
 // 読み込み中は選択肢にエイリアスがまだ無いので、手でエイリアスを指定させない・作成の差出人の初期値を決めない

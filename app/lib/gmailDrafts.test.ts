@@ -29,17 +29,17 @@ describe("planDraftSave", () => {
     expect(plan({})).toBe("save");
     expect(plan({ link: { ...link, draftId: "r1", syncedFingerprint: "old" } })).toBe("save");
   });
-  it("同期がオフ・グループチャット・送信先が1人もいないときは保存しない", () => {
+  it("同期がオフ・グループチャット・宛先が1人もいないときは保存しない", () => {
     expect(plan({ enabled: false })).toBe("skip");
     expect(plan({ isGroup: true })).toBe("skip");
     expect(plan({ recipientCount: 0 })).toBe("skip");
   });
-  it("本文が空で添付も無く、送信先と返信元が既定に戻ったら、Gmail の下書きを消す", () => {
+  it("本文が空で添付も無く、宛先と返信元が既定に戻ったら、Gmail の下書きを消す", () => {
     const empty = { ...content, html: "<div><br></div>" };
     expect(plan({ content: empty, link: { ...link, draftId: "r1", syncedFingerprint: "old" } })).toBe("delete");
     // Gmail の下書きがまだ無ければ消すものは無い
     expect(plan({ content: empty })).toBe("forget");
-    // 送信先を変えたまま・返信元を選んだまま・件名があるときは消さない
+    // 宛先を変えたまま・返信元を選んだまま・件名があるときは消さない
     expect(plan({ content: { ...empty, recipients: [{ address: "a@example.com", role: "to" }] }, link: { ...link, draftId: "r1" } })).toBe("save");
     expect(plan({ content: { ...empty, replyToMessage: { id: "m1" } }, link: { ...link, draftId: "r1" } })).toBe("save");
     expect(plan({ content: { ...empty, subject: "件名" }, link: { ...link, draftId: "r1" } })).toBe("save");
@@ -125,7 +125,7 @@ describe("段階B：Gmail の下書きの出し先・合わせ方", () => {
     expect(draftTargetAddress(meta({ to: "壊れた宛先" }))).toBeNull();
   });
 
-  it("送信先は To / Cc / Bcc をそのまま。チャットの相手を To に1人だけなら既定（null）にする", () => {
+  it("宛先は To / Cc / Bcc をそのまま。チャットの相手を To に1人だけなら既定（null）にする", () => {
     const list = draftRecipients(meta({ to: "a@example.com", cc: "c@example.com" }));
     expect(list.map(r => `${r.role}:${r.address}`)).toEqual(["to:a@example.com", "cc:c@example.com"]);
     expect(recipientsOrDefault(list, "a@example.com")).toEqual(list);
@@ -228,7 +228,7 @@ describe("planCarriedLink", () => {
 describe("isSentLeftover（送ったばかりの中身の名残）", () => {
   const sent: DraftContent = { subject: "[re-mail-test] 件名", html: "<div>本文</div>", images: [], attachments: [{ filename: "a.pdf", size: 10, mimeType: "application/pdf" }], replyToMessage: null, recipients: [{ address: "user@example.com", role: "to" }] };
   const mark = sentMarkOf(sent);
-  it("送った中身そのもの（送信先は見ない）", () => {
+  it("送った中身そのもの（宛先は見ない）", () => {
     expect(isSentLeftover(sent, mark)).toBe(true);
     expect(isSentLeftover({ ...sent, recipients: null }, mark)).toBe(true);
   });

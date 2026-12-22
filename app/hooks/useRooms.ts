@@ -107,13 +107,13 @@ export function useRooms({
     return out;
   }, [chatConfigs, autoGroupInfo]);
 
-  // グループのメンバー（送信先の初期値。アドレスと名前）
+  // グループのメンバー（宛先の初期値。アドレスと名前）
   const getGroupMembers = (room: RoomKeyStr): { address: string; name: string }[] => {
     const cfg = roomConfigs[room];
     if (!cfg?.isGroup) return [];
     const auto = autoGroupInfo.get(room);
     if (auto && auto.length > 0) return auto;
-    // 手動のグループ：作成時に確定したアドレス（壊れたグループは空。送信先がありませんと伝えて送らない）
+    // 手動のグループ：作成時に確定したアドレス（壊れたグループは空。宛先がありませんと伝えて送らない）
     if (groupMemberAddresses(cfg).size === 0) return [];
     const names = cfg.groupMembers || [];
     return (cfg.groupMemberAddresses || []).map((address, i) => {

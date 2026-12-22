@@ -135,7 +135,7 @@ function LabelRenameModal({ app, account, label, onClose }: { app: MailAppHook; 
 
 export function AliasSettings({ app, account }: { app: MailAppHook; account: string }) {
   const [adding, setAdding] = useState(false);
-  // sendAs（Gmail の送信元）がまだ読めていないアカウントの分を読みにいく（送信元の設定と同じ）
+  // sendAs（Gmail の差出人）がまだ読めていないアカウントの分を読みにいく（差出人の設定と同じ）
   useEffect(() => {
     app.actions.ensureSendAs(account);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・アカウントが変わったときだけ読みにいく
@@ -152,10 +152,10 @@ export function AliasSettings({ app, account }: { app: MailAppHook; account: str
           ? <div className="px-4 py-3 text-sm text-faint">エイリアスはまだありません</div>
           : aliases.map(c => (
             <SettingsRow key={c.address} icon={<RowIcon name="at" color="teal" />} title={<span className="break-all">{c.address}</span>}
-              desc={inGmail.has(c.address.toLowerCase()) ? "Gmail の送信元" : "主アドレスのプラスエイリアス"} chevron={false} />
+              desc={inGmail.has(c.address.toLowerCase()) ? "Gmail の差出人" : "主アドレスのプラスエイリアス"} chevron={false} />
           ))}
       </SettingsGroup>
-      <div className="text-[11px] text-faint px-4 pb-2">＋ボタンで追加できるのは、主アドレスの @ の前に「+タグ」を付けたアドレスです。それ以外のアドレスは純正 Gmail の「名前（送信元）」で追加してください</div>
+      <div className="text-[11px] text-faint px-4 pb-2">＋ボタンで追加できるのは、主アドレスの @ の前に「+タグ」を付けたアドレスです。それ以外のアドレスは純正 Gmail の「名前（差出人）」で追加してください</div>
       <AddFab label="エイリアスを追加" onClick={() => setAdding(true)} />
       {adding && <AliasAddModal app={app} account={account} onClose={() => setAdding(false)} />}
     </>
@@ -183,7 +183,7 @@ function AliasAddModal({ app, account, onClose }: { app: MailAppHook; account: s
       <div className="px-4 py-3">
         <div className="text-xs font-bold text-fg-3 mb-1">エイリアス</div>
         <PlusAliasRow account={account} tag={tag} onTag={(t) => { setTag(t); setError(null); }} active={!!tag} disabled={loading} error={error} noRadio />
-        <div className="text-[11px] text-faint mt-1">追加したアドレスは、作成・送信元の切り替えの差出人に出て、このアドレス宛てのメールもそのチャットに入ります</div>
+        <div className="text-[11px] text-faint mt-1">追加したアドレスは、作成・差出人の切り替えの差出人に出て、このアドレス宛てのメールもそのチャットに入ります</div>
       </div>
     </SubSheet>
   );

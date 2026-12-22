@@ -26,7 +26,7 @@
 ## 部品
 - `lib/remail.mjs`：Re:Mail の画面操作（`openPartnerChat`・`typeInEditor`・`sendAndWait`・`installSendGuard` など）
 - `lib/gmail.mjs`：純正 Gmail の画面操作
-- `lib/guard.mjs`：送信先を `config.json` のアドレスだけに限る
+- `lib/guard.mjs`：宛先を `config.json` のアドレスだけに限る
 - `lib/eml.mjs`：受け取ったメールのソースの読み取り
 - 純正 Gmail の操作は、同じ context の2枚目のページ（`context.newPage()`）で行う（例：`steps/73-draft-inbound.mjs`）。
 

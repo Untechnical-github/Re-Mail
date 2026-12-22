@@ -254,7 +254,7 @@ describe("senderChoices（全アカウントの差出人の選択肢）", () => 
   });
 });
 
-describe("visibleSenderChoices（送信元の表示／非表示）", () => {
+describe("visibleSenderChoices（差出人の表示／非表示）", () => {
   const choices: SenderChoice[] = [
     { account: "me@example.com", address: "me@example.com", isPrimary: true },
     { account: "me@example.com", address: "me+shop@example.com", isPrimary: false },
@@ -264,10 +264,10 @@ describe("visibleSenderChoices（送信元の表示／非表示）", () => {
     expect(senderChoiceKey(choices[1])).toBe("me@example.com me+shop@example.com");
     expect(visibleSenderChoices(choices, ["me@example.com me+shop@example.com"]).map(c => c.address))
       .toEqual(["me@example.com", "work@example.org"]);
-    // 同じアドレスでもアカウントが違えば別の送信元として扱う
+    // 同じアドレスでもアカウントが違えば別の差出人として扱う
     expect(visibleSenderChoices(choices, ["work@example.org me+shop@example.com"])).toEqual(choices);
   });
-  it("全部非表示なら送信元が無くならないよう全部出す", () => {
+  it("全部非表示なら差出人が無くならないよう全部出す", () => {
     expect(visibleSenderChoices(choices, choices.map(senderChoiceKey))).toEqual(choices);
     expect(visibleSenderChoices([], ["me@example.com me@example.com"])).toEqual([]);
   });
@@ -344,7 +344,7 @@ describe("sendAsLoadStatus（sendAs の読み込みの状態）", () => {
   const me = "user@example.com";
   const other = "other@example.com";
   const alias = "user+alias@example.com";
-  it("読み込む前はエイリアスが選択肢に無く、読み込み中と分かる（2026-12-11 本番：再読み込み直後に送信元の切り替えを開くとエイリアスが無く、手で指定して送ると「読み込めませんでした」の確認が出た）", () => {
+  it("読み込む前はエイリアスが選択肢に無く、読み込み中と分かる（2026-12-11 本番：再読み込み直後に差出人の切り替えを開くとエイリアスが無く、手で指定して送ると「読み込めませんでした」の確認が出た）", () => {
     expect(senderChoices([me], { [me]: buildOwnAddressBook(me, null) }).map(c => c.address)).toEqual([me]);
     expect(sendAsLoadStatus([me], {}, {})).toEqual({ loading: [me], failed: [] });
   });

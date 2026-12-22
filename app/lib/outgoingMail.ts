@@ -1,6 +1,6 @@
 // 送るメール（と Gmail の下書き）の中身を組み立てる。送信と下書きの保存で同じ関数を通し、
 // 「下書きを純正から送っても、Re:Mail から送ったのと同じメール」になるようにする（絶対ルール2）。
-// ここは純粋な部分だけ（署名・引用の補い・送信元の選択は useSend.ts の prepareOutgoing）
+// ここは純粋な部分だけ（署名・引用の補い・差出人の選択は useSend.ts の prepareOutgoing）
 import type { Email } from "../types/email";
 import { normalizeComposeHtml, composeHtmlToText, composeBodyText, imageCids, COMPOSE_LIMITS } from "./composeHtml";
 import { recipientsHeader, type ComposeRecipient } from "./composeRecipients";
@@ -55,7 +55,7 @@ export type FinalizeResult =
   | { ok: true; payload: SendApiPayload; bodyText: string; subject: string; threadId?: string }
   | { ok: false; error: "tooLong" | "tooLarge" };
 
-// 送信先の一覧から To / Cc / Bcc のヘッダーを作る
+// 宛先の一覧から To / Cc / Bcc のヘッダーを作る
 export function headersOf(list: ComposeRecipient[]): { to: string; cc: string; bcc: string } {
   return { to: recipientsHeader(list, "to"), cc: recipientsHeader(list, "cc"), bcc: recipientsHeader(list, "bcc") };
 }

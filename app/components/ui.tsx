@@ -639,7 +639,7 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
           <button
             onClick={() => {
               if (!selectedMsg) return;
-              // 返信元の画面で選んだときと同じく、送信先の置き換え（返信／全員に返信の選択）まで行う
+              // 返信元の画面で選んだときと同じく、宛先の置き換え（返信／全員に返信の選択）まで行う
               chooseReplyTarget(selectedMsg);
               // 送信スペースを開いたままにする（送信スペース以外を押すかスクロールするまでたたまない）
               setComposeActive(true);
