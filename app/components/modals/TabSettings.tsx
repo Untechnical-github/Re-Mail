@@ -181,7 +181,8 @@ export function TabSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHo
   return (
     <>
       <SwipeSettings app={app} />
-      <SettingsGroup>
+      {/* 上段・下段のタブバーの行の上に見出し「タブバー」（ジェスチャーと同じ SettingsGroup の見出し。2026-12-22 本人指示） */}
+      <SettingsGroup title="タブバー">
         {tabs.length > 1 && (
           <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="上段のタブバー" onClick={onAddressTabs} />
         )}
