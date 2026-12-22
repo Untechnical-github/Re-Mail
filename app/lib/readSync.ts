@@ -66,15 +66,16 @@ export const UNREAD_STYLE_CHOICES: readonly { value: UnreadStyle; label: string 
 export function unreadStylePicked(s: ReadSyncSettings | undefined, prefs: Pick<UiPrefs, "unreadBold" | "unreadAccent">): UnreadStyle[] {
   return UNREAD_STYLE_CHOICES.map(c => c.value).filter(v => v === "bold" ? showsUnreadBold(s, prefs) : showsUnreadAccent(s, prefs));
 }
-// メッセージ画面の未読メール（別の設定 talkUnreadBold / talkUnreadAccent。既読の同期の有無に関わらず効く＝従来から未読メールは太字だった）
-export function showsTalkUnreadBold(prefs: Pick<UiPrefs, "talkUnreadBold">): boolean {
-  return prefs.talkUnreadBold !== false;
+// メッセージ画面の未読メール（別の設定 talkUnreadBold / talkUnreadAccent。既定は太字のみ）。
+// 2026-12-22 17:53 の本人指示で、チャット一覧と同じく同期していなければどちらも出さない（設定もグレーアウト）
+export function showsTalkUnreadBold(s: ReadSyncSettings | undefined, prefs: Pick<UiPrefs, "talkUnreadBold">): boolean {
+  return isReadSyncOn(s) && prefs.talkUnreadBold !== false;
 }
-export function showsTalkUnreadAccent(prefs: Pick<UiPrefs, "talkUnreadAccent">): boolean {
-  return !!prefs.talkUnreadAccent;
+export function showsTalkUnreadAccent(s: ReadSyncSettings | undefined, prefs: Pick<UiPrefs, "talkUnreadAccent">): boolean {
+  return isReadSyncOn(s) && !!prefs.talkUnreadAccent;
 }
-export function talkUnreadStylePicked(prefs: Pick<UiPrefs, "talkUnreadBold" | "talkUnreadAccent">): UnreadStyle[] {
-  return UNREAD_STYLE_CHOICES.map(c => c.value).filter(v => v === "bold" ? showsTalkUnreadBold(prefs) : showsTalkUnreadAccent(prefs));
+export function talkUnreadStylePicked(s: ReadSyncSettings | undefined, prefs: Pick<UiPrefs, "talkUnreadBold" | "talkUnreadAccent">): UnreadStyle[] {
+  return UNREAD_STYLE_CHOICES.map(c => c.value).filter(v => v === "bold" ? showsTalkUnreadBold(s, prefs) : showsTalkUnreadAccent(s, prefs));
 }
 export function talkUnreadStyleToggle(prefs: Pick<UiPrefs, "talkUnreadBold" | "talkUnreadAccent">, v: UnreadStyle): Pick<UiPrefs, "talkUnreadBold" | "talkUnreadAccent"> {
   return v === "bold" ? { talkUnreadBold: prefs.talkUnreadBold === false } : { talkUnreadAccent: !prefs.talkUnreadAccent };

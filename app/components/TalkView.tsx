@@ -123,8 +123,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   const documentScroll = effectiveScrollHide(scrollHide, newUi, state.isMobile).documentScroll;
   // メッセージ画面の上の帯（設定で選ぶ。lib/talkBands.ts）と、スクロールでまとめて隠すときの状態（チャットを替えたら出し直す）
   const bands = talkBandsOf(state.uiPrefs);
-  const talkUnreadBold = showsTalkUnreadBold(state.uiPrefs);
-  const talkUnreadAccent = showsTalkUnreadAccent(state.uiPrefs);
+  const talkUnreadBold = showsTalkUnreadBold(state.commonMailSettings, state.uiPrefs);
+  const talkUnreadAccent = showsTalkUnreadAccent(state.commonMailSettings, state.uiPrefs);
   const hasBands = (bands.starred && computed.starredMsgsInChat.length > 0) || (bands.important && computed.importantMsgsInChat.length > 0) || (bands.labels && computed.labelBandInChat.length > 0);
   // スクロールで帯・ヘッダー・入力欄を隠す・出すは、タブバー・ナビゲーションバーと同じ共通の仕組み（useNavProgress）でスクロール量に1対1で追随する。
   // 1つの進み具合で、設定で隠すことにしたものだけを動かす（入力欄・帯は設定の「メッセージ」の「スクロールで隠す」、ヘッダーは「共通」の「ヘッダー」。lib/talkBands.ts の talkScrollHideOf）。

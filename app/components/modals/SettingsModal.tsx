@@ -367,13 +367,15 @@ function UnreadStyleGroup({ app }: { app: MailAppHook }) {
   );
 }
 
-// メッセージ：未読のメール＝メッセージ画面の未読メールの見せ方（2026-12-22 本人指示で「未読の見せ方」「未読メールの見せ方」から改名。保存は uiPrefs.talkUnreadBold / talkUnreadAccent。同期の有無に関わらず選べる）
+// メッセージ：未読のメール＝メッセージ画面の未読メールの見せ方（2026-12-22 本人指示で「未読の見せ方」「未読メールの見せ方」から改名。保存は uiPrefs.talkUnreadBold / talkUnreadAccent）。
+// 同期していなければ未読のチャットと同じくグレーアウト（2026-12-22 17:53 本人指示。分けたときに同期の条件を付けていなかったので、同期していなくても選べていた）
 function TalkUnreadStyleGroup({ app }: { app: MailAppHook }) {
+  const readSyncOn = isReadSyncOn(app.state.commonMailSettings);
   return (
-    <SettingsGroup title="未読のメール" footer="メッセージ画面の未読のメールの見せ方です。チャット一覧の未読のチャットの見せ方はホームの設定で別に選べます">
+    <SettingsGroup title="未読のメール" footer={readSyncOn ? "メッセージ画面の未読のメールの見せ方です。チャット一覧の未読のチャットの見せ方はホームの設定で別に選べます" : "既読を同期しているときだけ選べます"}>
       {UNREAD_STYLE_CHOICES.map(c => (
         <ToggleRow key={c.value} icon={<RowIcon name="eye" color="purple" />} title={c.label}
-          checked={talkUnreadStylePicked(app.state.uiPrefs).includes(c.value)}
+          checked={talkUnreadStylePicked(app.state.commonMailSettings, app.state.uiPrefs).includes(c.value)} disabled={!readSyncOn} className={!readSyncOn ? "opacity-50" : undefined}
           onChange={() => app.actions.setUiPrefs(talkUnreadStyleToggle(app.state.uiPrefs, c.value))} />
       ))}
     </SettingsGroup>

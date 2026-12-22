@@ -186,16 +186,27 @@ describe("画面のつなぎ", () => {
 });
 
 describe("メッセージ画面の未読メールの見せ方（ホームとは別の設定）", () => {
-  it("既定は太字のみ。同期の有無に関わらない", () => {
-    expect(showsTalkUnreadBold({})).toBe(true);
-    expect(showsTalkUnreadBold({ talkUnreadBold: false })).toBe(false);
-    expect(showsTalkUnreadAccent({})).toBe(false);
-    expect(talkUnreadStylePicked({})).toEqual(["bold"]);
+  const on = { autoReadOnOpenMail: true };
+  it("既定は太字のみ（同期しているとき）", () => {
+    expect(showsTalkUnreadBold(on, {})).toBe(true);
+    expect(showsTalkUnreadBold(on, { talkUnreadBold: false })).toBe(false);
+    expect(showsTalkUnreadAccent(on, {})).toBe(false);
+    expect(talkUnreadStylePicked(on, {})).toEqual(["bold"]);
+  });
+  // 2026-12-22 17:53 本人指示：同期していなければチャット一覧と同じくどちらも出さず、設定はグレーアウト
+  it("同期していなければ太字も枠も出さない（保存値は残す）", () => {
+    expect(showsTalkUnreadBold({}, { talkUnreadBold: true })).toBe(false);
+    expect(showsTalkUnreadAccent(undefined, { talkUnreadAccent: true })).toBe(false);
+    expect(talkUnreadStylePicked({ autoReadOnOpenChat: false, autoReadOnOpenMail: false }, { talkUnreadAccent: true })).toEqual([]);
+    expect(showsTalkUnreadAccent({ autoReadOnOpenChat: true }, { talkUnreadAccent: true })).toBe(true);
+    const settings = read("app/components/modals/SettingsModal.tsx");
+    expect(settings).toContain("talkUnreadStylePicked(app.state.commonMailSettings, app.state.uiPrefs).includes(c.value)} disabled={!readSyncOn}");
+    expect(read("app/components/TalkView.tsx")).toContain("showsTalkUnreadBold(state.commonMailSettings, state.uiPrefs)");
   });
   it("ホームの設定とは独立に保存・反転する", () => {
     expect(talkUnreadStyleToggle({}, "accent")).toEqual({ talkUnreadAccent: true });
     expect(talkUnreadStyleToggle({ talkUnreadBold: false }, "bold")).toEqual({ talkUnreadBold: true });
-    expect(talkUnreadStylePicked({ talkUnreadBold: false, talkUnreadAccent: true })).toEqual(["accent"]);
+    expect(talkUnreadStylePicked(on, { talkUnreadBold: false, talkUnreadAccent: true })).toEqual(["accent"]);
     expect(sanitizeUiPrefs({ talkUnreadBold: false, talkUnreadAccent: true })).toEqual({ talkUnreadBold: false, talkUnreadAccent: true });
   });
 });
