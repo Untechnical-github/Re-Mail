@@ -38,7 +38,7 @@ export function IconAction({ label, danger, onClick, children }: { label: string
   );
 }
 
-// サイズ・チャットを除外の入力（条件セットとは別に、フィルター全体にかかる。Gmail の形式でも同じ部品）
+// サイズ・Google Chatを除外するの入力（条件セットとは別に、フィルター全体にかかる。Gmail の形式でも同じ部品）
 function SizeAndChatsFields({ size, onSize, excludeChats, onExcludeChats }: { size: SizeInput; onSize: (s: SizeInput) => void; excludeChats: boolean; onExcludeChats: (v: boolean) => void }) {
   const invalid = !!size.value.trim() && sizeInputBytes(size) === null;
   return (
@@ -56,8 +56,8 @@ function SizeAndChatsFields({ size, onSize, excludeChats, onExcludeChats }: { si
         {invalid && <div className="text-[11px] text-danger-fg mt-1">0より大きく、2GB未満の数を入れてください</div>}
       </div>
       <div className="flex items-center justify-between gap-3 min-h-9 pointer-coarse:min-h-tap">
-        <span className="text-sm text-fg-2">チャットを除外</span>
-        <Toggle label="チャットを除外" checked={excludeChats} onChange={onExcludeChats} />
+        <span className="text-sm text-fg-2">Google Chatを除外する</span>
+        <Toggle label="Google Chatを除外する" checked={excludeChats} onChange={onExcludeChats} />
       </div>
     </div>
   );
@@ -101,12 +101,12 @@ function gmailFilterName(f: GmailFilter): string {
   if (!parsed) return describeGmailCriteria(f.criteria || {});
   const label = conditionSetLabel(parsed.set);
   const size = f.criteria?.size !== undefined ? `サイズ${describeFilterSize(f.criteria)}` : "";
-  return [label, ...parsed.ownAddresses.map(a => `受け取り:${a}`), size, f.criteria?.excludeChats ? "チャットを除外" : ""].filter(Boolean).join("・") || "（条件なし）";
+  return [label, ...parsed.ownAddresses.map(a => `受け取り:${a}`), size, f.criteria?.excludeChats ? "Google Chatを除外する" : ""].filter(Boolean).join("・") || "（条件なし）";
 }
 
 // フィルターツール（README §14.8）：Gmail のフィルター（users.settings.filters）を一覧・作成・編集・削除する。フィルターの保存先は Gmail だけで、
 // 実行も Gmail だけが行う（Re:Mail 独自の保存・自動適用は 2026-12-13 に廃止）。Gmail で作ったフィルターも同じ一覧に出る。
-// 条件は Gmail で表せるもの（差出人・宛先・件名・本文の語〔含む／含まない〕・添付・未読・受け取ったアドレス、フィルター全体のサイズ・チャットを除外）。条件セットは1つだけ
+// 条件は Gmail で表せるもの（差出人・宛先・件名・本文の語〔含む／含まない〕・添付・未読・受け取ったアドレス、フィルター全体のサイズ・Google Chatを除外する）。条件セットは1つだけ
 // （OR追加は2026-12-17に廃止）。条件セットで表せない Gmail のフィルター（任意の検索式など）は「Gmail の形式」（純正の作成画面と同じ欄）で編集する。
 // 実行は複数まとめて選べる（アーカイブ・既読・スター・ラベル・削除・迷惑メールにしない・重要マーク・カテゴリ）。転送は廃止（2026-12-17。転送先を Re:Mail で追加できないため）。
 // 転送・テンプレート送信など Re:Mail で設定できない実行を含むフィルターは編集ボタンを出さない（削除だけできる）。編集は削除＋作り直し（Gmail に更新が無いため）。
@@ -132,7 +132,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   // 新しいラベルを選んでいる間、actions.label には仮の "Label_0" を入れ、保存時に作ったラベルのIDへ差し替える
   const [newLabelSelected, setNewLabelSelected] = useState(false);
   const [newLabelName, setNewLabelName] = useState("");
-  // フィルター全体にかかるサイズ・チャットを除外
+  // フィルター全体にかかるサイズ・Google Chatを除外する
   const [sizeInput, setSizeInput] = useState<SizeInput>(EMPTY_SIZE);
   const [excludeChats, setExcludeChats] = useState(false);
   // フィルター検索（一覧のキーワード入力で絞る。条件の値・条件やアクションの名前でも探せる。2026-12-17）
@@ -224,7 +224,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     setEditorOpen(true);
   };
 
-  // サイズ・チャットを除外を入力欄に戻す
+  // サイズ・Google Chatを除外するを入力欄に戻す
   const loadExtras = (x: FilterExtras) => {
     if (x.size) { const { value, unit } = bytesToSize(x.size.bytes); setSizeInput({ comparison: x.size.comparison, value: String(value), unit }); }
     setExcludeChats(!!x.excludeChats);
@@ -474,7 +474,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
           {/* アクション（複数選べる。純正 Gmail のフィルターの作成画面と同じ項目） */}
           <CollapsibleSection title="アクション" desc="実行する処理（複数選べます）" icon="check" color="blue" open={actionOpen} onToggle={() => setActionOpen(v => !v)}>
           <div className="space-y-1">
-            {check("archive", "受信トレイをスキップ（アーカイブする）")}
+            {check("archive", "アーカイブする")}
             {check("read", "既読にする")}
             {canChooseUnread(editing ? gmailToActions(editing.filter.action || {}) : null) && check("unread", "未読にする", "Gmail のフィルターに無い実行です（以前の Re:Mail で作ったもの）。外すことをおすすめします")}
             {check("star", "スターを付ける")}
@@ -526,9 +526,9 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
             {check("trash", "削除する（ゴミ箱へ）")}
             {check("neverSpam", "迷惑メールにしない")}
             <div className="py-1">
-              <PickField label="重要マーク" value={actions.important === "always" ? "常に重要マークを付ける" : actions.important === "never" ? "重要マークを付けない" : "指定しない"}>
+              <PickField label="重要マーク" value={actions.important === "always" ? "常に重要マークを付ける" : actions.important === "never" ? "常に重要マークをつけない" : "自動判定"}>
                 {(close) => <RadioGroup label="重要マーク" value={actions.important ?? ""} onChange={(v) => { setActions(prev => ({ ...prev, important: v || undefined })); close(); }}
-                  options={[{ value: "", label: "指定しない" }, { value: "always", label: "常に重要マークを付ける" }, { value: "never", label: "重要マークを付けない" }]} />}
+                  options={[{ value: "", label: "自動判定" }, { value: "always", label: "常に重要マークを付ける" }, { value: "never", label: "常に重要マークをつけない" }]} />}
               </PickField>
             </div>
             <div className="py-1">

@@ -70,7 +70,7 @@ export function AccountMenuModal({ app, logoutConfirm, setLogoutConfirm }: { app
     </SettingsGroup>
 
     <SettingsGroup>
-      <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="別のアカウントでもログイン" chevron={false}
+      <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="別のアカウントを追加" chevron={false}
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
         onClick={() => { window.location.href = "/api/accounts/connect"; }} />
       <SettingsRow icon={<RowIcon name="logout" color="red" />} danger chevron={false}

@@ -50,8 +50,8 @@ export function ContactGroupSettings({ app, account }: { app: MailAppHook; accou
               </span> : undefined} />
           ))}
       </SettingsGroup>
-      <div className="text-[11px] text-faint px-4 pb-2">Google コンタクトのラベルです。チャットの作成・送信先の画面でラベルを選ぶと、そのラベルの全員（メールアドレスのある人）が送信先に入ります</div>
-      {usable && <AddFab label="コンタクトのラベルを追加" onClick={() => setAdding(true)} />}
+      <div className="text-[11px] text-faint px-4 pb-2">連絡先のラベルです。チャットの作成・送信先の画面でラベルを選ぶと、そのラベルの全員（メールアドレスのある人）が送信先に入ります</div>
+      {usable && <AddFab label="連絡先のラベルを追加" onClick={() => setAdding(true)} />}
       {adding && <ContactGroupEditModal app={app} account={account} group={null} onClose={() => setAdding(false)} />}
       {editing && <ContactGroupEditModal app={app} account={account} group={editing} onClose={() => setEditing(null)} />}
       <DeleteConfirmModal closeSelfOnly open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
@@ -161,13 +161,13 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
   const newAddress = isValidRecipientAddress(typed) && !inMembers({ resourceName: "", address: typed }) && !shownResults.some(p => p.address.toLowerCase() === typed.toLowerCase())
     ? { resourceName: "", address: typed } : null;
   return (
-    <SubSheet open onClose={onClose} closeSelfOnly label={group ? "コンタクトのラベルを編集" : "コンタクトのラベルを追加"} z="z-[65]"
+    <SubSheet open onClose={onClose} closeSelfOnly label={group ? "連絡先のラベルを編集" : "連絡先のラベルを追加"} z="z-[65]"
       footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !dirty || !name.trim()}>{busy ? (group ? "保存中…" : "追加中…") : (group ? "保存" : "追加")}</Button></SheetFooter>}>
       <div className="px-4 py-3 space-y-4">
         <div>
           <div className="text-xs font-bold text-fg-3 mb-1">ラベルの名前</div>
           <input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} maxLength={CONTACT_GROUP_NAME_MAX} disabled={busy}
-            placeholder={group ? undefined : "新しいラベルの名前"} aria-label="ラベルの名前" className={FIELD_INPUT} />
+            placeholder={group ? undefined : "新しいラベルの名前"} aria-label="連絡先のラベルの名前" className={FIELD_INPUT} />
         </div>
         <div>
           <div className="text-xs font-bold text-fg-3 mb-1">メンバー</div>

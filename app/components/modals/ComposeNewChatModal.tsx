@@ -228,7 +228,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const handleNext = () => {
     if (selected.length === 0 && !isRecipients) return;
     if (isRecipients) {
-      // 「コンタクトのラベルに追加」がオンならラベルを作ってから送信先を置き換える（作成と同じ。2026-12-21 本人指示）
+      // 「連絡先のラベルに追加」がオンならラベルを作ってから送信先を置き換える（作成と同じ。2026-12-21 本人指示）
       if (labelStepShown && labelOn) { void createWithContactGroup(applyRecipients); return; }
       applyRecipients(recipientsOfSelected());
       return;
@@ -242,7 +242,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     {
       const target = pickChatTarget(selected, isChatRoom);
       if (!target) return;
-      // 「コンタクトのラベルに追加」がオンならラベルを作ってから開く（オフ・出ていないときはそのまま開く）
+      // 「連絡先のラベルに追加」がオンならラベルを作ってから開く（オフ・出ていないときはそのまま開く）
       if (labelStepShown && labelOn) { void createWithContactGroup((list) => openChat(target, list)); return; }
       const list = recipientsOfSelected();
       // 履歴のpushStateはopenChat内（モバイル時）でも行われるため、
@@ -263,7 +263,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     app.actions.setComposeRecipients(list);
   };
 
-  // 「コンタクトのラベルに追加」（README §13.19。2026-12-21 本人指示）：作成・送信先の追加で複数の宛先を選ぶとトグル（既定オフ）を出し、
+  // 「連絡先のラベルに追加」（README §13.19。2026-12-21 本人指示）：作成・送信先の追加で複数の宛先を選ぶとトグル（既定オフ）を出し、
   // オンにするとラベルの名前を打てる。オンで「チャットを作成する」（送信先の追加では「決定」）を押すと、選んだ宛先（自分は除く）を入れた
   // 新しいラベルを作ってからチャットを開く（送信先を置き換える）。転送には出さない。
   // 押してからトグルを出すと、その1回目の押下でチャットが開かない（2026-12-21 本人報告）ので、選んだ時点で出す。
@@ -286,7 +286,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     const first = splitByContact(list.map(r => r.address), known, myAddresses);
     if (first.add.length + first.addAddresses.length === 0) { setLabelError("ラベルに入れられる宛先がありません（自分のアドレスは入れません）。"); return; }
     if (first.addAddresses.length > CONTACT_NEW_ADDRESS_MAX) {
-      setLabelError(`コンタクトのラベルから選んでいない宛先が${CONTACT_NEW_ADDRESS_MAX}人を超えるため、ここではラベルを作れません。トグルをオフにして${isRecipients ? "決定" : "作成"}し、設定の「コンタクトのラベル」から足してください。`);
+      setLabelError(`コンタクトのラベルから選んでいない宛先が${CONTACT_NEW_ADDRESS_MAX}人を超えるため、ここではラベルを作れません。トグルをオフにして${isRecipients ? "決定" : "作成"}し、設定の「連絡先のラベル」から足してください。`);
       return;
     }
     // 指定したプラスエイリアスは先に自分のアドレスに足す（足せずにチャットを開けないのにラベルだけ作らないように）。送信先の追加では差出人を選ばない
@@ -310,8 +310,8 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     const m = await app.actions.modifyContactMembers(account, created.group.id, add, [], addAddresses);
     setLabelBusy(false);
     // ラベルはできているので、メンバーを足せなくてもチャットは開く・送信先は置き換える（もう一度押して同じラベルを二重に作らないように）
-    if (!m.ok) app.actions.showErrorToast(`ラベル「${name}」は作りましたが、メンバーを足せませんでした。設定の「コンタクトのラベル」から足してください。（${m.message}）`);
-    else if (m.skipped) app.actions.showErrorToast(`ラベル「${name}」を作りましたが、${m.skipped}人は足せませんでした。設定の「コンタクトのラベル」から確かめてください。`);
+    if (!m.ok) app.actions.showErrorToast(`ラベル「${name}」は作りましたが、メンバーを足せませんでした。設定の「連絡先のラベル」から足してください。（${m.message}）`);
+    else if (m.skipped) app.actions.showErrorToast(`ラベル「${name}」を作りましたが、${m.skipped}人は足せませんでした。設定の「連絡先のラベル」から確かめてください。`);
     done(list);
   };
 
@@ -443,7 +443,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
           )}
           {contactGroupsShown.length > 0 && (
             <div>
-              <div className="text-xs font-bold text-muted mb-1.5 px-2">コンタクトのラベル</div>
+              <div className="text-xs font-bold text-muted mb-1.5 px-2">連絡先のラベル</div>
               {/* 選ぶとラベルの全員が宛先に入る（一部だけ選んでいれば横線） */}
               <div className="flex flex-col px-2">
                 {contactGroupsShown.map(g => (
@@ -492,7 +492,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
 
       {labelStepShown && (
         <div className="border-t border-line flex-shrink-0 pb-1">
-          <ToggleRow title="コンタクトのラベルに追加" desc={`選んだ宛先で新しいコンタクトのラベルを作ります（${account}）`} checked={labelOn} disabled={labelBusy}
+          <ToggleRow title="連絡先のラベルに追加" desc={`選んだ宛先で新しい連絡先のラベルを作ります（${account}）`} checked={labelOn} disabled={labelBusy}
             onChange={(on) => { setLabelOn(on); setLabelError(null); }} />
           <div className="px-4">
             {/* トグルがオフの間は灰色で打てない */}

@@ -114,16 +114,16 @@ function LabelRenameModal({ app, account, label, onClose }: { app: MailAppHook; 
     const r: LabelUpdateResult = await app.actions.renameLabel(account, label.id, name);
     setBusy(false);
     if (!r.ok) { setError(r.message); return; }
-    app.actions.showInfoToast("ラベルの名前を変更しました");
+    app.actions.showInfoToast("Gmailのラベルを編集しました");
     onClose();
   };
   return (
-    <SubSheet open onClose={onClose} closeSelfOnly label="ラベルの名前を変更" z="z-[65]"
+    <SubSheet open onClose={onClose} closeSelfOnly label="Gmailのラベルを編集" z="z-[65]"
       footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !name.trim()}>{busy ? "変更中…" : "変更"}</Button></SheetFooter>}>
       <div className="px-4 py-3">
         <div className="text-xs font-bold text-fg-3 mb-1">ラベルの名前</div>
         <input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} maxLength={LABEL_NAME_MAX} disabled={busy}
-          aria-label="ラベルの名前"
+          aria-label="Gmailのラベルの名前"
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
           className={FIELD_INPUT} />
         <div className="text-[11px] text-faint mt-1">Gmail のラベルの名前が変わり、このラベルが付いたメールもこの名前で表示されます{hasChildren ? "。中に入っているラベルも新しい名前の下に移ります" : ""}</div>

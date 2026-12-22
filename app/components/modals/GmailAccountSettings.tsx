@@ -109,12 +109,12 @@ function VacationForm({ app, account, initial, onBack }: { app: MailAppHook; acc
     <SheetPage title="自動返信" onBack={onBack}
       footer={<SheetFooter><Button disabled={busy || !changed} onClick={() => { void save(); }}>{busy ? "保存しています…" : "保存"}</Button></SheetFooter>}>
       <SettingsGroup>
-        <ToggleRow title="自動返信をオンにする" checked={v.enableAutoReply} onChange={on => setV({ ...v, enableAutoReply: on })} />
+        <ToggleRow title="自動返信" checked={v.enableAutoReply} onChange={on => setV({ ...v, enableAutoReply: on })} />
         <div className={pad}>
           <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 items-center mb-3 text-xs text-muted">
-            <span>開始</span>
+            <span>開始日</span>
             <DatePicker label="開始日" value={start} onChange={setStart} />
-            <span>終了</span>
+            <span>終了日</span>
             <DatePicker label="終了日" value={end} onChange={setEnd} />
           </div>
           <input value={v.responseSubject} maxLength={VACATION_SUBJECT_MAX} onChange={e => setV({ ...v, responseSubject: e.target.value })} placeholder="件名" className={`${FIELD_INPUT} mb-2`} />
