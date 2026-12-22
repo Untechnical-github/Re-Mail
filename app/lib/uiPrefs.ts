@@ -22,7 +22,7 @@ export const CHAT_SORT_CHOICES: readonly { value: ChatSort; label: string }[] = 
   { value: "important", label: "重要優先" },
 ];
 export const THEME_CHOICES: readonly { value: Theme; label: string }[] = [
-  { value: "auto", label: "自動" }, { value: "light", label: "ライト" }, { value: "dark", label: "ダーク" },
+  { value: "auto", label: "デフォルト" }, { value: "light", label: "ライト" }, { value: "dark", label: "ダーク" },
 ];
 export const FONT_SIZE_CHOICES: readonly { value: FontSize; label: string }[] = [
   { value: "small", label: "小" }, { value: "normal", label: "標準" }, { value: "large", label: "大" },
