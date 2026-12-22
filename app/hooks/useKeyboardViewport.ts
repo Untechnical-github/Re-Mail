@@ -6,7 +6,8 @@
 //   （下部バー・下のセーフエリアの分の余白を取らず、入力欄をキーボードのすぐ上に置く。globals.css）
 // ・ブラウザがフォーカスした欄を見せるために動かした、スクロールさせない枠（overflow: hidden）は 0 に戻し、
 //   閉じたら文書の位置も 0 に戻す（押し上げられたまま入力欄の下に空白を残さない）
-// ・出ている間は、スクロールできる枠の外（入力欄など）を指で動かしても画面ごと動かさない
+// ・スクロールできる枠の外（入力欄など）を指で動かしても画面ごと動かさない（閉じているときも。2026-12-23 00:33 本人指示）。
+//   閉じているときに文書が動いたら（フォーカスした欄を見せる途中でなければ）0 に戻す（入力欄の下に空白を残さない）
 import { useEffect, type RefObject } from "react";
 import { ANCESTOR_MAX_DEPTH, canScrollBox, isLockedBox, keyboardViewOf, type KeyboardView } from "../lib/keyboardViewport";
 
@@ -62,8 +63,13 @@ export function useKeyboardViewport(rootRef: RefObject<HTMLElement | null>): voi
     // 動いた枠がフォーカスした欄を含むときだけ戻し、ほかの枠のプログラムからのスクロールには触らない
     const onScroll = (e: Event) => {
       const el = e.target;
-      if (!(el instanceof HTMLElement) || el.scrollTop === 0) return;
       const active = document.activeElement;
+      // どの画面も文書はスクロールさせない（README §14.1）。キーボードが出る途中（文字を入れる欄にフォーカス）はブラウザに任せる
+      if (el === document) {
+        if (!view.open && !isTypingTarget(active) && (window.scrollX !== 0 || window.scrollY !== 0)) window.scrollTo(0, 0);
+        return;
+      }
+      if (!(el instanceof HTMLElement) || el.scrollTop === 0) return;
       if (!isTypingTarget(active) || !el.contains(active)) return;
       if (isLockedBox(getComputedStyle(el).overflowY)) el.scrollTop = 0;
     };
@@ -72,7 +78,7 @@ export function useKeyboardViewport(rootRef: RefObject<HTMLElement | null>): voi
     let blockDrag: boolean | null = null;
     const onTouchStart = () => { blockDrag = null; };
     const onTouchMove = (e: TouchEvent) => {
-      if (!view.open || e.touches.length !== 1 || !e.cancelable) return;
+      if (e.touches.length !== 1 || !e.cancelable) return;
       if (blockDrag === null) {
         blockDrag = true;
         const root = rootRef.current;
