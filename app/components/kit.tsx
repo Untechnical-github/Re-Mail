@@ -258,8 +258,7 @@ export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }
     return (
       <header className={cx("flex items-center gap-1 px-2 rm-top-header flex-shrink-0 border-b border-line rm-glass", nav.appHeader && "sticky top-0 z-30 rm-home-header")}>
         <button type="button" aria-label="戻る" title="戻る" onClick={onBack ?? onClose ?? nav.closeAll} className={NAV_BUTTON}><NavBackIcon /></button>
-        {/* 検索の最初の画面は「＜」の右に画面名を出さない（読み上げ用だけ残す。2026-12-22 本人指示） */}
-        <h2 className={title === "検索" ? "sr-only" : "flex-1 min-w-0 truncate text-lg font-bold text-fg"}>{title}</h2>
+        <h2 className="flex-1 min-w-0 truncate text-lg font-bold text-fg">{title}</h2>
       </header>
     );
   }
