@@ -201,7 +201,10 @@ function SwipeSettings({ app }: { app: MailAppHook }) {
   const [uiVariant] = useUiVariant();
   const legacy = uiVariant === "original";
   const mode: SwipeTabs = prefs.swipeTabs || "address";
-  const options = SWIPE_TABS_CHOICES.map(o => (o.value === "nav" && legacy ? { ...o, label: `${o.label}（新しいUIだけ）`, text: o.label, disabled: true } : o));
+  // 上段のタブバーの行と同じ条件（アドレスのタブが1つ）で「上段のタブバーを切り替える」もグレーアウト（2026-12-22 18:04 本人指示）
+  const singleAddress = (app.state.accountTabs as AccountTab[]).length <= 1;
+  const options = SWIPE_TABS_CHOICES.map(o => (o.value === "nav" && legacy ? { ...o, label: `${o.label}（新しいUIだけ）`, text: o.label, disabled: true }
+    : o.value === "address" && singleAddress ? { ...o, label: `${o.label}（アドレスが2つ以上のときだけ）`, text: o.label, disabled: true } : o));
   return (
     <SettingsGroup title="ジェスチャー" footer="チャット一覧を横にスライドしたときの動作です。選べるのは1つだけです">
       <SelectRow icon={<RowIcon name="tabs" color="purple" />} title="ジェスチャー" value={mode} options={options}

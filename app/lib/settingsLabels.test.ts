@@ -37,6 +37,11 @@ describe("設定画面（2026-12-22 16:24）", () => {
     expect(home).toContain("disabled={tabs.length <= 1} onClick={onAddressTabs}");
   });
 
+  it("ジェスチャー：アドレスが1つのとき「上段のタブバーを切り替える」もグレーアウト", () => {
+    expect(tabs).toContain('o.value === "address" && singleAddress ?');
+    expect(tabs).toContain("(app.state.accountTabs as AccountTab[]).length <= 1");
+  });
+
   it("メッセージ：固定バー（スター・重要・ラベル）。ラベルをオンにしたら下にラベルごとのトグル", () => {
     expect(message).toContain('<SettingsGroup title="固定バー"');
     expect(message).not.toContain('title="メッセージ画面の帯"');
