@@ -181,11 +181,11 @@ export function TabSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHo
   return (
     <>
       <SwipeSettings app={app} />
-      {/* 上段・下段のタブバーの行の上に見出し「タブバー」（ジェスチャーと同じ SettingsGroup の見出し。2026-12-22 本人指示） */}
+      {/* 上段・下段のタブバーの行の上に見出し「タブバー」（ジェスチャーと同じ SettingsGroup の見出し。2026-12-22 本人指示）。
+          上段のタブバーはアドレスのタブが2つ以上のときだけ一覧に出るので、1つのときは非表示ではなくグレーアウト（2026-12-22 17:50 本人指示） */}
       <SettingsGroup title="タブバー">
-        {tabs.length > 1 && (
-          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="上段のタブバー" onClick={onAddressTabs} />
-        )}
+        <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="上段のタブバー" desc={tabs.length > 1 ? undefined : "自分のアドレスが2つ以上のときだけ使えます"}
+          disabled={tabs.length <= 1} onClick={onAddressTabs} />
         <SettingsRow icon={<RowIcon name="tabs" color="purple" />} title="下段のタブバー" onClick={onKindTabs} />
       </SettingsGroup>
     </>

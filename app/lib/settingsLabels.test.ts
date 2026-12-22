@@ -20,7 +20,7 @@ describe("設定画面（2026-12-22 16:24）", () => {
   });
 
   it("ホーム：上段のタブバー・下段のタブバー、下段のタブバーのスター付きはスター", () => {
-    expect(tabs).toContain('title="上段のタブバー" onClick={onAddressTabs}');
+    expect(tabs).toContain('title="上段のタブバー"');
     expect(tabs).toContain('title="下段のタブバー" onClick={onKindTabs}');
     expect(tabs).toContain('{ key: "starred", label: "スター", hideable');
     expect(s).toContain('<SheetPage title="上段のタブバー"');
@@ -28,6 +28,13 @@ describe("設定画面（2026-12-22 16:24）", () => {
     expect(HIDEABLE_TAB_LABELS.starred).toBe("スター");
     expect(BUILTIN_SEARCH_TABS.find(([v]) => v === "starred")?.[1]).toBe("スター");
     expect(read("app/components/ChatList.tsx")).toContain('["starred", "スター"]');
+  });
+
+  // 2026-12-22 17:50 本人指示：条件で使えない設定は非表示ではなくグレーアウト（固定バーのラベルごとのトグルだけは例外で出さないまま）
+  it("ホーム：上段のタブバーはアドレスのタブが1つのとき隠さずグレーアウト", () => {
+    const home = tabs.slice(tabs.indexOf("export function TabSettings"), tabs.indexOf("function SwipeSettings"));
+    expect(home).not.toContain("tabs.length > 1 && (");
+    expect(home).toContain("disabled={tabs.length <= 1} onClick={onAddressTabs}");
   });
 
   it("メッセージ：固定バー（スター・重要・ラベル）。ラベルをオンにしたら下にラベルごとのトグル", () => {
