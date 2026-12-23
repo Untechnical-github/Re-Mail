@@ -41,7 +41,6 @@ export default function Home() {
   const composeRef = useRef<HTMLDivElement>(null);
   const selectedRoom = app.state.selectedSender;
   // 「Aa」で開く、すべての書式のバー（送信スペースを開いているときだけ出す）
-  const [fullBarOpen, setFullBarOpen] = useState(false);
   // スマホ：下へスクロールしたらナビゲーションバーとタブバーを、スクロールの動きに追随して少しずつ引っ込める（2026-12-18）。進み具合（0〜1）は描き直しを避けるため
   // CSS 変数 --rm-nav-progress に直接入れ、半分以上引っ込んだかどうか（押せなくする）と
   // 全部引っ込んだかどうか（読み上げ・タブ移動から外す）だけを状態に持つ
@@ -120,13 +119,12 @@ export default function Home() {
       if (!target || composeRef.current?.contains(target)) return;
       if (isInsideComposeKeepOpen(target)) return;
       setComposeActive(false);
-      setFullBarOpen(false);
     };
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [setComposeActive]);
   // メッセージ一覧のスクロールが始まったらたたむ（指やホイールで動かしたときだけ。読み込みでの自動のスクロールではたたまない）
-  const collapseCompose = () => { setComposeActive(false); setFullBarOpen(false); };
+  const collapseCompose = () => { setComposeActive(false); };
 
   if (auth.status === "loading") return <div className="flex h-[100lvh] items-center justify-center bg-app text-muted font-bold">読み込み中...</div>;
   // 直前の画面・タブを戻し終えるまではホームやすべてタブを出さない（リロードで一瞬ホームが開く・タブが切り替わるのを防ぐ）
@@ -277,8 +275,6 @@ export default function Home() {
               app={app}
               composeRef={composeRef}
               selectedRoom={selectedRoom}
-              fullBarOpen={fullBarOpen}
-              setFullBarOpen={setFullBarOpen}
               showComposeExtras={showComposeExtras}
               noRecipients={noRecipients}
               />

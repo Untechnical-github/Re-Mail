@@ -10,7 +10,7 @@
 // 親に渡さないため（README §19 の試作の結果）。sandbox はスクリプトの守りとしては働かないので、上の4枚で守る
 import {
   COMPOSE_LIMITS, isDangerousElement, isDangerousAttribute, insertSafeHtml, replaceContent, mapImageSources,
-  imageDimensions, makeInlineContentId, isComposeBodyEmpty, GMAIL_FONTS, type ImageSizeMode,
+  imageDimensions, makeInlineContentId, isComposeBodyEmpty,
 } from "./composeHtml";
 import { logWarn } from "./safeLog";
 import { canScrollToward } from "./keyboardViewport";
@@ -299,32 +299,6 @@ export class ComposeEditorController {
     return ok;
   }
 
-  setFont(face: string | null): void {
-    this.exec("fontName", face ?? GMAIL_FONTS.find(f => f.label === "Sans Serif")!.face);
-  }
-
-  // 標準は size="2"（整えるときに外す）
-  setSize(size: string | null): void { this.exec("fontSize", size ?? "2"); }
-
-  setColor(hex: string): void { this.exec("foreColor", hex); }
-
-  setBackground(hex: string): void {
-    if (!this.exec("hiliteColor", hex)) this.exec("backColor", hex);
-  }
-
-  // 引用（純正の「引用」ボタンと同じ gmail_quote の形）。引用の中なら外す
-  toggleQuote(): void {
-    if (!this.doc || !this.root) return;
-    const block = this.closest("blockquote");
-    if (block && block.classList.contains("gmail_quote") && !block.closest(".gmail_quote_container")) { this.exec("outdent"); return; }
-    this.exec("formatBlock", "blockquote");
-    const created = this.closest("blockquote");
-    if (created && !created.getAttribute("style")) {
-      created.setAttribute("class", "gmail_quote");
-      created.setAttribute("style", "margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex");
-    }
-  }
-
   // リンク（http・https・mailto だけ）。文字を選んでいなければ URL をそのまま文字にする
   insertLink(url: string): boolean {
     const u = url.trim();
@@ -362,16 +336,6 @@ export class ComposeEditorController {
       // 純正と同じく、カーソルの位置にそのまま入れる（行は整えるときに <div><img><br></div> の形になる）
       insertSafeHtml(this.doc, img.outerHTML, "trusted");
     }
-    this.afterChange();
-  }
-
-  async setImageSize(mode: ImageSizeMode): Promise<void> {
-    const img = this.selectedImage;
-    if (!img) return;
-    const natural = await naturalSize(img.getAttribute("src") || "");
-    const dims = imageDimensions(natural.width, natural.height, mode);
-    if (dims) { img.setAttribute("width", String(dims.width)); img.setAttribute("height", String(dims.height)); }
-    else { img.removeAttribute("width"); img.removeAttribute("height"); }
     this.afterChange();
   }
 

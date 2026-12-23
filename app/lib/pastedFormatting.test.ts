@@ -38,14 +38,13 @@ describe("貼り付けた書式を保って送る", () => {
   });
 });
 
-describe("書式を選ぶ入口（画面の部品）は出さない", () => {
-  it("「Aa」と、文字を選んだときの小さな書式バーは、どちらもオフ（戻すときだけ true にする）", () => {
+describe("書式を選ぶ入口（画面の部品）は無い", () => {
+  it("「Aa」・書式のバー・選んだときの小さなバー・画像の大きさのバーのコードが無い", () => {
     const composer = readFileSync(resolve(__dirname, "../components/Composer.tsx"), "utf8");
     const editor = readFileSync(resolve(__dirname, "../components/ComposeEditor.tsx"), "utf8");
-    expect(composer).toMatch(/const FORMAT_TOOLBAR_ENABLED = false;/);
-    expect(editor).toMatch(/export const SELECTION_FORMAT_BAR_ENABLED = false;/);
-    expect(editor).toMatch(/export const IMAGE_SIZE_BAR_ENABLED = false;/);
-    // 文字を選んでも画像を選んでも出ない
-    expect(editor).toMatch(/\(SELECTION_FORMAT_BAR_ENABLED && fmt\.hasSelection\) \|\| \(IMAGE_SIZE_BAR_ENABLED && fmt\.image\)/);
+    for (const src of [composer, editor]) {
+      expect(src).not.toMatch(/FORMAT_TOOLBAR_ENABLED|SELECTION_FORMAT_BAR_ENABLED|IMAGE_SIZE_BAR_ENABLED|fullBarOpen|onOpenFullBar/);
+      expect(src).not.toMatch(/role="toolbar"/);
+    }
   });
 });

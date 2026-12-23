@@ -36,22 +36,6 @@ export const GMAIL_FONTS: { label: string; face: string }[] = [
   { label: "Trebuchet MS", face: "trebuchet ms, sans-serif" },
   { label: "Verdana", face: "verdana, sans-serif" },
 ];
-// 文字の大きさ（標準は何も付けない）
-export const GMAIL_SIZES: { label: string; size: string | null }[] = [
-  { label: "小", size: "1" }, { label: "標準", size: null }, { label: "大", size: "4" }, { label: "最大", size: "6" },
-];
-// 色の一覧（純正の作成画面と同じ 64 色。文字の色・背景の色で共通）
-export const GMAIL_COLORS: string[] = [
-  "#000000", "#444444", "#666666", "#999999", "#cccccc", "#eeeeee", "#f3f3f3", "#ffffff",
-  "#ff0000", "#ff9900", "#ffff00", "#00ff00", "#00ffff", "#0000ff", "#9900ff", "#ff00ff",
-  "#f4cccc", "#fce5cd", "#fff2cc", "#d9ead3", "#d0e0e3", "#cfe2f3", "#d9d2e9", "#ead1dc",
-  "#ea9999", "#f9cb9c", "#ffe599", "#b6d7a8", "#a2c4c9", "#9fc5e8", "#b4a7d6", "#d5a6bd",
-  "#e06666", "#f6b26b", "#ffd966", "#93c47d", "#76a5af", "#6fa8dc", "#8e7cc3", "#c27ba0",
-  "#cc0000", "#e69138", "#f1c232", "#6aa84f", "#45818e", "#3d85c6", "#674ea7", "#a64d79",
-  "#990000", "#b45f06", "#bf9000", "#38761d", "#134f5c", "#0b5394", "#351c75", "#741b47",
-  "#660000", "#783f04", "#7f6000", "#274e13", "#0c343d", "#073763", "#20124d", "#4c1130",
-];
-
 // 純正が作る形
 export const INDENT_STYLE = "margin:0 0 0 40px;border:none;padding:0px";
 export const QUOTE_STYLE = "margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex";

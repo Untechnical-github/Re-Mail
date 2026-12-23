@@ -1,6 +1,6 @@
 "use client";
 
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { RefObject } from "react";
 import { useEffect, useState } from "react";
 import { undoSecondsLeft } from "../lib/sendUndo";
 import dynamic from "next/dynamic";
@@ -16,9 +16,7 @@ const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.Compos
 // 入力欄（送信スペース：差出人・宛先・返信元・件名・添付・書式・本文・送信ボタン）。page.tsx から分けたもの（動きは同じ）。
 // 見た目（2026-12-15 UI刷新の段階3）：下の行は左に添付、真ん中に丸いピル型の本文、右に紫の丸い送信ボタン。下はセーフエリアの分だけ空ける
 // 送信スペースの開閉の状態（宛先の欄・書式のバー）と、外を押したらたたむ処理は、チャットを移っても続くよう page.tsx に置いたまま
-// 書式のツールバー（「Aa」で開くすべての書式）を出すか。2026-12-14 に一旦やめた（README §14.4）。部品（ComposeEditor の fullBar）は残してある。
-// 貼り付けた書式（太字・リンク・箇条書きなど）は、今までどおり安全化して残し、HTML パートとして送る
-const FORMAT_TOOLBAR_ENABLED = false;
+// 書式のツールバーは無い（2026-12-23 本人指示で消した。README §14.4）。貼り付けた書式（太字・リンク・箇条書きなど）は安全化して残し、HTML パートとして送る
 // 送信スペースの欄：差出人・宛先・返信元はほかの画面の∨の欄と同じ形（FIELD_PICK・PickRowText。項目名を左、値を右に1行）、件名はほかの画面の入力欄と同じ形（FIELD_INPUT）。
 // 2026-12-23 本人指示で全画面の入力欄・∨の欄を統一（それまでは画面を取らないよう低い独自の枠だった）
 
@@ -37,12 +35,10 @@ function SendUndoBanner({ until, onCancel }: { until: number; onCancel: () => vo
   );
 }
 
-export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBarOpen, showComposeExtras, noRecipients }: {
+export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noRecipients }: {
   app: MailAppHook;
   composeRef: RefObject<HTMLDivElement | null>;
   selectedRoom: MailAppHook["state"]["selectedSender"];
-  fullBarOpen: boolean;
-  setFullBarOpen: Dispatch<SetStateAction<boolean>>;
   showComposeExtras: boolean;
   noRecipients: boolean;
 }) {
@@ -191,12 +187,6 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                       />
                       <PaperclipIcon className="w-6 h-6" />
                     </label>
-                    {/* 書式（送信スペースを開いているときだけ出す） */}
-                    {FORMAT_TOOLBAR_ENABLED && showComposeExtras && (
-                      <button type="button" title="書式" aria-label="書式" aria-pressed={fullBarOpen} onPointerDown={(e) => e.preventDefault()} onClick={(e) => { e.stopPropagation(); setFullBarOpen(!fullBarOpen); }} className={`flex-shrink-0 px-1.5 py-2 rounded text-sm font-bold transition ${fullBarOpen ? "text-white bg-primary" : "text-muted hover:text-fg"}`}>
-                        Aa
-                      </button>
-                    )}
                     {/* 本文の丸いピル（複数行で伸びる。高さの上限は ComposeEditor の iframe が持つ）。色・丸み・余白・高さ48px・フォーカスの輪はほかの入力欄と同じ（FIELD_AREA_BOX。2026-12-23） */}
                     <div className={`relative flex-1 flex items-center ${FIELD_AREA_BOX} ${pickFirst ? "h-12 overflow-hidden" : ""}`}>
                     <ComposeEditor
@@ -208,13 +198,11 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                       disabled={!state.isDraftReady || state.pendingSend?.room === state.selectedSender}
                       placeholder={`Message to ${actions.roomDisplayName(state.selectedSender!)}`}
                       bodyEmpty={state.composeBodyEmpty}
-                      fullBarOpen={FORMAT_TOOLBAR_ENABLED && fullBarOpen && showComposeExtras}
                       apiRef={refs.editorApiRef}
                       onChange={actions.onEditorChange}
                       onFocus={() => actions.setComposeActive(true)}
                       onError={(m) => actions.showErrorToast(m)}
                       onDropFiles={(files) => actions.addReplyAttachments(files)}
-                      onOpenFullBar={FORMAT_TOOLBAR_ENABLED ? () => { actions.setComposeActive(true); setFullBarOpen(true); } : undefined}
                       light={state.resolvedTheme === "light"}
                       // Enter で送信（共通設定。オフなら Enter は改行のまま）。送信ボタンを押せないとき（本文が空・宛先なし・送信中）は改行にする
                       onFindKey={() => { if (!state.selectedSender || state.modal) return false; actions.openFindBar(); return true; }}
