@@ -76,7 +76,6 @@ export function BodyWithLinks({ text, highlight, htmlLinks, field, activeField, 
   activeField?: "subject" | "body";
   activeIndex?: number;
 }) {
-  const [preview, setPreview] = useState<{ url: string; x: number; y: number } | null>(null);
 
   const src = text || "";
 
@@ -137,12 +136,6 @@ export function BodyWithLinks({ text, highlight, htmlLinks, field, activeField, 
         <a key={`u-${r.start}`} href={url} target="_blank" rel="noopener noreferrer"
           className="text-primary underline underline-offset-2 hover:text-primary-strong break-all"
           onClick={(e) => e.stopPropagation()}
-          onMouseEnter={(e) => {
-            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-            const y = (window.innerHeight - rect.bottom) > 130 ? rect.bottom + 8 : rect.top - 128;
-            setPreview({ url, x: Math.max(8, Math.min(rect.left, window.innerWidth - 296)), y });
-          }}
-          onMouseLeave={() => setPreview(null)}
         >
           {highlight ? <HighlightText text={url} highlight={highlight} field={field} matchCountBefore={matchesSoFar} activeField={activeField} activeIndex={activeIndex} /> : url}
         </a>
@@ -151,18 +144,11 @@ export function BodyWithLinks({ text, highlight, htmlLinks, field, activeField, 
       if (r.trailing) parts.push(r.trailing);
       lastIdx = r.rawEnd;
     } else {
-      // HTMLリンク: 下線+クリック+プレビュー
-      const hrefForPreview = r.href;
+      // HTMLリンク: 下線+クリック
       parts.push(
         <a key={`h-${r.start}`} href={r.href} target="_blank" rel="noopener noreferrer"
           className="text-primary underline underline-offset-2 hover:text-primary-strong"
           onClick={(e) => e.stopPropagation()}
-          onMouseEnter={(e) => {
-            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-            const y = (window.innerHeight - rect.bottom) > 130 ? rect.bottom + 8 : rect.top - 128;
-            setPreview({ url: hrefForPreview, x: Math.max(8, Math.min(rect.left, window.innerWidth - 296)), y });
-          }}
-          onMouseLeave={() => setPreview(null)}
         >
           {highlight ? <HighlightText text={r.linkText} highlight={highlight} field={field} matchCountBefore={matchesSoFar} activeField={activeField} activeIndex={activeIndex} /> : r.linkText}
         </a>
@@ -177,26 +163,9 @@ export function BodyWithLinks({ text, highlight, htmlLinks, field, activeField, 
     parts.push(highlight ? <HighlightText key="t-tail" text={remaining} highlight={highlight} field={field} matchCountBefore={matchesSoFar} activeField={activeField} activeIndex={activeIndex} /> : remaining);
   }
 
-  let domain = "";
-  if (preview) { try { domain = new URL(preview.url).hostname; } catch {} }
-
   return (
     <>
       {parts}
-      {preview && (
-        <div className="fixed z-[70] pointer-events-none" style={{ top: preview.y, left: preview.x }}>
-          <div className="bg-sunken border border-line rounded-lg shadow-2xl p-3 w-72">
-            <div className="flex items-center gap-1.5 mb-1">
-              <span className="text-[11px]">🔗</span>
-              <span className="text-xs font-bold text-fg-2 truncate">{domain}</span>
-            </div>
-            <div className="text-[11px] text-faint break-all leading-relaxed"
-              style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" } as React.CSSProperties}>
-              {preview.url}
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 }
