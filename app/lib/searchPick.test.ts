@@ -138,7 +138,7 @@ describe("検索画面の並び（見出しの下に∨[値]）", () => {
     const kit = read("app/components/kit.tsx");
     const pick = kit.slice(kit.indexOf("export function PickField"), kit.indexOf("export function CheckList"));
     expect(pick).toContain("<SheetHeader title={label} onClose={close} />");
-    expect(pick).toContain('<Button variant="primary" onClick={close}>決定</Button>');
+    expect(pick).toContain('{typeof children !== "function" && <SheetFooter><Button variant="primary" onClick={close}>決定</Button></SheetFooter>}');
     expect(pick).not.toContain("closeAll");
     expect(v.match(/runSearch\(\)/g)?.length).toBe(2);
   });

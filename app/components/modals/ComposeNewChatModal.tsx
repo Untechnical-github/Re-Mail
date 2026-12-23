@@ -325,20 +325,18 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       {/* 「差出人」の文字は入力欄に被せず、入力欄の左上（上の行）に置く（2026-12-20 本人指示）。差出人と宛先の間には境界線を引く */}
       <div>
         <PickField label="差出人" value={chosen?.address || fromAddress} footnote="選んだアドレスで、このアドレスのチャットを開く・作ります">
-          {() => (
-            <SenderRadioList
-              accounts={accounts}
-              choices={choices.filter(c => !(aliasActive && c.address === customAlias?.address))}
-              value={fromAddress}
-              onPick={(address) => { setAliasActive(null); setFromChoice(address); }}
-              aliasTags={aliasTags}
-              onAliasTag={onAliasTag}
-              aliasActive={aliasActive}
-              aliasError={aliasActive && aliasCheck && !aliasCheck.ok ? aliasCheck.reason : null}
-              reauth={reauth}
-              loading={sendAsStatus.loading.length > 0}
-            />
-          )}
+          <SenderRadioList
+            accounts={accounts}
+            choices={choices.filter(c => !(aliasActive && c.address === customAlias?.address))}
+            value={fromAddress}
+            onPick={(address) => { setAliasActive(null); setFromChoice(address); }}
+            aliasTags={aliasTags}
+            onAliasTag={onAliasTag}
+            aliasActive={aliasActive}
+            aliasError={aliasActive && aliasCheck && !aliasCheck.ok ? aliasCheck.reason : null}
+            reauth={reauth}
+            loading={sendAsStatus.loading.length > 0}
+          />
         </PickField>
       </div>
       <SendAsLoadNotice status={sendAsStatus} onRetry={app.actions.ensureSendAs} />

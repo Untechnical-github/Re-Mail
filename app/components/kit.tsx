@@ -501,7 +501,7 @@ export function MultiPickRow({ label, value, children, footnote }: { label: stri
 }
 
 // ---- ∨[値] の選択（検索の条件。2026-12-16）。見出しを上に置き、その下の∨を押すと MultiPickRow と同じ「モーダルの上のモーダル」で選ぶ ----
-// × と「決定」はこのモーダルだけを閉じる（下の検索は閉じない）。選ぶとすぐ反映する。children に関数を渡すと閉じる関数を受け取る（ラジオは選ぶと閉じる）。
+// × と「決定」はこのモーダルだけを閉じる（下の検索は閉じない）。選ぶとすぐ反映する。children に関数を渡すと閉じる関数を受け取り、下の「決定」は出さない（入力欄の無いラジオは選ぶと閉じる）。通常の要素を渡すと「決定」を出す（チェックボックス・入力欄を含むもの）。
 // heading が false なら見出しを出さない（キーワードの欄の下の対象・含む／含まない）。∨の欄は入力欄と同じ形（FIELD_PICK）
 export function PickField({ label, value, children, footnote, heading = true, className }: {
   label: string; value: string; children: ReactNode | ((close: () => void) => ReactNode); footnote?: ReactNode; heading?: boolean; className?: string;
@@ -525,7 +525,7 @@ export function PickField({ label, value, children, footnote, heading = true, cl
             {typeof children === "function" ? children(close) : children}
             {footnote && <div className="text-[11px] text-faint mt-2">{footnote}</div>}
           </div>
-          <SheetFooter><Button variant="primary" onClick={close}>決定</Button></SheetFooter>
+          {typeof children !== "function" && <SheetFooter><Button variant="primary" onClick={close}>決定</Button></SheetFooter>}
         </Sheet>
       )}
     </div>
