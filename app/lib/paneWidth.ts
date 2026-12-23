@@ -1,13 +1,14 @@
 // PCの新しいUIで、左の画面（一覧・条件・結果・設定の最初の画面）の横幅を境界のドラッグで変える（2026-12-18 本人指示）。
 // 幅は見た目の設定なので共通設定には入れず、この端末の localStorage にだけ置く（同期しない）。
-// 個人の情報を含まないので、ログアウトしても残す（deviceData.ts）
-export type PaneKind = "home" | "search" | "searchResults" | "settings";
+// 個人の情報を含まないので、ログアウトしても残す（deviceData.ts）。
+// ナビゲーションバーの右隣のヘッダーの無い画面（ホームのチャット一覧・検索の条件・設定の最初の画面）とその右のヘッダーのある画面の境界は
+// 1つの幅を共通で使う（list。どこで変えても3画面とも同じ幅になる。2026-12-23 本人指示。それまでは画面ごとに別々だった）。
+// 保存先はそれまでのホームの値をそのまま引き継ぐ。検索結果｜メッセージの境界（searchResults）は別
+export type PaneKind = "list" | "searchResults";
 
 export const PANE_WIDTH_KEYS: Record<PaneKind, string> = {
-  home: "remail_pane_width_home",
-  search: "remail_pane_width_search",
+  list: "remail_pane_width_home",
   searchResults: "remail_pane_width_search_results",
-  settings: "remail_pane_width_settings",
 };
 
 export const PANE_WIDTH_DEFAULT = 380;

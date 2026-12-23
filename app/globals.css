@@ -215,6 +215,11 @@ html {
   -webkit-backdrop-filter: blur(20px) saturate(1.8) brightness(1.06);
   backdrop-filter: blur(20px) saturate(1.8) brightness(1.06);
 }
+/* PCの新しいUIで、ヘッダーの無い画面（チャット一覧・検索の条件・設定の最初の画面）の右隣の画面（メッセージ画面・検索結果・設定の遷移先）の
+   ヘッダーは共通で、半透明＋ぼかしにせず不透明にする（色はスマホのブラウザの上端のヘッダーと同じ。2026-12-23 本人指示） */
+@utility rm-solid-header {
+  background-color: var(--rm-glass-solid);
+}
 /* 画面の上端のヘッダー：ホーム画面に追加したとき（statusBarStyle: black-translucent）はステータスバーの下まで
    画面が広がるので、上のセーフエリアの分だけ内側に余白を取り、ヘッダーと同じ半透明でその部分も塗る
    （「＜」・ロゴ・設定ボタンがステータスバーに重なって押せなかった。2026-12-19）。ブラウザ・PC では0 */

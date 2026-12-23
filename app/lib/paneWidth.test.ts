@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampPaneWidth, PANE_WIDTH_DEFAULT, PANE_WIDTH_MAX, PANE_WIDTH_MIN, paneMaxForViewport, parsePaneWidth } from "./paneWidth";
+import { clampPaneWidth, PANE_WIDTH_DEFAULT, PANE_WIDTH_KEYS, PANE_WIDTH_MAX, PANE_WIDTH_MIN, paneMaxForViewport, parsePaneWidth } from "./paneWidth";
 
 describe("画面の横幅（端末固有）", () => {
   it("最小・最大で止まる（境界値）", () => {
@@ -21,5 +21,10 @@ describe("画面の横幅（端末固有）", () => {
     expect(parsePaneWidth("450")).toBe(450);
     expect(parsePaneWidth("5000")).toBe(PANE_WIDTH_MAX);
     expect(parsePaneWidth("-3")).toBe(PANE_WIDTH_MIN);
+  });
+  it("ホーム・検索・設定のヘッダーの無い画面の幅は1つを共通で使い、ホームの保存値を引き継ぐ（2026-12-23）", () => {
+    expect(Object.keys(PANE_WIDTH_KEYS).sort()).toEqual(["list", "searchResults"]);
+    expect(PANE_WIDTH_KEYS.list).toBe("remail_pane_width_home");
+    expect(PANE_WIDTH_KEYS.searchResults).not.toBe(PANE_WIDTH_KEYS.list);
   });
 });

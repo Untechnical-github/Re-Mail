@@ -74,7 +74,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   const { auth, state, actions, computed } = app;
   // ヘッダーとタブバーは一覧の枠に浮かせ、一覧はその裏まで広げる（高さは useOverlayInset が測る。2026-12-22 本人指示）
   const topBarsRef = useOverlayInset("--rm-inset-top");
-  const [paneWidth, setPaneWidth] = usePaneWidth("home");
+  const [paneWidth, setPaneWidth] = usePaneWidth("list");
   const resizable = newUi && !state.isMobile;
   void navHidden; // 作成ボタンの上下は HomePage の --rm-nav-progress と globals.css の .rm-fab-bottom で行う
   // いちばん左の「すべて」と、アカウントと自分のアドレスを1列に並べたタブ（README §14.3。app/lib/accountTabs.ts）。

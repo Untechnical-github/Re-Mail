@@ -137,7 +137,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const navPage = page && !legacy;
   const floatBars = page && app.state.isMobile;
   // PCの新しいUIの境界ドラッグで変える横幅（この端末だけ。2026-12-18）
-  const [condWidth, setCondWidth] = usePaneWidth("search");
+  const [condWidth, setCondWidth] = usePaneWidth("list");
   const [resultsWidth, setResultsWidth] = usePaneWidth("searchResults");
   void navHidden;
   const searchLoadRef = useRef({ isLoadingMoreChats: app.state.isLoadingMoreChats, chatStatusMessage: app.state.chatStatusMessage, actions: app.actions });

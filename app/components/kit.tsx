@@ -269,10 +269,11 @@ export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }
   // PCの新しいUI：ナビゲーションバーの右隣の画面には「＜」もヘッダーも出さない（画面名は読み上げ用だけ。2026-12-18）
   if (nav?.columnHeader === "none") return <h2 className="sr-only">{title}</h2>;
   // PCの新しいUI：ナビゲーションバーの2つ右隣の画面にはヘッダーと「＜」を出す。
-  // 「＜」は1つずつ戻り、最後はその画面を閉じる（戻る先が無いときは押しても反応しない）
+  // 「＜」は1つずつ戻り、最後はその画面を閉じる（戻る先が無いときは押しても反応しない）。
+  // ヘッダーの形（高さ・下の線）はメッセージ画面と共通で、半透明にせず不透明にする（rm-solid-header。2026-12-23 本人指示）
   if (nav?.columnHeader === "back") {
     return (
-      <header className="flex items-center gap-1 px-2 min-h-14 flex-shrink-0 border-b border-line rm-glass">
+      <header className="flex items-center gap-1 px-2 rm-top-header flex-shrink-0 border-b border-line rm-solid-header">
         <button type="button" aria-label="戻る" title="戻る" onClick={onBack} className={NAV_BUTTON}><NavBackIcon /></button>
         <h2 className="flex-1 min-w-0 truncate text-lg font-bold text-fg">{title}</h2>
       </header>

@@ -53,7 +53,7 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 画面の積み重ねが変わったときだけ
   }, [page, legacy, app.state.isMobile, stackKey]);
   // PCの新しいUIの境界ドラッグで変える横幅（この端末だけ。2026-12-18）
-  const [paneWidth, setPaneWidth] = usePaneWidth("settings");
+  const [paneWidth, setPaneWidth] = usePaneWidth("list");
   // 設定の「横スライドの動作」でナビゲーションバーを選んだとき、横スライドでホーム・検索・設定を行き来する（新しいUIだけ。2026-12-19）
   const navSwipeOn = page && !legacy && effectiveSwipeMode(app.state.uiPrefs.swipeTabs, true) === "nav";
   const navSwipe = useNavSwipe(app, navSwipeOn);

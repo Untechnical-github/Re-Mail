@@ -91,9 +91,10 @@ describe("ステータスバーとヘッダー（2026-12-19 本人指示）", ()
     expect(css).toMatch(/@utility rm-top-header \{[^}]*padding-top: env\(safe-area-inset-top\);[^}]*min-height: calc\(3\.5rem \+ env\(safe-area-inset-top\)\);/);
     expect(css).toMatch(/@utility rm-below-header \{[^}]*top: calc\(3\.5rem \+ env\(safe-area-inset-top\)\);/);
     expect(read("app/components/ChatList.tsx")).toMatch(/<header className=\{`[^`]*rm-top-header[^`]*rm-glass/);
-    expect(read("app/components/TalkView.tsx")).toMatch(/<header className="[^"]*rm-top-header[^"]*rm-glass/);
+    expect(read("app/components/TalkView.tsx")).toMatch(/<header className=\{`[^`]*rm-top-header[^`]*rm-glass/);
+    // 浮かせるヘッダー2つと、PCの新しいUIの右隣の画面のヘッダー（2026-12-23 から共通の rm-top-header）
     const kit = read("app/components/kit.tsx");
-    expect(kit.match(/rm-top-header/g)).toHaveLength(2);
+    expect(kit.match(/rm-top-header/g)).toHaveLength(3);
     // ヘッダーの下に貼り付く要素は、ヘッダーが下がった分だけ一緒に下げる（固定の top-14 を残さない）
     for (const f of ["ChatList.tsx", "TalkView.tsx", "modals/SearchModal.tsx"]) expect(read(`app/components/${f}`)).not.toContain("sticky top-14");
   });

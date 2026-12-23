@@ -271,6 +271,7 @@ export default function Home() {
           subjectFindHighlight={subjectFindHighlight}
           bodyFindHighlight={bodyFindHighlight}
           navHidden={navHidden}
+          newUi={newUi}
           composer={
             <Composer
               app={app}

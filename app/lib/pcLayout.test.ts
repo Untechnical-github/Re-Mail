@@ -105,4 +105,23 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
     expect(read("app/components/modals/SettingsModal.tsx")).toContain("<PaneResizer");
     expect(read("app/components/modals/SearchModal.tsx").split("<PaneResizer").length).toBe(3);
   });
+
+  it("ヘッダーの無い画面の右隣の画面のヘッダーは共通の形で不透明、幅は3画面で共通（2026-12-23 本人指示）", () => {
+    const kit = read("app/components/kit.tsx");
+    const back = kit.slice(kit.indexOf('if (nav?.columnHeader === "back")'), kit.indexOf("if (nav?.appHeader)"));
+    expect(back).toContain("rm-top-header");
+    expect(back).toContain("rm-solid-header");
+    expect(back).not.toContain("rm-glass");
+    const talk = read("app/components/TalkView.tsx");
+    expect(talk).toContain('${newUi && !state.isMobile ? "rm-solid-header" : "rm-glass"}');
+    expect(read("app/HomePage.tsx")).toContain("newUi={newUi}");
+    const css = read("app/globals.css");
+    const solid = css.slice(css.indexOf("@utility rm-solid-header"), css.indexOf("}", css.indexOf("@utility rm-solid-header")));
+    expect(solid).toContain("background-color: var(--rm-glass-solid);");
+    expect(solid).not.toContain("backdrop-filter");
+    for (const f of ["app/components/ChatList.tsx", "app/components/modals/SearchModal.tsx", "app/components/modals/SettingsModal.tsx"]) {
+      expect(read(f)).toContain('usePaneWidth("list")');
+    }
+    expect(read("app/components/modals/SearchModal.tsx")).toContain('usePaneWidth("searchResults")');
+  });
 });

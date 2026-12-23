@@ -91,7 +91,7 @@ function hasTextSelectionIn(el: Element): boolean {
 }
 
 // トーク画面（見出し・ページ内検索・スターの帯・メッセージ一覧。入力欄は composer として受け取って下に置く）。README §14.4
-export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighlight, bodyFindHighlight, composer, navHidden = false }: {
+export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighlight, bodyFindHighlight, composer, navHidden = false, newUi = false }: {
   app: MailAppHook;
   lastMsgIdxRef: MutableRefObject<number>;
   collapseCompose: () => void;
@@ -99,6 +99,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   bodyFindHighlight: string;
   composer: ReactNode;
   navHidden?: boolean;
+  newUi?: boolean;
 }) {
   const { auth, state, actions, computed } = app;
   const showForwardChain = showsForwardChain(state.commonMailSettings);
@@ -467,8 +468,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
       // 届いたメールを「自分のメール」と見て相手が見つからず、自分のアドレスだけが出ていた（2026-12-15 本番）
       try { return actions.getRoomAddress(room) || null; } catch { return null; }
     })();
+    // PCの新しいUIでは、検索結果・設定の遷移先と同じく半透明にせず不透明にする（globals.css の rm-solid-header。2026-12-23 本人指示）
     return (
-      <header className="flex items-center gap-1 pl-1 pr-1 rm-top-header flex-shrink-0 rm-glass border-b border-line cursor-default relative z-30 pointer-events-auto" onClick={(e) => e.stopPropagation()}>
+      <header className={`flex items-center gap-1 pl-1 pr-1 rm-top-header flex-shrink-0 ${newUi && !state.isMobile ? "rm-solid-header" : "rm-glass"} border-b border-line cursor-default relative z-30 pointer-events-auto`} onClick={(e) => e.stopPropagation()}>
         {/* チャットを開いているメッセージ画面では「＜」を出す（スマホ・PC、新しいUI・もともとのUIとも。2026-12-18 本人指示） */}
         <IconButton label="戻る" onClick={onHeaderBack}><BackIcon /></IconButton>
         <Avatar name={name} className="w-10 h-10 text-base" />
