@@ -12,7 +12,7 @@ const mails: M[] = [
 const boxes = { inbox: true, archive: true };
 const run = (s: Partial<ReplySearch<Box>>) => replySearchResults(mails, { keyword: "見積", targets: null, boxes, direction: "all", ...s }, m => m.box).map(m => m.id);
 
-describe("返信元を選択の検索", () => {
+describe("返信元の検索", () => {
   it("対象は件名・本文だけ（宛先名・アドレスは無い）", () => {
     expect(Object.keys(REPLY_SEARCH_TARGET_LABELS)).toEqual(["subject", "body"]);
   });

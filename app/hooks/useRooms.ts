@@ -223,7 +223,7 @@ export function useRooms({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupedEmails, chatConfigs, roomConfigs, session]);
 
-  // グループチャットの「返信元を選択」用プール：そのグループのメール（参加者の組み合わせがメンバーと同じもの）。
+  // グループチャットの「返信元」用プール：そのグループのメール（参加者の組み合わせがメンバーと同じもの）。
   // 自動のグループも含む。ほかのチャットのメールは返信元の画面の検索から選べる
   const groupReplyPools = useMemo(() => {
     const pools: Record<string, Email[]> = {};

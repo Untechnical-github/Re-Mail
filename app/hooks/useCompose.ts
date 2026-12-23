@@ -190,7 +190,7 @@ export function useCompose({
     setRecipients(list);
   };
 
-  // 「宛先を追加」画面で選んだ顔ぶれに置き換える（既存の宛先もチェックで外せる。2026-12-20 本人指示）
+  // 「宛先」画面で選んだ顔ぶれに置き換える（既存の宛先もチェックで外せる。2026-12-20 本人指示）
   const setComposeRecipients = (next: ComposeRecipient[]) => {
     const { recipients: list, invalid, overLimit } = normalizeRecipients(next);
     if (overLimit > 0) showErrorToast(`宛先は合計${500}件までです。${overLimit}件は足せませんでした。`);

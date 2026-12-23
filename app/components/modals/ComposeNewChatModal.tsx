@@ -264,7 +264,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   };
 
   // 「連絡先のラベルに追加」（README §13.19。2026-12-21 本人指示）：作成・宛先の追加で複数の宛先を選ぶとトグル（既定オフ）を出し、
-  // オンにするとラベルの名前を打てる。オンで「チャットを作成する」（宛先の追加では「決定」）を押すと、選んだ宛先（自分は除く）を入れた
+  // オンにするとラベルの名前を打てる。オンで「作成」（宛先の追加では「決定」）を押すと、選んだ宛先（自分は除く）を入れた
   // 新しいラベルを作ってからチャットを開く（宛先を置き換える）。転送には出さない。
   // 押してからトグルを出すと、その1回目の押下でチャットが開かない（2026-12-21 本人報告）ので、選んだ時点で出す。
   // コンタクトの権限が無い・使えないアカウントでは出さず、今までどおりそのまま開く
@@ -364,7 +364,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      <SheetHeader title={isRecipients ? "宛先を追加" : isForward ? "メールを転送" : "チャットを作成"} {...headerNav} />
+      <SheetHeader title={isRecipients ? "宛先" : isForward ? "メールを転送" : "チャットを作成"} {...headerNav} />
       <div className="px-4 pb-3 border-b border-line flex-shrink-0">
         {isRecipients && <p className="text-xs text-muted mt-1 truncate">{sendAccount} でやり取りした相手から選べます</p>}
         {isForward && (
@@ -506,7 +506,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       )}
       <SheetFooter>
         <Button disabled={(selected.length === 0 && !isRecipients) || forwardTooLarge || waitingSendAs || aliasInvalid || (labelStepShown && (labelBusy || labelNameInvalid))} onClick={handleNext}>
-          {labelBusy ? "ラベルを作成中…" : isRecipients ? "決定" : isForward ? "転送" : "チャットを作成する"}
+          {labelBusy ? "ラベルを作成中…" : isRecipients ? "決定" : isForward ? "転送" : "作成"}
         </Button>
       </SheetFooter>
     </div>

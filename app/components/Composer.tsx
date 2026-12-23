@@ -103,7 +103,7 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                       このアドレス（{computed.sendFrom.cannotSendFrom}）からは送信できないため、{computed.sendFrom.address} から送信されます
                     </div>
                   )}
-                  {/* 宛先：押すと「宛先を追加」モーダルを直接開く（2026-12-20 本人指示）。中身は作成の宛先画面と同じで、候補はチェックボックス */}
+                  {/* 宛先：押すと「宛先」モーダルを直接開く（2026-12-20 本人指示）。中身は作成の宛先画面と同じで、候補はチェックボックス */}
                   {showComposeExtras && (
                     <div className={`${COMPOSE_FIELD_FRAME} text-fg-3`}>
                       <button

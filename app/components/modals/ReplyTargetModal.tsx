@@ -10,7 +10,7 @@ import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 import { REPLY_SEARCH_TARGETS, REPLY_SEARCH_TARGET_LABELS, replySearchResults, type ReplySearch, type ReplySearchTarget } from "../../lib/replyTargetSearch";
 import { FIND_BAR_DIRECTION_CHOICES } from "../../lib/findBarFilter";
 
-// 入力欄の「返信元を選択」。上に今のチャットのメール（3件と「さらに表示」）、境界線を挟んで下に検索画面と同じ形の検索
+// 入力欄の「返信元」。上に今のチャットのメール（3件と「さらに表示」）、境界線を挟んで下に検索画面と同じ形の検索
 // （キーワードの欄と、見出し＋∨[値] の対象・場所・方向。2026-12-20）と検索結果を置く。
 // 下の「検索」ボタンか Enter を押したときに、読み込み済みのメールを絞り、Gmail からも探す（対象は件名・本文だけ。宛先名・アドレスでは探さない）。
 // 選べるのは差出人と同じアカウントのメールだけ（ほかのチャットのメールも選べる）。選んでも開いているチャットは変わらない
@@ -96,7 +96,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
 
   return (
     <div className="flex flex-col max-h-[80vh]">
-      <SheetHeader title="返信元を選択" onClose={safeBack} />
+      <SheetHeader title="返信元" onClose={safeBack} />
       {/* 上にこのチャットのメール（新しい順に3件と「さらに表示」）、境界線を挟んで下に検索と検索結果（2026-12-20 本人指示）。全体を一緒にスクロールする */}
       <div className="overflow-y-auto flex-1">
         <div className="px-2 pb-3 space-y-1">
