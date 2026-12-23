@@ -311,7 +311,7 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
           <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="共通" desc="テーマ・文字サイズ・言語・UI・ナビゲーションバーの表示（未読の数）・スクロールで隠す（全画面のヘッダー・ナビゲーションバー・ブラウザのツールバー）" onClick={() => push({ page: "common" })} />
         </SettingsGroup>
         {/* リセットは最後に単独で置く（アクションバーから移した。2026-12-22 本人指示で「設定のリセット」から「リセット」に）。全アカウントのチャットのピン留め・名前変更と、Re:Mail の表示の設定を選んで元に戻す（メッセージのスターは対象外） */}
-        <SettingsGroup footer="全アカウントのチャットのピン留めと名前変更、Re:Mail の表示の設定を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールと設定は変わりません">
+        <SettingsGroup footer="全アカウントのチャットのピン留めと名前の変更、Re:Mail の表示の設定を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールと設定は変わりません">
           <SettingsRow icon={<RowIcon name="reset" color="red" />} title="リセット" desc="リセットする項目を選ぶ" danger onClick={() => push({ page: "reset" })} />
         </SettingsGroup>
       </div>

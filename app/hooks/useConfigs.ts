@@ -14,8 +14,8 @@ import { normalizeFilterAction, legacyPinsToStar, type LegacyMessagePin } from "
 import { logError, logWarn } from "../lib/safeLog";
 import { createSaveQueue, type SaveQueue } from "../lib/configSaveQueue";
 
-const CONFIG_SAVE_FAILED = "設定（ピン留め・名前変更など）を保存できませんでした。再読み込みすると元に戻ります。通信状況を確認して、もう一度お試しください。";
-const CONFIG_SAVE_RETRYING = "設定（ピン留め・名前変更など）を保存できませんでした。通信が戻りしだい自動でもう一度保存します。保存できるまでページを閉じないでください。";
+const CONFIG_SAVE_FAILED = "設定（ピン留め・名前の変更など）を保存できませんでした。再読み込みすると元に戻ります。通信状況を確認して、もう一度お試しください。";
+const CONFIG_SAVE_RETRYING = "設定（ピン留め・名前の変更など）を保存できませんでした。通信が戻りしだい自動でもう一度保存します。保存できるまでページを閉じないでください。";
 const SYNCED_SETTINGS_KEY = "__synced_settings__";
 const ACCOUNT_SETTINGS_KEY_PREFIX = "__account_settings__:";
 
@@ -183,11 +183,11 @@ export function useConfigs({
       }
       else {
         logWarn("config.load", { status: res.status });
-        showErrorToast("ピン留め・名前変更などの設定を読み込めませんでした。再読み込みしてください。");
+        showErrorToast("ピン留め・名前の変更などの設定を読み込めませんでした。再読み込みしてください。");
       }
     } catch (e) {
       logError("config.load", {}, e);
-      showErrorToast("ピン留め・名前変更などの設定を読み込めませんでした。通信状況を確認して再読み込みしてください。");
+      showErrorToast("ピン留め・名前の変更などの設定を読み込めませんでした。通信状況を確認して再読み込みしてください。");
     }
     // 共通設定へ移した項目（2026-12-17）は、以前のアカウント設定から移行する（メインアカウントの値を優先）。
     // 共通設定に既にある項目は上書きしない。移行した分は、このあとの共通設定の保存で D1 に書かれる

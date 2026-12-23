@@ -617,7 +617,7 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
           }}
           className={`${btnBase} ${plainBtn} ${!isAnySelection || selectedIds.length !== 1 ? "opacity-30 pointer-events-none grayscale" : ""}`}
         >
-          {renderLabel("名前変更", <EditIcon className={iconSize} />)}
+          {renderLabel("名前の変更", <EditIcon className={iconSize} />)}
         </button>
       )}
 

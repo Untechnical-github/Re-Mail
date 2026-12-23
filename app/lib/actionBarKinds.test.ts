@@ -19,7 +19,7 @@ describe("長押し・右クリックのメニューの廃止", () => {
   it("メニューにあった操作はアクションバーにある（ピン留め・既読・名前変更・アーカイブ・削除）。ブロックの入口は無い", () => {
     const ui = read("app/components/ui.tsx");
     const bar = ui.slice(ui.indexOf("export function ActionBar"));
-    for (const w of ['"名前変更"', '"ピン留め"', "削除"]) expect(bar).toContain(w);
+    for (const w of ['"名前の変更"', '"ピン留め"', "削除"]) expect(bar).toContain(w);
     expect(bar).not.toContain('chat_block');
     expect(bar).not.toContain('"ブロック"');
   });
@@ -34,7 +34,7 @@ describe("検索結果のアクションバー", () => {
   });
   it("チャットには名前変更、メールには転送・リプライ（1件のとき）を出す。ブロックは出さない", () => {
     const bar = s.slice(s.indexOf("const renderBulkBar"));
-    for (const w of ['label="名前変更"', 'label="転送"', 'label="リプライ"', "disabled={!oneMail}", "disabled={!oneRoom}"]) expect(bar).toContain(w);
+    for (const w of ['label="名前の変更"', 'label="転送"', 'label="リプライ"', "disabled={!oneMail}", "disabled={!oneRoom}"]) expect(bar).toContain(w);
     expect(bar).not.toContain('label="ブロック"');
   });
 });

@@ -16,7 +16,7 @@ export function ResetSelect({ app, onBack }: { app: MailAppHook; onBack: () => v
   const chatItems = (cat: string, rooms: string[]) => rooms.map(c => ({ value: `${cat}:chat:${c}`, label: app.actions.roomDisplayName(c) }));
   const categories: Category[] = [
     { cat: "pin", title: "ピン留め", items: chatItems("pin", pinnedChats) },
-    { cat: "name", title: "名前変更", items: chatItems("name", nameChangedChats) },
+    { cat: "name", title: "名前の変更", items: chatItems("name", nameChangedChats) },
     { cat: "setting", title: "設定", items: changedPrefItems(app.state.uiPrefs).map(p => ({ value: `setting:pref:${p.id}`, label: p.label })) },
   ];
   // 今ある項目のうち選んでいるもの（リセットなどで消えた項目は数えない）
@@ -37,7 +37,7 @@ export function ResetSelect({ app, onBack }: { app: MailAppHook; onBack: () => v
         <Button variant="danger" disabled={picked.length === 0} onClick={reset}>リセット</Button>
       </SheetFooter>
     }>
-      <SettingsGroup footer="ピン留め・名前変更は全アカウントのチャットが対象です（メッセージのスターは Gmail のスターなので、対象外です）。設定は、既定から変えた Re:Mail の表示の設定が対象で、既定に戻します（アカウントごとの設定・Gmail の設定・この端末だけの設定・通知は対象外です）">
+      <SettingsGroup footer="ピン留め・名前の変更は全アカウントのチャットが対象です（メッセージのスターは Gmail のスターなので、対象外です）。設定は、既定から変えた Re:Mail の表示の設定が対象で、既定に戻します（アカウントごとの設定・Gmail の設定・この端末だけの設定・通知は対象外です）">
         {categories.map(({ cat, title, items }) => {
           const values = items.map(i => i.value);
           const n = values.filter(v => selected.includes(v)).length;
