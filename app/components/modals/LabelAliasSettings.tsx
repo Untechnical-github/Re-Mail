@@ -5,7 +5,7 @@ import { selectableLabels, LABEL_NAME_MAX, type GmailLabel } from "../../lib/gma
 import type { SenderChoice } from "../../lib/ownAddresses";
 import type { SendAsInfo } from "../../lib/replyCompose";
 import { checkAliasTag, PlusAliasRow, SendAsLoadNotice } from "./shared";
-import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
+import { ACTION_BAR_ICON, RenameIcon, TrashIcon } from "../ui";
 import { IconAction } from "./FilterTool";
 import { DeleteConfirmModal } from "./ConfirmModals";
 import { Button, FIELD_INPUT, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetNavContext, SubSheet } from "../kit";
@@ -55,7 +55,7 @@ export function LabelSettings({ app, account }: { app: MailAppHook; account: str
           : labels.map(l => (
             <SettingsRow key={l.id} icon={<RowIcon name="tag" color="orange" />} title={<span className="break-all">{l.name}</span>} chevron={false}
               right={<span className="flex flex-shrink-0">
-                <IconAction label="名前を変更" onClick={() => setEditing({ account, label: l })}><EditIcon className={ACTION_BAR_ICON} /></IconAction>
+                <IconAction label="名前を変更" onClick={() => setEditing({ account, label: l })}><RenameIcon className={ACTION_BAR_ICON} /></IconAction>
                 <IconAction label="削除" danger onClick={() => setDeleteTarget({ account, label: l })}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>
               </span>} />
           ))}

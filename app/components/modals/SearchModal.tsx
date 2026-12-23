@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, type TouchEvent } from "react";
 import { flushSync } from "react-dom";
-import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, CloseIcon, ReadIcon, StarIcon, ImportantIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, EditIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
+import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, CloseIcon, ReadIcon, StarIcon, ImportantIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, RenameIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
 import { IMPORTANT_LABEL_ID } from "../../lib/gmailLabels";
 import { searchTapActionOf } from "../../lib/syncedSettings";
 import { isReadSyncOn } from "../../lib/readSync";
@@ -700,7 +700,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
           {isRoom ? (
             <>
               {/* チャット：一覧のアクションバーと同じ並び（名前変更は1件） */}
-              <ActionBarButton plain label="名前の変更" icon={<EditIcon className={ACTION_BAR_ICON} />} disabled={!oneRoom} onClick={() => { if (oneRoom) { setRenameValue(app.actions.roomDisplayName(oneRoom as RoomKeyStr)); setBulkPanel("rename"); } }} />
+              <ActionBarButton plain label="名前の変更" icon={<RenameIcon className={ACTION_BAR_ICON} />} disabled={!oneRoom} onClick={() => { if (oneRoom) { setRenameValue(app.actions.roomDisplayName(oneRoom as RoomKeyStr)); setBulkPanel("rename"); } }} />
               {/* 既読・未読は Gmail と既読を同期しているときだけ（一覧のアクションバーと同じ。lib/readSync.ts） */}
               {readSyncOn && <ActionBarButton label={allRead(roomEmails) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} disabled={roomEmailsN === 0} onClick={runRoomRead} />}
               <ActionBarButton label={allPinned ? "ピン解除" : "ピン留め"} icon={<PinIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runRoomAction(allPinned ? "unpin" : "pin")} />

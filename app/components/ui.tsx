@@ -329,6 +329,16 @@ export function EditIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+// 名前の変更：文字「A」の右側に鉛筆が重なる形（色は currentColor。編集の EditIcon とは別）
+export function RenameIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M2.5 19L7 6l4.5 13M4.3 14.5h5.4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      <path transform="translate(11 8.5) scale(.55)" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" />
+    </svg>
+  );
+}
+
 export function CopyIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -617,7 +627,7 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
           }}
           className={`${btnBase} ${plainBtn} ${!isAnySelection || selectedIds.length !== 1 ? "opacity-30 pointer-events-none grayscale" : ""}`}
         >
-          {renderLabel("名前の変更", <EditIcon className={iconSize} />)}
+          {renderLabel("名前の変更", <RenameIcon className={iconSize} />)}
         </button>
       )}
 
