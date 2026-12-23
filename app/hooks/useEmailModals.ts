@@ -6,6 +6,7 @@ import { getCachedAttachment, setCachedAttachment, attachmentIdCacheKey } from "
 import { attachmentBase64FromGmail, withTimeout } from "../lib/attachmentData";
 import { replaceCidImages } from "../lib/emailHtml";
 import type { SetState, EmailModalState, AttachmentModalState } from "./mailAppTypes";
+import { searchResume } from "../lib/searchResume";
 import { LOCKED_VIEWPORT_CONTENT } from "../lib/viewportMeta";
 
 // 添付の取得の期限（端末の保存先の読み出し／通信。サーバーは Gmail の制限時に最大 14 秒ほど待つ）
@@ -18,9 +19,11 @@ type InlineImageRef = { contentId: string; attachmentId: string; mimeType: strin
 const INLINE_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
 export function useEmailModals({
-  session, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast, loadBodies,
+  session, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast, loadBodies, isModalOpen,
 }: {
   session: Session | null;
+  /** 下に開いているモーダル（検索・返信元など）があるか */
+  isModalOpen: () => boolean;
   setEmailModal: SetState<EmailModalState>;
   setAttachmentModal: SetState<AttachmentModalState>;
   setExpandedMsgIds: SetState<string[]>;
@@ -64,7 +67,10 @@ export function useEmailModals({
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     if (meta) meta.content = LOCKED_VIEWPORT_CONTENT;
     setEmailModal({ email, htmlBody: null, isLoading: true });
-    if (!(reuseHistory && window.history.state?.action === "modal")) window.history.pushState({ action: "modal" }, "", window.location.href);
+    if (!(reuseHistory && window.history.state?.action === "modal")) {
+      window.history.pushState({ action: "modal" }, "", window.location.href);
+      if (isModalOpen()) searchResume.pushEmailOverlay(); // 戻る・×で、下のモーダルは閉じず上のモーダルだけ閉じる
+    }
     if (email.id.startsWith("fake-")) {
       setEmailModal({ email, htmlBody: null, isLoading: false });
       return;
@@ -152,7 +158,10 @@ export function useEmailModals({
   ) => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
     if (meta) meta.content = LOCKED_VIEWPORT_CONTENT;
-    if (!(reuseHistory && window.history.state?.action === "modal")) window.history.pushState({ action: "modal" }, "", window.location.href);
+    if (!(reuseHistory && window.history.state?.action === "modal")) {
+      window.history.pushState({ action: "modal" }, "", window.location.href);
+      if (isModalOpen()) searchResume.pushEmailOverlay(); // 戻る・×で、下のモーダルは閉じず上のモーダルだけ閉じる
+    }
     if (prefetchedBase64) {
       setAttachmentModal({ ...attachment, base64: prefetchedBase64, isLoading: false });
       return;

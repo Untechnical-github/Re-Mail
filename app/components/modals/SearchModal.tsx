@@ -464,9 +464,8 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     const action = forceChat ? "chat" : searchTapActionOf(app.state.commonMailSettings);
     const jumps = action !== "modal" && !!room;
     if (navPage && !app.state.isMobile && action !== "modal") onOpenChat?.(room);
-    // チャットへ移るとき（検索の画面が閉じるとき）は、戻る操作で検索結果へ戻せるよう残す。モーダルだけのときは、戻るでそのモーダルだけ閉じる
+    // チャットへ移るとき（検索の画面が閉じるとき）は、戻る操作で検索結果へ戻せるよう残す。モーダルだけのときの戻るは useEmailModals が数える
     if (jumps && !(navPage && !app.state.isMobile)) rememberSearch();
-    if (!jumps) searchResume.setEmailOverlay(true);
     app.actions.openSearchResult(email, room, hlWord, field, navPage && !app.state.isMobile, action);
   };
 

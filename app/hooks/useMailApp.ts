@@ -494,6 +494,8 @@ export function useMailApp() {
   const [emailModal, setEmailModal] = useState<EmailModalState>(null);
 
   const [attachmentModal, setAttachmentModal] = useState<AttachmentModalState>(null);
+  const attachmentOpenRef = useRef(false);
+  useEffect(() => { attachmentOpenRef.current = !!attachmentModal; }, [attachmentModal]);
 
 
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -701,7 +703,10 @@ export function useMailApp() {
         return;
       }
       // 検索結果のメールをモーダルで開いていたなら、戻るでそのモーダルだけ閉じる（検索結果の画面と履歴はそのまま。README §14.7）
-      if (searchResume.takeEmailOverlay()) { setEmailModal(null); setAttachmentModal(null); return; }
+      if (searchResume.takeEmailOverlay()) {
+        if (attachmentOpenRef.current) setAttachmentModal(null); else setEmailModal(null);
+        return;
+      }
       // メニューを開いたとき積んだ履歴の分は、メニューを閉じるだけ（モーダル・選択モードは触らない）
       if (menuHistory.handlePop()) return;
       // 起動時に古い記録を読み飛ばした分（上の復元）
@@ -752,7 +757,7 @@ export function useMailApp() {
   }, [selectedSender, isMobile, activeChatTab]);
 
   // メールの詳細と添付のプレビューのモーダル・メッセージの折りたたみは useEmailModals.ts
-  const { openEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal, toggleMsgExpand } = useEmailModals({ session, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast, loadBodies: (emails, opts) => loadBodiesRef.current(emails, opts) });
+  const { openEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal, toggleMsgExpand } = useEmailModals({ session, isModalOpen: () => !!modalRef.current, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast, loadBodies: (emails, opts) => loadBodiesRef.current(emails, opts) });
 
   // 本文をまだ取っていないメール（一覧の軽い取得・端末のキャッシュ）の本文を取るのは useBodyLoader.ts
   const { loadBodies } = useBodyLoader({ session, setEmails });

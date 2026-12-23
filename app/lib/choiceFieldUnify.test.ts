@@ -71,7 +71,7 @@ describe("入力欄と∨・トグルの要素（2026-12-23 本人指示で全�
   it("∨の欄の中身は項目名が左・値が右で、値は1行に切り詰め、項目名は折り返さない", () => {
     const row = fnBody(kit, "PickRowText");
     // 狭い幅でも1行のまま：値から…で省略し、値が…だけになっても足りないときだけ項目名も…で省略する（並べ替えない）
-    expect(row).toContain('cx("min-w-0 truncate", ROW_TITLE)');
+    expect(row).toContain('cx("shrink-0 max-w-[60%] truncate", ROW_TITLE)');
     expect(row).toContain('"flex-1 min-w-4 flex items-center gap-2", ROW_VALUE');
     expect(row).toContain('"min-w-0 truncate"');
     expect(row.indexOf("{label}")).toBeLessThan(row.indexOf("{value}"));

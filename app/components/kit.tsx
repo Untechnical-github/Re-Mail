@@ -397,12 +397,12 @@ export const ROW_TITLE = `${ROW_TITLE_SIZE} text-fg`;
 const ROW_VALUE = "text-sm text-muted";
 export const FIELD_PICK_SHAPE = `min-w-0 ${ROW_CARD} ${ROW_SIZE} flex items-center gap-3 text-left ${ROW_PRESS} disabled:opacity-40`;
 export const FIELD_PICK = `w-full ${FIELD_PICK_SHAPE}`;
-// ∨の欄の中身：項目名を左、値を右に、どちらも1行で（入らなければ値から…で省略し、値が…だけになっても足りないときだけ項目名も…で省略する。狭い幅でも並べ替えず複数行にしない。2026-12-23 本人指示）、右端に∨。設定画面の行と同じ文字（項目名 text-sm font-medium text-fg、値 text-sm text-muted）。
+// ∨の欄の中身：項目名を左、値を右に、どちらも1行で（項目名は縮めず（欄の6割まで）、入らない分は値を…で省略する。狭い幅でも並べ替えず複数行にしない。2026-12-23 本人指示）、右端に∨。設定画面の行と同じ文字（項目名 text-sm font-medium text-fg、値 text-sm text-muted）。
 // label が無いとき（Select）は値だけ。lead は値の前に置くもの（差出人のアイコン・日付のカレンダー）
 export function PickRowText({ label, value, lead, valueClassName, open }: { label?: ReactNode; value: ReactNode; lead?: ReactNode; valueClassName?: string; open?: boolean }) {
   return (
     <>
-      {label !== undefined && <span className={cx("min-w-0 truncate", ROW_TITLE)}>{label}</span>}
+      {label !== undefined && <span className={cx("shrink-0 max-w-[60%] truncate", ROW_TITLE)}>{label}</span>}
       <span className={cx("flex-1 min-w-4 flex items-center gap-2", ROW_VALUE, label !== undefined && "justify-end")}>
         {lead}
         <span className={cx("min-w-0 truncate", valueClassName)}>{value}</span>

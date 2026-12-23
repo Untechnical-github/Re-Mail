@@ -21,8 +21,8 @@ export type SearchResumeEntry = { modal: ModalState; fields: SearchResumeFields 
 let pending: SearchResumeEntry | null = null;
 // 戻る操作で検索へ戻すと決めた（検索の画面を作り直すとき pending を使う）。決めていないのに検索を開いたら、残っていた分は捨てる
 let armed = false;
-// 検索結果のメールをモーダルで開いている間（戻るでそのモーダルだけ閉じる）
-let emailOverlay = false;
+// 別のモーダル（検索結果・返信元など）の上に積んだメール・添付のモーダルの数（戻るで上のモーダルだけ1つずつ閉じる）
+let overlayDepth = 0;
 
 export const searchResume = {
   /** 検索結果からチャット・メールへ移る直前に残す */
@@ -32,10 +32,11 @@ export const searchResume = {
   arm(): NonNullable<ModalState> | null { if (!pending || !pending.modal) { armed = false; return null; } armed = true; return pending.modal; },
   /** 検索の画面を作り直すときに1回だけ取り出す（arm していなければ残っていた分を捨てて null） */
   take(): SearchResumeEntry | null { const p = armed ? pending : null; pending = null; armed = false; return p; },
-  clear() { pending = null; armed = false; emailOverlay = false; },
-  setEmailOverlay(v: boolean) { emailOverlay = v; },
-  /** 戻るでメールのモーダルだけ閉じる分なら true（1回で使い切る） */
-  takeEmailOverlay(): boolean { const v = emailOverlay; emailOverlay = false; return v; },
+  clear() { pending = null; armed = false; overlayDepth = 0; },
+  /** 下にモーダルがある状態でメール・添付のモーダルを開き、履歴を1つ積んだとき */
+  pushEmailOverlay() { overlayDepth++; },
+  /** 戻るで上のモーダルだけ閉じる分なら true（1つ使う） */
+  takeEmailOverlay(): boolean { if (overlayDepth <= 0) return false; overlayDepth--; return true; },
 };
 
 // 戻った先の履歴の記録が、検索の画面（検索を開いた記録・結果画面の記録）かどうか。チャットの記録・検索バーの記録は含まない

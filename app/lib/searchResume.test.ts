@@ -28,13 +28,23 @@ describe("searchResume", () => {
     searchResume.clear();
     expect(searchResume.arm()).toBeNull();
   });
-  it("メールのモーダルの印は1回で使い切り、clear で消える", () => {
-    searchResume.setEmailOverlay(true);
+  it("下のモーダルの上に積んだ数だけ1つずつ閉じ（メール→添付も）、clear で消える", () => {
+    searchResume.pushEmailOverlay();
+    searchResume.pushEmailOverlay();
+    expect(searchResume.takeEmailOverlay()).toBe(true);
     expect(searchResume.takeEmailOverlay()).toBe(true);
     expect(searchResume.takeEmailOverlay()).toBe(false);
-    searchResume.setEmailOverlay(true);
+    searchResume.pushEmailOverlay();
     searchResume.clear();
     expect(searchResume.takeEmailOverlay()).toBe(false);
+  });
+  it("返信元などのモーダルの上のメール→添付は、戻るごとに上から1つずつ閉じ、最後の戻るは下のモーダルの分（印なし）", () => {
+    searchResume.clear();
+    searchResume.pushEmailOverlay(); // メール
+    searchResume.pushEmailOverlay(); // 添付プレビュー
+    expect(searchResume.takeEmailOverlay()).toBe(true);
+    expect(searchResume.takeEmailOverlay()).toBe(true);
+    expect(searchResume.takeEmailOverlay()).toBe(false); // 返信元を閉じる戻るは今までどおり
   });
   it("戻った先が検索の記録（結果画面・検索を開いた記録）のときだけ検索へ戻す", () => {
     expect(isSearchEntry({ action: "menu" })).toBe(true);
