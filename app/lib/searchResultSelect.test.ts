@@ -23,7 +23,7 @@ describe("検索結果の長押し選択", () => {
     // 長押しも同じ判定
     expect(list).toContain("if (rowEl && room && selectInput.longPress) longPressRef");
     expect(talk).toContain("selectInput.longPress && !inMsgSelection");
-    expect(talk).toContain("const bubbleTextSelectable = !selectInput.longPress || inMsgSelection;");
+    expect(talk).toContain("const bubbleTextSelectable = inMsgSelection;");
     // マウスの判定は useMailApp の hasMouse 1か所（共通のメディアクエリ）
     expect(read("app/hooks/useMailApp.ts")).toContain("window.matchMedia(MOUSE_QUERY)");
     // チャット行・メール行とも showCheck のときだけ左のチェックを描く

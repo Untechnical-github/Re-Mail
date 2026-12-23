@@ -289,7 +289,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   // 吹き出しの文字を選べるか。タッチ端末では長押しを選択モードに使うので、選択モードの外では文字を選ばせない。
   // 選択モード中は長押しで選択を外さず、文字を選んでコピーできるようにする（2026-12-19 本人指示）。
   // iOS Safari は user-select:none・-webkit-touch-callout:none でも長押しで文字が選ばれることが多い（ブラウザの制約）
-  const bubbleTextSelectable = !selectInput.longPress || inMsgSelection;
+  // PC（マウスのある端末）も同じく、メールを選ぶ前（選択モードの外）は文字を選ばせない（2026-12-23 本人指示）
+  const bubbleTextSelectable = inMsgSelection;
 
   const mainRef = useRef<HTMLElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
@@ -753,7 +754,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
 
                         <div data-bubble-id={email.id} className={`flex flex-col max-w-[78%] min-w-0 ${isMe ? 'items-end' : 'items-start'} ${bubbleTextSelectable ? '' : 'select-none [-webkit-touch-callout:none]'}`}
                           // タッチ端末の選択モードの外では、長押しで標準のメニュー・文字の選択を出さない（右クリックのある PC は変えない）
-                          onContextMenu={bubbleTextSelectable ? undefined : (e) => { if (!(e.target as Element).closest(INTERACTIVE)) e.preventDefault(); }}>
+                          onContextMenu={bubbleTextSelectable || !selectInput.longPress ? undefined : (e) => { if (!(e.target as Element).closest(INTERACTIVE)) e.preventDefault(); }}>
                            {(email.replyToId || email.inReplyTo) && (
                              <button
                                type="button"
