@@ -126,7 +126,8 @@ export function useKeyboardViewport(rootRef: RefObject<HTMLElement | null>): voi
         } else if (el instanceof HTMLElement) {
           const s = getComputedStyle(el);
           if (canScrollBox({ overflowX: s.overflowX, overflowY: s.overflowY, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight })) {
-            if (containsOverscroll(s.overscrollBehaviorX) && containsOverscroll(s.overscrollBehaviorY)) { d.free = true; break; }
+            // 縦だけで見る（マウスもある端末では横を止めない。globals.css）
+            if (containsOverscroll(s.overscrollBehaviorY)) { d.free = true; break; }
             boxes.push({ el, overflowX: s.overflowX, overflowY: s.overflowY });
           }
         }

@@ -14,6 +14,7 @@ import {
 } from "./composeHtml";
 import { logWarn } from "./safeLog";
 import { canScrollToward } from "./keyboardViewport";
+import { MOUSE_QUERY } from "./selectionInput";
 
 export type InlineImage = { cid: string; filename: string; mimeType: string; size: number; data: string /* base64 */ };
 
@@ -139,6 +140,8 @@ export class ComposeEditorController {
     // 親の画面は hooks/useKeyboardViewport.ts）。中がスクロールするときは中だけを動かし、端に着いても外へ伝えない
     // （overscroll-behavior: contain に加え、指の向きに中がもう動けないときは止める。2026-12-23 00:46 本人指示）
     doc.documentElement.style.overscrollBehavior = "contain";
+    // マウスのある端末では横の端は止めない（ブラウザのトラックパッドの2本指の戻る・進むを効かせる。globals.css。2026-12-23 17:03 本人報告）
+    if (window.matchMedia?.(MOUSE_QUERY).matches) doc.documentElement.style.overscrollBehaviorX = "auto";
     let last: { x: number; y: number } | null = null;
     const onTouchStart = (e: TouchEvent) => {
       const t = e.touches[0];

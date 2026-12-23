@@ -130,7 +130,7 @@ describe("キーボードが出ている間は本体を見えている範囲に�
     expect(hook).toContain("if (isLockedBox(getComputedStyle(el).overflowY)) el.scrollTop = 0;");
     expect(hook).toContain('document.addEventListener("touchmove", onTouchMove, { capture: true, passive: false });');
     expect(hook).toContain("if (!movable) e.preventDefault();");
-    expect(hook).toContain("if (containsOverscroll(s.overscrollBehaviorX) && containsOverscroll(s.overscrollBehaviorY)) { d.free = true; break; }");
+    expect(hook).toContain("if (containsOverscroll(s.overscrollBehaviorY)) { d.free = true; break; }");
     expect(hook).not.toContain("blockDrag = false"); // 入力欄・件名などの欄の中も素通しにしない
     const editor = read("app/lib/composeEditor.ts");
     expect(editor).toContain('doc.documentElement.style.overscrollBehavior = "contain";');

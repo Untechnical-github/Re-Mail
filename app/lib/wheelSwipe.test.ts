@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addWheel, blocksBrowser, isTrackpadSlide, startWheelSlide, WHEEL_SLIDE_END_MS } from "./wheelSwipe";
+import { readFileSync } from "node:fs";
+import { MOUSE_QUERY } from "./selectionInput";
 
 const wheel = (o: Partial<{ ctrlKey: boolean; shiftKey: boolean; metaKey: boolean; deltaMode: number; deltaX: number; deltaY: number }> = {}) =>
   ({ ctrlKey: false, shiftKey: false, metaKey: false, deltaMode: 0, deltaX: 5, deltaY: 0, ...o });
@@ -67,4 +69,18 @@ describe("blocksBrowser", () => {
 it("離したとみなす間は、慣性の wheel（約16ms おき）より長く、止めてから決まるまで待たせすぎない", () => {
   expect(WHEEL_SLIDE_END_MS).toBeGreaterThan(50);
   expect(WHEEL_SLIDE_END_MS).toBeLessThanOrEqual(200);
+});
+
+describe("マウスのある端末ではブラウザの2本指の戻る・進むを止めない（2026-12-23 17:03 本人報告）", () => {
+  it("globals.css：(any-pointer: fine) で文書と overscroll-contain の枠の横を auto に戻す（縦は止めたまま）", () => {
+    const css = readFileSync("app/globals.css", "utf8");
+    const block = css.match(/@media \(any-pointer: fine\) \{\s*html, \.overscroll-contain \{\s*overscroll-behavior-x: auto;\s*\}\s*\}/);
+    expect(block).not.toBeNull();
+    expect(MOUSE_QUERY).toBe("(any-pointer: fine)");
+    expect(css).toMatch(/html \{\s*overscroll-behavior: none;\s*\}/);
+  });
+  it("入力欄の iframe も、マウスのある端末では横を auto にする", () => {
+    const src = readFileSync("app/lib/composeEditor.ts", "utf8");
+    expect(src).toContain('if (window.matchMedia?.(MOUSE_QUERY).matches) doc.documentElement.style.overscrollBehaviorX = "auto";');
+  });
 });

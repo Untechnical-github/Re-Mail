@@ -166,6 +166,14 @@ html, body {
 html {
   overscroll-behavior: none;
 }
+/* マウスのある端末（lib/selectionInput.ts の MOUSE_QUERY）では、横の端は止めない。ブラウザのトラックパッドの2本指の戻る・進むは、
+   横の wheel が文書の端まで伝わったときに動くので、文書・枠（overscroll-contain）の横が none／contain だとどの画面でも効かなかった
+   （2026-12-23 17:03 本人報告）。縦は今までどおり外へ伝えない。アプリが2本指を受ける画面は hooks/useWheelSlide.ts が自分で止める */
+@media (any-pointer: fine) {
+  html, .overscroll-contain {
+    overscroll-behavior-x: auto;
+  }
+}
 
 /* アクセント・危険の色の面の上では、文字の色のトークンを白に寄せる（ボタンの中のアイコン・件数などがライトのテーマで暗くならないように） */
 .bg-primary, .bg-primary-strong, .bg-danger, .bg-danger-strong {
