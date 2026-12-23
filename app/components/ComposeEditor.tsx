@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { ComposeEditorController, editorSrcDoc, type EditorFormatState, type InlineImage } from "../lib/composeEditor";
-import { Button, FIELD_INPUT, RadioMark, Sheet, SheetFooter, SheetPage } from "./kit";
+import { Button, CHOICE_ROW, CHOICE_TEXT, ChevronDown, FIELD_INPUT, RadioMark, Sheet, SheetFooter, SheetPage } from "./kit";
 import { GMAIL_COLORS, GMAIL_FONTS, GMAIL_SIZES, type ImageSizeMode } from "../lib/composeHtml";
 
 export type ComposeEditorApi = {
@@ -64,8 +64,8 @@ function Menu({ label, current, children }: { label: string; current: string; ch
   const [open, setOpen] = useState(false);
   return (
     <div className="relative flex-shrink-0">
-      <button type="button" title={label} aria-label={label} aria-expanded={open} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); setOpen(!open); }} className="h-8 px-2 rounded text-xs text-fg-3 hover:bg-active hover:text-fg max-w-[9rem] truncate">
-        {current} ▾
+      <button type="button" title={label} aria-label={label} aria-expanded={open} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); setOpen(!open); }} className="h-8 px-2 rounded text-xs text-fg-3 hover:bg-active hover:text-fg max-w-[9rem] inline-flex items-center gap-1">
+        <span className="min-w-0 truncate">{current}</span><ChevronDown open={open} />
       </button>
       {open && (
         <div role="menu" className="absolute bottom-9 left-0 z-[70] bg-surface border border-line rounded shadow-xl p-1 max-h-64 overflow-y-auto min-w-[10rem]">
@@ -238,12 +238,12 @@ export function ComposeEditor(props: Props) {
         <div className="flex flex-wrap items-center gap-0.5 mb-1 pb-1 border-b border-line" role="toolbar" aria-label="書式">
           <Menu label="フォント" current={currentFont}>
             {(close) => GMAIL_FONTS.map(f => (
-              <button key={f.label} type="button" role="menuitemradio" aria-checked={currentFont === f.label} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); run(x => x.setFont(f.face)); close(); }} className="flex items-center gap-2 w-full text-left px-2 py-1 rounded text-sm text-fg-2 hover:bg-active" style={{ fontFamily: f.face }}><RadioMark on={currentFont === f.label} />{f.label}</button>
+              <button key={f.label} type="button" role="menuitemradio" aria-checked={currentFont === f.label} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); run(x => x.setFont(f.face)); close(); }} className={CHOICE_ROW}><RadioMark on={currentFont === f.label} /><span className={CHOICE_TEXT} style={{ fontFamily: f.face }}>{f.label}</span></button>
             ))}
           </Menu>
           <Menu label="文字の大きさ" current={currentSize}>
             {(close) => GMAIL_SIZES.map(s => (
-              <button key={s.label} type="button" role="menuitemradio" aria-checked={currentSize === s.label} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); run(x => x.setSize(s.size)); close(); }} className="flex items-center gap-2 w-full text-left px-2 py-1 rounded text-fg-2 hover:bg-active"><RadioMark on={currentSize === s.label} />{s.label}</button>
+              <button key={s.label} type="button" role="menuitemradio" aria-checked={currentSize === s.label} onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); run(x => x.setSize(s.size)); close(); }} className={CHOICE_ROW}><RadioMark on={currentSize === s.label} /><span className={CHOICE_TEXT}>{s.label}</span></button>
             ))}
           </Menu>
           <Btn label="太字（Ctrl+B）" active={fmt.bold} onClick={() => run(x => x.exec("bold"))}><b>B</b></Btn>

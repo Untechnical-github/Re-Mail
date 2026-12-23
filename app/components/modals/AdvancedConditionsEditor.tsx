@@ -31,7 +31,7 @@ export function KeywordFields<F extends string>({ keyword, onKeyword, field, onF
           placeholder="キーワードを入力..." aria-label="キーワード" className={`${FIELD_INPUT} flex-1`} />
         {trailing}
       </div>
-      <div className="mt-2 space-y-2">
+      <div className="mt-2 grid grid-cols-2 gap-2">
         <PickField label="対象" value={fieldOptions.find(o => o.value === field)?.label || field}>
           {(close) => <RadioGroup label="対象" value={field} options={fieldOptions} onChange={(v) => { onField(v); close(); }} />}
         </PickField>
@@ -145,7 +145,7 @@ export function SearchKeywordBlock({ keyword, onKeyword, targetPick, onTargetPic
       <input ref={inputRef} type="text" enterKeyHint="search" value={keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => onKeyword(e.target.value)}
         onKeyDown={onEnter ? (e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } } : undefined}
         placeholder="キーワードを入力..." aria-label="キーワード" className={FIELD_INPUT} />
-      <div className="mt-2 space-y-2">
+      <div className="mt-2 grid grid-cols-2 gap-2">
         <PickField label="対象" value={pickSummary(targetPick, targetChoices, t => SEARCH_TARGET_LABELS[t])}
           footnote="選んだ対象のどれかに含む（含まないなら、どれにも含まない）ものを出します">
           <CheckList label="対象" options={targetChoices.map(t => ({ value: t, label: SEARCH_TARGET_LABELS[t] }))} picked={targets} onToggle={(t) => onTargetPick(togglePick(targetPick, targetChoices, t))} />
@@ -176,8 +176,8 @@ export function SearchConditionForm({ value, onChange }: { value: AdvancedSet; o
           footnote="受信／送信の片方だけにすると、ほかの条件もそのメールだけに当てます（「相手」は受信なら差出人、送信なら宛先）" />
       <div>
         <div className="text-xs font-bold text-muted mb-1">期間（方向が受信なら受け取った期間、送信なら送った期間。入れなければ指定なし）</div>
-        {/* 開始日・終了日の∨の行（項目名は行の左）。スマホは縦に並べる（横2列では日付が入らない） */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {/* 開始日・終了日の∨の行（項目名は行の左）。狭い幅でも横2列のまま、日付は…で省略して1行にする（2026-12-23 本人指示） */}
+        <div className="grid grid-cols-2 gap-2">
           <DatePicker label="開始日" value={value.dateRange?.from || ""} onChange={(v) => set("dateRange", { ...value.dateRange, from: v || undefined })} />
           <DatePicker label="終了日" value={value.dateRange?.to || ""} onChange={(v) => set("dateRange", { ...value.dateRange, to: v || undefined })} />
         </div>

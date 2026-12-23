@@ -1,7 +1,7 @@
 // 設定画面のアカウントのタブに出す Gmail の設定（README §14.6）。値は Gmail が正で、開いたときに読み、保存で Gmail に書く。
 // 差出人の名前と署名（sendAs ごと）・自動返信。保存ボタンは画面に1つだけ、最下部に固定する（フィルターの保存ボタンと同じ。2026-12-18 本人指示）
 import { useEffect, useState } from "react";
-import { Button, DatePicker, FIELD_AREA, FIELD_INPUT, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetPage, ToggleRow } from "../kit";
+import { Button, DatePicker, FIELD_AREA, FIELD_ERROR, FIELD_INPUT, FIELD_LABEL, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetPage, ToggleRow } from "../kit";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { GmailSettingsLoad, GmailSettingsSaveResult } from "../../hooks/useGmailSettings";
 import type { SendAsInfo } from "../../lib/replyCompose";
@@ -69,11 +69,11 @@ function SendAsForm({ app, account, sendAs, onBack }: { app: MailAppHook; accoun
           const set = (patch: Partial<SendAsDraft>) => setDrafts(prev => ({ ...prev, [s.sendAsEmail]: { ...d, ...patch } }));
           return (
             <div key={s.sendAsEmail} className={pad}>
-              <div className="text-xs font-bold text-fg-3 mb-1.5 break-all">{s.sendAsEmail}</div>
+              <div className={`${FIELD_LABEL} break-all`}>{s.sendAsEmail}</div>
               <input value={d.name} maxLength={DISPLAY_NAME_MAX} onChange={e => set({ name: e.target.value })} placeholder="名前" className={`${FIELD_INPUT} mb-2`} />
               <textarea value={d.sig} maxLength={SIGNATURE_MAX} rows={3} onChange={e => set({ sig: e.target.value })} placeholder="署名" className={`${FIELD_AREA} resize-y`} />
               {sigChanged && signatureHasFormatting(s.signature) && <div className="text-xs text-pin mt-1">保存すると署名のリンク・画像・書式が外れます</div>}
-              {errors[s.sendAsEmail] && <div className="text-xs text-danger-fg mt-1">{errors[s.sendAsEmail]}</div>}
+              {errors[s.sendAsEmail] && <div className={FIELD_ERROR}>{errors[s.sendAsEmail]}</div>}
             </div>
           );
         })}

@@ -4,7 +4,7 @@ import type { Email } from "../../types/email";
 import { checkPlusAlias, plusAliasParts, sanitizePlusTag, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import type { GmailLabel, LabelState } from "../../lib/gmailLabels";
-import { FIELD_BOX, FIELD_INPUT, CheckMark, RadioGroup, RadioMark } from "../kit";
+import { CHOICE_NOTE, CHOICE_ROW, CHOICE_ROW_BOX, CHOICE_TEXT, FIELD_BOX, FIELD_BOX_INPUT, FIELD_ERROR, FIELD_INPUT, CheckMark, RadioGroup, RadioMark } from "../kit";
 
 // タブに出すアカウントの短い名前（名前があれば名前、無ければアドレスの @ より前）
 export function accountTabLabel(account: string, name?: string): string {
@@ -72,8 +72,8 @@ export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onS
   if (!parts) return null;
   const inputId = `alias-tag-${account}`;
   return (
-    <div className={`min-h-9 pointer-coarse:min-h-tap py-1 ${disabled ? "opacity-40" : ""}`}>
-      <div className="flex items-center gap-3">
+    <div className={disabled ? "opacity-40" : ""}>
+      <div className={noRadio ? "flex items-center gap-3" : CHOICE_ROW_BOX}>
         {!noRadio && <RadioMark as="label" htmlFor={inputId} on={active} />}
         <div className={`${FIELD_BOX} flex-1 flex-wrap py-1`}>
           <span className="min-w-0 max-w-full break-all text-muted">{parts.prefix}</span>
@@ -91,13 +91,13 @@ export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onS
             placeholder="タグ"
             onChange={(e) => onTag(sanitizePlusTag(e.target.value, parts.maxTag))}
             onKeyDown={(e) => { if (onSubmit && e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onSubmit(); } }}
-            className="flex-1 min-w-[3rem] bg-transparent text-fg-2 focus:outline-none"
+            className={`${FIELD_BOX_INPUT} min-w-[3rem]`}
           />
           <span className="min-w-0 max-w-full break-all text-muted">{parts.suffix}</span>
         </div>
         {onSubmit && <button type="button" onClick={onSubmit} disabled={disabled || !tag} className="text-xs font-bold px-3 py-1 rounded bg-primary text-white hover:bg-primary-strong disabled:bg-control disabled:text-muted flex-shrink-0">{submitLabel || "指定"}</button>}
       </div>
-      {error && <div className={`text-[11px] text-danger-fg mt-1 break-all ${noRadio ? "" : "pl-8"}`}>{error}</div>}
+      {error && <div className={`${FIELD_ERROR} ${noRadio ? "" : CHOICE_NOTE}`}>{error}</div>}
     </div>
   );
 }
@@ -216,9 +216,9 @@ export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { label
           const st = stateOf(l.id);
           return (
             <button key={l.id} type="button" role="checkbox" aria-checked={st === "all" ? true : st === "some" ? "mixed" : false} disabled={disabled} onClick={() => onToggle(l.id)}
-              className="flex items-center gap-3 min-h-9 pointer-coarse:min-h-tap text-left text-base text-fg-2 disabled:opacity-40">
+              className={CHOICE_ROW}>
               <CheckMark state={st} />
-              <span className="min-w-0 break-all">{l.name}</span>
+              <span className={CHOICE_TEXT}>{l.name}</span>
             </button>
           );
         })}
@@ -232,17 +232,17 @@ export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { label
 // Enter は onSubmit（適用と同じ）
 export function NewLabelInput({ id, value, onChange, onSubmit, error, disabled }: { id: string; value: string; onChange: (v: string) => void; onSubmit: () => void; error?: string | null; disabled?: boolean }) {
   return (
-    <div className={`min-h-9 pointer-coarse:min-h-tap py-1 ${disabled ? "opacity-40" : ""}`}>
-      <div className="flex items-center gap-3">
+    <div className={disabled ? "opacity-40" : ""}>
+      <div className={CHOICE_ROW_BOX}>
         <label aria-hidden="true" htmlFor={id} className="inline-flex flex-shrink-0"><CheckMark state={!!value.trim()} /></label>
         <div className={`${FIELD_BOX} flex-1`}>
           <input id={id} value={value} onChange={(e) => onChange(e.target.value)} maxLength={225} placeholder="新しいラベルの名前" disabled={disabled}
             aria-label="新しいラベルの名前（適用で作って付けます）"
             onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onSubmit(); } }}
-            className="flex-1 min-w-0 bg-transparent text-fg-2 focus:outline-none" />
+            className={FIELD_BOX_INPUT} />
         </div>
       </div>
-      {error && <div className="text-[11px] text-danger-fg mt-1 pl-9 break-all">{error}</div>}
+      {error && <div className={`${FIELD_ERROR} ${CHOICE_NOTE}`}>{error}</div>}
     </div>
   );
 }

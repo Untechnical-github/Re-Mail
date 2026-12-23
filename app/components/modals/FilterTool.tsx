@@ -1,5 +1,5 @@
 import { useState, useEffect, useContext } from "react";
-import { Button, Checkbox, CheckList, CollapsibleSection, RadioMark, FIELD_BOX, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, ToggleCard, ToggleRow } from "../kit";
+import { Button, CHOICE_HIT, CHOICE_NOTE, CHOICE_ROW, CHOICE_ROW_BOX, CHOICE_TEXT, Checkbox, CheckList, CollapsibleSection, RadioMark, FIELD_BOX, FIELD_BOX_INPUT, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, ToggleCard, ToggleRow } from "../kit";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type TextField, type TextRule } from "../../lib/filterMatch";
 import type { RoomKeyStr } from "../../lib/roomKey";
@@ -412,7 +412,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                       </IconAction>
                     )}
                   </div>
-                  <div className="mt-2 space-y-2">
+                  <div className="mt-2 grid grid-cols-2 gap-2">
                     <PickField label="対象" value={TEXT_FIELD_LABELS[rule.field]}>
                       {(close) => <RadioGroup label="対象" value={rule.field} options={fieldOptions(rule.field).map(f => ({ value: f, label: TEXT_FIELD_LABELS[f] }))}
                         onChange={(f) => { updateRule(i, { field: f }); close(); }} />}
@@ -455,7 +455,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
             {check("read", "既読にする")}
             {canChooseUnread(editing ? gmailToActions(editing.filter.action || {}) : null) && check("unread", "未読にする", "Gmail のフィルターに無い実行です（以前の Re:Mail で作ったもの）。外すことをおすすめします")}
             {check("star", "スターを付ける")}
-            <div className="py-1">
+            <div>
               <Checkbox checked={actions.label !== undefined} label="ラベルを付ける（1つまで）"
                 onChange={(on) => {
                   if (!on) { setActions(prev => ({ ...prev, label: undefined })); setNewLabelSelected(false); return; }
@@ -464,26 +464,26 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                   else { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }
                 }} />
               {actions.label !== undefined && (
-                <div role="radiogroup" aria-label="付けるラベル" className="ml-6 mt-1 space-y-0.5">
-                  {/* 既存ラベル行と新しいラベル行は、幅・余白・ラジオの位置を同じにする。新しいラベルの入力欄は、ほかの画面の入力欄と同じ形・高さ
-                      （FIELD_BOX。2026-12-20 本人指示で全入力欄を揃える。2026-12-17 の「行そのものが入力欄の枠」から変更） */}
+                <div role="radiogroup" aria-label="付けるラベル" className="pl-9">
+                  {/* 既存ラベル行と新しいラベル行は共通の選択の行（CHOICE_ROW・CHOICE_ROW_BOX。色の点・入力欄だけこの画面の要素）。ラジオは上のチェックボックスの文字の位置にそろえる。
+                      新しいラベルの入力欄は、ほかの画面の入力欄と同じ形・高さ（FIELD_BOX。2026-12-20 本人指示で全入力欄を揃える） */}
                   {userLabels.map(l => {
                     const on = !newLabelSelected && actions.label === l.id;
                     return (
                       <button key={l.id} type="button" role="radio" aria-checked={on}
                         onClick={() => { setNewLabelSelected(false); setActions(prev => ({ ...prev, label: l.id })); }}
-                        className={`w-full h-11 flex items-center gap-2 px-2 rounded text-left text-base text-fg-2 hover:bg-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary ${on ? "bg-hover" : ""}`}>
+                        className={CHOICE_ROW}>
                         <RadioMark on={on} />
                         <LabelDot label={l} />
-                        <span className="flex-1 min-w-0 truncate">{l.name}</span>
+                        <span className={CHOICE_TEXT}>{l.name}</span>
                       </button>
                     );
                   })}
                   {/* 新しいラベル：入力欄の左のラジオを選んで保存すると、ラベル作成とフィルター保存をまとめて行う */}
-                  <div className={`w-full flex items-center gap-2 px-2 py-1 rounded text-left text-fg-2 ${newLabelSelected ? "bg-hover" : ""}`}>
+                  <div className={CHOICE_ROW_BOX}>
                     <button type="button" role="radio" aria-checked={newLabelSelected} aria-label="新しいラベルを作って付ける"
                       onClick={() => { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
-                      className="inline-flex flex-shrink-0">
+                      className={`${CHOICE_HIT} -m-2.5`}>
                       <RadioMark on={newLabelSelected} />
                     </button>
                     <div className={`${FIELD_BOX} flex-1 gap-2`}>
@@ -491,11 +491,11 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                       <input value={newLabelName} maxLength={225} placeholder="新しいラベルの名前" aria-label="新しいラベルの名前"
                         onChange={(e) => { setNewLabelName(e.target.value); setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
                         onFocus={() => { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
-                        className="flex-1 min-w-0 bg-transparent placeholder:text-faint focus:outline-none" />
+                        className={FIELD_BOX_INPUT} />
                     </div>
                   </div>
                   {newLabelSelected && newLabelName.trim() && !cleanLabelName(newLabelName) && (
-                    <div className="text-[11px] text-danger-fg px-2">ラベルの名前を確かめてください（225文字まで。「受信トレイ」などGmailの決まった名前は使えません）</div>
+                    <div className={`text-[11px] text-danger-fg ${CHOICE_NOTE}`}>ラベルの名前を確かめてください（225文字まで。「受信トレイ」などGmailの決まった名前は使えません）</div>
                   )}
                 </div>
               )}
@@ -558,7 +558,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
               <span className="text-muted flex-shrink-0"><SearchIcon /></span>
               <input type="text" value={searchKeyword} onChange={(e) => setSearchKeyword(e.target.value.slice(0, 200))}
                 placeholder="フィルターを検索（削除・添付など）" aria-label="フィルターを検索"
-                className="flex-1 min-w-0 bg-transparent placeholder:text-faint focus:outline-none" />
+                className={FIELD_BOX_INPUT} />
               {searchKeyword && (
                 <button type="button" aria-label="検索を解除" onClick={() => setSearchKeyword("")}
                   className="text-xs font-bold text-primary hover:text-fg min-h-9 pointer-coarse:min-h-tap px-1 flex-shrink-0">解除</button>

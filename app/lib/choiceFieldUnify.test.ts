@@ -20,8 +20,10 @@ describe("選択の印", () => {
       const src = read(f);
       const n = src.split(CHECK_PATH).length - 1;
       if (f.endsWith("/kit.tsx")) {
+        // チェックの形は CheckGlyph の1か所（CheckMark とスマホの選択モードのアバターが使う）
         expect(n).toBe(1);
-        expect(fnBody(src, "CheckMark")).toContain(CHECK_PATH);
+        expect(fnBody(src, "CheckMark")).toContain("<CheckGlyph ");
+        expect(fnBody(src, "Avatar")).toContain("<CheckGlyph ");
       } else {
         expect(n, f).toBe(0);
       }
@@ -48,9 +50,14 @@ describe("選択の印", () => {
 describe("入力欄と∨・トグルの要素（2026-12-23 本人指示で全画面を2つの形に統一）", () => {
   const constLine = (name: string) => kit.split("\n").find(l => l.startsWith(`export const ${name} =`)) ?? "";
   it("A：1行の欄・複数行の欄は同じ色・高さ・文字の大きさ・余白（FIELD_BASE）、フォーカスの輪", () => {
-    expect(kit).toContain('const FIELD_BASE = "min-w-0 bg-sunken text-base text-fg-2 px-4 min-h-12 rounded-full";');
+    expect(kit).toContain('const FIELD_COLOR = "min-w-0 bg-sunken text-base text-fg-2 px-4 min-h-12 disabled:opacity-40";');
+    expect(kit).toContain("const FIELD_BASE = `${FIELD_COLOR} rounded-full`;");
     for (const name of ["FIELD_SHAPE", "FIELD_BOX"]) expect(constLine(name), name).toContain("${FIELD_BASE}");
-    for (const part of ["bg-sunken", "text-base", "text-fg-2", "px-4", "min-h-12", "rounded-3xl", "focus:ring-2"]) expect(constLine("FIELD_AREA")).toContain(part);
+    for (const name of ["FIELD_AREA", "FIELD_AREA_BOX"]) {
+      expect(constLine(name), name).toContain("${FIELD_COLOR}");
+      expect(constLine(name), name).toContain("rounded-3xl");
+    }
+    expect(constLine("FIELD_AREA")).toContain("${FIELD_FOCUS}");
   });
   it("B：∨の欄は設定画面の行と同じカード・高さ56px・余白（ROW_CARD・ROW_SIZE を設定画面の行 ROW_BODY と共有）", () => {
     expect(kit).toContain('export const ROW_CARD = "bg-surface rounded-card border border-line";');
@@ -63,8 +70,9 @@ describe("入力欄と∨・トグルの要素（2026-12-23 本人指示で全�
   });
   it("∨の欄の中身は項目名が左・値が右で、値は1行に切り詰め、項目名は折り返さない", () => {
     const row = fnBody(kit, "PickRowText");
-    expect(row).toContain('"flex-shrink-0 whitespace-nowrap text-sm font-medium text-fg"');
-    expect(row).toContain('"flex-1 min-w-0 flex items-center gap-2 text-sm text-muted"');
+    // 狭い幅でも1行のまま：値から…で省略し、値が…だけになっても足りないときだけ項目名も…で省略する（並べ替えない）
+    expect(row).toContain('cx("min-w-0 truncate", ROW_TITLE)');
+    expect(row).toContain('"flex-1 min-w-4 flex items-center gap-2", ROW_VALUE');
     expect(row).toContain('"min-w-0 truncate"');
     expect(row.indexOf("{label}")).toBeLessThan(row.indexOf("{value}"));
     expect(row.indexOf("{value}")).toBeLessThan(row.indexOf("<ChevronDown"));
@@ -89,7 +97,7 @@ describe("入力欄と∨・トグルの要素（2026-12-23 本人指示で全�
     const start = c.indexOf("function RoleButton");
     const body = c.slice(start, c.indexOf("\n}\n", start));
     expect(body).toContain("${FIELD_PICK_SHAPE} flex-shrink-0");
-    expect(body).toContain('"text-sm font-medium text-fg"');
+    expect(body).toContain("className={ROW_TITLE}");
   });
   it("署名・自動返信の本文の欄は FIELD_AREA", () => {
     const g = read("app/components/modals/GmailAccountSettings.tsx");
@@ -101,8 +109,8 @@ describe("入力欄と∨・トグルの要素（2026-12-23 本人指示で全�
     expect(c).not.toContain("COMPOSE_FIELD_FRAME");
     for (const l of ["差出人", "宛先", "返信元"]) expect(c).toContain(`<PickRowText label="${l}"`);
     expect(c.split("${FIELD_PICK}").length - 1).toBe(3);
-    expect(c).toContain("className={`${FIELD_INPUT} mb-1.5 placeholder-faint`}");
-    expect(c).toContain("min-h-12 px-4 py-1.5 rounded-3xl bg-sunken focus-within:ring-2 focus-within:ring-primary");
+    expect(c).toContain("className={`${FIELD_INPUT} mb-1.5`}");
+    expect(c).toContain("${FIELD_AREA_BOX}");
     expect(c).not.toContain("min-h-10");
   });
   it("行の中のトグルもカードの行（高さ56px）：フィルターの「Google Chatを除外する」・作成画面の「連絡先のラベルに追加」・タブに表示", () => {
@@ -111,5 +119,53 @@ describe("入力欄と∨・トグルの要素（2026-12-23 本人指示で全�
     const t = read("app/components/modals/TabSettings.tsx");
     expect(t.split('<div className="flex pl-4 pr-1 min-h-[56px]">').length - 1).toBe(2);
     expect(t).not.toContain("min-h-11");
+  });
+});
+
+describe("選択の行・入力欄の部品の統一（2026-12-23 本人追加指示）", () => {
+  const SCREENS = componentFiles("app/components").filter(f => !f.endsWith("/kit.tsx"));
+  it("Checkbox・RadioGroup・CheckList・OptionSheet・Select の一覧は共通の選択の行（CHOICE_ROW・CHOICE_TEXT）", () => {
+    expect(kit).toContain('export const CHOICE_ROW_BOX = "flex items-center gap-3 min-h-tap px-3 py-1 text-base text-fg-2";');
+    for (const name of ["Checkbox", "RadioGroup", "CheckList", "OptionSheet", "Select"]) {
+      const body = fnBody(kit, name);
+      expect(body, name).toContain("CHOICE_ROW");
+      expect(body, name).toContain("className={CHOICE_TEXT}");
+    }
+  });
+  it("画面側で組む選択の行も共通の形（ラベル付け・フィルターのラベル・移動先・書式メニュー）", () => {
+    expect(read("app/components/modals/shared.tsx")).toContain("className={CHOICE_ROW}");
+    expect(read("app/components/modals/FilterTool.tsx")).toContain("className={CHOICE_ROW}");
+    expect(read("app/components/modals/CategorizedActionSelect.tsx")).toContain("${CHOICE_ROW}");
+    expect(read("app/components/ComposeEditor.tsx").split("className={CHOICE_ROW}").length - 1).toBe(2);
+  });
+  it("行の外に印だけを置くチェック・ラジオは押せる範囲が44px（CHOICE_HIT）", () => {
+    for (const f of ["ChatList.tsx", "TalkView.tsx", "modals/SearchModal.tsx", "modals/ReplyTargetModal.tsx", "modals/ResetSelect.tsx", "modals/FilterTool.tsx"]) {
+      expect(read(`app/components/${f}`), f).toContain("${CHOICE_HIT}");
+    }
+    expect(kit).toContain('export const CHOICE_HIT = "flex-shrink-0 inline-flex items-center justify-center min-w-tap min-h-tap disabled:opacity-40";');
+  });
+  it("スイッチの見た目は SwitchMark の1か所で、Toggle はそれを包む", () => {
+    expect(fnBody(kit, "Toggle")).toContain("<SwitchMark ");
+    expect(fnBody(kit, "Toggle")).not.toContain("translate-x-5");
+    for (const f of SCREENS) expect(read(f), f).not.toContain("translate-x-5");
+  });
+  it("画面側に入力欄の色・丸みを書かない（FIELD_* と FIELD_BOX_INPUT だけ）", () => {
+    for (const f of SCREENS) {
+      const src = read(f);
+      expect(src, f).not.toContain("placeholder:text-faint");
+      expect(src, f).not.toContain("placeholder-faint");
+      expect(src, f).not.toMatch(/<input[^>]*className="[^"]*bg-transparent/);
+    }
+  });
+  it("見出し付きの入力欄は InputField（ラベルの追加・名前の変更・連絡先のラベルの名前・宛先の検索）", () => {
+    expect(read("app/components/modals/LabelAliasSettings.tsx").split("<InputField ").length - 1).toBe(2);
+    expect(read("app/components/modals/ContactGroupSettings.tsx")).toContain('<InputField label="ラベルの名前"');
+    expect(read("app/components/modals/ComposeNewChatModal.tsx")).toContain('<InputField id="compose-recipient-search" label="宛先"');
+  });
+  it("狭い幅でも∨の欄を縦に並べ替えない（検索バー・返信元の3列、期間の2列、キーワードの下の2つ）", () => {
+    for (const f of ["FindBar.tsx", "modals/ReplyTargetModal.tsx", "modals/AdvancedConditionsEditor.tsx"]) {
+      expect(read(`app/components/${f}`), f).not.toContain("grid-cols-1 sm:grid-cols-");
+    }
+    expect(read("app/components/FindBar.tsx")).toContain('"mt-2 grid grid-cols-3 gap-2"');
   });
 });

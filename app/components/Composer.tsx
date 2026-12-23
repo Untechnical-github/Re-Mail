@@ -8,7 +8,7 @@ import type { MailAppHook } from "../hooks/useMailApp";
 import { getFileIcon, formatFileSize, PaperclipIcon, SendIcon } from "./ui";
 import { summarizeRecipients } from "../lib/composeRecipients";
 import { replySubjectEdited, replySubjectFor } from "../lib/replyCompose";
-import { Button, FIELD_INPUT, FIELD_PICK, PickRowText } from "./kit";
+import { Button, FIELD_AREA_BOX, FIELD_INPUT, FIELD_PICK, PickRowText } from "./kit";
 
 // 書式付きの入力欄は、チャットを開いたときに読み込む（最初の表示を遅くしない）
 const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.ComposeEditor), { ssr: false, loading: () => <div className="flex-1 h-8" /> });
@@ -143,7 +143,7 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                   </div>
                   )}
                   {/* 件名。返信元を選んでいても変えられる（2026-12-20 本人指示。選ぶと「Re: 元の件名」が入る。空のまま送ると「Re: 元の件名」） */}
-                  {showComposeExtras && <input type="text" placeholder={state.replyToMessage ? replySubjectFor(state.replyToMessage.subject || "") : "件名 (省略可)"} aria-label="件名" value={state.replySubject} onChange={(e) => actions.setReplySubject(e.target.value)} onClick={(e) => e.stopPropagation()} className={`${FIELD_INPUT} mb-1.5 placeholder-faint`} />}
+                  {showComposeExtras && <input type="text" placeholder={state.replyToMessage ? replySubjectFor(state.replyToMessage.subject || "") : "件名 (省略可)"} aria-label="件名" value={state.replySubject} onChange={(e) => actions.setReplySubject(e.target.value)} onClick={(e) => e.stopPropagation()} className={`${FIELD_INPUT} mb-1.5`} />}
                   {/* 返信の件名を書き換えたとき：純正 Gmail の「件名を編集」と同じく、相手や自分の Gmail で別のスレッドになることがあるのを送る前に伝える（絶対ルール2） */}
                   {showComposeExtras && state.replyToMessage && replySubjectEdited(state.replySubject, state.replyToMessage.subject || "") && (
                     <div className="text-[11px] text-muted mb-1.5 px-2">件名を変えると、Gmail では別のスレッドとして表示されることがあります（純正 Gmail で件名を編集したときと同じ）</div>
@@ -197,8 +197,8 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                         Aa
                       </button>
                     )}
-                    {/* 本文の丸いピル（複数行で伸びる。高さの上限は ComposeEditor の iframe が持つ）。色・丸み・余白・高さ48px・フォーカスの輪はほかの入力欄（FIELD_INPUT）と同じ（2026-12-23） */}
-                    <div className={`relative flex-1 min-w-0 flex items-center min-h-12 px-4 py-1.5 rounded-3xl bg-sunken focus-within:ring-2 focus-within:ring-primary ${pickFirst ? "h-12 overflow-hidden" : ""}`}>
+                    {/* 本文の丸いピル（複数行で伸びる。高さの上限は ComposeEditor の iframe が持つ）。色・丸み・余白・高さ48px・フォーカスの輪はほかの入力欄と同じ（FIELD_AREA_BOX。2026-12-23） */}
+                    <div className={`relative flex-1 flex items-center ${FIELD_AREA_BOX} ${pickFirst ? "h-12 overflow-hidden" : ""}`}>
                     <ComposeEditor
                       loadSeq={state.editorLoad.seq}
                       loadHtml={state.editorLoad.html}

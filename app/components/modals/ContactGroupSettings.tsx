@@ -8,7 +8,7 @@ import { AddFab } from "./LabelAliasSettings";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { IconAction } from "./FilterTool";
 import { DeleteConfirmModal } from "./ConfirmModals";
-import { Button, Checkbox, FIELD_INPUT, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SubSheet } from "../kit";
+import { Button, Checkbox, FIELD_ERROR, FIELD_INPUT, FIELD_LABEL, FIELD_NOTE, InputField, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SubSheet } from "../kit";
 
 // 設定のアカウントの中の「コンタクトのラベル」（README §13.19。2026-12-21 本人指示）。Google コンタクトのラベル（連絡先グループ）の一覧を出し、
 // 右下の＋ボタンで追加、行の右の編集（名前とメンバー）・削除で変える。見た目と部品は Gmail のラベルの画面（LabelAliasSettings.tsx）と同じ。
@@ -165,18 +165,17 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
       footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !dirty || !name.trim()}>{busy ? (group ? "保存中…" : "追加中…") : (group ? "保存" : "追加")}</Button></SheetFooter>}>
       <div className="px-4 py-3 space-y-4">
         <div>
-          <div className="text-xs font-bold text-fg-3 mb-1">ラベルの名前</div>
-          <input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} maxLength={CONTACT_GROUP_NAME_MAX} disabled={busy}
-            placeholder={group ? undefined : "新しいラベルの名前"} aria-label="連絡先のラベルの名前" className={FIELD_INPUT} />
+          <InputField label="ラベルの名前" inputLabel="連絡先のラベルの名前" value={name} onChange={(v) => { setName(v); setError(null); }} maxLength={CONTACT_GROUP_NAME_MAX}
+            disabled={busy} placeholder={group ? undefined : "新しいラベルの名前"} />
         </div>
         <div>
-          <div className="text-xs font-bold text-fg-3 mb-1">メンバー</div>
+          <div className={FIELD_LABEL}>メンバー</div>
           {loadError ? <div className="text-[11px] text-danger-fg break-all">{loadError}</div>
             : !members ? <div className="text-[11px] text-faint py-1">読み込み中…</div>
             : <>
               <input value={term} onChange={(e) => setTerm(e.target.value)} onFocus={warmUp} maxLength={CONTACT_SEARCH_QUERY_MAX} disabled={busy}
                 placeholder="名前・メールアドレスで検索（メールアドレスをそのまま入れて追加もできます）" aria-label="連絡先を検索" className={FIELD_INPUT} />
-              {searchError && <div className="text-[11px] text-danger-fg mt-1 break-all">{searchError}</div>}
+              {searchError && <div className={FIELD_ERROR}>{searchError}</div>}
               {memberRows.length === 0 ? <div className="text-[11px] text-faint py-1">メンバーはいません（メールアドレスのある人だけを出します）</div>
                 : <div className="flex flex-col mt-1">
                   {memberRows.map(p => <Checkbox key={personKey(p)} checked={isMember(p)} disabled={busy} onChange={(on) => toggle(p, on)} label={personLabel(p)} />)}
@@ -188,7 +187,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
                 {shownResults.map(p => <Checkbox key={p.resourceName} checked={false} disabled={busy} onChange={(on) => toggle(p, on)} label={personLabel(p)} />)}
                 {!newAddress && shownResults.length === 0 && <div className="text-[11px] text-faint py-1">{typed && !searchError ? "見つかりませんでした（メールアドレスを最後まで入れると、そのまま追加できます）" : "候補はありません"}</div>}
               </div>
-              <div className="text-[11px] text-faint mt-1">連絡先にないメールアドレスは、保存すると名前なしの連絡先として Google コンタクトに作られ、ラベルに入ります</div>
+              <div className={FIELD_NOTE}>連絡先にないメールアドレスは、保存すると名前なしの連絡先として Google コンタクトに作られ、ラベルに入ります</div>
             </>}
         </div>
         {error && <div className="text-[11px] text-danger-fg break-all">{error}</div>}

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
-import { Button, Checkbox, ChevronDown, FIELD_INPUT, FIELD_PICK_SHAPE, OptionSheet, PickField, SheetFooter, SheetHeader, ToggleCard } from "../kit";
+import { Button, Checkbox, ChevronDown, FIELD_ERROR, FIELD_INPUT, InputField, FIELD_PICK_SHAPE, CHOICE_NOTE, ROW_TITLE, OptionSheet, PickField, SheetFooter, SheetHeader, ToggleCard } from "../kit";
 import { ContactAccessNotice, SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { useNavProgress } from "../../hooks/useNavProgress";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
@@ -17,7 +17,7 @@ function RoleButton({ role, onChange }: { role: RecipientRole; onChange: (r: Rec
   return (
     <>
       <button type="button" aria-label={`宛先の種類: ${ROLE_LABELS[role]}`} onClick={() => setOpen(true)}
-        className={`${FIELD_PICK_SHAPE} flex-shrink-0`}><span className="text-sm font-medium text-fg">{ROLE_SHORT[role]}</span><ChevronDown /></button>
+        className={`${FIELD_PICK_SHAPE} flex-shrink-0`}><span className={ROW_TITLE}>{ROLE_SHORT[role]}</span><ChevronDown /></button>
       {open && <OptionSheet label="宛先の種類（To／Cc／Bcc）" value={role} onChange={onChange} onClose={() => setOpen(false)}
         options={(Object.keys(ROLE_LABELS) as RecipientRole[]).map(r => ({ value: r, label: ROLE_LABELS[r] }))} />}
     </>
@@ -347,16 +347,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const searchField = (
     <div className="p-3 pb-1 flex-shrink-0">
       {/* 「宛先」の文字も入力欄の左上に置く（2026-12-20 本人指示） */}
-      <label htmlFor="compose-recipient-search" className="block text-xs font-bold text-muted mb-1">宛先</label>
-      <input
-        id="compose-recipient-search"
-        type="text"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="宛先を検索、またはメールアドレスを入力"
-        className={FIELD_INPUT}
-        autoFocus
-      />
+      <InputField id="compose-recipient-search" label="宛先" value={search} onChange={setSearch} placeholder="宛先を検索、またはメールアドレスを入力" autoFocus />
     </div>
   );
 
@@ -406,17 +397,17 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         <div className="p-2 space-y-4">
           {selected.length > 0 && (
             <div>
-              <div className="text-xs font-bold text-muted mb-1.5 px-2">選択中の宛先</div>
-              <div className="flex flex-col gap-1">
+              <div className="text-xs font-bold text-muted mb-1.5 px-3">選択中の宛先</div>
+              <div className="flex flex-col">
                 {/* チェックボックス（外すと選択解除）・宛先の種類（To／Cc／Bcc）を同じ行に並べ、長いアドレスはボタンの手前で折り返す（2026-12-20 本人指示） */}
                 {selected.map((id) => (
-                  <div key={id} className="px-2 py-1 bg-primary/15 rounded">
+                  <div key={id}>
                     <div className="flex items-center gap-2">
                       <Checkbox checked onChange={(on) => { if (!on) removeSelected(id); }} className="flex-1 min-w-0"
-                        label={<span className="block text-sm text-fg break-all">{getLabel(id)}</span>} />
+                        label={getLabel(id)} />
                       <RoleButton role={roles[id] || "to"} onChange={(v) => setRole(id, v)} />
                     </div>
-                    {ROLE_HINTS[roles[id] || "to"] && <div className="text-[11px] text-muted pl-9 pb-1">{ROLE_HINTS[roles[id] || "to"]}</div>}
+                    {ROLE_HINTS[roles[id] || "to"] && <div className={`text-[11px] text-muted pb-1 ${CHOICE_NOTE}`}>{ROLE_HINTS[roles[id] || "to"]}</div>}
                   </div>
                 ))}
               </div>
@@ -425,12 +416,12 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
 
           {participants.length > 0 && (
             <div>
-              <div className="text-xs font-bold text-muted mb-1.5 px-2">元のメールに入っていた人</div>
-              <div className="flex flex-col px-2">
+              <div className="text-xs font-bold text-muted mb-1.5 px-3">元のメールに入っていた人</div>
+              <div className="flex flex-col">
                 {participants.map(p => candidateRow(p.address, selectedIdOfAddress(p.address),
                   <Checkbox checked={isCheckedAddress(p.address)} className="flex-1 min-w-0"
                     onChange={(on) => on ? addSelected(p.address, roles[p.address] || p.role) : uncheckAddress(p.address)}
-                    label={<span className="break-all">{p.name || p.address}<span className="block text-[11px] text-faint">{p.name ? `${p.address}・` : ""}元は {p.role === "cc" ? "Cc" : "To"}</span></span>} />
+                    label={<span>{p.name || p.address}<span className="block text-[11px] text-faint">{p.name ? `${p.address}・` : ""}元は {p.role === "cc" ? "Cc" : "To"}</span></span>} />
                 ))}
               </div>
             </div>
@@ -441,9 +432,9 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
           )}
           {contactGroupsShown.length > 0 && (
             <div>
-              <div className="text-xs font-bold text-muted mb-1.5 px-2">連絡先のラベル</div>
+              <div className="text-xs font-bold text-muted mb-1.5 px-3">連絡先のラベル</div>
               {/* 選ぶとラベルの全員が宛先に入る（一部だけ選んでいれば横線） */}
-              <div className="flex flex-col px-2">
+              <div className="flex flex-col">
                 {contactGroupsShown.map(g => (
                   <Checkbox key={g.id} disabled={!!contactGroupBusy}
                     checked={contactGroupCheckState(contactMembers[app.actions.contactMemberKey(account, g.id)], isCheckedAddress, myAddresses)}
@@ -455,22 +446,22 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
           )}
 
           <div>
-            <div className="text-xs font-bold text-muted mb-1.5 px-2">候補</div>
+            <div className="text-xs font-bold text-muted mb-1.5 px-3">候補</div>
             {/* どの画面もチェックボックス（複数。作成も 2026-12-20 本人指示でラジオボタンから変更） */}
-            <div className="flex flex-col px-2">
+            <div className="flex flex-col">
               {newAddressCandidate && candidateRow("new", selected.includes(newAddressCandidate) ? newAddressCandidate : undefined,
                 <Checkbox checked={selected.includes(newAddressCandidate)} disabled={!isValidEmail(newAddressCandidate)} className="flex-1 min-w-0"
                   onChange={(on) => on ? addSelected(newAddressCandidate) : removeSelected(newAddressCandidate)}
-                  label={<span className="break-all">{newAddressCandidate}<span className="block text-[11px] text-faint">{isValidEmail(newAddressCandidate) ? "新しい宛先" : "メールアドレスの形式で入力してください"}</span></span>} />
+                  label={<span>{newAddressCandidate}<span className="block text-[11px] text-faint">{isValidEmail(newAddressCandidate) ? "新しい宛先" : "メールアドレスの形式で入力してください"}</span></span>} />
               )}
               {filteredContacts.map(c => candidateRow(c.room, selectedIdOfAddress(c.address),
                 <Checkbox checked={isCheckedAddress(c.address)} className="flex-1 min-w-0"
                   onChange={(on) => on ? addSelected(c.room) : uncheckAddress(c.address)}
-                  label={<span className="break-all">{c.label}{c.address && c.address !== c.label.toLowerCase() && <span className="block text-[11px] text-faint">{c.address}</span>}</span>} />
+                  label={<span>{c.label}{c.address && c.address !== c.label.toLowerCase() && <span className="block text-[11px] text-faint">{c.address}</span>}</span>} />
               ))}
             </div>
             {filteredContacts.length === 0 && !newAddressCandidate && (
-              <div className="text-faint text-xs p-2 px-2">
+              <div className="text-faint text-xs py-2 px-3">
                 {query ? "一致する宛先が見つかりません" : "やり取りした宛先はありません"}
               </div>
             )}
@@ -497,8 +488,8 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
             <input value={labelName} onChange={(e) => { setLabelName(e.target.value); setLabelError(null); }} maxLength={CONTACT_GROUP_NAME_MAX}
               placeholder="ラベルの名前" aria-label="ラベルの名前" disabled={!labelOn || labelBusy}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); handleNext(); } }}
-              className={`${FIELD_INPUT} disabled:opacity-40`} />
-            {labelError && <div className="text-[11px] text-danger-fg mt-1 break-all">{labelError}</div>}
+              className={FIELD_INPUT} />
+            {labelError && <div className={FIELD_ERROR}>{labelError}</div>}
           </div>
         </div>
       )}

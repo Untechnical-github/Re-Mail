@@ -27,12 +27,13 @@ export function Logo({ className = "text-xl" }: { className?: string }) {
 
 // ---- アバター（名前の頭文字と色。/api/avatar と同じ見た目を、通信せずに描く。app/lib/chatListUi.ts） ----
 // 大きさは className で決める（一覧の行は48px／タッチ端末52px、トークのヘッダー40px、吹き出しの横32px）。
-// selected（スマホの選択モードで選んだもの）は、同じ大きさの丸のまま中身をチェックに変える（左に選択ボタンを足さないので行の位置が動かない。2026-12-17）
+// selected（スマホの選択モードで選んだもの）は、同じ大きさの丸のまま中身をチェックに変える（左に選択ボタンを足さないので行の位置が動かない。2026-12-17）。
+// チェックの形はチェックボックス（CheckMark）と同じ CheckGlyph
 export function Avatar({ name, className = "w-12 h-12 text-lg", selected = false }: { name: string; className?: string; selected?: boolean }) {
   if (selected) {
     return (
       <span aria-hidden="true" className={cx("flex-shrink-0 rounded-full flex items-center justify-center bg-primary text-white select-none", className)}>
-        <svg viewBox="0 0 24 24" className="w-1/2 h-1/2" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M4.5 12.5l5 5 10-11" /></svg>
+        <CheckGlyph className="w-1/2 h-1/2" />
       </span>
     );
   }
@@ -101,16 +102,7 @@ export function Badge({ count, children, tone = "primary", className }: { count?
 }
 
 // ---- トグル（スイッチ） ----
-export function Toggle({ checked, onChange, label, disabled, className }: { checked: boolean; onChange: (next: boolean) => void; label: string; disabled?: boolean; className?: string }) {
-  return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cx("relative inline-flex flex-shrink-0 items-center w-[52px] h-8 rounded-full transition-colors disabled:opacity-40", checked ? "bg-primary" : "bg-control", className)}>
-      <span aria-hidden="true" className={cx("absolute left-1 w-6 h-6 rounded-full bg-white shadow-sm transition-transform", checked && "translate-x-5")} />
-    </button>
-  );
-}
-// 見た目だけのスイッチ（押せる行の中に置く）
+// スイッチの見た目はここだけで決める（SwitchMark。押せる行の中に置く）。単独で押すスイッチ（Toggle）は SwitchMark をボタンで包んだもの
 export function SwitchMark({ checked, disabled }: { checked: boolean; disabled?: boolean }) {
   return (
     <span aria-hidden="true" className={cx("relative inline-flex flex-shrink-0 items-center w-[52px] h-8 rounded-full transition-colors", checked ? "bg-primary" : "bg-control", disabled && "opacity-40")}>
@@ -118,15 +110,41 @@ export function SwitchMark({ checked, disabled }: { checked: boolean; disabled?:
     </span>
   );
 }
+export function Toggle({ checked, onChange, label, disabled, className }: { checked: boolean; onChange: (next: boolean) => void; label: string; disabled?: boolean; className?: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={cx("inline-flex flex-shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary", className)}>
+      <SwitchMark checked={checked} disabled={disabled} />
+    </button>
+  );
+}
+
+// ---- 選択の行（チェックボックス・ラジオボタン） ----
+// 全画面の選択の行の形はここだけで決める（2026-12-23 本人指示で部品を統一）：印は CheckMark / RadioMark（24px）、行の高さ44px（min-h-tap）、
+// 左右の余白12px、印と文字の間12px、文字16px（text-fg-2）、角丸 rounded-xl、ホバー・フォーカスで bg-hover。選んでいるかは印だけで示し、背景は変えない。
+// CHOICE_ROW は押せる行（button・li）。CHOICE_ROW_BOX は行の中に入力欄などを置く押せない行（大きさ・余白・文字だけ同じ）。
+// CHOICE_TEXT は印の右の文字（長い値も折り返す）。CHOICE_NOTE は印の下にそろえる注記・エラーの字下げ（左の余白＋印＋間）
+export const CHOICE_ROW_BOX = "flex items-center gap-3 min-h-tap px-3 py-1 text-base text-fg-2";
+export const CHOICE_ROW = `w-full ${CHOICE_ROW_BOX} rounded-xl text-left transition hover:bg-hover focus:outline-none focus-visible:bg-hover disabled:opacity-40`;
+export const CHOICE_TEXT = "flex-1 min-w-0 break-all";
+export const CHOICE_NOTE = "pl-12 pr-3";
+// CHOICE_HIT は行の外に印だけを置くときの押せる範囲（44px 四方の中央に印。一覧・メッセージ・検索結果の左のチェック、返信元のラジオ、リセットの「全部選ぶ」、新しいラベルのラジオ）。
+// 一覧の行の形に合わせる外側の余白（負のマージン）は画面側で足す
+export const CHOICE_HIT = "flex-shrink-0 inline-flex items-center justify-center min-w-tap min-h-tap disabled:opacity-40";
 
 // ---- チェックボックス ----
+// チェックの形（チェックボックスの印と、スマホの選択モードで選んだアバター）
+function CheckGlyph({ className }: { className: string }) {
+  return <svg aria-hidden="true" viewBox="0 0 16 16" className={className} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 8.5l3 3 6-7" /></svg>;
+}
 // 見た目だけの印（押せる行の中に置く。全部＝✓、一部だけ＝−、無し＝空）
 export function CheckMark({ state, className }: { state: CheckState | boolean; className?: string }) {
   const s: CheckState = state === true ? "all" : state === false ? "none" : state;
   return (
     <span aria-hidden="true" className={cx("inline-flex items-center justify-center w-6 h-6 rounded-md border-2 flex-shrink-0 transition-colors",
       s === "none" ? "border-line-strong bg-transparent" : "border-primary bg-primary text-white", className)}>
-      {s === "all" && <svg viewBox="0 0 16 16" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 8.5l3 3 6-7" /></svg>}
+      {s === "all" && <CheckGlyph className="w-4 h-4" />}
       {s === "some" && <svg viewBox="0 0 16 16" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M4 8h8" /></svg>}
     </span>
   );
@@ -135,9 +153,9 @@ export function Checkbox({ checked, onChange, label, disabled, className }: { ch
   const on = checked === true || checked === "all";
   return (
     <button type="button" role="checkbox" aria-checked={ariaChecked(checked)} disabled={disabled} onClick={() => onChange(!on)}
-      className={cx("flex items-center gap-3 min-h-9 pointer-coarse:min-h-tap text-left text-base text-fg-2 disabled:opacity-40", className)}>
+      className={cx(CHOICE_ROW, className)}>
       <CheckMark state={checked} />
-      <span className="min-w-0">{label}</span>
+      <span className={CHOICE_TEXT}>{label}</span>
     </button>
   );
 }
@@ -172,9 +190,9 @@ export function RadioGroup<T extends string>({ value, options, onChange, label, 
         return (
           <button key={o.value} ref={el => { refs.current[i] = el; }} type="button" role="radio" aria-checked={on} disabled={o.disabled}
             tabIndex={on || (current < 0 && i === 0) ? 0 : -1} onClick={() => onChange(o.value)}
-            className="flex items-center gap-3 min-h-9 pointer-coarse:min-h-tap text-left text-base text-fg-2 disabled:opacity-40">
+            className={CHOICE_ROW}>
             <RadioMark on={on} />
-            <span className="min-w-0 break-all">{o.label}</span>
+            <span className={CHOICE_TEXT}>{o.label}</span>
           </button>
         );
       })}
@@ -359,24 +377,33 @@ export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]",
 }
 
 // 1行の入力欄の見た目（どの画面の入力欄もこれに揃える。高さ48px・文字16px・丸い形・フォーカスの輪。2026-12-20 本人指示で全入力欄を同じ形・同じ高さに）。
-// FIELD_SHAPE は幅を決めない形だけ（数の欄など幅の狭い欄に使う）。FIELD_BOX は前に文字を置く欄の外枠（中の input は枠なし・背景なし）。
-const FIELD_BASE = "min-w-0 bg-sunken text-base text-fg-2 px-4 min-h-12 rounded-full";
-export const FIELD_SHAPE = `${FIELD_BASE} focus:outline-none focus:ring-2 focus:ring-primary`;
+// FIELD_SHAPE は幅を決めない形だけ（数の欄など幅の狭い欄に使う）。FIELD_BOX は前後に文字・ラベルを置く欄の外枠で、中の input は FIELD_BOX_INPUT（枠なし・背景なし）。
+// placeholder の色は globals.css で全欄共通（画面側で指定しない）
+const FIELD_COLOR = "min-w-0 bg-sunken text-base text-fg-2 px-4 min-h-12 disabled:opacity-40";
+const FIELD_FOCUS = "focus:outline-none focus:ring-2 focus:ring-primary";
+const FIELD_BASE = `${FIELD_COLOR} rounded-full`;
+export const FIELD_SHAPE = `${FIELD_BASE} ${FIELD_FOCUS}`;
 export const FIELD_INPUT = `w-full ${FIELD_SHAPE}`;
 export const FIELD_BOX = `${FIELD_BASE} flex items-center focus-within:ring-2 focus-within:ring-primary`;
+export const FIELD_BOX_INPUT = "flex-1 min-w-0 bg-transparent text-fg-2 focus:outline-none";
 // ∨・トグルの要素は設定画面の行の形（2026-12-23 本人指示で全画面を統一。例外なし）：カード（ROW_CARD）と、行の高さ56px・横の余白（ROW_SIZE。設定画面の行 ROW_BODY も同じ数値）。
 // FIELD_PICK は選択肢を選ぶ∨の欄（Select・PickField・DatePicker・MultiPickRow・送信スペースの差出人・宛先・返信元。幅を決めない形だけは FIELD_PICK_SHAPE。中身は PickRowText）
 export const ROW_CARD = "bg-surface rounded-card border border-line";
 const ROW_SIZE = "min-h-[56px] px-4";
-export const FIELD_PICK_SHAPE = `min-w-0 ${ROW_CARD} ${ROW_SIZE} flex items-center gap-3 text-left transition hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40`;
+// ∨・トグルの行の押したときの反応と文字（設定画面の行・∨の欄・折りたたみの見出しで共通。項目名 ROW_TITLE、値 ROW_VALUE）
+const ROW_PRESS = "transition hover:bg-hover focus:outline-none focus-visible:bg-hover";
+const ROW_TITLE_SIZE = "text-sm font-medium";
+export const ROW_TITLE = `${ROW_TITLE_SIZE} text-fg`;
+const ROW_VALUE = "text-sm text-muted";
+export const FIELD_PICK_SHAPE = `min-w-0 ${ROW_CARD} ${ROW_SIZE} flex items-center gap-3 text-left ${ROW_PRESS} disabled:opacity-40`;
 export const FIELD_PICK = `w-full ${FIELD_PICK_SHAPE}`;
-// ∨の欄の中身：項目名を左（折り返さない）、値を右に1行で（入らなければ…で省略し複数行にしない）、右端に∨。設定画面の行と同じ文字（項目名 text-sm font-medium text-fg、値 text-sm text-muted）。
+// ∨の欄の中身：項目名を左、値を右に、どちらも1行で（入らなければ値から…で省略し、値が…だけになっても足りないときだけ項目名も…で省略する。狭い幅でも並べ替えず複数行にしない。2026-12-23 本人指示）、右端に∨。設定画面の行と同じ文字（項目名 text-sm font-medium text-fg、値 text-sm text-muted）。
 // label が無いとき（Select）は値だけ。lead は値の前に置くもの（差出人のアイコン・日付のカレンダー）
 export function PickRowText({ label, value, lead, valueClassName, open }: { label?: ReactNode; value: ReactNode; lead?: ReactNode; valueClassName?: string; open?: boolean }) {
   return (
     <>
-      {label !== undefined && <span className="flex-shrink-0 whitespace-nowrap text-sm font-medium text-fg">{label}</span>}
-      <span className={cx("flex-1 min-w-0 flex items-center gap-2 text-sm text-muted", label !== undefined && "justify-end")}>
+      {label !== undefined && <span className={cx("min-w-0 truncate", ROW_TITLE)}>{label}</span>}
+      <span className={cx("flex-1 min-w-4 flex items-center gap-2", ROW_VALUE, label !== undefined && "justify-end")}>
         {lead}
         <span className={cx("min-w-0 truncate", valueClassName)}>{value}</span>
       </span>
@@ -385,7 +412,9 @@ export function PickRowText({ label, value, lead, valueClassName, open }: { labe
   );
 }
 // 複数行の欄（署名・自動返信の本文）。文字の大きさ・余白・背景・フォーカスの輪は1行の欄と同じで、丸みだけ行が増えても崩れない角丸にする
-export const FIELD_AREA = "w-full min-w-0 bg-sunken text-base text-fg-2 px-4 py-3 min-h-12 rounded-3xl focus:outline-none focus:ring-2 focus:ring-primary";
+export const FIELD_AREA = `w-full ${FIELD_COLOR} py-3 rounded-3xl ${FIELD_FOCUS}`;
+// 複数行の欄の外枠（中に入力欄の iframe を置く送信スペースの本文。FIELD_BOX の複数行版）
+export const FIELD_AREA_BOX = `${FIELD_COLOR} py-1.5 rounded-3xl focus-within:ring-2 focus-within:ring-primary`;
 
 // 端末の「戻る」キーで、開いているメニュー・シートだけを閉じる（app/lib/menuHistory.ts。開くと履歴を1つ積み、閉じたら戻す）
 function useBackCloses(open: boolean, onClose: () => void, enabled = true) {
@@ -471,9 +500,9 @@ export function OptionSheet<T extends string>({ onClose, label, options, value, 
               <li key={o.value} role="presentation">
                 <button ref={el => { refs.current[i] = el; }} type="button" role="option" aria-selected={on} disabled={o.disabled}
                   onClick={() => { onChange(o.value); onClose(); }}
-                  className="w-full flex items-center gap-3 min-h-tap px-3 rounded-xl text-base text-fg-2 text-left transition hover:bg-hover focus-visible:bg-hover disabled:opacity-40">
+                  className={CHOICE_ROW}>
                   <RadioMark on={on} />
-                  <span className="min-w-0 truncate">{o.label}</span>
+                  <span className={CHOICE_TEXT}>{o.label}</span>
                 </button>
               </li>
             );
@@ -544,15 +573,26 @@ export function PickField({ label, value, children, footnote, className }: {
 }
 
 // ---- 見出し付きの1行の入力欄（PickField の入力版。見出し・欄・注記の形を PickField と同じにする。2026-12-22 本人指示でタブの名前に使う） ----
-export function InputField({ label, value, onChange, placeholder, maxLength, footnote, className }: {
-  label: string; value: string; onChange: (v: string) => void; placeholder?: string; maxLength?: number; footnote?: ReactNode; className?: string;
+// 入力欄の見出し（FIELD_LABEL）・注記（FIELD_NOTE）・エラー（FIELD_ERROR）。欄が1つでない見出し（連絡先のラベルのメンバー・署名）も同じ文字にする
+export const FIELD_LABEL = "block text-xs font-bold text-muted mb-1";
+export const FIELD_NOTE = "text-[11px] text-faint mt-1";
+export const FIELD_ERROR = "text-[11px] text-danger-fg mt-1 break-all";
+// onEnter は Enter（変換確定の Enter は除く）で呼ぶ。inputLabel は見出しと違う読み上げ名にするとき
+export function InputField({ label, value, onChange, placeholder, maxLength, footnote, error, disabled, autoFocus, onEnter, id: idProp, inputLabel, className }: {
+  label: string; value: string; onChange: (v: string) => void; placeholder?: string; maxLength?: number; footnote?: ReactNode; error?: ReactNode;
+  disabled?: boolean; autoFocus?: boolean; onEnter?: () => void; id?: string; inputLabel?: string; className?: string;
 }) {
-  const id = useId();
+  const autoId = useId();
+  const id = idProp ?? autoId;
   return (
     <div className={className}>
-      <label htmlFor={id} className="block text-xs font-bold text-muted mb-1">{label}</label>
-      <input id={id} type="text" value={value} maxLength={maxLength} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={FIELD_INPUT} />
-      {footnote && <div className="text-[11px] text-faint mt-1">{footnote}</div>}
+      <label htmlFor={id} className={FIELD_LABEL}>{label}</label>
+      <input id={id} type="text" value={value} maxLength={maxLength} placeholder={placeholder} disabled={disabled} autoFocus={autoFocus} aria-label={inputLabel}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={onEnter ? (e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } } : undefined}
+        className={FIELD_INPUT} />
+      {footnote && <div className={FIELD_NOTE}>{footnote}</div>}
+      {error && <div className={FIELD_ERROR}>{error}</div>}
     </div>
   );
 }
@@ -561,15 +601,15 @@ export function InputField({ label, value, onChange, placeholder, maxLength, foo
 // allowEmpty なら全部外せる（設定の複数選択の∨。SettingsMultiRow）
 export function CheckList<T extends string>({ options, picked, onToggle, label, allowEmpty = false }: { options: readonly { value: T; label: ReactNode }[]; picked: readonly T[]; onToggle: (v: T) => void; label: string; allowEmpty?: boolean }) {
   return (
-    <div role="group" aria-label={label} className="space-y-1">
+    <div role="group" aria-label={label} className="flex flex-col">
       {options.map(o => {
         const on = picked.includes(o.value);
         const last = !allowEmpty && on && picked.length === 1;
         return (
           <button key={o.value} type="button" role="checkbox" aria-checked={on} aria-disabled={last || undefined} onClick={() => { if (!last) onToggle(o.value); }}
-            className={cx("w-full flex items-start gap-2 px-2 py-2 min-h-tap rounded-xl text-left hover:bg-hover", last && "cursor-default")}>
+            className={cx(CHOICE_ROW, last && "cursor-default")}>
             <CheckMark state={on} />
-            <span className="flex-1 min-w-0 text-base text-fg-2 break-all">{o.label}</span>
+            <span className={CHOICE_TEXT}>{o.label}</span>
           </button>
         );
       })}
@@ -629,10 +669,9 @@ export function Select<T extends string>({ value, options, onChange, label, disa
         return (
           <li key={o.value} role="option" aria-selected={on} aria-disabled={o.disabled || undefined}
             onClick={() => pick(i)} onPointerEnter={() => setActive(i)}
-            className={cx("flex items-center gap-3 min-h-10 pointer-coarse:min-h-tap px-3 rounded-lg text-base text-fg-2 cursor-pointer",
-              o.disabled ? "opacity-40 cursor-default" : i === active ? "bg-hover" : "")}>
+            className={cx(CHOICE_ROW, "cursor-pointer", o.disabled ? "opacity-40 cursor-default" : i === active && "bg-hover")}>
             <RadioMark on={on} />
-            <span className="min-w-0 truncate">{o.label}</span>
+            <span className={CHOICE_TEXT}>{o.label}</span>
           </li>
         );
       })}
@@ -737,7 +776,7 @@ export function CollapsibleSection({ title, desc, icon, color, open, onToggle, d
     <div className={cx(ROW_CARD, "overflow-hidden", className)}>
       {/* 見出しの行は設定画面の行と同じ大きさ（アイコン・項目名・説明・∨。高さ56px以上。2026-12-23 本人指示） */}
       <button type="button" aria-expanded={open} onClick={onToggle} disabled={disabled}
-        className={cx(ROW_BODY, "transition hover:bg-hover focus-visible:bg-hover disabled:opacity-40 disabled:pointer-events-none")}>
+        className={cx(ROW_BODY, ROW_PRESS, "disabled:opacity-40 disabled:pointer-events-none")}>
         <RowIcon name={icon} color={color} />
         <RowText title={title} desc={desc} />
         <ChevronDown open={open} />
@@ -754,7 +793,7 @@ function RowText({ title, desc, danger }: Pick<RowBase, "title" | "desc" | "dang
   return (
     <span className="min-w-0 flex-1">
       {/* 長いアドレス等は折り返して全部読めるようにする（右のトグル・値に被らない。2026-12-18） */}
-      <span className={cx("block text-sm font-medium break-all", danger ? "text-danger-fg" : "text-fg")}>{title}</span>
+      <span className={cx("block break-all", ROW_TITLE_SIZE, danger ? "text-danger-fg" : "text-fg")}>{title}</span>
       {desc && <span className="block text-xs text-faint leading-relaxed mt-0.5 break-all">{desc}</span>}
     </span>
   );
@@ -767,20 +806,20 @@ export function SettingsRow({ icon, title, desc, value, onClick, chevron = true,
     <>
       {icon}
       <RowText title={title} desc={desc} danger={danger} />
-      {value !== undefined && value !== "" && <span className="text-sm text-muted truncate max-w-[45%] text-right">{value}</span>}
+      {value !== undefined && value !== "" && <span className={cx("truncate max-w-[45%] text-right", ROW_VALUE)}>{value}</span>}
       {right}
       {onClick && mark === "next" && <Chevron />}
       {onClick && mark === "modal" && <ChevronDown />}
     </>
   );
   if (!onClick) return <div className={cx(ROW_BODY, className)}>{body}</div>;
-  return <button type="button" onClick={onClick} disabled={disabled} className={cx(ROW_BODY, "transition hover:bg-hover focus-visible:bg-hover disabled:opacity-40", className)}>{body}</button>;
+  return <button type="button" onClick={onClick} disabled={disabled} className={cx(ROW_BODY, ROW_PRESS, "disabled:opacity-40", className)}>{body}</button>;
 }
 // オン／オフの行（行全体が押せるスイッチ）
 export function ToggleRow({ icon, title, desc, checked, onChange, disabled, className }: RowBase & { checked: boolean; onChange: (next: boolean) => void }) {
   return (
     <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
-      className={cx(ROW_BODY, "transition hover:bg-hover focus-visible:bg-hover disabled:cursor-default", className)}>
+      className={cx(ROW_BODY, ROW_PRESS, "disabled:cursor-default", className)}>
       {icon}
       <RowText title={title} desc={desc} />
       <SwitchMark checked={checked} disabled={disabled} />

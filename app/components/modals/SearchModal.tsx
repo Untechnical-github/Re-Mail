@@ -29,7 +29,7 @@ import { useNavSwipe } from "../../hooks/useNavSwipe";
 import { useWheelSlide } from "../../hooks/useWheelSlide";
 import { effectiveSwipeMode } from "../../lib/uiPrefs";
 import { LabelEditor } from "./LabelEditModal";
-import { Avatar, Button, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, SettingsGroup, SettingsRow, SubSheet, ToggleRow } from "../kit";
+import { Avatar, Button, CHOICE_HIT, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, SettingsGroup, SettingsRow, SubSheet, ToggleRow } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { menuHistory } from "../../lib/menuHistory";
 import { searchResume } from "../../lib/searchResume";
@@ -528,7 +528,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     <button type="button" role="checkbox" aria-checked={isSel} aria-disabled={!canCheck} disabled={!canCheck} aria-label="このチャットを選ぶ"
       title={canCheck ? undefined : "メールを選んでいる間はチャットを選べません"}
       onClick={() => { if (suppressClickRef.current) { suppressClickRef.current = false; return; } toggle(); }}
-      className={`flex-shrink-0 -ml-2 w-11 h-11 flex items-center justify-center ${canCheck ? "" : "opacity-30"}`}><CheckMark state={isSel} /></button>
+      className={`${CHOICE_HIT} -ml-2`}><CheckMark state={isSel} /></button>
     )}
     {selectInput.avatarCheck && <Avatar name={info.label} selected={isSel} className="w-10 h-10 text-sm" />}
     <button
@@ -569,7 +569,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       <button type="button" role="checkbox" aria-checked={isSel} aria-disabled={!canCheck} disabled={!canCheck} aria-label="このメールを選ぶ"
         title={canCheck ? undefined : "チャットを選んでいる間はメールを選べません"}
         onClick={() => { if (suppressClickRef.current) { suppressClickRef.current = false; return; } toggle(); }}
-        className={`flex-shrink-0 -my-1.5 -ml-2 w-11 h-11 flex items-center justify-center ${canCheck ? "" : "opacity-30"}`}><CheckMark state={isSel} /></button>
+        className={`${CHOICE_HIT} -my-1.5 -ml-2`}><CheckMark state={isSel} /></button>
       )}
       {selectInput.avatarCheck && <Avatar name={info?.label || email.from.split("<")[0].replace(/"/g, "").trim() || "Unknown"} selected={isSel} className="w-10 h-10 text-sm" />}
       <button

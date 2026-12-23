@@ -5,7 +5,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
 import type { MoveGroup } from "../../lib/mailboxOps";
-import { Button, CheckMark, RadioGroup, SettingsGroup, SheetFooter, SheetPage } from "../kit";
+import { Button, CHOICE_ROW, CHOICE_TEXT, CheckMark, RadioGroup, SettingsGroup, SheetFooter, SheetPage } from "../kit";
 import { BOX_KEY_TO_LABEL, getFindBarBoxKey } from "../../lib/filterMatch";
 
 // 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル
@@ -181,22 +181,23 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
               const count = boxCounts[key] || 0;
               const selectedDest = boxDestinations[key];
               return (
-                <div key={key} className={restricted ? "opacity-40" : ""}>
+                <div key={key}>
+                  {/* 行の形は共通の選択の行（CHOICE_ROW）。右の件数・対象外だけこの画面の要素 */}
                   <button type="button" role="checkbox" aria-checked={checked} disabled={restricted} onClick={() => toggleBox(key)}
-                    className={`w-full flex items-center gap-3 px-4 min-h-14 text-left transition ${restricted ? "cursor-not-allowed" : "hover:bg-hover focus-visible:bg-hover"}`}>
+                    className={`${CHOICE_ROW} ${restricted ? "cursor-not-allowed" : ""}`}>
                     <CheckMark state={checked} />
-                    <span className="flex-1 min-w-0 text-base font-medium text-fg">{BOX_LABELS[box]}</span>
+                    <span className={CHOICE_TEXT}>{BOX_LABELS[box]}</span>
                     {restricted && <span className="text-xs text-dim">対象外</span>}
-                    <span className={`text-base font-bold ${restricted ? "text-dim" : "text-primary"}`}>{count}件</span>
+                    <span className={`font-bold ${restricted ? "text-dim" : "text-primary"}`}>{count}件</span>
                   </button>
 
                   {/* 移動アクションでチェック済みの場合: 移動先を選ぶ */}
                   {action === "move" && checked && !restricted && (
-                    <div className="px-4 pb-3 pl-12">
-                      <div className="text-xs text-muted mb-1.5">移動先</div>
+                    <div className="pl-9 pb-2">
+                      <div className="px-3 text-xs text-muted mb-1">移動先</div>
                       <RadioGroup<string> label={`${BOX_LABELS[box]}の移動先`} value={selectedDest ?? ""} onChange={(d) => setBoxDest(key, d)}
                         options={MOVE_DEST_BOXES.map(dest => ({ value: dest, label: BOX_LABELS[dest], disabled: dest === box }))} />
-                      {!selectedDest && <div className="text-xs text-pin mt-1.5">移動先を選んでください</div>}
+                      {!selectedDest && <div className="px-3 text-xs text-pin mt-1">移動先を選んでください</div>}
                     </div>
                   )}
                 </div>

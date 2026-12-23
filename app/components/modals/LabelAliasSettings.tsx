@@ -8,7 +8,7 @@ import { checkAliasTag, PlusAliasRow, SendAsLoadNotice } from "./shared";
 import { ACTION_BAR_ICON, RenameIcon, TrashIcon } from "../ui";
 import { IconAction } from "./FilterTool";
 import { DeleteConfirmModal } from "./ConfirmModals";
-import { Button, FIELD_INPUT, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetNavContext, SubSheet } from "../kit";
+import { Button, FIELD_LABEL, FIELD_NOTE, InputField, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetNavContext, SubSheet } from "../kit";
 
 // 設定の「ラベル」「エイリアス」の画面（2026-12-20 本人指示。アカウントごとの設定画面の中に置き、そのアカウントの分だけを出して追加もそのアカウントへ）。一覧を出し、右下の＋ボタン（種類のタブ・フィルターと同じ位置・大きさ）で
 // 追加のモーダルを開く。ラベルは Gmail の labels.create（useGmailLabels の createLabel）、エイリアスは作成の差出人の「エイリアスを指定」と
@@ -89,13 +89,9 @@ function LabelAddModal({ app, account, onClose }: { app: MailAppHook; account: s
     <SubSheet open onClose={onClose} closeSelfOnly label="ラベルを追加" z="z-[65]"
       footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !name.trim()}>{busy ? "追加中…" : "追加"}</Button></SheetFooter>}>
       <div className="px-4 py-3">
-        <div className="text-xs font-bold text-fg-3 mb-1">ラベルの名前</div>
-        <input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} maxLength={LABEL_NAME_MAX} placeholder="新しいラベルの名前" disabled={busy}
-          aria-label="新しいラベルの名前"
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
-          className={FIELD_INPUT} />
-        <div className="text-[11px] text-faint mt-1">「/」で区切ると、純正 Gmail と同じく入れ子のラベルになります</div>
-        {error && <div className="text-[11px] text-danger-fg mt-1 break-all">{error}</div>}
+        <InputField label="ラベルの名前" inputLabel="新しいラベルの名前" value={name} onChange={(v) => { setName(v); setError(null); }} maxLength={LABEL_NAME_MAX}
+          placeholder="新しいラベルの名前" disabled={busy} onEnter={() => void submit()} error={error}
+          footnote="「/」で区切ると、純正 Gmail と同じく入れ子のラベルになります" />
       </div>
     </SubSheet>
   );
@@ -121,13 +117,9 @@ function LabelRenameModal({ app, account, label, onClose }: { app: MailAppHook; 
     <SubSheet open onClose={onClose} closeSelfOnly label="Gmailのラベルを編集" z="z-[65]"
       footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !name.trim()}>{busy ? "変更中…" : "変更"}</Button></SheetFooter>}>
       <div className="px-4 py-3">
-        <div className="text-xs font-bold text-fg-3 mb-1">ラベルの名前</div>
-        <input value={name} onChange={(e) => { setName(e.target.value); setError(null); }} maxLength={LABEL_NAME_MAX} disabled={busy}
-          aria-label="Gmailのラベルの名前"
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }}
-          className={FIELD_INPUT} />
-        <div className="text-[11px] text-faint mt-1">Gmail のラベルの名前が変わり、このラベルが付いたメールもこの名前で表示されます{hasChildren ? "。中に入っているラベルも新しい名前の下に移ります" : ""}</div>
-        {error && <div className="text-[11px] text-danger-fg mt-1 break-all">{error}</div>}
+        <InputField label="ラベルの名前" inputLabel="Gmailのラベルの名前" value={name} onChange={(v) => { setName(v); setError(null); }} maxLength={LABEL_NAME_MAX}
+          disabled={busy} onEnter={() => void submit()} error={error}
+          footnote={`Gmail のラベルの名前が変わり、このラベルが付いたメールもこの名前で表示されます${hasChildren ? "。中に入っているラベルも新しい名前の下に移ります" : ""}`} />
       </div>
     </SubSheet>
   );
@@ -181,9 +173,9 @@ function AliasAddModal({ app, account, onClose }: { app: MailAppHook; account: s
     <SubSheet open onClose={onClose} closeSelfOnly label="エイリアスを追加" z="z-[65]"
       footer={<SheetFooter><Button onClick={submit} disabled={loading || !tag}>追加</Button></SheetFooter>}>
       <div className="px-4 py-3">
-        <div className="text-xs font-bold text-fg-3 mb-1">エイリアス</div>
+        <div className={FIELD_LABEL}>エイリアス</div>
         <PlusAliasRow account={account} tag={tag} onTag={(t) => { setTag(t); setError(null); }} active={!!tag} disabled={loading} error={error} noRadio />
-        <div className="text-[11px] text-faint mt-1">追加したアドレスは、作成・差出人の切り替えの差出人に出て、このアドレス宛てのメールもそのチャットに入ります</div>
+        <div className={FIELD_NOTE}>追加したアドレスは、作成・差出人の切り替えの差出人に出て、このアドレス宛てのメールもそのチャットに入ります</div>
       </div>
     </SubSheet>
   );

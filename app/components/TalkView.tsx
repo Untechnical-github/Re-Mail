@@ -13,7 +13,7 @@ import {
   StarIcon, ImportantIcon, LabelIcon, ReplyArrowIcon,
   ForwardArrowIcon, ReadIcon, FolderIcon, ArchiveIcon, UnarchiveIcon, TrashIcon,
 } from "./ui";
-import { Avatar, Button, CheckMark, Chip, IconButton } from "./kit";
+import { Avatar, Button, CHOICE_HIT, CheckMark, Chip, IconButton } from "./kit";
 import { FindBar } from "./FindBar";
 import { ScrollArrows } from "./ScrollArrows";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
@@ -753,7 +753,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                         {showCheck && (
                           <button type="button" role="checkbox" aria-checked={isSelected} aria-label="このメッセージを選ぶ"
                             onClick={(e) => { e.stopPropagation(); onCheck(e.shiftKey); }}
-                            className={`flex-shrink-0 self-center w-9 h-9 pointer-coarse:w-tap pointer-coarse:h-tap flex items-center justify-center ${isMe ? 'mr-auto' : ''}`}>
+                            className={`${CHOICE_HIT} self-center -m-1 pointer-coarse:m-0 ${isMe ? 'mr-auto' : ''}`}>
                             <CheckMark state={isSelected} />
                           </button>
                         )}

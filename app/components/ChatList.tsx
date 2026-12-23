@@ -10,7 +10,7 @@ import { ScrollArrows } from "./ScrollArrows";
 import { useWheelSlide } from "../hooks/useWheelSlide";
 import { useOverlayInset, overlayInsetTopOf } from "../hooks/useOverlayInset";
 import { ActionBar, ArchiveIcon, GearIcon, PinIcon, PlusIcon, ReadIcon, TrashIcon, UnarchiveIcon, WarningIcon } from "./ui";
-import { Avatar, Badge, Chip, CheckMark, IconButton, Logo } from "./kit";
+import { Avatar, Badge, Chip, CHOICE_HIT, CheckMark, IconButton, Logo } from "./kit";
 import { isShownEmail } from "../lib/visibleBoxes";
 import { latestTabEmail } from "../lib/chatTabEmails";
 import { customTabValue, customTabName } from "../lib/customTabs";
@@ -580,7 +580,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
           {showCheck && (
             <button type="button" role="checkbox" aria-checked={isSelected} aria-label={`${name}を選ぶ`}
               onClick={(e) => { e.stopPropagation(); onCheck(e.shiftKey); }}
-              className="flex-shrink-0 -ml-2 w-9 h-9 pointer-coarse:w-tap pointer-coarse:h-tap flex items-center justify-center">
+              className={`${CHOICE_HIT} -ml-3 -mr-1 pointer-coarse:-ml-2 pointer-coarse:mr-0`}>
               <CheckMark state={isSelected} />
             </button>
           )}

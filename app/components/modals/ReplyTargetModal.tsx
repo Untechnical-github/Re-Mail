@@ -4,7 +4,7 @@ import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
-import { Button, CheckList, FIELD_INPUT, PickField, RadioGroup, RadioMark, SheetFooter, SheetHeader } from "../kit";
+import { Button, CHOICE_HIT, CheckList, FIELD_INPUT, PickField, RadioGroup, RadioMark, SheetFooter, SheetHeader } from "../kit";
 import { MAX_KEYWORD_CHARS } from "../../lib/advancedConditions";
 import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 import { REPLY_SEARCH_TARGETS, REPLY_SEARCH_TARGET_LABELS, replySearchResults, type ReplySearch, type ReplySearchTarget } from "../../lib/replyTargetSearch";
@@ -87,7 +87,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
           type="button" role="radio" aria-checked={isCurrent} aria-label="返信元にする"
           disabled={!selectable}
           onClick={() => { chooseReplyTarget(m); safeBack(); }}
-          className="order-first flex items-center justify-center min-w-9 min-h-9 pointer-coarse:min-w-tap pointer-coarse:min-h-tap flex-shrink-0 disabled:opacity-40"
+          className={`${CHOICE_HIT} order-first`}
         >
           <RadioMark on={isCurrent} />
         </button>
@@ -126,8 +126,8 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
             placeholder="ほかのチャットのメールを検索..."
             className={FIELD_INPUT}
           />
-          {/* ∨の行（項目名が左・値が右）。スマホは縦に1列（横3列では値が入らない） */}
-          <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {/* ∨の行（項目名が左・値が右）。狭い幅でも横3列のまま、値は…で省略して1行にする（2026-12-23 本人指示） */}
+          <div className="mt-2 grid grid-cols-3 gap-2">
             <PickField label="対象" value={pickSummary(draft.targets, REPLY_SEARCH_TARGETS, t => REPLY_SEARCH_TARGET_LABELS[t])}
               footnote="選んだ対象のどれかに含むメールを探します">
               <CheckList<ReplySearchTarget> label="対象" options={REPLY_SEARCH_TARGETS.map(t => ({ value: t, label: REPLY_SEARCH_TARGET_LABELS[t] }))}
