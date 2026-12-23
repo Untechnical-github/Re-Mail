@@ -395,7 +395,7 @@ function TalkSwipeSettings({ app }: { app: MailAppHook }) {
   const prefs = app.state.uiPrefs;
   const mode: TalkSwipe = prefs.talkSwipe || "chat";
   return (
-    <SettingsGroup title="ジェスチャー" footer="メッセージ画面を横にスライドしたときの動作です。チャットを移動：画面の左端から右へスライドで一覧へ戻り、メッセージを右へスライドで返信します。メッセージを操作：メッセージを右・左へスライドして、選んだ操作をします。選べるのは1つだけです">
+    <SettingsGroup title="ジェスチャー" footer="メッセージ画面を横にスライドしたときの動作です。チャットを移動：左へスライドで次の、右へスライドで前のチャットへ移り、画面の左端から右へスライドで一覧へ戻ります。メッセージを操作：メッセージを右・左へスライドして、選んだ操作をします。選べるのは1つだけです">
       <SelectRow icon={<RowIcon name="mail" color="purple" />} title="ジェスチャー" value={mode} options={TALK_SWIPE_CHOICES}
         onChange={(v) => app.actions.setUiPrefs({ talkSwipe: v as TalkSwipe })} />
       <SelectRow icon={<RowIcon name="check" color="blue" />} title="右へスライド" value={prefs.swipeMsgRight || DEFAULT_MSG_SWIPE.right} options={MSG_SWIPE_ACTION_CHOICES}

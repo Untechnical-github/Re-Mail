@@ -33,7 +33,7 @@ import { isReadSyncOn, showsTalkUnreadAccent, showsTalkUnreadBold } from "../lib
 import { DEFAULT_MSG_SWIPE, type MsgSwipeAction } from "../lib/uiPrefs";
 import { mailBodyModeOf } from "../lib/syncedSettings";
 import { cleanseBody } from "../lib/messageParse";
-import { backSwipeEnd, backSwipeOffset, bubbleCornerClass, mailExcerpt, msgSwipeAct, msgSwipeEnd, msgSwipeOffset, REPLY_TRIGGER, replySwipeEnd, replySwipeOffset, talkSwipeOwnerFor, type MsgSwipeAct } from "../lib/talkUi";
+import { adjacentRoom, backSwipeEnd, backSwipeOffset, bubbleCornerClass, chatMoveEnd, chatMoveOffset, mailExcerpt, msgSwipeAct, msgSwipeEnd, msgSwipeOffset, REPLY_TRIGGER, talkSwipeOwnerFor, type MsgSwipeAct } from "../lib/talkUi";
 
 // 指を離したあと、吹き出し・画面が元の位置（または戻る先）へ滑る時間
 const SETTLE_MS = 220;
@@ -41,12 +41,15 @@ const SETTLE_MS = 220;
 const BackIcon = () => <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6"><path d="M15 5l-7 7 7 7" /></svg>;
 const SearchIcon = () => <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clipRule="evenodd" /></svg>;
 
-// 指の動き（吹き出しの右スワイプ＝返信、左端からの右スワイプ＝一覧へ戻る、長押し。設定の「ジェスチャー」が「メッセージを操作」なら吹き出しの右・左スワイプ＝選んだ操作）の途中の値。
+// 指の動き（長押し。設定の「ジェスチャー」が「チャットを移動」なら左端からの右スワイプ＝一覧へ戻る・ほかの横スワイプ＝前後のチャットへ、
+// 「メッセージを操作」なら吹き出しの右・左スワイプ＝選んだ操作）の途中の値。
 // 指の動きごとに描き直さないよう、吹き出し・画面は DOM の style を直接動かす
 type Gesture = {
-  x: number; y: number; left: number; width: number; axis: "x" | "y" | null; owner: "back" | "reply" | "msg" | null;
+  x: number; y: number; left: number; width: number; axis: "x" | "y" | null; owner: "back" | "chat" | "msg" | null;
   lastX: number; lastT: number; velocity: number; offset: number;
   bubbleEl: HTMLElement | null; msgId: string | null; canReply: boolean;
+  // チャットを移動：指を置いた所で使えるか（入力欄・横にスクロールできる中身・文字の選択中は使わない）と、移る先（横に決まったときに決める）
+  canMoveChat: boolean; rooms: { prev: RoomKeyStr | null; next: RoomKeyStr | null } | null;
   // メッセージを操作のとき、そのメールで右・左へのスライドで行う操作（横に決まったときに決める）
   acts: { right: MsgSwipeAct | null; left: MsgSwipeAct | null } | null;
 };
@@ -251,7 +254,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   const selectInput = selectionInput(state.hasMouse);
   // 吹き出しのスワイプ・長押しのメニュー・端からの戻るは、選択モード中は効かせない
   const gestures = state.selectionMode === "none";
-  // 横スライドの動作（設定のメッセージの「ジェスチャー」。既定はチャットを移動＝今までどおり。2026-12-23）
+  // 横スライドの動作（設定のメッセージの「ジェスチャー」。既定はチャットを移動＝前後のチャットへ・左端から一覧へ戻る。2026-12-23）
   const talkSwipe = state.uiPrefs.talkSwipe ?? "chat";
   const msgSwipeRight = state.uiPrefs.swipeMsgRight ?? DEFAULT_MSG_SWIPE.right;
   const msgSwipeLeft = state.uiPrefs.swipeMsgLeft ?? DEFAULT_MSG_SWIPE.left;
@@ -307,6 +310,11 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     const facts = { id: msg.id, labelIds: msg.labelIds, activeChatTab: state.activeChatTab, readSyncOn: isReadSyncOn(state.commonMailSettings) };
     return { right: msgSwipeAct(msgSwipeRight, facts), left: msgSwipeAct(msgSwipeLeft, facts) };
   };
+  // チャットを移動：一覧に今出ている並び（開いているタブ・アドレスのタブ）で、開いているチャットの前・次
+  const chatNeighbors = (): Gesture["rooms"] => {
+    const list = computed.listForChatTab(state.activeChatTab, state.activeAccountTab);
+    return { prev: adjacentRoom(list, state.selectedSender, "prev"), next: adjacentRoom(list, state.selectedSender, "next") };
+  };
   // メッセージを操作で選んだ操作をする。返信・転送はアクションバーの「リプライ」「転送」と同じ、ほかは選択モードのアクションバーと同じ処理（useMailboxActions の runMessageSwipeAction）
   const runMsgSwipe = (msgId: string, act: MsgSwipeAct) => {
     const msg = actions.messageCopy(msgId, state.selectedSender ? actions.roomAccountEmail(state.selectedSender) : undefined);
@@ -351,6 +359,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
       x: t.clientX, y: t.clientY, left: rect.left, width: rect.width, axis: null, owner: null,
       lastX: t.clientX, lastT: performance.now(), velocity: 0, offset: 0,
       bubbleEl, msgId, canReply: !!bubbleEl && !selecting && !inHorizontalScroller(target, bubbleEl), acts: null,
+      canMoveChat: !composerWrapRef.current?.contains(target) && !target.closest("input, textarea, select, [contenteditable]") && !hasTextSelectionIn(main) && !inHorizontalScroller(target, main),
+      rooms: null,
     };
   };
   const onTouchMove = (e: TouchEvent) => {
@@ -364,26 +374,27 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
       g.axis = swipeAxis(dx, dy);
       if (!g.axis) return;
       if (g.axis === "y") { gestureRef.current = null; return; }
-      g.owner = talkSwipeOwnerFor(talkSwipe, { startX: g.x - g.left, dx, onBubble: g.canReply, edgeBack: gestures && state.isMobile, replySwipe: gestures });
+      // 前後のチャットへの移動は、ページ内検索を開いている間は使わない（検索の履歴・位置を残したまま別のチャットへ移らない）
+      g.owner = talkSwipeOwnerFor(talkSwipe, { startX: g.x - g.left, dx, onBubble: g.canReply, edgeBack: gestures && state.isMobile, replySwipe: gestures, chatMove: gestures && !state.findBarOpen && g.canMoveChat });
       if (!g.owner) { gestureRef.current = null; return; }
       if (g.owner === "msg") g.acts = msgSwipeActsOf(g.msgId);
+      if (g.owner === "chat") g.rooms = chatNeighbors();
     }
     const now = performance.now();
     if (now > g.lastT) g.velocity = (t.clientX - g.lastX) / (now - g.lastT);
     g.lastX = t.clientX;
     g.lastT = now;
-    if (g.owner === "reply") {
-      g.offset = replySwipeOffset(dx);
-      moveEl(g.bubbleEl, g.offset, false);
-      showReplyHint(g.bubbleEl, g.offset / REPLY_TRIGGER);
-      return;
-    }
     if (g.owner === "msg") {
       g.offset = msgSwipeOffset(dx, !!g.acts?.right, !!g.acts?.left);
       moveEl(g.bubbleEl, g.offset, false);
       // 操作の無い向きには印を出さない
       showReplyHint(g.bubbleEl, g.offset > 0 && g.acts?.right ? g.offset / REPLY_TRIGGER : 0, "left");
       showReplyHint(g.bubbleEl, g.offset < 0 && g.acts?.left ? -g.offset / REPLY_TRIGGER : 0, "right");
+      return;
+    }
+    if (g.owner === "chat") {
+      g.offset = chatMoveOffset(dx, g.width, !!g.rooms?.prev, !!g.rooms?.next);
+      moveEl(mainRef.current, g.offset, false);
       return;
     }
     g.offset = backSwipeOffset(dx, g.width);
@@ -395,14 +406,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     gestureRef.current = null;
     if (!g || !g.owner) return;
     suppressClickRef.current = true;
-    if (g.owner === "reply") {
-      moveEl(g.bubbleEl, 0, true);
-      showReplyHint(g.bubbleEl, 0);
-      if (replySwipeEnd(g.offset) !== "reply" || !g.msgId) return;
-      const msg = actions.messageCopy(g.msgId, state.selectedSender ? actions.roomAccountEmail(state.selectedSender) : undefined);
-      if (msg) replyTo(msg);
-      return;
-    }
     if (g.owner === "msg") {
       moveEl(g.bubbleEl, 0, true);
       hideSwipeHints(g.bubbleEl);
@@ -412,6 +415,22 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
       return;
     }
     const main = mainRef.current;
+    if (g.owner === "chat") {
+      const dir = chatMoveEnd(g.offset, g.width, g.velocity, !!g.rooms?.prev, !!g.rooms?.next);
+      const dest = dir ? g.rooms?.[dir] : null;
+      if (!dest || !main) { moveEl(main, 0, true); return; }
+      // 画面を指の向きへ滑らせきってから、一覧で押したのと同じ処理で移り（スマホは今のチャットの履歴を置き換え、戻るで一覧へ）、反対側から滑り込ませる
+      const sign = g.offset > 0 ? 1 : -1;
+      moveEl(main, sign * g.width, true);
+      settleTimerRef.current = setTimeout(() => {
+        settleTimerRef.current = null;
+        moveEl(main, -sign * g.width, false);
+        actions.openChat(dest, { replaceHistory: true });
+        void main.offsetWidth;
+        moveEl(main, 0, true);
+      }, SETTLE_MS);
+      return;
+    }
     if (backSwipeEnd(g.offset, g.width, g.velocity) === "back") {
       // 画面を右へ滑らせきってから、戻るボタンと同じ処理で戻る
       moveEl(main, g.width, true);
@@ -424,7 +443,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     const g = gestureRef.current;
     gestureRef.current = null;
     if (!g?.owner) return;
-    if (g.owner === "reply" || g.owner === "msg") { moveEl(g.bubbleEl, 0, true); hideSwipeHints(g.bubbleEl); }
+    if (g.owner === "msg") { moveEl(g.bubbleEl, 0, true); hideSwipeHints(g.bubbleEl); }
     else moveEl(mainRef.current, 0, true);
   };
 
@@ -672,10 +691,10 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                         data-msg-id={email.id}
                         className={`relative flex w-full mb-4 items-end gap-2 cursor-default transition ${isActionGrayedOut ? 'opacity-30 pointer-events-none grayscale' : ''} ${isMe ? 'justify-end' : 'justify-start'}`}
                       >
-                        {/* 右スワイプで出す返信の印（吹き出しの後ろの左端）。メッセージを操作のときは右へスライドの操作の印で、左へスライドの操作の印を右端に出す */}
-                        {talkSwipe !== "none" && (
+                        {/* メッセージを操作のとき、右へスライドの操作の印を吹き出しの後ろの左端に、左へスライドの操作の印を右端に出す */}
+                        {talkSwipe === "message" && (
                           <span data-reply-hint aria-hidden="true" className="absolute left-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-control text-fg flex items-center justify-center opacity-0 pointer-events-none">
-                            {talkSwipe === "message" ? msgSwipeIcon(msgSwipeRight, state.activeChatTab === "archive") : <ReplyArrowIcon className="w-4 h-4" />}
+                            {msgSwipeIcon(msgSwipeRight, state.activeChatTab === "archive")}
                           </span>
                         )}
                         {talkSwipe === "message" && (
