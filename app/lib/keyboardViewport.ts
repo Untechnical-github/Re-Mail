@@ -64,6 +64,18 @@ export function canScrollToward(b: BoxScrollPos, dx: number, dy: number): boolea
   return dx > 0 ? b.scrollLeft > 0 : b.scrollLeft < b.scrollWidth - b.clientWidth - 1;
 }
 
+// ブラウザ（Safari）の端からの戻る・進むスワイプが始まる、画面の左右の端の幅（px）。
+// 指の動きを止める処理（hooks/useKeyboardViewport.ts）が止めると、スクロールできない画面（中身の短い設定の画面など）で戻るスワイプが効かなくなる（2026-12-23 16:18 本人報告）
+export const BROWSER_EDGE_ZONE = 32;
+
+// 画面の端から始めた、ブラウザの戻る・進むスワイプの動きか（startX は指を置いた位置、dx・dy は置いた所からの動き。
+// 左端から右へ＝戻る、右端から左へ＝進む。横の動きが縦より大きいときだけ。縦の動きは止める処理のまま）
+export function isBrowserEdgeSwipe(startX: number, viewportWidth: number, dx: number, dy: number): boolean {
+  if (![startX, viewportWidth, dx, dy].every(Number.isFinite) || Math.abs(dx) <= Math.abs(dy)) return false;
+  if (dx > 0) return startX < BROWSER_EDGE_ZONE;
+  return startX > viewportWidth - BROWSER_EDGE_ZONE;
+}
+
 // キーボードが出る・閉じる・欄にフォーカスした直後に、ブラウザがフォーカスした欄を見せるため文書を動かすのを待つ時間（ms）。
 // これを過ぎて文書が動いていたら 0 に戻す（入力欄の位置がずれたまま残らない）
 export const REVEAL_GRACE_MS = 700;

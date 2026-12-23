@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { ANCESTOR_MAX_DEPTH, KEYBOARD_MIN_HEIGHT, REVEAL_GRACE_MS, canScrollBox, canScrollToward, containsOverscroll, isLockedBox, keyboardViewOf } from "./keyboardViewport";
+import { ANCESTOR_MAX_DEPTH, BROWSER_EDGE_ZONE, KEYBOARD_MIN_HEIGHT, REVEAL_GRACE_MS, canScrollBox, canScrollToward, containsOverscroll, isBrowserEdgeSwipe, isLockedBox, keyboardViewOf } from "./keyboardViewport";
 
 const read = (path: string) => readFileSync(path, "utf8");
 const m = (height: number, extra: Partial<{ layoutHeight: number; offsetTop: number; scale: number }> = {}) =>
@@ -79,6 +79,38 @@ describe("指の動きの向きに枠がまだ動けるか（2026-12-23 00:46 �
   it("ブラウザがフォーカスした欄を見せるのを待つ時間は1秒未満", () => {
     expect(REVEAL_GRACE_MS).toBeGreaterThan(0);
     expect(REVEAL_GRACE_MS).toBeLessThan(1000);
+  });
+});
+
+describe("画面の端からのブラウザの戻る・進むスワイプは止めない（2026-12-23 16:18 本人報告）", () => {
+  const W = 390;
+  it("左端から右へ＝戻る（端の幅の境界値）", () => {
+    expect(isBrowserEdgeSwipe(0, W, 10, 2)).toBe(true);
+    expect(isBrowserEdgeSwipe(BROWSER_EDGE_ZONE - 0.5, W, 10, 2)).toBe(true);
+    expect(isBrowserEdgeSwipe(BROWSER_EDGE_ZONE, W, 10, 2)).toBe(false);
+  });
+  it("右端から左へ＝進む（端の幅の境界値）", () => {
+    expect(isBrowserEdgeSwipe(W - 1, W, -10, 2)).toBe(true);
+    expect(isBrowserEdgeSwipe(W - BROWSER_EDGE_ZONE + 0.5, W, -10, 2)).toBe(true);
+    expect(isBrowserEdgeSwipe(W - BROWSER_EDGE_ZONE, W, -10, 2)).toBe(false);
+  });
+  it("端から内向きでない横の動き・縦の動き（縦横同じも含む）・動いていないときは止める処理のまま", () => {
+    expect(isBrowserEdgeSwipe(5, W, -10, 0)).toBe(false);
+    expect(isBrowserEdgeSwipe(W - 5, W, 10, 0)).toBe(false);
+    expect(isBrowserEdgeSwipe(5, W, 3, 10)).toBe(false);
+    expect(isBrowserEdgeSwipe(5, W, 5, 5)).toBe(false);
+    expect(isBrowserEdgeSwipe(5, W, 0, 0)).toBe(false);
+    expect(isBrowserEdgeSwipe(W / 2, W, 10, 0)).toBe(false);
+  });
+  it("おかしな値のときは端のスワイプとみなさない", () => {
+    expect(isBrowserEdgeSwipe(Number.NaN, W, 10, 0)).toBe(false);
+    expect(isBrowserEdgeSwipe(5, W, Number.POSITIVE_INFINITY, 0)).toBe(false);
+  });
+  it("フックは指の動きを止める前に端のスワイプかを確かめる", () => {
+    const src = read("app/hooks/useKeyboardViewport.ts");
+    const edge = src.indexOf("isBrowserEdgeSwipe(drag.startX");
+    expect(edge).toBeGreaterThan(0);
+    expect(edge).toBeLessThan(src.indexOf("if (!movable) e.preventDefault()"));
   });
 });
 

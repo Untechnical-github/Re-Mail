@@ -8,10 +8,11 @@
 //   閉じたら文書の位置も 0 に戻す（押し上げられたまま入力欄の下に空白を残さない）
 // ・入力欄（本文の欄・件名などの欄も）を指で動かしても画面ごと動かさない（閉じているときも。2026-12-23 00:33・00:46 本人指示）。
 //   外へ伝えない枠（overscroll-behavior: contain）の中はブラウザに任せ、それ以外は指の向きにまだ動ける枠があるときだけ動かす
+//   （画面の左右の端から始めた横の動きは止めない。Safari の戻る・進むスワイプが効かなくなるため。2026-12-23 16:18 本人報告）
 // ・文書が動いたら（キーボードが出る・閉じる・欄にフォーカスした直後でブラウザが欄を見せている間でなければ）すぐ 0 に戻す。
 //   出ているときも閉じているときも、フォーカスが残っていても戻す（入力欄の位置がずれたまま・下に空白が残ったままにしない）
 import { useEffect, type RefObject } from "react";
-import { ANCESTOR_MAX_DEPTH, REVEAL_GRACE_MS, canScrollBox, canScrollToward, containsOverscroll, isLockedBox, keyboardViewOf, type KeyboardView } from "../lib/keyboardViewport";
+import { ANCESTOR_MAX_DEPTH, REVEAL_GRACE_MS, canScrollBox, isBrowserEdgeSwipe, canScrollToward, containsOverscroll, isLockedBox, keyboardViewOf, type KeyboardView } from "../lib/keyboardViewport";
 
 // 文字を入れる欄か（本文の欄は iframe なので、親の文書からは iframe がフォーカスを持つ）
 function isTypingTarget(el: Element | null): boolean {
@@ -109,10 +110,10 @@ export function useKeyboardViewport(rootRef: RefObject<HTMLElement | null>): voi
     // 1本指の動きごとに、最初の touchmove で指の下から上へたどって動きうる枠を集める（毎回祖先の computed style を読まない）。
     // 外へ伝えない枠（overscroll-behavior: contain）の中ならブラウザに任せ、それ以外は指の向きにまだ動ける枠が無ければ止める
     // （入力欄・件名などの欄・スクロールできない所・端に着いた枠から画面ごと動かさない）
-    let drag: { x: number; y: number; boxes: DragBox[] | null; free: boolean } | null = null;
+    let drag: { startX: number; startY: number; x: number; y: number; boxes: DragBox[] | null; free: boolean } | null = null;
     const onTouchStart = (e: TouchEvent) => {
       const t = e.touches[0];
-      drag = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY, boxes: null, free: false } : null;
+      drag = e.touches.length === 1 && t ? { startX: t.clientX, startY: t.clientY, x: t.clientX, y: t.clientY, boxes: null, free: false } : null;
     };
     const collect = (target: EventTarget | null, d: { boxes: DragBox[] | null; free: boolean }) => {
       const boxes: DragBox[] = [];
@@ -141,6 +142,8 @@ export function useKeyboardViewport(rootRef: RefObject<HTMLElement | null>): voi
       drag.x = t.clientX;
       drag.y = t.clientY;
       if (!e.cancelable) return;
+      // 画面の端からの横の動きはブラウザの戻る・進むスワイプに任せる（スクロールできない画面でも戻れるように）
+      if (isBrowserEdgeSwipe(drag.startX, window.innerWidth, t.clientX - drag.startX, t.clientY - drag.startY)) return;
       if (!drag.boxes) collect(e.target, drag);
       if (drag.free) return;
       const movable = (drag.boxes ?? []).some(({ el, overflowX, overflowY }) => canScrollToward({
