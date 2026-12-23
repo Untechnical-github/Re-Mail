@@ -6,6 +6,7 @@ import type { RoomKeyStr } from "../lib/roomKey";
 import { PaneResizer } from "./PaneResizer";
 import { usePaneWidth } from "../hooks/usePaneWidth";
 import { useNavSwipe } from "../hooks/useNavSwipe";
+import { ScrollArrows } from "./ScrollArrows";
 import { useWheelSlide } from "../hooks/useWheelSlide";
 import { useOverlayInset, overlayInsetTopOf } from "../hooks/useOverlayInset";
 import { ActionBar, ArchiveIcon, GearIcon, PinIcon, PlusIcon, ReadIcon, TrashIcon, UnarchiveIcon, WarningIcon } from "./ui";
@@ -114,6 +115,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   const nextTab = swipeKeys ? adjacentTab([...swipeKeys], swipeCurrent, 1) : null;
 
   const tabBarRef = useRef<HTMLDivElement>(null);
+  const chatTabBarRef = useRef<HTMLDivElement>(null);
   const underlineRef = useRef<HTMLDivElement>(null);
   const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const listAreaRef = useRef<HTMLDivElement>(null);
@@ -714,6 +716,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
           {/* 「すべて」とアカウントと自分のアドレスのピル（アカウントごとに主アドレス → エイリアス。横にスクロールできる1行）。
               選んでいるタブの紫のピルは滑って移る（一覧の横スワイプにも指で追随する）。選択モード中は切り替えない */}
           {showAccountTabs && (
+            <div className="relative">
             <div ref={tabBarRef} role="tablist" aria-label="アカウント" className="relative flex gap-2 overflow-x-auto px-3 py-2 cursor-default [scrollbar-width:none]" onClick={(e) => e.stopPropagation()}>
               <div ref={underlineRef} aria-hidden="true" className="absolute top-2 bottom-2 left-0 w-0 rounded-full bg-primary pointer-events-none" />
               {tabs.length > accountTabs.length && (
@@ -752,12 +755,15 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                 );
               })}
             </div>
+            <ScrollArrows scrollerRef={tabBarRef} enabled={state.hasMouse} contentKey={tabs.join("\n")} />
+            </div>
           )}
 
           {/* 種類のチップ（アドレスのピルの下。出ないときはヘッダーの下）。タップで一覧も向きに合わせて滑る。
               選択モード中も切り替えられる。増えて溢れたら横にスクロールできる（一覧の横スワイプとは別の場所なので競合しない）。
               タブの追加・編集・非表示は設定の「タブ」 */}
-          <div role="tablist" aria-label="チャットの種類" className="flex gap-2 overflow-x-auto px-3 pt-1 pb-2 border-b border-line cursor-default [scrollbar-width:none]" onClick={(e) => e.stopPropagation()}>
+          <div className="relative">
+          <div ref={chatTabBarRef} role="tablist" aria-label="チャットの種類" className="flex gap-2 overflow-x-auto px-3 pt-1 pb-2 border-b border-line cursor-default [scrollbar-width:none]" onClick={(e) => e.stopPropagation()}>
             {chatTabs.map(([tab, label]) => {
               const selected = state.activeChatTab === tab;
               return (
@@ -775,6 +781,8 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                 </Chip>
               );
             })}
+          </div>
+          <ScrollArrows scrollerRef={chatTabBarRef} enabled={state.hasMouse} contentKey={chatTabs.map(([tab, label]) => `${tab}\t${label}`).join("\n")} />
           </div>
 
           <ActionBar app={app} isChat={true} overlay="cover" />

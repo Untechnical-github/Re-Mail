@@ -22,6 +22,7 @@ import { emailsForChatTab } from "../lib/chatTabEmails";
 import { isStarred } from "../lib/starred";
 import { anyTalkScrollHide, bandScrollTop, talkBandsOf, talkScrollHideOf } from "../lib/talkBands";
 import { useNavProgress } from "../hooks/useNavProgress";
+import { useWheelSlide } from "../hooks/useWheelSlide";
 import { isImportant, messageUserLabels } from "../lib/gmailLabels";
 import { showsForwardChain, showsRecipients } from "../lib/mailMeta";
 import { MailMetaLine } from "./MailMetaLine";
@@ -356,21 +357,35 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     if (bubbleEl && msgId && selectInput.longPress && !inMsgSelection && !selecting && !target.closest(INTERACTIVE)) {
       longPressRef.current = setTimeout(() => { longPressRef.current = null; onLongPress(msgId, bubbleEl); }, LONG_PRESS_MS);
     }
+    startSlide(t.clientX, t.clientY, target);
+  };
+  // 横スライドの始まり・動き・終わり（指とトラックパッドの2本指〔useWheelSlide.ts〕で共通）
+  const startSlide = (x: number, y: number, eventTarget: EventTarget | null) => {
+    gestureRef.current = null;
+    const main = mainRef.current;
+    if (!main || settleTimerRef.current || !(eventTarget instanceof Element)) return;
+    const target = eventTarget;
+    const bubbleEl = target.closest<HTMLElement>("[data-bubble-id]");
+    const msgId = bubbleEl?.dataset.bubbleId || null;
+    const selecting = !!bubbleEl && hasTextSelectionIn(bubbleEl);
     const rect = main.getBoundingClientRect();
     gestureRef.current = {
-      x: t.clientX, y: t.clientY, left: rect.left, width: rect.width, axis: null, owner: null,
-      lastX: t.clientX, lastT: performance.now(), velocity: 0, offset: 0,
+      x, y, left: rect.left, width: rect.width, axis: null, owner: null,
+      lastX: x, lastT: performance.now(), velocity: 0, offset: 0,
       bubbleEl, msgId, canReply: !!bubbleEl && !selecting && !inHorizontalScroller(target, bubbleEl), acts: null,
       canMoveChat: !composerWrapRef.current?.contains(target) && !target.closest("input, textarea, select, [contenteditable]") && !hasTextSelectionIn(main) && !inHorizontalScroller(target, main),
       rooms: null,
     };
   };
   const onTouchMove = (e: TouchEvent) => {
+    if (!gestureRef.current || e.touches.length !== 1) { clearLongPress(); return; }
+    moveSlide(e.touches[0].clientX, e.touches[0].clientY);
+  };
+  const moveSlide = (x: number, y: number) => {
     const g = gestureRef.current;
-    if (!g || e.touches.length !== 1) { clearLongPress(); return; }
-    const t = e.touches[0];
-    const dx = t.clientX - g.x;
-    const dy = t.clientY - g.y;
+    if (!g) { clearLongPress(); return; }
+    const dx = x - g.x;
+    const dy = y - g.y;
     if (movedBeyondSlop(dx, dy)) clearLongPress();
     if (!g.axis) {
       g.axis = swipeAxis(dx, dy);
@@ -383,8 +398,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
       if (g.owner === "chat") g.rooms = chatNeighbors();
     }
     const now = performance.now();
-    if (now > g.lastT) g.velocity = (t.clientX - g.lastX) / (now - g.lastT);
-    g.lastX = t.clientX;
+    if (now > g.lastT) g.velocity = (x - g.lastX) / (now - g.lastT);
+    g.lastX = x;
     g.lastT = now;
     if (g.owner === "msg") {
       g.offset = msgSwipeOffset(dx, !!g.acts?.right, !!g.acts?.left);
@@ -404,23 +419,26 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   };
   const onTouchEnd = () => {
     clearLongPress();
+    if (endSlide()) suppressClickRef.current = true;
+  };
+  // 横に動かしたら true（指のときは、そのあとに来るクリックを受けない）
+  const endSlide = (): boolean => {
     const g = gestureRef.current;
     gestureRef.current = null;
-    if (!g || !g.owner) return;
-    suppressClickRef.current = true;
+    if (!g || !g.owner) return false;
     if (g.owner === "msg") {
       moveEl(g.bubbleEl, 0, true);
       hideSwipeHints(g.bubbleEl);
       const result = msgSwipeEnd(g.offset, !!g.acts?.right, !!g.acts?.left);
       const act = result === "right" ? g.acts?.right : result === "left" ? g.acts?.left : null;
       if (act && g.msgId) runMsgSwipe(g.msgId, act);
-      return;
+      return true;
     }
     const main = mainRef.current;
     if (g.owner === "chat") {
       const dir = chatMoveEnd(g.offset, g.width, g.velocity, !!g.rooms?.prev, !!g.rooms?.next);
       const dest = dir ? g.rooms?.[dir] : null;
-      if (!dest || !main) { moveEl(main, 0, true); return; }
+      if (!dest || !main) { moveEl(main, 0, true); return true; }
       // 画面を指の向きへ滑らせきってから、一覧で押したのと同じ処理で移り（スマホは今のチャットの履歴を置き換え、戻るで一覧へ）、反対側から滑り込ませる
       const sign = g.offset > 0 ? 1 : -1;
       moveEl(main, sign * g.width, true);
@@ -431,23 +449,36 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
         void main.offsetWidth;
         moveEl(main, 0, true);
       }, SETTLE_MS);
-      return;
+      return true;
     }
     if (backSwipeEnd(g.offset, g.width, g.velocity) === "back") {
       // 画面を右へ滑らせきってから、戻るボタンと同じ処理で戻る
       moveEl(main, g.width, true);
       settleTimerRef.current = setTimeout(() => { settleTimerRef.current = null; moveEl(main, 0, false); actions.exitChat(); }, SETTLE_MS);
     } else moveEl(main, 0, true);
+    return true;
   };
   // ブラウザが指の操作を取り上げた（端末の戻るジェスチャーなど）ときは、動かしたものを元に戻すだけ
   const onTouchCancel = () => {
     clearLongPress();
+    cancelSlide();
+  };
+  const cancelSlide = () => {
     const g = gestureRef.current;
     gestureRef.current = null;
     if (!g?.owner) return;
     if (g.owner === "msg") { moveEl(g.bubbleEl, 0, true); hideSwipeHints(g.bubbleEl); }
     else moveEl(mainRef.current, 0, true);
   };
+  // トラックパッドの2本指の横スライド（マウスのある端末で、設定の「ジェスチャー」が「何もしない」以外のとき、メッセージ画面の上でだけ。
+  // useWheelSlide.ts。2026-12-23 本人指示）。指と同じ処理で、止まったら離したとみなす。クリックは来ないので、あとのクリックは止めない。
+  // 動かすものが無い（選択モード中・チャット未選択・チャットを移動でページ内検索中）ときはブラウザのジェスチャー（戻る・進む）のまま
+  const wheelSlideRef = useWheelSlide(
+    state.hasMouse && gestures && !!state.selectedSender && (talkSwipe === "message" || (talkSwipe === "chat" && !state.findBarOpen)),
+    { start: (x, y, target) => startSlide(x, y, target), move: moveSlide, end: () => { endSlide(); }, cancel: cancelSlide },
+  );
+  // <main> はいつも出しているので、付いたあとに1回だけ渡す
+  useEffect(() => { wheelSlideRef(mainRef.current); }, [wheelSlideRef]);
 
   // ---- ヘッダー ----
   // PC（新しいUI・もともとのUIとも）はチャットを開いている間だけメッセージ画面に「＜」を置く（2026-12-18 本人指示）。
