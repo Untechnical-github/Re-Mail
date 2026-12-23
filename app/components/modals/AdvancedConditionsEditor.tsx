@@ -81,7 +81,7 @@ function NumberRangeField({ label, unit, limit, value, onChange }: { label: stri
     if (next[k] === undefined) delete next[k];
     onChange(next.min === undefined && next.max === undefined ? undefined : next);
   };
-  const field = `${FIELD_SHAPE} w-24`;
+  const field = `${FIELD_SHAPE} w-24 text-center`;
   return (
     <div>
       <div className="text-xs font-bold text-muted mb-1">{label}（{unit}。0〜{limit}）</div>
