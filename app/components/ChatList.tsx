@@ -531,7 +531,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     const stateClass = isActionGrayedOut ? "opacity-30 pointer-events-none grayscale" : "";
     const bgClass = inChatSelection
       ? (isSelected ? "bg-active" : "bg-surface hover:bg-hover")
-      : (isOpened ? "bg-hover" : "bg-surface hover:bg-hover active:bg-hover");
+      : (isOpened ? "bg-active" : "bg-surface hover:bg-hover active:bg-hover");
 
     const senderIdx = computed.senderList.indexOf(sender);
     const onCheck = (shiftKey: boolean) => {
