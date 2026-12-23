@@ -1,28 +1,21 @@
 "use client";
-// 画面のどこかで例外が起きたときに出す画面（エラーバウンダリ）。真っ白な画面や「This page couldn't load」で止めず、
-// 何が起きたかと、次にできること（読み込み直す）を出す（絶対ルール3）
+// 画面のどこかで例外が起きたときの受け皿（エラーバウンダリ）。エラー画面は出さず、自動で読み込み直す（2026-12-24）。
+// 直らないときに無限に読み込み直さないよう、直近の回数が増えるほど待ち時間を延ばす（autoReload.ts）。その間は小さな表示だけ
 import { useEffect } from "react";
 import { logError } from "./lib/safeLog";
-import { Button } from "./components/kit";
+import { planAutoReload } from "./lib/autoReload";
 
-export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function ErrorPage({ error }: { error: Error & { digest?: string } }) {
   useEffect(() => {
     // エラーの中身（メッセージ）は個人情報を含みうるので、safeLog が種類だけを残す
     logError("ui.errorBoundary", {}, error);
+    const timer = window.setTimeout(() => window.location.reload(), planAutoReload(Date.now()));
+    return () => window.clearTimeout(timer);
   }, [error]);
 
   return (
-    <div className="flex h-[100dvh] w-full items-center justify-center bg-app p-4 text-fg-2">
-      <div role="alert" className="w-full max-w-sm rounded-card border border-line bg-surface p-6 text-center shadow-pop">
-        <h1 className="mb-2 text-lg font-bold text-fg">画面の表示で問題が起きました</h1>
-        <p className="mb-5 text-sm leading-relaxed text-fg-3">
-          読み込み直すと直ることがあります。急ぎのメールは、純正の Gmail で確認・送信できます。
-        </p>
-        <div className="flex flex-col gap-2">
-          <Button onClick={() => reset()}>もう一度表示する</Button>
-          <Button variant="secondary" onClick={() => window.location.reload()}>ページを読み込み直す</Button>
-        </div>
-      </div>
+    <div role="status" className="flex h-[100dvh] w-full items-center justify-center bg-app text-sm text-fg-3">
+      読み込み直しています…
     </div>
   );
 }

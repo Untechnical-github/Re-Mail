@@ -709,7 +709,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
           {/* アドレスタブ・種類タブの2行。選択モードのアクションバーはこの2行の上にぴったり重ねる（一覧の位置が動かない）。
               スマホの新しいUIでは、ナビバーと同じように下へスクロールしたらヘッダーの下へ滑り込んで閉じ、
               上へ戻したら出てくる（globals.css の .rm-tab-bar。2026-12-18）。ヘッダーも隠すときは、ヘッダーの分も一緒に上へずらす。
-              選択モード中はアクションバーを操作できるよう閉じない。下の知らせ（読み込めなかったメール・扱えない下書き）もタブバーと一緒に動かす */}
+              選択モード中はアクションバーを操作できるよう閉じない。下の知らせ（読み込めなかったメール）もタブバーと一緒に動かす */}
           <div className={`bg-surface pointer-events-auto ${state.selectionMode === "none" ? "rm-tab-bar" : ""}`}>
           <div className="relative">
           {/* 「すべて」とアカウントと自分のアドレスのピル（アカウントごとに主アドレス → エイリアス。横にスクロールできる1行）。
@@ -796,15 +796,6 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
             </div>
           )}
 
-          {/* Gmail の下書きのうち、チャットに出せないもの（宛先がない・100件を超えた分）。お知らせだけ（Gmail を開くリンクは出さない） */}
-          {Object.entries(state.gmailDraftOrphans).filter(([account]) => actions.isAccountVisible(account)).flatMap(([account, o]) => [
-            o.noRecipient > 0 ? { key: `${account}-none`, account, text: `宛先のない下書きが${o.noRecipient}件あります` } : null,
-            o.more > 0 ? { key: `${account}-more`, account, text: `Re:Mail で扱えない下書きが${o.more}件あります` } : null,
-          ]).filter((x): x is { key: string; account: string; text: string } => !!x).map(x => (
-            <div key={x.key} onClick={(e) => e.stopPropagation()} className="flex items-center gap-2 px-4 min-h-9 pointer-coarse:min-h-tap text-xs text-muted bg-surface-2 border-b border-line">
-              <span className="flex-1 min-w-0 truncate">{x.text}{Object.keys(state.gmailDraftOrphans).length > 1 ? `（${x.account}）` : ""}</span>
-            </div>
-          ))}
           </div>
           </div>
 

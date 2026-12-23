@@ -99,8 +99,6 @@ export function useGmailDraftInbound({
   const core = gmailDrafts.core;
   // チャットごとの「ほかの下書き」（入力欄に出していない Gmail の下書き）
   const [others, setOthers] = useState<Record<string, GmailDraftMeta[]>>({});
-  // アカウントごとの「宛先のない下書き」と「100件を超えて扱えない下書き」の数
-  const [orphans, setOrphans] = useState<Record<string, { noRecipient: number; more: number }>>({});
   // 取った下書きの宛先など（メッセージ ID ごと。変わっていなければ取り直さない）
   const metaCacheRef = useRef(new Map<string, GmailDraftMeta>());
   // 両方で書き換えられたチャットの、Gmail 側の下書き
@@ -464,14 +462,13 @@ export function useGmailDraftInbound({
     }
     // 知らない下書き：出し先のチャットを決める
     const byRoom = new Map<string, { metas: GmailDraftMeta[]; existing: boolean }>();
-    let noRecipient = 0;
     for (const u of plan.unknown) {
       const meta = metas.get(u.draftId);
       if (!meta) continue;
       const addr = draftTargetAddress(meta);
       // Gmail の下書きは From で、どの自分のアドレスのチャットに出すかを決める
       const dest = addr ? latest.current.resolveDirectRoom(addr, account, latest.current.draftOwnAddress(account, meta.from, meta.threadId)) : null;
-      if (!dest) { noRecipient++; continue; }
+      if (!dest) continue;
       const cur = byRoom.get(dest.room) || { metas: [], existing: dest.existing };
       cur.metas.push(meta);
       byRoom.set(dest.room, cur);
@@ -498,7 +495,6 @@ export function useGmailDraftInbound({
       for (const [room, v] of Object.entries(prev)) if (core.accountOf(room).toLowerCase() !== account.toLowerCase()) next[room] = v;
       return { ...next, ...nextOthers };
     });
-    setOrphans(prev => ({ ...prev, [account.toLowerCase()]: { noRecipient, more } }));
     knownMsgIdsRef.current.set(account.toLowerCase(), new Set([...list.data.drafts.map(d => d.messageId), ...extraMsgIds]));
   };
 
@@ -668,8 +664,6 @@ export function useGmailDraftInbound({
     pickerPending: gateOf === "pending" || gateOf === "picking",
     // 隠した入力欄を押したとき
     openPickerFromInput: () => { if (selectedSender && gateOf === "pending") openPicker(selectedSender, undefined, true); },
-    // アカウントごとの「宛先のない下書き」「扱えない下書き」の数
-    orphans,
     // チャットごとの入力欄に出していない Gmail の下書き（チャットの行の「下書きが○件あります」に数える）
     others,
     onSyncResult,
