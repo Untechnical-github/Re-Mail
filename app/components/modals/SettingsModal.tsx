@@ -306,7 +306,7 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
           <SettingsRow icon={<RowIcon name="user" color="purple" />} title="アカウント" desc="ログイン中のアカウントとログアウト" onClick={() => push({ page: "accounts" })} />
           <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知" onClick={() => push({ page: "notifications" })} />
           <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="ホーム" desc="ジェスチャー・タブバー・並び順・チャットの表示（未読の数・下書きの数）・未読のチャット・スクロールで隠す（タブバー）" onClick={() => push({ page: "home" })} />
-          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="チャット" desc="ジェスチャー・受信トレイ以外のメール・本文・固定バー・スクロールで隠す・HTMLメールの画像・メールの表示・リンクプレビュー・既読・未読のメール・送信" onClick={() => push({ page: "message" })} />
+          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="チャット" desc="ジェスチャー・受信トレイ以外のメール・本文・固定バー・スクロールで隠す・HTMLメールの画像・メールの表示（リンクプレビュー含む）・既読・未読のメール・送信" onClick={() => push({ page: "message" })} />
           <SettingsRow icon={<RowIcon name="link" color="orange" />} title="検索" desc="検索結果の開き方" onClick={() => push({ page: "search" })} />
           <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="共通" desc="テーマ・文字サイズ・言語・UI・ナビゲーションバーの表示（未読の数）・スクロールで隠す（全画面のヘッダー・ナビゲーションバー・ブラウザのツールバー）" onClick={() => push({ page: "common" })} />
         </SettingsGroup>
@@ -459,8 +459,7 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
               checked={mailMetaPicked(app.state.commonMailSettings).includes(c.value)}
               onChange={() => app.actions.setCommonMailSetting(mailMetaToggle(app.state.commonMailSettings, c.value))} />
           ))}
-        </SettingsGroup>
-        <SettingsGroup title="リンクプレビュー">
+          {/* リンクプレビュー（2026-12-23 本人指示で独立の欄から「メールの表示」へ移した。保存・既定オフは変えない。§13.18） */}
           <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
         </SettingsGroup>
         {/* 既読：Gmail の既読と同じ（UNREAD ラベル）。既定はオフ（開いただけでは既読にしない）。2026-12-22 本人指示で「Gmail でも既読にする」の∨（チェックボックス）を
