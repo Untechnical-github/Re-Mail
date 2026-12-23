@@ -549,6 +549,10 @@ function CommonSettings({ app }: { app: MailAppHook }) {
             desc={uiVariant === "original" ? "ナビゲーションバーを表示するときだけ使えます" : "オフにすると、画面の下端に貼り付いたバーになります（スマホ）"}
             checked={app.state.uiPrefs.navGlass !== false} disabled={uiVariant === "original"} className={uiVariant === "original" ? "opacity-50" : undefined}
             onChange={(on) => app.actions.setUiPrefs({ navGlass: on })} />
+          {/* 2026-12-23 本人指示：オフのときの画面は未定のため、いまは値を保存するだけ（表示はオンと同じ） */}
+          <ToggleRow icon={<RowIcon name="check" color="blue" />} title="ラジオボタンとチェックボックスを表示する"
+            checked={app.state.uiPrefs.showChoiceMarks !== false}
+            onChange={(on) => app.actions.setUiPrefs({ showChoiceMarks: on })} />
         </SettingsGroup>
         {/* ナビゲーションバーのホームの未読の数（ナビゲーションバーはどの画面にも出るので、22:22 の本人指示でホームから移した。既定は出さない） */}
         <SettingsGroup title="ナビゲーションバーの表示" footer="チャットの「既読」で Gmail と既読を同期しているときだけ表示します">

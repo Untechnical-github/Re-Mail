@@ -172,6 +172,15 @@ describe("画面のつなぎ", () => {
     expect(read("app/components/NavBar.tsx")).toContain("state.uiPrefs.navGlass === false");
   });
 
+  it("ラジオボタンとチェックボックスを表示するトグルは共通にあり、既定オンで値を保存するだけ。返信元は左のラジオボタンで選ぶ", () => {
+    expect(sanitizeUiPrefs({ showChoiceMarks: false })).toEqual({ showChoiceMarks: false });
+    expect(sanitizeUiPrefs({ showChoiceMarks: "no" })).toEqual({});
+    expect(read("app/components/modals/SettingsModal.tsx")).toContain("checked={app.state.uiPrefs.showChoiceMarks !== false}");
+    const modal = read("app/components/modals/ReplyTargetModal.tsx");
+    expect(modal).toContain("<RadioMark on={isCurrent} />");
+    expect(modal).not.toContain("          選択\n");
+  });
+
   // 22:22 本人指示：ナビゲーションバーのホームの未読の数は共通へ。共通のヘッダーのスクロールで隠すは検索・設定の画面のヘッダーにも効かせる
   it("ナビゲーションバーの未読の数は共通にあり、ヘッダーを隠すのは検索・設定のヘッダーにも効く", () => {
     const s = read("app/components/modals/SettingsModal.tsx");

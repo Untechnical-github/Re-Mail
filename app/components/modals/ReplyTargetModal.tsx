@@ -4,7 +4,7 @@ import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
-import { Button, CheckList, FIELD_INPUT, PickField, RadioGroup, SheetFooter, SheetHeader } from "../kit";
+import { Button, CheckList, FIELD_INPUT, PickField, RadioGroup, RadioMark, SheetFooter, SheetHeader } from "../kit";
 import { MAX_KEYWORD_CHARS } from "../../lib/advancedConditions";
 import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 import { REPLY_SEARCH_TARGETS, REPLY_SEARCH_TARGET_LABELS, replySearchResults, type ReplySearch, type ReplySearchTarget } from "../../lib/replyTargetSearch";
@@ -22,7 +22,7 @@ const CHAT_MORE_STEP = 10;
 const BOX_KEYS = (Object.keys(SEARCH_BOX_LABELS) as BoxKey[]).filter(k => k !== "sent");
 
 export function ReplyTargetModal({ app }: { app: MailAppHook }) {
-  const { selectedSender, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent } = app.state;
+  const { selectedSender, replyToMessage, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent } = app.state;
   const { safeBack, openEmailModal, chooseReplyTarget, roomAccountEmail, roomDisplayName } = app.actions;
   const { allUniqueEmails, groupedEmails, contactDirectory, roomOfEmail, groupReplyPools } = app.computed;
   const account = selectedSender ? roomAccountEmail(selectedSender) : "";
@@ -73,6 +73,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
     // 送信直後でまだ Gmail の ID が無いメール・読み込めていないメールは返信元にできない（スレッドと引用が作れないため）
     const selectable = !m.id.startsWith("fake-");
     const room = roomOfEmail(m);
+    const isCurrent = replyToMessage?.id === m.id;
     return (
       <div key={m.id} className="flex items-center gap-2 p-2 hover:bg-surface rounded">
         <div className="flex-1 min-w-0 text-sm">
@@ -83,11 +84,12 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
           {!selectable && <div className="text-[11px] text-faint">送信直後・読み込めていないメールは選べません</div>}
         </div>
         <button
+          type="button" role="radio" aria-checked={isCurrent} aria-label="返信元にする"
           disabled={!selectable}
           onClick={() => { chooseReplyTarget(m); safeBack(); }}
-          className="px-4 min-h-9 pointer-coarse:min-h-tap bg-primary hover:bg-primary-strong text-white text-xs font-bold rounded-full flex-shrink-0 disabled:bg-control disabled:text-muted"
+          className="order-first flex items-center justify-center min-w-9 min-h-9 pointer-coarse:min-w-tap pointer-coarse:min-h-tap flex-shrink-0 disabled:opacity-40"
         >
-          選択
+          <RadioMark on={isCurrent} />
         </button>
         <button onClick={() => openEmailModal(m)} className="px-4 min-h-9 pointer-coarse:min-h-tap bg-sunken hover:bg-active text-fg-2 text-xs font-bold rounded-full flex-shrink-0">詳細</button>
       </div>
