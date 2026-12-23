@@ -432,7 +432,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
                 {participants.map(p => candidateRow(p.address, selectedIdOfAddress(p.address),
                   <Checkbox checked={isCheckedAddress(p.address)} className="flex-1 min-w-0"
                     onChange={(on) => on ? addSelected(p.address, roles[p.address] || p.role) : uncheckAddress(p.address)}
-                    label={<>{p.name || p.address}<span className="block text-[11px] text-faint break-all">{p.name ? `${p.address}・` : ""}元は {p.role === "cc" ? "Cc" : "To"}</span></>} />
+                    label={<span className="break-all">{p.name || p.address}<span className="block text-[11px] text-faint">{p.name ? `${p.address}・` : ""}元は {p.role === "cc" ? "Cc" : "To"}</span></span>} />
                 ))}
               </div>
             </div>
@@ -468,7 +468,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
               {filteredContacts.map(c => candidateRow(c.room, selectedIdOfAddress(c.address),
                 <Checkbox checked={isCheckedAddress(c.address)} className="flex-1 min-w-0"
                   onChange={(on) => on ? addSelected(c.room) : uncheckAddress(c.address)}
-                  label={<>{c.label}{c.address && c.address !== c.label.toLowerCase() && <span className="block text-[11px] text-faint break-all">{c.address}</span>}</>} />
+                  label={<span className="break-all">{c.label}{c.address && c.address !== c.label.toLowerCase() && <span className="block text-[11px] text-faint">{c.address}</span>}</span>} />
               ))}
             </div>
             {filteredContacts.length === 0 && !newAddressCandidate && (
