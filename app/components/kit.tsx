@@ -360,13 +360,30 @@ export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]",
 
 // 1行の入力欄の見た目（どの画面の入力欄もこれに揃える。高さ48px・文字16px・丸い形・フォーカスの輪。2026-12-20 本人指示で全入力欄を同じ形・同じ高さに）。
 // FIELD_SHAPE は幅を決めない形だけ（数の欄など幅の狭い欄に使う）。FIELD_BOX は前に文字を置く欄の外枠（中の input は枠なし・背景なし）。
-// FIELD_PICK は選択肢を選ぶ∨の欄（Select・PickField・DatePicker。幅を決めない形だけは FIELD_PICK_SHAPE）。高さ・丸み・文字の大きさ・余白・背景は入力欄と同じ FIELD_BASE（2026-12-21 本人指示で入力欄と∨の欄を揃える）
 const FIELD_BASE = "min-w-0 bg-sunken text-base text-fg-2 px-4 min-h-12 rounded-full";
 export const FIELD_SHAPE = `${FIELD_BASE} focus:outline-none focus:ring-2 focus:ring-primary`;
 export const FIELD_INPUT = `w-full ${FIELD_SHAPE}`;
 export const FIELD_BOX = `${FIELD_BASE} flex items-center focus-within:ring-2 focus-within:ring-primary`;
-export const FIELD_PICK_SHAPE = `${FIELD_BASE} flex items-center justify-between gap-2 text-left transition hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40`;
+// ∨・トグルの要素は設定画面の行の形（2026-12-23 本人指示で全画面を統一。例外なし）：カード（ROW_CARD）と、行の高さ56px・横の余白（ROW_SIZE。設定画面の行 ROW_BODY も同じ数値）。
+// FIELD_PICK は選択肢を選ぶ∨の欄（Select・PickField・DatePicker・MultiPickRow・送信スペースの差出人・宛先・返信元。幅を決めない形だけは FIELD_PICK_SHAPE。中身は PickRowText）
+export const ROW_CARD = "bg-surface rounded-card border border-line";
+const ROW_SIZE = "min-h-[56px] px-4";
+export const FIELD_PICK_SHAPE = `min-w-0 ${ROW_CARD} ${ROW_SIZE} flex items-center gap-3 text-left transition hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40`;
 export const FIELD_PICK = `w-full ${FIELD_PICK_SHAPE}`;
+// ∨の欄の中身：項目名を左（折り返さない）、値を右に1行で（入らなければ…で省略し複数行にしない）、右端に∨。設定画面の行と同じ文字（項目名 text-sm font-medium text-fg、値 text-sm text-muted）。
+// label が無いとき（Select）は値だけ。lead は値の前に置くもの（差出人のアイコン・日付のカレンダー）
+export function PickRowText({ label, value, lead, valueClassName, open }: { label?: ReactNode; value: ReactNode; lead?: ReactNode; valueClassName?: string; open?: boolean }) {
+  return (
+    <>
+      {label !== undefined && <span className="flex-shrink-0 whitespace-nowrap text-sm font-medium text-fg">{label}</span>}
+      <span className={cx("flex-1 min-w-0 flex items-center gap-2 text-sm text-muted", label !== undefined && "justify-end")}>
+        {lead}
+        <span className={cx("min-w-0 truncate", valueClassName)}>{value}</span>
+      </span>
+      <ChevronDown open={open} />
+    </>
+  );
+}
 // 複数行の欄（署名・自動返信の本文）。文字の大きさ・余白・背景・フォーカスの輪は1行の欄と同じで、丸みだけ行が増えても崩れない角丸にする
 export const FIELD_AREA = "w-full min-w-0 bg-sunken text-base text-fg-2 px-4 py-3 min-h-12 rounded-3xl focus:outline-none focus:ring-2 focus:ring-primary";
 
@@ -480,11 +497,7 @@ export function MultiPickRow({ label, value, children, footnote }: { label: stri
     <>
       <button ref={buttonRef} type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
         className={FIELD_PICK}>
-        <span className="font-bold">{label}</span>
-        <span className="flex items-center gap-2 min-w-0 text-muted">
-          <span className="truncate">{value}</span>
-          <ChevronDown />
-        </span>
+        <PickRowText label={label} value={value} />
       </button>
       {open && (
         <Sheet onClose={close} label={label} z="z-[95]" page portal>
@@ -500,11 +513,11 @@ export function MultiPickRow({ label, value, children, footnote }: { label: stri
   );
 }
 
-// ---- ∨[値] の選択（検索の条件。2026-12-16）。見出しを上に置き、その下の∨を押すと MultiPickRow と同じ「モーダルの上のモーダル」で選ぶ ----
+// ---- 項目名と∨[値] の選択（検索の条件。2026-12-16）。設定画面の行のように項目名を左・値を右に出し（2026-12-23 本人指示）、押すと MultiPickRow と同じ「モーダルの上のモーダル」で選ぶ ----
 // × と「決定」はこのモーダルだけを閉じる（下の検索は閉じない）。選ぶとすぐ反映する。children に関数を渡すと閉じる関数を受け取り、下の「決定」は出さない（入力欄の無いラジオは選ぶと閉じる）。通常の要素を渡すと「決定」を出す（チェックボックス・入力欄を含むもの）。
-// heading が false なら見出しを出さない（キーワードの欄の下の対象・含む／含まない）。∨の欄は入力欄と同じ形（FIELD_PICK）
-export function PickField({ label, value, children, footnote, heading = true, className }: {
-  label: string; value: string; children: ReactNode | ((close: () => void) => ReactNode); footnote?: ReactNode; heading?: boolean; className?: string;
+// ∨の欄は設定画面の行の形（FIELD_PICK）。footnote は選ぶモーダルの中の注記
+export function PickField({ label, value, children, footnote, className }: {
+  label: string; value: string; children: ReactNode | ((close: () => void) => ReactNode); footnote?: ReactNode; className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -512,11 +525,9 @@ export function PickField({ label, value, children, footnote, heading = true, cl
   useBackCloses(open, close, !!useContext(SheetNavContext));
   return (
     <div className={className}>
-      {heading && <div className="text-xs font-bold text-muted mb-1">{label}</div>}
       <button ref={buttonRef} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${value}`} onClick={() => setOpen(true)}
         className={FIELD_PICK}>
-        <span className="min-w-0 truncate">{value}</span>
-        <ChevronDown />
+        <PickRowText label={label} value={value} />
       </button>
       {open && (
         <Sheet onClose={close} label={label} z="z-[95]" page portal>
@@ -567,7 +578,7 @@ export function CheckList<T extends string>({ options, picked, onToggle, label, 
 }
 
 // ---- 選択（ドロップダウンの代わり。押すとスマホは下からのシート、PC はボタンの下に一覧を出す。searchable なら両方とも検索できるシート） ----
-// ボタンは入力欄と同じ形（FIELD_PICK）。一覧は選んでいるものを左のラジオボタンで示す
+// ボタンは∨の欄の形（FIELD_PICK。項目名は出さず値だけ）。一覧は選んでいるものを左のラジオボタンで示す
 export function Select<T extends string>({ value, options, onChange, label, disabled, className, searchable = false }: { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label: string; disabled?: boolean; className?: string; searchable?: boolean }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -632,8 +643,7 @@ export function Select<T extends string>({ value, options, onChange, label, disa
       <button ref={buttonRef} type="button" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined} aria-label={label}
         onClick={() => (open ? close() : openList())} onKeyDown={onKeyDown}
         className={FIELD_PICK}>
-        <span className="min-w-0 truncate">{current?.label ?? ""}</span>
-        <ChevronDown open={open} />
+        <PickRowText value={current?.label ?? ""} open={open} />
       </button>
       {open && modal && <OptionSheet label={label} options={options} value={value} onChange={onChange} onClose={close} searchable={searchable} />}
       {open && !modal && (
@@ -724,15 +734,13 @@ export function CollapsibleSection({ title, desc, icon, color, open, onToggle, d
   title: string; desc: string; icon: RowIconName; color: RowIconColor; open: boolean; onToggle: () => void; disabled?: boolean; className?: string; children: ReactNode;
 }) {
   return (
-    <div className={cx("bg-surface rounded-card border border-line overflow-hidden", className)}>
+    <div className={cx(ROW_CARD, "overflow-hidden", className)}>
+      {/* 見出しの行は設定画面の行と同じ大きさ（アイコン・項目名・説明・∨。高さ56px以上。2026-12-23 本人指示） */}
       <button type="button" aria-expanded={open} onClick={onToggle} disabled={disabled}
-        className="w-full flex items-center gap-3 px-4 py-3 text-left transition hover:bg-hover focus-visible:bg-hover disabled:opacity-40 disabled:pointer-events-none">
-        <span className="[&>span]:w-11! [&>span]:h-11! [&>span]:rounded-full! [&_svg]:w-6! [&_svg]:h-6!"><RowIcon name={icon} color={color} /></span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-base font-bold text-fg">{title}</span>
-          <span className="block text-xs text-faint leading-relaxed mt-0.5">{desc}</span>
-        </span>
-        <svg aria-hidden="true" viewBox="0 0 20 20" className={`w-5 h-5 flex-shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8l5 5 5-5" /></svg>
+        className={cx(ROW_BODY, "transition hover:bg-hover focus-visible:bg-hover disabled:opacity-40 disabled:pointer-events-none")}>
+        <RowIcon name={icon} color={color} />
+        <RowText title={title} desc={desc} />
+        <ChevronDown open={open} />
       </button>
       <div className={open ? "space-y-4 px-4 pb-4 pt-1 border-t border-line" : "hidden"}>{children}</div>
     </div>
@@ -741,7 +749,7 @@ export function CollapsibleSection({ title, desc, icon, color, open, onToggle, d
 export const ChevronDown = ({ open = false }: { open?: boolean }) => <svg aria-hidden="true" viewBox="0 0 16 16" className={cx("w-4 h-4 flex-shrink-0 text-faint transition-transform", open && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6l5 5 5-5" /></svg>;
 
 type RowBase = { icon?: ReactNode; title: ReactNode; desc?: ReactNode; danger?: boolean; disabled?: boolean; className?: string };
-const ROW_BODY = "w-full flex items-center gap-3 min-h-[56px] px-4 py-2 text-left";
+const ROW_BODY = `w-full flex items-center gap-3 ${ROW_SIZE} py-2 text-left`;
 function RowText({ title, desc, danger }: Pick<RowBase, "title" | "desc" | "danger">) {
   return (
     <span className="min-w-0 flex-1">
@@ -778,6 +786,10 @@ export function ToggleRow({ icon, title, desc, checked, onChange, disabled, clas
       <SwitchMark checked={checked} disabled={disabled} />
     </button>
   );
+}
+// カードに入れた1行のトグル（設定のグループの外に1つだけ置くトグル。作成画面の「連絡先のラベルに追加」、フィルターの「Google Chatを除外する」。2026-12-23）
+export function ToggleCard({ className, ...row }: RowBase & { checked: boolean; onChange: (next: boolean) => void }) {
+  return <div className={cx(ROW_CARD, "overflow-hidden", className)}><ToggleRow {...row} /></div>;
 }
 // 選ぶ行（右に今の値。押すと選択肢のシート＝新たにモーダルが出るので右端は ∨。searchable なら検索できる）
 export function SelectRow<T extends string>({ icon, title, desc, value, options, onChange, label, disabled, searchable, className }: RowBase & { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label?: string; searchable?: boolean }) {
@@ -902,12 +914,9 @@ export function DatePicker({ value, onChange, label, min, max, placeholder = "�
     <>
       <button ref={buttonRef} type="button" disabled={disabled} aria-haspopup="dialog" aria-label={`${label}：${text || placeholder}`} onClick={() => setOpen(true)}
         className={cx(FIELD_PICK, className)}>
-        <span className={cx("min-w-0 truncate", !text && "text-faint")}>{text || placeholder}</span>
-        <span className="flex items-center gap-1 flex-shrink-0">
-          <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ROW_ICON_PATHS.calendar} /></svg>
-          {/* 押すと新たにモーダルが出るので ∨（2026-12-18 統一） */}
-          <ChevronDown />
-        </span>
+        {/* 項目名を左、日付を右に。押すと新たにモーダルが出るので ∨（2026-12-18 統一） */}
+        <PickRowText label={label} value={text || placeholder} valueClassName={text ? undefined : "text-faint"}
+          lead={<svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ROW_ICON_PATHS.calendar} /></svg>} />
       </button>
       {open && (
         <Sheet onClose={close} label={label} z="z-[95]" portal>

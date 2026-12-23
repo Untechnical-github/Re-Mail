@@ -95,19 +95,20 @@ describe("検索画面の並び（見出しの下に∨[値]）", () => {
   // キーワードの欄・対象・含む／含まないは部品 SearchKeywordBlock（検索画面とタブの条件で共通。2026-12-18）
   const v = s.slice(s.indexOf('<SheetHeader title="検索" />'), s.indexOf("検索結果専用画面")) + ed.slice(ed.indexOf("export function SearchKeywordBlock"), ed.indexOf("export function SearchConditionForm"));
   const form = ed.slice(ed.indexOf("// ---- 検索画面の条件"), ed.indexOf("export function ConditionSetList"));
-  it("「キーワード」の見出しの下に欄、その下に∨[対象]と∨[含む／含まない]。アドレス・タブは見出しの下に∨", () => {
+  it("「キーワード」の見出しの下に欄、その下に∨の行［対象］と［含む／含まない］。アドレス・タブも∨の行", () => {
     const kw = v.indexOf(">キーワード</div>");
     expect(kw).toBeGreaterThan(0);
     expect(v.indexOf('aria-label="キーワード"')).toBeGreaterThan(kw);
-    expect(v.indexOf('<PickField heading={false} label="対象"')).toBeGreaterThan(v.indexOf('aria-label="キーワード"'));
-    expect(v.indexOf('<PickField heading={false} label="含む／含まない"')).toBeGreaterThan(v.indexOf('label="対象"'));
+    expect(v.indexOf('<PickField label="対象"')).toBeGreaterThan(v.indexOf('aria-label="キーワード"'));
+    expect(v.indexOf('<PickField label="含む／含まない"')).toBeGreaterThan(v.indexOf('label="対象"'));
     expect(v).toContain('<SearchKeywordBlock ');
     expect(v).toContain('<PickField label="アドレス"');
     expect(v).toContain('<PickField label="タブ"');
-    // PickField は見出し（label）を∨の上に出す
+    // PickField は項目名（label）を∨の行の左に出す（上の見出しは無い。2026-12-23）
     const kit = read("app/components/kit.tsx");
     const pick = kit.slice(kit.indexOf("export function PickField"), kit.indexOf("export function CheckList"));
-    expect(pick.indexOf("{heading && <div")).toBeLessThan(pick.indexOf("<button"));
+    expect(pick).toContain("<PickRowText label={label} value={value} />");
+    expect(pick).not.toContain("heading");
   });
   it("対象・アドレス・タブはチェックボックスの複数選択で、「すべて」「指定しない」の選択肢は無い", () => {
     for (const l of ["対象", "アドレス", "タブ"]) expect(v).toContain(`<CheckList label="${l}"`);

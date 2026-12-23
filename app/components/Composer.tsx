@@ -8,7 +8,7 @@ import type { MailAppHook } from "../hooks/useMailApp";
 import { getFileIcon, formatFileSize, PaperclipIcon, SendIcon } from "./ui";
 import { summarizeRecipients } from "../lib/composeRecipients";
 import { replySubjectEdited, replySubjectFor } from "../lib/replyCompose";
-import { Button, ChevronDown } from "./kit";
+import { Button, FIELD_INPUT, FIELD_PICK, PickRowText } from "./kit";
 
 // 書式付きの入力欄は、チャットを開いたときに読み込む（最初の表示を遅くしない）
 const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.ComposeEditor), { ssr: false, loading: () => <div className="flex-1 h-8" /> });
@@ -19,9 +19,8 @@ const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.Compos
 // 書式のツールバー（「Aa」で開くすべての書式）を出すか。2026-12-14 に一旦やめた（README §14.4）。部品（ComposeEditor の fullBar）は残してある。
 // 貼り付けた書式（太字・リンク・箇条書きなど）は、今までどおり安全化して残し、HTML パートとして送る
 const FORMAT_TOOLBAR_ENABLED = false;
-// 送信スペースの欄（差出人・宛先・返信元の∨と件名の入力）の枠・丸み・文字の大きさ・背景。画面を取らないようほかの画面の欄（FIELD_INPUT）より低いまま、
-// この4つは同じにする（2026-12-21 本人指示で入力欄と∨の欄を揃える。∨の欄は小さい文字だった）
-const COMPOSE_FIELD_FRAME = "bg-surface rounded-xl text-sm mb-1.5 border border-line";
+// 送信スペースの欄：差出人・宛先・返信元はほかの画面の∨の欄と同じ形（FIELD_PICK・PickRowText。項目名を左、値を右に1行）、件名はほかの画面の入力欄と同じ形（FIELD_INPUT）。
+// 2026-12-23 本人指示で全画面の入力欄・∨の欄を統一（それまでは画面を取らないよう低い独自の枠だった）
 
 // 送信取り消しの帯：「n秒後に送信します」と「取り消す」。秒は1秒ごとに数え直す
 function SendUndoBanner({ until, onCancel }: { until: number; onCancel: () => void }) {
@@ -82,18 +81,17 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                           actions.setModal({ type: "select_send_account", targetMode: "current_chat", targets: [] });
                           window.history.pushState({ action: "modal" }, "", window.location.href);
                         }}
-                        className={`w-full flex items-center gap-2 ${COMPOSE_FIELD_FRAME} text-fg-3 min-h-10 px-3 py-1.5 text-left transition ${canSwitch ? "hover:bg-hover" : "cursor-default"}`}
+                        className={`${FIELD_PICK} mb-1.5 ${canSwitch ? "" : "cursor-default disabled:opacity-100! hover:bg-surface!"}`}
                       >
-                        <span className="text-muted flex-shrink-0">差出人:</span>
-                        {/* eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ） */}
-                        <img src={profile?.picture || `/api/avatar?name=${encodeURIComponent(profile?.name || from.account)}`} alt="" referrerPolicy="no-referrer" className="w-5 h-5 rounded-full flex-shrink-0" />
-                        <span className="flex-1 min-w-0 break-all" title={from.address}>
-                          {/* 差出人の表示名がアカウントの名前と同じ（主アドレス・プラスエイリアスなど）なら、名前は1回だけ出す */}
+                        {/* 差出人の表示名がアカウントの名前と同じ（主アドレス・プラスエイリアスなど）なら、名前は1回だけ出す。長いときは…で省略（全体は title） */}
+                        <PickRowText label="差出人" lead={
+                          // eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ）
+                          <img src={profile?.picture || `/api/avatar?name=${encodeURIComponent(profile?.name || from.account)}`} alt="" referrerPolicy="no-referrer" className="w-5 h-5 rounded-full flex-shrink-0" />
+                        } value={<span title={from.address}>
                           {profile?.name && profile.name.trim() !== (from.displayName || "").trim() && <span className="font-bold text-fg-2 mr-1">{profile.name}</span>}
                           {from.displayName ? `${from.displayName} <${from.address}>` : from.address}
                           {from.isAlias && <span className="text-faint">（{from.account} のエイリアス）</span>}
-                        </span>
-                        <ChevronDown />
+                        </span>} />
                       </button>
                     );
                   })()}
@@ -105,7 +103,6 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                   )}
                   {/* 宛先：押すと「宛先」モーダルを直接開く（2026-12-20 本人指示）。中身は作成の宛先画面と同じで、候補はチェックボックス */}
                   {showComposeExtras && (
-                    <div className={`${COMPOSE_FIELD_FRAME} text-fg-3`}>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -113,19 +110,14 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                           actions.setModal({ type: "select_recipients", targetMode: "current_chat", targets: [] });
                           window.history.pushState({ action: "modal" }, "", window.location.href);
                         }}
-                        className="w-full flex items-center gap-2 min-h-10 px-3 py-1.5 text-left hover:bg-hover rounded-xl transition"
+                        className={`${FIELD_PICK} mb-1.5`}
                         title="押すと宛先を追加します"
                       >
-                        <span className="text-muted flex-shrink-0">宛先:</span>
-                        <span className={`flex-1 min-w-0 break-all ${noRecipients ? "text-danger-fg font-bold" : ""}`}>
-                          {noRecipients ? "宛先がありません" : summarizeRecipients(state.recipients)}
-                        </span>
-                        <ChevronDown />
+                        <PickRowText label="宛先" value={noRecipients ? "宛先がありません" : summarizeRecipients(state.recipients)} valueClassName={noRecipients ? "text-danger-fg font-bold" : undefined} />
                       </button>
-                    </div>
                   )}
                   {showComposeExtras && (
-                  <div className={`flex items-center ${COMPOSE_FIELD_FRAME} text-fg-3`}>
+                  <div className="relative mb-1.5">
                     {/* 欄を押すと返信元を選ぶ画面を開く */}
                     <button
                       type="button"
@@ -135,25 +127,23 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                         actions.setModal({ type: "select_reply_target", targetMode: "current_chat", targets: [] });
                         window.history.pushState({ action: "modal" }, "", window.location.href);
                       }}
-                      className="flex-1 min-w-0 flex items-center gap-2 min-h-10 px-3 py-1.5 text-left hover:bg-hover rounded-xl transition"
+                      className={`${FIELD_PICK} ${state.replyToMessage ? "pr-14" : ""}`}
                     >
-                      <span className="text-muted flex-shrink-0">返信元:</span>
-                      <span className={`truncate flex-1 ${state.replyToMessage ? "" : "text-faint"}`}>
-                        {state.replyToMessage ? (state.replyToMessage.subject || state.replyToMessage.snippet || "(件名なし)") : "なし（新しいメール）"}
-                      </span>
-                      <ChevronDown />
+                      <PickRowText label="返信元" value={state.replyToMessage ? (state.replyToMessage.subject || state.replyToMessage.snippet || "(件名なし)") : "なし（新しいメール）"}
+                        valueClassName={state.replyToMessage ? undefined : "text-faint"} />
                     </button>
+                    {/* × は∨の右、行の中に重ねる（ボタンを入れ子にしない） */}
                     {state.replyToMessage && (
                       <button title="返信元を外す" onClick={(e) => {
                         e.stopPropagation();
                         // 引用と、返信元を選んだときに自動で入れた件名（Re: 元の件名）も一緒に消す。自分で書き換えた件名は残す
                         actions.clearReplyTarget();
-                      }} aria-label="返信元を外す" className="font-bold w-10 h-10 rounded-full hover:bg-hover hover:text-fg flex-shrink-0">×</button>
+                      }} aria-label="返信元を外す" className="absolute right-2 top-1/2 -translate-y-1/2 font-bold w-10 h-10 rounded-full text-fg-3 hover:bg-hover hover:text-fg">×</button>
                     )}
                   </div>
                   )}
                   {/* 件名。返信元を選んでいても変えられる（2026-12-20 本人指示。選ぶと「Re: 元の件名」が入る。空のまま送ると「Re: 元の件名」） */}
-                  {showComposeExtras && <input type="text" placeholder={state.replyToMessage ? replySubjectFor(state.replyToMessage.subject || "") : "件名 (省略可)"} aria-label="件名" value={state.replySubject} onChange={(e) => actions.setReplySubject(e.target.value)} onClick={(e) => e.stopPropagation()} className={`w-full px-3 min-h-10 ${COMPOSE_FIELD_FRAME} text-fg focus:outline-none focus:border-primary placeholder-faint font-medium`} />}
+                  {showComposeExtras && <input type="text" placeholder={state.replyToMessage ? replySubjectFor(state.replyToMessage.subject || "") : "件名 (省略可)"} aria-label="件名" value={state.replySubject} onChange={(e) => actions.setReplySubject(e.target.value)} onClick={(e) => e.stopPropagation()} className={`${FIELD_INPUT} mb-1.5 placeholder-faint`} />}
                   {/* 返信の件名を書き換えたとき：純正 Gmail の「件名を編集」と同じく、相手や自分の Gmail で別のスレッドになることがあるのを送る前に伝える（絶対ルール2） */}
                   {showComposeExtras && state.replyToMessage && replySubjectEdited(state.replySubject, state.replyToMessage.subject || "") && (
                     <div className="text-[11px] text-muted mb-1.5 px-2">件名を変えると、Gmail では別のスレッドとして表示されることがあります（純正 Gmail で件名を編集したときと同じ）</div>
@@ -207,8 +197,8 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                         Aa
                       </button>
                     )}
-                    {/* 本文の丸いピル（複数行で伸びる。高さの上限は ComposeEditor の iframe が持つ） */}
-                    <div className={`relative flex-1 min-w-0 flex items-center min-h-tap px-2 py-1.5 rounded-[22px] bg-sunken border border-line focus-within:border-primary transition-colors ${pickFirst ? "h-tap overflow-hidden" : ""}`}>
+                    {/* 本文の丸いピル（複数行で伸びる。高さの上限は ComposeEditor の iframe が持つ）。色・丸み・余白・高さ48px・フォーカスの輪はほかの入力欄（FIELD_INPUT）と同じ（2026-12-23） */}
+                    <div className={`relative flex-1 min-w-0 flex items-center min-h-12 px-4 py-1.5 rounded-3xl bg-sunken focus-within:ring-2 focus-within:ring-primary ${pickFirst ? "h-12 overflow-hidden" : ""}`}>
                     <ComposeEditor
                       loadSeq={state.editorLoad.seq}
                       loadHtml={state.editorLoad.html}

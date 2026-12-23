@@ -126,7 +126,8 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
             placeholder="ほかのチャットのメールを検索..."
             className={FIELD_INPUT}
           />
-          <div className="mt-2 grid grid-cols-3 gap-2">
+          {/* ∨の行（項目名が左・値が右）。スマホは縦に1列（横3列では値が入らない） */}
+          <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
             <PickField label="対象" value={pickSummary(draft.targets, REPLY_SEARCH_TARGETS, t => REPLY_SEARCH_TARGET_LABELS[t])}
               footnote="選んだ対象のどれかに含むメールを探します">
               <CheckList<ReplySearchTarget> label="対象" options={REPLY_SEARCH_TARGETS.map(t => ({ value: t, label: REPLY_SEARCH_TARGET_LABELS[t] }))}

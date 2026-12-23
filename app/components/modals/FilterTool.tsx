@@ -1,5 +1,5 @@
 import { useState, useEffect, useContext } from "react";
-import { Button, Checkbox, CheckList, CollapsibleSection, RadioMark, FIELD_BOX, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, Toggle, ToggleRow } from "../kit";
+import { Button, Checkbox, CheckList, CollapsibleSection, RadioMark, FIELD_BOX, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, ToggleCard, ToggleRow } from "../kit";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type TextField, type TextRule } from "../../lib/filterMatch";
 import type { RoomKeyStr } from "../../lib/roomKey";
@@ -55,10 +55,7 @@ function SizeAndChatsFields({ size, onSize, excludeChats, onExcludeChats }: { si
         </div>
         {invalid && <div className="text-[11px] text-danger-fg mt-1">0より大きく、2GB未満の数を入れてください</div>}
       </div>
-      <div className="flex items-center justify-between gap-3 min-h-9 pointer-coarse:min-h-tap">
-        <span className="text-sm text-fg-2">Google Chatを除外する</span>
-        <Toggle label="Google Chatを除外する" checked={excludeChats} onChange={onExcludeChats} />
-      </div>
+      <ToggleCard title="Google Chatを除外する" checked={excludeChats} onChange={onExcludeChats} />
     </div>
   );
 }
@@ -402,7 +399,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
               {Object.keys(draftHidden).length > 0 && (
                 <div className="text-[11px] text-pin">以前の条件（{summarizeConditionSet(draftHidden)}）が入っています。この画面では変えられません（Gmail のフィルターでは表せないため、保存できません。条件を作り直してください）</div>
               )}
-              {/* キーワード（検索画面と同じ：見出しの下に欄、その下に∨[対象]・∨[含む／含まない]） */}
+              {/* キーワード（検索画面と同じ：見出しの下に欄、その下に∨の行［対象］・［含む／含まない］） */}
               {textRules.map((rule, i) => (
                 <div key={i}>
                   <div className="text-xs font-bold text-muted mb-1">キーワード</div>
@@ -415,12 +412,12 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                       </IconAction>
                     )}
                   </div>
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <PickField heading={false} label="対象" className="flex-1 min-w-[8rem]" value={TEXT_FIELD_LABELS[rule.field]}>
+                  <div className="mt-2 space-y-2">
+                    <PickField label="対象" value={TEXT_FIELD_LABELS[rule.field]}>
                       {(close) => <RadioGroup label="対象" value={rule.field} options={fieldOptions(rule.field).map(f => ({ value: f, label: TEXT_FIELD_LABELS[f] }))}
                         onChange={(f) => { updateRule(i, { field: f }); close(); }} />}
                     </PickField>
-                    <PickField heading={false} label="含む／含まない" className="w-36 flex-shrink-0" value={rule.mode === "contains" ? "含む" : "含まない"}>
+                    <PickField label="含む／含まない" value={rule.mode === "contains" ? "含む" : "含まない"}>
                       {(close) => <RadioGroup label="含む／含まない" value={rule.mode} options={[{ value: "contains" as const, label: "含む" }, { value: "not_contains" as const, label: "含まない" }]}
                         onChange={(m) => { updateRule(i, { mode: m }); close(); }} />}
                     </PickField>

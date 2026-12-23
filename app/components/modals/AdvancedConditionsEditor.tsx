@@ -31,11 +31,11 @@ export function KeywordFields<F extends string>({ keyword, onKeyword, field, onF
           placeholder="キーワードを入力..." aria-label="キーワード" className={`${FIELD_INPUT} flex-1`} />
         {trailing}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <PickField heading={false} label="対象" className="flex-1 min-w-[8rem]" value={fieldOptions.find(o => o.value === field)?.label || field}>
+      <div className="mt-2 space-y-2">
+        <PickField label="対象" value={fieldOptions.find(o => o.value === field)?.label || field}>
           {(close) => <RadioGroup label="対象" value={field} options={fieldOptions} onChange={(v) => { onField(v); close(); }} />}
         </PickField>
-        <PickField heading={false} label="含む／含まない" className="w-36 flex-shrink-0" value={mode === "contains" ? "含む" : "含まない"}>
+        <PickField label="含む／含まない" value={mode === "contains" ? "含む" : "含まない"}>
           {(close) => <RadioGroup label="含む／含まない" value={mode} options={[{ value: "contains", label: "含む" }, { value: "not_contains", label: "含まない" }]} onChange={(v) => { onMode(v); close(); }} />}
         </PickField>
       </div>
@@ -145,12 +145,12 @@ export function SearchKeywordBlock({ keyword, onKeyword, targetPick, onTargetPic
       <input ref={inputRef} type="text" enterKeyHint="search" value={keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => onKeyword(e.target.value)}
         onKeyDown={onEnter ? (e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } } : undefined}
         placeholder="キーワードを入力..." aria-label="キーワード" className={FIELD_INPUT} />
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <PickField heading={false} label="対象" className="flex-1 min-w-[8rem]" value={pickSummary(targetPick, targetChoices, t => SEARCH_TARGET_LABELS[t])}
+      <div className="mt-2 space-y-2">
+        <PickField label="対象" value={pickSummary(targetPick, targetChoices, t => SEARCH_TARGET_LABELS[t])}
           footnote="選んだ対象のどれかに含む（含まないなら、どれにも含まない）ものを出します">
           <CheckList label="対象" options={targetChoices.map(t => ({ value: t, label: SEARCH_TARGET_LABELS[t] }))} picked={targets} onToggle={(t) => onTargetPick(togglePick(targetPick, targetChoices, t))} />
         </PickField>
-        <PickField heading={false} label="含む／含まない" className="w-36 flex-shrink-0" value={SEARCH_MODE_LABELS[mode]}>
+        <PickField label="含む／含まない" value={SEARCH_MODE_LABELS[mode]}>
           {(close) => <RadioGroup label="含む／含まない" value={mode} options={(["contains", "not_contains"] as const).map(m => ({ value: m, label: SEARCH_MODE_LABELS[m] }))} onChange={(m) => { onMode(m); close(); }} />}
         </PickField>
       </div>
@@ -176,10 +176,10 @@ export function SearchConditionForm({ value, onChange }: { value: AdvancedSet; o
           footnote="受信／送信の片方だけにすると、ほかの条件もそのメールだけに当てます（「相手」は受信なら差出人、送信なら宛先）" />
       <div>
         <div className="text-xs font-bold text-muted mb-1">期間（方向が受信なら受け取った期間、送信なら送った期間。入れなければ指定なし）</div>
-        <div className="flex flex-nowrap items-center gap-2">
-          <DatePicker label="開始日" className="flex-1 min-w-0" value={value.dateRange?.from || ""} onChange={(v) => set("dateRange", { ...value.dateRange, from: v || undefined })} />
-          <span className="text-xs text-faint flex-shrink-0">〜</span>
-          <DatePicker label="終了日" className="flex-1 min-w-0" value={value.dateRange?.to || ""} onChange={(v) => set("dateRange", { ...value.dateRange, to: v || undefined })} />
+        {/* 開始日・終了日の∨の行（項目名は行の左）。スマホは縦に並べる（横2列では日付が入らない） */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <DatePicker label="開始日" value={value.dateRange?.from || ""} onChange={(v) => set("dateRange", { ...value.dateRange, from: v || undefined })} />
+          <DatePicker label="終了日" value={value.dateRange?.to || ""} onChange={(v) => set("dateRange", { ...value.dateRange, to: v || undefined })} />
         </div>
       </div>
         <MultiPick label="未読・既読" all={READ_STATES} labels={{ unread: "未読", read: "既読" }} current={one(unread)} onChange={(p) => { const v = fromOne(p); set("isUnread", v === undefined ? undefined : v === "unread"); }} />

@@ -73,8 +73,8 @@ export function FindBar({ app, sticky }: { app: MailAppHook; sticky: boolean }) 
         </IconButton>
       </div>
       {note && <div role="status" className="mt-1 px-1 text-[11px] text-muted">{note}</div>}
-      {/* 条件は見出し＋∨[値]（検索画面と同じ PickField）。場所に送信済みは無く、送ったメールは方向で選ぶ（検索・タブの条件と同じ） */}
-      <div className="mt-2 grid grid-cols-3 gap-2">
+      {/* 条件は項目名が左・値が右の∨の行（検索画面と同じ PickField）。スマホは縦に1列（横3列では値が入らない）。場所に送信済みは無く、送ったメールは方向で選ぶ（検索・タブの条件と同じ） */}
+      <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
         <PickField label="対象" value={findBarPickLabel(targets, FIND_BAR_TARGETS, t => FIND_BAR_TARGET_LABELS[t])}
           footnote="選んだ対象のどれかに含むものを探します">
           <CheckList label="対象" options={FIND_BAR_TARGETS.map(t => ({ value: t, label: FIND_BAR_TARGET_LABELS[t] }))} picked={targets}

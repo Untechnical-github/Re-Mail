@@ -232,8 +232,8 @@ export function AddressTabSettings({ app }: { app: MailAppHook }) {
       <SortableRows items={tabs} keyOf={t => t.key}
         onReorder={keys => app.actions.setUiPrefs({ accountTabOrder: keys })}
         render={(t, handle) => (
-          <div className="flex pl-4 pr-1 py-2">
-            <div className="flex-1 min-w-0 pr-3 flex items-center gap-3 min-h-11">
+          <div className="flex pl-4 pr-1 min-h-[56px]">
+            <div className="flex-1 min-w-0 pr-3 py-1.5 flex items-center gap-3">
               <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={t.address}>{t.address}</div>
               <Toggle label={`${t.address}をタブに表示`} checked={!hiddenAcc.includes(t.key)}
                 onChange={on => app.actions.setUiPrefs({ hiddenAccountTabs: on ? hiddenAcc.filter(k => k !== t.key) : [...hiddenAcc, t.key] })} />
@@ -281,9 +281,9 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
         <SortableRows items={kinds} keyOf={k => k.key}
           onReorder={keys => app.actions.setUiPrefs({ kindTabOrder: keys })}
           render={(k, handle) => (
-            <div className="flex pl-4 pr-1 py-2">
-              {/* タブ名の文字・編集・削除ボタン・トグルは同じ高さで揃える（2026-12-18） */}
-              <div className="flex-1 min-w-0 pr-3 flex items-center gap-1 min-h-11">
+            <div className="flex pl-4 pr-1 min-h-[56px]">
+              {/* タブ名の文字・編集・削除ボタン・トグルは同じ高さで揃える（2026-12-18）。行の高さは設定画面の行と同じ56px（2026-12-23） */}
+              <div className="flex-1 min-w-0 pr-3 py-1.5 flex items-center gap-1">
                 <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={k.label}>{k.label}</div>
                 {/* 追加したタブはフィルターと同じく右側に編集・削除ボタン（2026-12-18） */}
                 {k.custom && <IconAction label="編集" onClick={() => setEditing(k.custom!)}><EditIcon className={ACTION_BAR_ICON} /></IconAction>}

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
-import { Button, Checkbox, ChevronDown, FIELD_INPUT, FIELD_PICK_SHAPE, OptionSheet, PickField, SheetFooter, SheetHeader, ToggleRow } from "../kit";
+import { Button, Checkbox, ChevronDown, FIELD_INPUT, FIELD_PICK_SHAPE, OptionSheet, PickField, SheetFooter, SheetHeader, ToggleCard } from "../kit";
 import { ContactAccessNotice, SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { useNavProgress } from "../../hooks/useNavProgress";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
@@ -11,13 +11,13 @@ import { ROLE_LABELS, ROLE_HINTS, ROLE_SHORT, MAX_RECIPIENTS, originalParticipan
 import { CONTACT_GROUP_NAME_MAX, CONTACT_NEW_ADDRESS_MAX, cleanContactGroupName, contactGroupCheckState, membersToAdd, splitByContact, type ContactPerson } from "../../lib/contactGroups";
 import type { AccountContactGroups, ContactGroupResult, ContactMembersResult, ContactSearchResult } from "../../hooks/useContactGroups";
 
-// 選択中の宛先の行の、立場（To / Cc / Bcc）のボタン。押すとモーダルで選ぶ（2026-12-20 本人指示）。形はほかの∨の欄と同じ（FIELD_PICK_SHAPE。2026-12-21）
+// 選択中の宛先の行の、立場（To / Cc / Bcc）のボタン。押すとモーダルで選ぶ（2026-12-20 本人指示）。高さ・色・形・文字はほかの∨の欄と同じで、幅だけ中身に合わせる（FIELD_PICK_SHAPE。2026-12-23）
 function RoleButton({ role, onChange }: { role: RecipientRole; onChange: (r: RecipientRole) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" aria-label={`宛先の種類: ${ROLE_LABELS[role]}`} onClick={() => setOpen(true)}
-        className={`${FIELD_PICK_SHAPE} flex-shrink-0 font-bold`}>{ROLE_SHORT[role]}<ChevronDown /></button>
+        className={`${FIELD_PICK_SHAPE} flex-shrink-0`}><span className="text-sm font-medium text-fg">{ROLE_SHORT[role]}</span><ChevronDown /></button>
       {open && <OptionSheet label="宛先の種類（To／Cc／Bcc）" value={role} onChange={onChange} onClose={() => setOpen(false)}
         options={(Object.keys(ROLE_LABELS) as RecipientRole[]).map(r => ({ value: r, label: ROLE_LABELS[r] }))} />}
     </>
@@ -322,7 +322,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const reauth = (app.state.reauthNeededAccounts as string[]) || [];
   const accountPicker = isCreate ? (
     <div className="px-3 pt-3 pb-2 border-b border-line flex-shrink-0">
-      {/* 「差出人」の文字は入力欄に被せず、入力欄の左上（上の行）に置く（2026-12-20 本人指示）。差出人と宛先の間には境界線を引く */}
+      {/* 「差出人」の文字は∨の行の左に置く（2026-12-23 本人指示。それまでは行の上）。差出人と宛先の間には境界線を引く */}
       <div>
         <PickField label="差出人" value={chosen?.address || fromAddress} footnote="選んだアドレスで、このアドレスのチャットを開く・作ります">
           <SenderRadioList
@@ -489,8 +489,8 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       </div>
 
       {labelStepShown && (
-        <div className="border-t border-line flex-shrink-0 pb-1">
-          <ToggleRow title="連絡先のラベルに追加" desc={`選んだ宛先で新しい連絡先のラベルを作ります（${account}）`} checked={labelOn} disabled={labelBusy}
+        <div className="border-t border-line flex-shrink-0 pt-2 pb-1">
+          <ToggleCard className="mx-4 mb-2" title="連絡先のラベルに追加" desc={`選んだ宛先で新しい連絡先のラベルを作ります（${account}）`} checked={labelOn} disabled={labelBusy}
             onChange={(on) => { setLabelOn(on); setLabelError(null); }} />
           <div className="px-4">
             {/* トグルがオフの間は灰色で打てない */}
