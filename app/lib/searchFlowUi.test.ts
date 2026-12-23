@@ -79,7 +79,9 @@ describe("作成・宛先を追加の画面の宛先の種類と、作成の入�
   const c = read("app/components/modals/ComposeNewChatModal.tsx");
   it("候補（元のメールに入っていた人・候補・新しい宛先）でチェックした行にも To／Cc／Bcc のボタンを出し、選択中の宛先と同じキーの立場を変える", () => {
     expect(c).toContain("{id && <RoleButton role={roles[id] || \"to\"} onChange={(v) => setRole(id, v)} />}");
-    expect(c).toContain("participants.map(p => candidateRow(p.address, selectedIdOfAddress(p.address),");
+    // 「元のメールに入っていた人」の欄は出さない（2026-12-23 本人指示）
+    expect(c).not.toContain("元のメールに入っていた人</div>");
+    expect(c).not.toContain("participants.map(");
     expect(c).toContain("filteredContacts.map(c => candidateRow(c.room, selectedIdOfAddress(c.address),");
     expect(c).toContain('candidateRow("new", selected.includes(newAddressCandidate) ? newAddressCandidate : undefined,');
   });

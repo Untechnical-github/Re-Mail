@@ -565,9 +565,9 @@ export function MultiPickRow({ label, value, children, footnote }: { label: stri
 
 // ---- 項目名と∨[値] の選択（検索の条件。2026-12-16）。設定画面の行のように項目名を左・値を右に出し（2026-12-23 本人指示）、押すと MultiPickRow と同じ「モーダルの上のモーダル」で選ぶ ----
 // × と「決定」はこのモーダルだけを閉じる（下の検索は閉じない）。選ぶとすぐ反映する。children に関数を渡すと閉じる関数を受け取り、下の「決定」は出さない（入力欄の無いラジオは選ぶと閉じる）。通常の要素を渡すと「決定」を出す（チェックボックス・入力欄を含むもの）。
-// ∨の欄は設定画面の行の形（FIELD_PICK）。footnote は選ぶモーダルの中の注記
-export function PickField({ label, value, children, footnote, className }: {
-  label: string; value: string; children: ReactNode | ((close: () => void) => ReactNode); footnote?: ReactNode; className?: string;
+// ∨の欄は設定画面の行の形（FIELD_PICK）。hideValue は欄に値を出さず項目名と∨だけにする（値は選ぶモーダルの中で見せる。読み上げの名前には値を残す）。footnote は選ぶモーダルの中の注記
+export function PickField({ label, value, children, footnote, className, hideValue }: {
+  label: string; value: string; hideValue?: boolean; children: ReactNode | ((close: () => void) => ReactNode); footnote?: ReactNode; className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -577,7 +577,7 @@ export function PickField({ label, value, children, footnote, className }: {
     <div className={className}>
       <button ref={buttonRef} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${value}`} onClick={() => setOpen(true)}
         className={FIELD_PICK}>
-        <PickRowText label={label} value={value} />
+        <PickRowText label={label} value={hideValue ? "" : value} />
       </button>
       {open && (
         <Sheet onClose={close} label={label} z="z-[95]" page portal>

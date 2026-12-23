@@ -114,7 +114,7 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                   )}
                   {showComposeExtras && (
                   <div className="relative mb-1.5">
-                    {/* 欄を押すと返信元を選ぶ画面を開く */}
+                    {/* 欄を押すと返信元を選ぶ画面を開く（解除はその画面で、選択中の行を押す） */}
                     <button
                       type="button"
                       title={state.replyToMessage ? "押すと返信元を変更します" : "押すと返信元を選びます"}
@@ -123,19 +123,11 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                         actions.setModal({ type: "select_reply_target", targetMode: "current_chat", targets: [] });
                         window.history.pushState({ action: "modal" }, "", window.location.href);
                       }}
-                      className={`${FIELD_PICK} ${state.replyToMessage ? "pr-14" : ""}`}
+                      className={FIELD_PICK}
                     >
                       <PickRowText label="返信元" value={state.replyToMessage ? (state.replyToMessage.subject || state.replyToMessage.snippet || "(件名なし)") : "なし（新しいメール）"}
                         valueClassName={state.replyToMessage ? undefined : "text-faint"} />
                     </button>
-                    {/* × は∨の右、行の中に重ねる（ボタンを入れ子にしない） */}
-                    {state.replyToMessage && (
-                      <button title="返信元を外す" onClick={(e) => {
-                        e.stopPropagation();
-                        // 引用と、返信元を選んだときに自動で入れた件名（Re: 元の件名）も一緒に消す。自分で書き換えた件名は残す
-                        actions.clearReplyTarget();
-                      }} aria-label="返信元を外す" className="absolute right-2 top-1/2 -translate-y-1/2 font-bold w-10 h-10 rounded-full text-fg-3 hover:bg-hover hover:text-fg">×</button>
-                    )}
                   </div>
                   )}
                   {/* 件名。返信元を選んでいても変えられる（2026-12-20 本人指示。選ぶと「Re: 元の件名」が入る。空のまま送ると「Re: 元の件名」） */}

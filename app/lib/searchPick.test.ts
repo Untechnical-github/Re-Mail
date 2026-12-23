@@ -107,7 +107,7 @@ describe("検索画面の並び（見出しの下に∨[値]）", () => {
     // PickField は項目名（label）を∨の行の左に出す（上の見出しは無い。2026-12-23）
     const kit = read("app/components/kit.tsx");
     const pick = kit.slice(kit.indexOf("export function PickField"), kit.indexOf("export function CheckList"));
-    expect(pick).toContain("<PickRowText label={label} value={value} />");
+    expect(pick).toContain('<PickRowText label={label} value={hideValue ? "" : value} />');
     expect(pick).not.toContain("heading");
   });
   it("対象・アドレス・タブはチェックボックスの複数選択で、「すべて」「指定しない」の選択肢は無い", () => {

@@ -103,7 +103,10 @@ describe("入力欄と∨・トグルの要素（2026-12-23 本人指示で全�
     const c = read("app/components/Composer.tsx");
     expect(c).not.toContain("COMPOSE_FIELD_FRAME");
     for (const l of ["差出人", "宛先", "返信元"]) expect(c).toContain(`<PickRowText label="${l}"`);
-    expect(c.split("${FIELD_PICK}").length - 1).toBe(3);
+    expect(c.split("${FIELD_PICK}").length - 1).toBe(2);
+    // 返信元の欄に×は無い（解除は返信元の画面で、選択中の行を押す。2026-12-23 本人指示）
+    expect(c).toContain("className={FIELD_PICK}");
+    expect(c).not.toContain("返信元を外す");
     expect(c).toContain("className={`${FIELD_INPUT} mb-1.5`}");
     expect(c).toContain("${FIELD_AREA_BOX}");
     expect(c).not.toContain("min-h-10");
@@ -200,5 +203,20 @@ describe("ラジオボタンとチェックボックスを表示しない設定�
     expect(shared).toContain("{!noRadio && marks && <RadioMark");
     expect(shared).toContain("{marks && <label aria-hidden=\"true\" htmlFor={id}");
     expect(read("app/components/modals/FilterTool.tsx")).toContain("{marks && <button type=\"button\" role=\"radio\" aria-checked={newLabelSelected}");
+  });
+});
+
+describe("返信元の解除と値を出さない∨の欄（2026-12-23 本人指示）", () => {
+  it("返信元の画面は選択中の行を押すと解除し、一覧に無い選択中も上に出す", () => {
+    const m = read("app/components/modals/ReplyTargetModal.tsx");
+    expect(m).toContain("if (isCurrent) { clearReplyTarget(); return; }");
+    expect(m).toContain("選択中の返信元（押すと解除）");
+  });
+  it("返信元・メッセージ画面の検索の対象・場所・方向は値を出さない（検索画面は出す）", () => {
+    for (const f of ["app/components/modals/ReplyTargetModal.tsx", "app/components/FindBar.tsx"]) {
+      const s = read(f);
+      for (const l of ["対象", "場所", "方向"]) expect(s).toContain(`<PickField hideValue label="${l}"`);
+    }
+    expect(read("app/components/modals/SearchModal.tsx")).not.toContain("hideValue");
   });
 });

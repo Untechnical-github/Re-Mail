@@ -77,17 +77,17 @@ export function FindBar({ app, sticky }: { app: MailAppHook; sticky: boolean }) 
       {note && <div role="status" className="mt-1 px-1 text-[11px] text-muted">{note}</div>}
       {/* 条件は項目名が左・値が右の∨の行（検索画面と同じ PickField）。狭い幅でも横3列のまま、値は…で省略して1行にする（2026-12-23 本人指示）。場所に送信済みは無く、送ったメールは方向で選ぶ（検索・タブの条件と同じ） */}
       <div className="mt-2 grid grid-cols-3 gap-2">
-        <PickField label="対象" value={findBarPickLabel(targets, FIND_BAR_TARGETS, t => FIND_BAR_TARGET_LABELS[t])}
+        <PickField hideValue label="対象" value={findBarPickLabel(targets, FIND_BAR_TARGETS, t => FIND_BAR_TARGET_LABELS[t])}
           footnote="選んだ対象のどれかに含むものを探します">
           <CheckList label="対象" options={FIND_BAR_TARGETS.map(t => ({ value: t, label: FIND_BAR_TARGET_LABELS[t] }))} picked={targets}
             onToggle={(t) => setDraft({ ...draft, [t]: !draft[t] })} />
         </PickField>
-        <PickField label="場所" value={boxes.length === 0 ? "送信済みだけ" : findBarPickLabel(boxes, BOX_KEYS, k => FIND_BAR_BOX_CHOICES.find(([b]) => b === k)?.[1] ?? k)}
+        <PickField hideValue label="場所" value={boxes.length === 0 ? "送信済みだけ" : findBarPickLabel(boxes, BOX_KEYS, k => FIND_BAR_BOX_CHOICES.find(([b]) => b === k)?.[1] ?? k)}
           footnote="アーカイブ・迷惑・ゴミ箱を選ぶと、一覧の設定にかかわらずその場所のメールも探して出します。送ったメールは方向で選びます">
           <CheckList label="場所" options={FIND_BAR_BOX_CHOICES.map(([k, label]) => ({ value: k, label }))} picked={boxes}
             onToggle={(k) => setDraft({ ...draft, boxes: { ...draft.boxes, [k]: !draft.boxes[k] } })} />
         </PickField>
-        <PickField label="方向" value={FIND_BAR_DIRECTION_CHOICES.find(([k]) => k === draft.direction)?.[1] ?? ""}>
+        <PickField hideValue label="方向" value={FIND_BAR_DIRECTION_CHOICES.find(([k]) => k === draft.direction)?.[1] ?? ""}>
           {(close) => <RadioGroup label="方向" value={draft.direction} options={FIND_BAR_DIRECTION_CHOICES.map(([value, label]) => ({ value, label }))}
             onChange={(d) => { setDraft({ ...draft, direction: d }); close(); }} />}
         </PickField>

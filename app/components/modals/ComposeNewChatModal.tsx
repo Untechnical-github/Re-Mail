@@ -415,19 +415,6 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
             </div>
           )}
 
-          {participants.length > 0 && (
-            <div>
-              <div className="text-xs font-bold text-muted mb-1.5 px-3">元のメールに入っていた人</div>
-              <div className="flex flex-col">
-                {participants.map(p => candidateRow(p.address, selectedIdOfAddress(p.address),
-                  <Checkbox checked={isCheckedAddress(p.address)} className="flex-1 min-w-0"
-                    onChange={(on) => on ? addSelected(p.address, roles[p.address] || p.role) : uncheckAddress(p.address)}
-                    label={<span>{p.name || p.address}<span className="block text-[11px] text-faint">{p.name ? `${p.address}・` : ""}元は {p.role === "cc" ? "Cc" : "To"}</span></span>} />
-                ))}
-              </div>
-            </div>
-          )}
-
           {contactGroupsOn && contactGroupState?.status === "scope" && (
             <ContactAccessNotice compact account={account} status="scope" sessionEmail={mainEmail} onRetry={() => { void app.actions.loadContactGroups(account); }} />
           )}
