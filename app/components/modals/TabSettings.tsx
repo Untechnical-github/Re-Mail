@@ -20,10 +20,10 @@ import { DeleteConfirmModal } from "./ConfirmModals";
 import { overlayInsetTopOf } from "../../hooks/useOverlayInset";
 
 // 編集・削除のボタン（フィルター一覧と同じ。FilterTool.tsx。アイコンはアクションバーの名前変更・削除と同じ）
-function IconAction({ label, danger, onClick, children }: { label: string; danger?: boolean; onClick: () => void; children: ReactNode }) {
+function IconAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick}
-      className={`w-12 h-12 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover ${danger ? "text-danger-fg" : "text-primary hover:text-fg"}`}>
+      className={`w-12 h-12 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover text-fg-2 hover:text-fg`}>
       {children}
     </button>
   );
@@ -287,7 +287,7 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
                 <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={k.label}>{k.label}</div>
                 {/* 追加したタブはフィルターと同じく右側に編集・削除ボタン（2026-12-18） */}
                 {k.custom && <IconAction label="編集" onClick={() => setEditing(k.custom!)}><EditIcon className={ACTION_BAR_ICON} /></IconAction>}
-                {k.custom && <IconAction label="削除" danger onClick={() => setDeleteTarget(k.custom!)}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>}
+                {k.custom && <IconAction label="削除" onClick={() => setDeleteTarget(k.custom!)}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>}
                 {k.hideable && (
                   <Toggle className="ml-2" label={`${k.label}をタブに表示`} checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
                 )}

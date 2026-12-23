@@ -46,7 +46,7 @@ export function ContactGroupSettings({ app, account }: { app: MailAppHook; accou
             <SettingsRow key={g.id} icon={<RowIcon name="user" color="blue" />} title={<span className="break-all">{g.name}</span>} desc={`${g.memberCount}人`} chevron={false}
               right={usable ? <span className="flex flex-shrink-0">
                 <IconAction label="編集" onClick={() => setEditing(g)}><EditIcon className={ACTION_BAR_ICON} /></IconAction>
-                <IconAction label="削除" danger onClick={() => setDeleteTarget(g)}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>
+                <IconAction label="削除" onClick={() => setDeleteTarget(g)}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>
               </span> : undefined} />
           ))}
       </SettingsGroup>

@@ -706,7 +706,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
               <ActionBarButton label={allPinned ? "ピン解除" : "ピン留め"} icon={<PinIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runRoomAction(allPinned ? "unpin" : "pin")} />
               <ActionBarButton label="移動" icon={<FolderIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel(p => (p === "move" ? "none" : "move"))} />
               <ActionBarButton label={allArchived ? "アーカイブ解除" : "アーカイブ"} icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel("archive")} />
-              <ActionBarButton label="削除" icon={<TrashIcon className={ACTION_BAR_ICON} />} count={n} danger onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} />
+              <ActionBarButton label="削除" icon={<TrashIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} />
             </>
           ) : (
             <>
@@ -720,7 +720,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
               <ActionBarButton label="ラベル" icon={<LabelIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel("labels")} />
               <ActionBarButton label="移動" icon={<FolderIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel(p => (p === "move" ? "none" : "move"))} />
               <ActionBarButton label="アーカイブ" icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runBulk("archive")} />
-              <ActionBarButton label="削除" icon={<TrashIcon className={ACTION_BAR_ICON} />} count={n} danger onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} />
+              <ActionBarButton label="削除" icon={<TrashIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} />
             </>
           )}
       </ActionBarShell>

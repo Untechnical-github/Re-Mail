@@ -29,10 +29,10 @@ const emptyRule = (): TextRule => ({ field: "subject", mode: "contains", keyword
 const SearchIcon = () => (
   <svg aria-hidden="true" viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
 );
-export function IconAction({ label, danger, onClick, children }: { label: string; danger?: boolean; onClick: () => void; children: React.ReactNode }) {
+export function IconAction({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" aria-label={label} title={label} onClick={onClick}
-      className={`w-12 h-12 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover ${danger ? "text-danger-fg" : "text-primary hover:text-fg"}`}>
+      className={`w-12 h-12 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover text-fg-2 hover:text-fg`}>
       {children}
     </button>
   );
@@ -586,7 +586,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                       {!editable && !chatArchiveOf(f) && <div className="text-[11px] text-faint">{f.action?.forward ? "転送を含むため、Re:Mail では編集できません（削除はできます）" : "Re:Mail で設定できない実行・条件を含むため、ここでは削除だけできます"}</div>}
                     </div>
                     {editable && <IconAction label="編集" onClick={() => openEdit(acc, f)}><EditIcon className={ACTION_BAR_ICON} /></IconAction>}
-                    <IconAction label="削除" danger onClick={() => setDeleteTarget({ account: acc, id: f.id, name: gmailFilterName(f) })}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>
+                    <IconAction label="削除" onClick={() => setDeleteTarget({ account: acc, id: f.id, name: gmailFilterName(f) })}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>
                   </div>
                 );
               })}
@@ -601,7 +601,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                     <div className="text-sm font-bold text-fg truncate">{u.name || "（名前なし）"}</div>
                     <div className="text-[11px] text-faint">Gmail で表せない条件があります：{u.reasons.join("、")}。条件を変えて作り直してください</div>
                   </div>
-                  <IconAction label="削除" danger onClick={() => setDeleteLegacy({ room: u.room, name: u.name || "（名前なし）" })}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>
+                  <IconAction label="削除" onClick={() => setDeleteLegacy({ room: u.room, name: u.name || "（名前なし）" })}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>
                 </div>
               ))}
             </div>

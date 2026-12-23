@@ -227,7 +227,7 @@ export default function Home() {
                 </button>
                 {/* 右側の削除（どの下書きも消せる。確認あり。2026-12-19 20:52 本人指示） */}
                 <button type="button" aria-label="この下書きを削除" title="削除" onClick={() => d.onDelete(it.key)}
-                  className="w-12 h-12 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover text-danger-fg">
+                  className="w-12 h-12 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover text-fg-2 hover:text-fg">
                   <TrashIcon className={ACTION_BAR_ICON} />
                 </button>
               </div>

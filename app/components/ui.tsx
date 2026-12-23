@@ -458,11 +458,11 @@ export function ActionBarShell({ className, rowClassName, count, onClick, childr
     </div>
   );
 }
-export function ActionBarButton({ label, icon, count, danger, plain, disabled, onClick }: {
-  label: string; icon: React.ReactNode; count?: number; danger?: boolean; plain?: boolean; disabled?: boolean; onClick: () => void;
+export function ActionBarButton({ label, icon, count, plain, disabled, onClick }: {
+  label: string; icon: React.ReactNode; count?: number; plain?: boolean; disabled?: boolean; onClick: () => void;
 }) {
   const c = count ? `(${count})` : "";
-  const tone = disabled ? "opacity-30 pointer-events-none" : danger ? "text-danger-fg hover:bg-danger/15" : plain ? ACTION_BAR_PLAIN : "text-fg-2 hover:bg-hover hover:text-fg";
+  const tone = disabled ? "opacity-30 pointer-events-none" : plain ? ACTION_BAR_PLAIN : "text-fg-2 hover:bg-hover hover:text-fg";
   return (
     <button type="button" onClick={onClick} disabled={disabled} className={`${ACTION_BAR_BTN_BASE} ${tone}`}>
       <span className="flex flex-col items-center justify-center gap-0.5" title={`${label}${c}`}>
@@ -531,9 +531,9 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
   const btnBase = ACTION_BAR_BTN_BASE;
   const plainBtn = ACTION_BAR_PLAIN;
 
-  const getBtnClass = (action: string, danger = false) => {
+  const getBtnClass = (action: string) => {
     const off = isDisabled(action);
-    return `${btnBase} ${off ? "opacity-30 pointer-events-none" : danger ? "text-danger-fg hover:bg-danger/15" : "text-fg-2 hover:bg-hover hover:text-fg"}`;
+    return `${btnBase} ${off ? "opacity-30 pointer-events-none" : "text-fg-2 hover:bg-hover hover:text-fg"}`;
   };
 
   // ボタンは常にアイコン（文字／アイコンの切り替えは 2026-12-14 に廃止）で、アイコンの下に名前も出す。
@@ -721,7 +721,7 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
       {/* 削除（ゴミ箱タブではグレーアウトして押せない。ゴミ箱の中のメールはそれ以上削除できないため。2026-12-17） */}
       <button onClick={() => { if (!tabState.deleteDisabled) handleMenuBarClick(`${modePrefix}_delete`); }}
         disabled={tabState.deleteDisabled}
-        className={tabState.deleteDisabled ? `${btnBase} opacity-30 pointer-events-none grayscale` : getBtnClass("delete", true)}>
+        className={tabState.deleteDisabled ? `${btnBase} opacity-30 pointer-events-none grayscale` : getBtnClass("delete")}>
         {renderLabel("削除", <TrashIcon className={iconSize} />, true)}
       </button>
 

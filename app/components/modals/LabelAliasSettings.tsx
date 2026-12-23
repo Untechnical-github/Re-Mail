@@ -56,7 +56,7 @@ export function LabelSettings({ app, account }: { app: MailAppHook; account: str
             <SettingsRow key={l.id} icon={<RowIcon name="tag" color="orange" />} title={<span className="break-all">{l.name}</span>} chevron={false}
               right={<span className="flex flex-shrink-0">
                 <IconAction label="名前を変更" onClick={() => setEditing({ account, label: l })}><RenameIcon className={ACTION_BAR_ICON} /></IconAction>
-                <IconAction label="削除" danger onClick={() => setDeleteTarget({ account, label: l })}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>
+                <IconAction label="削除" onClick={() => setDeleteTarget({ account, label: l })}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>
               </span>} />
           ))}
       </SettingsGroup>

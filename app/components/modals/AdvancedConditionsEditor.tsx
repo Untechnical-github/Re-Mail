@@ -262,7 +262,7 @@ export function ConditionSetList({ sets, onEdit, onDelete, max, adding, onToggle
             <div key={i} className="flex items-center">
               <SettingsRow className="flex-1 min-w-0" indicator="modal" onClick={() => onEdit(i)}
                 title={summarizeAdvancedSet(s)} desc={i > 0 ? "または" : undefined} />
-              <IconButton label="この条件セットを削除" onClick={() => onDelete(i)} className="mr-2 flex-shrink-0 text-danger-fg hover:text-danger-fg">
+              <IconButton label="この条件セットを削除" onClick={() => onDelete(i)} className="mr-2 flex-shrink-0">
                 <TrashIcon className={ACTION_BAR_ICON} />
               </IconButton>
             </div>
