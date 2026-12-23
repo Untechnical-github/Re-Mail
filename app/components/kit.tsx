@@ -283,7 +283,7 @@ export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }
   // 「検索」「設定」の画面名は出さない（読み上げ用には残す）。中の画面は「＜」と画面名を出す。
   // 画面の上端に浮かせる（設定でヘッダーをスクロールで隠すときは、上と同じくホームのヘッダーと一緒に引っ込める）
   if (nav?.appHeader) {
-    const hideTitle = title === "検索" || title === "設定";
+    const hideTitle = !onBack && (title === "検索" || title === "設定");
     return (
       <header ref={floatRef} className="absolute inset-x-0 top-0 z-30 flex items-center gap-1 pl-4 pr-2 rm-top-header flex-shrink-0 rm-glass border-b border-line rm-home-header">
         {onBack

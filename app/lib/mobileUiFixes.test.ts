@@ -44,7 +44,7 @@ describe("スマホの新しいUI（2026-12-18 実機指摘）", () => {
 
   it("検索・設定の最初の画面では画面名を読み上げ用だけにし、ロゴと＜を残す", () => {
     const kit = read("app/components/kit.tsx");
-    expect(kit).toContain('const hideTitle = title === "検索" || title === "設定";');
+    expect(kit).toContain('const hideTitle = !onBack && (title === "検索" || title === "設定");');
     expect(kit).toContain('className={hideTitle ? "sr-only"');
     expect(kit).toContain('<Logo className="text-[1.75rem] leading-none" />');
     expect(kit).toContain('aria-label="戻る"');
