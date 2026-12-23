@@ -1,13 +1,13 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
-import { Button, Checkbox, ChevronDown, FIELD_ERROR, FIELD_INPUT, InputField, FIELD_PICK_SHAPE, CHOICE_NOTE, ROW_TITLE, OptionSheet, PickField, SheetFooter, SheetHeader, ToggleCard, useChoiceMarks } from "../kit";
+import { Button, Checkbox, ChevronDown, FIELD_ERROR, FIELD_INPUT, InputField, FIELD_PICK_SHAPE, CHOICE_NOTE, ROW_TITLE, OptionSheet, PickField, RadioGroup, SheetFooter, SheetHeader, ToggleCard, useChoiceMarks } from "../kit";
 import { ContactAccessNotice, SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { useNavProgress } from "../../hooks/useNavProgress";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
-import { ROLE_LABELS, ROLE_HINTS, ROLE_SHORT, MAX_RECIPIENTS, originalParticipants, uniqueContactsByAddress, pickChatTarget, needsPresetRecipients, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
+import { ROLE_LABELS, ROLE_HINTS, ROLE_SHORT, MAX_RECIPIENTS, originalParticipants, uniqueContactsByAddress, pickChatTarget, needsPresetRecipients, recipientsKey, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
 import { CONTACT_GROUP_NAME_MAX, CONTACT_NEW_ADDRESS_MAX, cleanContactGroupName, contactGroupCheckState, membersToAdd, splitByContact, type ContactPerson } from "../../lib/contactGroups";
 import type { AccountContactGroups, ContactGroupResult, ContactMembersResult, ContactSearchResult } from "../../hooks/useContactGroups";
 
@@ -91,9 +91,11 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・アカウントの顔ぶれが変わったときだけ読みにいく（関数は描画ごとに作り直されるため入れない）
   }, [isCreate, accounts.join(",")]);
   const currentRecipients: ComposeRecipient[] = isRecipients ? app.state.recipients : [];
+  // 返信元を選んで開いたときは「返信」の宛先を選んでおく（自分で変えていた宛先は、決定するまで置き換えない）
+  const initialRecipients: ComposeRecipient[] = isRecipients ? (modal.initialRecipients || currentRecipients) : [];
   // 宛先を選ぶとき：今の宛先をチェック済みで出し、立場も引き継ぐ（外す・変えるのもこの画面。2026-12-20 本人指示）
   const currentIdOf = (r: ComposeRecipient) => contactDirectory.find(c => c.accountEmail === account && c.address.toLowerCase() === r.address.toLowerCase())?.room || r.address;
-  const [roles, setRoles] = useState<Record<string, RecipientRole>>(() => Object.fromEntries(currentRecipients.map(r => [currentIdOf(r), r.role])));
+  const [roles, setRoles] = useState<Record<string, RecipientRole>>(() => Object.fromEntries(initialRecipients.map(r => [currentIdOf(r), r.role])));
   // 返信元のメールの差出人（Reply-To 優先）・To・Cc。自分のアドレスとエイリアスは除く
   const replySource = isRecipients ? app.state.replyToMessage : null;
   const participants: ComposeRecipient[] = replySource
@@ -113,7 +115,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     el.style.pointerEvents = progress >= 0.5 ? "none" : "";
   });
   // アクションバーでチャットを選択した状態から開いた場合、それらを選択済みの状態にしておく
-  const [selected, setSelected] = useState<string[]>(() => isRecipients ? currentRecipients.map(currentIdOf) : ((modal?.targets as string[]) || []));
+  const [selected, setSelected] = useState<string[]>(() => isRecipients ? initialRecipients.map(currentIdOf) : ((modal?.targets as string[]) || []));
 
 
   const isValidEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
@@ -219,7 +221,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         return r ? { ...r, role } : null;
       }
       const p = participantOf(id);
-      const cur = currentRecipients.find(r => r.address.toLowerCase() === id.trim().toLowerCase());
+      const cur = [...initialRecipients, ...currentRecipients].find(r => r.address.toLowerCase() === id.trim().toLowerCase());
       const contactName = contactNames[id.trim().toLowerCase()];
       return p?.name ? { address: p.address, name: p.name, role } : cur ? { ...cur, role } : contactName ? { address: id.trim(), name: contactName, role } : { address: id.trim(), role };
     }).filter((r): r is ComposeRecipient => !!r);
@@ -274,7 +276,8 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const [labelBusy, setLabelBusy] = useState(false);
   const [labelError, setLabelError] = useState<string | null>(null);
   const contactStatus = contactGroupState?.status;
-  const labelStepShown = (isCreate || isRecipients) && selected.length >= 2 && contactStatus !== "scope" && contactStatus !== "reauth" && contactStatus !== "apiDisabled";
+  // 返信元を選んでいるときの宛先画面には出さない（2026-12-24 本人指示）
+  const labelStepShown = (isCreate || (isRecipients && !replySource)) && selected.length >= 2 && contactStatus !== "scope" && contactStatus !== "reauth" && contactStatus !== "apiDisabled";
   const labelNameInvalid = labelOn && !cleanContactGroupName(labelName);
   const createWithContactGroup = async (done: (list: ComposeRecipient[]) => void) => {
     if (labelBusy) return;
@@ -345,6 +348,30 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     </div>
   ) : null;
 
+  // 返信元に自分と相手以外の人がいるときの「返信」「全員に返信」（入力欄の上。2026-12-24 本人指示）。選ぶとその宛先に入れ替え、そのあとも自由に変えられる。
+  // 返信元が無い・選ぶ必要の無い返信元では出さない。初めの印は、選んでいる宛先がどちらかと同じならそれ
+  const replyOptions = isRecipients ? app.state.replyOptions : null;
+  type ReplyMode = "reply" | "replyAll";
+  const [replyMode, setReplyMode] = useState<ReplyMode | "">(() => {
+    if (!replyOptions) return "";
+    const key = recipientsKey(initialRecipients);
+    return key === recipientsKey(replyOptions.reply) ? "reply" : key === recipientsKey(replyOptions.replyAll) ? "replyAll" : "";
+  });
+  const pickReplyMode = (mode: ReplyMode) => {
+    if (!replyOptions) return;
+    const list = mode === "reply" ? replyOptions.reply : replyOptions.replyAll;
+    setReplyMode(mode);
+    setSelected(list.map(currentIdOf));
+    setRoles(Object.fromEntries(list.map(r => [currentIdOf(r), r.role])));
+    setContactNames(prev => ({ ...prev, ...Object.fromEntries(list.filter(r => r.name).map(r => [r.address.toLowerCase(), r.name as string])) }));
+  };
+  const replyModePicker = replyOptions ? (
+    <div className="px-3 pt-2 flex-shrink-0">
+      <RadioGroup<ReplyMode | ""> label="返信のしかた" value={replyMode} onChange={(v) => { if (v) pickReplyMode(v); }}
+        options={[{ value: "reply", label: "返信" }, { value: "replyAll", label: "全員に返信" }]} />
+    </div>
+  ) : null;
+
   const searchField = (
     <div className="p-3 pb-1 flex-shrink-0">
       {/* 「宛先」の文字も入力欄の左上に置く（2026-12-20 本人指示） */}
@@ -372,6 +399,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         )}
       </div>
 
+      {replyModePicker}
       {!isCreate && searchField}
 
       <div

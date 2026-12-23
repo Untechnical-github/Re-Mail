@@ -1,6 +1,6 @@
 // 入力欄まわり：添付・宛先（To / Cc / Bcc）・返信元と引用・差出人と署名・引用のための元のメールの取り直し。
 // useMailApp.ts から分けた（動きは変えない。送ること自体は useSend.ts）
-import { useEffect, type MutableRefObject } from "react";
+import { useEffect, useState, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
@@ -141,6 +141,12 @@ export function useCompose({
   const effectiveRecipients: ComposeRecipient[] = recipients ?? defaultRecipientsFor(selectedSender);
   // 既定または前回の置き換えから、自分で足した・外したか
   const recipientsCustomized = recipients !== null && recipientsKey(recipients) !== recipientsKey(recipientsBase ?? defaultRecipientsFor(selectedSender));
+  // 返信元に自分と相手以外の人がいるときの「返信」「全員に返信」の宛先（宛先画面の入力欄の上で選ぶ。2026-12-24 本人指示）。
+  // 返信元を選び直す・外すと使わない（messageId が今の返信元と合うときだけ）
+  const [replyOptionsState, setReplyOptions] = useState<{ room: RoomKeyStr; messageId: string; reply: ComposeRecipient[]; replyAll: ComposeRecipient[] } | null>(null);
+  const replyOptions = replyOptionsState && replyOptionsState.room === selectedSender && replyOptionsState.messageId === replyToMessage?.id ? replyOptionsState : null;
+  // そのとき宛先画面を開く頼み（開いているモーダル・選択モードが閉じてから開く。useMailApp.ts）。初期の選択は「返信」の宛先
+  const [replyScreenRequest, setReplyScreenRequest] = useState<{ room: RoomKeyStr; messageId: string; initial: ComposeRecipient[] } | null>(null);
   const partnerLabel = (room: RoomKeyStr): string => {
     const p = partnerRecipient(room);
     const label = chatConfigs[room]?.customName || p?.name || "";
@@ -228,8 +234,8 @@ export function useCompose({
     });
   };
 
-  // 返信元を選ぶ。自分と相手以外の宛先があるメールなら「返信」「全員に返信」を選んでもらい、宛先を置き換える。
-  // 宛先を自分で変えていたときは、置き換える前に確かめる（やめたら宛先はそのまま）
+  // 返信元を選ぶ。自分と相手以外の宛先があるメールなら宛先画面を開き、入力欄の上で「返信」「全員に返信」を選んでもらう（初期は「返信」）。
+  // それ以外は「返信」の宛先に置き換える。宛先を自分で変えていたときは、置き換える前に確かめる（宛先画面を開くときは、画面で決定するまで置き換えない）
   // 返信元のメールを取り、入力欄に引用を入れる（純正と同じ「本文 → 引用 → 署名」）。取れなかったら知らせ、送る前にもう一度取りにいく
   const insertQuoteFor = async (m: Email, room: RoomKeyStr) => {
     const original = await fetchOriginalFull(m, roomAccountEmail(room));
@@ -278,21 +284,24 @@ export function useCompose({
     const choices = replyChoices({ from: m.from, to: m.to, cc: m.cc, replyTo: m.replyTo }, partnerRecipient(room), myAddresses);
     const apply = (list: ComposeRecipient[]) => { setRecipients(list); setRecipientsBase(list); };
     const proceed = () => {
-      if (choices.needsChoice) setComposeDialog({ kind: "replyChoice", reply: choices.reply, replyAll: choices.replyAll, onPick: apply });
-      else apply(choices.reply);
-    };
-    const proceedChecked = () => {
+      if (choices.needsChoice) {
+        setReplyOptions({ room, messageId: m.id, reply: choices.reply, replyAll: choices.replyAll });
+        // 自分で変えていなければ先に「返信」の宛先にしておく（画面を決定せずに閉じても「返信」になる。変えていたら閉じれば元のまま）
+        if (!customizedAtClick) apply(choices.reply);
+        setReplyScreenRequest({ room, messageId: m.id, initial: choices.reply });
+        return;
+      }
       if (customizedAtClick && recipientsKey(recipientsAtClick) !== recipientsKey(choices.reply)) {
         setComposeDialog({
           kind: "confirm",
           message: "宛先を置き換えます。自分で足した人は外れます。",
           confirmLabel: "置き換える",
-          cancelLabel: "宛先はそのまま",
-          onConfirm: proceed,
+          cancelLabel: "やめる",
+          onConfirm: () => apply(choices.reply),
         });
         return;
       }
-      proceed();
+      apply(choices.reply);
     };
     // 読めなかったときは、送るときの確認（署名なし・既定のアドレス）と同じく、純正と違いうることを伝えて確かめる
     if (!aliases) {
@@ -300,12 +309,12 @@ export function useCompose({
         kind: "confirm",
         message: "署名と差出人の設定を読み込めませんでした。純正 Gmail と違い、自分のエイリアスが宛先に入ることがあります（そのときは自分にも届きます）。このまま宛先を決めますか？",
         confirmLabel: "このまま決める",
-        cancelLabel: "宛先はそのまま",
-        onConfirm: proceedChecked,
+        cancelLabel: "やめる",
+        onConfirm: proceed,
       });
       return;
     }
-    proceedChecked();
+    proceed();
   };
 
   const getSendFrom = (room: RoomKeyStr | null): { account: string; address: string; displayName?: string; isAlias: boolean; cannotSendFrom?: string } | null => {
@@ -394,5 +403,6 @@ export function useCompose({
   return {
     MAX_TOTAL_ATTACHMENT_BYTES, addReplyAttachments, removeReplyAttachment, getReplyBase, partnerRecipient, partnerAddressOf, defaultRecipientsFor, effectiveRecipients, recipientsCustomized, partnerLabel,
     askMoveForRecipients, addComposeRecipients, setComposeRecipients, removeComposeRecipient, setComposeRecipientRole, clearReplyTarget, chooseReplyTarget, getSendFrom, fetchOriginalFull,
+    replyOptions, replyScreenRequest, setReplyScreenRequest,
   };
 }

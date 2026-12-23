@@ -179,7 +179,7 @@ export default function Home() {
     </SheetPage>
   </Sheet>
 )}
-{/* 入力欄の確認画面（宛先を外す・チャットを移る・宛先を置き換える・返信／全員に返信・引用の注意） */}
+{/* 入力欄の確認画面（宛先を外す・チャットを移る・宛先を置き換える・引用の注意） */}
 {state.composeDialog && (() => {
   const d = state.composeDialog;
   const close = () => actions.setComposeDialog(null);
@@ -213,7 +213,7 @@ export default function Home() {
             ))}
             <p className="text-[11px] text-faint">「Gmail のほうを使う」にしても、今の入力は1度だけ「元に戻す」で戻せます</p>
           </SheetPage>
-        ) : d.kind === "draftPicker" ? (
+        ) : (
           <SheetPage title="下書きを選ぶ" onClose={dismiss}>
             <p className="text-xs text-muted mb-3">選んだ下書きを入力欄に出します。ほかの下書きは Gmail の下書きとして残ります</p>
             {d.items.map(it => (
@@ -232,21 +232,6 @@ export default function Home() {
                   <TrashIcon className={ACTION_BAR_ICON} />
                 </button>
               </div>
-            ))}
-          </SheetPage>
-        ) : (
-          <SheetPage title="返信のしかた" onClose={dismiss}
-            footer={<SheetFooter><Button variant="ghost" onClick={close}>宛先はそのまま</Button></SheetFooter>}>
-            <p className="text-xs text-muted mb-3">返信元のメールには、自分と相手のほかにも宛先があります。どちらで送るか選んでください（あとから宛先の欄で変えられます）</p>
-            {([["返信", d.reply], ["全員に返信", d.replyAll]] as const).map(([label, list]) => (
-              <button key={label} onClick={() => { close(); d.onPick([...list]); }} className="w-full text-left bg-surface hover:bg-hover rounded-xl p-3 mb-2 transition">
-                <div className="text-sm font-bold text-fg mb-1">{label}</div>
-                {list.map(r => (
-                  <div key={r.address} className="text-[11px] text-fg-3 truncate">
-                    <span className="text-faint">{r.role === "to" ? "To" : r.role === "cc" ? "Cc" : "Bcc"}　</span>{r.name ? `${r.name} <${r.address}>` : r.address}
-                  </div>
-                ))}
-              </button>
             ))}
           </SheetPage>
         )}

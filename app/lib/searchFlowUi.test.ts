@@ -64,7 +64,7 @@ describe("作成画面の「コンタクトのラベルに追加」", () => {
   it("トグルは宛先を2つ以上選んだ時点で出し、「作成」はオフなら1回目の押下で開く（押してからトグルを出すと開かなかった。2026-12-21 本人報告）", () => {
     const c = read("app/components/modals/ComposeNewChatModal.tsx");
     expect(c).not.toContain("setLabelStep");
-    expect(c).toContain('const labelStepShown = (isCreate || isRecipients) && selected.length >= 2');
+    expect(c).toContain('const labelStepShown = (isCreate || (isRecipients && !replySource)) && selected.length >= 2');
     expect(c).toMatch(/if \(labelStepShown && labelOn\) \{ void createWithContactGroup\(\(list\) => openChat\(target, list\)\); return; \}\n(?:.*\n)*?\s+openChat\(target, list\);/);
   });
   it("宛先を追加の画面でも同じトグルを出し、オンなら「決定」でラベルを作ってから宛先を置き換える（差出人は選ばないのでプラスエイリアスは足さない。2026-12-21 本人指示）", () => {

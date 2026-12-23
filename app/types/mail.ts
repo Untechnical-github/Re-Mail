@@ -1,6 +1,7 @@
 import type { FilterAction, FilterCriteria } from "../lib/filterMatch";
 import type { LocalKey } from "../lib/roomKey";
 import type { Email } from "./email";
+import type { ComposeRecipient } from "../lib/composeRecipients";
 
 export type ChatConfig = {
   customName?: string;
@@ -51,6 +52,8 @@ export type ModalState = {
   // forwardMessage を選択した宛先へ転送する（新しいチャットを開いたりグループを作ったりはしない）
   composeMode?: "create" | "forward";
   forwardMessage?: Email;
+  // select_recipients 用: 開いたときに選んでおく宛先（返信元を選んで開いたときの「返信」の宛先。無ければ今の宛先）
+  initialRecipients?: ComposeRecipient[];
   // settings 用: 設定の中で開いている画面の積み重ね（先頭が最初の画面。無ければ最初の画面だけ）。1画面ごとにブラウザの履歴を1つ積む（README §14.6）
   settingsStack?: SettingsPage[];
   // settings を端末の保存から復元したとき、作り直した履歴の印。復元前の古い履歴へ戻っても設定が再び開かないようにする

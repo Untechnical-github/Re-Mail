@@ -264,3 +264,16 @@ describe("選択の行の高さ（2026-12-23 本人指示：返信元の選択�
     expect(fnBody(kit, "SettingsMultiRow").match(/choice=\{choice\}/g)?.length).toBe(2);
   });
 });
+
+describe("宛先画面の「返信」「全員に返信」（2026-12-24 本人指示）", () => {
+  const modal = read("app/components/modals/ComposeNewChatModal.tsx");
+  it("単一選択の共通部品（RadioGroup）で、入力欄の上に置く。「返信のしかた」の確認画面は無い", () => {
+    expect(modal).toContain('<RadioGroup<ReplyMode | ""> label="返信のしかた"');
+    expect(modal.indexOf("{replyModePicker}")).toBeLessThan(modal.indexOf("{!isCreate && searchField}"));
+    expect(read("app/HomePage.tsx")).not.toContain('title="返信のしかた"');
+    expect(read("app/hooks/useCompose.ts")).not.toContain("宛先はそのまま");
+  });
+  it("返信元を選んでいる宛先画面には「連絡先のラベルに追加」を出さない", () => {
+    expect(modal).toContain("const labelStepShown = (isCreate || (isRecipients && !replySource)) && selected.length >= 2");
+  });
+});

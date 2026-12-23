@@ -78,10 +78,9 @@ import { isShownEmail, resolveBoxes, boxDisplayMode, type BoxesResolver } from "
 import { getFindBarBoxKey } from "../lib/filterMatch";
 import { MOUSE_QUERY } from "../lib/selectionInput";
 
-// 入力欄の確認画面（宛先を外す・チャットを移る・宛先を置き換える・返信／全員に返信・引用の注意）
+// 入力欄の確認画面（宛先を外す・チャットを移る・宛先を置き換える・引用の注意）
 export type ComposeDialog =
   | { kind: "confirm"; message: string; confirmLabel: string; cancelLabel?: string; onConfirm: () => void; onCancel?: () => void }
-  | { kind: "replyChoice"; reply: ComposeRecipient[]; replyAll: ComposeRecipient[]; onPick: (list: ComposeRecipient[]) => void }
   // Gmail の下書きとこの画面の入力の両方が書き換えられた：どちらを残すか（閉じたら決めずに残す）
   | { kind: "draftConflict"; gmail: { preview: string; date: number }; local: { preview: string; date: number }; onUseGmail: () => void; onUseLocal: () => void }
   // 同じ相手への Gmail の下書きが複数あるときに選ぶ（onDelete は入力欄に出していない下書きを消す）
@@ -1195,6 +1194,7 @@ export function useMailApp() {
   const {
     MAX_TOTAL_ATTACHMENT_BYTES, addReplyAttachments, removeReplyAttachment, partnerRecipient, partnerAddressOf, defaultRecipientsFor, effectiveRecipients, recipientsCustomized, partnerLabel,
     askMoveForRecipients, addComposeRecipients, setComposeRecipients, removeComposeRecipient, setComposeRecipientRole, clearReplyTarget, chooseReplyTarget, getSendFrom, fetchOriginalFull,
+    replyOptions, replyScreenRequest, setReplyScreenRequest,
   } = useCompose({
     session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs: roomConfigs, groupedEmails, getRoomPartner, getGroupMembers, roomAccountEmail, resolveDirectRoom, openChat, ownAddressesFor,
     replyAttachments, setReplyAttachments, setAttachError, replyToMessage, setReplyToMessage, replyToMessageRef, recipients, setRecipients, recipientsBase, setRecipientsBase,
@@ -1273,6 +1273,20 @@ export function useMailApp() {
     composeActive, composeDialogOpen: !!composeDialog,
   });
   useEffect(() => { draftSyncResultRef.current = gmailInbound.onSyncResult; });
+
+  // 返信元に自分と相手以外の人がいるときは、宛先画面を開いて「返信」「全員に返信」を選んでもらう（2026-12-24 本人指示）。
+  // 返信元の画面・選択モードから選んだときはそれを閉じる（履歴を戻す）ので、閉じ終わってから開く（先に積むと、戻るでこちらが閉じる）。
+  // 待つあいだにチャット・返信元が変わったら開かない
+  useEffect(() => {
+    const req = replyScreenRequest;
+    if (!req) return;
+    if (selectedSender !== req.room || replyToMessage?.id !== req.messageId) { setReplyScreenRequest(null); return; }
+    if (modal || selectionMode !== "none" || composeDialog) return;
+    setReplyScreenRequest(null);
+    setModal({ type: "select_recipients", targetMode: "current_chat", targets: [], initialRecipients: req.initial });
+    window.history.pushState({ action: "modal" }, "", window.location.href);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 頼み・チャット・返信元・モーダル・選択モードが変わったときだけ（関数は描画ごとに作り直される）
+  }, [replyScreenRequest, selectedSender, replyToMessage, modal, selectionMode, composeDialog]);
 
   // 検索結果で選んだメール1件への「返信」：そのチャットを開いてから返信先に決める（返信は開いているチャットの入力欄で行うため）。
   // チャットが開き、そのチャットの下書きの読み戻し（useDrafts.ts。返信先を上書きする）が終わった（draftReadyRoom が合った）ところで一度だけ実行する
@@ -1408,7 +1422,7 @@ export function useMailApp() {
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       collapseLinesCount, expandedMsgIds, shownBodyIds, emailModal, attachmentModal,
       replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
-      recipients: effectiveRecipients, recipientsCustomized, composeDialog, composeActive, sendAsByAccount, senderChoiceList, allSenderChoiceList, sendAsStatus,
+      recipients: effectiveRecipients, recipientsCustomized, replyOptions, composeDialog, composeActive, sendAsByAccount, senderChoiceList, allSenderChoiceList, sendAsStatus,
       isDraftReady: draftReadyRoom === selectedSender,
       draftPickerPending: gmailInbound.pickerPending,
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter, findBarDirection,
