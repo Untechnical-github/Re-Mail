@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
-import { Button, Checkbox, ChevronDown, FIELD_ERROR, FIELD_INPUT, InputField, FIELD_PICK_SHAPE, CHOICE_NOTE, ROW_TITLE, OptionSheet, PickField, SheetFooter, SheetHeader, ToggleCard } from "../kit";
+import { Button, Checkbox, ChevronDown, FIELD_ERROR, FIELD_INPUT, InputField, FIELD_PICK_SHAPE, CHOICE_NOTE, ROW_TITLE, OptionSheet, PickField, SheetFooter, SheetHeader, ToggleCard, useChoiceMarks } from "../kit";
 import { ContactAccessNotice, SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { useNavProgress } from "../../hooks/useNavProgress";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
@@ -33,6 +33,7 @@ function RoleButton({ role, onChange }: { role: RecipientRole; onChange: (r: Rec
 export type ComposeNav = { onBack: () => void; onCloseAll?: () => void; onForwarded: () => void };
 export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; modal: NonNullable<ModalState>; nav?: ComposeNav }) {
   const { contactDirectory } = app.computed;
+  const marks = useChoiceMarks();
   const { safeBack, createOrOpenChat, forwardMessageTo, exitAfterAction } = app.actions;
   const isForward = modal?.composeMode === "forward";
   // 見出し（←・×）：検索から来たときは ← が検索へ戻る
@@ -407,7 +408,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
                         label={getLabel(id)} />
                       <RoleButton role={roles[id] || "to"} onChange={(v) => setRole(id, v)} />
                     </div>
-                    {ROLE_HINTS[roles[id] || "to"] && <div className={`text-[11px] text-muted pb-1 ${CHOICE_NOTE}`}>{ROLE_HINTS[roles[id] || "to"]}</div>}
+                    {ROLE_HINTS[roles[id] || "to"] && <div className={`text-[11px] text-muted pb-1 ${marks ? CHOICE_NOTE : "px-3"}`}>{ROLE_HINTS[roles[id] || "to"]}</div>}
                   </div>
                 ))}
               </div>

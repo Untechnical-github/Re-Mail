@@ -4,7 +4,7 @@ import type { Email } from "../../types/email";
 import { checkPlusAlias, plusAliasParts, sanitizePlusTag, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import type { GmailLabel, LabelState } from "../../lib/gmailLabels";
-import { CHOICE_NOTE, CHOICE_ROW, CHOICE_ROW_BOX, CHOICE_TEXT, FIELD_BOX, FIELD_BOX_INPUT, FIELD_ERROR, FIELD_INPUT, CheckMark, RadioGroup, RadioMark } from "../kit";
+import { CHOICE_NOTE, CHOICE_TEXT, FIELD_BOX, FIELD_BOX_INPUT, FIELD_ERROR, FIELD_INPUT, CheckMark, RadioGroup, RadioMark, choiceRowBoxClass, choiceRowClass, useChoiceMarks } from "../kit";
 
 // タブに出すアカウントの短い名前（名前があれば名前、無ければアドレスの @ より前）
 export function accountTabLabel(account: string, name?: string): string {
@@ -68,13 +68,14 @@ export function SenderRadioList({ accounts, choices, value, onPick, aliasTags, o
 export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onSubmit, submitLabel, noRadio }: {
   account: string; tag: string; onTag: (tag: string) => void; active: boolean; disabled?: boolean; error?: string | null; onSubmit?: () => void; submitLabel?: string; noRadio?: boolean;
 }) {
+  const marks = useChoiceMarks();
   const parts = plusAliasParts(account);
   if (!parts) return null;
   const inputId = `alias-tag-${account}`;
   return (
     <div className={disabled ? "opacity-40" : ""}>
-      <div className={noRadio ? "flex items-center gap-3" : CHOICE_ROW_BOX}>
-        {!noRadio && <RadioMark as="label" htmlFor={inputId} on={active} />}
+      <div className={noRadio ? "flex items-center gap-3" : choiceRowBoxClass(marks, active)}>
+        {!noRadio && marks && <RadioMark as="label" htmlFor={inputId} on={active} />}
         <div className={`${FIELD_BOX} flex-1 flex-wrap py-1`}>
           <span className="min-w-0 max-w-full break-all text-muted">{parts.prefix}</span>
           <input
@@ -97,7 +98,7 @@ export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onS
         </div>
         {onSubmit && <button type="button" onClick={onSubmit} disabled={disabled || !tag} className="text-xs font-bold px-3 py-1 rounded bg-primary text-white hover:bg-primary-strong disabled:bg-control disabled:text-muted flex-shrink-0">{submitLabel || "指定"}</button>}
       </div>
-      {error && <div className={`${FIELD_ERROR} ${noRadio ? "" : CHOICE_NOTE}`}>{error}</div>}
+      {error && <div className={`${FIELD_ERROR} ${noRadio ? "" : marks ? CHOICE_NOTE : "px-3"}`}>{error}</div>}
     </div>
   );
 }
@@ -203,6 +204,7 @@ export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { label
   const [term, setTerm] = useState("");
   const t = term.trim().toLowerCase();
   const shown = t ? labels.filter(l => l.name.toLowerCase().includes(t)) : labels;
+  const marks = useChoiceMarks();
   return (
     <div>
       {labels.length > 8 && (
@@ -216,8 +218,8 @@ export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { label
           const st = stateOf(l.id);
           return (
             <button key={l.id} type="button" role="checkbox" aria-checked={st === "all" ? true : st === "some" ? "mixed" : false} disabled={disabled} onClick={() => onToggle(l.id)}
-              className={CHOICE_ROW}>
-              <CheckMark state={st} />
+              className={choiceRowClass(marks, st)}>
+              {marks && <CheckMark state={st} />}
               <span className={CHOICE_TEXT}>{l.name}</span>
             </button>
           );
@@ -231,10 +233,11 @@ export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { label
 // ラベルは複数選べるので、左の印はほかのラベルの行と同じチェックボックス（2026-12-21）。名前を打つとチェックが付き、画面の「適用」でラベルを作って付ける（Gmail の labels.create。2026-12-20 本人指示で「作成して付ける」ボタンを廃止）。
 // Enter は onSubmit（適用と同じ）
 export function NewLabelInput({ id, value, onChange, onSubmit, error, disabled }: { id: string; value: string; onChange: (v: string) => void; onSubmit: () => void; error?: string | null; disabled?: boolean }) {
+  const marks = useChoiceMarks();
   return (
     <div className={disabled ? "opacity-40" : ""}>
-      <div className={CHOICE_ROW_BOX}>
-        <label aria-hidden="true" htmlFor={id} className="inline-flex flex-shrink-0"><CheckMark state={!!value.trim()} /></label>
+      <div className={choiceRowBoxClass(marks, !!value.trim())}>
+        {marks && <label aria-hidden="true" htmlFor={id} className="inline-flex flex-shrink-0"><CheckMark state={!!value.trim()} /></label>}
         <div className={`${FIELD_BOX} flex-1`}>
           <input id={id} value={value} onChange={(e) => onChange(e.target.value)} maxLength={225} placeholder="新しいラベルの名前" disabled={disabled}
             aria-label="新しいラベルの名前（適用で作って付けます）"
@@ -242,7 +245,7 @@ export function NewLabelInput({ id, value, onChange, onSubmit, error, disabled }
             className={FIELD_BOX_INPUT} />
         </div>
       </div>
-      {error && <div className={`${FIELD_ERROR} ${CHOICE_NOTE}`}>{error}</div>}
+      {error && <div className={`${FIELD_ERROR} ${marks ? CHOICE_NOTE : "px-3"}`}>{error}</div>}
     </div>
   );
 }

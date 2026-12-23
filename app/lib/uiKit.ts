@@ -9,6 +9,15 @@ export function ariaChecked(state: CheckState | boolean): boolean | "mixed" {
   return state === true || state === "all";
 }
 
+// 選択の行の印を出さない設定（uiPrefs.showChoiceMarks オフ）での行の背景。選んでいる＝bg-active（開いているチャットと同じ）、
+// 一部だけ＝それより弱い bg-active/50、無し＝""（呼び出し側でホバーの色を足す）
+export function choicePickedBg(state: CheckState | boolean): string {
+  const s: CheckState = state === true ? "all" : state === false ? "none" : state;
+  return s === "all" ? "bg-active" : s === "some" ? "bg-active/50" : "";
+}
+// 印を出すか（既定オン。false のときだけ出さない）
+export const showsChoiceMarks = (prefs: { showChoiceMarks?: boolean }): boolean => prefs.showChoiceMarks !== false;
+
 export type NavKey = "ArrowDown" | "ArrowUp" | "Home" | "End";
 export function isNavKey(key: string): key is NavKey {
   return key === "ArrowDown" || key === "ArrowUp" || key === "Home" || key === "End";

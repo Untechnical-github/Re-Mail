@@ -4,7 +4,7 @@ import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
-import { Button, CHOICE_HIT, ChevronDown, FIELD_PICK_SHAPE, ROW_TITLE, CheckList, FIELD_INPUT, PickField, RadioGroup, RadioMark, SheetFooter, SheetHeader } from "../kit";
+import { Button, CHOICE_HIT, ChevronDown, choicePickedBg, useChoiceMarks, FIELD_PICK_SHAPE, ROW_TITLE, CheckList, FIELD_INPUT, PickField, RadioGroup, RadioMark, SheetFooter, SheetHeader } from "../kit";
 import { MAX_KEYWORD_CHARS } from "../../lib/advancedConditions";
 import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 import { REPLY_SEARCH_TARGETS, REPLY_SEARCH_TARGET_LABELS, replySearchResults, type ReplySearch, type ReplySearchTarget } from "../../lib/replyTargetSearch";
@@ -36,6 +36,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
   const [applied, setApplied] = useState<ReplySearch<BoxKey> | null>(null);
   const [isServerSearching, setIsServerSearching] = useState(false);
   const [chatShown, setChatShown] = useState(CHAT_INITIAL_COUNT);
+  const marks = useChoiceMarks();
   const canRun = !!draft.keyword.trim() && !!account && !isServerSearching;
 
   // 差出人と同じアカウントのメールだけ
@@ -74,19 +75,35 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
     const selectable = !m.id.startsWith("fake-");
     const room = roomOfEmail(m);
     const isCurrent = replyToMessage?.id === m.id;
+    const pick = () => { chooseReplyTarget(m); safeBack(); };
+    const text = (
+      <>
+        <div className="text-muted text-[11px] truncate">
+          {new Date(m.date).toLocaleString("ja-JP")}{showRoom && room && room !== selectedSender ? `・${roomLabel(room)}` : ""}・{getSearchBoxInfo(m).name}
+        </div>
+        <div className="text-fg-2 truncate">{kw ? <HighlightText text={m.subject || m.snippet || "(件名なし)"} highlight={kw} /> : (m.subject || m.snippet || "(件名なし)")}</div>
+        {!selectable && <div className="text-[11px] text-faint">送信直後・読み込めていないメールは選べません</div>}
+      </>
+    );
+    // 選択の行の印を出さない設定：ラジオを出さず、今の返信元の行の背景を変える。行（「詳細」以外）を押すと選んで閉じる（2026-12-23 本人指示）
+    if (!marks) return (
+      <div key={m.id} className={`flex items-center gap-2 p-2 rounded-xl ${isCurrent ? choicePickedBg(true) : "hover:bg-hover"}`}>
+        <button type="button" role="radio" aria-checked={isCurrent} disabled={!selectable} onClick={pick}
+          className="flex-1 min-w-0 min-h-tap text-sm text-left rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40">
+          {text}
+        </button>
+        <button onClick={() => openEmailModal(m)} className={`${FIELD_PICK_SHAPE} flex-shrink-0`}><span className={ROW_TITLE}>詳細</span><ChevronDown /></button>
+      </div>
+    );
     return (
       <div key={m.id} className="flex items-center gap-2 p-2 hover:bg-surface rounded">
         <div className="flex-1 min-w-0 text-sm">
-          <div className="text-muted text-[11px] truncate">
-            {new Date(m.date).toLocaleString("ja-JP")}{showRoom && room && room !== selectedSender ? `・${roomLabel(room)}` : ""}・{getSearchBoxInfo(m).name}
-          </div>
-          <div className="text-fg-2 truncate">{kw ? <HighlightText text={m.subject || m.snippet || "(件名なし)"} highlight={kw} /> : (m.subject || m.snippet || "(件名なし)")}</div>
-          {!selectable && <div className="text-[11px] text-faint">送信直後・読み込めていないメールは選べません</div>}
+          {text}
         </div>
         <button
           type="button" role="radio" aria-checked={isCurrent} aria-label="返信元にする"
           disabled={!selectable}
-          onClick={() => { chooseReplyTarget(m); safeBack(); }}
+          onClick={pick}
           className={`${CHOICE_HIT} order-first`}
         >
           <RadioMark on={isCurrent} />

@@ -5,7 +5,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
 import type { MoveGroup } from "../../lib/mailboxOps";
-import { Button, CHOICE_ROW, CHOICE_TEXT, CheckMark, RadioGroup, SettingsGroup, SheetFooter, SheetPage } from "../kit";
+import { Button, CHOICE_TEXT, CheckMark, RadioGroup, SettingsGroup, SheetFooter, SheetPage, choiceRowClass, useChoiceMarks } from "../kit";
 import { BOX_KEY_TO_LABEL, getFindBarBoxKey } from "../../lib/filterMatch";
 
 // 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル
@@ -93,6 +93,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
 
   // 移動アクション用: アカウント×場所ごとの移動先（key=source、value=destination box）
   const [boxDestinations, setBoxDestinations] = useState<Record<string, string>>({});
+  const marks = useChoiceMarks();
 
   const toggleBox = (key: string) => {
     if (isBoxRestricted(boxOf(key))) return;
@@ -182,10 +183,10 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
               const selectedDest = boxDestinations[key];
               return (
                 <div key={key}>
-                  {/* 行の形は共通の選択の行（CHOICE_ROW）。右の件数・対象外だけこの画面の要素 */}
+                  {/* 行の形は共通の選択の行（choiceRowClass）。右の件数・対象外だけこの画面の要素 */}
                   <button type="button" role="checkbox" aria-checked={checked} disabled={restricted} onClick={() => toggleBox(key)}
-                    className={`${CHOICE_ROW} ${restricted ? "cursor-not-allowed" : ""}`}>
-                    <CheckMark state={checked} />
+                    className={`${choiceRowClass(marks, checked)} ${restricted ? "cursor-not-allowed" : ""}`}>
+                    {marks && <CheckMark state={checked} />}
                     <span className={CHOICE_TEXT}>{BOX_LABELS[box]}</span>
                     {restricted && <span className="text-xs text-dim">対象外</span>}
                     <span className={`font-bold ${restricted ? "text-dim" : "text-primary"}`}>{count}件</span>

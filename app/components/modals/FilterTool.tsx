@@ -1,5 +1,5 @@
 import { useState, useEffect, useContext } from "react";
-import { Button, CHOICE_HIT, CHOICE_NOTE, CHOICE_ROW, CHOICE_ROW_BOX, CHOICE_TEXT, Checkbox, CheckList, CollapsibleSection, RadioMark, FIELD_BOX, FIELD_BOX_INPUT, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, ToggleCard, ToggleRow } from "../kit";
+import { Button, CHOICE_HIT, CHOICE_NOTE, CHOICE_TEXT, choiceRowBoxClass, choiceRowClass, useChoiceMarks, Checkbox, CheckList, CollapsibleSection, RadioMark, FIELD_BOX, FIELD_BOX_INPUT, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, ToggleCard, ToggleRow } from "../kit";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type TextField, type TextRule } from "../../lib/filterMatch";
 import type { RoomKeyStr } from "../../lib/roomKey";
@@ -108,6 +108,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   // ラベルを付ける：既存ラベルか、新しいラベル（入力欄の左のラジオで選ぶ。作成は保存のときまとめて行う。2026-12-17）
   // 新しいラベルを選んでいる間、actions.label には仮の "Label_0" を入れ、保存時に作ったラベルのIDへ差し替える
   const [newLabelSelected, setNewLabelSelected] = useState(false);
+  const marks = useChoiceMarks();
   const [newLabelName, setNewLabelName] = useState("");
   // フィルター全体にかかるサイズ・Google Chatを除外する
   const [sizeInput, setSizeInput] = useState<SizeInput>(EMPTY_SIZE);
@@ -465,27 +466,28 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                 }} />
               {actions.label !== undefined && (
                 <div role="radiogroup" aria-label="付けるラベル" className="pl-9">
-                  {/* 既存ラベル行と新しいラベル行は共通の選択の行（CHOICE_ROW・CHOICE_ROW_BOX。色の点・入力欄だけこの画面の要素）。ラジオは上のチェックボックスの文字の位置にそろえる。
+                  {/* 既存ラベル行と新しいラベル行は共通の選択の行（choiceRowClass・choiceRowBoxClass。色の点・入力欄だけこの画面の要素）。ラジオは上のチェックボックスの文字の位置にそろえる。
                       新しいラベルの入力欄は、ほかの画面の入力欄と同じ形・高さ（FIELD_BOX。2026-12-20 本人指示で全入力欄を揃える） */}
                   {userLabels.map(l => {
                     const on = !newLabelSelected && actions.label === l.id;
                     return (
                       <button key={l.id} type="button" role="radio" aria-checked={on}
                         onClick={() => { setNewLabelSelected(false); setActions(prev => ({ ...prev, label: l.id })); }}
-                        className={CHOICE_ROW}>
-                        <RadioMark on={on} />
+                        className={choiceRowClass(marks, on)}>
+                        {marks && <RadioMark on={on} />}
                         <LabelDot label={l} />
                         <span className={CHOICE_TEXT}>{l.name}</span>
                       </button>
                     );
                   })}
                   {/* 新しいラベル：入力欄の左のラジオを選んで保存すると、ラベル作成とフィルター保存をまとめて行う */}
-                  <div className={CHOICE_ROW_BOX}>
-                    <button type="button" role="radio" aria-checked={newLabelSelected} aria-label="新しいラベルを作って付ける"
+                  {/* 選択の行の印を出さない設定では、ラジオを出さず行の背景で示す（入力欄を押すと選ぶ） */}
+                  <div className={choiceRowBoxClass(marks, newLabelSelected)}>
+                    {marks && <button type="button" role="radio" aria-checked={newLabelSelected} aria-label="新しいラベルを作って付ける"
                       onClick={() => { setNewLabelSelected(true); setActions(prev => ({ ...prev, label: "Label_0" })); }}
                       className={`${CHOICE_HIT} -m-2.5`}>
                       <RadioMark on={newLabelSelected} />
-                    </button>
+                    </button>}
                     <div className={`${FIELD_BOX} flex-1 gap-2`}>
                       <span aria-hidden="true" className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: "var(--rm-faint)" }} />
                       <input value={newLabelName} maxLength={225} placeholder="新しいラベルの名前" aria-label="新しいラベルの名前"
@@ -495,7 +497,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                     </div>
                   </div>
                   {newLabelSelected && newLabelName.trim() && !cleanLabelName(newLabelName) && (
-                    <div className={`text-[11px] text-danger-fg ${CHOICE_NOTE}`}>ラベルの名前を確かめてください（225文字まで。「受信トレイ」などGmailの決まった名前は使えません）</div>
+                    <div className={`text-[11px] text-danger-fg ${marks ? CHOICE_NOTE : "px-3"}`}>ラベルの名前を確かめてください（225文字まで。「受信トレイ」などGmailの決まった名前は使えません）</div>
                   )}
                 </div>
               )}

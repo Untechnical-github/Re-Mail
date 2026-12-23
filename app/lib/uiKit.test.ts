@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ariaChecked, moveIndex, isNavKey, badgeLabel, BADGE_MAX, filterOptions, MAX_OPTION_SEARCH, popoverPlacement, POPOVER_GAP, POPOVER_MARGIN } from "./uiKit";
+import { ariaChecked, choicePickedBg, showsChoiceMarks, moveIndex, isNavKey, badgeLabel, BADGE_MAX, filterOptions, MAX_OPTION_SEARCH, popoverPlacement, POPOVER_GAP, POPOVER_MARGIN } from "./uiKit";
 
 describe("ariaChecked", () => {
   it("3つの状態と真偽を aria-checked にする", () => {
@@ -104,5 +104,23 @@ describe("popoverPlacement", () => {
   });
   it("画面が極端に狭くても高さは負にしない", () => {
     expect(popoverPlacement({ top: 0, bottom: 30, left: 0, width: 10 }, 20, 288).maxHeight).toBe(0);
+  });
+});
+
+describe("choicePickedBg（印を出さない設定の行の背景）", () => {
+  it("全部＝bg-active、一部＝弱い bg-active/50、無し＝空", () => {
+    expect(choicePickedBg("all")).toBe("bg-active");
+    expect(choicePickedBg(true)).toBe("bg-active");
+    expect(choicePickedBg("some")).toBe("bg-active/50");
+    expect(choicePickedBg("none")).toBe("");
+    expect(choicePickedBg(false)).toBe("");
+  });
+});
+
+describe("showsChoiceMarks", () => {
+  it("既定（未設定）はオン、false のときだけオフ", () => {
+    expect(showsChoiceMarks({})).toBe(true);
+    expect(showsChoiceMarks({ showChoiceMarks: true })).toBe(true);
+    expect(showsChoiceMarks({ showChoiceMarks: false })).toBe(false);
   });
 });

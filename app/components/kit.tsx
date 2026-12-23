@@ -6,7 +6,7 @@
 // 判定（矢印キーの移動・3つの状態・バッジの数・選択肢の検索）は app/lib/uiKit.ts、日付選択の判定は app/lib/calendar.ts
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ariaChecked, badgeLabel, createOverlayStack, filterOptions, isNavKey, moveIndex, popoverPlacement, selectUsesModal, type CheckState } from "../lib/uiKit";
+import { ariaChecked, badgeLabel, choicePickedBg, createOverlayStack, filterOptions, isNavKey, moveIndex, popoverPlacement, selectUsesModal, type CheckState } from "../lib/uiKit";
 import { WEEKDAY_LABELS, displayDate, formatDateInput, inRange, isCalendarKey, monthGrid, moveDate, parseDateInput, shiftMonth, todayInput, type YMD } from "../lib/calendar";
 import { avatarHue, avatarInitial } from "../lib/chatListUi";
 import { menuHistory } from "../lib/menuHistory";
@@ -122,7 +122,7 @@ export function Toggle({ checked, onChange, label, disabled, className }: { chec
 
 // ---- 選択の行（チェックボックス・ラジオボタン） ----
 // 全画面の選択の行の形はここだけで決める（2026-12-23 本人指示で部品を統一）：印は CheckMark / RadioMark（24px）、行の高さ44px（min-h-tap）、
-// 左右の余白12px、印と文字の間12px、文字16px（text-fg-2）、角丸 rounded-xl、ホバー・フォーカスで bg-hover。選んでいるかは印だけで示し、背景は変えない。
+// 左右の余白12px、印と文字の間12px、文字16px（text-fg-2）、角丸 rounded-xl、ホバー・フォーカスで bg-hover。選んでいるかは印だけで示し、背景は変えない（印を出さない設定のときは下の choiceRowClass）。
 // CHOICE_ROW は押せる行（button・li）。CHOICE_ROW_BOX は行の中に入力欄などを置く押せない行（大きさ・余白・文字だけ同じ）。
 // CHOICE_TEXT は印の右の文字（長い値も折り返す）。CHOICE_NOTE は印の下にそろえる注記・エラーの字下げ（左の余白＋印＋間）
 export const CHOICE_ROW_BOX = "flex items-center gap-3 min-h-tap px-3 py-1 text-base text-fg-2";
@@ -132,6 +132,24 @@ export const CHOICE_NOTE = "pl-12 pr-3";
 // CHOICE_HIT は行の外に印だけを置くときの押せる範囲（44px 四方の中央に印。一覧・メッセージ・検索結果の左のチェック、返信元のラジオ、リセットの「全部選ぶ」、新しいラベルのラジオ）。
 // 一覧の行の形に合わせる外側の余白（負のマージン）は画面側で足す
 export const CHOICE_HIT = "flex-shrink-0 inline-flex items-center justify-center min-w-tap min-h-tap disabled:opacity-40";
+
+// 設定「ラジオボタンとチェックボックスを表示する」（uiPrefs.showChoiceMarks。既定オン）。オフのときは印を出さず、
+// 選んでいる行の背景（開いているチャットと同じ bg-active。一部だけは弱い bg-active/50）で示し、文字は text-sm（2026-12-23 本人指示）。
+// HomePage が全体に配り、オフでも今のままにする画面（チャット一覧・メッセージ・検索結果〔左のチェック・アバター〕と FindBar の∨）は
+// 印を直接置くか、ChoiceMarksContext に true を渡す
+export const ChoiceMarksContext = createContext(true);
+export const useChoiceMarks = (): boolean => useContext(ChoiceMarksContext);
+export { choicePickedBg };
+export const CHOICE_ROW_BOX_PLAIN = "flex items-center gap-3 min-h-tap px-3 py-1 text-sm text-fg-2";
+const CHOICE_ROW_PLAIN = `w-full ${CHOICE_ROW_BOX_PLAIN} rounded-xl text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40`;
+// 押せる選択の行の形。marks は useChoiceMarks()、state は選んでいるか（印を出すときは使わない）。選んでいない行はホバーで bg-hover
+export function choiceRowClass(marks: boolean, state: CheckState | boolean): string {
+  return marks ? CHOICE_ROW : `${CHOICE_ROW_PLAIN} ${choicePickedBg(state) || "hover:bg-hover"}`;
+}
+// 行の中に入力欄などを置く押せない行の形（エイリアスを指定・新しいラベル）
+export function choiceRowBoxClass(marks: boolean, state: CheckState | boolean): string {
+  return marks ? CHOICE_ROW_BOX : cx(CHOICE_ROW_BOX_PLAIN, "rounded-xl", choicePickedBg(state));
+}
 
 // ---- チェックボックス ----
 // チェックの形（チェックボックスの印と、スマホの選択モードで選んだアバター）
@@ -151,10 +169,11 @@ export function CheckMark({ state, className }: { state: CheckState | boolean; c
 }
 export function Checkbox({ checked, onChange, label, disabled, className }: { checked: CheckState | boolean; onChange: (next: boolean) => void; label: ReactNode; disabled?: boolean; className?: string }) {
   const on = checked === true || checked === "all";
+  const marks = useChoiceMarks();
   return (
     <button type="button" role="checkbox" aria-checked={ariaChecked(checked)} disabled={disabled} onClick={() => onChange(!on)}
-      className={cx(CHOICE_ROW, className)}>
-      <CheckMark state={checked} />
+      className={cx(choiceRowClass(marks, checked), className)}>
+      {marks && <CheckMark state={checked} />}
       <span className={CHOICE_TEXT}>{label}</span>
     </button>
   );
@@ -174,6 +193,7 @@ export type ChoiceOption<T extends string> = { value: T; label: ReactNode; disab
 export function RadioGroup<T extends string>({ value, options, onChange, label, className }: { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label: string; className?: string }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const current = options.findIndex(o => o.value === value);
+  const marks = useChoiceMarks();
   const onKeyDown = (e: KeyboardEvent) => {
     const key = e.key === "ArrowRight" ? "ArrowDown" : e.key === "ArrowLeft" ? "ArrowUp" : e.key;
     if (!isNavKey(key)) return;
@@ -190,8 +210,8 @@ export function RadioGroup<T extends string>({ value, options, onChange, label, 
         return (
           <button key={o.value} ref={el => { refs.current[i] = el; }} type="button" role="radio" aria-checked={on} disabled={o.disabled}
             tabIndex={on || (current < 0 && i === 0) ? 0 : -1} onClick={() => onChange(o.value)}
-            className={CHOICE_ROW}>
-            <RadioMark on={on} />
+            className={choiceRowClass(marks, on)}>
+            {marks && <RadioMark on={on} />}
             <span className={CHOICE_TEXT}>{o.label}</span>
           </button>
         );
@@ -468,6 +488,7 @@ export function OptionSheet<T extends string>({ onClose, label, options, value, 
   const [query, setQuery] = useState("");
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const marks = useChoiceMarks();
   // 設定・検索の中では、端末の「戻る」キーでこのシートだけを閉じる（× と同じ。下の設定・検索は閉じない）
   useBackCloses(true, onClose, !!useContext(SheetNavContext));
   const shown = searchable ? filterOptions(options.map(o => ({ ...o, text: optionText(o) })), query) : options;
@@ -500,8 +521,8 @@ export function OptionSheet<T extends string>({ onClose, label, options, value, 
               <li key={o.value} role="presentation">
                 <button ref={el => { refs.current[i] = el; }} type="button" role="option" aria-selected={on} disabled={o.disabled}
                   onClick={() => { onChange(o.value); onClose(); }}
-                  className={CHOICE_ROW}>
-                  <RadioMark on={on} />
+                  className={choiceRowClass(marks, on)}>
+                  {marks && <RadioMark on={on} />}
                   <span className={CHOICE_TEXT}>{o.label}</span>
                 </button>
               </li>
@@ -600,6 +621,7 @@ export function InputField({ label, value, onChange, placeholder, maxLength, foo
 // 選択肢の左にチェックボックスを並べた一覧（PickField の中身。長い値も折り返す）。最後に残った1つは外せない（lib/searchPick.ts）。
 // allowEmpty なら全部外せる（設定の複数選択の∨。SettingsMultiRow）
 export function CheckList<T extends string>({ options, picked, onToggle, label, allowEmpty = false }: { options: readonly { value: T; label: ReactNode }[]; picked: readonly T[]; onToggle: (v: T) => void; label: string; allowEmpty?: boolean }) {
+  const marks = useChoiceMarks();
   return (
     <div role="group" aria-label={label} className="flex flex-col">
       {options.map(o => {
@@ -607,8 +629,8 @@ export function CheckList<T extends string>({ options, picked, onToggle, label, 
         const last = !allowEmpty && on && picked.length === 1;
         return (
           <button key={o.value} type="button" role="checkbox" aria-checked={on} aria-disabled={last || undefined} onClick={() => { if (!last) onToggle(o.value); }}
-            className={cx(CHOICE_ROW, last && "cursor-default")}>
-            <CheckMark state={on} />
+            className={cx(choiceRowClass(marks, on), last && "cursor-default")}>
+            {marks && <CheckMark state={on} />}
             <span className={CHOICE_TEXT}>{o.label}</span>
           </button>
         );
@@ -629,6 +651,7 @@ export function Select<T extends string>({ value, options, onChange, label, disa
   // PC の一覧の位置（body に出して画面に固定する。スクロールする箱に切られたり、後ろの欄の下に隠れたりしないように）
   const [place, setPlace] = useState<ReturnType<typeof popoverPlacement> | null>(null);
   const current = options.find(o => o.value === value);
+  const marks = useChoiceMarks();
   const close = () => { setOpen(false); buttonRef.current?.focus(); };
   const openList = () => { setActive(options.findIndex(o => o.value === value)); setPlace(null); setOpen(true); };
   // 設定・検索などシートの中では、PC・スマホとも「モーダルの上のモーダル」（OptionSheet。戻るキーの履歴もそちらで積む）。
@@ -669,8 +692,8 @@ export function Select<T extends string>({ value, options, onChange, label, disa
         return (
           <li key={o.value} role="option" aria-selected={on} aria-disabled={o.disabled || undefined}
             onClick={() => pick(i)} onPointerEnter={() => setActive(i)}
-            className={cx(CHOICE_ROW, "cursor-pointer", o.disabled ? "opacity-40 cursor-default" : i === active && "bg-hover")}>
-            <RadioMark on={on} />
+            className={cx(choiceRowClass(marks, on), "cursor-pointer", o.disabled ? "opacity-40 cursor-default" : i === active && !(on && !marks) && "bg-hover")}>
+            {marks && <RadioMark on={on} />}
             <span className={CHOICE_TEXT}>{o.label}</span>
           </li>
         );
@@ -844,10 +867,12 @@ export function SelectRow<T extends string>({ icon, title, desc, value, options,
 
 // 複数選べる行（右に選んでいるものを並べ、押すと MultiPickRow と同じ「モーダルの上のモーダル」でチェックボックスを選ぶ。新たにモーダルが出るので右端は ∨）。
 // 1つだけ選ぶものは SelectRow（ラジオ）。「両方」「なし」の選択肢は作らず、それぞれを選ぶ（2026-12-21 本人指示）。選ぶとすぐ反映し、× と「決定」はこのモーダルだけを閉じる
-// lead は行の左に置く、∨とは別に押せる部品（リセットの画面の「全部選ぶ」チェックボックス。2026-12-22）。行のボタンの外に並べる（ボタンを入れ子にしない）
-export function SettingsMultiRow<T extends string>({ icon, title, desc, options, picked, onToggle, label, emptyText = "なし", footnote, disabled, className, lead }: RowBase & {
-  options: readonly { value: T; label: string }[]; picked: readonly T[]; onToggle: (v: T) => void; label?: string; emptyText?: string; footnote?: ReactNode; lead?: ReactNode;
+// lead は行の左に置く、∨とは別に押せる部品（リセットの画面の「全部選ぶ」チェックボックス。2026-12-22）。行のボタンの外に並べる（ボタンを入れ子にしない）。
+// onAll は選択の行の印を出さない設定のとき、lead の代わりにモーダルの先頭に出す「すべて選ぶ」の行（リセットの画面。2026-12-23）
+export function SettingsMultiRow<T extends string>({ icon, title, desc, options, picked, onToggle, label, emptyText = "なし", footnote, disabled, className, lead, onAll }: RowBase & {
+  options: readonly { value: T; label: string }[]; picked: readonly T[]; onToggle: (v: T) => void; label?: string; emptyText?: string; footnote?: ReactNode; lead?: ReactNode; onAll?: (on: boolean) => void;
 }) {
+  const marks = useChoiceMarks();
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   useBackCloses(open, close, !!useContext(SheetNavContext));
@@ -865,6 +890,16 @@ export function SettingsMultiRow<T extends string>({ icon, title, desc, options,
         <Sheet onClose={close} label={name} z="z-[95]" page portal>
           <SheetHeader title={name} onClose={close} />
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">
+            {onAll && !marks && (() => {
+              const n = options.filter(o => picked.includes(o.value)).length;
+              const all: CheckState = n > 0 && n === options.length ? "all" : n > 0 ? "some" : "none";
+              return (
+                <button type="button" role="checkbox" aria-checked={ariaChecked(all)} onClick={() => onAll(all !== "all")}
+                  className={cx(choiceRowClass(false, all), "font-bold")}>
+                  <span className={CHOICE_TEXT}>すべて選ぶ</span>
+                </button>
+              );
+            })()}
             <CheckList label={name} options={options} picked={picked} onToggle={onToggle} allowEmpty />
             {footnote && <div className="text-[11px] text-faint mt-2">{footnote}</div>}
           </div>

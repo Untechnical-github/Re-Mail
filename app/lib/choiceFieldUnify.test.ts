@@ -32,7 +32,7 @@ describe("選択の印", () => {
   it("∨で開く一覧（OptionSheet・Select の一覧）は、選んでいるものを左のラジオボタンで示す", () => {
     for (const name of ["OptionSheet", "Select"]) {
       const body = fnBody(kit, name);
-      expect(body).toContain("<RadioMark on={on} />");
+      expect(body).toContain("{marks && <RadioMark on={on} />}");
       expect(body.indexOf("<RadioMark on={on} />")).toBeLessThan(body.indexOf("{o.label}"));
       expect(body).not.toContain("justify-between gap-3");
     }
@@ -123,14 +123,17 @@ describe("選択の行・入力欄の部品の統一（2026-12-23 本人追加�
     expect(kit).toContain('export const CHOICE_ROW_BOX = "flex items-center gap-3 min-h-tap px-3 py-1 text-base text-fg-2";');
     for (const name of ["Checkbox", "RadioGroup", "CheckList", "OptionSheet", "Select"]) {
       const body = fnBody(kit, name);
-      expect(body, name).toContain("CHOICE_ROW");
+      expect(body, name).toContain("choiceRowClass(marks, ");
       expect(body, name).toContain("className={CHOICE_TEXT}");
     }
+    expect(fnBody(kit, "choiceRowClass")).toContain("marks ? CHOICE_ROW :");
   });
   it("画面側で組む選択の行も共通の形（ラベル付け・フィルターのラベル・移動先）", () => {
-    expect(read("app/components/modals/shared.tsx")).toContain("className={CHOICE_ROW}");
-    expect(read("app/components/modals/FilterTool.tsx")).toContain("className={CHOICE_ROW}");
-    expect(read("app/components/modals/CategorizedActionSelect.tsx")).toContain("${CHOICE_ROW}");
+    expect(read("app/components/modals/shared.tsx")).toContain("className={choiceRowClass(marks, st)}");
+    expect(read("app/components/modals/FilterTool.tsx")).toContain("className={choiceRowClass(marks, on)}");
+    expect(read("app/components/modals/CategorizedActionSelect.tsx")).toContain("${choiceRowClass(marks, checked)}");
+    // 画面側に印の無い・印のある行の形を直接書かない（CHOICE_ROW・CHOICE_ROW_BOX は kit の中だけ）
+    for (const f of SCREENS) expect(read(f), f).not.toMatch(/\bCHOICE_ROW(_BOX)?\b/);
   });
   it("行の外に印だけを置くチェック・ラジオは押せる範囲が44px（CHOICE_HIT）", () => {
     for (const f of ["ChatList.tsx", "TalkView.tsx", "modals/SearchModal.tsx", "modals/ReplyTargetModal.tsx", "modals/ResetSelect.tsx", "modals/FilterTool.tsx"]) {
@@ -161,5 +164,41 @@ describe("選択の行・入力欄の部品の統一（2026-12-23 本人追加�
       expect(read(`app/components/${f}`), f).not.toContain("grid-cols-1 sm:grid-cols-");
     }
     expect(read("app/components/FindBar.tsx")).toContain('"mt-2 grid grid-cols-3 gap-2"');
+  });
+});
+
+describe("ラジオボタンとチェックボックスを表示しない設定（showChoiceMarks オフ。2026-12-23 本人指示）", () => {
+  const home = read("app/HomePage.tsx");
+  it("HomePage が設定を全体に配り、FindBar（メッセージ画面）は印を出したまま", () => {
+    expect(home).toContain("<ChoiceMarksContext.Provider value={showsChoiceMarks(state.uiPrefs)}>");
+    expect(read("app/components/FindBar.tsx")).toContain("<ChoiceMarksContext.Provider value={true}>");
+  });
+  it("チャット一覧・メッセージ・検索結果の左のチェックは設定に関わらず印を出す", () => {
+    for (const f of ["ChatList.tsx", "TalkView.tsx", "modals/SearchModal.tsx"]) {
+      const src = read(`app/components/${f}`);
+      expect(src, f).toContain("<CheckMark state={isSel");
+      expect(src, f).not.toContain("useChoiceMarks");
+    }
+  });
+  it("オフの行は印を出さず、選んでいる行の背景で示し、文字は text-sm・高さ・余白・角丸は元の∨モーダルと同じ", () => {
+    expect(kit).toContain('export const CHOICE_ROW_BOX_PLAIN = "flex items-center gap-3 min-h-tap px-3 py-1 text-sm text-fg-2";');
+    expect(fnBody(kit, "choiceRowClass")).toContain('choicePickedBg(state) || "hover:bg-hover"');
+    for (const name of ["Checkbox", "RadioGroup", "CheckList", "OptionSheet", "Select"]) {
+      const body = fnBody(kit, name);
+      expect(body, name).toMatch(/\{marks && <(CheckMark|RadioMark) /);
+    }
+  });
+  it("返信元・リセット・新しいラベル・エイリアスの行もオフのときは印を出さない", () => {
+    const reply = read("app/components/modals/ReplyTargetModal.tsx");
+    expect(reply).toContain("if (!marks) return (");
+    expect(reply).toContain("choicePickedBg(true)");
+    const reset = read("app/components/modals/ResetSelect.tsx");
+    expect(reset).toContain("const checkbox = marks && (");
+    expect(reset).toContain("onAll={(on) => setAll(values, on)}");
+    expect(fnBody(kit, "SettingsMultiRow")).toContain("onAll && !marks");
+    const shared = read("app/components/modals/shared.tsx");
+    expect(shared).toContain("{!noRadio && marks && <RadioMark");
+    expect(shared).toContain("{marks && <label aria-hidden=\"true\" htmlFor={id}");
+    expect(read("app/components/modals/FilterTool.tsx")).toContain("{marks && <button type=\"button\" role=\"radio\" aria-checked={newLabelSelected}");
   });
 });

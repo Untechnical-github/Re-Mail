@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
-import { Button, CheckList, FIELD_INPUT, IconButton, PickField, RadioGroup } from "./kit";
+import { Button, CheckList, ChoiceMarksContext, FIELD_INPUT, IconButton, PickField, RadioGroup } from "./kit";
 import { MAX_KEYWORD_CHARS } from "../lib/advancedConditions";
 import {
   FIND_BAR_BOX_CHOICES, FIND_BAR_DIRECTION_CHOICES, FIND_BAR_TARGETS, FIND_BAR_TARGET_LABELS,
@@ -39,7 +39,9 @@ export function FindBar({ app, sticky }: { app: MailAppHook; sticky: boolean }) 
     : st.pending > 0 ? `${st.pending}通の本文を読み込めていません。少し待つと自動で読み込み直します（その分は件数に入っていません）${skip ? `。${skip}` : ""}`
     : skip;
 
+  // メッセージ画面の一部なので、選択の行の印を出さない設定でも今のまま（印を出す。2026-12-23 本人指示）
   return (
+    <ChoiceMarksContext.Provider value={true}>
     <div className={`px-3 py-2 bg-surface border-b border-line flex-shrink-0 cursor-default ${sticky ? "sticky rm-below-header z-20" : ""}`} onClick={(e) => e.stopPropagation()}>
       <div className="flex items-center gap-1">
         <input
@@ -94,5 +96,6 @@ export function FindBar({ app, sticky }: { app: MailAppHook; sticky: boolean }) 
         <Button onClick={run} disabled={!canRun}>検索</Button>
       </div>
     </div>
+    </ChoiceMarksContext.Provider>
   );
 }

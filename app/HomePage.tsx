@@ -15,8 +15,9 @@ import { TalkView } from "./components/TalkView";
 import { Modals, EmailModal, AttachmentModal, SearchModal } from "./components/Modals";
 import { SettingsModal } from "./components/modals/SettingsModal";
 import { ACTION_BAR_ICON, TrashIcon, WarningIcon } from "./components/ui";
-import { Button, Logo, Sheet, SheetFooter, SheetPage, Toast } from "./components/kit";
+import { Button, ChoiceMarksContext, Logo, Sheet, SheetFooter, SheetPage, Toast } from "./components/kit";
 import { isInsideComposeKeepOpen } from "./lib/composeKeepOpen";
+import { showsChoiceMarks } from "./lib/uiKit";
 import { navPageMemory } from "./lib/navPageMemory";
 
 export default function Home() {
@@ -158,6 +159,8 @@ export default function Home() {
   const bodyFindHighlight = state.findBarOpen && state.findBarSearchBody ? state.findBarKeyword : "";
 
   return (
+    // 選択の行の印を出すか（設定「ラジオボタンとチェックボックスを表示する」。kit.tsx の ChoiceMarksContext）
+    <ChoiceMarksContext.Provider value={showsChoiceMarks(state.uiPrefs)}>
     <div ref={rootRef} data-nav-hidden={hide.navBar && navHidden ? "1" : undefined} data-tab-hidden={hide.tabBar && navHidden ? "1" : undefined}
       data-home-head-hide={hide.homeHeader ? "1" : undefined} data-home-head-hidden={hide.homeHeader && navHidden ? "1" : undefined} data-home-head-gone={hide.homeHeader && navFullyHidden ? "1" : undefined} data-no-navbar={newUi ? undefined : "1"} data-nav-docked={newUi && app.state.uiPrefs.navGlass === false ? "1" : undefined}
       className="flex h-[100lvh] w-full bg-app overflow-hidden text-fg-2 relative select-none"
@@ -282,5 +285,6 @@ export default function Home() {
         />
       )}
     </div>
+    </ChoiceMarksContext.Provider>
   );
 }
