@@ -332,10 +332,10 @@ export function EditIcon({ className = "w-4 h-4" }: { className?: string }) {
 // 名前の変更：角丸の枠の中に「A」、右側に枠へ重なるテキストカーソル（Iビーム）。単色（currentColor）。編集の EditIcon とは別
 export function RenameIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" className={className}>
-      <rect x="2" y="5.5" width="16" height="13" rx="3" />
-      <path d="M6.2 15.2L10 8.6l3.8 6.6M7.7 12.9h4.6" strokeWidth="1.5" />
-      <path d="M18 3v18M15.5 3h5M15.5 21h5" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" className={className}>
+      <rect x="4" y="6" width="16" height="12" rx="3" />
+      <path d="M6.7 15.5L9.9 8.8l3.2 6.7M7.9 13.2h4" />
+      <path d="M15.8 4v16M14.2 4h3.2M14.2 20h3.2" />
     </svg>
   );
 }
