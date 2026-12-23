@@ -76,7 +76,7 @@ describe("入力欄と∨・トグルの要素（2026-12-23 本人指示で全�
   it("Select・PickField・DatePicker・MultiPickRow のボタンは FIELD_PICK と PickRowText で、小さい形（size）は無い", () => {
     for (const name of ["Select", "PickField", "DatePicker", "MultiPickRow"]) {
       const body = fnBody(kit, name);
-      expect(body, name).toMatch(/className=\{(cx\()?FIELD_PICK\b/);
+      expect(body, name).toMatch(/className=\{(cx\(|hideValue \? FIELD_PICK_COMPACT : )?FIELD_PICK\b/);
       expect(body, name).toContain("<PickRowText ");
       expect(body, name).not.toContain("size ===");
     }
@@ -123,7 +123,7 @@ describe("入力欄と∨・トグルの要素（2026-12-23 本人指示で全�
 describe("選択の行・入力欄の部品の統一（2026-12-23 本人追加指示）", () => {
   const SCREENS = componentFiles("app/components").filter(f => !f.endsWith("/kit.tsx"));
   it("Checkbox・RadioGroup・CheckList・OptionSheet・Select の一覧は共通の選択の行（CHOICE_ROW・CHOICE_TEXT）", () => {
-    expect(kit).toContain('export const CHOICE_ROW_BOX = "flex items-center gap-3 min-h-tap px-3 py-1 text-base text-fg-2";');
+    expect(kit).toContain('export const CHOICE_ROW_BOX = `flex items-center gap-3 ${CHOICE_ROW_MIN} px-3 py-1 text-base text-fg-2`;');
     for (const name of ["Checkbox", "RadioGroup", "CheckList", "OptionSheet", "Select"]) {
       const body = fnBody(kit, name);
       expect(body, name).toContain("choiceRowClass(marks, ");
@@ -184,7 +184,7 @@ describe("ラジオボタンとチェックボックスを表示しない設定�
     }
   });
   it("オフの行は印を出さず、選んでいる行の背景で示し、文字は text-sm・高さ・余白・角丸は元の∨モーダルと同じ", () => {
-    expect(kit).toContain('export const CHOICE_ROW_BOX_PLAIN = "flex items-center gap-3 min-h-tap px-3 py-1 text-sm text-fg-2";');
+    expect(kit).toContain('export const CHOICE_ROW_BOX_PLAIN = `flex items-center gap-3 ${CHOICE_ROW_MIN} px-3 py-1 text-sm text-fg-2`;');
     expect(fnBody(kit, "choiceRowClass")).toContain('choicePickedBg(state) || "hover:bg-hover"');
     for (const name of ["Checkbox", "RadioGroup", "CheckList", "OptionSheet", "Select"]) {
       const body = fnBody(kit, name);
@@ -207,10 +207,25 @@ describe("ラジオボタンとチェックボックスを表示しない設定�
 });
 
 describe("返信元の解除と値を出さない∨の欄（2026-12-23 本人指示）", () => {
-  it("返信元の画面は選択中の行を押すと解除し、一覧に無い選択中も上に出す", () => {
+  it("返信元の画面は選択中の行を押すと解除し、選択中は一覧にあっても無くても常に上に出す", () => {
     const m = read("app/components/modals/ReplyTargetModal.tsx");
     expect(m).toContain("if (isCurrent) { clearReplyTarget(); return; }");
     expect(m).toContain("選択中の返信元（押すと解除）");
+    expect(m).toContain("{replyToMessage && (");
+    expect(m).toContain('{renderRow(replyToMessage, true, "picked-")}');
+    expect(m).not.toContain("selectedOutside");
+  });
+  it("値を出さない∨の欄は項目名と∨だけで、余白を詰めて320px 幅の3列に収める", () => {
+    const pick = fnBody(kit, "PickField");
+    expect(pick).toContain("hideValue ? FIELD_PICK_COMPACT : FIELD_PICK");
+    expect(pick).toContain('<span className={cx("min-w-0 truncate", ROW_TITLE)}>{label}</span><ChevronDown />');
+    expect(kit).toContain("const FIELD_PICK_COMPACT = `w-full min-w-0 ${ROW_CARD} min-h-[56px] px-3 flex items-center justify-between gap-1");
+    // 320px：返信元は 320−左右16px×2−間8px×2＝272px÷3≒90px、FindBar は 320−12px×2−8px×2＝280px÷3≒93px。
+    // 中身は 余白12px×2＋項目名2文字（16px×2）＋間4px＋∨16px＝76px で収まる
+    const fit = (outer: number, pad: number) => (outer - pad * 2 - 8 * 2) / 3;
+    const need = 12 * 2 + 16 * 2 + 4 + 16;
+    expect(fit(320, 16)).toBeGreaterThanOrEqual(need);
+    expect(fit(320, 12)).toBeGreaterThanOrEqual(need);
   });
   it("返信元・メッセージ画面の検索の対象・場所・方向は値を出さない（検索画面は出す）", () => {
     for (const f of ["app/components/modals/ReplyTargetModal.tsx", "app/components/FindBar.tsx"]) {
@@ -218,5 +233,32 @@ describe("返信元の解除と値を出さない∨の欄（2026-12-23 本人�
       for (const l of ["対象", "場所", "方向"]) expect(s).toContain(`<PickField hideValue label="${l}"`);
     }
     expect(read("app/components/modals/SearchModal.tsx")).not.toContain("hideValue");
+  });
+});
+
+describe("選択の行の高さ（2026-12-23 本人指示：返信元の選択肢の行と同じ）", () => {
+  it("最低の高さは 72px（min-h-choice）で、返信元の行（上下8px＋「詳細」の∨56px）と同じ", () => {
+    const css = read("app/globals.css");
+    expect(css).toContain("--spacing-choice: 4.5rem;");
+    expect(4.5 * 16).toBe(8 + 56 + 8);
+    expect(kit).toContain('export const CHOICE_ROW_MIN = "min-h-choice";');
+    expect(kit).toContain("const ROW_SIZE = \"min-h-[56px] px-4\";");
+    const m = read("app/components/modals/ReplyTargetModal.tsx");
+    expect(m.match(/\$\{CHOICE_ROW_MIN\} p-2/g)?.length).toBe(2);
+  });
+  it("印あり・なしの行とも同じ高さ（CHOICE_ROW_BOX・CHOICE_ROW_BOX_PLAIN）で、min-h-tap を使わない", () => {
+    for (const name of ["CHOICE_ROW_BOX", "CHOICE_ROW_BOX_PLAIN"]) {
+      const line = kit.split("\n").find(l => l.startsWith(`export const ${name} =`)) ?? "";
+      expect(line, name).toContain("${CHOICE_ROW_MIN}");
+      expect(line, name).not.toContain("min-h-tap");
+    }
+  });
+  it("リセットの分類の行（設定の行の形）も選択の行の高さ", () => {
+    const reset = read("app/components/modals/ResetSelect.tsx");
+    expect(reset).toContain("<SettingsRow choice ");
+    expect(reset).toContain("<SettingsMultiRow choice ");
+    expect(kit).toContain("const ROW_BODY_CHOICE = `w-full flex items-center gap-3 ${CHOICE_ROW_MIN} px-4 py-2 text-left`;");
+    expect(fnBody(kit, "SettingsRow")).toContain("const rowBody = choice ? ROW_BODY_CHOICE : ROW_BODY;");
+    expect(fnBody(kit, "SettingsMultiRow").match(/choice=\{choice\}/g)?.length).toBe(2);
   });
 });

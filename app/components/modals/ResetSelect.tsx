@@ -56,12 +56,12 @@ export function ResetSelect({ app, onBack }: { app: MailAppHook; onBack: () => v
           if (cat === "setting") return (
             <div key={cat} className="flex items-stretch">
               {checkbox}
-              <div className="flex-1 min-w-0"><SettingsRow title={title} desc={empty ? "対象はありません" : `${values.length}件`} indicator="none" disabled={empty} onClick={() => setAll(values, state !== "all")}
+              <div className="flex-1 min-w-0"><SettingsRow choice title={title} desc={empty ? "対象はありません" : `${values.length}件`} indicator="none" disabled={empty} onClick={() => setAll(values, state !== "all")}
                 className={marks ? undefined : choicePickedBg(state)} /></div>
             </div>
           );
           return (
-            <SettingsMultiRow key={cat} title={title} desc={empty ? "対象はありません" : `${values.length}件`} label={title} emptyText="選択なし"
+            <SettingsMultiRow choice key={cat} title={title} desc={empty ? "対象はありません" : `${values.length}件`} label={title} emptyText="選択なし"
               options={items} picked={selected} onToggle={toggle} disabled={empty}
               lead={checkbox || undefined} className={marks ? undefined : choicePickedBg(state)} onAll={(on) => setAll(values, on)} />
           );

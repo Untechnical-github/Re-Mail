@@ -132,6 +132,8 @@ html[data-theme="light"] {
   --radius-card: 1rem;
   --radius-bubble: 1.25rem;
   --spacing-tap: 2.75rem;
+  /* 選択の行の最低の高さ 72px（min-h-choice。返信元の行＝上下の余白8px＋「詳細」の∨56px と同じ。kit.tsx CHOICE_ROW_MIN。2026-12-23 本人指示） */
+  --spacing-choice: 4.5rem;
   --default-transition-duration: 220ms;
   --default-transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-smooth: cubic-bezier(0.2, 0.8, 0.2, 1);

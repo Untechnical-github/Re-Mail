@@ -75,7 +75,7 @@ export function FindBar({ app, sticky }: { app: MailAppHook; sticky: boolean }) 
         </IconButton>
       </div>
       {note && <div role="status" className="mt-1 px-1 text-[11px] text-muted">{note}</div>}
-      {/* 条件は項目名が左・値が右の∨の行（検索画面と同じ PickField）。狭い幅でも横3列のまま、値は…で省略して1行にする（2026-12-23 本人指示）。場所に送信済みは無く、送ったメールは方向で選ぶ（検索・タブの条件と同じ） */}
+      {/* 条件は値を出さず項目名と∨だけの PickField（hideValue）。320px 幅でも横3列のまま欄に収める（2026-12-23 本人指示）。場所に送信済みは無く、送ったメールは方向で選ぶ（検索・タブの条件と同じ） */}
       <div className="mt-2 grid grid-cols-3 gap-2">
         <PickField hideValue label="対象" value={findBarPickLabel(targets, FIND_BAR_TARGETS, t => FIND_BAR_TARGET_LABELS[t])}
           footnote="選んだ対象のどれかに含むものを探します">

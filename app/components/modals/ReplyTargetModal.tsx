@@ -4,14 +4,14 @@ import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
-import { Button, CHOICE_HIT, ChevronDown, choicePickedBg, useChoiceMarks, FIELD_PICK_SHAPE, ROW_TITLE, CheckList, FIELD_INPUT, PickField, RadioGroup, RadioMark, SheetFooter, SheetHeader } from "../kit";
+import { Button, CHOICE_HIT, CHOICE_ROW_MIN, ChevronDown, choicePickedBg, useChoiceMarks, FIELD_PICK_SHAPE, ROW_TITLE, CheckList, FIELD_INPUT, PickField, RadioGroup, RadioMark, SheetFooter, SheetHeader } from "../kit";
 import { MAX_KEYWORD_CHARS } from "../../lib/advancedConditions";
 import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 import { REPLY_SEARCH_TARGETS, REPLY_SEARCH_TARGET_LABELS, replySearchResults, type ReplySearch, type ReplySearchTarget } from "../../lib/replyTargetSearch";
 import { FIND_BAR_DIRECTION_CHOICES } from "../../lib/findBarFilter";
 
 // 入力欄の「返信元」。上に今のチャットのメール（3件と「さらに表示」）、境界線を挟んで下に検索画面と同じ形の検索
-// （キーワードの欄と、見出し＋∨[値] の対象・場所・方向。2026-12-20）と検索結果を置く。
+// （キーワードの欄と、項目名＋∨ の対象・場所・方向。2026-12-20）と検索結果を置く。選択中の返信元は一番上に常に出す。
 // 下の「検索」ボタンか Enter を押したときに、読み込み済みのメールを絞り、Gmail からも探す（対象は件名・本文だけ。宛先名・アドレスでは探さない）。
 // 選べるのは差出人と同じアカウントのメールだけ（ほかのチャットのメールも選べる）。選んでも開いているチャットは変わらない
 const REPLY_SEARCH_RESULT_LIMIT = 100;
@@ -70,11 +70,10 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
   const source = isGroup ? (groupReplyPools[selectedSender] || []) : (groupedEmails[selectedSender] || []);
   const currentMsgs = (source as Email[]).slice().sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-  // 選択中の返信元が、下の一覧（このチャットの表示中のメール・検索結果）に無いときだけ、上に別に出す
+  // 選択中の返信元は、下の一覧（このチャットの表示中のメール・検索結果）にあっても無くても、常に上に別に出す（2026-12-23 本人指示）
   const shownResults = results.slice(0, REPLY_SEARCH_RESULT_LIMIT);
-  const selectedOutside = replyToMessage && !currentMsgs.slice(0, chatShown).some(m => m.id === replyToMessage.id) && !(kw && shownResults.some(m => m.id === replyToMessage.id)) ? replyToMessage : null;
 
-  const renderRow = (m: Email, showRoom: boolean) => {
+  const renderRow = (m: Email, showRoom: boolean, keyPrefix = "") => {
     // 送信直後でまだ Gmail の ID が無いメール・読み込めていないメールは返信元にできない（スレッドと引用が作れないため）
     const selectable = !m.id.startsWith("fake-") || replyToMessage?.id === m.id;
     const room = roomOfEmail(m);
@@ -92,7 +91,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
     );
     // 選択の行の印を出さない設定：ラジオを出さず、今の返信元の行の背景を変える。行（「詳細」以外）を押すと選んで閉じる（2026-12-23 本人指示）
     if (!marks) return (
-      <div key={m.id} className={`flex items-center gap-2 p-2 rounded-xl ${isCurrent ? choicePickedBg(true) : "hover:bg-hover"}`}>
+      <div key={keyPrefix + m.id} className={`flex items-center gap-2 ${CHOICE_ROW_MIN} p-2 rounded-xl ${isCurrent ? choicePickedBg(true) : "hover:bg-hover"}`}>
         <button type="button" role="radio" aria-checked={isCurrent} disabled={!selectable} onClick={pick}
           className="flex-1 min-w-0 min-h-tap text-sm text-left rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40">
           {text}
@@ -101,7 +100,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
       </div>
     );
     return (
-      <div key={m.id} className="flex items-center gap-2 p-2 hover:bg-surface rounded">
+      <div key={keyPrefix + m.id} className={`flex items-center gap-2 ${CHOICE_ROW_MIN} p-2 hover:bg-surface rounded`}>
         <div className="flex-1 min-w-0 text-sm">
           {text}
         </div>
@@ -125,10 +124,10 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
       <div className="overflow-y-auto flex-1">
         <div className="px-2 pb-3 space-y-1">
           <p className="text-[11px] text-muted mt-1 mb-2 px-2 truncate">{account} のメールから選べます。選んでも開いているチャットは変わりません</p>
-          {selectedOutside && (
+          {replyToMessage && (
             <>
               <div className="text-xs font-bold text-muted px-2 mb-1">選択中の返信元（押すと解除）</div>
-              {renderRow(selectedOutside, true)}
+              {renderRow(replyToMessage, true, "picked-")}
             </>
           )}
           <div className="text-xs font-bold text-muted px-2 mb-1">このチャットのメール</div>
@@ -154,7 +153,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
             placeholder="ほかのチャットのメールを検索..."
             className={FIELD_INPUT}
           />
-          {/* ∨の行（項目名が左・値が右）。狭い幅でも横3列のまま、値は…で省略して1行にする（2026-12-23 本人指示） */}
+          {/* ∨の欄は値を出さず項目名と∨だけ。320px 幅でも横3列のまま欄に収める（2026-12-23 本人指示） */}
           <div className="mt-2 grid grid-cols-3 gap-2">
             <PickField hideValue label="対象" value={pickSummary(draft.targets, REPLY_SEARCH_TARGETS, t => REPLY_SEARCH_TARGET_LABELS[t])}
               footnote="選んだ対象のどれかに含むメールを探します">

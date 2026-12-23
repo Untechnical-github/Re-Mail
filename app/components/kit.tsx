@@ -121,11 +121,13 @@ export function Toggle({ checked, onChange, label, disabled, className }: { chec
 }
 
 // ---- 選択の行（チェックボックス・ラジオボタン） ----
-// 全画面の選択の行の形はここだけで決める（2026-12-23 本人指示で部品を統一）：印は CheckMark / RadioMark（24px）、行の高さ44px（min-h-tap）、
+// 全画面の選択の行の形はここだけで決める（2026-12-23 本人指示で部品を統一）：印は CheckMark / RadioMark（24px）、行の最低の高さ72px（CHOICE_ROW_MIN＝min-h-choice。
+// 返信元の選択肢の行と同じ。印を出さない設定でも同じ。文字が複数行なら、その分高くなる）、
 // 左右の余白12px、印と文字の間12px、文字16px（text-fg-2）、角丸 rounded-xl、ホバー・フォーカスで bg-hover。選んでいるかは印だけで示し、背景は変えない（印を出さない設定のときは下の choiceRowClass）。
 // CHOICE_ROW は押せる行（button・li）。CHOICE_ROW_BOX は行の中に入力欄などを置く押せない行（大きさ・余白・文字だけ同じ）。
 // CHOICE_TEXT は印の右の文字（長い値も折り返す）。CHOICE_NOTE は印の下にそろえる注記・エラーの字下げ（左の余白＋印＋間）
-export const CHOICE_ROW_BOX = "flex items-center gap-3 min-h-tap px-3 py-1 text-base text-fg-2";
+export const CHOICE_ROW_MIN = "min-h-choice";
+export const CHOICE_ROW_BOX = `flex items-center gap-3 ${CHOICE_ROW_MIN} px-3 py-1 text-base text-fg-2`;
 export const CHOICE_ROW = `w-full ${CHOICE_ROW_BOX} rounded-xl text-left transition hover:bg-hover focus:outline-none focus-visible:bg-hover disabled:opacity-40`;
 export const CHOICE_TEXT = "flex-1 min-w-0 break-all";
 export const CHOICE_NOTE = "pl-12 pr-3";
@@ -140,7 +142,7 @@ export const CHOICE_HIT = "flex-shrink-0 inline-flex items-center justify-center
 export const ChoiceMarksContext = createContext(true);
 export const useChoiceMarks = (): boolean => useContext(ChoiceMarksContext);
 export { choicePickedBg };
-export const CHOICE_ROW_BOX_PLAIN = "flex items-center gap-3 min-h-tap px-3 py-1 text-sm text-fg-2";
+export const CHOICE_ROW_BOX_PLAIN = `flex items-center gap-3 ${CHOICE_ROW_MIN} px-3 py-1 text-sm text-fg-2`;
 const CHOICE_ROW_PLAIN = `w-full ${CHOICE_ROW_BOX_PLAIN} rounded-xl text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40`;
 // 押せる選択の行の形。marks は useChoiceMarks()、state は選んでいるか（印を出すときは使わない）。選んでいない行はホバーで bg-hover
 export function choiceRowClass(marks: boolean, state: CheckState | boolean): string {
@@ -417,6 +419,8 @@ export const ROW_TITLE = `${ROW_TITLE_SIZE} text-fg`;
 const ROW_VALUE = "text-sm text-muted";
 export const FIELD_PICK_SHAPE = `min-w-0 ${ROW_CARD} ${ROW_SIZE} flex items-center gap-3 text-left ${ROW_PRESS} disabled:opacity-40`;
 export const FIELD_PICK = `w-full ${FIELD_PICK_SHAPE}`;
+// 値を出さない∨の欄（PickField hideValue）：項目名と∨だけを両端に置き、横の余白を詰める（320px 幅で3列並べても欄に収まる。2026-12-23 本人指示）
+const FIELD_PICK_COMPACT = `w-full min-w-0 ${ROW_CARD} min-h-[56px] px-3 flex items-center justify-between gap-1 text-left ${ROW_PRESS} disabled:opacity-40`;
 // ∨の欄の中身：項目名を左、値を右に、どちらも1行で（項目名は縮めず（欄の6割まで）、入らない分は値を…で省略する。狭い幅でも並べ替えず複数行にしない。2026-12-23 本人指示）、右端に∨。設定画面の行と同じ文字（項目名 text-sm font-medium text-fg、値 text-sm text-muted）。
 // label が無いとき（Select）は値だけ。lead は値の前に置くもの（差出人のアイコン・日付のカレンダー）
 export function PickRowText({ label, value, lead, valueClassName, open }: { label?: ReactNode; value: ReactNode; lead?: ReactNode; valueClassName?: string; open?: boolean }) {
@@ -576,8 +580,8 @@ export function PickField({ label, value, children, footnote, className, hideVal
   return (
     <div className={className}>
       <button ref={buttonRef} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${label}: ${value}`} onClick={() => setOpen(true)}
-        className={FIELD_PICK}>
-        <PickRowText label={label} value={hideValue ? "" : value} />
+        className={hideValue ? FIELD_PICK_COMPACT : FIELD_PICK}>
+        {hideValue ? <><span className={cx("min-w-0 truncate", ROW_TITLE)}>{label}</span><ChevronDown /></> : <PickRowText label={label} value={value} />}
       </button>
       {open && (
         <Sheet onClose={close} label={label} z="z-[95]" page portal>
@@ -812,6 +816,8 @@ export const ChevronDown = ({ open = false }: { open?: boolean }) => <svg aria-h
 
 type RowBase = { icon?: ReactNode; title: ReactNode; desc?: ReactNode; danger?: boolean; disabled?: boolean; className?: string };
 const ROW_BODY = `w-full flex items-center gap-3 ${ROW_SIZE} py-2 text-left`;
+// choice の行（設定の行の形で選ぶ行。リセットの分類）は、高さだけ選択の行（CHOICE_ROW_MIN）にそろえる
+const ROW_BODY_CHOICE = `w-full flex items-center gap-3 ${CHOICE_ROW_MIN} px-4 py-2 text-left`;
 function RowText({ title, desc, danger }: Pick<RowBase, "title" | "desc" | "danger">) {
   return (
     <span className="min-w-0 flex-1">
@@ -823,8 +829,9 @@ function RowText({ title, desc, danger }: Pick<RowBase, "title" | "desc" | "dang
 }
 // 値と矢印の行（押すと onClick）。onClick が無いときは、押せない説明の行。
 // indicator："next"（既定）＝同じモーダルの中で画面が進む ＞、"modal"＝新たにモーダルが表示される ∨、"none"＝印なし
-export function SettingsRow({ icon, title, desc, value, onClick, chevron = true, indicator, danger, disabled, className, right }: RowBase & { value?: ReactNode; onClick?: () => void; chevron?: boolean; indicator?: "next" | "modal" | "none"; right?: ReactNode }) {
+export function SettingsRow({ icon, title, desc, value, onClick, chevron = true, indicator, danger, disabled, className, right, choice }: RowBase & { value?: ReactNode; onClick?: () => void; chevron?: boolean; indicator?: "next" | "modal" | "none"; right?: ReactNode; choice?: boolean }) {
   const mark = indicator ?? (chevron ? "next" : "none");
+  const rowBody = choice ? ROW_BODY_CHOICE : ROW_BODY;
   const body = (
     <>
       {icon}
@@ -835,8 +842,8 @@ export function SettingsRow({ icon, title, desc, value, onClick, chevron = true,
       {onClick && mark === "modal" && <ChevronDown />}
     </>
   );
-  if (!onClick) return <div className={cx(ROW_BODY, className)}>{body}</div>;
-  return <button type="button" onClick={onClick} disabled={disabled} className={cx(ROW_BODY, ROW_PRESS, "disabled:opacity-40", className)}>{body}</button>;
+  if (!onClick) return <div className={cx(rowBody, className)}>{body}</div>;
+  return <button type="button" onClick={onClick} disabled={disabled} className={cx(rowBody, ROW_PRESS, "disabled:opacity-40", className)}>{body}</button>;
 }
 // オン／オフの行（行全体が押せるスイッチ）
 export function ToggleRow({ icon, title, desc, checked, onChange, disabled, className }: RowBase & { checked: boolean; onChange: (next: boolean) => void }) {
@@ -869,8 +876,8 @@ export function SelectRow<T extends string>({ icon, title, desc, value, options,
 // 1つだけ選ぶものは SelectRow（ラジオ）。「両方」「なし」の選択肢は作らず、それぞれを選ぶ（2026-12-21 本人指示）。選ぶとすぐ反映し、× と「決定」はこのモーダルだけを閉じる
 // lead は行の左に置く、∨とは別に押せる部品（リセットの画面の「全部選ぶ」チェックボックス。2026-12-22）。行のボタンの外に並べる（ボタンを入れ子にしない）。
 // onAll は選択の行の印を出さない設定のとき、lead の代わりにモーダルの先頭に出す「すべて選ぶ」の行（リセットの画面。2026-12-23）
-export function SettingsMultiRow<T extends string>({ icon, title, desc, options, picked, onToggle, label, emptyText = "なし", footnote, disabled, className, lead, onAll }: RowBase & {
-  options: readonly { value: T; label: string }[]; picked: readonly T[]; onToggle: (v: T) => void; label?: string; emptyText?: string; footnote?: ReactNode; lead?: ReactNode; onAll?: (on: boolean) => void;
+export function SettingsMultiRow<T extends string>({ icon, title, desc, options, picked, onToggle, label, emptyText = "なし", footnote, disabled, className, lead, onAll, choice }: RowBase & {
+  options: readonly { value: T; label: string }[]; picked: readonly T[]; onToggle: (v: T) => void; label?: string; emptyText?: string; footnote?: ReactNode; lead?: ReactNode; onAll?: (on: boolean) => void; choice?: boolean;
 }) {
   const marks = useChoiceMarks();
   const [open, setOpen] = useState(false);
@@ -883,9 +890,9 @@ export function SettingsMultiRow<T extends string>({ icon, title, desc, options,
       {lead ? (
         <div className="flex items-stretch">
           {lead}
-          <div className="flex-1 min-w-0"><SettingsRow icon={icon} title={title} desc={desc} value={value} disabled={disabled} className={className} indicator="modal" onClick={() => setOpen(true)} /></div>
+          <div className="flex-1 min-w-0"><SettingsRow icon={icon} title={title} desc={desc} value={value} disabled={disabled} className={className} indicator="modal" choice={choice} onClick={() => setOpen(true)} /></div>
         </div>
-      ) : <SettingsRow icon={icon} title={title} desc={desc} value={value} disabled={disabled} className={className} indicator="modal" onClick={() => setOpen(true)} />}
+      ) : <SettingsRow icon={icon} title={title} desc={desc} value={value} disabled={disabled} className={className} indicator="modal" choice={choice} onClick={() => setOpen(true)} />}
       {open && (
         <Sheet onClose={close} label={name} z="z-[95]" page portal>
           <SheetHeader title={name} onClose={close} />
