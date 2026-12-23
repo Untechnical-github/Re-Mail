@@ -8,6 +8,7 @@ import { menuHistory } from "../lib/menuHistory";
 import { isSearchEntry, searchResume } from "../lib/searchResume";
 import { navTabHistory } from "../lib/navTabHistory";
 import { chatEntry, chatExitHistory } from "../lib/chatExitHistory";
+import { pcChatHistory } from "../lib/pcChatHistory";
 import { scrollTopOf, setScrollTopOf } from "../lib/scrollPosition";
 import { isStaleAfterReload, modalAfterPop, restoredModalHistory, shouldCloseChatOnPop, skippedSettingsForward } from "../lib/mailAppHelpers";
 import { useGmailLabels } from "./useGmailLabels";
@@ -646,7 +647,7 @@ export function useMailApp() {
   }, []);
 
   // リロード/タブ復元で selectedSender が localStorage から直接セットされた場合や、
-  // PC表示（両ペイン表示、履歴を積まない）でチャットを開いた後に画面幅が縮んでスマホ表示に
+  // PC表示（両ペイン表示。検索の画面の右側などでは履歴を積まない）でチャットを開いた後に画面幅が縮んでスマホ表示に
   // 切り替わった場合、openChat() の pushState を経由していないため history に "#chat" が積まれていない。
   // その状態のままモバイルの戻るボタン(safeBack)を押すと history.state に
   // 何も入っていないため「チャット画面を閉じる」が発火せず、画面が固定されてしまう。
@@ -663,12 +664,42 @@ export function useMailApp() {
     }
   }, [isMobile, selectedSender]);
 
+  // PC：チャットの記録（#chat）が無いまま出ているメッセージ画面（作成のモーダルから開いた・検索の画面から開いて検索を閉じた・起動時に戻した）に、
+  // 起動時の復元のあと・戻るのあとで記録を積む（ブラウザの戻るで閉じられるように。lib/pcChatHistory.ts）。
+  // チャットを開いた直後に積まないのは、モーダルを閉じる history.go() の途中に積むと戻った先がずれるため
+  const [pcChatEntryTick, setPcChatEntryTick] = useState(0);
+  useEffect(() => {
+    if (isMobile || !uiRestored) return;
+    const room = selectedSenderRef.current;
+    if (!room || modalRef.current) return;
+    if (window.location.hash === "#chat") {
+      if (typeof window.history.state?.chat === "string") pcChatHistory.mark();
+      return;
+    }
+    window.history.pushState(chatEntry(room), "", "#chat");
+    pcChatHistory.mark();
+  }, [isMobile, uiRestored, pcChatEntryTick]);
+
   useEffect(() => {
     const handlePopState = (e: PopStateEvent) => {
       // ナビバーの検索⇄設定の切り替えで、前のタブの履歴を戻した分は画面の切り替えだけ（lib/navTabHistory.ts）
       if (navTabHistory.handlePop()) return;
       // 「＜」でチャットから出る途中の、まだチャットの中の記録は続けて戻るだけ（着いた先は下の処理でブラウザの戻ると同じに。lib/chatExitHistory.ts）
       if (chatExitHistory.handlePop(e.state, window.location.hash)) return;
+      // PCでチャットの記録より前へ戻ったら、メッセージ画面だけを閉じる（下の検索・設定の画面はそのまま。lib/pcChatHistory.ts）。
+      // もともとのUIで検索を閉じて開いたチャットからブラウザの戻るで戻ったときは、スマホと同じく検索結果へ戻す（「＜」では戻さない）
+      const pcLeave = window.innerWidth >= 768 ? pcChatHistory.handlePop(window.location.hash) : null;
+      if (pcLeave) {
+        setSelectedSender(null);
+        localStorage.removeItem("remail_selected_sender");
+        setEmailModal(null);
+        setAttachmentModal(null);
+        setSelectionMode("none"); setSelectedIds([]); hasPushedSelectRef.current = false;
+        setFindBarOpen(false); setFindBarKeyword(""); setFindBarMatchIndex(-1); hasPushedFindBarRef.current = false;
+        const resumeModal = !pcLeave.quiet && isSearchEntry(e.state) ? searchResume.arm() : null;
+        if (resumeModal) setModal(prev => prev || resumeModal);
+        return;
+      }
       // 検索結果のメールをモーダルで開いていたなら、戻るでそのモーダルだけ閉じる（検索結果の画面と履歴はそのまま。README §14.7）
       if (searchResume.takeEmailOverlay()) { setEmailModal(null); setAttachmentModal(null); return; }
       // メニューを開いたとき積んだ履歴の分は、メニューを閉じるだけ（モーダル・選択モードは触らない）
@@ -701,6 +732,8 @@ export function useMailApp() {
         setSelectedSender(null);
         localStorage.removeItem("remail_selected_sender");
       }
+      // PCで記録の無いまま出ているチャットに、戻り終えたあと記録を積む（下の effect）
+      setPcChatEntryTick(n => n + 1);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);

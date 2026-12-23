@@ -12,6 +12,7 @@ import { type RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey, keysOf } fro
 import { mergeEmails } from "../lib/historySync";
 import { replySubjectEdited } from "../lib/replyCompose";
 import { chatEntry, chatExitHistory } from "../lib/chatExitHistory";
+import { pcChatHistory, pcChatOpenOp } from "../lib/pcChatHistory";
 import { menuHistory } from "../lib/menuHistory";
 import { searchResume } from "../lib/searchResume";
 import type { useMailSync } from "./useMailSync";
@@ -102,14 +103,17 @@ export function useChatNavigation({
     hasPushedSelectRef.current = false;
     setFindBarOpen(false); setFindBarKeyword(""); setFindBarMatchIndex(-1);
     hasPushedFindBarRef.current = false;
-    if (window.location.hash === "#chat" && window.history.state?.chat) {
+    // 開いたときに積んだチャットの記録が今の記録なら1つ戻す（ブラウザの戻ると同じ。着いた先で検索へは戻さない。lib/pcChatHistory.ts）
+    if (pcChatHistory.closeByButton(window.history.state, window.location.hash)) window.history.back();
+    else if (window.location.hash === "#chat" && window.history.state?.chat) {
       window.history.replaceState({}, "", `${window.location.pathname}${window.location.search}`);
     }
   };
 
   const safeBack = () => {
     const state = window.history.state;
-    if (state && (state.action || state.chat)) {
+    // PCのチャットの記録（lib/pcChatHistory.ts）からは戻らない（戻るとメッセージ画面が閉じる。履歴を積まずに出したモーダルを閉じるときなど）
+    if (state && (state.action || (state.chat && isMobile))) {
       window.history.back();
     } else if (isMobile && selectedSender) {
       // スマホ表示でメッセージ画面が開いているのに、履歴側に「チャットを開いた」記録が無いケース
@@ -178,6 +182,12 @@ export function useChatNavigation({
       else if (!(prevSender === sender && window.location.hash === "#chat" && window.history.state?.chat === sender)) {
         window.history.pushState(chatEntry(sender), '', `#chat`);
       }
+    } else {
+      // PCもチャットの記録を積み、ブラウザの戻るでメッセージ画面を閉じられるようにする（2026-12-23 本人報告。lib/pcChatHistory.ts）
+      const op = pcChatOpenOp(window.history.state, window.location.hash, opts);
+      if (op === "replace") window.history.replaceState(chatEntry(sender), '', `#chat`);
+      else if (op === "push") window.history.pushState(chatEntry(sender), '', `#chat`);
+      if (op) pcChatHistory.mark();
     }
 
     // キャッシュがあれば復元、なければ通常フェッチ
@@ -277,8 +287,8 @@ export function useChatNavigation({
       };
     }
     if (!dest.existing) addDraftChat(dest.room);
+    // PCも openChat がモーダルの記録をチャットの記録に置き換える（lib/pcChatHistory.ts）
     await openChat(dest.room, { replaceHistory: cameFromModal });
-    if (!isMobile && cameFromModal) window.history.replaceState({}, "", window.location.href);
     showInfoToast(`差出人を ${targetOwn} に切り替えました`, 2500);
   };
 

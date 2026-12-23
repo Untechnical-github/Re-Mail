@@ -271,15 +271,9 @@ export function useFindBar({
     // 検索結果から開いたとき（検索の画面が閉じるとき）は検索を開いた記録を置き換えず残す（戻る先。README §14.7）
     const fromSearch = !keepModal && searchResume.isPending();
     const cameFromModal = !fromSearch && typeof window !== "undefined" && window.history.state?.action === "modal";
-    // モバイルでは openChat 自身が {chat: sender} を積む。検索モーダルのエントリは
-    // そのままそのチャット用エントリへ置き換える（新規に積まない）
+    // openChat 自身が {chat: sender} を積む（PCも。lib/pcChatHistory.ts）。モーダルのエントリは
+    // そのままそのチャット用エントリへ置き換える（新規に積まない。検索カラムを残すときは履歴を触らない）
     openChat(sender, { replaceHistory: !keepModal && cameFromModal, fromSearch });
-    // デスクトップは openChat がチャット用の履歴操作をしないため、ここで検索モーダルの
-    // エントリをそのまま検索バー用エントリへ置き換える（検索カラムを残すときは履歴を触らない）
-    if (!keepModal && !isMobile && cameFromModal) {
-      window.history.replaceState({ action: "findbar" }, "", window.location.href);
-      hasPushedFindBarRef.current = true;
-    }
     // 検索モーダルの結果はメッセージ単位（そのメッセージ内の何番目の出現かは指定されない）なので、
     // 該当メッセージの中では先頭（0番目）の出現位置へスクロールする
     scrollToMsg(msgId, field, 0);
@@ -294,8 +288,8 @@ export function useFindBar({
 
     if (fromSearch) {
       // 戻るで検索結果へ戻れるよう、検索バーの記録は積まない（検索バーは戻ると閉じる扱いだけ。チャットの記録の上に重ねない）
-    } else if (isMobile) {
-      // モバイルは openChat が積んだ {chat: sender} の上に、検索バー用エントリを新たに積む
+    } else if (isMobile || (!keepModal && cameFromModal)) {
+      // openChat が積んだ・置き換えた {chat: sender} の上に、検索バー用エントリを新たに積む
       // （戻るボタンを押すと検索バーだけ閉じ、チャットは開いたままになる）
       window.history.pushState({ action: "findbar" }, "", window.location.href);
       hasPushedFindBarRef.current = true;
