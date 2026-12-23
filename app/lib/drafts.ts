@@ -67,11 +67,12 @@ export function setDefaultRecipientsResolver(fn: ((room: string) => ComposeRecip
 // または宛先を既定から変えた・返信元を選んだ。添付だけの下書きは出さない
 // （2026-12-19 本人指示。宛先・返信元の変更だけでも下書き扱いにしたのは 2026-12-21 本人指示。
 // 保存された宛先が既定と同じ顔ぶれ・役割のときは変えていないので出さない。同日の不具合修正。room を渡したときだけ既定と比べる）。
+// 返信元を選んで置き換えた宛先（recipientsBase）が残っていても、返信元を消してあり宛先が既定と同じなら出さない（2026-12-23 本人指示。返信元を消しても下書きに残る不具合の修正。返信元があれば上で出す）。
 // 端末の下書き自体は hasDraftContent の決まりのまま残す
 export function hasDraftText(d: Pick<ComposeDraft, "subject" | "html"> & Partial<Pick<ComposeDraft, "recipients" | "recipientsBase" | "replyToMessage">>, room?: string): boolean {
   if (d.subject.trim() || hasBody(d.html) || d.replyToMessage) return true;
   if (!d.recipients) return false;
-  if (!room || !defaultRecipientsOf || d.recipientsBase) return true;
+  if (!room || !defaultRecipientsOf) return true;
   return recipientsKey(d.recipients) !== recipientsKey(defaultRecipientsOf(room));
 }
 

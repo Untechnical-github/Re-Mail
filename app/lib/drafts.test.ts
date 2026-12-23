@@ -55,7 +55,9 @@ describe("hasDraftText", () => {
       expect(hasDraftText({ ...empty, recipients: same }, "r")).toBe(false);
       expect(hasDraftText({ ...empty, recipients: [{ address: "a@example.com", role: "cc" }] }, "r")).toBe(true);
       expect(hasDraftText({ ...empty, recipients: [] }, "r")).toBe(true);
-      expect(hasDraftText({ ...empty, recipients: same, recipientsBase: same }, "r")).toBe(true);
+      expect(hasDraftText({ ...empty, recipients: same, recipientsBase: same }, "r")).toBe(false);
+      const reply = { id: "a", threadId: "", subject: "", from: "", to: "", date: "", body: "", snippet: "", labelIds: [] };
+      expect(hasDraftText({ ...empty, recipients: same, recipientsBase: same, replyToMessage: reply }, "r")).toBe(true);
     } finally { setDefaultRecipientsResolver(null); }
   });
 });
