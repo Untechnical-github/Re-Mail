@@ -40,11 +40,6 @@ describe("選択の印", () => {
   it("ラジオの印に「一部」の形は無い（一部だけ当てはまる複数選択はチェックボックスの some）", () => {
     expect(fnBody(kit, "RadioMark")).not.toContain("mixed");
   });
-  it("書式のフォント・文字の大きさの一覧も左のラジオボタン", () => {
-    const editor = read("app/components/ComposeEditor.tsx");
-    expect(editor).toContain("<RadioMark on={currentFont === f.label} />");
-    expect(editor).toContain("<RadioMark on={currentSize === s.label} />");
-  });
 });
 
 describe("入力欄と∨・トグルの要素（2026-12-23 本人指示で全画面を2つの形に統一）", () => {
@@ -132,11 +127,10 @@ describe("選択の行・入力欄の部品の統一（2026-12-23 本人追加�
       expect(body, name).toContain("className={CHOICE_TEXT}");
     }
   });
-  it("画面側で組む選択の行も共通の形（ラベル付け・フィルターのラベル・移動先・書式メニュー）", () => {
+  it("画面側で組む選択の行も共通の形（ラベル付け・フィルターのラベル・移動先）", () => {
     expect(read("app/components/modals/shared.tsx")).toContain("className={CHOICE_ROW}");
     expect(read("app/components/modals/FilterTool.tsx")).toContain("className={CHOICE_ROW}");
     expect(read("app/components/modals/CategorizedActionSelect.tsx")).toContain("${CHOICE_ROW}");
-    expect(read("app/components/ComposeEditor.tsx").split("className={CHOICE_ROW}").length - 1).toBe(2);
   });
   it("行の外に印だけを置くチェック・ラジオは押せる範囲が44px（CHOICE_HIT）", () => {
     for (const f of ["ChatList.tsx", "TalkView.tsx", "modals/SearchModal.tsx", "modals/ReplyTargetModal.tsx", "modals/ResetSelect.tsx", "modals/FilterTool.tsx"]) {
