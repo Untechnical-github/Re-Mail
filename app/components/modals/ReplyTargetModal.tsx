@@ -4,7 +4,7 @@ import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
-import { Button, CHOICE_HIT, CheckList, FIELD_INPUT, PickField, RadioGroup, RadioMark, SheetFooter, SheetHeader } from "../kit";
+import { Button, CHOICE_HIT, ChevronDown, FIELD_PICK_SHAPE, ROW_TITLE, CheckList, FIELD_INPUT, PickField, RadioGroup, RadioMark, SheetFooter, SheetHeader } from "../kit";
 import { MAX_KEYWORD_CHARS } from "../../lib/advancedConditions";
 import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 import { REPLY_SEARCH_TARGETS, REPLY_SEARCH_TARGET_LABELS, replySearchResults, type ReplySearch, type ReplySearchTarget } from "../../lib/replyTargetSearch";
@@ -91,7 +91,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
         >
           <RadioMark on={isCurrent} />
         </button>
-        <button onClick={() => openEmailModal(m)} className="px-4 min-h-9 pointer-coarse:min-h-tap bg-sunken hover:bg-active text-fg-2 text-xs font-bold rounded-full flex-shrink-0">詳細</button>
+        <button onClick={() => openEmailModal(m)} className={`${FIELD_PICK_SHAPE} flex-shrink-0`}><span className={ROW_TITLE}>詳細</span><ChevronDown /></button>
       </div>
     );
   };
