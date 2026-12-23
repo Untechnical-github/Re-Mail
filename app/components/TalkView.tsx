@@ -9,7 +9,7 @@ import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import {
   HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize,
-  StarIcon, ImportantIcon, LabelIcon, WarningIcon, ReplyArrowIcon,
+  StarIcon, ImportantIcon, LabelIcon, ReplyArrowIcon,
   ForwardArrowIcon, ReadIcon, FolderIcon, ArchiveIcon, UnarchiveIcon, TrashIcon,
 } from "./ui";
 import { Avatar, Button, CheckMark, Chip, IconButton } from "./kit";
@@ -461,16 +461,12 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   };
   const renderHeader = (room: RoomKeyStr, full: boolean) => {
     const name = actions.roomDisplayName(room);
-    const acct = actions.roomAccountEmail(room);
-    const needsReauth = state.reauthNeededAccounts.includes(acct);
     const subtitle = (() => {
       if (!full) return null;
       // 相手のアドレスは返信の宛先と同じ決め方（roomPartner）。送ったメールしか無いチャットや、連携アカウントのアドレスを sendAs に持つアカウントで
       // 届いたメールを「自分のメール」と見て相手が見つからず、自分のアドレスだけが出ていた（2026-12-15 本番）
       try { return actions.getRoomAddress(room) || null; } catch { return null; }
     })();
-    // 自分のアドレスが2つ以上あるアカウントでは、このチャットの自分のアドレスを小さく出す
-    const showOwn = full && actions.ownAddressesFor(acct).length > 1;
     return (
       <header className="flex items-center gap-1 pl-1 pr-1 rm-top-header flex-shrink-0 rm-glass border-b border-line cursor-default relative z-30 pointer-events-auto" onClick={(e) => e.stopPropagation()}>
         {/* チャットを開いているメッセージ画面では「＜」を出す（スマホ・PC、新しいUI・もともとのUIとも。2026-12-18 本人指示） */}
@@ -478,22 +474,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
         <Avatar name={name} className="w-10 h-10 text-base" />
         <div className="flex-1 min-w-0 ml-1.5">
           <h2 className="font-bold text-base pointer-coarse:text-[1.0625rem] leading-tight truncate text-fg">{name}</h2>
-          {full && (subtitle || state.linkedAccounts.length > 0 || showOwn) && (
+          {full && subtitle && (
             <div className="flex items-center gap-1.5 min-w-0 text-xs text-faint leading-tight mt-0.5">
-              {state.linkedAccounts.length > 0 && (
-                <span
-                  title={needsReauth ? `${acct}（ログインが切れています。再ログインしてください）` : acct}
-                  className={`text-[9px] font-bold w-3.5 h-3.5 rounded-full flex-shrink-0 leading-none flex items-center justify-center ${needsReauth ? "bg-danger/25 text-danger-fg" : "bg-primary/25 text-primary"}`}
-                >
-                  {needsReauth ? <WarningIcon className="w-2.5 h-2.5" /> : (acct[0]?.toUpperCase() || "?")}
-                </span>
-              )}
               {subtitle && <span className="truncate min-w-0">{subtitle}</span>}
-              {showOwn && (
-                <span title={`自分のアドレス：${actions.roomOwnAddress(room)}`} className="text-[10px] truncate flex-shrink min-w-0">
-                  {actions.roomOwnAddress(room)}
-                </span>
-              )}
             </div>
           )}
         </div>
