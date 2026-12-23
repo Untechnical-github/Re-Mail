@@ -15,6 +15,7 @@ import {
 } from "./ui";
 import { Avatar, Button, CheckMark, Chip, IconButton } from "./kit";
 import { FindBar } from "./FindBar";
+import { ScrollArrows } from "./ScrollArrows";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { LinkPreviews } from "./LinkPreviews";
 import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
@@ -57,6 +58,16 @@ type Gesture = {
 };
 
 // メッセージを操作で吹き出しの後ろに出す印（選択モードのアクションバーのボタンと同じアイコン）
+// 固定バーの1行。横に見切れたら、タブバーと同じ左右の矢印（ScrollArrows）で少しずつ滑らせる（マウスのある端末だけ。2026-12-23 本人指示）
+function BandRow({ hasMouse, contentKey, children }: { hasMouse: boolean; contentKey: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <div className="relative bg-surface border-b border-line cursor-default">
+      <div ref={ref} className="px-3 py-1.5 flex gap-1.5 overflow-x-auto scrollbar-none items-center">{children}</div>
+      <ScrollArrows scrollerRef={ref} enabled={hasMouse} contentKey={contentKey} />
+    </div>
+  );
+}
 function msgSwipeIcon(choice: MsgSwipeAction, archiveTab: boolean) {
   const c = "w-4 h-4";
   if (choice === "none") return null;
@@ -232,27 +243,27 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   const renderBandRows = () => (
     <>
                   {bands.starred && computed.starredMsgsInChat.length > 0 && (
-                    <div className="bg-surface border-b border-line px-3 py-1.5 flex gap-1.5 overflow-x-auto scrollbar-none items-center cursor-default">
+                    <BandRow hasMouse={state.hasMouse} contentKey={computed.starredMsgsInChat.map((m) => m.id).join(",")}>
                        <span title="スター"><StarIcon className="w-4 h-4 text-pin flex-shrink-0 mx-1" /></span>
                        {computed.starredMsgsInChat.map((m) => (
                           <Chip key={`star-${m.id}`} className="max-w-[200px]" onClick={(e) => { e.stopPropagation(); scrollToMessage(m.id); }}>
                              <span className="truncate">{m.subject || m.snippet}</span>
                           </Chip>
                        ))}
-                    </div>
+                    </BandRow>
                   )}
                   {bands.important && computed.importantMsgsInChat.length > 0 && (
-                    <div className="bg-surface border-b border-line px-3 py-1.5 flex gap-1.5 overflow-x-auto scrollbar-none items-center cursor-default">
+                    <BandRow hasMouse={state.hasMouse} contentKey={computed.importantMsgsInChat.map((m) => m.id).join(",")}>
                        <span title="重要"><ImportantIcon className="w-4 h-4 text-pin flex-shrink-0 mx-1" /></span>
                        {computed.importantMsgsInChat.map((m) => (
                           <Chip key={`important-${m.id}`} className="max-w-[200px]" onClick={(e) => { e.stopPropagation(); scrollToMessage(m.id); }}>
                              <span className="truncate">{m.subject || m.snippet}</span>
                           </Chip>
                        ))}
-                    </div>
+                    </BandRow>
                   )}
                   {bands.labels && computed.labelBandInChat.length > 0 && (
-                    <div className="bg-surface border-b border-line px-3 py-1.5 flex gap-1.5 overflow-x-auto scrollbar-none items-center cursor-default">
+                    <BandRow hasMouse={state.hasMouse} contentKey={computed.labelBandInChat.map((l) => `${l.key}${l.messageIds.length}`).join(",")}>
                        <span title="ラベル"><LabelIcon className="w-4 h-4 text-pin flex-shrink-0 mx-1" /></span>
                        {computed.labelBandInChat.map((l) => (
                           <Chip key={`label-${l.key}`} className="max-w-[200px]" onClick={(e) => {
@@ -266,7 +277,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                              <span className="text-faint flex-shrink-0">{l.messageIds.length}</span>
                           </Chip>
                        ))}
-                    </div>
+                    </BandRow>
                   )}
     </>
   );
