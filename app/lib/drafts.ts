@@ -47,8 +47,10 @@ function inRoomOrder<T>(room: string, fn: () => Promise<T>): Promise<T> {
 // 署名・引用を除いた本文に、文字・画像・表があるか
 const hasBody = (html: string) => !!html && !isComposeBodyEmpty(html);
 
-export function isEmptyDraft(d: Pick<ComposeDraft, "subject" | "html" | "replyToMessage" | "attachments" | "recipients">): boolean {
-  return !d.subject.trim() && !hasBody(d.html) && !d.replyToMessage && d.attachments.length === 0 && !d.recipients;
+// room を渡すと、宛先が既定と同じ顔ぶれ・役割（保存された値が既定と同じ）なら変えていないものとして空に含める
+// （2026-12-23 本人指示。空の下書きは端末の保存も Gmail の下書きも消す）
+export function isEmptyDraft(d: Pick<ComposeDraft, "subject" | "html" | "replyToMessage" | "attachments" | "recipients">, room?: string): boolean {
+  return !d.subject.trim() && !hasBody(d.html) && !d.replyToMessage && d.attachments.length === 0 && isDefaultRecipients(d.recipients, room);
 }
 
 // 本文・件名・返信元・添付のどれかがあるか（宛先を変えただけの下書きは含めない）。
@@ -63,6 +65,13 @@ export function setDefaultRecipientsResolver(fn: ((room: string) => ComposeRecip
   defaultRecipientsOf = fn;
 }
 
+// 宛先が既定のまま（null か、room の既定と同じ顔ぶれ・役割）か。既定が分からない（room なし・未登録）ときは null だけが既定
+export function isDefaultRecipients(recipients: ComposeRecipient[] | null | undefined, room?: string): boolean {
+  if (!recipients) return true;
+  if (!room || !defaultRecipientsOf) return false;
+  return recipientsKey(recipients) === recipientsKey(defaultRecipientsOf(room));
+}
+
 // 下書きとして画面に出す（一覧の下書きの数・下書きタブ・下書きを選ぶ）か：件名か本文（署名・引用を除く）が書いてある、
 // または宛先を既定から変えた・返信元を選んだ。添付だけの下書きは出さない
 // （2026-12-19 本人指示。宛先・返信元の変更だけでも下書き扱いにしたのは 2026-12-21 本人指示。
@@ -73,7 +82,7 @@ export function hasDraftText(d: Pick<ComposeDraft, "subject" | "html"> & Partial
   if (d.subject.trim() || hasBody(d.html) || d.replyToMessage) return true;
   if (!d.recipients) return false;
   if (!room || !defaultRecipientsOf) return true;
-  return recipientsKey(d.recipients) !== recipientsKey(defaultRecipientsOf(room));
+  return !isDefaultRecipients(d.recipients, room);
 }
 
 // 件名か本文のある下書き（hasDraftText）があるチャット。チャット一覧の下書きの数と下書きタブに使う（README §14.3）。
@@ -101,6 +110,15 @@ export function subscribeDraftContent(fn: () => void): () => void {
   contentListeners.add(fn);
   return () => { contentListeners.delete(fn); };
 }
+function purgeIfEmpty(room: string): Promise<void> {
+  return inRoomOrder(room, async () => {
+    try {
+      const d = await readDraft(room);
+      if (d && isEmptyDraft(d, room) && !d.gmail?.draftId) await store.removeItem(room);
+    } catch { /* 消せなくても、次に保存するときに合わせる */ }
+    noteDraftContent(room, false);
+  });
+}
 // 起動時に端末の下書きを見て一覧を作る（読むのは上限まで。超えた分は保存・削除のときに合わせる）
 export const DRAFT_CONTENT_SCAN_LIMIT = 500;
 export async function scanDraftContent(): Promise<void> {
@@ -108,6 +126,8 @@ export async function scanDraftContent(): Promise<void> {
   try { keys = (await store.keys()).slice(0, DRAFT_CONTENT_SCAN_LIMIT); } catch { return; }
   for (const room of keys) {
     const d = await loadDraft(room);
+    // 前のバージョンで残った空の下書き（宛先が既定と同じだけ）は実体を消す。Gmail の下書きとつながっているものは同期が消す
+    if (d && isEmptyDraft(d, room) && !d.gmail?.draftId && d.recipients) { await purgeIfEmpty(room); continue; }
     noteDraftContent(room, !!d && hasDraftText(d, room));
   }
 }
@@ -169,7 +189,7 @@ export function saveDraft(room: string, given: ComposeDraft): Promise<boolean> {
       const kept = cur && typeof cur === "object" ? readGmailLink(cur.gmail) : undefined;
       if (kept) draft = { ...draft, gmail: kept };
     }
-    if (isEmptyDraft(draft) && !draft.gmail?.draftId) await store.removeItem(room);
+    if (isEmptyDraft(draft, room) && !draft.gmail?.draftId) await store.removeItem(room);
     else await store.setItem(room, draft);
     noteDraftContent(room, hasDraftText(draft, room));
     return true;
@@ -188,7 +208,7 @@ export function updateDraftLink(room: string, link: GmailDraftLink): Promise<voi
     const d = await readDraft(room);
     if (!d) return;
     const next = { ...d, gmail: link };
-    if (isEmptyDraft(next) && !link.draftId) await store.removeItem(room);
+    if (isEmptyDraft(next, room) && !link.draftId) await store.removeItem(room);
     else await store.setItem(room, next);
     noteDraftContent(room, hasDraftText(next, room));
   } catch { /* 書けなくても、次の保存でもう一度 Gmail と合わせる */ }

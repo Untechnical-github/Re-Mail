@@ -34,6 +34,12 @@ describe("planDraftSave", () => {
     expect(plan({ isGroup: true })).toBe("skip");
     expect(plan({ recipientCount: 0 })).toBe("skip");
   });
+  it("空で、保存された宛先が既定と同じ（recipientsDefault）でも Gmail の下書きを消す。添付があれば消さない", () => {
+    const empty = { ...content, subject: "", html: "<div><br></div>", recipients: [{ address: "a@example.com", role: "to" as const }] };
+    expect(plan({ content: empty, link: { ...link, draftId: "r1", syncedFingerprint: "old" }, recipientsDefault: true })).toBe("delete");
+    expect(plan({ content: empty, link: { ...link, draftId: "r1", syncedFingerprint: "old" } })).toBe("save");
+    expect(plan({ content: { ...empty, attachments: [{ filename: "a.pdf", size: 1, mimeType: "application/pdf" }] }, link: { ...link, draftId: "r1", syncedFingerprint: "old" }, recipientsDefault: true })).toBe("save");
+  });
   it("本文が空で添付も無く、宛先と返信元が既定に戻ったら、Gmail の下書きを消す", () => {
     const empty = { ...content, html: "<div><br></div>" };
     expect(plan({ content: empty, link: { ...link, draftId: "r1", syncedFingerprint: "old" } })).toBe("delete");

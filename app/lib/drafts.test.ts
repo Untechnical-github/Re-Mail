@@ -39,6 +39,22 @@ describe("hasDraftContent", () => {
   });
 });
 
+describe("isEmptyDraft（宛先が既定と同じ）", () => {
+  const empty = { subject: "", html: "", replyToMessage: null, attachments: [] };
+  const same = [{ address: "A@example.com", role: "to" as const }];
+  it("room と既定の登録があり、宛先が既定と同じなら空。違う・既定が不明なら空ではない", () => {
+    expect(isEmptyDraft({ ...empty, recipients: same }, "r")).toBe(false);
+    setDefaultRecipientsResolver(() => [{ address: "a@example.com", role: "to" }]);
+    try {
+      expect(isEmptyDraft({ ...empty, recipients: same }, "r")).toBe(true);
+      expect(isEmptyDraft({ ...empty, recipients: [{ address: "a@example.com", role: "cc" }] }, "r")).toBe(false);
+      expect(isEmptyDraft({ ...empty, recipients: [] }, "r")).toBe(false);
+      expect(isEmptyDraft({ ...empty, recipients: same, subject: "件名" }, "r")).toBe(false);
+      expect(isEmptyDraft({ ...empty, recipients: same, attachments: [{ filename: "a.pdf", mimeType: "application/pdf", size: 1, data: "QQ==" }] }, "r")).toBe(false);
+    } finally { setDefaultRecipientsResolver(null); }
+  });
+});
+
 describe("hasDraftText", () => {
   const empty = { subject: "", html: "", replyToMessage: null, recipients: null };
   it("宛先・返信元の変更だけでも下書き扱い、既定のままの空は違う", () => {

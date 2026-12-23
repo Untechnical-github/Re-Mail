@@ -8,7 +8,7 @@ import type { ChatConfig } from "../types/mail";
 import type { InlineImage } from "../lib/composeEditor";
 import type { ComposeRecipient } from "../lib/composeRecipients";
 import { type RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
-import { loadDraft, saveDraft, updateDraftLink, draftRooms, markPendingCreate, hasPendingCreate, clearPendingCreate, type ComposeDraft } from "../lib/drafts";
+import { loadDraft, saveDraft, updateDraftLink, draftRooms, markPendingCreate, hasPendingCreate, clearPendingCreate, isDefaultRecipients, type ComposeDraft } from "../lib/drafts";
 import { EMPTY_LINK, draftFingerprint, normalizedFingerprint, hasUnsavedChanges, planDraftSave, planCarriedLink, isDefaultContent, fitsKeepalive, isRetryableSaveStatus, isSentLeftover, sentMarkOf, SAVE_RETRY_DELAYS_MS, type DraftContent, type GmailDraftLink, type SentMark } from "../lib/gmailDrafts";
 import { makeMessageId } from "../lib/sendVerify";
 import { logWarn } from "../lib/safeLog";
@@ -206,7 +206,7 @@ export function useGmailDraftSync({
     const list = effectiveRecipientsOf(room, c.recipients);
     // 既定の宛先（チャットの相手）がまだ分からない（メールの読み込み前）ときは、飛ばさずに少しあとで試し直す
     if (list.length === 0 && c.recipients === null && !isDefaultContent(c)) { scheduleRetry(room); return; }
-    const plan = planDraftSave({ enabled: true, isGroup: false, content: c, link, recipientCount: list.length });
+    const plan = planDraftSave({ enabled: true, isGroup: false, content: c, link, recipientCount: list.length, recipientsDefault: isDefaultRecipients(c.recipients, room) });
     if (plan === "skip") return;
     const fp = draftFingerprint(c);
     if (plan === "forget") { setLink(room, { ...link, syncedFingerprint: fp }); setNotice(room, null); return; }
@@ -299,7 +299,7 @@ export function useGmailDraftSync({
         const c = liveContent();
         let link = linkOf(room);
         const list = effectiveRecipientsOf(room, c.recipients);
-        if (planDraftSave({ enabled: true, isGroup: false, content: c, link, recipientCount: list.length }) !== "save") return;
+        if (planDraftSave({ enabled: true, isGroup: false, content: c, link, recipientCount: list.length, recipientsDefault: isDefaultRecipients(c.recipients, room) }) !== "save") return;
         const prepare = prepareRef.current;
         const p = prepare ? await prepare(toOutgoing(room, c, link), { noFetch: true }) : null;
         if (!p?.ok) return;

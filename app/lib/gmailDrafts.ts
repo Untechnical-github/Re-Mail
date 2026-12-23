@@ -168,10 +168,12 @@ export function planDraftSave(input: {
   content: DraftContent;
   link: GmailDraftLink;
   recipientCount: number;
+  // 宛先が既定のまま（保存された値が既定と同じ顔ぶれ・役割のときも含む）。空の下書きは Gmail からも消す
+  recipientsDefault?: boolean;
 }): SavePlan {
   if (!input.enabled || input.isGroup) return "skip";
   if (draftFingerprint(input.content) === input.link.syncedFingerprint) return "skip";
-  if (isDefaultContent(input.content)) return input.link.draftId ? "delete" : "forget";
+  if (isDefaultContent(input.recipientsDefault ? { ...input.content, recipients: null } : input.content)) return input.link.draftId ? "delete" : "forget";
   // 宛先が1人もいない書きかけは Gmail に保存しない
   if (input.recipientCount === 0) return "skip";
   return "save";
