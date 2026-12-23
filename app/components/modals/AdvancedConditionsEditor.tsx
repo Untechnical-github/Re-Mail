@@ -81,15 +81,14 @@ function NumberRangeField({ label, unit, limit, value, onChange }: { label: stri
     if (next[k] === undefined) delete next[k];
     onChange(next.min === undefined && next.max === undefined ? undefined : next);
   };
-  const field = `${FIELD_SHAPE} w-24`;
+  const field = `${FIELD_SHAPE} min-w-0 flex-1`;
   return (
     <div>
       <div className="text-xs font-bold text-muted mb-1">{label}（{unit}。0〜{limit}）</div>
-      <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs text-muted">
+      <div className="flex items-center gap-1.5 text-xs text-muted">
         <input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={`${label}の下限`} placeholder="0" value={value?.min ?? ""} onChange={(e) => put("min", e.target.value)} className={field} />
         <span>〜</span>
         <input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={`${label}の上限`} placeholder={String(limit)} value={value?.max ?? ""} onChange={(e) => put("max", e.target.value)} className={field} />
-        <span>{unit}</span>
       </div>
       {rangeInverted(value, limit) && <div role="alert" className="text-[11px] text-danger-fg mt-1">下限が上限を超えています。下限を上限以下にすると「検索」を押せます</div>}
     </div>
