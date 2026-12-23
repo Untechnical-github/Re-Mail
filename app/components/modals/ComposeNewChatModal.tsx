@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
-import { Button, Checkbox, ChevronDown, FIELD_ERROR, FIELD_INPUT, InputField, FIELD_PICK_SHAPE, CHOICE_NOTE, ROW_TITLE, OptionSheet, PickField, RadioGroup, SheetFooter, SheetHeader, ToggleCard, useChoiceMarks } from "../kit";
+import { Button, Checkbox, ChevronDown, InputField, FIELD_PICK_SHAPE, CHOICE_NOTE, ROW_TITLE, OptionSheet, PickField, RadioGroup, SheetFooter, SheetHeader, useChoiceMarks } from "../kit";
 import { ContactAccessNotice, SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { useNavProgress } from "../../hooks/useNavProgress";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
@@ -8,8 +8,8 @@ import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
 import { ROLE_LABELS, ROLE_HINTS, ROLE_SHORT, MAX_RECIPIENTS, originalParticipants, uniqueContactsByAddress, pickChatTarget, needsPresetRecipients, recipientsKey, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
-import { CONTACT_GROUP_NAME_MAX, CONTACT_NEW_ADDRESS_MAX, cleanContactGroupName, contactGroupCheckState, membersToAdd, splitByContact, type ContactPerson } from "../../lib/contactGroups";
-import type { AccountContactGroups, ContactGroupResult, ContactMembersResult, ContactSearchResult } from "../../hooks/useContactGroups";
+import { contactGroupCheckState, membersToAdd, type ContactPerson } from "../../lib/contactGroups";
+import type { AccountContactGroups, ContactMembersResult } from "../../hooks/useContactGroups";
 
 // 選択中の宛先の行の、立場（To / Cc / Bcc）のボタン。押すとモーダルで選ぶ（2026-12-20 本人指示）。高さ・色・形・文字はほかの∨の欄と同じで、幅だけ中身に合わせる（FIELD_PICK_SHAPE。2026-12-23）
 function RoleButton({ role, onChange }: { role: RecipientRole; onChange: (r: RecipientRole) => void }) {
@@ -231,8 +231,6 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const handleNext = () => {
     if (selected.length === 0 && !isRecipients) return;
     if (isRecipients) {
-      // 「連絡先のラベルに追加」がオンならラベルを作ってから宛先を置き換える（作成と同じ。2026-12-21 本人指示）
-      if (labelStepShown && labelOn) { void createWithContactGroup(applyRecipients); return; }
       applyRecipients(recipientsOfSelected());
       return;
     }
@@ -245,8 +243,6 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     {
       const target = pickChatTarget(selected, isChatRoom);
       if (!target) return;
-      // 「連絡先のラベルに追加」がオンならラベルを作ってから開く（オフ・出ていないときはそのまま開く）
-      if (labelStepShown && labelOn) { void createWithContactGroup((list) => openChat(target, list)); return; }
       const list = recipientsOfSelected();
       // 履歴のpushStateはopenChat内（モバイル時）でも行われるため、
       // 先にモーダルを閉じてから作成/オープンする（順序が逆だと履歴操作が競合する）。
@@ -264,59 +260,6 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const applyRecipients = (list: ComposeRecipient[]) => {
     safeBack();
     app.actions.setComposeRecipients(list);
-  };
-
-  // 「連絡先のラベルに追加」（README §13.19。2026-12-21 本人指示）：作成・宛先の追加で複数の宛先を選ぶとトグル（既定オフ）を出し、
-  // オンにするとラベルの名前を打てる。オンで「作成」（宛先の追加では「決定」）を押すと、選んだ宛先（自分は除く）を入れた
-  // 新しいラベルを作ってからチャットを開く（宛先を置き換える）。転送には出さない。
-  // 押してからトグルを出すと、その1回目の押下でチャットが開かない（2026-12-21 本人報告）ので、選んだ時点で出す。
-  // コンタクトの権限が無い・使えないアカウントでは出さず、今までどおりそのまま開く
-  const [labelOn, setLabelOn] = useState(false);
-  const [labelName, setLabelName] = useState("");
-  const [labelBusy, setLabelBusy] = useState(false);
-  const [labelError, setLabelError] = useState<string | null>(null);
-  const contactStatus = contactGroupState?.status;
-  // 返信元を選んでいるときの宛先画面には出さない（2026-12-24 本人指示）
-  const labelStepShown = (isCreate || (isRecipients && !replySource)) && selected.length >= 2 && contactStatus !== "scope" && contactStatus !== "reauth" && contactStatus !== "apiDisabled";
-  const labelNameInvalid = labelOn && !cleanContactGroupName(labelName);
-  const createWithContactGroup = async (done: (list: ComposeRecipient[]) => void) => {
-    if (labelBusy) return;
-    const name = cleanContactGroupName(labelName);
-    if (!name) { setLabelError("ラベルの名前を入れてください（改行・長すぎる名前は使えません）。"); return; }
-    const list = recipientsOfSelected();
-    // 連絡先のある人は、読み終えたラベルのメンバーから探す。無い人だけ Google コンタクトを検索し、見つからなければ連絡先を作って足す
-    const prefix = `${account.toLowerCase()} `;
-    const known = Object.entries(contactMembers).filter(([k]) => k.startsWith(prefix)).flatMap(([, v]) => v);
-    const first = splitByContact(list.map(r => r.address), known, myAddresses);
-    if (first.add.length + first.addAddresses.length === 0) { setLabelError("ラベルに入れられる宛先がありません（自分のアドレスは入れません）。"); return; }
-    if (first.addAddresses.length > CONTACT_NEW_ADDRESS_MAX) {
-      setLabelError(`コンタクトのラベルから選んでいない宛先が${CONTACT_NEW_ADDRESS_MAX}人を超えるため、ここではラベルを作れません。トグルをオフにして${isRecipients ? "決定" : "作成"}し、設定の「連絡先のラベル」から足してください。`);
-      return;
-    }
-    // 指定したプラスエイリアスは先に自分のアドレスに足す（足せずにチャットを開けないのにラベルだけ作らないように）。宛先の追加では差出人を選ばない
-    if (isCreate && !app.actions.registerPlusAlias(account, fromAddress)) return;
-    setLabelBusy(true);
-    setLabelError(null);
-    const found: ContactPerson[] = [];
-    if (first.addAddresses.length > 0) {
-      // 検索の前に一度だけ準備（People API の warmup）を送る
-      await app.actions.searchContacts(account, "");
-      for (const address of first.addAddresses) {
-        const r: ContactSearchResult = await app.actions.searchContacts(account, address);
-        if (!r.ok) { setLabelBusy(false); setLabelError(r.message); return; }
-        found.push(...r.people.filter(p => p.address.toLowerCase() === address));
-      }
-    }
-    const { add, addAddresses } = splitByContact(list.map(r => r.address), [...known, ...found], myAddresses);
-    // 作るのは送り直さない（作れたか分からなければ一覧を読み直す。useContactGroups.ts）
-    const created: ContactGroupResult = await app.actions.createContactGroup(account, name);
-    if (!created.ok || !created.group) { setLabelBusy(false); setLabelError(created.ok ? "ラベルを作れませんでした。もう一度お試しください。" : created.message); return; }
-    const m = await app.actions.modifyContactMembers(account, created.group.id, add, [], addAddresses);
-    setLabelBusy(false);
-    // ラベルはできているので、メンバーを足せなくてもチャットは開く・宛先は置き換える（もう一度押して同じラベルを二重に作らないように）
-    if (!m.ok) app.actions.showErrorToast(`ラベル「${name}」は作りましたが、メンバーを足せませんでした。設定の「連絡先のラベル」から足してください。（${m.message}）`);
-    else if (m.skipped) app.actions.showErrorToast(`ラベル「${name}」を作りましたが、${m.skipped}人は足せませんでした。設定の「連絡先のラベル」から確かめてください。`);
-    done(list);
   };
 
   // 差出人の選択（作成だけ）。アカウントが複数あるときはアドレスにアカウントの名前を添える。
@@ -495,23 +438,9 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         </div>
       </div>
 
-      {labelStepShown && (
-        <div className="border-t border-line flex-shrink-0 pt-2 pb-1">
-          <ToggleCard className="mx-4 mb-2" title="連絡先のラベルに追加" desc={`選んだ宛先で新しい連絡先のラベルを作ります（${account}）`} checked={labelOn} disabled={labelBusy}
-            onChange={(on) => { setLabelOn(on); setLabelError(null); }} />
-          <div className="px-4">
-            {/* トグルがオフの間は灰色で打てない */}
-            <input value={labelName} onChange={(e) => { setLabelName(e.target.value); setLabelError(null); }} maxLength={CONTACT_GROUP_NAME_MAX}
-              placeholder="ラベルの名前" aria-label="ラベルの名前" disabled={!labelOn || labelBusy}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); handleNext(); } }}
-              className={FIELD_INPUT} />
-            {labelError && <div className={FIELD_ERROR}>{labelError}</div>}
-          </div>
-        </div>
-      )}
       <SheetFooter>
-        <Button disabled={(selected.length === 0 && !isRecipients) || forwardTooLarge || waitingSendAs || aliasInvalid || (labelStepShown && (labelBusy || labelNameInvalid))} onClick={handleNext}>
-          {labelBusy ? "ラベルを作成中…" : isRecipients ? "決定" : isForward ? "転送" : "作成"}
+        <Button disabled={(selected.length === 0 && !isRecipients) || forwardTooLarge || waitingSendAs || aliasInvalid} onClick={handleNext}>
+          {isRecipients ? "決定" : isForward ? "転送" : "作成"}
         </Button>
       </SheetFooter>
     </div>

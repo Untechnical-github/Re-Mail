@@ -858,7 +858,7 @@ export function ToggleRow({ icon, title, desc, checked, onChange, disabled, clas
     </button>
   );
 }
-// カードに入れた1行のトグル（設定のグループの外に1つだけ置くトグル。作成画面の「連絡先のラベルに追加」、フィルターの「Google Chatを除外する」。2026-12-23）
+// カードに入れた1行のトグル（設定のグループの外に1つだけ置くトグル。フィルターの「Google Chatを除外する」。2026-12-23）
 export function ToggleCard({ className, ...row }: RowBase & { checked: boolean; onChange: (next: boolean) => void }) {
   return <div className={cx(ROW_CARD, "overflow-hidden", className)}><ToggleRow {...row} /></div>;
 }

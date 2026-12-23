@@ -111,9 +111,8 @@ describe("入力欄と∨・トグルの要素（2026-12-23 本人指示で全�
     expect(c).toContain("${FIELD_AREA_BOX}");
     expect(c).not.toContain("min-h-10");
   });
-  it("行の中のトグルもカードの行（高さ56px）：フィルターの「Google Chatを除外する」・作成画面の「連絡先のラベルに追加」・タブに表示", () => {
+  it("行の中のトグルもカードの行（高さ56px）：フィルターの「Google Chatを除外する」・タブに表示", () => {
     expect(read("app/components/modals/FilterTool.tsx")).toContain('<ToggleCard title="Google Chatを除外する"');
-    expect(read("app/components/modals/ComposeNewChatModal.tsx")).toContain('<ToggleCard className="mx-4 mb-2" title="連絡先のラベルに追加"');
     const t = read("app/components/modals/TabSettings.tsx");
     expect(t.split('<div className="flex pl-4 pr-1 min-h-[56px]">').length - 1).toBe(2);
     expect(t).not.toContain("min-h-11");
@@ -273,7 +272,8 @@ describe("宛先画面の「返信」「全員に返信」（2026-12-24 本人�
     expect(read("app/HomePage.tsx")).not.toContain('title="返信のしかた"');
     expect(read("app/hooks/useCompose.ts")).not.toContain("宛先はそのまま");
   });
-  it("返信元を選んでいる宛先画面には「連絡先のラベルに追加」を出さない", () => {
-    expect(modal).toContain("const labelStepShown = (isCreate || (isRecipients && !replySource)) && selected.length >= 2");
+  it("どの画面にも「連絡先のラベルに追加」を出さない（2026-12-24 廃止）", () => {
+    expect(modal).not.toContain("連絡先のラベルに追加");
+    expect(modal).not.toContain("createWithContactGroup");
   });
 });
