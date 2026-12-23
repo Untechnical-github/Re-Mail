@@ -21,3 +21,10 @@ export function scrollArrowStep(clientWidth: number): number {
   if (!Number.isFinite(clientWidth) || clientWidth <= 0) return SCROLL_ARROW_STEP_MIN;
   return Math.min(SCROLL_ARROW_STEP_MAX, Math.max(SCROLL_ARROW_STEP_MIN, Math.round(clientWidth / 2)));
 }
+
+/** カーソルが段の左半分なら左の矢印だけ、右半分なら右の矢印だけ（見切れた側のみ）。段の上にカーソルが無い（null）ときは出さない（2026-12-23 本人指示） */
+export function scrollArrowsForPointer(sides: { left: boolean; right: boolean }, pointerX: number | null, boxLeft: number, boxWidth: number): { left: boolean; right: boolean } {
+  if (pointerX === null || !Number.isFinite(pointerX) || !Number.isFinite(boxLeft) || !Number.isFinite(boxWidth) || boxWidth <= 0) return { left: false, right: false };
+  const inLeftHalf = pointerX - boxLeft < boxWidth / 2;
+  return { left: inLeftHalf && sides.left, right: !inLeftHalf && sides.right };
+}

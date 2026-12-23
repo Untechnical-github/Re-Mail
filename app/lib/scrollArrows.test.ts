@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scrollArrowSides, scrollArrowStep, SCROLL_ARROW_STEP_MAX, SCROLL_ARROW_STEP_MIN } from "./scrollArrows";
+import { scrollArrowSides, scrollArrowStep, scrollArrowsForPointer, SCROLL_ARROW_STEP_MAX, SCROLL_ARROW_STEP_MIN } from "./scrollArrows";
 
 describe("scrollArrowSides", () => {
   it("見切れていなければどちらも出さない", () => {
@@ -40,5 +40,23 @@ describe("scrollArrowStep", () => {
   it("幅が分からないときは下限", () => {
     expect(scrollArrowStep(0)).toBe(SCROLL_ARROW_STEP_MIN);
     expect(scrollArrowStep(NaN)).toBe(SCROLL_ARROW_STEP_MIN);
+  });
+});
+
+describe("scrollArrowsForPointer", () => {
+  const both = { left: true, right: true };
+  it("左半分は左だけ・右半分は右だけ", () => {
+    expect(scrollArrowsForPointer(both, 10, 0, 200)).toEqual({ left: true, right: false });
+    expect(scrollArrowsForPointer(both, 150, 0, 200)).toEqual({ left: false, right: true });
+    expect(scrollArrowsForPointer(both, 100, 0, 200)).toEqual({ left: false, right: true });
+    expect(scrollArrowsForPointer(both, 99, 0, 200)).toEqual({ left: true, right: false });
+  });
+  it("見切れていない側は出さない・左端の位置を引く", () => {
+    expect(scrollArrowsForPointer({ left: false, right: true }, 10, 0, 200)).toEqual({ left: false, right: false });
+    expect(scrollArrowsForPointer(both, 350, 300, 200)).toEqual({ left: true, right: false });
+  });
+  it("カーソルが無い・不正なら出さない", () => {
+    expect(scrollArrowsForPointer(both, null, 0, 200)).toEqual({ left: false, right: false });
+    expect(scrollArrowsForPointer(both, 10, 0, 0)).toEqual({ left: false, right: false });
   });
 });
