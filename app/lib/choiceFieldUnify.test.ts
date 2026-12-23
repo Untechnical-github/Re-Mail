@@ -123,7 +123,7 @@ describe("入力欄と∨・トグルの要素（2026-12-23 本人指示で全�
 describe("選択の行・入力欄の部品の統一（2026-12-23 本人追加指示）", () => {
   const SCREENS = componentFiles("app/components").filter(f => !f.endsWith("/kit.tsx"));
   it("Checkbox・RadioGroup・CheckList・OptionSheet・Select の一覧は共通の選択の行（CHOICE_ROW・CHOICE_TEXT）", () => {
-    expect(kit).toContain('export const CHOICE_ROW_BOX = `flex items-center gap-3 ${CHOICE_ROW_MIN} px-3 py-1 text-base text-fg-2`;');
+    expect(kit).toContain('export const CHOICE_ROW_BOX = `flex items-center gap-3 ${CHOICE_ROW_MIN} ${CHOICE_ROW_GAP} px-3 py-1 text-base text-fg-2`;');
     for (const name of ["Checkbox", "RadioGroup", "CheckList", "OptionSheet", "Select"]) {
       const body = fnBody(kit, name);
       expect(body, name).toContain("choiceRowClass(marks, ");
@@ -184,7 +184,7 @@ describe("ラジオボタンとチェックボックスを表示しない設定�
     }
   });
   it("オフの行は印を出さず、選んでいる行の背景で示し、文字は text-sm・高さ・余白・角丸は元の∨モーダルと同じ", () => {
-    expect(kit).toContain('export const CHOICE_ROW_BOX_PLAIN = `flex items-center gap-3 ${CHOICE_ROW_MIN} px-3 py-1 text-sm text-fg-2`;');
+    expect(kit).toContain('export const CHOICE_ROW_BOX_PLAIN = `flex items-center gap-3 ${CHOICE_ROW_MIN} ${CHOICE_ROW_GAP} px-3 py-1 text-sm text-fg-2`;');
     expect(fnBody(kit, "choiceRowClass")).toContain('choicePickedBg(state) || "hover:bg-hover"');
     for (const name of ["Checkbox", "RadioGroup", "CheckList", "OptionSheet", "Select"]) {
       const body = fnBody(kit, name);
@@ -244,7 +244,9 @@ describe("選択の行の高さ（2026-12-23 本人指示：返信元の選択�
     expect(kit).toContain('export const CHOICE_ROW_MIN = "min-h-choice";');
     expect(kit).toContain("const ROW_SIZE = \"min-h-[56px] px-4\";");
     const m = read("app/components/modals/ReplyTargetModal.tsx");
-    expect(m.match(/\$\{CHOICE_ROW_MIN\} p-2/g)?.length).toBe(2);
+    expect(m.match(/\$\{CHOICE_ROW_MIN\} \$\{CHOICE_ROW_GAP\} p-2/g)?.length).toBe(2);
+    expect(kit).toContain('export const CHOICE_ROW_GAP = "mb-1 last:mb-0";');
+    expect(kit).toContain("${CHOICE_ROW_MIN} ${CHOICE_ROW_GAP} px-4");
   });
   it("印あり・なしの行とも同じ高さ（CHOICE_ROW_BOX・CHOICE_ROW_BOX_PLAIN）で、min-h-tap を使わない", () => {
     for (const name of ["CHOICE_ROW_BOX", "CHOICE_ROW_BOX_PLAIN"]) {
@@ -257,7 +259,7 @@ describe("選択の行の高さ（2026-12-23 本人指示：返信元の選択�
     const reset = read("app/components/modals/ResetSelect.tsx");
     expect(reset).toContain("<SettingsRow choice ");
     expect(reset).toContain("<SettingsMultiRow choice ");
-    expect(kit).toContain("const ROW_BODY_CHOICE = `w-full flex items-center gap-3 ${CHOICE_ROW_MIN} px-4 py-2 text-left`;");
+    expect(kit).toContain("const ROW_BODY_CHOICE = `w-full flex items-center gap-3 ${CHOICE_ROW_MIN} ${CHOICE_ROW_GAP} px-4 py-2 text-left`;");
     expect(fnBody(kit, "SettingsRow")).toContain("const rowBody = choice ? ROW_BODY_CHOICE : ROW_BODY;");
     expect(fnBody(kit, "SettingsMultiRow").match(/choice=\{choice\}/g)?.length).toBe(2);
   });

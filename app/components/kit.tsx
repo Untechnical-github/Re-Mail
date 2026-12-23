@@ -127,7 +127,9 @@ export function Toggle({ checked, onChange, label, disabled, className }: { chec
 // CHOICE_ROW は押せる行（button・li）。CHOICE_ROW_BOX は行の中に入力欄などを置く押せない行（大きさ・余白・文字だけ同じ）。
 // CHOICE_TEXT は印の右の文字（長い値も折り返す）。CHOICE_NOTE は印の下にそろえる注記・エラーの字下げ（左の余白＋印＋間）
 export const CHOICE_ROW_MIN = "min-h-choice";
-export const CHOICE_ROW_BOX = `flex items-center gap-3 ${CHOICE_ROW_MIN} px-3 py-1 text-base text-fg-2`;
+// 隣り合う選択の行の間の空白 4px（選んだ行の背景が上下の行と繋がらないように。2026-12-23 本人指示。最後の行には付けない）
+export const CHOICE_ROW_GAP = "mb-1 last:mb-0";
+export const CHOICE_ROW_BOX = `flex items-center gap-3 ${CHOICE_ROW_MIN} ${CHOICE_ROW_GAP} px-3 py-1 text-base text-fg-2`;
 export const CHOICE_ROW = `w-full ${CHOICE_ROW_BOX} rounded-xl text-left transition hover:bg-hover focus:outline-none focus-visible:bg-hover disabled:opacity-40`;
 export const CHOICE_TEXT = "flex-1 min-w-0 break-all";
 export const CHOICE_NOTE = "pl-12 pr-3";
@@ -142,7 +144,7 @@ export const CHOICE_HIT = "flex-shrink-0 inline-flex items-center justify-center
 export const ChoiceMarksContext = createContext(true);
 export const useChoiceMarks = (): boolean => useContext(ChoiceMarksContext);
 export { choicePickedBg };
-export const CHOICE_ROW_BOX_PLAIN = `flex items-center gap-3 ${CHOICE_ROW_MIN} px-3 py-1 text-sm text-fg-2`;
+export const CHOICE_ROW_BOX_PLAIN = `flex items-center gap-3 ${CHOICE_ROW_MIN} ${CHOICE_ROW_GAP} px-3 py-1 text-sm text-fg-2`;
 const CHOICE_ROW_PLAIN = `w-full ${CHOICE_ROW_BOX_PLAIN} rounded-xl text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40`;
 // 押せる選択の行の形。marks は useChoiceMarks()、state は選んでいるか（印を出すときは使わない）。選んでいない行はホバーで bg-hover
 export function choiceRowClass(marks: boolean, state: CheckState | boolean): string {
@@ -817,7 +819,7 @@ export const ChevronDown = ({ open = false }: { open?: boolean }) => <svg aria-h
 type RowBase = { icon?: ReactNode; title: ReactNode; desc?: ReactNode; danger?: boolean; disabled?: boolean; className?: string };
 const ROW_BODY = `w-full flex items-center gap-3 ${ROW_SIZE} py-2 text-left`;
 // choice の行（設定の行の形で選ぶ行。リセットの分類）は、高さだけ選択の行（CHOICE_ROW_MIN）にそろえる
-const ROW_BODY_CHOICE = `w-full flex items-center gap-3 ${CHOICE_ROW_MIN} px-4 py-2 text-left`;
+const ROW_BODY_CHOICE = `w-full flex items-center gap-3 ${CHOICE_ROW_MIN} ${CHOICE_ROW_GAP} px-4 py-2 text-left`;
 function RowText({ title, desc, danger }: Pick<RowBase, "title" | "desc" | "danger">) {
   return (
     <span className="min-w-0 flex-1">

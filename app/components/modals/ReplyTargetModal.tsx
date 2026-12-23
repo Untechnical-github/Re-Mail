@@ -4,7 +4,7 @@ import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import { type BoxKey, SEARCH_BOX_LABELS, getSearchBoxInfo } from "./shared";
-import { Button, CHOICE_HIT, CHOICE_ROW_MIN, ChevronDown, choicePickedBg, useChoiceMarks, FIELD_PICK_SHAPE, ROW_TITLE, CheckList, FIELD_INPUT, PickField, RadioGroup, RadioMark, SheetFooter, SheetHeader } from "../kit";
+import { Button, CHOICE_HIT, CHOICE_ROW_GAP, CHOICE_ROW_MIN, ChevronDown, choicePickedBg, useChoiceMarks, FIELD_PICK_SHAPE, ROW_TITLE, CheckList, FIELD_INPUT, PickField, RadioGroup, RadioMark, SheetFooter, SheetHeader } from "../kit";
 import { MAX_KEYWORD_CHARS } from "../../lib/advancedConditions";
 import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 import { REPLY_SEARCH_TARGETS, REPLY_SEARCH_TARGET_LABELS, replySearchResults, type ReplySearch, type ReplySearchTarget } from "../../lib/replyTargetSearch";
@@ -91,7 +91,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
     );
     // 選択の行の印を出さない設定：ラジオを出さず、今の返信元の行の背景を変える。行（「詳細」以外）を押すと選んで閉じる（2026-12-23 本人指示）
     if (!marks) return (
-      <div key={keyPrefix + m.id} className={`flex items-center gap-2 ${CHOICE_ROW_MIN} p-2 rounded-xl ${isCurrent ? choicePickedBg(true) : "hover:bg-hover"}`}>
+      <div key={keyPrefix + m.id} className={`flex items-center gap-2 ${CHOICE_ROW_MIN} ${CHOICE_ROW_GAP} p-2 rounded-xl ${isCurrent ? choicePickedBg(true) : "hover:bg-hover"}`}>
         <button type="button" role="radio" aria-checked={isCurrent} disabled={!selectable} onClick={pick}
           className="flex-1 min-w-0 min-h-tap text-sm text-left rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40">
           {text}
@@ -100,7 +100,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
       </div>
     );
     return (
-      <div key={keyPrefix + m.id} className={`flex items-center gap-2 ${CHOICE_ROW_MIN} p-2 hover:bg-surface rounded`}>
+      <div key={keyPrefix + m.id} className={`flex items-center gap-2 ${CHOICE_ROW_MIN} ${CHOICE_ROW_GAP} p-2 hover:bg-surface rounded`}>
         <div className="flex-1 min-w-0 text-sm">
           {text}
         </div>
