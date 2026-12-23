@@ -33,6 +33,8 @@ type Props = {
   onOpenFullBar?: () => void;
   // Enter で送る（渡したときだけ。送れたら true。Shift+Enter は改行）
   onEnterSend?: () => boolean;
+  // Ctrl/⌘+F（メッセージ画面の検索を開けたら true。false ならブラウザ標準の検索）
+  onFindKey?: () => boolean;
   light?: boolean;
 };
 
@@ -154,6 +156,7 @@ export function ComposeEditor(props: Props) {
         confirmPlainPaste: () => new Promise<boolean>((resolve) => setPlainAsk(() => resolve)),
         onDropFiles: (files) => cbRef.current.onDropFiles(files),
         onEnterKey: () => !!cbRef.current.onEnterSend?.(),
+        onFindKey: () => !!cbRef.current.onFindKey?.(),
         onTyping: () => setTyping(true),
       });
       if (!ctrl.attach()) { cbRef.current.onError("入力欄を準備できませんでした。再読み込みしてください。"); return; }

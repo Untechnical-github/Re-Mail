@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { isActionBoxRestricted, getFindBarBoxKey } from "../lib/filterMatch";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
@@ -10,6 +10,7 @@ import { isChatActionRestricted, actionBarTabState } from "../lib/chatListUi";
 import { allStarred, allImportant } from "../lib/searchSelection";
 import { isReadSyncOn } from "../lib/readSync";
 import { Toast } from "./kit";
+import { isSelectAllKey, isTextEntryTarget } from "../lib/shortcutKeys";
 
 // field/matchCountBefore/activeField/activeIndex は、メッセージ画面の検索バーで
 // 「今対象として表示されている一致箇所」だけをオレンジにするための仕組み。
@@ -543,6 +544,21 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
       setSelectedIds(allIds);
     }
   };
+
+  // Ctrl/⌘+A：選択中（このバーが出ている間）は「全選択」ボタンと同じ。文字入力欄の中ではブラウザ標準のまま
+  const selectAllRef = useRef(handleSelectAll);
+  useEffect(() => { selectAllRef.current = handleSelectAll; });
+  const barShown = shouldShowActionBar(selectionMode, isChat);
+  useEffect(() => {
+    if (!barShown) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isSelectAllKey(e) || isTextEntryTarget(e.target)) return;
+      e.preventDefault();
+      selectAllRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [barShown]);
 
   const selectedMsg = !isChat && selectedIds.length === 1
     ? app.actions.messageCopy(selectedIds[0])

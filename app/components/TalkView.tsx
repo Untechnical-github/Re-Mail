@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, type MutableRefObject, type ReactNode, type TouchEvent } from "react";
 import { smoothScrollBehavior } from "../lib/motion";
+import { isFindKey } from "../lib/shortcutKeys";
 import type { MailAppHook } from "../hooks/useMailApp";
 import { useScrollHide } from "../hooks/useScrollHide";
 import { useOverlayInset } from "../hooks/useOverlayInset";
@@ -206,6 +207,24 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     bandNav.apply(0);
   }, [state.selectedSender, hasBands, talkHide.bands, talkHide.header, talkHide.composer, selecting]); // eslint-disable-line react-hooks/exhaustive-deps -- bandNav の関数は ref と描画コールバックだけを使う
   useEffect(() => { labelCycleRef.current = new Map(); }, [state.selectedSender]);
+  // Ctrl/⌘+F：メッセージ画面を開いている間は、ブラウザ標準の検索ではなくこの画面の検索（検索ボタンと同じ）を出す。
+  // 開いている間は押し直しで検索欄へ戻る。モーダルが前面にあるときは標準のまま
+  const hasChat = !!state.selectedSender;
+  const hasModal = !!state.modal;
+  const findBarOpenRef = useRef(state.findBarOpen);
+  useEffect(() => { findBarOpenRef.current = state.findBarOpen; }, [state.findBarOpen]);
+  const actionsRef = useRef(actions);
+  useEffect(() => { actionsRef.current = actions; });
+  useEffect(() => {
+    if (!hasChat || hasModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isFindKey(e)) return;
+      e.preventDefault();
+      if (!findBarOpenRef.current) actionsRef.current.openFindBar();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [hasChat, hasModal]);
   const scrollToMessage = (id: string | undefined) => {
     if (id) document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: smoothScrollBehavior(), block: "center" });
   };

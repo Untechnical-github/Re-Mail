@@ -42,6 +42,8 @@ export type EditorCallbacks = {
   onDropFiles: (files: File[]) => void;
   // Enter（Shift・Ctrl・Alt・⌘ なし、変換中でない）を押したとき。true を返したら改行を入れない（Enter で送信。共通設定 uiPrefs.enterToSend）
   onEnterKey?: () => boolean;
+  // Ctrl/⌘+F を押したとき。true を返したらブラウザ標準の検索を出さない（メッセージ画面の検索を開く）
+  onFindKey?: () => boolean;
   // 入力があった（変換中も含む。プレースホルダをすぐ消すため。中身の通知 onChange は変換の確定と250ミリ秒の間をおいてから）
   onTyping?: () => void;
 };
@@ -403,6 +405,7 @@ export class ComposeEditorController {
     if (e.isComposing || this.composing || e.keyCode === 229) return;
     if ((e.key === "Backspace" || e.key === "Delete") && this.selectedImage) { e.preventDefault(); this.removeSelectedImage(); return; }
     const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && this.cb.onFindKey?.()) { e.preventDefault(); return; }
     if (e.key === "Enter" && !mod && !e.shiftKey && !e.altKey && this.cb.onEnterKey?.()) { e.preventDefault(); return; }
     const key = e.key.toLowerCase();
     if (mod && !e.shiftKey && !e.altKey && (key === "b" || key === "i" || key === "u")) {

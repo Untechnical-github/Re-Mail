@@ -227,6 +227,7 @@ export function Composer({ app, composeRef, selectedRoom, fullBarOpen, setFullBa
                       onOpenFullBar={FORMAT_TOOLBAR_ENABLED ? () => { actions.setComposeActive(true); setFullBarOpen(true); } : undefined}
                       light={state.resolvedTheme === "light"}
                       // Enter で送信（共通設定。オフなら Enter は改行のまま）。送信ボタンを押せないとき（本文が空・宛先なし・送信中）は改行にする
+                      onFindKey={() => { if (!state.selectedSender || state.modal) return false; actions.openFindBar(); return true; }}
                       onEnterSend={state.uiPrefs.enterToSend ? () => {
                         if (state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients) return false;
                         actions.handleSend();
