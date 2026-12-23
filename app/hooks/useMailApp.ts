@@ -1240,7 +1240,7 @@ export function useMailApp() {
   // 選択したチャット・メールへの操作と、開いたら既読にする は useMailboxActions.ts
   const {
     applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
-    enterSelectionMode, exitSelectionMode, handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
+    enterSelectionMode, exitSelectionMode, handleMenuBarClick, runChatAction, runMessageSwipeAction, handleBackgroundClick, toggleSelection,
   } = useMailboxActions({
     session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, labelOverridesRef,
     chatConfigsRef, updateChatConfigByRoomKey,
@@ -1369,7 +1369,7 @@ export function useMailApp() {
       ownAddressesFor, ownBookFor, roomOwnAddress, ownAddressOfEmail, ownContextOf,
       setReplySubject, onEditorChange, clearReplyTarget, openDraftPicker: gmailInbound.openPickerFromInput, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
       setRevealedCrossPrompts, updateChatConfig, setSelectedSender,
-      handleMenuBarClick, runChatAction, exitSelectionMode, handleBackgroundClick, toggleSelection,
+      handleMenuBarClick, runChatAction, runMessageSwipeAction, exitSelectionMode, handleBackgroundClick, toggleSelection,
       jumpToSearchResult, applyFindBar, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
       loadVacation: gmailSettings.loadVacation, saveVacation: gmailSettings.saveVacation, saveSendAs: gmailSettings.saveSendAs,

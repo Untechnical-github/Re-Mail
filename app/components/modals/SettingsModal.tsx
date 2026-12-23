@@ -27,7 +27,7 @@ import { ContactGroupSettings } from "./ContactGroupSettings";
 import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_KEY, DISPLAY_BOX_KEYS, boxDisplayMode } from "../../lib/visibleBoxes";
 import { ResetSelect } from "./ResetSelect";
 import { MAIL_BODY_MODE_CHOICES, SEARCH_TAP_ACTION_CHOICES, mailBodyModeOf, searchTapActionOf, type MailBodyMode, type SearchTapAction } from "../../lib/syncedSettings";
-import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, LANGUAGE_CHOICES, DEFAULT_LANGUAGE, effectiveSwipeMode, type ChatSort, type Theme, type FontSize, type Language } from "../../lib/uiPrefs";
+import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, LANGUAGE_CHOICES, DEFAULT_LANGUAGE, DEFAULT_MSG_SWIPE, MSG_SWIPE_ACTION_CHOICES, TALK_SWIPE_CHOICES, effectiveSwipeMode, type ChatSort, type Theme, type FontSize, type Language, type MsgSwipeAction, type TalkSwipe } from "../../lib/uiPrefs";
 import { talkBandsOf, talkScrollHideOf } from "../../lib/talkBands";
 import { MAIL_META_CHOICES, mailMetaPicked, mailMetaToggle } from "../../lib/mailMeta";
 import { labelTabDisplayName } from "../../lib/labelTabs";
@@ -306,7 +306,7 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
           <SettingsRow icon={<RowIcon name="user" color="purple" />} title="アカウント" desc="ログイン中のアカウントとログアウト" onClick={() => push({ page: "accounts" })} />
           <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知" onClick={() => push({ page: "notifications" })} />
           <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="ホーム" desc="ジェスチャー・タブバー・並び順・チャットの表示（未読の数・下書きの数）・未読のチャット・スクロールで隠す（タブバー）" onClick={() => push({ page: "home" })} />
-          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="メッセージ" desc="受信トレイ以外のメール・本文・固定バー・スクロールで隠す・HTMLメールの画像・メールの表示・リンクプレビュー・既読・未読のメール・送信" onClick={() => push({ page: "message" })} />
+          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="メッセージ" desc="ジェスチャー・受信トレイ以外のメール・本文・固定バー・スクロールで隠す・HTMLメールの画像・メールの表示・リンクプレビュー・既読・未読のメール・送信" onClick={() => push({ page: "message" })} />
           <SettingsRow icon={<RowIcon name="link" color="orange" />} title="検索" desc="検索結果の開き方" onClick={() => push({ page: "search" })} />
           <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="共通" desc="テーマ・文字サイズ・言語・UI・ナビゲーションバーの表示（未読の数）・スクロールで隠す（全画面のヘッダー・ナビゲーションバー・ブラウザのツールバー）" onClick={() => push({ page: "common" })} />
         </SettingsGroup>
@@ -389,12 +389,30 @@ function TalkUnreadStyleGroup({ app }: { app: MailAppHook }) {
 }
 
 // メッセージ：メッセージ画面（トーク）の表示（アーカイブ・迷惑メール・ゴミ箱の見せ方を含む）と送信。どのアカウントでログインしても同じ
+// メッセージ：ジェスチャー＝メッセージ画面の横スライドの動作（2026-12-23 本人指示。ホームのジェスチャー〔TabSettings.tsx の SwipeSettings〕と同じ形の「∨」の選択シート）。
+// 選ぶのは1つ。右・左へスライドしたときの操作は「メッセージを操作」を選んだときだけ選べる（ほかのときは非表示ではなくグレーアウト）
+function TalkSwipeSettings({ app }: { app: MailAppHook }) {
+  const prefs = app.state.uiPrefs;
+  const mode: TalkSwipe = prefs.talkSwipe || "chat";
+  return (
+    <SettingsGroup title="ジェスチャー" footer="メッセージ画面を横にスライドしたときの動作です。チャットを移動：画面の左端から右へスライドで一覧へ戻り、メッセージを右へスライドで返信します。メッセージを操作：メッセージを右・左へスライドして、選んだ操作をします。選べるのは1つだけです">
+      <SelectRow icon={<RowIcon name="mail" color="purple" />} title="ジェスチャー" value={mode} options={TALK_SWIPE_CHOICES}
+        onChange={(v) => app.actions.setUiPrefs({ talkSwipe: v as TalkSwipe })} />
+      <SelectRow icon={<RowIcon name="check" color="blue" />} title="右へスライド" value={prefs.swipeMsgRight || DEFAULT_MSG_SWIPE.right} options={MSG_SWIPE_ACTION_CHOICES}
+        disabled={mode !== "message"} onChange={(v) => app.actions.setUiPrefs({ swipeMsgRight: v as MsgSwipeAction })} />
+      <SelectRow icon={<RowIcon name="check" color="blue" />} title="左へスライド" value={prefs.swipeMsgLeft || DEFAULT_MSG_SWIPE.left} options={MSG_SWIPE_ACTION_CHOICES}
+        disabled={mode !== "message"} onChange={(v) => app.actions.setUiPrefs({ swipeMsgLeft: v as MsgSwipeAction })} />
+    </SettingsGroup>
+  );
+}
+
 function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () => void }) {
   const bands = talkBandsOf(app.state.uiPrefs);
   const talkHide = talkScrollHideOf(app.state.uiPrefs, false); // ヘッダーは「共通」で選ぶので、ここでは入力欄・固定バーだけ使う
   const anyBand = bands.starred || bands.important || bands.labels;
   return (
       <>
+        <TalkSwipeSettings app={app} />
         {/* 2026-12-22 本人指示で「アーカイブ・迷惑メール・ゴミ箱の表示」から改名。選択肢も 表示／ボタンを押して表示／非表示 に */}
         <SettingsGroup title="受信トレイ以外のメール"
           footer="表示：受信箱・送信済みと同じに、チャット一覧とトークに出します。ボタンを押して表示：トークの「読み込みますか？」を押したメールだけ出します。非表示：一覧にもトークにも出さず、読み込みボタンも出しません（検索で場所を指定したときと、アーカイブ・迷惑メール・ゴミ箱タブでは扱えます）。Gmail のメールは動かしません。">

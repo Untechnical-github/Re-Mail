@@ -1,4 +1,4 @@
-import { DEFAULT_CHAT_SWIPE, DEFAULT_LANGUAGE, type UiPrefs } from "./uiPrefs";
+import { DEFAULT_CHAT_SWIPE, DEFAULT_LANGUAGE, DEFAULT_MSG_SWIPE, type UiPrefs } from "./uiPrefs";
 
 // リセットの画面の「設定」（2026-12-22 本人指示）：Re:Mail 独自の表示の設定（uiPrefs）のうち、既定から変えたものを1項目ずつ出し、選んだものを既定に戻す。
 // 既定に戻す＝保存値を消す（読むときの既定値がそのまま使われる）。アカウントごとの設定・Gmail の設定・この端末だけの設定・通知は対象にしない（Gmail や送信の動きを変えない）
@@ -17,6 +17,9 @@ const ITEMS: readonly PrefResetItem[] = [
   { id: "swipeTabs", label: "ホーム：ジェスチャー", keys: ["swipeTabs"], defaults: { swipeTabs: "address" } },
   { id: "swipeChatRight", label: "ホーム：右へスライド", keys: ["swipeChatRight"], defaults: { swipeChatRight: DEFAULT_CHAT_SWIPE.right } },
   { id: "swipeChatLeft", label: "ホーム：左へスライド", keys: ["swipeChatLeft"], defaults: { swipeChatLeft: DEFAULT_CHAT_SWIPE.left } },
+  { id: "talkSwipe", label: "メッセージ：ジェスチャー", keys: ["talkSwipe"], defaults: { talkSwipe: "chat" } },
+  { id: "swipeMsgRight", label: "メッセージ：右へスライド", keys: ["swipeMsgRight"], defaults: { swipeMsgRight: DEFAULT_MSG_SWIPE.right } },
+  { id: "swipeMsgLeft", label: "メッセージ：左へスライド", keys: ["swipeMsgLeft"], defaults: { swipeMsgLeft: DEFAULT_MSG_SWIPE.left } },
   { id: "talkUnreadStyle", label: "メッセージ：未読のメール", keys: ["talkUnreadBold", "talkUnreadAccent"], defaults: { talkUnreadBold: true, talkUnreadAccent: false } },
   { id: "starBand", label: "メッセージ：固定バーのスター", keys: ["starBand"], defaults: { starBand: true } },
   { id: "importantBand", label: "メッセージ：固定バーの重要", keys: ["importantBand"], defaults: { importantBand: false } },

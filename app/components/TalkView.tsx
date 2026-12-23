@@ -10,6 +10,7 @@ import type { RoomKeyStr } from "../lib/roomKey";
 import {
   HighlightText, ActionBar, BodyWithLinks, getFileIcon, formatFileSize,
   StarIcon, ImportantIcon, LabelIcon, WarningIcon, ReplyArrowIcon,
+  ForwardArrowIcon, ReadIcon, FolderIcon, ArchiveIcon, UnarchiveIcon, TrashIcon,
 } from "./ui";
 import { Avatar, Button, CheckMark, Chip, IconButton } from "./kit";
 import { FindBar } from "./FindBar";
@@ -28,10 +29,11 @@ import { attachmentCacheKey } from "../lib/attachmentCache";
 import { swipeAxis } from "../lib/accountTabs";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../lib/chatListUi";
 import { selectionInput } from "../lib/selectionInput";
-import { showsTalkUnreadAccent, showsTalkUnreadBold } from "../lib/readSync";
+import { isReadSyncOn, showsTalkUnreadAccent, showsTalkUnreadBold } from "../lib/readSync";
+import { DEFAULT_MSG_SWIPE, type MsgSwipeAction } from "../lib/uiPrefs";
 import { mailBodyModeOf } from "../lib/syncedSettings";
 import { cleanseBody } from "../lib/messageParse";
-import { backSwipeEnd, backSwipeOffset, bubbleCornerClass, mailExcerpt, REPLY_TRIGGER, replySwipeEnd, replySwipeOffset, talkSwipeOwner } from "../lib/talkUi";
+import { backSwipeEnd, backSwipeOffset, bubbleCornerClass, mailExcerpt, msgSwipeAct, msgSwipeEnd, msgSwipeOffset, REPLY_TRIGGER, replySwipeEnd, replySwipeOffset, talkSwipeOwnerFor, type MsgSwipeAct } from "../lib/talkUi";
 
 // 指を離したあと、吹き出し・画面が元の位置（または戻る先）へ滑る時間
 const SETTLE_MS = 220;
@@ -39,13 +41,29 @@ const SETTLE_MS = 220;
 const BackIcon = () => <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6"><path d="M15 5l-7 7 7 7" /></svg>;
 const SearchIcon = () => <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clipRule="evenodd" /></svg>;
 
-// 指の動き（吹き出しの右スワイプ＝返信、左端からの右スワイプ＝一覧へ戻る、長押し）の途中の値。
+// 指の動き（吹き出しの右スワイプ＝返信、左端からの右スワイプ＝一覧へ戻る、長押し。設定の「ジェスチャー」が「メッセージを操作」なら吹き出しの右・左スワイプ＝選んだ操作）の途中の値。
 // 指の動きごとに描き直さないよう、吹き出し・画面は DOM の style を直接動かす
 type Gesture = {
-  x: number; y: number; left: number; width: number; axis: "x" | "y" | null; owner: "back" | "reply" | null;
+  x: number; y: number; left: number; width: number; axis: "x" | "y" | null; owner: "back" | "reply" | "msg" | null;
   lastX: number; lastT: number; velocity: number; offset: number;
   bubbleEl: HTMLElement | null; msgId: string | null; canReply: boolean;
+  // メッセージを操作のとき、そのメールで右・左へのスライドで行う操作（横に決まったときに決める）
+  acts: { right: MsgSwipeAct | null; left: MsgSwipeAct | null } | null;
 };
+
+// メッセージを操作で吹き出しの後ろに出す印（選択モードのアクションバーのボタンと同じアイコン）
+function msgSwipeIcon(choice: MsgSwipeAction, archiveTab: boolean) {
+  const c = "w-4 h-4";
+  if (choice === "forward") return <ForwardArrowIcon className={c} />;
+  if (choice === "reply") return <ReplyArrowIcon className={c} />;
+  if (choice === "read") return <ReadIcon className={c} />;
+  if (choice === "star") return <StarIcon className={c} filled={false} />;
+  if (choice === "important") return <ImportantIcon className={c} filled={false} />;
+  if (choice === "labels") return <LabelIcon className={c} />;
+  if (choice === "move") return <FolderIcon className={c} />;
+  if (choice === "archive") return archiveTab ? <UnarchiveIcon className={c} /> : <ArchiveIcon className={c} />;
+  return <TrashIcon className={c} />;
+}
 
 // 押せる部品（リンク・ボタン・添付など）の上の長押しは、その部品のふつうの動き（リンクの長押しなど）に任せる
 const INTERACTIVE = "a, button, input, textarea, select, label, video, iframe, [role='button']";
@@ -233,6 +251,10 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   const selectInput = selectionInput(state.hasMouse);
   // 吹き出しのスワイプ・長押しのメニュー・端からの戻るは、選択モード中は効かせない
   const gestures = state.selectionMode === "none";
+  // 横スライドの動作（設定のメッセージの「ジェスチャー」。既定はチャットを移動＝今までどおり。2026-12-23）
+  const talkSwipe = state.uiPrefs.talkSwipe ?? "chat";
+  const msgSwipeRight = state.uiPrefs.swipeMsgRight ?? DEFAULT_MSG_SWIPE.right;
+  const msgSwipeLeft = state.uiPrefs.swipeMsgLeft ?? DEFAULT_MSG_SWIPE.left;
   // メールの選択を外したら、選んでいた文字の選択も外す（次に選んだとき前の文字選択が残らないように。2026-12-19 本人指示）
   const wasInMsgSelectionRef = useRef(false);
   useEffect(() => {
@@ -272,9 +294,30 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     el.style.transition = animate ? `transform ${SETTLE_MS}ms ease-out` : "none";
     el.style.transform = offset ? `translateX(${offset}px)` : "";
   };
-  const showReplyHint = (bubbleEl: HTMLElement | null, progress: number) => {
-    const hint = bubbleEl?.parentElement?.querySelector<HTMLElement>("[data-reply-hint]");
+  // 吹き出しの後ろの印（左端＝右へスライドしたとき、右端＝左へスライドしたとき）を、スライドの進み具合だけ出す
+  const showReplyHint = (bubbleEl: HTMLElement | null, progress: number, side: "left" | "right" = "left") => {
+    const hint = bubbleEl?.parentElement?.querySelector<HTMLElement>(side === "left" ? "[data-reply-hint]" : "[data-swipe-hint-right]");
     if (hint) hint.style.opacity = String(Math.max(0, Math.min(1, progress)));
+  };
+  const hideSwipeHints = (bubbleEl: HTMLElement | null) => { showReplyHint(bubbleEl, 0, "left"); showReplyHint(bubbleEl, 0, "right"); };
+  // メッセージを操作：そのメールで右・左へのスライドに選んだ操作をする向き（アクションバーで1通を選んだときと同じ決まり。talkUi.ts の msgSwipeAct）
+  const msgSwipeActsOf = (msgId: string | null): Gesture["acts"] => {
+    const msg = msgId ? actions.messageCopy(msgId, state.selectedSender ? actions.roomAccountEmail(state.selectedSender) : undefined) : null;
+    if (!msg) return { right: null, left: null };
+    const facts = { id: msg.id, labelIds: msg.labelIds, activeChatTab: state.activeChatTab, readSyncOn: isReadSyncOn(state.commonMailSettings) };
+    return { right: msgSwipeAct(msgSwipeRight, facts), left: msgSwipeAct(msgSwipeLeft, facts) };
+  };
+  // メッセージを操作で選んだ操作をする。返信・転送はアクションバーの「リプライ」「転送」と同じ、ほかは選択モードのアクションバーと同じ処理（useMailboxActions の runMessageSwipeAction）
+  const runMsgSwipe = (msgId: string, act: MsgSwipeAct) => {
+    const msg = actions.messageCopy(msgId, state.selectedSender ? actions.roomAccountEmail(state.selectedSender) : undefined);
+    if (!msg) return;
+    if (act === "reply") { replyTo(msg); return; }
+    if (act === "forward") {
+      actions.setModal({ type: "compose_new_chat", targetMode: "current_chat", targets: [], composeMode: "forward", forwardMessage: msg });
+      pushModalHistory();
+      return;
+    }
+    actions.runMessageSwipeAction(msg.id, act);
   };
   // 長押し：メニューは出さず、そのまま選択モードに入る（長押ししたメッセージは選ばれた状態。2026-12-15）。
   // メッセージの選択モード中の長押しは選ぶ／外すをせず、ブラウザの文字の選択に任せる（2026-12-19 本人指示）
@@ -307,7 +350,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     gestureRef.current = {
       x: t.clientX, y: t.clientY, left: rect.left, width: rect.width, axis: null, owner: null,
       lastX: t.clientX, lastT: performance.now(), velocity: 0, offset: 0,
-      bubbleEl, msgId, canReply: !!bubbleEl && !selecting && !inHorizontalScroller(target, bubbleEl),
+      bubbleEl, msgId, canReply: !!bubbleEl && !selecting && !inHorizontalScroller(target, bubbleEl), acts: null,
     };
   };
   const onTouchMove = (e: TouchEvent) => {
@@ -321,8 +364,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
       g.axis = swipeAxis(dx, dy);
       if (!g.axis) return;
       if (g.axis === "y") { gestureRef.current = null; return; }
-      g.owner = talkSwipeOwner({ startX: g.x - g.left, dx, onBubble: g.canReply, edgeBack: gestures && state.isMobile, replySwipe: gestures });
+      g.owner = talkSwipeOwnerFor(talkSwipe, { startX: g.x - g.left, dx, onBubble: g.canReply, edgeBack: gestures && state.isMobile, replySwipe: gestures });
       if (!g.owner) { gestureRef.current = null; return; }
+      if (g.owner === "msg") g.acts = msgSwipeActsOf(g.msgId);
     }
     const now = performance.now();
     if (now > g.lastT) g.velocity = (t.clientX - g.lastX) / (now - g.lastT);
@@ -332,6 +376,14 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
       g.offset = replySwipeOffset(dx);
       moveEl(g.bubbleEl, g.offset, false);
       showReplyHint(g.bubbleEl, g.offset / REPLY_TRIGGER);
+      return;
+    }
+    if (g.owner === "msg") {
+      g.offset = msgSwipeOffset(dx, !!g.acts?.right, !!g.acts?.left);
+      moveEl(g.bubbleEl, g.offset, false);
+      // 操作の無い向きには印を出さない
+      showReplyHint(g.bubbleEl, g.offset > 0 && g.acts?.right ? g.offset / REPLY_TRIGGER : 0, "left");
+      showReplyHint(g.bubbleEl, g.offset < 0 && g.acts?.left ? -g.offset / REPLY_TRIGGER : 0, "right");
       return;
     }
     g.offset = backSwipeOffset(dx, g.width);
@@ -351,6 +403,14 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
       if (msg) replyTo(msg);
       return;
     }
+    if (g.owner === "msg") {
+      moveEl(g.bubbleEl, 0, true);
+      hideSwipeHints(g.bubbleEl);
+      const result = msgSwipeEnd(g.offset, !!g.acts?.right, !!g.acts?.left);
+      const act = result === "right" ? g.acts?.right : result === "left" ? g.acts?.left : null;
+      if (act && g.msgId) runMsgSwipe(g.msgId, act);
+      return;
+    }
     const main = mainRef.current;
     if (backSwipeEnd(g.offset, g.width, g.velocity) === "back") {
       // 画面を右へ滑らせきってから、戻るボタンと同じ処理で戻る
@@ -364,7 +424,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     const g = gestureRef.current;
     gestureRef.current = null;
     if (!g?.owner) return;
-    if (g.owner === "reply") { moveEl(g.bubbleEl, 0, true); showReplyHint(g.bubbleEl, 0); }
+    if (g.owner === "reply" || g.owner === "msg") { moveEl(g.bubbleEl, 0, true); hideSwipeHints(g.bubbleEl); }
     else moveEl(mainRef.current, 0, true);
   };
 
@@ -612,10 +672,17 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                         data-msg-id={email.id}
                         className={`relative flex w-full mb-4 items-end gap-2 cursor-default transition ${isActionGrayedOut ? 'opacity-30 pointer-events-none grayscale' : ''} ${isMe ? 'justify-end' : 'justify-start'}`}
                       >
-                        {/* 右スワイプで出す返信の印（吹き出しの後ろの左端） */}
-                        <span data-reply-hint aria-hidden="true" className="absolute left-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-control text-fg flex items-center justify-center opacity-0 pointer-events-none">
-                          <ReplyArrowIcon className="w-4 h-4" />
-                        </span>
+                        {/* 右スワイプで出す返信の印（吹き出しの後ろの左端）。メッセージを操作のときは右へスライドの操作の印で、左へスライドの操作の印を右端に出す */}
+                        {talkSwipe !== "none" && (
+                          <span data-reply-hint aria-hidden="true" className="absolute left-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-control text-fg flex items-center justify-center opacity-0 pointer-events-none">
+                            {talkSwipe === "message" ? msgSwipeIcon(msgSwipeRight, state.activeChatTab === "archive") : <ReplyArrowIcon className="w-4 h-4" />}
+                          </span>
+                        )}
+                        {talkSwipe === "message" && (
+                          <span data-swipe-hint-right aria-hidden="true" className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-control text-fg flex items-center justify-center opacity-0 pointer-events-none">
+                            {msgSwipeIcon(msgSwipeLeft, state.activeChatTab === "archive")}
+                          </span>
+                        )}
                         {showCheck && (
                           <button type="button" role="checkbox" aria-checked={isSelected} aria-label="このメッセージを選ぶ"
                             onClick={(e) => { e.stopPropagation(); onCheck(e.shiftKey); }}

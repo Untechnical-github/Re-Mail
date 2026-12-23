@@ -9,10 +9,13 @@ describe("changedPrefItems", () => {
     expect(changedPrefItems({})).toEqual([]);
   });
   it("既定と同じ値・空のリストは変えていない扱い", () => {
-    expect(ids({ chatSort: "date", theme: "auto", starBand: true, chatUnreadCount: true, unreadBold: true, unreadAccent: false, hiddenAccountTabs: [], swipeChatRight: "read", swipeChatLeft: "archive" })).toEqual([]);
+    expect(ids({ chatSort: "date", theme: "auto", starBand: true, chatUnreadCount: true, unreadBold: true, unreadAccent: false, hiddenAccountTabs: [], swipeChatRight: "read", swipeChatLeft: "archive", talkSwipe: "chat", swipeMsgRight: "reply", swipeMsgLeft: "archive" })).toEqual([]);
   });
   it("既定から変えたものだけを画面の順に出す", () => {
     expect(ids({ theme: "dark", chatSort: "unread", starBand: false, enterToSend: true })).toEqual(["chatSort", "starBand", "enterToSend", "theme"]);
+  });
+  it("メッセージのジェスチャーは右・左へスライドと別の項目", () => {
+    expect(ids({ talkSwipe: "message", swipeMsgRight: "star", swipeMsgLeft: "delete" })).toEqual(["talkSwipe", "swipeMsgRight", "swipeMsgLeft"]);
   });
   it("同じ行の設定（未読の見せ方）は片方だけ変えても1項目", () => {
     expect(ids({ unreadAccent: true })).toEqual(["unreadStyle"]);

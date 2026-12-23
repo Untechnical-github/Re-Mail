@@ -495,6 +495,13 @@ export function useMailboxActions({
     runAction("chat", act, [room], false);
   };
 
+  // メッセージ画面の吹き出しの横スライド（設定のメッセージの「ジェスチャー」が「メッセージを操作」。2026-12-23）から1通のメールに行う。
+  // 選択モードのアクションバーで1通を選んだときと同じ処理・同じ確認の画面（選択モードには入らない）。返信・転送は TalkView で行う
+  const runMessageSwipeAction = (msgId: string, act: "read" | "unread" | "star" | "unstar" | "important" | "unimportant" | "labels" | "move" | "archive" | "unarchive" | "delete") => {
+    if (selectionMode !== "none") return;
+    runAction("msg", act, [msgId], false);
+  };
+
   const handleBackgroundClick = () => {
     if (selectionMode !== "none") safeBack();
   };
@@ -522,6 +529,6 @@ export function useMailboxActions({
 
   return {
     applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
-    enterSelectionMode, exitSelectionMode, handleMenuBarClick, runChatAction, handleBackgroundClick, toggleSelection,
+    enterSelectionMode, exitSelectionMode, handleMenuBarClick, runChatAction, runMessageSwipeAction, handleBackgroundClick, toggleSelection,
   };
 }

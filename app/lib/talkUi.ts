@@ -1,6 +1,9 @@
 // トーク画面の見た目と指の操作の純粋な判定（README §14.4。app/components/TalkView.tsx）。
 // 吹き出しの形・
-// 指の操作（吹き出しの右スワイプで返信、画面の左端からの右スワイプで一覧へ戻る）の分け方と離したときの結果
+// 指の操作（吹き出しの右スワイプで返信、画面の左端からの右スワイプで一覧へ戻る）の分け方と離したときの結果。
+// 設定のメッセージの「ジェスチャー」（uiPrefs.talkSwipe。2026-12-23）が「メッセージを操作」なら吹き出しの右・左スライドで選んだ操作、「何もしない」なら横スライドを受けない
+import { actionBarTabState } from "./chatListUi";
+import type { MsgSwipeAction, TalkSwipe } from "./uiPrefs";
 
 // ---- 吹き出し ----
 
@@ -23,6 +26,17 @@ export function talkSwipeOwner(s: { startX: number; dx: number; onBubble: boolea
   return s.onBubble && s.replySwipe ? "reply" : null;
 }
 
+// 設定の「ジェスチャー」ごとに、横に動かし始めた指をどちらが受けるか。
+// - チャットを移動（既定）：今までどおり（talkSwipeOwner）
+// - メッセージを操作：吹き出しの上から始めたら、右・左どちらへでも吹き出しの操作（使えるときだけ。左端から始めても一覧へは戻らない）
+// - 何もしない：受けない
+export function talkSwipeOwnerFor(mode: TalkSwipe | undefined, s: { startX: number; dx: number; onBubble: boolean; edgeBack: boolean; replySwipe: boolean }): "back" | "reply" | "msg" | null {
+  const m = mode ?? "chat";
+  if (m === "chat") return talkSwipeOwner(s);
+  if (m === "none" || !Number.isFinite(s.dx) || s.dx === 0) return null;
+  return s.onBubble && s.replySwipe ? "msg" : null;
+}
+
 // 返信になるまでの吹き出しのずれと、それを超えたあとの抵抗・止まる位置
 export const REPLY_TRIGGER = 64;
 export const REPLY_MAX = 96;
@@ -37,6 +51,38 @@ export function replySwipeOffset(dx: number): number {
 // 離したとき：ずれが REPLY_TRIGGER に届いていれば返信、届いていなければ戻すだけ
 export function replySwipeEnd(offset: number): "reply" | "cancel" {
   return Number.isFinite(offset) && offset >= REPLY_TRIGGER ? "reply" : "cancel";
+}
+
+// ---- メッセージを操作（吹き出しの右・左スライド） ----
+// 実際に行う操作（選択モードのアクションバーで1通を選んだときと同じ向き。ui.tsx の ActionBar）
+export type MsgSwipeAct = "forward" | "reply" | "read" | "unread" | "star" | "unstar" | "important" | "unimportant" | "labels" | "move" | "archive" | "unarchive" | "delete";
+// 右・左へのスライドに選んだ操作を、そのメールで行う向きにする。使えないときは null：
+// 既読は Gmail と既読を同期しているときだけ（すでに既読なら未読にする）、スター・重要は付いていれば外す、
+// アーカイブはアーカイブタブなら解除、削除はゴミ箱タブでは使えない。送った直後の仮のメール（fake-）は Gmail に無いので、返信・転送のほかは使えない
+export function msgSwipeAct(choice: MsgSwipeAction, s: { id: string; labelIds?: readonly string[]; activeChatTab: string; readSyncOn: boolean }): MsgSwipeAct | null {
+  if (choice === "forward" || choice === "reply") return choice;
+  if (s.id.startsWith("fake-")) return null;
+  const labels = s.labelIds || [];
+  const tab = actionBarTabState(s.activeChatTab, false);
+  if (choice === "read") return s.readSyncOn ? (labels.includes("UNREAD") ? "read" : "unread") : null;
+  if (choice === "star") return labels.includes("STARRED") ? "unstar" : "star";
+  if (choice === "important") return labels.includes("IMPORTANT") ? "unimportant" : "important";
+  if (choice === "archive") return tab.unarchive ? "unarchive" : "archive";
+  if (choice === "delete") return tab.deleteDisabled ? null : "delete";
+  return choice;
+}
+// 吹き出しのずれ（右へ＝正）。返信のスライドと同じ量で動かし、その向きの操作が無いときは抵抗をつけて少しだけ動かす
+export function msgSwipeOffset(dx: number, hasRight: boolean, hasLeft: boolean): number {
+  if (!Number.isFinite(dx) || dx === 0) return 0;
+  const sign = dx > 0 ? 1 : -1;
+  const has = dx > 0 ? hasRight : hasLeft;
+  return sign * (has ? replySwipeOffset(Math.abs(dx)) : Math.min(REPLY_TRIGGER, Math.abs(dx)) * 0.15);
+}
+// 離したとき：その向きに操作があり、ずれが REPLY_TRIGGER に届いていればその向き（右へ "right"、左へ "left"）、ほかは戻すだけ（null）
+export function msgSwipeEnd(offset: number, hasRight: boolean, hasLeft: boolean): "right" | "left" | null {
+  if (!Number.isFinite(offset) || Math.abs(offset) < REPLY_TRIGGER) return null;
+  if (offset > 0) return hasRight ? "right" : null;
+  return hasLeft ? "left" : null;
 }
 
 // 一覧へ戻るスワイプの画面のずれ（0〜幅）
