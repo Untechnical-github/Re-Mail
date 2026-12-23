@@ -38,6 +38,7 @@ import { useCompose } from "./useCompose";
 import { useSend } from "./useSend";
 import { useEmailModals } from "./useEmailModals";
 import { useMailSync } from "./useMailSync";
+import { useAttachmentProbe } from "./useAttachmentProbe";
 import { useBodyLoader } from "./useBodyLoader";
 import { useStarredFetch } from "./useStarredFetch";
 import { tabFetchPlan } from "../lib/tabFetch";
@@ -868,6 +869,16 @@ export function useMailApp() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いているチャットとそのメールが変わったときだけ（関数は描画ごとに作り直されるため入れない）
   }, [selectedSender, groupedEmails, bodyRetryTick, showMailBody]);
+  // 本文が省略・非表示のときは、添付のあるメールだけ本文を取って添付のチップを出す（useAttachmentProbe.ts。本文は出さない）
+  useAttachmentProbe({
+    session, enabled: !showMailBody, room: selectedSender, emails: selectedSender ? (groupedEmails[selectedSender] || []) : [],
+    addressesOf: (room: RoomKeyStr) => {
+      if (chatConfigsRef.current[room]?.isGroup) return getGroupMembers(room).map(m => m.address);
+      const a = getRoomAddress(room);
+      return a ? [a] : [];
+    },
+    loadBodies,
+  });
   // 下書きチャットから離れたとき、何も書いていなければ一覧から消す（useDrafts.ts）
   useDraftChatCleanup({
     selectedSender, selectedSenderRef, draftChatsRef, groupedEmailsRef, carryDraftRef, draftReadyRoom, currentCompose, replySubject, insertedSignatureRef, replyToMessage, replyAttachments, recipients, recipientsBase, removeDraftChat,

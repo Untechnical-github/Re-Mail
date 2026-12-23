@@ -1,0 +1,37 @@
+// 本文が省略・非表示のとき、添付のあるメールだけ本文を取るための判定（README §14.4）。
+// 添付の一覧は本文を取るまで分からないので、Gmail の検索 has:attachment で、開いているチャットの partial なメールのうち添付があるものを絞る。
+import type { Email } from "../types/email";
+import { mailIdentity } from "./historySync";
+
+// 検索式に入れるアドレスの数・検索で見る ID の上限（チャットの範囲を日付で絞るので、通常は1ページで足りる）
+export const PROBE_MAX_ADDRESSES = 30;
+export const PROBE_PAGE = 500;
+export const PROBE_MAX_PAGES = 4;
+
+// 検索式に入れてよいアドレス（空白・引用符・括弧・波括弧を含まない、@ のあるもの）
+const SAFE_ADDRESS = /^[^\s"(){}]{1,320}@[^\s"(){}]{1,255}$/;
+
+// チャットの相手（グループは参加者）のいずれかが差出人・宛先にいる、添付つきのメール。oldestMs 以降（1日の余裕つき）だけを見る。使えるアドレスが無ければ null
+export function attachmentProbeQuery(addresses: string[], oldestMs: number): string | null {
+  const list = [...new Set(addresses.map(a => (a || "").trim().toLowerCase()).filter(a => SAFE_ADDRESS.test(a)))].slice(0, PROBE_MAX_ADDRESSES);
+  if (list.length === 0 || !Number.isFinite(oldestMs)) return null;
+  const afterSec = Math.max(0, Math.floor(oldestMs / 1000) - 86_400);
+  return `has:attachment after:${afterSec} (${list.map(a => `from:${a} OR to:${a} OR cc:${a}`).join(" OR ")})`;
+}
+
+export const probeKey = (e: Email, myEmail: string): string => `${e.accountId || myEmail}\u0000${e.id}`;
+
+// まだ確かめていない対象：partial で、添付の有無がまだ分からないメール（attachments・hasAttachment が分かっているものは除く）
+export function attachmentProbeTargets(emails: Email[], checked: ReadonlySet<string>, myEmail: string): Email[] {
+  const seen = new Set<string>();
+  const out: Email[] = [];
+  for (const e of emails) {
+    if (!e.partial || e.id.startsWith("fake-")) continue;
+    if (e.attachments?.length || e.hasAttachment !== undefined) continue;
+    const k = probeKey(e, myEmail);
+    if (checked.has(k) || seen.has(mailIdentity(e, myEmail))) continue;
+    seen.add(mailIdentity(e, myEmail));
+    out.push(e);
+  }
+  return out;
+}
