@@ -56,6 +56,7 @@ export type MsgSwipeAct = "forward" | "reply" | "read" | "unread" | "star" | "un
 // 既読は Gmail と既読を同期しているときだけ（すでに既読なら未読にする）、スター・重要は付いていれば外す、
 // アーカイブはアーカイブタブなら解除、削除はゴミ箱タブでは使えない。送った直後の仮のメール（fake-）は Gmail に無いので、返信・転送のほかは使えない
 export function msgSwipeAct(choice: MsgSwipeAction, s: { id: string; labelIds?: readonly string[]; activeChatTab: string; readSyncOn: boolean }): MsgSwipeAct | null {
+  if (choice === "none") return null;
   if (choice === "forward" || choice === "reply") return choice;
   if (s.id.startsWith("fake-")) return null;
   const labels = s.labelIds || [];

@@ -159,6 +159,7 @@ describe("talkSwipeOwnerFor（設定のメッセージの「ジェスチャー�
 describe("msgSwipeAct", () => {
   const base = { id: "m1", labelIds: ["INBOX"], activeChatTab: "individual", readSyncOn: true };
   it("返信・転送はそのまま（仮のメールでも）", () => {
+    expect(msgSwipeAct("none", base)).toBeNull();
     expect(msgSwipeAct("reply", base)).toBe("reply");
     expect(msgSwipeAct("forward", { ...base, id: "fake-1" })).toBe("forward");
   });

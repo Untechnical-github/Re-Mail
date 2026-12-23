@@ -194,6 +194,7 @@ describe("chatSwipeAct（横スライドでチャットの操作）", () => {
   const read = { labelIds: ["INBOX"] };
   const base = { emails: [unread], readTargets: [unread], pinned: false, archived: false, activeChatTab: "individual" };
   it("既読：未読があれば既読、すべて既読なら未読、対象のメールが無ければ使えない", () => {
+    expect(chatSwipeAct("none", base)).toBeNull();
     expect(chatSwipeAct("read", base)).toBe("read");
     expect(chatSwipeAct("read", { ...base, emails: [read], readTargets: [read] })).toBe("unread");
     expect(chatSwipeAct("read", { ...base, readTargets: [] })).toBeNull();

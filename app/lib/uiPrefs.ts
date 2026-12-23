@@ -13,12 +13,12 @@ export type ResolvedLanguage = Exclude<Language, "system">;
 // 保存の名前は以前の「横スライドで動かすタブ」のまま（2026-12-19 本人指示で動作を選ぶ形に作り変え）
 export type SwipeTabs = "address" | "kind" | "nav" | "chat" | "none";
 // チャットの操作を選んだとき、チャットの行を右・左へスライドしたときの操作
-export type ChatSwipeAction = "read" | "pin" | "archive" | "delete";
+export type ChatSwipeAction = "read" | "pin" | "archive" | "delete" | "none";
 // メッセージ画面の横スライドの動作（設定のメッセージの「ジェスチャー」。2026-12-23 本人指示）：チャットを移動＝今までの動き（既定。画面の左端から一覧へ戻る・吹き出しの右スライドで返信）／
 // メッセージを操作＝吹き出しを右・左へスライドして選んだ操作／何もしない
 export type TalkSwipe = "chat" | "message" | "none";
 // メッセージを操作を選んだとき、吹き出しを右・左へスライドしたときの操作（選択モードのアクションバーと同じ操作）
-export type MsgSwipeAction = "forward" | "reply" | "read" | "star" | "important" | "labels" | "move" | "archive" | "delete";
+export type MsgSwipeAction = "forward" | "reply" | "read" | "star" | "important" | "labels" | "move" | "archive" | "delete" | "none";
 
 export const CHAT_SORT_CHOICES: readonly { value: ChatSort; label: string }[] = [
   { value: "unread", label: "未読優先" },
@@ -54,7 +54,7 @@ export const SWIPE_TABS_CHOICES: readonly { value: SwipeTabs; label: string }[] 
   { value: "nav", label: "ナビゲーションバーを切り替える" }, { value: "chat", label: "チャットの操作" }, { value: "none", label: "何もしない" },
 ];
 export const CHAT_SWIPE_ACTION_CHOICES: readonly { value: ChatSwipeAction; label: string }[] = [
-  { value: "read", label: "既読" }, { value: "pin", label: "ピン留め" }, { value: "archive", label: "アーカイブ" }, { value: "delete", label: "削除" },
+  { value: "read", label: "既読" }, { value: "pin", label: "ピン留め" }, { value: "archive", label: "アーカイブ" }, { value: "delete", label: "削除" }, { value: "none", label: "何もしない" },
 ];
 // チャットの操作の既定（右へ＝既読、左へ＝アーカイブ）
 export const DEFAULT_CHAT_SWIPE: { right: ChatSwipeAction; left: ChatSwipeAction } = { right: "read", left: "archive" };
@@ -63,7 +63,7 @@ export const TALK_SWIPE_CHOICES: readonly { value: TalkSwipe; label: string }[] 
 ];
 export const MSG_SWIPE_ACTION_CHOICES: readonly { value: MsgSwipeAction; label: string }[] = [
   { value: "forward", label: "転送" }, { value: "reply", label: "返信" }, { value: "read", label: "既読" }, { value: "star", label: "スター" },
-  { value: "important", label: "重要" }, { value: "labels", label: "ラベル" }, { value: "move", label: "移動" }, { value: "archive", label: "アーカイブ" }, { value: "delete", label: "削除" },
+  { value: "important", label: "重要" }, { value: "labels", label: "ラベル" }, { value: "move", label: "移動" }, { value: "archive", label: "アーカイブ" }, { value: "delete", label: "削除" }, { value: "none", label: "何もしない" },
 ];
 // メッセージを操作の既定（右へ＝返信〔チャットを移動の右スライドと同じ〕、左へ＝アーカイブ〔ホームの左へと同じ〕）
 export const DEFAULT_MSG_SWIPE: { right: MsgSwipeAction; left: MsgSwipeAction } = { right: "reply", left: "archive" };

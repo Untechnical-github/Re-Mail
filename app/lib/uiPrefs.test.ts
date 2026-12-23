@@ -15,6 +15,7 @@ describe("sanitizeUiPrefs", () => {
     expect(sanitizeUiPrefs({ swipeTabs: "both" })).toEqual({});
     expect(sanitizeUiPrefs({ swipeTabs: "nav" })).toEqual({ swipeTabs: "nav" });
     expect(sanitizeUiPrefs({ swipeTabs: "chat", swipeChatRight: "pin", swipeChatLeft: "delete" })).toEqual({ swipeTabs: "chat", swipeChatRight: "pin", swipeChatLeft: "delete" });
+    expect(sanitizeUiPrefs({ swipeChatRight: "none", swipeChatLeft: "none", swipeMsgRight: "none", swipeMsgLeft: "none" })).toEqual({ swipeChatRight: "none", swipeChatLeft: "none", swipeMsgRight: "none", swipeMsgLeft: "none" });
     expect(sanitizeUiPrefs({ swipeChatRight: "move", swipeChatLeft: "unread" })).toEqual({});
     // メッセージ画面のジェスチャー（2026-12-23）
     expect(sanitizeUiPrefs({ talkSwipe: "message", swipeMsgRight: "forward", swipeMsgLeft: "labels" })).toEqual({ talkSwipe: "message", swipeMsgRight: "forward", swipeMsgLeft: "labels" });

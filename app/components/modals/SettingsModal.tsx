@@ -223,7 +223,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   if (!gone && top.page === "vacation") return <VacationPage key={top.account} app={app} account={top.account} onBack={back} />;
   if (top.page === "reset") return <ResetSelect app={app} onBack={back} />;
   if (!gone && top.page === "home") return <SheetPage title="ホーム" onBack={onBack}><HomeSettings app={app} onAddressTabs={() => push({ page: "addressTabs" })} onKindTabs={() => push({ page: "kindTabs" })} /></SheetPage>;
-  if (!gone && top.page === "message") return <SheetPage title="メッセージ" onBack={onBack}><MessageSettings app={app} onSenders={() => push({ page: "senders" })} /></SheetPage>;
+  if (!gone && top.page === "message") return <SheetPage title="チャット" onBack={onBack}><MessageSettings app={app} onSenders={() => push({ page: "senders" })} /></SheetPage>;
   if (!gone && top.page === "search") return <SheetPage title="検索" onBack={onBack}><SearchSettings app={app} /></SheetPage>;
   // 差出人に表示するアドレス（2026-12-21 本人指示で「送信」の中の「差出人」を選んだら出す画面にした。「送信」の欄はメッセージの中。保存の形は変えていない）
   if (!gone && top.page === "senders") return <SheetPage title="差出人" onBack={onBack}><SenderSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
@@ -306,7 +306,7 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
           <SettingsRow icon={<RowIcon name="user" color="purple" />} title="アカウント" desc="ログイン中のアカウントとログアウト" onClick={() => push({ page: "accounts" })} />
           <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知" onClick={() => push({ page: "notifications" })} />
           <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="ホーム" desc="ジェスチャー・タブバー・並び順・チャットの表示（未読の数・下書きの数）・未読のチャット・スクロールで隠す（タブバー）" onClick={() => push({ page: "home" })} />
-          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="メッセージ" desc="ジェスチャー・受信トレイ以外のメール・本文・固定バー・スクロールで隠す・HTMLメールの画像・メールの表示・リンクプレビュー・既読・未読のメール・送信" onClick={() => push({ page: "message" })} />
+          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="チャット" desc="ジェスチャー・受信トレイ以外のメール・本文・固定バー・スクロールで隠す・HTMLメールの画像・メールの表示・リンクプレビュー・既読・未読のメール・送信" onClick={() => push({ page: "message" })} />
           <SettingsRow icon={<RowIcon name="link" color="orange" />} title="検索" desc="検索結果の開き方" onClick={() => push({ page: "search" })} />
           <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="共通" desc="テーマ・文字サイズ・言語・UI・ナビゲーションバーの表示（未読の数）・スクロールで隠す（全画面のヘッダー・ナビゲーションバー・ブラウザのツールバー）" onClick={() => push({ page: "common" })} />
         </SettingsGroup>
@@ -336,7 +336,7 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
             ナビゲーションバーのホームのぶんは 22:22 の本人指示で「共通」へ移した。
             下書きの数は 2026-12-22 本人指示（以前の「下書きあり・」を廃止。既定は出さない） */}
         <SettingsGroup title="チャットの表示"
-          footer="未読の数は、メッセージの「既読」で Gmail と既読を同期しているときだけ表示します。同期していないときは、未読のチャットの見せ方とアクションバーの「既読」も出しません。下書きの数は、メッセージの「送信」の「Gmail の下書きと同期する」がオンのときだけ表示します">
+          footer="未読の数は、チャットの「既読」で Gmail と既読を同期しているときだけ表示します。同期していないときは、未読のチャットの見せ方とアクションバーの「既読」も出しません。下書きの数は、チャットの「送信」の「Gmail の下書きと同期する」がオンのときだけ表示します">
           <ToggleRow icon={<RowIcon name="mail" color="purple" />} title="未読の数"
             desc={readSyncOn ? "チャット一覧の各チャットの右に、未読のメッセージの数を出します" : "既読を同期しているときだけ使えます"}
             checked={readSyncOn && app.state.uiPrefs.chatUnreadCount !== false} disabled={!readSyncOn} className={!readSyncOn ? "opacity-50" : undefined}
@@ -363,7 +363,7 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
 function UnreadStyleGroup({ app }: { app: MailAppHook }) {
   const readSyncOn = isReadSyncOn(app.state.commonMailSettings);
   return (
-    <SettingsGroup title="未読のチャット" footer={readSyncOn ? "チャット一覧の未読のチャットの見せ方です。メッセージ画面の未読メールの見せ方はメッセージの設定で別に選べます" : "既読を同期しているときだけ選べます"}>
+    <SettingsGroup title="未読のチャット" footer={readSyncOn ? "チャット一覧の未読のチャットの見せ方です。メッセージ画面の未読メールの見せ方はチャットの設定で別に選べます" : "既読を同期しているときだけ選べます"}>
       {UNREAD_STYLE_CHOICES.map(c => (
         <ToggleRow key={c.value} icon={<RowIcon name="eye" color="purple" />} title={c.label}
           checked={unreadStylePicked(app.state.commonMailSettings, app.state.uiPrefs).includes(c.value)} disabled={!readSyncOn} className={!readSyncOn ? "opacity-50" : undefined}
@@ -552,7 +552,7 @@ function CommonSettings({ app }: { app: MailAppHook }) {
             onChange={(on) => app.actions.setUiPrefs({ navGlass: on })} />
         </SettingsGroup>
         {/* ナビゲーションバーのホームの未読の数（ナビゲーションバーはどの画面にも出るので、22:22 の本人指示でホームから移した。既定は出さない） */}
-        <SettingsGroup title="ナビゲーションバーの表示" footer="メッセージの「既読」で Gmail と既読を同期しているときだけ表示します">
+        <SettingsGroup title="ナビゲーションバーの表示" footer="チャットの「既読」で Gmail と既読を同期しているときだけ表示します">
           <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="未読の数"
             desc={uiVariant === "original" ? "新しいUIだけで使えます" : readSyncOn ? "「未読」タブのチャットにある未読のメッセージの数を、ホームのボタンに出します" : "既読を同期しているときだけ使えます"}
             checked={!navUnreadOff && !!app.state.uiPrefs.navUnreadCount} disabled={navUnreadOff} className={navUnreadOff ? "opacity-50" : undefined}

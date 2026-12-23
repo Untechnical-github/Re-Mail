@@ -2,6 +2,7 @@
 // 行のアバター（頭文字と色）・時刻の出し方・行の操作（ピン・アーカイブ・既読など）の向き・
 // 行のスワイプ（右でアーカイブ、左で既読／未読とその他）と一覧のスワイプ（アドレスのタブの切り替え）の分け方・長押し
 import type { Email } from "../types/email";
+import type { ChatSwipeAction } from "./uiPrefs";
 
 // ---- アバター（Re:Mail 自身の /api/avatar と同じ頭文字と色を、通信せずに描く） ----
 
@@ -140,7 +141,8 @@ export type ChatSwipeAct = Exclude<ChatRowAct, "move">;
 // 右・左へのスライドに選んだ操作（既読・ピン留め・アーカイブ・削除）を、そのチャットで行う向きにする。
 // 選択モードのアクションバーと同じ決まり：既読はすべて既読なら未読にする（対象のメールが無ければ使えない）、ピン留めは留めてあれば外す、
 // アーカイブはアーカイブタブ・アーカイブ済みなら解除、削除はゴミ箱タブ・ゴミ箱と送ったメールだけのチャットでは使えない（null）
-export function chatSwipeAct(choice: "read" | "pin" | "archive" | "delete", s: { emails: readonly MailLike[]; readTargets: readonly MailLike[]; pinned: boolean; archived: boolean; activeChatTab: string }): ChatSwipeAct | null {
+export function chatSwipeAct(choice: ChatSwipeAction, s: { emails: readonly MailLike[]; readTargets: readonly MailLike[]; pinned: boolean; archived: boolean; activeChatTab: string }): ChatSwipeAct | null {
+  if (choice === "none") return null;
   const acts = chatRowActions(s);
   const tab = actionBarTabState(s.activeChatTab, s.archived);
   if (choice === "read") return acts.read;

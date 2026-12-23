@@ -57,6 +57,7 @@ type Gesture = {
 // メッセージを操作で吹き出しの後ろに出す印（選択モードのアクションバーのボタンと同じアイコン）
 function msgSwipeIcon(choice: MsgSwipeAction, archiveTab: boolean) {
   const c = "w-4 h-4";
+  if (choice === "none") return null;
   if (choice === "forward") return <ForwardArrowIcon className={c} />;
   if (choice === "reply") return <ReplyArrowIcon className={c} />;
   if (choice === "read") return <ReadIcon className={c} />;
