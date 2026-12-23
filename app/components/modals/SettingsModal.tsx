@@ -460,7 +460,7 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
               onChange={() => app.actions.setCommonMailSetting(mailMetaToggle(app.state.commonMailSettings, c.value))} />
           ))}
           {/* リンクプレビュー（2026-12-23 本人指示で独立の欄から「メールの表示」へ移した。保存・既定オフは変えない。§13.18） */}
-          <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
+          <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" desc={mailBodyModeOf(app.state.commonMailSettings) !== "show" ? "メールの本文を「表示」にすると使えます" : undefined} checked={!!app.state.uiPrefs.linkPreview} disabled={mailBodyModeOf(app.state.commonMailSettings) !== "show"} className={mailBodyModeOf(app.state.commonMailSettings) !== "show" ? "opacity-50" : undefined} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
         </SettingsGroup>
         {/* 既読：Gmail の既読と同じ（UNREAD ラベル）。既定はオフ（開いただけでは既読にしない）。2026-12-22 本人指示で「Gmail でも既読にする」の∨（チェックボックス）を
             「既読にするタイミング」のラジオボタン（既読にしない／チャットを開く／メールを開く）にした（保存は autoReadOnOpenChat / autoReadOnOpenMail のまま。lib/readSync.ts） */}

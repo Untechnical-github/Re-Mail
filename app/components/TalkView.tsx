@@ -827,7 +827,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                 <div className="text-xs mt-1.5 opacity-60">もっと見る...</div>
                               )}
                            </div>
-                           {state.uiPrefs.linkPreview && <LinkPreviews email={email} />}
+                           {state.uiPrefs.linkPreview && bodyMode === "show" && <LinkPreviews email={email} />}
                            {email.attachments && email.attachments.length > 0 && (
                              <div className={`flex flex-wrap gap-2 mt-1.5 ${isMe ? 'justify-end' : 'justify-start'}`}>
                                {email.attachments.map((att, attIdx) => {
