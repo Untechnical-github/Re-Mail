@@ -56,8 +56,8 @@ export const SWIPE_TABS_CHOICES: readonly { value: SwipeTabs; label: string }[] 
 export const CHAT_SWIPE_ACTION_CHOICES: readonly { value: ChatSwipeAction; label: string }[] = [
   { value: "read", label: "既読" }, { value: "pin", label: "ピン留め" }, { value: "archive", label: "アーカイブ" }, { value: "delete", label: "削除" }, { value: "none", label: "何もしない" },
 ];
-// チャットの操作の既定（右へ＝既読、左へ＝アーカイブ）
-export const DEFAULT_CHAT_SWIPE: { right: ChatSwipeAction; left: ChatSwipeAction } = { right: "read", left: "archive" };
+// ホームの操作の既定（右へ＝アーカイブ、左へ＝アーカイブ）
+export const DEFAULT_CHAT_SWIPE: { right: ChatSwipeAction; left: ChatSwipeAction } = { right: "archive", left: "archive" };
 export const TALK_SWIPE_CHOICES: readonly { value: TalkSwipe; label: string }[] = [
   { value: "chat", label: "チャットを移動" }, { value: "message", label: "メッセージを操作" }, { value: "none", label: "何もしない" },
 ];
@@ -65,8 +65,8 @@ export const MSG_SWIPE_ACTION_CHOICES: readonly { value: MsgSwipeAction; label: 
   { value: "forward", label: "転送" }, { value: "reply", label: "返信" }, { value: "read", label: "既読" }, { value: "star", label: "スター" },
   { value: "important", label: "重要" }, { value: "labels", label: "ラベル" }, { value: "move", label: "移動" }, { value: "archive", label: "アーカイブ" }, { value: "delete", label: "削除" }, { value: "none", label: "何もしない" },
 ];
-// メッセージを操作の既定（右へ＝返信〔チャットを移動の右スライドと同じ〕、左へ＝アーカイブ〔ホームの左へと同じ〕）
-export const DEFAULT_MSG_SWIPE: { right: MsgSwipeAction; left: MsgSwipeAction } = { right: "reply", left: "archive" };
+// チャットの操作の既定（右へ＝何もしない、左へ＝返信）
+export const DEFAULT_MSG_SWIPE: { right: MsgSwipeAction; left: MsgSwipeAction } = { right: "none", left: "reply" };
 export type UiPrefs = {
   chatSort?: ChatSort;
   theme?: Theme;

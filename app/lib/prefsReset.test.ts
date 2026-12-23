@@ -9,7 +9,7 @@ describe("changedPrefItems", () => {
     expect(changedPrefItems({})).toEqual([]);
   });
   it("既定と同じ値・空のリストは変えていない扱い", () => {
-    expect(ids({ chatSort: "date", theme: "auto", starBand: true, chatUnreadCount: true, unreadBold: true, unreadAccent: false, hiddenAccountTabs: [], swipeChatRight: "read", swipeChatLeft: "archive", talkSwipe: "chat", swipeMsgRight: "reply", swipeMsgLeft: "archive" })).toEqual([]);
+    expect(ids({ chatSort: "date", theme: "auto", starBand: true, chatUnreadCount: true, unreadBold: true, unreadAccent: false, hiddenAccountTabs: [], swipeChatRight: "archive", swipeChatLeft: "archive", talkSwipe: "chat", swipeMsgRight: "none", swipeMsgLeft: "reply" })).toEqual([]);
   });
   it("既定から変えたものだけを画面の順に出す", () => {
     expect(ids({ theme: "dark", chatSort: "unread", starBand: false, enterToSend: true })).toEqual(["chatSort", "starBand", "enterToSend", "theme"]);
