@@ -16,7 +16,6 @@ import { latestTabEmail } from "../lib/chatTabEmails";
 import { customTabValue, customTabName } from "../lib/customTabs";
 import { labelTabDisplayName } from "../lib/labelTabs";
 import { contactTabDisplayName } from "../lib/contactTabs";
-import { gmailOpenUrl, gmailDraftsUrl } from "../lib/gmailLink";
 import { ALL_ACCOUNT_TAB, adjacentTab, canSwitchAccountTab, chatTabSlideFrom, shouldShowComposeFab, showsRoomOwnAddress, swipeAxis, swipeOffset, swipeResult, tabBarKeys, underlineAt } from "../lib/accountTabs";
 import { unreadCountOf, listTime, LONG_PRESS_MS, movedBeyondSlop, swipeTabKeys, dragSelectRange, extendDragSelectVisited, edgeScrollStep, chatSwipeAct, chatSwipeOffset, chatSwipeEnd, type ChatSwipeAct } from "../lib/chatListUi";
 import { selectionInput } from "../lib/selectionInput";
@@ -794,19 +793,17 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
               <WarningIcon className="w-4 h-4 flex-shrink-0 text-pin" />
               <span className="flex-1 min-w-0">{state.unloadedCount} 件のメールを読み込めませんでした{state.unloadedAutoRetry ? "（自動で取り直しています）" : ""}</span>
               <button onClick={() => { void actions.retryUnloaded(); }} disabled={state.isRetryingUnloaded} className="flex-shrink-0 min-h-9 pointer-coarse:min-h-tap px-1 font-bold text-primary hover:text-fg disabled:text-faint">{state.isRetryingUnloaded ? "取り直し中…" : "再試行"}</button>
-              <a href={gmailOpenUrl(auth.session?.user?.email)} target="_blank" rel="noopener noreferrer" className="flex-shrink-0 min-h-9 pointer-coarse:min-h-tap px-1 flex items-center font-bold text-primary hover:text-fg">Gmail で開く</a>
             </div>
           )}
 
-          {/* Gmail の下書きのうち、チャットに出せないもの（宛先がない・100件を超えた分）。押すと Gmail の下書きを開く */}
+          {/* Gmail の下書きのうち、チャットに出せないもの（宛先がない・100件を超えた分）。お知らせだけ（Gmail を開くリンクは出さない） */}
           {Object.entries(state.gmailDraftOrphans).filter(([account]) => actions.isAccountVisible(account)).flatMap(([account, o]) => [
             o.noRecipient > 0 ? { key: `${account}-none`, account, text: `宛先のない下書きが${o.noRecipient}件あります` } : null,
             o.more > 0 ? { key: `${account}-more`, account, text: `Re:Mail で扱えない下書きが${o.more}件あります` } : null,
           ]).filter((x): x is { key: string; account: string; text: string } => !!x).map(x => (
-            <a key={x.key} href={gmailDraftsUrl(x.account)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="flex items-center gap-2 px-4 min-h-9 pointer-coarse:min-h-tap text-xs text-muted hover:text-fg-2 bg-surface-2 border-b border-line">
+            <div key={x.key} onClick={(e) => e.stopPropagation()} className="flex items-center gap-2 px-4 min-h-9 pointer-coarse:min-h-tap text-xs text-muted bg-surface-2 border-b border-line">
               <span className="flex-1 min-w-0 truncate">{x.text}{Object.keys(state.gmailDraftOrphans).length > 1 ? `（${x.account}）` : ""}</span>
-              <span className="flex-shrink-0 font-bold text-primary">Gmail で開く</span>
-            </a>
+            </div>
           ))}
           </div>
           </div>

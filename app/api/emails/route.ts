@@ -141,7 +141,7 @@ const GMAIL_SEND_URL ="https://gmail.googleapis.com/upload/gmail/v1/users/me/mes
 const SEND_TIMEOUT_MS = 90_000;
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-// メールの詳細表示で、本文中に出す画像の上限（1通あたり。超えた分は表示せず、Gmail で開く案内を出す）
+// メールの詳細表示で、本文中に出す画像の上限（1通あたり。超えた分は表示しない）
 const INLINE_IMAGE_LIMIT = 30;
 
 // 送信は fetchWithRetry を通さない（5xx やタイムアウトでも Gmail 側では送れていることがあり、
@@ -282,7 +282,7 @@ async function findSentMessage(accessToken: string, exp: SentExpectation): Promi
 
 const GMAIL_DRAFTS_URL = "https://gmail.googleapis.com/gmail/v1/users/me/drafts";
 const GMAIL_DRAFTS_UPLOAD_URL = "https://gmail.googleapis.com/upload/gmail/v1/users/me/drafts";
-// Re:Mail で扱う Gmail の下書きの数（超えた分は「Gmail で開く」）
+// Re:Mail で扱う Gmail の下書きの数（超えた分は扱わない）
 const DRAFT_LIST_MAX = 100;
 type GmailDraftResponse = { id?: string; message?: { id?: string; threadId?: string } };
 
@@ -551,7 +551,7 @@ export async function GET(request: Request) {
       const drafts = (d.drafts || [])
         .filter(x => isValidDraftId(x.id) && isValidGmailId(x.message?.id))
         .map(x => ({ id: x.id as string, messageId: x.message!.id as string, threadId: x.message?.threadId }));
-      // 100件を超えた分（Re:Mail では扱わない。画面で「Gmail で開く」を出す）
+      // 100件を超えた分（Re:Mail では扱わない。画面ではお知らせ文だけ出す）
       const more = d.nextPageToken ? Math.max(1, (d.resultSizeEstimate || 0) - drafts.length) : 0;
       logInfo("drafts.list", { count: drafts.length });
       return NextResponse.json({ drafts, more });

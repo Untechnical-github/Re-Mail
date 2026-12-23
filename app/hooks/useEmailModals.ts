@@ -15,7 +15,7 @@ const ATTACHMENT_FETCH_TIMEOUT_MS = 40_000;
 
 // メールの本文中の画像（cid: で参照されるもの）
 type InlineImageRef = { contentId: string; attachmentId: string; mimeType: string; size: number };
-// 本文中に出す画像の1枚あたりの上限。これより大きいものは出さず、Gmail で開く案内にする（端末のメモリを守るため）
+// 本文中に出す画像の1枚あたりの上限。これより大きいものは出さず、出さない（端末のメモリを守るため）
 const INLINE_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
 export function useEmailModals({
@@ -58,7 +58,7 @@ export function useEmailModals({
     if (Object.keys(images).length > 0) {
       setEmailModal(prev => prev && prev.email.id === email.id && prev.htmlBody === html ? { ...prev, htmlBody: replaceCidImages(html, images) } : prev);
     }
-    if (failed > 0) showErrorToast(`本文中の画像を ${failed} 枚表示できませんでした。「Gmail で開く」から純正 Gmail で確認できます。`);
+    if (failed > 0) showErrorToast(`本文中の画像を ${failed} 枚表示できませんでした。時間をおいて開き直してください。`);
   };
 
   // reuseHistory: リロード後の復元で、今の履歴の記録が開いたときに積んだもの（{ action: "modal" }）なら積み足さない（戻る1回で閉じる）

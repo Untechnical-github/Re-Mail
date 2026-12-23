@@ -3,7 +3,6 @@
 // このときは layout.tsx も使えないので、html と body をここで書く
 import { useEffect } from "react";
 import { logError } from "./lib/safeLog";
-import { gmailOpenUrl } from "./lib/gmailLink";
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
@@ -23,7 +22,6 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
             <button onClick={() => window.location.reload()} style={{ display: "block", width: "100%", padding: "12px 16px", marginBottom: 8, background: "#474058", color: "#F5F3FA", border: 0, borderRadius: 12, fontWeight: 700, cursor: "pointer" }}>
               ページを読み込み直す
             </button>
-            <a href={gmailOpenUrl()} target="_blank" rel="noopener noreferrer" style={{ color: "#B9A6FF", fontSize: 14 }}>純正 Gmail で開く</a>
           </div>
         </div>
       </body>
