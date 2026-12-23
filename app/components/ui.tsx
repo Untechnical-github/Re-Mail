@@ -353,20 +353,20 @@ export function TrashIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
-// 右向き矢印（転送）。座標は自前で組んだ単純な矢印形状（軸+三角の頭）
+// 右向きに曲がる矢印（転送、↪の形）。丸みのある線
 export function ForwardArrowIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-      <path d="M4 11h10V7l6 5-6 5v-4H4z" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" />
     </svg>
   );
 }
 
-// 左向き矢印（返信・リプライ）。ForwardArrowIconの左右反転版
+// 左向きに曲がる矢印（返信・リプライ、↩の形）。ForwardArrowIconの左右反転版
 export function ReplyArrowIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
-      <path d="M20 13H10v4l-6-5 6-5v4h10z" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
     </svg>
   );
 }
