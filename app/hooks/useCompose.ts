@@ -316,7 +316,7 @@ export function useCompose({
   };
 
   // 署名：差出人（アカウント・エイリアス）の sendAs の署名を入力欄に入れる。差出人が変わったら署名の部分だけを入れ替える（純正と同じ）。
-  // 署名を手で書き換えていたら、入れ替える前に確かめる。sendAs が読めるまでは何もしない（読めなければ送る前の確認で伝える）
+  // 署名を手で書き換えていても確認なしで入れ替える／外す（2026-12-24 本人指示）。sendAs が読めるまでは何もしない（読めなければ送る前の確認で伝える）
   const signatureRoom = selectedSender || null;
   const desiredSignature: string | null | undefined = (() => {
     if (!selectedSender) return undefined;
@@ -347,18 +347,6 @@ export function useCompose({
       insertedSignatureRef.current = desiredSignature;
       loadCompose(withSignature(latest.html, desiredSignature, kind), latest.images);
     };
-    if (current !== null && insertedSignatureRef.current !== null && !sameSignature(current, insertedSignatureRef.current)) {
-      setComposeDialog({
-        kind: "confirm",
-        message: desiredSignature ? `署名を ${desiredSignatureLabel} の署名に入れ替えます。署名に書き足した内容は消えます。` : `${desiredSignatureLabel} には署名がないため、署名を外します。署名に書き足した内容は消えます。`,
-        confirmLabel: desiredSignature ? "入れ替える" : "外す",
-        cancelLabel: "今の署名のまま",
-        onConfirm: apply,
-        // やめたら、今の署名を入れたものとして扱う（何度も聞かない）
-        onCancel: () => { insertedSignatureRef.current = desiredSignature; },
-      });
-      return;
-    }
     apply();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- チャット・差出人の署名・入力欄の入れ替えが変わったときだけ見る（入力のたびには動かさない）
   }, [selectedSender, draftReadyRoom, desiredSignature, editorLoad.seq]);

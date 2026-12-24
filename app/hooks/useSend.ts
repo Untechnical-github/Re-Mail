@@ -503,7 +503,7 @@ export function useSend({
   // その間「転送しています…」を出し、送れたら「転送しました」に変える
   const FORWARDING_MESSAGE = "転送しています…";
   // roles は宛先ごとの立場（転送の宛先を選ぶ画面で選んだもの。無ければ To）
-  const forwardMessageTo = async (message: Email, recipientIds: string[], opts: { allowNoSendAs?: boolean; roles?: Record<string, RecipientRole> } = {}) => {
+  const forwardMessageTo = async (message: Email, recipientIds: string[], opts: { roles?: Record<string, RecipientRole> } = {}) => {
     if (!message || recipientIds.length === 0) return;
     showInfoToast(FORWARDING_MESSAGE);
     try {
@@ -521,7 +521,7 @@ export function useSend({
     }
   };
 
-  const forwardMessageToInner = async (message: Email, recipientIds: string[], opts: { allowNoSendAs?: boolean; roles?: Record<string, RecipientRole> }) => {
+  const forwardMessageToInner = async (message: Email, recipientIds: string[], opts: { roles?: Record<string, RecipientRole> }) => {
     const myEmail = session?.user?.email || "";
     // 転送は元メッセージを受信したのと同じアカウントから送る（reply同様、相手から見て自然な差出人にするため）
     const sendAccountEmail = message.accountId || myEmail;
@@ -549,14 +549,13 @@ export function useSend({
     }
 
     // 差出人と署名は返信と同じく Gmail の設定に従う（元のメールが自分のエイリアス宛てなら、そのエイリアスから送る）
-    const sendAsList = await getSendAs(sendAccountEmail);
-    if (sendAsList === null && !opts.allowNoSendAs) {
-      setSendConfirm({
-        message: "署名と差出人の設定を読み込めませんでした。純正 Gmail と違い、署名なし・既定のアドレスで送ることになります。このまま送りますか？",
-        actionLabel: "このまま送る",
-        resend: async () => { setSendConfirm(null); await forwardMessageTo(message, recipientIds, { allowNoSendAs: true, roles: opts.roles }); },
+    // 読めなければ送らずに読めるまで読み直す（送信と同じ。sendAsRetry）
+    let sendAsList = await getSendAs(sendAccountEmail);
+    if (sendAsList === null) {
+      showInfoToast("署名と差出人の設定を読み込んでいます。読み込めたら転送します…", 4000);
+      sendAsList = await loadSendAsUntilReady(() => getSendAs(sendAccountEmail), () => true, {
+        onWait: () => showInfoToast("署名と差出人の設定を読み込んでいます。読み込めたら転送します…", 4000),
       });
-      return;
     }
     // 自分の送ったメール（送信済み。エイリアスから届いたメールの「送信済み」は allUniqueEmails で外してある〔normalizeAliasReceived〕）の転送は、
     // 送ったアドレスから送る（宛先の sendAs から送らない。replyCompose.ts の pickSendAs）
