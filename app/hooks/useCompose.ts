@@ -15,6 +15,7 @@ import type { useSendAs } from "./useSendAs";
 import type { CarriedDraft, Attachment } from "./useDrafts";
 import type { ComposeDialog } from "./useMailApp";
 import type { SetState } from "./mailAppTypes";
+import { loadSendAsUntilReady } from "../lib/sendAsRetry";
 
 type SendAsApi = ReturnType<typeof useSendAs>;
 
@@ -268,11 +269,15 @@ export function useCompose({
     const recipientsAtClick = effectiveRecipients;
     let aliases = sendAsByAccount[account];
     if (!aliases) {
+      // 読めるまで間隔をあけて読み直す（確認は出さない）。待っているあいだにほかのチャットへ移ったり、別のメールを選び直したりしたら、読み直しをやめる
+      const stillHere = () => selectedSenderRef.current === room && replyToMessageRef.current?.id === m.id;
       showInfoToast("差出人の設定を読み込んでいます…", 4000);
-      const list = await getSendAs(account);
-      if (list) { aliases = list; setSendAsByAccount(prev => ({ ...prev, [account]: list })); }
-      // 待っているあいだにほかのチャットへ移ったり、別のメールを選び直したりしたら、ここでは何もしない
-      if (selectedSenderRef.current !== room || replyToMessageRef.current?.id !== m.id) return;
+      const list = await loadSendAsUntilReady(() => getSendAs(account), stillHere, {
+        onWait: () => showInfoToast("署名と差出人の設定を読み込んでいます。読み込めたら宛先を決めます…", 4000),
+      });
+      if (!list) return;
+      aliases = list;
+      setSendAsByAccount(prev => ({ ...prev, [account]: list }));
     }
     const myAddresses = [account, ...(aliases || []).map(a => a.sendAsEmail)].filter(Boolean);
     const choices = replyChoices({ from: m.from, to: m.to, cc: m.cc, replyTo: m.replyTo }, partnerRecipient(room), myAddresses);
@@ -293,17 +298,6 @@ export function useCompose({
       }
       apply(choices.reply);
     };
-    // 読めなかったときは、送るときの確認（署名なし・既定のアドレス）と同じく、純正と違いうることを伝えて確かめる
-    if (!aliases) {
-      setComposeDialog({
-        kind: "confirm",
-        message: "署名と差出人の設定を読み込めませんでした。純正 Gmail と違い、自分のエイリアスが宛先に入ることがあります（そのときは自分にも届きます）。このまま宛先を決めますか？",
-        confirmLabel: "このまま決める",
-        cancelLabel: "やめる",
-        onConfirm: proceed,
-      });
-      return;
-    }
     proceed();
   };
 

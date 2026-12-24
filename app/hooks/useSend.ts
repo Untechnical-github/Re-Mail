@@ -1,7 +1,7 @@
 // 送る：送信 API の呼び出し（自動で再試行しない。結果が分からなければ送信済みと照合する）・送る前の確認・返信・転送。
 // useMailApp.ts から分けた（動きは変えない。中身は場所を移しただけ）
 import { normalizeUndoSeconds, openUndoWindow, type UndoWindow } from "../lib/sendUndo";
-import type { MutableRefObject } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
@@ -10,6 +10,7 @@ import { removeDraft } from "../lib/drafts";
 import { isComposeBodyEmpty, withSignature, withQuote, signatureOf, buildQuoteHtml, hasQuote } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
 import { type RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey } from "../lib/roomKey";
+import { loadSendAsUntilReady } from "../lib/sendAsRetry";
 import { makeMessageId, isRateLimitReason } from "../lib/sendVerify";
 import { excludesPartner, quoteGoesToOutsiders, splitByRole, type ComposeRecipient, type RecipientRole } from "../lib/composeRecipients";
 import { buildReferences, pickSendAs, chatSendAs, formatQuoteHeader, quoteTimeOf, extractHtmlBodyInner, forwardSubjectFor, composeForwardBodies } from "../lib/replyCompose";
@@ -320,7 +321,36 @@ export function useSend({
     return false;
   };
 
+  // 差出人の設定（署名・差出人）が読めていなければ、確認は出さず、読めるまで読み直してから送る。
+  // 読み直しの間は送信中にして二重に送らない。チャットを移る・返信元を選び直すなど対象が変わったら、読み直しも送信もやめる
+  const sendWaitRef = useRef(false);
+  const handleSendRef = useRef<((o: { allowNoSendAs?: boolean; allowQuoteToOutsiders?: boolean; allowFallbackQuote?: boolean }) => Promise<void>) | null>(null);
+  const replyToMessageIdRef = useRef<string | null>(null);
+  replyToMessageIdRef.current = replyToMessage?.id ?? null;
   const handleSend = async (opts: { allowNoSendAs?: boolean; allowQuoteToOutsiders?: boolean; allowFallbackQuote?: boolean } = {}) => {
+    const room = selectedSender;
+    if (!room || sendWaitRef.current) return;
+    const account = decodeRoomKey(room).accountEmail;
+    if (isComposeBodyEmpty(currentCompose().html) || (await getSendAs(account)) !== null) return handleSendRef.current?.(opts);
+    sendWaitRef.current = true;
+    setIsSending(true);
+    let ready: unknown[] | null = null;
+    try {
+      const replyId = replyToMessage?.id ?? null;
+      showInfoToast("署名と差出人の設定を読み込んでいます。読み込めたら送ります…", 4000);
+      ready = await loadSendAsUntilReady(() => getSendAs(account), () => selectedSenderRef.current === room && replyToMessageIdRef.current === replyId, {
+        onWait: () => showInfoToast("署名と差出人の設定を読み込んでいます。読み込めたら送ります…", 4000),
+      });
+    } finally {
+      sendWaitRef.current = false;
+      setIsSending(false);
+    }
+    // 画面の今の宛先・本文で送るため、最新の handleSend を呼ぶ（待っているあいだに宛先を直したときも、直した宛先で送る）
+    if (ready) await handleSendRef.current?.(opts);
+  };
+  useEffect(() => { handleSendRef.current = handleSendNow; });
+
+  const handleSendNow = async (opts: { allowNoSendAs?: boolean; allowQuoteToOutsiders?: boolean; allowFallbackQuote?: boolean } = {}) => {
     if (!selectedSender) return;
     // 入力欄の今の中身（署名・引用を含む HTML と本文中の画像）。本文が空なら送らない
     const compose = currentCompose();
@@ -363,11 +393,8 @@ export function useSend({
       };
       const prep = await prepareOutgoing(content, opts);
       if (!prep.ok) {
-        if (prep.kind === "noSendAs") setSendConfirm({
-          message: "署名と差出人の設定を読み込めませんでした。純正 Gmail と違い、署名なし・既定のアドレスで送ることになります。このまま送りますか？",
-          actionLabel: "このまま送る",
-          resend: async () => { setSendConfirm(null); await handleSend({ ...opts, allowNoSendAs: true }); },
-        });
+        // 差出人の設定は送る前に読めるまで待っているので、ここへ来るのは待ったあとにまた読めなくなったときだけ。確認は出さず、読み直して送り直してもらう
+        if (prep.kind === "noSendAs") showErrorToast("署名と差出人の設定を読み込めませんでした。本文は入力欄に残っています。少し待ってからもう一度送ってください。");
         else if (prep.kind === "noQuote") setSendConfirm({
           message: "元のメールを読み込めなかったため、引用は画面に出ている本文（整形済み）で入れることになります。このまま送りますか？",
           actionLabel: "このまま送る",
