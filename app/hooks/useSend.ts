@@ -12,7 +12,7 @@ import type { InlineImage } from "../lib/composeEditor";
 import { type RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey } from "../lib/roomKey";
 import { loadSendAsUntilReady } from "../lib/sendAsRetry";
 import { makeMessageId, isRateLimitReason } from "../lib/sendVerify";
-import { excludesPartner, quoteGoesToOutsiders, splitByRole, type ComposeRecipient, type RecipientRole } from "../lib/composeRecipients";
+import { excludesPartner, splitByRole, type ComposeRecipient, type RecipientRole } from "../lib/composeRecipients";
 import { buildReferences, pickSendAs, chatSendAs, formatQuoteHeader, quoteTimeOf, extractHtmlBodyInner, forwardSubjectFor, composeForwardBodies } from "../lib/replyCompose";
 import { finalizeOutgoing, headersOf, fromHeaderOf, type SendApiPayload } from "../lib/outgoingMail";
 import { judgeDraftSend, type DraftSendVerdict } from "../lib/gmailDrafts";
@@ -20,7 +20,6 @@ import { logError, logWarn } from "../lib/safeLog";
 import { createSendTrace, nextSendRequest, type SendTrace } from "../lib/sendTrace";
 import type { useSendAs } from "./useSendAs";
 import type { useDrafts, Attachment } from "./useDrafts";
-import type { ComposeDialog } from "./useMailApp";
 import type { GmailDraftSyncApi } from "./useGmailDraftSync";
 import type { SetState } from "./mailAppTypes";
 
@@ -49,10 +48,10 @@ type SendAsApi = ReturnType<typeof useSendAs>;
 type DraftsApi = ReturnType<typeof useDrafts>;
 
 export function useSend({
-  session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs, chatConfigsRef, groupedEmails, roomAccountEmail, getRoomRecipient, setEmails,
+  session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs, chatConfigsRef, groupedEmails, getRoomRecipient, setEmails,
   currentCompose, loadCompose, insertedSignatureRef, effectiveRecipients, partnerAddressOf, askMoveForRecipients, fetchOriginalFull, MAX_TOTAL_ATTACHMENT_BYTES,
   replyToMessage, setReplyToMessage, replySubject, setReplySubject, replyAttachments, setReplyAttachments, setAttachError, setRecipients, setRecipientsBase,
-  setComposeDialog, setIsSending, setSendConfirm, myAddressesFor, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts, loadBodies,
+  setIsSending, setSendConfirm, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts, loadBodies,
   sendUndoSeconds, setPendingSend, pendingSendRef,
 }: {
   session: Session | null;
@@ -85,10 +84,8 @@ export function useSend({
   setAttachError: SetState<string | null>;
   setRecipients: SetState<ComposeRecipient[] | null>;
   setRecipientsBase: SetState<ComposeRecipient[] | null>;
-  setComposeDialog: SetState<ComposeDialog | null>;
   setIsSending: SetState<boolean>;
   setSendConfirm: SetState<{ message: string; resend: () => Promise<void>; actionLabel?: string } | null>;
-  myAddressesFor: SendAsApi["myAddressesFor"];
   getSendAs: SendAsApi["getSendAs"];
   draftChatsRef: DraftsApi["draftChatsRef"];
   removeDraftChat: DraftsApi["removeDraftChat"];
@@ -175,7 +172,7 @@ export function useSend({
   // 送る中身を組み立てる（送信と Gmail の下書きの保存で同じものを使う：絶対ルール2）。
   // 差出人（エイリアス）と署名は Gmail の設定に従い、引用がまだ入っていなければ元のメールから取りにいく。
   // noFetch のときは通信が要る補い（引用の取り直し）をせず、要るなら失敗にする（タブを閉じるときの保存の下ごしらえ用）
-  const prepareOutgoing = async (c: OutgoingContent, opts: { allowNoSendAs?: boolean; allowFallbackQuote?: boolean; noFetch?: boolean } = {}): Promise<PreparedOutgoing> => {
+  const prepareOutgoing = async (c: OutgoingContent, opts: { allowNoSendAs?: boolean; noFetch?: boolean } = {}): Promise<PreparedOutgoing> => {
     const { accountEmail, ownAddress } = decodeRoomKey(c.room);
     let to = "";
     let cc = "";
@@ -202,7 +199,7 @@ export function useSend({
     if (c.replyToMessage && !hasQuote(html)) {
       if (opts.noFetch) return { ok: false, kind: "noQuote" };
       const original = await fetchOriginalFull(c.replyToMessage, accountEmail);
-      if (!original.html && !original.text && !opts.allowFallbackQuote) return { ok: false, kind: "noQuote" };
+      if (!original.html && !original.text) return { ok: false, kind: "noQuote" };
       html = withQuote(html, buildQuoteHtml(formatQuoteHeader(quoteTimeOf(c.replyToMessage, original), c.replyToMessage.from), original.html ? extractHtmlBodyInner(original.html).inner : null, original.text || c.replyToMessage.body || ""));
     }
     const r = finalizeOutgoing({
@@ -321,26 +318,36 @@ export function useSend({
     return false;
   };
 
-  // 差出人の設定（署名・差出人）が読めていなければ、確認は出さず、読めるまで読み直してから送る。
+  // 差出人の設定（署名・差出人）か、返信元の元のメール（引用）が読めていなければ、確認は出さず、読めるまで読み直してから送る。
   // 読み直しの間は送信中にして二重に送らない。チャットを移る・返信元を選び直すなど対象が変わったら、読み直しも送信もやめる
   const sendWaitRef = useRef(false);
-  const handleSendRef = useRef<((o: { allowNoSendAs?: boolean; allowQuoteToOutsiders?: boolean; allowFallbackQuote?: boolean }) => Promise<void>) | null>(null);
+  const handleSendRef = useRef<((o: { allowNoSendAs?: boolean }) => Promise<void>) | null>(null);
   const replyToMessageIdRef = useRef<string | null>(null);
   replyToMessageIdRef.current = replyToMessage?.id ?? null;
-  const handleSend = async (opts: { allowNoSendAs?: boolean; allowQuoteToOutsiders?: boolean; allowFallbackQuote?: boolean } = {}) => {
+  const handleSend = async (opts: { allowNoSendAs?: boolean } = {}) => {
     const room = selectedSender;
     if (!room || sendWaitRef.current) return;
     const account = decodeRoomKey(room).accountEmail;
-    if (isComposeBodyEmpty(currentCompose().html) || (await getSendAs(account)) !== null) return handleSendRef.current?.(opts);
+    const html = currentCompose().html;
+    if (isComposeBodyEmpty(html)) return;
+    const quoteSrc = replyToMessage && !hasQuote(html) ? replyToMessage : null;
+    if ((await getSendAs(account)) !== null && !quoteSrc) return handleSendRef.current?.(opts);
     sendWaitRef.current = true;
     setIsSending(true);
-    let ready: unknown[] | null = null;
+    let ready = false;
     try {
       const replyId = replyToMessage?.id ?? null;
-      showInfoToast("署名と差出人の設定を読み込んでいます。読み込めたら送ります…", 4000);
-      ready = await loadSendAsUntilReady(() => getSendAs(account), () => selectedSenderRef.current === room && replyToMessageIdRef.current === replyId, {
-        onWait: () => showInfoToast("署名と差出人の設定を読み込んでいます。読み込めたら送ります…", 4000),
-      });
+      const same = () => selectedSenderRef.current === room && replyToMessageIdRef.current === replyId;
+      const waitMsg = "署名・差出人の設定や元のメールを読み込んでいます。読み込めたら送ります…";
+      showInfoToast(waitMsg, 4000);
+      const onWait = () => showInfoToast(waitMsg, 4000);
+      ready = (await loadSendAsUntilReady(() => getSendAs(account), same, { onWait })) !== null;
+      if (ready && quoteSrc) {
+        ready = (await loadSendAsUntilReady(async () => {
+          const o = await fetchOriginalFull(quoteSrc, account);
+          return o.html || o.text ? [o] : null;
+        }, same, { onWait })) !== null;
+      }
     } finally {
       sendWaitRef.current = false;
       setIsSending(false);
@@ -350,7 +357,7 @@ export function useSend({
   };
   useEffect(() => { handleSendRef.current = handleSendNow; });
 
-  const handleSendNow = async (opts: { allowNoSendAs?: boolean; allowQuoteToOutsiders?: boolean; allowFallbackQuote?: boolean } = {}) => {
+  const handleSendNow = async (opts: { allowNoSendAs?: boolean } = {}) => {
     if (!selectedSender) return;
     // 入力欄の今の中身（署名・引用を含む HTML と本文中の画像）。本文が空なら送らない
     const compose = currentCompose();
@@ -365,17 +372,6 @@ export function useSend({
       }
       // 個人チャットでは、相手を含まない宛先のまま今のチャットから送らない（グループは送った宛先の組み合わせで振り分けるので確かめない）
       if (!groupCfg?.isGroup && excludesPartner(sendRecipients, partnerAddressOf(selectedSender))) { askMoveForRecipients(sendRecipients); return; }
-      // 引用が元のやり取りにいなかった人にだけ届くときは、送る前に確かめる（純正と違う結果になりうるため）
-      if (replyToMessage && !opts.allowQuoteToOutsiders && quoteGoesToOutsiders(sendRecipients, replyToMessage, myAddressesFor(roomAccountEmail(selectedSender)))) {
-        setComposeDialog({
-          kind: "confirm",
-          message: "元のメールの内容（引用）が、元のやり取りにいなかった人に届きます。送りますか？",
-          confirmLabel: "送る",
-          cancelLabel: "やめる",
-          onConfirm: () => { void handleSend({ ...opts, allowQuoteToOutsiders: true }); },
-        });
-        return;
-      }
     }
     setIsSending(true);
     try {
@@ -395,11 +391,7 @@ export function useSend({
       if (!prep.ok) {
         // 差出人の設定は送る前に読めるまで待っているので、ここへ来るのは待ったあとにまた読めなくなったときだけ。確認は出さず、読み直して送り直してもらう
         if (prep.kind === "noSendAs") showErrorToast("署名と差出人の設定を読み込めませんでした。本文は入力欄に残っています。少し待ってからもう一度送ってください。");
-        else if (prep.kind === "noQuote") setSendConfirm({
-          message: "元のメールを読み込めなかったため、引用は画面に出ている本文（整形済み）で入れることになります。このまま送りますか？",
-          actionLabel: "このまま送る",
-          resend: async () => { setSendConfirm(null); await handleSend({ ...opts, allowFallbackQuote: true }); },
-        });
+        else if (prep.kind === "noQuote") showErrorToast("元のメールを読み込めませんでした。本文は入力欄に残っています。少し待ってからもう一度送ってください。");
         else if (prep.kind === "tooLong") showErrorToast("本文が長すぎるため送れません（本文は100万文字まで）。本文は入力欄に残っています。");
         else showErrorToast(`添付ファイルと本文中の画像が合わせて${Math.round(MAX_TOTAL_ATTACHMENT_BYTES / 1024 / 1024)}MBを超えるため送れません。本文は入力欄に残っています。`);
         return;

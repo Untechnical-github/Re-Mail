@@ -1,7 +1,7 @@
 // 入力欄の「宛先」（To / Cc / Bcc）を扱う純粋関数。
 // - 同じアドレスは1回だけ。重なったら To > Cc > Bcc の順で残す（位置は最初に出てきた所）
 // - 合計の上限は 500 件（純正 Gmail の1通あたりの上限）、1件のアドレスは 320 文字まで。形が正しくないものは足さない
-// - 返信元を選んだときの「返信」「全員に返信」の宛先と、引用が元のやり取りにいなかった人に届くかの判定
+// - 返信元を選んだときの「返信」「全員に返信」の宛先
 import { splitAddressList, parseAddress } from "./mime";
 import { planReply, type ReplySource } from "./recipients";
 
@@ -193,22 +193,6 @@ export function originalParticipants(src: ReplySource, myAddresses: string[]): C
     ...withoutMe(recipientsFromHeader(src.to, "to"), me),
     ...withoutMe(recipientsFromHeader(src.cc, "cc"), me),
   ]).recipients;
-}
-
-// 返信元があり、宛先に返信元のメールの差出人・Reply-To・To・Cc（自分を除く）が1人もいない＝
-// 元のメールの内容（引用）が、元のやり取りにいなかった人にだけ届く
-export function quoteGoesToOutsiders(list: ComposeRecipient[], src: ReplySource | null, myAddresses: string[]): boolean {
-  if (!src || list.length === 0) return false;
-  const me = lowerSet(myAddresses);
-  const original = new Set(
-    [src.from, src.replyTo, src.to, src.cc]
-      .flatMap(h => recipientsFromHeader(h, "to"))
-      .map(r => recipientKey(r.address))
-      .filter(k => !me.has(k))
-  );
-  // 元のメールが自分だけのやり取りなら、注意を出す相手がいない
-  if (original.size === 0) return false;
-  return !list.some(r => original.has(recipientKey(r.address)));
 }
 
 export type SendHeaders = { to: string; cc: string; bcc: string };

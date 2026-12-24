@@ -3,7 +3,7 @@ import { headersOf } from "./outgoingMail";
 import {
   uniqueContactsByAddress,
   normalizeRecipients, withRecipientRole, splitByRole, recipientsFromHeader, recipientsHeader, summarizeRecipients, pickMoveTarget, excludesPartner, pickChatTarget, needsPresetRecipients, ROLE_SHORT,
-  replyChoices, originalParticipants, quoteGoesToOutsiders, isValidRecipientAddress, recipientsKey, validateSendHeaders, sentRecipientCounts, receivedRole, MAX_RECIPIENTS,
+  replyChoices, originalParticipants, isValidRecipientAddress, recipientsKey, validateSendHeaders, sentRecipientCounts, receivedRole, MAX_RECIPIENTS,
   type ComposeRecipient,
 } from "./composeRecipients";
 
@@ -151,20 +151,6 @@ describe("originalParticipants", () => {
   it("差出人（Reply-To 優先）・To・Cc を元の立場付きで、自分とエイリアスを除いて出す", () => {
     const list = originalParticipants({ from: "s@example.com", replyTo: "r@example.com", to: `${ME}, t@example.com`, cc: `${ALIAS}, c@example.com` }, [ME, ALIAS]);
     expect(list.map(r => `${r.role}:${r.address}`)).toEqual(["to:r@example.com", "to:t@example.com", "cc:c@example.com"]);
-  });
-});
-
-describe("quoteGoesToOutsiders", () => {
-  const src = { from: "s@example.com", replyTo: "r@example.com", to: ME, cc: "c@example.com" };
-  it("宛先に元のやり取りの人が1人もいないときだけ true", () => {
-    expect(quoteGoesToOutsiders([{ address: "new@example.com", role: "to" }], src, [ME])).toBe(true);
-    expect(quoteGoesToOutsiders([{ address: "new@example.com", role: "to" }, { address: "C@example.com", role: "bcc" }], src, [ME])).toBe(false);
-    expect(quoteGoesToOutsiders([{ address: "s@example.com", role: "to" }], src, [ME])).toBe(false);
-    expect(quoteGoesToOutsiders([{ address: "r@example.com", role: "to" }], src, [ME])).toBe(false);
-  });
-  it("自分は元のやり取りの人に数えない。返信元が無ければ false", () => {
-    expect(quoteGoesToOutsiders([{ address: ME, role: "to" }], src, [ME])).toBe(true);
-    expect(quoteGoesToOutsiders([{ address: "new@example.com", role: "to" }], null, [ME])).toBe(false);
   });
 });
 
