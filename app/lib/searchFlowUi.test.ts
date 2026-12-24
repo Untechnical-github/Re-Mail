@@ -70,9 +70,9 @@ describe("作成・宛先を追加の画面の宛先の種類と、作成の入�
     expect(c).toContain("filteredContacts.map(c => candidateRow(c.room, selectedIdOfAddress(c.address),");
     expect(c).toContain('candidateRow("new", selected.includes(newAddressCandidate) ? newAddressCandidate : undefined,');
   });
-  it("作成では差出人〜宛先の入力欄を一覧の先頭に上へ貼り付けて置き、タブバー・ナビゲーションバーと同じ useNavProgress の進み具合の分だけ上へずらして隠す（ほかの画面の入力欄は今までどおり固定）", () => {
-    expect(c).toContain("{!isCreate && searchField}");
-    expect(c).toMatch(/\{isCreate && \(\n\s+<div ref=\{headRef\} className="rm-compose-head sticky top-0 z-10 bg-app">\n\s+\{accountPicker\}\n\s+\{searchField\}/);
+  it("作成・宛先を選ぶ画面では差出人〜宛先の入力欄（返信／全員に返信の選択があればそれも）を一覧の先頭に上へ貼り付けて置き、タブバー・ナビゲーションバーと同じ useNavProgress の進み具合の分だけ上へずらして隠す（転送の入力欄は今までどおり固定）", () => {
+    expect(c).toContain("{!isCreate && !isRecipients && searchField}");
+    expect(c).toMatch(/\{\(isCreate \|\| isRecipients\) && \(\n\s+<div ref=\{headRef\} className="rm-compose-head sticky top-0 z-10 bg-app">\n\s+\{accountPicker\}\n\s+\{replyModePicker\}\n\s+\{searchField\}/);
     expect(c).toContain("headNav.onScroll(headScrollTopRef.current, scrollTop)");
     expect(c).toContain("useNavProgress(");
   });

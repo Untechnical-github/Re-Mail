@@ -342,14 +342,13 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         )}
       </div>
 
-      {replyModePicker}
-      {!isCreate && searchField}
+      {!isCreate && !isRecipients && searchField}
 
       <div
         className="overflow-y-auto flex-1"
         onScroll={(e) => {
           const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
-          if (isCreate) {
+          if (isCreate || isRecipients) {
             headNav.onScroll(headScrollTopRef.current, scrollTop);
             headScrollTopRef.current = scrollTop;
           }
@@ -360,9 +359,10 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       >
         {/* 作成では差出人〜宛先の入力欄も一覧の先頭に上へ貼り付けて置き、進み具合の分だけ上へずらして隠す（2026-12-21 本人指示。
             タブバーと同じく場所は残し transform だけ動かすので、スクロール位置は飛ばない。globals.css の .rm-compose-head） */}
-        {isCreate && (
+        {(isCreate || isRecipients) && (
           <div ref={headRef} className="rm-compose-head sticky top-0 z-10 bg-app">
             {accountPicker}
+            {replyModePicker}
             {searchField}
           </div>
         )}
