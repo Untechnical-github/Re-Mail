@@ -11,6 +11,7 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import { ROLE_HINTS } from "../../lib/composeRecipients";
 import { senderChoiceKey } from "../../lib/ownAddresses";
 import { accountTabLabel } from "./shared";
+import { LOGOUT_ALL_CONFIRM } from "./AccountMenuModal";
 import { GmailAccountSettings, SendAsPage, VacationPage } from "./GmailAccountSettings";
 import { Button, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
 import { WarningIcon } from "../ui";
@@ -279,10 +280,20 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
           <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="別のアカウントを追加" chevron={false}
             // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
             onClick={() => { window.location.href = "/api/accounts/connect"; }} />
-          <SettingsRow icon={<RowIcon name="logout" color="red" />} danger chevron={false}
-            title="すべてのアカウントからログアウト"
-            // 連携もすべて外し、端末の通知・データを消してからログアウトする（useAccounts.ts の logoutAll）
-            onClick={() => { void app.actions.logoutAll(); }} />
+          {logoutConfirm === LOGOUT_ALL_CONFIRM ? (
+            <div className="px-4 py-3 text-center">
+              <div className="text-xs text-muted mb-2">すべてのアカウントからログアウトします。アカウントの連携もすべて消えるので、使うにはもう一度ログインして連携し直してください。各アカウントの設定は残ります</div>
+              <div className="flex items-center justify-center gap-2">
+                <Button size="sm" variant="danger" onClick={() => { setLogoutConfirm(null); void app.actions.logoutAll(); }}>はい</Button>
+                <Button size="sm" variant="secondary" onClick={() => setLogoutConfirm(null)}>いいえ</Button>
+              </div>
+            </div>
+          ) : (
+            <SettingsRow icon={<RowIcon name="logout" color="red" />} danger chevron={false}
+              title="すべてのアカウントからログアウト"
+              // 確認で「はい」を押したら、連携もすべて外し、端末の通知・データを消してからログアウトする（useAccounts.ts の logoutAll）
+              onClick={() => setLogoutConfirm(LOGOUT_ALL_CONFIRM)} />
+          )}
         </SettingsGroup>
       </SheetPage>
     );
