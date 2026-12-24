@@ -197,11 +197,11 @@ export default function Home() {
             <p className="text-sm text-fg-2 leading-relaxed">{d.message}</p>
           </SheetPage>
         ) : d.kind === "draftConflict" ? (
-          <SheetPage title="下書きの食い違い" onClose={dismiss}
+          <SheetPage title="下書きの衝突" onClose={dismiss}
             footer={
               <SheetFooter>
-                <Button variant="secondary" onClick={() => { close(); d.onUseLocal(); }}>この画面のほうを使う</Button>
-                <Button onClick={() => { close(); d.onUseGmail(); }}>Gmail のほうを使う</Button>
+                <Button variant="secondary" onClick={() => { close(); d.onUseLocal(); }}>Re:Mail</Button>
+                <Button onClick={() => { close(); d.onUseGmail(); }}>Gmail</Button>
               </SheetFooter>
             }>
             <h3 className="text-base font-bold text-fg mb-2">この下書きは別の場所でも変更されました。どちらを残しますか？</h3>
@@ -211,7 +211,7 @@ export default function Home() {
                 <div className="text-xs text-muted break-words">{v.preview || "（本文なし）"}</div>
               </div>
             ))}
-            <p className="text-[11px] text-faint">「Gmail のほうを使う」にしても、今の入力は1度だけ「元に戻す」で戻せます</p>
+            <p className="text-[11px] text-faint">「Gmail」にしても、今の入力は1度だけ「元に戻す」で戻せます</p>
           </SheetPage>
         ) : (
           <SheetPage title="下書きを選ぶ" onClose={dismiss}>

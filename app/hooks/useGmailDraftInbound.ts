@@ -103,7 +103,7 @@ export function useGmailDraftInbound({
   const metaCacheRef = useRef(new Map<string, GmailDraftMeta>());
   // 両方で書き換えられたチャットの、Gmail 側の下書き
   const conflictMetaRef = useRef(new Map<string, GmailDraftMeta>());
-  // 「Gmail のほうを使う」で置き換える前の入力（「元に戻す」で1度だけ戻せる）
+  // 「Gmail」で置き換える前の入力（「元に戻す」で1度だけ戻せる）
   const undoRef = useRef(new Map<string, RoomContent>());
   // 今のアカウントごとの、知っている下書きのメッセージ ID（差分同期で消えたら一覧を取り直す）
   const knownMsgIdsRef = useRef(new Map<string, Set<string>>());
