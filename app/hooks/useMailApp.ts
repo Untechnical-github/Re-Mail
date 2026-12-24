@@ -78,7 +78,7 @@ import { isShownEmail, resolveBoxes, boxDisplayMode, type BoxesResolver } from "
 import { getFindBarBoxKey } from "../lib/filterMatch";
 import { MOUSE_QUERY } from "../lib/selectionInput";
 
-// 入力欄の確認画面（宛先を外す・チャットを移る・宛先を置き換える・引用の注意）
+// 入力欄の確認画面（チャットを移る・引用の注意）
 export type ComposeDialog =
   | { kind: "confirm"; message: string; confirmLabel: string; cancelLabel?: string; onConfirm: () => void; onCancel?: () => void }
   // Gmail の下書きとこの画面の入力の両方が書き換えられた：どちらを残すか（閉じたら決めずに残す）

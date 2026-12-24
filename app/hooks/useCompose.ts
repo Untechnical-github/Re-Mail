@@ -216,7 +216,7 @@ export function useCompose({
     setRecipients(withRecipientRole(effectiveRecipients, address, role));
   };
 
-  // チップを押したとき：確認を挟んで外す。相手が外れて移ることになるときは、移る確認だけを出す
+  // チップを押したとき：そのまま外す。相手が外れて移ることになるときは、移る確認だけを出す
   const removeComposeRecipient = (address: string) => {
     const room = selectedSender;
     if (!room) return;
@@ -225,17 +225,11 @@ export function useCompose({
     if (!removed) return;
     const next = effectiveRecipients.filter(r => r.address.toLowerCase() !== key);
     if (!chatConfigs[room]?.isGroup && excludesPartner(next, partnerAddressOf(room))) { askMoveForRecipients(next); return; }
-    setComposeDialog({
-      kind: "confirm",
-      message: `${displayRecipientName(removed)}を宛先から外しますか？`,
-      confirmLabel: "外す",
-      cancelLabel: "やめる",
-      onConfirm: () => setRecipients(next),
-    });
+    setRecipients(next);
   };
 
   // 返信元を選ぶ。自分と相手以外の宛先があるメールなら宛先画面を開き、入力欄の上で「返信」「全員に返信」を選んでもらう（初期は「返信」）。
-  // それ以外は「返信」の宛先に置き換える。宛先を自分で変えていたときは、置き換える前に確かめる（宛先画面を開くときは、画面で決定するまで置き換えない）
+  // それ以外は「返信」の宛先に置き換える。宛先を自分で変えていて「返信」の宛先と違うときも宛先画面を開く（選択は出さない。画面で決定するまで置き換えない）
   // 返信元のメールを取り、入力欄に引用を入れる（純正と同じ「本文 → 引用 → 署名」）。取れなかったら知らせ、送る前にもう一度取りにいく
   const insertQuoteFor = async (m: Email, room: RoomKeyStr) => {
     const original = await fetchOriginalFull(m, roomAccountEmail(room));
@@ -292,13 +286,9 @@ export function useCompose({
         return;
       }
       if (customizedAtClick && recipientsKey(recipientsAtClick) !== recipientsKey(choices.reply)) {
-        setComposeDialog({
-          kind: "confirm",
-          message: "宛先を置き換えます。自分で足した人は外れます。",
-          confirmLabel: "置き換える",
-          cancelLabel: "やめる",
-          onConfirm: () => apply(choices.reply),
-        });
+        // 第三者がいないので返信／全員に返信の選択は出さず、宛先画面を確認の代わりにする（決定まで置き換えない。× なら自分の宛先のまま）
+        setReplyOptions(null);
+        setReplyScreenRequest({ room, messageId: m.id, initial: choices.reply });
         return;
       }
       apply(choices.reply);

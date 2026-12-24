@@ -179,7 +179,7 @@ export default function Home() {
     </SheetPage>
   </Sheet>
 )}
-{/* 入力欄の確認画面（宛先を外す・チャットを移る・宛先を置き換える・引用の注意） */}
+{/* 入力欄の確認画面（チャットを移る・引用の注意） */}
 {state.composeDialog && (() => {
   const d = state.composeDialog;
   const close = () => actions.setComposeDialog(null);
