@@ -16,8 +16,8 @@ function actionableInBoxes(app: MailAppHook, flow: ActionFlow): Email[] {
 
 // 削除の確認（ほかのモーダルと共通。2026-12-16。× は常に出し、主ボタンは中央。設定・検索の中では ← でこの確認だけを閉じ、× で全体を閉じる。
 // closeSelfOnly のときは × でもこの確認だけを閉じ、下の設定は残す＝フィルター削除。2026-12-17）
-export function DeleteConfirmModal({ open, title = "削除の確認", message, onClose, onDelete, closeSelfOnly = false }: {
-  open: boolean; title?: string; message: string; onClose: () => void; onDelete: () => void; closeSelfOnly?: boolean;
+export function DeleteConfirmModal({ open, title, message, onClose, onDelete, closeSelfOnly = false }: {
+  open: boolean; title: string; message: string; onClose: () => void; onDelete: () => void; closeSelfOnly?: boolean;
 }) {
   return (
     <SubSheet open={open} onClose={onClose} label={title} z="z-[70]" closeSelfOnly={closeSelfOnly}
@@ -32,7 +32,7 @@ export function ConfirmDeleteModal({ app, flow }: { app: MailAppHook; flow: Acti
   // 対象はゴミ箱にないメール（送ったメールも 2026-12-14 から削除できる。場所の分け方は getFindBarBoxKey）。チャットは選択画面で選んだ場所だけ
   const liveEmails = actionableInBoxes(app, flow).filter(e => !isActionBoxRestricted("delete", getFindBarBoxKey(e)));
   return (
-    <SheetPage title="削除の確認" {...flow.nav}
+    <SheetPage title="メールを削除" {...flow.nav}
       footer={<SheetFooter><Button variant="danger" disabled={liveEmails.length === 0} onClick={flow.run}>削除する</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 mb-0 leading-relaxed">{moveConfirmText(liveEmails, "ゴミ箱")}</p>
     </SheetPage>
@@ -45,7 +45,7 @@ export function ConfirmArchiveModal({ app, flow }: { app: MailAppHook; flow: Act
   const archivable = actionableInBoxes(app, flow).filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e)));
 
   return (
-    <SheetPage title="アーカイブ" {...flow.nav}
+    <SheetPage title="メールをアーカイブ" {...flow.nav}
       footer={<SheetFooter><Button disabled={archivable.length === 0} onClick={flow.run}>アーカイブする</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 mb-0 leading-relaxed">{moveConfirmText(archivable, "アーカイブ")}</p>
     </SheetPage>
@@ -66,7 +66,7 @@ function ChatArchiveConfirm({ app, flow }: { app: MailAppHook; flow: ActionFlow 
   const archivable = actionableInBoxes(app, flow).filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e)));
   const run = () => { if (all) { flow.finish(); void app.actions.archiveChats(rooms, future); } else flow.run(); };
   return (
-    <SheetPage title="チャットをアーカイブ" {...flow.nav}
+    <SheetPage title="メールをアーカイブ" {...flow.nav}
       footer={<SheetFooter><Button disabled={!all && archivable.length === 0} onClick={run}>アーカイブする</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 mb-3 leading-relaxed">{moveConfirmText(archivable, "アーカイブ")}</p>
       {all && (

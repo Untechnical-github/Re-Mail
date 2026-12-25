@@ -53,7 +53,7 @@ const SEARCH_BODY_LIMIT = 100;
 // 取り込み（相手の名前・アドレスは差出人・宛先を探してチャットを作る）、手元の判定で絞り直す。
 // 場所の選択・確認の段の名前（シートの読み上げ用。見出しは中の画面が出す）
 const STEP_LABEL: Partial<Record<ActionStep["type"], string>> = {
-  categorized_action_select: "場所の選択", confirm_delete: "削除の確認", confirm_archive: "アーカイブ", confirm_unarchive: "アーカイブを解除",
+  categorized_action_select: "場所の選択", confirm_delete: "メールを削除", confirm_archive: "メールをアーカイブ", confirm_unarchive: "アーカイブを解除",
 };
 
 export function SearchModal({ app, page = false, navHidden = false, onOpenChat, talkOpen = false, legacy = false, onShowBars }: { app: MailAppHook; page?: boolean; legacy?: boolean; navHidden?: boolean; onOpenChat?: (room: RoomKeyStr) => void; talkOpen?: boolean; onShowBars?: () => void }) {

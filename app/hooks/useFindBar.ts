@@ -329,6 +329,7 @@ export function useFindBar({
       if (otherRoom) {
         setComposeDialog({
           kind: "confirm",
+          title: "チャットを移動",
           message: `このメールはこのチャットにはありません。${partnerLabel(otherRoom)}のチャットに移動しますか？`,
           confirmLabel: "移動",
           cancelLabel: "やめる",

@@ -80,7 +80,7 @@ import { MOUSE_QUERY } from "../lib/selectionInput";
 
 // 入力欄の確認画面（チャットを移る・引用の注意）
 export type ComposeDialog =
-  | { kind: "confirm"; message: string; confirmLabel: string; cancelLabel?: string; onConfirm: () => void; onCancel?: () => void }
+  | { kind: "confirm"; title?: string; message: string; confirmLabel: string; cancelLabel?: string; onConfirm: () => void; onCancel?: () => void }
   // Gmail の下書きとこの画面の入力の両方が書き換えられた：知らせて比べて見せる（閉じたら入力を残して同期を再開する）
   | { kind: "draftConflict"; gmail: { preview: string; date: number }; local: { preview: string; date: number }; onDismiss: () => void }
   // 同じ相手への Gmail の下書きが複数あるときに選ぶ（onDelete は入力欄に出していない下書きを消す）

@@ -182,7 +182,7 @@ export function CategorizedActionSelect({ app, flow }: { app: MailAppHook; flow:
   if (moveConfirm) {
     const movable = checkedBoxes.filter(key => !isBoxRestricted(boxOf(key)));
     return (
-      <SheetPage title="移動" {...flow.nav}
+      <SheetPage title="メールを移動" {...flow.nav}
         footer={<SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{`移動する (${totalCheckedCount}件)`}</Button></SheetFooter>}>
         {movable.map((key, i) => {
           const box = boxOf(key);

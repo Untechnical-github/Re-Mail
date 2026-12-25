@@ -170,9 +170,9 @@ export default function Home() {
 <AttachmentModal app={app} />
 {state.replyNotFoundToast && <Toast>このメールは存在しません</Toast>}
 {state.sendConfirm && (
-  <Sheet page z="z-[90]" label="送信の確認" onClose={() => actions.setSendConfirm(null)}>
-    <SheetPage title="送信の確認" onClose={() => actions.setSendConfirm(null)}
-      footer={<SheetFooter><Button onClick={() => { void state.sendConfirm?.resend(); }}>{state.sendConfirm.actionLabel || "再送する"}</Button></SheetFooter>}>
+  <Sheet page z="z-[90]" label="送信エラー" onClose={() => actions.setSendConfirm(null)}>
+    <SheetPage title="送信エラー" onClose={() => actions.setSendConfirm(null)}
+      footer={<SheetFooter><Button variant="ghost" onClick={() => actions.setSendConfirm(null)}>{state.sendConfirm.actionLabel === "送る" ? "送らない" : "再送しない"}</Button><Button onClick={() => { void state.sendConfirm?.resend(); }}>{state.sendConfirm.actionLabel || "再送する"}</Button></SheetFooter>}>
       <p className="text-sm text-fg-2 leading-relaxed">{state.sendConfirm.message}</p>
     </SheetPage>
   </Sheet>
@@ -185,7 +185,7 @@ export default function Home() {
   return (
     <Sheet page z="z-[90]" label="確認" onClose={dismiss}>
         {d.kind === "confirm" ? (
-          <SheetPage title="確認" onClose={dismiss}
+          <SheetPage title={d.title ?? "確認"} onClose={dismiss}
             footer={
               <SheetFooter>
                 {d.cancelLabel && d.cancelLabel !== "やめる" && <Button variant="ghost" onClick={() => { close(); d.onCancel?.(); }}>{d.cancelLabel}</Button>}
@@ -195,7 +195,7 @@ export default function Home() {
             <p className="text-sm text-fg-2 leading-relaxed">{d.message}</p>
           </SheetPage>
         ) : d.kind === "draftConflict" ? (
-          <SheetPage title="確認" onClose={dismiss}>
+          <SheetPage title="下書きを選択" onClose={dismiss}>
             <h3 className="text-base font-bold text-fg mb-2">この下書きは別の場所でも変更されました</h3>
             {([["Gmail の下書き", d.gmail], ["この画面の入力", d.local]] as const).map(([label, v]) => (
               <div key={label} className="bg-surface rounded-xl p-3 mb-2">

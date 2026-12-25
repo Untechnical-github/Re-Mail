@@ -307,7 +307,7 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
       {editing !== null && (
         <TabEditModal app={app} tab={editing === "new" ? null : editing} onClose={() => setEditing(null)} />
       )}
-      <DeleteConfirmModal closeSelfOnly open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
+      <DeleteConfirmModal title="タブを削除" closeSelfOnly open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
         message={deleteTarget ? "このタブを削除します。" : ""}
         onDelete={() => { if (deleteTarget) app.actions.deleteTab(deleteTarget.id); }} />
     </>

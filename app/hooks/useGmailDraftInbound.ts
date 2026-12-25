@@ -580,6 +580,7 @@ export function useGmailDraftInbound({
     const reopen = (rest: GmailDraftMeta[]) => openPicker(room, rest);
     setComposeDialog({
       kind: "confirm",
+      title: "下書きを削除",
       message: "この下書きを削除します。",
       confirmLabel: "削除する",
       onCancel: () => reopen(list),
@@ -609,6 +610,7 @@ export function useGmailDraftInbound({
       if (!local) return;
       setComposeDialog({
         kind: "confirm",
+        title: "下書きを削除",
         message: "この下書きを削除します。",
         confirmLabel: "削除する",
         onCancel: () => openPicker(room, list),

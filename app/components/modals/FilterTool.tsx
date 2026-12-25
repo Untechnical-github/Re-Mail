@@ -617,10 +617,10 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
         </button>
       )}
       {renderEditor()}
-      <DeleteConfirmModal closeSelfOnly open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
+      <DeleteConfirmModal title="フィルターを削除" closeSelfOnly open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
         message={deleteTarget ? "このフィルターを削除します。" : ""}
         onDelete={() => { if (deleteTarget) void deleteFromList(deleteTarget.account, deleteTarget.id); }} />
-      <DeleteConfirmModal closeSelfOnly open={!!deleteLegacy} onClose={() => setDeleteLegacy(null)}
+      <DeleteConfirmModal title="フィルターを削除" closeSelfOnly open={!!deleteLegacy} onClose={() => setDeleteLegacy(null)}
         message={deleteLegacy ? "このフィルターを削除します。" : ""}
         onDelete={() => { if (deleteLegacy) void app.actions.deleteChatConfigByRoomKey(deleteLegacy.room); }} />
     </>

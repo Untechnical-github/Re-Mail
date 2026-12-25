@@ -180,6 +180,7 @@ export function useCompose({
     if (!room || !target) return;
     setComposeDialog({
       kind: "confirm",
+      title: "チャットを移動",
       message: `${partnerLabel(room)}が宛先にないので、このチャットからは送れません。${displayRecipientName(target)}のチャットに移動しますか？`,
       confirmLabel: "移動",
       cancelLabel: "やめる",

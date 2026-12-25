@@ -63,7 +63,7 @@ export function LabelSettings({ app, account }: { app: MailAppHook; account: str
       <AddFab label="ラベルを追加" onClick={() => setAdding(true)} />
       {adding && <LabelAddModal app={app} account={account} onClose={() => setAdding(false)} />}
       {editing && <LabelRenameModal app={app} account={editing.account} label={editing.label} onClose={() => setEditing(null)} />}
-      <DeleteConfirmModal closeSelfOnly open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
+      <DeleteConfirmModal title="ラベルを削除" closeSelfOnly open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
         message={deleteTarget ? "このラベルを削除します。" : ""}
         onDelete={() => { if (deleteTarget) void deleteNow(deleteTarget.account, deleteTarget.label); }} />
     </>

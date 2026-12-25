@@ -54,7 +54,7 @@ export function ContactGroupSettings({ app, account }: { app: MailAppHook; accou
       {usable && <AddFab label="連絡先のラベルを追加" onClick={() => setAdding(true)} />}
       {adding && <ContactGroupEditModal app={app} account={account} group={null} onClose={() => setAdding(false)} />}
       {editing && <ContactGroupEditModal app={app} account={account} group={editing} onClose={() => setEditing(null)} />}
-      <DeleteConfirmModal closeSelfOnly open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
+      <DeleteConfirmModal title="連絡先のラベルを削除" closeSelfOnly open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
         message={deleteTarget ? "この連絡先ラベルを削除します。" : ""}
         onDelete={() => { if (deleteTarget) void deleteNow(deleteTarget); }} />
     </>
