@@ -582,7 +582,6 @@ export function useGmailDraftInbound({
       kind: "confirm",
       message: "この下書きを削除します。",
       confirmLabel: "削除する",
-      cancelLabel: "戻る",
       onCancel: () => reopen(list),
       onConfirm: () => {
         void (async () => {
@@ -612,7 +611,6 @@ export function useGmailDraftInbound({
         kind: "confirm",
         message: "この下書きを削除します。",
         confirmLabel: "削除する",
-        cancelLabel: "戻る",
         onCancel: () => openPicker(room, list),
         onConfirm: () => {
           void core.enqueueTask(async () => {
