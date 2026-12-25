@@ -260,6 +260,13 @@ export function useGmailDraftInbound({
       if (core.isOpen(room) && link.fromGmail) core.setLink(room, { ...link, fromGmail: undefined });
     }, 700);
   };
+  // 開いていないあいだに衝突したチャットは、開いたときに選ぶ画面を出す
+  useEffect(() => {
+    const room = selectedSender;
+    if (!room || draftReadyRoom !== room || !core.conflictRoomsRef.current.has(room)) return;
+    askConflict(room);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたチャットの下書きを読み終えたときだけ
+  }, [selectedSender, draftReadyRoom]);
   // Gmail から読み込んだ下書きのチャットを開いたときも同じ
   useEffect(() => {
     const room = selectedSender;
@@ -333,14 +340,26 @@ export function useGmailDraftInbound({
         local: { preview: shortPreview(composeBodyText(local.content.html)), date: nowMs() },
         onUseGmail: () => { void takeGmailVersion(room); },
         onUseLocal: () => { void keepLocalVersion(room); },
+        onDismiss: () => { void dismissConflict(room); },
       });
     });
   };
   const raiseConflict = (room: string, meta: GmailDraftMeta) => {
     conflictMetaRef.current.set(room, meta);
     core.conflictRoomsRef.current.add(room);
-    core.setNotice(room, { text: "この下書きは別の場所でも変更されました", actionLabel: "どちらを残すか選ぶ", onAction: () => askConflict(room) });
+    // 入力欄の上には出さず、必ず選ぶ画面を出す（開いていないチャットは、次に開いたときに出す：下の effect）
     if (core.isOpen(room)) askConflict(room);
+  };
+  // 選ばずに閉じた：入力は消さず、衝突を解いて同期を再開する。Gmail の今の版を土台にし、入力欄を操作したときだけ上書きする
+  const dismissConflict = async (room: string) => {
+    const meta = conflictMetaRef.current.get(room);
+    conflictMetaRef.current.delete(room);
+    core.conflictRoomsRef.current.delete(room);
+    core.setNotice(room, null);
+    if (!meta) return;
+    const local = await localOf(room);
+    if (!local) return;
+    core.setLink(room, { ...local.link, draftId: meta.draftId, messageId: meta.messageId, syncedFingerprint: draftFingerprint(local.content), fromGmail: undefined });
   };
   const takeGmailVersion = async (room: string) => {
     const meta = conflictMetaRef.current.get(room);

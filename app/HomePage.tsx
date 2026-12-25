@@ -183,7 +183,7 @@ export default function Home() {
 {state.composeDialog && (() => {
   const d = state.composeDialog;
   const close = () => actions.setComposeDialog(null);
-  const dismiss = () => { if (d.kind === "confirm") d.onCancel?.(); close(); };
+  const dismiss = () => { if (d.kind === "confirm") d.onCancel?.(); else if (d.kind === "draftConflict") d.onDismiss(); close(); };
   return (
     <Sheet page z="z-[90]" label="確認" onClose={dismiss}>
         {d.kind === "confirm" ? (

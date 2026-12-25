@@ -27,7 +27,6 @@ const NOTICE = {
   noSendAs: "署名と差出人の設定を読み込めないため Gmail に保存できていません（この端末には残っています）",
   tooLarge: "添付ファイルと本文中の画像が25MBを超えるため、Gmail の下書きには保存していません（この端末には残っています）",
   tooLong: "本文が長すぎるため、Gmail の下書きには保存していません（この端末には残っています）",
-  conflict: "この下書きは別の場所でも変更されたため、Gmail に上書きしていません（この端末には残っています）",
   gone: "この下書きは Gmail で送信または削除されました。入力中の内容は残っています",
   attachments: "下書きの添付ファイルを取得できなかったため、Gmail に保存しませんでした（この端末には残っています）",
   attachmentsGone: "Gmail の下書きにあった添付ファイルを取り出せないため、Gmail に保存できません。その添付を × で外して、必要なら付け直してください（この端末には残っています）",
@@ -168,7 +167,7 @@ export function useGmailDraftSync({
       setNotice(room, NOTICE.gone);
       return;
     }
-    if (error === "DRAFT_CONFLICT") { setNotice(room, NOTICE.conflict); onConflictRef.current?.(room); return; }
+    if (error === "DRAFT_CONFLICT") { onConflictRef.current?.(room); return; }
     if (error === "DRAFT_ATTACHMENTS_FAILED") {
       // 409 は、添付を取り出す Gmail の下書きがもう無い（取り直せない）。外して付け直してもらう
       setNotice(room, status === 409 ? NOTICE.attachmentsGone : NOTICE.attachments);

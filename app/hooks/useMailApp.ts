@@ -82,7 +82,7 @@ import { MOUSE_QUERY } from "../lib/selectionInput";
 export type ComposeDialog =
   | { kind: "confirm"; message: string; confirmLabel: string; cancelLabel?: string; onConfirm: () => void; onCancel?: () => void }
   // Gmail の下書きとこの画面の入力の両方が書き換えられた：どちらを残すか（閉じたら決めずに残す）
-  | { kind: "draftConflict"; gmail: { preview: string; date: number }; local: { preview: string; date: number }; onUseGmail: () => void; onUseLocal: () => void }
+  | { kind: "draftConflict"; gmail: { preview: string; date: number }; local: { preview: string; date: number }; onUseGmail: () => void; onUseLocal: () => void; onDismiss: () => void }
   // 同じ相手への Gmail の下書きが複数あるときに選ぶ（onDelete は入力欄に出していない下書きを消す）
   | { kind: "draftPicker"; items: DraftChoice[]; onPick: (key: string) => void; onDelete: (key: string) => void };
 
