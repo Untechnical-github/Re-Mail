@@ -173,13 +173,11 @@ export default function Home() {
   <Sheet page z="z-[90]" label="送信の確認" onClose={() => actions.setSendConfirm(null)}>
     <SheetPage title="送信の確認" onClose={() => actions.setSendConfirm(null)}
       footer={<SheetFooter><Button onClick={() => { void state.sendConfirm?.resend(); }}>{state.sendConfirm.actionLabel || "再送する"}</Button></SheetFooter>}>
-      <p className="text-sm text-fg-2 leading-relaxed flex items-start gap-1.5">
-        <WarningIcon className="w-4 h-4 flex-shrink-0 mt-0.5 text-danger-fg" /> {state.sendConfirm.message}
-      </p>
+      <p className="text-sm text-fg-2 leading-relaxed">{state.sendConfirm.message}</p>
     </SheetPage>
   </Sheet>
 )}
-{/* 入力欄の確認画面（チャットを移る・引用の注意） */}
+{/* 入力欄の確認画面（チャットを移動・引用の注意） */}
 {state.composeDialog && (() => {
   const d = state.composeDialog;
   const close = () => actions.setComposeDialog(null);
@@ -197,25 +195,17 @@ export default function Home() {
             <p className="text-sm text-fg-2 leading-relaxed">{d.message}</p>
           </SheetPage>
         ) : d.kind === "draftConflict" ? (
-          <SheetPage title="確認" onClose={dismiss}
-            footer={
-              <SheetFooter>
-                <Button variant="secondary" onClick={() => { close(); d.onUseLocal(); }}>Re:Mail</Button>
-                <Button onClick={() => { close(); d.onUseGmail(); }}>Gmail</Button>
-              </SheetFooter>
-            }>
-            <h3 className="text-base font-bold text-fg mb-2">この下書きは別の場所でも変更されました。どちらを残しますか？</h3>
+          <SheetPage title="確認" onClose={dismiss}>
+            <h3 className="text-base font-bold text-fg mb-2">この下書きは別の場所でも変更されました</h3>
             {([["Gmail の下書き", d.gmail], ["この画面の入力", d.local]] as const).map(([label, v]) => (
               <div key={label} className="bg-surface rounded-xl p-3 mb-2">
                 <div className="text-xs font-bold text-fg-3 mb-1">{label}<span className="ml-2 font-normal text-faint">{new Date(v.date).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</span></div>
                 <div className="text-xs text-muted break-words">{v.preview || "（本文なし）"}</div>
               </div>
             ))}
-            <p className="text-[11px] text-faint">「Gmail」にしても、今の入力は1度だけ「元に戻す」で戻せます</p>
           </SheetPage>
         ) : (
-          <SheetPage title="下書きを選ぶ" onClose={dismiss}>
-            <p className="text-xs text-muted mb-3">選んだ下書きを入力欄に出します。ほかの下書きは Gmail の下書きとして残ります</p>
+          <SheetPage title="下書きを選択" onClose={dismiss}>
             {d.items.map(it => (
               <div key={it.key} className="flex items-center mb-2 rounded-xl bg-surface overflow-hidden">
                 <button onClick={() => { close(); d.onPick(it.key); }} className="flex-1 min-w-0 text-left p-3 transition hover:bg-hover">

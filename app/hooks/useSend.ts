@@ -274,9 +274,9 @@ export function useSend({
     const v = await postDraftSendApi(payload, draft.draftId, draft.withContent, draft.messageId, draft.expectMessageId, trace);
     if (v.kind === "sent") { onSent(v); return false; }
     if (v.kind === "conflict") {
-      // 読み直しで、書き換えていない入力は最新の中身に入れ替わり、書き換えている入力には「どちらを残すか」を聞く
+      // 読み直しで、書き換えていない入力は最新の中身に入れ替わり、書き換えている入力には衝突の画面を出す
       showErrorToast(draft.withContent
-        ? "この下書きは Gmail でも書き換えられていたため、送信しませんでした。どちらを残すか選んでから、もう一度送ってください。本文は入力欄に残っています。"
+        ? "この下書きは Gmail でも書き換えられていたため、送信しませんでした。画面を閉じて内容を確かめてから、もう一度送ってください。本文は入力欄に残っています。"
         : "この下書きは Gmail で書き換えられていたため、送信しませんでした。最新の下書きを読み込みますので、内容を確かめてからもう一度送ってください。");
       return true;
     }
@@ -304,7 +304,7 @@ export function useSend({
     gmailDrafts.forgetLink(draft.room);
     setSendConfirm({
       message: v.kind === "askNew"
-        ? "この下書きは別の場所で削除されたか、送信済みです。本文は入力欄に残っています。新しいメールとして送りますか？"
+        ? "この下書きは別の場所で削除されたか、送信済みです。新しいメールとして送りますか？"
         : "送信できたか確認できませんでした。Gmail の送信済みを確認してから、必要なら再送してください。",
       actionLabel: v.kind === "askNew" ? "送る" : undefined,
       resend: async () => {

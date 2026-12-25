@@ -3,7 +3,7 @@ import type { RoomKeyStr } from "../../lib/roomKey";
 import { isShownEmail } from "../../lib/visibleBoxes";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
-import type { ModalState } from "../../types/mail";
+import type { ActionFlow } from "./actionFlow";
 import type { MoveGroup } from "../../lib/mailboxOps";
 import { Button, Checkbox, RadioGroup, SheetFooter, SheetPage } from "../kit";
 import { BOX_KEY_TO_LABEL, getFindBarBoxKey } from "../../lib/filterMatch";
@@ -11,14 +11,16 @@ import { BOX_SELECTION_SEP, boxSelectionKey } from "../../lib/boxSummary";
 
 // 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル。
 // 選択肢は他の画面と同じ共通部品（Checkbox・RadioGroup）を枠で囲まずに並べる（∨の欄のカードに入れない。2026-12-25 本人指示）。
-// 移動はアーカイブ・削除と同じく確認画面を挟み、確認画面では移動先だけを選べる（場所は文字で出すだけ）
-export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
+// 移動はアーカイブ・削除と同じく確認画面を挟み、確認画面では移動先だけを選べる（場所は文字で出すだけ）。
+// 一覧・トークと検索の結果で同じ部品・同じ流れ（行き来と実行は flow。actionFlow.ts）
+export function CategorizedActionSelect({ app, flow }: { app: MailAppHook; flow: ActionFlow }) {
+  const { modal } = flow;
   const action = modal.action as "archive" | "delete" | "move";
   const targetMode = modal.targetMode as "chat" | "msg";
   const targets = modal.targets as string[];
 
   const { groupedEmails } = app.computed;
-  const { setModal, setSelectedIds, safeBack, executeBatchMove, roomAccountEmail } = app.actions;
+  const { roomAccountEmail } = app.actions;
   const { revealedCrossPrompts, visibleBoxes, linkedAccounts } = app.state;
   const mainEmail: string = app.auth?.session?.user?.email || "";
 
@@ -54,6 +56,8 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   const boxCounts: Record<string, number> = {};
   const boxChatIds: Record<string, string[]> = {};
   const boxMsgIds: Record<string, string[]> = {};
+  // メールの対象（targets の1件）→ そのメールの写し（検索では targets がアカウント入りの印なので、移すときは写しの ID を使う）
+  const msgOf = new Map<string, Email>();
   const seenAccounts = new Set<string>();
 
   if (targetMode === "chat") {
@@ -72,8 +76,9 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   } else {
     targets.forEach(msgId => {
       // 開いているチャットのアカウントの写し（ID だけで引くと、同じ ID のほかのアカウントのメールの場所・アカウントで数えてしまう）
-      const msg = app.actions.messageCopy(msgId);
+      const msg = flow.msgCopy(msgId);
       if (!msg) return;
+      msgOf.set(msgId, msg);
       const account = msg.accountId || mainEmail;
       seenAccounts.add(account);
       const key = boxKey(account, getEmailBox(msg));
@@ -128,7 +133,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   const handleNext = () => {
     if (!canProceed) return;
     const filteredTargets = getFilteredTargets();
-    setSelectedIds(filteredTargets);
+    flow.setTargets(filteredTargets);
 
     if (action === "move" && !moveConfirm) { setMoveConfirm(true); return; }
     if (action === "move") {
@@ -142,7 +147,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
         const account = key.slice(0, key.lastIndexOf(KEY_SEP));
         const ids: string[] = [];
         if (targetMode === "msg") {
-          ids.push(...(boxMsgIds[key] || []));
+          (boxMsgIds[key] || []).forEach(t => { const m = msgOf.get(t); if (m) ids.push(m.id); });
         } else {
           (boxChatIds[key] || []).forEach((chatId: string) => {
             const emails = groupedEmails[chatId as RoomKeyStr] || [];
@@ -151,7 +156,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
         }
         if (ids.length > 0) groups.push({ ids, destination: dest, account });
       });
-      executeBatchMove(groups);
+      flow.move(groups);
       return;
     }
 
@@ -159,9 +164,9 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
     const allSelectable = allAvailableKeys.filter(key => !isBoxRestricted(boxOf(key)));
     const boxInfo = targetMode === "chat" ? { boxes: [...checkedBoxes], allBoxes: allSelectable.every(key => checkedBoxes.includes(key)) } : {};
     if (action === "archive") {
-      setModal({ type: "confirm_archive", targetMode, targets: filteredTargets, ...boxInfo });
+      flow.go({ type: "confirm_archive", targetMode, targets: filteredTargets, ...boxInfo });
     } else if (action === "delete") {
-      setModal({ type: "confirm_delete", targetMode, targets: filteredTargets, ...boxInfo });
+      flow.go({ type: "confirm_delete", targetMode, targets: filteredTargets, ...boxInfo });
     }
   };
 
@@ -177,7 +182,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   if (moveConfirm) {
     const movable = checkedBoxes.filter(key => !isBoxRestricted(boxOf(key)));
     return (
-      <SheetPage title="移動" onClose={safeBack}
+      <SheetPage title="移動" {...flow.nav}
         footer={<SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{`移動する (${totalCheckedCount}件)`}</Button></SheetFooter>}>
         {movable.map((key, i) => {
           const box = boxOf(key);
@@ -196,12 +201,9 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   }
 
   return (
-    <SheetPage title={actionTitle[action]} onClose={safeBack}
+    <SheetPage title={actionTitle[action]} {...flow.nav}
       footer={<SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{targetMode === "chat" ? "次へ" : `次へ (${totalCheckedCount}件)`}</Button></SheetFooter>}>
-      <p className="text-xs text-muted leading-relaxed mb-4 px-1">
-        {targetMode === "chat" ? "選択チャット内の読み込み済みメール" : "選択メッセージ"}を場所ごとに表示しています。対象にする場所を選んでください。
-      </p>
-
+      {/* 「〇〇を場所ごとに表示しています。対象にする場所を選んでください」の説明は出さない（2026-12-25 本人指示） */}
       {accounts.map((account, i) => {
         const boxesForAccount = availableKeysByAccount[account];
         if (boxesForAccount.length === 0) return null;

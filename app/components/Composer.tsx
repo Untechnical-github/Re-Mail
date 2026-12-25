@@ -167,7 +167,7 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                       title="ファイルを添付"
                       aria-label="ファイルを添付"
                       className="flex-shrink-0 w-tap h-tap rounded-full flex items-center justify-center text-muted hover:text-fg hover:bg-hover transition cursor-pointer"
-                      // 下書きを選ぶまでは、添付も先に「下書きを選ぶ」を出す（どの下書きに付けるかを決めてから）
+                      // 下書きを選ぶまでは、添付も先に「下書きを選択」を出す（どの下書きに付けるかを決めてから）
                       onPointerDown={pickFirst ? (e) => e.stopPropagation() : undefined}
                       onClick={(e) => { e.stopPropagation(); if (pickFirst) { e.preventDefault(); actions.openDraftPicker(); } }}
                     >
@@ -204,9 +204,9 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                         return true;
                       } : undefined}
                     />
-                    {/* 下書きが2つ以上あるあいだは中身を出さず、押したら「下書きを選ぶ」（入力欄は開かない。2026-12-19 本人指示） */}
+                    {/* 下書きが2つ以上あるあいだは中身を出さず、押したら「下書きを選択」（入力欄は開かない。2026-12-19 本人指示） */}
                     {pickFirst && (
-                      <button type="button" aria-label="下書きを選ぶ" className="absolute inset-0 w-full text-left px-4 text-[16px] text-faint truncate bg-sunken"
+                      <button type="button" aria-label="下書きを選択" className="absolute inset-0 w-full text-left px-4 text-[16px] text-faint truncate bg-sunken"
                         onPointerDown={(e) => e.stopPropagation()} onFocus={(e) => e.stopPropagation()}
                         onClick={(e) => { e.stopPropagation(); actions.openDraftPicker(); }}>
                         {`Message to ${actions.roomDisplayName(state.selectedSender!)}`}

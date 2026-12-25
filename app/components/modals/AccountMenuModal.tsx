@@ -1,6 +1,7 @@
 import { WarningIcon } from "../ui";
 import { Button, RowIcon, SettingsGroup, SettingsRow, SheetHeader } from "../kit";
 import type { MailAppHook } from "../../hooks/useMailApp";
+import { LogoutConfirm } from "./ConfirmModals";
 
 // 「すべてのアカウントからログアウト」の確認中を表す logoutConfirm の値（メールアドレスにはならない文字）
 export const LOGOUT_ALL_CONFIRM = "*";
@@ -38,12 +39,7 @@ export function AccountMenuModal({ app, logoutConfirm, setLogoutConfirm }: { app
                 </div>
               </div>
               <div className="flex items-center gap-1 flex-shrink-0">
-                {logoutConfirm === a ? (
-                  <>
-                    <Button size="sm" variant="danger" onClick={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }}>はい</Button>
-                    <Button size="sm" variant="secondary" onClick={() => setLogoutConfirm(null)}>いいえ</Button>
-                  </>
-                ) : (
+                {logoutConfirm !== a && (
                   <>
                     {needsReauth && (
                       <Button size="sm" variant="secondary" className="text-pin"
@@ -59,8 +55,10 @@ export function AccountMenuModal({ app, logoutConfirm, setLogoutConfirm }: { app
                 )}
               </div>
             </div>
+            {/* ログアウトの確認は設定と同じ部品（ConfirmModals.tsx の LogoutConfirm。2026-12-25 本人指示） */}
             {logoutConfirm === a && (
-              <div className="text-xs text-muted mt-1.5">このアカウントをログアウトします。</div>
+              <LogoutConfirm pad="pt-2" message="このアカウントをログアウトします。"
+                onYes={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }} onNo={() => setLogoutConfirm(null)} />
             )}
             {needsReauth && logoutConfirm !== a && (
               <div className="text-xs text-pin mt-1.5">
@@ -77,13 +75,8 @@ export function AccountMenuModal({ app, logoutConfirm, setLogoutConfirm }: { app
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
         onClick={() => { window.location.href = "/api/accounts/connect"; }} />
       {logoutConfirm === LOGOUT_ALL_CONFIRM ? (
-        <div className="px-4 py-3">
-          <div className="text-xs text-muted mb-2">{accounts.length > 1 ? "すべてのアカウントをログアウトします。" : "このアカウントをログアウトします。"}</div>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="danger" onClick={() => { setLogoutConfirm(null); void app.actions.logoutAll(); }}>はい</Button>
-            <Button size="sm" variant="secondary" onClick={() => setLogoutConfirm(null)}>いいえ</Button>
-          </div>
-        </div>
+        <LogoutConfirm message={accounts.length > 1 ? "すべてのアカウントをログアウトします。" : "このアカウントをログアウトします。"}
+          onYes={() => { setLogoutConfirm(null); void app.actions.logoutAll(); }} onNo={() => setLogoutConfirm(null)} />
       ) : (
         <SettingsRow icon={<RowIcon name="logout" color="red" />} danger chevron={false}
           title={accounts.length > 1 ? "すべてのアカウントからログアウト" : "ログアウト"}

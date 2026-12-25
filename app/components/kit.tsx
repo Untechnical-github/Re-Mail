@@ -400,6 +400,20 @@ export function SubSheet({ open, onClose, label, footer, children, z = "z-[60]",
   );
 }
 
+// 画面の上に重ねる1段（SubSheet と同じ行き来）。中身が自分で SheetPage を持つとき（場所の選択・確認の流れ。modals/actionFlow.ts）に使い、
+// 見出しの ← ／ × は children に渡す。hidden のときは出さないが、端末の「戻る」の履歴は持ったまま（上の段を閉じたら戻ってくる）
+export function StepSheet({ label, onBack, hidden = false, children, z = "z-[60]" }: { label: string; onBack: () => void; hidden?: boolean; children: (nav: { onBack?: () => void; onClose?: () => void }) => ReactNode; z?: string }) {
+  const nav = useSubSheetNav(onBack);
+  const parentNav = useContext(SheetNavContext);
+  useBackCloses(true, onBack, !!parentNav);
+  const subNav = parentNav?.page ? { onBack } : nav;
+  return (
+    <SheetNavContext.Provider value={parentNav ? { ...parentNav, columnHeader: undefined, appHeader: false, floatBars: false, legacyPage: false } : parentNav}>
+      <Sheet open={!hidden} onClose={onBack} label={label} z={z} page>{children(subNav)}</Sheet>
+    </SheetNavContext.Provider>
+  );
+}
+
 // 1行の入力欄の見た目（どの画面の入力欄もこれに揃える。高さ48px・文字16px・丸い形・フォーカスの輪。2026-12-20 本人指示で全入力欄を同じ形・同じ高さに）。
 // FIELD_SHAPE は幅を決めない形だけ（数の欄など幅の狭い欄に使う）。FIELD_BOX は前後に文字・ラベルを置く欄の外枠で、中の input は FIELD_BOX_INPUT（枠なし・背景なし）。
 // placeholder の色は globals.css で全欄共通（画面側で指定しない）

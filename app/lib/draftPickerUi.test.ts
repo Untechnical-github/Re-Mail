@@ -4,20 +4,20 @@ import { readFileSync } from "node:fs";
 const read = (path: string) => readFileSync(path, "utf8");
 
 describe("下書きを選ぶ・作成ボタン・一覧の編集／削除アイコン（2026-12-19 本人指示）", () => {
-  it("「ほかに下書きが○件」は出さず、入力欄を開いても「下書きを選ぶ」を勝手には出さない", () => {
+  it("「ほかに下書きが○件」は出さず、入力欄を開いても「下書きを選択」を勝手には出さない", () => {
     expect(read("app/components/Composer.tsx")).not.toContain("ほかに下書きが");
     const app = read("app/hooks/useMailApp.ts");
     expect(app).not.toContain("openOthersOnCompose");
     expect(app).toContain("composeActive, composeDialogOpen: !!composeDialog,");
   });
 
-  it("下書きが2つ以上なら、選ぶまで入力欄に何も出さず、押したら入力欄を開かずに「下書きを選ぶ」（2026-12-19 20:10 本人指示）", () => {
+  it("下書きが2つ以上なら、選ぶまで入力欄に何も出さず、押したら入力欄を開かずに「下書きを選択」（2026-12-19 20:10 本人指示）", () => {
     const inbound = read("app/hooks/useGmailDraftInbound.ts");
     expect(inbound).toContain('if ((local && hasDraftText(local.content, room)) || othersWithText.length >= 2) setGate(');
     // 1つだけなら、そのまま入力欄に出す
     expect(inbound).toContain("pickDraft(room, othersWithText, othersWithText[0].draftId);");
     const composer = read("app/components/Composer.tsx");
-    expect(composer).toContain('aria-label="下書きを選ぶ"');
+    expect(composer).toContain('aria-label="下書きを選択"');
     expect(composer).toContain("onPointerDown={(e) => e.stopPropagation()} onFocus={(e) => e.stopPropagation()}");
     expect(composer).toContain("disabled={pickFirst ||");
     expect(read("app/HomePage.tsx")).toContain("const showComposeExtras = !state.draftPickerPending && (");

@@ -77,7 +77,7 @@ export function useGmailDraftSync({
     if (n) next[room] = n; else delete next[room];
     return next;
   });
-  // ほかで書き換えられて、どちらを残すか聞いているチャット（答えるまで Gmail に上書きしない）
+  // ほかで書き換えられて、衝突を知らせているチャット（閉じるまで Gmail に上書きしない）
   const conflictRoomsRef = useRef(new Set<string>());
   // 保存が 409（ほかで書き換えられた）になったとき（useGmailDraftInbound.ts が下書きを読み直して聞く）
   const onConflictRef = useRef<((room: string) => void) | null>(null);
@@ -434,7 +434,7 @@ export function useGmailDraftSync({
         const stale = plan.staleDraft;
         if (!stale) return;
         // 移り先のもとの下書きは、保存と同じ列で消す（並行に動くと競合になる）。移り先の入力は既定だったので、消しても入力は失われない。
-        // 純正で書き換えられていた（409）・消せなかったときは残す（次の読み直しで「下書きを選ぶ」に出る）
+        // 純正で書き換えられていた（409）・消せなかったときは残す（次の読み直しで「下書きを選択」に出る）
         void enqueueTask(async () => {
           const r = await post({ action: "draftDelete", accountEmail: accountOf(toRoom), draftId: stale.draftId, expectMessageId: stale.messageId });
           if (r.status !== 200 && r.status !== 409) logWarn("draft.carry.delete", { status: r.status ?? undefined, reason: r.data.reason || r.data.error });

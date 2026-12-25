@@ -34,3 +34,12 @@ export function inSelectedBoxes<T extends Partial<Email>>(emails: readonly T[], 
   const set = new Set(boxes);
   return emails.filter(e => set.has(boxSelectionKey(e.accountId || fallbackAccount, BOX_KEY_TO_LABEL[getFindBarBoxKey(e)])));
 }
+
+// アーカイブの解除の確認の文（「3件のメールを受信箱に移動します。」。受け取ったメールは受信箱、送ったメールは送信済みへ戻す
+// （archiveMove.ts の moveGroupsFor と同じ分け方）。0件の行き先は出さない。同じ ID のメールは1件に数える。2026-12-25 本人指示）
+export function unarchiveConfirmText(emails: readonly Partial<Email>[]): string {
+  const inbox = new Set<string>(), sent = new Set<string>();
+  for (const e of emails) (e.labelIds?.includes("SENT") ? sent : inbox).add(`${e.accountId ?? ""}\n${e.id ?? ""}`);
+  const parts = ([[inbox, "受信箱"], [sent, "送信済み"]] as const).filter(([s]) => s.size > 0).map(([s, name]) => `${s.size}件のメールを${name}に`);
+  return parts.length ? `${parts.join("、")}移動します。` : "";
+}

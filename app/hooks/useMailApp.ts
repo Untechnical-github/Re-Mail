@@ -81,8 +81,8 @@ import { MOUSE_QUERY } from "../lib/selectionInput";
 // 入力欄の確認画面（チャットを移る・引用の注意）
 export type ComposeDialog =
   | { kind: "confirm"; message: string; confirmLabel: string; cancelLabel?: string; onConfirm: () => void; onCancel?: () => void }
-  // Gmail の下書きとこの画面の入力の両方が書き換えられた：どちらを残すか（閉じたら決めずに残す）
-  | { kind: "draftConflict"; gmail: { preview: string; date: number }; local: { preview: string; date: number }; onUseGmail: () => void; onUseLocal: () => void; onDismiss: () => void }
+  // Gmail の下書きとこの画面の入力の両方が書き換えられた：知らせて比べて見せる（閉じたら入力を残して同期を再開する）
+  | { kind: "draftConflict"; gmail: { preview: string; date: number }; local: { preview: string; date: number }; onDismiss: () => void }
   // 同じ相手への Gmail の下書きが複数あるときに選ぶ（onDelete は入力欄に出していない下書きを消す）
   | { kind: "draftPicker"; items: DraftChoice[]; onPick: (key: string) => void; onDelete: (key: string) => void };
 
@@ -1302,7 +1302,7 @@ export function useMailApp() {
 
   // 選択したチャット・メールへの操作と、開いたら既読にする は useMailboxActions.ts
   const {
-    applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
+    applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, runConfirmedAction, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
     enterSelectionMode, exitSelectionMode, handleMenuBarClick, runChatAction, runMessageSwipeAction, handleBackgroundClick, toggleSelection,
   } = useMailboxActions({
     session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, labelOverridesRef,
@@ -1440,7 +1440,7 @@ export function useMailApp() {
       ensureContactTabMembers,
       contactMemberKey: contactGroups.contactMemberKey, loadContactGroups: contactGroups.loadContactGroups, loadContactMembers: contactGroups.loadContactMembers, searchContacts: contactGroups.searchContacts, loadContactCandidates: contactGroups.loadContactCandidates,
       createContactGroup: contactGroups.createContactGroup, renameContactGroup: contactGroups.renameContactGroup, deleteContactGroup: contactGroups.deleteContactGroup, modifyContactMembers: contactGroups.modifyContactMembers,
-      handleSend, addReplyAttachments, removeReplyAttachment, searchServerSide, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
+      handleSend, addReplyAttachments, removeReplyAttachment, searchServerSide, runConfirmedAction, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, backToChatList, exitChat, closeChat, exitAfterAction, enterSelectionMode, executeBatchMove,
 
       setChatCacheLimit,

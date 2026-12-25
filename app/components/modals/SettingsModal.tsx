@@ -12,6 +12,7 @@ import { ROLE_HINTS } from "../../lib/composeRecipients";
 import { senderChoiceKey } from "../../lib/ownAddresses";
 import { accountTabLabel } from "./shared";
 import { LOGOUT_ALL_CONFIRM } from "./AccountMenuModal";
+import { LogoutConfirm } from "./ConfirmModals";
 import { GmailAccountSettings, SendAsPage, VacationPage } from "./GmailAccountSettings";
 import { Button, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
 import { WarningIcon } from "../ui";
@@ -263,13 +264,8 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
                 </div>
               )}
               {logoutConfirm === a ? (
-                <div key={`${a}-logout`} className="px-4 py-3 text-center">
-                  <div className="text-xs text-muted mb-2">このアカウントをログアウトします。</div>
-                  <div className="flex items-center justify-center gap-2">
-                    <Button size="sm" variant="danger" onClick={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }}>はい</Button>
-                    <Button size="sm" variant="secondary" onClick={() => setLogoutConfirm(null)}>いいえ</Button>
-                  </div>
-                </div>
+                <LogoutConfirm key={`${a}-logout`} message="このアカウントをログアウトします。"
+                  onYes={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }} onNo={() => setLogoutConfirm(null)} />
               ) : (
                 <div key={`${a}-logout`} className="py-1.5 text-center">
                   <Button size="sm" variant="ghost" className="text-danger-fg" onClick={() => setLogoutConfirm(a)}>ログアウト</Button>
@@ -281,13 +277,8 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
             // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
             onClick={() => { window.location.href = "/api/accounts/connect"; }} />
           {logoutConfirm === LOGOUT_ALL_CONFIRM ? (
-            <div className="px-4 py-3 text-center">
-              <div className="text-xs text-muted mb-2">すべてのアカウントをログアウトします。</div>
-              <div className="flex items-center justify-center gap-2">
-                <Button size="sm" variant="danger" onClick={() => { setLogoutConfirm(null); void app.actions.logoutAll(); }}>はい</Button>
-                <Button size="sm" variant="secondary" onClick={() => setLogoutConfirm(null)}>いいえ</Button>
-              </div>
-            </div>
+            <LogoutConfirm message="すべてのアカウントをログアウトします。"
+              onYes={() => { setLogoutConfirm(null); void app.actions.logoutAll(); }} onNo={() => setLogoutConfirm(null)} />
           ) : (
             <SettingsRow icon={<RowIcon name="logout" color="red" />} danger chevron={false}
               title="すべてのアカウントからログアウト"

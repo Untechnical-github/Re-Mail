@@ -2,8 +2,8 @@
 // - 知る：起動したとき（アカウントごとに drafts.list を1回）と、差分同期で下書きが変わったときだけ一覧を取る。
 //   知らない・変わった下書きだけ中身を取る（同時に3件まで）
 // - 出す：To の最初（無ければ Cc、Bcc）の人との同じアカウント・同じ自分のアドレス（From）の個人チャット。無ければ下書きチャットを作る。
-//   入力欄が既定のままなら黙って入れ、何か書いてあれば「下書きを選ぶ」に並べる（入力欄を開いたときに出す）
-// - 両方で書き換えたら黙って上書きせず、どちらを残すか聞く。純正で送信・削除されたら入力欄を戻す
+//   入力欄が既定のままなら黙って入れ、何か書いてあれば「下書きを選択」に並べる（入力欄を開いたときに出す）
+// - 両方で書き換えたら黙って上書きせず、知らせて閉じるまで待つ。純正で送信・削除されたら入力欄を戻す
 // 中身は Gmail と画面のあいだを通すだけ（D1・ログに残さない）。HTML は入力欄に入れるときに安全化される（composeEditor.ts の load）
 import { gatedFetch } from "../lib/requestGate";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
@@ -35,7 +35,7 @@ type DraftFull = GmailDraftMeta & {
   attachments: { filename: string; mimeType: string; size: number }[];
 };
 
-// 「下書きを選ぶ」の一覧の1件（宛先・件名・本文の冒頭・日時）
+// 「下書きを選択」の一覧の1件（宛先・件名・本文の冒頭・日時）
 export type DraftChoice = { key: string; to: string; subject: string; preview: string; date: number };
 // 一覧の、入力欄が持っている下書き（隠している入力欄の中身）の key。ほかは Gmail の下書き ID
 const INPUT_KEY = "input";
@@ -104,13 +104,12 @@ export function useGmailDraftInbound({
   // 両方で書き換えられたチャットの、Gmail 側の下書き
   const conflictMetaRef = useRef(new Map<string, GmailDraftMeta>());
   // 「Gmail」で置き換える前の入力（「元に戻す」で1度だけ戻せる）
-  const undoRef = useRef(new Map<string, RoomContent>());
   // 今のアカウントごとの、知っている下書きのメッセージ ID（差分同期で消えたら一覧を取り直す）
   const knownMsgIdsRef = useRef(new Map<string, Set<string>>());
   const latest = useRef({ partnerRecipient, resolveDirectRoom, addDraftChat, draftOwnAddress });
   useEffect(() => { latest.current = { partnerRecipient, resolveDirectRoom, addDraftChat, draftOwnAddress }; });
-  // 下書きが2つ以上あるチャットは、選ぶまで入力欄に何も出さず、押したら「下書きを選ぶ」を出す（チャットを開くごと。リロードも含む。2026-12-19 本人指示）
-  // pending：入力欄を隠している。picking：「下書きを選ぶ」を出している。done：選んだ・閉じた・入力欄を使った（このチャットを開き直すまで出さない）
+  // 下書きが2つ以上あるチャットは、選ぶまで入力欄に何も出さず、押したら「下書きを選択」を出す（チャットを開くごと。リロードも含む。2026-12-19 本人指示）
+  // pending：入力欄を隠している。picking：「下書きを選択」を出している。done：選んだ・閉じた・入力欄を使った（このチャットを開き直すまで出さない）
   const [gate, setGate] = useState<{ room: string; status: "pending" | "picking" | "done" } | null>(null);
   const [gateOpenRoom, setGateOpenRoom] = useState<string | null>(selectedSender);
   if (gateOpenRoom !== selectedSender) { setGateOpenRoom(selectedSender); setGate(null); }
@@ -328,7 +327,7 @@ export function useGmailDraftInbound({
     core.setNotice(room, `この下書きは Gmail で送信または削除されました。入力中の内容は残っていますが、Gmail の下書きにあった添付ファイル（${lost.map(a => a.filename).join("、")}）は取り出せないため外しました。必要なら付け直してください`);
   };
 
-  // 両方で書き換えられた：どちらを残すか聞く（答えるまで Gmail には上書きしない）
+  // 両方で書き換えられた：知らせる（閉じるまで Gmail には上書きしない）
   const askConflict = (room: string) => {
     const meta = conflictMetaRef.current.get(room);
     if (!meta) return;
@@ -338,8 +337,6 @@ export function useGmailDraftInbound({
         kind: "draftConflict",
         gmail: { preview: shortPreview(meta.snippet), date: meta.internalDate },
         local: { preview: shortPreview(composeBodyText(local.content.html)), date: nowMs() },
-        onUseGmail: () => { void takeGmailVersion(room); },
-        onUseLocal: () => { void keepLocalVersion(room); },
         onDismiss: () => { void dismissConflict(room); },
       });
     });
@@ -360,44 +357,6 @@ export function useGmailDraftInbound({
     const local = await localOf(room);
     if (!local) return;
     core.setLink(room, { ...local.link, draftId: meta.draftId, messageId: meta.messageId, syncedFingerprint: draftFingerprint(local.content), fromGmail: undefined });
-  };
-  const takeGmailVersion = async (room: string) => {
-    const meta = conflictMetaRef.current.get(room);
-    if (!meta) return;
-    const before = await localOf(room);
-    conflictMetaRef.current.delete(room);
-    core.conflictRoomsRef.current.delete(room);
-    if ((await applyDraft(room, meta)) !== "ok") { core.setNotice(room, "Gmail の下書きを読み込めませんでした。時間をおいてもう一度お試しください（この端末の入力は残っています）"); return; }
-    if (before) undoRef.current.set(room, before);
-    core.setNotice(room, { text: "Gmail の下書きに置き換えました", actionLabel: "元に戻す", onAction: () => { void undo(room); } });
-  };
-  const keepLocalVersion = async (room: string) => {
-    const meta = conflictMetaRef.current.get(room);
-    conflictMetaRef.current.delete(room);
-    core.conflictRoomsRef.current.delete(room);
-    core.setNotice(room, null);
-    if (!meta) return;
-    // この画面の入力で Gmail の下書きを上書きする（本人が選んだので、そのあと Gmail 側がまた変わっていても確かめずに上書きする）
-    const link = core.linkOf(room).draftId ? core.linkOf(room) : (await loadDraft(room))?.gmail ?? EMPTY_LINK;
-    core.setLink(room, { ...link, draftId: meta.draftId, messageId: null, syncedFingerprint: null, fromGmail: undefined });
-    void core.enqueue(room);
-  };
-  const undo = async (room: string) => {
-    const before = undoRef.current.get(room);
-    undoRef.current.delete(room);
-    core.setNotice(room, null);
-    if (!before) return;
-    const link = core.linkOf(room);
-    // 戻した入力は Gmail の下書きと違うので、次の保存で上書きする
-    const restored: GmailDraftLink = { ...link, syncedFingerprint: null, fromGmail: undefined };
-    if (core.isOpen(room)) {
-      const c = before.content;
-      setReplySubject(c.subject); insertedSignatureRef.current = c.insertedSignature; setReplyToMessage(c.replyToMessage);
-      setReplyAttachments(c.attachments); setRecipients(c.recipients); setRecipientsBase(c.recipientsBase); setAttachError(null);
-      core.setLink(room, restored);
-      loadCompose(c.html, c.images);
-    }
-    await saveDraft(room, { ...before.content, updatedAt: nowMs(), gmail: restored });
   };
 
   // アカウントの Gmail の下書きを読み、チャットの入力欄と合わせる（保存と同じ列で順に行う）
@@ -679,7 +638,7 @@ export function useGmailDraftInbound({
   };
 
   return {
-    // 下書きを選ぶまで入力欄を隠しているか（「下書きを選ぶ」を出しているあいだも）
+    // 下書きを選ぶまで入力欄を隠しているか（「下書きを選択」を出しているあいだも）
     pickerPending: gateOf === "pending" || gateOf === "picking",
     // 隠した入力欄を押したとき
     openPickerFromInput: () => { if (selectedSender && gateOf === "pending") openPicker(selectedSender, undefined, true); },

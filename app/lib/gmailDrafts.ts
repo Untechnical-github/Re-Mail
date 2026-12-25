@@ -138,7 +138,7 @@ export function normalizedFingerprint(d: DraftContent): string {
 // 入力を持って同じアカウントのほかのチャットへ移ったときの、移り先のつながり。移り先が既に下書きとつながっていても
 // （本文を消しただけで削除が保留・失敗している、純正で作った本文が空の下書きなど）、持ってきた下書きに差し替える
 // （添付を持ってきた下書きから取り出せるように。スレッド・差出人も一緒に移る）。移り先がもとつながっていた別の下書きは消す対象として返す。
-// 純正で書き換えられていないかを確かめられない（messageId が分からない）ものは消さない（「下書きを選ぶ」に出す）
+// 純正で書き換えられていないかを確かめられない（messageId が分からない）ものは消さない（「下書きを選択」に出す）
 // 差出人（自分のアドレス）が変わる移り方（sameFrom = false。同じアカウントのエイリアスへの切り替え）では、Gmail から読み込んだばかりの印も外し、
 // 必ず保存し直す・中身を付けて送る（中身を付けずに送ると、Gmail の下書きの前の差出人のまま送られるため）
 export function planCarriedLink(fromLink: GmailDraftLink, toLink: GmailDraftLink | undefined, sameFrom = true): {
@@ -239,7 +239,7 @@ export type GmailDraftMeta = {
   from?: string;
 };
 
-// 件名か本文（Gmail の冒頭の文）がある下書きか。どちらも無い下書きは「下書きを選ぶ」に出さない（Gmail には残す。2026-12-19 本人指示）
+// 件名か本文（Gmail の冒頭の文）がある下書きか。どちらも無い下書きは「下書きを選択」に出さない（Gmail には残す。2026-12-19 本人指示）
 export function draftMetaHasText(m: Pick<GmailDraftMeta, "subject" | "snippet">): boolean {
   return !!m.subject.trim() || !!m.snippet.trim();
 }
@@ -250,7 +250,7 @@ export function showsChatDraftCount(s: { gmailDraftSync?: boolean } | undefined,
 }
 
 // チャットの下書きの数：入力欄が持っている下書き（件名か本文があるなど。drafts.ts の hasDraftText）と、
-// 入力欄に出していない Gmail の下書きのうち件名か本文があるもの（「下書きを選ぶ」に並ぶものと同じ）
+// 入力欄に出していない Gmail の下書きのうち件名か本文があるもの（「下書きを選択」に並ぶものと同じ）
 export function roomDraftCount(hasInputDraft: boolean, others: readonly Pick<GmailDraftMeta, "subject" | "snippet">[] | undefined): number {
   return (hasInputDraft ? 1 : 0) + (others || []).filter(draftMetaHasText).length;
 }

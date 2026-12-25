@@ -10,6 +10,7 @@ import { RenameModal } from "./modals/RenameModal";
 import { SelectSendAccountModal } from "./modals/SelectSendAccountModal";
 import { LabelEditModal } from "./modals/LabelEditModal";
 import { Sheet } from "./kit";
+import { appActionFlow } from "./modals/actionFlow";
 export { EmailModal } from "./modals/EmailModal";
 export { AttachmentModal } from "./modals/AttachmentModal";
 export { SearchModal } from "./modals/SearchModal";
@@ -22,13 +23,15 @@ export function Modals({ app }: { app: MailAppHook }) {
   // 検索・設定は、それぞれ自分のシート（SearchModal・SettingsModal。中で画面が進み、見出しの ← と × を持つ）
   // （画面として HomePage が出す）
   if (!modal || modal.type === "search" || modal.type === "settings") return null;
+  // 場所の選択・確認の流れ（検索の結果も同じ部品を使う。modals/actionFlow.ts）
+  const flow = appActionFlow(app, modal);
 
   // どのモーダルも、見出し（右上の ×）とフッター（中央の主ボタン）を動かさず、中身だけスクロールする画面
   return (
     <Sheet page>
 
         {modal.type === "categorized_action_select" && (
-          <CategorizedActionSelect app={app} modal={modal} />
+          <CategorizedActionSelect app={app} flow={flow} />
         )}
 
         {(modal.type === "compose_new_chat" || modal.type === "select_recipients") && (
@@ -40,12 +43,12 @@ export function Modals({ app }: { app: MailAppHook }) {
 
 
 
-        {modal.type === "confirm_delete" && <ConfirmDeleteModal app={app} modal={modal} />}
+        {modal.type === "confirm_delete" && <ConfirmDeleteModal app={app} flow={flow} />}
 
 
-        {modal.type === "confirm_archive" && <ConfirmArchiveModal app={app} modal={modal} />}
+        {modal.type === "confirm_archive" && <ConfirmArchiveModal app={app} flow={flow} />}
 
-        {modal.type === "confirm_unarchive" && <ConfirmUnarchiveModal app={app} modal={modal} />}
+        {modal.type === "confirm_unarchive" && <ConfirmUnarchiveModal app={app} flow={flow} />}
 
         {modal.type === "select_send_account" && <SelectSendAccountModal app={app} />}
 

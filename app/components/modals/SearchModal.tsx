@@ -18,9 +18,7 @@ import { customTabName, customTabValue } from "../../lib/customTabs";
 import { labelTabDisplayName } from "../../lib/labelTabs";
 import { contactTabDisplayName } from "../../lib/contactTabs";
 import { ALL_ACCOUNT_TAB } from "../../lib/accountTabs";
-import { allRead, allStarred, allImportant, bulkCount, bulkTargets, selectedEmails, selectAllKeys, toggleKey, selectionKind, canToggleKind, singleMail, singleRoom, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
-import { getFindBarBoxKey, isActionBoxRestricted } from "../../lib/filterMatch";
-import { moveConfirmText } from "../../lib/boxSummary";
+import { allRead, allStarred, allImportant, bulkCount, bulkTargets, selectedEmails, selectAllKeys, toggleKey, selectionKind, canToggleKind, singleMail, singleRoom, type SearchBulkAction } from "../../lib/searchSelection";
 import { SearchConditionForm, SearchKeywordBlock } from "./AdvancedConditionsEditor";
 import { planServerSearch, targetQuery } from "../../lib/searchQuery";
 import { searchTargetChoices, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, canRunSearch, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
@@ -30,8 +28,11 @@ import { useNavSwipe } from "../../hooks/useNavSwipe";
 import { useWheelSlide } from "../../hooks/useWheelSlide";
 import { effectiveSwipeMode } from "../../lib/uiPrefs";
 import { LabelEditor } from "./LabelEditModal";
-import { Avatar, Button, CHOICE_HIT, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, SettingsGroup, SettingsRow, SubSheet, ToggleRow } from "../kit";
+import { Avatar, Button, CHOICE_HIT, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, StepSheet, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
+import { CategorizedActionSelect } from "./CategorizedActionSelect";
+import { ConfirmArchiveModal, ConfirmDeleteModal, ConfirmUnarchiveModal } from "./ConfirmModals";
+import type { ActionFlow, ActionStep } from "./actionFlow";
 import { menuHistory } from "../../lib/menuHistory";
 import { searchResume } from "../../lib/searchResume";
 import { navPageMemory } from "../../lib/navPageMemory";
@@ -50,6 +51,11 @@ const SEARCH_BODY_LIMIT = 100;
 // メッセージ画面の検索は、このモーダルを経由せずメッセージ画面上部の検索バー（Ctrl+F風）で直接行う。
 // 結果は読み込み済みのデータ(allUniqueEmails/groupedEmails)から出す。検索ボタンを押したときだけ Gmail 本体も探して
 // 取り込み（相手の名前・アドレスは差出人・宛先を探してチャットを作る）、手元の判定で絞り直す。
+// 場所の選択・確認の段の名前（シートの読み上げ用。見出しは中の画面が出す）
+const STEP_LABEL: Partial<Record<ActionStep["type"], string>> = {
+  categorized_action_select: "場所の選択", confirm_delete: "削除の確認", confirm_archive: "アーカイブ", confirm_unarchive: "アーカイブを解除",
+};
+
 export function SearchModal({ app, page = false, navHidden = false, onOpenChat, talkOpen = false, legacy = false, onShowBars }: { app: MailAppHook; page?: boolean; legacy?: boolean; navHidden?: boolean; onOpenChat?: (room: RoomKeyStr) => void; talkOpen?: boolean; onShowBars?: () => void }) {
   const { modal, chatConfigs, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, linkedAccounts } = app.state;
   const { setModal, safeBack, openChat, jumpToSearchResult } = app.actions;
@@ -127,7 +133,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const setForServer = matchAdvanced.conditionSets[0];
   // 検索結果のメールの選択（アカウント＋ID。lib/searchSelection.ts）と、まとめて操作するときの画面
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [bulkPanel, setBulkPanel] = useState<"none" | "move" | "delete" | "labels" | "rename" | "archive">("none");
+  const [bulkPanel, setBulkPanel] = useState<"none" | "labels" | "rename">("none");
   // 選んだチャット（アドレス・名前の結果。RoomKeyStr）。メールと混ぜて選ばない（最初に選んだ種類で固定。lib/searchSelection.ts の selectionKind）
   const [selectedRooms, setSelectedRooms] = useState<Set<string>>(new Set());
   const [renameValue, setRenameValue] = useState("");
@@ -639,30 +645,48 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const oneRoom = singleRoom(kind, chosenRooms);
   const clearSelection = () => { setSelected(new Set()); setSelectedRooms(new Set()); setBulkPanel("none"); };
 
-  // 選んだメールにまとめて操作する（アカウントごとに Gmail へ送る。場所で使えないもの・すでにその状態のものは除く。lib/searchSelection.ts）
-  const [archiveFuture, setArchiveFuture] = useState(true);
-  const runBulk = (action: SearchBulkAction, moveTo?: MoveTarget) => {
-    const targets = bulkTargets(action, chosen, mainEmail, moveTo);
+  // 削除・アーカイブ・アーカイブの解除・移動は、一覧・トークと同じ場所の選択・確認の画面と流れ（modals/actionFlow.ts。2026-12-25 本人指示で専用の確認を廃止）。
+  // 画面ごとに1段ずつ重ね（端末の「戻る」・← で1段戻る）、見せるのはいちばん上だけ。メールの対象はアカウント入りの印（mailIdentity）で持つ
+  const [flowSteps, setFlowSteps] = useState<ActionStep[]>([]);
+  const mailByKey = new Map(chosenMails.map(e => [mailIdentity(e, mainEmail), e] as const));
+  const flowMails = (targets: string[]) => targets.map(t => mailByKey.get(t)).filter((e): e is Email => !!e);
+  const finishFlow = () => { setFlowSteps([]); clearSelection(); };
+  const startFlow = (step: ActionStep) => { setBulkPanel("none"); setFlowSteps([step]); };
+  const startMailFlow = (action: "archive" | "delete" | "move") =>
+    startFlow({ type: "categorized_action_select", targetMode: "msg", targets: [...mailByKey.keys()], action });
+  const flowOf = (step: ActionStep, depth: number, nav: ActionFlow["nav"]): ActionFlow => ({
+    modal: step,
+    go: (next) => setFlowSteps(prev => [...prev.slice(0, depth + 1), next]),
+    nav,
+    emails: (targets, targetMode) => (targetMode === "msg" ? flowMails(targets) : app.actions.getActionableEmails(targets, targetMode)),
+    msgCopy: (id) => mailByKey.get(id),
+    setTargets: () => {},
+    run: () => { app.actions.runConfirmedAction(step, step.targetMode === "msg" ? flowMails(step.targets) : undefined); finishFlow(); },
+    move: (groups) => { app.actions.applyMoveToIds(groups); finishFlow(); },
+    finish: finishFlow,
+  });
+
+  // 選んだメールにまとめて操作する（既読・スター・重要。アカウントごとに Gmail へ送る。すでにその状態のものは除く。lib/searchSelection.ts）
+  const runBulk = (action: Exclude<SearchBulkAction, "archive" | "delete" | "move">) => {
+    const targets = bulkTargets(action, chosen, mainEmail);
     const n = bulkCount(targets);
-    if (n === 0) { app.actions.showInfoToast("対象になるメールがありません（場所で使えない操作か、すでにその状態です）", 3000); return; }
+    if (n === 0) { app.actions.showInfoToast("対象になるメールがありません（すでにその状態です）", 3000); return; }
     targets.forEach((ids, account) => {
-      if (action === "archive") app.actions.applyArchiveToIds(ids, account);
-      else if (action === "star" || action === "unstar") app.actions.applyStarToIds(ids, action === "star", account);
+      if (action === "star" || action === "unstar") app.actions.applyStarToIds(ids, action === "star", account);
       else if (action === "important" || action === "unimportant") app.actions.applyLabelsToIds(ids, { [IMPORTANT_LABEL_ID]: action === "important" }, account);
-      else if (action === "delete") app.actions.applyDeleteToIds(ids, account);
-      else if (action === "read" || action === "unread") app.actions.applyReadToIds(ids, action === "read", account);
-      else if (action === "move" && moveTo) app.actions.applyMoveToIds([{ ids, destination: moveTo, account }]);
+      else app.actions.applyReadToIds(ids, action === "read", account);
     });
     clearSelection();
   };
 
-  // チャットへの操作（一覧のアクションバーと同じ意味。確認が要るものは下のシート。検索結果を閉じずに行う）
-  const runRoomAction = (act: "pin" | "unpin" | "archive" | "unarchive") => {
-    if (act === "pin" || act === "unpin") chosenRooms.forEach(r => app.actions.updateChatConfigByRoomKey(r, { isPinned: act === "pin" }));
-    else if (act === "archive") void app.actions.archiveChats(chosenRooms, archiveFuture);
-    else void app.actions.unarchiveChats(chosenRooms);
+  // チャットへの操作（一覧のアクションバーと同じ意味。確認が要るものは一覧と同じ流れ。検索結果を閉じずに行う）
+  const runRoomAction = (act: "pin" | "unpin") => {
+    chosenRooms.forEach(r => app.actions.updateChatConfigByRoomKey(r, { isPinned: act === "pin" }));
     clearSelection();
   };
+  const startRoomFlow = (action: "archive" | "unarchive" | "delete" | "move") =>
+    startFlow(action === "unarchive" ? { type: "confirm_unarchive", targetMode: "chat", targets: chosenRooms }
+      : { type: "categorized_action_select", targetMode: "chat", targets: chosenRooms, action });
   const readSyncOn = isReadSyncOn(app.state.commonMailSettings);
   const runRoomRead = () => {
     const read = !allRead(roomEmails);
@@ -704,9 +728,9 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
               {/* 既読・未読は Gmail と既読を同期しているときだけ（一覧のアクションバーと同じ。lib/readSync.ts） */}
               {readSyncOn && <ActionBarButton label={allRead(roomEmails) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} disabled={roomEmailsN === 0} onClick={runRoomRead} />}
               <ActionBarButton label={allPinned ? "ピン解除" : "ピン留め"} icon={<PinIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runRoomAction(allPinned ? "unpin" : "pin")} />
-              <ActionBarButton label="移動" icon={<FolderIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel(p => (p === "move" ? "none" : "move"))} />
-              <ActionBarButton label={allArchived ? "アーカイブ解除" : "アーカイブ"} icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel("archive")} />
-              <ActionBarButton label="削除" icon={<TrashIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} />
+              <ActionBarButton label="移動" icon={<FolderIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => startRoomFlow("move")} />
+              <ActionBarButton label={allArchived ? "アーカイブ解除" : "アーカイブ"} icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => startRoomFlow(allArchived ? "unarchive" : "archive")} />
+              <ActionBarButton label="削除" icon={<TrashIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => startRoomFlow("delete")} />
             </>
           ) : (
             <>
@@ -718,9 +742,9 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
               {/* 重要マーク（2026-12-20 にラベルの画面から独立させた。スターと同じく確認なし） */}
               <ActionBarButton label={allImportant(chosen) ? "重要解除" : "重要"} icon={<ImportantIcon className={ACTION_BAR_ICON} filled={allImportant(chosen)} />} count={n} onClick={() => runBulk(allImportant(chosen) ? "unimportant" : "important")} />
               <ActionBarButton label="ラベル" icon={<LabelIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel("labels")} />
-              <ActionBarButton label="移動" icon={<FolderIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel(p => (p === "move" ? "none" : "move"))} />
-              <ActionBarButton label="アーカイブ" icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runBulk("archive")} />
-              <ActionBarButton label="削除" icon={<TrashIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel(p => (p === "delete" ? "none" : "delete"))} />
+              <ActionBarButton label="移動" icon={<FolderIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => startMailFlow("move")} />
+              <ActionBarButton label="アーカイブ" icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => startMailFlow("archive")} />
+              <ActionBarButton label="削除" icon={<TrashIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => startMailFlow("delete")} />
             </>
           )}
       </ActionBarShell>
@@ -811,41 +835,24 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
         </div>
   </>);
   const overlays = (<>
-      {/* 移動先（選ぶとそのまま移す。主ボタンが無いので、フッターのボタンは置かない。← で検索に戻る。2026-12-17 に復活） */}
-      <SubSheet open={bulkPanel === "move" && kind !== null} onClose={() => setBulkPanel("none")} label="移動先">
-          <SettingsGroup>
-            {([["INBOX", "受信箱"], ["ARCHIVE", "アーカイブ"], ["SPAM", "迷惑メール"], ["TRASH", "ゴミ箱"]] as const).map(([d, label]) => (
-              <SettingsRow key={d} title={label} value={`${bulkCount(bulkTargets("move", chosen, mainEmail, d))}件`} onClick={() => runBulk("move", d)} chevron={false} />
-            ))}
-          </SettingsGroup>
-          {/* 送信済みのメールは移動できない（isActionBoxRestricted。アーカイブ・削除はできる） */}
-          {chosen.some(e => getFindBarBoxKey(e) === "sent") && <div className="px-3 pt-1 text-xs text-muted">送信済みのメールは移動できないため、件数に入りません（アーカイブ・削除はできます）。</div>}
-      </SubSheet>
-      {/* 削除の確認（削除するは右下。やめるときは ←） */}
-      <SubSheet open={bulkPanel === "delete" && kind !== null} onClose={() => setBulkPanel("none")} label="削除の確認"
-        footer={<SheetFooter><Button variant="danger" onClick={() => runBulk("delete")}>削除する</Button></SheetFooter>}>
-          {/* 送信済みのメールも 2026-12-14 から削除できる（isActionBoxRestricted）。対象外はゴミ箱のメールだけ。文は場所ごとの件数だけ（2026-12-25 本人指示） */}
-          <div className="text-sm text-fg-2">{moveConfirmText(chosen.filter(e => !e.id.startsWith("fake-") && !isActionBoxRestricted("delete", getFindBarBoxKey(e))), "ゴミ箱")}</div>
-      </SubSheet>
+      {/* 削除・アーカイブ・アーカイブの解除・移動：一覧・トークと同じ場所の選択・確認の画面（いちばん上の段だけを見せる） */}
+      {flowSteps.map((step, i) => (
+        <StepSheet key={i} label={STEP_LABEL[step.type] ?? "確認"} hidden={i < flowSteps.length - 1}
+          onBack={() => setFlowSteps(prev => prev.slice(0, i))}>
+          {(nav) => {
+            const flow = flowOf(step, i, nav);
+            return step.type === "categorized_action_select" ? <CategorizedActionSelect app={app} flow={flow} />
+              : step.type === "confirm_delete" ? <ConfirmDeleteModal app={app} flow={flow} />
+              : step.type === "confirm_archive" ? <ConfirmArchiveModal app={app} flow={flow} />
+              : <ConfirmUnarchiveModal app={app} flow={flow} />;
+          }}
+        </StepSheet>
+      ))}
       {/* チャットの名前の変更（1件のとき。空にすると元の名前に戻る） */}
       <SubSheet open={bulkPanel === "rename" && !!oneRoom} onClose={() => setBulkPanel("none")} label="名前の変更"
         footer={<SheetFooter><Button variant="primary" onClick={() => { if (oneRoom) app.actions.renameChat(oneRoom as RoomKeyStr, renameValue); clearSelection(); }}>変更する</Button></SheetFooter>}>
         <input type="text" value={renameValue} onChange={(e) => setRenameValue(e.target.value)} placeholder="カスタム名を入力..." aria-label="チャットの名前" className={FIELD_INPUT}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && oneRoom) { e.preventDefault(); app.actions.renameChat(oneRoom as RoomKeyStr, renameValue); clearSelection(); } }} />
-      </SubSheet>
-      {/* チャットのアーカイブ／解除の確認（一覧のアクションバーと同じ操作。Gmail のフィルターも作る・消す） */}
-      <SubSheet open={bulkPanel === "archive" && kind === "room"} onClose={() => setBulkPanel("none")} label={allArchived ? "アーカイブを解除" : "チャットをアーカイブ"}
-        footer={<SheetFooter><Button variant="primary" onClick={() => runRoomAction(allArchived ? "unarchive" : "archive")}>{allArchived ? "解除する" : "アーカイブする"}</Button></SheetFooter>}>
-        <div className="text-sm text-fg-2 leading-relaxed mb-3">
-          {allArchived
-            ? `選んだ${chosenRooms.length}件のチャットの自動のアーカイブをやめ、アーカイブ済みのメールをすべて Gmail の受信箱に戻します。`
-            : moveConfirmText(chosen.filter(e => !e.id.startsWith("fake-") && !isActionBoxRestricted("archive", getFindBarBoxKey(e))), "アーカイブ")}
-        </div>
-        {!allArchived && (
-          <SettingsGroup footer={archiveFuture ? "Gmail のフィルターを作ります。" : "今ある受信箱のメールだけをアーカイブします。フィルターは作りません。"}>
-            <ToggleRow title="新着メールもアーカイブする" checked={archiveFuture} onChange={setArchiveFuture} />
-          </SettingsGroup>
-        )}
       </SubSheet>
       {/* 選んだメールのラベル（トークの「ラベル」と同じ中身。LabelEditor。適用は右下） */}
       <SubSheet open={bulkPanel === "labels" && kind === "mail" && chosen.length > 0} onClose={() => setBulkPanel("none")} label="ラベル" bare>

@@ -13,18 +13,21 @@ describe("移動の入口がある（チャット一覧・トーク・検索。2
     expect(src).toContain("FolderIcon");
     expect(src).toContain("_move`");
   });
-  it("検索のアクションバー（チャット・メールとも）に「移動」と移動先の画面がある", () => {
+  it("検索のアクションバー（チャット・メールとも）に「移動」があり、一覧と同じ場所の選択・確認の画面へ進む（2026-12-25 専用の移動先の画面は廃止）", () => {
     const src = read("app/components/modals/SearchModal.tsx");
     expect(src.match(/label="移動"/g)).toHaveLength(2);
-    expect(src).toContain('label="移動先"');
-    expect(src).toContain('["SPAM", "迷惑メール"]');
+    expect(src).toContain('onClick={() => startRoomFlow("move")}');
+    expect(src).toContain('onClick={() => startMailFlow("move")}');
+    expect(src).toContain("<CategorizedActionSelect app={app} flow={flow} />");
+    expect(src).not.toContain('label="移動先"');
   });
   it("確認画面（categorized_action_select）は場所ごとに移動先を選べる（受信箱・アーカイブ・迷惑メール・ゴミ箱。2026-12-19 にアーカイブを追加）", () => {
     expect(read("app/hooks/useMailboxActions.ts")).toMatch(/categorized_action_select[^\n]*action: "move"/);
     const src = read("app/components/modals/CategorizedActionSelect.tsx");
     expect(src).toContain('"archive" | "delete" | "move"');
     expect(src).toContain('MOVE_DEST_BOXES = ["INBOX", "ARCHIVE", "SPAM", "TRASH"]');
-    expect(src).toContain("executeBatchMove");
+    expect(src).toContain("flow.move(groups)");
+    expect(read("app/components/modals/actionFlow.ts")).toContain("a.executeBatchMove(groups)");
   });
   it("移動も場所の選択のあとに確認画面を挟み、確認画面では移動先だけを選ぶ（「移動先を選んでください」は出さない。2026-12-25）", () => {
     const src = read("app/components/modals/CategorizedActionSelect.tsx");

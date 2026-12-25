@@ -221,11 +221,13 @@ export function useChatArchive({
       : `${refFailed}件のチャットのアーカイブを解除できませんでした（Gmail のフィルターを消せませんでした）。時間をおいてもう一度お試しいただくか、純正 Gmail の設定のフィルターから消してください。`);
   };
 
-  const unarchiveChats = async (rooms: RoomKeyStr[]) => {
+  // keepFilter のときは、新着メールをアーカイブするフィルター（行）は残し、アーカイブ済みのメールだけを受信箱に戻す
+  // （解除の確認の「新着メールをアーカイブする」をオンにしたとき。2026-12-25 本人指示）
+  const unarchiveChats = async (rooms: RoomKeyStr[], keepFilter = false) => {
     const rows: ArchivedChatRow[] = [];
     const plain: RoomKeyStr[] = [];
     for (const room of rooms) {
-      const ref = archivedRooms.get(room);
+      const ref = keepFilter ? undefined : archivedRooms.get(room);
       if (ref) rows.push({ key: room, room, ref, name: "", isGroup: false, addresses: [], ownAddress: "" });
       else plain.push(room);
     }

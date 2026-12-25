@@ -2,19 +2,16 @@ import { useState } from "react";
 import { Button, SettingsGroup, SheetFooter, SheetPage, SubSheet, ToggleRow } from "../kit";
 import { isActionBoxRestricted, getFindBarBoxKey } from "../../lib/filterMatch";
 import { type RoomKeyStr } from "../../lib/roomKey";
-import { inSelectedBoxes, moveConfirmText } from "../../lib/boxSummary";
+import { inSelectedBoxes, moveConfirmText, unarchiveConfirmText } from "../../lib/boxSummary";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
-import type { ModalState } from "../../types/mail";
+import type { ActionFlow } from "./actionFlow";
 
-// 確認のモーダルで、選んだチャット／メッセージのうち、表示中の場所（受信箱＋送信済み）と読み込んだメールを集める
-// （useMailboxActions.ts の getActionableEmails と同じ決まり）
-function getActionableEmails(app: MailAppHook, targets: string[], targetMode: string): Email[] {
-  return app.actions.getActionableEmails(targets, targetMode);
-}
-// そのうち、場所ごとの選択画面で選んだ場所のメール（チャットのとき。lib/boxSummary.ts）
-function actionableInBoxes(app: MailAppHook, modal: NonNullable<ModalState>): Email[] {
-  return inSelectedBoxes(getActionableEmails(app, modal.targets, modal.targetMode), modal.boxes, app.auth?.session?.user?.email || "");
+// 確認のモーダルで、選んだチャット／メッセージのうち、選んだ場所のメール（チャットのとき。lib/boxSummary.ts）。
+// 対象のメールは flow から引く（一覧・トークと検索の結果で同じ部品。actionFlow.ts）
+function actionableInBoxes(app: MailAppHook, flow: ActionFlow): Email[] {
+  const { modal } = flow;
+  return inSelectedBoxes(flow.emails(modal.targets, modal.targetMode), modal.boxes, app.auth?.session?.user?.email || "");
 }
 
 // 削除の確認（ほかのモーダルと共通。2026-12-16。× は常に出し、主ボタンは中央。設定・検索の中では ← でこの確認だけを閉じ、× で全体を閉じる。
@@ -31,27 +28,25 @@ export function DeleteConfirmModal({ open, title = "削除の確認", message, o
 }
 
 // 削除の確認（「受信箱2件、アーカイブ3件のメールをゴミ箱に移動します。」だけを出す。0件の場所は出さない。2026-12-25 本人指示）
-export function ConfirmDeleteModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const { executeConfirmedAction, safeBack } = app.actions;
+export function ConfirmDeleteModal({ app, flow }: { app: MailAppHook; flow: ActionFlow }) {
   // 対象はゴミ箱にないメール（送ったメールも 2026-12-14 から削除できる。場所の分け方は getFindBarBoxKey）。チャットは選択画面で選んだ場所だけ
-  const liveEmails = actionableInBoxes(app, modal).filter(e => !isActionBoxRestricted("delete", getFindBarBoxKey(e)));
+  const liveEmails = actionableInBoxes(app, flow).filter(e => !isActionBoxRestricted("delete", getFindBarBoxKey(e)));
   return (
-    <SheetPage title="削除の確認" onClose={safeBack}
-      footer={<SheetFooter><Button variant="danger" disabled={liveEmails.length === 0} onClick={executeConfirmedAction}>削除する</Button></SheetFooter>}>
+    <SheetPage title="削除の確認" {...flow.nav}
+      footer={<SheetFooter><Button variant="danger" disabled={liveEmails.length === 0} onClick={flow.run}>削除する</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 mb-0 leading-relaxed">{moveConfirmText(liveEmails, "ゴミ箱")}</p>
     </SheetPage>
   );
 }
 
 // メールのアーカイブの確認（Gmail の「アーカイブ」と同じ。その1通だけを動かし、チャットは一覧に残る）
-export function ConfirmArchiveModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const { executeConfirmedAction, safeBack } = app.actions;
-  if (modal.targetMode === "chat") return <ChatArchiveConfirm app={app} modal={modal} />;
-  const archivable = actionableInBoxes(app, modal).filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e)));
+export function ConfirmArchiveModal({ app, flow }: { app: MailAppHook; flow: ActionFlow }) {
+  if (flow.modal.targetMode === "chat") return <ChatArchiveConfirm app={app} flow={flow} />;
+  const archivable = actionableInBoxes(app, flow).filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e)));
 
   return (
-    <SheetPage title="アーカイブ" onClose={safeBack}
-      footer={<SheetFooter><Button disabled={archivable.length === 0} onClick={executeConfirmedAction}>アーカイブする</Button></SheetFooter>}>
+    <SheetPage title="アーカイブ" {...flow.nav}
+      footer={<SheetFooter><Button disabled={archivable.length === 0} onClick={flow.run}>アーカイブする</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 mb-0 leading-relaxed">{moveConfirmText(archivable, "アーカイブ")}</p>
     </SheetPage>
   );
@@ -59,25 +54,23 @@ export function ConfirmArchiveModal({ app, modal }: { app: MailAppHook; modal: N
 
 // チャットのアーカイブの確認（削除と同じく場所ごとの選択画面のあと。2026-12-25 本人指示）。
 // 選べる場所をすべて選んだときだけ「新着メールもアーカイブする」を出し、今までの受信メールを（読み込んでいないものも）すべて Gmail でアーカイブする。
-// オンなら、これから届くメールも Gmail のフィルターでアーカイブさせる（既定オン）。一部の場所だけなら、その場所の読み込み済みのメールだけ（executeConfirmedAction）。
+// オンなら、これから届くメールも Gmail のフィルターでアーカイブさせる（既定オン。フィルターの説明は出さない。2026-12-25 本人指示）。
+// 一部の場所だけなら、その場所の読み込み済みのメールだけ（runConfirmedAction）。
 // グループは「参加者のいずれかから」のフィルターになるので、その参加者から届いた別の話題のメール（1対1のメールも）もアーカイブされることを伝える
-function ChatArchiveConfirm({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const { safeBack, exitAfterAction, executeConfirmedAction, archiveChats } = app.actions;
+function ChatArchiveConfirm({ app, flow }: { app: MailAppHook; flow: ActionFlow }) {
+  const { modal } = flow;
   const rooms = modal.targets as RoomKeyStr[];
   const all = modal.allBoxes !== false;
   const hasGroup = rooms.some(r => !!app.state.chatConfigs[r]?.isGroup);
   const [future, setFuture] = useState(true);
-  const archivable = actionableInBoxes(app, modal).filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e)));
-  const run = () => { if (all) { exitAfterAction(); void archiveChats(rooms, future); } else void executeConfirmedAction(); };
+  const archivable = actionableInBoxes(app, flow).filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e)));
+  const run = () => { if (all) { flow.finish(); void app.actions.archiveChats(rooms, future); } else flow.run(); };
   return (
-    <SheetPage title="チャットをアーカイブ" onClose={safeBack}
+    <SheetPage title="チャットをアーカイブ" {...flow.nav}
       footer={<SheetFooter><Button disabled={!all && archivable.length === 0} onClick={run}>アーカイブする</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 mb-3 leading-relaxed">{moveConfirmText(archivable, "アーカイブ")}</p>
       {all && (
-        <SettingsGroup className="mb-3"
-          footer={future
-            ? `Gmail のフィルター（${hasGroup ? "相手・参加者のいずれか" : "その相手"}から届いたメールをアーカイブ）を作ります。チャットは一覧に出なくなります（検索から開けます。ピン留めしたチャットは出たままです）。設定のアーカイブ・フィルターの一覧から解除できます。`
-            : "フィルターは作らないので、これから届くメールは受信箱に届きます。"}>
+        <SettingsGroup className="mb-3">
           <ToggleRow title="新着メールもアーカイブする" checked={future} onChange={setFuture} />
         </SettingsGroup>
       )}
@@ -90,30 +83,47 @@ function ChatArchiveConfirm({ app, modal }: { app: MailAppHook; modal: NonNullab
   );
 }
 
-// アーカイブの解除の確認：チャットは継続ルールを消し、アーカイブ済みのメールをすべて受信箱に戻す。
-// メール（アーカイブタブのアクションバー。2026-12-17）は、選んだアーカイブ済みのメールだけを受信箱・送信済みへ戻す
-export function ConfirmUnarchiveModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const { safeBack, exitAfterAction, executeConfirmedAction, unarchiveChats, roomDisplayName } = app.actions;
-  if (modal.targetMode === "msg") {
-    const count = getActionableEmails(app, modal.targets, modal.targetMode)
-      .filter(e => getFindBarBoxKey(e) === "archive").length;
-    return (
-      <SheetPage title="アーカイブを解除" onClose={safeBack}
-        footer={<SheetFooter><Button disabled={count === 0} onClick={executeConfirmedAction}>解除する</Button></SheetFooter>}>
-        <p className="text-sm text-fg-3 mb-0 leading-relaxed">
-          選択したメールを Gmail の受信箱・送信済みへ戻します（受け取ったメールは受信箱、送ったメールは送信済み）。チャットのアーカイブ（Gmail のフィルター）は解除しません。<br/>
-          <span className="text-primary font-bold">（対象のメール: {count}件）</span>
-        </p>
-      </SheetPage>
-    );
-  }
+// アーカイブの解除の確認：「3件のメールを受信箱に移動します。」（実件数。0件の行き先は出さない。lib/boxSummary.ts。2026-12-25 本人指示）。
+// メール（アーカイブタブのアクションバー。2026-12-17）は、選んだアーカイブ済みのメールだけを受信箱・送信済みへ戻す（チャットのフィルターは消さない）。
+// チャットは、アーカイブ済みのメールをすべて受信箱に戻す（件数は読み込み済みのメール。読み込んでいないものも Gmail の検索でたどって戻す）。
+// そのチャットに新着メールをアーカイブするフィルター（以前の継続ルールの行も）があるときだけ「新着メールをアーカイブする」を出し、
+// オフ（既定）ならフィルターを消し、オンなら残す
+export function ConfirmUnarchiveModal({ app, flow }: { app: MailAppHook; flow: ActionFlow }) {
+  const { modal } = flow;
   const rooms = modal.targets as RoomKeyStr[];
+  // チャットは、解除で動かす読み込み済みのメール（useChatArchive の moveChatMail と同じく、表示中の場所に限らずそのチャットのアーカイブ済みのメール）
+  const candidates = modal.targetMode === "msg" ? flow.emails(modal.targets, modal.targetMode) : rooms.flatMap(r => app.computed.groupedEmails[r] || []);
+  const archived = candidates.filter(e => !e.id.startsWith("fake-") && getFindBarBoxKey(e) === "archive");
+  const hasFilter = modal.targetMode !== "msg" && rooms.some(r => app.actions.isArchivedRoom(r));
+  const [keepFilter, setKeepFilter] = useState(false);
+  const run = () => {
+    if (modal.targetMode === "msg") { flow.run(); return; }
+    flow.finish();
+    void app.actions.unarchiveChats(rooms, hasFilter && keepFilter);
+  };
   return (
-    <SheetPage title="アーカイブを解除" onClose={safeBack}
-      footer={<SheetFooter><Button onClick={() => { exitAfterAction(); void unarchiveChats(rooms); }}>解除する</Button></SheetFooter>}>
-      <p className="text-sm text-fg-3 mb-0 leading-relaxed">
-        {rooms.length === 1 ? `「${roomDisplayName(rooms[0])}」` : `選択した${rooms.length}件のチャット`}の自動のアーカイブをやめ、アーカイブ済みのメールをすべて Gmail の受信箱に戻します（チャットのアーカイブの前に1通ずつアーカイブしていたメールも戻ります。迷惑メール・ゴミ箱のメールは動かしません）。
-      </p>
+    <SheetPage title="アーカイブを解除" {...flow.nav}
+      footer={<SheetFooter><Button disabled={modal.targetMode === "msg" && archived.length === 0} onClick={run}>解除する</Button></SheetFooter>}>
+      <p className="text-sm text-fg-3 mb-3 leading-relaxed">{unarchiveConfirmText(archived)}</p>
+      {hasFilter && (
+        <SettingsGroup>
+          <ToggleRow title="新着メールをアーカイブする" checked={keepFilter} onChange={setKeepFilter} />
+        </SettingsGroup>
+      )}
     </SheetPage>
+  );
+}
+
+// ログアウトの確認（設定・アカウントメニューで共通。「いいえ」が左、「はい」が右。2026-12-25 本人指示）
+// pad は外側の余白（アカウントの行の中に出すときは行の余白に合わせて上だけ）
+export function LogoutConfirm({ message, onYes, onNo, pad = "px-4 py-3" }: { message: string; onYes: () => void; onNo: () => void; pad?: string }) {
+  return (
+    <div className={`${pad} text-center`}>
+      <div className="text-xs text-muted mb-2">{message}</div>
+      <div className="flex items-center justify-center gap-2">
+        <Button size="sm" variant="secondary" onClick={onNo}>いいえ</Button>
+        <Button size="sm" variant="danger" onClick={onYes}>はい</Button>
+      </div>
+    </div>
   );
 }

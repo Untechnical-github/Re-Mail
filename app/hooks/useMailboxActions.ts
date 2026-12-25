@@ -282,28 +282,38 @@ export function useMailboxActions({
     } catch (e) { logError("delete", {}, e); }
   };
 
-  const executeConfirmedAction = async () => {
-    if (!modal) return;
-    const { type, targets, targetMode } = modal;
-    
+  // 確認した操作を行う（モーダルの状態に依存しない。検索の画面も同じ確認の流れから呼ぶ：components/modals/actionFlow.ts）。
+  // msgEmails を渡したときは、メール単位の操作をそのメールのアカウントごとに送る（検索の結果は開いているチャットのメールとは限らないため）
+  const runConfirmedAction = (m: NonNullable<ModalState>, msgEmails?: Email[]) => {
+    const { type, targets, targetMode } = m;
+    const myEmail = session?.user?.email || "";
+    const perMsg = (fn: (ids: string[], account?: string) => void) => {
+      if (msgEmails) idsByAccount(msgEmails).forEach((ids, account) => fn(ids, account));
+      else fn(targets);
+    };
+
     if (type === "confirm_delete") {
       // チャット単位はそのチャットのアカウントごとに送る。メール単位は開いているチャットのメール（accountOfMessage）
       // チャットは選択画面で選んだ場所のメールだけ（modal.boxes。lib/boxSummary.ts）
-      if (targetMode === "chat") idsByAccount(inSelectedBoxes(getActionableEmails(targets, targetMode), modal.boxes, session?.user?.email || "")).forEach((ids, account) => applyDeleteToIds(ids, account));
-      else applyDeleteToIds(targets);
+      if (targetMode === "chat") idsByAccount(inSelectedBoxes(getActionableEmails(targets, targetMode), m.boxes, myEmail)).forEach((ids, account) => applyDeleteToIds(ids, account));
+      else perMsg(applyDeleteToIds);
       if (targetMode === "chat" && selectedSender !== null && targets.includes(selectedSender)) setSelectedSender(null);
     }
     else if (type === "confirm_archive" && targetMode === "msg") {
-      applyArchiveToIds(targets);
+      perMsg(applyArchiveToIds);
     }
     else if (type === "confirm_archive" && targetMode === "chat") {
       // チャットの一部の場所だけを選んだとき：選んだ場所の読み込み済みのメールだけをアーカイブする（フィルターは作らない。すべての場所なら useChatArchive の archiveChats）
-      idsByAccount(inSelectedBoxes(getActionableEmails(targets, targetMode), modal.boxes, session?.user?.email || "")).forEach((ids, account) => applyArchiveToIds(ids, account));
+      idsByAccount(inSelectedBoxes(getActionableEmails(targets, targetMode), m.boxes, myEmail)).forEach((ids, account) => applyArchiveToIds(ids, account));
     }
     else if (type === "confirm_unarchive" && targetMode === "msg") {
-      applyUnarchiveToIds(targets);
+      perMsg(applyUnarchiveToIds);
     }
+  };
 
+  const executeConfirmedAction = async () => {
+    if (!modal) return;
+    runConfirmedAction(modal);
     exitAfterAction();
   };
 
@@ -527,7 +537,7 @@ export function useMailboxActions({
   };
 
   return {
-    applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
+    applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, runConfirmedAction, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
     enterSelectionMode, exitSelectionMode, handleMenuBarClick, runChatAction, runMessageSwipeAction, handleBackgroundClick, toggleSelection,
   };
 }
