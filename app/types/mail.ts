@@ -43,11 +43,15 @@ export type ChatConfig = {
 export type SelectionMode = "none" | "chat_select" | "msg_select" | "chat_archive" | "chat_delete" | "msg_archive" | "msg_delete" | "chat_pin" | "chat_move" | "msg_move";
 
 export type ModalState = {
-  type: "confirm_delete" | "confirm_archive" | "confirm_unarchive" | "rename" | "confirm_unpin" | "categorized_action_select" | "select_reply_target" | "select_send_account" | "select_recipients" | "compose_new_chat" | "search" | "account_menu" | "settings" | "label_edit";
+  type: "confirm_delete" | "confirm_archive" | "confirm_unarchive" | "rename" | "categorized_action_select" | "select_reply_target" | "select_send_account" | "select_recipients" | "compose_new_chat" | "search" | "account_menu" | "settings" | "label_edit";
   targetMode: "chat" | "msg" | "all_chats" | "current_chat" | "specific_chat";
   targets: string[];
   action?: "archive" | "delete" | "move";
   refinedTargets?: string[];
+  // categorized_action_select から確認へ進むとき（チャットの削除・アーカイブ）：選んだアカウント×場所（lib/boxSummary.ts の boxSelectionKey）と、
+  // 選べる場所をすべて選んだか（チャットのアーカイブで「新着メールもアーカイブする」を出すのはそのときだけ。2026-12-25）
+  boxes?: string[];
+  allBoxes?: boolean;
   // compose_new_chat 用: "forward" のとき、宛先選択後のボタンは「転送」になり、
   // forwardMessage を選択した宛先へ転送する（新しいチャットを開いたりグループを作ったりはしない）
   composeMode?: "create" | "forward";

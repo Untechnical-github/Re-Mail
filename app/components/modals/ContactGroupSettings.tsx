@@ -55,7 +55,7 @@ export function ContactGroupSettings({ app, account }: { app: MailAppHook; accou
       {adding && <ContactGroupEditModal app={app} account={account} group={null} onClose={() => setAdding(false)} />}
       {editing && <ContactGroupEditModal app={app} account={account} group={editing} onClose={() => setEditing(null)} />}
       <DeleteConfirmModal closeSelfOnly open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
-        message={deleteTarget ? `「${deleteTarget.name}」のラベルを Google コンタクトから削除しますか？（連絡先は消えず、このラベルが外れます）` : ""}
+        message={deleteTarget ? "この連絡先ラベルを削除します。" : ""}
         onDelete={() => { if (deleteTarget) void deleteNow(deleteTarget); }} />
     </>
   );

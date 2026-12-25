@@ -197,7 +197,7 @@ export default function Home() {
             <p className="text-sm text-fg-2 leading-relaxed">{d.message}</p>
           </SheetPage>
         ) : d.kind === "draftConflict" ? (
-          <SheetPage title="下書きの衝突" onClose={dismiss}
+          <SheetPage title="確認" onClose={dismiss}
             footer={
               <SheetFooter>
                 <Button variant="secondary" onClick={() => { close(); d.onUseLocal(); }}>Re:Mail</Button>
@@ -217,8 +217,8 @@ export default function Home() {
           <SheetPage title="下書きを選ぶ" onClose={dismiss}>
             <p className="text-xs text-muted mb-3">選んだ下書きを入力欄に出します。ほかの下書きは Gmail の下書きとして残ります</p>
             {d.items.map(it => (
-              <div key={it.key} className="flex items-center gap-1 mb-2">
-                <button onClick={() => { close(); d.onPick(it.key); }} className="flex-1 min-w-0 text-left rounded-xl p-3 transition bg-surface hover:bg-hover">
+              <div key={it.key} className="flex items-center mb-2 rounded-xl bg-surface overflow-hidden">
+                <button onClick={() => { close(); d.onPick(it.key); }} className="flex-1 min-w-0 text-left p-3 transition hover:bg-hover">
                   <div className="flex justify-between gap-2 text-[11px] text-faint mb-0.5">
                     <span className="truncate">{it.to ? `To ${it.to}` : "宛先なし"}</span>
                     <span className="flex-shrink-0">{new Date(it.date).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
@@ -226,9 +226,9 @@ export default function Home() {
                   <div className="text-sm font-bold text-fg truncate">{it.subject || "(件名なし)"}</div>
                   <div className="text-xs text-muted truncate">{it.preview}</div>
                 </button>
-                {/* 右側の削除（どの下書きも消せる。確認あり。2026-12-19 20:52 本人指示） */}
+                {/* 右側の削除（どの下書きも消せる。確認あり。2026-12-19 20:52 本人指示。枠の中に収める。2026-12-25） */}
                 <button type="button" aria-label="この下書きを削除" title="削除" onClick={() => d.onDelete(it.key)}
-                  className="w-12 h-12 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover text-fg-2 hover:text-fg">
+                  className="w-12 h-12 mr-1 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover text-fg-2 hover:text-fg">
                   <TrashIcon className={ACTION_BAR_ICON} />
                 </button>
               </div>

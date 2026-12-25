@@ -19,7 +19,8 @@ import { labelTabDisplayName } from "../../lib/labelTabs";
 import { contactTabDisplayName } from "../../lib/contactTabs";
 import { ALL_ACCOUNT_TAB } from "../../lib/accountTabs";
 import { allRead, allStarred, allImportant, bulkCount, bulkTargets, selectedEmails, selectAllKeys, toggleKey, selectionKind, canToggleKind, singleMail, singleRoom, type MoveTarget, type SearchBulkAction } from "../../lib/searchSelection";
-import { getFindBarBoxKey } from "../../lib/filterMatch";
+import { getFindBarBoxKey, isActionBoxRestricted } from "../../lib/filterMatch";
+import { moveConfirmText } from "../../lib/boxSummary";
 import { SearchConditionForm, SearchKeywordBlock } from "./AdvancedConditionsEditor";
 import { planServerSearch, targetQuery } from "../../lib/searchQuery";
 import { searchTargetChoices, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, canRunSearch, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
@@ -823,8 +824,8 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       {/* 削除の確認（削除するは右下。やめるときは ←） */}
       <SubSheet open={bulkPanel === "delete" && kind !== null} onClose={() => setBulkPanel("none")} label="削除の確認"
         footer={<SheetFooter><Button variant="danger" onClick={() => runBulk("delete")}>削除する</Button></SheetFooter>}>
-          {/* 送信済みのメールも 2026-12-14 から削除できる（isActionBoxRestricted）。対象外はゴミ箱のメールだけ */}
-          <div className="text-sm text-fg-2">{kind === "room" ? `選んだ${chosenRooms.length}件のチャットの` : ""}{bulkCount(bulkTargets("delete", chosen, mainEmail))}件をゴミ箱へ移します（ゴミ箱のメールは対象外）。よろしいですか？</div>
+          {/* 送信済みのメールも 2026-12-14 から削除できる（isActionBoxRestricted）。対象外はゴミ箱のメールだけ。文は場所ごとの件数だけ（2026-12-25 本人指示） */}
+          <div className="text-sm text-fg-2">{moveConfirmText(chosen.filter(e => !e.id.startsWith("fake-") && !isActionBoxRestricted("delete", getFindBarBoxKey(e))), "ゴミ箱")}</div>
       </SubSheet>
       {/* チャットの名前の変更（1件のとき。空にすると元の名前に戻る） */}
       <SubSheet open={bulkPanel === "rename" && !!oneRoom} onClose={() => setBulkPanel("none")} label="名前の変更"
@@ -838,11 +839,11 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
         <div className="text-sm text-fg-2 leading-relaxed mb-3">
           {allArchived
             ? `選んだ${chosenRooms.length}件のチャットの自動のアーカイブをやめ、アーカイブ済みのメールをすべて Gmail の受信箱に戻します。`
-            : `選んだ${chosenRooms.length}件のチャットの受信箱のメールを Gmail でアーカイブします（迷惑メール・ゴミ箱のメールは動かしません）。`}
+            : moveConfirmText(chosen.filter(e => !e.id.startsWith("fake-") && !isActionBoxRestricted("archive", getFindBarBoxKey(e))), "アーカイブ")}
         </div>
         {!allArchived && (
           <SettingsGroup footer={archiveFuture ? "Gmail のフィルターを作ります。" : "今ある受信箱のメールだけをアーカイブします。フィルターは作りません。"}>
-            <ToggleRow title="これから届くメールもアーカイブ" desc="オフなら今あるメールだけ" checked={archiveFuture} onChange={setArchiveFuture} />
+            <ToggleRow title="新着メールもアーカイブする" checked={archiveFuture} onChange={setArchiveFuture} />
           </SettingsGroup>
         )}
       </SubSheet>

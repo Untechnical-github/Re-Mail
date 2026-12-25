@@ -618,10 +618,10 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
       )}
       {renderEditor()}
       <DeleteConfirmModal closeSelfOnly open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
-        message={deleteTarget ? `「${deleteTarget.name}」の Gmail のフィルターを削除しますか？（すでに動かしたメールは戻りません）` : ""}
+        message={deleteTarget ? "このフィルターを削除します。" : ""}
         onDelete={() => { if (deleteTarget) void deleteFromList(deleteTarget.account, deleteTarget.id); }} />
       <DeleteConfirmModal closeSelfOnly open={!!deleteLegacy} onClose={() => setDeleteLegacy(null)}
-        message={deleteLegacy ? `「${deleteLegacy.name}」を削除しますか？（動いていない以前のフィルターです）` : ""}
+        message={deleteLegacy ? "このフィルターを削除します。" : ""}
         onDelete={() => { if (deleteLegacy) void app.actions.deleteChatConfigByRoomKey(deleteLegacy.room); }} />
     </>
   );

@@ -7,6 +7,7 @@ import type { ModalState } from "../../types/mail";
 import type { MoveGroup } from "../../lib/mailboxOps";
 import { Button, CHOICE_TEXT, CheckMark, RadioGroup, SettingsGroup, SheetFooter, SheetPage, choiceRowClass, useChoiceMarks } from "../kit";
 import { BOX_KEY_TO_LABEL, getFindBarBoxKey } from "../../lib/filterMatch";
+import { BOX_SELECTION_SEP, boxSelectionKey } from "../../lib/boxSummary";
 
 // 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル
 export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
@@ -27,8 +28,9 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   const BOX_ORDER = ["INBOX", "ARCHIVE", "SENT", "SPAM", "TRASH"];
   // アカウント×保存場所を1つのキーにまとめる（このコンポーネント内だけのローカルなUI用キーのため、
   // roomKey.tsのencodeRoomKeyとは無関係の単純な区切り文字で構わない）
-  const KEY_SEP = "::";
-  const boxKey = (account: string, box: string) => `${account}${KEY_SEP}${box}`;
+  // （確認画面で選んだ場所に絞るため lib/boxSummary.ts と同じ形にする）
+  const KEY_SEP = BOX_SELECTION_SEP;
+  const boxKey = boxSelectionKey;
   const boxOf = (key: string) => key.slice(key.lastIndexOf(KEY_SEP) + KEY_SEP.length);
 
   const isBoxRestricted = (box: string): boolean => {
@@ -149,10 +151,13 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
       return;
     }
 
+    // チャットは選んだ場所も渡す（確認の件数と、実際に動かすメールをその場所に絞る）
+    const allSelectable = allAvailableKeys.filter(key => !isBoxRestricted(boxOf(key)));
+    const boxInfo = targetMode === "chat" ? { boxes: [...checkedBoxes], allBoxes: allSelectable.every(key => checkedBoxes.includes(key)) } : {};
     if (action === "archive") {
-      setModal({ type: "confirm_archive", targetMode, targets: filteredTargets });
+      setModal({ type: "confirm_archive", targetMode, targets: filteredTargets, ...boxInfo });
     } else if (action === "delete") {
-      setModal({ type: "confirm_delete", targetMode, targets: filteredTargets });
+      setModal({ type: "confirm_delete", targetMode, targets: filteredTargets, ...boxInfo });
     }
   };
 
@@ -164,7 +169,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
 
   return (
     <SheetPage title={actionTitle[action]} onClose={safeBack}
-      footer={<SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{action === "move" ? `移動する (${totalCheckedCount}件)` : `次へ (${totalCheckedCount}件)`}</Button></SheetFooter>}>
+      footer={<SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{action === "move" ? `移動する (${totalCheckedCount}件)` : targetMode === "chat" ? "次へ" : `次へ (${totalCheckedCount}件)`}</Button></SheetFooter>}>
       <p className="text-xs text-muted leading-relaxed mb-4 px-1">
         {targetMode === "chat" ? "選択チャット内の読み込み済みメール" : "選択メッセージ"}を場所ごとに表示しています。対象にする場所を選んでください。
       </p>

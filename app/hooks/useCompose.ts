@@ -180,7 +180,7 @@ export function useCompose({
     if (!room || !target) return;
     setComposeDialog({
       kind: "confirm",
-      message: `${partnerLabel(room)}を外すと、このチャットからは送れません。${displayRecipientName(target)}とのチャットに移って続けますか？ 入力中の本文・添付・宛先・返信元はそのまま持っていきます。`,
+      message: `${partnerLabel(room)}が宛先にないので、このチャットからは送れません。${displayRecipientName(target)}のチャットに移りますか？`,
       confirmLabel: "移る",
       cancelLabel: "やめる",
       onConfirm: () => { void moveComposeTo(list); },

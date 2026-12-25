@@ -64,7 +64,7 @@ export function LabelSettings({ app, account }: { app: MailAppHook; account: str
       {adding && <LabelAddModal app={app} account={account} onClose={() => setAdding(false)} />}
       {editing && <LabelRenameModal app={app} account={editing.account} label={editing.label} onClose={() => setEditing(null)} />}
       <DeleteConfirmModal closeSelfOnly open={!!deleteTarget} onClose={() => setDeleteTarget(null)}
-        message={deleteTarget ? `「${deleteTarget.label.name}」のラベルを Gmail から削除しますか？（メールは消えず、このラベルが外れます）` : ""}
+        message={deleteTarget ? "このラベルを削除します。" : ""}
         onDelete={() => { if (deleteTarget) void deleteNow(deleteTarget.account, deleteTarget.label); }} />
     </>
   );

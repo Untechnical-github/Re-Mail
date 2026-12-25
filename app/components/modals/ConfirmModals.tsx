@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, SettingsGroup, SheetFooter, SheetPage, SubSheet, ToggleRow } from "../kit";
 import { isActionBoxRestricted, getFindBarBoxKey } from "../../lib/filterMatch";
 import { type RoomKeyStr } from "../../lib/roomKey";
+import { inSelectedBoxes, moveConfirmText } from "../../lib/boxSummary";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
@@ -10,6 +11,10 @@ import type { ModalState } from "../../types/mail";
 // （useMailboxActions.ts の getActionableEmails と同じ決まり）
 function getActionableEmails(app: MailAppHook, targets: string[], targetMode: string): Email[] {
   return app.actions.getActionableEmails(targets, targetMode);
+}
+// そのうち、場所ごとの選択画面で選んだ場所のメール（チャットのとき。lib/boxSummary.ts）
+function actionableInBoxes(app: MailAppHook, modal: NonNullable<ModalState>): Email[] {
+  return inSelectedBoxes(getActionableEmails(app, modal.targets, modal.targetMode), modal.boxes, app.auth?.session?.user?.email || "");
 }
 
 // 削除の確認（ほかのモーダルと共通。2026-12-16。× は常に出し、主ボタンは中央。設定・検索の中では ← でこの確認だけを閉じ、× で全体を閉じる。
@@ -25,51 +30,15 @@ export function DeleteConfirmModal({ open, title = "削除の確認", message, o
   );
 }
 
-// チャットのピン留めの解除の確認（メッセージのスターを外すときは確認を出さない。純正 Gmail と同じ）
-export function ConfirmUnpinModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const { executeConfirmedAction, safeBack } = app.actions;
-  return (
-    <SheetPage title="ピン留めを解除" onClose={safeBack}
-      footer={<SheetFooter><Button onClick={executeConfirmedAction}>解除する</Button></SheetFooter>}>
-      <p className="text-sm text-fg-3 mb-0 leading-relaxed">
-        選択した {modal.targets.length} 件のチャットのピン留めを解除しますか？
-      </p>
-    </SheetPage>
-  );
-}
-
-// 削除の確認
+// 削除の確認（「受信箱2件、アーカイブ3件のメールをゴミ箱に移動します。」だけを出す。0件の場所は出さない。2026-12-25 本人指示）
 export function ConfirmDeleteModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
   const { executeConfirmedAction, safeBack } = app.actions;
-  const targetEmails = getActionableEmails(app, modal.targets, modal.targetMode);
-  
-  // 対象はゴミ箱にないメール（送ったメールも 2026-12-14 から削除できる。場所の分け方は getFindBarBoxKey）
-  const liveEmails = targetEmails.filter(e => !isActionBoxRestricted("delete", getFindBarBoxKey(e)));
-  const countOf = (box: string) => liveEmails.filter(e => getFindBarBoxKey(e) === box).length;
-  const inboxCount = countOf("inbox");
-  const sentCount = countOf("sent");
-  const spamCount = countOf("spam");
-  const archiveCount = countOf("archive");
-  
-  const toTrashCount = liveEmails.length;
-  
+  // 対象はゴミ箱にないメール（送ったメールも 2026-12-14 から削除できる。場所の分け方は getFindBarBoxKey）。チャットは選択画面で選んだ場所だけ
+  const liveEmails = actionableInBoxes(app, modal).filter(e => !isActionBoxRestricted("delete", getFindBarBoxKey(e)));
   return (
     <SheetPage title="削除の確認" onClose={safeBack}
-      footer={<SheetFooter><Button variant="danger" disabled={toTrashCount === 0} onClick={executeConfirmedAction}>削除する</Button></SheetFooter>}>
-      <p className="text-sm text-fg-3 mb-4 leading-relaxed">
-        選択したアイテムを削除します。(対象: 合計 {liveEmails.length} 件)
-      </p>
-      <div className="bg-surface p-3 rounded border border-line mb-0 space-y-2 text-[13px] text-fg-3">
-        <div className="font-bold text-muted border-b border-line pb-1 mb-2 text-xs">【処理の内訳】</div>
-        {toTrashCount > 0 ? (
-          <div>
-            ・受信箱: {inboxCount}件 / 送信済み: {sentCount}件 / アーカイブ: {archiveCount}件 / 迷惑: {spamCount}件 <br/>
-            <span className="text-pin ml-3">→ ゴミ箱へ移動します。</span>
-          </div>
-        ) : (
-          <div className="text-faint">削除可能なアイテムがありません。</div>
-        )}
-      </div>
+      footer={<SheetFooter><Button variant="danger" disabled={liveEmails.length === 0} onClick={executeConfirmedAction}>削除する</Button></SheetFooter>}>
+      <p className="text-sm text-fg-3 mb-0 leading-relaxed">{moveConfirmText(liveEmails, "ゴミ箱")}</p>
     </SheetPage>
   );
 }
@@ -78,45 +47,41 @@ export function ConfirmDeleteModal({ app, modal }: { app: MailAppHook; modal: No
 export function ConfirmArchiveModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
   const { executeConfirmedAction, safeBack } = app.actions;
   if (modal.targetMode === "chat") return <ChatArchiveConfirm app={app} modal={modal} />;
-  const targetEmails = getActionableEmails(app, modal.targets, modal.targetMode);
-  const archivableCount = targetEmails.filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e))).length;
+  const archivable = actionableInBoxes(app, modal).filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e)));
 
   return (
     <SheetPage title="アーカイブ" onClose={safeBack}
-      footer={<SheetFooter><Button onClick={executeConfirmedAction}>アーカイブする</Button></SheetFooter>}>
-      <p className="text-sm text-fg-3 mb-0 leading-relaxed">
-        選択したメールを Gmail でアーカイブします（受信箱から外れます。純正 Gmail の「アーカイブ」と同じです）。<br/>
-        <span className="text-primary font-bold">（対象のメール: {archivableCount}件）</span>
-      </p>
+      footer={<SheetFooter><Button disabled={archivable.length === 0} onClick={executeConfirmedAction}>アーカイブする</Button></SheetFooter>}>
+      <p className="text-sm text-fg-3 mb-0 leading-relaxed">{moveConfirmText(archivable, "アーカイブ")}</p>
     </SheetPage>
   );
 }
 
-// チャットのアーカイブの確認：今までの受信メールをすべて Gmail でアーカイブし、これから届くメールは Gmail のフィルターでアーカイブさせる。
+// チャットのアーカイブの確認（削除と同じく場所ごとの選択画面のあと。2026-12-25 本人指示）。
+// 選べる場所をすべて選んだときだけ「新着メールもアーカイブする」を出し、今までの受信メールを（読み込んでいないものも）すべて Gmail でアーカイブする。
+// オンなら、これから届くメールも Gmail のフィルターでアーカイブさせる（既定オン）。一部の場所だけなら、その場所の読み込み済みのメールだけ（executeConfirmedAction）。
 // グループは「参加者のいずれかから」のフィルターになるので、その参加者から届いた別の話題のメール（1対1のメールも）もアーカイブされることを伝える
 function ChatArchiveConfirm({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const { safeBack, exitAfterAction, archiveChats, roomDisplayName } = app.actions;
+  const { safeBack, exitAfterAction, executeConfirmedAction, archiveChats } = app.actions;
   const rooms = modal.targets as RoomKeyStr[];
+  const all = modal.allBoxes !== false;
   const hasGroup = rooms.some(r => !!app.state.chatConfigs[r]?.isGroup);
   const [future, setFuture] = useState(true);
+  const archivable = actionableInBoxes(app, modal).filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e)));
+  const run = () => { if (all) { exitAfterAction(); void archiveChats(rooms, future); } else void executeConfirmedAction(); };
   return (
     <SheetPage title="チャットをアーカイブ" onClose={safeBack}
-      footer={<SheetFooter><Button onClick={() => { exitAfterAction(); void archiveChats(rooms, future); }}>アーカイブする</Button></SheetFooter>}>
-      <p className="text-sm text-fg-3 mb-3 leading-relaxed">
-        {rooms.length === 1 ? `「${roomDisplayName(rooms[0])}」` : `選択した${rooms.length}件のチャット`}の受信箱のメールを、読み込んでいないものも含めてすべて Gmail でアーカイブします。
-      </p>
-      <SettingsGroup className="mb-3"
-        footer={future
-          ? `Gmail のフィルター（${hasGroup ? "相手・参加者のいずれか" : "その相手"}から届いたメールをアーカイブ）を作ります。Re:Mail を開いていなくても効きます。`
-          : "今ある受信箱のメールだけをアーカイブします。フィルターは作らないので、これから届くメールは受信箱に届きます。"}>
-        <ToggleRow title="これから届くメールもアーカイブ" desc="オフなら今あるメールだけ" checked={future} onChange={setFuture} />
-      </SettingsGroup>
-      <ul className="text-xs text-muted mb-3 space-y-1 list-disc pl-5">
-        {future && <li>チャットは一覧に出なくなります（検索から開けます。ピン留めしたチャットは出たままです）</li>}
-        <li>迷惑メール・ゴミ箱のメールは動かしません</li>
-        {future && <li>解除すると、そのフィルターを消して、アーカイブ済みのメールをすべて受信箱に戻します（設定のアーカイブ・フィルターの一覧から解除できます）</li>}
-      </ul>
-      {hasGroup && future && (
+      footer={<SheetFooter><Button disabled={!all && archivable.length === 0} onClick={run}>アーカイブする</Button></SheetFooter>}>
+      <p className="text-sm text-fg-3 mb-3 leading-relaxed">{moveConfirmText(archivable, "アーカイブ")}</p>
+      {all && (
+        <SettingsGroup className="mb-3"
+          footer={future
+            ? `Gmail のフィルター（${hasGroup ? "相手・参加者のいずれか" : "その相手"}から届いたメールをアーカイブ）を作ります。チャットは一覧に出なくなります（検索から開けます。ピン留めしたチャットは出たままです）。設定のアーカイブ・フィルターの一覧から解除できます。`
+            : "フィルターは作らないので、これから届くメールは受信箱に届きます。"}>
+          <ToggleRow title="新着メールもアーカイブする" checked={future} onChange={setFuture} />
+        </SettingsGroup>
+      )}
+      {all && hasGroup && future && (
         <p className="text-xs text-pin mb-0 leading-relaxed">
           グループのフィルターは「参加者のいずれかから届いたメール」をアーカイブします。参加者から届いた、このグループとは別の話題のメール（その人との1対1のメールなど）もアーカイブされます。
         </p>

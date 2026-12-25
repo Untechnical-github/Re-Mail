@@ -264,7 +264,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
               )}
               {logoutConfirm === a ? (
                 <div key={`${a}-logout`} className="px-4 py-3 text-center">
-                  <div className="text-xs text-muted mb-2">このアカウントだけログアウトします。ほかのアカウントはそのまま使えます。このアカウントの設定は残り、もう一度ログインすれば元どおりに使えます</div>
+                  <div className="text-xs text-muted mb-2">このアカウントをログアウトします。</div>
                   <div className="flex items-center justify-center gap-2">
                     <Button size="sm" variant="danger" onClick={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }}>はい</Button>
                     <Button size="sm" variant="secondary" onClick={() => setLogoutConfirm(null)}>いいえ</Button>
@@ -282,7 +282,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
             onClick={() => { window.location.href = "/api/accounts/connect"; }} />
           {logoutConfirm === LOGOUT_ALL_CONFIRM ? (
             <div className="px-4 py-3 text-center">
-              <div className="text-xs text-muted mb-2">すべてのアカウントからログアウトします。アカウントの連携もすべて消えるので、使うにはもう一度ログインして連携し直してください。各アカウントの設定は残ります</div>
+              <div className="text-xs text-muted mb-2">すべてのアカウントをログアウトします。</div>
               <div className="flex items-center justify-center gap-2">
                 <Button size="sm" variant="danger" onClick={() => { setLogoutConfirm(null); void app.actions.logoutAll(); }}>はい</Button>
                 <Button size="sm" variant="secondary" onClick={() => setLogoutConfirm(null)}>いいえ</Button>

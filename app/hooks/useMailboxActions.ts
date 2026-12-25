@@ -13,6 +13,7 @@ import { recordLabelOverrides, clearLabelOverrides, saveLabelOverrides, type Lab
 import { STARRED_LABEL_ID, IMPORTANT_LABEL_ID, labelChangeFromSelection, labelChangeAffects, applyLabelChange, restoreLabels } from "../lib/gmailLabels";
 import type { LabelChange } from "../lib/mailboxOps";
 import { emailIdsByAccount, groupIdsByAccount, type MoveDestination, type MoveGroup } from "../lib/mailboxOps";
+import { inSelectedBoxes } from "../lib/boxSummary";
 import { moveGroupsFor } from "../lib/archiveMove";
 import type { CommonMailSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
@@ -287,22 +288,20 @@ export function useMailboxActions({
     
     if (type === "confirm_delete") {
       // チャット単位はそのチャットのアカウントごとに送る。メール単位は開いているチャットのメール（accountOfMessage）
-      if (targetMode === "chat") idsByAccount(getActionableEmails(targets, targetMode)).forEach((ids, account) => applyDeleteToIds(ids, account));
+      // チャットは選択画面で選んだ場所のメールだけ（modal.boxes。lib/boxSummary.ts）
+      if (targetMode === "chat") idsByAccount(inSelectedBoxes(getActionableEmails(targets, targetMode), modal.boxes, session?.user?.email || "")).forEach((ids, account) => applyDeleteToIds(ids, account));
       else applyDeleteToIds(targets);
       if (targetMode === "chat" && selectedSender !== null && targets.includes(selectedSender)) setSelectedSender(null);
     }
     else if (type === "confirm_archive" && targetMode === "msg") {
       applyArchiveToIds(targets);
     }
+    else if (type === "confirm_archive" && targetMode === "chat") {
+      // チャットの一部の場所だけを選んだとき：選んだ場所の読み込み済みのメールだけをアーカイブする（フィルターは作らない。すべての場所なら useChatArchive の archiveChats）
+      idsByAccount(inSelectedBoxes(getActionableEmails(targets, targetMode), modal.boxes, session?.user?.email || "")).forEach((ids, account) => applyArchiveToIds(ids, account));
+    }
     else if (type === "confirm_unarchive" && targetMode === "msg") {
       applyUnarchiveToIds(targets);
-    }
-    else if (type === "confirm_unpin") {
-      // チャットのピン解除だけ（メッセージのスターを外すときは確認を出さない。handleMenuBarClick の unstar）
-      if (targetMode === "chat") {
-        const chatTargets = targets as RoomKeyStr[];
-        chatTargets.forEach(targetId => updateChatConfigByRoomKey(targetId, { isPinned: false }));
-      }
     }
 
     exitAfterAction();
@@ -450,16 +449,16 @@ export function useMailboxActions({
       done();
       return;
     } else if (act === "unpin") {
-      setModal({ type: "confirm_unpin", targetMode: "chat", targets });
+      // ピン留めの解除も確認なしですぐ行う（2026-12-25 本人指示）
+      (targets as RoomKeyStr[]).forEach(targetId => updateChatConfigByRoomKey(targetId, { isPinned: false }));
+      done();
+      return;
     } else if (act === "unarchive") {
       // チャットはフィルターも消してすべて戻す確認、メール（アーカイブタブ）はそのメールだけ戻す確認（2026-12-17）
       setModal({ type: "confirm_unarchive", targetMode, targets });
     } else if (act === "archive") {
-      if (targetMode === "chat") {
-        setModal({ type: "confirm_archive", targetMode: "chat", targets });
-      } else {
-        setModal({ type: "categorized_action_select", targetMode: "msg", targets, action: "archive" });
-      }
+      // チャットも削除と同じく、場所ごとの選択画面から確認へ進む（2026-12-25 本人指示）
+      setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets, action: "archive" });
     } else if (act === "delete") {
       setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets, action: "delete" });
     } else if (act === "move") {

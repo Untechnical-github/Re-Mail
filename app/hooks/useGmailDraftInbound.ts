@@ -621,7 +621,7 @@ export function useGmailDraftInbound({
     const reopen = (rest: GmailDraftMeta[]) => openPicker(room, rest);
     setComposeDialog({
       kind: "confirm",
-      message: `この下書き（${meta.subject || "件名なし"}）を Gmail から削除しますか？ 削除すると元に戻せません。`,
+      message: "この下書きを削除します。",
       confirmLabel: "削除する",
       cancelLabel: "戻る",
       onCancel: () => reopen(list),
@@ -651,7 +651,7 @@ export function useGmailDraftInbound({
       if (!local) return;
       setComposeDialog({
         kind: "confirm",
-        message: `この下書き（${subjectOf(local.content) || "件名なし"}）を${local.link.draftId ? " Gmail から" : ""}削除しますか？ 削除すると元に戻せません。`,
+        message: "この下書きを削除します。",
         confirmLabel: "削除する",
         cancelLabel: "戻る",
         onCancel: () => openPicker(room, list),
