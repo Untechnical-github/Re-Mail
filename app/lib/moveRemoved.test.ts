@@ -26,6 +26,16 @@ describe("移動の入口がある（チャット一覧・トーク・検索。2
     expect(src).toContain('MOVE_DEST_BOXES = ["INBOX", "ARCHIVE", "SPAM", "TRASH"]');
     expect(src).toContain("executeBatchMove");
   });
+  it("移動も場所の選択のあとに確認画面を挟み、確認画面では移動先だけを選ぶ（「移動先を選んでください」は出さない。2026-12-25）", () => {
+    const src = read("app/components/modals/CategorizedActionSelect.tsx");
+    expect(src).toContain('if (action === "move" && !moveConfirm) { setMoveConfirm(true); return; }');
+    expect(src).toContain('<SheetPage title="移動"');
+    expect(src).not.toContain("移動先を選んでください");
+    // 確認画面で押せるのは移動先のラジオだけ（場所のチェックボックスは出さない）
+    const confirm = src.slice(src.indexOf("if (moveConfirm) {"), src.indexOf("  return (\n    <SheetPage title={actionTitle[action]}"));
+    expect(confirm).toContain("<RadioGroup");
+    expect(confirm).not.toContain("<Checkbox");
+  });
   it("迷惑メールへの移動は SPAM ラベルの付け外し（「報告」とは名乗らない）", () => {
     expect(read("app/lib/mailboxOps.ts")).toContain('case "SPAM"');
     for (const f of ["app/components/ui.tsx", "app/components/modals/SearchModal.tsx", "app/components/modals/CategorizedActionSelect.tsx"]) {

@@ -5,11 +5,13 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
 import type { MoveGroup } from "../../lib/mailboxOps";
-import { Button, CHOICE_TEXT, CheckMark, RadioGroup, SettingsGroup, SheetFooter, SheetPage, choiceRowClass, useChoiceMarks } from "../kit";
+import { Button, Checkbox, RadioGroup, SheetFooter, SheetPage } from "../kit";
 import { BOX_KEY_TO_LABEL, getFindBarBoxKey } from "../../lib/filterMatch";
 import { BOX_SELECTION_SEP, boxSelectionKey } from "../../lib/boxSummary";
 
-// 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル
+// 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル。
+// 選択肢は他の画面と同じ共通部品（Checkbox・RadioGroup）を枠で囲まずに並べる（∨の欄のカードに入れない。2026-12-25 本人指示）。
+// 移動はアーカイブ・削除と同じく確認画面を挟み、確認画面では移動先だけを選べる（場所は文字で出すだけ）
 export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
   const action = modal.action as "archive" | "delete" | "move";
   const targetMode = modal.targetMode as "chat" | "msg";
@@ -95,7 +97,8 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
 
   // 移動アクション用: アカウント×場所ごとの移動先（key=source、value=destination box）
   const [boxDestinations, setBoxDestinations] = useState<Record<string, string>>({});
-  const marks = useChoiceMarks();
+  // 移動の確認画面（場所の選択のあと。2026-12-25）
+  const [moveConfirm, setMoveConfirm] = useState(false);
 
   const toggleBox = (key: string) => {
     if (isBoxRestricted(boxOf(key))) return;
@@ -119,7 +122,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
   };
 
   const totalCheckedCount = checkedBoxes.reduce((sum, key) => sum + (boxCounts[key] || 0), 0);
-  const moveReady = action !== "move" || checkedBoxes.filter(key => !isBoxRestricted(boxOf(key))).every(key => !!boxDestinations[key]);
+  const moveReady = action !== "move" || !moveConfirm || checkedBoxes.filter(key => !isBoxRestricted(boxOf(key))).every(key => !!boxDestinations[key]);
   const canProceed = totalCheckedCount > 0 && moveReady;
 
   const handleNext = () => {
@@ -127,6 +130,7 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
     const filteredTargets = getFilteredTargets();
     setSelectedIds(filteredTargets);
 
+    if (action === "move" && !moveConfirm) { setMoveConfirm(true); return; }
     if (action === "move") {
       // 場所別移動先でグループ化し、直接実行
       // アカウント×場所ごとに、そのアカウントとして移す（同じ ID のほかのアカウントのメールを動かさない）
@@ -166,50 +170,61 @@ export function CategorizedActionSelect({ app, modal }: { app: MailAppHook; moda
     delete: "削除するメールを選択",
     move: "移動するメールを選択",
   };
+  const showAccounts = accounts.length > 1;
+  // 対象が複数アカウントにまたがる場合だけアカウント見出しを表示する（単一アカウントなら見出しなし）
+  const accountTitle = (account: string) => showAccounts && <div className="text-xs font-bold text-muted mb-1.5 px-3 break-all">{account}</div>;
+
+  if (moveConfirm) {
+    const movable = checkedBoxes.filter(key => !isBoxRestricted(boxOf(key)));
+    return (
+      <SheetPage title="移動" onClose={safeBack}
+        footer={<SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{`移動する (${totalCheckedCount}件)`}</Button></SheetFooter>}>
+        {movable.map((key, i) => {
+          const box = boxOf(key);
+          const account = key.slice(0, key.lastIndexOf(KEY_SEP));
+          return (
+            <section key={key} className={i > 0 ? "mt-4" : ""}>
+              {/* 場所は押せない見出し（選べるのは移動先だけ） */}
+              <div className="text-xs font-bold text-muted mb-1.5 px-3 break-all">{showAccounts ? `${account} の` : ""}{BOX_LABELS[box]}（{boxCounts[key] || 0}件）の移動先</div>
+              <RadioGroup<string> label={`${BOX_LABELS[box]}の移動先`} value={boxDestinations[key] ?? ""} onChange={(d) => setBoxDest(key, d)}
+                options={MOVE_DEST_BOXES.map(dest => ({ value: dest, label: BOX_LABELS[dest], disabled: dest === box }))} />
+            </section>
+          );
+        })}
+      </SheetPage>
+    );
+  }
 
   return (
     <SheetPage title={actionTitle[action]} onClose={safeBack}
-      footer={<SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{action === "move" ? `移動する (${totalCheckedCount}件)` : targetMode === "chat" ? "次へ" : `次へ (${totalCheckedCount}件)`}</Button></SheetFooter>}>
+      footer={<SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{targetMode === "chat" ? "次へ" : `次へ (${totalCheckedCount}件)`}</Button></SheetFooter>}>
       <p className="text-xs text-muted leading-relaxed mb-4 px-1">
         {targetMode === "chat" ? "選択チャット内の読み込み済みメール" : "選択メッセージ"}を場所ごとに表示しています。対象にする場所を選んでください。
       </p>
 
-      {accounts.map(account => {
+      {accounts.map((account, i) => {
         const boxesForAccount = availableKeysByAccount[account];
         if (boxesForAccount.length === 0) return null;
         return (
-          // 対象が複数アカウントにまたがる場合だけアカウント見出しを表示する（単一アカウントなら見出しなし）
-          <SettingsGroup key={account} title={accounts.length > 1 ? account : undefined}>
-            {boxesForAccount.map(box => {
-              const key = boxKey(account, box);
-              const restricted = isBoxRestricted(box);
-              const checked = checkedBoxes.includes(key);
-              const count = boxCounts[key] || 0;
-              const selectedDest = boxDestinations[key];
-              return (
-                <div key={key}>
-                  {/* 行の形は共通の選択の行（choiceRowClass）。右の件数・対象外だけこの画面の要素 */}
-                  <button type="button" role="checkbox" aria-checked={checked} disabled={restricted} onClick={() => toggleBox(key)}
-                    className={`${choiceRowClass(marks, checked)} ${restricted ? "cursor-not-allowed" : ""}`}>
-                    {marks && <CheckMark state={checked} />}
-                    <span className={CHOICE_TEXT}>{BOX_LABELS[box]}</span>
-                    {restricted && <span className="text-xs text-dim">対象外</span>}
-                    <span className={`font-bold ${restricted ? "text-dim" : "text-primary"}`}>{count}件</span>
-                  </button>
-
-                  {/* 移動アクションでチェック済みの場合: 移動先を選ぶ */}
-                  {action === "move" && checked && !restricted && (
-                    <div className="pl-9 pb-2">
-                      <div className="px-3 text-xs text-muted mb-1">移動先</div>
-                      <RadioGroup<string> label={`${BOX_LABELS[box]}の移動先`} value={selectedDest ?? ""} onChange={(d) => setBoxDest(key, d)}
-                        options={MOVE_DEST_BOXES.map(dest => ({ value: dest, label: BOX_LABELS[dest], disabled: dest === box }))} />
-                      {!selectedDest && <div className="px-3 text-xs text-pin mt-1">移動先を選んでください</div>}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </SettingsGroup>
+          <section key={account} className={i > 0 ? "mt-4" : ""}>
+            {accountTitle(account)}
+            {/* 行は共通のチェックボックス（Checkbox）をそのまま並べる（行の高さ・行の間の空白・印を出さない設定の見た目も他の画面と同じ） */}
+            <div role="group" aria-label={`${account} の場所`} className="flex flex-col">
+              {boxesForAccount.map(box => {
+                const key = boxKey(account, box);
+                const restricted = isBoxRestricted(box);
+                const count = boxCounts[key] || 0;
+                return (
+                  <Checkbox key={key} checked={checkedBoxes.includes(key)} disabled={restricted} onChange={() => toggleBox(key)}
+                    label={<span className="flex items-center gap-3">
+                      <span className="flex-1 min-w-0">{BOX_LABELS[box]}</span>
+                      {restricted && <span className="text-xs text-dim">対象外</span>}
+                      <span className={`font-bold ${restricted ? "text-dim" : "text-primary"}`}>{count}件</span>
+                    </span>} />
+                );
+              })}
+            </div>
+          </section>
         );
       })}
 

@@ -133,7 +133,11 @@ describe("選択の行・入力欄の部品の統一（2026-12-23 本人追加�
   it("画面側で組む選択の行も共通の形（ラベル付け・フィルターのラベル・移動先）", () => {
     expect(read("app/components/modals/shared.tsx")).toContain("className={choiceRowClass(marks, st)}");
     expect(read("app/components/modals/FilterTool.tsx")).toContain("className={choiceRowClass(marks, on)}");
-    expect(read("app/components/modals/CategorizedActionSelect.tsx")).toContain("${choiceRowClass(marks, checked)}");
+    // アーカイブ・削除・移動の場所の選択は共通の Checkbox をカードで囲まずに並べる（2026-12-25 本人指示）
+    const cat = read("app/components/modals/CategorizedActionSelect.tsx");
+    expect(cat).toContain("<Checkbox key={key}");
+    expect(cat).not.toContain("SettingsGroup");
+    expect(cat).not.toContain("choiceRowClass");
     // 画面側に印の無い・印のある行の形を直接書かない（CHOICE_ROW・CHOICE_ROW_BOX は kit の中だけ）
     for (const f of SCREENS) expect(read(f), f).not.toMatch(/\bCHOICE_ROW(_BOX)?\b/);
   });
