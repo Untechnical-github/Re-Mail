@@ -114,16 +114,12 @@ export function ConfirmUnarchiveModal({ app, flow }: { app: MailAppHook; flow: A
   );
 }
 
-// ログアウトの確認（設定・アカウントメニューで共通。「いいえ」が左、「はい」が右。2026-12-25 本人指示）
-// pad は外側の余白（アカウントの行の中に出すときは行の余白に合わせて上だけ）
-export function LogoutConfirm({ message, onYes, onNo, pad = "px-4 py-3" }: { message: string; onYes: () => void; onNo: () => void; pad?: string }) {
+// ログアウトの確認（設定・アカウントメニューで共通。他の確認画面と同じ SubSheet で、ボタンは「ログアウト」1つ。× で閉じればログアウトしない。2026-12-26 本人指示）
+export function LogoutConfirm({ message, onLogout, onClose }: { message: string; onLogout: () => void; onClose: () => void }) {
   return (
-    <div className={`${pad} text-center`}>
-      <div className="text-xs text-muted mb-2">{message}</div>
-      <div className="flex items-center justify-center gap-2">
-        <Button size="sm" variant="secondary" onClick={onNo}>いいえ</Button>
-        <Button size="sm" variant="danger" onClick={onYes}>はい</Button>
-      </div>
-    </div>
+    <SubSheet open onClose={onClose} label="ログアウト" z="z-[70]" closeSelfOnly
+      footer={<SheetFooter><Button variant="danger" onClick={onLogout}>ログアウト</Button></SheetFooter>}>
+      <p className="text-sm text-fg-3 leading-relaxed">{message}</p>
+    </SubSheet>
   );
 }

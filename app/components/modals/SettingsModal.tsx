@@ -263,10 +263,11 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
                   </Button>
                 </div>
               )}
-              {logoutConfirm === a ? (
-                <LogoutConfirm key={`${a}-logout`} message="このアカウントをログアウトします。"
-                  onYes={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }} onNo={() => setLogoutConfirm(null)} />
-              ) : (
+              {logoutConfirm === a && (
+                <LogoutConfirm key={`${a}-logout-confirm`} message="このアカウントをログアウトします。"
+                  onLogout={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }} onClose={() => setLogoutConfirm(null)} />
+              )}
+              {(
                 <div key={`${a}-logout`} className="py-1.5 text-center">
                   <Button size="sm" variant="ghost" className="text-danger-fg" onClick={() => setLogoutConfirm(a)}>ログアウト</Button>
                 </div>
@@ -276,13 +277,14 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
           <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="別のアカウントを追加" chevron={false}
             // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
             onClick={() => { window.location.href = "/api/accounts/connect"; }} />
-          {logoutConfirm === LOGOUT_ALL_CONFIRM ? (
+          {logoutConfirm === LOGOUT_ALL_CONFIRM && (
             <LogoutConfirm message="すべてのアカウントをログアウトします。"
-              onYes={() => { setLogoutConfirm(null); void app.actions.logoutAll(); }} onNo={() => setLogoutConfirm(null)} />
-          ) : (
+              onLogout={() => { setLogoutConfirm(null); void app.actions.logoutAll(); }} onClose={() => setLogoutConfirm(null)} />
+          )}
+          {(
             <SettingsRow icon={<RowIcon name="logout" color="red" />} danger chevron={false}
               title="すべてのアカウントからログアウト"
-              // 確認で「はい」を押したら、連携もすべて外し、端末の通知・データを消してからログアウトする（useAccounts.ts の logoutAll）
+              // 確認で「ログアウト」を押したら、連携もすべて外し、端末の通知・データを消してからログアウトする（useAccounts.ts の logoutAll）
               onClick={() => setLogoutConfirm(LOGOUT_ALL_CONFIRM)} />
           )}
         </SettingsGroup>

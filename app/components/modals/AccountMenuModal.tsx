@@ -39,7 +39,7 @@ export function AccountMenuModal({ app, logoutConfirm, setLogoutConfirm }: { app
                 </div>
               </div>
               <div className="flex items-center gap-1 flex-shrink-0">
-                {logoutConfirm !== a && (
+                {(
                   <>
                     {needsReauth && (
                       <Button size="sm" variant="secondary" className="text-pin"
@@ -57,10 +57,10 @@ export function AccountMenuModal({ app, logoutConfirm, setLogoutConfirm }: { app
             </div>
             {/* ログアウトの確認は設定と同じ部品（ConfirmModals.tsx の LogoutConfirm。2026-12-25 本人指示） */}
             {logoutConfirm === a && (
-              <LogoutConfirm pad="pt-2" message="このアカウントをログアウトします。"
-                onYes={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }} onNo={() => setLogoutConfirm(null)} />
+              <LogoutConfirm message="このアカウントをログアウトします。"
+                onLogout={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }} onClose={() => setLogoutConfirm(null)} />
             )}
-            {needsReauth && logoutConfirm !== a && (
+            {needsReauth && (
               <div className="text-xs text-pin mt-1.5">
                 ログインが切れているため、このアカウントのメールが読み込めていません。「再ログイン」からログインし直してください。
               </div>
@@ -74,13 +74,14 @@ export function AccountMenuModal({ app, logoutConfirm, setLogoutConfirm }: { app
       <SettingsRow icon={<RowIcon name="plus" color="purple" />} title="別のアカウントを追加" chevron={false}
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
         onClick={() => { window.location.href = "/api/accounts/connect"; }} />
-      {logoutConfirm === LOGOUT_ALL_CONFIRM ? (
+      {logoutConfirm === LOGOUT_ALL_CONFIRM && (
         <LogoutConfirm message={accounts.length > 1 ? "すべてのアカウントをログアウトします。" : "このアカウントをログアウトします。"}
-          onYes={() => { setLogoutConfirm(null); void app.actions.logoutAll(); }} onNo={() => setLogoutConfirm(null)} />
-      ) : (
+          onLogout={() => { setLogoutConfirm(null); void app.actions.logoutAll(); }} onClose={() => setLogoutConfirm(null)} />
+      )}
+      {(
         <SettingsRow icon={<RowIcon name="logout" color="red" />} danger chevron={false}
           title={accounts.length > 1 ? "すべてのアカウントからログアウト" : "ログアウト"}
-          // 確認で「はい」を押したら、連携もすべて外し、端末の通知・データを消してからログアウトする（useAccounts.ts の logoutAll）
+          // 確認で「ログアウト」を押したら、連携もすべて外し、端末の通知・データを消してからログアウトする（useAccounts.ts の logoutAll）
           onClick={() => setLogoutConfirm(LOGOUT_ALL_CONFIRM)} />
       )}
     </SettingsGroup>

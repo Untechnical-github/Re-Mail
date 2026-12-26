@@ -42,7 +42,7 @@ describe("確認の文言", () => {
     expect(read("app/components/modals/ContactGroupSettings.tsx")).toContain('"この連絡先ラベルを削除します。"');
     expect(read("app/components/modals/TabSettings.tsx")).toContain('"このタブを削除します。"');
   });
-  it("ログアウト（設定・アカウントメニュー）は共通の LogoutConfirm で、「いいえ」が左・「はい」が右", () => {
+  it("ログアウト（設定・アカウントメニュー）は共通の LogoutConfirm で、ボタンは「ログアウト」1つ", () => {
     for (const f of ["app/components/modals/SettingsModal.tsx", "app/components/modals/AccountMenuModal.tsx"]) {
       const src = read(f);
       expect(src).toContain("このアカウントをログアウトします。");
@@ -52,7 +52,9 @@ describe("確認の文言", () => {
     }
     const c = read("app/components/modals/ConfirmModals.tsx");
     const lc = c.slice(c.indexOf("export function LogoutConfirm"));
-    expect(lc.indexOf(">いいえ</Button>")).toBeLessThan(lc.indexOf(">はい</Button>"));
+    expect(lc).toContain(">ログアウト</Button>");
+    expect(lc).not.toContain(">いいえ</Button>");
+    expect(lc).not.toContain(">はい</Button>");
   });
 });
 
