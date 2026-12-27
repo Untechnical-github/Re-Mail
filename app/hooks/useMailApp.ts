@@ -1383,7 +1383,7 @@ export function useMailApp() {
 
   // さらに読み込む（チャット一覧・メッセージ。スクロールバーが出るまで自動で続ける）は useLoadMore.ts
   const bodiesPending = showMailBody && !!selectedSender && (groupedEmails[selectedSender] || []).some(e => e.partial);
-  const { handleLoadMoreChats, handleLoadMoreMessage, chatAutoStopped, hasMoreChatsToLoad } = useLoadMore({
+  const { handleLoadMoreChats, retryLoadMoreChats, handleLoadMoreMessage, chatAutoStopped, hasMoreChatsToLoad } = useLoadMore({
     session, linkedAccounts, setEmails, isLoading, selectedSender, groupedEmails, senderList, chatConfigsRef, isAccountVisible, accountTabKey: activeAccountTab, bodiesPending,
     checkInbox, checkArchive, checkSpam, checkTrash, checkSent,
     currentNextPageTokens, setCurrentNextPageTokens, currentNextPageTokensRef, loadingMoreChatsRef, setIsLoadingMoreChats, chatStatusMessage, setChatStatusMessage,
@@ -1441,7 +1441,7 @@ export function useMailApp() {
       contactMemberKey: contactGroups.contactMemberKey, loadContactGroups: contactGroups.loadContactGroups, loadContactMembers: contactGroups.loadContactMembers, searchContacts: contactGroups.searchContacts, loadContactCandidates: contactGroups.loadContactCandidates,
       createContactGroup: contactGroups.createContactGroup, renameContactGroup: contactGroups.renameContactGroup, deleteContactGroup: contactGroups.deleteContactGroup, modifyContactMembers: contactGroups.modifyContactMembers,
       handleSend, addReplyAttachments, removeReplyAttachment, searchServerSide, runConfirmedAction, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
-      openChat, handleLoadMoreChats, handleLoadMoreMessage, safeBack, backToChatList, exitChat, closeChat, exitAfterAction, enterSelectionMode, executeBatchMove,
+      openChat, handleLoadMoreChats, retryLoadMoreChats, handleLoadMoreMessage, safeBack, backToChatList, exitChat, closeChat, exitAfterAction, enterSelectionMode, executeBatchMove,
 
       setChatCacheLimit,
       openEmailModal, closeEmailModal, toggleMsgExpand, applyReadToIds, getActionableEmails,

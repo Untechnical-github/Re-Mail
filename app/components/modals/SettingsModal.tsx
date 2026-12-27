@@ -419,7 +419,7 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
         <TalkSwipeSettings app={app} />
         {/* 2026-12-22 本人指示で「アーカイブ・迷惑メール・ゴミ箱の表示」から改名。選択肢も 表示／ボタンを押して表示／非表示 に */}
         <SettingsGroup title="受信トレイ以外のメール"
-          footer="表示：受信箱・送信済みと同じに、チャット一覧とトークに出します。ボタンを押して表示：トークの「読み込みますか？」を押したメールだけ出します。非表示：一覧にもトークにも出さず、読み込みボタンも出しません（検索で場所を指定したときと、アーカイブ・迷惑メール・ゴミ箱タブでは扱えます）。Gmail のメールは動かしません。">
+          footer="表示：受信箱・送信済みと同じに、チャット一覧とトークに出します。ボタンを押して表示：トークの「タップして〜のメールを表示」を押したメールだけ出します。非表示：一覧にもトークにも出さず、読み込みボタンも出しません（検索で場所を指定したときと、アーカイブ・迷惑メール・ゴミ箱タブでは扱えます）。Gmail のメールは動かしません。">
           {DISPLAY_BOX_KEYS.map(box => (
             <SelectRow key={box} icon={<RowIcon name={box === "archive" ? "archive" : box === "spam" ? "reauth" : "trash"} color={box === "spam" ? "orange" : "gray"} />} title={BOX_LABELS[box]}
               value={boxDisplayMode(app.state.commonMailSettings, box)} options={BOX_DISPLAY_MODES.map(m => ({ value: m, label: BOX_DISPLAY_LABELS[m] }))}
@@ -484,7 +484,7 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
 function LabelBandToggles({ app }: { app: MailAppHook }) {
   const tabs = app.state.labelTabs;
   const hidden = app.state.uiPrefs.hiddenBandLabels || [];
-  if (tabs.length === 0) return <SettingsRow icon={<RowIcon name="tag" color="orange" />} title="ラベルがありません" desc="Gmail のラベルを作ると、ここでラベルごとに選べます" chevron={false} />;
+  if (tabs.length === 0) return <SettingsRow icon={<RowIcon name="tag" color="orange" />} title="ラベルはありません" desc="Gmail のラベルを作ると、ここでラベルごとに選べます" chevron={false} />;
   return (
     <>
       {tabs.map(t => (

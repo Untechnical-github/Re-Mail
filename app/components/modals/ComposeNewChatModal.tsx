@@ -398,7 +398,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
                   <Checkbox key={g.id} disabled={!!contactGroupBusy}
                     checked={contactGroupCheckState(contactMembers[app.actions.contactMemberKey(account, g.id)], isCheckedAddress, myAddresses)}
                     onChange={(on) => { void toggleContactGroup(g.id, on); }}
-                    label={<>{g.name}<span className="block text-[11px] text-faint">{contactGroupBusy === g.id ? "メンバーを読み込み中…" : `${g.memberCount}人`}</span></>} />
+                    label={<>{g.name}<span className="block text-[11px] text-faint">{contactGroupBusy === g.id ? "読み込み中" : `${g.memberCount}人`}</span></>} />
                 ))}
               </div>
             </div>
@@ -421,12 +421,12 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
             </div>
             {filteredContacts.length === 0 && !newAddressCandidate && (
               <div className="text-faint text-xs py-2 px-3">
-                {query ? "一致する宛先が見つかりません" : "やり取りした宛先はありません"}
+                {query ? "一致する宛先はありません" : "やり取りした宛先はありません"}
               </div>
             )}
             {app.state.isLoadingMoreChats && (
               <div className="flex justify-center py-2">
-                <span className="text-xs text-primary animate-pulse">読み込み中...</span>
+                <span className="text-xs text-primary animate-pulse">読み込み中</span>
               </div>
             )}
             {!app.state.isLoadingMoreChats && app.state.chatStatusMessage && (

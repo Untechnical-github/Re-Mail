@@ -41,7 +41,7 @@ export function ContactGroupSettings({ app, account }: { app: MailAppHook; accou
       <ContactAccessNotice account={account} status={st?.status} sessionEmail={me} onRetry={() => { void app.actions.loadContactGroups(account); }} />
       <SettingsGroup>
         {groups.length === 0
-          ? <div className="px-4 py-3 text-sm text-faint">{!st || st.status === "loading" ? "読み込み中…" : "ラベルはまだありません"}</div>
+          ? <div className="px-4 py-3 text-sm text-faint">{!st || st.status === "loading" ? "読み込み中" : "ラベルはありません"}</div>
           : groups.map(g => (
             <SettingsRow key={g.id} icon={<RowIcon name="user" color="blue" />} title={<span className="break-all">{g.name}</span>} desc={`${g.memberCount}人`} chevron={false}
               right={usable ? <span className="flex flex-shrink-0">
@@ -171,7 +171,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
         <div>
           <div className={FIELD_LABEL}>メンバー</div>
           {loadError ? <div className="text-[11px] text-danger-fg break-all">{loadError}</div>
-            : !members ? <div className="text-[11px] text-faint py-1">読み込み中…</div>
+            : !members ? <div className="text-[11px] text-faint py-1">読み込み中</div>
             : <>
               <input value={term} onChange={(e) => setTerm(e.target.value)} onFocus={warmUp} maxLength={CONTACT_SEARCH_QUERY_MAX} disabled={busy}
                 placeholder="名前・メールアドレスで検索（メールアドレスをそのまま入れて追加もできます）" aria-label="連絡先を検索" className={FIELD_INPUT} />

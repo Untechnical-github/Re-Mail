@@ -391,7 +391,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
         <div className="relative flex-1 min-h-0">
           {isLoading && (
             <div className="flex items-center justify-center h-full text-muted text-sm">
-              読み込み中...
+              読み込み中
             </div>
           )}
           {showHtml && (

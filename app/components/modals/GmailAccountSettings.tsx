@@ -15,7 +15,7 @@ const pad = "px-4 py-3";
 // 複数行の欄（署名・本文）は kit の FIELD_AREA、1行の欄はほかの画面と同じ FIELD_INPUT
 
 function LoadNote({ status }: { status: GmailSettingsLoad<unknown>["status"] | undefined }) {
-  if (status === "loading" || status === undefined) return <div className="text-xs text-faint">読み込み中…</div>;
+  if (status === "loading" || status === undefined) return <div className="text-xs text-faint">読み込み中</div>;
   if (status === "scope") return <div className="text-xs text-pin">Gmail の設定を読む権限がありません。このアカウントで再ログインしてください</div>;
   if (status === "reauth") return <div className="text-xs text-pin">ログインが切れています。このアカウントで再ログインしてください</div>;
   return <div className="text-xs text-danger-fg">読み込めませんでした。設定を開き直してください</div>;
@@ -145,7 +145,7 @@ export function SendAsPage({ app, account, onBack }: { app: MailAppHook; account
     return (
       <SheetPage title="名前と署名" onBack={onBack}>
         <SettingsGroup footer="差出人のアドレスごとの名前と署名です。保存すると Gmail の設定に書き込みます">
-          <div className={`${pad} text-xs text-faint`}>読み込み中…</div>
+          <div className={`${pad} text-xs text-faint`}>読み込み中</div>
         </SettingsGroup>
       </SheetPage>
     );

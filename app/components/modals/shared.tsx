@@ -115,7 +115,7 @@ export function checkAliasTag(account: string, tag: string): { ok: true; address
 // もう一度読みにいくボタンを添える（押したときだけ読む。読めないまま送ると、送る前に「署名なし・既定のアドレスで送る」かを確かめる）
 export function SendAsLoadNotice({ status, onRetry }: { status: SendAsLoadStatus; onRetry: (account: string) => void }) {
   if (status.loading.length > 0) {
-    return <div className="text-[11px] text-primary font-bold animate-pulse mt-1.5">エイリアス（差出人のアドレス）を読み込み中...</div>;
+    return <div className="text-[11px] text-primary font-bold animate-pulse mt-1.5">読み込み中</div>;
   }
   if (status.failed.length === 0) return null;
   return (
@@ -211,7 +211,7 @@ export function LabelChoiceList({ labels, stateOf, onToggle, disabled }: { label
         <input value={term} onChange={(e) => setTerm(e.target.value)} maxLength={100} placeholder="ラベルを検索"
           className={`${FIELD_INPUT} mb-1`} />
       )}
-      {labels.length === 0 && <div className="text-[11px] text-faint py-1">ラベルはまだありません</div>}
+      {labels.length === 0 && <div className="text-[11px] text-faint py-1">ラベルはありません</div>}
       {labels.length > 0 && shown.length === 0 && <div className="text-[11px] text-faint py-1">見つかりませんでした</div>}
       <div className="flex flex-col">
         {shown.map(l => {

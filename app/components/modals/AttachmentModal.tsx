@@ -324,7 +324,7 @@ export function AttachmentModal({ app }: { app: MailAppHook }) {
         {/* プレビューエリア */}
         <div className="flex-1 min-h-0 relative overflow-hidden">
           {isLoading && (
-            <div className="absolute inset-0 flex items-center justify-center text-muted text-sm">読み込み中...</div>
+            <div className="absolute inset-0 flex items-center justify-center text-muted text-sm">読み込み中</div>
           )}
           {!isLoading && !base64 && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-faint text-sm p-4 text-center">

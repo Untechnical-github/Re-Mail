@@ -138,7 +138,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
               さらに表示（残り{currentMsgs.length - chatShown}件）
             </button>
           )}
-          {currentMsgs.length === 0 && <div className="text-faint text-sm p-4 text-center">このチャットにはまだメッセージがありません</div>}
+          {currentMsgs.length === 0 && <div className="text-faint text-sm p-4 text-center">メールはありません</div>}
         </div>
         <div className="px-4 pt-3 pb-3 border-t border-line">
           <div className="text-xs font-bold text-muted mb-1">キーワード</div>

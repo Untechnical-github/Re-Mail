@@ -18,7 +18,7 @@ import { boxSearchTerms } from "../lib/visibleBoxes";
 type MailSyncApi = ReturnType<typeof useMailSync>;
 
 const ALL_LOADED = "すべてのメールを読み込みました";
-const LOAD_FAILED = "メールが読み込めませんでした。";
+export const LOAD_FAILED = "メールを読み込めませんでした";
 
 export function useLoadMore({
   session, linkedAccounts, setEmails, isLoading, selectedSender, groupedEmails, senderList, chatConfigsRef, isAccountVisible, accountTabKey, bodiesPending,
@@ -246,6 +246,14 @@ export function useLoadMore({
     }
   }, [chatNextPageToken, msgStatusMessage, currentChatLength, selectedSender, bodiesPending]);
 
+  // 「再試行」：読めなかった知らせを消し、失敗の待ちも捨てて、すぐ読み直す
+  const retryLoadMoreChats = () => {
+    if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
+    if (resetTimerRef.current) { clearTimeout(resetTimerRef.current); resetTimerRef.current = null; }
+    failuresRef.current = {};
+    setChatStatusMessage(prev => (prev === LOAD_FAILED ? null : prev));
+    setRetryTick(t => t + 1);
+  };
   // 続きがあるか（タブのアカウント）と、自動を止めたか。「さらに読み込む」を出すのに使う
-  return { handleLoadMoreChats, handleLoadMoreMessage, chatAutoStopped: autoStoppedTab === accountTabKey, hasMoreChatsToLoad };
+  return { handleLoadMoreChats, retryLoadMoreChats, handleLoadMoreMessage, chatAutoStopped: autoStoppedTab === accountTabKey, hasMoreChatsToLoad };
 }

@@ -823,7 +823,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
             : renderSection(r.key, r.title, r.emails, (e) => renderEmailRow(e, r.key === "body" ? "body" : "subject"), shownSections.length > 1))}
           {applied && app.state.isLoadingMoreChats && (
             <div className="flex justify-center py-2">
-              <span className="text-xs text-primary animate-pulse">読み込み中...</span>
+              <span className="text-xs text-primary animate-pulse">読み込み中</span>
             </div>
           )}
           {applied && !app.state.isLoadingMoreChats && app.state.chatStatusMessage && (

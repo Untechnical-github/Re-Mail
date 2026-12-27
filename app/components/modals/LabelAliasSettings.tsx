@@ -51,7 +51,7 @@ export function LabelSettings({ app, account }: { app: MailAppHook; account: str
         footer={st?.status === "reauth" ? "ログインが切れているため読めません。プロフィールのボタンから再ログインしてください"
           : st?.status === "error" ? "ラベルを読み込めませんでした。開き直すともう一度読みます" : undefined}>
         {labels.length === 0
-          ? <div className="px-4 py-3 text-sm text-faint">{!st || st.status === "loading" ? "読み込み中…" : "ラベルはまだありません"}</div>
+          ? <div className="px-4 py-3 text-sm text-faint">{!st || st.status === "loading" ? "読み込み中" : "ラベルはありません"}</div>
           : labels.map(l => (
             <SettingsRow key={l.id} icon={<RowIcon name="tag" color="orange" />} title={<span className="break-all">{l.name}</span>} chevron={false}
               right={<span className="flex flex-shrink-0">
@@ -141,7 +141,7 @@ export function AliasSettings({ app, account }: { app: MailAppHook; account: str
       <SendAsLoadNotice status={app.state.sendAsStatus} onRetry={app.actions.ensureSendAs} />
       <SettingsGroup>
         {aliases.length === 0
-          ? <div className="px-4 py-3 text-sm text-faint">エイリアスはまだありません</div>
+          ? <div className="px-4 py-3 text-sm text-faint">エイリアスはありません</div>
           : aliases.map(c => (
             <SettingsRow key={c.address} icon={<RowIcon name="at" color="teal" />} title={<span className="break-all">{c.address}</span>}
               desc={inGmail.has(c.address.toLowerCase()) ? "Gmail の差出人" : "主アドレスのプラスエイリアス"} chevron={false} />

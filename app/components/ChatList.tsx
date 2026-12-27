@@ -7,6 +7,7 @@ import { PaneResizer } from "./PaneResizer";
 import { usePaneWidth } from "../hooks/usePaneWidth";
 import { useNavSwipe } from "../hooks/useNavSwipe";
 import { ScrollArrows } from "./ScrollArrows";
+import { LOAD_FAILED } from "../hooks/useLoadMore";
 import { useWheelSlide } from "../hooks/useWheelSlide";
 import { useOverlayInset, overlayInsetTopOf } from "../hooks/useOverlayInset";
 import { ActionBar, ArchiveIcon, GearIcon, PinIcon, PlusIcon, ReadIcon, TrashIcon, UnarchiveIcon, WarningIcon } from "./ui";
@@ -625,7 +626,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
             {draftCount > 0 && <div className="truncate text-xs text-primary font-bold">下書きが{draftCount}件あります</div>}
             <div className="flex items-center gap-2 mt-0.5">
               <span className={`flex-1 min-w-0 truncate text-[0.875rem] pointer-coarse:text-[0.9375rem] ${hasUnread ? `${unreadBold ? "font-semibold" : ""} text-fg-3` : "text-muted"}`}>
-                {isDraft ? <span className="text-primary font-bold">新規作成中</span> : isEmptyManualGroup ? "まだメッセージがありません" : previewSubject}
+                {isDraft ? <span className="text-primary font-bold">新規作成中</span> : isEmptyManualGroup ? "メールはありません" : previewSubject}
               </span>
               {/* スター・重要・ラベルは一覧に出さず、トークの吹き出しの下に出す（2026-12-19 本人指示） */}
               {hasUnread && showUnreadCount && (
@@ -646,17 +647,22 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     const pending = chatTab === state.activeChatTab ? computed.customTabPendingCount : computed.customTabPendingCountFor(chatTab);
     return (
       <>
-        {state.isLoading && <div className="text-xs text-primary font-bold p-2 text-center animate-pulse">読み込み中...</div>}
+        {state.isLoading && <div className="text-xs text-primary font-bold p-2 text-center animate-pulse">読み込み中</div>}
         {pending > 0 && <div className="text-xs text-faint p-2 text-center">本文を読み込んで、このタブの条件を確かめています…（{pending}通）</div>}
         {computed.listForChatTab(chatTab, tab).map((sender) => renderRow(sender, preview, tab, chatTab))}
         {computed.senderList.length > 0 && (
           <div className="flex flex-col items-center p-3 mt-2">
-            {state.chatStatusMessage ? (
+            {state.chatStatusMessage === LOAD_FAILED ? (
+              <div className="flex items-center gap-1 text-xs text-faint font-medium pl-3 bg-surface-2 rounded-full">
+                <span>{LOAD_FAILED}</span>
+                <button tabIndex={preview ? -1 : undefined} onClick={() => actions.retryLoadMoreChats()} className="min-h-9 pointer-coarse:min-h-tap px-3 font-bold text-primary hover:text-fg">再試行</button>
+              </div>
+            ) : state.chatStatusMessage ? (
               <span className="text-xs text-faint font-medium px-3 py-1.5 bg-surface-2 rounded-full text-center">{state.chatStatusMessage}</span>
             ) : state.isLoadingMoreChats ? (
-              <span className="text-xs text-primary font-medium animate-pulse">チャットを追加読み込み中...</span>
+              <span className="text-xs text-primary font-medium animate-pulse">読み込み中</span>
             ) : state.isLoading ? (
-              <span className="text-xs text-primary font-medium animate-pulse">初期データ読み込み中...</span>
+              <span className="text-xs text-primary font-medium animate-pulse">読み込み中</span>
             ) : state.hasMoreChatsToLoad && (state.chatAutoStopped || state.selectedSender) ? (
               // 画面が埋まらないままの自動の読み込みは途中で止めている（見えていない分で Gmail の利用上限を使わないため）。続きはここかスクロールで読む
               <button tabIndex={preview ? -1 : undefined} onClick={() => { void actions.handleLoadMoreChats(); }} className="min-h-tap px-4 text-sm text-primary font-bold hover:text-fg">さらに読み込む</button>
@@ -791,8 +797,8 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
           {state.unloadedCount > 0 && (
             <div role="status" className="flex items-center gap-2 px-4 py-1 text-xs text-fg-3 bg-surface-2 border-b border-line cursor-default" onClick={(e) => e.stopPropagation()}>
               <WarningIcon className="w-4 h-4 flex-shrink-0 text-pin" />
-              <span className="flex-1 min-w-0">{state.unloadedCount} 件のメールを読み込めませんでした{state.unloadedAutoRetry ? "（自動で取り直しています）" : ""}</span>
-              <button onClick={() => { void actions.retryUnloaded(); }} disabled={state.isRetryingUnloaded} className="flex-shrink-0 min-h-9 pointer-coarse:min-h-tap px-1 font-bold text-primary hover:text-fg disabled:text-faint">{state.isRetryingUnloaded ? "取り直し中…" : "再試行"}</button>
+              <span className="flex-1 min-w-0">メールを読み込めませんでした</span>
+              <button onClick={() => { void actions.retryUnloaded(); }} disabled={state.isRetryingUnloaded} className="flex-shrink-0 min-h-9 pointer-coarse:min-h-tap px-1 font-bold text-primary hover:text-fg disabled:text-faint">{state.isRetryingUnloaded ? "読み込み中" : "再試行"}</button>
             </div>
           )}
 

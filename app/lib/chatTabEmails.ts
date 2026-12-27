@@ -6,7 +6,7 @@ import type { Email } from "../types/email";
 
 export type TabEmailFilter<T = Email> = ((e: T) => boolean) | null;
 
-// そのタブでチャットを開いたときのトークに出すメール：対象のメールだけ（対象でないメールと、別の場所のそのメールの「読み込みますか？」ボタンは出さない）
+// そのタブでチャットを開いたときのトークに出すメール：対象のメールだけ（対象でないメールと、別の場所のそのメールの「タップして〜のメールを表示」ボタンは出さない）
 export function emailsForChatTab<T>(filter: TabEmailFilter<T>, emails: readonly T[]): readonly T[] {
   return filter ? emails.filter(filter) : emails;
 }

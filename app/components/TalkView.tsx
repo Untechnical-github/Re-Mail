@@ -626,7 +626,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                 <div aria-hidden="true" className="flex-shrink-0 h-[var(--rm-inset-bottom,0px)]" />
                 {chatEmails.length === 0 && (
                   <div className="flex-1 flex items-center justify-center text-faint text-sm cursor-default">
-                    まだメッセージがありません。最初のメッセージを送信しましょう。
+                    メールはありません
                   </div>
                 )}
                 {chatEmails.map((email) => {
@@ -670,7 +670,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                   onClick={(e) => { e.stopPropagation(); actions.setRevealedCrossPrompts(p => [...p, email.id]); }}
                                   className={`min-h-tap px-4 py-2.5 ${bubbleCornerClass(isMe)} text-sm font-bold text-left border-2 border-dashed border-primary/60 bg-surface text-fg-2 hover:bg-hover transition active:scale-[0.98]`}
                                >
-                                  {boxName}のメールが含まれています。読み込みますか？
+                                  タップして{boxName}のメールを表示
                                </button>
                                <div className="flex items-center gap-1.5 mt-1 mx-2 text-[11px] text-muted select-none">
                                   {!isMe && <span className="font-bold text-fg-3">{senderName}</span>}
@@ -909,7 +909,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                     {state.msgStatusMessage ? (
                       <span className="text-xs text-faint font-medium px-3 py-1.5 bg-surface rounded-full border border-line">{state.msgStatusMessage}</span>
                     ) : state.isLoadingMore ? (
-                      <span className="text-xs text-primary font-medium px-3 py-1.5 animate-pulse">過去のメッセージを読み込み中...</span>
+                      <span className="text-xs text-primary font-medium px-3 py-1.5 animate-pulse">読み込み中</span>
                     ) : null}
                   </div>
                 )}
@@ -932,7 +932,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
             <>
               {renderHeader(room, false)}
               <div className="flex flex-1 items-center justify-center text-faint text-sm cursor-default">
-                読み込み中...
+                読み込み中
               </div>
             </>
           ) : (
