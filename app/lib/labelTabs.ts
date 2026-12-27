@@ -39,7 +39,7 @@ export function labelTabsOf(
 
 // 表示名。同じ名前のラベルが複数のタブにあるときだけ、アカウントを添えて見分ける
 export function labelTabDisplayName(tab: LabelTab, tabs: readonly LabelTab[]): string {
-  return tabs.some(t => t.value !== tab.value && t.name === tab.name) ? `${tab.name}（${tab.account}）` : tab.name;
+  return tabs.some(t => t.value !== tab.value && t.name === tab.name) ? `${tab.name}・${tab.account}` : tab.name;
 }
 
 // そのラベルタブの対象メールか。スター付き・重要と同じく、ゴミ箱・迷惑メールは出さない。

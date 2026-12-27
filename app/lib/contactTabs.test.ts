@@ -48,8 +48,8 @@ describe("contactTabs", () => {
   it("同名は別アカウントならアカウントを、Gmail のラベルと同名なら「コンタクト」を添える", () => {
     const tabs = contactTabsOf(byAccount, ["a@example.com", "b@example.com"]);
     expect(contactTabDisplayName(tabs[0], tabs)).toBe("家族");
-    expect(contactTabDisplayName(tabs[1], tabs)).toBe("仕事（a@example.com）");
-    expect(contactTabDisplayName(tabs[0], tabs, ["家族"])).toBe("家族（コンタクト）");
+    expect(contactTabDisplayName(tabs[1], tabs)).toBe("仕事・a@example.com");
+    expect(contactTabDisplayName(tabs[0], tabs, ["家族"])).toBe("家族・コンタクト");
   });
   it("ラベルのアカウントのチャットで、相手のアドレスがメンバーのものだけを並びのまま出す", () => {
     const rooms = ["r1", "r2", "r3", "r4", "r5"];

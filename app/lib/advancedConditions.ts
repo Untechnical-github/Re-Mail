@@ -83,7 +83,7 @@ export const MAIL_CATEGORY_LABELS: Record<MailCategory, string> = { primary: "�
 export const DATE_PRESETS: readonly DatePreset[] = ["today", "yesterday", "7d", "30d", "thisWeek", "thisMonth", "thisYear"];
 export const DATE_PRESET_LABELS: Record<DatePreset, string> = { today: "今日", yesterday: "昨日", "7d": "直近7日", "30d": "直近30日", thisWeek: "今週", thisMonth: "今月", thisYear: "今年" };
 export const ATTACHMENT_KINDS: readonly AttachmentKind[] = ["image", "pdf", "document", "spreadsheet", "presentation", "archive", "audio", "video", "calendar"];
-export const ATTACHMENT_KIND_LABELS: Record<AttachmentKind, string> = { image: "画像", pdf: "PDF", document: "文書", spreadsheet: "表計算", presentation: "プレゼン", archive: "圧縮ファイル", audio: "音声", video: "動画", calendar: "カレンダー（.ics）" };
+export const ATTACHMENT_KIND_LABELS: Record<AttachmentKind, string> = { image: "画像", pdf: "PDF", document: "文書", spreadsheet: "表計算", presentation: "プレゼン", archive: "圧縮ファイル", audio: "音声", video: "動画", calendar: "カレンダー" };
 
 // 場所・受け取ったアドレスを整える（知らない場所・アドレスでないものは捨てる。重なりなし・上限まで）
 function sanitizeBoxes(v: unknown): FindBarBoxKey[] {
@@ -267,5 +267,5 @@ export function advancedSetLabel(s: AdvancedSet): string {
 
 // 短い説明（タブの一覧に出す）
 export function summarizeAdvanced(c: AdvancedCriteria): string {
-  return c.conditionSets.length > 0 ? c.conditionSets.map(summarizeAdvancedSet).join(" ／ または ／ ") : "（詳細条件なし）";
+  return c.conditionSets.length > 0 ? c.conditionSets.map(summarizeAdvancedSet).join(" ／ または ／ ") : "詳細条件なし";
 }

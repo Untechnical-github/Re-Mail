@@ -294,7 +294,7 @@ export function useMailSync({
         }
         if (!loginInvalid) {
           logWarn("emails.unauthorizedTransient", { status: mainResult.res.status });
-          showErrorToast("Gmail との接続が一時的に切れました。しばらくすると自動でつなぎ直します。");
+          showErrorToast("Gmail との接続が一時的に切れました");
           return { success: false, emails: currentEmailsState };
         }
         if (!signingOutRef.current) {

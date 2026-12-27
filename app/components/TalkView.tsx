@@ -588,7 +588,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                   {/* アーカイブしているチャット（検索などから開いたとき）。解除はここか、フィルターの一覧から */}
                   {actions.isArchivedRoom(room) && (
                     <div className="flex items-center gap-2 pl-4 pr-2 py-1 text-xs text-muted bg-surface border-b border-line cursor-default pointer-events-auto" onClick={(e) => e.stopPropagation()}>
-                      <span className="flex-1 min-w-0">このチャットはアーカイブしています（新しく届くメールも自動でアーカイブします）</span>
+                      <span className="flex-1 min-w-0">このチャットはアーカイブしています</span>
                       <Button variant="ghost" size="sm" className="flex-shrink-0 !text-primary"
                         onClick={() => { actions.setModal({ type: "confirm_unarchive", targetMode: "chat", targets: [room] }); pushModalHistory(); }}>
                         アーカイブを解除
@@ -670,7 +670,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                   onClick={(e) => { e.stopPropagation(); actions.setRevealedCrossPrompts(p => [...p, email.id]); }}
                                   className={`min-h-tap px-4 py-2.5 ${bubbleCornerClass(isMe)} text-sm font-bold text-left border-2 border-dashed border-primary/60 bg-surface text-fg-2 hover:bg-hover transition active:scale-[0.98]`}
                                >
-                                  タップして{boxName}のメールを表示
+                                  {boxName}のメールを表示
                                </button>
                                <div className="flex items-center gap-1.5 mt-1 mx-2 text-[11px] text-muted select-none">
                                   {!isMe && <span className="font-bold text-fg-3">{senderName}</span>}
@@ -937,9 +937,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
             </>
           ) : (
             // チャット未選択の空の画面にはヘッダーも「＜」も出さない（PCの新しいUI・もともとのUIとも。2026-12-18 本人指示）
-            <div className="flex flex-1 items-center justify-center text-faint font-bold cursor-default">
-              左のリストからチャットを選択してください
-            </div>
+            <div className="flex flex-1 cursor-default" />
           )}
         </main>
   );

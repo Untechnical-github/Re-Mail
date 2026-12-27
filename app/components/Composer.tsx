@@ -70,7 +70,6 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                       <button
                         type="button"
                         disabled={!canSwitch}
-                        title={canSwitch ? "押すと差出人を変更します" : undefined}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (!canSwitch) return;
@@ -86,7 +85,6 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                         } value={<span title={from.address}>
                           {profile?.name && profile.name.trim() !== (from.displayName || "").trim() && <span className="font-bold text-fg-2 mr-1">{profile.name}</span>}
                           {from.displayName ? `${from.displayName} <${from.address}>` : from.address}
-                          {from.isAlias && <span className="text-faint">（{from.account} のエイリアス）</span>}
                         </span>} />
                       </button>
                     );
@@ -94,7 +92,7 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                   {/* Gmail の差出人に無いアドレス（手で足したアドレス・確認待ちのアドレス）のチャットでは、そのアドレスからは送れないので主アドレスから送ることを伝える（絶対ルール2）。主アドレスのプラスエイリアスは送れるので出ない */}
                   {showComposeExtras && computed.sendFrom?.cannotSendFrom && (
                     <div className="text-[11px] text-muted mb-1.5 px-2">
-                      このアドレス（{computed.sendFrom.cannotSendFrom}）からは送信できないため、{computed.sendFrom.address} から送信されます
+                      {computed.sendFrom.cannotSendFrom} からは送信できないため、{computed.sendFrom.address} から送信されます
                     </div>
                   )}
                   {/* 宛先：押すと「宛先」モーダルを直接開く（2026-12-20 本人指示）。中身は作成の宛先画面と同じで、候補はチェックボックス */}
@@ -107,7 +105,6 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                           window.history.pushState({ action: "modal" }, "", window.location.href);
                         }}
                         className={`${FIELD_PICK} mb-1.5`}
-                        title="押すと宛先を追加します"
                       >
                         <PickRowText label="宛先" value={noRecipients ? "宛先がありません" : summarizeRecipients(state.recipients)} valueClassName={noRecipients ? "text-danger-fg font-bold" : undefined} />
                       </button>
@@ -117,7 +114,6 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                     {/* 欄を押すと返信元を選ぶ画面を開く（解除はその画面で、選択中の行を押す） */}
                     <button
                       type="button"
-                      title={state.replyToMessage ? "押すと返信元を変更します" : "押すと返信元を選びます"}
                       onClick={(e) => {
                         e.stopPropagation();
                         actions.setModal({ type: "select_reply_target", targetMode: "current_chat", targets: [] });
@@ -125,7 +121,7 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                       }}
                       className={FIELD_PICK}
                     >
-                      <PickRowText label="返信元" value={state.replyToMessage ? (state.replyToMessage.subject || state.replyToMessage.snippet || "(件名なし)") : "なし（新しいメール）"}
+                      <PickRowText label="返信元" value={state.replyToMessage ? (state.replyToMessage.subject || state.replyToMessage.snippet || "(件名なし)") : "なし"}
                         valueClassName={state.replyToMessage ? undefined : "text-faint"} />
                     </button>
                   </div>
@@ -134,7 +130,7 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                   {showComposeExtras && <input type="text" placeholder={state.replyToMessage ? replySubjectFor(state.replyToMessage.subject || "") : "件名 (省略可)"} aria-label="件名" value={state.replySubject} onChange={(e) => actions.setReplySubject(e.target.value)} onClick={(e) => e.stopPropagation()} className={`${FIELD_INPUT} mb-1.5`} />}
                   {/* 返信の件名を書き換えたとき：純正 Gmail の「件名を編集」と同じく、相手や自分の Gmail で別のスレッドになることがあるのを送る前に伝える（絶対ルール2） */}
                   {showComposeExtras && state.replyToMessage && replySubjectEdited(state.replySubject, state.replyToMessage.subject || "") && (
-                    <div className="text-[11px] text-muted mb-1.5 px-2">件名を変えると、Gmail では別のスレッドとして表示されることがあります（純正 Gmail で件名を編集したときと同じ）</div>
+                    <div className="text-[11px] text-muted mb-1.5 px-2">件名を変えると別のスレッドになることがあります</div>
                   )}
                   {state.replyAttachments.length > 0 && (
                     <div className="flex flex-wrap gap-2 mb-2">

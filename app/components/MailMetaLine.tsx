@@ -13,7 +13,7 @@ const CHIP_BUTTON = `${CHIP} transition hover:bg-hover focus-visible:bg-hover ma
 function PersonRow({ p, me = false }: { p: MailPerson; me?: boolean }) {
   return (
     <div className="min-w-0 py-2">
-      <div className="text-base text-fg-2 truncate">{p.name || p.address}{me && <span className="text-sm text-muted">（自分）</span>}</div>
+      <div className="text-base text-fg-2 truncate">{p.name || p.address}{me && <span className="text-sm text-muted ml-1">自分</span>}</div>
       {p.name && <div className="text-xs text-muted truncate">{p.address}</div>}
     </div>
   );

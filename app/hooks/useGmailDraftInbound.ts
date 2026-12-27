@@ -503,7 +503,7 @@ export function useGmailDraftInbound({
             await core.enqueue(room);
             const after = await localOf(room);
             if (after && !isDefaultContent(after.content) && hasUnsavedChanges(after.content, after.link)) {
-              showErrorToast("入力欄の中身を Gmail の下書きに保存できなかったため、入れ替えませんでした。入力は残っています。入力欄の近くの知らせを確かめてから、もう一度お試しください。");
+              showErrorToast("Gmail の下書きに保存できなかったため、入れ替えませんでした");
               return false;
             }
           }
@@ -517,7 +517,7 @@ export function useGmailDraftInbound({
           res = await applyDraft(room, meta, { expectNfp: nfp, beforeCommit: () => saved });
         }
         if (res === "held") return;
-        if (res === "stale") { showErrorToast("読み込みの途中で入力が変わったため、入れ替えませんでした。入力は残っています。もう一度選んでください。"); return; }
+        if (res === "stale") { showErrorToast("読み込みの途中で入力が変わったため、入れ替えませんでした"); return; }
         if (res === "failed") { await saved; return; }
         refreshAccount(core.accountOf(room));
       } finally {
@@ -591,10 +591,10 @@ export function useGmailDraftInbound({
             setOthers(prev => (prev[room] ? { ...prev, [room]: (prev[room] || []).filter(m => m.draftId !== meta.draftId) } : prev));
             reopen(rest);
           } else if (status === 409) {
-            showErrorToast("この下書きはほかの場所で変更されていたため、削除しませんでした。一覧を読み直したので、もう一度確かめてから削除してください。");
+            showErrorToast("この下書きはほかの場所で変更されていたため、削除しませんでした");
           } else {
             logWarn("draft.inbound.deleteFailed", { status: status ?? undefined });
-            showErrorToast("下書きを削除できませんでした。通信を確かめて、もう一度お試しください。Gmail の下書きから削除することもできます。");
+            showErrorToast("下書きを削除できませんでした");
           }
           refreshAccount(core.accountOf(room));
         })();
@@ -624,11 +624,11 @@ export function useGmailDraftInbound({
               core.setNotice(room, null);
               openPicker(room, list);
             } else if (status === 409) {
-              showErrorToast("この下書きはほかの場所で変更されていたため、削除しませんでした。一覧を読み直したので、もう一度確かめてから削除してください。");
+              showErrorToast("この下書きはほかの場所で変更されていたため、削除しませんでした");
               refreshAccount(core.accountOf(room));
             } else {
               logWarn("draft.inbound.deleteFailed", { status: status ?? undefined });
-              showErrorToast("下書きを削除できませんでした。通信を確かめて、もう一度お試しください。Gmail の下書きから削除することもできます。");
+              showErrorToast("下書きを削除できませんでした");
             }
           });
         },

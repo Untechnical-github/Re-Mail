@@ -75,7 +75,7 @@ export function TextRulesEditor({ rules, onChange, fieldOptions, title = "テキ
 
 // 数字だけの入力欄の下限・上限（検索の宛先の人数。2026-12-16）。空の欄は既定値（下限0・上限 limit）として扱い、placeholder に出す。
 // 数字以外は受け付けず、limit を超えた入力は limit に丸める（lib/advancedConditions.ts の parseRangeInput）。欄を離れたとき下限が上限を超えていたら、直前まで入力していた方を捨てる（知らせは出さない。2026-12-27 本人指示）
-function NumberRangeField({ label, unit, limit, value, onChange }: { label: string; unit: string; limit: number; value: NumberRange | undefined; onChange: (v: NumberRange | undefined) => void }) {
+function NumberRangeField({ label, limit, value, onChange }: { label: string; limit: number; value: NumberRange | undefined; onChange: (v: NumberRange | undefined) => void }) {
   const put = (k: "min" | "max", text: string) => {
     const next: NumberRange = { ...value, [k]: parseRangeInput(text, limit) };
     if (next[k] === undefined) delete next[k];
@@ -85,7 +85,7 @@ function NumberRangeField({ label, unit, limit, value, onChange }: { label: stri
   const field = `${FIELD_SHAPE} min-w-0 flex-1`;
   return (
     <div>
-      <div className="text-xs font-bold text-muted mb-1">{label}（{unit}。0〜{limit}）</div>
+      <div className="text-xs font-bold text-muted mb-1">{label}</div>
       <div className="flex items-center gap-1.5 text-xs text-muted">
         <input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={`${label}の下限`} placeholder="0" value={value?.min ?? ""} onChange={(e) => put("min", e.target.value)} onBlur={() => leave("min")} className={field} />
         <span>〜</span>
@@ -200,7 +200,7 @@ export function SearchConditionForm({ value, onChange }: { value: AdvancedSet; o
         <ThreeWayPick label="メーリングリスト経由" value={value.isMailingList} onChange={(v) => set("isMailingList", v)} yesLabel="はい" noLabel="いいえ" />
         <MultiPick label="宛先の役割" all={ROLES} labels={{ to: "To", cc: "Cc", bcc: "Bcc" }} current={value.recipientRoles?.length ? value.recipientRoles : null} onChange={(p) => set("recipientRoles", p ?? undefined)} />
       </div>
-      <NumberRangeField label="宛先の人数" unit="人" limit={MAX_SEARCH_RECIPIENTS} value={value.recipientCount} onChange={(r) => set("recipientCount", r)} />
+      <NumberRangeField label="宛先の人数" limit={MAX_SEARCH_RECIPIENTS} value={value.recipientCount} onChange={(r) => set("recipientCount", r)} />
     </div>
   );
 }

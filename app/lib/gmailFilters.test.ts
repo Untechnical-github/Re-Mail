@@ -215,7 +215,7 @@ describe("Gmail と同じに設定できるか（2026-12-14 の監査）", () =>
     expect(canChooseUnread({ archive: true })).toBe(false);
     expect(canChooseUnread(gmailToActions({ addLabelIds: ["UNREAD"] }))).toBe(true);
     const r = legacyFilterToGmail({ filterAction: "unread", filterContinuous: true, filterCriteria: { accountEmail: "me@example.com", conditionSets: [{ hasAttachment: true }] } });
-    expect(r).toEqual({ ok: false, reasons: ["未読にする（Gmail のフィルターに無い実行）"] });
+    expect(r).toEqual({ ok: false, reasons: ["未読にする"] });
   });
   it("Re:Mail で選べる実行はすべて表せる（アーカイブ・既読・スター・ラベル1つ・削除・迷惑メールにしない・重要マーク常に／付けない・カテゴリ。転送は廃止）", () => {
     const all: FilterActions = { read: true, star: true, label: "Label_1", trash: true, neverSpam: true, important: "never", category: "CATEGORY_FORUMS" };

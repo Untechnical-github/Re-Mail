@@ -20,7 +20,7 @@ describe("labelTabs", () => {
   it("同名ラベルだけアカウントを添える", () => {
     const tabs = labelTabsOf(labels, ["a@example.com", "b@example.com"]);
     expect(labelTabDisplayName(tabs[0], tabs)).toBe("家族");
-    expect(labelTabDisplayName(tabs[1], tabs)).toBe("仕事（a@example.com）");
+    expect(labelTabDisplayName(tabs[1], tabs)).toBe("仕事・a@example.com");
   });
   it("対象メールはアカウントとラベルが合い、ゴミ箱・迷惑メールでないもの", () => {
     const tab = { account: "a@example.com", labelId: "Label_1" };

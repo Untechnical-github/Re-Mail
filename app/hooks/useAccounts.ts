@@ -55,7 +55,7 @@ export function useAccounts({
       if ((updated?.user?.email || "").toLowerCase() !== next.toLowerCase()) throw new Error("switch failed");
     } catch (e) {
       logError("accounts.logoutOne", {}, e);
-      showErrorToast("ログアウトできませんでした。通信状況を確認して、もう一度お試しください。");
+      showErrorToast("ログアウトできませんでした");
       return;
     }
     // ログアウトしたアカウントの端末のデータ（添付・ピン留めの中身・下書き）だけを消し、残りのアカウントの分は残す
@@ -77,7 +77,7 @@ export function useAccounts({
       if (!res.ok) throw new Error(`status ${res.status}`);
     } catch (e) {
       logError("accounts.logoutAll", {}, e);
-      showErrorToast("ログアウトできませんでした。通信状況を確認して、もう一度お試しください。");
+      showErrorToast("ログアウトできませんでした");
       return;
     }
     // ログアウトの前に、この端末の新着通知を止め、端末に残したメールの中身・下書き・添付を消す（共有の PC で次の人に見られないように）
@@ -119,10 +119,10 @@ export function useAccounts({
     await clearAccountDeviceData(accountEmail);
     try {
       const res = await fetch(`/api/accounts?account_email=${encodeURIComponent(accountEmail)}`, { method: "DELETE" });
-      if (!res.ok) showErrorToast("ログアウトがサーバーに反映されなかった可能性があります。再読み込みして確認してください。");
+      if (!res.ok) showErrorToast("ログアウトがサーバーに反映されなかった可能性があります");
     } catch (e) {
       logError("accounts.unlink", {}, e);
-      showErrorToast("ログアウトがサーバーに反映されなかった可能性があります。通信状況を確認してください。");
+      showErrorToast("ログアウトがサーバーに反映されなかった可能性があります");
     }
   };
 

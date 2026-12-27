@@ -117,9 +117,8 @@ export function checkPlusAlias(input: string, accounts: string[]): { ok: true; a
   if (!isValidOwnAddress(address)) return { ok: false, reason: "メールアドレスの形になっていません" };
   const account = accounts.find(a => isPlusAliasOf(address, a));
   if (account) return { ok: true, address, account };
-  if (accounts.some(a => normalizeAddress(a) === address)) return { ok: false, reason: "主アドレスそのものです。@ の前に「+タグ」を付けてください" };
-  const examples = accounts.slice(0, 2).map(a => { const p = normalizeAddress(a); const at = p.lastIndexOf("@"); return `${p.slice(0, at)}+タグ${p.slice(at)}`; });
-  return { ok: false, reason: `指定できるのは、ログイン中のアカウントのアドレスの @ の前に「+タグ」（英数字と . _ -）を付けたアドレスだけです（例：${examples.join("、")}）` };
+  if (accounts.some(a => normalizeAddress(a) === address)) return { ok: false, reason: "主アドレスそのものです" };
+  return { ok: false, reason: "このアドレスは指定できません" };
 }
 
 // 差出人の選択肢（作成と差出人の切り替え）。アカウントの順（accounts）に、そのアカウントの差出人に使えるアドレス（主アドレスが先頭）を並べる。
@@ -181,11 +180,6 @@ export function initialSender(choices: SenderChoice[], tabAccount: string, tabAd
   return find(tabAddress) || otherPrimary || find(defaultAddress) || inAccount.find(c => c.isPrimary) || choices[0] || null;
 }
 
-// 作成の「〜から送ります」の文言。実際に選んでいる差出人のアドレスを出す（主アドレスを出していたため、エイリアスを選んでもチップと食い違っていた。2026-12-11 本番）
-export function senderNotice(choice: SenderChoice, name: string | undefined): string {
-  return `${name || choice.address}（${choice.address}）から送ります`;
-}
-
 export function isReceiveOnlyAddress(book: OwnAddressBook, address: string): boolean {
   return book.receiveOnly.includes(normalizeAddress(address));
 }
@@ -197,8 +191,8 @@ export function canSendFrom(book: OwnAddressBook, address: string): boolean {
 // 差出人に指定したプラスエイリアスを自分のアドレスに足せるかの確かめ。足せるならそのアドレス（小文字）、できなければ理由
 export function checkReceiveOnlyAddress(input: string, book: OwnAddressBook): { ok: true; address: string } | { ok: false; reason: string } {
   const address = normalizeAddress(input);
-  if (!isValidOwnAddress(address)) return { ok: false, reason: "メールアドレスの形になっていません（例：user@example.com）" };
-  if (address === book.primary || book.sendAs.includes(address)) return { ok: false, reason: "このアドレスは Gmail の「他のアドレスからメールを送信」にあるので、足さなくても自分のアドレスになります" };
+  if (!isValidOwnAddress(address)) return { ok: false, reason: "メールアドレスの形になっていません" };
+  if (address === book.primary || book.sendAs.includes(address)) return { ok: false, reason: "このアドレスはもう自分のアドレスになっています" };
   if (book.receiveOnly.includes(address)) return { ok: false, reason: "このアドレスはもう自分のアドレスになっています" };
   if (book.receiveOnly.length >= MAX_RECEIVE_ONLY_ADDRESSES) return { ok: false, reason: `自動で見分けるアドレスは${MAX_RECEIVE_ONLY_ADDRESSES}件までです` };
   return { ok: true, address };

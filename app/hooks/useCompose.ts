@@ -104,7 +104,7 @@ export function useCompose({
     }
     if (accepted.length > 0) setReplyAttachments(prev => [...prev, ...accepted]);
     if (rejected.length > 0) {
-      setAttachError(`添付できませんでした（本文中の画像と合わせて${Math.round(MAX_TOTAL_ATTACHMENT_BYTES / 1024 / 1024)}MBまで）: ${rejected.join(", ")}`);
+      setAttachError(`本文中の画像と合わせて${Math.round(MAX_TOTAL_ATTACHMENT_BYTES / 1024 / 1024)}MBを超えるため添付できませんでした: ${rejected.join(", ")}`);
     }
   };
 
@@ -202,15 +202,15 @@ export function useCompose({
   // 「宛先」画面で選んだ顔ぶれに置き換える（既存の宛先もチェックで外せる。2026-12-20 本人指示）
   const setComposeRecipients = (next: ComposeRecipient[]) => {
     const { recipients: list, invalid, overLimit } = normalizeRecipients(next);
-    if (overLimit > 0) showErrorToast(`宛先は合計${500}件までです。${overLimit}件は足せませんでした。`);
-    else if (invalid > 0) showErrorToast(`メールアドレスの形が正しくないため、${invalid}件は足せませんでした。`);
+    if (overLimit > 0) showErrorToast(`宛先は${500}件までです`);
+    else if (invalid > 0) showErrorToast(`メールアドレスの形が正しくないため、${invalid}件は足せませんでした`);
     applyRecipients(list);
   };
 
   const addComposeRecipients = (additions: ComposeRecipient[]) => {
     const { recipients: list, invalid, overLimit } = normalizeRecipients([...effectiveRecipients, ...additions]);
-    if (overLimit > 0) showErrorToast(`宛先は合計${500}件までです。${overLimit}件は足せませんでした。`);
-    else if (invalid > 0) showErrorToast(`メールアドレスの形が正しくないため、${invalid}件は足せませんでした。`);
+    if (overLimit > 0) showErrorToast(`宛先は${500}件までです`);
+    else if (invalid > 0) showErrorToast(`メールアドレスの形が正しくないため、${invalid}件は足せませんでした`);
     applyRecipients(list);
   };
 

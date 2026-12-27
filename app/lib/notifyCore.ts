@@ -51,13 +51,13 @@ export type NotificationText = { title: string; body: string; tag: string };
 export const NOTIFY_SUBJECT_MAX = 80;
 const nameOf = (from: string) => {
   const p = parseAddress(from || "");
-  return (p.name || p.address || "（差出人不明）").slice(0, 40);
+  return (p.name || p.address || "差出人不明").slice(0, 40);
 };
 export function buildNotification(mails: readonly PeekMail[]): NotificationText | null {
   if (mails.length === 0) return null;
   if (mails.length === 1) {
     const m = mails[0];
-    const subject = (m.subject || "（件名なし）").replace(/\s+/g, " ").trim().slice(0, NOTIFY_SUBJECT_MAX);
+    const subject = (m.subject || "件名なし").replace(/\s+/g, " ").trim().slice(0, NOTIFY_SUBJECT_MAX);
     return { title: nameOf(m.from), body: subject, tag: "remail-new" };
   }
   const names = [...new Set(mails.map(m => nameOf(m.from)))];

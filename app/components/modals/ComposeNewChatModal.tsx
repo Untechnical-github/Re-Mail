@@ -3,7 +3,7 @@ import { WarningIcon } from "../ui";
 import { Button, Checkbox, ChevronDown, InputField, FIELD_PICK_SHAPE, ROW_TITLE, OptionSheet, PickField, RadioGroup, SheetFooter, SheetHeader } from "../kit";
 import { SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { useNavProgress } from "../../hooks/useNavProgress";
-import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
+import { initialSender, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
@@ -263,8 +263,6 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
 
   // 差出人の選択（作成だけ）。アカウントが複数あるときはアドレスにアカウントの名前を添える。
   // 転送は転送元メッセージ自身のアカウントから、宛先の追加は入力欄の差出人から送るため出さない
-  const profiles = app.state.linkedAccountProfiles as Record<string, { name?: string }>;
-  const nameOf = (a: string) => (a === mainEmail ? app.auth?.session?.user?.name : profiles?.[a]?.name) || a;
   const reauth = (app.state.reauthNeededAccounts as string[]) || [];
   const accountPicker = isCreate ? (
     <div className="px-3 pt-3 pb-2 border-b border-line flex-shrink-0">
@@ -286,7 +284,6 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         </PickField>
       </div>
       <SendAsLoadNotice status={sendAsStatus} onRetry={app.actions.ensureSendAs} />
-      {accounts.length > 1 && chosen && <div className="text-[11px] text-faint mt-1.5 truncate">{senderNotice(chosen, nameOf(chosen.account))}</div>}
     </div>
   ) : null;
 
@@ -327,7 +324,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       <div className="px-4 pb-3 border-b border-line flex-shrink-0">
         {isForward && (
           <p className="text-xs text-muted mt-1 truncate">
-            件名: {modal.forwardMessage?.subject || "件名なし"}
+            件名: {modal.forwardMessage?.subject || "(件名なし)"}
           </p>
         )}
         {forwardTooLarge && (

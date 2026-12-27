@@ -85,7 +85,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
         <div className="text-muted text-[11px] truncate">
           {new Date(m.date).toLocaleString("ja-JP")}{showRoom && room && room !== selectedSender ? `・${roomLabel(room)}` : ""}・{getSearchBoxInfo(m).name}
         </div>
-        <div className="text-fg-2 truncate">{kw ? <HighlightText text={m.subject || m.snippet || "件名なし"} highlight={kw} /> : (m.subject || m.snippet || "件名なし")}</div>
+        <div className="text-fg-2 truncate">{kw ? <HighlightText text={m.subject || m.snippet || "(件名なし)"} highlight={kw} /> : (m.subject || m.snippet || "(件名なし)")}</div>
       </>
     );
     // 選択の行の印を出さない設定：ラジオを出さず、今の返信元の行の背景を変える。行（「詳細」以外）を押すと選んで閉じる（2026-12-23 本人指示）

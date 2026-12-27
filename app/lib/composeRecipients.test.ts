@@ -91,9 +91,9 @@ describe("summarizeRecipients", () => {
   it("1人なら名前だけ、複数なら「ほかN名」と Cc・Bcc の数（0 のものは出さない）", () => {
     const one: ComposeRecipient[] = [{ address: "y@example.com", name: "山田", role: "to" }];
     expect(summarizeRecipients(one)).toBe("山田さん");
-    expect(summarizeRecipients([...one, { address: "b@example.com", role: "cc" }, { address: "c@example.com", role: "bcc" }])).toBe("山田さん ほか2名（Cc 1・Bcc 1）");
+    expect(summarizeRecipients([...one, { address: "b@example.com", role: "cc" }, { address: "c@example.com", role: "bcc" }])).toBe("山田さん ほか2名・Cc 1・Bcc 1");
     expect(summarizeRecipients([...one, { address: "b@example.com", role: "to" }])).toBe("山田さん ほか1名");
-    expect(summarizeRecipients([{ address: "c@example.com", role: "bcc" }])).toBe("c@example.com（Bcc 1）");
+    expect(summarizeRecipients([{ address: "c@example.com", role: "bcc" }])).toBe("c@example.com・Bcc 1");
     expect(summarizeRecipients([])).toBe("");
   });
 });

@@ -55,10 +55,10 @@ export function contactTabGone(byAccount: Readonly<Record<string, GroupsState | 
 }
 
 // 表示名。同じ名前のコンタクトのラベルが別アカウントにあればアカウントを添え、
-// Gmail のラベルのタブに同じ名前があれば「（コンタクト）」を添えて見分ける
+// Gmail のラベルのタブに同じ名前があれば「・コンタクト」を添えて見分ける（括弧書きにしない。2026-12-27 本人指示）
 export function contactTabDisplayName(tab: ContactTab, tabs: readonly ContactTab[], gmailLabelNames: readonly string[] = []): string {
-  const name = gmailLabelNames.includes(tab.name) ? `${tab.name}（コンタクト）` : tab.name;
-  return tabs.some(t => t.value !== tab.value && t.name === tab.name) ? `${name}（${tab.account}）` : name;
+  const name = gmailLabelNames.includes(tab.name) ? `${tab.name}・コンタクト` : tab.name;
+  return tabs.some(t => t.value !== tab.value && t.name === tab.name) ? `${name}・${tab.account}` : name;
 }
 
 // メンバーの主のアドレス（小文字）

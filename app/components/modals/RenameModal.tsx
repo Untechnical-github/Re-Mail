@@ -21,7 +21,6 @@ export function RenameModal({ app, modal }: { app: MailAppHook; modal: NonNullab
         onKeyDown={(e) => { if (e.key === "Enter") apply(); }}
         className={FIELD_INPUT}
         autoFocus
-        placeholder="カスタム名を入力..."
       />
     </SheetPage>
   );

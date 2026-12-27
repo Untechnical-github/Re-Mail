@@ -65,7 +65,7 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
         loading={sendAsStatus.loading.length > 0}
       />
       <SendAsLoadNotice status={sendAsStatus} onRetry={app.actions.ensureSendAs} />
-      <div className="text-[11px] text-faint mt-2">選んだアドレスで、この相手とのチャットを開きます（やり取りが無ければ新しいチャットになります）。入力中の本文・添付・宛先は引き継ぎ、返信元は外します（スレッドはアドレスごとのチャットにあるため）</div>
+      <div className="text-[11px] text-faint mt-2">返信元は外れます</div>
     </SheetPage>
   );
 }

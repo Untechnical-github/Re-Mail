@@ -75,3 +75,33 @@ describe("件数の添え書き・グレーアウトの理由・プレースホ�
     }
   });
 });
+
+describe("メッセージ画面・入力欄・通知文", () => {
+  it("フックの通知文は、何ができなかったかだけを伝える（次の行動の案内・括弧書きを付けない）", () => {
+    const hooks = ["useSend", "useGmailLabels", "useAccounts", "useConfigs", "useMailboxActions", "useCompose", "useGmailDraftInbound", "useDrafts", "useChatArchive", "useMailSync", "useEmailModals"];
+    for (const h of hooks) {
+      const src = code(`app/hooks/${h}.ts`);
+      for (const old of ["もう一度お試し", "時間をおいて", "純正 Gmail で", "本文は入力欄に残っています", "通信状況を確認", "少し待ってから"]) expect(src, `${h}: ${old}`).not.toContain(old);
+    }
+  });
+  it("入力欄のエラーに括弧書きを付けない", () => {
+    const src = code("app/lib/composeEditor.ts");
+    for (const m of src.matchAll(/onError\(([^;]*)\)/g)) expect(m[1]).not.toMatch(/[（(]/);
+  });
+  it("入力欄の差出人・宛先・返信元に「押すと〜」のツールチップと括弧書きを出さない。送る前に伝えることは残す（絶対ルール2）", () => {
+    const src = code("app/components/Composer.tsx");
+    expect(src).not.toContain('title="押すと');
+    expect(src).not.toContain("押すと返信元を");
+    expect(src).not.toContain("なし（新しいメール）");
+    expect(src).toContain("{computed.sendFrom.cannotSendFrom} からは送信できないため、{computed.sendFrom.address} から送信されます");
+    expect(src).toContain("件名を変えると別のスレッドになることがあります");
+  });
+  it("タブの名前・検索のタブの選択肢に括弧書きを添えない", () => {
+    expect(code("app/lib/searchTab.ts")).not.toContain("（非表示）");
+    expect(code("app/lib/contactTabs.ts")).not.toContain("（");
+    expect(code("app/lib/labelTabs.ts")).not.toContain("（");
+  });
+  it("チャット未選択の画面に案内文を出さない", () => {
+    expect(code("app/components/TalkView.tsx")).not.toContain("チャットを選択してください");
+  });
+});

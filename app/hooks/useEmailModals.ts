@@ -63,7 +63,7 @@ export function useEmailModals({
     if (Object.keys(images).length > 0) {
       setEmailModal(prev => prev && prev.email.id === email.id && prev.htmlBody === html ? { ...prev, htmlBody: replaceCidImages(html, images) } : prev);
     }
-    if (failed > 0) showErrorToast(`本文中の画像を ${failed} 枚表示できませんでした。時間をおいて開き直してください。`);
+    if (failed > 0) showErrorToast(`本文中の画像を${failed}枚表示できませんでした`);
   };
 
   // reuseHistory: リロード後の復元で、今の履歴の記録が開いたときに積んだもの（{ action: "modal" }）なら積み足さない（戻る1回で閉じる）

@@ -82,7 +82,6 @@ export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false 
   return (
     <div className="flex flex-col min-h-0 flex-1">
       {!inSheet && <SheetHeader title="ラベル" onClose={onCancel} />}
-      <p className="text-[11px] text-faint mb-2 px-4">{emails.length}件のメッセージ。Gmail のラベルと同じです（「−」は一部のメッセージにだけ付いています。押すと揃えます）</p>
       {/* 見た目は作成画面の差出人の選択とそろえる（アカウントごとに線で区切り、行は左に印・右に名前。2026-12-20 本人指示） */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 pt-2 pb-4">
         {accounts.map((account, i) => {

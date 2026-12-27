@@ -70,7 +70,7 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
 
   const createLabel = async (account: string, rawName: string): Promise<LabelCreateResult> => {
     const name = cleanLabelName(rawName);
-    if (!name) return { ok: false, message: "ラベルの名前を確かめてください（空・225文字を超える・「受信トレイ」などGmailの決まった名前は使えません）。" };
+    if (!name) return { ok: false, message: "この名前は使えません" };
     try {
       const res = await fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "labelCreate", accountEmail: account, name }) });
       if (res.ok) {
@@ -88,18 +88,18 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
         const st = await loadLabels(account);
         const found = st.labels.find(l => l.type === "user" && l.name.toLowerCase() === name.toLowerCase());
         if (found) return { ok: true, label: found };
-        return { ok: false, message: "同じ名前のラベルがすでにあります。一覧から選んでください。" };
+        return { ok: false, message: "同じ名前のラベルがすでにあります" };
       }
       logWarn("labels.create", { status: res.status });
       return { ok: false, message: res.status === 401 ? reauth(account)
-        : "ラベルを作れませんでした。時間をおいてもう一度お試しいただくか、純正 Gmail で作ってください。" };
+        : "ラベルを作れませんでした" };
     } catch (e) {
       logWarn("labels.create", {}, e);
       // 作れたか分からない：一覧を読み直して確かめる（作れていればそれを使う。送り直さない）
       const st = await loadLabels(account);
       const found = st.labels.find(l => l.type === "user" && l.name.toLowerCase() === name.toLowerCase());
       if (found) return { ok: true, label: found };
-      return { ok: false, message: "ラベルを作れたか確かめられませんでした。通信状況を確認して、もう一度お試しください。" };
+      return { ok: false, message: "ラベルを作れたか確かめられませんでした" };
     }
   };
 
@@ -123,10 +123,10 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
     const plan = labelRenamePlan(byAccount[account]?.labels || [], labelId, rawName);
     if (!plan.ok) {
       if (plan.reason === "same") return { ok: true };
-      return { ok: false, message: plan.reason === "exists" ? "同じ名前のラベルがすでにあります。別の名前にしてください。"
-        : plan.reason === "tooLong" ? "中に入っているラベルの名前が225文字を超えるため、この名前にできません。短い名前にしてください。"
-        : plan.reason === "missing" ? "このラベルが見つかりませんでした。開き直して一覧を確かめてください。"
-        : "ラベルの名前を確かめてください（空・225文字を超える・「受信トレイ」などGmailの決まった名前は使えません）。" };
+      return { ok: false, message: plan.reason === "exists" ? "同じ名前のラベルがすでにあります"
+        : plan.reason === "tooLong" ? "中に入っているラベルの名前が225文字を超えます"
+        : plan.reason === "missing" ? "このラベルが見つかりませんでした"
+        : "この名前は使えません" };
     }
     // 親から順に1つずつ送る（子ラベルの付け替え）。途中で失敗したら止めて、一覧を読み直して今の名前を出す
     const done: typeof plan.renames = [];
@@ -143,11 +143,12 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
     if (failed === undefined) return { ok: true };
     if (failed) logWarn("labels.rename", { status: failed.status, count: done.length });
     void loadLabels(account);
-    const partial = done.length ? `（${plan.renames.length}件のうち${done.length}件は変わりました）` : "";
+    const partial = done.length > 0;
     // ログイン切れでも一部が変わっていれば、そのことは伝える
     return { ok: false, message: failed?.status === 401 && !partial ? reauth(account)
-      : failed?.status === 409 ? `同じ名前のラベルがすでにあります。別の名前にしてください。${partial}`
-      : `ラベルの名前を変えられませんでした${partial}。一覧を読み直したので、確かめてもう一度お試しいただくか、純正 Gmail で変えてください。` };
+      : partial ? "一部のラベルの名前だけ変わりました"
+      : failed?.status === 409 ? "同じ名前のラベルがすでにあります"
+      : "ラベルの名前を変えられませんでした" };
   };
 
   const deleteLabel = async (account: string, labelId: string): Promise<LabelUpdateResult> => {
@@ -161,8 +162,8 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
     // 消せたか分からないときは一覧を読み直す（消えていれば一覧からも消える）
     if (!res) void loadLabels(account);
     return { ok: false, message: res?.status === 401 ? reauth(account)
-      : !res ? "ラベルを削除できたか確かめられませんでした。一覧を読み直したので、確かめてもう一度お試しください。"
-      : "ラベルを削除できませんでした。時間をおいてもう一度お試しいただくか、純正 Gmail で削除してください。" };
+      : !res ? "ラベルを削除できたか確かめられませんでした"
+      : "ラベルを削除できませんでした" };
   };
 
   return { labelsByAccount: byAccount, loadLabels, createLabel, renameLabel, deleteLabel };

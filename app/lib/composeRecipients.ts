@@ -119,7 +119,7 @@ export function summarizeRecipients(list: ComposeRecipient[]): string {
   const bcc = list.filter(r => r.role === "bcc").length;
   const counts = [cc ? `Cc ${cc}` : "", bcc ? `Bcc ${bcc}` : ""].filter(Boolean).join("・");
   const head = list.length > 1 ? `${displayRecipientName(first)} ほか${list.length - 1}名` : displayRecipientName(first);
-  return counts ? `${head}（${counts}）` : head;
+  return counts ? `${head}・${counts}` : head;
 }
 
 // 「チャットを作成」で開くチャット：選んだ宛先のうち、すでにチャットがある一番上の人。どれも無ければ一番上の人（新しいチャット）

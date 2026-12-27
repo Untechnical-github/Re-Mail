@@ -125,9 +125,9 @@ describe("7. カテゴリ→タブ（検索だけ）・スター・重要マー�
     for (const w of ["カテゴリ", "スター", "重要マーク"]) { expect(searchForm()).not.toContain(`label="${w}"`); expect(form()).not.toContain(`label="${w}"`); }
   });
   it("選べるタブは種類のタブ（非表示も）・追加したタブ（「指定しない」は 2026-12-16 に廃止。全部選んで [すべて]）", () => {
-    const choices = searchTabChoices([{ value: "custom:abcd", label: "請求" }], ["otp", "starred"]);
+    const choices = searchTabChoices([{ value: "custom:abcd", label: "請求" }]);
     expect(choices.map(c => c.value)).toEqual(["individual", "archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "custom:abcd"]);
-    expect(choices.find(c => c.value === "otp")!.label).toBe("OTP（非表示）");
+    expect(choices.find(c => c.value === "otp")!.label).toBe("OTP");
     expect(choices.find(c => c.value === "promotions")!.label).toBe("プロモーション");
   });
   it("選んだタブのどれかに出るチャットと、どれかのタブの対象メールだけを結果に出す（全部選べば [] で問わない）", () => {
@@ -250,7 +250,7 @@ describe("8・10. 宛先の人数は数字だけの下限・上限（添付の�
   it("画面：数字だけの入力欄（inputMode numeric）で「宛先の人数」。下限が上限を超えたら欄を離れたときに直し、知らせは出さない", () => {
     const f = read("app/components/modals/AdvancedConditionsEditor.tsx");
     expect(f).toContain('inputMode="numeric"');
-    expect(f).toContain('<NumberRangeField label="宛先の人数" unit="人" limit={MAX_SEARCH_RECIPIENTS}');
+    expect(f).toContain('<NumberRangeField label="宛先の人数" limit={MAX_SEARCH_RECIPIENTS}');
     expect(f).not.toContain('label="添付のサイズ"');
     expect(f).not.toContain("宛て先の人数");
     expect(f).not.toContain("下限が上限を超えています");

@@ -304,7 +304,7 @@ export class ComposeEditorController {
   // リンク（http・https・mailto だけ）。文字を選んでいなければ URL をそのまま文字にする
   insertLink(url: string): boolean {
     const u = url.trim();
-    if (!/^(https?:\/\/[^\s]+|mailto:[^\s]+)$/i.test(u)) { this.cb.onError("リンクにできるのは http・https・mailto のアドレスだけです。"); return false; }
+    if (!/^(https?:\/\/[^\s]+|mailto:[^\s]+)$/i.test(u)) { this.cb.onError("リンクにできるのは http・https・mailto のアドレスだけです"); return false; }
     if (!this.doc) return false;
     const sel = this.doc.getSelection();
     this.focus();
@@ -320,11 +320,11 @@ export class ComposeEditorController {
   async insertImages(files: File[]): Promise<void> {
     if (!this.doc) return;
     for (const file of files) {
-      if (!IMAGE_TYPES.test(file.type)) { this.cb.onError(`本文に入れられる画像は PNG・JPEG・GIF・WebP・BMP だけです（${file.name}）。`); continue; }
-      if (file.size > COMPOSE_LIMITS.maxImageBytes) { this.cb.onError(`画像が大きすぎるため入れられません（1枚10MBまで）：${file.name}`); continue; }
-      if (this.getImages().length >= COMPOSE_LIMITS.maxImages) { this.cb.onError(`本文に入れられる画像は${COMPOSE_LIMITS.maxImages}枚までです。`); return; }
+      if (!IMAGE_TYPES.test(file.type)) { this.cb.onError(`本文に入れられる画像は PNG・JPEG・GIF・WebP・BMP だけです：${file.name}`); continue; }
+      if (file.size > COMPOSE_LIMITS.maxImageBytes) { this.cb.onError(`画像は1枚10MBまでです：${file.name}`); continue; }
+      if (this.getImages().length >= COMPOSE_LIMITS.maxImages) { this.cb.onError(`本文に入れられる画像は${COMPOSE_LIMITS.maxImages}枚までです`); return; }
       const used = (this.cb.attachmentBytes?.() ?? 0) + this.getImages().reduce((n, i) => n + i.size, 0);
-      if (overTotalBytes(used, file.size)) { this.cb.onError(`添付ファイルと本文中の画像は合わせて25MBまでです（${file.name}）。`); continue; }
+      if (overTotalBytes(used, file.size)) { this.cb.onError(`添付ファイルと本文中の画像は合わせて25MBまでです：${file.name}`); continue; }
       const data = await fileToBase64(file);
       const url = URL.createObjectURL(file);
       const cid = makeInlineContentId(this.images.size);
@@ -405,7 +405,7 @@ export class ComposeEditorController {
     if (files.length && !(html && /<[a-z]/i.test(html) && text)) { await this.insertImages(files); return; }
     const incoming = plain || !html ? text : html;
     if (this.currentLength() + incoming.length > COMPOSE_LIMITS.maxHtmlChars) {
-      this.cb.onError("本文が長すぎるため貼り付けられません（本文は100万文字まで）。");
+      this.cb.onError("本文は100万文字までです");
       return;
     }
     if (plain || !html) { this.exec("insertText", text); return; }
@@ -446,7 +446,7 @@ export class ComposeEditorController {
     const text = dt.getData("text/plain");
     if (html && html.length <= COMPOSE_LIMITS.maxPasteChars && this.currentLength() + html.length <= COMPOSE_LIMITS.maxHtmlChars) { this.focus(); insertSafeHtml(this.doc, html, "paste"); }
     else if (text && this.currentLength() + text.length <= COMPOSE_LIMITS.maxHtmlChars) this.exec("insertText", text);
-    else this.cb.onError("本文が長すぎるため入れられません（本文は100万文字まで）。");
+    else this.cb.onError("本文は100万文字までです");
     this.afterChange();
   }
 

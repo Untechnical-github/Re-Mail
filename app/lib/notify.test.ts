@@ -91,7 +91,7 @@ describe("通知の文（差出人・件名だけ。本文は入れない）", (
   it("1通なら差出人と件名、2通以上なら件数と差出人", () => {
     expect(buildNotification([])).toBeNull();
     expect(buildNotification([{ account: ME, from: "田中 <tanaka@example.com>", subject: "  見積の件\n" }])).toEqual({ title: "田中", body: "見積の件", tag: "remail-new" });
-    expect(buildNotification([{ account: ME, from: "a@example.com", subject: "" }])?.body).toBe("（件名なし）");
+    expect(buildNotification([{ account: ME, from: "a@example.com", subject: "" }])?.body).toBe("件名なし");
     const many = buildNotification([1, 2, 3, 4].map(i => ({ account: ME, from: `U${i} <u${i}@example.com>`, subject: "s" })));
     expect(many).toEqual({ title: "4件の新着メール", body: "U1、U2、U3 ほか", tag: "remail-new" });
   });

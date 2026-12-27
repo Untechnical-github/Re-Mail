@@ -93,7 +93,7 @@ export function ComposeEditor(props: Props) {
         onFindKey: () => !!cbRef.current.onFindKey?.(),
         onTyping: () => setTyping(true),
       });
-      if (!ctrl.attach()) { cbRef.current.onError("入力欄を準備できませんでした。再読み込みしてください。"); return; }
+      if (!ctrl.attach()) { cbRef.current.onError("入力欄を準備できませんでした"); return; }
       ctrlRef.current = ctrl;
       ctrl.setLight(!!lightRef.current);
       setReady(true);
@@ -175,7 +175,6 @@ export function ComposeEditor(props: Props) {
               </SheetFooter>
             }>
             <input autoFocus type="url" inputMode="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://" onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); } }} className={FIELD_INPUT} />
-            <p className="text-[11px] text-muted mt-2">http・https・mailto のアドレスだけ使えます</p>
           </SheetPage>
         </Sheet>
       )}

@@ -8,7 +8,7 @@ export const TEXT_FIELD_LABELS: Record<TextField, string> = {
 
 export const KEYWORD_TARGET_LABELS: Record<KeywordTarget, string> = { ...TEXT_FIELD_LABELS, attachmentName: "添付ファイル名" };
 
-const ROLE: Record<"to" | "cc" | "bcc", string> = { to: "To", cc: "Cc", bcc: "Bcc（宛先に自分なし）" };
+const ROLE: Record<"to" | "cc" | "bcc", string> = { to: "To", cc: "Cc", bcc: "Bcc" };
 const CATEGORY: Record<string, string> = { primary: "メイン", promotions: "プロモーション", social: "ソーシャル", updates: "新着", forums: "フォーラム" };
 const PRESET: Record<string, string> = { today: "今日", yesterday: "昨日", "7d": "直近7日", "30d": "直近30日", thisWeek: "今週", thisMonth: "今月", thisYear: "今年" };
 const KIND: Record<string, string> = { image: "画像", pdf: "PDF", document: "文書", spreadsheet: "表計算", presentation: "プレゼン", archive: "圧縮", audio: "音声", video: "動画", calendar: "ics" };
@@ -18,7 +18,7 @@ function extraLabels(set: ConditionSet, long: boolean): string[] {
   if (set.category) p.push(long ? `カテゴリ: ${CATEGORY[set.category]}` : CATEGORY[set.category]);
   if (set.fromDomain) p.push(long ? `差出人のドメインが「${set.fromDomain}」` : set.fromDomain);
   if (set.hasLink !== undefined) p.push(set.hasLink ? "リンクあり" : "リンクなし");
-  if (set.recipientRole) p.push(long ? `宛先の役割: ${ROLE[set.recipientRole]}` : ROLE[set.recipientRole].replace(/（.*）/, ""));
+  if (set.recipientRole) p.push(long ? `宛先の役割: ${ROLE[set.recipientRole]}` : ROLE[set.recipientRole]);
   if (set.datePreset) p.push(PRESET[set.datePreset]);
   if (set.attachmentType) p.push(long ? `添付の種類: ${KIND[set.attachmentType]}` : KIND[set.attachmentType]);
   if (set.attachmentName) p.push(long ? `添付の名前に「${set.attachmentName}」` : set.attachmentName);
@@ -27,7 +27,7 @@ function extraLabels(set: ConditionSet, long: boolean): string[] {
   if (set.isGroup !== undefined) p.push(set.isGroup ? "グループ宛て" : "個人宛て");
   if (set.isMailingList !== undefined) p.push(set.isMailingList ? "メーリングリスト" : "メーリングリスト以外");
   if (set.isCalendarInvite !== undefined) p.push(set.isCalendarInvite ? "招待" : "招待以外");
-  const roles = (set.recipientRoles || []).map(r => ROLE[r].replace(/（.*）/, "")).join("・");
+  const roles = (set.recipientRoles || []).map(r => ROLE[r]).join("・");
   if (roles) p.push(long ? `宛先の役割: ${roles}` : roles);
   const kinds = (set.attachmentTypes || []).map(k => KIND[k]).join("・");
   if (kinds) p.push(long ? `添付の種類: ${kinds}` : kinds);
@@ -58,7 +58,7 @@ export function summarizeConditionSet(set: ConditionSet): string {
   if (set.format !== undefined) parts.push(set.format === "html" ? "HTMLメール" : "テキストメール");
   if (set.isUnread !== undefined) parts.push(set.isUnread ? "未読" : "既読");
   parts.push(...extraLabels(set, true));
-  return parts.length > 0 ? parts.join("、") : "（条件なし＝すべてのメールに一致）";
+  return parts.length > 0 ? parts.join("、") : "条件なし";
 }
 
 // タブの名前に使う、1つの条件セットの短い表現（「請求書」「田中・添付あり」「受信・未読」）。語は「含む」ならそのまま、「含まない」なら「〜以外」

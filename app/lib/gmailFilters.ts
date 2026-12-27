@@ -196,7 +196,7 @@ export function describeGmailAction(g: GmailFilterAction, labelName: (id: string
     if (g.addLabelIds?.length) parts.push(`付ける: ${g.addLabelIds.map(name).join("・")}`);
     if (g.removeLabelIds?.length) parts.push(`外す: ${g.removeLabelIds.map(name).join("・")}`);
     if (g.forward) parts.push(`転送: ${g.forward}`);
-    return parts.join(" ／ ") || "（動作なし）";
+    return parts.join(" ／ ") || "動作なし";
   }
   const parts: string[] = [];
   if (a.archive) parts.push("アーカイブ");
@@ -380,7 +380,7 @@ export function describeGmailCriteria(c: GmailFilterCriteria): string {
   if (c.hasAttachment) parts.push("添付あり");
   if (c.size !== undefined) parts.push(`サイズ ${describeSize(c)}`);
   if (c.excludeChats) parts.push("チャットを除外");
-  return parts.join(" ／ ") || "（条件なし）";
+  return parts.join(" ／ ") || "条件なし";
 }
 
 // 既存のメールに一回だけ当てるときの Gmail の検索式（フィルターの条件をできる限りそのまま表す。迷惑メール・ゴミ箱・下書きは
@@ -470,9 +470,9 @@ export function legacyFilterToGmail(cfg: ChatConfig): LegacyConversion {
   const crit = cfg.filterCriteria || {};
   const raw = cfg.filterAction as string | undefined;
   const runAction: FilterRunAction | null = raw === "pin" ? "star" : raw === "archive" || raw === "star" || raw === "delete" || raw === "read" || raw === "unread" || raw === "move" ? raw : null;
-  if (!runAction) reasons.push(raw === "hide" ? "非表示（廃止した動作）" : "動作が分からない");
+  if (!runAction) reasons.push(raw === "hide" ? "非表示" : "動作が分からない");
   // 「未読にする」は Gmail のフィルターの実行に無い（純正の画面にも、Gmail API のフィルターの説明にも無い。2026-12-14 の監査）
-  if (runAction === "unread") reasons.push("未読にする（Gmail のフィルターに無い実行）");
+  if (runAction === "unread") reasons.push("未読にする");
   const action = runAction ? actionToGmail(runAction, cfg.filterDestination) : null;
   if (runAction && !action) reasons.push("迷惑メールへの移動");
   if (Array.isArray(crit.boxes) && crit.boxes.length > 0 && !crit.boxes.includes("inbox")) reasons.push("受信箱以外の場所");

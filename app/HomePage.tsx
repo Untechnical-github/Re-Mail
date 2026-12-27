@@ -204,7 +204,7 @@ export default function Home() {
             {([["Gmail の下書き", d.gmail], ["この画面の入力", d.local]] as const).map(([label, v]) => (
               <div key={label} className="bg-surface rounded-xl p-3 mb-2">
                 <div className="text-xs font-bold text-fg-3 mb-1">{label}<span className="ml-2 font-normal text-faint">{new Date(v.date).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</span></div>
-                <div className="text-xs text-muted break-words">{v.preview || "（本文なし）"}</div>
+                <div className="text-xs text-muted break-words">{v.preview || "本文なし"}</div>
               </div>
             ))}
           </SheetPage>

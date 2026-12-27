@@ -610,7 +610,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                 <div className="flex items-center gap-1 min-w-0">
                   {needsReauth ? (
                     <span
-                      title={`${acct}（${RELOGIN_EXPIRED}）`}
+                      title={`${acct}・${RELOGIN_EXPIRED}`}
                       className="w-3.5 h-3.5 rounded-full flex-shrink-0 leading-none flex items-center justify-center bg-danger/25 text-danger-fg"
                     >
                       <WarningIcon className="w-2.5 h-2.5" />
@@ -749,7 +749,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                     ref={(el) => { tabButtonRefs.current[tab] = el; }}
                     role="tab"
                     aria-selected={isActive}
-                    title={needsReauth ? `${pair}（${RELOGIN_EXPIRED}）` : pair}
+                    title={needsReauth ? `${pair}・${RELOGIN_EXPIRED}` : pair}
                     disabled={!isActive && !canSwitchTab}
                     onClick={() => actions.changeAccountTab(tab)}
                     className={`relative ${TAP_EXTEND} flex-shrink-0 flex items-center gap-1.5 h-9 px-3.5 border rounded-full text-sm font-bold whitespace-nowrap transition-colors ${isActive ? "text-white border-transparent" : canSwitchTab ? "text-fg-3 border-line hover:bg-hover" : "text-dim border-line cursor-not-allowed"}`}

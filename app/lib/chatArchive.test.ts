@@ -113,44 +113,26 @@ describe("chatMoveResultToast（チャットのアーカイブ・解除の結果
 
   // 本番テスト第2巡の再現：画面のメール1通と、読み込んでいないメール0通がすべてアーカイブできたときは、成功だけを伝える
   it("すべて動かせたら成功だけ（失敗のトーストは出さない）", () => {
-    const local = r({ moved: 1 });
-    const rest = r({ moved: 0 });
-    const t = chatMoveResultToast("archive", addChatMoveResult(local, rest));
-    expect(t.kind).toBe("info");
-    expect(t.message).toContain("1件のメールをアーカイブしました");
+    const t = chatMoveResultToast("archive", addChatMoveResult(r({ moved: 1 }), r({ moved: 0 })));
+    expect(t).toEqual({ kind: "info", message: "アーカイブしました" });
+    expect(chatMoveResultToast("unarchive", r({ moved: 2 }))).toEqual({ kind: "info", message: "アーカイブを解除しました" });
   });
 
   it("対象が0件でも失敗にしない", () => {
     expect(chatMoveResultToast("archive", r({})).kind).toBe("info");
-    expect(chatMoveResultToast("unarchive", r({})).message).toContain("0件のメールを受信箱に戻しました");
+    expect(chatMoveResultToast("unarchive", r({})).kind).toBe("info");
   });
 
-  it("Gmail が受け付けなかった数と、動かせた数を出す", () => {
-    const t = chatMoveResultToast("archive", r({ moved: 2, failed: 1 }));
-    expect(t.kind).toBe("error");
-    expect(t.message).toContain("1件のメールを Gmail でアーカイブできませんでした");
-    expect(t.message).toContain("再読み込みすると受信箱に戻ります");
-    expect(t.message).toContain("2件はアーカイブしました");
-    expect(t.message).toContain("純正 Gmail");
+  it("受け付けなかった・探せなかった・途中で失敗したときは、できなかったことだけを伝える（件数・案内・括弧書きは出さない。2026-12-27 本人指示）", () => {
+    for (const o of [{ moved: 2, failed: 1 }, { listFailed: true }, { errored: true, moved: 3 }]) {
+      expect(chatMoveResultToast("archive", r(o))).toEqual({ kind: "error", message: "アーカイブできなかったメールがあります" });
+      expect(chatMoveResultToast("unarchive", r(o))).toEqual({ kind: "error", message: "受信箱に戻せなかったメールがあります" });
+    }
   });
 
-  it("探せなかった・途中で失敗したことを分けて伝える", () => {
-    const listed = chatMoveResultToast("archive", r({ listFailed: true }));
-    expect(listed.kind).toBe("error");
-    expect(listed.message).toContain("読み込んでいないメールを Gmail で探せなかった");
-    expect(listed.message).not.toContain("件はアーカイブしました");
-    const errored = chatMoveResultToast("unarchive", r({ errored: true, moved: 3 }));
-    expect(errored.message).toContain("途中で失敗したため、受信箱に戻せていないメールがあります");
-    expect(errored.message).toContain("3件は受信箱に戻しました");
-  });
-
-  it("上限で打ち切ったときは続きの案内（失敗があればそちらを優先）", () => {
-    expect(chatMoveResultToast("archive", r({ moved: MAX_CHAT_ARCHIVE_IDS, truncated: true })).message).toContain(`${MAX_CHAT_ARCHIVE_IDS}件ずつアーカイブしています`);
-    expect(chatMoveResultToast("unarchive", r({ moved: MAX_CHAT_ARCHIVE_IDS, truncated: true })).message).toContain(`${MAX_CHAT_ARCHIVE_IDS}件だけ受信箱に戻しました`);
+  it("上限で打ち切ったときは「◯件だけ」（失敗があればそちらを優先）", () => {
+    expect(chatMoveResultToast("archive", r({ moved: MAX_CHAT_ARCHIVE_IDS, truncated: true })).message).toBe(`${MAX_CHAT_ARCHIVE_IDS}件だけアーカイブしました`);
+    expect(chatMoveResultToast("unarchive", r({ moved: MAX_CHAT_ARCHIVE_IDS, truncated: true })).message).toBe(`${MAX_CHAT_ARCHIVE_IDS}件だけ受信箱に戻しました`);
     expect(chatMoveResultToast("archive", r({ failed: 1, truncated: true })).kind).toBe("error");
-  });
-
-  it("複数のチャットの結果を足し合わせる", () => {
-    expect(addChatMoveResult(r({ moved: 1, failed: 2, truncated: true }), r({ moved: 3, listFailed: true }))).toEqual({ moved: 4, failed: 2, listFailed: true, errored: false, truncated: true });
   });
 });

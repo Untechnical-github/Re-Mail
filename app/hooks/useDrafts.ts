@@ -105,7 +105,7 @@ export function useDrafts({
         return;
       }
       // 移り先にも書きかけがあるときは、どちらも消さずに残す（入力を失わない）
-      if (carry) showErrorToast("移り先のチャットに書きかけの内容があったため、入力中の内容は元のチャットに残しました。");
+      if (carry) showErrorToast("入力中の内容は元のチャットに残しました");
       setReplySubject(d?.subject || "");
       insertedSignatureRef.current = d?.insertedSignature ?? null;
       loadCompose(d?.html || "", d?.images || []);
@@ -131,7 +131,7 @@ export function useDrafts({
       void saveDraft(room, { subject: replySubject, html: composeHtml, images: composeImages, insertedSignature: insertedSignatureRef.current, replyToMessage, attachments: replyAttachments, recipients, recipientsBase, updatedAt: Date.now(), gmail }).then(ok => {
         if (!ok && !draftSaveFailedRef.current) {
           draftSaveFailedRef.current = true;
-          showErrorToast("入力中の内容を端末に保存できませんでした。再読み込みすると消えるので、送信するまで画面を閉じないでください。");
+          showErrorToast("入力中の内容を端末に保存できませんでした");
         }
       });
     }, 300);

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildOwnAddressBook, receivingAddresses, participantSelfAddresses, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom, discoverOwnAddresses,
-  MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, plusAliasParts, sanitizePlusTag, senderChoices, senderChoiceKey, visibleSenderChoices, senderNotice, initialSender, sendAsLoadStatus, type SenderChoice,
+  MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, plusAliasParts, sanitizePlusTag, senderChoices, senderChoiceKey, visibleSenderChoices, initialSender, sendAsLoadStatus, type SenderChoice,
 } from "./ownAddresses";
 import { isMineEmail } from "./filterMatch";
 
@@ -270,15 +270,6 @@ describe("visibleSenderChoices（差出人の表示／非表示）", () => {
   it("全部非表示なら差出人が無くならないよう全部出す", () => {
     expect(visibleSenderChoices(choices, choices.map(senderChoiceKey))).toEqual(choices);
     expect(visibleSenderChoices([], ["me@example.com me@example.com"])).toEqual([]);
-  });
-});
-
-describe("senderNotice（作成の「〜から送ります」）", () => {
-  it("エイリアスを選んでいるときは主アドレスでなく選んでいるアドレスを出す（2026-12-11 本番）", () => {
-    const c: SenderChoice = { account: "me@example.com", address: "me+alias@example.com", isPrimary: false };
-    expect(senderNotice(c, "名前")).toBe("名前（me+alias@example.com）から送ります");
-    expect(senderNotice({ account: "me@example.com", address: "me@example.com", isPrimary: true }, "名前")).toBe("名前（me@example.com）から送ります");
-    expect(senderNotice(c, undefined)).toBe("me+alias@example.com（me+alias@example.com）から送ります");
   });
 });
 

@@ -107,7 +107,6 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const [tabPick, setTabPick] = useState<string[] | null>(navInit ? navInit.tabPick : null);
   const tabChoices = searchTabChoices(
     app.state.customTabs.map(t => ({ value: customTabValue(t.id), label: customTabName(t) })),
-    app.state.hiddenTabs as string[],
     [
       ...app.state.labelTabs.map(t => ({ value: t.value, label: labelTabDisplayName(t, app.state.labelTabs) })),
       ...app.state.contactTabs.map(t => ({ value: t.value, label: contactTabDisplayName(t, app.state.contactTabs, app.state.labelTabs.map(l => l.name)) })),
@@ -582,7 +581,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
         className="flex-1 min-w-0 text-left"
       >
         <div className="font-bold text-sm text-fg truncate">
-          <HighlightText text={email.subject || "件名なし"} highlight={hlWord} />
+          <HighlightText text={email.subject || "(件名なし)"} highlight={hlWord} />
         </div>
         {email.body && (
           <div className="text-xs text-muted truncate mt-0.5">

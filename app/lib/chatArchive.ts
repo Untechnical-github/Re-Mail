@@ -129,29 +129,15 @@ export function addChatMoveResult(a: ChatMoveResult, b: ChatMoveResult): ChatMov
   return { moved: a.moved + b.moved, failed: a.failed + b.failed, listFailed: a.listFailed || b.listFailed, errored: a.errored || b.errored, truncated: a.truncated || b.truncated };
 }
 
-// 結果をどう伝えるか。失敗が無いときだけ成功を伝え、失敗があるときは、何がどれだけできなかったかを1つのトーストで伝える
-// （以前は画面に読み込み済みのメールの移動を別に送っていて、成功と失敗のトーストが同時に出ることがあった）
+// 結果をどう伝えるか。失敗が無いときだけ成功を伝え、失敗があるときは、できなかったことだけを1つのトーストで伝える
+// （以前は画面に読み込み済みのメールの移動を別に送っていて、成功と失敗のトーストが同時に出ることがあった）。
+// 件数・次の行動の案内・括弧書きは出さない（2026-12-27 本人指示）。上限で打ち切ったときは「◯件だけ」とだけ伝える
 export function chatMoveResultToast(mode: "archive" | "unarchive", r: ChatMoveResult): { kind: "error" | "info"; message: string } {
-  const verb = mode === "archive" ? "アーカイブ" : "受信箱に戻";
   if (r.failed > 0 || r.listFailed || r.errored) {
-    const parts: string[] = [];
-    if (r.failed > 0) {
-      parts.push(mode === "archive"
-        ? `${r.failed}件のメールを Gmail でアーカイブできませんでした（画面では移って見えても、再読み込みすると受信箱に戻ります）。`
-        : `${r.failed}件のメールを受信箱に戻せませんでした（画面では移って見えても、再読み込みするとアーカイブに戻ります）。`);
-    }
-    if (r.listFailed) parts.push(`読み込んでいないメールを Gmail で探せなかったため、その分は${mode === "archive" ? "アーカイブしていません" : "受信箱に戻していません"}。`);
-    if (r.errored) parts.push(`途中で失敗したため、${mode === "archive" ? "アーカイブできていない" : "受信箱に戻せていない"}メールがあります。`);
-    if (r.moved > 0) parts.push(`${r.moved}件は${mode === "archive" ? "アーカイブしました" : "受信箱に戻しました"}。`);
-    parts.push(mode === "archive" ? "時間をおいてもう一度アーカイブするか、純正 Gmail で操作してください。" : "時間をおいてもう一度お試しいただくか、純正 Gmail で操作してください。");
-    return { kind: "error", message: parts.join("") };
+    return { kind: "error", message: mode === "archive" ? "アーカイブできなかったメールがあります" : "受信箱に戻せなかったメールがあります" };
   }
   if (r.truncated) {
-    return { kind: "info", message: mode === "archive"
-      ? `メールが多いため、${MAX_CHAT_ARCHIVE_IDS}件ずつアーカイブしています。もう一度アーカイブすると続きをアーカイブします。`
-      : `メールが多いため、${MAX_CHAT_ARCHIVE_IDS}件だけ${verb}しました。残りは純正 Gmail で受信箱に移してください。` };
+    return { kind: "info", message: mode === "archive" ? `${MAX_CHAT_ARCHIVE_IDS}件だけアーカイブしました` : `${MAX_CHAT_ARCHIVE_IDS}件だけ受信箱に戻しました` };
   }
-  return { kind: "info", message: mode === "archive"
-    ? `${r.moved}件のメールをアーカイブしました。これから届くメールも自動でアーカイブします（フィルターの一覧から解除できます）`
-    : `アーカイブを解除し、${r.moved}件のメールを受信箱に戻しました` };
+  return { kind: "info", message: mode === "archive" ? "アーカイブしました" : "アーカイブを解除しました" };
 }

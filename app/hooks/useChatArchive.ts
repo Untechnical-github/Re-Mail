@@ -183,7 +183,7 @@ export function useChatArchive({
     showResult("archive", result);
     if (filterFailed > 0) {
       // 権限なしはログイン画面で案内する（useGmailFilters → requestRelogin）。ここでは結果（フィルターが無いこと）だけを伝える
-      showErrorToast("今あるメールはアーカイブしましたが、これから届くメールをアーカイブする Gmail のフィルターを作れませんでした。時間をおいてもう一度アーカイブするか、純正 Gmail でフィルターを作ってください。");
+      showErrorToast("これから届くメールをアーカイブするフィルターを作れませんでした");
     }
   };
 
@@ -217,7 +217,7 @@ export function useChatArchive({
       } catch (e) { logError("chatArchive.unarchive", {}, e); result = { ...result, errored: true }; }
     }
     showResult("unarchive", result);
-    if (refFailed > 0) showErrorToast(`${refFailed}件のチャットのアーカイブを解除できませんでした（Gmail のフィルターを消せませんでした）。時間をおいてもう一度お試しいただくか、純正 Gmail の設定のフィルターから消してください。`);
+    if (refFailed > 0) showErrorToast(`${refFailed}件のチャットのアーカイブを解除できませんでした`);
   };
 
   // keepFilter のときは、新着メールをアーカイブするフィルター（行）は残し、アーカイブ済みのメールだけを受信箱に戻す

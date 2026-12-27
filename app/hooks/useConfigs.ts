@@ -15,8 +15,8 @@ import { normalizeFilterAction, legacyPinsToStar, type LegacyMessagePin } from "
 import { logError, logWarn } from "../lib/safeLog";
 import { createSaveQueue, type SaveQueue } from "../lib/configSaveQueue";
 
-const CONFIG_SAVE_FAILED = "設定（ピン留め・名前の変更など）を保存できませんでした。再読み込みすると元に戻ります。通信状況を確認して、もう一度お試しください。";
-const CONFIG_SAVE_RETRYING = "設定（ピン留め・名前の変更など）を保存できませんでした。通信が戻りしだい自動でもう一度保存します。保存できるまでページを閉じないでください。";
+const CONFIG_SAVE_FAILED = "設定を保存できませんでした";
+const CONFIG_SAVE_RETRYING = "設定を保存できませんでした";
 const SYNCED_SETTINGS_KEY = "__synced_settings__";
 const ACCOUNT_SETTINGS_KEY_PREFIX = "__account_settings__:";
 
@@ -70,7 +70,7 @@ export function useConfigs({
         onRetrying: () => showErrorToast(CONFIG_SAVE_RETRYING),
         onRecovered: () => showInfoToast("設定を保存しました", 2500),
         onGaveUp: (key) => showErrorToast(key === SYNCED_SETTINGS_KEY || key.startsWith(ACCOUNT_SETTINGS_KEY_PREFIX)
-          ? "設定をほかの端末と同期できませんでした。この端末では変えたとおりに動きます。通信状況を確認して、もう一度設定を変えてください。"
+          ? "設定をほかの端末と同期できませんでした"
           : CONFIG_SAVE_FAILED),
       });
     }

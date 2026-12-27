@@ -429,14 +429,13 @@ export function ActionBarShell({ className, rowClassName, count, onClick, childr
     </div>
   );
 }
-export function ActionBarButton({ label, icon, count, plain, disabled, onClick }: {
+export function ActionBarButton({ label, icon, plain, disabled, onClick }: {
   label: string; icon: React.ReactNode; count?: number; plain?: boolean; disabled?: boolean; onClick: () => void;
 }) {
-  const c = count ? `(${count})` : "";
   const tone = disabled ? "opacity-30 pointer-events-none" : plain ? ACTION_BAR_PLAIN : "text-fg-2 hover:bg-hover hover:text-fg";
   return (
     <button type="button" onClick={onClick} disabled={disabled} className={`${ACTION_BAR_BTN_BASE} ${tone}`}>
-      <span className="flex flex-col items-center justify-center gap-0.5" title={`${label}${c}`}>
+      <span className="flex flex-col items-center justify-center gap-0.5" title={label}>
         {icon}
         <span className="leading-tight whitespace-nowrap">{label}</span>
       </span>
@@ -450,7 +449,7 @@ export async function copyMessageBody(app: MailAppHook, msg: Email): Promise<boo
   let text = msg.body || "";
   if (msg.partial) {
     const { loaded } = await app.actions.loadBodies([msg], { force: true });
-    if (!loaded[0]) { app.actions.showErrorToast("本文を読み込めなかったため、コピーできませんでした。少し待ってからもう一度お試しください。"); return false; }
+    if (!loaded[0]) { app.actions.showErrorToast("コピーできませんでした"); return false; }
     text = loaded[0].body || "";
   }
   return navigator.clipboard.writeText(text).then(() => true, () => false);
@@ -508,11 +507,10 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
   };
 
   // ボタンは常にアイコン（文字／アイコンの切り替えは 2026-12-14 に廃止）で、アイコンの下に名前も出す。
-  // withCount=true のボタンは選択中の件数をツールチップに添える（件数はアイコンの下の「n件選択中」でも出す）
-  const renderLabel = (text: string, icon: React.ReactNode, withCount = false) => {
-    const count = withCount && isAnySelection && hasItems ? `(${selectedIds.length})` : "";
+  // ツールチップに件数は添えない（件数はアイコンの下の「n件選択中」で出す。2026-12-27 本人指示）。withCount は呼び出しの区別のため残す
+  const renderLabel = (text: string, icon: React.ReactNode, _withCount = false) => {
     return (
-      <span className="flex flex-col items-center justify-center gap-0.5" title={`${text}${count}`}>
+      <span className="flex flex-col items-center justify-center gap-0.5" title={text}>
         {icon}
         <span className="leading-tight whitespace-nowrap">{text}</span>
       </span>

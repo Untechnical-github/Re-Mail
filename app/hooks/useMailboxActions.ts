@@ -134,11 +134,11 @@ export function useMailboxActions({
           logWarn("labels.modify", { status: res.status, count: accountIds.length });
           // ログイン切れはログイン画面で案内する（反映されなかったことと元に戻したことは伝える）
           if (res.status === 401) requestRelogin(accountEmail, "expired");
-          revert(`${label}操作が Gmail に反映されませんでした。画面は元に戻しました。時間をおいてもう一度お試しいただくか、純正 Gmail で操作してください。`);
+          revert(`${label}操作が Gmail に反映されませんでした`);
         })
         .catch(e => {
           logError("labels.modify", {}, e);
-          revert(`${label}操作が Gmail に反映されなかった可能性があります。画面は元に戻しました。通信状況を確認して、もう一度お試しください。`);
+          revert(`${label}操作が Gmail に反映されなかった可能性があります`);
         });
     });
   };
@@ -210,15 +210,12 @@ export function useMailboxActions({
           onFail?.(accountEmail, accountIds);
           // ログイン切れはログイン画面で案内する（反映されなかったことは伝える）
           if (res.status === 401) requestRelogin(accountEmail, "expired");
-          showErrorToast(kind === "read" || kind === "unread"
-              // 既読・未読は場所を変えないので、「元の状態に戻る」と伝える
-              ? `${label}がGmailに反映されませんでした。再読み込みすると元の既読・未読の状態に戻ります。時間をおいてもう一度お試しいただくか、純正 Gmail で操作してください。`
-              : `${label}がGmailに反映されませんでした。再読み込みすると元の場所に戻ります。時間をおいてもう一度お試しいただくか、純正 Gmail で操作してください。`);
+          showErrorToast(`${label}がGmailに反映されませんでした`);
         })
         .catch(e => {
           logError(`${kind}.request`, {}, e);
           onFail?.(accountEmail, accountIds);
-          showErrorToast(`${label}がGmailに反映されなかった可能性があります。通信状況を確認し、再読み込みして確かめてください。`);
+          showErrorToast(`${label}がGmailに反映されなかった可能性があります`);
         });
     });
   };
