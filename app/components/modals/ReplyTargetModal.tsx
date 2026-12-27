@@ -174,7 +174,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
         {kw && (
           <div className="px-2 pb-3 space-y-1">
             <div className="text-xs font-bold text-muted px-2 mb-1">検索結果 ({results.length}件)</div>
-            {isServerSearching && <div className="text-center text-xs text-primary font-bold py-1 animate-pulse">Gmail から検索中...</div>}
+            {isServerSearching && <div className="text-center text-xs text-primary font-bold py-1 animate-pulse">検索中</div>}
             {shownResults.map(m => renderRow(m, true))}
             {results.length > REPLY_SEARCH_RESULT_LIMIT && <div className="text-[11px] text-faint px-2">ほか{results.length - REPLY_SEARCH_RESULT_LIMIT}件。語を足して絞り込んでください</div>}
             {results.length === 0 && !isServerSearching && <div className="text-faint text-xs p-2">見つかりませんでした</div>}

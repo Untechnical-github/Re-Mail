@@ -9,6 +9,8 @@ describe("検索・読み込みの通知文", () => {
   it("検索中は「検索中」、読み込めなかったメールは「読み込めませんでした」と「再試行」（自動で取り直している間は「読み込み中」）", () => {
     expect(read("app/components/modals/SearchModal.tsx")).toContain('animate-pulse">検索中</div>');
     expect(read("app/components/modals/SearchModal.tsx")).not.toContain("Gmail全体から検索中");
+    expect(read("app/components/modals/ReplyTargetModal.tsx")).toContain('animate-pulse">検索中</div>');
+    expect(read("app/components/modals/ReplyTargetModal.tsx")).not.toContain("Gmail から検索中");
     expect(read("app/hooks/useLoadMore.ts")).toContain('import { LOAD_FAILED } from "../lib/loadRetry";');
     const list = read("app/components/ChatList.tsx");
     expect(list).toContain("{state.unloadedAutoRetry || state.isRetryingUnloaded ? LOADING : LOAD_FAILED}");
