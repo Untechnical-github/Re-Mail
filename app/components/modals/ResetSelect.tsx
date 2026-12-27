@@ -40,7 +40,7 @@ export function ResetSelect({ app, onBack }: { app: MailAppHook; onBack: () => v
         <Button variant="danger" disabled={picked.length === 0} onClick={reset}>リセット</Button>
       </SheetFooter>
     }>
-      <SettingsGroup footer="ピン留め・名前の変更は全アカウントのチャットが対象です（メッセージのスターは Gmail のスターなので、対象外です）。設定は、既定から変えた Re:Mail の表示の設定が対象で、既定に戻します（アカウントごとの設定・Gmail の設定・この端末だけの設定・通知は対象外です）">
+      <SettingsGroup>
         {categories.map(({ cat, title, items }) => {
           const values = items.map(i => i.value);
           const n = values.filter(v => selected.includes(v)).length;
@@ -56,12 +56,12 @@ export function ResetSelect({ app, onBack }: { app: MailAppHook; onBack: () => v
           if (cat === "setting") return (
             <div key={cat} className="flex items-stretch">
               {checkbox}
-              <div className="flex-1 min-w-0"><SettingsRow choice title={title} desc={empty ? "対象はありません" : `${values.length}件`} indicator="none" disabled={empty} onClick={() => setAll(values, state !== "all")}
+              <div className="flex-1 min-w-0"><SettingsRow choice title={title} indicator="none" disabled={empty} onClick={() => setAll(values, state !== "all")}
                 className={marks ? undefined : choicePickedBg(state)} /></div>
             </div>
           );
           return (
-            <SettingsMultiRow choice key={cat} title={title} desc={empty ? "対象はありません" : `${values.length}件`} label={title} emptyText="選択なし"
+            <SettingsMultiRow choice key={cat} title={title} label={title} emptyText="選択なし"
               options={items} picked={selected} onToggle={toggle} disabled={empty}
               lead={checkbox || undefined} className={marks ? undefined : choicePickedBg(state)} onAll={(on) => setAll(values, on)} />
           );

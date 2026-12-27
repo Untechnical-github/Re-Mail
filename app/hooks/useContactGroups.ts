@@ -26,13 +26,13 @@ const loadFailureMessage = (r: ApiResult): string =>
 const failureMessage = (r: ApiResult, doing: string): string => {
   // ログイン切れ・権限なしは文を出さない（noteFailure がログイン画面で案内する。2026-12-27 本人指示）
   if (r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING")) return "";
-  if (r.data?.error === "API_DISABLED") return `Google コンタクト（People API）が使えない設定のため、${doing}ませんでした。管理者に People API を有効にしてもらってください。`;
-  if (r.data?.error === "CONFLICT") return "同じ名前のラベルがすでにあります。別の名前にしてください。";
-  if (r.data?.error === "INVALID_NAME") return `ラベルの名前を確かめてください（空・改行・長すぎる名前は使えません）。`;
-  if (r.data?.error === "NOT_FOUND") return "このラベルが見つかりませんでした。一覧を読み直したので、確かめてもう一度お試しください。";
-  if (r.data?.error === "TOO_MANY") return `このラベルは${CONTACT_GROUP_MEMBER_LIMIT}人を超えるため、Re:Mail では扱えません（1通の宛先は${CONTACT_GROUP_MEMBER_LIMIT}件まで）。純正の Google コンタクト・Gmail でお使いください。`;
-  if (r.status === 0) return `${doing}たか確かめられませんでした。通信を確かめて、もう一度お試しください。`;
-  return `${doing}ませんでした。時間をおいてもう一度お試しいただくか、純正の Google コンタクトでお試しください。`;
+  if (r.data?.error === "API_DISABLED") return `Google コンタクトが使えないため、${doing}ませんでした`;
+  if (r.data?.error === "CONFLICT") return "同じ名前のラベルがすでにあります";
+  if (r.data?.error === "INVALID_NAME") return "この名前は使えません";
+  if (r.data?.error === "NOT_FOUND") return "このラベルが見つかりませんでした";
+  if (r.data?.error === "TOO_MANY") return `${CONTACT_GROUP_MEMBER_LIMIT}人を超えるラベルは扱えません`;
+  if (r.status === 0) return `${doing}たか確かめられませんでした`;
+  return `${doing}ませんでした`;
 };
 
 export function useContactGroups({ session, onRelogin }: {

@@ -187,8 +187,7 @@ export function TabSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHo
       {/* 上段・下段のタブバーの行の上に見出し「タブバー」（ジェスチャーと同じ SettingsGroup の見出し。2026-12-22 本人指示）。
           上段のタブバーはアドレスのタブが2つ以上のときだけ一覧に出るので、1つのときは非表示ではなくグレーアウト（2026-12-22 17:50 本人指示） */}
       <SettingsGroup title="タブバー">
-        <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="上段のタブバー" desc={tabs.length > 1 ? undefined : "自分のアドレスが2つ以上のときだけ使えます"}
-          disabled={tabs.length <= 1} onClick={onAddressTabs} />
+        <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="上段のタブバー" disabled={tabs.length <= 1} onClick={onAddressTabs} />
         <SettingsRow icon={<RowIcon name="tabs" color="purple" />} title="下段のタブバー" onClick={onKindTabs} />
       </SettingsGroup>
     </>
@@ -206,10 +205,10 @@ function SwipeSettings({ app }: { app: MailAppHook }) {
   const mode: SwipeTabs = prefs.swipeTabs || "address";
   // 上段のタブバーの行と同じ条件（アドレスのタブが1つ）で「上段のタブバーを切り替える」もグレーアウト（2026-12-22 18:04 本人指示）
   const singleAddress = (app.state.accountTabs as AccountTab[]).length <= 1;
-  const options = SWIPE_TABS_CHOICES.map(o => (o.value === "nav" && legacy ? { ...o, label: `${o.label}（新しいUIだけ）`, text: o.label, disabled: true }
-    : o.value === "address" && singleAddress ? { ...o, label: `${o.label}（アドレスが2つ以上のときだけ）`, text: o.label, disabled: true } : o));
+  const options = SWIPE_TABS_CHOICES.map(o => (o.value === "nav" && legacy ? { ...o, disabled: true }
+    : o.value === "address" && singleAddress ? { ...o, disabled: true } : o));
   return (
-    <SettingsGroup title="ジェスチャー" footer="チャット一覧を横にスライドしたときの動作です。選べるのは1つだけです">
+    <SettingsGroup title="ジェスチャー">
       <SelectRow icon={<RowIcon name="tabs" color="purple" />} title="ジェスチャー" value={mode} options={options}
         onChange={(v) => app.actions.setUiPrefs({ swipeTabs: v as SwipeTabs })} />
       {/* ジェスチャーがチャットの操作でないときは、非表示ではなくグレーアウト（2026-12-22 本人指示） */}
@@ -277,7 +276,7 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
   const floatBars = useContext(SheetNavContext)?.floatBars;
   return (
     <>
-      <SettingsGroup footer={full ? `追加したタブは${MAX_CUSTOM_TABS}個までです` : undefined}>
+      <SettingsGroup>
         <SortableRows items={kinds} keyOf={k => k.key}
           onReorder={keys => app.actions.setUiPrefs({ kindTabOrder: keys })}
           render={(k, handle) => (

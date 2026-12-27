@@ -7,7 +7,7 @@ type PrefResetItem = { id: string; label: string; keys: readonly Key[]; defaults
 
 // 見出しは「設定の画面：項目の名前」。同じ行で選ぶもの（未読の見せ方の太字・枠）は1項目にまとめる。リストの設定は空が既定
 const ITEMS: readonly PrefResetItem[] = [
-  { id: "chatSort", label: "ホーム：並び順（メイン）", keys: ["chatSort"], defaults: { chatSort: "date" } },
+  { id: "chatSort", label: "ホーム：並び順", keys: ["chatSort"], defaults: { chatSort: "date" } },
   { id: "chatUnreadCount", label: "ホーム：未読の数", keys: ["chatUnreadCount"], defaults: { chatUnreadCount: true } },
   { id: "chatDraftCount", label: "ホーム：下書きの数", keys: ["chatDraftCount"], defaults: { chatDraftCount: false } },
   { id: "unreadStyle", label: "ホーム：未読のチャット", keys: ["unreadBold", "unreadAccent"], defaults: { unreadBold: true, unreadAccent: false } },

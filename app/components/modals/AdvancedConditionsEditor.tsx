@@ -28,7 +28,7 @@ export function KeywordFields<F extends string>({ keyword, onKeyword, field, onF
       <div className="flex items-center gap-2">
         <input ref={inputRef} type="text" value={keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => onKeyword(e.target.value)}
           onKeyDown={onEnter ? (e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } } : undefined}
-          placeholder="キーワードを入力..." aria-label="キーワード" className={`${FIELD_INPUT} flex-1`} />
+          placeholder="キーワード" aria-label="キーワード" className={`${FIELD_INPUT} flex-1`} />
         {trailing}
       </div>
       <div className="mt-2 grid grid-cols-2 gap-2">
@@ -113,9 +113,9 @@ function ThreeWayPick({ label, value, onChange, yesLabel, noLabel }: { label: st
 }
 
 // チェックボックスで複数選ぶ∨（current は null なら全部。選び終わりの値は呼ぶ側で条件の形に直す）
-function MultiPick<T extends string>({ label, all, labels, current, onChange, footnote }: { label: string; all: readonly T[]; labels: Record<T, string>; current: T[] | null; onChange: (v: T[] | null) => void; footnote?: string }) {
+function MultiPick<T extends string>({ label, all, labels, current, onChange }: { label: string; all: readonly T[]; labels: Record<T, string>; current: T[] | null; onChange: (v: T[] | null) => void }) {
   return (
-    <PickField label={label} value={pickSummary(current, all, x => labels[x])} footnote={footnote}>
+    <PickField label={label} value={pickSummary(current, all, x => labels[x])}>
       <CheckList label={label} options={all.map(v => ({ value: v, label: labels[v] }))} picked={pickedOf(current, all)} onToggle={(v) => onChange(togglePick(current, all, v))} />
     </PickField>
   );
@@ -143,10 +143,9 @@ export function SearchKeywordBlock({ keyword, onKeyword, targetPick, onTargetPic
       <div className="text-xs font-bold text-muted mb-1">キーワード</div>
       <input ref={inputRef} type="text" enterKeyHint="search" value={keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => onKeyword(e.target.value)}
         onKeyDown={onEnter ? (e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } } : undefined}
-        placeholder="キーワードを入力..." aria-label="キーワード" className={FIELD_INPUT} />
+        placeholder="キーワード" aria-label="キーワード" className={FIELD_INPUT} />
       <div className="mt-2 grid grid-cols-2 gap-2">
-        <PickField label="対象" value={pickSummary(targetPick, targetChoices, t => SEARCH_TARGET_LABELS[t])}
-          footnote="選んだ対象のどれかに含む（含まないなら、どれにも含まない）ものを出します">
+        <PickField label="対象" value={pickSummary(targetPick, targetChoices, t => SEARCH_TARGET_LABELS[t])} >
           <CheckList label="対象" options={targetChoices.map(t => ({ value: t, label: SEARCH_TARGET_LABELS[t] }))} picked={targets} onToggle={(t) => onTargetPick(togglePick(targetPick, targetChoices, t))} />
         </PickField>
         <PickField label="含む／含まない" value={SEARCH_MODE_LABELS[mode]}>
@@ -170,11 +169,10 @@ export function SearchConditionForm({ value, onChange }: { value: AdvancedSet; o
       <div className="grid grid-cols-1 gap-3">
         {/* 場所：選ばない（[]）と全部は同じ（すべての場所） */}
         <MultiPick label="場所" all={places} labels={ADVANCED_BOX_LABELS} current={value.boxes?.length ? value.boxes.filter(b => places.includes(b)) : null}
-          onChange={(p) => set("boxes", p ?? [])} footnote="初めは一覧に出している場所とアーカイブ。全部選ぶと、すべての場所（送信済みも）" />
-        <MultiPick label="方向" all={DIRECTIONS} labels={{ received: "受信", sent: "送信" }} current={one(value.direction)} onChange={(p) => set("direction", fromOne(p))}
-          footnote="受信／送信の片方だけにすると、ほかの条件もそのメールだけに当てます（「相手」は受信なら差出人、送信なら宛先）" />
+          onChange={(p) => set("boxes", p ?? [])} />
+        <MultiPick label="方向" all={DIRECTIONS} labels={{ received: "受信", sent: "送信" }} current={one(value.direction)} onChange={(p) => set("direction", fromOne(p))} />
       <div>
-        <div className="text-xs font-bold text-muted mb-1">期間（方向が受信なら受け取った期間、送信なら送った期間。入れなければ指定なし）</div>
+        <div className="text-xs font-bold text-muted mb-1">期間</div>
         {/* 開始日・終了日の∨の行（項目名は行の左）。狭い幅でも横2列のまま、日付は…で省略して1行にする（2026-12-23 本人指示） */}
         <div className="grid grid-cols-2 gap-2">
           <DatePicker label="開始日" value={value.dateRange?.from || ""} onChange={(v) => set("dateRange", { ...value.dateRange, from: v || undefined })} />
@@ -194,18 +192,15 @@ export function SearchConditionForm({ value, onChange }: { value: AdvancedSet; o
           }} />
         {value.hasAttachment === true && (
           <>
-            <MultiPick label="添付の種類" all={ATTACHMENT_KINDS} labels={ATTACHMENT_KIND_LABELS} current={value.attachmentTypes?.length ? value.attachmentTypes : null} onChange={(p) => set("attachmentTypes", p ?? undefined)}
-              footnote="選んだ種類のどれかの添付があるメール。全部選ぶと種類を問わない" />
+            <MultiPick label="添付の種類" all={ATTACHMENT_KINDS} labels={ATTACHMENT_KIND_LABELS} current={value.attachmentTypes?.length ? value.attachmentTypes : null} onChange={(p) => set("attachmentTypes", p ?? undefined)} />
           </>
         )}
         <ThreeWayPick label="転送メール" value={value.isForward} onChange={(v) => set("isForward", v)} yesLabel="はい" noLabel="いいえ" />
         <ThreeWayPick label="返信メール" value={value.isReply} onChange={(v) => set("isReply", v)} yesLabel="はい" noLabel="いいえ" />
         <ThreeWayPick label="メーリングリスト経由" value={value.isMailingList} onChange={(v) => set("isMailingList", v)} yesLabel="はい" noLabel="いいえ" />
-        <MultiPick label="宛先の役割" all={ROLES} labels={{ to: "To", cc: "Cc", bcc: "Bcc" }} current={value.recipientRoles?.length ? value.recipientRoles : null} onChange={(p) => set("recipientRoles", p ?? undefined)}
-          footnote="受信は自分がいた欄、送信は相手がいる欄。受信の Bcc は「To にも Cc にも自分がいない」もの（Bcc・メーリングリスト・自動転送など）。送信の Bcc は自分が Bcc を付けて送ったもの" />
+        <MultiPick label="宛先の役割" all={ROLES} labels={{ to: "To", cc: "Cc", bcc: "Bcc" }} current={value.recipientRoles?.length ? value.recipientRoles : null} onChange={(p) => set("recipientRoles", p ?? undefined)} />
       </div>
       <NumberRangeField label="宛先の人数" unit="人" limit={MAX_SEARCH_RECIPIENTS} value={value.recipientCount} onChange={(r) => set("recipientCount", r)} />
-      <div className="text-[11px] text-faint">添付・返信・転送・形式・リンクは、本文を読み込んだメールだけで判定します（「検索」を押したときに必要な分を読み込みます）。メーリングリストは、分からない古いメールには一致させません</div>
     </div>
   );
 }
@@ -234,7 +229,7 @@ export function TabConditionForm({ value, onChange, ownAddressOptions }: {
         onTargetPick={(targets) => putKeyword({ keyword: k?.keyword || "", targets, mode: k?.mode || "contains" })}
         onMode={(mode) => putKeyword({ keyword: k?.keyword || "", targets: targetPick, mode })} />
       {own.length > 1 && (
-        <PickField label="アドレス" value={pickSummary(ownPick, own, a => a)} footnote="選んだアドレスで受け取ったメールだけを出します">
+        <PickField label="アドレス" value={pickSummary(ownPick, own, a => a)}>
           <CheckList label="アドレス" picked={pickedOf(ownPick, own)} onToggle={(a) => { const p = togglePick(ownPick, own, a); const { ownAddresses: _o, ...rest } = value; onChange(p ? { ...rest, ownAddresses: p } : rest); // eslint-disable-line @typescript-eslint/no-unused-vars -- 置き換える
            }}
             options={own.map(a => ({ value: a, label: a }))} />
@@ -268,11 +263,9 @@ export function ConditionSetList({ sets, onEdit, onDelete, max, adding, onToggle
           ))}
         </SettingsGroup>
       )}
-      <CollapsibleSection title="条件セットを追加" icon="plus" color="purple" open={adding && !full} onToggle={onToggleAdd} disabled={full}
-        desc={full ? `条件セットは${max}個までです` : sets.length === 0 ? "条件セットはありません" : "もう1つ条件セットを足します（または）"}>
+      <CollapsibleSection title="条件セットを追加" icon="plus" color="purple" open={adding && !full} onToggle={onToggleAdd} disabled={full}>
         {addForm}
       </CollapsibleSection>
-      <p className="px-4 mt-1.5 text-xs text-faint leading-relaxed">いずれか1つに一致すれば対象になります（OR）。場所・受け取ったアドレスもセットごとに指定します</p>
     </div>
   );
 }

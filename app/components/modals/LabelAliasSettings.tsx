@@ -3,13 +3,12 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { AccountLabels, LabelCreateResult, LabelUpdateResult } from "../../hooks/useGmailLabels";
 import { selectableLabels, LABEL_NAME_MAX, type GmailLabel } from "../../lib/gmailLabels";
 import type { SenderChoice } from "../../lib/ownAddresses";
-import type { SendAsInfo } from "../../lib/replyCompose";
 import { checkAliasTag, PlusAliasRow, SendAsLoadNotice } from "./shared";
 import { ACTION_BAR_ICON, RenameIcon, TrashIcon } from "../ui";
 import { IconAction } from "./FilterTool";
 import { DeleteConfirmModal } from "./ConfirmModals";
 import { LOADING } from "../../lib/loadRetry";
-import { Button, FIELD_LABEL, FIELD_NOTE, InputField, LoadFailed, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetNavContext, SubSheet } from "../kit";
+import { Button, FIELD_LABEL, InputField, LoadFailed, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetNavContext, SubSheet } from "../kit";
 
 // 設定の「ラベル」「エイリアス」の画面（2026-12-20 本人指示。アカウントごとの設定画面の中に置き、そのアカウントの分だけを出して追加もそのアカウントへ）。一覧を出し、右下の＋ボタン（種類のタブ・フィルターと同じ位置・大きさ）で
 // 追加のモーダルを開く。ラベルは Gmail の labels.create（useGmailLabels の createLabel）、エイリアスは作成の差出人の「エイリアスを指定」と
@@ -91,8 +90,7 @@ function LabelAddModal({ app, account, onClose }: { app: MailAppHook; account: s
       footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !name.trim()}>{busy ? "追加中…" : "追加"}</Button></SheetFooter>}>
       <div className="px-4 py-3">
         <InputField label="ラベルの名前" inputLabel="新しいラベルの名前" value={name} onChange={(v) => { setName(v); setError(null); }} maxLength={LABEL_NAME_MAX}
-          placeholder="新しいラベルの名前" disabled={busy} onEnter={() => void submit()} error={error}
-          footnote="「/」で区切ると、純正 Gmail と同じく入れ子のラベルになります" />
+          placeholder="新しいラベルの名前" disabled={busy} onEnter={() => void submit()} error={error} />
       </div>
     </SubSheet>
   );
@@ -103,7 +101,6 @@ function LabelRenameModal({ app, account, label, onClose }: { app: MailAppHook; 
   const [name, setName] = useState(label.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const hasChildren = selectableLabels((app.state.labelsByAccount as Record<string, AccountLabels>)[account]?.labels || []).some(l => l.name.startsWith(`${label.name}/`));
   const submit = async () => {
     if (busy || !name.trim()) return;
     setBusy(true);
@@ -119,8 +116,7 @@ function LabelRenameModal({ app, account, label, onClose }: { app: MailAppHook; 
       footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !name.trim()}>{busy ? "変更中…" : "変更"}</Button></SheetFooter>}>
       <div className="px-4 py-3">
         <InputField label="ラベルの名前" inputLabel="Gmailのラベルの名前" value={name} onChange={(v) => { setName(v); setError(null); }} maxLength={LABEL_NAME_MAX}
-          disabled={busy} onEnter={() => void submit()} error={error}
-          footnote={`Gmail のラベルの名前が変わり、このラベルが付いたメールもこの名前で表示されます${hasChildren ? "。中に入っているラベルも新しい名前の下に移ります" : ""}`} />
+          disabled={busy} onEnter={() => void submit()} error={error} />
       </div>
     </SubSheet>
   );
@@ -134,9 +130,7 @@ export function AliasSettings({ app, account }: { app: MailAppHook; account: str
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・アカウントが変わったときだけ読みにいく
   }, [account]);
   const choices = app.state.allSenderChoiceList as SenderChoice[];
-  const sendAsByAccount = app.state.sendAsByAccount as Record<string, SendAsInfo[] | undefined>;
   const aliases = choices.filter(c => c.account === account && !c.isPrimary);
-  const inGmail = new Set((sendAsByAccount[account] || []).map(s => s.sendAsEmail.toLowerCase()));
   return (
     <>
       <SendAsLoadNotice status={app.state.sendAsStatus} onRetry={app.actions.ensureSendAs} />
@@ -144,11 +138,9 @@ export function AliasSettings({ app, account }: { app: MailAppHook; account: str
         {aliases.length === 0
           ? <div className="px-4 py-3 text-sm text-faint">エイリアスはありません</div>
           : aliases.map(c => (
-            <SettingsRow key={c.address} icon={<RowIcon name="at" color="teal" />} title={<span className="break-all">{c.address}</span>}
-              desc={inGmail.has(c.address.toLowerCase()) ? "Gmail の差出人" : "主アドレスのプラスエイリアス"} chevron={false} />
+            <SettingsRow key={c.address} icon={<RowIcon name="at" color="teal" />} title={<span className="break-all">{c.address}</span>} chevron={false} />
           ))}
       </SettingsGroup>
-      <div className="text-[11px] text-faint px-4 pb-2">＋ボタンで追加できるのは、主アドレスの @ の前に「+タグ」を付けたアドレスです。それ以外のアドレスは純正 Gmail の「名前（差出人）」で追加してください</div>
       <AddFab label="エイリアスを追加" onClick={() => setAdding(true)} />
       {adding && <AliasAddModal app={app} account={account} onClose={() => setAdding(false)} />}
     </>
@@ -176,7 +168,6 @@ function AliasAddModal({ app, account, onClose }: { app: MailAppHook; account: s
       <div className="px-4 py-3">
         <div className={FIELD_LABEL}>エイリアス</div>
         <PlusAliasRow account={account} tag={tag} onTag={(t) => { setTag(t); setError(null); }} active={!!tag} disabled={loading} error={error} noRadio />
-        <div className={FIELD_NOTE}>追加したアドレスは、作成・差出人の切り替えの差出人に出て、このアドレス宛てのメールもそのチャットに入ります</div>
       </div>
     </SubSheet>
   );

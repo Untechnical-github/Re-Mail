@@ -56,7 +56,7 @@ export function FindBar({ app, sticky }: { app: MailAppHook; sticky: boolean }) 
             if (dirty) run();
             else if (e.shiftKey) actions.goToPrevFindMatch(); else actions.goToNextFindMatch();
           }}
-          placeholder="キーワードを入力..."
+          placeholder="キーワード"
           className={`${FIELD_INPUT} flex-1`}
         />
         <span className="text-xs text-faint flex-shrink-0 min-w-[36px] text-center select-none tabular-nums">
@@ -76,13 +76,11 @@ export function FindBar({ app, sticky }: { app: MailAppHook; sticky: boolean }) 
       {st.failed && <div role="status"><LoadFailed className="mt-1 px-1 text-[11px] text-muted" onRetry={actions.retryFindBarBodies} /></div>}
       {/* 条件は値を出さず項目名と∨だけの PickField（hideValue）。320px 幅でも横3列のまま欄に収める（2026-12-23 本人指示）。場所に送信済みは無く、送ったメールは方向で選ぶ（検索・タブの条件と同じ） */}
       <div className="mt-2 grid grid-cols-3 gap-2">
-        <PickField hideValue label="対象" value={findBarPickLabel(targets, FIND_BAR_TARGETS, t => FIND_BAR_TARGET_LABELS[t])}
-          footnote="選んだ対象のどれかに含むものを探します">
+        <PickField hideValue label="対象" value={findBarPickLabel(targets, FIND_BAR_TARGETS, t => FIND_BAR_TARGET_LABELS[t])} >
           <CheckList label="対象" options={FIND_BAR_TARGETS.map(t => ({ value: t, label: FIND_BAR_TARGET_LABELS[t] }))} picked={targets}
             onToggle={(t) => setDraft({ ...draft, [t]: !draft[t] })} />
         </PickField>
-        <PickField hideValue label="場所" value={boxes.length === 0 ? "送信済みだけ" : findBarPickLabel(boxes, BOX_KEYS, k => FIND_BAR_BOX_CHOICES.find(([b]) => b === k)?.[1] ?? k)}
-          footnote="アーカイブ・迷惑・ゴミ箱を選ぶと、一覧の設定にかかわらずその場所のメールも探して出します。送ったメールは方向で選びます">
+        <PickField hideValue label="場所" value={boxes.length === 0 ? "送信済みだけ" : findBarPickLabel(boxes, BOX_KEYS, k => FIND_BAR_BOX_CHOICES.find(([b]) => b === k)?.[1] ?? k)} >
           <CheckList label="場所" options={FIND_BAR_BOX_CHOICES.map(([k, label]) => ({ value: k, label }))} picked={boxes}
             onToggle={(k) => setDraft({ ...draft, boxes: { ...draft.boxes, [k]: !draft.boxes[k] } })} />
         </PickField>

@@ -54,7 +54,7 @@ describe("設定画面（2026-12-22 16:24）", () => {
 
   it("メッセージ：スクロールで隠すの固定バーは、固定バーのどれも有効でないときはグレーアウト", () => {
     expect(message).toContain("const anyBand = bands.starred || bands.important || bands.labels;");
-    expect(message).toMatch(/title="固定バー" desc=[^\n]*\n\s*checked=\{talkHide\.bands\} disabled=\{!anyBand\}/);
+    expect(message).toMatch(/title="固定バー"\n\s*checked=\{talkHide\.bands\} disabled=\{!anyBand\}/);
     expect(message).not.toContain('title="帯"');
   });
 

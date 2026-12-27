@@ -14,10 +14,10 @@ const failureMessage = (status: number, data: { error?: string; reason?: string 
   // ログイン切れ・権限なしは文を出さない（ログイン画面で案内する。2026-12-27 本人指示）
   if (reloginReason(status, data)) return "";
   if (data?.error === "INVALID" && data.reason) return data.reason;
-  if (data?.error === "REJECTED") return "Gmail に断られました。純正の Gmail の設定で変えてください";
-  if (data?.error === "SIGNATURE_TOO_LONG") return "署名が長すぎます。短くしてから保存してください";
+  if (data?.error === "REJECTED") return "Gmail に断られました";
+  if (data?.error === "SIGNATURE_TOO_LONG") return "署名が長すぎます";
   if (data?.error === "INVALID_NAME") return "名前に改行は入れられません";
-  return "保存できませんでした。通信を確かめて、もう一度保存してください";
+  return "保存できませんでした";
 };
 const reloginReason = (status: number, data: { error?: string } | null): "expired" | "scope" | null =>
   status === 401 ? "expired" : status === 403 && data?.error === "SCOPE_MISSING" ? "scope" : null;

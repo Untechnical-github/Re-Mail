@@ -183,14 +183,14 @@ export function CategorizedActionSelect({ app, flow }: { app: MailAppHook; flow:
     const movable = checkedBoxes.filter(key => !isBoxRestricted(boxOf(key)));
     return (
       <SheetPage title="メールを移動" {...flow.nav}
-        footer={<SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{`移動する (${totalCheckedCount}件)`}</Button></SheetFooter>}>
+        footer={<SheetFooter><Button onClick={handleNext} disabled={!canProceed}>移動する</Button></SheetFooter>}>
         {movable.map((key, i) => {
           const box = boxOf(key);
           const account = key.slice(0, key.lastIndexOf(KEY_SEP));
           return (
             <section key={key} className={i > 0 ? "mt-4" : ""}>
               {/* 場所は押せない見出し（選べるのは移動先だけ） */}
-              <div className="text-xs font-bold text-muted mb-1.5 px-3 break-all">{showAccounts ? `${account} の` : ""}{BOX_LABELS[box]}（{boxCounts[key] || 0}件）の移動先</div>
+              <div className="text-xs font-bold text-muted mb-1.5 px-3 break-all">{showAccounts ? `${account} の` : ""}{BOX_LABELS[box]}の移動先</div>
               <RadioGroup<string> label={`${BOX_LABELS[box]}の移動先`} value={boxDestinations[key] ?? ""} onChange={(d) => setBoxDest(key, d)}
                 options={MOVE_DEST_BOXES.map(dest => ({ value: dest, label: BOX_LABELS[dest], disabled: dest === box }))} />
             </section>
@@ -202,7 +202,7 @@ export function CategorizedActionSelect({ app, flow }: { app: MailAppHook; flow:
 
   return (
     <SheetPage title={actionTitle[action]} {...flow.nav}
-      footer={<SheetFooter><Button onClick={handleNext} disabled={!canProceed}>{targetMode === "chat" ? "次へ" : `次へ (${totalCheckedCount}件)`}</Button></SheetFooter>}>
+      footer={<SheetFooter><Button onClick={handleNext} disabled={!canProceed}>次へ</Button></SheetFooter>}>
       {/* 「〇〇を場所ごとに表示しています。対象にする場所を選んでください」の説明は出さない（2026-12-25 本人指示） */}
       {accounts.map((account, i) => {
         const boxesForAccount = availableKeysByAccount[account];

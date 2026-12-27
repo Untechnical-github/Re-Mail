@@ -1,13 +1,13 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
-import { formatFileSize, WarningIcon } from "../ui";
-import { Button, Checkbox, ChevronDown, InputField, FIELD_PICK_SHAPE, CHOICE_NOTE, ROW_TITLE, OptionSheet, PickField, RadioGroup, SheetFooter, SheetHeader, useChoiceMarks } from "../kit";
+import { WarningIcon } from "../ui";
+import { Button, Checkbox, ChevronDown, InputField, FIELD_PICK_SHAPE, ROW_TITLE, OptionSheet, PickField, RadioGroup, SheetFooter, SheetHeader } from "../kit";
 import { SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { useNavProgress } from "../../hooks/useNavProgress";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
-import { ROLE_LABELS, ROLE_HINTS, ROLE_SHORT, MAX_RECIPIENTS, originalParticipants, uniqueContactsByAddress, pickChatTarget, needsPresetRecipients, recipientsKey, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
+import { ROLE_SHORT, MAX_RECIPIENTS, originalParticipants, uniqueContactsByAddress, pickChatTarget, needsPresetRecipients, recipientsKey, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
 import { contactGroupCheckState, membersToAdd, type ContactPerson } from "../../lib/contactGroups";
 import type { AccountContactGroups, ContactMembersResult } from "../../hooks/useContactGroups";
 
@@ -16,10 +16,10 @@ function RoleButton({ role, onChange }: { role: RecipientRole; onChange: (r: Rec
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" aria-label={`宛先の種類: ${ROLE_LABELS[role]}`} onClick={() => setOpen(true)}
+      <button type="button" aria-label={`宛先の種類: ${ROLE_SHORT[role]}`} onClick={() => setOpen(true)}
         className={`${FIELD_PICK_SHAPE} flex-shrink-0`}><span className={ROW_TITLE}>{ROLE_SHORT[role]}</span><ChevronDown /></button>
-      {open && <OptionSheet label="宛先の種類（To／Cc／Bcc）" value={role} onChange={onChange} onClose={() => setOpen(false)}
-        options={(Object.keys(ROLE_LABELS) as RecipientRole[]).map(r => ({ value: r, label: ROLE_LABELS[r] }))} />}
+      {open && <OptionSheet label="宛先の種類" value={role} onChange={onChange} onClose={() => setOpen(false)}
+        options={(Object.keys(ROLE_SHORT) as RecipientRole[]).map(r => ({ value: r, label: ROLE_SHORT[r] }))} />}
     </>
   );
 }
@@ -33,7 +33,6 @@ function RoleButton({ role, onChange }: { role: RecipientRole; onChange: (r: Rec
 export type ComposeNav = { onBack: () => void; onCloseAll?: () => void; onForwarded: () => void };
 export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; modal: NonNullable<ModalState>; nav?: ComposeNav }) {
   const { contactDirectory } = app.computed;
-  const marks = useChoiceMarks();
   const { safeBack, createOrOpenChat, forwardMessageTo, exitAfterAction } = app.actions;
   const isForward = modal?.composeMode === "forward";
   // 見出し（←・×）：検索から来たときは ← が検索へ戻る
@@ -194,7 +193,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     }
     const add = membersToAdd(r.members, isCheckedAddress, myAddresses);
     if (selected.length + add.length > MAX_RECIPIENTS) {
-      app.actions.showErrorToast(`宛先が${MAX_RECIPIENTS}件を超えるため、このラベルの人を入れられませんでした。選んでいる宛先を減らしてからもう一度お試しください。`);
+      app.actions.showErrorToast(`宛先は${MAX_RECIPIENTS}件までです`);
       return;
     }
     // チャットのある相手はそのチャットのキーで選ぶ（チェックボックスで選んだときと同じ。作成ではそのチャットを開く）
@@ -203,8 +202,8 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     setSelected(prev => [...prev, ...ids.filter(id => !prev.includes(id))]);
     if (r.members.length === 0 || r.noAddress > 0) {
       app.actions.showErrorToast(r.members.length === 0
-        ? "このラベルにはメールアドレスのある人がいません。純正の Google コンタクトでメンバーを確かめてください。"
-        : `${r.noAddress}人はメールアドレスが無いため、宛先に入れていません。`);
+        ? "このラベルにはメールアドレスのある人がいません"
+        : `${r.noAddress}人はメールアドレスが無いため入れていません`);
     }
   };
 
@@ -225,7 +224,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       const contactName = contactNames[id.trim().toLowerCase()];
       return p?.name ? { address: p.address, name: p.name, role } : cur ? { ...cur, role } : contactName ? { address: id.trim(), name: contactName, role } : { address: id.trim(), role };
     }).filter((r): r is ComposeRecipient => !!r);
-    if (list.length < selected.length) app.actions.showErrorToast("アドレスが分からない相手がいたため、その人は足せませんでした。");
+    if (list.length < selected.length) app.actions.showErrorToast("アドレスが分からない相手は足せませんでした");
     return list;
   };
   const handleNext = () => {
@@ -271,7 +270,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     <div className="px-3 pt-3 pb-2 border-b border-line flex-shrink-0">
       {/* 「差出人」の文字は∨の行の左に置く（2026-12-23 本人指示。それまでは行の上）。差出人と宛先の間には境界線を引く */}
       <div>
-        <PickField label="差出人" value={chosen?.address || fromAddress} footnote="選んだアドレスで、このアドレスのチャットを開く・作ります">
+        <PickField label="差出人" value={chosen?.address || fromAddress}>
           <SenderRadioList
             accounts={accounts}
             choices={choices.filter(c => !(aliasActive && c.address === customAlias?.address))}
@@ -318,7 +317,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const searchField = (
     <div className="p-3 pb-1 flex-shrink-0">
       {/* 「宛先」の文字も入力欄の左上に置く（2026-12-20 本人指示） */}
-      <InputField id="compose-recipient-search" label="宛先" value={search} onChange={setSearch} placeholder="宛先を検索、またはメールアドレスを入力" autoFocus />
+      <InputField id="compose-recipient-search" label="宛先" value={search} onChange={setSearch} placeholder="検索" autoFocus />
     </div>
   );
 
@@ -326,18 +325,15 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     <div className="flex flex-col flex-1 min-h-0">
       <SheetHeader title={isRecipients ? "宛先" : isForward ? "メールを転送" : "チャットを作成"} {...headerNav} />
       <div className="px-4 pb-3 border-b border-line flex-shrink-0">
-        {isRecipients && <p className="text-xs text-muted mt-1 truncate">{sendAccount} でやり取りした相手から選べます</p>}
         {isForward && (
           <p className="text-xs text-muted mt-1 truncate">
-            件名: {modal.forwardMessage?.subject || "(件名なし)"}
+            件名: {modal.forwardMessage?.subject || "件名なし"}
           </p>
         )}
-        {forwardAttachments.length > 0 && (
-          <p className={`text-xs mt-1 flex items-center gap-1 ${forwardTooLarge ? "text-danger-fg" : "text-muted"}`}>
-            {forwardTooLarge && <WarningIcon className="w-3.5 h-3.5 flex-shrink-0" />}
-            {forwardTooLarge
-              ? `添付ファイルが合計25MBを超えるため転送できません（${formatFileSize(forwardAttachmentBytes)}）`
-              : `添付ファイル ${forwardAttachments.length}件（${formatFileSize(forwardAttachmentBytes)}）も一緒に転送します`}
+        {forwardTooLarge && (
+          <p className="text-xs mt-1 flex items-center gap-1 text-danger-fg">
+            <WarningIcon className="w-3.5 h-3.5 flex-shrink-0" />
+            添付ファイルが25MBを超えるため転送できません
           </p>
         )}
       </div>
@@ -379,7 +375,6 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
                         label={getLabel(id)} />
                       <RoleButton role={roles[id] || "to"} onChange={(v) => setRole(id, v)} />
                     </div>
-                    {ROLE_HINTS[roles[id] || "to"] && <div className={`text-[11px] text-muted pb-1 ${marks ? CHOICE_NOTE : "px-3"}`}>{ROLE_HINTS[roles[id] || "to"]}</div>}
                   </div>
                 ))}
               </div>
@@ -395,7 +390,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
                   <Checkbox key={g.id} disabled={!!contactGroupBusy}
                     checked={contactGroupCheckState(contactMembers[app.actions.contactMemberKey(account, g.id)], isCheckedAddress, myAddresses)}
                     onChange={(on) => { void toggleContactGroup(g.id, on); }}
-                    label={<>{g.name}<span className="block text-[11px] text-faint">{contactGroupBusy === g.id ? "読み込み中" : `${g.memberCount}人`}</span></>} />
+                    label={<>{g.name}{contactGroupBusy === g.id && <span className="block text-[11px] text-faint">読み込み中</span>}</>} />
                 ))}
               </div>
             </div>

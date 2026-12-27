@@ -8,7 +8,6 @@ import { afterPaint, nextSettingsStage } from "../../lib/navTabHistory";
 import { NOTIFY_STATUS_TEXT, type NotifyStatus } from "../../lib/notifyClient";
 import { SEND_UNDO_CHOICES } from "../../lib/sendUndo";
 import type { MailAppHook } from "../../hooks/useMailApp";
-import { ROLE_HINTS } from "../../lib/composeRecipients";
 import { senderChoiceKey } from "../../lib/ownAddresses";
 import { accountTabLabel } from "./shared";
 import { LOGOUT_ALL_CONFIRM } from "./AccountMenuModal";
@@ -228,7 +227,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   if (!gone && top.page === "message") return <SheetPage title="チャット" onBack={onBack}><MessageSettings app={app} onSenders={() => push({ page: "senders" })} /></SheetPage>;
   if (!gone && top.page === "search") return <SheetPage title="検索" onBack={onBack}><SearchSettings app={app} /></SheetPage>;
   // 差出人に表示するアドレス（2026-12-21 本人指示で「送信」の中の「差出人」を選んだら出す画面にした。「送信」の欄はメッセージの中。保存の形は変えていない）
-  if (!gone && top.page === "senders") return <SheetPage title="差出人" onBack={onBack}><SenderSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
+  if (!gone && top.page === "senders") return <SheetPage title="差出人" onBack={onBack}><SenderSettings app={app} accounts={accounts} avatarSrc={avatarSrc} /></SheetPage>;
   if (!gone && top.page === "common") return <SheetPage title="共通" onBack={onBack}><CommonSettings app={app} /></SheetPage>;
   if (!gone && top.page === "addressTabs") return <SheetPage title="上段のタブバー" onBack={onBack}><AddressTabSettings app={app} /></SheetPage>;
   // 種類のタブは右下の＋ボタン（フィルターと同じ位置）の分、下に余白を取る
@@ -244,7 +243,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
         {/* アカウント同士の枠と、別のアカウントを追加・すべてのアカウントからログアウトの枠をつなげ、
             一つの枠の中で分ける（2026-12-18 本人指示）。区切り線はアカウント同士と追加・すべてログアウトの間だけにし、
             アカウント名とそのログアウトの間には引かない。各アカウントの一番下中央にそのアカウントのログアウトを置く */}
-        <SettingsGroup footer="アカウントごとの設定です。そのアカウントのメールにだけ使われます">
+        <SettingsGroup>
           {accounts.map((a) => (
             <div key={a}>
               <SettingsRow title={profileOf(a)?.name || a} desc={profileOf(a)?.name ? a : undefined}
@@ -304,17 +303,17 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
       <div className={centered ? "my-auto w-full max-w-md mx-auto" : undefined}>
         {/* 「共通」と「アカウント」で分けず、表示の上にアカウントの欄を置く（2026-12-18 本人指示）。
             アカウントの欄の ＞ をタップするとアカウントの一覧が表示される */}
-        <SettingsGroup footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
-          <SettingsRow icon={<RowIcon name="user" color="purple" />} title="アカウント" desc="ログイン中のアカウントとログアウト" onClick={() => push({ page: "accounts" })} />
-          <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" desc="全体とアカウントごとの新着通知" onClick={() => push({ page: "notifications" })} />
-          <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="ホーム" desc="ジェスチャー・タブバー・並び順・チャットの表示（未読の数・下書きの数）・未読のチャット・スクロールで隠す（タブバー）" onClick={() => push({ page: "home" })} />
-          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="チャット" desc="ジェスチャー・受信トレイ以外のメール・本文・固定バー・スクロールで隠す・HTMLメールの画像・メールの表示（リンクプレビュー含む）・既読・未読のメール・送信" onClick={() => push({ page: "message" })} />
-          <SettingsRow icon={<RowIcon name="link" color="orange" />} title="検索" desc="検索結果の開き方" onClick={() => push({ page: "search" })} />
-          <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="共通" desc="テーマ・文字サイズ・言語・UI・ナビゲーションバーの表示（未読の数）・スクロールで隠す（全画面のヘッダー・ナビゲーションバー・ブラウザのツールバー）" onClick={() => push({ page: "common" })} />
+        <SettingsGroup>
+          <SettingsRow icon={<RowIcon name="user" color="purple" />} title="アカウント" onClick={() => push({ page: "accounts" })} />
+          <SettingsRow icon={<RowIcon name="bell" color="red" />} title="通知" onClick={() => push({ page: "notifications" })} />
+          <SettingsRow icon={<RowIcon name="tabs" color="blue" />} title="ホーム" onClick={() => push({ page: "home" })} />
+          <SettingsRow icon={<RowIcon name="mail" color="teal" />} title="チャット" onClick={() => push({ page: "message" })} />
+          <SettingsRow icon={<RowIcon name="link" color="orange" />} title="検索" onClick={() => push({ page: "search" })} />
+          <SettingsRow icon={<RowIcon name="theme" color="purple" />} title="共通" onClick={() => push({ page: "common" })} />
         </SettingsGroup>
         {/* リセットは最後に単独で置く（アクションバーから移した。2026-12-22 本人指示で「設定のリセット」から「リセット」に）。全アカウントのチャットのピン留め・名前変更と、Re:Mail の表示の設定を選んで元に戻す（メッセージのスターは対象外） */}
-        <SettingsGroup footer="全アカウントのチャットのピン留めと名前の変更、Re:Mail の表示の設定を、選んで元に戻します。メッセージのスター（Gmail のスター）は対象外で、Gmail のメールと設定は変わりません">
-          <SettingsRow icon={<RowIcon name="reset" color="red" />} title="リセット" desc="リセットする項目を選ぶ" danger onClick={() => push({ page: "reset" })} />
+        <SettingsGroup>
+          <SettingsRow icon={<RowIcon name="reset" color="red" />} title="リセット" danger onClick={() => push({ page: "reset" })} />
         </SettingsGroup>
       </div>
     </SheetPage>
@@ -332,26 +331,23 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
       <>
         <TabSettings app={app} onAddressTabs={onAddressTabs} onKindTabs={onKindTabs} />
         <SettingsGroup title="並び順">
-          <SelectRow icon={<RowIcon name="sort" color="blue" />} title="並び順（メイン）" value={app.state.uiPrefs.chatSort || "date"} options={CHAT_SORT_CHOICES} onChange={(v) => app.actions.setUiPrefs({ chatSort: v as ChatSort })} />
+          <SelectRow icon={<RowIcon name="sort" color="blue" />} title="並び順" value={app.state.uiPrefs.chatSort || "date"} options={CHAT_SORT_CHOICES} onChange={(v) => app.actions.setUiPrefs({ chatSort: v as ChatSort })} />
         </SettingsGroup>
         {/* 未読の数（2026-12-21 本人指示。21:55 の本人指示でメッセージからホームへ移した）。チャットの行は以前から出していたので既定で表示。
             ナビゲーションバーのホームのぶんは 22:22 の本人指示で「共通」へ移した。
             下書きの数は 2026-12-22 本人指示（以前の「下書きあり・」を廃止。既定は出さない） */}
-        <SettingsGroup title="チャットの表示"
-          footer="未読の数は、チャットの「既読」で Gmail と既読を同期しているときだけ表示します。同期していないときは、未読のチャットの見せ方とアクションバーの「既読」も出しません。下書きの数は、チャットの「送信」の「Gmail の下書きと同期する」がオンのときだけ表示します">
+        <SettingsGroup title="チャットの表示">
           <ToggleRow icon={<RowIcon name="mail" color="purple" />} title="未読の数"
-            desc={readSyncOn ? "チャット一覧の各チャットの右に、未読のメッセージの数を出します" : "既読を同期しているときだけ使えます"}
             checked={readSyncOn && app.state.uiPrefs.chatUnreadCount !== false} disabled={!readSyncOn} className={!readSyncOn ? "opacity-50" : undefined}
             onChange={(on) => app.actions.setUiPrefs({ chatUnreadCount: on })} />
           <ToggleRow icon={<RowIcon name="pen" color="purple" />} title="下書きの数"
-            desc={draftSyncOn ? "下書きのあるチャットの名前と件名の間に「下書きが○件あります」と出します" : "Gmail の下書きと同期しているときだけ使えます"}
             checked={draftSyncOn && !!app.state.uiPrefs.chatDraftCount} disabled={!draftSyncOn} className={!draftSyncOn ? "opacity-50" : undefined}
             onChange={(on) => app.actions.setUiPrefs({ chatDraftCount: on })} />
         </SettingsGroup>
         <UnreadStyleGroup app={app} />
         {/* スクロールで隠すもの（スマホ。端末ごと・同期しない。2026-12-19）。ヘッダー・ナビゲーションバーは 2026-12-21 21:55 の本人指示で「共通」へ移し、
             ブラウザのツールバーはどの画面にも効くので 22:10 の本人指示（どの画面の動きを変えるかで置く）で「共通」へ移した。メッセージ画面の入力欄・帯のぶんはメッセージの画面にある（ヘッダーは 2026-12-22 から共通の1つで全画面） */}
-        <SettingsGroup title="スクロールで隠す" footer="スマホで下へスクロールしたときに隠し、上へ戻すと出します。この端末だけの設定です">
+        <SettingsGroup title="スクロールで隠す">
           <ToggleRow icon={<RowIcon name="tabs" color="blue" />} title="タブバー" checked={scrollHide.tabBar} onChange={(on) => setScrollHide("tabBar", on)} />
         </SettingsGroup>
       </>
@@ -365,7 +361,7 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
 function UnreadStyleGroup({ app }: { app: MailAppHook }) {
   const readSyncOn = isReadSyncOn(app.state.commonMailSettings);
   return (
-    <SettingsGroup title="未読のチャット" footer={readSyncOn ? "チャット一覧の未読のチャットの見せ方です。メッセージ画面の未読メールの見せ方はチャットの設定で別に選べます" : "既読を同期しているときだけ選べます"}>
+    <SettingsGroup title="未読のチャット">
       {UNREAD_STYLE_CHOICES.map(c => (
         <ToggleRow key={c.value} icon={<RowIcon name="eye" color="purple" />} title={c.label}
           checked={unreadStylePicked(app.state.commonMailSettings, app.state.uiPrefs).includes(c.value)} disabled={!readSyncOn} className={!readSyncOn ? "opacity-50" : undefined}
@@ -380,7 +376,7 @@ function UnreadStyleGroup({ app }: { app: MailAppHook }) {
 function TalkUnreadStyleGroup({ app }: { app: MailAppHook }) {
   const readSyncOn = isReadSyncOn(app.state.commonMailSettings);
   return (
-    <SettingsGroup title="未読のメール" footer={readSyncOn ? "メッセージ画面の未読のメールの見せ方です。チャット一覧の未読のチャットの見せ方はホームの設定で別に選べます" : "既読を同期しているときだけ選べます"}>
+    <SettingsGroup title="未読のメール">
       {UNREAD_STYLE_CHOICES.map(c => (
         <ToggleRow key={c.value} icon={<RowIcon name="eye" color="purple" />} title={c.label}
           checked={talkUnreadStylePicked(app.state.commonMailSettings, app.state.uiPrefs).includes(c.value)} disabled={!readSyncOn} className={!readSyncOn ? "opacity-50" : undefined}
@@ -397,7 +393,7 @@ function TalkSwipeSettings({ app }: { app: MailAppHook }) {
   const prefs = app.state.uiPrefs;
   const mode: TalkSwipe = prefs.talkSwipe || "chat";
   return (
-    <SettingsGroup title="ジェスチャー" footer="メッセージ画面を横にスライドしたときの動作です。チャットを移動：左へスライドで次の、右へスライドで前のチャットへ移り、画面の左端から右へスライドで一覧へ戻ります。メッセージを操作：メッセージを右・左へスライドして、選んだ操作をします。選べるのは1つだけです">
+    <SettingsGroup title="ジェスチャー">
       <SelectRow icon={<RowIcon name="mail" color="purple" />} title="ジェスチャー" value={mode} options={TALK_SWIPE_CHOICES}
         onChange={(v) => app.actions.setUiPrefs({ talkSwipe: v as TalkSwipe })} />
       <SelectRow icon={<RowIcon name="check" color="blue" />} title="右へスライド" value={prefs.swipeMsgRight || DEFAULT_MSG_SWIPE.right} options={MSG_SWIPE_ACTION_CHOICES}
@@ -416,22 +412,20 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
       <>
         <TalkSwipeSettings app={app} />
         {/* 2026-12-22 本人指示で「アーカイブ・迷惑メール・ゴミ箱の表示」から改名。選択肢も 表示／ボタンを押して表示／非表示 に */}
-        <SettingsGroup title="受信トレイ以外のメール"
-          footer="表示：受信箱・送信済みと同じに、チャット一覧とトークに出します。ボタンを押して表示：トークの「タップして〜のメールを表示」を押したメールだけ出します。非表示：一覧にもトークにも出さず、読み込みボタンも出しません（検索で場所を指定したときと、アーカイブ・迷惑メール・ゴミ箱タブでは扱えます）。Gmail のメールは動かしません。">
+        <SettingsGroup title="受信トレイ以外のメール">
           {DISPLAY_BOX_KEYS.map(box => (
             <SelectRow key={box} icon={<RowIcon name={box === "archive" ? "archive" : box === "spam" ? "reauth" : "trash"} color={box === "spam" ? "orange" : "gray"} />} title={BOX_LABELS[box]}
               value={boxDisplayMode(app.state.commonMailSettings, box)} options={BOX_DISPLAY_MODES.map(m => ({ value: m, label: BOX_DISPLAY_LABELS[m] }))}
               onChange={(v) => app.actions.setCommonMailSetting({ [BOX_DISPLAY_SETTING_KEY[box]]: v })} />
           ))}
         </SettingsGroup>
-        <SettingsGroup title="メールの本文"
-          footer="「省略」は件名と抜粋だけ、「非表示」は件名だけをトークに出します。どちらもチャットを開いても本文は読み込みません（読み込みが速くなります）。本文はメールをタップしたとき、返信・転送・コピーのときに取ります。本文が要る検索の条件・追加したタブの条件・メッセージ画面内の検索は、判定のために必要な分の本文をそのとき取ります（件数に上限があります）。検索結果から開いたメールは本文を出します。">
+        <SettingsGroup title="メールの本文">
           <SelectRow icon={<RowIcon name="text" color="teal" />} title="メールの本文" value={mailBodyModeOf(app.state.commonMailSettings)} options={MAIL_BODY_MODE_CHOICES}
             onChange={(v) => app.actions.setCommonMailSetting({ mailBodyMode: v as MailBodyMode })} />
         </SettingsGroup>
         {/* メッセージ画面の上の固定バー（2026-12-22 本人指示で「メッセージ画面の帯」から改名。共通設定 uiPrefs。lib/talkBands.ts。2026-12-20）。スターは以前から出しているので既定はオン、ほかは既定オフ。
             ラベルをオンにしたら、その下にラベルごとのトグルを出す（オフにしたラベルは uiPrefs.hiddenBandLabels。2026-12-22 本人指示）。スクロールで隠すのは下の「スクロールで隠す」 */}
-        <SettingsGroup title="固定バー" footer="チャットを開いたとき、上にスター・重要・ラベルの付いたメールを並べます。押すとそのメールまで動きます（ラベルは押すたびに同じラベルの次に古いメールへ）。ラベルは作成済みのラベルのうち、そのチャットのメールに付いているものを出します">
+        <SettingsGroup title="固定バー">
           <ToggleRow icon={<RowIcon name="eye" color="orange" />} title="スター" checked={bands.starred} onChange={(on) => app.actions.setUiPrefs({ starBand: on })} />
           <ToggleRow icon={<RowIcon name="eye" color="orange" />} title="重要" checked={bands.important} onChange={(on) => app.actions.setUiPrefs({ importantBand: on })} />
           <ToggleRow icon={<RowIcon name="eye" color="orange" />} title="ラベル" checked={bands.labels} onChange={(on) => app.actions.setUiPrefs({ labelBand: on })} />
@@ -440,34 +434,32 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
         {/* メッセージ画面のスクロールで隠すもの（共通設定 uiPrefs。lib/talkBands.ts の talkScrollHideOf。PC でも効く。2026-12-21 本人指示で帯の切り替えをここへ移し、入力欄を足した。どれも既定オフ）。
             ヘッダーは 2026-12-22 の本人指示で「共通」の「ヘッダー」1つにまとめた。隠す動きはホームのタブバー・ナビゲーションバーと同じ共通の仕組み（hooks/useNavProgress.ts）。
             固定バーは、固定バーのどれも有効でないときはグレーアウト（2026-12-22 本人指示） */}
-        <SettingsGroup title="スクロールで隠す" footer="古いメールのほうへスクロールしたときに隠し、新しいほうへ戻すと出します。入力欄は、入力中（カーソルがあるとき）は隠しません。PC でも使え、どの端末でも同じ設定になります。ヘッダーは「共通」で選びます">
+        <SettingsGroup title="スクロールで隠す">
           <ToggleRow icon={<RowIcon name="eye" color="purple" />} title="入力欄"
             checked={talkHide.composer} onChange={(on) => app.actions.setUiPrefs({ hideComposerOnScroll: on })} />
-          <ToggleRow icon={<RowIcon name="eye" color="purple" />} title="固定バー" desc={anyBand ? "スター・重要・ラベルの固定バーをまとめて隠します" : "固定バーのどれかを有効にすると使えます"}
+          <ToggleRow icon={<RowIcon name="eye" color="purple" />} title="固定バー"
             checked={talkHide.bands} disabled={!anyBand} className={!anyBand ? "opacity-50" : undefined} onChange={(on) => app.actions.setUiPrefs({ hideBandsOnScroll: on })} />
         </SettingsGroup>
         {/* 2026-12-22 本人指示で「メールの外部の画像」から改名。選択肢も ボタンを押して表示／表示／非表示 に（保存の形は alwaysLoadImages / neverLoadImages のまま） */}
-        <SettingsGroup title="HTMLメールの画像"
-          footer="「表示」にすると、メールを開くたびに「画像を表示」を押さなくても画像が出ます。ただし画像を読み込んだ時点で、送り手に「メールを開いたこと・開いた日時・おおよその場所（IP アドレス）」が伝わることがあります。「非表示」にすると、「画像を表示」も出さず、外部の画像を一切読み込みません">
+        <SettingsGroup title="HTMLメールの画像">
           <SelectRow icon={<RowIcon name="image" color="orange" />} title="HTMLメールの画像" value={app.state.commonMailSettings.neverLoadImages ? "never" : app.state.commonMailSettings.alwaysLoadImages ? "always" : "ask"}
             options={[{ value: "ask", label: "ボタンを押して表示" }, { value: "always", label: "表示" }, { value: "never", label: "非表示" }]}
             onChange={(v) => app.actions.setCommonMailSetting({ alwaysLoadImages: v === "always", neverLoadImages: v === "never" })} />
         </SettingsGroup>
         {/* メールの表示（2026-12-22 本人指示で「宛先の表示」の2つのトグルを∨にし、さらに17:20の本人指示で∨モーダルをやめて「転送元」「To/Cc/Bcc」をそれぞれトグル（ToggleRow）にした。既定はどちらもオフ）。
             選んだものは各メールの差出人名の下に出す（TalkView の MailMetaLine）。メールの詳細には、設定に関係なく To / Cc（送ったメールなら Bcc も）を出す */}
-        <SettingsGroup title="メールの表示" footer={`To：宛先 ／ Cc：ほかの人にも見せる（${ROLE_HINTS.cc}）／ Bcc：こっそり送る（${ROLE_HINTS.bcc}）`}>
+        <SettingsGroup title="メールの表示">
           {MAIL_META_CHOICES.map(c => (
             <ToggleRow key={c.value} icon={<RowIcon name="eye" color="blue" />} title={c.label}
               checked={mailMetaPicked(app.state.commonMailSettings).includes(c.value)}
               onChange={() => app.actions.setCommonMailSetting(mailMetaToggle(app.state.commonMailSettings, c.value))} />
           ))}
           {/* リンクプレビュー（2026-12-23 本人指示で独立の欄から「メールの表示」へ移した。保存・既定オフは変えない。§13.18） */}
-          <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" desc={mailBodyModeOf(app.state.commonMailSettings) !== "show" ? "メールの本文を「表示」にすると使えます" : undefined} checked={!!app.state.uiPrefs.linkPreview} disabled={mailBodyModeOf(app.state.commonMailSettings) !== "show"} className={mailBodyModeOf(app.state.commonMailSettings) !== "show" ? "opacity-50" : undefined} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
+          <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} disabled={mailBodyModeOf(app.state.commonMailSettings) !== "show"} className={mailBodyModeOf(app.state.commonMailSettings) !== "show" ? "opacity-50" : undefined} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
         </SettingsGroup>
         {/* 既読：Gmail の既読と同じ（UNREAD ラベル）。既定はオフ（開いただけでは既読にしない）。2026-12-22 本人指示で「Gmail でも既読にする」の∨（チェックボックス）を
             「既読にするタイミング」のラジオボタン（既読にしない／チャットを開く／メールを開く）にした（保存は autoReadOnOpenChat / autoReadOnOpenMail のまま。lib/readSync.ts） */}
-        <SettingsGroup title="既読"
-          footer="チャットを開く：そのチャットに表示されているメールを Gmail でも既読にします。開いている間に届いたメールも既読にします（画面を見ていないときは既読にしません）。メールを開く：メールを開いて詳細を表示したとき、そのメールを Gmail でも既読にします">
+        <SettingsGroup title="既読">
           <SelectRow icon={<RowIcon name="check" color="green" />} title="既読にするタイミング" value={readTimingOf(app.state.commonMailSettings)} options={READ_TIMING_CHOICES}
             onChange={(v) => app.actions.setCommonMailSetting(readTimingSettings(v as ReadTiming))} />
         </SettingsGroup>
@@ -482,7 +474,7 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
 function LabelBandToggles({ app }: { app: MailAppHook }) {
   const tabs = app.state.labelTabs;
   const hidden = app.state.uiPrefs.hiddenBandLabels || [];
-  if (tabs.length === 0) return <SettingsRow icon={<RowIcon name="tag" color="orange" />} title="ラベルはありません" desc="Gmail のラベルを作ると、ここでラベルごとに選べます" chevron={false} />;
+  if (tabs.length === 0) return <SettingsRow icon={<RowIcon name="tag" color="orange" />} title="ラベルはありません" chevron={false} />;
   return (
     <>
       {tabs.map(t => (
@@ -510,17 +502,17 @@ function SendSettings({ app, onSenders }: { app: MailAppHook; onSenders: () => v
   return (
       <>
         <SettingsGroup title="送信">
-          <SettingsRow icon={<RowIcon name="at" color="teal" />} title="差出人" desc="作成と差出人の切り替えに出すアドレス" onClick={onSenders} />
+          <SettingsRow icon={<RowIcon name="at" color="teal" />} title="差出人" onClick={onSenders} />
           <ToggleRow icon={<RowIcon name="enter" color="gray" />} title="Enterキーで送信する" checked={!!app.state.uiPrefs.enterToSend} onChange={(on) => app.actions.setUiPrefs({ enterToSend: on })} />
           {/* 送信取り消し（既定はオフ。lib/sendUndo.ts） */}
           <SelectRow icon={<RowIcon name="undo" color="orange" />} title="送信取り消し"
-            desc="オンにすると、送信ボタンを押してから選んだ秒数だけ実際の送信を待ち、そのあいだに「取り消す」を押せば送らずに入力欄へ戻します（待っているあいだにタブを閉じたら、送られずに下書きとして残ります）"
+           
             value={String(app.state.sendUndoSeconds)}
             options={[{ value: "0", label: "オフ" }, ...SEND_UNDO_CHOICES.map(sec => ({ value: String(sec), label: `${sec}秒` }))]}
             onChange={(v) => app.actions.setSendUndoSeconds(Number(v))} />
           {/* Gmail の下書きとの同期。既定はオン（保存していない＝オン）。オフにしても、どちらの下書きも消さない */}
           <ToggleRow icon={<RowIcon name="pen" color="purple" />} title="Gmail の下書きと同期する"
-            desc="Re:Mail の書きかけを Gmail の下書きに保存し、Gmail の下書きをチャットの入力欄に出します。オフにすると同期をやめるだけで、どちらの下書きも消しません"
+           
             checked={app.state.commonMailSettings.gmailDraftSync !== false} onChange={(on) => app.actions.setCommonMailSetting({ gmailDraftSync: on })} />
         </SettingsGroup>
       </>
@@ -536,19 +528,18 @@ function CommonSettings({ app }: { app: MailAppHook }) {
   const navUnreadOff = !readSyncOn || uiVariant === "original";
   return (
       <>
-        <SettingsGroup title="表示" footer="どのアカウントでログインしても同じ設定になります。あとから追加したアカウントにも使われます">
+        <SettingsGroup title="表示">
           <SelectRow icon={<RowIcon name="theme" color="purple" />} title="テーマ" value={app.state.uiPrefs.theme || "auto"} options={THEME_CHOICES} onChange={(v) => app.actions.setUiPrefs({ theme: v as Theme })} />
           <SelectRow icon={<RowIcon name="text" color="teal" />} title="文字サイズ" value={app.state.uiPrefs.fontSize || "normal"} options={FONT_SIZE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ fontSize: v as FontSize })} />
           <SelectRow icon={<RowIcon name="globe" color="blue" />} title="言語" value={app.state.uiPrefs.language || DEFAULT_LANGUAGE} options={LANGUAGE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ language: v as Language })} />
         </SettingsGroup>
         {/* 画面の形（ナビゲーションバーを出す＝新しいUI・出さない＝もともとのUI）は端末ごとに選ぶ（同期しない。切り替えは即時反映。2026-12-18。
             2026-12-22 の本人指示でグループ名を「UI」に、「表示」の下へ移し、選択肢からトグルに変えた） */}
-        <SettingsGroup title="UI" footer="この端末だけの設定です。ほかの端末には影響しません。オフにするともともとのUIになります">
+        <SettingsGroup title="UI">
           <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ナビゲーションバーを表示する"
             checked={uiVariant === "new"} onChange={(on) => setUiVariant(on ? "new" : "original")} />
           {/* 2026-12-23 本人指示：オフは下端に貼り付いた横いっぱいのバー（Xのよう）。ナビゲーションバーを出さないときはグレーアウト（隠さない） */}
           <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ナビゲーションバーをLiquid Glassにする"
-            desc={uiVariant === "original" ? "ナビゲーションバーを表示するときだけ使えます" : "オフにすると、画面の下端に貼り付いたバーになります（スマホ）"}
             checked={app.state.uiPrefs.navGlass !== false} disabled={uiVariant === "original"} className={uiVariant === "original" ? "opacity-50" : undefined}
             onChange={(on) => app.actions.setUiPrefs({ navGlass: on })} />
           {/* 2026-12-23 本人指示：オフのときの画面は未定のため、いまは値を保存するだけ（表示はオンと同じ） */}
@@ -557,9 +548,8 @@ function CommonSettings({ app }: { app: MailAppHook }) {
             onChange={(on) => app.actions.setUiPrefs({ showChoiceMarks: on })} />
         </SettingsGroup>
         {/* ナビゲーションバーのホームの未読の数（ナビゲーションバーはどの画面にも出るので、22:22 の本人指示でホームから移した。既定は出さない） */}
-        <SettingsGroup title="ナビゲーションバーの表示" footer="チャットの「既読」で Gmail と既読を同期しているときだけ表示します">
+        <SettingsGroup title="ナビゲーションバーの表示">
           <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="未読の数"
-            desc={uiVariant === "original" ? "新しいUIだけで使えます" : readSyncOn ? "「未読」タブのチャットにある未読のメッセージの数を、ホームのボタンに出します" : "既読を同期しているときだけ使えます"}
             checked={!navUnreadOff && !!app.state.uiPrefs.navUnreadCount} disabled={navUnreadOff} className={navUnreadOff ? "opacity-50" : undefined}
             onChange={(on) => app.actions.setUiPrefs({ navUnreadCount: on })} />
         </SettingsGroup>
@@ -568,9 +558,9 @@ function CommonSettings({ app }: { app: MailAppHook }) {
             2026-12-22 の本人指示でメッセージ画面のヘッダーもこの1つで切り替える（メッセージの設定にあった専用の項目は廃止。メッセージ画面は以前のとおり PC でも効く）。
             ナビゲーションバーは新しいUIだけなのでもともとのUIではグレーアウト。
             ブラウザのツールバーは 2026-12-22 の本人指示で廃止（どの画面も枠の中でスクロールさせ、ツールバーは隠さない）） */}
-        <SettingsGroup title="スクロールで隠す" footer="スマホで下へスクロールしたときに隠し、上へ戻すと出します。この端末だけの設定です">
-          <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ヘッダー" desc="ホーム・メッセージ・検索・設定の画面の上の欄（メッセージ画面は PC でも隠します）" checked={scrollHide.homeHeader} onChange={(on) => setScrollHide("homeHeader", on)} />
-          <ToggleRow icon={<RowIcon name="tabs" color="green" />} title="ナビゲーションバー" desc={uiVariant === "original" ? "新しいUIだけで使えます" : undefined}
+        <SettingsGroup title="スクロールで隠す">
+          <ToggleRow icon={<RowIcon name="tabs" color="purple" />} title="ヘッダー" checked={scrollHide.homeHeader} onChange={(on) => setScrollHide("homeHeader", on)} />
+          <ToggleRow icon={<RowIcon name="tabs" color="green" />} title="ナビゲーションバー"
             checked={scrollHide.navBar} disabled={uiVariant === "original"} className={uiVariant === "original" ? "opacity-50" : undefined} onChange={(on) => setScrollHide("navBar", on)} />
         </SettingsGroup>
       </>
@@ -616,8 +606,8 @@ function NotificationSettings({ app, accounts, nameOf, avatarSrc }: {
 // 共通設定（差出人）：作成・差出人の切り替えの選択肢に出すアドレス（全アカウント。2026-12-17 本人指示）。
 // 自分のアドレスは送受信から自動で見分けるので、手で登録する画面は無い。ここでは表示／非表示だけを切り替える。
 // 全部非表示にはできない（差出人が無くなるため。最後の1つは切り替えられない）
-function SenderSettings({ app, accounts, nameOf, avatarSrc }: {
-  app: MailAppHook; accounts: string[]; nameOf: (a: string) => string | undefined; avatarSrc: (a: string) => string;
+function SenderSettings({ app, accounts, avatarSrc }: {
+  app: MailAppHook; accounts: string[]; avatarSrc: (a: string) => string;
 }) {
   // sendAs がまだ読めていないアカウントの分を読みにいく（読めるまでは主アドレスと自動で見分けたプラスエイリアスだけ）
   useEffect(() => {
@@ -632,18 +622,16 @@ function SenderSettings({ app, accounts, nameOf, avatarSrc }: {
     app.actions.setUiPrefs({ hiddenSenderAddresses: next });
   };
   return (
-    <SettingsGroup title="差出人に表示するアドレス"
-      footer="オフにしたアドレスは、作成と差出人の切り替えの選択肢に出ません。今開いているチャットの差出人は、そのチャットではそのまま使えます。タブの表示は「タブ」の設定で切り替えられます">
+    <SettingsGroup title="差出人に表示するアドレス">
       {choices.map(c => {
         const key = senderChoiceKey(c);
         const shown = !hidden.has(key);
-        const name = nameOf(c.account);
         return (
           <ToggleRow key={key}
             icon={/* eslint-disable-next-line @next/next/no-img-element -- アカウントの小さなプロフィール画像。next/image の最適化は Worker の中継が増えるので使わない（ほかのアカウント画像と同じ） */
               <img src={avatarSrc(c.account)} alt="" referrerPolicy="no-referrer" className="w-9 h-9 rounded-full flex-shrink-0" />}
             title={c.address}
-            desc={c.isPrimary ? (name ? `${name}（${c.account}）` : c.account) : `${c.account} のエイリアス`}
+            desc={c.isPrimary ? c.account : `${c.account} のエイリアス`}
             checked={shown}
             disabled={shown && shownCount <= 1}
             onChange={(next) => toggle(key, next)} />
@@ -665,7 +653,7 @@ function AccountSettings({ app, account: a, avatarSrc, name, onSendAs, onVacatio
             <img src={avatarSrc} alt="" referrerPolicy="no-referrer" className="w-10 h-10 rounded-full flex-shrink-0" />
             <div className="min-w-0">
               {name && <div className="text-sm font-bold text-fg-2 truncate">{name}</div>}
-              <div className="text-xs text-faint truncate">{a} の設定（このアカウントのメールにだけ使われます）</div>
+              <div className="text-xs text-faint truncate">{a}</div>
             </div>
           </div>
           {/* 名前と署名・自動返信は、タップして別画面（設定の中の画面）で設定する。自分のアドレスは自動で見分けるので画面は無い（2026-12-17） */}
@@ -676,12 +664,12 @@ function AccountSettings({ app, account: a, avatarSrc, name, onSendAs, onVacatio
           </SettingsGroup>
           {/* ラベル・エイリアス：このアカウントの分だけの画面（2026-12-20 本人指示で最初の画面からアカウントごとの画面へ移した） */}
           <SettingsGroup title="ラベル・エイリアス">
-            <SettingsRow icon={<RowIcon name="tag" color="orange" />} title="Gmailのラベル" desc="Gmail のラベルの一覧と追加" onClick={onLabels} />
-            <SettingsRow icon={<RowIcon name="at" color="teal" />} title="エイリアス" desc="差出人に使えるエイリアスの一覧と追加" onClick={onAliases} />
+            <SettingsRow icon={<RowIcon name="tag" color="orange" />} title="Gmailのラベル" onClick={onLabels} />
+            <SettingsRow icon={<RowIcon name="at" color="teal" />} title="エイリアス" onClick={onAliases} />
           </SettingsGroup>
           {/* Google コンタクトのラベル（グループとして使う。2026-12-21 本人指示） */}
           <SettingsGroup title="コンタクト">
-            <SettingsRow icon={<RowIcon name="user" color="blue" />} title="連絡先のラベル" desc="連絡先のラベル（グループ）の一覧と追加・編集・削除" onClick={onContactGroups} />
+            <SettingsRow icon={<RowIcon name="user" color="blue" />} title="連絡先のラベル" onClick={onContactGroups} />
           </SettingsGroup>
         </>
       );

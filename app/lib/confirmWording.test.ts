@@ -79,7 +79,7 @@ describe("削除・アーカイブ・ピン留め解除の流れ", () => {
   });
   it("チャットの「次へ」に件数を出さず、場所の選択に「対象にする場所を選んでください」の説明を出さない", () => {
     const src = read("app/components/modals/CategorizedActionSelect.tsx");
-    expect(src).toContain('targetMode === "chat" ? "次へ"');
+    expect(src).toContain('onClick={handleNext} disabled={!canProceed}>次へ</Button>');
     expect(src).not.toContain("対象にする場所を選んでください。");
   });
   it("アーカイブの解除は行き先ごとの件数の文を出し、フィルターがあるチャットだけ「新着メールをアーカイブする」（オンならフィルターを残す）", () => {

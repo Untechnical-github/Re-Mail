@@ -149,7 +149,7 @@ export function ContactAccessNotice({ status, onRetry, onRelogin }: { status: st
   if (status === undefined || status === "ok" || status === "loading") return null;
   if (status === "scope") return <div className="mb-2"><ReloginButton onRelogin={onRelogin} /></div>;
   if (status === "apiDisabled") {
-    return <div className="bg-surface rounded p-3 text-xs text-fg-3 mb-2">Google コンタクト（People API）が使えない設定のため、コンタクトのラベルを読めません。管理者に Google Cloud で People API を有効にしてもらってください。ほかの機能はこのまま使えます。</div>;
+    return <div className="bg-surface rounded p-3 text-xs text-fg-3 mb-2">Google コンタクトが使えないため、連絡先のラベルを読めません</div>;
   }
   return <LoadFailed className="mb-2" onRetry={onRetry} />;
 }

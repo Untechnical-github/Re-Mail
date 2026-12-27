@@ -112,7 +112,7 @@ describe("画面のつなぎ", () => {
     expect(s).toContain('top.page === "senders") return <SheetPage title="差出人"');
     expect(s).toContain('<SettingsGroup title="差出人に表示するアドレス"');
     const send = s.slice(s.indexOf("function SendSettings"), s.indexOf("function CommonSettings"));
-    expect(send).toContain('title="差出人" desc=');
+    expect(send).toContain('title="差出人" onClick={onSenders}');
     expect(send).toContain('title="Enterキーで送信する"');
     expect(send).not.toContain("<SenderSettings");
     expect(s).toContain('<SettingsGroup title="ナビゲーションバーの表示"');

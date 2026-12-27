@@ -62,7 +62,7 @@ function SendAsForm({ app, account, sendAs, onBack }: { app: MailAppHook; accoun
   return (
     <SheetPage title="名前と署名" onBack={onBack}
       footer={<SheetFooter><Button disabled={busy || changed.length === 0} onClick={() => { void save(); }}>{busy ? "保存しています…" : "保存"}</Button></SheetFooter>}>
-      <SettingsGroup footer="差出人のアドレスごとの名前と署名です。保存すると Gmail の設定に書き込みます">
+      <SettingsGroup>
         {sendAs.map(s => {
           const d = draftOf(s);
           const sigChanged = d.sig !== savedOf(s).sig;
@@ -144,7 +144,7 @@ export function SendAsPage({ app, account, onBack }: { app: MailAppHook; account
   if (!sendAs) {
     return (
       <SheetPage title="名前と署名" onBack={onBack}>
-        <SettingsGroup footer="差出人のアドレスごとの名前と署名です。保存すると Gmail の設定に書き込みます">
+        <SettingsGroup>
           <LoadingNote className={pad} />
         </SettingsGroup>
       </SheetPage>
@@ -174,7 +174,7 @@ export function GmailAccountSettings({ app, account, onSendAs, onVacation }: { a
   useGmailAccountLoad(app, account);
   const vacation = (app.state.vacationByAccount as Record<string, GmailSettingsLoad<VacationSettings>>)[account];
   return (
-    <SettingsGroup title="Gmail の設定" footer="値は Gmail が正で、保存すると Gmail に書き込みます">
+    <SettingsGroup title="Gmail の設定">
       <SettingsRow icon={<RowIcon name="pen" color="purple" />} title="名前と署名" onClick={onSendAs} />
       <SettingsRow icon={<RowIcon name="mail" color="blue" />} title="自動返信" value={vacation?.status === "ok" && vacation.value?.enableAutoReply ? "オン" : undefined} onClick={onVacation} />
     </SettingsGroup>

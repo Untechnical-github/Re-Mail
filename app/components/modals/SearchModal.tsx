@@ -532,7 +532,6 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     {/* 左端のチェックはマウスのある端末だけ。無い端末はアバターがチェックに変わる（2026-12-17。判定は selectionInput.ts） */}
     {showCheck && (
     <button type="button" role="checkbox" aria-checked={isSel} aria-disabled={!canCheck} disabled={!canCheck} aria-label="このチャットを選ぶ"
-      title={canCheck ? undefined : "メールを選んでいる間はチャットを選べません"}
       onClick={() => { if (suppressClickRef.current) { suppressClickRef.current = false; return; } toggle(); }}
       className={`${CHOICE_HIT} -ml-2`}><CheckMark state={isSel} /></button>
     )}
@@ -573,7 +572,6 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       {/* 左端のチェックはマウスのある端末だけ。無い端末はアバターがチェックに変わる（2026-12-17。判定は selectionInput.ts） */}
       {showCheck && (
       <button type="button" role="checkbox" aria-checked={isSel} aria-disabled={!canCheck} disabled={!canCheck} aria-label="このメールを選ぶ"
-        title={canCheck ? undefined : "チャットを選んでいる間はメールを選べません"}
         onClick={() => { if (suppressClickRef.current) { suppressClickRef.current = false; return; } toggle(); }}
         className={`${CHOICE_HIT} -my-1.5 -ml-2`}><CheckMark state={isSel} /></button>
       )}
@@ -584,7 +582,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
         className="flex-1 min-w-0 text-left"
       >
         <div className="font-bold text-sm text-fg truncate">
-          <HighlightText text={email.subject || "(件名なし)"} highlight={hlWord} />
+          <HighlightText text={email.subject || "件名なし"} highlight={hlWord} />
         </div>
         {email.body && (
           <div className="text-xs text-muted truncate mt-0.5">
@@ -611,7 +609,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     const hiddenCount = collapse ? items.length - ALL_TAB_COLLAPSE_LIMIT : 0;
     return (
       <div className="mb-4">
-        <div className="text-xs font-bold text-muted px-1 mb-1">{title} ({items.length}件)</div>
+        <div className="text-xs font-bold text-muted px-1 mb-1">{title}</div>
         <div className="bg-surface-2 rounded">
           {visibleItems.map(renderItem)}
           {hiddenCount > 0 && (
@@ -619,7 +617,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
               onClick={() => setExpandedAllSections(prev => ({ ...prev, [key]: !isExpanded }))}
               className="w-full text-center py-2 text-xs font-bold text-primary hover:bg-surface transition border-t border-line"
             >
-              {isExpanded ? "折りたたむ" : `もっと見る（他${hiddenCount}件）`}
+              {isExpanded ? "折りたたむ" : "もっと見る"}
             </button>
           )}
         </div>
@@ -670,7 +668,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const runBulk = (action: Exclude<SearchBulkAction, "archive" | "delete" | "move">) => {
     const targets = bulkTargets(action, chosen, mainEmail);
     const n = bulkCount(targets);
-    if (n === 0) { app.actions.showInfoToast("対象になるメールがありません（すでにその状態です）", 3000); return; }
+    if (n === 0) { app.actions.showInfoToast("対象になるメールがありません", 3000); return; }
     targets.forEach((ids, account) => {
       if (action === "star" || action === "unstar") app.actions.applyStarToIds(ids, action === "star", account);
       else if (action === "important" || action === "unimportant") app.actions.applyLabelsToIds(ids, { [IMPORTANT_LABEL_ID]: action === "important" }, account);
@@ -700,7 +698,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const replyOne = () => {
     if (!oneMail) return;
     const room = emailRoomMap.get(mailIdentity(oneMail, mainEmail));
-    if (!room) { app.actions.showErrorToast("このメールのチャットが見つかりません。検索し直してから、もう一度返信してください。"); return; }
+    if (!room) { app.actions.showErrorToast("このメールのチャットが見つかりません"); return; }
     app.actions.setPendingReply({ room, msg: oneMail });
     handleJumpToMessage(room, oneMail, "subject", true); // 返信はチャットの入力欄で書くので、設定に関わらずチャットへ移動する
   };
@@ -765,26 +763,19 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
           <div className="px-3 pt-2 pb-4 space-y-4">
             <SearchKeywordBlock keyword={keyword} onKeyword={setKeyword} targetPick={targetPick} onTargetPick={setTargetPick} mode={mode} onMode={setMode} inputRef={inputRef} onEnter={() => { void runSearch(); }} />
 
-            {canSearch && serverPlan.enabled && !serverPlan.narrowed && (
-              <div className="text-[11px] text-faint">この条件は Gmail の検索式にできません。「検索」は新しいメール（アカウントごとに200件まで）を取り込み、読み込み済みのメールと合わせて探します</div>
-            )}
-
             {addressOptions.length > 1 && (
-              <PickField label="アドレス" value={pickSummary(addrPick, addressValues, a => a)}
-                footnote="選んだアドレスで受け取った・送ったメールだけを、そのアドレスのアカウントで探します">
+              <PickField label="アドレス" value={pickSummary(addrPick, addressValues, a => a)}>
                 {/* 長いアドレスも読めるよう、1行に1つ・折り返して出す（2026-12-16） */}
                 <CheckList label="アドレス" picked={pickedOf(addrPick, addressValues)} onToggle={(a) => setAddrPick(togglePick(addrPick, addressValues, a))}
                   options={addressOptions.map(o => ({ value: o.address, label: <>{o.address}{o.account && o.account.toLowerCase() !== o.address.toLowerCase() && <span className="block text-[11px] text-faint break-all">{o.account}</span>}</> }))} />
               </PickField>
             )}
             {/* タブ（一覧の種類のタブ。非表示にしたタブも選べる。既定は全部＝絞らない） */}
-            <PickField label="タブ" value={pickSummary(tabPick, tabValues, v => tabChoices.find(c => c.value === v)?.label ?? v)}
-              footnote="選んだタブのどれかに表示されるチャット・メールを出します">
+            <PickField label="タブ" value={pickSummary(tabPick, tabValues, v => tabChoices.find(c => c.value === v)?.label ?? v)}>
               <CheckList label="タブ" picked={pickedOf(tabPick, tabValues)} onToggle={(v) => setTabPick(togglePick(tabPick, tabValues, v))} options={tabChoices} />
             </PickField>
             {/* 条件セット1つ（場所も中。OR は出さない。テキスト条件は上のキーワードの欄と対象の選択、受け取ったアドレスは上のアドレスで選ぶ） */}
             <SearchConditionForm value={{ ...set0, boxes }} onChange={({ boxes: b, ...rest }) => { setBoxes((b || []) as BoxKey[]); putSet0(rest); }} />
-            <div className="text-[11px] text-faint">アドレス・タブ以外の条件は件名・本文のメールの検索にかかります（宛先名・アドレスのチャットの検索にはかかりません）</div>
           </div>
         </div>
         {/* 検索ボタンは固定表示のまま中央に置く（スクロールしても見える。ほかの画面の「保存」と同じ）。結果を出すのも、Gmail 本体への検索・本文の取得も、このボタン（か Enter）を押したときだけ */}
@@ -851,7 +842,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       {/* チャットの名前の変更（1件のとき。空にすると元の名前に戻る） */}
       <SubSheet open={bulkPanel === "rename" && !!oneRoom} onClose={() => setBulkPanel("none")} label="名前の変更"
         footer={<SheetFooter><Button variant="primary" onClick={() => { if (oneRoom) app.actions.renameChat(oneRoom as RoomKeyStr, renameValue); clearSelection(); }}>変更する</Button></SheetFooter>}>
-        <input type="text" value={renameValue} onChange={(e) => setRenameValue(e.target.value)} placeholder="カスタム名を入力..." aria-label="チャットの名前" className={FIELD_INPUT}
+        <input type="text" value={renameValue} onChange={(e) => setRenameValue(e.target.value)} aria-label="チャットの名前" className={FIELD_INPUT}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && oneRoom) { e.preventDefault(); app.actions.renameChat(oneRoom as RoomKeyStr, renameValue); clearSelection(); } }} />
       </SubSheet>
       {/* 選んだメールのラベル（トークの「ラベル」と同じ中身。LabelEditor。適用は右下） */}

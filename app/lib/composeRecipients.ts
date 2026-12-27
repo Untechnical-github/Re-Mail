@@ -13,17 +13,6 @@ export const MAX_RECIPIENT_ADDRESS_LENGTH = 320;
 // 表示名は画面とヘッダーにしか使わないので、長すぎるものは切る（巨大な入力で固まらないように）
 const MAX_NAME_LENGTH = 200;
 
-export const ROLE_LABELS: Record<RecipientRole, string> = {
-  to: "宛先",
-  cc: "ほかの人にも見せる（Cc）",
-  bcc: "こっそり送る（Bcc）",
-};
-export const ROLE_HINTS: Record<RecipientRole, string> = {
-  to: "",
-  cc: "全員がお互いの名前とアドレスを見られます",
-  bcc: "ほかの受信者には、この人に送ったことが見えません",
-};
-
 // 選択中の宛先の行の、立場のボタンに出す短い名前
 export const ROLE_SHORT: Record<RecipientRole, string> = { to: "To", cc: "Cc", bcc: "Bcc" };
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
-import { customTabName, CUSTOM_TAB_NAME_MAX_CHARS, MAX_CUSTOM_TABS, type CustomTab } from "../../lib/customTabs";
+import { customTabName, CUSTOM_TAB_NAME_MAX_CHARS, type CustomTab } from "../../lib/customTabs";
 import { EMPTY_ADVANCED, MAX_ADVANCED_SETS, cleanConditionSet, hasAdvanced, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
 import { ConditionSetList, TabConditionForm } from "./AdvancedConditionsEditor";
 import { Button, InputField, SheetFooter, SubSheet } from "../kit";
@@ -69,8 +69,8 @@ export function TabEditModal({ app, tab, onClose }: { app: MailAppHook; tab: Cus
           </SheetFooter>
         }>
         <div>
-          <InputField label="タブの名前" value={name} maxLength={CUSTOM_TAB_NAME_MAX_CHARS} onChange={setName} footnote="空にすると条件から自動で付けます"
-            placeholder={hasAdvanced(withPending) ? customTabName(withPending) : "（条件を入れてください）"} />
+          <InputField label="タブの名前" value={name} maxLength={CUSTOM_TAB_NAME_MAX_CHARS} onChange={setName}
+            placeholder={hasAdvanced(withPending) ? customTabName(withPending) : undefined} />
           <ConditionSetList sets={value.conditionSets} max={MAX_ADVANCED_SETS} onEdit={openSet}
             onDelete={(i) => setValue({ conditionSets: value.conditionSets.filter((_, j) => j !== i) })}
             adding={adding} onToggleAdd={() => setAdding(v => !v)}
@@ -80,7 +80,7 @@ export function TabEditModal({ app, tab, onClose }: { app: MailAppHook; tab: Cus
                 <Button variant="secondary" onClick={addPending} disabled={!pending}>この条件セットを追加</Button>
               </div>
             </>} />
-          {saveFailed && <div className="mt-3 px-4 text-xs text-danger-fg">保存できませんでした（条件を1つ以上入れ、タブは{MAX_CUSTOM_TABS}個までです）</div>}
+          {saveFailed && <div className="mt-3 px-4 text-xs text-danger-fg">保存できませんでした</div>}
         </div>
       </SubSheet>
       {/* 条件の編集は別のモーダル（検索画面と同じUI）。×・←・背景・戻るではこのモーダルだけを閉じる */}

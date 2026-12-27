@@ -213,7 +213,7 @@ describe("返信元の解除と値を出さない∨の欄（2026-12-23 本人�
   it("返信元の画面は選択中の行を押すと解除し、選択中は一覧にあっても無くても常に上に出す", () => {
     const m = read("app/components/modals/ReplyTargetModal.tsx");
     expect(m).toContain("if (isCurrent) { clearReplyTarget(); return; }");
-    expect(m).toContain("選択中の返信元（押すと解除）");
+    expect(m).toContain(">選択中の返信元<");
     expect(m).toContain("{replyToMessage && (");
     expect(m).toContain('{renderRow(replyToMessage, true, "picked-")}');
     expect(m).not.toContain("selectedOutside");

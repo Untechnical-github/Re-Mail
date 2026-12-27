@@ -559,7 +559,7 @@ const MAX_OPTION_SEARCH_INPUT = 60;
 
 // ---- 複数選択の∨の行（検索のアドレス・ラベル、タブの受け取ったアドレス）。押すと「モーダルの上のモーダル」で選ぶ ----
 // × と「決定」はこのモーダルだけを閉じる（下の設定・検索は閉じない）。選ぶとすぐ反映する（保存形式・意味は呼び出し側のまま）
-export function MultiPickRow({ label, value, children, footnote }: { label: string; value: string; children: ReactNode; footnote?: ReactNode }) {
+export function MultiPickRow({ label, value, children }: { label: string; value: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => { setOpen(false); buttonRef.current?.focus(); }, []);
@@ -575,7 +575,6 @@ export function MultiPickRow({ label, value, children, footnote }: { label: stri
           <SheetHeader title={label} onClose={close} />
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">
             {children}
-            {footnote && <div className="text-[11px] text-faint mt-2">{footnote}</div>}
           </div>
           <SheetFooter><Button variant="primary" onClick={close}>決定</Button></SheetFooter>
         </Sheet>
@@ -586,9 +585,9 @@ export function MultiPickRow({ label, value, children, footnote }: { label: stri
 
 // ---- 項目名と∨[値] の選択（検索の条件。2026-12-16）。設定画面の行のように項目名を左・値を右に出し（2026-12-23 本人指示）、押すと MultiPickRow と同じ「モーダルの上のモーダル」で選ぶ ----
 // × と「決定」はこのモーダルだけを閉じる（下の検索は閉じない）。選ぶとすぐ反映する。children に関数を渡すと閉じる関数を受け取り、下の「決定」は出さない（入力欄の無いラジオは選ぶと閉じる）。通常の要素を渡すと「決定」を出す（チェックボックス・入力欄を含むもの）。
-// ∨の欄は設定画面の行の形（FIELD_PICK）。hideValue は欄に値を出さず項目名と∨だけにする（値は選ぶモーダルの中で見せる。読み上げの名前には値を残す）。footnote は選ぶモーダルの中の注記
-export function PickField({ label, value, children, footnote, className, hideValue }: {
-  label: string; value: string; hideValue?: boolean; children: ReactNode | ((close: () => void) => ReactNode); footnote?: ReactNode; className?: string;
+// ∨の欄は設定画面の行の形（FIELD_PICK）。hideValue は欄に値を出さず項目名と∨だけにする（値は選ぶモーダルの中で見せる。読み上げの名前には値を残す）
+export function PickField({ label, value, children, className, hideValue }: {
+  label: string; value: string; hideValue?: boolean; children: ReactNode | ((close: () => void) => ReactNode); className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -605,7 +604,6 @@ export function PickField({ label, value, children, footnote, className, hideVal
           <SheetHeader title={label} onClose={close} />
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">
             {typeof children === "function" ? children(close) : children}
-            {footnote && <div className="text-[11px] text-faint mt-2">{footnote}</div>}
           </div>
           {typeof children !== "function" && <SheetFooter><Button variant="primary" onClick={close}>決定</Button></SheetFooter>}
         </Sheet>
@@ -615,13 +613,12 @@ export function PickField({ label, value, children, footnote, className, hideVal
 }
 
 // ---- 見出し付きの1行の入力欄（PickField の入力版。見出し・欄・注記の形を PickField と同じにする。2026-12-22 本人指示でタブの名前に使う） ----
-// 入力欄の見出し（FIELD_LABEL）・注記（FIELD_NOTE）・エラー（FIELD_ERROR）。欄が1つでない見出し（連絡先のラベルのメンバー・署名）も同じ文字にする
+// 入力欄の見出し（FIELD_LABEL）・エラー（FIELD_ERROR）。欄が1つでない見出し（連絡先のラベルのメンバー・署名）も同じ文字にする
 export const FIELD_LABEL = "block text-xs font-bold text-muted mb-1";
-export const FIELD_NOTE = "text-[11px] text-faint mt-1";
 export const FIELD_ERROR = "text-[11px] text-danger-fg mt-1 break-all";
 // onEnter は Enter（変換確定の Enter は除く）で呼ぶ。inputLabel は見出しと違う読み上げ名にするとき
-export function InputField({ label, value, onChange, placeholder, maxLength, footnote, error, disabled, autoFocus, onEnter, id: idProp, inputLabel, className }: {
-  label: string; value: string; onChange: (v: string) => void; placeholder?: string; maxLength?: number; footnote?: ReactNode; error?: ReactNode;
+export function InputField({ label, value, onChange, placeholder, maxLength, error, disabled, autoFocus, onEnter, id: idProp, inputLabel, className }: {
+  label: string; value: string; onChange: (v: string) => void; placeholder?: string; maxLength?: number; error?: ReactNode;
   disabled?: boolean; autoFocus?: boolean; onEnter?: () => void; id?: string; inputLabel?: string; className?: string;
 }) {
   const autoId = useId();
@@ -633,7 +630,6 @@ export function InputField({ label, value, onChange, placeholder, maxLength, foo
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onEnter ? (e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } } : undefined}
         className={FIELD_INPUT} />
-      {footnote && <div className={FIELD_NOTE}>{footnote}</div>}
       {error && <div className={FIELD_ERROR}>{error}</div>}
     </div>
   );
@@ -811,18 +807,18 @@ export function RowIcon({ name }: { name: RowIconName; color?: RowIconColor }) {
 
 // 行の右端の印（2026-12-18 本人指示で統一）：同じモーダルの中で画面が進むときは ＞、新たにモーダルが表示されるときは ∨
 const Chevron = () => <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0 text-faint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3l5 5-5 5" /></svg>;
-// 開閉できる見出し（フィルターの条件・アクション、タブの条件セットの追加。設定画面の行のような、丸いアイコン・見出し・説明・∨／∧。閉じても中身は保持する。
+// 開閉できる見出し（フィルターの条件・アクション、タブの条件セットの追加。設定画面の行のような、丸いアイコン・見出し・∨／∧。閉じても中身は保持する。
 // 2026-12-17 に FilterTool で作り、2026-12-22 本人指示でタブの条件セットの追加にも使うため kit へ移した）
-export function CollapsibleSection({ title, desc, icon, color, open, onToggle, disabled, className, children }: {
-  title: string; desc: string; icon: RowIconName; color: RowIconColor; open: boolean; onToggle: () => void; disabled?: boolean; className?: string; children: ReactNode;
+export function CollapsibleSection({ title, icon, color, open, onToggle, disabled, className, children }: {
+  title: string; icon: RowIconName; color: RowIconColor; open: boolean; onToggle: () => void; disabled?: boolean; className?: string; children: ReactNode;
 }) {
   return (
     <div className={cx(ROW_CARD, "overflow-hidden", className)}>
-      {/* 見出しの行は設定画面の行と同じ大きさ（アイコン・項目名・説明・∨。高さ56px以上。2026-12-23 本人指示） */}
+      {/* 見出しの行は設定画面の行と同じ大きさ（アイコン・項目名・∨。高さ56px以上。2026-12-23 本人指示） */}
       <button type="button" aria-expanded={open} onClick={onToggle} disabled={disabled}
         className={cx(ROW_BODY, ROW_PRESS, "disabled:opacity-40 disabled:pointer-events-none")}>
         <RowIcon name={icon} color={color} />
-        <RowText title={title} desc={desc} />
+        <RowText title={title} />
         <ChevronDown open={open} />
       </button>
       <div className={open ? "space-y-4 px-4 pb-4 pt-1 border-t border-line" : "hidden"}>{children}</div>
@@ -893,8 +889,8 @@ export function SelectRow<T extends string>({ icon, title, desc, value, options,
 // 1つだけ選ぶものは SelectRow（ラジオ）。「両方」「なし」の選択肢は作らず、それぞれを選ぶ（2026-12-21 本人指示）。選ぶとすぐ反映し、× と「決定」はこのモーダルだけを閉じる
 // lead は行の左に置く、∨とは別に押せる部品（リセットの画面の「全部選ぶ」チェックボックス。2026-12-22）。行のボタンの外に並べる（ボタンを入れ子にしない）。
 // onAll は選択の行の印を出さない設定のとき、lead の代わりにモーダルの先頭に出す「すべて選ぶ」の行（リセットの画面。2026-12-23）
-export function SettingsMultiRow<T extends string>({ icon, title, desc, options, picked, onToggle, label, emptyText = "なし", footnote, disabled, className, lead, onAll, choice }: RowBase & {
-  options: readonly { value: T; label: string }[]; picked: readonly T[]; onToggle: (v: T) => void; label?: string; emptyText?: string; footnote?: ReactNode; lead?: ReactNode; onAll?: (on: boolean) => void; choice?: boolean;
+export function SettingsMultiRow<T extends string>({ icon, title, desc, options, picked, onToggle, label, emptyText = "なし", disabled, className, lead, onAll, choice }: RowBase & {
+  options: readonly { value: T; label: string }[]; picked: readonly T[]; onToggle: (v: T) => void; label?: string; emptyText?: string; lead?: ReactNode; onAll?: (on: boolean) => void; choice?: boolean;
 }) {
   const marks = useChoiceMarks();
   const [open, setOpen] = useState(false);
@@ -925,7 +921,6 @@ export function SettingsMultiRow<T extends string>({ icon, title, desc, options,
               );
             })()}
             <CheckList label={name} options={options} picked={picked} onToggle={onToggle} allowEmpty />
-            {footnote && <div className="text-[11px] text-faint mt-2">{footnote}</div>}
           </div>
           <SheetFooter><Button variant="primary" onClick={close}>決定</Button></SheetFooter>
         </Sheet>

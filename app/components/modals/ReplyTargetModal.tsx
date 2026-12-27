@@ -85,8 +85,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
         <div className="text-muted text-[11px] truncate">
           {new Date(m.date).toLocaleString("ja-JP")}{showRoom && room && room !== selectedSender ? `・${roomLabel(room)}` : ""}・{getSearchBoxInfo(m).name}
         </div>
-        <div className="text-fg-2 truncate">{kw ? <HighlightText text={m.subject || m.snippet || "(件名なし)"} highlight={kw} /> : (m.subject || m.snippet || "(件名なし)")}</div>
-        {!selectable && <div className="text-[11px] text-faint">送信直後・読み込めていないメールは選べません</div>}
+        <div className="text-fg-2 truncate">{kw ? <HighlightText text={m.subject || m.snippet || "件名なし"} highlight={kw} /> : (m.subject || m.snippet || "件名なし")}</div>
       </>
     );
     // 選択の行の印を出さない設定：ラジオを出さず、今の返信元の行の背景を変える。行（「詳細」以外）を押すと選んで閉じる（2026-12-23 本人指示）
@@ -123,10 +122,9 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
       {/* 上にこのチャットのメール（新しい順に3件と「さらに表示」）、境界線を挟んで下に検索と検索結果（2026-12-20 本人指示）。全体を一緒にスクロールする */}
       <div className="overflow-y-auto flex-1">
         <div className="px-2 pb-3 space-y-1">
-          <p className="text-[11px] text-muted mt-1 mb-2 px-2 truncate">{account} のメールから選べます。選んでも開いているチャットは変わりません</p>
           {replyToMessage && (
             <>
-              <div className="text-xs font-bold text-muted px-2 mb-1">選択中の返信元（押すと解除）</div>
+              <div className="text-xs font-bold text-muted px-2 mb-1">選択中の返信元</div>
               {renderRow(replyToMessage, true, "picked-")}
             </>
           )}
@@ -135,7 +133,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
           {currentMsgs.length > chatShown && (
             <button onClick={() => setChatShown(n => n + CHAT_MORE_STEP)}
               className="w-full min-h-9 pointer-coarse:min-h-tap text-xs font-bold text-primary hover:bg-surface rounded">
-              さらに表示（残り{currentMsgs.length - chatShown}件）
+              さらに表示
             </button>
           )}
           {currentMsgs.length === 0 && <div className="text-faint text-sm p-4 text-center">メールはありません</div>}
@@ -150,18 +148,15 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
             maxLength={MAX_KEYWORD_CHARS}
             onChange={(e) => setDraft({ ...draft, keyword: e.target.value })}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void runSearch(); } }}
-            placeholder="ほかのチャットのメールを検索..."
             className={FIELD_INPUT}
           />
           {/* ∨の欄は値を出さず項目名と∨だけ。320px 幅でも横3列のまま欄に収める（2026-12-23 本人指示） */}
           <div className="mt-2 grid grid-cols-3 gap-2">
-            <PickField hideValue label="対象" value={pickSummary(draft.targets, REPLY_SEARCH_TARGETS, t => REPLY_SEARCH_TARGET_LABELS[t])}
-              footnote="選んだ対象のどれかに含むメールを探します">
+            <PickField hideValue label="対象" value={pickSummary(draft.targets, REPLY_SEARCH_TARGETS, t => REPLY_SEARCH_TARGET_LABELS[t])}>
               <CheckList<ReplySearchTarget> label="対象" options={REPLY_SEARCH_TARGETS.map(t => ({ value: t, label: REPLY_SEARCH_TARGET_LABELS[t] }))}
                 picked={pickedOf(draft.targets, REPLY_SEARCH_TARGETS)} onToggle={(t) => setDraft({ ...draft, targets: togglePick(draft.targets, REPLY_SEARCH_TARGETS, t) })} />
             </PickField>
-            <PickField hideValue label="場所" value={pickedBoxes.length === 0 ? "なし" : pickedBoxes.length === BOX_KEYS.length ? "すべて" : pickedBoxes.map(k => SEARCH_BOX_LABELS[k]).join("・")}
-              footnote="送ったメールは方向で選びます">
+            <PickField hideValue label="場所" value={pickedBoxes.length === 0 ? "なし" : pickedBoxes.length === BOX_KEYS.length ? "すべて" : pickedBoxes.map(k => SEARCH_BOX_LABELS[k]).join("・")}>
               <CheckList<BoxKey> label="場所" options={BOX_KEYS.map(k => ({ value: k, label: SEARCH_BOX_LABELS[k] }))} picked={pickedBoxes}
                 onToggle={(k) => setDraft({ ...draft, boxes: { ...draft.boxes, [k]: !draft.boxes[k] } })} />
             </PickField>
@@ -173,10 +168,9 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
         </div>
         {kw && (
           <div className="px-2 pb-3 space-y-1">
-            <div className="text-xs font-bold text-muted px-2 mb-1">検索結果 ({results.length}件)</div>
+            <div className="text-xs font-bold text-muted px-2 mb-1">検索結果</div>
             {isServerSearching && <div className="text-center text-xs text-primary font-bold py-1 animate-pulse">検索中</div>}
             {shownResults.map(m => renderRow(m, true))}
-            {results.length > REPLY_SEARCH_RESULT_LIMIT && <div className="text-[11px] text-faint px-2">ほか{results.length - REPLY_SEARCH_RESULT_LIMIT}件。語を足して絞り込んでください</div>}
             {results.length === 0 && !isServerSearching && <div className="text-faint text-xs p-2">見つかりませんでした</div>}
           </div>
         )}

@@ -8,7 +8,7 @@ import { AddFab } from "./LabelAliasSettings";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { IconAction } from "./FilterTool";
 import { DeleteConfirmModal } from "./ConfirmModals";
-import { Button, Checkbox, FIELD_ERROR, FIELD_INPUT, FIELD_LABEL, FIELD_NOTE, InputField, LoadFailed, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SubSheet } from "../kit";
+import { Button, Checkbox, FIELD_ERROR, FIELD_INPUT, FIELD_LABEL, InputField, LoadFailed, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SubSheet } from "../kit";
 import { LOAD_FAILED, LOADING } from "../../lib/loadRetry";
 
 // 設定のアカウントの中の「コンタクトのラベル」（README §13.19。2026-12-21 本人指示）。Google コンタクトのラベル（連絡先グループ）の一覧を出し、
@@ -50,7 +50,6 @@ export function ContactGroupSettings({ app, account }: { app: MailAppHook; accou
               </span> : undefined} />
           ))}
       </SettingsGroup>
-      <div className="text-[11px] text-faint px-4 pb-2">連絡先のラベルです。チャットの作成・宛先の画面でラベルを選ぶと、そのラベルの全員（メールアドレスのある人）が宛先に入ります</div>
       {usable && <AddFab label="連絡先のラベルを追加" onClick={() => setAdding(true)} />}
       {adding && <ContactGroupEditModal app={app} account={account} group={null} onClose={() => setAdding(false)} />}
       {editing && <ContactGroupEditModal app={app} account={account} group={editing} onClose={() => setEditing(null)} />}
@@ -139,7 +138,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     let groupId = group?.id || createdIdRef.current;
     if (!group && !groupId) {
       const r: ContactGroupResult = await app.actions.createContactGroup(account, name);
-      if (!r.ok || !r.group) { setBusy(false); setError(r.ok ? "ラベルを作れたか確かめられませんでした。一覧を開き直して確かめてください" : r.message); return; }
+      if (!r.ok || !r.group) { setBusy(false); setError(r.ok ? "ラベルを作れたか確かめられませんでした" : r.message); return; }
       groupId = r.group.id;
       createdIdRef.current = groupId;
     } else if (group && nameChanged && groupId) {
@@ -148,8 +147,8 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     }
     if (groupId && changes.add.length + changes.remove.length + changes.addAddresses.length > 0) {
       const r = await app.actions.modifyContactMembers(account, groupId, changes.add, changes.remove, changes.addAddresses);
-      if (!r.ok) { setBusy(false); setError(!group ? `ラベルは作りましたが、${r.message}（もう一度押すとメンバーだけを足し直します）` : nameChanged ? `名前は変わりましたが、${r.message}` : r.message); return; }
-      if (r.skipped) app.actions.showErrorToast(`${r.skipped}人は付け外しできませんでした（連絡先が見つからない・ほかにラベルが無いなど）。純正の Google コンタクトで確かめてください。`);
+      if (!r.ok) { setBusy(false); setError(!group ? `ラベルは作りましたが、${r.message}` : nameChanged ? `名前は変わりましたが、${r.message}` : r.message); return; }
+      if (r.skipped) app.actions.showErrorToast(`${r.skipped}人は付け外しできませんでした`);
     }
     setBusy(false);
     onClose();
@@ -176,20 +175,19 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
             : !members ? <div className="text-[11px] text-faint py-1">{LOADING}</div>
             : <>
               <input value={term} onChange={(e) => setTerm(e.target.value)} onFocus={warmUp} maxLength={CONTACT_SEARCH_QUERY_MAX} disabled={busy}
-                placeholder="名前・メールアドレスで検索（メールアドレスをそのまま入れて追加もできます）" aria-label="連絡先を検索" className={FIELD_INPUT} />
+                placeholder="検索" aria-label="連絡先を検索" className={FIELD_INPUT} />
               {searchError && <div className={FIELD_ERROR}>{searchError}</div>}
-              {memberRows.length === 0 ? <div className="text-[11px] text-faint py-1">メンバーはいません（メールアドレスのある人だけを出します）</div>
+              {memberRows.length === 0 ? <div className="text-[11px] text-faint py-1">メンバーはいません</div>
                 : <div className="flex flex-col mt-1">
                   {memberRows.map(p => <Checkbox key={personKey(p)} checked={isMember(p)} disabled={busy} onChange={(on) => toggle(p, on)} label={personLabel(p)} />)}
                 </div>}
               <div className="text-xs font-bold text-fg-3 mt-3">候補</div>
               <div className="flex flex-col mt-1 border-t border-line pt-1">
                 {newAddress && <Checkbox key={personKey(newAddress)} checked={isMember(newAddress)} disabled={busy} onChange={(on) => toggle(newAddress, on)}
-                  label={<>{newAddress.address}<span className="block text-[11px] text-faint">連絡先にないアドレスを追加（保存すると Google コンタクトに作られます）</span></>} />}
+                  label={<>{newAddress.address}<span className="block text-[11px] text-faint">連絡先にないアドレス</span></>} />}
                 {shownResults.map(p => <Checkbox key={p.resourceName} checked={false} disabled={busy} onChange={(on) => toggle(p, on)} label={personLabel(p)} />)}
                 {!newAddress && shownResults.length === 0 && <div className="text-[11px] text-faint py-1">{typed && !searchError ? "見つかりませんでした" : "候補はありません"}</div>}
               </div>
-              <div className={FIELD_NOTE}>連絡先にないメールアドレスは、保存すると名前なしの連絡先として Google コンタクトに作られ、ラベルに入ります</div>
             </>}
         </div>
         {error && <div className="text-[11px] text-danger-fg break-all">{error}</div>}

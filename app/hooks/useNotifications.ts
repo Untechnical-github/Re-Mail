@@ -88,7 +88,7 @@ export function useNotifications({ session, loggedInAccounts, ready }: { session
     if (!res.ok) { logWarn("notify.subscribe", { status: res.status }); return false; }
     setSubscribed(true);
     const data = (await res.json().catch(() => null)) as { failed?: number } | null;
-    if (data?.failed) setError("一部のアカウントで、新着を知らせてもらう登録ができませんでした。時間をおいてもう一度オンにしてください。");
+    if (data?.failed) setError("一部のアカウントで通知を登録できませんでした");
     return true;
   };
 
@@ -124,7 +124,7 @@ export function useNotifications({ session, loggedInAccounts, ready }: { session
       else if (on) setError(permissionMessage());
     } catch (e) {
       logWarn("notify.toggle", {}, e);
-      setError("通知の設定を変えられませんでした。通信状況を確認して、もう一度お試しください。");
+      setError("通知の設定を変えられませんでした");
     } finally {
       setBusy(false);
     }
@@ -139,14 +139,14 @@ export function useNotifications({ session, loggedInAccounts, ready }: { session
       else if (on) setError(permissionMessage());
     } catch (e) {
       logWarn("notify.enabled", {}, e);
-      setError("通知の設定を変えられませんでした。通信状況を確認して、もう一度お試しください。");
+      setError("通知の設定を変えられませんでした");
     } finally {
       setBusy(false);
     }
   };
   const permissionMessage = () => (typeof Notification !== "undefined" && Notification.permission === "denied"
-    ? "通知が拒否されています。ブラウザのサイトの設定で、このサイトの通知を「許可」にしてください。"
-    : "通知をオンにできませんでした。");
+    ? "通知が拒否されています"
+    : "通知をオンにできませんでした");
 
   // この端末の通知をすべて止める（ログアウトのとき・設定画面）。失敗しても続ける
   const disableOnDevice = async () => {

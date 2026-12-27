@@ -47,10 +47,10 @@ export function notifyStatus(env: {
   return "ready";
 }
 export const NOTIFY_STATUS_TEXT: Record<NotifyStatus, string> = {
-  unsupported: "このブラウザでは新着の通知を使えません。",
-  "ios-install": "iPhone・iPad では、Safari の共有ボタンから「ホーム画面に追加」して、ホーム画面の Re:Mail から開くと通知を使えます。",
-  "not-configured": "新着の通知は、まだこのサーバーで準備ができていません（管理者の設定待ち）。",
-  denied: "通知が拒否されています。ブラウザ（スマホは設定アプリ）のサイトの設定で、このサイトの通知を「許可」にしてください。",
+  unsupported: "このブラウザでは通知を使えません",
+  "ios-install": "ホーム画面に追加すると通知を使えます",
+  "not-configured": "通知の準備ができていません",
+  denied: "通知が拒否されています",
   ready: "",
 };
 
