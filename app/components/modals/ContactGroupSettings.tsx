@@ -185,7 +185,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
                 {newAddress && <Checkbox key={personKey(newAddress)} checked={isMember(newAddress)} disabled={busy} onChange={(on) => toggle(newAddress, on)}
                   label={<>{newAddress.address}<span className="block text-[11px] text-faint">連絡先にないアドレスを追加（保存すると Google コンタクトに作られます）</span></>} />}
                 {shownResults.map(p => <Checkbox key={p.resourceName} checked={false} disabled={busy} onChange={(on) => toggle(p, on)} label={personLabel(p)} />)}
-                {!newAddress && shownResults.length === 0 && <div className="text-[11px] text-faint py-1">{typed && !searchError ? "見つかりませんでした（メールアドレスを最後まで入れると、そのまま追加できます）" : "候補はありません"}</div>}
+                {!newAddress && shownResults.length === 0 && <div className="text-[11px] text-faint py-1">{typed && !searchError ? "見つかりませんでした" : "候補はありません"}</div>}
               </div>
               <div className={FIELD_NOTE}>連絡先にないメールアドレスは、保存すると名前なしの連絡先として Google コンタクトに作られ、ラベルに入ります</div>
             </>}
