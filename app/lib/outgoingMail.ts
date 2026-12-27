@@ -2,7 +2,7 @@
 // 「下書きを純正から送っても、Re:Mail から送ったのと同じメール」になるようにする（絶対ルール2）。
 // ここは純粋な部分だけ（署名・引用の補い・差出人の選択は useSend.ts の prepareOutgoing）
 import type { Email } from "../types/email";
-import { normalizeComposeHtml, composeHtmlToText, composeBodyText, imageCids, COMPOSE_LIMITS } from "./composeHtml";
+import { normalizeComposeHtml, truncateComposeHtml, composeHtmlToText, composeBodyText, imageCids, COMPOSE_LIMITS } from "./composeHtml";
 import { recipientsHeader, type ComposeRecipient } from "./composeRecipients";
 import { outgoingReplySubject, buildReferences, type SendAsInfo } from "./replyCompose";
 
@@ -47,6 +47,8 @@ export type FinalizeInput = {
   replyToMessage: Pick<Email, "subject" | "threadId" | "messageIdHeader" | "references"> | null;
   alias: Pick<SendAsInfo, "sendAsEmail" | "displayName" | "isPrimary" | "replyToAddress"> | null;
   maxTotalBytes: number;
+  // 本文が長すぎるとき、末尾を切って収める（Gmail の下書きの保存だけ。送信は切らずに tooLong で止め、送る前に伝える：絶対ルール2）
+  truncate?: boolean;
   // 返信元のメールが見つからない Gmail の下書きで、そのまま残すスレッドの情報（返信元があればそちらを使う）
   threadRef?: { threadId?: string; inReplyTo?: string; references?: string };
 };
@@ -73,8 +75,12 @@ export function finalizeOutgoing(input: FinalizeInput): FinalizeResult {
   const subject = reply ? outgoingReplySubject(input.subject, reply.subject) : input.subject;
   const ref = reply ? null : input.threadRef || null;
   const threadId = reply?.threadId || ref?.threadId || undefined;
-  const finalHtml = normalizeComposeHtml(input.html, reply ? "reply" : "new");
-  if (finalHtml.length > COMPOSE_LIMITS.maxHtmlChars) return { ok: false, error: "tooLong" };
+  const kind = reply ? "reply" : "new";
+  let finalHtml = normalizeComposeHtml(input.html, kind);
+  if (finalHtml.length > COMPOSE_LIMITS.maxHtmlChars) {
+    if (!input.truncate) return { ok: false, error: "tooLong" };
+    finalHtml = truncateComposeHtml(finalHtml, kind);
+  }
   const usedCids = imageCids(finalHtml);
   const used = input.images.filter(i => usedCids.has(i.cid));
   const totalBytes = input.attachments.reduce((n, a) => n + a.size, 0) + used.reduce((n, i) => n + i.size, 0);

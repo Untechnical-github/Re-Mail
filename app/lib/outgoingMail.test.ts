@@ -60,8 +60,20 @@ describe("finalizeOutgoing", () => {
     expect(finalizeOutgoing({ ...base, maxTotalBytes: 100, attachments: att(101) })).toEqual({ ok: false, error: "tooLarge" });
   });
 
-  it("本文の HTML が長すぎれば止める", () => {
+  it("本文の HTML が長すぎれば止める（送信は切らない）", () => {
     expect(finalizeOutgoing({ ...base, html: `<div>${"あ".repeat(1_000_001)}</div>` })).toEqual({ ok: false, error: "tooLong" });
+  });
+
+  it("下書きの保存（truncate）は、長すぎる本文の末尾を切って上限に収め、署名は残す", () => {
+    const html = withSignature(`<div>${"あ".repeat(1_000_001)}</div>`, "<div>署名の人</div>", "new");
+    const r = finalizeOutgoing({ ...base, html, truncate: true });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.payload.bodyHtml!.length).toBeLessThanOrEqual(1_000_000);
+    expect(r.payload.bodyHtml).toContain("署名の人");
+    expect(r.payload.bodyHtml!.startsWith('<div dir="ltr"><div>ああ')).toBe(true);
+    // 収まっていれば切らない
+    expect(finalizeOutgoing({ ...base, truncate: true })).toEqual(finalizeOutgoing(base));
   });
 });
 

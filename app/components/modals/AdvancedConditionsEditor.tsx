@@ -3,7 +3,7 @@ import { CheckList, CollapsibleSection, DatePicker, FIELD_INPUT, FIELD_SHAPE, Ic
 import { ACTION_BAR_ICON, TrashIcon } from "../ui";
 import type { TextField, TextRule } from "../../lib/filterMatch";
 import { TEXT_FIELD_LABELS } from "../../lib/filterSummary";
-import { ADVANCED_BOX_LABELS, placeChoices, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, parseRangeInput, rangeInverted, type NumberRange, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
+import { ADVANCED_BOX_LABELS, placeChoices, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, parseRangeInput, dropInvertedEnd, type NumberRange, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
 import { SEARCH_TARGET_LABELS, searchTargetChoices, SEARCH_MODE_LABELS, type SearchMode, type SearchTarget } from "../../lib/searchRun";
 import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 
@@ -74,23 +74,23 @@ export function TextRulesEditor({ rules, onChange, fieldOptions, title = "テキ
 }
 
 // 数字だけの入力欄の下限・上限（検索の宛先の人数。2026-12-16）。空の欄は既定値（下限0・上限 limit）として扱い、placeholder に出す。
-// 数字以外は受け付けず、limit を超えた入力は limit に丸める（lib/advancedConditions.ts の parseRangeInput）。下限が上限を超えたら欄の下で伝える（「検索」は押せない）
+// 数字以外は受け付けず、limit を超えた入力は limit に丸める（lib/advancedConditions.ts の parseRangeInput）。欄を離れたとき下限が上限を超えていたら、直前まで入力していた方を捨てる（知らせは出さない。2026-12-27 本人指示）
 function NumberRangeField({ label, unit, limit, value, onChange }: { label: string; unit: string; limit: number; value: NumberRange | undefined; onChange: (v: NumberRange | undefined) => void }) {
   const put = (k: "min" | "max", text: string) => {
     const next: NumberRange = { ...value, [k]: parseRangeInput(text, limit) };
     if (next[k] === undefined) delete next[k];
     onChange(next.min === undefined && next.max === undefined ? undefined : next);
   };
+  const leave = (k: "min" | "max") => { const fixed = dropInvertedEnd(value, k, limit); if (fixed !== value) onChange(fixed); };
   const field = `${FIELD_SHAPE} min-w-0 flex-1`;
   return (
     <div>
       <div className="text-xs font-bold text-muted mb-1">{label}（{unit}。0〜{limit}）</div>
       <div className="flex items-center gap-1.5 text-xs text-muted">
-        <input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={`${label}の下限`} placeholder="0" value={value?.min ?? ""} onChange={(e) => put("min", e.target.value)} className={field} />
+        <input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={`${label}の下限`} placeholder="0" value={value?.min ?? ""} onChange={(e) => put("min", e.target.value)} onBlur={() => leave("min")} className={field} />
         <span>〜</span>
-        <input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={`${label}の上限`} placeholder={String(limit)} value={value?.max ?? ""} onChange={(e) => put("max", e.target.value)} className={field} />
+        <input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={`${label}の上限`} placeholder={String(limit)} value={value?.max ?? ""} onChange={(e) => put("max", e.target.value)} onBlur={() => leave("max")} className={field} />
       </div>
-      {rangeInverted(value, limit) && <div role="alert" className="text-[11px] text-danger-fg mt-1">下限が上限を超えています。下限を上限以下にすると「検索」を押せます</div>}
     </div>
   );
 }

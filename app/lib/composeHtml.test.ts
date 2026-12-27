@@ -3,7 +3,7 @@ import fixtures from "./__fixtures__/gmailCompose.json";
 import {
   composeHtmlToText, normalizeComposeHtml, sanitizeHtml, isComposeBodyEmpty, withSignature, withQuote, signatureOf, sameSignature,
   buildQuoteHtml, mapImageSources, textToComposeHtml, imageDimensions, makeInlineContentId, isDangerousAttribute, isSafeUrl,
-  normalizeCssColor, cssColorToHex, parseStyle, INDENT_STYLE, COMPOSE_LIMITS,
+  normalizeCssColor, cssColorToHex, parseStyle, INDENT_STYLE, COMPOSE_LIMITS, overTotalBytes, truncateComposeHtml,
 } from "./composeHtml";
 
 // 純正 Gmail から実際に送ったメールの HTML とテキスト版（アドレス・名前・署名は例の値に置き換えてある）
@@ -261,5 +261,55 @@ describe("本文中の画像の行", () => {
   it("行の最後が画像なら、純正と同じく後ろに <br> を置く", () => {
     expect(normalizeComposeHtml('<div><img src="cid:ii_a0" alt="a.png" width="240" height="120"></div><div>次</div>', "new")).toBe('<div dir="ltr"><div><img src="cid:ii_a0" alt="a.png" width="240" height="120"><br></div><div>次</div></div>');
     expect(normalizeComposeHtml('<div><img src="cid:ii_a0"><br></div>', "new")).toBe('<div dir="ltr"><div><img src="cid:ii_a0"><br></div></div>');
+  });
+});
+
+describe("添付と本文中の画像の合計の上限（25MB）", () => {
+  it("ちょうど25MBまでは入れられ、1バイトでも超えたら入れない", () => {
+    const max = 25 * 1024 * 1024;
+    expect(COMPOSE_LIMITS.maxTotalBytes).toBe(max);
+    expect(overTotalBytes(0, max)).toBe(false);
+    expect(overTotalBytes(0, max + 1)).toBe(true);
+    expect(overTotalBytes(max - 10, 10)).toBe(false);
+    expect(overTotalBytes(max - 10, 11)).toBe(true);
+    expect(overTotalBytes(max, 0)).toBe(false);
+  });
+});
+
+describe("truncateComposeHtml（長すぎる本文の末尾を切る）", () => {
+  it("上限以内なら整えるだけ（normalizeComposeHtml と同じ）", () => {
+    const html = withSignature("<div>本文</div>", "<div>署名</div>", "new");
+    expect(truncateComposeHtml(html, "new", 1000)).toBe(normalizeComposeHtml(html, "new"));
+  });
+  it("本文の末尾から切り、上限ちょうどまで残す。署名・引用は残す", () => {
+    const html = withSignature(`<div>${"a".repeat(500)}</div>`, "<div>署名</div>", "new");
+    const full = normalizeComposeHtml(html, "new");
+    const max = full.length - 100;
+    const out = truncateComposeHtml(html, "new", max);
+    expect(out.length).toBe(max);
+    expect(out).toContain("署名");
+    expect(out).toContain("a".repeat(400));
+    expect(out).not.toContain("a".repeat(401));
+    const reply = withQuote("<div>" + "b".repeat(300) + "</div>", buildQuoteHtml("見出し:", null, "元の本文"));
+    const r = truncateComposeHtml(reply, "reply", normalizeComposeHtml(reply, "reply").length - 50);
+    expect(r).toContain("元の本文");
+    expect(r).toContain("gmail_quote");
+  });
+  it("本文を全部切っても収まらなければ引用の末尾を切る", () => {
+    const reply = withQuote("<div>短い</div>", buildQuoteHtml("見出し:", null, "c".repeat(2000)));
+    const full = normalizeComposeHtml(reply, "reply");
+    const out = truncateComposeHtml(reply, "reply", full.length - 500);
+    expect(out.length).toBeLessThanOrEqual(full.length - 500);
+    expect(out).not.toContain("短い");
+    expect(out).toContain("gmail_quote");
+  });
+  it("絵文字（サロゲートペア）の片割れを残さない", () => {
+    const html = `<div>${"😀".repeat(100)}</div>`;
+    const full = normalizeComposeHtml(html, "new");
+    for (const cut of [1, 3, 51]) {
+      const out = truncateComposeHtml(html, "new", full.length - cut);
+      expect(out.length).toBeLessThanOrEqual(full.length - cut);
+      expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(out)).toBe(false);
+    }
   });
 });

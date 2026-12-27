@@ -27,6 +27,8 @@ type Props = {
   onFocus: () => void;
   onError: (message: string) => void;
   onDropFiles: (files: File[]) => void;
+  // 添付ファイルの合計バイト数（本文中の画像と合わせて25MBまで）
+  attachmentBytes: () => number;
   // Enter で送る（渡したときだけ。送れたら true。Shift+Enter は改行）
   onEnterSend?: () => boolean;
   // Ctrl/⌘+F（メッセージ画面の検索を開けたら true。false ならブラウザ標準の検索）
@@ -86,6 +88,7 @@ export function ComposeEditor(props: Props) {
         onLinkRequest: () => { setLinkUrl(""); setLinkOpen(true); },
         confirmPlainPaste: () => new Promise<boolean>((resolve) => setPlainAsk(() => resolve)),
         onDropFiles: (files) => cbRef.current.onDropFiles(files),
+        attachmentBytes: () => cbRef.current.attachmentBytes(),
         onEnterKey: () => !!cbRef.current.onEnterSend?.(),
         onFindKey: () => !!cbRef.current.onFindKey?.(),
         onTyping: () => setTyping(true),

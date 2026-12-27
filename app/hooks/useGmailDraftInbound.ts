@@ -20,6 +20,7 @@ import {
   type GmailDraftMeta, type GmailDraftLink, type LocalDraftState,
 } from "../lib/gmailDrafts";
 import { logWarn } from "../lib/safeLog";
+import { sendAsRetryDelay } from "../lib/sendAsRetry";
 import type { Attachment } from "./useDrafts";
 import type { GmailDraftSyncApi, RoomContent } from "./useGmailDraftSync";
 import type { ComposeDialog } from "./useMailApp";
@@ -46,7 +47,6 @@ const LIST_RETRY_MS = [30_000, 120_000, 300_000];
 // 下書きの中身を取りにいく数（同時）
 const META_CONCURRENCY = 3;
 // Gmail 側だけの変更を黙って入れ直したときの知らせ（入力欄の近くに小さく。入力を Gmail に保存できた・送った・つながりを外したときに消える）
-const NOTICE_UPDATED_FROM_GMAIL = "Gmail で変更された内容に更新しました";
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -313,18 +313,12 @@ export function useGmailDraftInbound({
     }
     await removeDraft(room);
   };
-  // 消えた下書きの入力を残す：入力中の内容は消さず、下書きとのつながりだけ外す（次の保存では新しい下書きになる。スレッドと差出人は残す）
+  // 消えた下書きの入力を残す：入力中の内容は消さず、下書きとのつながりだけ外す（次の保存では新しい下書きになる。スレッドと差出人は残す）。
+  // 知らせない（「この下書きは Gmail で送信または削除されました」は 2026-12-27 本人指示で廃止。送るときの確認で聞く）。
+  // Gmail の下書きにしか無かった添付（fromDraft）も黙って外さず入力欄に残す（送るときに「× で外して付け直して」と伝える：useSend.ts）
   const keepInput = async (room: string, local: { content: RoomContent["content"]; link: GmailDraftLink }) => {
-    const unlinked: GmailDraftLink = { ...EMPTY_LINK, threadRef: local.link.threadRef, fromAddress: local.link.fromAddress };
-    core.setLink(room, unlinked);
-    // Gmail の下書きにしか無かった添付は、もう取り出せない。黙って落とさず、外したことと名前を伝える
-    const atts: Attachment[] = local.content.attachments;
-    const lost = atts.filter(a => a.fromDraft);
-    if (!lost.length) { core.setNotice(room, "この下書きは Gmail で送信または削除されました。入力中の内容は残っています"); return; }
-    const kept = atts.filter(a => !a.fromDraft);
-    if (core.isOpen(room)) setReplyAttachments(kept);
-    await saveDraft(room, { ...local.content, attachments: kept, updatedAt: nowMs(), gmail: unlinked });
-    core.setNotice(room, `この下書きは Gmail で送信または削除されました。入力中の内容は残っていますが、Gmail の下書きにあった添付ファイル（${lost.map(a => a.filename).join("、")}）は取り出せないため外しました。必要なら付け直してください`);
+    core.setLink(room, { ...EMPTY_LINK, threadRef: local.link.threadRef, fromAddress: local.link.fromAddress });
+    core.setNotice(room, null);
   };
 
   // 両方で書き換えられた：知らせる（閉じるまで Gmail には上書きしない）
@@ -434,9 +428,8 @@ export function useGmailDraftInbound({
       if (!meta || core.conflictRoomsRef.current.has(c.local.room)) continue;
       if (c.local.dirty) { raiseConflict(c.local.room, meta); continue; }
       const res = await applyDraft(c.local.room, meta, { expectNfp: nfpOf(c.local.room) });
+      // 入れ直したことは知らせない（「Gmail で変更された内容に更新しました」は 2026-12-27 本人指示で廃止）
       if (res === "stale") raiseConflict(c.local.room, meta);
-      // 見ている最中に中身が変わるので、気づけるように知らせる（開いていないチャットにも付けておき、開いたときに見える）
-      else if (res === "ok") core.setNotice(c.local.room, NOTICE_UPDATED_FROM_GMAIL);
     }
     // 知らない下書き：出し先のチャットを決める
     const byRoom = new Map<string, { metas: GmailDraftMeta[]; existing: boolean }>();
@@ -516,10 +509,16 @@ export function useGmailDraftInbound({
           }
           return true;
         })();
-        const res = await applyDraft(room, meta, { expectNfp: nfp, beforeCommit: () => saved });
+        let res = await applyDraft(room, meta, { expectNfp: nfp, beforeCommit: () => saved });
+        // 読めなかったら、知らせずに読めるまで間をあけて読み直す（2026-12-27 本人指示。チャットを離れたらやめる）
+        for (let failures = 0; res === "failed" && core.isOpen(room); failures++) {
+          await new Promise(r => setTimeout(r, sendAsRetryDelay(failures)));
+          if (!core.isOpen(room)) break;
+          res = await applyDraft(room, meta, { expectNfp: nfp, beforeCommit: () => saved });
+        }
         if (res === "held") return;
         if (res === "stale") { showErrorToast("読み込みの途中で入力が変わったため、入れ替えませんでした。入力は残っています。もう一度選んでください。"); return; }
-        if (res === "failed") { await saved; showErrorToast("Gmail の下書きを読み込めませんでした。時間をおいてもう一度お試しください。Gmail の下書きから開くこともできます。"); return; }
+        if (res === "failed") { await saved; return; }
         refreshAccount(core.accountOf(room));
       } finally {
         setPickBusy(b => (b === room ? null : b));

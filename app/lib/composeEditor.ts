@@ -10,7 +10,7 @@
 // 親に渡さないため（README §19 の試作の結果）。sandbox はスクリプトの守りとしては働かないので、上の4枚で守る
 import {
   COMPOSE_LIMITS, isDangerousElement, isDangerousAttribute, insertSafeHtml, replaceContent, mapImageSources,
-  imageDimensions, makeInlineContentId, isComposeBodyEmpty,
+  imageDimensions, makeInlineContentId, isComposeBodyEmpty, overTotalBytes,
 } from "./composeHtml";
 import { logWarn } from "./safeLog";
 import { canScrollToward } from "./keyboardViewport";
@@ -40,6 +40,8 @@ export type EditorCallbacks = {
   confirmPlainPaste: () => Promise<boolean>;
   // 画像以外のファイルを落としたとき（添付にする）
   onDropFiles: (files: File[]) => void;
+  // 添付ファイルの合計バイト数（本文中の画像と合わせて25MBまでにするため）
+  attachmentBytes?: () => number;
   // Enter（Shift・Ctrl・Alt・⌘ なし、変換中でない）を押したとき。true を返したら改行を入れない（Enter で送信。共通設定 uiPrefs.enterToSend）
   onEnterKey?: () => boolean;
   // Ctrl/⌘+F を押したとき。true を返したらブラウザ標準の検索を出さない（メッセージ画面の検索を開く）
@@ -321,6 +323,8 @@ export class ComposeEditorController {
       if (!IMAGE_TYPES.test(file.type)) { this.cb.onError(`本文に入れられる画像は PNG・JPEG・GIF・WebP・BMP だけです（${file.name}）。`); continue; }
       if (file.size > COMPOSE_LIMITS.maxImageBytes) { this.cb.onError(`画像が大きすぎるため入れられません（1枚10MBまで）：${file.name}`); continue; }
       if (this.getImages().length >= COMPOSE_LIMITS.maxImages) { this.cb.onError(`本文に入れられる画像は${COMPOSE_LIMITS.maxImages}枚までです。`); return; }
+      const used = (this.cb.attachmentBytes?.() ?? 0) + this.getImages().reduce((n, i) => n + i.size, 0);
+      if (overTotalBytes(used, file.size)) { this.cb.onError(`添付ファイルと本文中の画像は合わせて25MBまでです（${file.name}）。`); continue; }
       const data = await fileToBase64(file);
       const url = URL.createObjectURL(file);
       const cid = makeInlineContentId(this.images.size);

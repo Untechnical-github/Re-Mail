@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Email } from "../types/email";
 import { messageMatchesFilter, setNeedsHeaderInfo, type ConditionSet } from "./filterMatch";
-import { MAX_SEARCH_RECIPIENTS, normalizeRange, parseRangeInput, rangeInverted, searchAdvanced } from "./advancedConditions";
+import { MAX_SEARCH_RECIPIENTS, normalizeRange, parseRangeInput, rangeInverted, dropInvertedEnd, searchAdvanced } from "./advancedConditions";
 import { conditionQueryTerms, planServerSearch } from "./searchQuery";
 import { EMPTY_SEARCH_MARKS } from "./searchMarks";
 import { unsupportedConditions } from "./gmailFilters";
@@ -201,6 +201,17 @@ describe("8・10. 宛先の人数は数字だけの下限・上限（添付の�
     expect(rangeInverted({ max: 0 }, 500)).toBe(false);
     expect(rangeInverted({ min: 1, max: 0 }, 500)).toBe(true);
   });
+  it("欄を離れたとき下限が上限を超えていたら、直前まで入力していた端を捨てる", () => {
+    expect(dropInvertedEnd(undefined, "min", 500)).toBeUndefined();
+    const ok = { min: 5, max: 5 };
+    expect(dropInvertedEnd(ok, "min", 500)).toBe(ok);
+    expect(dropInvertedEnd({ min: 6, max: 5 }, "min", 500)).toEqual({ max: 5 });
+    expect(dropInvertedEnd({ min: 6, max: 5 }, "max", 500)).toEqual({ min: 6 });
+    expect(dropInvertedEnd({ min: 1, max: 0 }, "max", 500)).toEqual({ min: 1 });
+    // 捨てて両端とも無くなれば条件なし（片方だけでは超えない：空の端は既定値）
+    expect(dropInvertedEnd({ min: 500 }, "min", 500)).toEqual({ min: 500 });
+    expect(dropInvertedEnd({ max: 0 }, "max", 500)).toEqual({ max: 0 });
+  });
   it("既定値の端（下限0・上限＝上限値）は条件にしない", () => {
     expect(normalizeRange({ min: 0, max: 500 }, 500)).toBeUndefined();
     expect(normalizeRange({}, 500)).toBeUndefined();
@@ -236,13 +247,15 @@ describe("8・10. 宛先の人数は数字だけの下限・上限（添付の�
   it("Gmail のフィルターでは使えない条件として扱う", () => {
     expect(unsupportedConditions({ recipientCount: { min: 2 } })).toContain("検索・タブだけの条件");
   });
-  it("画面：数字だけの入力欄（inputMode numeric）で「宛先の人数」。下限が上限を超えたら伝えて検索を押せない", () => {
+  it("画面：数字だけの入力欄（inputMode numeric）で「宛先の人数」。下限が上限を超えたら欄を離れたときに直し、知らせは出さない", () => {
     const f = read("app/components/modals/AdvancedConditionsEditor.tsx");
     expect(f).toContain('inputMode="numeric"');
     expect(f).toContain('<NumberRangeField label="宛先の人数" unit="人" limit={MAX_SEARCH_RECIPIENTS}');
     expect(f).not.toContain('label="添付のサイズ"');
     expect(f).not.toContain("宛て先の人数");
-    expect(f).toContain("下限が上限を超えています");
+    expect(f).not.toContain("下限が上限を超えています");
+    expect(f).toContain('onBlur={() => leave("min")}');
+    expect(f).toContain('onBlur={() => leave("max")}');
     // 検索の制限は全部外した（2026-12-17 本人指示）。アドレス・タブ・場所・方向を変えただけでも、
     // 対象が多い条件だけでも検索できる。初期状態と数字の範囲が逆のときだけ押せない。
     // 判定は lib/searchRun.ts の canRunSearch（searchRun.test.ts）

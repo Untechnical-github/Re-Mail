@@ -195,6 +195,7 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                       onFocus={() => actions.setComposeActive(true)}
                       onError={(m) => actions.showErrorToast(m)}
                       onDropFiles={(files) => actions.addReplyAttachments(files)}
+                      attachmentBytes={() => state.replyAttachments.reduce((n, a) => n + a.size, 0)}
                       light={state.resolvedTheme === "light"}
                       // Enter で送信（共通設定。オフなら Enter は改行のまま）。送信ボタンを押せないとき（本文が空・宛先なし・送信中）は改行にする
                       onFindKey={() => { if (!state.selectedSender || state.modal) return false; actions.openFindBar(); return true; }}

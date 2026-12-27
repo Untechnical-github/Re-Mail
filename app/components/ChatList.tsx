@@ -797,7 +797,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
           {state.unloadedCount > 0 && (
             <div role="status" className="flex items-center gap-2 px-4 py-1 text-xs text-fg-3 bg-surface-2 border-b border-line cursor-default" onClick={(e) => e.stopPropagation()}>
               <WarningIcon className="w-4 h-4 flex-shrink-0 text-pin" />
-              <span className="flex-1 min-w-0">メールを読み込めませんでした</span>
+              <span className="flex-1 min-w-0">{LOAD_FAILED}</span>
               <button onClick={() => { void actions.retryUnloaded(); }} disabled={state.isRetryingUnloaded} className="flex-shrink-0 min-h-9 pointer-coarse:min-h-tap px-1 font-bold text-primary hover:text-fg disabled:text-faint">{state.isRetryingUnloaded ? "読み込み中" : "再試行"}</button>
             </div>
           )}

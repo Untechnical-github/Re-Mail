@@ -6,7 +6,7 @@ import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
 import { isMineEmail } from "../lib/filterMatch";
 import { type RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
-import { withSignature, withQuote, signatureOf, sameSignature, buildQuoteHtml, hasQuote } from "../lib/composeHtml";
+import { withSignature, withQuote, signatureOf, sameSignature, buildQuoteHtml, hasQuote, COMPOSE_LIMITS, overTotalBytes } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
 import { normalizeRecipients, excludesPartner, pickMoveTarget, replyChoices, recipientsKey, isValidRecipientAddress, displayRecipientName, withRecipientRole, type ComposeRecipient, type RecipientRole } from "../lib/composeRecipients";
 import { replySubjectFor, chatSendAs, formatQuoteHeader, quoteTimeOf, extractHtmlBodyInner } from "../lib/replyCompose";
@@ -68,8 +68,8 @@ export function useCompose({
   // Gmail から読み込んだ下書きなら true（署名を入れ替えない。useGmailDraftInbound.ts）
   keepSignatureRef: MutableRefObject<((room: string) => boolean) | null>;
 }) {
-  // 送信APIの上限（app/api/emails/route.tsのMAX_TOTAL_ATTACHMENT_BYTES）と揃えておく
-  const MAX_TOTAL_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+  // 送信APIの上限（app/api/emails/route.tsのMAX_TOTAL_ATTACHMENT_BYTES）と揃えておく。本文中の画像と合わせて数える（composeHtml.ts の overTotalBytes）
+  const MAX_TOTAL_ATTACHMENT_BYTES = COMPOSE_LIMITS.maxTotalBytes;
 
   const readFileAsBase64 = (file: File): Promise<string> => new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -87,12 +87,12 @@ export function useCompose({
   const addReplyAttachments = async (files: FileList | File[]) => {
     setAttachError(null);
     const fileArray = Array.from(files);
-    const currentTotal = replyAttachments.reduce((sum, a) => sum + a.size, 0);
+    const currentTotal = replyAttachments.reduce((sum, a) => sum + a.size, 0) + currentCompose().images.reduce((sum, i) => sum + i.size, 0);
     let runningTotal = currentTotal;
     const accepted: { filename: string; mimeType: string; size: number; data: string }[] = [];
     const rejected: string[] = [];
     for (const file of fileArray) {
-      if (runningTotal + file.size > MAX_TOTAL_ATTACHMENT_BYTES) { rejected.push(file.name); continue; }
+      if (overTotalBytes(runningTotal, file.size)) { rejected.push(file.name); continue; }
       try {
         const data = await readFileAsBase64(file);
         accepted.push({ filename: file.name, mimeType: file.type || "application/octet-stream", size: file.size, data });
@@ -103,7 +103,7 @@ export function useCompose({
     }
     if (accepted.length > 0) setReplyAttachments(prev => [...prev, ...accepted]);
     if (rejected.length > 0) {
-      setAttachError(`添付できませんでした（合計${Math.round(MAX_TOTAL_ATTACHMENT_BYTES / 1024 / 1024)}MBまで）: ${rejected.join(", ")}`);
+      setAttachError(`添付できませんでした（本文中の画像と合わせて${Math.round(MAX_TOTAL_ATTACHMENT_BYTES / 1024 / 1024)}MBまで）: ${rejected.join(", ")}`);
     }
   };
 

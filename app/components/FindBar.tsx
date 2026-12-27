@@ -32,12 +32,10 @@ export function FindBar({ app, sticky }: { app: MailAppHook; sticky: boolean }) 
   const targets = findBarTargetsOf(draft);
   const boxes = findBarBoxesOf(draft);
 
-  // 本文を取る状況を正直に出す（取れていない分・上限で対象外の古いメールがあるとき）
+  // 本文を取る状況（2026-12-27 本人指示で短い文言に。取っている間は「読み込み中」、取れていない分があれば「メールの読み込みに失敗しました」）。
+  // 上限で対象外の古いメールがあるだけのときは出さない（取りにいかないので「読み込み中」と出し続けないため）
   const st = computed.findBarBodyStatus;
-  const skip = st.skipped > 0 ? `新しい${st.limit}通までの本文を探しています（古い${st.skipped}通は探していません）` : "";
-  const note = st.loading ? `本文を読み込んでいます（残り${st.pending}通）。読み込めた分から件数に入ります${skip ? `。${skip}` : ""}`
-    : st.pending > 0 ? `${st.pending}通の本文を読み込めていません。少し待つと自動で読み込み直します（その分は件数に入っていません）${skip ? `。${skip}` : ""}`
-    : skip;
+  const note = st.loading ? "読み込み中" : st.pending > 0 ? "メールの読み込みに失敗しました" : "";
 
   // メッセージ画面の一部なので、選択の行の印を出さない設定でも今のまま（印を出す。2026-12-23 本人指示）
   return (

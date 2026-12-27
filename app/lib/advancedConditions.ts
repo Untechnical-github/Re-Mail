@@ -152,9 +152,17 @@ export function parseRangeInput(text: string, limit: number): number | undefined
   if (!digits) return undefined;
   return Math.min(Number(digits), limit);
 }
-// 下限が上限を超えているか（空の端は既定値として比べる）。このときは「検索」を押せなくし、欄の下で伝える
+// 下限が上限を超えているか（空の端は既定値として比べる）。このときは「検索」を押せない（欄を離れると下の dropInvertedEnd で直る）
 export function rangeInverted(r: NumberRange | undefined, limit: number): boolean {
   return !!r && (r.min ?? 0) > (r.max ?? limit);
+}
+// 入力欄を離れたとき、下限が上限を超えていたら、直前まで入力していた端（edited）を捨てる（2026-12-27 本人指示。知らせは出さない）。
+// 両端とも無くなれば undefined（条件なし）。超えていなければそのまま返す
+export function dropInvertedEnd(r: NumberRange | undefined, edited: "min" | "max", limit: number): NumberRange | undefined {
+  if (!r || !rangeInverted(r, limit)) return r;
+  const next: NumberRange = { ...r };
+  delete next[edited];
+  return next.min === undefined && next.max === undefined ? undefined : next;
 }
 // 判定に使う形：既定値の端（下限0・上限＝上限値）は落とし、両端とも無ければ undefined（条件なし）
 export function normalizeRange(r: NumberRange | undefined, limit: number): NumberRange | undefined {

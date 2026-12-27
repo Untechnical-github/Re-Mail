@@ -18,19 +18,12 @@ import type { OutgoingContent, PreparedOutgoing } from "./useSend";
 export type DraftLinkRef = MutableRefObject<{ room: string; link: GmailDraftLink } | null>;
 // 入力欄の近くに小さく出す知らせ。押せる文字（actionLabel）を付けられる
 export type DraftNotice = { text: string; actionLabel?: string; onAction?: () => void };
-type PrepareFn = (c: OutgoingContent, opts?: { noFetch?: boolean }) => Promise<PreparedOutgoing>;
+type PrepareFn = (c: OutgoingContent, opts?: { noFetch?: boolean; truncate?: boolean }) => Promise<PreparedOutgoing>;
 
-// 入力欄の近くに小さく出す知らせ（トーストは出さない）
-const NOTICE = {
-  failed: "Gmail に保存できていません（この端末には残っています）",
-  reauth: "ログインの有効期限が切れたため Gmail に保存できていません。再読み込みしてください（この端末には残っています）",
-  noSendAs: "署名と差出人の設定を読み込めないため Gmail に保存できていません（この端末には残っています）",
-  tooLarge: "添付ファイルと本文中の画像が25MBを超えるため、Gmail の下書きには保存していません（この端末には残っています）",
-  tooLong: "本文が長すぎるため、Gmail の下書きには保存していません（この端末には残っています）",
-  gone: "この下書きは Gmail で送信または削除されました。入力中の内容は残っています",
-  attachments: "下書きの添付ファイルを取得できなかったため、Gmail に保存しませんでした（この端末には残っています）",
-  attachmentsGone: "Gmail の下書きにあった添付ファイルを取り出せないため、Gmail に保存できません。その添付を × で外して、必要なら付け直してください（この端末には残っています）",
-} as const;
+// 入力欄の近くに小さく出す知らせ（トーストは出さない）。2026-12-27 本人指示で「下書きの保存に失敗しました」の1つだけにした。
+// 署名と差出人の設定・下書きの添付が読めないときは知らせずに読めるまで読み直す。25MB は入れるときに止め、長すぎる本文は末尾を切って保存する。
+// Gmail で送信・削除されていたときは知らせない（送るときの確認で聞く）。ログインが切れていたらログイン画面へ移る（onUnauthorized）
+export const DRAFT_SAVE_FAILED = "下書きの保存に失敗しました";
 
 // 1分止まったら保存する
 const IDLE_SAVE_MS = 60_000;
@@ -43,7 +36,7 @@ export type RoomContent = { content: DraftContent & { insertedSignature: string 
 
 export function useGmailDraftSync({
   selectedSender, draftReadyRoom, replySubject, composeHtml, composeImages, replyToMessage, replyAttachments, recipients, recipientsBase,
-  insertedSignatureRef, currentCompose, linkRef, carryDraftRef, chatConfigsRef, partnerRecipient, prepareRef, isEnabled, settingsReady, accounts,
+  insertedSignatureRef, currentCompose, linkRef, carryDraftRef, chatConfigsRef, partnerRecipient, prepareRef, isEnabled, settingsReady, accounts, onUnauthorized,
 }: {
   selectedSender: RoomKeyStr | null;
   draftReadyRoom: string | null;
@@ -67,6 +60,8 @@ export function useGmailDraftSync({
   settingsReady: boolean;
   // ログインしているアカウント（起動時に残っていた分を保存する対象）
   accounts: string[];
+  // 保存が 401 だったとき。ログインが本当に切れていればログイン画面へ移り true、一時的なら false（失敗として知らせて取り直す）
+  onUnauthorized: () => Promise<boolean>;
 }) {
   const [notices, setNotices] = useState<Record<string, DraftNotice>>({});
   const setNotice = (room: string, notice: string | DraftNotice | null) => setNotices(prev => {
@@ -98,6 +93,8 @@ export function useGmailDraftSync({
   useEffect(() => { partnerRef.current = partnerRecipient; });
   const settingsRef = useRef({ isEnabled, settingsReady });
   useEffect(() => { settingsRef.current = { isEnabled, settingsReady }; });
+  const onUnauthorizedRef = useRef(onUnauthorized);
+  useEffect(() => { onUnauthorizedRef.current = onUnauthorized; });
 
   const accountOf = (room: string) => { try { return decodeRoomKey(room).accountEmail; } catch { return ""; } };
   const enabledForAccount = (account: string) => settingsRef.current.settingsReady && !!account && settingsRef.current.isEnabled(account);
@@ -134,11 +131,12 @@ export function useGmailDraftSync({
     threadRef: link?.threadRef, fromAddress: link?.fromAddress,
   });
 
-  const scheduleRetry = (room: string) => {
+  // untilLoaded は読めるまで読み直す（署名と差出人の設定・下書きの添付。間隔は最後の間隔〔3分〕のまま続ける）
+  const scheduleRetry = (room: string, untilLoaded = false) => {
     const r = retryRef.current.get(room) || { count: 0, timer: null };
-    if (r.count >= SAVE_RETRY_DELAYS_MS.length) return;
+    if (r.count >= SAVE_RETRY_DELAYS_MS.length && !untilLoaded) return;
     if (r.timer) clearTimeout(r.timer);
-    r.timer = setTimeout(() => { r.timer = null; void enqueue(room); }, SAVE_RETRY_DELAYS_MS[r.count]);
+    r.timer = setTimeout(() => { r.timer = null; void enqueue(room); }, SAVE_RETRY_DELAYS_MS[Math.min(r.count, SAVE_RETRY_DELAYS_MS.length - 1)]);
     r.count++;
     retryRef.current.set(room, r);
   };
@@ -158,25 +156,26 @@ export function useGmailDraftSync({
     }
   };
 
-  // 失敗の知らせと送り直し。401 は再ログインの案内、404 はほかで送信・削除された、409 はほかで書き換えられた
-  const handleFailure = (room: string, status: number | null, error: string | undefined, reason: string | undefined, link: GmailDraftLink) => {
-    if (status === 401) { setNotice(room, NOTICE.reauth); return; }
+  // 失敗の知らせと送り直し。401 はログイン画面へ（一時的なら失敗として取り直す）、404 はほかで送信・削除された、409 はほかで書き換えられた
+  const handleFailure = async (room: string, status: number | null, error: string | undefined, reason: string | undefined, link: GmailDraftLink) => {
+    if (status === 401 && await onUnauthorizedRef.current()) return;
     if (error === "DRAFT_GONE") {
-      // 入力は消さず、Gmail の下書きとのつながりだけ外す（次の保存では新しい下書きになる）。スレッドと差出人は残す
+      // 入力は消さず、Gmail の下書きとのつながりだけ外す（次の保存では新しい下書きになる）。スレッドと差出人は残す。知らせない（送るときの確認で聞く）
       setLink(room, { ...EMPTY_LINK, threadRef: link.threadRef, fromAddress: link.fromAddress });
-      setNotice(room, NOTICE.gone);
+      setNotice(room, null);
       return;
     }
     if (error === "DRAFT_CONFLICT") { onConflictRef.current?.(room); return; }
     if (error === "DRAFT_ATTACHMENTS_FAILED") {
-      // 409 は、添付を取り出す Gmail の下書きがもう無い（取り直せない）。外して付け直してもらう
-      setNotice(room, status === 409 ? NOTICE.attachmentsGone : NOTICE.attachments);
-      if (status !== 409) scheduleRetry(room);
+      // 知らせずに読めるまで読み直す。409 は、添付を取り出す Gmail の下書きがもう無い（読み直しても取れない）ので読み直さない
+      // （その添付は入力欄に残り、送るときに「× で外して付け直して」と伝える：useSend.ts）
+      setNotice(room, null);
+      if (status !== 409) scheduleRetry(room, true);
       return;
     }
     logWarn("draft.save.failed", { status: status ?? undefined, reason: reason || error });
-    setNotice(room, NOTICE.failed);
-    if (isRetryableSaveStatus(status, reason)) scheduleRetry(room);
+    setNotice(room, DRAFT_SAVE_FAILED);
+    if (status === 401 || isRetryableSaveStatus(status, reason)) scheduleRetry(room);
   };
 
   // 送ったばかりの中身（宛先を除いた指紋）。送ったあと画面が空に戻るまでのあいだや、移るときの保存が割り込んでも、
@@ -212,16 +211,19 @@ export function useGmailDraftSync({
     if (plan === "delete") {
       const r = await post({ action: "draftDelete", accountEmail: accountOf(room), draftId: link.draftId, expectMessageId: link.messageId });
       if (r.status === 200) { resetRetry(room); setNotice(room, null); clearPendingCreate(room); setLink(room, { ...EMPTY_LINK, syncedFingerprint: fp }); return; }
-      handleFailure(room, r.status, r.data.error, r.data.reason, link);
+      await handleFailure(room, r.status, r.data.error, r.data.reason, link);
       return;
     }
     const prepare = prepareRef.current;
     if (!prepare) return;
-    const prep = await prepare(toOutgoing(room, c, link));
+    // 本文が長すぎれば末尾を切って保存する（端末の下書きは切らない）
+    const prep = await prepare(toOutgoing(room, c, link), { truncate: true });
     if (!prep.ok) {
-      // 完成形にできないときは保存しない（署名・引用の欠けた下書きを Gmail に置かない）
-      setNotice(room, prep.kind === "noSendAs" ? NOTICE.noSendAs : prep.kind === "tooLarge" ? NOTICE.tooLarge : prep.kind === "tooLong" ? NOTICE.tooLong : NOTICE.failed);
-      if (prep.kind === "noSendAs" || prep.kind === "noQuote") scheduleRetry(room);
+      // 完成形にできないときは保存しない（署名・引用の欠けた下書きを Gmail に置かない）。
+      // 署名と差出人の設定は知らせずに読めるまで読み直す。25MB を超える分は入れるときに止めている（Gmail から読み込んだ下書きなどで超えていれば黙って保存しない）
+      setNotice(room, prep.kind === "noQuote" ? DRAFT_SAVE_FAILED : null);
+      if (prep.kind === "noSendAs") scheduleRetry(room, true);
+      else if (prep.kind === "noQuote") scheduleRetry(room);
       return;
     }
     // Message-ID は下書きごとに1つ決めて付ける（Gmail は保存・送信のときに付け替えるので、照合には使えない。§10.6）。
@@ -239,7 +241,7 @@ export function useGmailDraftSync({
       setLink(room, { draftId: r.data.draftId, messageId: r.data.gmailMessageId || null, messageIdHeader: header, syncedFingerprint: fp, threadRef: link.threadRef, fromAddress: link.fromAddress });
       return;
     }
-    handleFailure(room, r.status, r.data.error, r.data.reason, link);
+    await handleFailure(room, r.status, r.data.error, r.data.reason, link);
   };
 
   // 保存と同じ列で順に行う処理（Gmail の下書きの読み直し。保存と入れ違って、自分で作った下書きを「知らない下書き」と見ないため）
@@ -300,7 +302,7 @@ export function useGmailDraftSync({
         const list = effectiveRecipientsOf(room, c.recipients);
         if (planDraftSave({ enabled: true, isGroup: false, content: c, link, recipientCount: list.length, recipientsDefault: isDefaultRecipients(c.recipients, room) }) !== "save") return;
         const prepare = prepareRef.current;
-        const p = prepare ? await prepare(toOutgoing(room, c, link), { noFetch: true }) : null;
+        const p = prepare ? await prepare(toOutgoing(room, c, link), { noFetch: true, truncate: true }) : null;
         if (!p?.ok) return;
         if (!link.messageIdHeader) { link = { ...link, messageIdHeader: makeMessageId(crypto.getRandomValues(new Uint8Array(40))) }; setLink(room, link); }
         const body = JSON.stringify({ action: "draftSave", ...p.payload, messageId: link.messageIdHeader, draftId: link.draftId, expectMessageId: link.messageId, mayExist: !link.draftId && !!link.createAttempted });

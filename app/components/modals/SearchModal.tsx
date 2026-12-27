@@ -306,7 +306,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const basePlan = planServerSearch({ keyword: serverKeyword, marks: EMPTY_SEARCH_MARKS, set: setForServer, boxes: searchBoxes, defaultBoxes: defaultBoxesAll() });
   // アドレス・タブだけを選んだときも、Gmail から取り込んで手元で絞る（式にはできないので narrowed は付けない）
   const serverPlan = { enabled: basePlan.enabled || !!targetTerm || !!roomTerm || addrFilter.length > 0 || pickedTabs.length > 0, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm || !!roomTerm };
-  // 下限が上限を超えた数字の範囲（宛先の人数）があるときは押せない（欄の下で伝える）
+  // 下限が上限を超えた数字の範囲（宛先の人数）があるときは押せない（欄を離れると直るので、知らせは出さない）
   const rangeError = rangeInverted(set0.recipientCount, MAX_SEARCH_RECIPIENTS);
   // 「検索」を押せるかは lib/searchRun.ts の canRunSearch：キーワードか条件を1つでも選んでいれば押せる。
   // アドレス・タブ・場所・方向を変えただけでも、対象が多い条件だけでも押せる（2026-12-17 本人指示で制限を全部外した）。
@@ -813,7 +813,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
 
           <div className="p-3">
           {applied && isServerSearching && (
-            <div className="text-center text-xs text-primary font-bold pt-2 pb-1 animate-pulse">Gmail全体から検索中...</div>
+            <div className="text-center text-xs text-primary font-bold pt-2 pb-1 animate-pulse">検索中</div>
           )}
           {applied && noResults && !isServerSearching && (
             <div className="text-center text-sm text-faint py-10">見つかりませんでした</div>

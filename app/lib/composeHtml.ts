@@ -17,7 +17,15 @@ export const COMPOSE_LIMITS = {
   maxDepth: 100, // 入れ子の深さ。超えた部分は文字だけにする
   maxImageBytes: 10 * 1024 * 1024, // 本文中の画像1枚
   maxImages: 20, // 本文中の画像の枚数
+  // 添付ファイルと本文中の画像の合計（純正 Gmail と同じ 25MB。送信 API の MAX_TOTAL_ATTACHMENT_BYTES と同じ）。
+  // 超える分は入れない（2026-12-27 本人指示。下書きの保存で「25MBを超えるため保存していません」と知らせるのをやめた）
+  maxTotalBytes: 25 * 1024 * 1024,
 } as const;
+
+// 今の合計（current）に add バイトを足すと、添付ファイルと本文中の画像の合計の上限を超えるか（ちょうど上限までは入れられる）
+export function overTotalBytes(current: number, add: number): boolean {
+  return current + add > COMPOSE_LIMITS.maxTotalBytes;
+}
 
 // 純正 Gmail（日本語）のフォントの候補。face は純正が送る HTML の値
 export const GMAIL_FONTS: { label: string; face: string }[] = [
@@ -569,6 +577,58 @@ export function normalizeComposeHtml(html: string, kindHint?: ComposeKind): stri
   const parts = splitCompose(readCompose(html));
   const kind: ComposeKind = kindHint ?? (parts.quote ? "reply" : "new");
   return assembleCompose(parts, kind);
+}
+
+// 本文の長さ（文字。文字の無い要素〔画像・改行など〕は1つで1）
+function unitCount(nodes: HtmlNode[]): number {
+  return nodes.reduce((n, c) => n + (c.type === "text" ? c.value.length : c.children.length ? unitCount(c.children) : 1), 0);
+}
+// 先頭から keep だけ残し、後ろは捨てる（要素は中身を削って残す。サロゲートペアの片割れは残さない）
+function keepHead(nodes: HtmlNode[], keep: number): HtmlNode[] {
+  const out: HtmlNode[] = [];
+  let left = keep;
+  for (const c of nodes) {
+    if (left <= 0) break;
+    if (c.type === "text") {
+      let v = c.value.slice(0, left);
+      if (/[\uD800-\uDBFF]$/.test(v)) v = v.slice(0, -1);
+      if (v) out.push({ type: "text", value: v });
+      left -= c.value.length;
+    } else if (!c.children.length) { out.push(c); left -= 1; }
+    else { const n = unitCount(c.children); out.push({ ...c, children: keepHead(c.children, left) }); left -= n; }
+  }
+  return out;
+}
+// k（0〜total）だけ残して作った HTML のうち、max 以内に収まるもの。0 でも収まらなければ null。
+// 1つ残すと HTML は1文字以上増えるので、超えた文字数だけ k を減らすと、たいてい1〜2回で収まる（100万文字を何度も組み立てて固めない）
+function longestFit(total: number, max: number, make: (k: number) => string): string | null {
+  let k = total;
+  for (let i = 0; i < 20; i++) {
+    const html = make(k);
+    if (html.length <= max) return html;
+    if (k === 0) return null;
+    k = Math.max(0, k - (html.length - max));
+  }
+  const last = make(0);
+  return last.length <= max ? last : null;
+}
+// 入力欄の HTML を純正の形に整え、max 文字（既定は本文の上限）を超えるなら末尾を切って収める（Gmail の下書きの保存。2026-12-27 本人指示で、
+// 「本文が長すぎるため保存していません」と知らせるのをやめて切って保存する）。切るのは本文の末尾から。本文を全部切っても収まらなければ引用の末尾、それでもだめなら署名の末尾
+export function truncateComposeHtml(html: string, kindHint?: ComposeKind, max: number = COMPOSE_LIMITS.maxHtmlChars): string {
+  const parts = splitCompose(readCompose(html));
+  const kind: ComposeKind = kindHint ?? (parts.quote ? "reply" : "new");
+  const full = assembleCompose(parts, kind);
+  if (full.length <= max) return full;
+  const body = longestFit(unitCount(parts.body), max, k => assembleCompose({ ...parts, body: keepHead(parts.body, k) }, kind));
+  if (body !== null) return body;
+  const quote = parts.quote;
+  if (quote) {
+    const q = longestFit(unitCount(quote.children), max, k => assembleCompose({ ...parts, body: [], quote: { ...quote, children: keepHead(quote.children, k) } }, kind));
+    if (q !== null) return q;
+  }
+  const sig = parts.signature;
+  const s = sig ? longestFit(unitCount(sig), max, k => assembleCompose({ body: [], quote: null, signature: keepHead(sig, k) }, kind)) : null;
+  return s ?? assembleCompose({ body: [], quote: null, signature: null }, kind);
 }
 
 // 署名を入れ替える（無ければ足す）。null なら外す

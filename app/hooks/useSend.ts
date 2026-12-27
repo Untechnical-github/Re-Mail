@@ -172,7 +172,8 @@ export function useSend({
   // 送る中身を組み立てる（送信と Gmail の下書きの保存で同じものを使う：絶対ルール2）。
   // 差出人（エイリアス）と署名は Gmail の設定に従い、引用がまだ入っていなければ元のメールから取りにいく。
   // noFetch のときは通信が要る補い（引用の取り直し）をせず、要るなら失敗にする（タブを閉じるときの保存の下ごしらえ用）
-  const prepareOutgoing = async (c: OutgoingContent, opts: { allowNoSendAs?: boolean; noFetch?: boolean } = {}): Promise<PreparedOutgoing> => {
+  // truncate は Gmail の下書きの保存のとき（本文が長すぎれば末尾を切って保存する。送信では切らない）
+  const prepareOutgoing = async (c: OutgoingContent, opts: { allowNoSendAs?: boolean; noFetch?: boolean; truncate?: boolean } = {}): Promise<PreparedOutgoing> => {
     const { accountEmail, ownAddress } = decodeRoomKey(c.room);
     let to = "";
     let cc = "";
@@ -204,7 +205,7 @@ export function useSend({
     }
     const r = finalizeOutgoing({
       accountEmail, html, images: c.images, attachments: c.attachments, to, cc, bcc, subject: c.subject,
-      replyToMessage: c.replyToMessage, alias, maxTotalBytes: MAX_TOTAL_ATTACHMENT_BYTES, threadRef: c.threadRef,
+      replyToMessage: c.replyToMessage, alias, maxTotalBytes: MAX_TOTAL_ATTACHMENT_BYTES, threadRef: c.threadRef, truncate: opts.truncate,
     });
     if (!r.ok) return { ok: false, kind: r.error };
     return { ok: true, payload: r.payload, bodyText: r.bodyText, subject: r.subject, threadId: r.threadId, to, cc, bcc };

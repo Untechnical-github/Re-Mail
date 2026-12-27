@@ -2,18 +2,13 @@
 // まだ1通も送っていない下書きチャット。useMailApp.ts から分けた（動きは変えない）。端末の下書きの中身は app/lib/drafts.ts
 import { useState, useEffect, useRef, useSyncExternalStore, type Dispatch, type SetStateAction, type MutableRefObject } from "react";
 import type { Email } from "../types/email";
-import { decodeRoomKey, type RoomKeyStr } from "../lib/roomKey";
+import type { RoomKeyStr } from "../lib/roomKey";
 import type { InlineImage } from "../lib/composeEditor";
 import type { ComposeRecipient } from "../lib/composeRecipients";
 import { loadDraft, saveDraft, removeDraft, hasDraftContent, draftContentRooms as readDraftContentRooms, scanDraftContent, subscribeDraftContent, type ComposeDraft } from "../lib/drafts";
 import { EMPTY_LINK, type GmailDraftLink } from "../lib/gmailDrafts";
 import type { DraftLinkRef } from "./useGmailDraftSync";
 import { isComposeBodyEmpty } from "../lib/composeHtml";
-
-// 2つのチャットが同じアカウントのものか
-function sameAccountRooms(a: string, b: string): boolean {
-  try { return decodeRoomKey(a).accountEmail.toLowerCase() === decodeRoomKey(b).accountEmail.toLowerCase(); } catch { return false; }
-}
 
 // fromDraft は Gmail から読み込んだ下書きの添付（data は空。保存・送信のときにサーバーが下書きから取り直す）
 export type Attachment = { filename: string; mimeType: string; size: number; data: string; fromDraft?: boolean };
@@ -95,10 +90,9 @@ export function useDrafts({
         insertedSignatureRef.current = carry.insertedSignature;
         loadCompose(carry.html, carry.images);
         setReplyToMessage(carry.replyToMessage);
-        // Gmail の下書きにしか無い添付は、別のアカウントの下書き・送信には付けられない。外して名前を伝え、元の下書きは Gmail に残す
-        const lost = sameAccountRooms(carry.fromRoom, room as string) ? [] : carry.attachments.filter(a => a.fromDraft);
-        setReplyAttachments(lost.length ? carry.attachments.filter(a => !a.fromDraft) : carry.attachments);
-        if (lost.length) showErrorToast(`Gmail の下書きにあった添付ファイル（${lost.map(a => a.filename).join("、")}）は別のアカウントへ持っていけないため外しました。元のアカウントの Gmail の下書きは残しています。必要なら付け直してください。`);
+        // Gmail の下書きにしか無い添付は、別のアカウントの下書き・送信には付けられないが、知らせずに（2026-12-27 本人指示）黙って外しもせず入力欄に残す
+        // （送るときに「× で外して付け直して」と伝える：useSend.ts）。元の下書きは Gmail に残す（useGmailDraftSync.ts の onCarried）
+        setReplyAttachments(carry.attachments);
         setRecipients(carry.recipients);
         setRecipientsBase(carry.recipientsBase);
         setAttachError(null);

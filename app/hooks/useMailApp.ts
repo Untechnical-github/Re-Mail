@@ -1218,6 +1218,19 @@ export function useMailApp() {
     isEnabled: (_account: string) => commonMailSettings.gmailDraftSync !== false,
     settingsReady: accountSettingsLoaded,
     accounts: sendAsAccountsKey ? sendAsAccountsKey.split(",") : [],
+    // 保存が 401：セッションを取り直し（トークンの更新もここで行われる）、ログインが本当に切れていれば読み込み直してログイン画面へ移る
+    // （HomePage はセッションが無い・RefreshAccessTokenError ならログイン画面を出すので、開くたびにログイン画面になる。2026-12-27 本人指示）。
+    // 端末の下書きは消さない（ログインし直すと Gmail に保存する）。一時的・確かめられないときは false（保存の失敗として取り直す）
+    onUnauthorized: async () => {
+      try {
+        const s = (await (await fetch("/api/auth/session", { cache: "no-store" })).json()) as { user?: unknown; error?: string } | null;
+        if (s?.user && s.error !== "RefreshAccessTokenError") return false;
+      } catch {
+        return false;
+      }
+      window.location.reload();
+      return true;
+    },
   });
   useEffect(() => {
     onCarriedRef.current = gmailDrafts.onCarried;
