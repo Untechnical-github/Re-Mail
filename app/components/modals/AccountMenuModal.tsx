@@ -42,11 +42,8 @@ export function AccountMenuModal({ app, logoutConfirm, setLogoutConfirm }: { app
                 {(
                   <>
                     {needsReauth && (
-                      <Button size="sm" variant="secondary" className="text-pin"
-                        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
-                        onClick={() => { window.location.href = "/api/accounts/connect"; }}
-                        title="ログインが切れています。再ログインしてください"
-                      >
+                      // 文は出さず、ログイン画面（「再ログインが必要です」）を出す（2026-12-27 本人指示）
+                      <Button size="sm" variant="secondary" className="text-pin" onClick={() => app.actions.requestRelogin(a, "expired")}>
                         <WarningIcon className="w-3.5 h-3.5" /> 再ログイン
                       </Button>
                     )}
@@ -59,11 +56,6 @@ export function AccountMenuModal({ app, logoutConfirm, setLogoutConfirm }: { app
             {logoutConfirm === a && (
               <LogoutConfirm message="このアカウントをログアウトします。"
                 onLogout={() => { setLogoutConfirm(null); void app.actions.logoutAccount(a); }} onClose={() => setLogoutConfirm(null)} />
-            )}
-            {needsReauth && (
-              <div className="text-xs text-pin mt-1.5">
-                ログインが切れているため、このアカウントのメールが読み込めていません。「再ログイン」からログインし直してください。
-              </div>
             )}
           </div>
         );

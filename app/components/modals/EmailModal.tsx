@@ -5,7 +5,8 @@ import { logError } from "../../lib/safeLog";
 import { prepareEmailHtml, hasRemoteContent } from "../../lib/emailHtml";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { BOX_LABELS } from "../../lib/visibleBoxes";
-import { Sheet, SheetHeader } from "../kit";
+import { LoadFailed, Sheet, SheetHeader } from "../kit";
+import { LOADING } from "../../lib/loadRetry";
 import { momentumStep, MOMENTUM_MIN_SPEED, MOMENTUM_STALE_MS } from "../../lib/panMomentum";
 import { naturalContentWidth, fitScaleFor, refitScale, MAX_MEASURED_ELEMENTS } from "../../lib/emailFit";
 import { LOCKED_VIEWPORT_CONTENT, restoredViewportContent } from "../../lib/viewportMeta";
@@ -391,8 +392,12 @@ export function EmailModal({ app }: { app: MailAppHook }) {
         <div className="relative flex-1 min-h-0">
           {isLoading && (
             <div className="flex items-center justify-center h-full text-muted text-sm">
-              読み込み中
+              {LOADING}
             </div>
+          )}
+          {/* 取り直しても本文を読めなかったとき（useEmailModals.ts）。読めた分（冒頭など）は下にそのまま出す */}
+          {!isLoading && emailModal.failed && (
+            <LoadFailed className="justify-center px-4 py-2 bg-surface-2 border-b border-line" onRetry={() => app.actions.retryEmailModal(email)} />
           )}
           {showHtml && (
             <iframe

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
-import { Button, CheckList, ChoiceMarksContext, FIELD_INPUT, IconButton, PickField, RadioGroup } from "./kit";
+import { Button, CheckList, ChoiceMarksContext, FIELD_INPUT, IconButton, LoadFailed, PickField, RadioGroup } from "./kit";
+import { LOADING } from "../lib/loadRetry";
 import { MAX_KEYWORD_CHARS } from "../lib/advancedConditions";
 import {
   FIND_BAR_BOX_CHOICES, FIND_BAR_DIRECTION_CHOICES, FIND_BAR_TARGETS, FIND_BAR_TARGET_LABELS,
@@ -32,10 +33,9 @@ export function FindBar({ app, sticky }: { app: MailAppHook; sticky: boolean }) 
   const targets = findBarTargetsOf(draft);
   const boxes = findBarBoxesOf(draft);
 
-  // 本文を取る状況（2026-12-27 本人指示で短い文言に。取っている間は「読み込み中」、取れていない分があれば「メールの読み込みに失敗しました」）。
+  // 本文を取る状況（2026-12-27 本人指示。取り直している間も「読み込み中」、取り直しても取れなければ「読み込めませんでした」と「再試行」）。
   // 上限で対象外の古いメールがあるだけのときは出さない（取りにいかないので「読み込み中」と出し続けないため）
   const st = computed.findBarBodyStatus;
-  const note = st.loading ? "読み込み中" : st.pending > 0 ? "メールの読み込みに失敗しました" : "";
 
   // メッセージ画面の一部なので、選択の行の印を出さない設定でも今のまま（印を出す。2026-12-23 本人指示）
   return (
@@ -72,7 +72,8 @@ export function FindBar({ app, sticky }: { app: MailAppHook; sticky: boolean }) 
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" className="w-5 h-5"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </IconButton>
       </div>
-      {note && <div role="status" className="mt-1 px-1 text-[11px] text-muted">{note}</div>}
+      {st.loading && <div role="status" className="mt-1 px-1 text-[11px] text-muted">{LOADING}</div>}
+      {st.failed && <div role="status"><LoadFailed className="mt-1 px-1 text-[11px] text-muted" onRetry={actions.retryFindBarBodies} /></div>}
       {/* 条件は値を出さず項目名と∨だけの PickField（hideValue）。320px 幅でも横3列のまま欄に収める（2026-12-23 本人指示）。場所に送信済みは無く、送ったメールは方向で選ぶ（検索・タブの条件と同じ） */}
       <div className="mt-2 grid grid-cols-3 gap-2">
         <PickField hideValue label="対象" value={findBarPickLabel(targets, FIND_BAR_TARGETS, t => FIND_BAR_TARGET_LABELS[t])}

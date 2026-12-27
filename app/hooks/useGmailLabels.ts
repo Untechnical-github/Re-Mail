@@ -2,6 +2,7 @@
 // アカウントごとに持つ。アカウントがそろったら一度ずつ読み（吹き出しにラベルの名前を出すため）、ラベルを選ぶ画面を開いたときにも読み直す。
 // 作るのは送り直さない（二重にできるため）。同じ名前がもうあれば一覧を読み直してそれを使う。
 // 読めなくても、ほかの機能・ほかのアカウントは止めない（ラベルの名前が出ないだけ）
+import { fetchUntilLoaded } from "../lib/loadRetry";
 import { useEffect, useRef, useState } from "react";
 import type { Session } from "next-auth";
 import { gatedFetch } from "../lib/requestGate";
@@ -12,12 +13,17 @@ export type AccountLabels = { status: "loading" | "ok" | "reauth" | "error"; lab
 export type LabelCreateResult = { ok: true; label: GmailLabel } | { ok: false; message: string };
 export type LabelUpdateResult = { ok: true } | { ok: false; message: string };
 
-export function useGmailLabels({ session, accounts, enabled }: { session: Session | null; accounts: string[]; enabled: boolean }) {
+export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
+  session: Session | null; accounts: string[]; enabled: boolean;
+  // 書き込みがログイン切れ（401）で断られたとき（文は出さずログイン画面で案内する。useMailApp.ts の requestRelogin）
+  onRelogin: (account: string, reason: "expired") => void;
+}) {
   const [byAccount, setByAccount] = useState<Record<string, AccountLabels>>({});
   const loadingRef = useRef(new Set<string>());
   // この端末で作ったラベル（アカウントごと）。あとから届く取得結果に重ねる（古い結果で消さない）
   const createdRef = useRef<Record<string, GmailLabel[]>>({});
   const me = session?.user?.email || "";
+  const reauth = (account: string) => { onRelogin(account, "expired"); return ""; };
   const acctParam = (account: string) => (account && account !== me ? `&accountEmail=${encodeURIComponent(account)}` : "");
 
   const loadLabels = async (account: string): Promise<AccountLabels> => {
@@ -26,7 +32,9 @@ export function useGmailLabels({ session, accounts, enabled }: { session: Sessio
     setByAccount(prev => ({ ...prev, [account]: { status: "loading", labels: prev[account]?.labels || [] } }));
     let next: AccountLabels;
     try {
-      const res = await gatedFetch(`/api/emails?labels=1${acctParam(account)}`, { cache: "no-store" }, "low");
+      // 読めるまで少しあけて取り直す（lib/loadRetry.ts。通信できなければ null）
+      const res = await fetchUntilLoaded(() => gatedFetch(`/api/emails?labels=1${acctParam(account)}`, { cache: "no-store" }, "low"));
+      if (!res) throw new Error("offline");
       if (res.ok) {
         const data = (await res.json()) as { labels?: GmailLabel[] };
         next = { status: "ok", labels: mergeCreatedLabels(Array.isArray(data.labels) ? data.labels : [], createdRef.current[key] || []) };
@@ -83,8 +91,7 @@ export function useGmailLabels({ session, accounts, enabled }: { session: Sessio
         return { ok: false, message: "同じ名前のラベルがすでにあります。一覧から選んでください。" };
       }
       logWarn("labels.create", { status: res.status });
-      return { ok: false, message: res.status === 401
-        ? "ログインが切れているため、ラベルを作れませんでした。プロフィールのボタンから再ログインしてから、もう一度お試しください。"
+      return { ok: false, message: res.status === 401 ? reauth(account)
         : "ラベルを作れませんでした。時間をおいてもう一度お試しいただくか、純正 Gmail で作ってください。" };
     } catch (e) {
       logWarn("labels.create", {}, e);
@@ -97,7 +104,7 @@ export function useGmailLabels({ session, accounts, enabled }: { session: Sessio
   };
 
   // 名前の変更・削除（設定の「ラベル」。2026-12-20）。ラベルは ID で持つので、メールに付いたラベル・ラベルのタブは名前だけが変わる／消える
-  const reauthMessage = "ログインが切れているため、ラベルを変えられませんでした。プロフィールのボタンから再ログインしてから、もう一度お試しください。";
+  // ログイン切れ：ログイン画面で案内し、文は空（画面は空の文を出さない）
   const sendLabelUpdate = async (body: Record<string, unknown>): Promise<Response | null> => {
     try {
       return await fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -137,7 +144,8 @@ export function useGmailLabels({ session, accounts, enabled }: { session: Sessio
     if (failed) logWarn("labels.rename", { status: failed.status, count: done.length });
     void loadLabels(account);
     const partial = done.length ? `（${plan.renames.length}件のうち${done.length}件は変わりました）` : "";
-    return { ok: false, message: failed?.status === 401 ? reauthMessage
+    // ログイン切れでも一部が変わっていれば、そのことは伝える
+    return { ok: false, message: failed?.status === 401 && !partial ? reauth(account)
       : failed?.status === 409 ? `同じ名前のラベルがすでにあります。別の名前にしてください。${partial}`
       : `ラベルの名前を変えられませんでした${partial}。一覧を読み直したので、確かめてもう一度お試しいただくか、純正 Gmail で変えてください。` };
   };
@@ -152,7 +160,7 @@ export function useGmailLabels({ session, accounts, enabled }: { session: Sessio
     if (res) logWarn("labels.delete", { status: res.status });
     // 消せたか分からないときは一覧を読み直す（消えていれば一覧からも消える）
     if (!res) void loadLabels(account);
-    return { ok: false, message: res?.status === 401 ? reauthMessage
+    return { ok: false, message: res?.status === 401 ? reauth(account)
       : !res ? "ラベルを削除できたか確かめられませんでした。一覧を読み直したので、確かめてもう一度お試しください。"
       : "ラベルを削除できませんでした。時間をおいてもう一度お試しいただくか、純正 Gmail で削除してください。" };
   };

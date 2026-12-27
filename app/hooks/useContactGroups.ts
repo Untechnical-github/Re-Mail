@@ -3,6 +3,7 @@
 // メンバーはラベルを選んだとき・編集を開いたとき・そのラベルの種類タブを開いたときに読む。
 // 値はメモリにだけ持つ（Google が正。端末にも D1 にも置かない）。権限（contacts）に同意する前のアカウントは "scope" にして再ログインを促し、
 // ほかの機能・ほかのアカウントは止めない。書き込みは送り直さない（失敗・結果が分からないときは一覧を読み直して確かめる）
+import { fetchUntilLoaded, LOAD_FAILED } from "../lib/loadRetry";
 import { useRef, useState } from "react";
 import type { Session } from "next-auth";
 import { gatedFetch, type GatePriority } from "../lib/requestGate";
@@ -19,9 +20,12 @@ type ApiResult = { ok: boolean; status: number; data: Record<string, unknown> | 
 const statusOf = (r: ApiResult): ContactGroupsStatus =>
   r.status === 401 ? "reauth" : r.status === 403 && r.data?.error === "SCOPE_MISSING" ? "scope" : r.data?.error === "API_DISABLED" ? "apiDisabled" : "error";
 // 失敗の文（次の行動を添える）
+// 読み込みの失敗の文（取り直しても読めなかったとき）。ログイン切れ・権限なしは空（ログイン画面で案内する）、People API が無効なら取り直しても直らないのでそう伝える
+const loadFailureMessage = (r: ApiResult): string =>
+  r.data?.error === "API_DISABLED" || r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING") ? failureMessage(r, "読め") : LOAD_FAILED;
 const failureMessage = (r: ApiResult, doing: string): string => {
-  if (r.status === 401) return `ログインが切れているため、${doing}ませんでした。設定のアカウントから再ログインしてから、もう一度お試しください。`;
-  if (r.status === 403 && r.data?.error === "SCOPE_MISSING") return `Google コンタクトの権限にまだ同意していないため、${doing}ませんでした。設定のアカウントの「コンタクトのラベル」から再ログインしてください。`;
+  // ログイン切れ・権限なしは文を出さない（noteFailure がログイン画面で案内する。2026-12-27 本人指示）
+  if (r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING")) return "";
   if (r.data?.error === "API_DISABLED") return `Google コンタクト（People API）が使えない設定のため、${doing}ませんでした。管理者に People API を有効にしてもらってください。`;
   if (r.data?.error === "CONFLICT") return "同じ名前のラベルがすでにあります。別の名前にしてください。";
   if (r.data?.error === "INVALID_NAME") return `ラベルの名前を確かめてください（空・改行・長すぎる名前は使えません）。`;
@@ -31,7 +35,11 @@ const failureMessage = (r: ApiResult, doing: string): string => {
   return `${doing}ませんでした。時間をおいてもう一度お試しいただくか、純正の Google コンタクトでお試しください。`;
 };
 
-export function useContactGroups({ session }: { session: Session | null }) {
+export function useContactGroups({ session, onRelogin }: {
+  session: Session | null;
+  // ログイン切れ（401）・権限なし（SCOPE_MISSING）のとき。ログイン画面で案内する（useMailApp.ts の requestRelogin）
+  onRelogin: (account: string, reason: "expired" | "scope") => void;
+}) {
   const me = session?.user?.email || "";
   const acct = (account: string) => (account && account !== me ? `&accountEmail=${encodeURIComponent(account)}` : "");
   const [byAccount, setByAccount] = useState<Record<string, AccountContactGroups>>({});
@@ -43,7 +51,9 @@ export function useContactGroups({ session }: { session: Session | null }) {
 
   const get = async (query: string, priority: GatePriority = "normal"): Promise<ApiResult> => {
     try {
-      const res = await gatedFetch(`/api/contacts?${query}`, { cache: "no-store" }, priority);
+      // 読み込みは読めるまで少しあけて取り直す（lib/loadRetry.ts。通信できなければ null）
+      const res = await fetchUntilLoaded(() => gatedFetch(`/api/contacts?${query}`, { cache: "no-store" }, priority));
+      if (!res) throw new Error("offline");
       return { ok: res.ok, status: res.status, data: (await res.json().catch(() => null)) as Record<string, unknown> | null };
     } catch (e) {
       logWarn("contacts.get", {}, e);
@@ -62,6 +72,7 @@ export function useContactGroups({ session }: { session: Session | null }) {
   // 権限が無いと分かったアカウントは、ページを読み直すまで "scope" のまま（一覧の表示はそのまま）
   const noteFailure = (account: string, r: ApiResult) => {
     const st = statusOf(r);
+    if (st === "scope" || st === "reauth") onRelogin(account, st === "scope" ? "scope" : "expired");
     if (st === "scope") {
       scopeMissingRef.current.add(account.toLowerCase());
       setByAccount(prev => ({ ...prev, [account]: { status: "scope", groups: prev[account]?.groups || [] } }));
@@ -104,7 +115,7 @@ export function useContactGroups({ session }: { session: Session | null }) {
     logWarn("contacts.members.load", { status: r.status });
     noteFailure(account, r);
     if (r.status === 404) void loadContactGroups(account);
-    return { ok: false, message: failureMessage(r, "ラベルのメンバーを読め") };
+    return { ok: false, message: loadFailureMessage(r) };
   };
 
   // 連絡先の検索（ラベルにメンバーを足すとき）。空の検索は People API の検索の準備だけ
@@ -122,7 +133,7 @@ export function useContactGroups({ session }: { session: Session | null }) {
     if (r.ok && Array.isArray(r.data?.people)) return { ok: true, people: r.data.people as ContactPerson[] };
     logWarn("contacts.candidates", { status: r.status });
     noteFailure(account, r);
-    return { ok: false, message: failureMessage(r, "連絡先を読め") };
+    return { ok: false, message: loadFailureMessage(r) };
   };
 
   const createContactGroup = async (account: string, rawName: string): Promise<ContactGroupResult> => {

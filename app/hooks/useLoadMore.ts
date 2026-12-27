@@ -18,7 +18,8 @@ import { boxSearchTerms } from "../lib/visibleBoxes";
 type MailSyncApi = ReturnType<typeof useMailSync>;
 
 const ALL_LOADED = "すべてのメールを読み込みました";
-export const LOAD_FAILED = "メールの読み込みに失敗しました";
+import { LOAD_FAILED } from "../lib/loadRetry";
+export { LOAD_FAILED };
 
 export function useLoadMore({
   session, linkedAccounts, setEmails, isLoading, selectedSender, groupedEmails, senderList, chatConfigsRef, isAccountVisible, accountTabKey, bodiesPending,

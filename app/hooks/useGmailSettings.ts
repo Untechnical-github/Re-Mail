@@ -1,5 +1,6 @@
 // Gmail の設定（自動返信・差出人の名前と署名）を、設定画面のアカウントのタブを開いたときに読み、書き換える（README §13.17）。
 // 値はメモリにだけ持つ（Gmail が正。端末にも D1 にも保存しない）
+import { fetchUntilLoaded } from "../lib/loadRetry";
 import { useRef, useState } from "react";
 import type { Session } from "next-auth";
 import { gatedFetch } from "../lib/requestGate";
@@ -10,19 +11,23 @@ export type GmailSettingsLoad<T> = { status: "loading" | "ok" | "scope" | "reaut
 export type GmailSettingsSaveResult = { ok: true } | { ok: false; message: string };
 
 const failureMessage = (status: number, data: { error?: string; reason?: string } | null): string => {
-  if (status === 401) return "このアカウントのログインが切れています。設定のアカウントから再ログインしてください";
-  if (status === 403 && data?.error === "SCOPE_MISSING") return "Gmail の設定を変える権限がありません。このアカウントで再ログインしてから、もう一度保存してください";
+  // ログイン切れ・権限なしは文を出さない（ログイン画面で案内する。2026-12-27 本人指示）
+  if (reloginReason(status, data)) return "";
   if (data?.error === "INVALID" && data.reason) return data.reason;
   if (data?.error === "REJECTED") return "Gmail に断られました。純正の Gmail の設定で変えてください";
   if (data?.error === "SIGNATURE_TOO_LONG") return "署名が長すぎます。短くしてから保存してください";
   if (data?.error === "INVALID_NAME") return "名前に改行は入れられません";
   return "保存できませんでした。通信を確かめて、もう一度保存してください";
 };
+const reloginReason = (status: number, data: { error?: string } | null): "expired" | "scope" | null =>
+  status === 401 ? "expired" : status === 403 && data?.error === "SCOPE_MISSING" ? "scope" : null;
 const loadStatus = (status: number, data: { error?: string } | null): GmailSettingsLoad<never>["status"] =>
   status === 401 ? "reauth" : status === 403 && data?.error === "SCOPE_MISSING" ? "scope" : "error";
 
-export function useGmailSettings({ session, onSendAsSaved }: {
+export function useGmailSettings({ session, onSendAsSaved, onRelogin }: {
   session: Session | null;
+  // 保存がログイン切れ・権限なしで断られたとき（ログイン画面で案内する。useMailApp.ts の requestRelogin）
+  onRelogin: (account: string, reason: "expired" | "scope") => void;
   // 差出人の名前・署名を保存できたとき（作成画面の署名を入れ替えるため useSendAs に入れる）
   onSendAsSaved: (account: string, sendAsEmail: string, saved: { displayName: string; signature: string }) => void;
 }) {
@@ -37,7 +42,9 @@ export function useGmailSettings({ session, onSendAsSaved }: {
     loadingRef.current.add(key);
     set(prev => ({ ...prev, [account]: { status: "loading", value: prev[account]?.value ?? null } }));
     try {
-      const res = await gatedFetch(`/api/gmail-settings?kind=${kind}${acct(account)}`, { cache: "no-store" }, "normal");
+      // 読めるまで少しあけて取り直す（lib/loadRetry.ts。通信できなければ null）
+      const res = await fetchUntilLoaded(() => gatedFetch(`/api/gmail-settings?kind=${kind}${acct(account)}`, { cache: "no-store" }, "normal"));
+      if (!res) throw new Error("offline");
       const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       if (res.ok && data) set(prev => ({ ...prev, [account]: { status: "ok", value: pick(data) } }));
       else {
@@ -57,7 +64,10 @@ export function useGmailSettings({ session, onSendAsSaved }: {
   const post = async (account: string, body: Record<string, unknown>): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> => {
     try {
       const res = await fetch("/api/gmail-settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, accountEmail: account }) });
-      return { ok: res.ok, status: res.status, data: (await res.json().catch(() => null)) as Record<string, unknown> | null };
+      const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      const reason = res.ok ? null : reloginReason(res.status, data as { error?: string } | null);
+      if (reason) onRelogin(account, reason);
+      return { ok: res.ok, status: res.status, data };
     } catch {
       return { ok: false, status: 0, data: null };
     }

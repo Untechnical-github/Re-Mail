@@ -8,6 +8,7 @@ import { replaceCidImages } from "../lib/emailHtml";
 import type { SetState, EmailModalState, AttachmentModalState } from "./mailAppTypes";
 import { searchResume } from "../lib/searchResume";
 import { LOCKED_VIEWPORT_CONTENT } from "../lib/viewportMeta";
+import { loadWithRetry } from "../lib/loadRetry";
 
 // 添付の取得の期限（端末の保存先の読み出し／通信。サーバーは Gmail の制限時に最大 14 秒ほど待つ）
 const ATTACHMENT_CACHE_TIMEOUT_MS = 3_000;
@@ -19,9 +20,13 @@ type InlineImageRef = { contentId: string; attachmentId: string; mimeType: strin
 const INLINE_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
 export function useEmailModals({
-  session, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast, loadBodies, isModalOpen,
+  session, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast, loadBodies, isModalOpen, shownEmailId, attachmentShown,
 }: {
   session: Session | null;
+  /** いま開いているメールの ID（閉じた・別のメールに替わったら取り直さない） */
+  shownEmailId: () => string | undefined;
+  /** その添付のプレビューを開いているか（閉じたら取り直さない） */
+  attachmentShown: (a: { messageId: string; attachmentId?: string }) => boolean;
   /** 下に開いているモーダル（検索・返信元など）があるか */
   isModalOpen: () => boolean;
   setEmailModal: SetState<EmailModalState>;
@@ -75,32 +80,49 @@ export function useEmailModals({
       setEmailModal({ email, htmlBody: null, isLoading: false });
       return;
     }
+    await fillEmailBody(email);
+  };
+
+  // 本文を取る。読めなければ少しあけて取り直し（lib/loadRetry.ts）、それでも読めなければ「読み込めませんでした」と「再試行」を出す。
+  // 閉じた・別のメールを開いたら取り直さない
+  const isShowing = (email: Email) => shownEmailId() === email.id;
+  const fillEmailBody = async (email: Email) => {
+    let failed = false;
     // 本文をまだ取っていないメール（「メールの本文を表示」オフのとき）は、このときに本文を取り、モーダルの本文・一覧の吹き出しの添付に反映する
     if (email.partial) {
-      void loadBodies([email], { force: true }).then(({ loaded, failed }) => {
+      void loadWithRetry(() => loadBodies([email], { force: true }), r => !!r.loaded[0], { stop: () => !isShowing(email) }).then(({ loaded }) => {
         if (loaded[0]) setEmailModal(prev => prev && prev.email.id === email.id ? { ...prev, email: loaded[0] } : prev);
-        else if (failed.length > 0) showErrorToast("本文を読み込めませんでした。少し待ってからもう一度お試しください。");
+        else setEmailModal(prev => prev && prev.email.id === email.id ? { ...prev, failed: true } : prev);
       });
     }
-    try {
-      // キャッシュされた古いレスポンス（引用除去ロジック更新前のもの等）を掴まないよう、
-      // 毎回ユニークなURLになるキャッシュバスターを付ける
+    // キャッシュされた古いレスポンス（引用除去ロジック更新前のもの等）を掴まないよう、
+    // 毎回ユニークなURLになるキャッシュバスターを付ける
+    const emailAccountEmail = email.accountId || session?.user?.email || "";
+    const attempt = async (): Promise<{ ok: true; htmlBody: string | null; inlineImages?: InlineImageRef[]; accountParam: string | null } | { ok: false; final: boolean }> => {
       const htmlParams = new URLSearchParams({ messageId: email.id, html: "true", _t: Date.now().toString() });
-      const emailAccountEmail = email.accountId || session?.user?.email || "";
       if (emailAccountEmail !== (session?.user?.email || "")) htmlParams.append("accountEmail", emailAccountEmail);
-      const res = await fetch(`/api/emails?${htmlParams.toString()}`);
-      if (res.ok) {
+      try {
+        const res = await fetch(`/api/emails?${htmlParams.toString()}`);
+        if (!res.ok) return { ok: false, final: res.status === 401 || res.status === 403 || res.status === 404 };
         const data = (await res.json()) as { htmlBody?: string | null; inlineImages?: InlineImageRef[] };
-        setEmailModal(prev => prev ? { ...prev, htmlBody: data.htmlBody || null, isLoading: false } : null);
-        if (data.htmlBody && data.inlineImages?.length) {
-          void loadInlineImages(email, data.htmlBody, data.inlineImages, htmlParams.get("accountEmail"));
-        }
-      } else {
-        setEmailModal(prev => prev ? { ...prev, isLoading: false } : null);
+        return { ok: true, htmlBody: data.htmlBody || null, inlineImages: data.inlineImages, accountParam: htmlParams.get("accountEmail") };
+      } catch {
+        return { ok: false, final: false };
       }
-    } catch {
-      setEmailModal(prev => prev ? { ...prev, isLoading: false } : null);
+    };
+    const r = await loadWithRetry(attempt, x => x.ok || x.final, { stop: () => !isShowing(email) });
+    if (r.ok) {
+      setEmailModal(prev => prev && prev.email.id === email.id ? { ...prev, htmlBody: r.htmlBody, isLoading: false } : prev);
+      if (r.htmlBody && r.inlineImages?.length) void loadInlineImages(email, r.htmlBody, r.inlineImages, r.accountParam);
+    } else {
+      failed = true;
     }
+    if (failed) setEmailModal(prev => prev && prev.email.id === email.id ? { ...prev, isLoading: false, failed: true } : prev);
+  };
+  // 「再試行」
+  const retryEmailModal = (email: Email) => {
+    setEmailModal(prev => prev && prev.email.id === email.id ? { ...prev, isLoading: true, failed: false } : prev);
+    void fillEmailBody(email);
   };
 
   const closeEmailModal = () => {
@@ -140,15 +162,17 @@ export function useEmailModals({
   };
 
   const fillAttachmentModal = async (attachment: Parameters<typeof loadAttachmentBase64>[0]) => {
-    let base64: string | null = null;
-    try {
-      base64 = await loadAttachmentBase64(attachment);
-    } catch { /* 通信の失敗・期限切れは下で失敗として伝える */ }
+    // 読めなければ少しあけて取り直す（lib/loadRetry.ts）。それでも読めなければプレビューに「読み込めませんでした」と「再試行」
+    // （送信直後の自分のメールの添付＝attachmentId が無いものは取り直しても読めないので取り直さない）
+    const base64 = await loadWithRetry(
+      () => loadAttachmentBase64(attachment).catch(() => null),
+      b => !!b || !attachment.attachmentId,
+      { stop: () => !attachmentShown(attachment) },
+    );
     setAttachmentModal(prev => {
       if (!prev || prev.messageId !== attachment.messageId || prev.attachmentId !== attachment.attachmentId) return prev;
       return base64 ? { ...prev, base64, isLoading: false, failed: false } : { ...prev, isLoading: false, failed: true };
     });
-    if (!base64) showErrorToast("添付ファイルを読み込めませんでした。通信を確かめて、プレビューの「再試行」を押してください。");
   };
 
   const openAttachmentModal = async (
@@ -189,5 +213,5 @@ export function useEmailModals({
     setExpandedMsgIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   };
 
-  return { openEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal, toggleMsgExpand };
+  return { openEmailModal, retryEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal, toggleMsgExpand };
 }

@@ -48,6 +48,8 @@ import { useRooms } from "./useRooms";
 import { useChatList } from "./useChatList";
 import { useChatArchive } from "./useChatArchive";
 import { archivedRoomsOf, archivedRoomsFromFilters, isChatArchiveRule, type ArchiveFilterInfo } from "../lib/chatArchive";
+import { LOAD_FAILED } from "../lib/loadRetry";
+import { enqueueRelogin, RELOGIN_FLAG_KEY, type ReloginReason, type ReloginRequest } from "../lib/relogin";
 import { chatArchiveOf, filtersReadable, chatArchiveFilter, filtersToCreate, legacyFilterToGmail, type GmailFilter, type NewGmailFilter } from "../lib/gmailFilters";
 import { useGmailFilters } from "./useGmailFilters";
 import { useGmailSettings } from "./useGmailSettings";
@@ -453,6 +455,8 @@ export function useMailApp() {
     if (message && durationMs) infoToastTimerRef.current = setTimeout(() => setInfoToast(null), durationMs);
   };
   const showErrorToast = (message: string) => {
+    // 空の文は出さない（ログイン切れ・権限なしは文を出さずログイン画面で案内するため、失敗の文が空になる）
+    if (!message) return;
     // エラーを出すときは、「転送しています…」などの知らせは消す（古い知らせが残らないように）
     setInfoToast(null);
     if (errorToastTimerRef.current) clearTimeout(errorToastTimerRef.current);
@@ -473,16 +477,49 @@ export function useMailApp() {
     linkRef: draftLinkRef, onCarriedRef,
   });
 
-  // 連携アカウントの連携が切れたら、黙らずに知らせる（絶対ルール3）。メールが出ないだけでは気づけないため。
-  // 同じアカウントは一度だけ知らせ、再連携して直ったあとにまた切れたら、もう一度知らせる
-  const reauthNotifiedRef = useRef<Set<string>>(new Set());
+  // ログイン切れ・権限なしは通知文を出さず、ログイン画面に移って「再ログインが必要です」「再ログインと権限の同意が必要です」とだけ案内する
+  // （2026-12-27 本人指示。lib/relogin.ts・components/ReloginScreen.tsx）。ログインのセッションのアカウントのログイン切れは、本当に切れていれば
+  // 読み込み直して HomePage のログイン画面へ（端末の下書きは残る）。ほかのアカウント・権限なしは、ログイン画面を画面の上に重ねる
+  // （入力中の内容・ほかのアカウントは止めない＝絶対ルール3。「戻る」で元の画面に戻れる）。待っているアカウントは順に出す
+  const [reloginQueue, setReloginQueue] = useState<ReloginRequest[]>([]);
+  // 裏で分かったもの（一覧・ラベル・フィルターなどの読み込み）は、同じアカウント・理由につき1度だけ自動で出す（ページを読み直すまで）
+  const reloginAutoShownRef = useRef<Set<string>>(new Set());
+  const confirmSessionExpired = async (): Promise<boolean> => {
+    try {
+      const s = (await (await fetch("/api/auth/session", { cache: "no-store" })).json()) as { user?: unknown; error?: string } | null;
+      return !(s?.user && s.error !== "RefreshAccessTokenError");
+    } catch {
+      return false;
+    }
+  };
+  const toSessionLogin = (reason: ReloginReason) => {
+    try { sessionStorage.setItem(RELOGIN_FLAG_KEY, reason); } catch { /* 印を残せなくてもログイン画面には移る */ }
+    window.location.reload();
+  };
+  // 本当にログインが切れていて、ログイン画面へ移ったら true（一時的・確かめられないときは false）
+  // overlay：ログインのセッションのアカウントでも読み込み直さず、画面の上に重ねる（送信の 401。入力中の内容を画面に残す）
+  const requestRelogin = async (account: string, reason: ReloginReason, opts: { auto?: boolean; overlay?: boolean } = {}): Promise<boolean> => {
+    if (!account) return false;
+    const key = `${reason} ${account.toLowerCase()}`;
+    if (opts.auto && reloginAutoShownRef.current.has(key)) return false;
+    reloginAutoShownRef.current.add(key);
+    const isSession = account.toLowerCase() === (session?.user?.email || "").toLowerCase();
+    if (isSession && reason === "expired") {
+      if (!(await confirmSessionExpired())) { reloginAutoShownRef.current.delete(key); return false; }
+      if (!opts.overlay) { toSessionLogin("expired"); return true; }
+    }
+    setReloginQueue(prev => enqueueRelogin(prev, { account, reason }));
+    return true;
+  };
+  const closeRelogin = () => setReloginQueue(prev => prev.slice(1));
+  // 連携アカウントの連携が切れたら、ログイン画面で案内する（メールが出ないだけでは気づけないため）。再連携して直ったあとにまた切れたら、もう一度出す
+  const prevReauthRef = useRef<string[]>([]);
   useEffect(() => {
-    const now = new Set(reauthNeededAccounts);
-    for (const a of Array.from(reauthNotifiedRef.current)) if (!now.has(a)) reauthNotifiedRef.current.delete(a);
-    const fresh = reauthNeededAccounts.filter(a => !reauthNotifiedRef.current.has(a));
-    if (fresh.length === 0) return;
-    fresh.forEach(a => reauthNotifiedRef.current.add(a));
-    showErrorToast(`${fresh.join("、")} のログインが切れているため、メールを読み込めません。プロフィールのボタンから「再ログイン」してください。`);
+    const now = new Set(reauthNeededAccounts.map(a => a.toLowerCase()));
+    for (const a of prevReauthRef.current) if (!now.has(a)) reloginAutoShownRef.current.delete(`expired ${a}`);
+    prevReauthRef.current = Array.from(now);
+    reauthNeededAccounts.forEach(a => { void requestRelogin(a, "expired", { auto: true }); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 連携の切れたアカウントが変わったときだけ（requestRelogin は毎回作り直されるが中身は同じ）
   }, [reauthNeededAccounts]);
 
   // メッセージ折りたたみ・モーダル関連
@@ -495,7 +532,10 @@ export function useMailApp() {
 
   const [attachmentModal, setAttachmentModal] = useState<AttachmentModalState>(null);
   const attachmentOpenRef = useRef(false);
-  useEffect(() => { attachmentOpenRef.current = !!attachmentModal; }, [attachmentModal]);
+  const attachmentShownRef = useRef<AttachmentModalState>(null);
+  useEffect(() => { attachmentOpenRef.current = !!attachmentModal; attachmentShownRef.current = attachmentModal; }, [attachmentModal]);
+  const shownEmailIdRef = useRef<string | undefined>(undefined);
+  useEffect(() => { shownEmailIdRef.current = emailModal?.email.id; }, [emailModal]);
 
 
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -757,7 +797,8 @@ export function useMailApp() {
   }, [selectedSender, isMobile, activeChatTab]);
 
   // メールの詳細と添付のプレビューのモーダル・メッセージの折りたたみは useEmailModals.ts
-  const { openEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal, toggleMsgExpand } = useEmailModals({ session, isModalOpen: () => !!modalRef.current, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast, loadBodies: (emails, opts) => loadBodiesRef.current(emails, opts) });
+  const { openEmailModal, retryEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal, toggleMsgExpand } = useEmailModals({ session, isModalOpen: () => !!modalRef.current, shownEmailId: () => shownEmailIdRef.current,
+    attachmentShown: (a) => attachmentShownRef.current?.messageId === a.messageId && attachmentShownRef.current?.attachmentId === a.attachmentId, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast, loadBodies: (emails, opts) => loadBodiesRef.current(emails, opts) });
 
   // 本文をまだ取っていないメール（一覧の軽い取得・端末のキャッシュ）の本文を取るのは useBodyLoader.ts
   const { loadBodies } = useBodyLoader({ session, setEmails });
@@ -854,15 +895,15 @@ export function useMailApp() {
     // 本文を表示しない設定のときは、チャットを開いただけでは本文を取らない（タップ・返信・転送・コピーのときに取る）
     if (partial.length === 0 || !showMailBody) { retry.attempt = 0; return; }
     // 時計で呼ばれたとき（attempt が進んでいる）は、前の失敗の待ちを飛ばして取り直す
-    void loadBodies(partial, { force: retry.attempt > 0 }).then(({ failed, rateLimited }) => {
+    void loadBodies(partial, { force: retry.attempt > 0 }).then(({ failed }) => {
       if (failed.length === 0) { retry.attempt = 0; return; }
-      if (bodyFailNoticeRef.current !== room) {
-        bodyFailNoticeRef.current = room;
-        showErrorToast(rateLimited
-          ? `Gmail の利用上限に触れているため、${failed.length}件のメールの本文を待っています。冒頭だけを表示していて、数秒おきに自動で読み込み直します。`
-          : `${failed.length}件のメールの本文を読み込めませんでした。冒頭だけを表示しています。少し待つと自動で読み込み直します。`);
-      }
       const delays = [3_000, 8_000, 15_000, 30_000];
+      // 取り直している間は知らせない（冒頭だけを出しておく）。取り直しを使い切っても読めなければ「読み込めませんでした」
+      // （チャットを開き直すと、もう一度取り直す。2026-12-27 本人指示）
+      if (retry.attempt >= delays.length && bodyFailNoticeRef.current !== room) {
+        bodyFailNoticeRef.current = room;
+        showErrorToast(LOAD_FAILED);
+      }
       if (retry.room !== room || retry.timer || retry.attempt >= delays.length) return;
       retry.timer = setTimeout(() => { retry.timer = null; retry.attempt += 1; setBodyRetryTick(t => t + 1); }, delays[retry.attempt]);
     });
@@ -942,14 +983,25 @@ export function useMailApp() {
   }, [selectedSender, accountTabsKey]);
   const roomVisibilityKey = JSON.stringify([activeAccountTab, accountTabsKey]);
   // Gmail の設定（自動返信・差出人の名前と署名。設定画面で読む。useGmailSettings.ts）
-  const gmailSettings = useGmailSettings({ session, onSendAsSaved: applySendAsPatch });
+  const gmailSettings = useGmailSettings({ session, onSendAsSaved: applySendAsPatch, onRelogin: (a, r) => { void requestRelogin(a, r); } });
   // Gmail のフィルター（アカウントごと。フィルターの保存先・実行は Gmail だけ。useGmailFilters.ts）
   const allAccountsForFilters = [session?.user?.email || "", ...linkedAccounts].filter(Boolean);
-  const { filtersByAccount, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail } = useGmailFilters({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
+  const { filtersByAccount, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail } = useGmailFilters({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded, onRelogin: (a, r) => { void requestRelogin(a, r); } });
   // Gmail のラベル（アカウントごと。吹き出しの表示・ラベルを選ぶ画面・フィルターの「ラベルを付ける」。useGmailLabels.ts）
-  const { labelsByAccount, loadLabels, createLabel, renameLabel, deleteLabel } = useGmailLabels({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded });
+  const { labelsByAccount, loadLabels, createLabel, renameLabel, deleteLabel } = useGmailLabels({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded, onRelogin: (a, r) => { void requestRelogin(a, r); } });
   // Google コンタクトのラベル（グループとして使う。設定・作成画面・宛先の画面を開いたときだけ読む。useContactGroups.ts）
-  const contactGroups = useContactGroups({ session });
+  const contactGroups = useContactGroups({ session, onRelogin: (a, r) => { void requestRelogin(a, r, { auto: true }); } });
+  // 裏の読み込み（フィルター・ラベル・コンタクトのラベル・Gmail の設定）でログイン切れ・権限なしと分かったら、ログイン画面で案内する（1度だけ）
+  useEffect(() => {
+    const lists: Record<string, { status: string }>[] = [filtersByAccount, labelsByAccount, contactGroups.contactGroupsByAccount, gmailSettings.vacationByAccount];
+    for (const byAccount of lists) {
+      for (const [account, st] of Object.entries(byAccount)) {
+        if (st?.status === "reauth") void requestRelogin(account, "expired", { auto: true });
+        else if (st?.status === "scope") void requestRelogin(account, "scope", { auto: true });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 読み込みの状態が変わったときだけ
+  }, [filtersByAccount, labelsByAccount, contactGroups.contactGroupsByAccount, gmailSettings.vacationByAccount]);
   // ラベルごとのタブ（重要の後・追加したタブの前。ラベル一覧は既存の取得結果を使い、API取得は増やさない。2026-12-17）
   const allAccountsKey = allAccountsForFilters.join(",");
   const labelTabs = useMemo(() => labelTabsOf(labelsByAccount, allAccountsKey ? allAccountsKey.split(",") : []), [labelsByAccount, allAccountsKey]);
@@ -1221,16 +1273,7 @@ export function useMailApp() {
     // 保存が 401：セッションを取り直し（トークンの更新もここで行われる）、ログインが本当に切れていれば読み込み直してログイン画面へ移る
     // （HomePage はセッションが無い・RefreshAccessTokenError ならログイン画面を出すので、開くたびにログイン画面になる。2026-12-27 本人指示）。
     // 端末の下書きは消さない（ログインし直すと Gmail に保存する）。一時的・確かめられないときは false（保存の失敗として取り直す）
-    onUnauthorized: async () => {
-      try {
-        const s = (await (await fetch("/api/auth/session", { cache: "no-store" })).json()) as { user?: unknown; error?: string } | null;
-        if (s?.user && s.error !== "RefreshAccessTokenError") return false;
-      } catch {
-        return false;
-      }
-      window.location.reload();
-      return true;
-    },
+    onUnauthorized: () => requestRelogin(session?.user?.email || "", "expired"),
   });
   useEffect(() => {
     onCarriedRef.current = gmailDrafts.onCarried;
@@ -1249,7 +1292,7 @@ export function useMailApp() {
     currentCompose, loadCompose, insertedSignatureRef, effectiveRecipients, partnerAddressOf, askMoveForRecipients, fetchOriginalFull, MAX_TOTAL_ATTACHMENT_BYTES,
     replyToMessage, setReplyToMessage, replySubject, setReplySubject, replyAttachments, setReplyAttachments, setAttachError, setRecipients, setRecipientsBase,
     setIsSending, setSendConfirm, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts, loadBodies,
-    sendUndoSeconds, setPendingSend, pendingSendRef,
+    sendUndoSeconds, setPendingSend, pendingSendRef, requestRelogin,
   });
   useEffect(() => { prepareOutgoingRef.current = prepareOutgoing; });
 
@@ -1323,12 +1366,14 @@ export function useMailApp() {
     resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
     showErrorToast, commonMailSettings, emailModal,
     selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
+    requestRelogin: (a, r) => { void requestRelogin(a, r); },
   });
 
   // チャットのアーカイブ／解除（Gmail のアーカイブ＋Gmail のフィルター）は useChatArchive.ts
   const { isArchivedRoom, archiveChats, unarchiveChats } = useChatArchive({
     session, archivedRooms, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers,
     deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter,
+    requestRelogin: (a, r) => { void requestRelogin(a, r); },
   });
 
   // 以前の Re:Mail のフィルター・チャットのアーカイブの継続ルール（D1 の行）を、Gmail のフィルターへ一回だけ移す（README §13.11）。
@@ -1384,7 +1429,7 @@ export function useMailApp() {
 
   // 検索バーと、検索結果・返信元へのジャンプは useFindBar.ts
   const {
-    findBarMatches, findBarBodyStatus, goToNextFindMatch, goToPrevFindMatch, applyFindBar, findBarDirection, closeFindBar, openFindBar,
+    findBarMatches, findBarBodyStatus, retryFindBarBodies, goToNextFindMatch, goToPrevFindMatch, applyFindBar, findBarDirection, closeFindBar, openFindBar,
     jumpToSearchResult, jumpToReplyTarget,
   } = useFindBar({
     session, emailsRef, setEmails, selectedSender, groupedEmails, isMobile, openChat, partnerLabel,
@@ -1439,8 +1484,10 @@ export function useMailApp() {
       isDraftReady: draftReadyRoom === selectedSender,
       draftPickerPending: gmailInbound.pickerPending,
       findBarOpen, findBarKeyword, findBarMatchIndex, findBarSearchSubject, findBarSearchBody, findBarBoxFilter, findBarDirection,
+      relogin: reloginQueue[0] || null,
     },
     actions: {
+      requestRelogin: (account: string, reason: ReloginReason) => { void requestRelogin(account, reason); }, closeRelogin, retryFindBarBodies,
       setUiPrefs, setAccountSetting, alwaysLoadImagesFor, neverLoadImagesFor, setCommonMailSetting, changeChatTab, changeAccountTab, accountTabScrollTop, chatTabScrollTop, rememberChatListScroll,
       ownAddressesFor, ownBookFor, roomOwnAddress, ownAddressOfEmail, ownContextOf,
       setReplySubject, onEditorChange, clearReplyTarget, openDraftPicker: gmailInbound.openPickerFromInput, setReplyToMessage, setSelectionMode, setSelectedIds, setModal, setRenameInput,
@@ -1458,7 +1505,7 @@ export function useMailApp() {
 
       setChatCacheLimit,
       openEmailModal, closeEmailModal, toggleMsgExpand, applyReadToIds, getActionableEmails,
-      openAttachmentModal, retryAttachmentModal, closeAttachmentModal,
+      openAttachmentModal, retryAttachmentModal, closeAttachmentModal, retryEmailModal,
       openSearchResult, jumpToReplyTarget, createOrOpenChat, deleteChatConfig, forwardMessageTo,
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount, logoutAll,
       unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,

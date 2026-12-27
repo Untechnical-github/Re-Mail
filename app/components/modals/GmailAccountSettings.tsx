@@ -1,7 +1,7 @@
 // 設定画面のアカウントのタブに出す Gmail の設定（README §14.6）。値は Gmail が正で、開いたときに読み、保存で Gmail に書く。
 // 差出人の名前と署名（sendAs ごと）・自動返信。保存ボタンは画面に1つだけ、最下部に固定する（フィルターの保存ボタンと同じ。2026-12-18 本人指示）
 import { useEffect, useState } from "react";
-import { Button, DatePicker, FIELD_AREA, FIELD_ERROR, FIELD_INPUT, FIELD_LABEL, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetPage, ToggleRow } from "../kit";
+import { Button, DatePicker, FIELD_AREA, FIELD_ERROR, FIELD_INPUT, FIELD_LABEL, LoadFailed, LoadingNote, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetPage, ToggleRow } from "../kit";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { GmailSettingsLoad, GmailSettingsSaveResult } from "../../hooks/useGmailSettings";
 import type { SendAsInfo } from "../../lib/replyCompose";
@@ -14,11 +14,11 @@ import {
 const pad = "px-4 py-3";
 // 複数行の欄（署名・本文）は kit の FIELD_AREA、1行の欄はほかの画面と同じ FIELD_INPUT
 
-function LoadNote({ status }: { status: GmailSettingsLoad<unknown>["status"] | undefined }) {
-  if (status === "loading" || status === undefined) return <div className="text-xs text-faint">読み込み中</div>;
-  if (status === "scope") return <div className="text-xs text-pin">Gmail の設定を読む権限がありません。このアカウントで再ログインしてください</div>;
-  if (status === "reauth") return <div className="text-xs text-pin">ログインが切れています。このアカウントで再ログインしてください</div>;
-  return <div className="text-xs text-danger-fg">読み込めませんでした。設定を開き直してください</div>;
+// ログイン切れ・権限なしは文を出さずログイン画面で案内する（useMailApp.ts の requestRelogin）。権限なしは「再ログイン」で案内をもう一度出す
+function LoadNote({ status, onRetry, onRelogin }: { status: GmailSettingsLoad<unknown>["status"] | undefined; onRetry: () => void; onRelogin: () => void }) {
+  if (status === "loading" || status === undefined) return <LoadingNote />;
+  if (status === "scope") return <button type="button" onClick={onRelogin} className="min-h-9 pointer-coarse:min-h-tap text-xs font-bold text-pin hover:text-fg">再ログイン</button>;
+  return <LoadFailed onRetry={onRetry} />;
 }
 
 type SendAsDraft = { name: string; sig: string };
@@ -145,7 +145,7 @@ export function SendAsPage({ app, account, onBack }: { app: MailAppHook; account
     return (
       <SheetPage title="名前と署名" onBack={onBack}>
         <SettingsGroup footer="差出人のアドレスごとの名前と署名です。保存すると Gmail の設定に書き込みます">
-          <div className={`${pad} text-xs text-faint`}>読み込み中</div>
+          <LoadingNote className={pad} />
         </SettingsGroup>
       </SheetPage>
     );
@@ -163,7 +163,7 @@ export function VacationPage({ app, account, onBack }: { app: MailAppHook; accou
   return (
     <SheetPage title="自動返信" onBack={onBack}>
       <SettingsGroup>
-        <div className={pad}><LoadNote status={vacation?.status} /></div>
+        <div className={pad}><LoadNote status={vacation?.status} onRetry={() => app.actions.loadVacation(account)} onRelogin={() => app.actions.requestRelogin(account, "scope")} /></div>
       </SettingsGroup>
     </SheetPage>
   );

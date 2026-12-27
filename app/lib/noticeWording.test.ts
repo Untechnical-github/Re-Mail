@@ -6,18 +6,55 @@ import { join } from "node:path";
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 
 describe("検索・読み込みの通知文", () => {
-  it("検索中は「検索中」、読み込めなかったメールは「メールの読み込みに失敗しました」と「再試行」", () => {
+  it("検索中は「検索中」、読み込めなかったメールは「読み込めませんでした」と「再試行」（自動で取り直している間は「読み込み中」）", () => {
     expect(read("app/components/modals/SearchModal.tsx")).toContain('animate-pulse">検索中</div>');
     expect(read("app/components/modals/SearchModal.tsx")).not.toContain("Gmail全体から検索中");
-    expect(read("app/hooks/useLoadMore.ts")).toContain('export const LOAD_FAILED = "メールの読み込みに失敗しました";');
+    expect(read("app/hooks/useLoadMore.ts")).toContain('import { LOAD_FAILED } from "../lib/loadRetry";');
     const list = read("app/components/ChatList.tsx");
-    expect(list).toContain('<span className="flex-1 min-w-0">{LOAD_FAILED}</span>');
-    expect(list).not.toContain("メールを読み込めませんでした");
+    expect(list).toContain("{state.unloadedAutoRetry || state.isRetryingUnloaded ? LOADING : LOAD_FAILED}");
+    for (const old of ["メールを読み込めませんでした", "メールの読み込みに失敗しました", "このタブの条件を確かめています"]) expect(list).not.toContain(old);
+    expect(read("app/hooks/useMailSync.ts")).not.toContain("まだ読み込めないメールがあります");
   });
-  it("メッセージ画面の検索の本文：取っている間は「読み込み中」、取れない分があれば「メールの読み込みに失敗しました」", () => {
+  it("メッセージ画面の検索の本文：取り直している間も「読み込み中」、取り直しても取れなければ「読み込めませんでした」と「再試行」", () => {
     const f = read("app/components/FindBar.tsx");
-    expect(f).toContain('const note = st.loading ? "読み込み中" : st.pending > 0 ? "メールの読み込みに失敗しました" : "";');
-    for (const old of ["本文を読み込んでいます", "通の本文を探しています", "読み込めていません"]) expect(f).not.toContain(old);
+    expect(f).toContain("{st.loading && ");
+    expect(f).toContain("onRetry={actions.retryFindBarBodies}");
+    for (const old of ["本文を読み込んでいます", "通の本文を探しています", "読み込めていません", "メールの読み込みに失敗しました"]) expect(f).not.toContain(old);
+    expect(read("app/hooks/useFindBar.ts")).toContain("if (bodyRetryRef.current >= delays.length) { setBodyFailed(true); return; }");
+  });
+  it("裏の読み込み（ラベル・フィルター・コンタクト・Gmail の設定・設定）は読めるまで取り直す", () => {
+    for (const f of ["app/hooks/useGmailLabels.ts", "app/hooks/useGmailFilters.ts", "app/hooks/useContactGroups.ts", "app/hooks/useGmailSettings.ts", "app/hooks/useConfigs.ts"]) {
+      expect(read(f)).toContain("await fetchUntilLoaded(");
+    }
+    expect(read("app/hooks/useEmailModals.ts")).toContain("await loadWithRetry(attempt,");
+    expect(read("app/hooks/useCompose.ts")).toContain("await loadWithRetry(() => fetchOriginalFull(");
+  });
+  it("読み込みの途中の文は「読み込み中」だけ", () => {
+    const files = ["app/hooks/useCompose.ts", "app/hooks/useSend.ts", "app/components/modals/shared.tsx", "app/components/modals/LabelEditModal.tsx", "app/components/modals/GmailAccountSettings.tsx"];
+    for (const f of files) expect(read(f)).not.toMatch(/を読み込んでいます/);
+  });
+});
+
+describe("ログイン切れ・権限なし", () => {
+  const files = [
+    "app/hooks/useMailApp.ts", "app/hooks/useSend.ts", "app/hooks/useGmailLabels.ts", "app/hooks/useMailboxActions.ts", "app/hooks/useGmailSettings.ts",
+    "app/hooks/useContactGroups.ts", "app/hooks/useChatArchive.ts", "app/components/modals/shared.tsx", "app/components/modals/FilterTool.tsx",
+    "app/components/modals/LabelEditModal.tsx", "app/components/modals/LabelAliasSettings.tsx", "app/components/modals/GmailAccountSettings.tsx",
+    "app/components/modals/AccountMenuModal.tsx", "app/components/modals/SettingsModal.tsx", "app/components/modals/SelectSendAccountModal.tsx", "app/components/ChatList.tsx",
+  ];
+  it("通知文は出さない（ログイン画面で案内する）", () => {
+    for (const f of files) {
+      const src = read(f).split("\n").filter(l => !l.trim().startsWith("//")).join("\n");
+      for (const old of ["ログインが切れて", "ログインの有効期限", "権限にまだ同意", "権限に同意していない", "権限がありません", "から再ログインして"]) expect(src, `${f}: ${old}`).not.toContain(old);
+    }
+  });
+  it("ログイン画面は「再ログインが必要です」「再ログインと権限の同意が必要です」だけで案内する", () => {
+    const screen = read("app/components/ReloginScreen.tsx");
+    expect(screen).toContain("{reloginMessage(reason)}");
+    const home = read("app/HomePage.tsx");
+    expect(home).toContain('<ReloginScreen reason={auth.session?.error === "RefreshAccessTokenError" ? "expired" : reloginFlag} />');
+    expect(home).toContain("onBack={actions.closeRelogin}");
+    expect(read("app/hooks/useMailSync.ts")).toContain('sessionStorage.setItem(RELOGIN_FLAG_KEY, "expired")');
   });
 });
 

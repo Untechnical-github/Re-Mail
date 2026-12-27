@@ -35,9 +35,11 @@ export function useMailboxActions({
   chatConfigsRef, updateChatConfigByRoomKey,
   resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
   showErrorToast, commonMailSettings, emailModal,
-  selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
+  selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack, requestRelogin,
 }: {
   session: Session | null;
+  // ログイン切れの案内（useMailApp.ts）
+  requestRelogin: (account: string, reason: "expired") => void;
   selectedSender: RoomKeyStr | null;
   setSelectedSender: SetState<RoomKeyStr | null>;
   groupedEmails: Record<RoomKeyStr, Email[]>;
@@ -130,9 +132,9 @@ export function useMailboxActions({
         .then(res => {
           if (res.ok) return;
           logWarn("labels.modify", { status: res.status, count: accountIds.length });
-          revert(res.status === 401
-            ? `${label}操作が Gmail に反映されませんでした（ログインが切れています）。プロフィールのボタンから再ログインしてから、もう一度お試しください。画面は元に戻しました。`
-            : `${label}操作が Gmail に反映されませんでした。画面は元に戻しました。時間をおいてもう一度お試しいただくか、純正 Gmail で操作してください。`);
+          // ログイン切れはログイン画面で案内する（反映されなかったことと元に戻したことは伝える）
+          if (res.status === 401) requestRelogin(accountEmail, "expired");
+          revert(`${label}操作が Gmail に反映されませんでした。画面は元に戻しました。時間をおいてもう一度お試しいただくか、純正 Gmail で操作してください。`);
         })
         .catch(e => {
           logError("labels.modify", {}, e);
@@ -206,9 +208,9 @@ export function useMailboxActions({
           if (res.ok) return;
           logWarn(`${kind}.request`, { status: res.status, count: accountIds.length });
           onFail?.(accountEmail, accountIds);
-          showErrorToast(res.status === 401
-            ? `${label}がGmailに反映されませんでした（ログインが切れています）。プロフィールのボタンから再ログインしてから、もう一度お試しください。`
-            : kind === "read" || kind === "unread"
+          // ログイン切れはログイン画面で案内する（反映されなかったことは伝える）
+          if (res.status === 401) requestRelogin(accountEmail, "expired");
+          showErrorToast(kind === "read" || kind === "unread"
               // 既読・未読は場所を変えないので、「元の状態に戻る」と伝える
               ? `${label}がGmailに反映されませんでした。再読み込みすると元の既読・未読の状態に戻ります。時間をおいてもう一度お試しいただくか、純正 Gmail で操作してください。`
               : `${label}がGmailに反映されませんでした。再読み込みすると元の場所に戻ります。時間をおいてもう一度お試しいただくか、純正 Gmail で操作してください。`);

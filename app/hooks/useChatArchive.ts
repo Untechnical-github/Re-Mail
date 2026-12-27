@@ -28,7 +28,7 @@ const DETAIL_CHUNK = 50;
 
 export function useChatArchive({
   session, archivedRooms, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers,
-  deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter,
+  deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter, requestRelogin,
 }: {
   session: Session | null;
   // アーカイブしているチャット → その元（Gmail のフィルター・以前の継続ルールの行）。useMailApp.ts が作る
@@ -47,6 +47,8 @@ export function useChatArchive({
   moveOnScreen: (groups: { ids: string[]; destination: string }[], accountEmail?: string) => void;
   showErrorToast: (message: string) => void;
   showInfoToast: (message: string | null, durationMs?: number) => void;
+  // 権限なしと分かっているアカウントのフィルターを作ろうとしたとき（ログイン画面で案内する）
+  requestRelogin: (account: string, reason: "scope") => void;
 }) {
   const isArchivedRoom = (room: RoomKeyStr): boolean => archivedRooms.has(room);
 
@@ -157,7 +159,7 @@ export function useChatArchive({
   // future=false のときは今あるメールだけをアーカイブし、これから届くメールのフィルターは作らない（既定は作る。2026-12-19）
   const archiveChats = async (rooms: RoomKeyStr[], future = true) => {
     let result: ChatMoveResult = { ...EMPTY_CHAT_MOVE_RESULT };
-    let filterFailed = 0, scopeMissing = false;
+    let filterFailed = 0;
     for (const room of rooms) {
       try {
         const { accountEmail } = decodeRoomKey(room);
@@ -166,12 +168,12 @@ export function useChatArchive({
           const f = filterForRoom(room);
           const state = filtersByAccount[accountEmail];
           if (!f) filterFailed++;
-          else if (state?.status !== "ok") { filterFailed++; if (state?.status === "scope") scopeMissing = true; }
+          else if (state?.status !== "ok") { filterFailed++; if (state?.status === "scope") requestRelogin(accountEmail, "scope"); }
           else {
             const toCreate = filtersToCreate([f], state.filters);
             if (toCreate.length > 0) {
               const r = await createFilters(accountEmail, toCreate);
-              if (r.failed > 0) { filterFailed++; if (r.scope) scopeMissing = true; }
+              if (r.failed > 0) filterFailed++;
             }
           }
         }
@@ -180,9 +182,8 @@ export function useChatArchive({
     }
     showResult("archive", result);
     if (filterFailed > 0) {
-      showErrorToast(scopeMissing
-        ? "今あるメールはアーカイブしましたが、これから届くメールをアーカイブする Gmail のフィルターを作れませんでした（フィルターの権限に同意していません）。フィルターの画面の「再ログイン」から同意し直してから、もう一度アーカイブしてください。"
-        : "今あるメールはアーカイブしましたが、これから届くメールをアーカイブする Gmail のフィルターを作れませんでした。時間をおいてもう一度アーカイブするか、純正 Gmail でフィルターを作ってください。");
+      // 権限なしはログイン画面で案内する（useGmailFilters → requestRelogin）。ここでは結果（フィルターが無いこと）だけを伝える
+      showErrorToast("今あるメールはアーカイブしましたが、これから届くメールをアーカイブする Gmail のフィルターを作れませんでした。時間をおいてもう一度アーカイブするか、純正 Gmail でフィルターを作ってください。");
     }
   };
 
@@ -205,20 +206,18 @@ export function useChatArchive({
   // チャットのアーカイブを解除する：フィルター（行）を消し、アーカイブ済みのメールを受信箱に戻す
   const unarchiveRows = async (rows: ArchivedChatRow[]) => {
     let result: ChatMoveResult = { ...EMPTY_CHAT_MOVE_RESULT };
-    let refFailed = 0, scopeMissing = false;
+    let refFailed = 0;
     for (const row of rows) {
       try {
         const removed = await removeRef(row.ref);
-        if (!removed.ok) { refFailed++; if (removed.scope) scopeMissing = true; continue; }
+        if (!removed.ok) { refFailed++; continue; }
         const r = row.room ? await moveChatMail(row.room, "unarchive")
           : row.ref.kind === "gmail" ? await unarchiveByAddresses(row.ref.account, row.ref.addresses, row.ref.ownAddress) : { ...EMPTY_CHAT_MOVE_RESULT };
         result = addChatMoveResult(result, r);
       } catch (e) { logError("chatArchive.unarchive", {}, e); result = { ...result, errored: true }; }
     }
     showResult("unarchive", result);
-    if (refFailed > 0) showErrorToast(scopeMissing
-      ? `${refFailed}件のチャットのアーカイブを解除できませんでした（フィルターの権限に同意していないため、Gmail のフィルターを消せません）。フィルター画面の「再ログイン」から同意し直してから、もう一度お試しください。`
-      : `${refFailed}件のチャットのアーカイブを解除できませんでした（Gmail のフィルターを消せませんでした）。時間をおいてもう一度お試しいただくか、純正 Gmail の設定のフィルターから消してください。`);
+    if (refFailed > 0) showErrorToast(`${refFailed}件のチャットのアーカイブを解除できませんでした（Gmail のフィルターを消せませんでした）。時間をおいてもう一度お試しいただくか、純正 Gmail の設定のフィルターから消してください。`);
   };
 
   // keepFilter のときは、新着メールをアーカイブするフィルター（行）は残し、アーカイブ済みのメールだけを受信箱に戻す

@@ -139,7 +139,6 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const [filterAccountEmail, setFilterAccountEmail] = useState("");
   // 受け取ったアドレスの条件（そのアカウントの自分のアドレスから複数選ぶ。空＝全アドレス。README §7.7）
   const [ownAddrFilter, setOwnAddrFilter] = useState<string[]>([]);
-  const myEmail = app.auth?.session?.user?.email || "";
 
   const clearDraft = () => {
     setDraftHidden({});
@@ -254,13 +253,11 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const labelsOf = (account: string) => app.state.labelsByAccount[account]?.labels || [];
   const labelNameIn = (account: string) => (id: string) => labelsOf(account).find(l => l.id === id)?.name;
 
-  // 一覧からの削除。権限に同意していなければ、一覧の上に再ログインの入口が出る（useGmailFilters が "scope" にする）
+  // 一覧からの削除。権限に同意していなければ、文は出さずログイン画面で案内する（useGmailFilters が "scope" にして requestRelogin を呼ぶ）
   const deleteFromList = async (account: string, id: string) => {
     const r = await app.actions.deleteFilter(account, id);
-    if (r.ok) return;
-    app.actions.showErrorToast(r.scope
-      ? "フィルターの権限に同意していないため、Gmail のフィルターを消せません。フィルターの一覧の上の「再ログイン」から同意し直してください。"
-      : "Gmail のフィルターを消せませんでした。時間をおいてもう一度お試しいただくか、純正 Gmail で消してください。");
+    if (r.ok || r.scope) return;
+    app.actions.showErrorToast("Gmail のフィルターを消せませんでした。時間をおいてもう一度お試しいただくか、純正 Gmail で消してください。");
   };
 
   // フィルターだけを保存する（編集は元のフィルターを消して作り直す）。保存できたら、実際に保存したフィルターを返す。
@@ -270,17 +267,17 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     let toSave = filter;
     if (newLabelSelected) {
       const r = await app.actions.createLabel(account, newLabelName);
-      if (!r.ok) { setSaveError(r.message || "ラベルを作れなかったため、フィルターは保存していません。"); return null; }
+      if (!r.ok) { setSaveError(r.message ?? "ラベルを作れなかったため、フィルターは保存していません。"); return null; }
       toSave = { ...filter, action: { ...filter.action, addLabelIds: (filter.action.addLabelIds || []).map(id => (id === "Label_0" ? r.label.id : id)) } };
     }
     if (editing) {
       const del = await app.actions.deleteFilter(editing.account, editing.filter.id);
-      if (!del.ok) { setSaveError(del.scope ? "フィルターの権限に同意していないため、Gmail のフィルターを変えられません。フィルターの一覧に戻ると出る「再ログイン」から同意し直してください（入力した条件はこのまま残ります）。" : "元のフィルターを Gmail で消せなかったため、保存していません。時間をおいてもう一度お試しください。"); return null; }
+      // 権限なしは文を出さない（ログイン画面で案内する。入力した条件はこのまま残る）
+      if (!del.ok) { if (!del.scope) setSaveError("元のフィルターを Gmail で消せなかったため、保存していません。時間をおいてもう一度お試しください。"); return null; }
     }
     const r = await app.actions.createFilters(account, [toSave]);
     if (r.failed > 0) {
-      setSaveError(r.scope ? "フィルターの権限に同意していないため、Gmail にフィルターを作れません。フィルターの一覧に戻ると出る「再ログイン」から同意し直してください（入力した条件はこのまま残ります）。"
-        : "フィルターを Gmail に作れませんでした。時間をおいてもう一度お試しください。");
+      if (!r.scope) setSaveError("フィルターを Gmail に作れませんでした。時間をおいてもう一度お試しください。");
       return null;
     }
     return toSave;
@@ -554,7 +551,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
       <SheetHeader title="フィルター" onBack={nav.back} />
       <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-24 ${floatBars ? "rm-float-scroll" : ""}`}>
         <div className="space-y-2">
-          <FilterAccessNotice account={acc} status={state?.status} sessionEmail={myEmail} onRetry={() => { void app.actions.loadFilters(acc); }} />
+          <FilterAccessNotice status={state?.status} onRetry={() => { void app.actions.loadFilters(acc); }} onRelogin={() => app.actions.requestRelogin(acc, "scope")} />
           {filtersReadable(state) && (
             <div className={`${FIELD_BOX} gap-2`}>
               <span className="text-muted flex-shrink-0"><SearchIcon /></span>

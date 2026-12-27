@@ -8,7 +8,8 @@ import { checkAliasTag, PlusAliasRow, SendAsLoadNotice } from "./shared";
 import { ACTION_BAR_ICON, RenameIcon, TrashIcon } from "../ui";
 import { IconAction } from "./FilterTool";
 import { DeleteConfirmModal } from "./ConfirmModals";
-import { Button, FIELD_LABEL, FIELD_NOTE, InputField, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetNavContext, SubSheet } from "../kit";
+import { LOADING } from "../../lib/loadRetry";
+import { Button, FIELD_LABEL, FIELD_NOTE, InputField, LoadFailed, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SheetNavContext, SubSheet } from "../kit";
 
 // 設定の「ラベル」「エイリアス」の画面（2026-12-20 本人指示。アカウントごとの設定画面の中に置き、そのアカウントの分だけを出して追加もそのアカウントへ）。一覧を出し、右下の＋ボタン（種類のタブ・フィルターと同じ位置・大きさ）で
 // 追加のモーダルを開く。ラベルは Gmail の labels.create（useGmailLabels の createLabel）、エイリアスは作成の差出人の「エイリアスを指定」と
@@ -47,11 +48,11 @@ export function LabelSettings({ app, account }: { app: MailAppHook; account: str
   const labels = selectableLabels(st?.labels || []);
   return (
     <>
+      {/* ログイン切れはログイン画面で案内する（useMailApp.ts の requestRelogin）。ここでは読めなかったのと同じに出す */}
       <SettingsGroup
-        footer={st?.status === "reauth" ? "ログインが切れているため読めません。プロフィールのボタンから再ログインしてください"
-          : st?.status === "error" ? "ラベルを読み込めませんでした。開き直すともう一度読みます" : undefined}>
+        footer={st?.status === "reauth" || st?.status === "error" ? <LoadFailed onRetry={() => { void app.actions.loadLabels(account); }} /> : undefined}>
         {labels.length === 0
-          ? <div className="px-4 py-3 text-sm text-faint">{!st || st.status === "loading" ? "読み込み中" : "ラベルはありません"}</div>
+          ? <div className="px-4 py-3 text-sm text-faint">{!st || st.status === "loading" ? LOADING : st.status === "ok" ? "ラベルはありません" : null}</div>
           : labels.map(l => (
             <SettingsRow key={l.id} icon={<RowIcon name="tag" color="orange" />} title={<span className="break-all">{l.name}</span>} chevron={false}
               right={<span className="flex flex-shrink-0">

@@ -4,7 +4,8 @@ import type { ModalState } from "../../types/mail";
 import type { Email } from "../../types/email";
 import { labelState, cycleLabelPending, displayedLabelState, selectableLabels } from "../../lib/gmailLabels";
 import { LabelChoiceList, NewLabelInput } from "./shared";
-import { Button, SheetFooter, SheetHeader } from "../kit";
+import { LOADING } from "../../lib/loadRetry";
+import { Button, LoadFailed, SheetFooter, SheetHeader } from "../kit";
 
 // メッセージの Gmail のユーザーのラベルを付け外しする画面（README §14.6 の label_edit）。
 // スター・重要マークは 2026-12-20 本人指示でこの画面から外し、アクションバーのボタンにした。
@@ -91,13 +92,9 @@ export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false 
           return (
             <div key={account} className={i > 0 ? "border-t border-line mt-2 pt-2" : ""}>
               {accounts.length > 1 && <div className="text-[11px] text-faint break-all mb-1">{account}</div>}
-              {st?.status === "loading" && list.length === 0 && <div className="text-[11px] text-faint py-1">ラベルを読み込んでいます…</div>}
-              {(st?.status === "error" || st?.status === "reauth") && (
-                <div className="text-[11px] text-danger-fg py-1">
-                  {st.status === "reauth" ? "ログインが切れているため、ラベルを読み込めませんでした。プロフィールのボタンから再ログインしてください。" : "ラベルを読み込めませんでした。"}
-                  {st.status === "error" && <button type="button" onClick={() => { void loadLabels(account); }} className="ml-2 font-bold text-primary hover:underline">再読み込み</button>}
-                </div>
-              )}
+              {st?.status === "loading" && list.length === 0 && <div className="text-[11px] text-faint py-1">{LOADING}</div>}
+              {/* ログイン切れはログイン画面で案内する（useMailApp.ts の requestRelogin）。ここでは読めなかったのと同じに出す */}
+              {(st?.status === "error" || st?.status === "reauth") && <LoadFailed className="py-1" onRetry={() => { void loadLabels(account); }} />}
               <LabelChoiceList labels={list}
                 stateOf={(id) => displayedLabelState(labelState(own, id), pendingByAccount[account]?.[id])}
                 onToggle={(id) => toggleAccount(account, id)} />

@@ -1,5 +1,6 @@
 // 一覧の取得と差分同期：全アカウントの一覧の取得・サーバー検索・最初の読み込み・チャットごとの取得（場所をまたぐ）・
 // 場所の切り替え・読み込めなかったメールの再試行・裏からの差分同期（Gmail の history）。useMailApp.ts から分けた（動きは変えない）
+import { RELOGIN_FLAG_KEY } from "../lib/relogin";
 import { accountsForMarks, hasSearchMarks, marksLabelIds, type SearchMarks } from "../lib/searchMarks";
 import { useState, useEffect, useRef, type MutableRefObject } from "react";
 import { signOut } from "next-auth/react";
@@ -161,7 +162,7 @@ export function useMailSync({
         setEmails(prev => applyFetched(prev));
       }
       setUnloadedIds(stillFailed);
-      if (!opts.auto && Object.keys(stillFailed).length > 0) showErrorToast("まだ読み込めないメールがあります。Gmail の利用上限に触れている可能性があるので、1分ほど待ってからもう一度お試しください。");
+      // 取れなかった分は一覧の上の「読み込めませんでした」と「再試行」のまま（文のトーストは出さない。2026-12-27 本人指示）
       return stillFailed;
     } finally {
       retryingUnloadedRef.current = false;
@@ -303,6 +304,8 @@ export function useMailSync({
           // signOut のサーバー側処理（セッションCookie破棄）が終わる前に遷移すると、
           // 古いセッションが残ったままリロードされ無限ループになるため必ず完了を待つ
           await signOut({ redirect: false });
+          // ログイン画面で「再ログインが必要です」と案内する（HomePage。理由だけを残す）
+          try { sessionStorage.setItem(RELOGIN_FLAG_KEY, "expired"); } catch { /* 残せなくてもログイン画面には移る */ }
           // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- ログアウト後は画面の状態を残さないよう、ページを読み込み直す必要がある
           window.location.href = "/";
         }

@@ -254,11 +254,9 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
                 }
                 onClick={() => push({ page: "account", account: a })} />
               {reauth.includes(a) && logoutConfirm !== a && (
-                <div key={`${a}-reauth`} className="px-4 py-2 text-xs text-pin flex items-center justify-between gap-2">
-                  <span>ログインが切れているため、このアカウントのメールが読み込めていません。</span>
-                  <Button size="sm" variant="secondary" className="text-pin flex-shrink-0"
-                    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- API ルートが Google のログイン画面へ転送するので、ページごと移動する必要がある
-                    onClick={() => { window.location.href = "/api/accounts/connect"; }}>
+                // 文は出さず、ログイン画面（「再ログインが必要です」）を出す（2026-12-27 本人指示）
+                <div key={`${a}-reauth`} className="px-4 py-2 flex items-center justify-end">
+                  <Button size="sm" variant="secondary" className="text-pin flex-shrink-0" onClick={() => app.actions.requestRelogin(a, "expired")}>
                     <WarningIcon className="w-3.5 h-3.5" /> 再ログイン
                   </Button>
                 </div>

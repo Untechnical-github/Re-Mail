@@ -12,6 +12,7 @@ import { avatarHue, avatarInitial } from "../lib/chatListUi";
 import { menuHistory } from "../lib/menuHistory";
 import { matchesMouse } from "../lib/selectionInput";
 import { useOverlayInset } from "../hooks/useOverlayInset";
+import { LOADING, LOAD_FAILED, RETRY } from "../lib/loadRetry";
 
 const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
@@ -1022,5 +1023,18 @@ export function DatePicker({ value, onChange, label, min, max, placeholder = "�
         </Sheet>
       )}
     </>
+  );
+}
+
+// 読み込みの知らせ（lib/loadRetry.ts。2026-12-27 本人指示）。読み込み中は「読み込み中」、取り直しても読めなかったときだけ「読み込めませんでした」と「再試行」
+export function LoadingNote({ className }: { className?: string }) {
+  return <div className={cx("text-xs text-faint", className)}>{LOADING}</div>;
+}
+export function LoadFailed({ onRetry, className }: { onRetry: () => void; className?: string }) {
+  return (
+    <div className={cx("flex flex-wrap items-center gap-x-1 text-xs text-faint", className)}>
+      <span>{LOAD_FAILED}</span>
+      <button type="button" onClick={onRetry} className="min-h-9 pointer-coarse:min-h-tap px-3 font-bold text-primary hover:text-fg">{RETRY}</button>
+    </div>
   );
 }

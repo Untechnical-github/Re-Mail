@@ -1,5 +1,6 @@
 // 入力欄まわり：添付・宛先（To / Cc / Bcc）・返信元と引用・差出人と署名・引用のための元のメールの取り直し。
 // useMailApp.ts から分けた（動きは変えない。送ること自体は useSend.ts）
+import { LOADING, LOAD_FAILED, loadWithRetry } from "../lib/loadRetry";
 import { useEffect, useState, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { ChatConfig } from "../types/mail";
@@ -234,11 +235,13 @@ export function useCompose({
   // それ以外は「返信」の宛先に置き換える。宛先を自分で変えていて「返信」の宛先と違うときも宛先画面を開く（選択は出さない。画面で決定するまで置き換えない）
   // 返信元のメールを取り、入力欄に引用を入れる（純正と同じ「本文 → 引用 → 署名」）。取れなかったら知らせ、送る前にもう一度取りにいく
   const insertQuoteFor = async (m: Email, room: RoomKeyStr) => {
-    const original = await fetchOriginalFull(m, roomAccountEmail(room));
     // 待っているあいだにほかのチャットへ移ったり、別のメールを選び直したりしたら入れない
-    if (selectedSenderRef.current !== room || replyToMessageRef.current?.id !== m.id) return;
+    const moved = () => selectedSenderRef.current !== room || replyToMessageRef.current?.id !== m.id;
+    // 読めるまで少しあけて取り直す（lib/loadRetry.ts）。それでも読めなければ「読み込めませんでした」（送る前にもう一度読み込む）
+    const original = await loadWithRetry(() => fetchOriginalFull(m, roomAccountEmail(room)), o => !!(o.html || o.text), { stop: moved });
+    if (moved()) return;
     if (!original.html && !original.text) {
-      showErrorToast("引用を読み込めませんでした。送る前にもう一度読み込みます。");
+      showErrorToast(LOAD_FAILED);
       return;
     }
     const quote = buildQuoteHtml(formatQuoteHeader(quoteTimeOf(m, original), m.from), original.html ? extractHtmlBodyInner(original.html).inner : null, original.text || m.body || "");
@@ -272,9 +275,9 @@ export function useCompose({
     if (!aliases) {
       // 読めるまで間隔をあけて読み直す（確認は出さない）。待っているあいだにほかのチャットへ移ったり、別のメールを選び直したりしたら、読み直しをやめる
       const stillHere = () => selectedSenderRef.current === room && replyToMessageRef.current?.id === m.id;
-      showInfoToast("差出人の設定を読み込んでいます…", 4000);
+      showInfoToast(LOADING, 4000);
       const list = await loadSendAsUntilReady(() => getSendAs(account), stillHere, {
-        onWait: () => showInfoToast("署名と差出人の設定を読み込んでいます。読み込めたら宛先を決めます…", 4000),
+        onWait: () => showInfoToast(LOADING, 4000),
       });
       if (!list) return;
       aliases = list;

@@ -1,8 +1,9 @@
 "use client";
 
 import { useRef, useState, useEffect } from "react";
-import { signIn } from "next-auth/react";
 import { useMailApp } from "./hooks/useMailApp";
+import { ReloginScreen } from "./components/ReloginScreen";
+import { parseReloginFlag, RELOGIN_FLAG_KEY, type ReloginReason } from "./lib/relogin";
 import { ChatList } from "./components/ChatList";
 import { NavBar } from "./components/NavBar";
 import { useUiVariant } from "./hooks/useUiVariant";
@@ -15,7 +16,7 @@ import { TalkView } from "./components/TalkView";
 import { Modals, EmailModal, AttachmentModal, SearchModal } from "./components/Modals";
 import { SettingsModal } from "./components/modals/SettingsModal";
 import { ACTION_BAR_ICON, TrashIcon, WarningIcon } from "./components/ui";
-import { Button, ChoiceMarksContext, Logo, Sheet, SheetFooter, SheetPage, Toast } from "./components/kit";
+import { Button, ChoiceMarksContext, Sheet, SheetFooter, SheetPage, Toast } from "./components/kit";
 import { isInsideComposeKeepOpen } from "./lib/composeKeepOpen";
 import { showsChoiceMarks } from "./lib/uiKit";
 import { navPageMemory } from "./lib/navPageMemory";
@@ -23,6 +24,15 @@ import { navPageMemory } from "./lib/navPageMemory";
 export default function Home() {
   const app = useMailApp();
   const { auth, state, actions } = app;
+  // ログイン切れで読み込み直したときの印（useMailApp.ts の requestRelogin）。ログイン画面で「再ログインが必要です」と案内する。ログインできたら消す
+  // （最初の描画はログインの確かめ中＝「読み込み中」なので、サーバーの描画とずれない）
+  const [reloginFlag] = useState<ReloginReason | null>(() => {
+    try { return typeof window === "undefined" ? null : parseReloginFlag(sessionStorage.getItem(RELOGIN_FLAG_KEY)); } catch { return null; }
+  });
+  const signedIn = !!auth.session && auth.session.error !== "RefreshAccessTokenError";
+  useEffect(() => {
+    try { if (signedIn) sessionStorage.removeItem(RELOGIN_FLAG_KEY); } catch { /* 消せなくても次のログイン画面で案内が出るだけ */ }
+  }, [signedIn]);
   // 画面の形（もともとのUI／新しいUI。端末ごとに設定で選ぶ。2026-12-18）
   const [uiVariant] = useUiVariant();
   const newUi = uiVariant === "new";
@@ -130,13 +140,7 @@ export default function Home() {
   if (auth.status === "loading") return <div className="flex h-[100lvh] items-center justify-center bg-app text-muted font-bold">読み込み中</div>;
   // 直前の画面・タブを戻し終えるまではホームやすべてタブを出さない（リロードで一瞬ホームが開く・タブが切り替わるのを防ぐ）
   if (auth.session && !auth.session.error && state.appRestoring) return <div className="flex h-[100lvh] items-center justify-center bg-app text-muted font-bold">読み込み中</div>;
-  if (!auth.session || auth.session.error === "RefreshAccessTokenError") return (
-    <div className="flex h-[100lvh] flex-col items-center justify-center bg-app text-fg px-6">
-      <h1 className="mb-10"><Logo className="text-7xl" /></h1>
-      <Button onClick={() => signIn("google", { callbackUrl: "/" })} className="px-8 min-h-12 text-base">Googleでログインして始める</Button>
-      <a href="/privacy" className="mt-6 min-h-tap inline-flex items-center text-sm text-muted underline">プライバシーポリシー</a>
-    </div>
-  );
+  if (!signedIn) return <ReloginScreen reason={auth.session?.error === "RefreshAccessTokenError" ? "expired" : reloginFlag} />;
 
   const showChatList = !pageType && (!state.isMobile || !state.selectedSender);
   // PCの新しいUIでは、検索結果から開いたメッセージだけを検索カラムの右側に開く。
@@ -229,6 +233,7 @@ export default function Home() {
   );
 })()}
 {state.infoToast && !state.errorToast && <Toast>{state.infoToast}</Toast>}
+{state.relogin && <ReloginScreen reason={state.relogin.reason} account={state.relogin.account} sessionEmail={auth.session?.user?.email || ""} onBack={actions.closeRelogin} />}
 {state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>{state.errorToast}</Toast>}
 
       {newUi && !talkOpenOnMobile && <NavBar app={app} hidden={hide.navBar && navFullyHidden} />}

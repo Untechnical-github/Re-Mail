@@ -11,6 +11,8 @@ export type EmailModalState = {
   email: Email;
   htmlBody: string | null;
   isLoading: boolean;
+  // 取り直しても本文を読めなかった（「読み込めませんでした」と「再試行」を出す）
+  failed?: boolean;
 } | null;
 // 添付のプレビューのモーダル
 export type AttachmentModalState = {

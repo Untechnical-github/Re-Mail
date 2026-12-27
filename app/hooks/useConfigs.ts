@@ -1,6 +1,7 @@
 // 設定の保存（ピン留め・名前変更・グループ・フィルターのチャットの設定、共通設定、アカウント設定）。
 // useMailApp.ts から分けた（動きは変えない）。保存はアカウントごとの D1 の置き場所に、失敗したら自動で送り直す（configSaveQueue.ts）
 import { normalizeUndoSeconds } from "../lib/sendUndo";
+import { fetchUntilLoaded, LOAD_FAILED } from "../lib/loadRetry";
 import { useState, useEffect, useMemo, useRef, type Dispatch, type SetStateAction, type MutableRefObject } from "react";
 import type { useSession } from "next-auth/react";
 import type { ChatConfig } from "../types/mail";
@@ -118,7 +119,9 @@ export function useConfigs({
     const legacyMessageRows: D1ConfigRow[] = [];
     const abolishedGroupChats: { stateKey: RoomKeyStr; chatId: string; account: string }[] = [];
     try {
-      const res = await fetch("/api/config");
+      // 読めるまで少しあけて取り直す（lib/loadRetry.ts。通信できなければ null＝下の catch）
+      const res = await fetchUntilLoaded(() => fetch("/api/config"));
+      if (!res) throw new Error("offline");
       if (res.ok) {
         const data = await res.json();
         loadedAccountSettings = {};
@@ -183,11 +186,11 @@ export function useConfigs({
       }
       else {
         logWarn("config.load", { status: res.status });
-        showErrorToast("ピン留め・名前の変更などの設定を読み込めませんでした。再読み込みしてください。");
+        showErrorToast(LOAD_FAILED);
       }
     } catch (e) {
       logError("config.load", {}, e);
-      showErrorToast("ピン留め・名前の変更などの設定を読み込めませんでした。通信状況を確認して再読み込みしてください。");
+      showErrorToast(LOAD_FAILED);
     }
     // 共通設定へ移した項目（2026-12-17）は、以前のアカウント設定から移行する（メインアカウントの値を優先）。
     // 共通設定に既にある項目は上書きしない。移行した分は、このあとの共通設定の保存で D1 に書かれる

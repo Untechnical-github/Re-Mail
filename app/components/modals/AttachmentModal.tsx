@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } fr
 import { getFileIcon, formatFileSize } from "../ui";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { LOCKED_VIEWPORT_CONTENT, restoredViewportContent } from "../../lib/viewportMeta";
+import { LOAD_FAILED } from "../../lib/loadRetry";
 
 export function AttachmentModal({ app }: { app: MailAppHook }) {
   const { attachmentModal } = app.state;
@@ -329,7 +330,7 @@ export function AttachmentModal({ app }: { app: MailAppHook }) {
           {!isLoading && !base64 && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-faint text-sm p-4 text-center">
               <span>{getFileIcon(mimeType, "w-9 h-9")}</span>
-              <span>ファイルを読み込めませんでした</span>
+              <span>{LOAD_FAILED}</span>
               {attachmentModal.attachmentId && (
                 <button onClick={() => retryAttachmentModal(attachmentModal)}
                   className="mt-1 px-4 py-1.5 bg-primary hover:bg-primary-strong text-white font-bold rounded text-sm transition">
@@ -378,7 +379,7 @@ export function AttachmentModal({ app }: { app: MailAppHook }) {
           {!isLoading && base64 && isTextFile && (
             <div className="w-full h-full overflow-auto p-4 bg-sunken">
               <pre className="text-fg-2 text-sm whitespace-pre-wrap break-words font-mono leading-relaxed select-text">
-                {textContent ?? '（テキストを読み込めませんでした）'}
+                {textContent ?? LOAD_FAILED}
               </pre>
             </div>
           )}

@@ -8,7 +8,8 @@ import { AddFab } from "./LabelAliasSettings";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { IconAction } from "./FilterTool";
 import { DeleteConfirmModal } from "./ConfirmModals";
-import { Button, Checkbox, FIELD_ERROR, FIELD_INPUT, FIELD_LABEL, FIELD_NOTE, InputField, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SubSheet } from "../kit";
+import { Button, Checkbox, FIELD_ERROR, FIELD_INPUT, FIELD_LABEL, FIELD_NOTE, InputField, LoadFailed, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SubSheet } from "../kit";
+import { LOAD_FAILED, LOADING } from "../../lib/loadRetry";
 
 // 設定のアカウントの中の「コンタクトのラベル」（README §13.19。2026-12-21 本人指示）。Google コンタクトのラベル（連絡先グループ）の一覧を出し、
 // 右下の＋ボタンで追加、行の右の編集（名前とメンバー）・削除で変える。見た目と部品は Gmail のラベルの画面（LabelAliasSettings.tsx）と同じ。
@@ -20,7 +21,6 @@ const personLabel = (p: ContactPerson) => (
 
 export function ContactGroupSettings({ app, account }: { app: MailAppHook; account: string }) {
   const byAccount = app.state.contactGroupsByAccount as Record<string, AccountContactGroups>;
-  const me = app.auth?.session?.user?.email || "";
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<ContactGroup | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ContactGroup | null>(null);
@@ -38,10 +38,10 @@ export function ContactGroupSettings({ app, account }: { app: MailAppHook; accou
   const groups = st?.groups || [];
   return (
     <>
-      <ContactAccessNotice account={account} status={st?.status} sessionEmail={me} onRetry={() => { void app.actions.loadContactGroups(account); }} />
+      <ContactAccessNotice status={st?.status} onRetry={() => { void app.actions.loadContactGroups(account); }} onRelogin={() => app.actions.requestRelogin(account, "scope")} />
       <SettingsGroup>
         {groups.length === 0
-          ? <div className="px-4 py-3 text-sm text-faint">{!st || st.status === "loading" ? "読み込み中" : "ラベルはありません"}</div>
+          ? <div className="px-4 py-3 text-sm text-faint">{!st || st.status === "loading" ? LOADING : st.status === "ok" ? "ラベルはありません" : null}</div>
           : groups.map(g => (
             <SettingsRow key={g.id} icon={<RowIcon name="user" color="blue" />} title={<span className="break-all">{g.name}</span>} desc={`${g.memberCount}人`} chevron={false}
               right={usable ? <span className="flex flex-shrink-0">
@@ -79,17 +79,18 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const warmedRef = useRef(false);
+  const [membersRetry, setMembersRetry] = useState(0);
   useEffect(() => {
     if (!group) return;
     let cancelled = false;
     void (async () => {
       const r: ContactMembersResult = await app.actions.loadContactMembers(account, group.id, true);
       if (cancelled) return;
-      if (r.ok) { setMembers(r.members); setKeep(new Set(r.members.map(m => m.resourceName))); } else setLoadError(r.message);
+      if (r.ok) { setLoadError(null); setMembers(r.members); setKeep(new Set(r.members.map(m => m.resourceName))); } else setLoadError(r.message);
     })();
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたときだけ読む
-  }, [account, group?.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたとき・「再試行」のときだけ読む
+  }, [account, group?.id, membersRetry]);
   // 候補（検索語が空のときの一覧）は開いたときに読む。読めなくても検索とアドレスの入力は使える
   useEffect(() => {
     let cancelled = false;
@@ -170,8 +171,9 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
         </div>
         <div>
           <div className={FIELD_LABEL}>メンバー</div>
-          {loadError ? <div className="text-[11px] text-danger-fg break-all">{loadError}</div>
-            : !members ? <div className="text-[11px] text-faint py-1">読み込み中</div>
+          {loadError === LOAD_FAILED ? <LoadFailed className="py-1" onRetry={() => { setLoadError(null); setMembersRetry(n => n + 1); }} />
+            : loadError ? <div className="text-[11px] text-danger-fg break-all">{loadError}</div>
+            : !members ? <div className="text-[11px] text-faint py-1">{LOADING}</div>
             : <>
               <input value={term} onChange={(e) => setTerm(e.target.value)} onFocus={warmUp} maxLength={CONTACT_SEARCH_QUERY_MAX} disabled={busy}
                 placeholder="名前・メールアドレスで検索（メールアドレスをそのまま入れて追加もできます）" aria-label="連絡先を検索" className={FIELD_INPUT} />

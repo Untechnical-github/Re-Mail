@@ -1,5 +1,6 @@
 // 送る：送信 API の呼び出し（自動で再試行しない。結果が分からなければ送信済みと照合する）・送る前の確認・返信・転送。
 // useMailApp.ts から分けた（動きは変えない。中身は場所を移しただけ）
+import { LOADING } from "../lib/loadRetry";
 import { normalizeUndoSeconds, openUndoWindow, type UndoWindow } from "../lib/sendUndo";
 import { useEffect, useRef, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
@@ -52,9 +53,11 @@ export function useSend({
   currentCompose, loadCompose, insertedSignatureRef, effectiveRecipients, partnerAddressOf, askMoveForRecipients, fetchOriginalFull, MAX_TOTAL_ATTACHMENT_BYTES,
   replyToMessage, setReplyToMessage, replySubject, setReplySubject, replyAttachments, setReplyAttachments, setAttachError, setRecipients, setRecipientsBase,
   setIsSending, setSendConfirm, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts, loadBodies,
-  sendUndoSeconds, setPendingSend, pendingSendRef,
+  sendUndoSeconds, setPendingSend, pendingSendRef, requestRelogin,
 }: {
   session: Session | null;
+  // ログイン切れの案内（useMailApp.ts。案内を出したら true）
+  requestRelogin: (account: string, reason: "expired" | "scope", opts?: { overlay?: boolean }) => Promise<boolean>;
   // アカウントの名前（Google アカウントの名前。プラスエイリアスから送るときの表示名）
   accountNameOf: (account: string) => string | undefined;
   selectedSender: RoomKeyStr | null;
@@ -153,7 +156,7 @@ export function useSend({
     const r = await postSendApi(payload, messageId, trace);
     if (r.ok) { onSent(r); return; }
     if (r.reason === "failed") {
-      showSendFailure(r, label);
+      showSendFailure(r, label, payload.accountEmail);
       return;
     }
     const message = r.reason === "unconfirmed"
@@ -212,13 +215,20 @@ export function useSend({
   };
 
   // 送れなかった理由を伝える（次の行動を添える）
-  const showSendFailure = (r: { status?: number; code?: string; gmailReason?: string }, label: "送信" | "転送") => {
+  // 401 は文を出さずログイン画面で「再ログインが必要です」と案内する（入力欄は残したまま画面の上に重ね、「戻る」で戻れる。2026-12-27 本人指示）。
+  // ログインが切れていなかった（一時的）ときだけ、送れなかったことを伝える
+  const showSendFailure = (r: { status?: number; code?: string; gmailReason?: string }, label: "送信" | "転送", account?: string) => {
+    if (r.status === 401) {
+      void requestRelogin(account || session?.user?.email || "", "expired", { overlay: true }).then(shown => {
+        if (!shown) showErrorToast(`${label}できませんでした。本文は入力欄に残っています。もう一度お試しください。`);
+      });
+      return;
+    }
     showErrorToast(
       isRateLimitReason(r.gmailReason) || r.status === 429 ? `Gmail の利用上限に一時的に達したため${label}できませんでした。1分ほど待ってからもう一度お試しください。`
       : r.code === "FORWARD_ATTACHMENTS_FAILED" ? "元のメールの添付ファイルを取得できなかったため、転送しませんでした。時間をおいてもう一度お試しください。"
       : r.code === "DRAFT_ATTACHMENTS_FAILED" && r.status === 409 ? "Gmail の下書きにあった添付ファイルを取り出せないため、送信しませんでした。その添付を × で外して、必要なら付け直してから送ってください。本文は入力欄に残っています。"
       : r.code === "DRAFT_ATTACHMENTS_FAILED" ? "下書きの添付ファイルを取得できなかったため、送信しませんでした。時間をおいてもう一度お試しください。本文は入力欄に残っています。"
-      : r.status === 401 ? `ログインの有効期限が切れたため${label}できませんでした。再読み込みしてからもう一度お試しください。`
       : r.status === 413 ? `添付ファイルが大きすぎるため${label}できませんでした（合計25MBまで）。`
       : r.code === "NO_RECIPIENTS" ? `宛先がないため${label}できませんでした。宛先を足してからもう一度お試しください。`
       : r.code === "TOO_MANY_RECIPIENTS" ? `宛先が多すぎるため${label}できませんでした（合計500件まで）。`
@@ -282,7 +292,7 @@ export function useSend({
       return true;
     }
     if (v.kind === "alreadySent") { showInfoToast("このメールは別の場所から送信済みです", 4000); onAlreadySent(); return false; }
-    if (v.kind === "failed") { showSendFailure({ status: v.status, code: v.code, gmailReason: v.reason }, "送信"); return false; }
+    if (v.kind === "failed") { showSendFailure({ status: v.status, code: v.code, gmailReason: v.reason }, "送信", payload.accountEmail); return false; }
     if (v.kind === "askResend") {
       setSendConfirm({
         message: "送信されていません。再送しますか？",
@@ -339,7 +349,7 @@ export function useSend({
     try {
       const replyId = replyToMessage?.id ?? null;
       const same = () => selectedSenderRef.current === room && replyToMessageIdRef.current === replyId;
-      const waitMsg = "署名・差出人の設定や元のメールを読み込んでいます。読み込めたら送ります…";
+      const waitMsg = LOADING;
       showInfoToast(waitMsg, 4000);
       const onWait = () => showInfoToast(waitMsg, 4000);
       ready = (await loadSendAsUntilReady(() => getSendAs(account), same, { onWait })) !== null;
@@ -545,9 +555,9 @@ export function useSend({
     // 読めなければ送らずに読めるまで読み直す（送信と同じ。sendAsRetry）
     let sendAsList = await getSendAs(sendAccountEmail);
     if (sendAsList === null) {
-      showInfoToast("署名と差出人の設定を読み込んでいます。読み込めたら転送します…", 4000);
+      showInfoToast(LOADING, 4000);
       sendAsList = await loadSendAsUntilReady(() => getSendAs(sendAccountEmail), () => true, {
-        onWait: () => showInfoToast("署名と差出人の設定を読み込んでいます。読み込めたら転送します…", 4000),
+        onWait: () => showInfoToast(LOADING, 4000),
       });
     }
     // 自分の送ったメール（送信済み。エイリアスから届いたメールの「送信済み」は allUniqueEmails で外してある〔normalizeAliasReceived〕）の転送は、

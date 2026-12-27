@@ -43,7 +43,8 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
       ? (aliasCheck?.ok ? { account: aliasActive, address: aliasCheck.address } : null)
       : picked;
     if (!target) return;
-    if (reauth.includes(target.account)) { app.actions.showErrorToast(`${target.account} は再ログインが必要なため、このアドレスからは送れません。設定のアカウントから再ログインしてください。`); return; }
+    // ログインが切れたアカウントは選べない。文は出さず、ログイン画面（「再ログインが必要です」）を出す
+    if (reauth.includes(target.account)) { app.actions.requestRelogin(target.account, "expired"); return; }
     // 指定したプラスエイリアスは自分のアドレスに足してから開く（返信がそのチャットに入るように）
     if (!app.actions.registerPlusAlias(target.account, target.address)) return;
     void app.actions.switchSendAccount(target.account, target.address);

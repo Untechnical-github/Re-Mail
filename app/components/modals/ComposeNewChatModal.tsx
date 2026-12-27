@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { formatFileSize, WarningIcon } from "../ui";
 import { Button, Checkbox, ChevronDown, InputField, FIELD_PICK_SHAPE, CHOICE_NOTE, ROW_TITLE, OptionSheet, PickField, RadioGroup, SheetFooter, SheetHeader, useChoiceMarks } from "../kit";
-import { ContactAccessNotice, SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
+import { SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { useNavProgress } from "../../hooks/useNavProgress";
 import { initialSender, senderNotice, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
@@ -386,9 +386,6 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
             </div>
           )}
 
-          {contactGroupsOn && contactGroupState?.status === "scope" && (
-            <ContactAccessNotice compact account={account} status="scope" sessionEmail={mainEmail} onRetry={() => { void app.actions.loadContactGroups(account); }} />
-          )}
           {contactGroupsShown.length > 0 && (
             <div>
               <div className="text-xs font-bold text-muted mb-1.5 px-3">連絡先のラベル</div>

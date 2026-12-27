@@ -2,6 +2,7 @@
 // フィルターの保存先は Gmail だけで、実行も Gmail だけが行う（Re:Mail 独自の保存・自動適用は 2026-12-13 に廃止）。
 // アカウントごとに一覧を持つ。権限（gmail.settings.basic）に同意する前のアカウントは status が "scope"（フィルターの画面で再ログインを促す。
 // ほかの機能は止めない）。一覧の取得は以前の権限でも通るので、"scope" は作成・削除が SCOPE_MISSING で断られたときに付け、ページを読み直すまで保つ（gmailFilters.ts の afterFilterLoad）。作るのは送り直さない（二重にできるため。失敗・結果が分からないときは一覧を読み直して確かめる）
+import { fetchUntilLoaded } from "../lib/loadRetry";
 import { useEffect, useRef, useState } from "react";
 import type { Session } from "next-auth";
 import { gatedFetch } from "../lib/requestGate";
@@ -14,8 +15,10 @@ import {
 export type { AccountFilters, FilterLoadStatus } from "../lib/gmailFilters";
 export type FilterWriteResult = { created: number; failed: number; scope: boolean };
 
-export function useGmailFilters({ session, accounts, enabled }: {
+export function useGmailFilters({ session, accounts, enabled, onRelogin }: {
   session: Session | null;
+  // 作成・削除が権限なしで断られたとき（ログイン画面で「再ログインと権限の同意が必要です」と案内する。useMailApp.ts の requestRelogin）
+  onRelogin: (account: string, reason: "scope") => void;
   // ログインしているアカウント（主アドレス）
   accounts: string[];
   // 一覧を読み始めてよいか（連携アカウントの一覧を読み終えてから）
@@ -28,6 +31,7 @@ export function useGmailFilters({ session, accounts, enabled }: {
   const markScope = (account: string) => {
     scopeMissingRef.current.add(account.toLowerCase());
     setByAccount(prev => ({ ...prev, [account]: markScopeMissing(prev[account]) }));
+    onRelogin(account, "scope");
   };
   const me = session?.user?.email || "";
   const acctParam = (account: string) => (account && account !== me ? `&accountEmail=${encodeURIComponent(account)}` : "");
@@ -39,7 +43,9 @@ export function useGmailFilters({ session, accounts, enabled }: {
     let next: AccountFilters;
     try {
       // 一覧は裏の取得（利用量の配分で待つことがある。requestGate.ts）
-      const res = await gatedFetch(`/api/emails?filters=1${acctParam(account)}`, { cache: "no-store" }, "low");
+      // 読めるまで少しあけて取り直す（lib/loadRetry.ts。通信できなければ null）
+      const res = await fetchUntilLoaded(() => gatedFetch(`/api/emails?filters=1${acctParam(account)}`, { cache: "no-store" }, "low"));
+      if (!res) throw new Error("offline");
       if (res.ok) {
         const data = (await res.json()) as { filters?: GmailFilter[] };
         next = { status: "ok", filters: Array.isArray(data.filters) ? data.filters : [] };

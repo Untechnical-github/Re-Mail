@@ -7,7 +7,8 @@ import { PaneResizer } from "./PaneResizer";
 import { usePaneWidth } from "../hooks/usePaneWidth";
 import { useNavSwipe } from "../hooks/useNavSwipe";
 import { ScrollArrows } from "./ScrollArrows";
-import { LOAD_FAILED } from "../hooks/useLoadMore";
+import { LOAD_FAILED, LOADING, RETRY } from "../lib/loadRetry";
+import { RELOGIN_EXPIRED } from "../lib/relogin";
 import { useWheelSlide } from "../hooks/useWheelSlide";
 import { useOverlayInset, overlayInsetTopOf } from "../hooks/useOverlayInset";
 import { ActionBar, ArchiveIcon, GearIcon, PinIcon, PlusIcon, ReadIcon, TrashIcon, UnarchiveIcon, WarningIcon } from "./ui";
@@ -598,7 +599,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
               <span className={`truncate text-[0.9375rem] pointer-coarse:text-[1.0625rem] ${hasUnread ? `${unreadBold ? "font-bold" : "font-semibold"} text-fg` : "font-semibold text-fg-2"}`}>{name}</span>
               <span title={fullDate} className={`flex-shrink-0 text-xs tabular-nums ${hasUnread ? `text-primary ${unreadBold ? "font-bold" : ""}` : "text-faint"}`}>{latestDate}</span>
             </div>
-            {/* 「すべて」タブでは、どのアカウントのどの自分のアドレスで受け取ったチャットかを出す（ログインが切れていれば警告） */}
+            {/* 「すべて」タブでは、どのアカウントのどの自分のアドレスで受け取ったチャットかを出す（再ログインが必要なら警告の印） */}
             {showOwnAddress && (() => {
               const acct = actions.roomAccountEmail(sender);
               const own = actions.roomOwnAddress(sender);
@@ -609,7 +610,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                 <div className="flex items-center gap-1 min-w-0">
                   {needsReauth ? (
                     <span
-                      title={`${acct}（ログインが切れています。再ログインしてください）`}
+                      title={`${acct}（${RELOGIN_EXPIRED}）`}
                       className="w-3.5 h-3.5 rounded-full flex-shrink-0 leading-none flex items-center justify-center bg-danger/25 text-danger-fg"
                     >
                       <WarningIcon className="w-2.5 h-2.5" />
@@ -648,7 +649,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     return (
       <>
         {state.isLoading && <div className="text-xs text-primary font-bold p-2 text-center animate-pulse">読み込み中</div>}
-        {pending > 0 && <div className="text-xs text-faint p-2 text-center">本文を読み込んで、このタブの条件を確かめています…（{pending}通）</div>}
+        {pending > 0 && !state.isLoading && <div className="text-xs text-faint p-2 text-center">{LOADING}</div>}
         {computed.listForChatTab(chatTab, tab).map((sender) => renderRow(sender, preview, tab, chatTab))}
         {computed.senderList.length > 0 && (
           <div className="flex flex-col items-center p-3 mt-2">
@@ -748,7 +749,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
                     ref={(el) => { tabButtonRefs.current[tab] = el; }}
                     role="tab"
                     aria-selected={isActive}
-                    title={needsReauth ? `${pair}（ログインが切れています。再ログインしてください）` : pair}
+                    title={needsReauth ? `${pair}（${RELOGIN_EXPIRED}）` : pair}
                     disabled={!isActive && !canSwitchTab}
                     onClick={() => actions.changeAccountTab(tab)}
                     className={`relative ${TAP_EXTEND} flex-shrink-0 flex items-center gap-1.5 h-9 px-3.5 border rounded-full text-sm font-bold whitespace-nowrap transition-colors ${isActive ? "text-white border-transparent" : canSwitchTab ? "text-fg-3 border-line hover:bg-hover" : "text-dim border-line cursor-not-allowed"}`}
@@ -797,8 +798,9 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
           {state.unloadedCount > 0 && (
             <div role="status" className="flex items-center gap-2 px-4 py-1 text-xs text-fg-3 bg-surface-2 border-b border-line cursor-default" onClick={(e) => e.stopPropagation()}>
               <WarningIcon className="w-4 h-4 flex-shrink-0 text-pin" />
-              <span className="flex-1 min-w-0">{LOAD_FAILED}</span>
-              <button onClick={() => { void actions.retryUnloaded(); }} disabled={state.isRetryingUnloaded} className="flex-shrink-0 min-h-9 pointer-coarse:min-h-tap px-1 font-bold text-primary hover:text-fg disabled:text-faint">{state.isRetryingUnloaded ? "読み込み中" : "再試行"}</button>
+              {/* 自動で取り直している間は「読み込み中」。取り直しを使い切ったら「読み込めませんでした」と「再試行」（2026-12-27 本人指示） */}
+              <span className="flex-1 min-w-0">{state.unloadedAutoRetry || state.isRetryingUnloaded ? LOADING : LOAD_FAILED}</span>
+              {!state.unloadedAutoRetry && !state.isRetryingUnloaded && <button onClick={() => { void actions.retryUnloaded(); }} className="flex-shrink-0 min-h-9 pointer-coarse:min-h-tap px-1 font-bold text-primary hover:text-fg">{RETRY}</button>}
             </div>
           )}
 

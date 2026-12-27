@@ -127,7 +127,8 @@ export function useFindBar({
   })();
   const bodyPending = bodyScope.scope.filter(e => e.partial);
   const bodyPendingKey = bodyPending.map(e => e.id).join(",");
-  const [bodyFailed, setBodyFailed] = useState(false); // 直前の取得で取れないメールがあった（取り直しの待ち）
+  // 取り直しても取れないメールがあった（取り直しを使い切った）。取り直している間は「読み込み中」のまま
+  const [bodyFailed, setBodyFailed] = useState(false);
   const [bodyRetryTick, setBodyRetryTick] = useState(0);
   const bodyRetryRef = useRef(0);
   useEffect(() => {
@@ -136,18 +137,19 @@ export function useFindBar({
     let timer: ReturnType<typeof setTimeout> | undefined;
     void loadBodies(bodyPending, { force: bodyRetryRef.current > 0 }).then(({ failed }) => {
       if (cancelled) return;
-      setBodyFailed(failed.length > 0);
-      if (failed.length === 0) { bodyRetryRef.current = 0; return; }
-      // 取れなかった分は少しあけて取り直す（5秒・15秒・30秒あと。それでも取れなければ、取れていない件数を出したままにする）
+      if (failed.length === 0) { bodyRetryRef.current = 0; setBodyFailed(false); return; }
+      // 取れなかった分は少しあけて取り直す（5秒・15秒・30秒あと。それでも取れなければ「読み込めませんでした」と「再試行」）
       const delays = [5_000, 15_000, 30_000];
-      if (bodyRetryRef.current >= delays.length) return;
+      if (bodyRetryRef.current >= delays.length) { setBodyFailed(true); return; }
       timer = setTimeout(() => { bodyRetryRef.current += 1; setBodyRetryTick(t => t + 1); }, delays[bodyRetryRef.current]);
     });
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 取る対象のメールが変わったとき・取り直しの時計のときだけ（loadBodies は取れたメールを一覧に反映する）
   }, [bodyPendingKey, showMailBody, bodyRetryTick]);
   // 検索バーに出す本文の取得の状況：未取得の件数・取得中か・上限で対象外になった古いメールの数
-  const findBarBodyStatus = { pending: bodyPending.length, loading: bodyPending.length > 0 && !bodyFailed, skipped: bodyScope.skipped, limit: FIND_BAR_BODY_LIMIT };
+  const findBarBodyStatus = { pending: bodyPending.length, loading: bodyPending.length > 0 && !bodyFailed, failed: bodyPending.length > 0 && bodyFailed, skipped: bodyScope.skipped, limit: FIND_BAR_BODY_LIMIT };
+  // 「再試行」：取り直しの回数を戻して、もう一度取る
+  const retryFindBarBodies = () => { bodyRetryRef.current = 1; setBodyFailed(false); setBodyRetryTick(t => t + 1); };
 
   // 本文を取って一致の並びが変わっても、フォーカスしている一致箇所が動かないようにする（箇所の識別で追う）。
   // 検索結果から開いたときは、本文を取れてその箇所が一致の並びに出たときにフォーカスを当てる
@@ -395,7 +397,7 @@ export function useFindBar({
   };
 
   return {
-    findBarMatches, findBarBodyStatus, goToNextFindMatch, goToPrevFindMatch, applyFindBar, findBarDirection, closeFindBar, openFindBar,
+    findBarMatches, findBarBodyStatus, retryFindBarBodies, goToNextFindMatch, goToPrevFindMatch, applyFindBar, findBarDirection, closeFindBar, openFindBar,
     jumpToSearchResult, jumpToReplyTarget,
   };
 }
