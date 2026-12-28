@@ -11,7 +11,7 @@ type MatchableEmail = Partial<Email>;
 // From ヘッダーから実アドレス部分だけを厳密に取り出す（"表示名 <addr>" 形式ならaddr、
 // なければヘッダー全体をそのままアドレスとみなす）。大文字小文字を無視して比較できるよう
 // 小文字化・trimまで行う
-function extractFromAddress(raw: string): string {
+export function extractFromAddress(raw: string): string {
   const match = (raw || "").match(/<([^>]+)>/);
   return ((match ? match[1] : raw) || "").trim().toLowerCase();
 }

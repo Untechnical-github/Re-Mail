@@ -12,7 +12,7 @@ import { logError, logWarn } from "../lib/safeLog";
 import { recordLabelOverrides, clearLabelOverrides, saveLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
 import { STARRED_LABEL_ID, IMPORTANT_LABEL_ID, labelChangeFromSelection, labelChangeAffects, applyLabelChange, restoreLabels } from "../lib/gmailLabels";
 import type { LabelChange } from "../lib/mailboxOps";
-import { emailIdsByAccount, groupIdsByAccount, labelChangeFor, readLabelChange, type MoveDestination, type MoveGroup } from "../lib/mailboxOps";
+import { chunkIds, emailIdsByAccount, groupIdsByAccount, labelChangeFor, readLabelChange, type MoveDestination, type MoveGroup } from "../lib/mailboxOps";
 import { inSelectedBoxes } from "../lib/boxSummary";
 import { moveGroupsFor } from "../lib/archiveMove";
 import type { CommonMailSettings } from "../lib/syncedSettings";
@@ -20,6 +20,8 @@ import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
 import { gmailSyncFailed } from "../lib/noticeText";
 import { verifyLabelChange } from "../lib/writeVerify";
+import { APPLY_CHUNK, unloadedOf, type CollectResult } from "../lib/chatCollect";
+import type { FindBarBoxKey } from "../lib/filterMatch";
 
 
 // 付け外しの説明（失敗の知らせに使う）
@@ -38,6 +40,7 @@ export function useMailboxActions({
   resolveMessageAccountEmail, modal, exitAfterAction, visibleBoxes, revealedCrossPrompts, setRevealedCrossPrompts,
   showErrorToast, commonMailSettings, emailModal,
   selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack, requestRelogin,
+  chatScopeExtra, collectRooms, resetCollection,
 }: {
   session: Session | null;
   // ログイン切れの案内（useMailApp.ts）
@@ -72,6 +75,11 @@ export function useMailboxActions({
   emailsRef: MutableRefObject<Email[]>;
   fetchChatCrossbox: ReturnType<typeof useMailSync>["fetchChatCrossbox"];
   safeBack: () => void;
+  // 一覧・トークで操作を始めたときの表示範囲に足す場所（アーカイブ・迷惑メール・ゴミ箱のタブ。lib/chatCollect.ts）
+  chatScopeExtra: FindBarBoxKey[];
+  // チャット単位の操作の対象を集める（useChatCollect.ts）
+  collectRooms: (rooms: readonly RoomKeyStr[], extra: readonly FindBarBoxKey[]) => Promise<CollectResult>;
+  resetCollection: () => void;
 }) {
   // メッセージのルーム。開いているチャットに入っていればそのチャット（複数のチャットに出るメールで、操作した場所を優先する）
   const roomOfMessage = (id: string): RoomKeyStr | undefined =>
@@ -103,23 +111,29 @@ export function useMailboxActions({
   // 触ったラベルだけを元に戻して知らせる。送信直後の仮 ID は Gmail に無いので対象にしない。すでにその状態のメールは送らない。
   // ゴミ箱・迷惑メールのメールにも付け外しできる（純正 Gmail と同じ）。確認は出さない。
   // 付け外しの記録（labelOverrides）を先に入れ、古い取得の結果で戻さない。modal状態に依存しないため、モーダルからもほかのフックからも呼べる
-  const applyLabelsToIds = (ids: string[], selection: Record<string, boolean>, account?: string) => {
+  // extra は読み込んでいないメール（チャット単位の操作で集めたもの。account のもの）。画面には無いので Gmail にだけ送り、失敗の戻し・再試行にも入れる。
+  // 1回に送るのは1000件まで（APPLY_CHUNK）。送れなかった分だけを戻し、再試行で送り直す
+  const applyLabelsToIds = (ids: string[], selection: Record<string, boolean>, account?: string, extra: Email[] = []) => {
     const change = labelChangeFromSelection(selection);
     if (change.addLabelIds.length === 0 && change.removeLabelIds.length === 0) return;
     const wanted = new Set(ids);
-    const targets = allUniqueEmails.filter(e => wanted.has(e.id) && isTargetCopy(e, account) && !e.id.startsWith("fake-") && labelChangeAffects(e, change));
+    const loadedTargets = allUniqueEmails.filter(e => wanted.has(e.id) && isTargetCopy(e, account) && !e.id.startsWith("fake-") && labelChangeAffects(e, change));
+    const loadedIds = new Set(loadedTargets.map(e => e.id));
+    const targets = [...loadedTargets, ...extra.filter(e => wanted.has(e.id) && !loadedIds.has(e.id) && !e.id.startsWith("fake-") && labelChangeAffects(e, change))];
     if (targets.length === 0) return;
     const myEmail = session?.user?.email || "";
     const touched = [...change.addLabelIds, ...change.removeLabelIds];
     const appliedSelection: Record<string, boolean> = Object.fromEntries([...change.addLabelIds.map(id => [id, true]), ...change.removeLabelIds.map(id => [id, false])]);
     const storage = typeof window === "undefined" ? null : window.sessionStorage;
     const groups = groupIdsByAccount([...new Set(targets.map(e => e.id))], id => targetAccount(id, account), myEmail);
-    groups.forEach((accountIds, accountEmail) => {
+    groups.forEach((allIds, accountEmail) => chunkIds(allIds, APPLY_CHUNK).forEach(accountIds => {
       const idSet = new Set(accountIds);
       const isMine = (e: Email) => idSet.has(e.id) && (e.accountId || myEmail) === accountEmail;
+      const extraOfChunk = extra.filter(e => idSet.has(e.id) && !loadedIds.has(e.id));
       // 元のラベル（失敗したとき、触ったラベルだけここへ戻す）
       const originals = new Map(targets.filter(isMine).map(e => [e.id, e.labelIds || []] as const));
-      const refs = accountIds.map(id => ({ id, accountId: accountEmail }));
+      // 記録は画面にあるメールの分だけ（読み込んでいないメールは画面に無いので、古い取得の結果で戻ることもない）
+      const refs = accountIds.filter(id => loadedIds.has(id)).map(id => ({ id, accountId: accountEmail }));
       // 先に操作を記録する（これ以降の画面の一覧への書き込みは、この間のラベルの有無を重ねる。古い取得の結果で戻さないため）
       recordLabelOverrides(labelOverridesRef.current, refs, appliedSelection, myEmail, Date.now());
       saveLabelOverrides(storage, labelOverridesRef.current, Date.now());
@@ -131,7 +145,7 @@ export function useMailboxActions({
         clearLabelOverrides(labelOverridesRef.current, refs, myEmail, touched);
         saveLabelOverrides(storage, labelOverridesRef.current, Date.now());
         setEmails(prev => prev.map(e => (isMine(e) && originals.has(e.id) ? restoreLabels(e, originals.get(e.id), change) : e)));
-        showErrorToast(message, () => applyLabelsToIds(accountIds, appliedSelection, accountEmail));
+        showErrorToast(message, () => applyLabelsToIds(accountIds, appliedSelection, accountEmail, extraOfChunk));
       };
       fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true, body: JSON.stringify({ action: "modifyLabels", accountEmail, ids: accountIds, ...change }) })
         .then(res => {
@@ -146,7 +160,7 @@ export function useMailboxActions({
           // 反映できたか分からない：メールを読み直して確かめる（済んでいればそのまま。済んでいない・読み直せなければ戻す）
           if (!(await verifyLabelChange(fetch, accountIds, change, accountQuery(accountEmail)))) revert(gmailSyncFailed(label));
         });
-    });
+    }));
   };
   // スターだけを付け外しする（以前の呼び方）
   const applyStarToIds = (ids: string[], starred: boolean, account?: string) => applyLabelsToIds(ids, { [STARRED_LABEL_ID]: starred }, account);
@@ -181,13 +195,14 @@ export function useMailboxActions({
     updateChatConfigByRoomKey(room, { customName: input.trim() || nameAfterReset(chatConfigsRef.current[room]) });
   };
 
-  const getActionableEmails = (targets: string[], targetMode: string) => {
+  // extra は表示範囲に足す場所（場所のタブ・検索の場所の指定。チャット単位の操作の向きを決めるときだけ渡す）
+  const getActionableEmails = (targets: string[], targetMode: string, extra: readonly FindBarBoxKey[] = []) => {
     let result: Email[] = [];
     if (targetMode === "chat") {
       targets.forEach((chat: string) => {
         const chatEmails = groupedEmails[chat as RoomKeyStr] || [];
         // 表示中の場所（受信箱＋送信済み）のメールと、読み込みボタンで読み込んだメールだけ（app/lib/visibleBoxes.ts）
-        result.push(...chatEmails.filter((e) => isShownEmail(e, visibleBoxes, revealedCrossPrompts)));
+        result.push(...chatEmails.filter((e) => isShownEmail(e, visibleBoxes, revealedCrossPrompts) || (!e.id.startsWith("fake-") && extra.includes(getFindBarBoxKey(e)))));
       });
     } else {
       result = allUniqueEmails.filter((e) => targets.includes(e.id));
@@ -205,7 +220,8 @@ export function useMailboxActions({
     const label = kind === "delete" ? "削除" : kind === "move" ? "移動" : kind === "read" ? "既読" : "未読";
     // Gmail での付け外し（サーバーと同じ。結果が分からないときに読み直して確かめる）
     const change = kind === "delete" ? labelChangeFor("TRASH") : kind === "move" ? labelChangeFor(destination) : readLabelChange(kind === "read");
-    groups.forEach((accountIds, accountEmail) => {
+    // 1回に送るのは1000件まで（APPLY_CHUNK）。送れなかった分だけを再試行で送り直す（済んだ分は送り直さない）
+    groups.forEach((allIds, accountEmail) => chunkIds(allIds, APPLY_CHUNK).forEach(accountIds => {
       // 「再試行」は同じメールに同じ操作をもう一度送る（画面は移した表示のまま）
       const retry = () => postMailboxChange(kind, accountIds, destination, accountEmail, onFail);
       const payload = kind === "delete"
@@ -229,7 +245,7 @@ export function useMailboxActions({
           onFail?.(accountEmail, accountIds);
           showErrorToast(gmailSyncFailed(label), retry);
         });
-    });
+    }));
   };
 
   // 既読・未読にする（Gmail の UNREAD ラベルの付け外し）。画面はすぐに変え、Gmail にはアカウントごとに1回だけ送る。
@@ -238,11 +254,14 @@ export function useMailboxActions({
   // 自分で「未読にする」を押したメール。開いているチャットの自動の既読で、すぐに既読へ戻さないために覚えておく
   // （チャットを開き直したら忘れる）
   const manualUnreadRef = useRef<Set<string>>(new Set());
-  const applyReadToIds = (ids: string[], read: boolean, account?: string) => {
+  // extra は読み込んでいないメール（チャット単位の操作で集めたもの。account のもの。画面には無いので Gmail にだけ送る）
+  const applyReadToIds = (ids: string[], read: boolean, account?: string, extra: Email[] = []) => {
     const wanted = new Set(ids);
-    const changed = allUniqueEmails
+    const loadedChanged = allUniqueEmails
       .filter(e => wanted.has(e.id) && isTargetCopy(e, account) && !e.id.startsWith("fake-") && !!e.labelIds?.includes("UNREAD") === read)
       .map(e => e.id);
+    const loadedSet = new Set(loadedChanged);
+    const changed = [...loadedChanged, ...extra.filter(e => wanted.has(e.id) && !loadedSet.has(e.id) && !e.id.startsWith("fake-") && !!e.labelIds?.includes("UNREAD") === read).map(e => e.id)];
     if (changed.length === 0) return;
     const changedSet = new Set(changed);
     const update = (e: Email): Email => {
@@ -258,26 +277,55 @@ export function useMailboxActions({
     recordLabelOverrides(labelOverridesRef.current, refs, { UNREAD: !read }, myEmail, Date.now());
     saveLabelOverrides(storage, labelOverridesRef.current, Date.now());
     setEmails(prev => prev.map(update));
-    changed.forEach(id => readInFlightRef.current.add(id));
-    if (!read) changed.forEach(id => manualUnreadRef.current.add(id));
+    loadedChanged.forEach(id => readInFlightRef.current.add(id));
+    if (!read) loadedChanged.forEach(id => manualUnreadRef.current.add(id));
     postMailboxChange(read ? "read" : "unread", changed, undefined, account, (accountEmail, accountIds) => {
       clearLabelOverrides(labelOverridesRef.current, accountIds.map(id => ({ id, accountId: accountEmail })), myEmail, ["UNREAD"]);
       saveLabelOverrides(storage, labelOverridesRef.current, Date.now());
     });
     // 送り終わったら、自動の既読でもう一度送れるようにする
-    setTimeout(() => changed.forEach(id => readInFlightRef.current.delete(id)), 5000);
+    setTimeout(() => loadedChanged.forEach(id => readInFlightRef.current.delete(id)), 5000);
+  };
+
+  // チャット単位の既読／未読・スター・重要・ラベル（README §13.10。2026-12-29 本人指示）：向きは呼ぶ側が表示中の読み込み済みのメールで決める。
+  // 読み込み済みのメールはすぐに画面も変えて Gmail へ送り、そのあとチャットのメール全体（表示範囲の場所のもの。useChatCollect.ts）を集めて、
+  // 読み込んでいない分を Gmail にだけ送る（失敗の戻し・再試行にも入れる）。集められなければ同じ失敗の文と「再試行」（押したら集め直して残りを送る）
+  type ChatLabelOp = { kind: "read"; read: boolean } | { kind: "labels"; selection: Record<string, boolean> };
+  const applyChatLabelOp = (rooms: RoomKeyStr[], op: ChatLabelOp, extra: readonly FindBarBoxKey[]) => {
+    const myEmail = session?.user?.email || "";
+    const loaded = getActionableEmails(rooms, "chat", extra);
+    const applyTo = (ids: string[], account: string, rest: Email[] = []) => {
+      if (op.kind === "read") applyReadToIds(ids, op.read, account, rest);
+      else applyLabelsToIds(ids, op.selection, account, rest);
+    };
+    idsByAccount(loaded).forEach((ids, account) => applyTo(ids, account));
+    const label = op.kind === "read" ? (op.read ? "既読" : "未読") : describeLabelChange(labelChangeFromSelection(op.selection));
+    const rest = async () => {
+      const r = await collectRooms(rooms, extra);
+      if (!r.ok) { showErrorToast(gmailSyncFailed(label), () => { void rest(); }); return; }
+      const unloaded = unloadedOf(r.emails, loaded, myEmail);
+      const byAccount = new Map<string, Email[]>();
+      unloaded.forEach(e => { const a = e.accountId || myEmail; byAccount.set(a, [...(byAccount.get(a) || []), e]); });
+      byAccount.forEach((mails, account) => applyTo(mails.map(e => e.id), account, mails));
+    };
+    void rest();
   };
 
   // 削除のコア処理（TRASH・SENT以外の「移動可能なメール」のみをゴミ箱へ移動）。modal状態に依存しないため、
   // 確認モーダル経由の実行とほかのフックの両方から呼べる
-  const applyDeleteToIds = (ids: string[], account?: string) => {
-    const deleteEmails = allUniqueEmails.filter((e) => ids.includes(e.id) && isTargetCopy(e, account));
+  // extra は読み込んでいないメール（チャット単位の操作で集めたもの。account のもの。画面には無いので Gmail にだけ送る）
+  const applyDeleteToIds = (ids: string[], account?: string, extra: Email[] = []) => {
+    const wanted = new Set(ids);
+    const loaded = allUniqueEmails.filter((e) => wanted.has(e.id) && isTargetCopy(e, account));
+    const loadedIds = new Set(loaded.map(e => e.id));
+    const deleteEmails = [...loaded, ...extra.filter(e => wanted.has(e.id) && !loadedIds.has(e.id) && !e.id.startsWith("fake-"))];
     // ゴミ箱にないメール（送ったメールも 2026-12-14 から削除できる。isActionBoxRestricted と同じ）
-    const trashIds = deleteEmails.filter(e => !isActionBoxRestricted("delete", getFindBarBoxKey(e))).map(e => e.id);
+    const trashIds = [...new Set(deleteEmails.filter(e => !isActionBoxRestricted("delete", getFindBarBoxKey(e))).map(e => e.id))];
     if (trashIds.length === 0) return;
+    const trashSet = new Set(trashIds);
     try {
       const applyTrashLabels = (e: Email): Email => {
-        if (trashIds.includes(e.id) && isTargetCopy(e, account)) {
+        if (trashSet.has(e.id) && isTargetCopy(e, account)) {
           const newLabels = (e.labelIds || []).filter((l: string) => l !== "INBOX" && l !== "SPAM");
           if (!newLabels.includes("TRASH")) newLabels.push("TRASH");
           return { ...e, labelIds: newLabels };
@@ -287,7 +335,7 @@ export function useMailboxActions({
 
       // 最新の一覧に当てる（moveOnScreen と同じ）
       setEmails(prev => prev.map(applyTrashLabels));
-      setRevealedCrossPrompts(prev => prev.filter(id => !trashIds.includes(id)));
+      setRevealedCrossPrompts(prev => prev.filter(id => !trashSet.has(id)));
 
       postMailboxChange("delete", trashIds, undefined, account);
     } catch (e) { logError("delete", {}, e); }
@@ -363,10 +411,13 @@ export function useMailboxActions({
 
   // メールのアーカイブ（Gmail の「アーカイブ」と同じ。受信箱・迷惑メール・ゴミ箱から外す）。その1通だけを動かし、チャットは一覧に残る。
   // アーカイブ済みのメールは対象にしない（isActionBoxRestricted と同じ決まり。送ったメールは純正と同じく受信箱から外すだけで送信済みに残る）。
-  const applyArchiveToIds = (ids: string[], account?: string) => {
+  // extra は読み込んでいないメール（チャット単位の操作で集めたもの。account のもの。画面には無いので Gmail にだけ送る）
+  const applyArchiveToIds = (ids: string[], account?: string, extra: Email[] = []) => {
     const wanted = new Set(ids);
-    const targets = allUniqueEmails
-      .filter(e => wanted.has(e.id) && isTargetCopy(e, account) && !isActionBoxRestricted("archive", getFindBarBoxKey(e)))
+    const loaded = allUniqueEmails.filter(e => wanted.has(e.id) && isTargetCopy(e, account));
+    const loadedIds = new Set(loaded.map(e => e.id));
+    const targets = [...loaded, ...extra.filter(e => wanted.has(e.id) && !loadedIds.has(e.id) && !e.id.startsWith("fake-"))]
+      .filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e)))
       .map(e => e.id);
     if (targets.length > 0) applyMoveToIds([{ ids: [...new Set(targets)], destination: "ARCHIVE", account }]);
   };
@@ -451,7 +502,13 @@ export function useMailboxActions({
   // fromSelection のときだけ、確認なしの操作のあとに選択の履歴を1つ戻して選択を終える（行からは選択モードに入っていないので戻さない）
   const runAction = (targetMode: "chat" | "msg", act: string, targets: string[], fromSelection: boolean) => {
     const done = () => { if (fromSelection) safeBack(); };
-    if (act === "star" || act === "unstar") {
+    if (targetMode === "chat" && (act === "star" || act === "unstar" || act === "important" || act === "unimportant")) {
+      // チャットのスター・重要マーク：表示範囲のそのチャットのメールすべて（読み込んでいないものも。applyChatLabelOp）。確認は出さない
+      const label = act === "star" || act === "unstar" ? STARRED_LABEL_ID : IMPORTANT_LABEL_ID;
+      applyChatLabelOp(targets as RoomKeyStr[], { kind: "labels", selection: { [label]: act === "star" || act === "important" } }, chatScopeExtra);
+      done();
+      return;
+    } else if (act === "star" || act === "unstar") {
       // メッセージのスター。確認は出さずにすぐ行う（純正 Gmail と同じ。外すときも）。モーダルを開いていないので、選択の履歴を1つだけ戻して選択を終える
       applyStarToIds(targets, act === "star");
       done();
@@ -463,7 +520,8 @@ export function useMailboxActions({
       return;
     } else if (act === "labels") {
       // メッセージのユーザーのラベルを選ぶ画面（スター・重要マークはアクションバーのボタン）。適用で選択も終える（exitAfterAction）
-      setModal({ type: "label_edit", targetMode: "msg", targets });
+      // チャットは、表示範囲のそのチャットのメールすべてに当てる（初期の状態は表示中の読み込み済みのメール。LabelEditModal）
+      setModal({ type: "label_edit", targetMode, targets });
     } else if (act === "pin") {
       // チャットのピン留め。確認は出さずにすぐ行う（一覧の上に固定するだけ）
       applyPinToRooms(targets as RoomKeyStr[]);
@@ -476,17 +534,22 @@ export function useMailboxActions({
       return;
     } else if (act === "unarchive") {
       // チャットはフィルターも消してすべて戻す確認、メール（アーカイブタブ）はそのメールだけ戻す確認（2026-12-17）
+      if (targetMode === "chat") resetCollection();
       setModal({ type: "confirm_unarchive", targetMode, targets });
     } else if (act === "archive") {
       // チャットも削除と同じく、場所ごとの選択画面から確認へ進む（2026-12-25 本人指示）
+      // チャットの件数は、場所の選択の画面で表示範囲のそのチャットのメール全体を集めて数える（前の操作の収集は使わない）
+      if (targetMode === "chat") resetCollection();
       setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets, action: "archive" });
     } else if (act === "delete") {
+      if (targetMode === "chat") resetCollection();
       setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets, action: "delete" });
     } else if (act === "move") {
+      if (targetMode === "chat") resetCollection();
       setModal({ type: "categorized_action_select", targetMode: targetMode as ModalTargetMode, targets, action: "move" });
     } else if (act === "read" || act === "unread") {
-      // 確認の画面は出さずにすぐ行う（いつでも戻せる操作のため）。チャットなら、そのチャットに表示されているメールすべて（チャットのアカウントごとに送る）
-      if (targetMode === "chat") idsByAccount(getActionableEmails(targets, targetMode)).forEach((ids, account) => applyReadToIds(ids, act === "read", account));
+      // 確認の画面は出さずにすぐ行う（いつでも戻せる操作のため）。チャットなら、表示範囲のそのチャットのメールすべて（読み込んでいないものも。applyChatLabelOp）
+      if (targetMode === "chat") applyChatLabelOp(targets as RoomKeyStr[], { kind: "read", read: act === "read" }, chatScopeExtra);
       else applyReadToIds(targets, act === "read");
       // モーダルを開いていないので、選択の履歴を1つだけ戻して選択を終える（exitAfterAction はモーダルの分まで戻り、ページから出てしまう）
       done();
@@ -548,7 +611,7 @@ export function useMailboxActions({
   };
 
   return {
-    applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, runConfirmedAction, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
+    applyArchiveToIds, applyStarToIds, applyLabelsToIds, applyChatLabelOp, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, runConfirmedAction, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
     enterSelectionMode, exitSelectionMode, handleMenuBarClick, runChatAction, runMessageSwipeAction, handleBackgroundClick, toggleSelection,
   };
 }

@@ -584,9 +584,14 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
   // タブごとの向き（2026-12-17）：アーカイブタブでは常に「アーカイブ解除」、ゴミ箱タブでは「削除」を押せない
   const tabState = actionBarTabState(app.state.activeChatTab, allChatsArchived);
 
-  // 既読・未読にする対象（チャットなら、そのチャットに表示されているメールすべて）。すべて既読なら「未読にする」になる
-  const readTargets: Email[] = isAnySelection && hasItems ? app.actions.getActionableEmails(selectedIds, isChat ? "chat" : "msg") : [];
+  // 既読・未読にする対象（チャットなら、そのチャットに表示されているメールすべて）。すべて既読なら「未読にする」になる。
+  // チャットは向きをこの読み込み済みのメールで決め、当てるのは表示範囲のそのチャットのメール全体なので、読み込み済みのメールが無くても押せる（2026-12-29 本人指示）
+  const readTargets: Email[] = isAnySelection && hasItems ? app.actions.getActionableEmails(selectedIds, isChat ? "chat" : "msg", isChat ? app.actions.chatScopeExtra : []) : [];
   const allRead = readTargets.length > 0 && readTargets.every((e) => !e.labelIds?.includes("UNREAD"));
+  // チャットのスター・重要マーク（表示中の読み込み済みのメールがすべて付いていれば「スター解除」「重要解除」）
+  const chatMails = isChat ? readTargets.filter(e => !e.id.startsWith("fake-")) : [];
+  const chatsStarred = allStarred(chatMails);
+  const chatsImportant = allImportant(chatMails);
 
 
   return (
@@ -671,8 +676,8 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
 
       {/* 既読 / 未読（Gmail の既読と同じ。選んだものがすべて既読なら「未読」になる）。Gmail と既読を同期しているときだけ出す（2026-12-21 本人指示。lib/readSync.ts） */}
       {isReadSyncOn(app.state.commonMailSettings) && <button
-        onClick={() => { if (readTargets.length > 0) handleMenuBarClick(`${modePrefix}_${allRead ? "unread" : "read"}`); }}
-        className={`${getBtnClass("read")} ${readTargets.length === 0 ? "opacity-30 pointer-events-none grayscale" : ""}`}
+        onClick={() => { if (isChat || readTargets.length > 0) handleMenuBarClick(`${modePrefix}_${allRead ? "unread" : "read"}`); }}
+        className={`${getBtnClass("read")} ${!isChat && readTargets.length === 0 ? "opacity-30 pointer-events-none grayscale" : ""}`}
       >
         {renderLabel(allRead ? "未読" : "既読", <ReadIcon className={iconSize} />, true)}
       </button>}
@@ -681,9 +686,21 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
           メッセージのピン留めは 2026-12-13 にスターへ一本化し、2026-12-20 に一度戻したが同日の本人指示で完全に廃止）と、ラベル（Gmail のユーザーのラベルを選ぶ画面 label_edit を開く）。
           スター・重要マークは 2026-12-20 本人指示でラベルの画面から独立させ、検索結果のバーと同じボタンにした */}
       {isChat ? (
-        <button onClick={() => handleMenuBarClick(`${modePrefix}_${allPinned ? "unpin" : "pin"}`)} className={getBtnClass("pin")}>
-          {renderLabel(allPinned ? "ピン解除" : "ピン留め", <PinIcon className={iconSize} />, true)}
-        </button>
+        <>
+          <button onClick={() => handleMenuBarClick(`${modePrefix}_${allPinned ? "unpin" : "pin"}`)} className={getBtnClass("pin")}>
+            {renderLabel(allPinned ? "ピン解除" : "ピン留め", <PinIcon className={iconSize} />, true)}
+          </button>
+          {/* チャットのスター・重要マーク・ラベル（表示範囲のそのチャットのメールすべてに当てる。メールの選択と同じ並び。2026-12-29 本人指示） */}
+          <button onClick={() => handleMenuBarClick(`${modePrefix}_${chatsStarred ? "unstar" : "star"}`)} className={getBtnClass("star")}>
+            {renderLabel(chatsStarred ? "スター解除" : "スター", <StarIcon className={iconSize} filled={chatsStarred} />, true)}
+          </button>
+          <button onClick={() => handleMenuBarClick(`${modePrefix}_${chatsImportant ? "unimportant" : "important"}`)} className={getBtnClass("star")}>
+            {renderLabel(chatsImportant ? "重要解除" : "重要", <ImportantIcon className={iconSize} filled={chatsImportant} />, true)}
+          </button>
+          <button onClick={() => handleMenuBarClick(`${modePrefix}_labels`)} className={getBtnClass("star")}>
+            {renderLabel("ラベル", <LabelIcon className={iconSize} />, true)}
+          </button>
+        </>
       ) : (
         <>
           <button onClick={() => handleMenuBarClick(`${modePrefix}_${msgsStarred ? "unstar" : "star"}`)} className={`${getBtnClass("star")} ${noStarTarget ? "opacity-30 pointer-events-none grayscale" : ""}`}>

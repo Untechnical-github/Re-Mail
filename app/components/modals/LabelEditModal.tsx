@@ -6,26 +6,41 @@ import { labelState, cycleLabelPending, displayedLabelState, selectableLabels, c
 import { LabelChoiceList, NewLabelInput } from "./shared";
 import { LOADING } from "../../lib/loadRetry";
 import { Button, LoadFailed, SheetFooter, SheetHeader } from "../kit";
+import { type RoomKeyStr, decodeRoomKey } from "../../lib/roomKey";
+import type { FindBarBoxKey } from "../../lib/filterMatch";
 
 // メッセージの Gmail のユーザーのラベルを付け外しする画面（README §14.6 の label_edit）。
 // スター・重要マークは 2026-12-20 本人指示でこの画面から外し、アクションバーのボタンにした。
 // アクションバーの「ラベル」から開く。選んだメッセージすべてに当て、一部だけ付いているものは「−」で出し、押して揃える
 // （一部だけ → 全部 → 無し → 元のまま）。新しいラベルの名前を打っておくと、「適用」でそのラベルを作って付ける。「適用」で Gmail に送る（applyLabelsToIds。画面は先に変え、失敗したら戻す）。
 // ユーザーのラベルはアカウントごとなので、選んだメッセージのアカウントごとに分けて出す
+const roomAccount = (r: RoomKeyStr) => { try { return decodeRoomKey(r).accountEmail; } catch { return ""; } };
+
+// チャットを選んだとき（2026-12-29 本人指示）は、初期の状態は表示中の読み込み済みのメール、適用は表示範囲のそのチャットのメールすべて（applyChatLabelOp）
 export function LabelEditModal({ app, modal }: { app: MailAppHook; modal: NonNullable<ModalState> }) {
-  const { messageCopy, safeBack, exitAfterAction } = app.actions;
-  const emails = useMemo(() => modal.targets.map(id => messageCopy(id)).filter((e): e is Email => !!e && !e.id.startsWith("fake-")), [modal.targets, messageCopy]);
-  return <LabelEditor app={app} emails={emails} onApplied={exitAfterAction} onCancel={() => safeBack()} />;
+  const { messageCopy, safeBack, exitAfterAction, getActionableEmails, chatScopeExtra } = app.actions;
+  const isChat = modal.targetMode === "chat";
+  const emails = useMemo(() => (isChat
+    ? getActionableEmails(modal.targets, "chat", chatScopeExtra).filter(e => !e.id.startsWith("fake-"))
+    : modal.targets.map(id => messageCopy(id)).filter((e): e is Email => !!e && !e.id.startsWith("fake-"))),
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたときの対象で決める（関数は描画ごとに作り直されるため入れない）
+  [modal.targets, isChat]);
+  return <LabelEditor app={app} emails={emails} rooms={isChat ? modal.targets as RoomKeyStr[] : undefined} extra={chatScopeExtra} onApplied={exitAfterAction} onCancel={() => safeBack()} />;
 }
 
 // ラベルを選ぶ中身（モーダルの枠なし）。トークの選択（LabelEditModal）と、検索結果の選択（SearchModal）で共通に使う。
 // emails は対象のメール（アカウント付き）。適用したら onApplied、キャンセルなら onCancel。
 // inSheet は SubSheet の中（検索結果の選択）：見出しはシートの側に任せる。どちらも適用は中央（SheetFooter。やめるときは見出しの ←。README §14.1 の見出し・フッターの決まり）
-export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false }: { app: MailAppHook; emails: Email[]; onApplied: () => void; onCancel: () => void; inSheet?: boolean }) {
+// rooms を渡したとき（チャットの選択）は、emails は表示中の読み込み済みのメール（初期の状態）で、適用はそのチャットのメール全体（表示範囲の場所 extra。applyChatLabelOp）。
+// アカウントはチャットのアカウント（読み込み済みのメールが無くても出す）
+export function LabelEditor({ app, emails, rooms, extra = [], onApplied, onCancel, inSheet = false }: {
+  app: MailAppHook; emails: Email[]; rooms?: RoomKeyStr[]; extra?: FindBarBoxKey[]; onApplied: () => void; onCancel: () => void; inSheet?: boolean;
+}) {
   const { labelsByAccount } = app.state;
-  const { applyLabelsToIds, loadLabels, createLabel } = app.actions;
+  const { applyLabelsToIds, applyChatLabelOp, loadLabels, createLabel } = app.actions;
   const myEmail = app.auth?.session?.user?.email || "";
-  const accounts = useMemo(() => [...new Set(emails.map(e => e.accountId || myEmail))], [emails, myEmail]);
+  const accounts = useMemo(() => [...new Set([...emails.map(e => e.accountId || myEmail), ...(rooms || []).map(roomAccount).filter(Boolean)])], [emails, rooms, myEmail]);
+  const hasTarget = emails.length > 0 || (rooms || []).length > 0;
   // 変える予定（ラベル ID → 付けるなら true）。ラベルはアカウントごとなので、アカウントごとに分ける
   const [pendingByAccount, setPendingByAccount] = useState<Record<string, Record<string, boolean | undefined>>>({});
 
@@ -50,7 +65,7 @@ export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false 
   // 使えない名前の新しいラベルがあれば適用できない（押してからの文は出さない。2026-12-28 本人指示。同じ名前のラベルがあればそれを付ける）
   const invalidNew = Object.values(newNames).some(n => !!n.trim() && !cleanLabelName(n));
   const apply = async () => {
-    if (busy || !changed || invalidNew || emails.length === 0) return;
+    if (busy || !changed || invalidNew || !hasTarget) return;
     setBusy(true);
     // 先に、名前を打ったアカウントのラベルを作る。1つでも作れなかったら、ほかの付け外しも送らずに画面に残す（理由を入力欄の下に出す。
     // 作れた分は付ける予定に入れて入力を消すので、もう一度「適用」を押しても二重に作らない）
@@ -75,7 +90,9 @@ export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false 
       const ids = emails.filter(e => (e.accountId || myEmail) === account).map(e => e.id);
       const selection: Record<string, boolean> = {};
       for (const [id, v] of Object.entries(withCreated[account] || {})) if (v !== undefined) selection[id] = v;
-      if (Object.keys(selection).length > 0) applyLabelsToIds(ids, selection, account);
+      if (Object.keys(selection).length === 0) continue;
+      if (rooms) applyChatLabelOp(rooms.filter(r => roomAccount(r) === account), { kind: "labels", selection }, extra);
+      else applyLabelsToIds(ids, selection, account);
     }
     setBusy(false);
     onApplied();
@@ -106,7 +123,7 @@ export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false 
           );
         })}
       </div>
-      <SheetFooter><Button onClick={() => { void apply(); }} disabled={busy || !changed || invalidNew || emails.length === 0}>{busy ? "ラベルを作成中…" : "適用"}</Button></SheetFooter>
+      <SheetFooter><Button onClick={() => { void apply(); }} disabled={busy || !changed || invalidNew || !hasTarget}>{busy ? "ラベルを作成中…" : "適用"}</Button></SheetFooter>
     </div>
   );
 }

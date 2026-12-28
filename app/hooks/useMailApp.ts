@@ -48,6 +48,7 @@ import { useFindBar } from "./useFindBar";
 import { useRooms } from "./useRooms";
 import { useChatList } from "./useChatList";
 import { useChatArchive } from "./useChatArchive";
+import { useChatCollect } from "./useChatCollect";
 import { archivedRoomsOf, archivedRoomsFromFilters, isChatArchiveRule, type ArchiveFilterInfo } from "../lib/chatArchive";
 import { loadFailed } from "../lib/loadRetry";
 import { enqueueRelogin, RELOGIN_FLAG_KEY, type ReloginReason, type ReloginRequest } from "../lib/relogin";
@@ -78,6 +79,7 @@ import { ownAddressList, senderChoices, visibleSenderChoices, sendAsLoadStatus, 
 import { parseAddress } from "../lib/mime";
 import { ACCOUNT_TAB_STORAGE_KEY, ALL_ACCOUNT_TAB, CHAT_LIST_SCROLL_SELECTOR, accountOfTab, accountTabList, sameAccount, actionTabOf, canSwitchAccountTab, isAccountInTab, isRoomShownInTab, parseAccountTabKey, resolveAccountTab, roomTabKey } from "../lib/accountTabs";
 import { isShownEmail, resolveBoxes, boxDisplayMode, type BoxesResolver } from "../lib/visibleBoxes";
+import { extraBoxesOf } from "../lib/chatCollect";
 import { getFindBarBoxKey } from "../lib/filterMatch";
 import { MOUSE_QUERY } from "../lib/selectionInput";
 
@@ -1385,9 +1387,17 @@ export function useMailApp() {
   }, [pendingReply, selectedSender, draftReadyRoom]);
 
 
+  // チャット単位の操作の対象（表示範囲のそのチャットのメール全体）を集める（useChatCollect.ts・lib/chatCollect.ts）。
+  // 一覧・トークで始めた操作は、アーカイブ・迷惑メール・ゴミ箱のタブならその場所も表示範囲に入れる
+  const chatScopeExtra = extraBoxesOf([activeChatTab]);
+  const { collectRooms, collectionFor, startCollection, resetCollection } = useChatCollect({
+    session, groupedEmails, allUniqueEmails, chatConfigsRef, getRoomAddress, getGroupMembers, ownBookFor, visibleBoxes, revealedCrossPrompts,
+    normalizeMail: (e, account) => normalizeAliasReceived(e, account, ownAddressesFor(account), receivingAddresses(ownBookFor(account))),
+  });
+
   // 選択したチャット・メールへの操作と、開いたら既読にする は useMailboxActions.ts
   const {
-    applyArchiveToIds, applyStarToIds, applyLabelsToIds, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, runConfirmedAction, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
+    applyArchiveToIds, applyStarToIds, applyLabelsToIds, applyChatLabelOp, executeResetSelection, renameChat, getActionableEmails, applyReadToIds, applyDeleteToIds, runConfirmedAction, executeConfirmedAction, applyMoveToIds, moveOnScreen, executeBatchMove, messageCopy,
     enterSelectionMode, exitSelectionMode, handleMenuBarClick, runChatAction, runMessageSwipeAction, handleBackgroundClick, toggleSelection,
   } = useMailboxActions({
     session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, labelOverridesRef,
@@ -1396,6 +1406,7 @@ export function useMailApp() {
     showErrorToast, commonMailSettings, emailModal,
     selectionMode, setSelectionMode, selectedIds, setSelectedIds, setModal, hasPushedSelectRef, emailsRef, fetchChatCrossbox, safeBack,
     requestRelogin: (a, r) => { void requestRelogin(a, r); },
+    chatScopeExtra, collectRooms, resetCollection,
   });
 
   // チャットのアーカイブ／解除（Gmail のアーカイブ＋Gmail のフィルター）は useChatArchive.ts
@@ -1525,7 +1536,7 @@ export function useMailApp() {
       jumpToSearchResult, applyFindBar, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
       loadVacation: gmailSettings.loadVacation, saveVacation: gmailSettings.saveVacation, saveSendAs: gmailSettings.saveSendAs,
-      setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, renameLabel, deleteLabel, applyLabelsToIds,
+      setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, renameLabel, deleteLabel, applyLabelsToIds, applyChatLabelOp, chatScopeExtra, collectionFor, startCollection, resetCollection,
       ensureContactTabMembers,
       contactMemberKey: contactGroups.contactMemberKey, loadContactGroups: contactGroups.loadContactGroups, loadContactMembers: contactGroups.loadContactMembers, searchContacts: contactGroups.searchContacts, loadContactCandidates: contactGroups.loadContactCandidates,
       createContactGroup: contactGroups.createContactGroup, renameContactGroup: contactGroups.renameContactGroup, deleteContactGroup: contactGroups.deleteContactGroup, modifyContactMembers: contactGroups.modifyContactMembers,

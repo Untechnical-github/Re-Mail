@@ -68,8 +68,8 @@ describe("isChatActionRestricted / chatRowActions", () => {
     expect(chatRowActions({ emails: [inbox], readTargets: [inbox], pinned: false, archived: false })).toEqual({ pin: "pin", archive: "archive", read: "unread", canDelete: true, canMove: true });
     expect(chatRowActions({ emails: [unread], readTargets: [inbox, unread], pinned: true, archived: true })).toMatchObject({ pin: "unpin", archive: "unarchive", read: "read" });
   });
-  it("既読／未読にするメールが無ければ押せない（null）", () => {
-    expect(chatRowActions({ emails: [], readTargets: [], pinned: false, archived: false }).read).toBeNull();
+  it("読み込み済みの表示中のメールが無くても押せる（読み込んでいないメールにも当てる。向きは「既読」。2026-12-29 本人指示）", () => {
+    expect(chatRowActions({ emails: [], readTargets: [], pinned: false, archived: false }).read).toBe("read");
   });
 });
 
@@ -197,7 +197,7 @@ describe("chatSwipeAct（横スライドでチャットの操作）", () => {
     expect(chatSwipeAct("none", base)).toBeNull();
     expect(chatSwipeAct("read", base)).toBe("read");
     expect(chatSwipeAct("read", { ...base, emails: [read], readTargets: [read] })).toBe("unread");
-    expect(chatSwipeAct("read", { ...base, readTargets: [] })).toBeNull();
+    expect(chatSwipeAct("read", { ...base, readTargets: [] })).toBe("read");
   });
   it("ピン留め：留めてあれば外す", () => {
     expect(chatSwipeAct("pin", base)).toBe("pin");

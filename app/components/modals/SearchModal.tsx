@@ -28,6 +28,8 @@ import { useNavSwipe } from "../../hooks/useNavSwipe";
 import { useWheelSlide } from "../../hooks/useWheelSlide";
 import { effectiveSwipeMode } from "../../lib/uiPrefs";
 import { LabelEditor } from "./LabelEditModal";
+import { extraBoxesOf } from "../../lib/chatCollect";
+import { STARRED_LABEL_ID } from "../../lib/gmailLabels";
 import { Avatar, Button, CHOICE_HIT, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, StepSheet, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { CategorizedActionSelect } from "./CategorizedActionSelect";
@@ -642,7 +644,9 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const chosenMails = selectedEmails(selected, allUniqueEmails, mainEmail);
   // 選んだチャット（まだ結果にあるもの）と、そのチャットに表示されているメール（チャットの操作の対象。一覧のアクションバーと同じ getActionableEmails）
   const chosenRooms = [...selectedRooms] as RoomKeyStr[];
-  const roomEmails: Email[] = kind === "room" ? app.actions.getActionableEmails(chosenRooms, "chat") : [];
+  // 検索で場所（条件の場所・場所のタブ）を指定していれば、その場所もチャットの操作の表示範囲に入れる（lib/chatCollect.ts。2026-12-29 本人指示）
+  const searchExtra = extraBoxesOf([...(applied?.boxes || []), ...(applied?.tabs || [])]);
+  const roomEmails: Email[] = kind === "room" ? app.actions.getActionableEmails(chosenRooms, "chat", searchExtra) : [];
   // 移動・削除・既読の対象のメール（チャットを選んだときはそのチャットのメール）
   const chosen: Email[] = kind === "room" ? roomEmails : chosenMails;
   const allPinned = chosenRooms.length > 0 && chosenRooms.every(r => !!chatConfigs[r]?.isPinned);
@@ -690,14 +694,21 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     chosenRooms.forEach(r => app.actions.updateChatConfigByRoomKey(r, { isPinned: act === "pin" }));
     clearSelection();
   };
-  const startRoomFlow = (action: "archive" | "unarchive" | "delete" | "move") =>
+  const startRoomFlow = (action: "archive" | "unarchive" | "delete" | "move") => {
+    // 件数は場所の選択・解除の確認の画面で、表示範囲のそのチャットのメール全体を集めて数える（前の操作の収集は使わない）
+    app.actions.resetCollection();
     startFlow(action === "unarchive" ? { type: "confirm_unarchive", targetMode: "chat", targets: chosenRooms }
       : { type: "categorized_action_select", targetMode: "chat", targets: chosenRooms, action });
+  };
   const readSyncOn = isReadSyncOn(app.state.commonMailSettings);
+  // チャットの既読・スター・重要：向きは表示中の読み込み済みのメールで決め、表示範囲のそのチャットのメールすべてに当てる（applyChatLabelOp。一覧のアクションバーと同じ）
   const runRoomRead = () => {
-    const read = !allRead(roomEmails);
-    // アカウントごとに送る（bulkTargets が既にその状態のメールを外す）
-    bulkTargets(read ? "read" : "unread", roomEmails, mainEmail).forEach((ids, account) => app.actions.applyReadToIds(ids, read, account));
+    app.actions.applyChatLabelOp(chosenRooms, { kind: "read", read: !allRead(roomEmails) }, searchExtra);
+    clearSelection();
+  };
+  const roomMails = roomEmails.filter(e => !e.id.startsWith("fake-"));
+  const runRoomLabel = (label: string, on: boolean) => {
+    app.actions.applyChatLabelOp(chosenRooms, { kind: "labels", selection: { [label]: on } }, searchExtra);
     clearSelection();
   };
   // 返信・転送：メール1件のときだけ。転送は宛先選択の画面（トークのアクションバーと同じ）、返信はそのメールのチャットを開いて返信先に決める
@@ -720,7 +731,6 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     const keys = isRoom ? shownSections.flatMap(r => r.rooms.map(i => i.room as string)) : visibleEmails.map(e => mailIdentity(e, mainEmail));
     const uniqueKeys = [...new Set(keys)];
     const n = isRoom ? chosenRooms.length : chosenMails.length;
-    const roomEmailsN = chosen.length;
     // すでにその状態（送信直後の仮 ID だけなど）で対象が0件の操作はグレーアウトする
     const noTarget = (action: Exclude<SearchBulkAction, "archive" | "delete" | "move">) => bulkCount(bulkTargets(action, chosen, mainEmail)) === 0;
     return (
@@ -736,8 +746,12 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
               {/* チャット：一覧のアクションバーと同じ並び（名前変更は1件） */}
               <ActionBarButton plain label="名前の変更" icon={<RenameIcon className={ACTION_BAR_ICON} />} disabled={!oneRoom} onClick={() => { if (oneRoom) { setRenameValue(app.actions.roomDisplayName(oneRoom as RoomKeyStr)); setBulkPanel("rename"); } }} />
               {/* 既読・未読は Gmail と既読を同期しているときだけ（一覧のアクションバーと同じ。lib/readSync.ts） */}
-              {readSyncOn && <ActionBarButton label={allRead(roomEmails) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} disabled={roomEmailsN === 0} onClick={runRoomRead} />}
+              {readSyncOn && <ActionBarButton label={allRead(roomEmails) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} onClick={runRoomRead} />}
               <ActionBarButton label={allPinned ? "ピン解除" : "ピン留め"} icon={<PinIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runRoomAction(allPinned ? "unpin" : "pin")} />
+              {/* スター・重要・ラベル（メールの選択と同じ並び。表示範囲のそのチャットのメールすべてに当てる。2026-12-29 本人指示） */}
+              <ActionBarButton label={allStarred(roomMails) ? "スター解除" : "スター"} icon={<StarIcon className={ACTION_BAR_ICON} filled={allStarred(roomMails)} />} count={n} onClick={() => runRoomLabel(STARRED_LABEL_ID, !allStarred(roomMails))} />
+              <ActionBarButton label={allImportant(roomMails) ? "重要解除" : "重要"} icon={<ImportantIcon className={ACTION_BAR_ICON} filled={allImportant(roomMails)} />} count={n} onClick={() => runRoomLabel(IMPORTANT_LABEL_ID, !allImportant(roomMails))} />
+              <ActionBarButton label="ラベル" icon={<LabelIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel("labels")} />
               <ActionBarButton label="移動" icon={<FolderIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => startRoomFlow("move")} />
               <ActionBarButton label={allArchived ? "アーカイブ解除" : "アーカイブ"} icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => startRoomFlow(allArchived ? "unarchive" : "archive")} />
               <ActionBarButton label="削除" icon={<TrashIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => startRoomFlow("delete")} />
@@ -860,6 +874,10 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       {/* 選んだメールのラベル（トークの「ラベル」と同じ中身。LabelEditor。適用は右下） */}
       <SubSheet open={bulkPanel === "labels" && kind === "mail" && chosen.length > 0} onClose={() => setBulkPanel("none")} label="ラベル" bare>
         <LabelEditor app={app} emails={chosen.filter(e => !e.id.startsWith("fake-"))} inSheet onApplied={() => { setBulkPanel("none"); setSelected(new Set()); }} onCancel={() => setBulkPanel("none")} />
+      </SubSheet>
+      {/* 選んだチャットのラベル（同じ LabelEditor。初期の状態は表示中の読み込み済みのメール、適用は表示範囲のそのチャットのメールすべて） */}
+      <SubSheet open={bulkPanel === "labels" && kind === "room" && chosenRooms.length > 0} onClose={() => setBulkPanel("none")} label="ラベル" bare>
+        <LabelEditor app={app} emails={roomMails} rooms={chosenRooms} extra={searchExtra} inSheet onApplied={clearSelection} onCancel={() => setBulkPanel("none")} />
       </SubSheet>
       {/* 選んだメールの転送：宛先を選ぶ（見出しの ←／×、下の転送が常に見える） */}
       {forwardMsg && (
