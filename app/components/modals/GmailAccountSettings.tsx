@@ -40,7 +40,6 @@ function SendAsForm({ app, account, sendAs, onBack }: { app: MailAppHook; accoun
   });
   const save = async () => {
     setBusy(true);
-    let failed = false;
     for (const s of changed) {
       const d = draftOf(s); const o = savedOf(s);
       const patch: { displayName?: string; signature?: string } = {};
@@ -51,13 +50,11 @@ function SendAsForm({ app, account, sendAs, onBack }: { app: MailAppHook; accoun
         setSaved(prev => ({ ...prev, [s.sendAsEmail]: { name: d.name.trim(), sig: d.sig } }));
         setErrors(prev => { const next = { ...prev }; delete next[s.sendAsEmail]; return next; });
       } else {
-        failed = true;
         setErrors(prev => ({ ...prev, [s.sendAsEmail]: r.message }));
         app.actions.showErrorToast(r.message);
       }
     }
     setBusy(false);
-    if (!failed) app.actions.showInfoToast("保存しました");
   };
   return (
     <SheetPage title="名前と署名" onBack={onBack}
@@ -102,7 +99,7 @@ function VacationForm({ app, account, initial, onBack }: { app: MailAppHook; acc
     setBusy(true);
     const r = await app.actions.saveVacation(account, settings, saved.bodyText);
     setBusy(false);
-    if (r.ok) { setSaved(settings); setError(null); app.actions.showInfoToast("保存しました"); }
+    if (r.ok) { setSaved(settings); setError(null); }
     else { setError(r.message); app.actions.showErrorToast(r.message); }
   };
   return (

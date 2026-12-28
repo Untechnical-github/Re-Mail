@@ -27,7 +27,7 @@ export function useChatNavigation({
   session, isMobile, setEmails, emailsRef, selectedSender, setSelectedSender, groupedEmails, chatConfigs, chatConfigsRef, activeChatTab, getRoomAddress, updateChatConfig,
   setModal, setSelectionMode, setSelectedIds, hasPushedSelectRef, setFindBarOpen, setFindBarKeyword, setFindBarMatchIndex, hasPushedFindBarRef, chatCacheRef, chatCacheLimitRef, chatNextPageTokenRef, setChatNextPageToken, groupMemberTokensRef,
   setMsgStatusMessage, fetchCrossboxForRoom, fetchChatCrossbox, addDraftChat, presetRecipients, carryDraftRef, currentCompose, insertedSignatureRef,
-  replyAttachments, replyToMessage, setReplyToMessage, replySubject, setReplySubject, recipients, showInfoToast,
+  replyAttachments, replyToMessage, setReplyToMessage, replySubject, setReplySubject, recipients,
 }: {
   session: Session | null;
   isMobile: boolean;
@@ -68,7 +68,6 @@ export function useChatNavigation({
   replySubject: string;
   setReplySubject: SetState<string>;
   recipients: ComposeRecipient[] | null;
-  showInfoToast: (message: string | null, durationMs?: number) => void;
 }) {
   // メッセージ画面の「＜」・左端スワイプ・ナビバーのホーム用。履歴を1つ戻すだけだと、
   // 検索バー・選択モードの履歴や、重なった #chat の履歴を消費するだけで画面が変わらず、
@@ -289,7 +288,6 @@ export function useChatNavigation({
     if (!dest.existing) addDraftChat(dest.room);
     // PCも openChat がモーダルの記録をチャットの記録に置き換える（lib/pcChatHistory.ts）
     await openChat(dest.room, { replaceHistory: cameFromModal });
-    showInfoToast(`差出人を ${targetOwn} に切り替えました`, 2500);
   };
 
   return { safeBack, backToChatList, exitChat, closeChat, exitAfterAction, openChat, resolveDirectRoom, createOrOpenChat, switchSendAccount };

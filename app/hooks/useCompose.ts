@@ -172,7 +172,6 @@ export function useCompose({
     };
     if (!dest.existing) addDraftChat(dest.room);
     await openChat(dest.room);
-    showInfoToast(`${displayRecipientName(target)}とのチャットに移りました`, 2500);
   };
 
   // 今のチャットの相手が宛先から外れるときの確認（「外す確認」と「移る確認」を分けず、この1つだけ出す）

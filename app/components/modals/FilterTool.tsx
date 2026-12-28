@@ -308,13 +308,10 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
         setSavePhase("saving");
         const saved = await saveFilterOnly(account, filter);
         if (!saved) return;
-        if (ids === null) {
-          app.actions.showInfoToast("フィルターを保存しました", 3000);
-        } else {
+        if (ids !== null) {
           setSavePhase("applying");
           const applied = await app.actions.applyToExistingMail(account, ids, saved.action);
           if (!applied.ok) app.actions.showErrorToast("既存のメールに適用できませんでした");
-          else app.actions.showInfoToast("フィルターを保存しました", 3000);
         }
         finishSave();
       } finally { setIsSaving(false); setSavePhase(null); }

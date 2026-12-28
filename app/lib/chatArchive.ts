@@ -129,15 +129,15 @@ export function addChatMoveResult(a: ChatMoveResult, b: ChatMoveResult): ChatMov
   return { moved: a.moved + b.moved, failed: a.failed + b.failed, listFailed: a.listFailed || b.listFailed, errored: a.errored || b.errored, truncated: a.truncated || b.truncated };
 }
 
-// 結果をどう伝えるか。失敗が無いときだけ成功を伝え、失敗があるときは、できなかったことだけを1つのトーストで伝える
+// 結果をどう伝えるか。失敗が無く全部動かせたときは何も出さず（画面で分かる。2026-12-28 本人指示）、失敗があるときは、できなかったことだけを1つのトーストで伝える
 // （以前は画面に読み込み済みのメールの移動を別に送っていて、成功と失敗のトーストが同時に出ることがあった）。
 // 件数・次の行動の案内・括弧書きは出さない（2026-12-27 本人指示）。上限で打ち切ったときは「◯件だけ」とだけ伝える
-export function chatMoveResultToast(mode: "archive" | "unarchive", r: ChatMoveResult): { kind: "error" | "info"; message: string } {
+export function chatMoveResultToast(mode: "archive" | "unarchive", r: ChatMoveResult): { kind: "error" | "info"; message: string } | null {
   if (r.failed > 0 || r.listFailed || r.errored) {
     return { kind: "error", message: mode === "archive" ? "アーカイブできなかったメールがあります" : "受信箱に戻せなかったメールがあります" };
   }
   if (r.truncated) {
     return { kind: "info", message: mode === "archive" ? `${MAX_CHAT_ARCHIVE_IDS}件だけアーカイブしました` : `${MAX_CHAT_ARCHIVE_IDS}件だけ受信箱に戻しました` };
   }
-  return { kind: "info", message: mode === "archive" ? "アーカイブしました" : "アーカイブを解除しました" };
+  return null;
 }

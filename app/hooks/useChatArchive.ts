@@ -142,6 +142,7 @@ export function useChatArchive({
 
   const showResult = (mode: "archive" | "unarchive", r: ChatMoveResult) => {
     const t = chatMoveResultToast(mode, r);
+    if (!t) return;
     if (t.kind === "error") showErrorToast(t.message);
     else showInfoToast(t.message, r.truncated ? 6000 : 4000);
   };

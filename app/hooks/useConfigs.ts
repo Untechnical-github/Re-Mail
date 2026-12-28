@@ -32,7 +32,6 @@ type SetState<T> = Dispatch<SetStateAction<T>>;
 export type UseConfigsParams = {
   session: ReturnType<typeof useSession>["data"];
   showErrorToast: (message: string) => void;
-  showInfoToast: (message: string | null, durationMs?: number) => void;
   selectedSender: RoomKeyStr | null;
   setSelectedSender: SetState<RoomKeyStr | null>;
   setChatConfigs: SetState<Record<RoomKeyStr, ChatConfig>>;
@@ -59,7 +58,7 @@ export type UseConfigsParams = {
 };
 
 export function useConfigs({
-  session, showErrorToast, showInfoToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, uiPrefs, setUiPrefs, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs, sendUndoSeconds, setSendUndoSeconds, commonMailSettings, setCommonMailSettings,
+  session, showErrorToast, selectedSender, setSelectedSender, setChatConfigs, chatConfigsRef, accountSettings, setAccountSettings, setAccountSettingsLoaded, uiPrefs, setUiPrefs, customTabs, setCustomTabs, setCustomTabsLoaded, hiddenTabs, setHiddenTabs, sendUndoSeconds, setSendUndoSeconds, commonMailSettings, setCommonMailSettings,
 }: UseConfigsParams) {
   // 設定の保存は、失敗したら自動で送り直す（中身は app/lib/configSaveQueue.ts）。同じ行への保存は新しい値だけを送る。
   // 送り直してもだめなら、画面の表示はもう変わっているので、保存されていないこと（再読み込みで元に戻ること）を伝える（絶対ルール3）
@@ -68,7 +67,6 @@ export function useConfigs({
     if (!saveQueueRef.current) {
       saveQueueRef.current = createSaveQueue({
         onRetrying: () => showErrorToast(CONFIG_SAVE_RETRYING),
-        onRecovered: () => showInfoToast("設定を保存しました", 2500),
         onGaveUp: (key) => showErrorToast(key === SYNCED_SETTINGS_KEY || key.startsWith(ACCOUNT_SETTINGS_KEY_PREFIX)
           ? "設定をほかの端末と同期できませんでした"
           : CONFIG_SAVE_FAILED),

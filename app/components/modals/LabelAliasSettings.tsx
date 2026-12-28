@@ -35,8 +35,7 @@ export function LabelSettings({ app, account }: { app: MailAppHook; account: str
   const [deleteTarget, setDeleteTarget] = useState<{ account: string; label: GmailLabel } | null>(null);
   const deleteNow = async (account: string, label: GmailLabel) => {
     const r: LabelUpdateResult = await app.actions.deleteLabel(account, label.id);
-    if (r.ok) app.actions.showInfoToast(`ラベル「${label.name}」を削除しました`);
-    else app.actions.showErrorToast(r.message);
+    if (!r.ok) app.actions.showErrorToast(r.message);
   };
   // 開いたら一覧を読み直す（純正 Gmail で足したラベルも出す。ラベルを選ぶ画面と同じ）
   useEffect(() => {
@@ -82,7 +81,6 @@ function LabelAddModal({ app, account, onClose }: { app: MailAppHook; account: s
     const r: LabelCreateResult = await app.actions.createLabel(account, name);
     setBusy(false);
     if (!r.ok) { setError(r.message); return; }
-    app.actions.showInfoToast(`ラベル「${r.label.name}」を追加しました`);
     onClose();
   };
   return (
@@ -108,7 +106,6 @@ function LabelRenameModal({ app, account, label, onClose }: { app: MailAppHook; 
     const r: LabelUpdateResult = await app.actions.renameLabel(account, label.id, name);
     setBusy(false);
     if (!r.ok) { setError(r.message); return; }
-    app.actions.showInfoToast("Gmailのラベルを編集しました");
     onClose();
   };
   return (
@@ -159,7 +156,6 @@ function AliasAddModal({ app, account, onClose }: { app: MailAppHook; account: s
     if (exists) { setError("このアドレスはすでにあります"); return; }
     // 足せなければ registerPlusAlias がエラーを出す（上限など）
     if (!app.actions.registerPlusAlias(account, r.address)) return;
-    app.actions.showInfoToast(`エイリアス ${r.address} を追加しました`);
     onClose();
   };
   return (

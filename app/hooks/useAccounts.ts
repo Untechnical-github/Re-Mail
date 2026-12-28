@@ -41,7 +41,6 @@ export function useAccounts({
     const me = session?.user?.email || "";
     if (account.toLowerCase() !== me.toLowerCase()) {
       await unlinkAccount(account);
-      showInfoToast(`${account} からログアウトしました`, 2500);
       return;
     }
     const next = linkedAccountsRef.current.find(a => !reauthNeededAccounts.includes(a));

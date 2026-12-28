@@ -112,15 +112,14 @@ describe("chatMoveResultToast（チャットのアーカイブ・解除の結果
   const r = (o: Partial<typeof EMPTY_CHAT_MOVE_RESULT>) => ({ ...EMPTY_CHAT_MOVE_RESULT, ...o });
 
   // 本番テスト第2巡の再現：画面のメール1通と、読み込んでいないメール0通がすべてアーカイブできたときは、成功だけを伝える
-  it("すべて動かせたら成功だけ（失敗のトーストは出さない）", () => {
-    const t = chatMoveResultToast("archive", addChatMoveResult(r({ moved: 1 }), r({ moved: 0 })));
-    expect(t).toEqual({ kind: "info", message: "アーカイブしました" });
-    expect(chatMoveResultToast("unarchive", r({ moved: 2 }))).toEqual({ kind: "info", message: "アーカイブを解除しました" });
+  it("すべて動かせたら何も出さない（結果は画面で分かる。失敗のトーストも出さない）", () => {
+    expect(chatMoveResultToast("archive", addChatMoveResult(r({ moved: 1 }), r({ moved: 0 })))).toBeNull();
+    expect(chatMoveResultToast("unarchive", r({ moved: 2 }))).toBeNull();
   });
 
   it("対象が0件でも失敗にしない", () => {
-    expect(chatMoveResultToast("archive", r({})).kind).toBe("info");
-    expect(chatMoveResultToast("unarchive", r({})).kind).toBe("info");
+    expect(chatMoveResultToast("archive", r({}))).toBeNull();
+    expect(chatMoveResultToast("unarchive", r({}))).toBeNull();
   });
 
   it("受け付けなかった・探せなかった・途中で失敗したときは、できなかったことだけを伝える（件数・案内・括弧書きは出さない。2026-12-27 本人指示）", () => {
@@ -131,8 +130,8 @@ describe("chatMoveResultToast（チャットのアーカイブ・解除の結果
   });
 
   it("上限で打ち切ったときは「◯件だけ」（失敗があればそちらを優先）", () => {
-    expect(chatMoveResultToast("archive", r({ moved: MAX_CHAT_ARCHIVE_IDS, truncated: true })).message).toBe(`${MAX_CHAT_ARCHIVE_IDS}件だけアーカイブしました`);
-    expect(chatMoveResultToast("unarchive", r({ moved: MAX_CHAT_ARCHIVE_IDS, truncated: true })).message).toBe(`${MAX_CHAT_ARCHIVE_IDS}件だけ受信箱に戻しました`);
-    expect(chatMoveResultToast("archive", r({ failed: 1, truncated: true })).kind).toBe("error");
+    expect(chatMoveResultToast("archive", r({ moved: MAX_CHAT_ARCHIVE_IDS, truncated: true }))?.message).toBe(`${MAX_CHAT_ARCHIVE_IDS}件だけアーカイブしました`);
+    expect(chatMoveResultToast("unarchive", r({ moved: MAX_CHAT_ARCHIVE_IDS, truncated: true }))?.message).toBe(`${MAX_CHAT_ARCHIVE_IDS}件だけ受信箱に戻しました`);
+    expect(chatMoveResultToast("archive", r({ failed: 1, truncated: true }))?.kind).toBe("error");
   });
 });
