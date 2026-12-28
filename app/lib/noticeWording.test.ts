@@ -95,8 +95,11 @@ describe("下書きの通知文", () => {
   });
   it("添付の有無の確認と画面の表示エラーは繰り返さず、失敗と「再試行」を出す", () => {
     const probe = read("app/hooks/useAttachmentProbe.ts");
-    expect(probe).toContain('if (failed) showErrorToast(loadFailed("添付"), () => { if (roomRef.current === room) setTick(t => t + 1); });');
-    expect(probe).not.toContain("RETRY_MS");
+    // 取り直しは回数の決まった PROBE_RETRY_DELAYS_MS だけ（使い切ったら知らせて「再試行」を待つ。30秒ごとの取り直しを続けない）
+    expect(probe).toContain("probeNextStep(retry.attempt, { keys: [...failedKeys], retryable }, notifiedRef.current)");
+    expect(probe).toContain('showErrorToast(loadFailed("添付"), () => {');
+    expect(probe).toContain("retry.gaveUp = true;");
+    expect(probe).not.toContain("RETRY_MS = ");
     for (const f of ["app/error.tsx", "app/global-error.tsx"]) {
       expect(read(f)).not.toContain("setTimeout");
       expect(read(f)).toContain("window.location.reload()");

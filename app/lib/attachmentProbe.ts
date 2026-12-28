@@ -35,3 +35,19 @@ export function attachmentProbeTargets(emails: Email[], checked: ReadonlySet<str
   }
   return out;
 }
+
+// 確かめられなかったとき（検索・本文の取得の失敗。利用上限〔rateLimited・429〕を含む）の取り直しの待ち。本文の自動取得（useMailApp.ts）と同じ間隔で、
+// 取り直している間は知らせない。使い切っても取れなければ知らせる（利用上限でも黙って捨てない）
+export const PROBE_RETRY_DELAYS_MS = [3_000, 8_000, 15_000, 30_000] as const;
+
+// keys：取れなかったメール（probeKey）。retryable：待てば取れるかもしれない（ログイン切れ・権限なしなどは false で、取り直さずに知らせる）
+export type ProbeFailure = { keys: readonly string[]; retryable: boolean };
+export type ProbeStep = { kind: "retry"; delayMs: number } | { kind: "notify" } | { kind: "quiet" };
+
+// 失敗のあとにすること。attempt は、このチャットを開いてから自動で取り直した回数。
+// 取り直しを使い切ったら、まだ知らせていないメールの失敗があるときだけ知らせる（同じ失敗では、チャットを開き直しても繰り返し知らせない）
+export function probeNextStep(attempt: number, failure: ProbeFailure, notified: ReadonlySet<string>, delays: readonly number[] = PROBE_RETRY_DELAYS_MS): ProbeStep {
+  if (failure.keys.length === 0) return { kind: "quiet" };
+  if (failure.retryable && attempt < delays.length) return { kind: "retry", delayMs: delays[attempt] };
+  return failure.keys.some(k => !notified.has(k)) ? { kind: "notify" } : { kind: "quiet" };
+}
