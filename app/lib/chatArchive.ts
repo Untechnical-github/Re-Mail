@@ -11,8 +11,6 @@ import { type LocalKey, type RoomKeyStr, decodeRoomKey, encodeRoomKey, keysOf } 
 import { isOwnMail, mailPartnerOf, participantsOf } from "./groupEmails";
 import { resolveOwnAddress, ownAddressList, receivingAddresses, participantSelfAddresses, type OwnAddressBook } from "./ownAddresses";
 
-// 1回の操作で動かすメールの上限（壊れた・巨大なチャットで止まらないように。超えた分はもう一度操作すると続きを動かせる）
-export const MAX_CHAT_ARCHIVE_IDS = 5000;
 // Gmail の一覧（ID だけ）を1回に取る数の上限（messages.list の上限）
 export const ARCHIVE_LIST_PAGE = 500;
 
@@ -122,22 +120,19 @@ export function archivedRoomsFromFilters(
 
 // チャットのアーカイブ・解除の結果（1回の操作の全チャット分をまとめる）。
 // moved＝Gmail で動かせた数、failed＝Gmail が受け付けなかった数、listFailed＝読み込んでいないメールを Gmail で探せなかった、
-// errored＝途中で例外が起きた、truncated＝上限で打ち切った
-export type ChatMoveResult = { moved: number; failed: number; listFailed: boolean; errored: boolean; truncated: boolean };
-export const EMPTY_CHAT_MOVE_RESULT: Readonly<ChatMoveResult> = Object.freeze({ moved: 0, failed: 0, listFailed: false, errored: false, truncated: false });
+// errored＝途中で例外が起きた（件数の上限・打ち切りは 2026-12-29 本人指示で廃止）
+export type ChatMoveResult = { moved: number; failed: number; listFailed: boolean; errored: boolean };
+export const EMPTY_CHAT_MOVE_RESULT: Readonly<ChatMoveResult> = Object.freeze({ moved: 0, failed: 0, listFailed: false, errored: false });
 export function addChatMoveResult(a: ChatMoveResult, b: ChatMoveResult): ChatMoveResult {
-  return { moved: a.moved + b.moved, failed: a.failed + b.failed, listFailed: a.listFailed || b.listFailed, errored: a.errored || b.errored, truncated: a.truncated || b.truncated };
+  return { moved: a.moved + b.moved, failed: a.failed + b.failed, listFailed: a.listFailed || b.listFailed, errored: a.errored || b.errored };
 }
 
 // 結果をどう伝えるか。失敗が無く全部動かせたときは何も出さず（画面で分かる。2026-12-28 本人指示）、失敗があるときは、できなかったことだけを1つのトーストで伝える
 // （以前は画面に読み込み済みのメールの移動を別に送っていて、成功と失敗のトーストが同時に出ることがあった）。
-// 件数・次の行動の案内・括弧書きは出さない（2026-12-27 本人指示）。上限で打ち切ったときは「◯件だけ」とだけ伝える
-export function chatMoveResultToast(mode: "archive" | "unarchive", r: ChatMoveResult): { kind: "error" | "info"; message: string } | null {
+// 件数・次の行動の案内・括弧書きは出さない（2026-12-27 本人指示）
+export function chatMoveResultToast(mode: "archive" | "unarchive", r: ChatMoveResult): { kind: "error"; message: string } | null {
   if (r.failed > 0 || r.listFailed || r.errored) {
     return { kind: "error", message: mode === "archive" ? "一部のメールのアーカイブに失敗しました" : "一部のメールの受信箱への移動に失敗しました" };
-  }
-  if (r.truncated) {
-    return { kind: "info", message: mode === "archive" ? `${MAX_CHAT_ARCHIVE_IDS}件アーカイブしました` : `${MAX_CHAT_ARCHIVE_IDS}件受信箱に戻しました` };
   }
   return null;
 }

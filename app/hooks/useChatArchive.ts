@@ -15,10 +15,11 @@ import { chunkIds, type MoveDestination } from "../lib/mailboxOps";
 import { logError, logWarn } from "../lib/safeLog";
 import type { OwnAddressBook } from "../lib/ownAddresses";
 import {
-  ARCHIVE_LIST_PAGE, MAX_CHAT_ARCHIVE_IDS, EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, belongsToArchivedChat, chatArchiveQuery, chatMoveResultToast,
+  ARCHIVE_LIST_PAGE, EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, belongsToArchivedChat, chatArchiveQuery, chatMoveResultToast,
   needsVerification, type ArchiveRef, type ChatArchiveSpec, type ChatMoveResult,
 } from "../lib/chatArchive";
 import { chatArchiveFilter, filtersToCreate } from "../lib/gmailFilters";
+import { listAllIds } from "../lib/chatCollect";
 import type { ArchivedChatRow } from "../lib/archiveMove";
 import type { AccountFilters, FilterWriteResult } from "./useGmailFilters";
 import type { NewGmailFilter } from "../lib/gmailFilters";
@@ -28,7 +29,7 @@ const DETAIL_CHUNK = 50;
 
 export function useChatArchive({
   session, archivedRooms, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers,
-  deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter, requestRelogin,
+  deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, filtersByAccount, createFilters, deleteFilter, requestRelogin,
 }: {
   session: Session | null;
   // アーカイブしているチャット → その元（Gmail のフィルター・以前の継続ルールの行）。useMailApp.ts が作る
@@ -46,7 +47,6 @@ export function useChatArchive({
   deleteChatConfigByRoomKey: (room: RoomKeyStr) => Promise<void>;
   moveOnScreen: (groups: { ids: string[]; destination: string }[], accountEmail?: string) => void;
   showErrorToast: (message: string, onRetry?: () => void) => void;
-  showInfoToast: (message: string | null, durationMs?: number) => void;
   // 権限なしと分かっているアカウントのフィルターを作ろうとしたとき（ログイン画面で案内する）
   requestRelogin: (account: string, reason: "scope") => void;
 }) {
@@ -67,19 +67,17 @@ export function useChatArchive({
   const sessionEmail = session?.user?.email || "";
   const accountParam = (account: string) => (account && account !== sessionEmail ? `&accountEmail=${encodeURIComponent(account)}` : "");
 
-  // Gmail の検索で、そのチャットのメールの候補の ID を上限までたどる。読めなければ null
-  const listIds = async (account: string, q: string): Promise<{ ids: string[]; truncated: boolean } | null> => {
-    const ids: string[] = [];
-    let pageToken = "";
-    for (;;) {
-      const res = await fetch(`/api/emails?idsOnly=1&maxResults=${ARCHIVE_LIST_PAGE}&q=${encodeURIComponent(q)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}${accountParam(account)}`);
-      if (!res.ok) { logWarn("chatArchive.list", { status: res.status }); return null; }
-      const data = await res.json() as { ids?: string[]; nextPageToken?: string | null };
-      ids.push(...(data.ids || []));
-      if (ids.length >= MAX_CHAT_ARCHIVE_IDS) return { ids: ids.slice(0, MAX_CHAT_ARCHIVE_IDS), truncated: true };
-      if (!data.nextPageToken) return { ids, truncated: false };
-      pageToken = data.nextPageToken;
-    }
+  // Gmail の検索で、そのチャットのメールの候補の ID を最後までたどる（件数の上限は 2026-12-29 に廃止。lib/chatCollect.ts の listAllIds）。読めなければ null
+  const listIds = async (account: string, q: string): Promise<{ ids: string[] } | null> => {
+    const ids = await listAllIds({
+      list: async (_a, query, _inc, pageToken) => {
+        const res = await fetch(`/api/emails?idsOnly=1&maxResults=${ARCHIVE_LIST_PAGE}&q=${encodeURIComponent(query)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}${accountParam(account)}`);
+        if (!res.ok) { logWarn("chatArchive.list", { status: res.status }); return null; }
+        const data = await res.json() as { ids?: string[]; nextPageToken?: string | null };
+        return { ids: data.ids || [], nextPageToken: data.nextPageToken || null };
+      },
+    }, account, q, false);
+    return ids ? { ids } : null;
   };
 
   // 詳細を取って、そのチャットのメールだけを残す（取れなかったものは動かさない）
@@ -137,15 +135,14 @@ export function useChatArchive({
     const unknown = listed.ids.filter(id => !localSet.has(id) && !known.has(mailIdentity({ id, accountId: accountEmail }, sessionEmail)));
     const targets = needsVerification(spec, ownBookFor(accountEmail)) ? await verifyIds(accountEmail, unknown, spec) : unknown;
     const failed = targets.length === 0 ? 0 : await postMove(accountEmail, targets, destination);
-    return addChatMoveResult(result, { ...EMPTY_CHAT_MOVE_RESULT, moved: targets.length - failed, failed, truncated: listed.truncated });
+    return addChatMoveResult(result, { ...EMPTY_CHAT_MOVE_RESULT, moved: targets.length - failed, failed });
   };
 
   // retry：トーストの「再試行」（同じチャットにもう一度同じ操作を行う。済んだ分は移すメールもフィルターも無いので何もしない）
   const showResult = (mode: "archive" | "unarchive", r: ChatMoveResult, retry: () => void) => {
     const t = chatMoveResultToast(mode, r);
     if (!t) return;
-    if (t.kind === "error") showErrorToast(t.message, retry);
-    else showInfoToast(t.message, r.truncated ? 6000 : 4000);
+    showErrorToast(t.message, retry);
   };
 
   // チャットのアーカイブの Gmail のフィルター（その相手〔グループなら参加者のいずれか〕からのメールをアーカイブ）。
@@ -203,7 +200,7 @@ export function useChatArchive({
     const listed = await listIds(account, `-in:inbox -in:sent ${f.criteria.query}`);
     if (!listed) return { ...EMPTY_CHAT_MOVE_RESULT, listFailed: true };
     const failed = listed.ids.length === 0 ? 0 : await postMove(account, listed.ids, "INBOX");
-    return { ...EMPTY_CHAT_MOVE_RESULT, moved: listed.ids.length - failed, failed, truncated: listed.truncated };
+    return { ...EMPTY_CHAT_MOVE_RESULT, moved: listed.ids.length - failed, failed };
   };
 
   // チャットのアーカイブを解除する：フィルター（行）を消し、アーカイブ済みのメールを受信箱に戻す

@@ -870,8 +870,9 @@ export async function GET(request: Request) {
     }
   }
 
-  // ID だけの一覧（idsOnly=1）：チャットのアーカイブ・解除で、そのチャットのメールを全部たどるのに使う（README §9.6）。
-  // 詳細は取らない（messages.list 1回だけ。fields で ID と次のページだけに絞る）。1回に取る数は 1〜500
+  // ID だけの一覧（idsOnly=1）：チャット単位の操作で、そのチャットのメールを全部たどるのに使う（README §9.6・§13.10）。
+  // 詳細は取らない（messages.list 1回だけ。fields で ID と次のページだけに絞る）。1回に取る数は 1〜500。
+  // 迷惑メール・ゴミ箱も表示範囲のときだけ includeTrash=true（includeSpamTrash）
   if (searchParams.get("idsOnly") === "1") {
     const q = searchParams.get("q") || "";
     const pageToken = searchParams.get("pageToken") || "";
@@ -879,6 +880,7 @@ export async function GET(request: Request) {
     try {
       const params = new URLSearchParams({ maxResults: String(max), q: q ? `${q} -in:drafts` : "-in:drafts", fields: "messages(id),nextPageToken" });
       if (pageToken) params.set("pageToken", pageToken);
+      if (searchParams.get("includeTrash") === "true") params.set("includeSpamTrash", "true");
       const listRes = await fetchWithRetry(`https://gmail.googleapis.com/gmail/v1/users/me/messages?${params.toString()}`, { headers: { Authorization: `Bearer ${accessToken}` } });
       if (listRes.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       if (!listRes.ok) {

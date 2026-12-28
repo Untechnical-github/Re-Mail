@@ -1401,7 +1401,7 @@ export function useMailApp() {
   // チャットのアーカイブ／解除（Gmail のアーカイブ＋Gmail のフィルター）は useChatArchive.ts
   const { isArchivedRoom, archiveChats, unarchiveChats } = useChatArchive({
     session, archivedRooms, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers,
-    deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, showInfoToast, filtersByAccount, createFilters, deleteFilter,
+    deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, filtersByAccount, createFilters, deleteFilter,
     requestRelogin: (a, r) => { void requestRelogin(a, r); },
   });
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { chatArchiveQuery, needsVerification, belongsToArchivedChat, isChatArchiveRule, archivedRoomsOf, archivedRoomsFromFilters,
-  EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, chatMoveResultToast, MAX_CHAT_ARCHIVE_IDS } from "./chatArchive";
+  EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, chatMoveResultToast } from "./chatArchive";
 import { buildOwnAddressBook } from "./ownAddresses";
 import { asLocalKey, encodeRoomKey, type RoomKeyStr } from "./roomKey";
 import type { ChatConfig } from "../types/mail";
@@ -129,9 +129,8 @@ describe("chatMoveResultToast（チャットのアーカイブ・解除の結果
     }
   });
 
-  it("上限で打ち切ったときは「◯件だけ」（失敗があればそちらを優先）", () => {
-    expect(chatMoveResultToast("archive", r({ moved: MAX_CHAT_ARCHIVE_IDS, truncated: true }))?.message).toBe(`${MAX_CHAT_ARCHIVE_IDS}件アーカイブしました`);
-    expect(chatMoveResultToast("unarchive", r({ moved: MAX_CHAT_ARCHIVE_IDS, truncated: true }))?.message).toBe(`${MAX_CHAT_ARCHIVE_IDS}件受信箱に戻しました`);
-    expect(chatMoveResultToast("archive", r({ failed: 1, truncated: true }))?.kind).toBe("error");
+  it("件数の上限・打ち切りの知らせは無い（5000件でもほかと同じく何も出さない。2026-12-29 本人指示）", () => {
+    expect(chatMoveResultToast("archive", r({ moved: 5000 }))).toBeNull();
+    expect(chatMoveResultToast("unarchive", r({ moved: 5001 }))).toBeNull();
   });
 });
