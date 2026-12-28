@@ -9,7 +9,7 @@ import { isSearchEntry, searchResume } from "../lib/searchResume";
 import { navTabHistory } from "../lib/navTabHistory";
 import { chatEntry, chatExitHistory } from "../lib/chatExitHistory";
 import { pcChatHistory } from "../lib/pcChatHistory";
-import { BASE_ENTRY, isHistoryLoad, isOrphanEntry, startupBaseOps } from "../lib/historyBase";
+import { BASE_ENTRY, isHistoryLoad, isOrphanEntry, shouldRestoreModal, startupBaseOps } from "../lib/historyBase";
 import { scrollTopOf, setScrollTopOf } from "../lib/scrollPosition";
 import { isStaleAfterReload, modalAfterPop, restoredModalHistory, shouldCloseChatOnPop, skippedSettingsForward } from "../lib/mailAppHelpers";
 import { useGmailLabels } from "./useGmailLabels";
@@ -437,7 +437,8 @@ export function useMailApp() {
         if (base.push) window.history.pushState(base.push.state, "", base.push.keepHash ? href : noHash);
         const saved = localStorage.getItem("remail_ui_state");
         const ui = saved ? JSON.parse(saved) : null;
-        if (ui?.modal) {
+        // 履歴・ブックマーク・アドレス入力から新しく開いたときは、設定などのモーダルを戻さずホームを開く（2026-12-28 本人決定。lib/historyBase.ts）
+        if (ui?.modal && shouldRestoreModal(historyLoad)) {
           // 履歴はリロード後も残っているので、その記録がそのモーダルならそのまま使う（戻るで1つ前の画面へ。lib/mailAppHelpers.ts）
           const restored = restoredModalHistory(ui.modal, `${Date.now()}-${Math.random().toString(36).slice(2)}`, window.history.state);
           for (const entry of restored.entries) window.history.pushState(entry, "", window.location.href);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chatEntry, canStepBackFrom } from "./chatExitHistory";
-import { BASE_ENTRY, TOP_ENTRY, isAppEntry, isBaseEntry, isHistoryLoad, isOrphanEntry, startupBaseOps } from "./historyBase";
+import { BASE_ENTRY, TOP_ENTRY, isAppEntry, isBaseEntry, isHistoryLoad, isOrphanEntry, shouldRestoreModal, startupBaseOps } from "./historyBase";
 import { isStaleAfterReload, shouldCloseChatOnPop } from "./mailAppHelpers";
 import { pcChatOpenOp } from "./pcChatHistory";
 
@@ -133,5 +133,14 @@ describe("土台・ホームの記録と既存の戻る", () => {
   it("ホームの記録はチャットの中の記録ではない（「＜」はここで止まる）", () => {
     expect(canStepBackFrom(TOP_ENTRY)).toBe(false);
     expect(canStepBackFrom(BASE_ENTRY)).toBe(false);
+  });
+});
+
+describe("shouldRestoreModal（保存したモーダルを戻すか）", () => {
+  it("リロード・戻る／進むは戻し、新しく開いたときは戻さない", () => {
+    expect(shouldRestoreModal(isHistoryLoad([{ type: "reload" }]))).toBe(true);
+    expect(shouldRestoreModal(isHistoryLoad([{ type: "back_forward" }]))).toBe(true);
+    expect(shouldRestoreModal(isHistoryLoad([{ type: "navigate" }]))).toBe(false);
+    expect(shouldRestoreModal(isHistoryLoad([]))).toBe(false);
   });
 });

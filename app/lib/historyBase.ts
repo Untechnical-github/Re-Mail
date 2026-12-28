@@ -62,3 +62,7 @@ export function startupBaseOps(initialState: unknown, grew: boolean, currentStat
   if (hash === "#chat") return { replaceBase: true, push: null };
   return { replaceBase: true, push: { state: { ...TOP_ENTRY }, keepHash: true } };
 }
+
+// 保存したモーダル（設定・検索など）を戻すか。リロード・戻る／進むだけ戻し、新しく開いたときはホームを開く（2026-12-28 本人決定。
+// 履歴から開いた直後のブラウザの戻るは Chrome の仕様で受け止められず、設定画面のまま外へ出てしまうため）。チャットなどモーダル以外の復元は変えない
+export const shouldRestoreModal = (historyLoad: boolean): boolean => historyLoad;
