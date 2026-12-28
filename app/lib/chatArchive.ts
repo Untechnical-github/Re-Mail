@@ -1,67 +1,16 @@
 // チャットのアーカイブ（README §13.10）。Re:Mail 独自の非表示の代わりに、Gmail のアーカイブに同期させる。
-// - アーカイブ：そのチャットの受信箱のメールをすべて Gmail でアーカイブし、これから届くメールは Gmail のフィルター
+// - アーカイブ：場所の選択の画面で選んだ場所のメール（表示範囲のそのチャットのメール全体。lib/chatCollect.ts）を Gmail でアーカイブし、これから届くメールは Gmail のフィルター
 //   （その相手〔グループなら参加者のいずれか〕からのメールをアーカイブする。gmailFilters.ts の chatArchiveFilter）でアーカイブさせる
 //   （以前の Re:Mail の継続ルール〔filterArchiveRoom〕は 2026-12-13 に廃止し、Gmail のフィルターへ移す）
-// - 解除：そのフィルターを消し、そのチャットのアーカイブ済みのメールをすべて受信箱に戻す
-// 迷惑メール・ゴミ箱のメールはアーカイブの軸に乗らないので、どちらでも動かさない。
-// このファイルは純粋関数だけ（Gmail の検索式・チャットに属するかの判定・継続ルールの読み取り）
-import type { Email } from "../types/email";
+// - 解除：そのフィルターを消し、そのチャットのアーカイブ済みのメール（表示範囲のもの）を受信箱に戻す
+// このファイルは純粋関数だけ（継続ルール・フィルターの読み取りと結果の伝え方）
 import type { ChatConfig } from "../types/mail";
 import { type LocalKey, type RoomKeyStr, decodeRoomKey, encodeRoomKey, keysOf } from "./roomKey";
-import { isOwnMail, mailPartnerOf, participantsOf } from "./groupEmails";
-import { resolveOwnAddress, ownAddressList, receivingAddresses, participantSelfAddresses, type OwnAddressBook } from "./ownAddresses";
 
-// Gmail の一覧（ID だけ）を1回に取る数の上限（messages.list の上限）
-export const ARCHIVE_LIST_PAGE = 500;
-
-// どのメールがそのチャットのものか（Gmail の検索で候補を集め、ここで確かめる）
+// どのメールがそのチャットのものか（フィルターの条件に使う。今あるメールを集めるのは lib/chatCollect.ts）
 export type ChatArchiveSpec =
   | { kind: "personal"; partner: string; ownAddress: string }
   | { kind: "group"; members: string[]; ownAddress: string };
-
-// Gmail の検索式に入れてよいアドレス（空白・引用符・括弧・波括弧を含まない、@ のあるもの）
-const SAFE_ADDRESS = /^[^\s"(){}]{1,320}@[^\s"(){}]{1,255}$/;
-const safe = (a: string): string | null => {
-  const v = (a || "").trim().toLowerCase();
-  return SAFE_ADDRESS.test(v) ? v : null;
-};
-const involves = (a: string) => `(from:${a} OR to:${a} OR cc:${a})`;
-
-// 候補を集める Gmail の検索式。アーカイブは受信箱のメール、解除はアーカイブ済み（受信箱でも送信済みでもない）メール。
-// 個人はその相手から届いたメール（from:）、グループはメンバー全員が差出人か宛先にいるメール。
-// 迷惑メール・ゴミ箱は includeSpamTrash を付けないので含まれない。使えないアドレスがあれば null（検索しない）
-export function chatArchiveQuery(spec: ChatArchiveSpec, mode: "archive" | "unarchive"): string | null {
-  const base = mode === "archive" ? "in:inbox" : "-in:inbox -in:sent";
-  if (spec.kind === "personal") {
-    const p = safe(spec.partner);
-    return p ? `${base} from:${p}` : null;
-  }
-  const members = spec.members.map(safe);
-  if (members.length === 0 || members.some(m => !m)) return null;
-  return `${base} ${(members as string[]).map(involves).join(" ")}`;
-}
-
-// 検索の結果をそのまま信じてよいか（詳細を取って確かめなくてよいか）。個人チャットで、アカウントの自分のアドレスが1つだけのとき。
-// グループは検索がメンバーより多い組み合わせも拾うので、必ず確かめる
-export function needsVerification(spec: ChatArchiveSpec, book: OwnAddressBook): boolean {
-  return spec.kind === "group" || ownAddressList(book).length > 1;
-}
-
-// 受け取ったメールがそのチャットのものか。個人＝その相手（Reply-To 優先。チャットへの分け方と同じ mailPartnerOf）、
-// グループ＝参加者の組み合わせがメンバーと同じ（Bcc で受け取ったものは除く）。どちらも、そのチャットの自分のアドレスに届いたものだけ
-export function belongsToArchivedChat(email: Email, spec: ChatArchiveSpec, accountEmail: string, book: OwnAddressBook): boolean {
-  const mine = [accountEmail, ...ownAddressList(book).filter(a => a !== book.primary)];
-  const own = isOwnMail(email, mine, receivingAddresses(book));
-  if (own) return false;
-  if (resolveOwnAddress(email, book, false) !== spec.ownAddress.toLowerCase()) return false;
-  if (spec.kind === "personal") return mailPartnerOf(email, mine).address === spec.partner.trim().toLowerCase();
-  // 参加者から除く自分は、このアカウントに届くアドレスとこのチャットの自分のアドレス（チャットへの分け方と同じ。sendAs の連携アカウントは相手）
-  const participants = participantsOf(email, participantSelfAddresses(book, spec.ownAddress), false);
-  if (!participants) return false;
-  const want = [...new Set(spec.members.map(m => m.trim().toLowerCase()))].sort();
-  const got = participants.map(p => p.address);
-  return got.length === want.length && got.every((a, i) => a === want[i]);
-}
 
 // 以前の継続ルール（チャットのアーカイブ。D1 の行）か。2026-12-13 に廃止し、Gmail のフィルターへ移す（useMailApp.ts の移行）。
 // 移し終えるまでは、そのチャットをアーカイブしたものとして扱う（一覧に出さない）が、Re:Mail が自動でアーカイブすることはもう無い
@@ -119,19 +68,19 @@ export function archivedRoomsFromFilters(
 }
 
 // チャットのアーカイブ・解除の結果（1回の操作の全チャット分をまとめる）。
-// moved＝Gmail で動かせた数、failed＝Gmail が受け付けなかった数、listFailed＝読み込んでいないメールを Gmail で探せなかった、
-// errored＝途中で例外が起きた（件数の上限・打ち切りは 2026-12-29 本人指示で廃止）
-export type ChatMoveResult = { moved: number; failed: number; listFailed: boolean; errored: boolean };
-export const EMPTY_CHAT_MOVE_RESULT: Readonly<ChatMoveResult> = Object.freeze({ moved: 0, failed: 0, listFailed: false, errored: false });
+// moved＝Gmail で動かせた数、failed＝Gmail が受け付けなかった数、errored＝途中で例外が起きた
+// （件数の上限・打ち切りは 2026-12-29 本人指示で廃止。読み込んでいないメールは場所の選択の画面で集め終えてから動かすので、探せなかったときの印も無い）
+export type ChatMoveResult = { moved: number; failed: number; errored: boolean };
+export const EMPTY_CHAT_MOVE_RESULT: Readonly<ChatMoveResult> = Object.freeze({ moved: 0, failed: 0, errored: false });
 export function addChatMoveResult(a: ChatMoveResult, b: ChatMoveResult): ChatMoveResult {
-  return { moved: a.moved + b.moved, failed: a.failed + b.failed, listFailed: a.listFailed || b.listFailed, errored: a.errored || b.errored };
+  return { moved: a.moved + b.moved, failed: a.failed + b.failed, errored: a.errored || b.errored };
 }
 
 // 結果をどう伝えるか。失敗が無く全部動かせたときは何も出さず（画面で分かる。2026-12-28 本人指示）、失敗があるときは、できなかったことだけを1つのトーストで伝える
 // （以前は画面に読み込み済みのメールの移動を別に送っていて、成功と失敗のトーストが同時に出ることがあった）。
 // 件数・次の行動の案内・括弧書きは出さない（2026-12-27 本人指示）
 export function chatMoveResultToast(mode: "archive" | "unarchive", r: ChatMoveResult): { kind: "error"; message: string } | null {
-  if (r.failed > 0 || r.listFailed || r.errored) {
+  if (r.failed > 0 || r.errored) {
     return { kind: "error", message: mode === "archive" ? "一部のメールのアーカイブに失敗しました" : "一部のメールの受信箱への移動に失敗しました" };
   }
   return null;

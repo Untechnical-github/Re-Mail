@@ -20,7 +20,7 @@ import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
 import { gmailSyncFailed } from "../lib/noticeText";
 import { verifyLabelChange } from "../lib/writeVerify";
-import { APPLY_CHUNK, unloadedOf, type CollectResult } from "../lib/chatCollect";
+import { APPLY_CHUNK, dedupeMail, unloadedOf, type CollectResult } from "../lib/chatCollect";
 import type { FindBarBoxKey } from "../lib/filterMatch";
 
 
@@ -104,6 +104,13 @@ export function useMailboxActions({
   const messageCopy = (id: string, account?: string): Email | undefined => allUniqueEmails.find(e => e.id === id && isTargetCopy(e, account));
   // メールをアカウントごとに分ける（チャット単位の操作は、選んだチャットのメールの accountId で送る）
   const idsByAccount = (list: Email[]) => emailIdsByAccount(list, session?.user?.email || "");
+  // メールをアカウントごとに（重なりなし。読み込んでいないメールも Gmail に送れるよう、メールのまま渡す）
+  const mailsByAccount = (list: Email[]) => {
+    const myEmail = session?.user?.email || "";
+    const out = new Map<string, Email[]>();
+    dedupeMail(list, myEmail).forEach(e => { const a = e.accountId || myEmail; const l = out.get(a); if (l) l.push(e); else out.set(a, [e]); });
+    return out;
+  };
 
   // メッセージのラベル（スター・重要マーク・ユーザーのラベル）を付け外しする（Gmail の batchModify。README §13.10）。
   // selection はラベル ID → 付けるなら true。選んだメールすべてを、その状態に揃える（一部だけ付いていたものも揃う）。
@@ -305,7 +312,7 @@ export function useMailboxActions({
       if (!r.ok) { showErrorToast(gmailSyncFailed(label), () => { void rest(); }); return; }
       const unloaded = unloadedOf(r.emails, loaded, myEmail);
       const byAccount = new Map<string, Email[]>();
-      unloaded.forEach(e => { const a = e.accountId || myEmail; byAccount.set(a, [...(byAccount.get(a) || []), e]); });
+      unloaded.forEach(e => { const a = e.accountId || myEmail; const l = byAccount.get(a); if (l) l.push(e); else byAccount.set(a, [e]); });
       byAccount.forEach((mails, account) => applyTo(mails.map(e => e.id), account, mails));
     };
     void rest();
@@ -342,8 +349,9 @@ export function useMailboxActions({
   };
 
   // 確認した操作を行う（モーダルの状態に依存しない。検索の画面も同じ確認の流れから呼ぶ：components/modals/actionFlow.ts）。
-  // msgEmails を渡したときは、メール単位の操作をそのメールのアカウントごとに送る（検索の結果は開いているチャットのメールとは限らないため）
-  const runConfirmedAction = (m: NonNullable<ModalState>, msgEmails?: Email[]) => {
+  // msgEmails を渡したときは、メール単位の操作をそのメールのアカウントごとに送る（検索の結果は開いているチャットのメールとは限らないため）。
+  // chatEmails は集めた表示範囲のそのチャットのメール全体（useChatCollect.ts。読み込んでいないものは画面に無いので Gmail にだけ送る）
+  const runConfirmedAction = (m: NonNullable<ModalState>, msgEmails?: Email[], chatEmails?: Email[]) => {
     const { type, targets, targetMode } = m;
     const myEmail = session?.user?.email || "";
     const perMsg = (fn: (ids: string[], account?: string) => void) => {
@@ -354,7 +362,7 @@ export function useMailboxActions({
     if (type === "confirm_delete") {
       // チャット単位はそのチャットのアカウントごとに送る。メール単位は開いているチャットのメール（accountOfMessage）
       // チャットは選択画面で選んだ場所のメールだけ（modal.boxes。lib/boxSummary.ts）
-      if (targetMode === "chat") idsByAccount(inSelectedBoxes(getActionableEmails(targets, targetMode), m.boxes, myEmail)).forEach((ids, account) => applyDeleteToIds(ids, account));
+      if (targetMode === "chat") mailsByAccount(inSelectedBoxes(chatEmails ?? getActionableEmails(targets, targetMode), m.boxes, myEmail)).forEach((mails, account) => applyDeleteToIds(mails.map(e => e.id), account, mails));
       else perMsg(applyDeleteToIds);
       if (targetMode === "chat" && selectedSender !== null && targets.includes(selectedSender)) setSelectedSender(null);
     }
@@ -362,17 +370,17 @@ export function useMailboxActions({
       perMsg(applyArchiveToIds);
     }
     else if (type === "confirm_archive" && targetMode === "chat") {
-      // チャットの一部の場所だけを選んだとき：選んだ場所の読み込み済みのメールだけをアーカイブする（フィルターは作らない。すべての場所なら useChatArchive の archiveChats）
-      idsByAccount(inSelectedBoxes(getActionableEmails(targets, targetMode), m.boxes, myEmail)).forEach((ids, account) => applyArchiveToIds(ids, account));
+      // チャットの一部の場所だけを選んだとき：選んだ場所の集めたメールだけをアーカイブする（フィルターは作らない。すべての場所なら useChatArchive の archiveChats）
+      mailsByAccount(inSelectedBoxes(chatEmails ?? getActionableEmails(targets, targetMode), m.boxes, myEmail)).forEach((mails, account) => applyArchiveToIds(mails.map(e => e.id), account, mails));
     }
     else if (type === "confirm_unarchive" && targetMode === "msg") {
       perMsg(applyUnarchiveToIds);
     }
   };
 
-  const executeConfirmedAction = async () => {
+  const executeConfirmedAction = async (chatEmails?: Email[]) => {
     if (!modal) return;
-    runConfirmedAction(modal);
+    runConfirmedAction(modal, undefined, chatEmails);
     exitAfterAction();
   };
 
@@ -386,7 +394,9 @@ export function useMailboxActions({
     if (allIds.length === 0) return;
 
     // 移動先は、そのメールのアカウントのグループから決める（同じ ID がほかのアカウントにもあるとき、そちらは動かさない）
-    const groupOf = (e: Email) => groups.find(g => g.ids.includes(e.id) && isTargetCopy(e, g.account || accountEmail));
+    // ID は Set で引く（チャット単位の操作では何千件にもなるため）
+    const idSets = groups.map(g => new Set(g.ids));
+    const groupOf = (e: Email) => groups.find((g, i) => idSets[i].has(e.id) && isTargetCopy(e, g.account || accountEmail));
 
     const applyNewLabels = (e: Email): Email => {
       const dest = groupOf(e)?.destination;
@@ -398,7 +408,8 @@ export function useMailboxActions({
 
     // 呼んだ時点の描画の emails ではなく最新の一覧に当てる（検索で足したメールや差分取得の結果を、古い一覧で上書きして消さない）
     setEmails(prev => prev.map(applyNewLabels));
-    setRevealedCrossPrompts((prev: string[]) => prev.filter(id => !allIds.includes(id)));
+    const allSet = new Set(allIds);
+    setRevealedCrossPrompts((prev: string[]) => prev.filter(id => !allSet.has(id)));
   };
 
   const applyMoveToIds = (groups: MoveGroup[]) => {

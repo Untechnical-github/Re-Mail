@@ -11,7 +11,7 @@ import { boxesFor, type BoxesInput } from "../lib/visibleBoxes";
 import type { OwnAddressBook } from "../lib/ownAddresses";
 import { gatedFetch } from "../lib/requestGate";
 import { logError, logWarn } from "../lib/safeLog";
-import { COLLECT_LIST_PAGE, collectChatMail, collectScopeOf, type CollectDeps, type CollectRoom, type CollectSpec } from "../lib/chatCollect";
+import { COLLECT_LIST_PAGE, collectChatMail, dedupeMail, collectScopeOf, type CollectDeps, type CollectRoom, type CollectSpec } from "../lib/chatCollect";
 
 export type ChatCollection = {
   rooms: RoomKeyStr[];
@@ -114,8 +114,14 @@ export function useChatCollect({
         : prev));
     });
   };
+  // 集め終えた対象のメール（rooms のもの。アカウント×ID で1通）。集め終えていなければ null
+  const collectedMail = (rooms: readonly RoomKeyStr[], extra: readonly FindBarBoxKey[]): Email[] | null => {
+    const c = collectionFor(rooms, extra);
+    if (!c || c.status !== "ok") return null;
+    return dedupeMail(rooms.flatMap(r => c.byRoom.get(r) || []), sessionEmail);
+  };
   // 操作を始めるとき（場所の選択・解除の確認を開く前）に呼ぶ。前の収集は使わない
   const resetCollection = () => { setSeq(s => s + 1); setCollection(null); };
 
-  return { collectRooms, collectionFor, startCollection, resetCollection };
+  return { collectRooms, collectionFor, collectedMail, startCollection, resetCollection };
 }

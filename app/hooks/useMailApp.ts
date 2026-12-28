@@ -1390,7 +1390,7 @@ export function useMailApp() {
   // チャット単位の操作の対象（表示範囲のそのチャットのメール全体）を集める（useChatCollect.ts・lib/chatCollect.ts）。
   // 一覧・トークで始めた操作は、アーカイブ・迷惑メール・ゴミ箱のタブならその場所も表示範囲に入れる
   const chatScopeExtra = extraBoxesOf([activeChatTab]);
-  const { collectRooms, collectionFor, startCollection, resetCollection } = useChatCollect({
+  const { collectRooms, collectionFor, collectedMail, startCollection, resetCollection } = useChatCollect({
     session, groupedEmails, allUniqueEmails, chatConfigsRef, getRoomAddress, getGroupMembers, ownBookFor, visibleBoxes, revealedCrossPrompts,
     normalizeMail: (e, account) => normalizeAliasReceived(e, account, ownAddressesFor(account), receivingAddresses(ownBookFor(account))),
   });
@@ -1411,7 +1411,7 @@ export function useMailApp() {
 
   // チャットのアーカイブ／解除（Gmail のアーカイブ＋Gmail のフィルター）は useChatArchive.ts
   const { isArchivedRoom, archiveChats, unarchiveChats } = useChatArchive({
-    session, archivedRooms, chatConfigsRef, groupedEmails, allUniqueEmails, ownBookFor, getRoomAddress, getGroupMembers,
+    session, archivedRooms, chatConfigsRef, getRoomAddress, getGroupMembers,
     deleteChatConfigByRoomKey, moveOnScreen, showErrorToast, filtersByAccount, createFilters, deleteFilter,
     requestRelogin: (a, r) => { void requestRelogin(a, r); },
   });
@@ -1536,7 +1536,7 @@ export function useMailApp() {
       jumpToSearchResult, applyFindBar, goToNextFindMatch, goToPrevFindMatch, closeFindBar, openFindBar,
       addTab, editTab, deleteTab, setBuiltinTabHidden, setSendUndoSeconds, cancelPendingSend,
       loadVacation: gmailSettings.loadVacation, saveVacation: gmailSettings.saveVacation, saveSendAs: gmailSettings.saveSendAs,
-      setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, renameLabel, deleteLabel, applyLabelsToIds, applyChatLabelOp, chatScopeExtra, collectionFor, startCollection, resetCollection,
+      setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, renameLabel, deleteLabel, applyLabelsToIds, applyChatLabelOp, chatScopeExtra, collectionFor, collectedMail, startCollection, resetCollection,
       ensureContactTabMembers,
       contactMemberKey: contactGroups.contactMemberKey, loadContactGroups: contactGroups.loadContactGroups, loadContactMembers: contactGroups.loadContactMembers, searchContacts: contactGroups.searchContacts, loadContactCandidates: contactGroups.loadContactCandidates,
       createContactGroup: contactGroups.createContactGroup, renameContactGroup: contactGroups.renameContactGroup, deleteContactGroup: contactGroups.deleteContactGroup, modifyContactMembers: contactGroups.modifyContactMembers,

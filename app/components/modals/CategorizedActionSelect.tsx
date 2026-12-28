@@ -1,6 +1,4 @@
 import { useState } from "react";
-import type { RoomKeyStr } from "../../lib/roomKey";
-import { isShownEmail } from "../../lib/visibleBoxes";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ActionFlow } from "./actionFlow";
@@ -8,20 +6,33 @@ import type { MoveGroup } from "../../lib/mailboxOps";
 import { Button, Checkbox, RadioGroup, SheetFooter, SheetPage } from "../kit";
 import { BOX_KEY_TO_LABEL, getFindBarBoxKey } from "../../lib/filterMatch";
 import { BOX_SELECTION_SEP, boxSelectionKey } from "../../lib/boxSummary";
+import { ChatCollectGate } from "./ConfirmModals";
 
 // 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル。
 // 選択肢は他の画面と同じ共通部品（Checkbox・RadioGroup）を枠で囲まずに並べる（∨の欄のカードに入れない。2026-12-25 本人指示）。
 // 移動はアーカイブ・削除と同じく確認画面を挟み、確認画面では移動先だけを選べる（場所は文字で出すだけ）。
-// 一覧・トークと検索の結果で同じ部品・同じ流れ（行き来と実行は flow。actionFlow.ts）
+// 一覧・トークと検索の結果で同じ部品・同じ流れ（行き来と実行は flow。actionFlow.ts）。
+// チャットの件数は、表示範囲のそのチャットのメール全体を集めた実件数（集め終えるまでは「読み込み中」。ChatCollectGate。2026-12-29 本人指示）
+const SELECT_TITLE: Record<string, string> = {
+  archive: "アーカイブするメールを選択",
+  delete: "削除するメールを選択",
+  move: "移動するメールを選択",
+};
 export function CategorizedActionSelect({ app, flow }: { app: MailAppHook; flow: ActionFlow }) {
+  return (
+    <ChatCollectGate app={app} flow={flow} title={SELECT_TITLE[flow.modal.action as string] ?? ""} button="次へ">
+      <CategorizedActionSelectBody app={app} flow={flow} />
+    </ChatCollectGate>
+  );
+}
+function CategorizedActionSelectBody({ app, flow }: { app: MailAppHook; flow: ActionFlow }) {
   const { modal } = flow;
   const action = modal.action as "archive" | "delete" | "move";
   const targetMode = modal.targetMode as "chat" | "msg";
   const targets = modal.targets as string[];
 
-  const { groupedEmails } = app.computed;
   const { roomAccountEmail } = app.actions;
-  const { revealedCrossPrompts, visibleBoxes, linkedAccounts } = app.state;
+  const { linkedAccounts } = app.state;
   const mainEmail: string = app.auth?.session?.user?.email || "";
 
   const BOX_LABELS: Record<string, string> = {
@@ -48,8 +59,8 @@ export function CategorizedActionSelect({ app, flow }: { app: MailAppHook; flow:
   // 場所の判定は filterMatch.ts の getFindBarBoxKey と同じ（ゴミ箱・迷惑メールは送信済みより優先、送信済みは受信箱・アーカイブより優先）
   const getEmailBox = (email: Email): string => BOX_KEY_TO_LABEL[getFindBarBoxKey(email)];
 
-  // ボタン状態（未読み込み）の他の場所のメールを除外: 現在のフィルターに合うか明示的に読み込んだものだけ対象
-  const isRevealedEmail = (email: Email): boolean => isShownEmail(email, visibleBoxes, revealedCrossPrompts);
+  // チャットのメール：集めた表示範囲のメール全体（ボタンを押していない・非表示の場所のものは入っていない。flow.emails）
+  const chatMails = (chatId: string): Email[] => flow.emails([chatId], "chat");
 
   // アカウント×場所ごとの件数と対象IDを計算する（連携アカウントのチャット/メッセージが混ざっていても、
   // アカウントごとに独立して保存場所を確認・選択できるようにするため）
@@ -61,15 +72,17 @@ export function CategorizedActionSelect({ app, flow }: { app: MailAppHook; flow:
   const seenAccounts = new Set<string>();
 
   if (targetMode === "chat") {
+    // 同じメールが複数のチャットに入っていても（送ったメール・グループ）、アカウント×場所ごとに1通に数える
+    const counted: Record<string, Set<string>> = {};
     targets.forEach(chatId => {
       const account = roomAccountEmail(chatId) || mainEmail;
       seenAccounts.add(account);
-      const emails = groupedEmails[chatId as RoomKeyStr] || [];
       const seen = new Set<string>();
-      emails.filter(isRevealedEmail).forEach((email) => {
+      chatMails(chatId).forEach((email) => {
         const key = boxKey(account, getEmailBox(email));
-        if (!boxCounts[key]) { boxCounts[key] = 0; boxChatIds[key] = []; }
-        boxCounts[key]++;
+        if (!counted[key]) { counted[key] = new Set(); boxChatIds[key] = []; }
+        counted[key].add(email.id);
+        boxCounts[key] = counted[key].size;
         if (!seen.has(key)) { seen.add(key); boxChatIds[key].push(chatId); }
       });
     });
@@ -150,11 +163,10 @@ export function CategorizedActionSelect({ app, flow }: { app: MailAppHook; flow:
           (boxMsgIds[key] || []).forEach(t => { const m = msgOf.get(t); if (m) ids.push(m.id); });
         } else {
           (boxChatIds[key] || []).forEach((chatId: string) => {
-            const emails = groupedEmails[chatId as RoomKeyStr] || [];
-            emails.filter((e) => getEmailBox(e) === box && isRevealedEmail(e)).forEach((e) => ids.push(e.id));
+            chatMails(chatId).filter((e) => getEmailBox(e) === box).forEach((e) => ids.push(e.id));
           });
         }
-        if (ids.length > 0) groups.push({ ids, destination: dest, account });
+        if (ids.length > 0) groups.push({ ids: [...new Set(ids)], destination: dest, account });
       });
       flow.move(groups);
       return;
@@ -170,11 +182,7 @@ export function CategorizedActionSelect({ app, flow }: { app: MailAppHook; flow:
     }
   };
 
-  const actionTitle: Record<string, string> = {
-    archive: "アーカイブするメールを選択",
-    delete: "削除するメールを選択",
-    move: "移動するメールを選択",
-  };
+  const actionTitle = SELECT_TITLE;
   const showAccounts = accounts.length > 1;
   // 対象が複数アカウントにまたがる場合だけアカウント見出しを表示する（単一アカウントなら見出しなし）
   const accountTitle = (account: string) => showAccounts && <div className="text-xs font-bold text-muted mb-1.5 px-3 break-all">{account}</div>;

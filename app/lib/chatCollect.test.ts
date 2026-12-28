@@ -233,6 +233,17 @@ describe("candidateRooms・unloadedOf・dedupeMail", () => {
     const map = candidateRooms(cand, loaded, ME, book(), noConfigs, [{ room: target, loaded }]);
     expect(map.get("c1")).toContain(target);
   });
+  it("自分のアドレスの振り分け・エイリアス：プラスエイリアスに届いたものはそのアドレスのチャット、別アカウントの sendAs あては主アドレスのチャット", () => {
+    const SALES = "me+sales@example.com";
+    const alias = buildOwnAddressBook(ME, [{ sendAsEmail: SALES, canSend: true }], []);
+    const primaryRoom = encodeRoomKey(ME, asLocalKey("A"));
+    const salesRoom = encodeRoomKey(ME, asLocalKey("A"), SALES);
+    const map = candidateRooms([mk({ id: "c1", to: SALES }), mk({ id: "c2" })], [], ME, alias, noConfigs);
+    expect(map.get("c1")).toEqual([salesRoom]);
+    expect(map.get("c2")).toEqual([primaryRoom]);
+    const linked = buildOwnAddressBook(ME, [{ sendAsEmail: "sales@example.com", canSend: true }], []);
+    expect(candidateRooms([mk({ id: "c3", to: "sales@example.com" })], [], ME, linked, noConfigs).get("c3")).toEqual([primaryRoom]);
+  });
   it("読み込んでいない分はアカウント×ID で見る", () => {
     const collected = [mk({ id: "1" }), mk({ id: "1", accountId: OTHER_ACCOUNT }), mk({ id: "2" })];
     expect(unloadedOf(collected, [{ id: "1", accountId: ME }], ME).map(e => `${e.accountId}|${e.id}`)).toEqual([`${OTHER_ACCOUNT}|1`, `${ME}|2`]);

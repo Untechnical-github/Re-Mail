@@ -664,14 +664,18 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const startFlow = (step: ActionStep) => { setBulkPanel("none"); setFlowSteps([step]); };
   const startMailFlow = (action: "archive" | "delete" | "move") =>
     startFlow({ type: "categorized_action_select", targetMode: "msg", targets: [...mailByKey.keys()], action });
+  // チャットは集めた表示範囲のそのチャットのメール全体（検索で指定した場所も入れる。集め終えるまでは表示されているメール）
+  const flowEmails = (targets: string[], targetMode: string) => (targetMode === "msg" ? flowMails(targets)
+    : app.actions.collectedMail(targets as RoomKeyStr[], searchExtra) ?? app.actions.getActionableEmails(targets, targetMode, searchExtra));
   const flowOf = (step: ActionStep, depth: number, nav: ActionFlow["nav"]): ActionFlow => ({
     modal: step,
     go: (next) => setFlowSteps(prev => [...prev.slice(0, depth + 1), next]),
     nav,
-    emails: (targets, targetMode) => (targetMode === "msg" ? flowMails(targets) : app.actions.getActionableEmails(targets, targetMode)),
+    emails: flowEmails,
+    extra: searchExtra,
     msgCopy: (id) => mailByKey.get(id),
     setTargets: () => {},
-    run: () => { app.actions.runConfirmedAction(step, step.targetMode === "msg" ? flowMails(step.targets) : undefined); finishFlow(); },
+    run: () => { app.actions.runConfirmedAction(step, step.targetMode === "msg" ? flowMails(step.targets) : undefined, step.targetMode === "chat" ? flowEmails(step.targets, "chat") : undefined); finishFlow(); },
     move: (groups) => { app.actions.applyMoveToIds(groups); finishFlow(); },
     finish: finishFlow,
   });

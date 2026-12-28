@@ -1,11 +1,34 @@
-import { useState } from "react";
-import { Button, SettingsGroup, SheetFooter, SheetPage, SubSheet, ToggleRow } from "../kit";
+import { useEffect, useState, type ReactNode } from "react";
+import { Button, LoadFailed, LoadingNote, SettingsGroup, SheetFooter, SheetPage, SubSheet, ToggleRow } from "../kit";
 import { isActionBoxRestricted, getFindBarBoxKey } from "../../lib/filterMatch";
 import { type RoomKeyStr } from "../../lib/roomKey";
 import { inSelectedBoxes, moveConfirmText, unarchiveConfirmText } from "../../lib/boxSummary";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ActionFlow } from "./actionFlow";
+
+// チャット単位の場所の選択・確認の画面：表示範囲のそのチャットのメール全体を集め終えるまでは「読み込み中」、集められなければ
+// 「メールの読み込みに失敗しました」と「再試行」を出す（中身は集め終えてから。件数は集めた実件数。useChatCollect.ts。2026-12-29 本人指示）。
+// 集めるのは画面を開いたときに1回だけで、確認の画面では同じものを使う（確認のあとに集め直さない）
+export function ChatCollectGate({ app, flow, title, button, children }: { app: MailAppHook; flow: ActionFlow; title: string; button: string; children: ReactNode }) {
+  const { modal } = flow;
+  const isChat = modal.targetMode === "chat";
+  const rooms = modal.targets as RoomKeyStr[];
+  const collection = isChat ? app.actions.collectionFor(rooms, flow.extra) : null;
+  const missing = isChat && !collection;
+  useEffect(() => {
+    if (missing) app.actions.startCollection(rooms, flow.extra);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 集めたものが無いときだけ始める（対象・関数は描画ごとに作り直されるため入れない）
+  }, [missing]);
+  if (!isChat || collection?.status === "ok") return <>{children}</>;
+  return (
+    <SheetPage title={title} {...flow.nav} footer={<SheetFooter><Button disabled>{button}</Button></SheetFooter>}>
+      {collection?.status === "error"
+        ? <LoadFailed target="メール" onRetry={() => app.actions.startCollection(rooms, flow.extra)} />
+        : <LoadingNote />}
+    </SheetPage>
+  );
+}
 
 // 確認のモーダルで、選んだチャット／メッセージのうち、選んだ場所のメール（チャットのとき。lib/boxSummary.ts）。
 // 対象のメールは flow から引く（一覧・トークと検索の結果で同じ部品。actionFlow.ts）
@@ -29,6 +52,9 @@ export function DeleteConfirmModal({ open, title, message, onClose, onDelete, cl
 
 // 削除の確認（「受信箱2件、アーカイブ3件のメールをゴミ箱に移動します。」だけを出す。0件の場所は出さない。2026-12-25 本人指示）
 export function ConfirmDeleteModal({ app, flow }: { app: MailAppHook; flow: ActionFlow }) {
+  return <ChatCollectGate app={app} flow={flow} title="メールを削除" button="削除する"><ConfirmDeleteBody app={app} flow={flow} /></ChatCollectGate>;
+}
+function ConfirmDeleteBody({ app, flow }: { app: MailAppHook; flow: ActionFlow }) {
   // 対象はゴミ箱にないメール（送ったメールも 2026-12-14 から削除できる。場所の分け方は getFindBarBoxKey）。チャットは選択画面で選んだ場所だけ
   const liveEmails = actionableInBoxes(app, flow).filter(e => !isActionBoxRestricted("delete", getFindBarBoxKey(e)));
   return (
@@ -41,7 +67,7 @@ export function ConfirmDeleteModal({ app, flow }: { app: MailAppHook; flow: Acti
 
 // メールのアーカイブの確認（Gmail の「アーカイブ」と同じ。その1通だけを動かし、チャットは一覧に残る）
 export function ConfirmArchiveModal({ app, flow }: { app: MailAppHook; flow: ActionFlow }) {
-  if (flow.modal.targetMode === "chat") return <ChatArchiveConfirm app={app} flow={flow} />;
+  if (flow.modal.targetMode === "chat") return <ChatCollectGate app={app} flow={flow} title="メールをアーカイブ" button="アーカイブする"><ChatArchiveConfirm app={app} flow={flow} /></ChatCollectGate>;
   const archivable = actionableInBoxes(app, flow).filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e)));
 
   return (
@@ -53,9 +79,9 @@ export function ConfirmArchiveModal({ app, flow }: { app: MailAppHook; flow: Act
 }
 
 // チャットのアーカイブの確認（削除と同じく場所ごとの選択画面のあと。2026-12-25 本人指示）。
-// 選べる場所をすべて選んだときだけ「新着メールもアーカイブする」を出し、今までの受信メールを（読み込んでいないものも）すべて Gmail でアーカイブする。
-// オンなら、これから届くメールも Gmail のフィルターでアーカイブさせる（既定オン。フィルターの説明は出さない。2026-12-25 本人指示）。
-// 一部の場所だけなら、その場所の読み込み済みのメールだけ（runConfirmedAction）。
+// 件数と動かすメールは、集めた表示範囲のそのチャットのメール全体のうち選んだ場所のもの（読み込んでいないものも。2026-12-29 本人指示）。
+// 選べる場所をすべて選んだときだけ「新着メールもアーカイブする」を出し、オンなら、これから届くメールも Gmail のフィルターでアーカイブさせる
+// （既定オン。フィルターの説明は出さない。2026-12-25 本人指示。useChatArchive の archiveChats）。一部の場所だけならフィルターは作らない（runConfirmedAction）。
 // グループは「参加者のいずれかから」のフィルターになるので、その参加者から届いた別の話題のメール（1対1のメールも）もアーカイブされることを伝える
 function ChatArchiveConfirm({ app, flow }: { app: MailAppHook; flow: ActionFlow }) {
   const { modal } = flow;
@@ -64,7 +90,7 @@ function ChatArchiveConfirm({ app, flow }: { app: MailAppHook; flow: ActionFlow 
   const hasGroup = rooms.some(r => !!app.state.chatConfigs[r]?.isGroup);
   const [future, setFuture] = useState(true);
   const archivable = actionableInBoxes(app, flow).filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e)));
-  const run = () => { if (all) { flow.finish(); void app.actions.archiveChats(rooms, future); } else flow.run(); };
+  const run = () => { if (all) { flow.finish(); void app.actions.archiveChats(rooms, future, archivable); } else flow.run(); };
   return (
     <SheetPage title="メールをアーカイブ" {...flow.nav}
       footer={<SheetFooter><Button disabled={!all && archivable.length === 0} onClick={run}>アーカイブする</Button></SheetFooter>}>
@@ -85,21 +111,25 @@ function ChatArchiveConfirm({ app, flow }: { app: MailAppHook; flow: ActionFlow 
 
 // アーカイブの解除の確認：「3件のメールを受信箱に移動します。」（実件数。0件の行き先は出さない。lib/boxSummary.ts。2026-12-25 本人指示）。
 // メール（アーカイブタブのアクションバー。2026-12-17）は、選んだアーカイブ済みのメールだけを受信箱・送信済みへ戻す（チャットのフィルターは消さない）。
-// チャットは、アーカイブ済みのメールをすべて受信箱に戻す（件数は読み込み済みのメール。読み込んでいないものも Gmail の検索でたどって戻す）。
+// チャットは、集めた表示範囲のそのチャットのアーカイブ済みのメール（読み込んでいないものも）を受信箱に戻す（件数はその実件数。2026-12-29 本人指示）。
 // そのチャットに新着メールをアーカイブするフィルター（以前の継続ルールの行も）があるときだけ「新着メールをアーカイブする」を出し、
 // オフ（既定）ならフィルターを消し、オンなら残す
 export function ConfirmUnarchiveModal({ app, flow }: { app: MailAppHook; flow: ActionFlow }) {
+  return <ChatCollectGate app={app} flow={flow} title="アーカイブを解除" button="解除する"><ConfirmUnarchiveBody app={app} flow={flow} /></ChatCollectGate>;
+}
+function ConfirmUnarchiveBody({ app, flow }: { app: MailAppHook; flow: ActionFlow }) {
   const { modal } = flow;
   const rooms = modal.targets as RoomKeyStr[];
-  // チャットは、解除で動かす読み込み済みのメール（useChatArchive の moveChatMail と同じく、表示中の場所に限らずそのチャットのアーカイブ済みのメール）
-  const candidates = modal.targetMode === "msg" ? flow.emails(modal.targets, modal.targetMode) : rooms.flatMap(r => app.computed.groupedEmails[r] || []);
-  const archived = candidates.filter(e => !e.id.startsWith("fake-") && getFindBarBoxKey(e) === "archive");
+  const isArchivedMail = (e: Email) => !e.id.startsWith("fake-") && getFindBarBoxKey(e) === "archive";
+  const archived = flow.emails(modal.targets, modal.targetMode).filter(isArchivedMail);
   const hasFilter = modal.targetMode !== "msg" && rooms.some(r => app.actions.isArchivedRoom(r));
   const [keepFilter, setKeepFilter] = useState(false);
   const run = () => {
     if (modal.targetMode === "msg") { flow.run(); return; }
+    // チャットごとの集めたアーカイブ済みのメール（フィルターを消せなかったチャットのメールは動かさないため、チャットごとに渡す）
+    const byRoom = new Map(rooms.map(r => [r, flow.emails([r], "chat").filter(isArchivedMail)] as const));
     flow.finish();
-    void app.actions.unarchiveChats(rooms, hasFilter && keepFilter);
+    void app.actions.unarchiveChats(rooms, hasFilter && keepFilter, byRoom);
   };
   return (
     <SheetPage title="アーカイブを解除" {...flow.nav}

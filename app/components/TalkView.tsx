@@ -593,7 +593,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                     <div className="flex items-center gap-2 pl-4 pr-2 py-1 text-xs text-muted bg-surface border-b border-line cursor-default pointer-events-auto" onClick={(e) => e.stopPropagation()}>
                       <span className="flex-1 min-w-0">このチャットはアーカイブしています</span>
                       <Button variant="ghost" size="sm" className="flex-shrink-0 !text-primary"
-                        onClick={() => { actions.setModal({ type: "confirm_unarchive", targetMode: "chat", targets: [room] }); pushModalHistory(); }}>
+                        onClick={() => { actions.resetCollection(); actions.setModal({ type: "confirm_unarchive", targetMode: "chat", targets: [room] }); pushModalHistory(); }}>
                         アーカイブを解除
                       </Button>
                     </div>

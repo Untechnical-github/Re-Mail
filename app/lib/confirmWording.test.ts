@@ -89,7 +89,7 @@ describe("削除・アーカイブ・ピン留め解除の流れ", () => {
     expect(un).toContain("rooms.some(r => app.actions.isArchivedRoom(r))");
     expect(un).toContain('{hasFilter && (');
     expect(un).toContain('<ToggleRow title="新着メールをアーカイブする"');
-    expect(un).toContain("unarchiveChats(rooms, hasFilter && keepFilter)");
+    expect(un).toContain("unarchiveChats(rooms, hasFilter && keepFilter, byRoom)");
     expect(read("app/hooks/useChatArchive.ts")).toContain("const ref = keepFilter ? undefined : archivedRooms.get(room);");
   });
   it("検索の結果の削除・アーカイブ・アーカイブの解除・移動は一覧と同じ部品・流れ（専用の確認は残さない）", () => {
