@@ -44,7 +44,7 @@ type FetchListOptions = {
 };
 
 export function useMailSync({
-  session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds, setUnloadedIds,
+  session, emailsRef, setEmails, setIsLoading, selectedSender, signingOutRef, unloadedIds, setUnloadedIds,
   chatConfigsRef, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
   linkedAccountsRef, setLinkedAccounts, setLinkedAccountsLoaded, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
   visibleBoxes, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
@@ -56,7 +56,6 @@ export function useMailSync({
   setEmails: SetState<Email[]>;
   setIsLoading: SetState<boolean>;
   selectedSender: RoomKeyStr | null;
-  showErrorToast: (message: string, onRetry?: () => void) => void;
   signingOutRef: MutableRefObject<boolean>;
   unloadedIds: Record<string, string[]>;
   setUnloadedIds: SetState<Record<string, string[]>>;
@@ -194,6 +193,11 @@ export function useMailSync({
     }, UNLOADED_RETRY_DELAYS[attempt]);
   };
 
+  // ログインが一時的に Gmail に断られたときの自動の取り直し（3秒・10秒・30秒あと。断られずに取れたら数え直す）
+  const TRANSIENT_RETRY_DELAYS = [3_000, 10_000, 30_000];
+  const transientRetryRef = useRef<{ attempt: number; timer: ReturnType<typeof setTimeout> | null }>({ attempt: 0, timer: null });
+  useEffect(() => () => { if (transientRetryRef.current.timer) clearTimeout(transientRetryRef.current.timer); }, []);
+
   const fetchEmails = async (limit = 100, query = "", flags = { inbox: true, archive: true, spam: false, trash: false, sent: false }, _pageToken: string | null = null, _isLoadMore = false, isSilent = false, currentEmailsState = emailsRef.current, getIsCancelled = () => false, _isInitLoad = false, opts: FetchListOptions = {}) => {
     // ★修正: flags.sent も判定に含めることで、「送信済みのみ」チェック時にAPIが空振りするのを防ぐ
     if (!flags.inbox && !flags.archive && !flags.spam && !flags.trash && !flags.sent) {
@@ -279,6 +283,7 @@ export function useMailSync({
       // 認証切れの強制サインアウトはメインアカウントの失効時のみ行う。連携アカウントのトークン
       // 失効はそのアカウント分だけ黙って読み込めない扱いにし、メインアカウントの利用は継続させる
       const mainResult = results.find(r => r.accountEmail === myEmail);
+      if (!(mainResult?.res && (mainResult.res.status === 401 || mainResult.res.status === 403))) transientRetryRef.current.attempt = 0;
       if (mainResult?.res && (mainResult.res.status === 401 || mainResult.res.status === 403)) {
         // 401 は「ログインが本当に切れた」とは限らない。トークンの更新が一時的に失敗して古いトークンのまま
         // Gmail に断られただけのこともある（実機テストで、これで勝手にログアウトされ下書きも消えた）。
@@ -294,7 +299,17 @@ export function useMailSync({
         }
         if (!loginInvalid) {
           logWarn("emails.unauthorizedTransient", { status: mainResult.res.status });
-          showErrorToast("Gmail との接続が一時的に切れました", () => { void fetchEmailsRef.current?.(limit, query, flags, null, false, isSilent, emailsRef.current, () => false, _isInitLoad, opts); });
+          // 知らせずに、少しあけて同じ条件の一覧を自動で取り直す（「Gmail との接続が一時的に切れました」の通知は 2026-12-28 本人指示で廃止）。
+          // 3回までで、それでもだめなら次の自動更新に任せる
+          const attempt = transientRetryRef.current.attempt;
+          if (attempt < TRANSIENT_RETRY_DELAYS.length) {
+            transientRetryRef.current.attempt = attempt + 1;
+            if (transientRetryRef.current.timer) clearTimeout(transientRetryRef.current.timer);
+            transientRetryRef.current.timer = setTimeout(() => {
+              transientRetryRef.current.timer = null;
+              void fetchEmailsRef.current?.(limit, query, flags, null, false, isSilent, emailsRef.current, () => false, _isInitLoad, opts);
+            }, TRANSIENT_RETRY_DELAYS[attempt]);
+          }
           return { success: false, emails: currentEmailsState };
         }
         if (!signingOutRef.current) {
@@ -369,7 +384,7 @@ export function useMailSync({
   // opts.limit：1アカウントにつき取り込む上限（ページングする）。opts.lite：本文なしの軽い取得（metadata）。
   // 検索モーダルは lite で広く取り込み、判定に要る本文だけあとで取る（full は1件60ユニット、metadata は20ユニット。
   // 200件でも metadata なら約4,000ユニットで、毎分6,000の枠と予算4,500に収まる。2026-12-16）
-  // 「Gmail との接続が一時的に切れました」の「再試行」で、同じ条件の一覧をもう一度取る（押したときの最新の fetchEmails で）
+  // ログインが一時的に断られたときの自動の取り直しで、同じ条件の一覧をもう一度取る（そのときの最新の fetchEmails で）
   const fetchEmailsRef = useRef<typeof fetchEmails | null>(null);
   useEffect(() => { fetchEmailsRef.current = fetchEmails; });
 

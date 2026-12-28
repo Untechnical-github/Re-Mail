@@ -34,8 +34,7 @@ const failureMessage = (r: ApiResult, doing: string): string => {
   // ログイン切れ・権限なしは文を出さない（noteFailure がログイン画面で案内する。2026-12-27 本人指示）
   if (r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING")) return "";
   if (r.data?.error === "API_DISABLED") return CONTACTS_UNAVAILABLE;
-  if (r.data?.error === "CONFLICT") return "同じ名前のラベルがすでにあります";
-  if (r.data?.error === "INVALID_NAME") return "この名前は使えません";
+  // 名前の重なり（CONFLICT）・使えない名前（INVALID_NAME）は画面が先に追加・保存ボタンを押せなくするので、届いても通常の失敗の文（2026-12-28 本人指示）
   if (r.data?.error === "NOT_FOUND") return "このラベルが見つかりません";
   if (r.data?.error === "TOO_MANY") return `ラベルは${CONTACT_GROUP_MEMBER_LIMIT}人までです`;
   return `${doing}に失敗しました`;
@@ -146,7 +145,7 @@ export function useContactGroups({ session, onRelogin }: {
 
   const createContactGroup = async (account: string, rawName: string): Promise<ContactGroupResult> => {
     const name = cleanContactGroupName(rawName);
-    if (!name) return { ok: false, message: failureMessage({ ok: false, status: 400, data: { error: "INVALID_NAME" } }, "") };
+    if (!name) return { ok: false, message: "ラベルの作成に失敗しました" };
     const r = await post(account, { action: "create", name });
     const group = r.data?.group as ContactGroup | undefined;
     if (r.ok && group) {
@@ -166,7 +165,7 @@ export function useContactGroups({ session, onRelogin }: {
 
   const renameContactGroup = async (account: string, groupId: string, rawName: string): Promise<ContactGroupResult> => {
     const name = cleanContactGroupName(rawName);
-    if (!name) return { ok: false, message: failureMessage({ ok: false, status: 400, data: { error: "INVALID_NAME" } }, "") };
+    if (!name) return { ok: false, message: "ラベルの名前の変更に失敗しました" };
     const r = await post(account, { action: "rename", group: groupId, name });
     const group = r.data?.group as ContactGroup | undefined;
     if (r.ok && group) {

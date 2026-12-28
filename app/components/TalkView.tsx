@@ -37,6 +37,7 @@ import { DEFAULT_MSG_SWIPE, type MsgSwipeAction } from "../lib/uiPrefs";
 import { mailBodyModeOf } from "../lib/syncedSettings";
 import { cleanseBody } from "../lib/messageParse";
 import { adjacentRoom, backSwipeEnd, backSwipeOffset, bubbleCornerClass, chatMoveEnd, chatMoveOffset, mailExcerpt, msgSwipeAct, msgSwipeEnd, msgSwipeOffset, REPLY_TRIGGER, talkSwipeOwnerFor, type MsgSwipeAct } from "../lib/talkUi";
+import { canForward } from "../lib/replyCompose";
 
 // 指を離したあと、吹き出し・画面が元の位置（または戻る先）へ滑る時間
 const SETTLE_MS = 220;
@@ -355,6 +356,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
     if (!msg) return;
     if (act === "reply") { replyTo(msg); return; }
     if (act === "forward") {
+      // 送信直後で添付のあるメールは転送できない（アクションバーの「転送」と同じ。lib/replyCompose.ts の canForward）
+      if (!canForward(msg)) return;
       actions.setModal({ type: "compose_new_chat", targetMode: "current_chat", targets: [], composeMode: "forward", forwardMessage: msg });
       pushModalHistory();
       return;

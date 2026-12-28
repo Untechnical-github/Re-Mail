@@ -72,6 +72,12 @@ export function cleanLabelName(name: string): string | null {
   return s;
 }
 
+// 設定の「ラベルを追加」で、使えない名前か同じ名前（大文字・小文字の違いは同じ）のラベルがもうあるか。あれば追加ボタンを押せなくする（2026-12-28 本人指示）
+export function labelAddBlocked(labels: readonly GmailLabel[], rawName: string): boolean {
+  const name = cleanLabelName(rawName);
+  return !name || labels.some(l => l.name.toLowerCase() === name.toLowerCase());
+}
+
 // ラベルの名前の変更（設定の「ラベル」。2026-12-20）で Gmail に送る変更の一覧。純正 Gmail と同じく、入れ子の子ラベル（「親/子」）の名前も
 // 新しい親の名前に付け替える（Gmail の入れ子は名前の「/」だけで決まり、labels.patch は1つずつのため）。親を先に、上限は MAX_LABELS 件。
 // 名前が正しくない・子の名前が上限を超える・ほかのラベルと名前がぶつかるときは理由を返す（何も送らない）

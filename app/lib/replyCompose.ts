@@ -190,6 +190,11 @@ export function forwardSubjectFor(original: string): string {
   return `Fwd: ${s}`;
 }
 
+// 転送できるか。送信直後でまだ Gmail の ID が無い（fake-）メールの添付は取り直せないので、添付があれば転送ボタンを押せなくする
+// （添付を落として送らない。「送信直後のメールの添付ファイルはまだ転送できません」の通知の代わり。2026-12-28 本人指示）
+export const canForward = (m: { id: string; attachments?: readonly unknown[] }): boolean =>
+  !(m.id.startsWith("fake-") && (m.attachments || []).length > 0);
+
 // 日本語版 Gmail の転送の Date 行「2026年1月1日(木) 9:05」。時刻が分からないときは空（「Date: 」だけ）にする
 export function formatForwardDate(date: Date | null): string {
   return validDate(date) ? formatJaDateTime(date) : "";

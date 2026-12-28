@@ -17,6 +17,9 @@ import { TOTAL_SIZE_LIMIT } from "./noticeText";
 import { canScrollToward } from "./keyboardViewport";
 import { MOUSE_QUERY } from "./selectionInput";
 
+// リンクにできるアドレスか（http・https・mailto だけ。前後の空白は除く）
+export const isLinkUrl = (url: string): boolean => /^(https?:\/\/[^\s]+|mailto:[^\s]+)$/i.test(url.trim());
+
 export type InlineImage = { cid: string; filename: string; mimeType: string; size: number; data: string /* base64 */ };
 
 export type EditorFormatState = {
@@ -303,9 +306,10 @@ export class ComposeEditorController {
   }
 
   // リンク（http・https・mailto だけ）。文字を選んでいなければ URL をそのまま文字にする
+  // 画面は isLinkUrl で先に「リンクにする」を押せなくするので、ほかの形は文を出さずに断る（2026-12-28 本人指示）
   insertLink(url: string): boolean {
     const u = url.trim();
-    if (!/^(https?:\/\/[^\s]+|mailto:[^\s]+)$/i.test(u)) { this.cb.onError("リンクにできるのは http・https・mailto のアドレスだけです"); return false; }
+    if (!isLinkUrl(u)) return false;
     if (!this.doc) return false;
     const sel = this.doc.getSelection();
     this.focus();

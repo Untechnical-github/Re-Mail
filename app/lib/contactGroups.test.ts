@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  CONTACT_GROUP_MEMBER_LIMIT, CONTACT_GROUP_NAME_MAX, CONTACT_SEARCH_LIMIT, classifyPeopleFailure, cleanContactGroupName, contactGroupCheckState,
-  CONTACT_CANDIDATES_LIMIT, CONTACT_NEW_ADDRESS_MAX, isContactGroupId, isPersonResourceName, memberChanges, filterByPrimary, parseConnections, personKey, membersToAdd, parseBatchPeople, parseContactGroups, parseMemberIds, parseSearchPeople,
+  CONTACT_GROUP_MEMBER_LIMIT, CONTACT_GROUP_NAME_MAX, CONTACT_SEARCH_LIMIT, classifyPeopleFailure, cleanContactGroupName, contactGroupNameTaken, contactGroupCheckState,
+  CONTACT_CANDIDATES_LIMIT, CONTACT_NEW_ADDRESS_MAX, isContactGroupId, isPersonResourceName, memberChanges, filterByPrimary, parseConnections, personKey, membersToAdd, contactGroupFits, parseBatchPeople, parseContactGroups, parseMemberIds, parseSearchPeople,
   personFromPeople, splitByContact, type ContactPerson,
 } from "./contactGroups";
 import { GOOGLE_OAUTH_SCOPE } from "./googleScopes";
@@ -38,6 +38,15 @@ describe("ラベルの名前", () => {
     expect(cleanContactGroupName(1)).toBeNull();
     expect(cleanContactGroupName("あ".repeat(CONTACT_GROUP_NAME_MAX))).toBe("あ".repeat(CONTACT_GROUP_NAME_MAX));
     expect(cleanContactGroupName("あ".repeat(CONTACT_GROUP_NAME_MAX + 1))).toBeNull();
+  });
+  it("同じ名前のラベルがほかにあるか（大文字・小文字・前後の空白は同じ。自分自身は除く）", () => {
+    const groups = [{ id: "contactGroups/a", name: "Family", memberCount: 1 }, { id: "contactGroups/b", name: "仕事", memberCount: 0 }];
+    expect(contactGroupNameTaken(groups, " family ")).toBe(true);
+    expect(contactGroupNameTaken(groups, "仕事")).toBe(true);
+    expect(contactGroupNameTaken(groups, "仕事2")).toBe(false);
+    expect(contactGroupNameTaken(groups, "FAMILY", "contactGroups/a")).toBe(false);
+    expect(contactGroupNameTaken(groups, "  ")).toBe(false);
+    expect(contactGroupNameTaken([], "家族")).toBe(false);
   });
 });
 
@@ -195,5 +204,20 @@ describe("作成画面でラベルを作る（選んだ宛先を連絡先と新�
     const at = Array.from({ length: CONTACT_NEW_ADDRESS_MAX }, (_, i) => `u${i}@example.com`);
     expect(splitByContact(at, [], []).addAddresses).toHaveLength(CONTACT_NEW_ADDRESS_MAX);
     expect(splitByContact([...at, "extra@example.com"], [], []).addAddresses).toHaveLength(CONTACT_NEW_ADDRESS_MAX + 1);
+  });
+});
+
+describe("ラベルを選んだときに宛先の上限に収まるか（contactGroupFits）", () => {
+  const members = [{ resourceName: "people/1", address: "a@example.com" }, { resourceName: "people/2", address: "b@example.com" }];
+  it("読んだメンバーは、まだ選んでいない人だけを数える（境界値）", () => {
+    expect(contactGroupFits(CONTACT_GROUP_MEMBER_LIMIT - 2, members, 2, () => false, [])).toBe(true);
+    expect(contactGroupFits(CONTACT_GROUP_MEMBER_LIMIT - 1, members, 2, () => false, [])).toBe(false);
+    expect(contactGroupFits(CONTACT_GROUP_MEMBER_LIMIT - 1, members, 2, a => a === "a@example.com", [])).toBe(true);
+    expect(contactGroupFits(CONTACT_GROUP_MEMBER_LIMIT, members, 2, () => true, [])).toBe(true);
+  });
+  it("読んでいなければラベルの人数で数える", () => {
+    expect(contactGroupFits(CONTACT_GROUP_MEMBER_LIMIT - 3, undefined, 3, () => false, [])).toBe(true);
+    expect(contactGroupFits(CONTACT_GROUP_MEMBER_LIMIT - 3, undefined, 4, () => false, [])).toBe(false);
+    expect(contactGroupFits(CONTACT_GROUP_MEMBER_LIMIT, undefined, 0, () => false, [])).toBe(true);
   });
 });

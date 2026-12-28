@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { AccountLabels, LabelCreateResult, LabelUpdateResult } from "../../hooks/useGmailLabels";
-import { selectableLabels, LABEL_NAME_MAX, type GmailLabel } from "../../lib/gmailLabels";
+import { selectableLabels, labelAddBlocked, labelRenamePlan, LABEL_NAME_MAX, type GmailLabel } from "../../lib/gmailLabels";
 import type { SenderChoice } from "../../lib/ownAddresses";
 import { checkAliasTag, PlusAliasRow, SendAsLoadNotice } from "./shared";
 import { ACTION_BAR_ICON, RenameIcon, TrashIcon } from "../ui";
@@ -73,8 +73,10 @@ function LabelAddModal({ app, account, onClose }: { app: MailAppHook; account: s
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 使えない名前・同じ名前のラベルがあるときは追加できない（押してからの文は出さない。2026-12-28 本人指示）
+  const blocked = labelAddBlocked((app.state.labelsByAccount as Record<string, AccountLabels>)[account]?.labels || [], name);
   const submit = async () => {
-    if (busy || !name.trim() || !account) return;
+    if (busy || blocked || !account) return;
     setBusy(true);
     setError(null);
     // 作るのは送り直さない（createLabel の中で、作れたか分からなければ一覧を読み直して確かめる）
@@ -85,7 +87,7 @@ function LabelAddModal({ app, account, onClose }: { app: MailAppHook; account: s
   };
   return (
     <SubSheet open onClose={onClose} closeSelfOnly label="ラベルを追加" z="z-[65]"
-      footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !name.trim()}>{busy ? "追加中…" : "追加"}</Button></SheetFooter>}>
+      footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || blocked}>{busy ? "追加中…" : "追加"}</Button></SheetFooter>}>
       <div className="px-4 py-3">
         <InputField label="ラベルの名前" inputLabel="新しいラベルの名前" value={name} onChange={(v) => { setName(v); setError(null); }} maxLength={LABEL_NAME_MAX}
           placeholder="新しいラベルの名前" disabled={busy} onEnter={() => void submit()} error={error} />
@@ -99,8 +101,10 @@ function LabelRenameModal({ app, account, label, onClose }: { app: MailAppHook; 
   const [name, setName] = useState(label.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 変わっていない・使えない・ほかと重なる・中のラベルの名前が上限を超える名前は変更できない（押してからの文は出さない。2026-12-28 本人指示）
+  const blocked = !labelRenamePlan((app.state.labelsByAccount as Record<string, AccountLabels>)[account]?.labels || [], label.id, name).ok;
   const submit = async () => {
-    if (busy || !name.trim()) return;
+    if (busy || blocked) return;
     setBusy(true);
     setError(null);
     const r: LabelUpdateResult = await app.actions.renameLabel(account, label.id, name);
@@ -110,7 +114,7 @@ function LabelRenameModal({ app, account, label, onClose }: { app: MailAppHook; 
   };
   return (
     <SubSheet open onClose={onClose} closeSelfOnly label="Gmailのラベルを編集" z="z-[65]"
-      footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !name.trim()}>{busy ? "変更中…" : "変更"}</Button></SheetFooter>}>
+      footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || blocked}>{busy ? "変更中…" : "変更"}</Button></SheetFooter>}>
       <div className="px-4 py-3">
         <InputField label="ラベルの名前" inputLabel="Gmailのラベルの名前" value={name} onChange={(v) => { setName(v); setError(null); }} maxLength={LABEL_NAME_MAX}
           disabled={busy} onEnter={() => void submit()} error={error} />
@@ -146,24 +150,23 @@ export function AliasSettings({ app, account }: { app: MailAppHook; account: str
 
 function AliasAddModal({ app, account, onClose }: { app: MailAppHook; account: string; onClose: () => void }) {
   const [tag, setTag] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const loading = (app.state.sendAsStatus.loading as string[]).includes(account);
+  const check = checkAliasTag(account, tag);
+  // 形が違う・もうある・自分のアドレスに足せない（自動で見分けるアドレスの上限）ときは追加できない（押してからの文は出さない。2026-12-28 本人指示）
+  const address = check?.ok ? check.address : null;
+  const addable = !!address
+    && !(app.state.allSenderChoiceList as SenderChoice[]).some(c => c.address.toLowerCase() === address.toLowerCase())
+    && app.actions.canRegisterPlusAlias(account, address);
   const submit = () => {
-    const r = checkAliasTag(account, tag);
-    if (!r) return;
-    if (!r.ok) { setError(r.reason); return; }
-    const exists = (app.state.allSenderChoiceList as SenderChoice[]).some(c => c.address.toLowerCase() === r.address.toLowerCase());
-    if (exists) { setError("このアドレスはすでにあります"); return; }
-    // 足せなければ registerPlusAlias がエラーを出す（上限など）
-    if (!app.actions.registerPlusAlias(account, r.address)) return;
+    if (!address || !addable || !app.actions.registerPlusAlias(account, address)) return;
     onClose();
   };
   return (
     <SubSheet open onClose={onClose} closeSelfOnly label="エイリアスを追加" z="z-[65]"
-      footer={<SheetFooter><Button onClick={submit} disabled={loading || !tag}>追加</Button></SheetFooter>}>
+      footer={<SheetFooter><Button onClick={submit} disabled={loading || !addable}>追加</Button></SheetFooter>}>
       <div className="px-4 py-3">
         <div className={FIELD_LABEL}>エイリアス</div>
-        <PlusAliasRow account={account} tag={tag} onTag={(t) => { setTag(t); setError(null); }} active={!!tag} disabled={loading} error={error} noRadio />
+        <PlusAliasRow account={account} tag={tag} onTag={setTag} active={!!tag} disabled={loading} noRadio />
       </div>
     </SubSheet>
   );

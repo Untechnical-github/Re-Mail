@@ -16,7 +16,6 @@ import { logError, logWarn } from "../lib/safeLog";
 import { createSaveQueue, type SaveQueue } from "../lib/configSaveQueue";
 
 const CONFIG_SAVE_FAILED = "設定の保存に失敗しました";
-const CONFIG_SAVE_RETRYING = "設定の保存に失敗しました";
 const SYNCED_SETTINGS_KEY = "__synced_settings__";
 const ACCOUNT_SETTINGS_KEY_PREFIX = "__account_settings__:";
 
@@ -66,8 +65,7 @@ export function useConfigs({
   const getSaveQueue = (): SaveQueue => {
     if (!saveQueueRef.current) {
       saveQueueRef.current = createSaveQueue({
-        // 自動で送り直している間の「再試行」は待たずに今すぐ送り直す。あきらめたあとの「再試行」はその値をもう一度保存する
-        onRetrying: () => showErrorToast(CONFIG_SAVE_RETRYING, () => saveQueueRef.current?.flush()),
+        // 自動で送り直している間は知らせない（2026-12-28 本人指示）。あきらめたあとの「再試行」はその値をもう一度保存する
         onGaveUp: (key, retry) => showErrorToast(key === SYNCED_SETTINGS_KEY || key.startsWith(ACCOUNT_SETTINGS_KEY_PREFIX)
           ? "ほかの端末との設定の同期に失敗しました"
           : CONFIG_SAVE_FAILED, retry),

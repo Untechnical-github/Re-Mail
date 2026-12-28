@@ -76,7 +76,7 @@ export async function POST(request: Request) {
       const input = parseVacationInput(body);
       if (!input) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
       const v = vacationToGmail(input.settings, input.originalText);
-      if (!v.ok) return NextResponse.json({ error: "INVALID", reason: v.reason }, { status: 400 });
+      if (!v.ok) return NextResponse.json({ error: "INVALID" }, { status: 400 });
       const res = await fetch(`${BASE}/vacation`, { method: "PUT", headers, body: JSON.stringify(v.body) });
       if (!res.ok) return failure("settings.vacation.put", res);
       return NextResponse.json({ vacation: vacationFromGmail(await res.json()) });

@@ -825,7 +825,7 @@ export function useMailApp() {
 
   // 一覧の取得と差分同期は useMailSync.ts
   const { searchServerSide, hasLoadedOnceRef, scheduleListCacheSave, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, unloadedAutoRetry, retryUnloaded } = useMailSync({
-    session, emailsRef, setEmails, setIsLoading, selectedSender, showErrorToast, signingOutRef, unloadedIds: unloadedPending, setUnloadedIds,
+    session, emailsRef, setEmails, setIsLoading, selectedSender, signingOutRef, unloadedIds: unloadedPending, setUnloadedIds,
     chatConfigsRef, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
     linkedAccountsRef, setLinkedAccounts, setLinkedAccountsLoaded, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
     visibleBoxes, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
@@ -1333,13 +1333,19 @@ export function useMailApp() {
     }
     return book.primary;
   };
+  // 差出人に指定した主アドレスのプラスエイリアスを、そのアカウントの自分のアドレス（受信専用アドレスの登録）に足せるか（もう自分のアドレスなら足さずに使える）。
+  // 足せなければ（上限など）画面は決定・追加のボタンを押せなくする（押してからの文は出さない。2026-12-28 本人指示）
+  const canRegisterPlusAlias = (account: string, address: string): boolean => {
+    const book = ownBookFor(account);
+    return ownAddressList(book).includes(address.trim().toLowerCase()) || checkReceiveOnlyAddress(address, book).ok;
+  };
   // 差出人に指定した主アドレスのプラスエイリアスを、そのアカウントの自分のアドレス（受信専用アドレスの登録）に足す。
-  // 返信がそのアドレスのチャットに入り、タブにも出るようにするため。もう自分のアドレスなら何もしない。足せなければ伝えて false
+  // 返信がそのアドレスのチャットに入り、タブにも出るようにするため。もう自分のアドレスなら何もしない。足せなければ false（画面が先にボタンを押せなくする）
   const registerPlusAlias = (account: string, address: string): boolean => {
     const book = ownBookFor(account);
     if (ownAddressList(book).includes(address.trim().toLowerCase())) return true;
     const r = checkReceiveOnlyAddress(address, book);
-    if (!r.ok) { showErrorToast(r.reason); return false; }
+    if (!r.ok) return false;
     setAccountSetting(account, {
       receiveOnlyAddresses: [...(accountSettings[account]?.receiveOnlyAddresses || []), r.address],
     });
@@ -1540,7 +1546,7 @@ export function useMailApp() {
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount, logoutAll,
       unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
       loadBodies,
-      addComposeRecipients, setComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, chooseReplyTarget, setPendingReply, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
+      addComposeRecipients, setComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, canRegisterPlusAlias, chooseReplyTarget, setPendingReply, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),
     },
     computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, tabEmailFilter, customTabPendingCount: customTabPending.length, customTabPendingCountFor: (chatTab: string) => customTabPendingOf(chatTab).length, pinnedChats, nameChangedChats, starredMsgsInChat, importantMsgsInChat, labelBandInChat, contactDirectory, groupReplyPools, findBarMatches, findBarBodyStatus, emailRoomMap, roomOfEmail, resolveRoomOfEmail },

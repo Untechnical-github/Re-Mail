@@ -7,7 +7,7 @@ import type { GmailSettingsLoad, GmailSettingsSaveResult } from "../../hooks/use
 import type { SendAsInfo } from "../../lib/replyCompose";
 import {
   type VacationSettings, SIGNATURE_MAX, DISPLAY_NAME_MAX, VACATION_SUBJECT_MAX, VACATION_BODY_MAX,
-  signatureToText, textToSignatureHtml, signatureHasFormatting,
+  signatureToText, textToSignatureHtml, signatureHasFormatting, signatureFits, vacationToGmail,
   dateInputToStart, dateInputToEnd, startToDateInput, endToDateInput,
 } from "../../lib/gmailSettings";
 
@@ -38,6 +38,8 @@ function SendAsForm({ app, account, sendAs, onBack }: { app: MailAppHook; accoun
     const d = draftOf(s); const o = savedOf(s);
     return d.name.trim() !== o.name || d.sig !== o.sig;
   });
+  // HTML にすると署名の上限を超えるものがあれば保存できない（押してからの文は出さない。2026-12-28 本人指示）
+  const tooLong = changed.some(s => !signatureFits(draftOf(s).sig));
   // 1件の差出人を保存する（失敗したらトーストの「再試行」で同じ内容をもう一度保存する）
   const saveOne = async (sendAsEmail: string, patch: { displayName?: string; signature?: string }, values: { name: string; sig: string }) => {
     const r: GmailSettingsSaveResult = await app.actions.saveSendAs(account, sendAsEmail, patch);
@@ -62,7 +64,7 @@ function SendAsForm({ app, account, sendAs, onBack }: { app: MailAppHook; accoun
   };
   return (
     <SheetPage title="名前と署名" onBack={onBack}
-      footer={<SheetFooter><Button disabled={busy || changed.length === 0} onClick={() => { void save(); }}>{busy ? "保存しています…" : "保存"}</Button></SheetFooter>}>
+      footer={<SheetFooter><Button disabled={busy || changed.length === 0 || tooLong} onClick={() => { void save(); }}>{busy ? "保存しています…" : "保存"}</Button></SheetFooter>}>
       <SettingsGroup>
         {sendAs.map(s => {
           const d = draftOf(s);
@@ -106,10 +108,13 @@ function VacationForm({ app, account, initial, onBack }: { app: MailAppHook; acc
     if (r.ok) { setSaved(settings); setError(null); }
     else { setError(r.message); app.actions.showErrorToast(r.message, r.retryable ? () => { void saveSettings(settings, prevBodyText); } : undefined); }
   };
-  const save = () => saveSettings({ ...v, startTime: start ? dateInputToStart(start) : null, endTime: end ? dateInputToEnd(end) : null }, saved.bodyText);
+  const toSave = (): VacationSettings => ({ ...v, startTime: start ? dateInputToStart(start) : null, endTime: end ? dateInputToEnd(end) : null });
+  // 件名・本文が空のオン・終了日が開始日より前は保存できない（サーバーと同じ判定。押してからの文は出さない。2026-12-28 本人指示）
+  const valid = vacationToGmail(toSave()).ok;
+  const save = () => saveSettings(toSave(), saved.bodyText);
   return (
     <SheetPage title="自動返信" onBack={onBack}
-      footer={<SheetFooter><Button disabled={busy || !changed} onClick={() => { void save(); }}>{busy ? "保存しています…" : "保存"}</Button></SheetFooter>}>
+      footer={<SheetFooter><Button disabled={busy || !changed || !valid} onClick={() => { void save(); }}>{busy ? "保存しています…" : "保存"}</Button></SheetFooter>}>
       <SettingsGroup>
         <ToggleRow title="自動返信" checked={v.enableAutoReply} onChange={on => setV({ ...v, enableAutoReply: on })} />
         <div className={pad}>

@@ -14,7 +14,7 @@ import type { InlineImage } from "../lib/composeEditor";
 import { type RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey } from "../lib/roomKey";
 import { makeMessageId, isRateLimitReason, sendFailureRetryable } from "../lib/sendVerify";
 import { excludesPartner, splitByRole, type ComposeRecipient, type RecipientRole } from "../lib/composeRecipients";
-import { buildReferences, pickSendAs, chatSendAs, formatQuoteHeader, quoteTimeOf, extractHtmlBodyInner, forwardSubjectFor, composeForwardBodies } from "../lib/replyCompose";
+import { buildReferences, pickSendAs, chatSendAs, formatQuoteHeader, quoteTimeOf, extractHtmlBodyInner, forwardSubjectFor, composeForwardBodies, canForward } from "../lib/replyCompose";
 import { finalizeOutgoing, headersOf, fromHeaderOf, type SendApiPayload } from "../lib/outgoingMail";
 import { judgeDraftSend, type DraftSendVerdict } from "../lib/gmailDrafts";
 import { logError, logWarn } from "../lib/safeLog";
@@ -233,8 +233,6 @@ export function useSend({
       : r.code === "DRAFT_ATTACHMENTS_FAILED" && r.status === 409 ? "Gmail の下書きにあった添付ファイルを取り出せないため、送信に失敗しました。その添付を外すと送れます"
       : r.code === "FORWARD_ATTACHMENTS_FAILED" || r.code === "DRAFT_ATTACHMENTS_FAILED" ? `添付ファイルの読み込みに失敗したため、${label}に失敗しました`
       : r.status === 413 ? TOTAL_SIZE_LIMIT
-      : r.code === "NO_RECIPIENTS" ? "宛先がありません"
-      : r.code === "TOO_MANY_RECIPIENTS" ? "宛先は500件までです"
       : r.code === "INVALID_RECIPIENTS" ? "メールアドレスの形になっていない宛先があります"
       : `${label}に失敗しました`,
       retry,
@@ -290,8 +288,7 @@ export function useSend({
     const v = await postDraftSendApi(payload, draft.draftId, draft.withContent, draft.messageId, draft.expectMessageId, trace);
     if (v.kind === "sent") { onSent(v); return false; }
     if (v.kind === "conflict") {
-      // 読み直しで、書き換えていない入力は最新の中身に入れ替わり、書き換えている入力には衝突の画面を出す
-      showErrorToast("この下書きは Gmail で書き換えられていたため、送信に失敗しました");
+      // 読み直しで、書き換えていない入力は最新の中身に入れ替わり、書き換えている入力には衝突の画面を出す（通知は出さない。2026-12-28 本人指示）
       return true;
     }
     if (v.kind === "alreadySent") { showInfoToast("このメールはRe:Mail 以外から送信されました", 4000); onAlreadySent(); return false; }
@@ -390,10 +387,8 @@ export function useSend({
     // 送る直前にも宛先を確かめる（どこかで抜けていても、相手を含まない宛先のまま今のチャットから送らない）
     const sendRecipients = effectiveRecipients;
     {
-      if (sendRecipients.length === 0) {
-        showErrorToast("宛先がありません");
-        return;
-      }
+      // 送信ボタンは宛先が無いと押せない（入力欄の「宛先がありません」の赤字）ので、ここは文を出さずに止める（トーストは 2026-12-28 本人指示で廃止）
+      if (sendRecipients.length === 0) return;
       // 個人チャットでは、相手を含まない宛先のまま今のチャットから送らない（グループは送った宛先の組み合わせで振り分けるので確かめない）
       if (!groupCfg?.isGroup && excludesPartner(sendRecipients, partnerAddressOf(selectedSender))) { askMoveForRecipients(sendRecipients); return; }
     }
@@ -558,10 +553,8 @@ export function useSend({
     // 元のメールの添付も一緒に転送する（純正 Gmail と同じ）。送信直後でまだ Gmail の ID が無いメールは
     // 添付を取り直せないので、添付を落として送らずに止める
     const hasAttachments = (message.attachments || []).length > 0;
-    if (hasAttachments && (message.id.startsWith("fake-"))) {
-      showErrorToast("送信直後のメールの添付ファイルはまだ転送できません");
-      return;
-    }
+    // 転送ボタンは canForward で先に押せなくするので、ここは文を出さずに止める（2026-12-28 本人指示）
+    if (!canForward(message)) return;
 
     // 差出人と署名は返信と同じく Gmail の設定に従う（元のメールが自分のエイリアス宛てなら、そのエイリアスから送る）
     // 読めなければ（getSendAs が一度取り直す）送らずに「署名・差出人の読み込みに失敗しました」と「再試行」を出す（送信と同じ。2026-12-28 本人指示）

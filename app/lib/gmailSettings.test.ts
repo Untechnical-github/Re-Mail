@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  vacationFromGmail, vacationToGmail, parseVacationInput, parseSendAsPatch, signatureToText, textToSignatureHtml, signatureHasFormatting,
+  vacationFromGmail, vacationToGmail, parseVacationInput, parseSendAsPatch, signatureToText, textToSignatureHtml, signatureHasFormatting, signatureFits,
   dateInputToStart, dateInputToEnd, startToDateInput, endToDateInput,
   VACATION_SUBJECT_MAX, VACATION_BODY_MAX, SIGNATURE_MAX, DISPLAY_NAME_MAX, type VacationSettings,
 } from "./gmailSettings";
@@ -64,6 +64,16 @@ describe("自動返信", () => {
 });
 
 describe("差出人の名前と署名", () => {
+  it("署名の上限は HTML にした長さで数える（境界値）", () => {
+    const fit = (n: number) => { let t = ""; while (textToSignatureHtml(t + "a").length <= n) t += "a"; return t; };
+    const t = fit(SIGNATURE_MAX);
+    expect(textToSignatureHtml(t).length).toBeLessThanOrEqual(SIGNATURE_MAX);
+    expect(signatureFits(t)).toBe(true);
+    expect(signatureFits(t + "a")).toBe(false);
+    // 文字数は上限より少なくても、改行・& などで HTML が長くなれば収まらない
+    expect(signatureFits("&\n".repeat(SIGNATURE_MAX / 4))).toBe(false);
+    expect(signatureFits("")).toBe(true);
+  });
   it("名前・署名を整える", () => {
     expect(parseSendAsPatch({ sendAsEmail: "me@example.com", displayName: " 山田 " })).toEqual({ sendAsEmail: "me@example.com", patch: { displayName: "山田" } });
     expect(parseSendAsPatch({ sendAsEmail: "me@example.com", signature: "" })).toEqual({ sendAsEmail: "me@example.com", patch: { signature: "" } });

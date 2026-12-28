@@ -48,14 +48,13 @@ export function vacationFromGmail(raw: unknown): VacationSettings {
   };
 }
 
-// 画面の値を Gmail に送る形にする（PUT はまるごと置き換えるので、すべての項目を入れる）。おかしい値は理由を返す
+// 画面の値を Gmail に送る形にする（PUT はまるごと置き換えるので、すべての項目を入れる）。おかしい値は断る
+// 画面は同じ判定で保存ボタンを押せなくするので、断るのは画面を通らない値だけ（理由の文は持たない。2026-12-28 本人指示）
 // originalText：読んだときの本文。本文を書き換えていなければ、Gmail の HTML の本文（書式つき）をそのまま戻す
-export function vacationToGmail(v: VacationSettings, originalText?: string): { ok: true; body: Record<string, unknown> } | { ok: false; reason: string } {
-  if (v.responseSubject.length > VACATION_SUBJECT_MAX) return { ok: false, reason: `件名は${VACATION_SUBJECT_MAX}文字までです` };
-  if (v.bodyText.length > VACATION_BODY_MAX) return { ok: false, reason: `本文は${VACATION_BODY_MAX}文字までです` };
-  if (/[\r\n]/.test(v.responseSubject)) return { ok: false, reason: "件名に改行は入れられません" };
-  if (v.startTime !== null && v.endTime !== null && v.endTime <= v.startTime) return { ok: false, reason: "終了日は開始日より後にしてください" };
-  if (v.enableAutoReply && !v.responseSubject.trim() && !v.bodyText.trim()) return { ok: false, reason: "件名か本文を入れてください" };
+export function vacationToGmail(v: VacationSettings, originalText?: string): { ok: true; body: Record<string, unknown> } | { ok: false } {
+  if (v.responseSubject.length > VACATION_SUBJECT_MAX || v.bodyText.length > VACATION_BODY_MAX || /[\r\n]/.test(v.responseSubject)) return { ok: false };
+  if (v.startTime !== null && v.endTime !== null && v.endTime <= v.startTime) return { ok: false };
+  if (v.enableAutoReply && !v.responseSubject.trim() && !v.bodyText.trim()) return { ok: false };
   const keepHtml = v.bodyHtml && originalText !== undefined && v.bodyText === originalText;
   const body: Record<string, unknown> = {
     enableAutoReply: v.enableAutoReply,
@@ -150,6 +149,8 @@ export function textToSignatureHtml(text: string): string {
   const t = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
   return t.trim() ? textToComposeHtml(t) : "";
 }
+// 入力欄の署名が、保存する形（HTML）で上限に収まるか（収まらなければ保存ボタンを押せなくする。2026-12-28 本人指示）
+export const signatureFits = (text: string): boolean => textToSignatureHtml(text).length <= SIGNATURE_MAX;
 // 署名に、文字にすると消える書式（リンク・画像・文字の飾り）が入っているか。入っていれば、文字で書き換えると書式が外れる
 export function signatureHasFormatting(html: string | undefined): boolean {
   if (!html?.trim()) return false;

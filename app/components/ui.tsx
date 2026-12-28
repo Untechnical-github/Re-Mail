@@ -11,6 +11,7 @@ import { allStarred, allImportant, bulkCount, bulkTargets } from "../lib/searchS
 import { isReadSyncOn } from "../lib/readSync";
 import { Toast } from "./kit";
 import { isSelectAllKey, isTextEntryTarget } from "../lib/shortcutKeys";
+import { canForward } from "../lib/replyCompose";
 
 // field/matchCountBefore/activeField/activeIndex は、メッセージ画面の検索バーで
 // 「今対象として表示されている一致箇所」だけをオレンジにするための仕組み。
@@ -627,14 +628,14 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
         <>
           <button
             onClick={() => {
-              if (!selectedMsg) return;
+              if (!selectedMsg || !canForward(selectedMsg)) return;
               // 「作成」と同じ宛先選択モーダルを転送モードで開く。選択モードの履歴の上に
               // モーダルの履歴を重ねるだけにし、選択の終了はモーダル側の完了処理に任せる
               // （先にここで選択を終了すると、その非同期popstateがモーダルを巻き込んで閉じてしまうため）
               setModal({ type: "compose_new_chat", targetMode: "current_chat", targets: [], composeMode: "forward", forwardMessage: selectedMsg });
               window.history.pushState({ action: "modal" }, "", window.location.href);
             }}
-            className={`${btnBase} ${plainBtn} ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
+            className={`${btnBase} ${plainBtn} ${!selectedMsg || !canForward(selectedMsg) ? "opacity-30 pointer-events-none grayscale" : ""}`}
           >
             {renderLabel("転送", <ForwardArrowIcon className={iconSize} />)}
           </button>

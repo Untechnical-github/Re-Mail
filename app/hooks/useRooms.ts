@@ -119,7 +119,7 @@ export function useRooms({
     if (!cfg?.isGroup) return [];
     const auto = autoGroupInfo.get(room);
     if (auto && auto.length > 0) return auto;
-    // 手動のグループ：作成時に確定したアドレス（壊れたグループは空。宛先がありませんと伝えて送らない）
+    // 手動のグループ：作成時に確定したアドレス（壊れたグループは空。入力欄に「宛先がありません」と出て送信ボタンを押せない）
     if (groupMemberAddresses(cfg).size === 0) return [];
     const names = cfg.groupMembers || [];
     return (cfg.groupMemberAddresses || []).map((address, i) => {

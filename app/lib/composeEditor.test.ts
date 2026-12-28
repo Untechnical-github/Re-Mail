@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { editorSrcDoc } from "./composeEditor";
+import { editorSrcDoc, isLinkUrl } from "./composeEditor";
 
 // 入力欄の iframe の守り（README §15「入力欄の iframe」）が、知らないうちに外れていないかを CI で止める。
 // 攻撃の文字列を実際のブラウザで入れる E2E は remail-e2e/editor-test（CI では動かせないので作業報告に結果を書く）
@@ -76,5 +76,19 @@ describe("入力欄の color-scheme（画面と同じにして背景を透かす
   it("color-scheme は中の CSP の <meta> より後（CSP は <head> の先頭のまま）", () => {
     const html = editorSrcDoc(false);
     expect(html.indexOf('http-equiv="Content-Security-Policy"')).toBeLessThan(html.indexOf("color-scheme"));
+  });
+});
+
+describe("リンクにできるアドレス（isLinkUrl）", () => {
+  it("http・https・mailto だけ（空白を含むもの・ほかの形は不可）", () => {
+    expect(isLinkUrl("https://example.com/a?b=1")).toBe(true);
+    expect(isLinkUrl(" http://example.com ")).toBe(true);
+    expect(isLinkUrl("MAILTO:user@example.com")).toBe(true);
+    expect(isLinkUrl("javascript:alert(1)")).toBe(false);
+    expect(isLinkUrl("data:text/html,x")).toBe(false);
+    expect(isLinkUrl("https://")).toBe(false);
+    expect(isLinkUrl("https://exa mple.com")).toBe(false);
+    expect(isLinkUrl("example.com")).toBe(false);
+    expect(isLinkUrl("")).toBe(false);
   });
 });

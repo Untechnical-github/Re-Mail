@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   sanitizeLabels, selectableLabels, cleanLabelName, labelState, cycleLabelPending, displayedLabelState, labelChangeFromSelection, applyLabelChange, labelChangeAffects,
   restoreLabels, messageUserLabels, upsertCreatedLabel, mergeCreatedLabels, isEditableLabelId, isListLabelId, isImportant, LABEL_NAME_MAX,
-  labelRenamePlan, applyLabelRenames,
+  labelRenamePlan, applyLabelRenames, labelAddBlocked,
 } from "./gmailLabels";
 
 const m = (labelIds: string[]) => ({ labelIds });
@@ -135,5 +135,20 @@ describe("ラベルの名前の変更", () => {
   });
   it("名前を変えた一覧は ID を保ったまま名前だけ変わる", () => {
     expect(applyLabelRenames(labels, [{ id: "Label_2", name: "x" }]).map(l => l.name)).toEqual(["INBOX", "取引先", "x", "取引先/A社/見積", "取引先X", "個人"]);
+  });
+});
+
+describe("ラベルを追加できるか（labelAddBlocked）", () => {
+  const labels = [
+    { id: "INBOX", name: "INBOX", type: "system" as const },
+    { id: "Label_1", name: "Clients", type: "user" as const },
+  ];
+  it("使えない名前・同じ名前（大文字・小文字・空白の違いは同じ）は追加できない", () => {
+    expect(labelAddBlocked(labels, "")).toBe(true);
+    expect(labelAddBlocked(labels, "inbox")).toBe(true);
+    expect(labelAddBlocked(labels, " clients ")).toBe(true);
+    expect(labelAddBlocked(labels, "a".repeat(LABEL_NAME_MAX + 1))).toBe(true);
+    expect(labelAddBlocked(labels, "a".repeat(LABEL_NAME_MAX))).toBe(false);
+    expect(labelAddBlocked(labels, "Clients/2026")).toBe(false);
   });
 });

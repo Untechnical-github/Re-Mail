@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
 import type { Email } from "../../types/email";
-import { labelState, cycleLabelPending, displayedLabelState, selectableLabels } from "../../lib/gmailLabels";
+import { labelState, cycleLabelPending, displayedLabelState, selectableLabels, cleanLabelName } from "../../lib/gmailLabels";
 import { LabelChoiceList, NewLabelInput } from "./shared";
 import { LOADING } from "../../lib/loadRetry";
 import { Button, LoadFailed, SheetFooter, SheetHeader } from "../kit";
@@ -47,8 +47,10 @@ export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false 
 
   const changed = Object.values(pendingByAccount).some(m => Object.values(m).some(v => v !== undefined))
     || Object.values(newNames).some(n => !!n.trim());
+  // 使えない名前の新しいラベルがあれば適用できない（押してからの文は出さない。2026-12-28 本人指示。同じ名前のラベルがあればそれを付ける）
+  const invalidNew = Object.values(newNames).some(n => !!n.trim() && !cleanLabelName(n));
   const apply = async () => {
-    if (busy || !changed || emails.length === 0) return;
+    if (busy || !changed || invalidNew || emails.length === 0) return;
     setBusy(true);
     // 先に、名前を打ったアカウントのラベルを作る。1つでも作れなかったら、ほかの付け外しも送らずに画面に残す（理由を入力欄の下に出す。
     // 作れた分は付ける予定に入れて入力を消すので、もう一度「適用」を押しても二重に作らない）
@@ -104,7 +106,7 @@ export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false 
           );
         })}
       </div>
-      <SheetFooter><Button onClick={() => { void apply(); }} disabled={busy || !changed || emails.length === 0}>{busy ? "ラベルを作成中…" : "適用"}</Button></SheetFooter>
+      <SheetFooter><Button onClick={() => { void apply(); }} disabled={busy || !changed || invalidNew || emails.length === 0}>{busy ? "ラベルを作成中…" : "適用"}</Button></SheetFooter>
     </div>
   );
 }

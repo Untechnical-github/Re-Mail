@@ -142,10 +142,29 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
     expect(send).toContain(': `${label}に失敗しました`');
     expect(send).toContain('`添付ファイルの読み込みに失敗したため、${label}に失敗しました`');
     expect(send).toContain('r.status === 413 ? TOTAL_SIZE_LIMIT');
-    expect(send).toContain('"宛先は500件までです"');
     // 直し方が要る例外は残す
     expect(send).toContain("その添付を外すと送れます");
-    expect(code("app/hooks/useGmailSettings.ts")).toContain("`署名は${SIGNATURE_MAX}文字までです`");
+  });
+  it("入口で防ぐ入力の制限の文は出さない（ボタンのグレーアウトに置き換え。2026-12-28 本人指示）", () => {
+    const gone: [string, RegExp][] = [
+      ["app/hooks/useSend.ts", /"宛先がありません"|"宛先は500件までです"|書き換えられていたため|まだ転送できません/],
+      ["app/hooks/useCompose.ts", /宛先は\$\{500\}件までです/],
+      ["app/components/modals/ComposeNewChatModal.tsx", /件までです/],
+      ["app/hooks/useGmailSettings.ts", /文字までです|改行は入れられません/],
+      ["app/lib/gmailSettings.ts", /文字までです|改行は入れられません|開始日より後|入れてください/],
+      ["app/hooks/useContactGroups.ts", /この名前は使えません|すでにあります/],
+      ["app/hooks/useGmailLabels.ts", /この名前は使えません|すでにあります|225文字までです/],
+      ["app/components/modals/FilterTool.tsx", /この名前は使えません/],
+      ["app/components/modals/LabelAliasSettings.tsx", /すでにあります/],
+      ["app/hooks/useMailApp.ts", /showErrorToast\(r\.reason\)/],
+      ["app/lib/composeEditor.ts", /リンクにできるのは/],
+      ["app/hooks/useConfigs.ts", /onRetrying/],
+      ["app/hooks/useMailSync.ts", /一時的に切れました"/],
+    ];
+    for (const [f, re] of gone) expect(code(f), f).not.toMatch(re);
+    // 残す上限：本文100万文字・添付と画像・ラベルの人数
+    expect(code("app/lib/composeEditor.ts")).toContain('"本文は100万文字までです"');
+    expect(code("app/hooks/useContactGroups.ts")).toContain("`ラベルは${CONTACT_GROUP_MEMBER_LIMIT}人までです`");
   });
   it("結果が分からないときは読み直して確かめ、「確かめられませんでした」を出さない（2026-12-28 本人指示）", () => {
     for (const f of [...files, "app/components/modals/ContactGroupSettings.tsx", "app/lib/noticeText.ts"]) expect(code(f), f).not.toContain("確かめられませんでした");

@@ -1,5 +1,5 @@
 import { useState, useEffect, useContext } from "react";
-import { Button, CHOICE_HIT, CHOICE_NOTE, CHOICE_TEXT, choiceRowBoxClass, choiceRowClass, useChoiceMarks, Checkbox, CheckList, CollapsibleSection, RadioMark, FIELD_BOX, FIELD_BOX_INPUT, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, ToggleCard, ToggleRow } from "../kit";
+import { Button, CHOICE_HIT, CHOICE_TEXT, choiceRowBoxClass, choiceRowClass, useChoiceMarks, Checkbox, CheckList, CollapsibleSection, RadioMark, FIELD_BOX, FIELD_BOX_INPUT, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, ToggleCard, ToggleRow } from "../kit";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type TextField, type TextRule } from "../../lib/filterMatch";
 import type { RoomKeyStr } from "../../lib/roomKey";
@@ -486,9 +486,6 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                         className={FIELD_BOX_INPUT} />
                     </div>
                   </div>
-                  {newLabelSelected && newLabelName.trim() && !cleanLabelName(newLabelName) && (
-                    <div className={`text-[11px] text-danger-fg ${marks ? CHOICE_NOTE : "px-3"}`}>この名前は使えません</div>
-                  )}
                 </div>
               )}
             </div>

@@ -39,6 +39,7 @@ import { navPageMemory } from "../../lib/navPageMemory";
 import { afterPaint } from "../../lib/navTabHistory";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../../lib/chatListUi";
 import { selectionInput } from "../../lib/selectionInput";
+import { canForward } from "../../lib/replyCompose";
 
 // 詳細条件の判定のために一度に本文を取るメールの数
 const SEARCH_BODY_LIMIT = 100;
@@ -744,7 +745,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
           ) : (
             <>
               {/* メール：トークのアクションバーと同じ（転送・リプライは1件のとき） */}
-              <ActionBarButton plain label="転送" icon={<ForwardArrowIcon className={ACTION_BAR_ICON} />} disabled={!oneMail} onClick={forwardOne} />
+              <ActionBarButton plain label="転送" icon={<ForwardArrowIcon className={ACTION_BAR_ICON} />} disabled={!oneMail || !canForward(oneMail)} onClick={forwardOne} />
               <ActionBarButton plain label="リプライ" icon={<ReplyArrowIcon className={ACTION_BAR_ICON} />} disabled={!oneMail} onClick={replyOne} />
               {readSyncOn && <ActionBarButton label={allRead(chosen) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} disabled={noTarget(allRead(chosen) ? "unread" : "read")} onClick={() => runBulk(allRead(chosen) ? "unread" : "read")} />}
               <ActionBarButton label={allStarred(chosen) ? "スター解除" : "スター"} icon={<StarIcon className={ACTION_BAR_ICON} filled={allStarred(chosen)} />} count={n} disabled={noTarget(allStarred(chosen) ? "unstar" : "star")} onClick={() => runBulk(allStarred(chosen) ? "unstar" : "star")} />

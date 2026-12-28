@@ -38,6 +38,12 @@ export function cleanContactGroupName(raw: unknown): string | null {
   return name;
 }
 
+// 同じ名前（大文字・小文字の違いは同じとみなす）のラベルがほかにあるか。あれば追加・保存ボタンを押せなくする（2026-12-28 本人指示）
+export function contactGroupNameTaken(groups: readonly ContactGroup[], raw: string, exceptId?: string): boolean {
+  const name = raw.trim().toLowerCase();
+  return !!name && groups.some(g => g.id !== exceptId && g.name.toLowerCase() === name);
+}
+
 const collator = new Intl.Collator("ja");
 export const sortContactGroups = (groups: ContactGroup[]): ContactGroup[] => [...groups].sort((a, b) => collator.compare(a.name, b.name));
 
@@ -144,6 +150,13 @@ export function classifyPeopleFailure(status: number, body: unknown): PeopleFail
   if (status === 409) return "conflict";
   if (status === 400) return "rejected";
   return "failed";
+}
+
+// 作成画面：ラベルを選んだときに宛先の上限（MAX_RECIPIENTS）に収まるか。収まらなければラベルを選べなくする（2026-12-28 本人指示）。
+// メンバーを読んであればまだ選んでいない人の数で、読んでいなければラベルの人数（多めに見積もる）で数える
+export function contactGroupFits(selectedCount: number, members: readonly ContactPerson[] | undefined, memberCount: number, isSelected: (address: string) => boolean, myAddresses: readonly string[]): boolean {
+  const adding = members ? membersToAdd(members, isSelected, myAddresses).length : Math.max(0, memberCount);
+  return selectedCount + adding <= MAX_RECIPIENTS;
 }
 
 // 作成画面：ラベルのメンバーのうち、まだ選んでいない人（自分のアドレスとアドレスの重なりは除く）

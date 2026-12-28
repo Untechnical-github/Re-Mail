@@ -3,7 +3,7 @@
 // 書式のボタンは無い（貼り付けた書式を安全化して保つ・Ctrl+B などのキー操作・リンク（Ctrl+K）だけ。README §14.4）
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ComposeEditorController, editorSrcDoc, type EditorFormatState, type InlineImage } from "../lib/composeEditor";
+import { ComposeEditorController, editorSrcDoc, isLinkUrl, type EditorFormatState, type InlineImage } from "../lib/composeEditor";
 import { Button, FIELD_INPUT, Sheet, SheetFooter, SheetPage } from "./kit";
 
 export type ComposeEditorApi = {
@@ -172,7 +172,7 @@ export function ComposeEditor(props: Props) {
             footer={
               <SheetFooter>
                 {fmt.link && <Button variant="ghost" onClick={() => { ctrlRef.current?.exec("unlink"); setLinkOpen(false); }}>リンクを外す</Button>}
-                <Button onClick={() => { if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); }}>リンクにする</Button>
+                <Button disabled={!isLinkUrl(linkUrl)} onClick={() => { if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); }}>リンクにする</Button>
               </SheetFooter>
             }>
             <input autoFocus type="url" inputMode="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://" onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); } }} className={FIELD_INPUT} />

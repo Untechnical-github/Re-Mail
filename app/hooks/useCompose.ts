@@ -200,15 +200,12 @@ export function useCompose({
 
   // 「宛先」画面で選んだ顔ぶれに置き換える（既存の宛先もチェックで外せる。2026-12-20 本人指示）
   const setComposeRecipients = (next: ComposeRecipient[]) => {
-    const { recipients: list, overLimit } = normalizeRecipients(next);
-    if (overLimit > 0) showErrorToast(`宛先は${500}件までです`);
-    applyRecipients(list);
+    // 宛先の画面が上限（500件）で選べなくするので、超える分は届かない（「宛先は500件までです」は 2026-12-28 本人指示で廃止）
+    applyRecipients(normalizeRecipients(next).recipients);
   };
 
   const addComposeRecipients = (additions: ComposeRecipient[]) => {
-    const { recipients: list, overLimit } = normalizeRecipients([...effectiveRecipients, ...additions]);
-    if (overLimit > 0) showErrorToast(`宛先は${500}件までです`);
-    applyRecipients(list);
+    applyRecipients(normalizeRecipients([...effectiveRecipients, ...additions]).recipients);
   };
 
   // 宛先の1人の立場（To / Cc / Bcc）を変える。顔ぶれは変わらないので、移る確認は要らない

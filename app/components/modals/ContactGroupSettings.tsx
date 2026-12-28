@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { AccountContactGroups, ContactGroupResult, ContactMembersResult, ContactSearchResult } from "../../hooks/useContactGroups";
-import { CONTACT_GROUP_NAME_MAX, CONTACT_SEARCH_QUERY_MAX, memberChanges, personKey, type ContactGroup, type ContactPerson } from "../../lib/contactGroups";
+import { CONTACT_GROUP_NAME_MAX, CONTACT_SEARCH_QUERY_MAX, contactGroupNameTaken, memberChanges, personKey, type ContactGroup, type ContactPerson } from "../../lib/contactGroups";
 import { isValidRecipientAddress } from "../../lib/composeRecipients";
 import { ContactAccessNotice } from "./shared";
 import { AddFab } from "./LabelAliasSettings";
@@ -121,6 +121,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
   };
   const nameChanged = !!group && name.trim() !== group.name && !!name.trim();
   const changes = members ? memberChanges(members, keep, added) : { add: [], addAddresses: [], remove: [] };
+  const taken = contactGroupNameTaken((app.state.contactGroupsByAccount as Record<string, AccountContactGroups>)[account]?.groups || [], name, group?.id);
   const dirty = nameChanged || (!group && !!name.trim()) || changes.add.length + changes.remove.length + changes.addAddresses.length > 0;
   const isMember = (p: ContactPerson) => keep.has(p.resourceName) || added.some(a => personKey(a) === personKey(p));
   const toggle = (p: ContactPerson, on: boolean) => {
@@ -131,7 +132,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     }
   };
   const submit = async () => {
-    if (busy || !dirty) return;
+    if (busy || !dirty || taken) return;
     setBusy(true);
     setError(null);
     // 名前を先に変え（追加なら先にラベルを作り。作るのは送り直さない）、失敗したらメンバーは変えない（どこまで変わったかを分かりやすくする）
@@ -162,7 +163,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     ? { resourceName: "", address: typed } : null;
   return (
     <SubSheet open onClose={onClose} closeSelfOnly label={group ? "連絡先のラベルを編集" : "連絡先のラベルを追加"} z="z-[65]"
-      footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !dirty || !name.trim()}>{busy ? (group ? "保存中…" : "追加中…") : (group ? "保存" : "追加")}</Button></SheetFooter>}>
+      footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !dirty || !name.trim() || taken}>{busy ? (group ? "保存中…" : "追加中…") : (group ? "保存" : "追加")}</Button></SheetFooter>}>
       <div className="px-4 py-3 space-y-4">
         <div>
           <InputField label="ラベルの名前" inputLabel="連絡先のラベルの名前" value={name} onChange={(v) => { setName(v); setError(null); }} maxLength={CONTACT_GROUP_NAME_MAX}

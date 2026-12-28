@@ -49,7 +49,8 @@ export function SelectSendAccountModal({ app }: { app: MailAppHook }) {
     if (!app.actions.registerPlusAlias(target.account, target.address)) return;
     void app.actions.switchSendAccount(target.account, target.address);
   };
-  const aliasInvalid = !!aliasActive && !aliasCheck?.ok;
+  // 形が違う・自分のアドレスに足せない（自動で見分けるアドレスの上限）エイリアスは選べない（2026-12-28 本人指示）
+  const aliasInvalid = !!aliasActive && (!aliasCheck?.ok || !app.actions.canRegisterPlusAlias(aliasActive, aliasCheck.address));
   return (
     <SheetPage title="差出人" onClose={safeBack} footer={<SheetFooter><Button variant="primary" disabled={aliasInvalid || (!aliasActive && !picked)} onClick={decide}>決定</Button></SheetFooter>}>
       <SenderRadioList

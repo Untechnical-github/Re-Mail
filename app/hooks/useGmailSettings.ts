@@ -5,18 +5,16 @@ import { useRef, useState } from "react";
 import type { Session } from "next-auth";
 import { gatedFetch } from "../lib/requestGate";
 import { logWarn } from "../lib/safeLog";
-import { SIGNATURE_MAX, type VacationSettings } from "../lib/gmailSettings";
+import type { VacationSettings } from "../lib/gmailSettings";
 
 export type GmailSettingsLoad<T> = { status: "loading" | "ok" | "scope" | "reauth" | "error"; value: T | null };
 // retryable：入力の検証で断られたのではない失敗（トーストに「再試行」を付ける）
 export type GmailSettingsSaveResult = { ok: true } | { ok: false; message: string; retryable: boolean };
 
-const failureMessage = (status: number, data: { error?: string; reason?: string } | null): string => {
+const failureMessage = (status: number, data: { error?: string } | null): string => {
   // ログイン切れ・権限なしは文を出さない（ログイン画面で案内する。2026-12-27 本人指示）
   if (reloginReason(status, data)) return "";
-  if (data?.error === "INVALID" && data.reason) return data.reason;
-  if (data?.error === "SIGNATURE_TOO_LONG") return `署名は${SIGNATURE_MAX}文字までです`;
-  if (data?.error === "INVALID_NAME") return "名前に改行は入れられません";
+  // 検証で断られた値（INVALID・SIGNATURE_TOO_LONG・INVALID_NAME）は、画面が先に保存ボタンを押せなくするので届かない。届いても同じ文（2026-12-28 本人指示）
   return "保存に失敗しました";
 };
 const retryableFailure = (data: { error?: string } | null): boolean =>

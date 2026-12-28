@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { replySubjectFor, outgoingReplySubject, replySubjectEdited, buildReferences, pickSendAs, chatSendAs, signatureToText, formatQuoteHeader, quoteTimeOf, type QuoteTimeSource, composeReplyBodies, escapeHtml, extractHtmlBodyInner, forwardSubjectFor, composeForwardBodies, displayAddressList } from "./replyCompose";
+import { replySubjectFor, outgoingReplySubject, replySubjectEdited, buildReferences, pickSendAs, chatSendAs, signatureToText, formatQuoteHeader, quoteTimeOf, type QuoteTimeSource, composeReplyBodies, escapeHtml, extractHtmlBodyInner, forwardSubjectFor, canForward, composeForwardBodies, displayAddressList } from "./replyCompose";
 
 describe("replySubjectFor", () => {
   it("Re: を1回だけ付ける", () => {
@@ -283,5 +283,14 @@ describe("返信の件名（欄で変えられる）", () => {
     expect(replySubjectEdited("", "相談")).toBe(false);
     expect(replySubjectEdited("Re: 相談（追記）", "相談")).toBe(true);
     expect(replySubjectEdited("相談", "相談")).toBe(true);
+  });
+});
+
+describe("canForward", () => {
+  it("送信直後（fake-）で添付のあるメールだけ転送できない", () => {
+    expect(canForward({ id: "fake-1", attachments: [{}] })).toBe(false);
+    expect(canForward({ id: "fake-1", attachments: [] })).toBe(true);
+    expect(canForward({ id: "fake-1" })).toBe(true);
+    expect(canForward({ id: "18c0", attachments: [{}] })).toBe(true);
   });
 });

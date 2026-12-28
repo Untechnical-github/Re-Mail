@@ -70,7 +70,8 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
 
   const createLabel = async (account: string, rawName: string): Promise<LabelCreateResult> => {
     const name = cleanLabelName(rawName);
-    if (!name) return { ok: false, message: "この名前は使えません" };
+    // 使えない名前は画面が先に作成のボタンを押せなくするので、届いても通常の失敗の文（2026-12-28 本人指示）
+    if (!name) return { ok: false, message: "ラベルの作成に失敗しました" };
     try {
       const res = await fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "labelCreate", accountEmail: account, name }) });
       if (res.ok) {
@@ -88,7 +89,7 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
         const st = await loadLabels(account);
         const found = st.labels.find(l => l.type === "user" && l.name.toLowerCase() === name.toLowerCase());
         if (found) return { ok: true, label: found };
-        return { ok: false, message: "同じ名前のラベルがすでにあります" };
+        return { ok: false, message: "ラベルの作成に失敗しました" };
       }
       logWarn("labels.create", { status: res.status });
       return { ok: false, message: res.status === 401 ? reauth(account)
@@ -124,10 +125,8 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
     const plan = labelRenamePlan(byAccount[account]?.labels || [], labelId, rawName);
     if (!plan.ok) {
       if (plan.reason === "same") return { ok: true };
-      return { ok: false, message: plan.reason === "exists" ? "同じ名前のラベルがすでにあります"
-        : plan.reason === "tooLong" ? "中に入っているラベルの名前は225文字までです"
-        : plan.reason === "missing" ? "このラベルが見つかりません"
-        : "この名前は使えません" };
+      // 重なる・使えない・子の名前が上限を超える名前は、画面が同じ判定で先に変更のボタンを押せなくする（2026-12-28 本人指示）
+      return { ok: false, message: plan.reason === "missing" ? "このラベルが見つかりません" : "ラベルの名前の変更に失敗しました" };
     }
     // 親から順に1つずつ送る（子ラベルの付け替え）。途中で失敗したら止めて、一覧を読み直して今の名前を出す
     const done: typeof plan.renames = [];
@@ -148,7 +147,6 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
     // ログイン切れでも一部が変わっていれば、そのことは伝える
     return { ok: false, message: failed?.status === 401 && !partial ? reauth(account)
       : partial ? "一部のラベルの名前だけ変わりました"
-      : failed?.status === 409 ? "同じ名前のラベルがすでにあります"
       : "ラベルの名前の変更に失敗しました" };
   };
 

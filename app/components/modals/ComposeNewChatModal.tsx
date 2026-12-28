@@ -9,7 +9,7 @@ import { TOTAL_SIZE_LIMIT } from "../../lib/noticeText";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
 import { ROLE_SHORT, MAX_RECIPIENTS, originalParticipants, uniqueContactsByAddress, pickChatTarget, needsPresetRecipients, recipientsKey, isValidRecipientAddress, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
-import { contactGroupCheckState, membersToAdd, type ContactPerson } from "../../lib/contactGroups";
+import { contactGroupCheckState, contactGroupFits, membersToAdd, type ContactPerson } from "../../lib/contactGroups";
 import type { AccountContactGroups, ContactMembersResult } from "../../hooks/useContactGroups";
 
 // 選択中の宛先の行の、立場（To / Cc / Bcc）のボタン。押すとモーダルで選ぶ（2026-12-20 本人指示）。高さ・色・形・文字はほかの∨の欄と同じで、幅だけ中身に合わせる（FIELD_PICK_SHAPE。2026-12-23）
@@ -64,7 +64,8 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const [aliasTags, setAliasTags] = useState<Record<string, string>>({});
   const [aliasActive, setAliasActive] = useState<string | null>(null);
   const aliasCheck = aliasActive ? checkAliasTag(aliasActive, aliasTags[aliasActive] || "") : null;
-  const aliasInvalid = !!aliasCheck && !aliasCheck.ok;
+  // 形が違う・自分のアドレスに足せない（自動で見分けるアドレスの上限）エイリアスは選べない（2026-12-28 本人指示）
+  const aliasInvalid = !!aliasCheck && (!aliasCheck.ok || !app.actions.canRegisterPlusAlias(aliasActive as string, aliasCheck.address));
   const chosen = (fromChoice ? choices.find(c => c.address === fromChoice) : undefined)
     || initialSender(choices, tabAccount, tabAddress, (app.state.sendAsByAccount[tabAccount] || []).find(s => s.isDefault)?.sendAsEmail);
   // 転送は元のメールのアカウントから送る（useSend.ts の forwardMessageTo）ので、候補もそのアカウントの相手にする
@@ -149,6 +150,8 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const newAddressCandidate = (trimmedSearch.length > 0 && looksLikeAddressInput     && !availableContacts.some(c => c.address.toLowerCase() === query))
     ? trimmedSearch : null;
 
+  // 宛先が上限に達したら、まだ選んでいない候補・ラベルは選べない（「宛先は500件までです」の通知の代わり。2026-12-28 本人指示）
+  const full = selected.length >= MAX_RECIPIENTS;
   const addSelected = (id: string, role?: RecipientRole) => {
     if (role) setRoles(prev => ({ ...prev, [id]: role }));
     setSelected(prev => (prev.includes(id) ? prev : [...prev, id]));
@@ -193,10 +196,8 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       return;
     }
     const add = membersToAdd(r.members, isCheckedAddress, myAddresses);
-    if (selected.length + add.length > MAX_RECIPIENTS) {
-      app.actions.showErrorToast(`宛先は${MAX_RECIPIENTS}件までです`);
-      return;
-    }
+    // 読む前の人数より多かったときは入れない（読めたので、ラベルは選べない表示になる）
+    if (selected.length + add.length > MAX_RECIPIENTS) return;
     // チャットのある相手はそのチャットのキーで選ぶ（チェックボックスで選んだときと同じ。作成ではそのチャットを開く）
     const ids = add.map(m => availableContacts.find(c => c.address.toLowerCase() === m.address.toLowerCase())?.room || m.address);
     setContactNames(prev => ({ ...prev, ...Object.fromEntries(add.filter(m => m.name).map(m => [m.address.toLowerCase(), m.name as string])) }));
@@ -378,12 +379,16 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
               <div className="text-xs font-bold text-muted mb-1.5 px-3">連絡先のラベル</div>
               {/* 選ぶとラベルの全員が宛先に入る（一部だけ選んでいれば横線） */}
               <div className="flex flex-col">
-                {contactGroupsShown.map(g => (
-                  <Checkbox key={g.id} disabled={!!contactGroupBusy}
-                    checked={contactGroupCheckState(contactMembers[app.actions.contactMemberKey(account, g.id)], isCheckedAddress, myAddresses)}
+                {contactGroupsShown.map(g => {
+                  const members = contactMembers[app.actions.contactMemberKey(account, g.id)];
+                  const state = contactGroupCheckState(members, isCheckedAddress, myAddresses);
+                  return (
+                  <Checkbox key={g.id} disabled={!!contactGroupBusy || (state !== "all" && !contactGroupFits(selected.length, members, g.memberCount, isCheckedAddress, myAddresses))}
+                    checked={state}
                     onChange={(on) => { void toggleContactGroup(g.id, on); }}
                     label={<>{g.name}{contactGroupBusy === g.id && <span className="block text-[11px] text-faint">読み込み中</span>}</>} />
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -393,12 +398,12 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
             {/* どの画面もチェックボックス（複数。作成も 2026-12-20 本人指示でラジオボタンから変更） */}
             <div className="flex flex-col">
               {newAddressCandidate && candidateRow("new", selected.includes(newAddressCandidate) ? newAddressCandidate : undefined,
-                <Checkbox checked={selected.includes(newAddressCandidate)} disabled={!isValidEmail(newAddressCandidate)} className="flex-1 min-w-0"
+                <Checkbox checked={selected.includes(newAddressCandidate)} disabled={!isValidEmail(newAddressCandidate) || (full && !selected.includes(newAddressCandidate))} className="flex-1 min-w-0"
                   onChange={(on) => on ? addSelected(newAddressCandidate) : removeSelected(newAddressCandidate)}
                   label={<span>{newAddressCandidate}<span className="block text-[11px] text-faint">{isValidEmail(newAddressCandidate) ? "新しい宛先" : "メールアドレスの形になっていません"}</span></span>} />
               )}
               {filteredContacts.map(c => candidateRow(c.room, selectedIdOfAddress(c.address),
-                <Checkbox checked={isCheckedAddress(c.address)} className="flex-1 min-w-0"
+                <Checkbox checked={isCheckedAddress(c.address)} disabled={full && !isCheckedAddress(c.address)} className="flex-1 min-w-0"
                   onChange={(on) => on ? addSelected(c.room) : uncheckAddress(c.address)}
                   label={<span>{c.label}{c.address && c.address !== c.label.toLowerCase() && <span className="block text-[11px] text-faint">{c.address}</span>}</span>} />
               ))}
