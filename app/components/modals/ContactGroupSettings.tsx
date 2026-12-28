@@ -138,7 +138,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     let groupId = group?.id || createdIdRef.current;
     if (!group && !groupId) {
       const r: ContactGroupResult = await app.actions.createContactGroup(account, name);
-      if (!r.ok || !r.group) { setBusy(false); setError(r.ok ? "ラベルを作れたか確かめられませんでした" : r.message); return; }
+      if (!r.ok || !r.group) { setBusy(false); setError(r.ok ? "ラベルを作れませんでした" : r.message); return; }
       groupId = r.group.id;
       createdIdRef.current = groupId;
     } else if (group && nameChanged && groupId) {

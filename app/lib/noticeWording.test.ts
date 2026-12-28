@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { TOTAL_SIZE_LIMIT, CONTACTS_UNAVAILABLE, gmailSyncFailed, gmailSyncUnknown } from "./noticeText";
+import { TOTAL_SIZE_LIMIT, CONTACTS_UNAVAILABLE, gmailSyncFailed } from "./noticeText";
 
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 
@@ -123,7 +123,6 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
     expect(TOTAL_SIZE_LIMIT).toBe("添付ファイルと本文中の画像は合わせて25MBまでです");
     expect(CONTACTS_UNAVAILABLE).toBe("Google コンタクトが使えません");
     expect(gmailSyncFailed("スター")).toBe("スターを Gmail に反映できませんでした");
-    expect(gmailSyncUnknown("移動")).toBe("移動を Gmail に反映できたか確かめられませんでした");
   });
   it("「〜に失敗しました」「可能性があります」「〜ため〜できませんでした」の古い形を使わない", () => {
     const olds = ["に失敗しました", "可能性があります", "Gmail に断られました", "署名が長すぎます", "Google コンタクトが使えないため", "25MBを超えるため",
@@ -141,7 +140,7 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
     expect(send).toContain("その添付を外すと送れます");
     expect(code("app/hooks/useGmailSettings.ts")).toContain("`署名は${SIGNATURE_MAX}文字までです`");
   });
-  it("連絡先の検索は読むだけなので「確かめられませんでした」にしない", () => {
-    expect(code("app/hooks/useContactGroups.ts")).toContain('failureMessage(r, "連絡先を検索でき", false)');
+  it("結果が分からないときは読み直して確かめ、「確かめられませんでした」を出さない（2026-12-28 本人指示）", () => {
+    for (const f of [...files, "app/components/modals/ContactGroupSettings.tsx", "app/lib/noticeText.ts"]) expect(code(f), f).not.toContain("確かめられませんでした");
   });
 });

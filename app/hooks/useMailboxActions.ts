@@ -12,13 +12,14 @@ import { logError, logWarn } from "../lib/safeLog";
 import { recordLabelOverrides, clearLabelOverrides, saveLabelOverrides, type LabelOverrides } from "../lib/labelOverrides";
 import { STARRED_LABEL_ID, IMPORTANT_LABEL_ID, labelChangeFromSelection, labelChangeAffects, applyLabelChange, restoreLabels } from "../lib/gmailLabels";
 import type { LabelChange } from "../lib/mailboxOps";
-import { emailIdsByAccount, groupIdsByAccount, type MoveDestination, type MoveGroup } from "../lib/mailboxOps";
+import { emailIdsByAccount, groupIdsByAccount, labelChangeFor, readLabelChange, type MoveDestination, type MoveGroup } from "../lib/mailboxOps";
 import { inSelectedBoxes } from "../lib/boxSummary";
 import { moveGroupsFor } from "../lib/archiveMove";
 import type { CommonMailSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
-import { gmailSyncFailed, gmailSyncUnknown } from "../lib/noticeText";
+import { gmailSyncFailed } from "../lib/noticeText";
+import { verifyLabelChange } from "../lib/writeVerify";
 
 
 // 付け外しの説明（失敗の知らせに使う）
@@ -88,6 +89,8 @@ export function useMailboxActions({
   // （継続フィルターのピン留めがほかのアカウントの同じ ID のメールに保存され、効いていないように見えた。2026-12-11 本番。c564f80 のチャットのアーカイブと同じ形）
   const targetAccount = (id: string, account?: string): string => account || accountOfMessage(id);
   // そのメールが、操作しようとしているアカウントのものか（同じ ID のほかのアカウントのメールは変えない）
+  // 読み直しの宛先のアカウント（メインアカウントなら付けない）
+  const accountQuery = (account: string) => (account && account.toLowerCase() !== (session?.user?.email || "").toLowerCase() ? `&accountEmail=${encodeURIComponent(account)}` : "");
   const isTargetCopy = (e: Email, account?: string): boolean => (e.accountId || session?.user?.email || "") === targetAccount(e.id, account);
   // 画面の判定（ボタンを押せるか・場所ごとの件数）に使う、操作の対象になるメールの写し。ID だけで引くとほかのアカウントの写しを見てしまう
   const messageCopy = (id: string, account?: string): Email | undefined => allUniqueEmails.find(e => e.id === id && isTargetCopy(e, account));
@@ -138,9 +141,10 @@ export function useMailboxActions({
           if (res.status === 401) requestRelogin(accountEmail, "expired");
           revert(gmailSyncFailed(label));
         })
-        .catch(e => {
+        .catch(async e => {
           logError("labels.modify", {}, e);
-          revert(gmailSyncUnknown(label));
+          // 反映できたか分からない：メールを読み直して確かめる（済んでいればそのまま。済んでいない・読み直せなければ戻す）
+          if (!(await verifyLabelChange(fetch, accountIds, change, accountQuery(accountEmail)))) revert(gmailSyncFailed(label));
         });
     });
   };
@@ -199,6 +203,8 @@ export function useMailboxActions({
     // 送信直後の仮 ID は Gmail に無いので送らない。アカウントは呼ぶ側が渡したもの、無ければ操作した場所（開いているチャット）のもの
     const groups = groupIdsByAccount(ids.filter(id => !id.startsWith("fake-")), id => targetAccount(id, account), myEmail);
     const label = kind === "delete" ? "削除" : kind === "move" ? "移動" : kind === "read" ? "既読" : "未読";
+    // Gmail での付け外し（サーバーと同じ。結果が分からないときに読み直して確かめる）
+    const change = kind === "delete" ? labelChangeFor("TRASH") : kind === "move" ? labelChangeFor(destination) : readLabelChange(kind === "read");
     groups.forEach((accountIds, accountEmail) => {
       // 「再試行」は同じメールに同じ操作をもう一度送る（画面は移した表示のまま）
       const retry = () => postMailboxChange(kind, accountIds, destination, accountEmail, onFail);
@@ -216,10 +222,12 @@ export function useMailboxActions({
           if (res.status === 401) requestRelogin(accountEmail, "expired");
           showErrorToast(gmailSyncFailed(label), retry);
         })
-        .catch(e => {
+        .catch(async e => {
           logError(`${kind}.request`, {}, e);
+          // 反映できたか分からない：メールを読み直して確かめる（済んでいれば何も出さない）
+          if (change && await verifyLabelChange(fetch, accountIds, change, accountQuery(accountEmail))) return;
           onFail?.(accountEmail, accountIds);
-          showErrorToast(gmailSyncUnknown(label), retry);
+          showErrorToast(gmailSyncFailed(label), retry);
         });
     });
   };

@@ -9,6 +9,7 @@ import type { Email } from "../types/email";
 import { clearDeviceData, clearAccountDeviceData, DEVICE_OWNER_KEY } from "../lib/deviceData";
 import { type RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
 import { logError } from "../lib/safeLog";
+import { accountUnlinked } from "../lib/writeVerify";
 import type { SetState } from "./mailAppTypes";
 
 export function useAccounts({
@@ -119,7 +120,14 @@ export function useAccounts({
       if (!res.ok) showErrorToast("ログアウトできませんでした", () => { void unlinkAccount(accountEmail); });
     } catch (e) {
       logError("accounts.unlink", {}, e);
-      showErrorToast("ログアウトできたか確かめられませんでした", () => { void unlinkAccount(accountEmail); });
+      // 外せたか分からない：連携の一覧を読み直して確かめる（外れていれば何も出さない。読み直せなければ失敗として伝える）
+      const unlinked = await fetch("/api/accounts", { cache: "no-store" })
+        .then(async r => {
+          const list = r.ok ? ((await r.json()) as { accounts?: { account_email: string }[] }).accounts : undefined;
+          return Array.isArray(list) && accountUnlinked(list, accountEmail);
+        })
+        .catch(() => false);
+      if (!unlinked) showErrorToast("ログアウトできませんでした", () => { void unlinkAccount(accountEmail); });
     }
   };
 

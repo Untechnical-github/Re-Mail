@@ -99,7 +99,8 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
       const st = await loadLabels(account);
       const found = st.labels.find(l => l.type === "user" && l.name.toLowerCase() === name.toLowerCase());
       if (found) return { ok: true, label: found };
-      return { ok: false, message: "ラベルを作れたか確かめられませんでした" };
+      // 作れていない・読み直せなかった（同じ名前で作り直しても重ならない）
+      return { ok: false, message: "ラベルを作れませんでした" };
     }
   };
 
@@ -159,11 +160,14 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
       return { ok: true };
     }
     if (res) logWarn("labels.delete", { status: res.status });
-    // 消せたか分からないときは一覧を読み直す（消えていれば一覧からも消える）
-    if (!res) void loadLabels(account);
-    return { ok: false, message: res?.status === 401 ? reauth(account)
-      : !res ? "ラベルを削除できたか確かめられませんでした"
-      : "ラベルを削除できませんでした" };
+    // 消せたか分からないときは一覧を読み直して確かめる（消えていれば成功。読み直せなければ失敗として伝える）
+    // この端末で作ったラベルの控えは先に外す（控えが一覧に重なり、消えていても残って見えるため。消えていなければ一覧に出る）
+    if (!res) {
+      updateCreated(account, l => l.filter(x => x.id !== labelId));
+      const st = await loadLabels(account);
+      if (st.status === "ok" && !st.labels.some(l => l.id === labelId)) return { ok: true };
+    }
+    return { ok: false, message: res?.status === 401 ? reauth(account) : "ラベルを削除できませんでした" };
   };
 
   return { labelsByAccount: byAccount, loadLabels, createLabel, renameLabel, deleteLabel };

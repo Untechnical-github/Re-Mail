@@ -9,6 +9,7 @@ import type { Session } from "next-auth";
 import { gatedFetch, type GatePriority } from "../lib/requestGate";
 import { logWarn } from "../lib/safeLog";
 import { CONTACTS_UNAVAILABLE } from "../lib/noticeText";
+import { findGroupByName, groupRenamed, groupDeleted, membersChanged } from "../lib/writeVerify";
 import { CONTACT_GROUP_MEMBER_LIMIT, cleanContactGroupName, sortContactGroups, type ContactGroup, type ContactPerson } from "../lib/contactGroups";
 
 export type ContactGroupsStatus = "loading" | "ok" | "scope" | "reauth" | "apiDisabled" | "error";
@@ -28,8 +29,8 @@ const loadFailureMessage = (r: ApiResult, target: string): string =>
 // もう一度行っても同じ結果になる失敗か（API が無効・名前が重なる・使えない名前・ラベルが無い・人数の上限）
 const retryableFailure = (r: ApiResult): boolean =>
   !["API_DISABLED", "CONFLICT", "INVALID_NAME", "NOT_FOUND", "TOO_MANY"].includes(String(r.data?.error ?? ""));
-// write：書き込み（結果が分からないとき「〜たか確かめられませんでした」）。読むだけなら「〜ませんでした」
-const failureMessage = (r: ApiResult, doing: string, write = true): string => {
+// 書き込みの結果が分からないときは読み直して確かめ、済んでいなければこの文（lib/writeVerify.ts）
+const failureMessage = (r: ApiResult, doing: string): string => {
   // ログイン切れ・権限なしは文を出さない（noteFailure がログイン画面で案内する。2026-12-27 本人指示）
   if (r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING")) return "";
   if (r.data?.error === "API_DISABLED") return CONTACTS_UNAVAILABLE;
@@ -37,7 +38,6 @@ const failureMessage = (r: ApiResult, doing: string, write = true): string => {
   if (r.data?.error === "INVALID_NAME") return "この名前は使えません";
   if (r.data?.error === "NOT_FOUND") return "このラベルが見つかりません";
   if (r.data?.error === "TOO_MANY") return `ラベルは${CONTACT_GROUP_MEMBER_LIMIT}人までです`;
-  if (r.status === 0 && write) return `${doing}たか確かめられませんでした`;
   return `${doing}ませんでした`;
 };
 
@@ -90,9 +90,10 @@ export function useContactGroups({ session, onRelogin }: {
     setByAccount(prev => ({ ...prev, [account]: { status: prev[account]?.status || "ok", groups: sortContactGroups(f(prev[account]?.groups || [])) } }));
 
   // priority は起動時の裏の読み込みだけ low（最初の表示のメールの取得を待たせない）
-  const loadContactGroups = async (account: string, priority: GatePriority = "normal"): Promise<void> => {
+  // 読めた一覧を返す（読めなかった・読み込み中なら null）。force は書き込みの結果を確かめるとき（読み込み中でも読み直す）
+  const loadContactGroups = async (account: string, priority: GatePriority = "normal", force = false): Promise<ContactGroup[] | null> => {
     const key = account.toLowerCase();
-    if (!account || loadingRef.current.has(key)) return;
+    if (!account || (!force && loadingRef.current.has(key))) return null;
     loadingRef.current.add(key);
     setByAccount(prev => ({ ...prev, [account]: { status: "loading", groups: prev[account]?.groups || [] } }));
     const r = await get(`kind=groups${acct(account)}`, priority);
@@ -100,12 +101,13 @@ export function useContactGroups({ session, onRelogin }: {
     const groups = Array.isArray(r.data?.groups) ? (r.data.groups as ContactGroup[]) : null;
     if (r.ok && groups) {
       setByAccount(prev => ({ ...prev, [account]: { status: scopeMissingRef.current.has(key) ? "scope" : "ok", groups } }));
-      return;
+      return groups;
     }
     logWarn("contacts.groups.load", { status: r.status });
     if (statusOf(r) === "scope") scopeMissingRef.current.add(key);
     // 読めなかったときは、前に読めた一覧を残す
     setByAccount(prev => ({ ...prev, [account]: { status: statusOf(r), groups: prev[account]?.groups || [] } }));
+    return null;
   };
 
   // ラベルのメンバー（アドレスのある人だけ）。force でなければ読み終えた分をそのまま返す
@@ -130,7 +132,7 @@ export function useContactGroups({ session, onRelogin }: {
     if (r.ok && Array.isArray(r.data?.people)) return { ok: true, people: r.data.people as ContactPerson[] };
     logWarn("contacts.search", { status: r.status });
     noteFailure(account, r);
-    return { ok: false, message: failureMessage(r, "連絡先を検索でき", false) };
+    return { ok: false, message: failureMessage(r, "連絡先を検索でき") };
   };
 
   // 編集画面の候補（検索語が空のとき）。最近変えた連絡先から
@@ -153,8 +155,12 @@ export function useContactGroups({ session, onRelogin }: {
     }
     logWarn("contacts.groups.create", { status: r.status });
     noteFailure(account, r);
-    // 作れたか分からないときは一覧を読み直す（作れていれば一覧に出る。送り直さない）
-    if (r.status === 0 || r.status >= 500) void loadContactGroups(account);
+    // 作れたか分からないときは一覧を読み直して確かめる（作れていればそれを使う。送り直さない）
+    // 作れたのにラベルが返らなかったときも同じ
+    if (r.ok || r.status === 0 || r.status >= 500) {
+      const found = findGroupByName((await loadContactGroups(account, "normal", true)) || [], name);
+      if (found) return { ok: true, group: found };
+    }
     return { ok: false, message: failureMessage(r, "ラベルを作れ") };
   };
 
@@ -169,7 +175,11 @@ export function useContactGroups({ session, onRelogin }: {
     }
     logWarn("contacts.groups.rename", { status: r.status });
     noteFailure(account, r);
-    if (r.status !== 401 && r.status !== 403) void loadContactGroups(account);
+    if (r.status === 0) {
+      // 変えられたか分からない：一覧を読み直して確かめる
+      const renamed = groupRenamed((await loadContactGroups(account, "normal", true)) || [], groupId, name);
+      if (renamed) return { ok: true, group: renamed };
+    } else if (r.status !== 401 && r.status !== 403) void loadContactGroups(account);
     return { ok: false, message: failureMessage(r, "ラベルの名前を変えられ") };
   };
 
@@ -182,7 +192,14 @@ export function useContactGroups({ session, onRelogin }: {
     }
     logWarn("contacts.groups.delete", { status: r.status });
     noteFailure(account, r);
-    if (r.status === 0) void loadContactGroups(account);
+    if (r.status === 0) {
+      // 消せたか分からない：一覧を読み直して確かめる（読み直せなければ失敗として伝える）
+      const groups = await loadContactGroups(account, "normal", true);
+      if (groups && groupDeleted(groups, groupId)) {
+        setMembers(prev => { const next = { ...prev }; delete next[memberKey(account, groupId)]; return next; });
+        return { ok: true };
+      }
+    }
     return { ok: false, message: failureMessage(r, "ラベルを削除でき"), retryable: retryableFailure(r) };
   };
 
@@ -199,7 +216,14 @@ export function useContactGroups({ session, onRelogin }: {
     }
     logWarn("contacts.members.modify", { status: r.status });
     noteFailure(account, r);
-    if (r.status !== 401 && r.status !== 403) void loadContactMembers(account, groupId, true);
+    if (r.status === 0) {
+      // 変えられたか分からない：メンバーを読み直して確かめる（読み直せなければ失敗として伝える）
+      const now = await loadContactMembers(account, groupId, true);
+      if (now.ok && membersChanged(now.members, add, remove, addAddresses)) {
+        void loadContactGroups(account);
+        return { ok: true, skipped: 0 };
+      }
+    } else if (r.status !== 401 && r.status !== 403) void loadContactMembers(account, groupId, true);
     return { ok: false, message: failureMessage(r, addAddresses.length ? "連絡先を作って足せ" : "メンバーを変えられ") };
   };
 
