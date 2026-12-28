@@ -24,7 +24,7 @@ export function useFindBar({
   findBarOpen, setFindBarOpen, findBarKeyword, setFindBarKeyword, findBarMatchIndex, setFindBarMatchIndex, findBarSearchSubject, setFindBarSearchSubjectState,
   findBarSearchBody, setFindBarSearchBodyState, findBarBoxFilter, setFindBarBoxFilter, hasPushedFindBarRef, skipFindBarAutoCloseRef,
   checkInbox, checkArchive, checkSpam, checkTrash, checkSent, setRevealedCrossPrompts, setModal, setSelectionMode, setSelectedIds,
-  setReplyNotFoundToast, isJumpingToReplyRef, setComposeDialog, loadBodies, showMailBody,
+  isJumpingToReplyRef, setComposeDialog, loadBodies, showMailBody,
 }: {
   session: Session | null;
   emailsRef: MutableRefObject<Email[]>;
@@ -57,7 +57,6 @@ export function useFindBar({
   setModal: SetState<ModalState>;
   setSelectionMode: SetState<SelectionMode>;
   setSelectedIds: SetState<string[]>;
-  setReplyNotFoundToast: SetState<boolean>;
   isJumpingToReplyRef: MutableRefObject<boolean>;
   setComposeDialog: SetState<ComposeDialog | null>;
   loadBodies: (emails: Email[], opts?: { force?: boolean }) => Promise<{ loaded: Email[]; failed: Email[] }>;
@@ -301,11 +300,6 @@ export function useFindBar({
     }
   };
 
-  const showReplyNotFoundToast = () => {
-    setReplyNotFoundToast(true);
-    setTimeout(() => setReplyNotFoundToast(false), 2000);
-  };
-
   // Discord風の返信チップをクリックしたときのジャンプ処理。
   // ①今のフィルターで表示中 → そのままスクロール
   // ②読み込み済みだが他の場所（アーカイブ等）にあり「〜が含まれています」のプロンプトになっている → そのボタンへスクロール
@@ -348,7 +342,6 @@ export function useFindBar({
     if (already) { scrollToMsg(already.id); }
 
     if (!targetHeader) {
-      if (!already) showReplyNotFoundToast();
       return;
     }
 
@@ -386,11 +379,9 @@ export function useFindBar({
           return next;
         });
         scrollToMsg(taggedEmail.id);
-      } else {
-        showReplyNotFoundToast();
       }
     } catch {
-      showReplyNotFoundToast();
+      // 見つからない・失敗は何も出さない
     } finally {
       isJumpingToReplyRef.current = false;
     }

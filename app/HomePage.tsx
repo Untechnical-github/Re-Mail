@@ -172,7 +172,6 @@ export default function Home() {
 <Modals app={app} />
 <EmailModal app={app} />
 <AttachmentModal app={app} />
-{state.replyNotFoundToast && <Toast>このメールが見つかりません</Toast>}
 {state.sendConfirm && (
   <Sheet page z="z-[90]" label="送信エラー" onClose={() => actions.setSendConfirm(null)}>
     <SheetPage title="送信エラー" onClose={() => actions.setSendConfirm(null)}

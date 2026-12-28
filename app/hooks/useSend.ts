@@ -289,7 +289,7 @@ export function useSend({
       showErrorToast("この下書きは Gmail で書き換えられていたため、送信しませんでした");
       return true;
     }
-    if (v.kind === "alreadySent") { showInfoToast("このメールは別の場所から送信済みです", 4000); onAlreadySent(); return false; }
+    if (v.kind === "alreadySent") { onAlreadySent(); return false; }
     if (v.kind === "failed") { showSendFailure({ status: v.status, code: v.code, gmailReason: v.reason }, "送信", payload.accountEmail); return false; }
     if (v.kind === "askResend") {
       setSendConfirm({

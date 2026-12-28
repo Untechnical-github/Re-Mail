@@ -452,7 +452,6 @@ export function useMailApp() {
   const [renameInput, setRenameInput] = useState("");
   const [revealedCrossPrompts, setRevealedCrossPrompts] = useState<string[]>([]);
   // 返信元メッセージへジャンプしようとして見つからなかった場合のトースト表示
-  const [replyNotFoundToast, setReplyNotFoundToast] = useState(false);
   const isJumpingToReplyRef = useRef(false);
   // 送信・転送・移動・削除など、alert()に頼らず一貫してユーザーに伝えたい汎用エラートースト
   const [errorToast, setErrorToast] = useState<string | null>(null);
@@ -1450,7 +1449,7 @@ export function useMailApp() {
     findBarOpen, setFindBarOpen, findBarKeyword, setFindBarKeyword, findBarMatchIndex, setFindBarMatchIndex, findBarSearchSubject, setFindBarSearchSubjectState,
     findBarSearchBody, setFindBarSearchBodyState, findBarBoxFilter, setFindBarBoxFilter, hasPushedFindBarRef, skipFindBarAutoCloseRef,
     checkInbox, checkArchive, checkSpam, checkTrash, checkSent, setRevealedCrossPrompts, setModal, setSelectionMode, setSelectedIds,
-    setReplyNotFoundToast, isJumpingToReplyRef, setComposeDialog, loadBodies, showMailBody,
+    isJumpingToReplyRef, setComposeDialog, loadBodies, showMailBody,
   });
 
   // さらに読み込む（チャット一覧・メッセージ。スクロールバーが出るまで自動で続ける）は useLoadMore.ts
@@ -1493,7 +1492,7 @@ export function useMailApp() {
       contactGroupsByAccount: contactGroups.contactGroupsByAccount, contactMembers: contactGroups.contactMembers,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       collapseLinesCount, expandedMsgIds, shownBodyIds, emailModal, attachmentModal,
-      replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
+      errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
       recipients: effectiveRecipients, recipientsCustomized, replyOptions, composeDialog, composeActive, sendAsByAccount, senderChoiceList, allSenderChoiceList, sendAsStatus,
       isDraftReady: draftReadyRoom === selectedSender,
       draftPickerPending: gmailInbound.pickerPending,
