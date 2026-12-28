@@ -9,6 +9,7 @@ import { isSearchEntry, searchResume } from "../lib/searchResume";
 import { navTabHistory } from "../lib/navTabHistory";
 import { chatEntry, chatExitHistory } from "../lib/chatExitHistory";
 import { pcChatHistory } from "../lib/pcChatHistory";
+import { BASE_ENTRY, startupBaseOps } from "../lib/historyBase";
 import { scrollTopOf, setScrollTopOf } from "../lib/scrollPosition";
 import { isStaleAfterReload, modalAfterPop, restoredModalHistory, shouldCloseChatOnPop, skippedSettingsForward } from "../lib/mailAppHelpers";
 import { useGmailLabels } from "./useGmailLabels";
@@ -405,6 +406,9 @@ export function useMailApp() {
   const skipRestorePopsRef = useRef(0);
   useEffect(() => {
     let cancelled = false;
+    // 起動した瞬間の記録と履歴の数（下で土台を積むか決める。lib/historyBase.ts）
+    const initialState = window.history.state;
+    const initialLength = window.history.length;
     // Next.js が pushState に自分の記録（__NA）を写す仕組みは、この effect より後（親の AppRouter の effect）で入る。
     // その前に積んだ記録へ戻ると Next.js がページを読み直す（戻るが効かない・ホームへ飛ぶ）ので、1拍おいてから履歴を触る
     const timer = setTimeout(async () => {
@@ -422,6 +426,12 @@ export function useMailApp() {
           if (!moved) break;
         }
         if (cancelled) return;
+        // 履歴から開いてもブラウザの戻るをアプリで受けられるよう、土台を1つ積む（「＜」と同じ行き先にする。lib/historyBase.ts）
+        const base = startupBaseOps(initialState, window.history.length > initialLength, window.history.state, window.location.hash);
+        const href = window.location.href;
+        const noHash = href.split("#")[0];
+        if (base.replaceBase) window.history.replaceState({ ...BASE_ENTRY }, "", noHash);
+        if (base.push) window.history.pushState(base.push.state, "", base.push.keepHash ? href : noHash);
         const saved = localStorage.getItem("remail_ui_state");
         const ui = saved ? JSON.parse(saved) : null;
         if (ui?.modal) {
