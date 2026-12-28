@@ -201,12 +201,6 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     const ids = add.map(m => availableContacts.find(c => c.address.toLowerCase() === m.address.toLowerCase())?.room || m.address);
     setContactNames(prev => ({ ...prev, ...Object.fromEntries(add.filter(m => m.name).map(m => [m.address.toLowerCase(), m.name as string])) }));
     setSelected(prev => [...prev, ...ids.filter(id => !prev.includes(id))]);
-    if (r.members.length === 0 || r.noAddress > 0) {
-      const labelName = contactGroupState?.groups.find(g => g.id === groupId)?.name || "ラベル";
-      app.actions.showErrorToast(r.members.length === 0
-        ? `メールアドレスがないため、「${labelName}」の追加に失敗しました`
-        : `メールアドレスがないため、「${labelName}」の${r.noAddress}人の追加に失敗しました`);
-    }
   };
 
   // 転送モード: 単数・複数を問わず、選択した宛先へその場で転送する（新規チャットは開かない）。
@@ -215,12 +209,10 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const isChatRoom = (id: string) => contactDirectory.some(c => c.room === id);
   // 選んだ宛先を宛先の並びにする（チャットのキーは相手のアドレスに直す）
   const recipientsOfSelected = (): ComposeRecipient[] => {
-    const failed: string[] = [];
     const list = selected.map((id): ComposeRecipient | null => {
       const role = roles[id] || "to";
       if (isChatRoom(id)) {
         const r = app.actions.recipientForRoom(id as RoomKeyStr);
-        if (!r) failed.push(contactDirectory.find(c => c.room === id)?.label || id);
         return r ? { ...r, role } : null;
       }
       const p = participantOf(id);
@@ -228,7 +220,6 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       const contactName = contactNames[id.trim().toLowerCase()];
       return p?.name ? { address: p.address, name: p.name, role } : cur ? { ...cur, role } : contactName ? { address: id.trim(), name: contactName, role } : { address: id.trim(), role };
     }).filter((r): r is ComposeRecipient => !!r);
-    if (failed.length > 0) app.actions.showErrorToast(`メールアドレスがないため、${failed.length > 3 ? `${failed.slice(0, 3).join("、")}ほか${failed.length - 3}人` : failed.join("、")}の追加に失敗しました`);
     return list;
   };
   const handleNext = () => {

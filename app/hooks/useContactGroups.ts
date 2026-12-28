@@ -15,7 +15,7 @@ import { CONTACT_GROUP_MEMBER_LIMIT, cleanContactGroupName, sortContactGroups, t
 export type ContactGroupsStatus = "loading" | "ok" | "scope" | "reauth" | "apiDisabled" | "error";
 export type AccountContactGroups = { status: ContactGroupsStatus; groups: ContactGroup[] };
 // retryable：同じ操作をもう一度行えば通るかもしれない失敗（トーストに「再試行」を付ける。名前・人数の上限・ラベルが無い・People API が無効は付けない）
-export type ContactMembersResult = { ok: true; members: ContactPerson[]; noAddress: number } | { ok: false; message: string; retryable?: boolean };
+export type ContactMembersResult = { ok: true; members: ContactPerson[] } | { ok: false; message: string; retryable?: boolean };
 export type ContactGroupResult = { ok: true; group?: ContactGroup } | { ok: false; message: string; retryable?: boolean };
 export type ContactSearchResult = { ok: true; people: ContactPerson[] } | { ok: false; message: string };
 
@@ -113,12 +113,12 @@ export function useContactGroups({ session, onRelogin }: {
   // ラベルのメンバー（アドレスのある人だけ）。force でなければ読み終えた分をそのまま返す
   const loadContactMembers = async (account: string, groupId: string, force = false): Promise<ContactMembersResult> => {
     const key = memberKey(account, groupId);
-    if (!force && members[key]) return { ok: true, members: members[key], noAddress: 0 };
+    if (!force && members[key]) return { ok: true, members: members[key] };
     const r = await get(`kind=members&group=${encodeURIComponent(groupId)}${acct(account)}`);
     if (r.ok && Array.isArray(r.data?.members)) {
       const list = r.data.members as ContactPerson[];
       setMembers(prev => ({ ...prev, [key]: list }));
-      return { ok: true, members: list, noAddress: typeof r.data.noAddress === "number" ? r.data.noAddress : 0 };
+      return { ok: true, members: list };
     }
     logWarn("contacts.members.load", { status: r.status });
     noteFailure(account, r);
