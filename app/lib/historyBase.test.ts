@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chatEntry, canStepBackFrom } from "./chatExitHistory";
-import { BASE_ENTRY, TOP_ENTRY, isAppEntry, isBaseEntry, startupBaseOps } from "./historyBase";
+import { BASE_ENTRY, BASE_MARK_KEY, TOP_ENTRY, isAppEntry, isBaseEntry, isOrphanEntry, startupBaseOps } from "./historyBase";
 import { isStaleAfterReload, shouldCloseChatOnPop } from "./mailAppHelpers";
 import { pcChatOpenOp } from "./pcChatHistory";
 
@@ -24,33 +24,69 @@ describe("isAppEntry", () => {
 
 describe("startupBaseOps", () => {
   it("履歴から開いたホーム：土台に置き換えて上にホームの記録を積む", () => {
-    expect(startupBaseOps(null, false, null, "")).toEqual({ replaceBase: true, push: { state: { ...TOP_ENTRY }, keepHash: true } });
-    expect(startupBaseOps({ __NA: true }, false, { __NA: true }, "")).toEqual({ replaceBase: true, push: { state: { ...TOP_ENTRY }, keepHash: true } });
+    expect(startupBaseOps(null, false, null, "", true)).toEqual({ replaceBase: true, push: { state: { ...TOP_ENTRY }, keepHash: true } });
+    expect(startupBaseOps({ __NA: true }, false, { __NA: true }, "", true)).toEqual({ replaceBase: true, push: { state: { ...TOP_ENTRY }, keepHash: true } });
   });
 
   it("起動の間にスマホでチャットの記録に揃えた #chat：土台の上に積んだ印を付けて積み直す（「＜」で土台へ戻れる）", () => {
-    const ops = startupBaseOps(null, false, { __NA: true, chat: room }, "#chat");
+    const ops = startupBaseOps(null, false, { __NA: true, chat: room }, "#chat", true);
     expect(ops).toEqual({ replaceBase: true, push: { state: { chat: room, stacked: true }, keepHash: true } });
     expect(canStepBackFrom(ops.push?.state)).toBe(true);
   });
 
   it("チャットの記録の無い #chat：土台だけ（チャットの記録はアプリが積む）", () => {
-    expect(startupBaseOps(null, false, null, "#chat")).toEqual({ replaceBase: true, push: null });
+    expect(startupBaseOps(null, false, null, "#chat", true)).toEqual({ replaceBase: true, push: null });
   });
 
   it("起動の間にアプリが記録を積んだ：下の印の無い記録が土台の代わりなので積まない", () => {
-    expect(startupBaseOps(null, true, chatEntry(room), "#chat")).toEqual({ replaceBase: false, push: null });
+    expect(startupBaseOps(null, true, chatEntry(room), "#chat", true)).toEqual({ replaceBase: false, push: null });
   });
 
   it("アプリの記録で起動した（リロード・戻る／進む）：積まない", () => {
-    expect(startupBaseOps(TOP_ENTRY, false, TOP_ENTRY, "")).toEqual({ replaceBase: false, push: null });
-    expect(startupBaseOps(chatEntry(room), false, chatEntry(room), "#chat")).toEqual({ replaceBase: false, push: null });
-    expect(startupBaseOps({ action: "modal", page: "settings", settingsDepth: 0 }, false, { action: "modal" }, "")).toEqual({ replaceBase: false, push: null });
+    expect(startupBaseOps(TOP_ENTRY, false, TOP_ENTRY, "", true)).toEqual({ replaceBase: false, push: null });
+    expect(startupBaseOps(chatEntry(room), false, chatEntry(room), "#chat", true)).toEqual({ replaceBase: false, push: null });
+    expect(startupBaseOps({ action: "modal", page: "settings", settingsDepth: 0 }, false, { action: "modal" }, "", true)).toEqual({ replaceBase: false, push: null });
   });
 
   it("土台でリロードした：置き換えずに上にホームの記録を積む（リロードを繰り返しても土台は増えない）", () => {
-    expect(startupBaseOps(BASE_ENTRY, false, BASE_ENTRY, "")).toEqual({ replaceBase: false, push: { state: { ...TOP_ENTRY }, keepHash: false } });
-    expect(startupBaseOps(TOP_ENTRY, false, TOP_ENTRY, "")).toEqual({ replaceBase: false, push: null });
+    expect(startupBaseOps(BASE_ENTRY, false, BASE_ENTRY, "", true)).toEqual({ replaceBase: false, push: { state: { ...TOP_ENTRY }, keepHash: false } });
+    expect(startupBaseOps(TOP_ENTRY, false, TOP_ENTRY, "", true)).toEqual({ replaceBase: false, push: null });
+  });
+});
+
+describe("履歴から開き直したタブ（閉じる前の記録が残り、下に土台が無い。印なし）", () => {
+  const settings = { action: "modal", page: "settings", settingsDepth: 0, sid: "s1" };
+
+  it("設定・検索・メニューの記録：土台に置き換えて上にホームの記録を積む（その上に復元がモーダルを積む）", () => {
+    expect(startupBaseOps(settings, false, settings, "", false)).toEqual({ replaceBase: true, push: { state: { ...TOP_ENTRY }, keepHash: true } });
+    expect(startupBaseOps({ action: "modal", page: "search" }, false, { action: "modal", page: "search" }, "", false)).toEqual({ replaceBase: true, push: { state: { ...TOP_ENTRY }, keepHash: true } });
+    expect(startupBaseOps({ action: "menu" }, false, { action: "menu" }, "", false)).toEqual({ replaceBase: true, push: { state: { ...TOP_ENTRY }, keepHash: true } });
+  });
+
+  it("ホームの記録・土台の上に積んだホームの記録：土台に置き換えて積み直す", () => {
+    expect(startupBaseOps(TOP_ENTRY, false, TOP_ENTRY, "", false)).toEqual({ replaceBase: true, push: { state: { ...TOP_ENTRY }, keepHash: true } });
+  });
+
+  it("チャットの記録：土台の上に積んだ印を付けて積み直す（「＜」とブラウザの戻るが同じ一覧へ）", () => {
+    const ops = startupBaseOps(chatEntry(room), false, chatEntry(room), "#chat", false);
+    expect(ops).toEqual({ replaceBase: true, push: { state: { chat: room, stacked: true }, keepHash: true } });
+    expect(canStepBackFrom(ops.push?.state)).toBe(true);
+  });
+
+  it("下に何も無い記録か（印のあるタブのアプリの記録・アプリの印の無い記録は違う）", () => {
+    expect(isOrphanEntry(settings, false)).toBe(true);
+    expect(isOrphanEntry({ action: "menu" }, false)).toBe(true);
+    expect(isOrphanEntry(settings, true)).toBe(false);
+    expect(isOrphanEntry(null, false)).toBe(false);
+    expect(isOrphanEntry({ __NA: true }, false)).toBe(false);
+  });
+
+  it("土台の記録で印なし（ログアウト後など）：上にホームの記録だけ積む", () => {
+    expect(startupBaseOps(BASE_ENTRY, false, BASE_ENTRY, "", false)).toEqual({ replaceBase: false, push: { state: { ...TOP_ENTRY }, keepHash: false } });
+  });
+
+  it("印はログアウトで消える remail_ のキー", () => {
+    expect(BASE_MARK_KEY.startsWith("remail_")).toBe(true);
   });
 });
 
