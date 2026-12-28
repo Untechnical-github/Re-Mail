@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import type { Session } from "next-auth";
 import { gatedFetch } from "../lib/requestGate";
 import { logWarn } from "../lib/safeLog";
-import type { VacationSettings } from "../lib/gmailSettings";
+import { SIGNATURE_MAX, type VacationSettings } from "../lib/gmailSettings";
 
 export type GmailSettingsLoad<T> = { status: "loading" | "ok" | "scope" | "reauth" | "error"; value: T | null };
 export type GmailSettingsSaveResult = { ok: true } | { ok: false; message: string };
@@ -14,8 +14,7 @@ const failureMessage = (status: number, data: { error?: string; reason?: string 
   // ログイン切れ・権限なしは文を出さない（ログイン画面で案内する。2026-12-27 本人指示）
   if (reloginReason(status, data)) return "";
   if (data?.error === "INVALID" && data.reason) return data.reason;
-  if (data?.error === "REJECTED") return "Gmail に断られました";
-  if (data?.error === "SIGNATURE_TOO_LONG") return "署名が長すぎます";
+  if (data?.error === "SIGNATURE_TOO_LONG") return `署名は${SIGNATURE_MAX}文字までです`;
   if (data?.error === "INVALID_NAME") return "名前に改行は入れられません";
   return "保存できませんでした";
 };

@@ -12,6 +12,7 @@ import type { InlineImage } from "../lib/composeEditor";
 import { normalizeRecipients, excludesPartner, pickMoveTarget, replyChoices, recipientsKey, isValidRecipientAddress, displayRecipientName, withRecipientRole, type ComposeRecipient, type RecipientRole } from "../lib/composeRecipients";
 import { replySubjectFor, chatSendAs, formatQuoteHeader, quoteTimeOf, extractHtmlBodyInner } from "../lib/replyCompose";
 import { logWarn } from "../lib/safeLog";
+import { TOTAL_SIZE_LIMIT } from "../lib/noticeText";
 import type { useSendAs } from "./useSendAs";
 import type { CarriedDraft, Attachment } from "./useDrafts";
 import type { ComposeDialog } from "./useMailApp";
@@ -104,7 +105,7 @@ export function useCompose({
     }
     if (accepted.length > 0) setReplyAttachments(prev => [...prev, ...accepted]);
     if (rejected.length > 0) {
-      setAttachError(`本文中の画像と合わせて${Math.round(MAX_TOTAL_ATTACHMENT_BYTES / 1024 / 1024)}MBを超えるため添付できませんでした: ${rejected.join(", ")}`);
+      setAttachError(`${TOTAL_SIZE_LIMIT}：${rejected.join("、")}`);
     }
   };
 
@@ -203,14 +204,14 @@ export function useCompose({
   const setComposeRecipients = (next: ComposeRecipient[]) => {
     const { recipients: list, invalid, overLimit } = normalizeRecipients(next);
     if (overLimit > 0) showErrorToast(`宛先は${500}件までです`);
-    else if (invalid > 0) showErrorToast(`メールアドレスの形が正しくないため、${invalid}件は足せませんでした`);
+    else if (invalid > 0) showErrorToast(`メールアドレスの形になっていない${invalid}件は足せませんでした`);
     applyRecipients(list);
   };
 
   const addComposeRecipients = (additions: ComposeRecipient[]) => {
     const { recipients: list, invalid, overLimit } = normalizeRecipients([...effectiveRecipients, ...additions]);
     if (overLimit > 0) showErrorToast(`宛先は${500}件までです`);
-    else if (invalid > 0) showErrorToast(`メールアドレスの形が正しくないため、${invalid}件は足せませんでした`);
+    else if (invalid > 0) showErrorToast(`メールアドレスの形になっていない${invalid}件は足せませんでした`);
     applyRecipients(list);
   };
 

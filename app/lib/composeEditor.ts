@@ -13,6 +13,7 @@ import {
   imageDimensions, makeInlineContentId, isComposeBodyEmpty, overTotalBytes,
 } from "./composeHtml";
 import { logWarn } from "./safeLog";
+import { TOTAL_SIZE_LIMIT } from "./noticeText";
 import { canScrollToward } from "./keyboardViewport";
 import { MOUSE_QUERY } from "./selectionInput";
 
@@ -322,9 +323,9 @@ export class ComposeEditorController {
     for (const file of files) {
       if (!IMAGE_TYPES.test(file.type)) { this.cb.onError(`本文に入れられる画像は PNG・JPEG・GIF・WebP・BMP だけです：${file.name}`); continue; }
       if (file.size > COMPOSE_LIMITS.maxImageBytes) { this.cb.onError(`画像は1枚10MBまでです：${file.name}`); continue; }
-      if (this.getImages().length >= COMPOSE_LIMITS.maxImages) { this.cb.onError(`本文に入れられる画像は${COMPOSE_LIMITS.maxImages}枚までです`); return; }
+      if (this.getImages().length >= COMPOSE_LIMITS.maxImages) { this.cb.onError(`本文中の画像は${COMPOSE_LIMITS.maxImages}枚までです`); return; }
       const used = (this.cb.attachmentBytes?.() ?? 0) + this.getImages().reduce((n, i) => n + i.size, 0);
-      if (overTotalBytes(used, file.size)) { this.cb.onError(`添付ファイルと本文中の画像は合わせて25MBまでです：${file.name}`); continue; }
+      if (overTotalBytes(used, file.size)) { this.cb.onError(`${TOTAL_SIZE_LIMIT}：${file.name}`); continue; }
       const data = await fileToBase64(file);
       const url = URL.createObjectURL(file);
       const cid = makeInlineContentId(this.images.size);

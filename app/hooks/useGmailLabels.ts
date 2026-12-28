@@ -124,8 +124,8 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
     if (!plan.ok) {
       if (plan.reason === "same") return { ok: true };
       return { ok: false, message: plan.reason === "exists" ? "同じ名前のラベルがすでにあります"
-        : plan.reason === "tooLong" ? "中に入っているラベルの名前が225文字を超えます"
-        : plan.reason === "missing" ? "このラベルが見つかりませんでした"
+        : plan.reason === "tooLong" ? "中に入っているラベルの名前は225文字までです"
+        : plan.reason === "missing" ? "このラベルが見つかりません"
         : "この名前は使えません" };
     }
     // 親から順に1つずつ送る（子ラベルの付け替え）。途中で失敗したら止めて、一覧を読み直して今の名前を出す

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { LOADING } from "../../lib/loadRetry";
+import { CONTACTS_UNAVAILABLE } from "../../lib/noticeText";
 import { signIn } from "next-auth/react";
 import type { Email } from "../../types/email";
 import { checkPlusAlias, plusAliasParts, sanitizePlusTag, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
@@ -149,7 +150,7 @@ export function ContactAccessNotice({ status, onRetry, onRelogin }: { status: st
   if (status === undefined || status === "ok" || status === "loading") return null;
   if (status === "scope") return <div className="mb-2"><ReloginButton onRelogin={onRelogin} /></div>;
   if (status === "apiDisabled") {
-    return <div className="bg-surface rounded p-3 text-xs text-fg-3 mb-2">Google コンタクトが使えないため、連絡先のラベルを読めません</div>;
+    return <div className="bg-surface rounded p-3 text-xs text-fg-3 mb-2">{CONTACTS_UNAVAILABLE}</div>;
   }
   return <LoadFailed className="mb-2" onRetry={onRetry} />;
 }

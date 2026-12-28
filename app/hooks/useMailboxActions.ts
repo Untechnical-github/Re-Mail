@@ -18,16 +18,17 @@ import { moveGroupsFor } from "../lib/archiveMove";
 import type { CommonMailSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
+import { gmailSyncFailed, gmailSyncUnknown } from "../lib/noticeText";
 
 
 // 付け外しの説明（失敗の知らせに使う）
 function describeLabelChange(c: LabelChange): string {
   const one = c.addLabelIds.length + c.removeLabelIds.length === 1;
-  if (one && c.addLabelIds[0] === STARRED_LABEL_ID) return "スターを付ける";
-  if (one && c.removeLabelIds[0] === STARRED_LABEL_ID) return "スターを外す";
-  if (one && c.addLabelIds[0] === IMPORTANT_LABEL_ID) return "重要マークを付ける";
-  if (one && c.removeLabelIds[0] === IMPORTANT_LABEL_ID) return "重要マークを外す";
-  return "ラベルの";
+  if (one && c.addLabelIds[0] === STARRED_LABEL_ID) return "スター";
+  if (one && c.removeLabelIds[0] === STARRED_LABEL_ID) return "スター";
+  if (one && c.addLabelIds[0] === IMPORTANT_LABEL_ID) return "重要マーク";
+  if (one && c.removeLabelIds[0] === IMPORTANT_LABEL_ID) return "重要マーク";
+  return "ラベル";
 }
 
 export function useMailboxActions({
@@ -134,11 +135,11 @@ export function useMailboxActions({
           logWarn("labels.modify", { status: res.status, count: accountIds.length });
           // ログイン切れはログイン画面で案内する（反映されなかったことと元に戻したことは伝える）
           if (res.status === 401) requestRelogin(accountEmail, "expired");
-          revert(`${label}操作が Gmail に反映されませんでした`);
+          revert(gmailSyncFailed(label));
         })
         .catch(e => {
           logError("labels.modify", {}, e);
-          revert(`${label}操作が Gmail に反映されなかった可能性があります`);
+          revert(gmailSyncUnknown(label));
         });
     });
   };
@@ -210,12 +211,12 @@ export function useMailboxActions({
           onFail?.(accountEmail, accountIds);
           // ログイン切れはログイン画面で案内する（反映されなかったことは伝える）
           if (res.status === 401) requestRelogin(accountEmail, "expired");
-          showErrorToast(`${label}がGmailに反映されませんでした`);
+          showErrorToast(gmailSyncFailed(label));
         })
         .catch(e => {
           logError(`${kind}.request`, {}, e);
           onFail?.(accountEmail, accountIds);
-          showErrorToast(`${label}がGmailに反映されなかった可能性があります`);
+          showErrorToast(gmailSyncUnknown(label));
         });
     });
   };

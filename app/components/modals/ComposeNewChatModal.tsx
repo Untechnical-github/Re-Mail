@@ -5,6 +5,7 @@ import { SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { useNavProgress } from "../../hooks/useNavProgress";
 import { initialSender, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
+import { TOTAL_SIZE_LIMIT } from "../../lib/noticeText";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
 import { ROLE_SHORT, MAX_RECIPIENTS, originalParticipants, uniqueContactsByAddress, pickChatTarget, needsPresetRecipients, recipientsKey, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
@@ -202,8 +203,8 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     setSelected(prev => [...prev, ...ids.filter(id => !prev.includes(id))]);
     if (r.members.length === 0 || r.noAddress > 0) {
       app.actions.showErrorToast(r.members.length === 0
-        ? "このラベルにはメールアドレスのある人がいません"
-        : `${r.noAddress}人はメールアドレスが無いため入れていません`);
+        ? "メールアドレスのある人がいません"
+        : `メールアドレスの無い${r.noAddress}人は入れていません`);
     }
   };
 
@@ -224,7 +225,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       const contactName = contactNames[id.trim().toLowerCase()];
       return p?.name ? { address: p.address, name: p.name, role } : cur ? { ...cur, role } : contactName ? { address: id.trim(), name: contactName, role } : { address: id.trim(), role };
     }).filter((r): r is ComposeRecipient => !!r);
-    if (list.length < selected.length) app.actions.showErrorToast("アドレスが分からない相手は足せませんでした");
+    if (list.length < selected.length) app.actions.showErrorToast("メールアドレスの無い相手は足せませんでした");
     return list;
   };
   const handleNext = () => {
@@ -330,7 +331,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         {forwardTooLarge && (
           <p className="text-xs mt-1 flex items-center gap-1 text-danger-fg">
             <WarningIcon className="w-3.5 h-3.5 flex-shrink-0" />
-            添付ファイルが25MBを超えるため転送できません
+            {TOTAL_SIZE_LIMIT}
           </p>
         )}
       </div>
@@ -400,7 +401,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
               {newAddressCandidate && candidateRow("new", selected.includes(newAddressCandidate) ? newAddressCandidate : undefined,
                 <Checkbox checked={selected.includes(newAddressCandidate)} disabled={!isValidEmail(newAddressCandidate)} className="flex-1 min-w-0"
                   onChange={(on) => on ? addSelected(newAddressCandidate) : removeSelected(newAddressCandidate)}
-                  label={<span>{newAddressCandidate}<span className="block text-[11px] text-faint">{isValidEmail(newAddressCandidate) ? "新しい宛先" : "メールアドレスの形式で入力してください"}</span></span>} />
+                  label={<span>{newAddressCandidate}<span className="block text-[11px] text-faint">{isValidEmail(newAddressCandidate) ? "新しい宛先" : "メールアドレスの形になっていません"}</span></span>} />
               )}
               {filteredContacts.map(c => candidateRow(c.room, selectedIdOfAddress(c.address),
                 <Checkbox checked={isCheckedAddress(c.address)} className="flex-1 min-w-0"

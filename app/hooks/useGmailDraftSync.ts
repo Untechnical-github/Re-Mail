@@ -20,10 +20,10 @@ export type DraftLinkRef = MutableRefObject<{ room: string; link: GmailDraftLink
 export type DraftNotice = { text: string; actionLabel?: string; onAction?: () => void };
 type PrepareFn = (c: OutgoingContent, opts?: { noFetch?: boolean; truncate?: boolean }) => Promise<PreparedOutgoing>;
 
-// 入力欄の近くに小さく出す知らせ（トーストは出さない）。2026-12-27 本人指示で「下書きの保存に失敗しました」の1つだけにした。
+// 入力欄の近くに小さく出す知らせ（トーストは出さない）。2026-12-27 本人指示で「下書きの保存に失敗しました」の1つだけにした（2026-12-28 本人指示で「下書きを保存できませんでした」に）。
 // 署名と差出人の設定・下書きの添付が読めないときは知らせずに読めるまで読み直す。25MB は入れるときに止め、長すぎる本文は末尾を切って保存する。
 // Gmail で送信・削除されていたときは知らせない（送るときの確認で聞く）。ログインが切れていたらログイン画面へ移る（onUnauthorized）
-export const DRAFT_SAVE_FAILED = "下書きの保存に失敗しました";
+export const DRAFT_SAVE_FAILED = "下書きを保存できませんでした";
 
 // 1分止まったら保存する
 const IDLE_SAVE_MS = 60_000;

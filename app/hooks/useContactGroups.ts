@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 import type { Session } from "next-auth";
 import { gatedFetch, type GatePriority } from "../lib/requestGate";
 import { logWarn } from "../lib/safeLog";
+import { CONTACTS_UNAVAILABLE } from "../lib/noticeText";
 import { CONTACT_GROUP_MEMBER_LIMIT, cleanContactGroupName, sortContactGroups, type ContactGroup, type ContactPerson } from "../lib/contactGroups";
 
 export type ContactGroupsStatus = "loading" | "ok" | "scope" | "reauth" | "apiDisabled" | "error";
@@ -23,15 +24,16 @@ const statusOf = (r: ApiResult): ContactGroupsStatus =>
 // 読み込みの失敗の文（取り直しても読めなかったとき）。ログイン切れ・権限なしは空（ログイン画面で案内する）、People API が無効なら取り直しても直らないのでそう伝える
 const loadFailureMessage = (r: ApiResult): string =>
   r.data?.error === "API_DISABLED" || r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING") ? failureMessage(r, "読め") : LOAD_FAILED;
-const failureMessage = (r: ApiResult, doing: string): string => {
+// write：書き込み（結果が分からないとき「〜たか確かめられませんでした」）。読むだけなら「〜ませんでした」
+const failureMessage = (r: ApiResult, doing: string, write = true): string => {
   // ログイン切れ・権限なしは文を出さない（noteFailure がログイン画面で案内する。2026-12-27 本人指示）
   if (r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING")) return "";
-  if (r.data?.error === "API_DISABLED") return `Google コンタクトが使えないため、${doing}ませんでした`;
+  if (r.data?.error === "API_DISABLED") return CONTACTS_UNAVAILABLE;
   if (r.data?.error === "CONFLICT") return "同じ名前のラベルがすでにあります";
   if (r.data?.error === "INVALID_NAME") return "この名前は使えません";
-  if (r.data?.error === "NOT_FOUND") return "このラベルが見つかりませんでした";
-  if (r.data?.error === "TOO_MANY") return `${CONTACT_GROUP_MEMBER_LIMIT}人を超えるラベルは扱えません`;
-  if (r.status === 0) return `${doing}たか確かめられませんでした`;
+  if (r.data?.error === "NOT_FOUND") return "このラベルが見つかりません";
+  if (r.data?.error === "TOO_MANY") return `ラベルは${CONTACT_GROUP_MEMBER_LIMIT}人までです`;
+  if (r.status === 0 && write) return `${doing}たか確かめられませんでした`;
   return `${doing}ませんでした`;
 };
 
@@ -124,7 +126,7 @@ export function useContactGroups({ session, onRelogin }: {
     if (r.ok && Array.isArray(r.data?.people)) return { ok: true, people: r.data.people as ContactPerson[] };
     logWarn("contacts.search", { status: r.status });
     noteFailure(account, r);
-    return { ok: false, message: failureMessage(r, "連絡先を検索でき") };
+    return { ok: false, message: failureMessage(r, "連絡先を検索でき", false) };
   };
 
   // 編集画面の候補（検索語が空のとき）。最近変えた連絡先から

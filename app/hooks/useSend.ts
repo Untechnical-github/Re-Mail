@@ -1,6 +1,7 @@
 // 送る：送信 API の呼び出し（自動で再試行しない。結果が分からなければ送信済みと照合する）・送る前の確認・返信・転送。
 // useMailApp.ts から分けた（動きは変えない。中身は場所を移しただけ）
 import { LOADING } from "../lib/loadRetry";
+import { TOTAL_SIZE_LIMIT } from "../lib/noticeText";
 import { normalizeUndoSeconds, openUndoWindow, type UndoWindow } from "../lib/sendUndo";
 import { useEffect, useRef, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
@@ -226,14 +227,13 @@ export function useSend({
     }
     showErrorToast(
       isRateLimitReason(r.gmailReason) || r.status === 429 ? `Gmail の利用上限に一時的に達したため${label}できませんでした`
-      : r.code === "FORWARD_ATTACHMENTS_FAILED" ? "元のメールの添付ファイルを取得できなかったため、転送しませんでした"
       : r.code === "DRAFT_ATTACHMENTS_FAILED" && r.status === 409 ? "Gmail の下書きにあった添付ファイルを取り出せないため、送信しませんでした。その添付を外すと送れます"
-      : r.code === "DRAFT_ATTACHMENTS_FAILED" ? "下書きの添付ファイルを取得できなかったため、送信しませんでした"
-      : r.status === 413 ? `添付ファイルが25MBを超えるため${label}できませんでした`
-      : r.code === "NO_RECIPIENTS" ? `宛先がないため${label}できませんでした`
-      : r.code === "TOO_MANY_RECIPIENTS" ? `宛先が500件を超えるため${label}できませんでした`
-      : r.code === "INVALID_RECIPIENTS" ? `宛先のメールアドレスに正しくないものがあるため${label}できませんでした`
-      : `メールの${label}に失敗しました`
+      : r.code === "FORWARD_ATTACHMENTS_FAILED" || r.code === "DRAFT_ATTACHMENTS_FAILED" ? `添付ファイルを読み込めなかったため、${label}しませんでした`
+      : r.status === 413 ? TOTAL_SIZE_LIMIT
+      : r.code === "NO_RECIPIENTS" ? "宛先がありません"
+      : r.code === "TOO_MANY_RECIPIENTS" ? "宛先は500件までです"
+      : r.code === "INVALID_RECIPIENTS" ? "メールアドレスの形になっていない宛先があります"
+      : `${label}できませんでした`
     );
   };
 
@@ -402,7 +402,7 @@ export function useSend({
         if (prep.kind === "noSendAs") showErrorToast("署名と差出人の設定を読み込めませんでした");
         else if (prep.kind === "noQuote") showErrorToast("元のメールを読み込めませんでした");
         else if (prep.kind === "tooLong") showErrorToast("本文は100万文字までです");
-        else showErrorToast(`添付ファイルと本文中の画像が合わせて${Math.round(MAX_TOTAL_ATTACHMENT_BYTES / 1024 / 1024)}MBを超えるため送れません`);
+        else showErrorToast(TOTAL_SIZE_LIMIT);
         return;
       }
       const { payload, bodyText: finalBody, subject: finalSubject, threadId, to: actualTo, cc: actualCc, bcc: actualBcc } = prep;
@@ -495,7 +495,7 @@ export function useSend({
       }
       // 送信中の印を外した後で読み直す（印があると refreshAccountNow がこのチャットを飛ばす）
       if (conflict) gmailDrafts.reportConflict(sentRoom);
-    } catch (error) { logError("send.reply", {}, error); showErrorToast("メールの送信に失敗しました"); } finally { setIsSending(false); }
+    } catch (error) { logError("send.reply", {}, error); showErrorToast("送信できませんでした"); } finally { setIsSending(false); }
   };
 
   // メッセージを任意の宛先（既存のチャットに限らず、新規アドレスも含む）へ転送する。
@@ -512,7 +512,7 @@ export function useSend({
       let source = message;
       if (message.partial) {
         const { loaded } = await loadBodies([message], { force: true });
-        if (!loaded[0]) { showErrorToast("元のメールを読み込めなかったため、転送していません"); return; }
+        if (!loaded[0]) { showErrorToast("元のメールを読み込めませんでした"); return; }
         source = loaded[0];
       }
       await forwardMessageToInner(source, recipientIds, opts);

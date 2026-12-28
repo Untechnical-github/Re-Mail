@@ -119,10 +119,10 @@ export function useAccounts({
     await clearAccountDeviceData(accountEmail);
     try {
       const res = await fetch(`/api/accounts?account_email=${encodeURIComponent(accountEmail)}`, { method: "DELETE" });
-      if (!res.ok) showErrorToast("ログアウトがサーバーに反映されなかった可能性があります");
+      if (!res.ok) showErrorToast("ログアウトできませんでした");
     } catch (e) {
       logError("accounts.unlink", {}, e);
-      showErrorToast("ログアウトがサーバーに反映されなかった可能性があります");
+      showErrorToast("ログアウトできたか確かめられませんでした");
     }
   };
 

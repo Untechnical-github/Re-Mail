@@ -313,7 +313,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
         } else {
           setSavePhase("applying");
           const applied = await app.actions.applyToExistingMail(account, ids, saved.action);
-          if (!applied.ok) app.actions.showErrorToast("既存のメールへの適用に失敗しました");
+          if (!applied.ok) app.actions.showErrorToast("既存のメールに適用できませんでした");
           else app.actions.showInfoToast("フィルターを保存しました", 3000);
         }
         finishSave();
@@ -363,7 +363,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     const saveBlock = sizeInvalid ? null
       : unsupported.length > 0 ? `Gmail のフィルターで表せない条件があります：${unsupported.join("、")}`
       : (!rawMode && !query) || (rawMode && !rawToSave) || !newLabelValid || (!filterToSave && !gmailAction) ? null
-      : !filterToSave ? "この条件は Gmail のフィルターで表せません"
+      : !filterToSave ? "Gmail のフィルターで表せない条件があります"
       : null;
     return (
       <>
@@ -388,7 +388,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
           ) : (
             <>
               {Object.keys(draftHidden).length > 0 && (
-                <div className="text-[11px] text-pin">Gmail で表せない条件があります：{summarizeConditionSet(draftHidden)}</div>
+                <div className="text-[11px] text-pin">Gmail のフィルターで表せない条件があります：{summarizeConditionSet(draftHidden)}</div>
               )}
               {/* キーワード（検索画面と同じ：見出しの下に欄、その下に∨の行［対象］・［含む／含まない］） */}
               {textRules.map((rule, i) => (
@@ -579,7 +579,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                 <div key={u.room} className="flex items-center gap-1 bg-surface-2 rounded p-2.5">
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-bold text-fg truncate">{u.name || "名前なし"}</div>
-                    <div className="text-[11px] text-faint">Gmail で表せない条件があります：{u.reasons.join("、")}</div>
+                    <div className="text-[11px] text-faint">Gmail のフィルターで表せない条件があります：{u.reasons.join("、")}</div>
                   </div>
                   <IconAction label="削除" onClick={() => setDeleteLegacy({ room: u.room, name: u.name || "名前なし" })}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>
                 </div>
