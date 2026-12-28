@@ -667,7 +667,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const runBulk = (action: Exclude<SearchBulkAction, "archive" | "delete" | "move">) => {
     const targets = bulkTargets(action, chosen, mainEmail);
     const n = bulkCount(targets);
-    if (n === 0) { app.actions.showInfoToast("対象になるメールがありません", 3000); return; }
+    if (n === 0) return;
     targets.forEach((ids, account) => {
       if (action === "star" || action === "unstar") app.actions.applyStarToIds(ids, action === "star", account);
       else if (action === "important" || action === "unimportant") app.actions.applyLabelsToIds(ids, { [IMPORTANT_LABEL_ID]: action === "important" }, account);
@@ -710,6 +710,8 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     const uniqueKeys = [...new Set(keys)];
     const n = isRoom ? chosenRooms.length : chosenMails.length;
     const roomEmailsN = chosen.length;
+    // すでにその状態（送信直後の仮 ID だけなど）で対象が0件の操作はグレーアウトする
+    const noTarget = (action: Exclude<SearchBulkAction, "archive" | "delete" | "move">) => bulkCount(bulkTargets(action, chosen, mainEmail)) === 0;
     return (
       <ActionBarShell className={ACTION_BAR_COVER} count={n}>
           {/* キャンセル（選択をすべて解除。全選択の左。2026-12-18） */}
@@ -734,10 +736,10 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
               {/* メール：トークのアクションバーと同じ（転送・リプライは1件のとき） */}
               <ActionBarButton plain label="転送" icon={<ForwardArrowIcon className={ACTION_BAR_ICON} />} disabled={!oneMail} onClick={forwardOne} />
               <ActionBarButton plain label="リプライ" icon={<ReplyArrowIcon className={ACTION_BAR_ICON} />} disabled={!oneMail} onClick={replyOne} />
-              {readSyncOn && <ActionBarButton label={allRead(chosen) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => runBulk(allRead(chosen) ? "unread" : "read")} />}
-              <ActionBarButton label={allStarred(chosen) ? "スター解除" : "スター"} icon={<StarIcon className={ACTION_BAR_ICON} filled={allStarred(chosen)} />} count={n} onClick={() => runBulk(allStarred(chosen) ? "unstar" : "star")} />
+              {readSyncOn && <ActionBarButton label={allRead(chosen) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} disabled={noTarget(allRead(chosen) ? "unread" : "read")} onClick={() => runBulk(allRead(chosen) ? "unread" : "read")} />}
+              <ActionBarButton label={allStarred(chosen) ? "スター解除" : "スター"} icon={<StarIcon className={ACTION_BAR_ICON} filled={allStarred(chosen)} />} count={n} disabled={noTarget(allStarred(chosen) ? "unstar" : "star")} onClick={() => runBulk(allStarred(chosen) ? "unstar" : "star")} />
               {/* 重要マーク（2026-12-20 にラベルの画面から独立させた。スターと同じく確認なし） */}
-              <ActionBarButton label={allImportant(chosen) ? "重要解除" : "重要"} icon={<ImportantIcon className={ACTION_BAR_ICON} filled={allImportant(chosen)} />} count={n} onClick={() => runBulk(allImportant(chosen) ? "unimportant" : "important")} />
+              <ActionBarButton label={allImportant(chosen) ? "重要解除" : "重要"} icon={<ImportantIcon className={ACTION_BAR_ICON} filled={allImportant(chosen)} />} count={n} disabled={noTarget(allImportant(chosen) ? "unimportant" : "important")} onClick={() => runBulk(allImportant(chosen) ? "unimportant" : "important")} />
               <ActionBarButton label="ラベル" icon={<LabelIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => setBulkPanel("labels")} />
               <ActionBarButton label="移動" icon={<FolderIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => startMailFlow("move")} />
               <ActionBarButton label="アーカイブ" icon={<ArchiveIcon className={ACTION_BAR_ICON} />} count={n} onClick={() => startMailFlow("archive")} />

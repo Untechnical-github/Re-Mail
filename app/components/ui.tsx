@@ -7,7 +7,7 @@ import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import { shouldShowActionBar } from "../lib/accountTabs";
 import { isChatActionRestricted, actionBarTabState } from "../lib/chatListUi";
-import { allStarred, allImportant } from "../lib/searchSelection";
+import { allStarred, allImportant, bulkCount, bulkTargets } from "../lib/searchSelection";
 import { isReadSyncOn } from "../lib/readSync";
 import { Toast } from "./kit";
 import { isSelectAllKey, isTextEntryTarget } from "../lib/shortcutKeys";
@@ -569,6 +569,9 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
     ? selectedIds.map((id: string) => app.actions.messageCopy(id)).filter((e): e is Email => !!e) : [];
   const msgsStarred = allStarred(selectedMsgs);
   const msgsImportant = allImportant(selectedMsgs);
+  // 送信直後の仮 ID だけなど、対象が0件になるときはグレーアウトする（検索結果のバーと同じ）
+  const noStarTarget = selectedMsgs.length > 0 && bulkCount(bulkTargets(msgsStarred ? "unstar" : "star", selectedMsgs, "")) === 0;
+  const noImportantTarget = selectedMsgs.length > 0 && bulkCount(bulkTargets(msgsImportant ? "unimportant" : "important", selectedMsgs, "")) === 0;
 
   const showBanner = isAnySelection && hasItems;
   // 選んだチャットがすべてアーカイブ済み（継続ルールがある）か
@@ -677,10 +680,10 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
         </button>
       ) : (
         <>
-          <button onClick={() => handleMenuBarClick(`${modePrefix}_${msgsStarred ? "unstar" : "star"}`)} className={getBtnClass("star")}>
+          <button onClick={() => handleMenuBarClick(`${modePrefix}_${msgsStarred ? "unstar" : "star"}`)} className={`${getBtnClass("star")} ${noStarTarget ? "opacity-30 pointer-events-none grayscale" : ""}`}>
             {renderLabel(msgsStarred ? "スター解除" : "スター", <StarIcon className={iconSize} filled={msgsStarred} />, true)}
           </button>
-          <button onClick={() => handleMenuBarClick(`${modePrefix}_${msgsImportant ? "unimportant" : "important"}`)} className={getBtnClass("star")}>
+          <button onClick={() => handleMenuBarClick(`${modePrefix}_${msgsImportant ? "unimportant" : "important"}`)} className={`${getBtnClass("star")} ${noImportantTarget ? "opacity-30 pointer-events-none grayscale" : ""}`}>
             {renderLabel(msgsImportant ? "重要解除" : "重要", <ImportantIcon className={iconSize} filled={msgsImportant} />, true)}
           </button>
           <button onClick={() => handleMenuBarClick(`${modePrefix}_labels`)} className={getBtnClass("star")}>
