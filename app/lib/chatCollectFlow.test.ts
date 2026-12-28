@@ -44,3 +44,18 @@ describe("場所の選択・確認の画面（チャット）", () => {
     expect(a).toContain("unarchiveChats([...retryRooms.keys()], keepFilter, retryRooms)");
   });
 });
+
+describe("アーカイブ解除の表示範囲と、削除・移動のボタン（2026-12-29 本人指示）", () => {
+  it("解除は一覧・トーク・検索のどの入口でも、表示設定・タブ・検索の場所によらずアーカイブを範囲に入れる（withArchive）", () => {
+    expect(read("app/components/modals/actionFlow.ts")).toContain('modal.type === "confirm_unarchive" ? withArchive(a.chatScopeExtra)');
+    const s = read("app/components/modals/SearchModal.tsx");
+    expect(s).toContain('step.type === "confirm_unarchive" ? withArchive(searchExtra)');
+    expect(s).toContain("extra: extraOf(step)");
+  });
+  it("チャットの削除・移動は、読み込み済みのメールだけが対象外でもグレーアウトしない（メールの決まり・ゴミ箱タブの削除は残る）", () => {
+    const u = read("app/components/ui.tsx");
+    expect(u).not.toContain("isChatActionRestricted");
+    expect(u).toContain("isActionBoxRestricted(action, getFindBarBoxKey(msg))");
+    expect(read("app/lib/chatListUi.ts")).toContain("deleteDisabled: activeChatTab === \"trash\"");
+  });
+});

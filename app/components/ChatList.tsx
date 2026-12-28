@@ -157,7 +157,6 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
   // そのチャットで、右・左へのスライドに選んだ操作をする向き（選択モードのアクションバーと同じ決まり。chatListUi.ts の chatSwipeAct）
   const rowSwipeOf = (room: RoomKeyStr): RowSwipe => {
     const facts = {
-      emails: computed.groupedEmails[room] || [],
       readTargets: actions.getActionableEmails([room], "chat"),
       pinned: !!state.chatConfigs[room]?.isPinned,
       archived: actions.isArchivedRoom(room),

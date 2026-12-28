@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  avatarInitial, avatarHue, listTime, isChatActionRestricted, chatRowActions, movedBeyondSlop, TAP_SLOP,
+  avatarInitial, avatarHue, listTime, chatRowActions, movedBeyondSlop, TAP_SLOP,
   swipeTabKeys, chatSwipeAct, chatSwipeOffset, chatSwipeEnd, adjacentNavPage, unreadCountOf, actionBarTabState, dragSelectRange, extendDragSelectVisited, edgeScrollStep,
 } from "./chatListUi";
 import { isOwnMail } from "./groupEmails";
@@ -48,28 +48,15 @@ describe("listTime", () => {
   });
 });
 
-describe("isChatActionRestricted / chatRowActions", () => {
+describe("chatRowActions", () => {
   const inbox = { labelIds: ["INBOX"] };
   const unread = { labelIds: ["INBOX", "UNREAD"] };
-  const sent = { labelIds: ["SENT"], isMe: true };
-  const trash = { labelIds: ["TRASH"] };
-  it("削除：ゴミ箱と送ったメールだけなら使えない。メールが無ければ使える", () => {
-    expect(isChatActionRestricted("delete", [trash, sent])).toBe(true);
-    expect(isChatActionRestricted("delete", [trash, inbox])).toBe(false);
-    expect(isChatActionRestricted("delete", [])).toBe(false);
-  });
-  it("移動：送ったメールだけなら使えない。受け取ったメールがあれば使える", () => {
-    expect(isChatActionRestricted("move", [sent])).toBe(true);
-    expect(isChatActionRestricted("move", [sent, inbox])).toBe(false);
-    expect(isChatActionRestricted("move", [trash])).toBe(false);
-    expect(isChatActionRestricted("move", [])).toBe(false);
-  });
   it("向き：ピン・アーカイブは今の状態の逆、既読はすべて既読なら未読にする", () => {
-    expect(chatRowActions({ emails: [inbox], readTargets: [inbox], pinned: false, archived: false })).toEqual({ pin: "pin", archive: "archive", read: "unread", canDelete: true, canMove: true });
-    expect(chatRowActions({ emails: [unread], readTargets: [inbox, unread], pinned: true, archived: true })).toMatchObject({ pin: "unpin", archive: "unarchive", read: "read" });
+    expect(chatRowActions({ readTargets: [inbox], pinned: false, archived: false })).toEqual({ pin: "pin", archive: "archive", read: "unread" });
+    expect(chatRowActions({ readTargets: [inbox, unread], pinned: true, archived: true })).toMatchObject({ pin: "unpin", archive: "unarchive", read: "read" });
   });
   it("読み込み済みの表示中のメールが無くても押せる（読み込んでいないメールにも当てる。向きは「既読」。2026-12-29 本人指示）", () => {
-    expect(chatRowActions({ emails: [], readTargets: [], pinned: false, archived: false }).read).toBe("read");
+    expect(chatRowActions({ readTargets: [], pinned: false, archived: false }).read).toBe("read");
   });
 });
 
@@ -192,11 +179,11 @@ describe("edgeScrollStep（長押しドラッグ選択の自動スクロール�
 describe("chatSwipeAct（横スライドでチャットの操作）", () => {
   const unread = { labelIds: ["INBOX", "UNREAD"] };
   const read = { labelIds: ["INBOX"] };
-  const base = { emails: [unread], readTargets: [unread], pinned: false, archived: false, activeChatTab: "individual" };
+  const base = { readTargets: [unread], pinned: false, archived: false, activeChatTab: "individual" };
   it("既読：未読があれば既読、すべて既読なら未読、対象のメールが無ければ使えない", () => {
     expect(chatSwipeAct("none", base)).toBeNull();
     expect(chatSwipeAct("read", base)).toBe("read");
-    expect(chatSwipeAct("read", { ...base, emails: [read], readTargets: [read] })).toBe("unread");
+    expect(chatSwipeAct("read", { ...base, readTargets: [read] })).toBe("unread");
     expect(chatSwipeAct("read", { ...base, readTargets: [] })).toBe("read");
   });
   it("ピン留め：留めてあれば外す", () => {
@@ -208,10 +195,10 @@ describe("chatSwipeAct（横スライドでチャットの操作）", () => {
     expect(chatSwipeAct("archive", { ...base, archived: true })).toBe("unarchive");
     expect(chatSwipeAct("archive", { ...base, activeChatTab: "archive" })).toBe("unarchive");
   });
-  it("削除：ゴミ箱タブ・ゴミ箱と送ったメールだけのチャットでは使えない", () => {
+  it("削除：ゴミ箱タブでは使えない。読み込み済みがゴミ箱・送ったメールだけでも使える（読み込んでいない対象がありうる）", () => {
     expect(chatSwipeAct("delete", base)).toBe("delete");
     expect(chatSwipeAct("delete", { ...base, activeChatTab: "trash" })).toBeNull();
-    expect(chatSwipeAct("delete", { ...base, emails: [{ labelIds: ["TRASH"] }, { labelIds: ["SENT"] }] })).toBeNull();
+    expect(chatSwipeAct("delete", { ...base, readTargets: [{ labelIds: ["TRASH"] }, { labelIds: ["SENT"] }] })).toBe("delete");
   });
 });
 

@@ -1,7 +1,7 @@
 // チャット単位の操作（アーカイブ・解除・削除・移動・既読／未読・スター・重要・ラベル。README §13.10）の対象を、
 // 読み込み済みのメールだけでなく、Gmail の検索でたどったそのチャットのメール全体（表示範囲の場所のもの）から集める。
 // - 表示範囲：受信箱・送信済みは常に。アーカイブ・迷惑メール・ゴミ箱は、表示設定が「表示」か、操作を始めた画面がその場所のタブ・
-//   その場所を指定した検索のときだけ（extra）。ボタンで読み込んだメール（revealed）は読み込み済みのものとして足す
+//   その場所を指定した検索のときだけ（extra）。ただしアーカイブの解除だけは、アーカイブを常に範囲に入れる（withArchive）。ボタンで読み込んだメール（revealed）は読み込み済みのものとして足す
 // - 候補は Gmail の検索（ID だけ。500件ずつ最後まで）。読み込み済みのメールは、どのチャットのものか決まっているので確かめ直さない。
 //   読み込んでいない候補は詳細（本文なし）を取り、チャットへの分け方（groupEmailsByOwnAddress）と同じ判定でそのチャットのものだけを残す
 // - 送信直後の仮 ID（fake-）・下書きは入れない。複数のチャット・アカウントにまたがっても、アカウント×ID で1通に数える
@@ -22,9 +22,10 @@ export const COLLECT_DETAIL_CHUNK = 50;
 export const COLLECT_DETAIL_PARALLEL = 3;
 // Gmail へ当てるときの1回の数（batchModify の上限）
 export const APPLY_CHUNK = 1000;
-// 個人チャットの検索に足す、読み込み済みのメールの差出人のアドレスの数の上限（Reply-To で相手が決まったメールの差出人など）
-export const MAX_EXTRA_ADDRESSES = 20;
-// 1つのチャットでたどるページの上限（壊れた次のページの印で止まらないため。500件×この数を超えるチャットは無い前提の安全弁）
+// 個人チャットの1つの検索式に入れるアドレスの数（検索式が長くなりすぎないため。読み込み済みのメールの差出人〔Reply-To で相手が決まったメールの差出人など〕が
+// これより多いときは、検索式を分けてすべて候補に含める。アドレスを捨てない）
+export const ADDRESSES_PER_QUERY = 20;
+// 1つの検索式でたどるページの上限（壊れた次のページの印で止まらないための安全弁）。超えたら部分結果を成功にせず、収集の失敗にする
 export const MAX_LIST_PAGES = 2000;
 
 const OPTIONAL_BOXES = ["archive", "spam", "trash"] as const;
@@ -42,6 +43,12 @@ export function collectScopeOf(resolved: ResolvedBoxes, extra: readonly string[]
 // 画面の場所のタブ・検索の場所の指定から、表示範囲に足す場所（アーカイブ・迷惑メール・ゴミ箱だけ）
 export function extraBoxesOf(list: readonly string[]): FindBarBoxKey[] {
   return OPTIONAL_BOXES.filter(b => list.includes(b));
+}
+
+// アーカイブの解除は、アーカイブの表示設定・タブ・検索の場所の指定によらず、そのチャットのアーカイブ済みメール全体が対象（2026-12-29 本人指示）。
+// 表示範囲にアーカイブを足す（ほかの操作の表示範囲は広げない）
+export function withArchive(extra: readonly FindBarBoxKey[]): FindBarBoxKey[] {
+  return extra.includes("archive") ? [...extra] : [...extra, "archive"];
 }
 
 // 表示範囲のメールか。読み込み済みのメールは、ボタンで読み込んだもの（revealed）も入れる（非表示の場所のものは除く）
@@ -76,23 +83,25 @@ const safe = (a: string): string | null => {
 };
 const anyRole = (a: string) => `{from:${a} to:${a} cc:${a} bcc:${a}}`;
 
-// 候補を集める Gmail の検索式。相手（グループはメンバーのどれか）が使えないアドレスなら null（検索しない。読み込み済みのものだけにする）
-export function collectQuery(spec: CollectSpec, scope: CollectScope): { q: string; includeSpamTrash: boolean } | null {
+// 候補を集める Gmail の検索式（個人は ADDRESSES_PER_QUERY 件ずつに分けて複数。重複は除く）。
+// 相手（グループはメンバーのどれか）が使えないアドレスなら null（検索しない。読み込み済みのものだけにする）
+export function collectQueries(spec: CollectSpec, scope: CollectScope): { q: string; includeSpamTrash: boolean }[] | null {
   const { term, includeSpamTrash } = scopeSearch(scope);
-  let who: string;
+  const withTerm = (who: string) => ({ q: term ? `${who} ${term}` : who, includeSpamTrash });
   if (spec.kind === "personal") {
     const [first, ...rest] = spec.addresses;
     const partner = safe(first || "");
     if (!partner) return null;
-    const extra = rest.map(safe).filter((a): a is string => !!a && a !== partner);
-    const addrs = [...new Set([partner, ...extra])].slice(0, MAX_EXTRA_ADDRESSES + 1);
-    who = `{${addrs.map(a => `from:${a} to:${a} cc:${a} bcc:${a}`).join(" ")}}`;
-  } else {
-    const members = spec.members.map(safe);
-    if (members.length === 0 || members.some(m => !m)) return null;
-    who = [...new Set(members as string[])].map(anyRole).join(" ");
+    const addrs = [...new Set([partner, ...rest.map(safe).filter((a): a is string => !!a)])];
+    const out: { q: string; includeSpamTrash: boolean }[] = [];
+    for (let i = 0; i < addrs.length; i += ADDRESSES_PER_QUERY) {
+      out.push(withTerm(`{${addrs.slice(i, i + ADDRESSES_PER_QUERY).map(a => `from:${a} to:${a} cc:${a} bcc:${a}`).join(" ")}}`));
+    }
+    return out;
   }
-  return { q: term ? `${who} ${term}` : who, includeSpamTrash };
+  const members = spec.members.map(safe);
+  if (members.length === 0 || members.some(m => !m)) return null;
+  return [withTerm([...new Set(members as string[])].map(anyRole).join(" "))];
 }
 
 // 読み込んでいない候補が、どのチャットのものか（チャットへの分け方と同じ判定。読み込み済みのそのアカウントのメールに足して分け直す）。
@@ -158,7 +167,7 @@ export type CollectDeps = {
 // byRoom＝チャットごとの対象（アカウントの付いたメール）、emails＝全部（アカウント×ID で1通）
 export type CollectResult = { ok: true; byRoom: Map<RoomKeyStr, Email[]>; emails: Email[] } | { ok: false };
 
-// 検索式でたどった ID をすべて（500件ずつ最後まで）。読めなければ null
+// 検索式でたどった ID をすべて（500件ずつ最後まで）。読めない・ページ数の安全弁（MAX_LIST_PAGES）を超えたときは null（部分結果を返さない）
 export async function listAllIds(deps: Pick<CollectDeps, "list">, account: string, q: string, includeSpamTrash: boolean): Promise<string[] | null> {
   const ids: string[] = [];
   let pageToken = "";
@@ -169,7 +178,8 @@ export async function listAllIds(deps: Pick<CollectDeps, "list">, account: strin
     if (!r.nextPageToken) return ids;
     pageToken = r.nextPageToken;
   }
-  return ids;
+  // ページ数の安全弁を超えた：部分結果を成功として返さない（収集の失敗にする）
+  return null;
 }
 
 // 詳細を50件ずつ（同時に3つまで）。1つでも取れなければ null
@@ -205,17 +215,17 @@ export async function collectChatMail(rooms: readonly CollectRoom[], deps: Colle
     const done = new Map<string, string[]>();
     for (const r of mine) {
       if (!r.spec) continue;
-      const query = collectQuery(r.spec, scope);
-      if (!query) continue;
-      const key = `${query.includeSpamTrash ? 1 : 0}|${query.q}`;
-      let ids = done.get(key);
-      if (!ids) {
-        const listed = await listAllIds(deps, account, query.q, query.includeSpamTrash);
-        if (!listed) return { ok: false };
-        ids = listed;
-        done.set(key, ids);
+      for (const query of collectQueries(r.spec, scope) || []) {
+        const key = `${query.includeSpamTrash ? 1 : 0}|${query.q}`;
+        let ids = done.get(key);
+        if (!ids) {
+          const listed = await listAllIds(deps, account, query.q, query.includeSpamTrash);
+          if (!listed) return { ok: false };
+          ids = listed;
+          done.set(key, ids);
+        }
+        ids.forEach(id => { if (!loadedIds.has(id) && !id.startsWith("fake-")) unknown.add(id); });
       }
-      ids.forEach(id => { if (!loadedIds.has(id) && !id.startsWith("fake-")) unknown.add(id); });
     }
     if (unknown.size === 0) continue;
     const details = await fetchDetails(deps, account, [...unknown]);

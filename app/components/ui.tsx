@@ -6,7 +6,7 @@ import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import { shouldShowActionBar } from "../lib/accountTabs";
-import { isChatActionRestricted, actionBarTabState } from "../lib/chatListUi";
+import { actionBarTabState } from "../lib/chatListUi";
 import { allStarred, allImportant, bulkCount, bulkTargets } from "../lib/searchSelection";
 import { isReadSyncOn } from "../lib/readSync";
 import { Toast } from "./kit";
@@ -479,10 +479,9 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
     if (!hasItems) return false;
     return selectedIds.every((id: string) => {
       if (isChat) {
-        if (action === "pin" || action === "archive" || action === "star") return false;
-        // 一覧の行の長押しメニューと同じ決まり（app/lib/chatListUi.ts）
-        const chatEmails: Email[] = app.computed.groupedEmails[id as RoomKeyStr] || [];
-        if (action === "delete" || action === "move") return isChatActionRestricted(action, chatEmails);
+        // 削除・移動も、読み込み済みのメールだけでは対象の有無を決められない（読み込んでいないものがありうる）のでグレーアウトしない。
+        // 対象が無いことは場所の選択の画面の収集結果で示す（2026-12-29 本人指示）
+        return false;
       } else {
         // 開いているチャットのアカウントの写しで判定する（連携アカウントどうしで同じ ID のメールがあり、ID だけだとほかのアカウントの写しを見る）
         const msg = app.actions.messageCopy(id);

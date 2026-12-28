@@ -7,6 +7,7 @@ import type { Email } from "../../types/email";
 import type { ModalState } from "../../types/mail";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import type { FindBarBoxKey } from "../../lib/filterMatch";
+import { withArchive } from "../../lib/chatCollect";
 
 export type ActionStep = NonNullable<ModalState>;
 
@@ -34,7 +35,8 @@ export type ActionFlow = {
 // アプリのモーダル（一覧・トークの選択モードのアクションバー・行のスワイプ）で使う流れ
 export function appActionFlow(app: MailAppHook, modal: ActionStep): ActionFlow {
   const a = app.actions;
-  const extra = a.chatScopeExtra;
+  // アーカイブの解除だけは、表示設定・タブによらずアーカイブ済みのメール全体が対象（withArchive）
+  const extra = modal.type === "confirm_unarchive" ? withArchive(a.chatScopeExtra) : a.chatScopeExtra;
   const emails = (targets: string[], targetMode: string) =>
     (targetMode === "chat" ? a.collectedMail(targets as RoomKeyStr[], extra) : null) ?? a.getActionableEmails(targets, targetMode);
   return {

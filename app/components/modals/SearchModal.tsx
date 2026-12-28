@@ -28,7 +28,8 @@ import { useNavSwipe } from "../../hooks/useNavSwipe";
 import { useWheelSlide } from "../../hooks/useWheelSlide";
 import { effectiveSwipeMode } from "../../lib/uiPrefs";
 import { LabelEditor } from "./LabelEditModal";
-import { extraBoxesOf } from "../../lib/chatCollect";
+import { extraBoxesOf, withArchive } from "../../lib/chatCollect";
+import type { FindBarBoxKey } from "../../lib/filterMatch";
 import { STARRED_LABEL_ID } from "../../lib/gmailLabels";
 import { Avatar, Button, CHOICE_HIT, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, StepSheet, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
@@ -665,17 +666,19 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const startMailFlow = (action: "archive" | "delete" | "move") =>
     startFlow({ type: "categorized_action_select", targetMode: "msg", targets: [...mailByKey.keys()], action });
   // チャットは集めた表示範囲のそのチャットのメール全体（検索で指定した場所も入れる。集め終えるまでは表示されているメール）
-  const flowEmails = (targets: string[], targetMode: string) => (targetMode === "msg" ? flowMails(targets)
-    : app.actions.collectedMail(targets as RoomKeyStr[], searchExtra) ?? app.actions.getActionableEmails(targets, targetMode, searchExtra));
+  // アーカイブの解除だけは、検索の場所の指定によらずアーカイブ済みのメール全体（withArchive）
+  const extraOf = (step: ActionStep) => (step.type === "confirm_unarchive" ? withArchive(searchExtra) : searchExtra);
+  const flowEmails = (targets: string[], targetMode: string, extra: FindBarBoxKey[] = searchExtra) => (targetMode === "msg" ? flowMails(targets)
+    : app.actions.collectedMail(targets as RoomKeyStr[], extra) ?? app.actions.getActionableEmails(targets, targetMode, extra));
   const flowOf = (step: ActionStep, depth: number, nav: ActionFlow["nav"]): ActionFlow => ({
     modal: step,
     go: (next) => setFlowSteps(prev => [...prev.slice(0, depth + 1), next]),
     nav,
-    emails: flowEmails,
-    extra: searchExtra,
+    emails: (targets, targetMode) => flowEmails(targets, targetMode, extraOf(step)),
+    extra: extraOf(step),
     msgCopy: (id) => mailByKey.get(id),
     setTargets: () => {},
-    run: () => { app.actions.runConfirmedAction(step, step.targetMode === "msg" ? flowMails(step.targets) : undefined, step.targetMode === "chat" ? flowEmails(step.targets, "chat") : undefined); finishFlow(); },
+    run: () => { app.actions.runConfirmedAction(step, step.targetMode === "msg" ? flowMails(step.targets) : undefined, step.targetMode === "chat" ? flowEmails(step.targets, "chat", extraOf(step)) : undefined); finishFlow(); },
     move: (groups) => { app.actions.applyMoveToIds(groups); finishFlow(); },
     finish: finishFlow,
   });

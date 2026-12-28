@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  collectScopeOf, extraBoxesOf, inCollectScope, scopeSearch, collectQuery, candidateRooms, collectChatMail, listAllIds, unloadedOf, dedupeMail,
+  collectScopeOf, withArchive, ADDRESSES_PER_QUERY, MAX_LIST_PAGES, extraBoxesOf, inCollectScope, scopeSearch, collectQueries, candidateRooms, collectChatMail, listAllIds, unloadedOf, dedupeMail,
   COLLECT_LIST_PAGE, COLLECT_DETAIL_CHUNK, APPLY_CHUNK, type CollectDeps, type CollectRoom,
 } from "./chatCollect";
 import { resolveBoxes } from "./visibleBoxes";
@@ -45,7 +45,7 @@ describe("表示範囲（collectScopeOf）", () => {
   });
 });
 
-describe("検索式（scopeSearch・collectQuery）", () => {
+describe("検索式（scopeSearch・collectQueries）", () => {
   it("場所の条件と includeSpamTrash", () => {
     expect(scopeSearch(scopeButton)).toEqual({ term: "{in:inbox in:sent}", includeSpamTrash: false });
     expect(scopeSearch(collectScopeOf(resolveBoxes({ spamDisplay: "show" }), []))).toEqual({ term: "{in:inbox in:sent in:spam}", includeSpamTrash: true });
@@ -53,16 +53,16 @@ describe("検索式（scopeSearch・collectQuery）", () => {
     expect(scopeSearch(collectScopeOf(resolveBoxes({ archiveDisplay: "show" }), ["trash"]))).toEqual({ term: "-in:spam", includeSpamTrash: true });
   });
   it("個人は相手と読み込み済みの差出人のどれか、グループはメンバー全員", () => {
-    expect(collectQuery({ kind: "personal", addresses: ["A@example.com", "form@example.com"] }, scopeButton)?.q)
+    expect(collectQueries({ kind: "personal", addresses: ["A@example.com", "form@example.com"] }, scopeButton)?.[0]?.q)
       .toBe(`{from:${A} to:${A} cc:${A} bcc:${A} from:form@example.com to:form@example.com cc:form@example.com bcc:form@example.com} {in:inbox in:sent}`);
-    expect(collectQuery({ kind: "group", members: [A, B] }, scopeButton)?.q)
+    expect(collectQueries({ kind: "group", members: [A, B] }, scopeButton)?.[0]?.q)
       .toBe(`{from:${A} to:${A} cc:${A} bcc:${A}} {from:${B} to:${B} cc:${B} bcc:${B}} {in:inbox in:sent}`);
   });
   it("検索式を壊すアドレスは使わない（相手・メンバーなら検索しない）", () => {
-    expect(collectQuery({ kind: "personal", addresses: ["a b@example.com"] }, scopeButton)).toBeNull();
-    expect(collectQuery({ kind: "personal", addresses: [A, "x}@example.com"] }, scopeButton)?.q).not.toContain("x}");
-    expect(collectQuery({ kind: "group", members: [A, "田中"] }, scopeButton)).toBeNull();
-    expect(collectQuery({ kind: "group", members: [] }, scopeButton)).toBeNull();
+    expect(collectQueries({ kind: "personal", addresses: ["a b@example.com"] }, scopeButton)).toBeNull();
+    expect(collectQueries({ kind: "personal", addresses: [A, "x}@example.com"] }, scopeButton)?.[0]?.q).not.toContain("x}");
+    expect(collectQueries({ kind: "group", members: [A, "田中"] }, scopeButton)).toBeNull();
+    expect(collectQueries({ kind: "group", members: [] }, scopeButton)).toBeNull();
   });
 });
 
@@ -102,6 +102,58 @@ function setup(loaded: Email[], configs: Record<LocalKey, ChatConfig> = noConfig
   };
   return { deps, room };
 }
+
+describe("アーカイブ解除の表示範囲・検索式の分割・打ち切りの失敗", () => {
+  it("withArchive：アーカイブを足す（重複させない・ほかの場所は広げない）", () => {
+    expect(withArchive([])).toEqual(["archive"]);
+    expect(withArchive(["trash"])).toEqual(["trash", "archive"]);
+    expect(withArchive(["archive"])).toEqual(["archive"]);
+  });
+  it("アーカイブが「ボタンを押して表示」「非表示」でも、withArchive の範囲ではアーカイブ済みが入り、検索式もアーカイブを含む", () => {
+    for (const archiveDisplay of ["button", "hidden"] as const) {
+      const resolved = resolveBoxes({ archiveDisplay });
+      const plain = collectScopeOf(resolved, []);
+      const scope = collectScopeOf(resolved, withArchive([]));
+      const archived = { id: "a1", labelIds: ["CATEGORY_UPDATES"], isMe: false };
+      expect(inCollectScope(archived, plain, new Set())).toBe(false);
+      expect(inCollectScope(archived, scope, new Set())).toBe(true);
+      expect(scopeSearch(scope).term).toBe("");
+      expect(scope.boxes.has("spam")).toBe(false);
+      expect(scope.boxes.has("trash")).toBe(false);
+    }
+  });
+  it("個人のアドレスが多くても落とさず、検索式を分けてすべて含める（重複は除く）", () => {
+    const addrs = Array.from({ length: ADDRESSES_PER_QUERY * 2 + 5 }, (_, i) => `s${i}@example.com`);
+    const qs = collectQueries({ kind: "personal", addresses: [A, ...addrs, A, addrs[0]] }, scopeButton);
+    expect(qs?.length).toBe(3);
+    const joined = (qs || []).map(q => q.q).join(" ");
+    for (const a of [A, ...addrs]) expect(joined.split(`from:${a} `).length - 1).toBe(1);
+    expect(qs?.every(q => q.q.endsWith("{in:inbox in:sent}"))).toBe(true);
+    // ちょうど上限は1つ、1つ超えると2つ
+    expect(collectQueries({ kind: "personal", addresses: [A, ...addrs.slice(0, ADDRESSES_PER_QUERY - 1)] }, scopeButton)?.length).toBe(1);
+    expect(collectQueries({ kind: "personal", addresses: [A, ...addrs.slice(0, ADDRESSES_PER_QUERY)] }, scopeButton)?.length).toBe(2);
+  });
+  it("分けた検索式の結果は、重複を除いてすべて集める", async () => {
+    const addrs = Array.from({ length: ADDRESSES_PER_QUERY + 3 }, (_, i) => `s${i}@example.com`);
+    const mails = new Map<string, Email>([["x1", mk({ id: "x1" })], ["x2", mk({ id: "x2" })]]);
+    const g = fakeGmail(q => (q.includes(`from:${addrs[ADDRESSES_PER_QUERY]} `) ? ["x2", "x1"] : ["x1"]), mails);
+    const { deps, room } = setup([mk({ id: "l1" })]);
+    const r = await collectChatMail([room(ME, "A", { kind: "personal", addresses: [A, ...addrs] })], deps(g));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.emails.map(e => e.id).sort()).toEqual(["l1", "x1", "x2"]);
+    expect(g.calls.list).toBe(2);
+  });
+  it("ページ数の安全弁を超えたら部分結果を成功にせず、収集の失敗にする（ちょうど上限は成功）", async () => {
+    const page = (n: number) => ({ ids: ["p"], nextPageToken: n < MAX_LIST_PAGES ? String(n) : null });
+    let n = 0;
+    expect((await listAllIds({ list: async () => page(++n) }, ME, "q", false))?.length).toBe(MAX_LIST_PAGES);
+    expect(await listAllIds({ list: async () => ({ ids: ["p"], nextPageToken: "more" }) }, ME, "q", false)).toBeNull();
+    const { deps, room } = setup([mk({ id: "l1" })]);
+    const g = fakeGmail(() => ["l1"], new Map());
+    const endless = { ...deps(g), list: async () => ({ ids: ["p"], nextPageToken: "more" }) };
+    expect(await collectChatMail([room(ME, "A", { kind: "personal", addresses: [A] })], endless)).toEqual({ ok: false });
+  });
+});
 
 describe("集める（collectChatMail）", () => {
   it("5000件を超えても打ち切らない（ちょうど5000件・5001件。500件ずつのページ、詳細は50件ずつ）", async () => {

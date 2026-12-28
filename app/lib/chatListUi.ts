@@ -35,13 +35,6 @@ export function listTime(date: Date | string | number, now: Date = new Date()): 
 
 type MailLike = Pick<Email, "labelIds" | "isMe">;
 
-// チャットのメールがすべて対象外のため使えない操作か（削除はゴミ箱・送ったメールだけ、移動は送ったメールだけのとき。メールが無ければ使える）
-export function isChatActionRestricted(action: "delete" | "move", emails: readonly MailLike[]): boolean {
-  if (emails.length === 0) return false;
-  if (action === "delete") return emails.every(e => e.labelIds?.includes("TRASH") || e.labelIds?.includes("SENT") || e.isMe);
-  return emails.every(e => e.labelIds?.includes("SENT") || e.isMe);
-}
-
 // 一覧の未読の数（バッジと太字）。自分が送ったメール（isOwn。チャットへの分け方と同じ isOwnMail）は数えない。
 // グループやエイリアス・自分あてに送ると、Gmail は送ったメールの写しに受信箱と未読を付けるため、自分の送信でバッジが増えていた（2026-12-15 本番）。
 // 表示の数え方だけで、Gmail の未読（UNREAD）は変えない
@@ -53,18 +46,17 @@ export function unreadCountOf<T extends MailLike>(emails: readonly T[], isOwn: (
 
 export type ChatRowAct = "pin" | "unpin" | "archive" | "unarchive" | "read" | "unread" | "delete" | "move";
 
-// 1件のチャットに出す操作の向き。既読は読み込み済みの表示中のメールで向きを決め、読み込んでいないメールにも当てるので、
+// 1件のチャットに出す操作の向き。削除・移動は読み込み済みのメールだけでは使えるか決められない（読み込んでいない対象がありうる）ので、
+// グレーアウトしない（対象が無いことは場所の選択の画面の収集結果で示し、進めない。2026-12-29 本人指示）。既読は読み込み済みの表示中のメールで向きを決め、読み込んでいないメールにも当てるので、
 // 読み込み済みのメールが無くても押せる（そのときは「既読」。2026-12-29 本人指示。以前は null で押せなかった）
-export function chatRowActions(s: { emails: readonly MailLike[]; readTargets: readonly MailLike[]; pinned: boolean; archived: boolean }): {
-  pin: "pin" | "unpin"; archive: "archive" | "unarchive"; read: "read" | "unread"; canDelete: boolean; canMove: boolean;
+export function chatRowActions(s: { readTargets: readonly MailLike[]; pinned: boolean; archived: boolean }): {
+  pin: "pin" | "unpin"; archive: "archive" | "unarchive"; read: "read" | "unread";
 } {
   const allRead = s.readTargets.length > 0 && s.readTargets.every(e => !e.labelIds?.includes("UNREAD"));
   return {
     pin: s.pinned ? "unpin" : "pin",
     archive: s.archived ? "unarchive" : "archive",
     read: allRead ? "unread" : "read",
-    canDelete: !isChatActionRestricted("delete", s.emails),
-    canMove: !isChatActionRestricted("move", s.emails),
   };
 }
 
@@ -141,15 +133,15 @@ export function swipeTabKeys(mode: string, addressTabs: readonly string[], kindT
 export type ChatSwipeAct = Exclude<ChatRowAct, "move">;
 // 右・左へのスライドに選んだ操作（既読・ピン留め・アーカイブ・削除）を、そのチャットで行う向きにする。
 // 選択モードのアクションバーと同じ決まり：既読はすべて既読なら未読にする、ピン留めは留めてあれば外す、
-// アーカイブはアーカイブタブ・アーカイブ済みなら解除、削除はゴミ箱タブ・ゴミ箱と送ったメールだけのチャットでは使えない（null）
-export function chatSwipeAct(choice: ChatSwipeAction, s: { emails: readonly MailLike[]; readTargets: readonly MailLike[]; pinned: boolean; archived: boolean; activeChatTab: string }): ChatSwipeAct | null {
+// アーカイブはアーカイブタブ・アーカイブ済みなら解除、削除はゴミ箱タブでは使えない（null）
+export function chatSwipeAct(choice: ChatSwipeAction, s: { readTargets: readonly MailLike[]; pinned: boolean; archived: boolean; activeChatTab: string }): ChatSwipeAct | null {
   if (choice === "none") return null;
   const acts = chatRowActions(s);
   const tab = actionBarTabState(s.activeChatTab, s.archived);
   if (choice === "read") return acts.read;
   if (choice === "pin") return acts.pin;
   if (choice === "archive") return tab.unarchive ? "unarchive" : "archive";
-  return acts.canDelete && !tab.deleteDisabled ? "delete" : null;
+  return tab.deleteDisabled ? null : "delete";
 }
 // 行をずらす量（右へ＝正）。その向きの操作が無いときは抵抗をつけて少しだけ動かし、行の幅を超えては動かさない
 export function chatSwipeOffset(dx: number, width: number, hasRight: boolean, hasLeft: boolean): number {
