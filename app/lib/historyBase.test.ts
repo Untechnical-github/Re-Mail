@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chatEntry, canStepBackFrom } from "./chatExitHistory";
-import { BASE_ENTRY, BASE_MARK_KEY, TOP_ENTRY, isAppEntry, isBaseEntry, isOrphanEntry, startupBaseOps } from "./historyBase";
+import { BASE_ENTRY, TOP_ENTRY, isAppEntry, isBaseEntry, isHistoryLoad, isOrphanEntry, startupBaseOps } from "./historyBase";
 import { isStaleAfterReload, shouldCloseChatOnPop } from "./mailAppHelpers";
 import { pcChatOpenOp } from "./pcChatHistory";
 
@@ -54,7 +54,7 @@ describe("startupBaseOps", () => {
   });
 });
 
-describe("履歴から開き直したタブ（閉じる前の記録が残り、下に土台が無い。印なし）", () => {
+describe("新しく開いたのに閉じる前の記録が残っている（同じタブで履歴から開き直した。navigate）", () => {
   const settings = { action: "modal", page: "settings", settingsDepth: 0, sid: "s1" };
 
   it("設定・検索・メニューの記録：土台に置き換えて上にホームの記録を積む（その上に復元がモーダルを積む）", () => {
@@ -65,6 +65,7 @@ describe("履歴から開き直したタブ（閉じる前の記録が残り、�
 
   it("ホームの記録・土台の上に積んだホームの記録：土台に置き換えて積み直す", () => {
     expect(startupBaseOps(TOP_ENTRY, false, TOP_ENTRY, "", false)).toEqual({ replaceBase: true, push: { state: { ...TOP_ENTRY }, keepHash: true } });
+    expect(startupBaseOps({ remailTop: true, __NA: true }, false, { remailTop: true, __NA: true }, "", false)).toEqual({ replaceBase: true, push: { state: { ...TOP_ENTRY }, keepHash: true } });
   });
 
   it("チャットの記録：土台の上に積んだ印を付けて積み直す（「＜」とブラウザの戻るが同じ一覧へ）", () => {
@@ -73,7 +74,7 @@ describe("履歴から開き直したタブ（閉じる前の記録が残り、�
     expect(canStepBackFrom(ops.push?.state)).toBe(true);
   });
 
-  it("下に何も無い記録か（印のあるタブのアプリの記録・アプリの印の無い記録は違う）", () => {
+  it("下に何も無い記録か（リロード・戻る／進むのアプリの記録・アプリの印の無い記録は違う）", () => {
     expect(isOrphanEntry(settings, false)).toBe(true);
     expect(isOrphanEntry({ action: "menu" }, false)).toBe(true);
     expect(isOrphanEntry(settings, true)).toBe(false);
@@ -81,12 +82,38 @@ describe("履歴から開き直したタブ（閉じる前の記録が残り、�
     expect(isOrphanEntry({ __NA: true }, false)).toBe(false);
   });
 
-  it("土台の記録で印なし（ログアウト後など）：上にホームの記録だけ積む", () => {
+  it("土台の記録で新しく開いた：上にホームの記録だけ積む", () => {
     expect(startupBaseOps(BASE_ENTRY, false, BASE_ENTRY, "", false)).toEqual({ replaceBase: false, push: { state: { ...TOP_ENTRY }, keepHash: false } });
   });
+});
 
-  it("印はログアウトで消える remail_ のキー", () => {
-    expect(BASE_MARK_KEY.startsWith("remail_")).toBe(true);
+describe("isHistoryLoad（PerformanceNavigationTiming の type）", () => {
+  it("リロード・戻る／進むは true（アプリの記録なら土台は下にある）", () => {
+    expect(isHistoryLoad([{ type: "reload" }])).toBe(true);
+    expect(isHistoryLoad([{ type: "back_forward" }])).toBe(true);
+  });
+
+  it("新しく開いた・先読み・読めないときは false（積む側に倒す）", () => {
+    expect(isHistoryLoad([{ type: "navigate" }])).toBe(false);
+    expect(isHistoryLoad([{ type: "prerender" }])).toBe(false);
+    expect(isHistoryLoad([])).toBe(false);
+    expect(isHistoryLoad(null)).toBe(false);
+    expect(isHistoryLoad(undefined)).toBe(false);
+    expect(isHistoryLoad([null])).toBe(false);
+    expect(isHistoryLoad([{}])).toBe(false);
+    expect(isHistoryLoad([{ type: 1 }])).toBe(false);
+  });
+
+  it("新しく開いたら設定・検索・チャット・ホームのどれでも土台を積み、リロード・戻る／進むでは重ねない", () => {
+    const states: unknown[] = [{ action: "modal", page: "settings", settingsDepth: 0 }, { action: "modal", page: "search" }, chatEntry(room), TOP_ENTRY, null];
+    for (const st of states) {
+      const fresh = startupBaseOps(st, false, st, typeof (st as { chat?: unknown } | null)?.chat === "string" ? "#chat" : "", isHistoryLoad([{ type: "navigate" }]));
+      expect(fresh.replaceBase).toBe(true);
+      for (const type of ["reload", "back_forward"]) {
+        const again = startupBaseOps(st, false, st, "", isHistoryLoad([{ type }]));
+        expect(again.replaceBase).toBe(st === null);
+      }
+    }
   });
 });
 

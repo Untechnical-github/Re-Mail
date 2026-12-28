@@ -9,7 +9,7 @@ import { isSearchEntry, searchResume } from "../lib/searchResume";
 import { navTabHistory } from "../lib/navTabHistory";
 import { chatEntry, chatExitHistory } from "../lib/chatExitHistory";
 import { pcChatHistory } from "../lib/pcChatHistory";
-import { BASE_ENTRY, BASE_MARK_KEY, isOrphanEntry, startupBaseOps } from "../lib/historyBase";
+import { BASE_ENTRY, isHistoryLoad, isOrphanEntry, startupBaseOps } from "../lib/historyBase";
 import { scrollTopOf, setScrollTopOf } from "../lib/scrollPosition";
 import { isStaleAfterReload, modalAfterPop, restoredModalHistory, shouldCloseChatOnPop, skippedSettingsForward } from "../lib/mailAppHelpers";
 import { useGmailLabels } from "./useGmailLabels";
@@ -409,15 +409,15 @@ export function useMailApp() {
     // 起動した瞬間の記録と履歴の数（下で土台を積むか決める。lib/historyBase.ts）
     const initialState = window.history.state;
     const initialLength = window.history.length;
-    let tabHasBase = false;
-    try { tabHasBase = sessionStorage.getItem(BASE_MARK_KEY) === "1"; } catch { /* 読めなければ印なし（土台が重なっても戻るが1回増えるだけ） */ }
+    let historyLoad = false;
+    try { historyLoad = isHistoryLoad(performance.getEntriesByType("navigation")); } catch { /* 読めなければ新しく開いたものとして積む（土台が重なっても戻るが1回増えるだけ） */ }
     // Next.js が pushState に自分の記録（__NA）を写す仕組みは、この effect より後（親の AppRouter の effect）で入る。
     // その前に積んだ記録へ戻ると Next.js がページを読み直す（戻るが効かない・ホームへ飛ぶ）ので、1拍おいてから履歴を触る
     const timer = setTimeout(async () => {
       try {
         // 画面に戻らない記録（メニュー・シート・検索結果・検索バー）が今の記録なら、その下まで戻る（lib/mailAppHelpers.ts の isStaleAfterReload）
-        // 履歴から開き直して下に何も無い記録なら戻らない（戻るとサイトの外へ出る。下で土台に置き換える）
-        for (let i = 0; i < RESTORE_STALE_HISTORY_MAX && !cancelled && !isOrphanEntry(initialState, tabHasBase) && isStaleAfterReload(window.history.state); i++) {
+        // 新しく開いたのに閉じる前の記録が残っているなら戻らない（戻るとサイトの外へ出る。下で土台に置き換える）
+        for (let i = 0; i < RESTORE_STALE_HISTORY_MAX && !cancelled && !isOrphanEntry(initialState, historyLoad) && isStaleAfterReload(window.history.state); i++) {
           const moved = await new Promise<boolean>(resolve => {
             const done = (ok: boolean) => { clearTimeout(t); window.removeEventListener("popstate", onPop); resolve(ok); };
             const onPop = () => done(true);
@@ -430,8 +430,7 @@ export function useMailApp() {
         }
         if (cancelled) return;
         // 履歴から開いてもブラウザの戻るをアプリで受けられるよう、土台を1つ積む（「＜」と同じ行き先にする。lib/historyBase.ts）
-        const base = startupBaseOps(initialState, window.history.length > initialLength, window.history.state, window.location.hash, tabHasBase);
-        try { sessionStorage.setItem(BASE_MARK_KEY, "1"); } catch { /* 残せなければ次の起動で土台がもう1つ重なるだけ */ }
+        const base = startupBaseOps(initialState, window.history.length > initialLength, window.history.state, window.location.hash, historyLoad);
         const href = window.location.href;
         const noHash = href.split("#")[0];
         if (base.replaceBase) window.history.replaceState({ ...BASE_ENTRY }, "", noHash);
