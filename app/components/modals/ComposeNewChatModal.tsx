@@ -202,9 +202,10 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     setContactNames(prev => ({ ...prev, ...Object.fromEntries(add.filter(m => m.name).map(m => [m.address.toLowerCase(), m.name as string])) }));
     setSelected(prev => [...prev, ...ids.filter(id => !prev.includes(id))]);
     if (r.members.length === 0 || r.noAddress > 0) {
+      const labelName = contactGroupState?.groups.find(g => g.id === groupId)?.name || "ラベル";
       app.actions.showErrorToast(r.members.length === 0
-        ? "メールアドレスのある人がいません"
-        : `メールアドレスの無い${r.noAddress}人は入れていません`);
+        ? `「${labelName}」はメールアドレスがないため追加できませんでした`
+        : `「${labelName}」の${r.noAddress}人はメールアドレスがないため追加できませんでした`);
     }
   };
 
@@ -214,10 +215,12 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const isChatRoom = (id: string) => contactDirectory.some(c => c.room === id);
   // 選んだ宛先を宛先の並びにする（チャットのキーは相手のアドレスに直す）
   const recipientsOfSelected = (): ComposeRecipient[] => {
+    const failed: string[] = [];
     const list = selected.map((id): ComposeRecipient | null => {
       const role = roles[id] || "to";
       if (isChatRoom(id)) {
         const r = app.actions.recipientForRoom(id as RoomKeyStr);
+        if (!r) failed.push(contactDirectory.find(c => c.room === id)?.label || id);
         return r ? { ...r, role } : null;
       }
       const p = participantOf(id);
@@ -225,7 +228,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       const contactName = contactNames[id.trim().toLowerCase()];
       return p?.name ? { address: p.address, name: p.name, role } : cur ? { ...cur, role } : contactName ? { address: id.trim(), name: contactName, role } : { address: id.trim(), role };
     }).filter((r): r is ComposeRecipient => !!r);
-    if (list.length < selected.length) app.actions.showErrorToast("メールアドレスの無い相手は足せませんでした");
+    if (failed.length > 0) app.actions.showErrorToast(`${failed.length > 3 ? `${failed.slice(0, 3).join("、")}ほか${failed.length - 3}人` : failed.join("、")}はメールアドレスがないため追加できませんでした`);
     return list;
   };
   const handleNext = () => {
