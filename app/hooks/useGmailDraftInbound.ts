@@ -64,7 +64,7 @@ const subjectOf = (c: { subject: string; replyToMessage: Email | null }) => (c.r
 export function useGmailDraftInbound({
   gmailDrafts, settingsReady, selectedSender, draftReadyRoom, emailsRef, resolveDirectRoom, addDraftChat, partnerRecipient, draftOwnAddress,
   setReplySubject, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError, loadCompose, insertedSignatureRef,
-  setComposeDialog, showErrorToast, isMailReady, isEditorReady, composeActive, composeDialogOpen,
+  setComposeDialog, showInfoToast, showErrorToast, isMailReady, isEditorReady, composeActive, composeDialogOpen,
 }: {
   gmailDrafts: GmailDraftSyncApi;
   settingsReady: boolean;
@@ -85,6 +85,7 @@ export function useGmailDraftInbound({
   loadCompose: (html: string, images: InlineImage[]) => void;
   insertedSignatureRef: MutableRefObject<string | null>;
   setComposeDialog: SetState<ComposeDialog | null>;
+  showInfoToast: (message: string | null, durationMs?: number) => void;
   showErrorToast: (message: string) => void;
   // 最初のメールの一覧を読み終えたか（読み終える前は、出し先の既存のチャットが分からない）
   isMailReady: () => boolean;
@@ -283,6 +284,7 @@ export function useGmailDraftInbound({
     if (now && normalizedFingerprint(now.content) !== nfp) { await keepInput(v.room, now); return; }
     core.sentRef.current.set(v.room, sentMarkOf(local.content));
     await resetInput(v.room);
+    showInfoToast("このメールは別の場所から送信されました", 4000);
   };
   // 入力欄を既定に戻し、端末の下書きを消す
   const resetInput = async (room: string) => {

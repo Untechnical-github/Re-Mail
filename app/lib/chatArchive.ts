@@ -137,7 +137,7 @@ export function chatMoveResultToast(mode: "archive" | "unarchive", r: ChatMoveRe
     return { kind: "error", message: mode === "archive" ? "アーカイブできなかったメールがあります" : "受信箱に戻せなかったメールがあります" };
   }
   if (r.truncated) {
-    return { kind: "info", message: mode === "archive" ? `${MAX_CHAT_ARCHIVE_IDS}件だけアーカイブしました` : `${MAX_CHAT_ARCHIVE_IDS}件だけ受信箱に戻しました` };
+    return { kind: "info", message: mode === "archive" ? `${MAX_CHAT_ARCHIVE_IDS}件アーカイブしました` : `${MAX_CHAT_ARCHIVE_IDS}件受信箱に戻しました` };
   }
   return null;
 }

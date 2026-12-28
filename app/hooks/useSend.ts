@@ -289,7 +289,7 @@ export function useSend({
       showErrorToast("この下書きは Gmail で書き換えられていたため、送信しませんでした");
       return true;
     }
-    if (v.kind === "alreadySent") { onAlreadySent(); return false; }
+    if (v.kind === "alreadySent") { showInfoToast("このメールは別の場所から送信されました", 4000); onAlreadySent(); return false; }
     if (v.kind === "failed") { showSendFailure({ status: v.status, code: v.code, gmailReason: v.reason }, "送信", payload.accountEmail); return false; }
     if (v.kind === "askResend") {
       setSendConfirm({
@@ -500,14 +500,10 @@ export function useSend({
 
   // メッセージを任意の宛先（既存のチャットに限らず、新規アドレスも含む）へ転送する。
   // 現在開いているチャットとは無関係に送信できるようにするため handleSend とは独立させている
-  // 転送は元のメールの HTML や添付を取り直すので数秒〜十数秒かかる。終わったか分かるよう、
-  // その間「転送しています…」を出し、送れたら「転送しました」に変える
-  const FORWARDING_MESSAGE = "転送しています…";
   // roles は宛先ごとの立場（転送の宛先を選ぶ画面で選んだもの。無ければ To）
   const forwardMessageTo = async (message: Email, recipientIds: string[], opts: { roles?: Record<string, RecipientRole> } = {}) => {
     if (!message || recipientIds.length === 0) return;
-    showInfoToast(FORWARDING_MESSAGE);
-    try {
+    {
       // 本文をまだ取っていない（一覧の軽い取得の）メールは、添付の一覧と転送の判定が仮の値なので、先に本文を取る（添付を落として転送しない）
       let source = message;
       if (message.partial) {
@@ -516,9 +512,6 @@ export function useSend({
         source = loaded[0];
       }
       await forwardMessageToInner(source, recipientIds, opts);
-    } finally {
-      // 送れなかったとき（確認ダイアログを出した・止めた）に「転送しています…」を残さない
-      setInfoToast(prev => (prev === FORWARDING_MESSAGE ? null : prev));
     }
   };
 

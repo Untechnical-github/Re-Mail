@@ -13,7 +13,7 @@ import type { SetState } from "./mailAppTypes";
 
 export function useAccounts({
   session, updateSession, linkedAccountsRef, setLinkedAccounts, reauthNeededAccounts, setReauthNeededAccounts, setLinkedAccountProfiles,
-  setEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showInfoToast, showErrorToast, disableNotificationsOnDevice,
+  setEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showErrorToast, disableNotificationsOnDevice,
 }: {
   session: Session | null;
   updateSession: ReturnType<typeof useSession>["update"];
@@ -26,7 +26,6 @@ export function useAccounts({
   setCurrentNextPageTokens: SetState<Record<string, string | null>>;
   selectedSender: RoomKeyStr | null;
   setSelectedSender: SetState<RoomKeyStr | null>;
-  showInfoToast: (message: string | null, durationMs?: number) => void;
   showErrorToast: (message: string) => void;
   // すべてログアウトする前に、この端末の新着通知を止める（README §13.16）
   disableNotificationsOnDevice: () => Promise<void>;
@@ -48,7 +47,6 @@ export function useAccounts({
       await logoutAll();
       return;
     }
-    showInfoToast(`${account} からログアウトしています…`);
     try {
       const updated = await updateSession({ switchTo: next });
       if ((updated?.user?.email || "").toLowerCase() !== next.toLowerCase()) throw new Error("switch failed");

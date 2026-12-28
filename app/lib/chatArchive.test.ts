@@ -130,8 +130,8 @@ describe("chatMoveResultToast（チャットのアーカイブ・解除の結果
   });
 
   it("上限で打ち切ったときは「◯件だけ」（失敗があればそちらを優先）", () => {
-    expect(chatMoveResultToast("archive", r({ moved: MAX_CHAT_ARCHIVE_IDS, truncated: true }))?.message).toBe(`${MAX_CHAT_ARCHIVE_IDS}件だけアーカイブしました`);
-    expect(chatMoveResultToast("unarchive", r({ moved: MAX_CHAT_ARCHIVE_IDS, truncated: true }))?.message).toBe(`${MAX_CHAT_ARCHIVE_IDS}件だけ受信箱に戻しました`);
+    expect(chatMoveResultToast("archive", r({ moved: MAX_CHAT_ARCHIVE_IDS, truncated: true }))?.message).toBe(`${MAX_CHAT_ARCHIVE_IDS}件アーカイブしました`);
+    expect(chatMoveResultToast("unarchive", r({ moved: MAX_CHAT_ARCHIVE_IDS, truncated: true }))?.message).toBe(`${MAX_CHAT_ARCHIVE_IDS}件受信箱に戻しました`);
     expect(chatMoveResultToast("archive", r({ failed: 1, truncated: true }))?.kind).toBe("error");
   });
 });

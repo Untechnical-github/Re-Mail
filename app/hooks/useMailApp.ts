@@ -452,6 +452,7 @@ export function useMailApp() {
   const [renameInput, setRenameInput] = useState("");
   const [revealedCrossPrompts, setRevealedCrossPrompts] = useState<string[]>([]);
   // 返信元メッセージへジャンプしようとして見つからなかった場合のトースト表示
+  const [replyNotFoundToast, setReplyNotFoundToast] = useState(false);
   const isJumpingToReplyRef = useRef(false);
   // 送信・転送・移動・削除など、alert()に頼らず一貫してユーザーに伝えたい汎用エラートースト
   const [errorToast, setErrorToast] = useState<string | null>(null);
@@ -470,7 +471,7 @@ export function useMailApp() {
   const showErrorToast = (message: string) => {
     // 空の文は出さない（ログイン切れ・権限なしは文を出さずログイン画面で案内するため、失敗の文が空になる）
     if (!message) return;
-    // エラーを出すときは、「転送しています…」などの知らせは消す（古い知らせが残らないように）
+    // エラーを出すときは、送信中などの知らせは消す（古い知らせが残らないように）
     setInfoToast(null);
     if (errorToastTimerRef.current) clearTimeout(errorToastTimerRef.current);
     setErrorToast(message);
@@ -1244,7 +1245,7 @@ export function useMailApp() {
   const notify = useNotifications({ session, loggedInAccounts: allAccountsForFilters, ready: linkedAccountsLoaded });
   const { logoutAccount, logoutAll, unlinkAccount } = useAccounts({
     session, updateSession, linkedAccountsRef, setLinkedAccounts, reauthNeededAccounts, setReauthNeededAccounts, setLinkedAccountProfiles,
-    setEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showInfoToast, showErrorToast, disableNotificationsOnDevice: notify.disableNotificationsOnDevice,
+    setEmails, setCurrentNextPageTokens, selectedSender, setSelectedSender, showErrorToast, disableNotificationsOnDevice: notify.disableNotificationsOnDevice,
   });
 
   // チャットを開く・作る・戻る・差出人のアドレスの切り替えは useChatNavigation.ts
@@ -1338,7 +1339,7 @@ export function useMailApp() {
   const gmailInbound = useGmailDraftInbound({
     gmailDrafts, settingsReady: accountSettingsLoaded, selectedSender, draftReadyRoom, emailsRef, resolveDirectRoom, addDraftChat, partnerRecipient, draftOwnAddress,
     setReplySubject, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError, loadCompose, insertedSignatureRef,
-    setComposeDialog, showErrorToast, isMailReady: () => hasLoadedOnceRef.current, isEditorReady: () => !!editorApiRef.current,
+    setComposeDialog, showInfoToast, showErrorToast, isMailReady: () => hasLoadedOnceRef.current, isEditorReady: () => !!editorApiRef.current,
     composeActive, composeDialogOpen: !!composeDialog,
   });
   useEffect(() => { draftSyncResultRef.current = gmailInbound.onSyncResult; });
@@ -1449,7 +1450,7 @@ export function useMailApp() {
     findBarOpen, setFindBarOpen, findBarKeyword, setFindBarKeyword, findBarMatchIndex, setFindBarMatchIndex, findBarSearchSubject, setFindBarSearchSubjectState,
     findBarSearchBody, setFindBarSearchBodyState, findBarBoxFilter, setFindBarBoxFilter, hasPushedFindBarRef, skipFindBarAutoCloseRef,
     checkInbox, checkArchive, checkSpam, checkTrash, checkSent, setRevealedCrossPrompts, setModal, setSelectionMode, setSelectedIds,
-    isJumpingToReplyRef, setComposeDialog, loadBodies, showMailBody,
+    setReplyNotFoundToast, isJumpingToReplyRef, setComposeDialog, loadBodies, showMailBody,
   });
 
   // さらに読み込む（チャット一覧・メッセージ。スクロールバーが出るまで自動で続ける）は useLoadMore.ts
@@ -1492,7 +1493,7 @@ export function useMailApp() {
       contactGroupsByAccount: contactGroups.contactGroupsByAccount, contactMembers: contactGroups.contactMembers,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       collapseLinesCount, expandedMsgIds, shownBodyIds, emailModal, attachmentModal,
-      errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
+      replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
       recipients: effectiveRecipients, recipientsCustomized, replyOptions, composeDialog, composeActive, sendAsByAccount, senderChoiceList, allSenderChoiceList, sendAsStatus,
       isDraftReady: draftReadyRoom === selectedSender,
       draftPickerPending: gmailInbound.pickerPending,
