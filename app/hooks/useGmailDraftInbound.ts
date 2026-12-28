@@ -503,7 +503,7 @@ export function useGmailDraftInbound({
             await core.enqueue(room);
             const after = await localOf(room);
             if (after && !isDefaultContent(after.content) && hasUnsavedChanges(after.content, after.link)) {
-              showErrorToast("Gmail の下書きに保存できなかったため、入れ替えませんでした", () => { if (core.isOpen(room)) pickDraft(room, list, key); });
+              showErrorToast("下書きを選択できませんでした", () => { if (core.isOpen(room)) pickDraft(room, list, key); });
               return false;
             }
           }
@@ -511,7 +511,7 @@ export function useGmailDraftInbound({
         })();
         const res = await applyDraft(room, meta, { expectNfp: nfp, beforeCommit: () => saved });
         if (res === "held") return;
-        if (res === "stale") { showErrorToast("読み込みの途中で入力が変わったため、入れ替えませんでした", () => { if (core.isOpen(room)) pickDraft(room, list, key); }); return; }
+        if (res === "stale") { showErrorToast("下書きを選択できませんでした", () => { if (core.isOpen(room)) pickDraft(room, list, key); }); return; }
         // 読めなかったら繰り返さず、「下書きの読み込みに失敗しました」と「再試行」（押したら、そのチャットを開いている間だけ読み直す。2026-12-28 本人指示）
         if (res === "failed") {
           await saved;
@@ -591,7 +591,7 @@ export function useGmailDraftInbound({
             setOthers(prev => (prev[room] ? { ...prev, [room]: (prev[room] || []).filter(m => m.draftId !== meta.draftId) } : prev));
             reopen(rest);
           } else if (status === 409) {
-            showErrorToast("この下書きはほかの場所で変更されていたため、削除しませんでした");
+            showErrorToast("下書きを削除できませんでした");
           } else {
             logWarn("draft.inbound.deleteFailed", { status: status ?? undefined });
             showErrorToast("下書きを削除できませんでした", () => { void run(); });
@@ -626,7 +626,7 @@ export function useGmailDraftInbound({
               core.setNotice(room, null);
               openPicker(room, list);
             } else if (status === 409) {
-              showErrorToast("この下書きはほかの場所で変更されていたため、削除しませんでした");
+              showErrorToast("下書きを削除できませんでした");
               refreshAccount(core.accountOf(room));
             } else {
               logWarn("draft.inbound.deleteFailed", { status: status ?? undefined });
