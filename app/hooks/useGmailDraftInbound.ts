@@ -20,7 +20,7 @@ import {
   type GmailDraftMeta, type GmailDraftLink, type LocalDraftState,
 } from "../lib/gmailDrafts";
 import { logWarn } from "../lib/safeLog";
-import { sendAsRetryDelay } from "../lib/sendAsRetry";
+import { loadFailed } from "../lib/loadRetry";
 import type { Attachment } from "./useDrafts";
 import type { GmailDraftSyncApi, RoomContent } from "./useGmailDraftSync";
 import type { ComposeDialog } from "./useMailApp";
@@ -87,7 +87,7 @@ export function useGmailDraftInbound({
   insertedSignatureRef: MutableRefObject<string | null>;
   setComposeDialog: SetState<ComposeDialog | null>;
   showInfoToast: (message: string | null, durationMs?: number) => void;
-  showErrorToast: (message: string) => void;
+  showErrorToast: (message: string, onRetry?: () => void) => void;
   // 最初のメールの一覧を読み終えたか（読み終える前は、出し先の既存のチャットが分からない）
   isMailReady: () => boolean;
   // 入力欄の部品が出たか（出るまでは入力欄が整えたあとの中身を読めない）
@@ -509,16 +509,15 @@ export function useGmailDraftInbound({
           }
           return true;
         })();
-        let res = await applyDraft(room, meta, { expectNfp: nfp, beforeCommit: () => saved });
-        // 読めなかったら、知らせずに読めるまで間をあけて読み直す（2026-12-27 本人指示。チャットを離れたらやめる）
-        for (let failures = 0; res === "failed" && core.isOpen(room); failures++) {
-          await new Promise(r => setTimeout(r, sendAsRetryDelay(failures)));
-          if (!core.isOpen(room)) break;
-          res = await applyDraft(room, meta, { expectNfp: nfp, beforeCommit: () => saved });
-        }
+        const res = await applyDraft(room, meta, { expectNfp: nfp, beforeCommit: () => saved });
         if (res === "held") return;
         if (res === "stale") { showErrorToast("読み込みの途中で入力が変わったため、入れ替えませんでした"); return; }
-        if (res === "failed") { await saved; return; }
+        // 読めなかったら繰り返さず、「下書きの読み込みに失敗しました」と「再試行」（押したら、そのチャットを開いている間だけ読み直す。2026-12-28 本人指示）
+        if (res === "failed") {
+          await saved;
+          if (core.isOpen(room)) showErrorToast(loadFailed("下書き"), () => { if (core.isOpen(room)) pickDraft(room, list, key); });
+          return;
+        }
         refreshAccount(core.accountOf(room));
       } finally {
         setPickBusy(b => (b === room ? null : b));

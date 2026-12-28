@@ -17,6 +17,7 @@ import { Modals, EmailModal, AttachmentModal, SearchModal } from "./components/M
 import { SettingsModal } from "./components/modals/SettingsModal";
 import { ACTION_BAR_ICON, TrashIcon, WarningIcon } from "./components/ui";
 import { Button, ChoiceMarksContext, Sheet, SheetFooter, SheetPage, Toast } from "./components/kit";
+import { RETRY } from "./lib/loadRetry";
 import { isInsideComposeKeepOpen } from "./lib/composeKeepOpen";
 import { showsChoiceMarks } from "./lib/uiKit";
 import { navPageMemory } from "./lib/navPageMemory";
@@ -234,7 +235,10 @@ export default function Home() {
 })()}
 {state.infoToast && !state.errorToast && <Toast>{state.infoToast}</Toast>}
 {state.relogin && <ReloginScreen reason={state.relogin.reason} account={state.relogin.account} sessionEmail={auth.session?.user?.email || ""} onBack={actions.closeRelogin} />}
-{state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>{state.errorToast}</Toast>}
+{state.errorToast && <Toast kind="error" icon={<WarningIcon className="w-4 h-4 flex-shrink-0 text-danger-fg" />}>
+  {state.errorToast}
+  {state.errorToastRetry && <button type="button" onClick={actions.retryErrorToast} className="min-h-9 pointer-coarse:min-h-tap px-2 font-bold text-primary hover:text-fg">{RETRY}</button>}
+</Toast>}
 
       {newUi && !talkOpenOnMobile && <NavBar app={app} hidden={hide.navBar && navFullyHidden} />}
       {pageType === "search" && <SearchModal app={app} page legacy={!newUi} navHidden={navHidden} onOpenChat={setSearchTalkRoom} talkOpen={!!showTalk} onShowBars={showBars} />}

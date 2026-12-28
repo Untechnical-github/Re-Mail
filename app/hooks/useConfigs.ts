@@ -1,7 +1,7 @@
 // 設定の保存（ピン留め・名前変更・グループ・フィルターのチャットの設定、共通設定、アカウント設定）。
 // useMailApp.ts から分けた（動きは変えない）。保存はアカウントごとの D1 の置き場所に、失敗したら自動で送り直す（configSaveQueue.ts）
 import { normalizeUndoSeconds } from "../lib/sendUndo";
-import { fetchUntilLoaded, LOAD_FAILED } from "../lib/loadRetry";
+import { fetchUntilLoaded, loadFailed } from "../lib/loadRetry";
 import { useState, useEffect, useMemo, useRef, type Dispatch, type SetStateAction, type MutableRefObject } from "react";
 import type { useSession } from "next-auth/react";
 import type { ChatConfig } from "../types/mail";
@@ -184,11 +184,11 @@ export function useConfigs({
       }
       else {
         logWarn("config.load", { status: res.status });
-        showErrorToast(LOAD_FAILED);
+        showErrorToast(loadFailed("設定"));
       }
     } catch (e) {
       logError("config.load", {}, e);
-      showErrorToast(LOAD_FAILED);
+      showErrorToast(loadFailed("設定"));
     }
     // 共通設定へ移した項目（2026-12-17）は、以前のアカウント設定から移行する（メインアカウントの値を優先）。
     // 共通設定に既にある項目は上書きしない。移行した分は、このあとの共通設定の保存で D1 に書かれる

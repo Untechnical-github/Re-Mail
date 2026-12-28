@@ -2,7 +2,8 @@ import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } fr
 import { getFileIcon, formatFileSize } from "../ui";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { LOCKED_VIEWPORT_CONTENT, restoredViewportContent } from "../../lib/viewportMeta";
-import { LOAD_FAILED } from "../../lib/loadRetry";
+import { loadFailed } from "../../lib/loadRetry";
+const LOAD_FAILED = loadFailed("添付");
 
 export function AttachmentModal({ app }: { app: MailAppHook }) {
   const { attachmentModal } = app.state;

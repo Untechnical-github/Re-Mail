@@ -18,7 +18,7 @@ const pad = "px-4 py-3";
 function LoadNote({ status, onRetry, onRelogin }: { status: GmailSettingsLoad<unknown>["status"] | undefined; onRetry: () => void; onRelogin: () => void }) {
   if (status === "loading" || status === undefined) return <LoadingNote />;
   if (status === "scope") return <button type="button" onClick={onRelogin} className="min-h-9 pointer-coarse:min-h-tap text-xs font-bold text-pin hover:text-fg">再ログイン</button>;
-  return <LoadFailed onRetry={onRetry} />;
+  return <LoadFailed target="自動返信" onRetry={onRetry} />;
 }
 
 type SendAsDraft = { name: string; sig: string };

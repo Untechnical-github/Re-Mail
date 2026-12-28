@@ -114,13 +114,13 @@ export function checkAliasTag(account: string, tag: string): { ok: true; address
 }
 
 // sendAs（エイリアス）の読み込みの状態（作成と差出人の切り替え）。読み込み中は「読み込み中」、取り直しても読めなかったアカウントがあれば
-// 「読み込めませんでした」と「再試行」（押したときにもう一度読む。読めないまま送ると、送る前に「署名なし・既定のアドレスで送る」かを確かめる）
+// 「差出人の読み込みに失敗しました」と「再試行」（押したときにもう一度読む。読めないまま送ると、送る前に「署名なし・既定のアドレスで送る」かを確かめる）
 export function SendAsLoadNotice({ status, onRetry }: { status: SendAsLoadStatus; onRetry: (account: string) => void }) {
   if (status.loading.length > 0) {
     return <div className="text-[11px] text-primary font-bold animate-pulse mt-1.5">{LOADING}</div>;
   }
   if (status.failed.length === 0) return null;
-  return <LoadFailed className="mt-1.5" onRetry={() => status.failed.forEach(onRetry)} />;
+  return <LoadFailed target="差出人" className="mt-1.5" onRetry={() => status.failed.forEach(onRetry)} />;
 }
 
 // 新しい権限に同意し直す再ログイン（ログインのセッションのアカウントはログインし直し、ほかのアカウントは連携をし直す）。ReloginScreen のボタンから呼ぶ
@@ -136,13 +136,13 @@ function ReloginButton({ onRelogin }: { onRelogin: () => void }) {
   return <button type="button" onClick={onRelogin} className="min-h-9 pointer-coarse:min-h-tap font-bold text-pin hover:text-fg text-xs">再ログイン</button>;
 }
 
-// Gmail のフィルターの読み込みの状態（README §13.11）。権限（gmail.settings.basic）が無ければ再ログインの入口、読めなければ「読み込めませんでした」と「再試行」。
+// Gmail のフィルターの読み込みの状態（README §13.11）。権限（gmail.settings.basic）が無ければ再ログインの入口、読めなければ「フィルターの読み込みに失敗しました」と「再試行」。
 // ログイン切れはログイン画面で案内する（useMailApp.ts の requestRelogin）ので、ここでは読めなかったのと同じに出す
 export function FilterAccessNotice({ status, onRetry, onRelogin }: { status: string | undefined; onRetry: () => void; onRelogin: () => void }) {
   if (status === "ok") return null;
   if (status === undefined || status === "loading") return <LoadingNote className="text-center py-4" />;
   if (status === "scope") return <div className="py-1"><ReloginButton onRelogin={onRelogin} /></div>;
-  return <LoadFailed className="justify-center py-2" onRetry={onRetry} />;
+  return <LoadFailed target="フィルター" className="justify-center py-2" onRetry={onRetry} />;
 }
 
 // Google コンタクトのラベルの読み込みの状態（README §13.19。FilterAccessNotice と同じ形）。People API が無効なのは取り直しても直らないので、そのことだけ伝える
@@ -152,7 +152,7 @@ export function ContactAccessNotice({ status, onRetry, onRelogin }: { status: st
   if (status === "apiDisabled") {
     return <div className="bg-surface rounded p-3 text-xs text-fg-3 mb-2">{CONTACTS_UNAVAILABLE}</div>;
   }
-  return <LoadFailed className="mb-2" onRetry={onRetry} />;
+  return <LoadFailed target="ラベル" className="mb-2" onRetry={onRetry} />;
 }
 
 // ラベルの色の小さな印（Gmail で色を付けたラベルだけ）

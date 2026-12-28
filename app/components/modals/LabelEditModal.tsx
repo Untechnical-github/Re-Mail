@@ -93,7 +93,7 @@ export function LabelEditor({ app, emails, onApplied, onCancel, inSheet = false 
               {accounts.length > 1 && <div className="text-[11px] text-faint break-all mb-1">{account}</div>}
               {st?.status === "loading" && list.length === 0 && <div className="text-[11px] text-faint py-1">{LOADING}</div>}
               {/* ログイン切れはログイン画面で案内する（useMailApp.ts の requestRelogin）。ここでは読めなかったのと同じに出す */}
-              {(st?.status === "error" || st?.status === "reauth") && <LoadFailed className="py-1" onRetry={() => { void loadLabels(account); }} />}
+              {(st?.status === "error" || st?.status === "reauth") && <LoadFailed target="ラベル" className="py-1" onRetry={() => { void loadLabels(account); }} />}
               <LabelChoiceList labels={list}
                 stateOf={(id) => displayedLabelState(labelState(own, id), pendingByAccount[account]?.[id])}
                 onToggle={(id) => toggleAccount(account, id)} />

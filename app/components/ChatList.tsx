@@ -7,7 +7,8 @@ import { PaneResizer } from "./PaneResizer";
 import { usePaneWidth } from "../hooks/usePaneWidth";
 import { useNavSwipe } from "../hooks/useNavSwipe";
 import { ScrollArrows } from "./ScrollArrows";
-import { LOAD_FAILED, LOADING, RETRY } from "../lib/loadRetry";
+import { loadFailed, LOADING, RETRY } from "../lib/loadRetry";
+import { LOAD_FAILED } from "../hooks/useLoadMore";
 import { RELOGIN_EXPIRED } from "../lib/relogin";
 import { useWheelSlide } from "../hooks/useWheelSlide";
 import { useOverlayInset, overlayInsetTopOf } from "../hooks/useOverlayInset";
@@ -798,8 +799,8 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
           {state.unloadedCount > 0 && (
             <div role="status" className="flex items-center gap-2 px-4 py-1 text-xs text-fg-3 bg-surface-2 border-b border-line cursor-default" onClick={(e) => e.stopPropagation()}>
               <WarningIcon className="w-4 h-4 flex-shrink-0 text-pin" />
-              {/* 自動で取り直している間は「読み込み中」。取り直しを使い切ったら「読み込めませんでした」と「再試行」（2026-12-27 本人指示） */}
-              <span className="flex-1 min-w-0">{state.unloadedAutoRetry || state.isRetryingUnloaded ? LOADING : LOAD_FAILED}</span>
+              {/* 自動で取り直している間は「読み込み中」。取り直しを使い切ったら「メールの読み込みに失敗しました」と「再試行」（2026-12-28 本人指示） */}
+              <span className="flex-1 min-w-0">{state.unloadedAutoRetry || state.isRetryingUnloaded ? LOADING : loadFailed("メール")}</span>
               {!state.unloadedAutoRetry && !state.isRetryingUnloaded && <button onClick={() => { void actions.retryUnloaded(); }} className="flex-shrink-0 min-h-9 pointer-coarse:min-h-tap px-1 font-bold text-primary hover:text-fg">{RETRY}</button>}
             </div>
           )}

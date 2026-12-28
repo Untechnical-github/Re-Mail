@@ -397,7 +397,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
           )}
           {/* 取り直しても本文を読めなかったとき（useEmailModals.ts）。読めた分（冒頭など）は下にそのまま出す */}
           {!isLoading && emailModal.failed && (
-            <LoadFailed className="justify-center px-4 py-2 bg-surface-2 border-b border-line" onRetry={() => app.actions.retryEmailModal(email)} />
+            <LoadFailed target="本文" className="justify-center px-4 py-2 bg-surface-2 border-b border-line" onRetry={() => app.actions.retryEmailModal(email)} />
           )}
           {showHtml && (
             <iframe

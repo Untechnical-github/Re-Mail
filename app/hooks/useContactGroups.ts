@@ -3,7 +3,7 @@
 // メンバーはラベルを選んだとき・編集を開いたとき・そのラベルの種類タブを開いたときに読む。
 // 値はメモリにだけ持つ（Google が正。端末にも D1 にも置かない）。権限（contacts）に同意する前のアカウントは "scope" にして再ログインを促し、
 // ほかの機能・ほかのアカウントは止めない。書き込みは送り直さない（失敗・結果が分からないときは一覧を読み直して確かめる）
-import { fetchUntilLoaded, LOAD_FAILED } from "../lib/loadRetry";
+import { fetchUntilLoaded, loadFailed } from "../lib/loadRetry";
 import { useRef, useState } from "react";
 import type { Session } from "next-auth";
 import { gatedFetch, type GatePriority } from "../lib/requestGate";
@@ -22,8 +22,8 @@ const statusOf = (r: ApiResult): ContactGroupsStatus =>
   r.status === 401 ? "reauth" : r.status === 403 && r.data?.error === "SCOPE_MISSING" ? "scope" : r.data?.error === "API_DISABLED" ? "apiDisabled" : "error";
 // 失敗の文（次の行動を添える）
 // 読み込みの失敗の文（取り直しても読めなかったとき）。ログイン切れ・権限なしは空（ログイン画面で案内する）、People API が無効なら取り直しても直らないのでそう伝える
-const loadFailureMessage = (r: ApiResult): string =>
-  r.data?.error === "API_DISABLED" || r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING") ? failureMessage(r, "読め") : LOAD_FAILED;
+const loadFailureMessage = (r: ApiResult, target: string): string =>
+  r.data?.error === "API_DISABLED" || r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING") ? failureMessage(r, "読め") : loadFailed(target);
 // write：書き込み（結果が分からないとき「〜たか確かめられませんでした」）。読むだけなら「〜ませんでした」
 const failureMessage = (r: ApiResult, doing: string, write = true): string => {
   // ログイン切れ・権限なしは文を出さない（noteFailure がログイン画面で案内する。2026-12-27 本人指示）
@@ -117,7 +117,7 @@ export function useContactGroups({ session, onRelogin }: {
     logWarn("contacts.members.load", { status: r.status });
     noteFailure(account, r);
     if (r.status === 404) void loadContactGroups(account);
-    return { ok: false, message: loadFailureMessage(r) };
+    return { ok: false, message: loadFailureMessage(r, "メンバー") };
   };
 
   // 連絡先の検索（ラベルにメンバーを足すとき）。空の検索は People API の検索の準備だけ
@@ -135,7 +135,7 @@ export function useContactGroups({ session, onRelogin }: {
     if (r.ok && Array.isArray(r.data?.people)) return { ok: true, people: r.data.people as ContactPerson[] };
     logWarn("contacts.candidates", { status: r.status });
     noteFailure(account, r);
-    return { ok: false, message: loadFailureMessage(r) };
+    return { ok: false, message: loadFailureMessage(r, "連絡先") };
   };
 
   const createContactGroup = async (account: string, rawName: string): Promise<ContactGroupResult> => {

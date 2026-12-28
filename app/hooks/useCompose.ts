@@ -1,6 +1,6 @@
 // 入力欄まわり：添付・宛先（To / Cc / Bcc）・返信元と引用・差出人と署名・引用のための元のメールの取り直し。
 // useMailApp.ts から分けた（動きは変えない。送ること自体は useSend.ts）
-import { LOADING, LOAD_FAILED, loadWithRetry } from "../lib/loadRetry";
+import { LOADING, loadFailed, loadWithRetry } from "../lib/loadRetry";
 import { useEffect, useState, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { ChatConfig } from "../types/mail";
@@ -17,7 +17,6 @@ import type { useSendAs } from "./useSendAs";
 import type { CarriedDraft, Attachment } from "./useDrafts";
 import type { ComposeDialog } from "./useMailApp";
 import type { SetState } from "./mailAppTypes";
-import { loadSendAsUntilReady } from "../lib/sendAsRetry";
 
 type SendAsApi = ReturnType<typeof useSendAs>;
 
@@ -66,7 +65,7 @@ export function useCompose({
   setSendAsByAccount: SendAsApi["setSendAsByAccount"];
   getSendAs: SendAsApi["getSendAs"];
   showInfoToast: (message: string | null, durationMs?: number) => void;
-  showErrorToast: (message: string) => void;
+  showErrorToast: (message: string, onRetry?: () => void) => void;
   // Gmail から読み込んだ下書きなら true（署名を入れ替えない。useGmailDraftInbound.ts）
   keepSignatureRef: MutableRefObject<((room: string) => boolean) | null>;
 }) {
@@ -237,11 +236,11 @@ export function useCompose({
   const insertQuoteFor = async (m: Email, room: RoomKeyStr) => {
     // 待っているあいだにほかのチャットへ移ったり、別のメールを選び直したりしたら入れない
     const moved = () => selectedSenderRef.current !== room || replyToMessageRef.current?.id !== m.id;
-    // 読めるまで少しあけて取り直す（lib/loadRetry.ts）。それでも読めなければ「読み込めませんでした」（送る前にもう一度読み込む）
+    // 読めるまで少しあけて取り直す（lib/loadRetry.ts）。それでも読めなければ「引用の読み込みに失敗しました」（送る前にもう一度読み込む）
     const original = await loadWithRetry(() => fetchOriginalFull(m, roomAccountEmail(room)), o => !!(o.html || o.text), { stop: moved });
     if (moved()) return;
     if (!original.html && !original.text) {
-      showErrorToast(LOAD_FAILED);
+      showErrorToast(loadFailed("引用"));
       return;
     }
     const quote = buildQuoteHtml(formatQuoteHeader(quoteTimeOf(m, original), m.from), original.html ? extractHtmlBodyInner(original.html).inner : null, original.text || m.body || "");
@@ -267,19 +266,25 @@ export function useCompose({
     setReplySubject(replySubjectFor(m.subject || ""));
     void insertQuoteFor(m, room);
     if (chatConfigs[room]?.isGroup) return;
-    const account = roomAccountEmail(room);
     // 待っているあいだに変わりうるので、押したときの宛先を先に持っておく
-    const customizedAtClick = recipientsCustomized;
-    const recipientsAtClick = effectiveRecipients;
+    await applyReplyRecipients(m, room, recipientsCustomized, effectiveRecipients);
+  };
+
+  // 返信元の宛先を決める（差出人の設定を読んでから）。読めなければ（getSendAs が一度取り直す）「差出人の読み込みに失敗しました」と「再試行」
+  // （押したら読み直して宛先を決める。2026-12-28 本人指示）。待っているあいだにほかのチャットへ移ったり、別のメールを選び直したりしたらやめる
+  const applyReplyRecipients = async (m: Email, room: RoomKeyStr, customizedAtClick: boolean, recipientsAtClick: ComposeRecipient[]) => {
+    const account = roomAccountEmail(room);
     let aliases = sendAsByAccount[account];
     if (!aliases) {
-      // 読めるまで間隔をあけて読み直す（確認は出さない）。待っているあいだにほかのチャットへ移ったり、別のメールを選び直したりしたら、読み直しをやめる
       const stillHere = () => selectedSenderRef.current === room && replyToMessageRef.current?.id === m.id;
       showInfoToast(LOADING, 4000);
-      const list = await loadSendAsUntilReady(() => getSendAs(account), stillHere, {
-        onWait: () => showInfoToast(LOADING, 4000),
-      });
-      if (!list) return;
+      const list = await getSendAs(account);
+      if (!stillHere()) return;
+      if (!list) {
+        showErrorToast(loadFailed("差出人"), () => { if (stillHere()) void applyReplyRecipients(m, room, customizedAtClick, recipientsAtClick); });
+        return;
+      }
+      showInfoToast(null);
       aliases = list;
       setSendAsByAccount(prev => ({ ...prev, [account]: list }));
     }

@@ -9,7 +9,7 @@ import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { IconAction } from "./FilterTool";
 import { DeleteConfirmModal } from "./ConfirmModals";
 import { Button, Checkbox, FIELD_ERROR, FIELD_INPUT, FIELD_LABEL, InputField, LoadFailed, RowIcon, SettingsGroup, SettingsRow, SheetFooter, SubSheet } from "../kit";
-import { LOAD_FAILED, LOADING } from "../../lib/loadRetry";
+import { loadFailed, LOADING } from "../../lib/loadRetry";
 
 // 設定のアカウントの中の「コンタクトのラベル」（README §13.19。2026-12-21 本人指示）。Google コンタクトのラベル（連絡先グループ）の一覧を出し、
 // 右下の＋ボタンで追加、行の右の編集（名前とメンバー）・削除で変える。見た目と部品は Gmail のラベルの画面（LabelAliasSettings.tsx）と同じ。
@@ -170,7 +170,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
         </div>
         <div>
           <div className={FIELD_LABEL}>メンバー</div>
-          {loadError === LOAD_FAILED ? <LoadFailed className="py-1" onRetry={() => { setLoadError(null); setMembersRetry(n => n + 1); }} />
+          {loadError === loadFailed("メンバー") ? <LoadFailed target="メンバー" className="py-1" onRetry={() => { setLoadError(null); setMembersRetry(n => n + 1); }} />
             : loadError ? <div className="text-[11px] text-danger-fg break-all">{loadError}</div>
             : !members ? <div className="text-[11px] text-faint py-1">{LOADING}</div>
             : <>

@@ -1,11 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { loadWithRetry, LOAD_RETRY_DELAYS_MS, LOADING, LOAD_FAILED, RETRY } from "./loadRetry";
+import { loadWithRetry, LOAD_RETRY_DELAYS_MS, LOADING, loadFailed, RETRY } from "./loadRetry";
 
 const noSleep = async () => {};
 
 describe("読み込めるまで取り直す", () => {
-  it("文言は「読み込み中」「読み込めませんでした」「再試行」", () => {
-    expect([LOADING, LOAD_FAILED, RETRY]).toEqual(["読み込み中", "読み込めませんでした", "再試行"]);
+  it("文言は「読み込み中」「〇〇の読み込みに失敗しました」「再試行」", () => {
+    expect([LOADING, RETRY]).toEqual(["読み込み中", "再試行"]);
+    expect(loadFailed("署名・差出人")).toBe("署名・差出人の読み込みに失敗しました");
+    expect(loadFailed("下書き")).toBe("下書きの読み込みに失敗しました");
   });
   it("読めたらそこで止める", async () => {
     let n = 0;

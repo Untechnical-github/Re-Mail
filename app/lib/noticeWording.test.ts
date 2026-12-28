@@ -7,15 +7,15 @@ import { TOTAL_SIZE_LIMIT, CONTACTS_UNAVAILABLE, gmailSyncFailed, gmailSyncUnkno
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 
 describe("検索・読み込みの通知文", () => {
-  it("検索中は「検索中」、読み込めなかったメールは「読み込めませんでした」と「再試行」（自動で取り直している間は「読み込み中」）", () => {
+  it("検索中は「検索中」、読み込めなかったメールは「メールの読み込みに失敗しました」と「再試行」（自動で取り直している間は「読み込み中」）", () => {
     expect(read("app/components/modals/SearchModal.tsx")).toContain('animate-pulse">検索中</div>');
     expect(read("app/components/modals/SearchModal.tsx")).not.toContain("Gmail全体から検索中");
     expect(read("app/components/modals/ReplyTargetModal.tsx")).toContain('animate-pulse">検索中</div>');
     expect(read("app/components/modals/ReplyTargetModal.tsx")).not.toContain("Gmail から検索中");
-    expect(read("app/hooks/useLoadMore.ts")).toContain('import { LOAD_FAILED } from "../lib/loadRetry";');
+    expect(read("app/hooks/useLoadMore.ts")).toContain('export const LOAD_FAILED = loadFailed("メール");');
     const list = read("app/components/ChatList.tsx");
-    expect(list).toContain("{state.unloadedAutoRetry || state.isRetryingUnloaded ? LOADING : LOAD_FAILED}");
-    for (const old of ["メールを読み込めませんでした", "メールの読み込みに失敗しました", "このタブの条件を確かめています"]) expect(list).not.toContain(old);
+    expect(list).toContain('{state.unloadedAutoRetry || state.isRetryingUnloaded ? LOADING : loadFailed("メール")}');
+    for (const old of ["メールを読み込めませんでした", "このタブの条件を確かめています"]) expect(list).not.toContain(old);
     expect(read("app/hooks/useMailSync.ts")).not.toContain("まだ読み込めないメールがあります");
   });
   it("メッセージ画面の検索の本文：取り直している間も「読み込み中」、取り直しても取れなければ「読み込めませんでした」と「再試行」", () => {
@@ -73,15 +73,34 @@ describe("下書きの通知文", () => {
     for (const old of ["Gmail で変更された内容に更新しました\"", "この下書きは Gmail で送信または削除されました。入力中", "Gmail の下書きを読み込めませんでした"]) expect(inbound).not.toContain(old);
     expect(drafts).not.toContain("別のアカウントへ持っていけない");
   });
-  it("401 はログイン画面へ（onUnauthorized）、署名と差出人の設定・下書きの添付は読めるまで読み直す、長すぎる本文は切って保存する", () => {
+  it("401 はログイン画面へ（onUnauthorized）、署名と差出人の設定・下書きの添付は繰り返さず失敗と「再試行」を出す、長すぎる本文は切って保存する", () => {
     expect(sync).toContain("if (status === 401 && await onUnauthorizedRef.current()) return;");
-    expect(sync).toContain('if (prep.kind === "noSendAs") scheduleRetry(room, true);');
-    expect(sync).toContain("if (status !== 409) scheduleRetry(room, true);");
+    expect(sync).toContain('if (prep.kind === "noSendAs") setNotice(room, loadFailedNotice("署名・差出人", () => { setNotice(room, null); void enqueue(room); }));');
+    expect(sync).toContain('setNotice(room, status === 409 ? null : loadFailedNotice("添付", () => { setNotice(room, null); void enqueue(room); }));');
+    expect(sync).not.toContain("untilLoaded");
     expect(sync).toContain("await prepare(toOutgoing(room, c, link), { truncate: true })");
     expect(read("app/hooks/useMailApp.ts")).toContain("window.location.reload();");
   });
-  it("選んだ Gmail の下書きが読めなければ、チャットを開いている間は読み直す", () => {
-    expect(inbound).toContain('for (let failures = 0; res === "failed" && core.isOpen(room); failures++) {');
+  it("選んだ Gmail の下書きが読めなければ、繰り返さず「下書きの読み込みに失敗しました」と「再試行」", () => {
+    expect(inbound).toContain('showErrorToast(loadFailed("下書き"), () => { if (core.isOpen(room)) pickDraft(room, list, key); });');
+    expect(inbound).not.toContain("for (let failures = 0;");
+  });
+  it("送信・転送・返信の前の署名・差出人・引用は繰り返さず、失敗と「再試行」を出して送らない", () => {
+    const send = read("app/hooks/useSend.ts");
+    expect(send).toContain('if ((await sendAsPromise) === null) failed = "署名・差出人";');
+    expect(send).toContain('showErrorToast(loadFailed(failed), () => { if (same()) void handleSendOuterRef.current?.(opts); });');
+    expect(send).toContain('showErrorToast(loadFailed("署名・差出人"), () => { void forwardMessageToInner(message, recipientIds, opts); });');
+    expect(read("app/hooks/useCompose.ts")).toContain('showErrorToast(loadFailed("差出人"), () => {');
+    for (const f of ["app/hooks/useSend.ts", "app/hooks/useCompose.ts"]) expect(read(f)).not.toContain("UntilReady");
+  });
+  it("添付の有無の確認と画面の表示エラーは繰り返さず、失敗と「再試行」を出す", () => {
+    const probe = read("app/hooks/useAttachmentProbe.ts");
+    expect(probe).toContain('if (failed) showErrorToast(loadFailed("添付"), () => { if (roomRef.current === room) setTick(t => t + 1); });');
+    expect(probe).not.toContain("RETRY_MS");
+    for (const f of ["app/error.tsx", "app/global-error.tsx"]) {
+      expect(read(f)).not.toContain("setTimeout");
+      expect(read(f)).toContain("window.location.reload()");
+    }
   });
 });
 

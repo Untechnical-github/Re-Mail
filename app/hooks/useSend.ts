@@ -1,6 +1,6 @@
 // 送る：送信 API の呼び出し（自動で再試行しない。結果が分からなければ送信済みと照合する）・送る前の確認・返信・転送。
 // useMailApp.ts から分けた（動きは変えない。中身は場所を移しただけ）
-import { LOADING } from "../lib/loadRetry";
+import { LOADING, loadFailed, loadWithRetry } from "../lib/loadRetry";
 import { TOTAL_SIZE_LIMIT } from "../lib/noticeText";
 import { normalizeUndoSeconds, openUndoWindow, type UndoWindow } from "../lib/sendUndo";
 import { useEffect, useRef, type MutableRefObject } from "react";
@@ -12,7 +12,6 @@ import { removeDraft } from "../lib/drafts";
 import { isComposeBodyEmpty, withSignature, withQuote, signatureOf, buildQuoteHtml, hasQuote } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
 import { type RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey } from "../lib/roomKey";
-import { loadSendAsUntilReady } from "../lib/sendAsRetry";
 import { makeMessageId, isRateLimitReason } from "../lib/sendVerify";
 import { excludesPartner, splitByRole, type ComposeRecipient, type RecipientRole } from "../lib/composeRecipients";
 import { buildReferences, pickSendAs, chatSendAs, formatQuoteHeader, quoteTimeOf, extractHtmlBodyInner, forwardSubjectFor, composeForwardBodies } from "../lib/replyCompose";
@@ -95,7 +94,7 @@ export function useSend({
   removeDraftChat: DraftsApi["removeDraftChat"];
   showInfoToast: (message: string | null, durationMs?: number) => void;
   setInfoToast: SetState<string | null>;
-  showErrorToast: (message: string) => void;
+  showErrorToast: (message: string, onRetry?: () => void) => void;
   gmailDrafts: GmailDraftSyncApi;
   // 送信取り消しの秒数（0＝オフ。共通設定。lib/sendUndo.ts）と、待っているあいだの表示・取り消しの窓
   sendUndoSeconds: number;
@@ -327,10 +326,12 @@ export function useSend({
     return false;
   };
 
-  // 差出人の設定（署名・差出人）か、返信元の元のメール（引用）が読めていなければ、確認は出さず、読めるまで読み直してから送る。
-  // 読み直しの間は送信中にして二重に送らない。チャットを移る・返信元を選び直すなど対象が変わったら、読み直しも送信もやめる
+  // 差出人の設定（署名・差出人）か、返信元の元のメール（引用）が読めていなければ、読んでから送る。取り直しても読めなければ送らず、
+  // 「〇〇の読み込みに失敗しました」と「再試行」を出す（黙って署名・引用なしで送らない。2026-12-28 本人指示）。
+  // 読んでいる間は送信中にして二重に送らない。チャットを移る・返信元を選び直すなど対象が変わったら、読み込みも送信もやめる
   const sendWaitRef = useRef(false);
   const handleSendRef = useRef<((o: { allowNoSendAs?: boolean }) => Promise<void>) | null>(null);
+  const handleSendOuterRef = useRef<((o: { allowNoSendAs?: boolean }) => Promise<void>) | null>(null);
   const replyToMessageIdRef = useRef<string | null>(null);
   replyToMessageIdRef.current = replyToMessage?.id ?? null;
   const handleSend = async (opts: { allowNoSendAs?: boolean } = {}) => {
@@ -340,30 +341,36 @@ export function useSend({
     const html = currentCompose().html;
     if (isComposeBodyEmpty(html)) return;
     const quoteSrc = replyToMessage && !hasQuote(html) ? replyToMessage : null;
-    if ((await getSendAs(account)) !== null && !quoteSrc) return handleSendRef.current?.(opts);
+    const replyId = replyToMessage?.id ?? null;
+    const same = () => selectedSenderRef.current === room && replyToMessageIdRef.current === replyId;
+    // 署名・差出人は getSendAs が一度だけ取り直す。引用は少しあけて取り直す（lib/loadRetry.ts）
+    const sendAsPromise = getSendAs(account);
+    if (!quoteSrc && (await sendAsPromise) !== null) return handleSendRef.current?.(opts);
     sendWaitRef.current = true;
     setIsSending(true);
-    let ready = false;
+    let failed: string | null = null;
     try {
-      const replyId = replyToMessage?.id ?? null;
-      const same = () => selectedSenderRef.current === room && replyToMessageIdRef.current === replyId;
-      const waitMsg = LOADING;
-      showInfoToast(waitMsg, 4000);
-      const onWait = () => showInfoToast(waitMsg, 4000);
-      ready = (await loadSendAsUntilReady(() => getSendAs(account), same, { onWait })) !== null;
-      if (ready && quoteSrc) {
-        ready = (await loadSendAsUntilReady(async () => {
-          const o = await fetchOriginalFull(quoteSrc, account);
-          return o.html || o.text ? [o] : null;
-        }, same, { onWait })) !== null;
+      showInfoToast(LOADING, 4000);
+      if ((await sendAsPromise) === null) failed = "署名・差出人";
+      else if (quoteSrc) {
+        const o = await loadWithRetry(() => fetchOriginalFull(quoteSrc, account), r => !!(r.html || r.text), { stop: () => !same() });
+        if (!o.html && !o.text) failed = "引用";
       }
     } finally {
       sendWaitRef.current = false;
       setIsSending(false);
     }
+    if (!same()) { showInfoToast(null); return; }
+    if (failed) {
+      // 再試行は同じチャット・同じ返信元のままのときだけ（移ったあとに押しても、移った先の入力を送らない）
+      showErrorToast(loadFailed(failed), () => { if (same()) void handleSendOuterRef.current?.(opts); });
+      return;
+    }
+    showInfoToast(null);
     // 画面の今の宛先・本文で送るため、最新の handleSend を呼ぶ（待っているあいだに宛先を直したときも、直した宛先で送る）
-    if (ready) await handleSendRef.current?.(opts);
+    await handleSendRef.current?.(opts);
   };
+  useEffect(() => { handleSendOuterRef.current = handleSend; });
   useEffect(() => { handleSendRef.current = handleSendNow; });
 
   const handleSendNow = async (opts: { allowNoSendAs?: boolean } = {}) => {
@@ -398,9 +405,11 @@ export function useSend({
       };
       const prep = await prepareOutgoing(content, opts);
       if (!prep.ok) {
-        // 差出人の設定は送る前に読めるまで待っているので、ここへ来るのは待ったあとにまた読めなくなったときだけ。確認は出さず、読み直して送り直してもらう
-        if (prep.kind === "noSendAs") showErrorToast("署名と差出人の設定を読み込めませんでした");
-        else if (prep.kind === "noQuote") showErrorToast("元のメールを読み込めませんでした");
+        // 差出人の設定・引用は送る前に読んでいるので、ここへ来るのは読んだあとにまた読めなくなったときだけ。確認は出さず、再試行で送り直してもらう
+        const room = selectedSender;
+        const retry = () => { if (selectedSenderRef.current === room) void handleSendOuterRef.current?.(opts); };
+        if (prep.kind === "noSendAs") showErrorToast(loadFailed("署名・差出人"), retry);
+        else if (prep.kind === "noQuote") showErrorToast(loadFailed("引用"), retry);
         else if (prep.kind === "tooLong") showErrorToast("本文は100万文字までです");
         else showErrorToast(TOTAL_SIZE_LIMIT);
         return;
@@ -508,7 +517,7 @@ export function useSend({
       let source = message;
       if (message.partial) {
         const { loaded } = await loadBodies([message], { force: true });
-        if (!loaded[0]) { showErrorToast("元のメールを読み込めませんでした"); return; }
+        if (!loaded[0]) { showErrorToast(loadFailed("メール"), () => { void forwardMessageTo(message, recipientIds, opts); }); return; }
         source = loaded[0];
       }
       await forwardMessageToInner(source, recipientIds, opts);
@@ -543,18 +552,16 @@ export function useSend({
     }
 
     // 差出人と署名は返信と同じく Gmail の設定に従う（元のメールが自分のエイリアス宛てなら、そのエイリアスから送る）
-    // 読めなければ送らずに読めるまで読み直す（送信と同じ。sendAsRetry）
-    let sendAsList = await getSendAs(sendAccountEmail);
+    // 読めなければ（getSendAs が一度取り直す）送らずに「署名・差出人の読み込みに失敗しました」と「再試行」を出す（送信と同じ。2026-12-28 本人指示）
+    const sendAsList = await getSendAs(sendAccountEmail);
     if (sendAsList === null) {
-      showInfoToast(LOADING, 4000);
-      sendAsList = await loadSendAsUntilReady(() => getSendAs(sendAccountEmail), () => true, {
-        onWait: () => showInfoToast(LOADING, 4000),
-      });
+      showErrorToast(loadFailed("署名・差出人"), () => { void forwardMessageToInner(message, recipientIds, opts); });
+      return;
     }
     // 自分の送ったメール（送信済み。エイリアスから届いたメールの「送信済み」は allUniqueEmails で外してある〔normalizeAliasReceived〕）の転送は、
     // 送ったアドレスから送る（宛先の sendAs から送らない。replyCompose.ts の pickSendAs）
     const ownFrom = message.isMe || message.labelIds?.includes("SENT") ? (message.from || "") : undefined;
-    const alias = sendAsList ? pickSendAs(sendAsList, `${message.to}, ${message.cc || ""}`, sendAccountEmail, ownFrom) : null;
+    const alias = pickSendAs(sendAsList, `${message.to}, ${message.cc || ""}`, sendAccountEmail, ownFrom);
     const fromHeader = fromHeaderOf(alias);
 
     // 画面用のテキストは整形済みで情報が欠けるため、元の HTML 本文を取り直してそのまま使う

@@ -49,7 +49,7 @@ import { useRooms } from "./useRooms";
 import { useChatList } from "./useChatList";
 import { useChatArchive } from "./useChatArchive";
 import { archivedRoomsOf, archivedRoomsFromFilters, isChatArchiveRule, type ArchiveFilterInfo } from "../lib/chatArchive";
-import { LOAD_FAILED } from "../lib/loadRetry";
+import { loadFailed } from "../lib/loadRetry";
 import { enqueueRelogin, RELOGIN_FLAG_KEY, type ReloginReason, type ReloginRequest } from "../lib/relogin";
 import { chatArchiveOf, filtersReadable, chatArchiveFilter, filtersToCreate, legacyFilterToGmail, type GmailFilter, type NewGmailFilter } from "../lib/gmailFilters";
 import { useGmailFilters } from "./useGmailFilters";
@@ -456,6 +456,8 @@ export function useMailApp() {
   const isJumpingToReplyRef = useRef(false);
   // 送信・転送・移動・削除など、alert()に頼らず一貫してユーザーに伝えたい汎用エラートースト
   const [errorToast, setErrorToast] = useState<string | null>(null);
+  // 読み込みに失敗したときの「再試行」（トーストに出す。押したらその読み込みをもう一度行う。2026-12-28 本人指示）
+  const [errorToastRetry, setErrorToastRetry] = useState<(() => void) | null>(null);
   const errorToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 送信の結果が分からず、送信済みにも見つからなかったときの「再送しますか？」の確認
   // actionLabel は確認ダイアログの実行ボタンの文字（既定は「再送する」）
@@ -468,14 +470,16 @@ export function useMailApp() {
     setInfoToast(message);
     if (message && durationMs) infoToastTimerRef.current = setTimeout(() => setInfoToast(null), durationMs);
   };
-  const showErrorToast = (message: string) => {
+  const showErrorToast = (message: string, onRetry?: () => void) => {
     // 空の文は出さない（ログイン切れ・権限なしは文を出さずログイン画面で案内するため、失敗の文が空になる）
     if (!message) return;
     // エラーを出すときは、送信中などの知らせは消す（古い知らせが残らないように）
     setInfoToast(null);
     if (errorToastTimerRef.current) clearTimeout(errorToastTimerRef.current);
     setErrorToast(message);
-    errorToastTimerRef.current = setTimeout(() => setErrorToast(null), 4000);
+    setErrorToastRetry(onRetry ? () => onRetry : null);
+    // 「再試行」があるときは押せるよう長めに出す
+    errorToastTimerRef.current = setTimeout(() => { setErrorToast(null); setErrorToastRetry(null); }, onRetry ? 10000 : 4000);
   };
   // 下書き（チャットごとの入力中の内容と、まだ送っていない下書きチャット）は useDrafts.ts
   // 開いているチャットの Gmail の下書きとの同期の状態と、そのためのつなぎ（useGmailDraftSync.ts。下の useSend の後で入れる）
@@ -912,11 +916,11 @@ export function useMailApp() {
     void loadBodies(partial, { force: retry.attempt > 0 }).then(({ failed }) => {
       if (failed.length === 0) { retry.attempt = 0; return; }
       const delays = [3_000, 8_000, 15_000, 30_000];
-      // 取り直している間は知らせない（冒頭だけを出しておく）。取り直しを使い切っても読めなければ「読み込めませんでした」
+      // 取り直している間は知らせない（冒頭だけを出しておく）。取り直しを使い切っても読めなければ「本文の読み込みに失敗しました」
       // （チャットを開き直すと、もう一度取り直す。2026-12-27 本人指示）
       if (retry.attempt >= delays.length && bodyFailNoticeRef.current !== room) {
         bodyFailNoticeRef.current = room;
-        showErrorToast(LOAD_FAILED);
+        showErrorToast(loadFailed("本文"));
       }
       if (retry.room !== room || retry.timer || retry.attempt >= delays.length) return;
       retry.timer = setTimeout(() => { retry.timer = null; retry.attempt += 1; setBodyRetryTick(t => t + 1); }, delays[retry.attempt]);
@@ -931,7 +935,7 @@ export function useMailApp() {
       const a = getRoomAddress(room);
       return a ? [a] : [];
     },
-    loadBodies,
+    loadBodies, showErrorToast,
   });
   // 下書きチャットから離れたとき、何も書いていなければ一覧から消す（useDrafts.ts）
   useDraftChatCleanup({
@@ -1493,7 +1497,7 @@ export function useMailApp() {
       contactGroupsByAccount: contactGroups.contactGroupsByAccount, contactMembers: contactGroups.contactMembers,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       collapseLinesCount, expandedMsgIds, shownBodyIds, emailModal, attachmentModal,
-      replyNotFoundToast, errorToast, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
+      replyNotFoundToast, errorToast, errorToastRetry: !!errorToastRetry, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
       recipients: effectiveRecipients, recipientsCustomized, replyOptions, composeDialog, composeActive, sendAsByAccount, senderChoiceList, allSenderChoiceList, sendAsStatus,
       isDraftReady: draftReadyRoom === selectedSender,
       draftPickerPending: gmailInbound.pickerPending,
@@ -1515,6 +1519,13 @@ export function useMailApp() {
       contactMemberKey: contactGroups.contactMemberKey, loadContactGroups: contactGroups.loadContactGroups, loadContactMembers: contactGroups.loadContactMembers, searchContacts: contactGroups.searchContacts, loadContactCandidates: contactGroups.loadContactCandidates,
       createContactGroup: contactGroups.createContactGroup, renameContactGroup: contactGroups.renameContactGroup, deleteContactGroup: contactGroups.deleteContactGroup, modifyContactMembers: contactGroups.modifyContactMembers,
       handleSend, addReplyAttachments, removeReplyAttachment, searchServerSide, runConfirmedAction, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
+      // トーストの「再試行」：トーストを消して、失敗した読み込みをもう一度行う
+      retryErrorToast: () => {
+        const retry = errorToastRetry;
+        if (errorToastTimerRef.current) clearTimeout(errorToastTimerRef.current);
+        setErrorToast(null); setErrorToastRetry(null);
+        retry?.();
+      },
       openChat, handleLoadMoreChats, retryLoadMoreChats, handleLoadMoreMessage, safeBack, backToChatList, exitChat, closeChat, exitAfterAction, enterSelectionMode, executeBatchMove,
 
       setChatCacheLimit,

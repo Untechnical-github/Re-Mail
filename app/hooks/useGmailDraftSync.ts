@@ -12,6 +12,7 @@ import { loadDraft, saveDraft, updateDraftLink, draftRooms, markPendingCreate, h
 import { EMPTY_LINK, draftFingerprint, normalizedFingerprint, hasUnsavedChanges, planDraftSave, planCarriedLink, isDefaultContent, fitsKeepalive, isRetryableSaveStatus, isSentLeftover, sentMarkOf, SAVE_RETRY_DELAYS_MS, type DraftContent, type GmailDraftLink, type SentMark } from "../lib/gmailDrafts";
 import { makeMessageId } from "../lib/sendVerify";
 import { logWarn } from "../lib/safeLog";
+import { loadFailed, RETRY } from "../lib/loadRetry";
 import type { Attachment, CarriedDraft } from "./useDrafts";
 import type { OutgoingContent, PreparedOutgoing } from "./useSend";
 
@@ -21,9 +22,12 @@ export type DraftNotice = { text: string; actionLabel?: string; onAction?: () =>
 type PrepareFn = (c: OutgoingContent, opts?: { noFetch?: boolean; truncate?: boolean }) => Promise<PreparedOutgoing>;
 
 // 入力欄の近くに小さく出す知らせ（トーストは出さない）。2026-12-27 本人指示で「下書きの保存に失敗しました」の1つだけにした（2026-12-28 本人指示で「下書きを保存できませんでした」に）。
-// 署名と差出人の設定・下書きの添付が読めないときは知らせずに読めるまで読み直す。25MB は入れるときに止め、長すぎる本文は末尾を切って保存する。
+// 署名と差出人の設定・下書きの添付が読めないときは繰り返さず、「〇〇の読み込みに失敗しました」と「再試行」を出す（2026-12-28 本人指示）。
+// 25MB は入れるときに止め、長すぎる本文は末尾を切って保存する。
 // Gmail で送信・削除されていたときは知らせない（送るときの確認で聞く）。ログインが切れていたらログイン画面へ移る（onUnauthorized）
 export const DRAFT_SAVE_FAILED = "下書きを保存できませんでした";
+// 読み込みに失敗した知らせ（再試行で保存をもう一度行う）
+const loadFailedNotice = (target: string, retry: () => void): DraftNotice => ({ text: loadFailed(target), actionLabel: RETRY, onAction: retry });
 
 // 1分止まったら保存する
 const IDLE_SAVE_MS = 60_000;
@@ -131,10 +135,9 @@ export function useGmailDraftSync({
     threadRef: link?.threadRef, fromAddress: link?.fromAddress,
   });
 
-  // untilLoaded は読めるまで読み直す（署名と差出人の設定・下書きの添付。間隔は最後の間隔〔3分〕のまま続ける）
-  const scheduleRetry = (room: string, untilLoaded = false) => {
+  const scheduleRetry = (room: string) => {
     const r = retryRef.current.get(room) || { count: 0, timer: null };
-    if (r.count >= SAVE_RETRY_DELAYS_MS.length && !untilLoaded) return;
+    if (r.count >= SAVE_RETRY_DELAYS_MS.length) return;
     if (r.timer) clearTimeout(r.timer);
     r.timer = setTimeout(() => { r.timer = null; void enqueue(room); }, SAVE_RETRY_DELAYS_MS[Math.min(r.count, SAVE_RETRY_DELAYS_MS.length - 1)]);
     r.count++;
@@ -167,10 +170,9 @@ export function useGmailDraftSync({
     }
     if (error === "DRAFT_CONFLICT") { onConflictRef.current?.(room); return; }
     if (error === "DRAFT_ATTACHMENTS_FAILED") {
-      // 知らせずに読めるまで読み直す。409 は、添付を取り出す Gmail の下書きがもう無い（読み直しても取れない）ので読み直さない
+      // 「添付の読み込みに失敗しました」と「再試行」。409 は、添付を取り出す Gmail の下書きがもう無い（読み直しても取れない）ので出さない
       // （その添付は入力欄に残り、送るときに「× で外して付け直して」と伝える：useSend.ts）
-      setNotice(room, null);
-      if (status !== 409) scheduleRetry(room, true);
+      setNotice(room, status === 409 ? null : loadFailedNotice("添付", () => { setNotice(room, null); void enqueue(room); }));
       return;
     }
     logWarn("draft.save.failed", { status: status ?? undefined, reason: reason || error });
@@ -220,10 +222,10 @@ export function useGmailDraftSync({
     const prep = await prepare(toOutgoing(room, c, link), { truncate: true });
     if (!prep.ok) {
       // 完成形にできないときは保存しない（署名・引用の欠けた下書きを Gmail に置かない）。
-      // 署名と差出人の設定は知らせずに読めるまで読み直す。25MB を超える分は入れるときに止めている（Gmail から読み込んだ下書きなどで超えていれば黙って保存しない）
-      setNotice(room, prep.kind === "noQuote" ? DRAFT_SAVE_FAILED : null);
-      if (prep.kind === "noSendAs") scheduleRetry(room, true);
-      else if (prep.kind === "noQuote") scheduleRetry(room);
+      // 署名と差出人の設定が読めなければ「署名・差出人の読み込みに失敗しました」と「再試行」。25MB を超える分は入れるときに止めている（Gmail から読み込んだ下書きなどで超えていれば黙って保存しない）
+      if (prep.kind === "noSendAs") setNotice(room, loadFailedNotice("署名・差出人", () => { setNotice(room, null); void enqueue(room); }));
+      else setNotice(room, prep.kind === "noQuote" ? DRAFT_SAVE_FAILED : null);
+      if (prep.kind === "noQuote") scheduleRetry(room);
       return;
     }
     // Message-ID は下書きごとに1つ決めて付ける（Gmail は保存・送信のときに付け替えるので、照合には使えない。§10.6）。

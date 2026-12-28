@@ -33,7 +33,7 @@ export function FindBar({ app, sticky }: { app: MailAppHook; sticky: boolean }) 
   const targets = findBarTargetsOf(draft);
   const boxes = findBarBoxesOf(draft);
 
-  // 本文を取る状況（2026-12-27 本人指示。取り直している間も「読み込み中」、取り直しても取れなければ「読み込めませんでした」と「再試行」）。
+  // 本文を取る状況（2026-12-27 本人指示。取り直している間も「読み込み中」、取り直しても取れなければ「本文の読み込みに失敗しました」と「再試行」）。
   // 上限で対象外の古いメールがあるだけのときは出さない（取りにいかないので「読み込み中」と出し続けないため）
   const st = computed.findBarBodyStatus;
 
@@ -73,7 +73,7 @@ export function FindBar({ app, sticky }: { app: MailAppHook; sticky: boolean }) 
         </IconButton>
       </div>
       {st.loading && <div role="status" className="mt-1 px-1 text-[11px] text-muted">{LOADING}</div>}
-      {st.failed && <div role="status"><LoadFailed className="mt-1 px-1 text-[11px] text-muted" onRetry={actions.retryFindBarBodies} /></div>}
+      {st.failed && <div role="status"><LoadFailed target="本文" className="mt-1 px-1 text-[11px] text-muted" onRetry={actions.retryFindBarBodies} /></div>}
       {/* 条件は値を出さず項目名と∨だけの PickField（hideValue）。320px 幅でも横3列のまま欄に収める（2026-12-23 本人指示）。場所に送信済みは無く、送ったメールは方向で選ぶ（検索・タブの条件と同じ） */}
       <div className="mt-2 grid grid-cols-3 gap-2">
         <PickField hideValue label="対象" value={findBarPickLabel(targets, FIND_BAR_TARGETS, t => FIND_BAR_TARGET_LABELS[t])} >
