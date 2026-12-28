@@ -67,7 +67,7 @@ export function useEmailModals({
     if (nextHtml !== html) {
       setEmailModal(prev => prev && prev.email.id === email.id && prev.htmlBody === html ? { ...prev, htmlBody: nextHtml } : prev);
     }
-    if (failed > 0) showErrorToast(`本文中の画像を${failed}枚表示できませんでした`, retryRefs.length > 0 ? () => { void loadInlineImages(email, nextHtml, retryRefs, accountParam); } : undefined);
+    if (failed > 0) showErrorToast(`本文中の画像${failed}枚の表示に失敗しました`, retryRefs.length > 0 ? () => { void loadInlineImages(email, nextHtml, retryRefs, accountParam); } : undefined);
   };
 
   // reuseHistory: リロード後の復元で、今の履歴の記録が開いたときに積んだもの（{ action: "modal" }）なら積み足さない（戻る1回で閉じる）
@@ -87,7 +87,7 @@ export function useEmailModals({
     await fillEmailBody(email);
   };
 
-  // 本文を取る。読めなければ少しあけて取り直し（lib/loadRetry.ts）、それでも読めなければ「読み込めませんでした」と「再試行」を出す。
+  // 本文を取る。読めなければ少しあけて取り直し（lib/loadRetry.ts）、それでも読めなければ「本文の読み込みに失敗しました」と「再試行」を出す。
   // 閉じた・別のメールを開いたら取り直さない
   const isShowing = (email: Email) => shownEmailId() === email.id;
   const fillEmailBody = async (email: Email) => {
@@ -166,7 +166,7 @@ export function useEmailModals({
   };
 
   const fillAttachmentModal = async (attachment: Parameters<typeof loadAttachmentBase64>[0]) => {
-    // 読めなければ少しあけて取り直す（lib/loadRetry.ts）。それでも読めなければプレビューに「読み込めませんでした」と「再試行」
+    // 読めなければ少しあけて取り直す（lib/loadRetry.ts）。それでも読めなければプレビューに「本文の読み込みに失敗しました」と「再試行」
     // （送信直後の自分のメールの添付＝attachmentId が無いものは取り直しても読めないので取り直さない）
     const base64 = await loadWithRetry(
       () => loadAttachmentBase64(attachment).catch(() => null),

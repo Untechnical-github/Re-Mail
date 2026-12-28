@@ -25,7 +25,7 @@ const statusOf = (r: ApiResult): ContactGroupsStatus =>
 // 失敗の文（次の行動を添える）
 // 読み込みの失敗の文（取り直しても読めなかったとき）。ログイン切れ・権限なしは空（ログイン画面で案内する）、People API が無効なら取り直しても直らないのでそう伝える
 const loadFailureMessage = (r: ApiResult, target: string): string =>
-  r.data?.error === "API_DISABLED" || r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING") ? failureMessage(r, "読め") : loadFailed(target);
+  r.data?.error === "API_DISABLED" || r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING") ? failureMessage(r, "読み込み") : loadFailed(target);
 // もう一度行っても同じ結果になる失敗か（API が無効・名前が重なる・使えない名前・ラベルが無い・人数の上限）
 const retryableFailure = (r: ApiResult): boolean =>
   !["API_DISABLED", "CONFLICT", "INVALID_NAME", "NOT_FOUND", "TOO_MANY"].includes(String(r.data?.error ?? ""));
@@ -38,7 +38,7 @@ const failureMessage = (r: ApiResult, doing: string): string => {
   if (r.data?.error === "INVALID_NAME") return "この名前は使えません";
   if (r.data?.error === "NOT_FOUND") return "このラベルが見つかりません";
   if (r.data?.error === "TOO_MANY") return `ラベルは${CONTACT_GROUP_MEMBER_LIMIT}人までです`;
-  return `${doing}ませんでした`;
+  return `${doing}に失敗しました`;
 };
 
 export function useContactGroups({ session, onRelogin }: {
@@ -132,7 +132,7 @@ export function useContactGroups({ session, onRelogin }: {
     if (r.ok && Array.isArray(r.data?.people)) return { ok: true, people: r.data.people as ContactPerson[] };
     logWarn("contacts.search", { status: r.status });
     noteFailure(account, r);
-    return { ok: false, message: failureMessage(r, "連絡先を検索でき") };
+    return { ok: false, message: failureMessage(r, "連絡先の検索") };
   };
 
   // 編集画面の候補（検索語が空のとき）。最近変えた連絡先から
@@ -161,7 +161,7 @@ export function useContactGroups({ session, onRelogin }: {
       const found = findGroupByName((await loadContactGroups(account, "normal", true)) || [], name);
       if (found) return { ok: true, group: found };
     }
-    return { ok: false, message: failureMessage(r, "ラベルを作れ") };
+    return { ok: false, message: failureMessage(r, "ラベルの作成") };
   };
 
   const renameContactGroup = async (account: string, groupId: string, rawName: string): Promise<ContactGroupResult> => {
@@ -180,7 +180,7 @@ export function useContactGroups({ session, onRelogin }: {
       const renamed = groupRenamed((await loadContactGroups(account, "normal", true)) || [], groupId, name);
       if (renamed) return { ok: true, group: renamed };
     } else if (r.status !== 401 && r.status !== 403) void loadContactGroups(account);
-    return { ok: false, message: failureMessage(r, "ラベルの名前を変えられ") };
+    return { ok: false, message: failureMessage(r, "ラベルの名前の変更") };
   };
 
   const deleteContactGroup = async (account: string, groupId: string): Promise<ContactGroupResult> => {
@@ -200,7 +200,7 @@ export function useContactGroups({ session, onRelogin }: {
         return { ok: true };
       }
     }
-    return { ok: false, message: failureMessage(r, "ラベルを削除でき"), retryable: retryableFailure(r) };
+    return { ok: false, message: failureMessage(r, "ラベルの削除"), retryable: retryableFailure(r) };
   };
 
   // メンバーの付け外し。終わったらメンバーと人数を読み直す（付け外しできなかった人があれば数を返す）
@@ -224,7 +224,7 @@ export function useContactGroups({ session, onRelogin }: {
         return { ok: true, skipped: 0 };
       }
     } else if (r.status !== 401 && r.status !== 403) void loadContactMembers(account, groupId, true);
-    return { ok: false, message: failureMessage(r, addAddresses.length ? "連絡先を作って足せ" : "メンバーを変えられ") };
+    return { ok: false, message: failureMessage(r, addAddresses.length ? "連絡先の作成と追加" : "メンバーの変更") };
   };
 
   return {

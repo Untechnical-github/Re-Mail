@@ -94,7 +94,7 @@ export function ComposeEditor(props: Props) {
         onFindKey: () => !!cbRef.current.onFindKey?.(),
         onTyping: () => setTyping(true),
       });
-      if (!ctrl.attach()) { cbRef.current.onError("入力欄を準備できませんでした", onLoad); return; }
+      if (!ctrl.attach()) { cbRef.current.onError("入力欄の準備に失敗しました", onLoad); return; }
       ctrlRef.current = ctrl;
       ctrl.setLight(!!lightRef.current);
       setReady(true);

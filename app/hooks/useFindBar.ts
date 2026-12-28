@@ -138,7 +138,7 @@ export function useFindBar({
     void loadBodies(bodyPending, { force: bodyRetryRef.current > 0 }).then(({ failed }) => {
       if (cancelled) return;
       if (failed.length === 0) { bodyRetryRef.current = 0; setBodyFailed(false); return; }
-      // 取れなかった分は少しあけて取り直す（5秒・15秒・30秒あと。それでも取れなければ「読み込めませんでした」と「再試行」）
+      // 取れなかった分は少しあけて取り直す（5秒・15秒・30秒あと。それでも取れなければ「本文の読み込みに失敗しました」と「再試行」）
       const delays = [5_000, 15_000, 30_000];
       if (bodyRetryRef.current >= delays.length) { setBodyFailed(true); return; }
       timer = setTimeout(() => { bodyRetryRef.current += 1; setBodyRetryTick(t => t + 1); }, delays[bodyRetryRef.current]);

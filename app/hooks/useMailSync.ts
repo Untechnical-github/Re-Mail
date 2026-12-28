@@ -162,7 +162,7 @@ export function useMailSync({
         setEmails(prev => applyFetched(prev));
       }
       setUnloadedIds(stillFailed);
-      // 取れなかった分は一覧の上の「読み込めませんでした」と「再試行」のまま（文のトーストは出さない。2026-12-27 本人指示）
+      // 取れなかった分は一覧の上の「メールの読み込みに失敗しました」と「再試行」のまま（文のトーストは出さない。2026-12-27 本人指示）
       return stillFailed;
     } finally {
       retryingUnloadedRef.current = false;

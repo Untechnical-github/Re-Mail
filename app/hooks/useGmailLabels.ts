@@ -92,7 +92,7 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
       }
       logWarn("labels.create", { status: res.status });
       return { ok: false, message: res.status === 401 ? reauth(account)
-        : "ラベルを作れませんでした" };
+        : "ラベルの作成に失敗しました" };
     } catch (e) {
       logWarn("labels.create", {}, e);
       // 作れたか分からない：一覧を読み直して確かめる（作れていればそれを使う。送り直さない）
@@ -100,7 +100,7 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
       const found = st.labels.find(l => l.type === "user" && l.name.toLowerCase() === name.toLowerCase());
       if (found) return { ok: true, label: found };
       // 作れていない・読み直せなかった（同じ名前で作り直しても重ならない）
-      return { ok: false, message: "ラベルを作れませんでした" };
+      return { ok: false, message: "ラベルの作成に失敗しました" };
     }
   };
 
@@ -149,7 +149,7 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
     return { ok: false, message: failed?.status === 401 && !partial ? reauth(account)
       : partial ? "一部のラベルの名前だけ変わりました"
       : failed?.status === 409 ? "同じ名前のラベルがすでにあります"
-      : "ラベルの名前を変えられませんでした" };
+      : "ラベルの名前の変更に失敗しました" };
   };
 
   const deleteLabel = async (account: string, labelId: string): Promise<LabelUpdateResult> => {
@@ -167,7 +167,7 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
       const st = await loadLabels(account);
       if (st.status === "ok" && !st.labels.some(l => l.id === labelId)) return { ok: true };
     }
-    return { ok: false, message: res?.status === 401 ? reauth(account) : "ラベルを削除できませんでした" };
+    return { ok: false, message: res?.status === 401 ? reauth(account) : "ラベルの削除に失敗しました" };
   };
 
   return { labelsByAccount: byAccount, loadLabels, createLabel, renameLabel, deleteLabel };

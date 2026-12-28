@@ -204,8 +204,8 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     if (r.members.length === 0 || r.noAddress > 0) {
       const labelName = contactGroupState?.groups.find(g => g.id === groupId)?.name || "ラベル";
       app.actions.showErrorToast(r.members.length === 0
-        ? `「${labelName}」はメールアドレスがないため追加できませんでした`
-        : `「${labelName}」の${r.noAddress}人はメールアドレスがないため追加できませんでした`);
+        ? `メールアドレスがないため、「${labelName}」の追加に失敗しました`
+        : `メールアドレスがないため、「${labelName}」の${r.noAddress}人の追加に失敗しました`);
     }
   };
 
@@ -228,7 +228,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       const contactName = contactNames[id.trim().toLowerCase()];
       return p?.name ? { address: p.address, name: p.name, role } : cur ? { ...cur, role } : contactName ? { address: id.trim(), name: contactName, role } : { address: id.trim(), role };
     }).filter((r): r is ComposeRecipient => !!r);
-    if (failed.length > 0) app.actions.showErrorToast(`${failed.length > 3 ? `${failed.slice(0, 3).join("、")}ほか${failed.length - 3}人` : failed.join("、")}はメールアドレスがないため追加できませんでした`);
+    if (failed.length > 0) app.actions.showErrorToast(`メールアドレスがないため、${failed.length > 3 ? `${failed.slice(0, 3).join("、")}ほか${failed.length - 3}人` : failed.join("、")}の追加に失敗しました`);
     return list;
   };
   const handleNext = () => {

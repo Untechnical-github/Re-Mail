@@ -255,7 +255,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const deleteFromList = async (account: string, id: string) => {
     const r = await app.actions.deleteFilter(account, id);
     if (r.ok || r.scope) return;
-    app.actions.showErrorToast("フィルターを削除できませんでした", () => { void deleteFromList(account, id); });
+    app.actions.showErrorToast("フィルターの削除に失敗しました", () => { void deleteFromList(account, id); });
   };
 
   // フィルターだけを保存する（編集は元のフィルターを消して作り直す）。保存できたら、実際に保存したフィルターを返す。
@@ -265,17 +265,17 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     let toSave = filter;
     if (newLabelSelected) {
       const r = await app.actions.createLabel(account, newLabelName);
-      if (!r.ok) { setSaveError(r.message ?? "ラベルを作れませんでした"); return null; }
+      if (!r.ok) { setSaveError(r.message ?? "ラベルの作成に失敗しました"); return null; }
       toSave = { ...filter, action: { ...filter.action, addLabelIds: (filter.action.addLabelIds || []).map(id => (id === "Label_0" ? r.label.id : id)) } };
     }
     if (editing) {
       const del = await app.actions.deleteFilter(editing.account, editing.filter.id);
       // 権限なしは文を出さない（ログイン画面で案内する。入力した条件はこのまま残る）
-      if (!del.ok) { if (!del.scope) setSaveError("保存できませんでした"); return null; }
+      if (!del.ok) { if (!del.scope) setSaveError("保存に失敗しました"); return null; }
     }
     const r = await app.actions.createFilters(account, [toSave]);
     if (r.failed > 0) {
-      if (!r.scope) setSaveError("保存できませんでした");
+      if (!r.scope) setSaveError("保存に失敗しました");
       return null;
     }
     return toSave;
@@ -284,7 +284,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   // 既存のメールへの適用（フィルターは保存済み。失敗したらトーストの「再試行」で同じメールへもう一度当てる）
   const applyToExisting = async (account: string, ids: string[], action: NewGmailFilter["action"]) => {
     const applied = await app.actions.applyToExistingMail(account, ids, action);
-    if (!applied.ok) app.actions.showErrorToast("既存のメールに適用できませんでした", () => { void applyToExisting(account, ids, action); });
+    if (!applied.ok) app.actions.showErrorToast("既存のメールへの適用に失敗しました", () => { void applyToExisting(account, ids, action); });
   };
 
   // 保存ボタン。トグルがオンで実行できるアクションなら、既存のメールを全件探してから
@@ -305,7 +305,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
           setSavePhase("searching");
           const found = await app.actions.searchExistingMail(account, filter.criteria, new AbortController().signal);
           if (!found.ok) {
-            setSaveError("既存のメールを検索できませんでした");
+            setSaveError("既存のメールの検索に失敗しました");
             return;
           }
           ids = found.ids;

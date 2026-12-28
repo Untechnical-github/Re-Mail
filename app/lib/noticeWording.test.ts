@@ -65,8 +65,8 @@ describe("下書きの通知文", () => {
   const sync = read("app/hooks/useGmailDraftSync.ts");
   const inbound = read("app/hooks/useGmailDraftInbound.ts");
   const drafts = read("app/hooks/useDrafts.ts");
-  it("入力欄の近くの知らせは「下書きを保存できませんでした」だけ", () => {
-    expect(sync).toContain('export const DRAFT_SAVE_FAILED = "下書きを保存できませんでした";');
+  it("入力欄の近くの知らせは「下書きの保存に失敗しました」だけ", () => {
+    expect(sync).toContain('export const DRAFT_SAVE_FAILED = "下書きの保存に失敗しました";');
     for (const old of ["Gmail に保存できていません", "ログインの有効期限", "25MBを超えるため", "本文が長すぎるため", "この下書きは Gmail で", "下書きの添付ファイルを取得できなかった", "Gmail の下書きにあった"]) {
       expect(sync).not.toContain(old);
     }
@@ -122,18 +122,25 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
   it("共通の文", () => {
     expect(TOTAL_SIZE_LIMIT).toBe("添付ファイルと本文中の画像は合わせて25MBまでです");
     expect(CONTACTS_UNAVAILABLE).toBe("Google コンタクトが使えません");
-    expect(gmailSyncFailed("スター")).toBe("スターを Gmail に反映できませんでした");
+    expect(gmailSyncFailed("スター")).toBe("スターの Gmail への反映に失敗しました");
   });
-  it("「〜に失敗しました」「可能性があります」「〜ため〜できませんでした」の古い形を使わない", () => {
-    const olds = ["に失敗しました", "可能性があります", "Gmail に断られました", "署名が長すぎます", "Google コンタクトが使えないため", "25MBを超えるため",
+  it("「〜できませんでした」「〜しませんでした」「可能性があります」などの古い形を使わない", () => {
+    const olds = ["可能性があります", "Gmail に断られました", "署名が長すぎます", "Google コンタクトが使えないため", "25MBを超えるため",
       "宛先がないため", "500件を超えるため", "正しくないものがあるため", "形が正しくないため", "形式で入力してください", "このメールは存在しません",
       "このラベルが見つかりませんでした", "人を超えるラベルは扱えません", "225文字を超えます", "で表せません", ">Gmail で表せない", "アドレスが分からない相手", "読み込めなかったため、転送していません"];
     for (const f of files) for (const old of olds) expect(code(f), `${f}: ${old}`).not.toContain(old);
   });
+  it("失敗は「〇〇に失敗しました」の形（「〇〇できませんでした」「〇〇しませんでした」を使わない。状態表示の「見つかりませんでした」は除く。2026-12-28 本人指示）", () => {
+    const more = ["app/components/ComposeEditor.tsx", "app/components/ui.tsx", "app/components/modals/TabEdit.tsx", "app/components/modals/ContactGroupSettings.tsx",
+      "app/hooks/useNotifications.ts", "app/hooks/useConfigs.ts", "app/hooks/useEmailModals.ts", "app/hooks/useDrafts.ts", "app/hooks/useChatArchive.ts",
+      "app/hooks/useGmailDraftInbound.ts", "app/lib/noticeText.ts", "app/lib/chatArchive.ts"];
+    for (const f of [...files, ...more]) expect(code(f), f).not.toMatch(/(でき|し|れ|せ)ませんでした|できなかった|戻せなかった/);
+    expect(code("app/hooks/useContactGroups.ts")).toContain("return `${doing}に失敗しました`;");
+  });
   it("送信・転送の失敗は操作名だけ変え、上限は「〜は〜までです」の形", () => {
     const send = code("app/hooks/useSend.ts");
-    expect(send).toContain(': `${label}できませんでした`');
-    expect(send).toContain('`添付ファイルの読み込みに失敗したため、${label}しませんでした`');
+    expect(send).toContain(': `${label}に失敗しました`');
+    expect(send).toContain('`添付ファイルの読み込みに失敗したため、${label}に失敗しました`');
     expect(send).toContain('r.status === 413 ? TOTAL_SIZE_LIMIT');
     expect(send).toContain('"宛先は500件までです"');
     // 直し方が要る例外は残す

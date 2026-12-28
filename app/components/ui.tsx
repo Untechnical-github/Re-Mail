@@ -451,7 +451,7 @@ export async function copyMessageBody(app: MailAppHook, msg: Email, onCopied?: (
   if (msg.partial) {
     const { loaded } = await app.actions.loadBodies([msg], { force: true });
     if (!loaded[0]) {
-      app.actions.showErrorToast("コピーできませんでした", () => { void copyMessageBody(app, msg, onCopied).then(ok => { if (ok) onCopied?.(); }); });
+      app.actions.showErrorToast("コピーに失敗しました", () => { void copyMessageBody(app, msg, onCopied).then(ok => { if (ok) onCopied?.(); }); });
       return false;
     }
     text = loaded[0].body || "";

@@ -162,7 +162,7 @@ export function useSend({
     }
     const message = r.reason === "unconfirmed"
       ? `${label}されていません。再送しますか？`
-      : `${label}できたか確認できませんでした。Gmail の送信済みを確認してから、必要なら再送してください。`;
+      : `${label}できたかの確認に失敗しました。Gmail の送信済みを確認してから、必要なら再送してください。`;
     setSendConfirm({
       message,
       resend: async () => {
@@ -224,19 +224,19 @@ export function useSend({
     const retry = onRetry && sendFailureRetryable(r) ? onRetry : undefined;
     if (r.status === 401) {
       void requestRelogin(account || session?.user?.email || "", "expired", { overlay: true }).then(shown => {
-        if (!shown) showErrorToast(`${label}できませんでした`, retry);
+        if (!shown) showErrorToast(`${label}に失敗しました`, retry);
       });
       return;
     }
     showErrorToast(
-      isRateLimitReason(r.gmailReason) || r.status === 429 ? `Gmail の利用上限に一時的に達したため${label}できませんでした`
-      : r.code === "DRAFT_ATTACHMENTS_FAILED" && r.status === 409 ? "Gmail の下書きにあった添付ファイルを取り出せないため、送信しませんでした。その添付を外すと送れます"
-      : r.code === "FORWARD_ATTACHMENTS_FAILED" || r.code === "DRAFT_ATTACHMENTS_FAILED" ? `添付ファイルの読み込みに失敗したため、${label}しませんでした`
+      isRateLimitReason(r.gmailReason) || r.status === 429 ? `Gmail の利用上限に一時的に達したため${label}に失敗しました`
+      : r.code === "DRAFT_ATTACHMENTS_FAILED" && r.status === 409 ? "Gmail の下書きにあった添付ファイルを取り出せないため、送信に失敗しました。その添付を外すと送れます"
+      : r.code === "FORWARD_ATTACHMENTS_FAILED" || r.code === "DRAFT_ATTACHMENTS_FAILED" ? `添付ファイルの読み込みに失敗したため、${label}に失敗しました`
       : r.status === 413 ? TOTAL_SIZE_LIMIT
       : r.code === "NO_RECIPIENTS" ? "宛先がありません"
       : r.code === "TOO_MANY_RECIPIENTS" ? "宛先は500件までです"
       : r.code === "INVALID_RECIPIENTS" ? "メールアドレスの形になっていない宛先があります"
-      : `${label}できませんでした`,
+      : `${label}に失敗しました`,
       retry,
     );
   };
@@ -291,7 +291,7 @@ export function useSend({
     if (v.kind === "sent") { onSent(v); return false; }
     if (v.kind === "conflict") {
       // 読み直しで、書き換えていない入力は最新の中身に入れ替わり、書き換えている入力には衝突の画面を出す
-      showErrorToast("この下書きは Gmail で書き換えられていたため、送信しませんでした");
+      showErrorToast("この下書きは Gmail で書き換えられていたため、送信に失敗しました");
       return true;
     }
     if (v.kind === "alreadySent") { showInfoToast("このメールはRe:Mail 以外から送信されました", 4000); onAlreadySent(); return false; }
@@ -319,7 +319,7 @@ export function useSend({
     setSendConfirm({
       message: v.kind === "askNew"
         ? "この下書きは別の場所で削除されたか、送信済みです。新しいメールとして送りますか？"
-        : "送信できたか確認できませんでした。Gmail の送信済みを確認してから、必要なら再送してください。",
+        : "送信できたかの確認に失敗しました。Gmail の送信済みを確認してから、必要なら再送してください。",
       actionLabel: v.kind === "askNew" ? "送る" : undefined,
       resend: async () => {
         setSendConfirm(null);
@@ -516,7 +516,7 @@ export function useSend({
       }
       // 送信中の印を外した後で読み直す（印があると refreshAccountNow がこのチャットを飛ばす）
       if (conflict) gmailDrafts.reportConflict(sentRoom);
-    } catch (error) { logError("send.reply", {}, error); showErrorToast("送信できませんでした"); } finally { sendingNowRef.current = false; setIsSending(false); }
+    } catch (error) { logError("send.reply", {}, error); showErrorToast("送信に失敗しました"); } finally { sendingNowRef.current = false; setIsSending(false); }
   };
 
   // メッセージを任意の宛先（既存のチャットに限らず、新規アドレスも含む）へ転送する。

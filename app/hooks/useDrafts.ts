@@ -132,7 +132,7 @@ export function useDrafts({
       void saveDraft(room, { subject: replySubject, html: composeHtml, images: composeImages, insertedSignature: insertedSignatureRef.current, replyToMessage, attachments: replyAttachments, recipients, recipientsBase, updatedAt: Date.now(), gmail }).then(ok => {
         if (!ok && !draftSaveFailedRef.current) {
           draftSaveFailedRef.current = true;
-          showErrorToast("入力中の内容を端末に保存できませんでした", () => { draftSaveFailedRef.current = false; setSaveRetryTick(t => t + 1); });
+          showErrorToast("入力中の内容の端末への保存に失敗しました", () => { draftSaveFailedRef.current = false; setSaveRetryTick(t => t + 1); });
         }
       });
     }, 300);

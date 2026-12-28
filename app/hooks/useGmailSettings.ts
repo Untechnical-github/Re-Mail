@@ -17,7 +17,7 @@ const failureMessage = (status: number, data: { error?: string; reason?: string 
   if (data?.error === "INVALID" && data.reason) return data.reason;
   if (data?.error === "SIGNATURE_TOO_LONG") return `署名は${SIGNATURE_MAX}文字までです`;
   if (data?.error === "INVALID_NAME") return "名前に改行は入れられません";
-  return "保存できませんでした";
+  return "保存に失敗しました";
 };
 const retryableFailure = (data: { error?: string } | null): boolean =>
   !["INVALID", "SIGNATURE_TOO_LONG", "INVALID_NAME"].includes(data?.error ?? "");

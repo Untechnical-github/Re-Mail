@@ -124,8 +124,8 @@ describe("chatMoveResultToast（チャットのアーカイブ・解除の結果
 
   it("受け付けなかった・探せなかった・途中で失敗したときは、できなかったことだけを伝える（件数・案内・括弧書きは出さない。2026-12-27 本人指示）", () => {
     for (const o of [{ moved: 2, failed: 1 }, { listFailed: true }, { errored: true, moved: 3 }]) {
-      expect(chatMoveResultToast("archive", r(o))).toEqual({ kind: "error", message: "アーカイブできなかったメールがあります" });
-      expect(chatMoveResultToast("unarchive", r(o))).toEqual({ kind: "error", message: "受信箱に戻せなかったメールがあります" });
+      expect(chatMoveResultToast("archive", r(o))).toEqual({ kind: "error", message: "一部のメールのアーカイブに失敗しました" });
+      expect(chatMoveResultToast("unarchive", r(o))).toEqual({ kind: "error", message: "一部のメールの受信箱への移動に失敗しました" });
     }
   });
 

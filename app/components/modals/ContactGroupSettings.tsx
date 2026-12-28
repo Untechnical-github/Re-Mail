@@ -138,7 +138,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     let groupId = group?.id || createdIdRef.current;
     if (!group && !groupId) {
       const r: ContactGroupResult = await app.actions.createContactGroup(account, name);
-      if (!r.ok || !r.group) { setBusy(false); setError(r.ok ? "ラベルを作れませんでした" : r.message); return; }
+      if (!r.ok || !r.group) { setBusy(false); setError(r.ok ? "ラベルの作成に失敗しました" : r.message); return; }
       groupId = r.group.id;
       createdIdRef.current = groupId;
     } else if (group && nameChanged && groupId) {
@@ -148,7 +148,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     if (groupId && changes.add.length + changes.remove.length + changes.addAddresses.length > 0) {
       const r = await app.actions.modifyContactMembers(account, groupId, changes.add, changes.remove, changes.addAddresses);
       if (!r.ok) { setBusy(false); setError(!group ? `ラベルは作りましたが、${r.message}` : nameChanged ? `名前は変わりましたが、${r.message}` : r.message); return; }
-      if (r.skipped) app.actions.showErrorToast(`${r.skipped}人は付け外しできませんでした`);
+      if (r.skipped) app.actions.showErrorToast(`${r.skipped}人の付け外しに失敗しました`);
     }
     setBusy(false);
     onClose();

@@ -134,7 +134,7 @@ export function addChatMoveResult(a: ChatMoveResult, b: ChatMoveResult): ChatMov
 // 件数・次の行動の案内・括弧書きは出さない（2026-12-27 本人指示）。上限で打ち切ったときは「◯件だけ」とだけ伝える
 export function chatMoveResultToast(mode: "archive" | "unarchive", r: ChatMoveResult): { kind: "error" | "info"; message: string } | null {
   if (r.failed > 0 || r.listFailed || r.errored) {
-    return { kind: "error", message: mode === "archive" ? "アーカイブできなかったメールがあります" : "受信箱に戻せなかったメールがあります" };
+    return { kind: "error", message: mode === "archive" ? "一部のメールのアーカイブに失敗しました" : "一部のメールの受信箱への移動に失敗しました" };
   }
   if (r.truncated) {
     return { kind: "info", message: mode === "archive" ? `${MAX_CHAT_ARCHIVE_IDS}件アーカイブしました` : `${MAX_CHAT_ARCHIVE_IDS}件受信箱に戻しました` };

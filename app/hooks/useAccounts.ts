@@ -53,7 +53,7 @@ export function useAccounts({
       if ((updated?.user?.email || "").toLowerCase() !== next.toLowerCase()) throw new Error("switch failed");
     } catch (e) {
       logError("accounts.logoutOne", {}, e);
-      showErrorToast("ログアウトできませんでした", () => { void logoutAccount(account); });
+      showErrorToast("ログアウトに失敗しました", () => { void logoutAccount(account); });
       return;
     }
     // ログアウトしたアカウントの端末のデータ（添付・ピン留めの中身・下書き）だけを消し、残りのアカウントの分は残す
@@ -75,7 +75,7 @@ export function useAccounts({
       if (!res.ok) throw new Error(`status ${res.status}`);
     } catch (e) {
       logError("accounts.logoutAll", {}, e);
-      showErrorToast("ログアウトできませんでした", () => { void logoutAll(); });
+      showErrorToast("ログアウトに失敗しました", () => { void logoutAll(); });
       return;
     }
     // ログアウトの前に、この端末の新着通知を止め、端末に残したメールの中身・下書き・添付を消す（共有の PC で次の人に見られないように）
@@ -117,7 +117,7 @@ export function useAccounts({
     await clearAccountDeviceData(accountEmail);
     try {
       const res = await fetch(`/api/accounts?account_email=${encodeURIComponent(accountEmail)}`, { method: "DELETE" });
-      if (!res.ok) showErrorToast("ログアウトできませんでした", () => { void unlinkAccount(accountEmail); });
+      if (!res.ok) showErrorToast("ログアウトに失敗しました", () => { void unlinkAccount(accountEmail); });
     } catch (e) {
       logError("accounts.unlink", {}, e);
       // 外せたか分からない：連携の一覧を読み直して確かめる（外れていれば何も出さない。読み直せなければ失敗として伝える）
@@ -127,7 +127,7 @@ export function useAccounts({
           return Array.isArray(list) && accountUnlinked(list, accountEmail);
         })
         .catch(() => false);
-      if (!unlinked) showErrorToast("ログアウトできませんでした", () => { void unlinkAccount(accountEmail); });
+      if (!unlinked) showErrorToast("ログアウトに失敗しました", () => { void unlinkAccount(accountEmail); });
     }
   };
 
