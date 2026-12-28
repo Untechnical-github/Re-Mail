@@ -105,7 +105,6 @@ export function useDrafts({
         return;
       }
       // 移り先にも書きかけがあるときは、どちらも消さずに残す（入力を失わない）
-      if (carry) showErrorToast("入力中の内容は元のチャットに残しました");
       setReplySubject(d?.subject || "");
       insertedSignatureRef.current = d?.insertedSignature ?? null;
       loadCompose(d?.html || "", d?.images || []);

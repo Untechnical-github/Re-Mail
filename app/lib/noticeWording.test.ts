@@ -133,7 +133,7 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
   it("送信・転送の失敗は操作名だけ変え、上限は「〜は〜までです」の形", () => {
     const send = code("app/hooks/useSend.ts");
     expect(send).toContain(': `${label}できませんでした`');
-    expect(send).toContain('`添付ファイルを読み込めなかったため、${label}しませんでした`');
+    expect(send).toContain('`添付ファイルの読み込みに失敗したため、${label}しませんでした`');
     expect(send).toContain('r.status === 413 ? TOTAL_SIZE_LIMIT');
     expect(send).toContain('"宛先は500件までです"');
     // 直し方が要る例外は残す
