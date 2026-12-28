@@ -280,7 +280,7 @@ export function useGmailDraftInbound({
     if (!local) return;
     // 判断したあとに打った分があれば、書き換えていたものとして扱う（入力を消さない）
     if (v.dirty || normalizedFingerprint(local.content) !== nfp) { await keepInput(v.room, local); return; }
-    // 送信済みに同じメールがあるときだけ「別の場所から送信されました」と伝える（照合は宛先・件名・本文の冒頭。削除なら伝えず入力欄だけ空にする）
+    // 送信済みに同じメールがあるときだけ「Re:Mail 以外から送信されました」と伝える（照合は宛先・件名・本文の冒頭。削除なら伝えず入力欄だけ空にする）
     const c = local.content;
     const list = c.recipients ?? (() => { const p = latest.current.partnerRecipient(v.room as RoomKeyStr); return p ? [p] : []; })();
     const h = headersOf(list);
@@ -301,7 +301,7 @@ export function useGmailDraftInbound({
     if (now && normalizedFingerprint(now.content) !== nfp) { await keepInput(v.room, now); return; }
     core.sentRef.current.set(v.room, sentMarkOf(c));
     await resetInput(v.room);
-    if (sent) showInfoToast("このメールは別の場所から送信されました", 4000);
+    if (sent) showInfoToast("このメールはRe:Mail 以外から送信されました", 4000);
   };
   // 入力欄を既定に戻し、端末の下書きを消す
   const resetInput = async (room: string) => {
