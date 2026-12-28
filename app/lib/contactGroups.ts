@@ -153,7 +153,7 @@ export function membersToAdd(members: readonly ContactPerson[], isSelected: (add
   const out: ContactPerson[] = [];
   for (const m of members) {
     const key = m.address.toLowerCase();
-    if (mine.has(key) || seen.has(key) || isSelected(m.address)) continue;
+    if (!isValidRecipientAddress(m.address) || mine.has(key) || seen.has(key) || isSelected(m.address)) continue;
     seen.add(key);
     out.push(m);
   }

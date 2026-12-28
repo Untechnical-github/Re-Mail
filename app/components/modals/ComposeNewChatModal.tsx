@@ -8,7 +8,7 @@ import type { RoomKeyStr } from "../../lib/roomKey";
 import { TOTAL_SIZE_LIMIT } from "../../lib/noticeText";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
-import { ROLE_SHORT, MAX_RECIPIENTS, originalParticipants, uniqueContactsByAddress, pickChatTarget, needsPresetRecipients, recipientsKey, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
+import { ROLE_SHORT, MAX_RECIPIENTS, originalParticipants, uniqueContactsByAddress, pickChatTarget, needsPresetRecipients, recipientsKey, isValidRecipientAddress, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
 import { contactGroupCheckState, membersToAdd, type ContactPerson } from "../../lib/contactGroups";
 import type { AccountContactGroups, ContactMembersResult } from "../../hooks/useContactGroups";
 
@@ -118,7 +118,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const [selected, setSelected] = useState<string[]>(() => isRecipients ? initialRecipients.map(currentIdOf) : ((modal?.targets as string[]) || []));
 
 
-  const isValidEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+  const isValidEmail = isValidRecipientAddress;
 
   // コンタクトのラベルから入れた人の名前（アドレスの小文字 → 名前）。チャットの無い相手の表示と宛先の名前に使う
   const [contactNames, setContactNames] = useState<Record<string, string>>({});
@@ -133,7 +133,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   // 候補は差出人のアカウントのものだけを表示する（差出人を切り替えると候補も切り替わる）。
   // 宛先を選ぶときは、今の宛先もチェック済みで出す
   // 作成では、選んだ差出人（自分のアドレス）のチャットだけを候補にする（別のアドレスのチャットを開いて差出人が変わらないように）
-  const accountContacts = contactDirectory.filter(c => c.accountEmail === account && (!isCreate || c.ownAddress === fromAddress));
+  const accountContacts = contactDirectory.filter(c => c.accountEmail === account && isValidRecipientAddress(c.address) && (!isCreate || c.ownAddress === fromAddress));
   // 転送・宛先の追加は自分のアドレス（タブ）で絞らないので、同じ相手がタブの数だけ出ないようアドレスごとに1件にする（作成は自分のアドレスで絞っているのでそのまま）。
   // 選んだ相手と同じアドレスの別のタブのチャットも出さない
   const availableContacts = isCreate ? accountContacts : uniqueContactsByAddress(accountContacts);

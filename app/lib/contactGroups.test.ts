@@ -118,6 +118,7 @@ describe("作成画面でラベルを選ぶ", () => {
     const selected = new Set(["b@example.com"]);
     expect(membersToAdd(members, a => selected.has(a.toLowerCase()), ["ME@example.com"]).map(m => m.address)).toEqual(["a@example.com"]);
     expect(membersToAdd(members, () => false, [])).toHaveLength(3);
+    expect(membersToAdd([person("1", "bad address"), person("2", "ok@example.com")], () => false, []).map(m => m.address)).toEqual(["ok@example.com"]);
   });
   it("チェックの状態：読み終えていない・自分だけなら none、全員なら all、一部なら some", () => {
     expect(contactGroupCheckState(undefined, () => true, [])).toBe("none");
