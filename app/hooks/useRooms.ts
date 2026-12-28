@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Session } from "next-auth";
 import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
-import { groupEmailsByOwnAddress, mergeAccountGroups, groupMemberAddresses, roomPartner, isOwnMail, isAutoGroupKey, autoGroupParticipants, autoGroupAddressesFromKey, autoGroupName, type Participant } from "../lib/groupEmails";
+import { groupEmailsByOwnAddress, localRoomOfEmail, mergeAccountGroups, groupMemberAddresses, roomPartner, isOwnMail, isAutoGroupKey, autoGroupParticipants, autoGroupAddressesFromKey, autoGroupName, type Participant } from "../lib/groupEmails";
 import { type OwnAddressBook, assignOwnAddresses, ownAddressList, buildOwnAddressBook, receivingAddresses, participantSelfAddresses } from "../lib/ownAddresses";
-import { type LocalKey, type RoomKeyStr, decodeRoomKey, keysOf } from "../lib/roomKey";
+import { type LocalKey, type RoomKeyStr, decodeRoomKey, encodeRoomKey, keysOf } from "../lib/roomKey";
 import { mailIdentity } from "../lib/historySync";
 
 export function useRooms({
@@ -57,23 +57,29 @@ export function useRooms({
   // 絞り込んでから渡す（絞り込まないと、他アカウント宛のメールまでこのアカウントの相手名で
   // 誤ってグルーピングされてしまう）。accountId未設定（導入前のデータ・送信直後のローカルfake等）は
   // メインアカウント名義として扱う
+  // 1アカウント分のチャットの設定（ローカルキー）と、そのアカウントのメール。アカウントはメールの accountId と大文字小文字を問わず合わせる（mailIdentity と同じ）
+  const localConfigsOf = (accountEmail: string): Record<LocalKey, ChatConfig> => {
+    const localChatConfigs: Record<LocalKey, ChatConfig> = {} as Record<LocalKey, ChatConfig>;
+    keysOf(chatConfigs).forEach(key => {
+      try {
+        const decoded = decodeRoomKey(key);
+        if (decoded.accountEmail === accountEmail) localChatConfigs[decoded.localKey] = chatConfigs[key];
+      } catch { /* 複合roomKeyでない古いデータ（移行前の残り等）は無視する */ }
+    });
+    return localChatConfigs;
+  };
+  const isAccountOf = (e: Email, accountEmail: string): boolean =>
+    (e.accountId || session?.user?.email || "").trim().toLowerCase() === accountEmail.trim().toLowerCase();
   const groupedEmails = useMemo(() => {
     const myEmail = session?.user?.email || "";
     const accounts = [myEmail, ...linkedAccounts];
     const perAccountGroups = accounts.map(accountEmail => {
-      const localChatConfigs: Record<LocalKey, ChatConfig> = {} as Record<LocalKey, ChatConfig>;
-      keysOf(chatConfigs).forEach(key => {
-        try {
-          const decoded = decodeRoomKey(key);
-          if (decoded.accountEmail === accountEmail) localChatConfigs[decoded.localKey] = chatConfigs[key];
-        } catch { /* 複合roomKeyでない古いデータ（移行前の残り等）は無視する */ }
-      });
-      const accountEmails = allUniqueEmails.filter(e => (e.accountId || myEmail) === accountEmail);
+      const accountEmails = allUniqueEmails.filter(e => isAccountOf(e, accountEmail));
       // 自分のアドレスごとに分ける（主アドレスのチャットのキーは今までと同じ）
-      return { accountEmail, groups: groupEmailsByOwnAddress(accountEmails, accountEmail, bookOf(accountEmail), localChatConfigs) };
+      return { accountEmail, groups: groupEmailsByOwnAddress(accountEmails, accountEmail, bookOf(accountEmail), localConfigsOf(accountEmail)) };
     });
     return mergeAccountGroups(perAccountGroups);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- bookOf は ownBooks から引くだけ（描画ごとに作り直されるため入れない）
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bookOf・localConfigsOf・isAccountOf は ownBooks・chatConfigs・session から引くだけ（描画ごとに作り直されるため入れない）
   }, [allUniqueEmails, session, chatConfigs, linkedAccounts, ownBooks]);
 
   // 自動で作ったグループ（ローカルキーが auto:）の参加者。そのグループのメール（どれも同じ組み合わせ）から求める。
@@ -147,6 +153,16 @@ export function useRooms({
   }, [groupedEmails, session]);
   const sessionEmail = session?.user?.email || "";
   const roomOfEmail = useCallback((e: Email): RoomKeyStr | undefined => roomByIdentity.get(mailIdentity(e, sessionEmail)), [roomByIdentity, sessionEmail]);
+  // 読み込み済みのチャットに無いメール（検索で見つけた古いメールなど）も含めて、そのメールのチャットを決める。
+  // 無ければチャットへの分け方と同じ判定（groupEmails.ts の localRoomOfEmail）で相手を決める。どのアカウントのメールでもなければ undefined
+  const resolveRoomOfEmail = (e: Email): RoomKeyStr | undefined => {
+    const known = roomOfEmail(e);
+    if (known) return known;
+    const accountEmail = [sessionEmail, ...linkedAccounts].find(a => a && isAccountOf(e, a));
+    if (!accountEmail) return undefined;
+    const local = localRoomOfEmail(e, allUniqueEmails.filter(m => isAccountOf(m, accountEmail)), accountEmail, bookOf(accountEmail), localConfigsOf(accountEmail));
+    return local ? encodeRoomKey(accountEmail, local) : undefined;
+  };
 
   const groupedEmailsRef = useRef(groupedEmails);
   useEffect(() => { groupedEmailsRef.current = groupedEmails; }, [groupedEmails]);
@@ -233,5 +249,5 @@ export function useRooms({
     return pools;
   }, [roomConfigs, groupedEmails]);
 
-  return { roomConfigs, getGroupMembers, roomDisplayName, ownAddressOfEmail, ownContextOf, groupedEmails, groupedEmailsRef, emailRoomMap, roomOfEmail, resolveMessageAccountEmail, getRoomPartner, getRoomRecipient, getRoomAddress, contactDirectory, groupReplyPools };
+  return { roomConfigs, getGroupMembers, roomDisplayName, ownAddressOfEmail, ownContextOf, groupedEmails, groupedEmailsRef, emailRoomMap, roomOfEmail, resolveRoomOfEmail, resolveMessageAccountEmail, getRoomPartner, getRoomRecipient, getRoomAddress, contactDirectory, groupReplyPools };
 }

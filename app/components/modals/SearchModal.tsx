@@ -475,6 +475,14 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     app.actions.openSearchResult(email, room, hlWord, field, navPage && !app.state.isMobile, action);
   };
 
+  // メールの結果のタップ。読み込み済みのチャットに無いメール（検索で見つけた古いメールなど）も、チャットへの分け方と同じ判定で
+  // 相手のチャットを決めて開く（useRooms の resolveRoomOfEmail）。決まらない（どのアカウントのメールでもない）ときはメールだけ開く
+  const openEmailResult = (room: RoomKeyStr | undefined, email: Email, field: "subject" | "body") => {
+    const target = room ?? app.computed.resolveRoomOfEmail(email);
+    if (target) handleJumpToMessage(target, email, field);
+    else app.actions.openSearchResult(email, null, hlWord, field, navPage && !app.state.isMobile);
+  };
+
   // 選んだものの種類（チャットかメール。最初に選んだ種類で固定し、もう一方のチェックは押せない）
   const kind = selectionKind(selectedRooms.size, selected.size);
   // 選択の仕組みは一覧・トークと同じ（selectionInput.ts。画面の幅ではなくマウスの有無で決める。2026-12-21）。
@@ -577,7 +585,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       {selectInput.avatarCheck && <Avatar name={info?.label || email.from.split("<")[0].replace(/"/g, "").trim() || "Unknown"} selected={isSel} className="w-10 h-10 text-sm" />}
       <button
         aria-pressed={kind !== null ? isSel : undefined}
-        onClick={rowClick(toggle, () => { if (room) handleJumpToMessage(room, email, field); })}
+        onClick={rowClick(toggle, () => openEmailResult(room, email, field))}
         className="flex-1 min-w-0 text-left"
       >
         <div className="font-bold text-sm text-fg truncate">
@@ -696,8 +704,10 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const forwardOne = () => { if (oneMail) setForwardMsg(oneMail); };
   const replyOne = () => {
     if (!oneMail) return;
-    const room = emailRoomMap.get(mailIdentity(oneMail, mainEmail));
-    if (!room) { app.actions.showErrorToast("このメールのチャットが見つかりません"); return; }
+    // 読み込み済みのチャットに無いメール（検索で見つけた古いメールなど）も、チャットへの分け方と同じ判定で相手のチャットを決める。
+    // 決まらないのはどのアカウントのメールでもないときだけ（検索はアカウントのメールしか出さない）
+    const room = app.computed.resolveRoomOfEmail(oneMail);
+    if (!room) return;
     app.actions.setPendingReply({ room, msg: oneMail });
     handleJumpToMessage(room, oneMail, "subject", true); // 返信はチャットの入力欄で書くので、設定に関わらずチャットへ移動する
   };

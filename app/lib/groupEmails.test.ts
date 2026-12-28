@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { groupEmailsByOwnAddress, groupEmailsByRoom, mergeAccountGroups, mailPartnerOf, roomPartner, normalizeAliasReceived, participantsOf, autoGroupKey, isAutoGroupKey } from "./groupEmails";
+import { groupEmailsByOwnAddress, localRoomOfEmail, groupEmailsByRoom, mergeAccountGroups, mailPartnerOf, roomPartner, normalizeAliasReceived, participantsOf, autoGroupKey, isAutoGroupKey } from "./groupEmails";
 import { Email } from "../types/email";
 import { buildOwnAddressBook, participantSelfAddresses } from "./ownAddresses";
 import { ChatConfig } from "../types/mail";
@@ -537,5 +537,36 @@ describe("グループの自動作成（参加者の組み合わせ）", () => {
     expect(at(groups, AB)).toEqual(["1"]);
     expect(keysOfGroups(groups)).toEqual([AB]);
     expect(groupEmailsByOwnAddress([], ME, buildOwnAddressBook(ME, null), saved)[asLocalKey(AB)]).toEqual([]);
+  });
+});
+
+describe("localRoomOfEmail：読み込み済みのチャットに無いメールのチャット", () => {
+  const book = buildOwnAddressBook(ME, [{ sendAsEmail: ME, canSend: true }], []);
+  const none = {} as Record<LocalKey, ChatConfig>;
+  const loaded = [mkEmail({ id: "n1", from: "田中 <tanaka@example.com>", date: "2026-12-01T00:00:00.000Z" })];
+
+  it("同じ相手の古い受信メールは、読み込み済みの相手のチャットに入る（表示名が違っても同じアドレスなら同じチャット）", () => {
+    const old = mkEmail({ id: "o1", from: "田中太郎 <tanaka@example.com>", date: "2020-01-01T00:00:00.000Z" });
+    expect(localRoomOfEmail(old, loaded, ME, book, none)).toBe("田中");
+  });
+
+  it("読み込み済みにいない相手は、チャットへの分け方と同じ名前の新しいチャットになる", () => {
+    const old = mkEmail({ id: "o2", from: "佐藤 <sato@example.com>" });
+    expect(localRoomOfEmail(old, loaded, ME, book, none)).toBe("佐藤");
+  });
+
+  it("自分が送った古いメールは宛先の相手のチャットに入る", () => {
+    const old = mkEmail({ id: "o3", from: ME, to: "tanaka@example.com", labelIds: ["SENT"] });
+    expect(localRoomOfEmail(old, loaded, ME, book, none)).toBe("田中");
+  });
+
+  it("読み込み済みに同じ ID があっても二重にせず、そのチャットを返す", () => {
+    expect(localRoomOfEmail(loaded[0], loaded, ME, book, none)).toBe("田中");
+  });
+
+  it("グループのメンバーと参加者が同じメールは、最後に見つけたグループのチャット（roomOfEmail と同じ）", () => {
+    const cfg = { [asLocalKey("group:g1")]: { isGroup: true, groupMembers: ["田中", "佐藤"], groupMemberAddresses: ["tanaka@example.com", "sato@example.com"] } } as unknown as Record<LocalKey, ChatConfig>;
+    const old = mkEmail({ id: "o4", from: "田中 <tanaka@example.com>", to: `${ME}, sato@example.com` });
+    expect(localRoomOfEmail(old, loaded, ME, book, cfg)).toBe("group:g1");
   });
 });

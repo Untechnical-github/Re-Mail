@@ -892,7 +892,7 @@ export function useMailApp() {
   // ルームの計算（チャットへの分け方・メッセージのルームとアカウント・相手・宛先の候補）は useRooms.ts
   const {
     roomConfigs, getGroupMembers, roomDisplayName,
-    ownAddressOfEmail, ownContextOf, groupedEmails, groupedEmailsRef, emailRoomMap, roomOfEmail, resolveMessageAccountEmail, getRoomPartner, getRoomRecipient, getRoomAddress, contactDirectory, groupReplyPools,
+    ownAddressOfEmail, ownContextOf, groupedEmails, groupedEmailsRef, emailRoomMap, roomOfEmail, resolveRoomOfEmail, resolveMessageAccountEmail, getRoomPartner, getRoomRecipient, getRoomAddress, contactDirectory, groupReplyPools,
   } = useRooms({ session, chatConfigs, allUniqueEmails, linkedAccounts, ownBooks });
   // 画面とこの先のフックは、自動で作ったグループを重ねた設定（roomConfigs）を見る。保存の重ね合わせ（updateChatConfig）も
   // chatConfigsRef を元にするので、自動のグループを名前変更・ピン留めしたときは、グループとしての値ごと保存される
@@ -1543,7 +1543,7 @@ export function useMailApp() {
       addComposeRecipients, setComposeRecipients, removeComposeRecipient, setComposeRecipientRole, registerPlusAlias, chooseReplyTarget, setPendingReply, setComposeDialog, setComposeActive, myAddressesFor, partnerRecipient, showErrorToast, showInfoToast, getRoomAddress, getGroupMembers,
       recipientForRoom: (room: RoomKeyStr): ComposeRecipient | null => partnerRecipient(room),
     },
-    computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, tabEmailFilter, customTabPendingCount: customTabPending.length, customTabPendingCountFor: (chatTab: string) => customTabPendingOf(chatTab).length, pinnedChats, nameChangedChats, starredMsgsInChat, importantMsgsInChat, labelBandInChat, contactDirectory, groupReplyPools, findBarMatches, findBarBodyStatus, emailRoomMap, roomOfEmail },
+    computed: { sendFrom: getSendFrom(selectedSender), allUniqueEmails, groupedEmails, senderList, senderListForTab: (tab: string) => allTabsSenderList.filter(r => isRoomVisibleIn(tab, r)), starredSenderList: starredSenderList.filter(isRoomVisible), listForChatTab, tabEmailFilter, customTabPendingCount: customTabPending.length, customTabPendingCountFor: (chatTab: string) => customTabPendingOf(chatTab).length, pinnedChats, nameChangedChats, starredMsgsInChat, importantMsgsInChat, labelBandInChat, contactDirectory, groupReplyPools, findBarMatches, findBarBodyStatus, emailRoomMap, roomOfEmail, resolveRoomOfEmail },
     refs: { hasPushedSelectRef, activeLoadRef, searchTimeoutRef, editorApiRef }
   };
 }

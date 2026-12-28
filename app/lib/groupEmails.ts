@@ -404,6 +404,22 @@ export function groupEmailsByOwnAddress(
   return out as Record<LocalKey, Email[]>;
 }
 
+// 読み込み済みのチャットに無いメール（検索で見つけた古いメールなど）が入るチャットのローカルキー。
+// チャットへの分け方と同じ判定にするため、そのアカウントの読み込み済みメールにこのメールを足して groupEmailsByOwnAddress で分け直す。
+// 1通が複数のチャットに入るとき（送ったメール・グループのメール）は、最後に見つけたチャット（useRooms の roomOfEmail と同じ）
+export function localRoomOfEmail(
+  email: Email,
+  accountEmails: Email[],
+  accountEmail: string,
+  book: OwnAddressBook,
+  chatConfigs: Record<LocalKey, ChatConfig>,
+): LocalKey | undefined {
+  const groups = groupEmailsByOwnAddress([...accountEmails.filter(e => e.id !== email.id), email], accountEmail, book, chatConfigs);
+  let found: LocalKey | undefined;
+  keysOf(groups).forEach(key => { if (groups[key].some(e => e.id === email.id)) found = key; });
+  return found;
+}
+
 // 複数アカウント分の groupEmailsByRoom の結果を、1つのroomKey空間へマージする。
 // 各アカウントの結果をそのアカウントの encodeRoomKey で複合キー化してから合体するため、
 // 別アカウントに同姓同名の相手がいてもキーが異なり、衝突・混在しない
