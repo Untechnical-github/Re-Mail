@@ -1339,7 +1339,7 @@ export function useMailApp() {
   const gmailInbound = useGmailDraftInbound({
     gmailDrafts, settingsReady: accountSettingsLoaded, selectedSender, draftReadyRoom, emailsRef, resolveDirectRoom, addDraftChat, partnerRecipient, draftOwnAddress,
     setReplySubject, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError, loadCompose, insertedSignatureRef,
-    setComposeDialog, showInfoToast, showErrorToast, isMailReady: () => hasLoadedOnceRef.current, isEditorReady: () => !!editorApiRef.current,
+    setComposeDialog, showErrorToast, isMailReady: () => hasLoadedOnceRef.current, isEditorReady: () => !!editorApiRef.current,
     composeActive, composeDialogOpen: !!composeDialog,
   });
   useEffect(() => { draftSyncResultRef.current = gmailInbound.onSyncResult; });
