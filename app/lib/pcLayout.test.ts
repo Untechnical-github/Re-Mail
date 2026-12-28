@@ -32,10 +32,10 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
     expect(pc).not.toContain("border-b");
   });
 
-  it("PCの設定の最初の画面（ヘッダー無し）だけ一覧を中央に寄せる", () => {
+  it("PCの設定の最初の画面（ヘッダー無し）の一覧は中央に寄せない（2026-12-28 本人指示）", () => {
     const settings = read("app/components/modals/SettingsModal.tsx");
-    expect(settings).toContain('useContext(SheetNavContext)?.columnHeader === "none"');
-    expect(settings).toContain('"my-auto w-full max-w-md mx-auto"');
+    expect(settings).not.toContain("my-auto");
+    expect(settings).not.toContain("max-w-md mx-auto");
   });
 
   it("右隣の画面はヘッダー無し、2つ右隣はヘッダーと＜で、右端まで広げる", () => {

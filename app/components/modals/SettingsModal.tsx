@@ -205,7 +205,6 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   const reauth = (app.state.reauthNeededAccounts as string[]) || [];
   const onBack = stack.length > 1 ? back : undefined;
   // PC の新しいUIの最初の画面（ヘッダーなし）だけ、一覧を縦横とも中央に寄せる（2026-12-18 本人指示）
-  const centered = useContext(SheetNavContext)?.columnHeader === "none";
   // ログアウトしたアカウントの画面を開いたままにしない（最初の画面を出す）。
   // 廃止した画面（アーカイブ・迷惑メール・ゴミ箱のリスト、自分のアドレス、タブの一覧画面、メッセージへ移した「送信」）を開いたまま復元されたときも同じ
   // ラベル・エイリアスをアカウントごとの画面へ移す前（2026-12-20）の、アカウントの無い画面が復元されたときも同じ
@@ -299,8 +298,8 @@ onSendAs={() => push({ page: "sendAs", account: a })} onVacation={() => push({ p
     );
   }
   return (
-    <SheetPage title="設定" onBack={gone ? onBack : undefined} bodyClassName={centered ? "px-4 py-4 flex flex-col" : undefined}>
-      <div className={centered ? "my-auto w-full max-w-md mx-auto" : undefined}>
+    <SheetPage title="設定" onBack={gone ? onBack : undefined}>
+      <div>
         {/* 「共通」と「アカウント」で分けず、表示の上にアカウントの欄を置く（2026-12-18 本人指示）。
             アカウントの欄の ＞ をタップするとアカウントの一覧が表示される */}
         <SettingsGroup>
