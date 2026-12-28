@@ -12,8 +12,9 @@ import type { InlineImage } from "../lib/composeEditor";
 import { recipientsFromHeader, type ComposeRecipient } from "../lib/composeRecipients";
 import { type RoomKeyStr } from "../lib/roomKey";
 import { loadDraft, saveDraft, removeDraft, draftRooms, hasDraftText, type ComposeDraft } from "../lib/drafts";
-import { textToComposeHtml, signatureOf, composeBodyText, COMPOSE_LIMITS } from "../lib/composeHtml";
+import { textToComposeHtml, signatureOf, composeBodyText, composeHtmlToText, normalizeComposeHtml, COMPOSE_LIMITS } from "../lib/composeHtml";
 import { outgoingReplySubject, replySubjectFor } from "../lib/replyCompose";
+import { headersOf } from "../lib/outgoingMail";
 import {
   EMPTY_LINK, draftFingerprint, normalizedFingerprint, hasUnsavedChanges, isDefaultContent, planDraftReconcile, draftTargetAddress, draftRecipients, recipientsOrDefault, newestDraft, normalizeDraftCids, sentMarkOf, isSentLeftover, draftMetaHasText,
   type GmailDraftMeta, type GmailDraftLink, type LocalDraftState,
@@ -279,12 +280,28 @@ export function useGmailDraftInbound({
     if (!local) return;
     // 判断したあとに打った分があれば、書き換えていたものとして扱う（入力を消さない）
     if (v.dirty || normalizedFingerprint(local.content) !== nfp) { await keepInput(v.room, local); return; }
-    // 読み直すあいだに打った分があれば、消さずに残す
+    // 送信済みに同じメールがあるときだけ「別の場所から送信されました」と伝える（照合は宛先・件名・本文の冒頭。削除なら伝えず入力欄だけ空にする）
+    const c = local.content;
+    const list = c.recipients ?? (() => { const p = latest.current.partnerRecipient(v.room as RoomKeyStr); return p ? [p] : []; })();
+    const h = headersOf(list);
+    let sent = false;
+    try {
+      const res = await fetch("/api/emails", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verifySent", accountEmail: core.accountOf(v.room), messageId: "<CAdraft0000000000@mail.gmail.com>", to: h.to, cc: h.cc, bcc: h.bcc,
+          subject: subjectOf(c),
+          body: composeHtmlToText(normalizeComposeHtml(c.html)), sentAfterMs: nowMs() - 24 * 3600_000,
+        }),
+      });
+      sent = res.ok && !!((await res.json()) as { found?: boolean }).found;
+    } catch { /* 確かめられなくても、入力欄は戻す（下書きはもう無い） */ }
+    // 照合を待つあいだに打った分があれば、消さずに残す
     const now = await localOf(v.room);
     if (now && normalizedFingerprint(now.content) !== nfp) { await keepInput(v.room, now); return; }
-    core.sentRef.current.set(v.room, sentMarkOf(local.content));
+    core.sentRef.current.set(v.room, sentMarkOf(c));
     await resetInput(v.room);
-    showInfoToast("このメールは別の場所から送信されました", 4000);
+    if (sent) showInfoToast("このメールは別の場所から送信されました", 4000);
   };
   // 入力欄を既定に戻し、端末の下書きを消す
   const resetInput = async (room: string) => {
