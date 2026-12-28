@@ -16,6 +16,14 @@ export function isRateLimitReason(reason: string | undefined): boolean {
   return !!reason && RATE_LIMIT_REASONS.has(reason);
 }
 
+// 送れなかった（送っていないと分かっている）ときに、トーストに「再試行」を付けるか。
+// 宛先が無い・多すぎる・形が違う、大きすぎる、Gmail の下書きの添付を取り出せない（409）は、直さないと通らないので付けない
+export function sendFailureRetryable(r: { status?: number; code?: string }): boolean {
+  if (r.status === 413) return false;
+  if (r.code === "DRAFT_ATTACHMENTS_FAILED" && r.status === 409) return false;
+  return !(r.code === "NO_RECIPIENTS" || r.code === "TOO_MANY_RECIPIENTS" || r.code === "INVALID_RECIPIENTS");
+}
+
 // Gmail のエラー応答（{ error: { errors: [{ reason }], status } }）から理由コードを取り出す
 export function gmailErrorReason(body: unknown): string | undefined {
   const err = (body as { error?: { errors?: { reason?: string }[]; status?: string } } | null)?.error;

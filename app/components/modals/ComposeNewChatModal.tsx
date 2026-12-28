@@ -186,7 +186,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
     setContactGroupBusy(groupId);
     const r: ContactMembersResult = await app.actions.loadContactMembers(account, groupId);
     setContactGroupBusy(null);
-    if (!r.ok) { app.actions.showErrorToast(r.message); return; }
+    if (!r.ok) { app.actions.showErrorToast(r.message, r.retryable ? () => { void toggleContactGroup(groupId, on); } : undefined); return; }
     if (!on) {
       const drop = new Set(r.members.map(m => m.address.toLowerCase()));
       setSelected(prev => prev.filter(id => !drop.has(addressOfId(id))));

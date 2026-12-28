@@ -26,8 +26,9 @@ export type SaveQueueOptions = {
   onRetrying?: (key: string) => void;
   // 失敗していた保存が、すべて送り直しで保存できた
   onRecovered?: () => void;
-  // 送り直してもだめだった・送り直しても変わらない失敗だった
-  onGaveUp?: (key: string) => void;
+  // 送り直してもだめだった・送り直しても変わらない失敗だった。
+  // retry は通信断・5xx・429 であきらめたときだけ渡す（押されたらその値をもう一度保存する。そのあと同じ行に新しい保存が来ていれば何もしない）
+  onGaveUp?: (key: string, retry?: () => void) => void;
 };
 
 type Entry = { version: number; send: () => Promise<Response>; attempt: number; timer: unknown };
@@ -41,6 +42,8 @@ export function createSaveQueue(opts: SaveQueueOptions = {}) {
   const failing = new Set<string>();
   let gaveUpInEpisode = false;
   let nextVersion = 0;
+  // 行ごとの最後の保存（あきらめたあとの「再試行」で、新しい値を古い値で上書きしないため）
+  const lastVersion = new Map<string, number>();
 
   const endEpisodeIfDone = (recovered: boolean) => {
     if (failing.size > 0) return;
@@ -78,20 +81,25 @@ export function createSaveQueue(opts: SaveQueueOptions = {}) {
     }
     entries.delete(key);
     failing.delete(key);
-    if (!gaveUpInEpisode) opts.onGaveUp?.(key);
+    const send = current.send;
+    const retry = result === "retry" ? () => { if (lastVersion.get(key) === version) void save(key, send); } : undefined;
+    if (!gaveUpInEpisode) opts.onGaveUp?.(key, retry);
     gaveUpInEpisode = true;
     endEpisodeIfDone(false);
   };
 
+  // 保存する。同じ key の送り直し待ちがあれば、それをやめてこちらを送る。1回目の送信が終わったら解決する
+  const save = (key: string, send: () => Promise<Response>): Promise<void> => {
+    const prev = entries.get(key);
+    if (prev?.timer !== undefined) cancel(prev.timer);
+    const version = ++nextVersion;
+    lastVersion.set(key, version);
+    entries.set(key, { version, send, attempt: 0, timer: undefined });
+    return run(key, version);
+  };
+
   return {
-    // 保存する。同じ key の送り直し待ちがあれば、それをやめてこちらを送る。1回目の送信が終わったら解決する
-    save(key: string, send: () => Promise<Response>): Promise<void> {
-      const prev = entries.get(key);
-      if (prev?.timer !== undefined) cancel(prev.timer);
-      const version = ++nextVersion;
-      entries.set(key, { version, send, attempt: 0, timer: undefined });
-      return run(key, version);
-    },
+    save,
     // 通信が戻ったときなど、待たずに今すぐ送り直す
     flush(): void {
       entries.forEach((entry, key) => {

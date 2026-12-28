@@ -32,7 +32,7 @@ export function useEmailModals({
   setEmailModal: SetState<EmailModalState>;
   setAttachmentModal: SetState<AttachmentModalState>;
   setExpandedMsgIds: SetState<string[]>;
-  showErrorToast: (message: string) => void;
+  showErrorToast: (message: string, onRetry?: () => void) => void;
   loadBodies: (emails: Email[], opts?: { force?: boolean }) => Promise<{ loaded: Email[]; failed: Email[] }>;
 }) {
   // 本文中の画像を1枚ずつ取りにいき、取れたものを本文に差し込む（本文は先に出しておき、あとから画像を足す）。
@@ -40,6 +40,8 @@ export function useEmailModals({
   const loadInlineImages = async (email: Email, html: string, refs: InlineImageRef[], accountParam: string | null) => {
     const images: Record<string, string> = {};
     let failed = 0;
+    // 大きすぎる画像は取り直しても出せないので、再試行するのは取りにいって失敗した分だけ
+    const retryRefs: InlineImageRef[] = [];
     const queue = [...refs];
     const worker = async () => {
       for (let ref = queue.shift(); ref; ref = queue.shift()) {
@@ -55,15 +57,17 @@ export function useEmailModals({
           images[ref.contentId.toLowerCase()] = `data:${mime};base64,${data.data.replace(/-/g, "+").replace(/_/g, "/")}`;
         } catch {
           failed++;
+          retryRefs.push(ref);
         }
       }
     };
     await Promise.all([worker(), worker(), worker()]);
     // 待っているあいだに別のメールを開いていたら差し込まない
-    if (Object.keys(images).length > 0) {
-      setEmailModal(prev => prev && prev.email.id === email.id && prev.htmlBody === html ? { ...prev, htmlBody: replaceCidImages(html, images) } : prev);
+    const nextHtml = Object.keys(images).length > 0 ? replaceCidImages(html, images) : html;
+    if (nextHtml !== html) {
+      setEmailModal(prev => prev && prev.email.id === email.id && prev.htmlBody === html ? { ...prev, htmlBody: nextHtml } : prev);
     }
-    if (failed > 0) showErrorToast(`本文中の画像を${failed}枚表示できませんでした`);
+    if (failed > 0) showErrorToast(`本文中の画像を${failed}枚表示できませんでした`, retryRefs.length > 0 ? () => { void loadInlineImages(email, nextHtml, retryRefs, accountParam); } : undefined);
   };
 
   // reuseHistory: リロード後の復元で、今の履歴の記録が開いたときに積んだもの（{ action: "modal" }）なら積み足さない（戻る1回で閉じる）

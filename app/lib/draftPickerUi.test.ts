@@ -44,7 +44,7 @@ describe("下書きを選ぶ・作成ボタン・一覧の編集／削除アイ�
     expect(inbound).not.toContain("current: true");
     expect(inbound).toContain("onDelete: (key: string) => (key === INPUT_KEY ? confirmDeleteInput(room, list) : confirmDelete(room, list, key)),");
     // 保存と入れ違わないよう保存の列で消し、Gmail で書き換えられていれば消さない。消せたら入力欄を既定に戻す
-    expect(inbound).toContain("void core.enqueueTask(async () => {");
+    expect(inbound).toContain("const run = (): Promise<void> => core.enqueueTask(async () => {");
     expect(inbound).toContain('await core.deleteGmailDraft(core.accountOf(room), now.link.draftId, now.link.messageId ?? "")');
     expect(inbound).toContain("await resetInput(room);");
   });

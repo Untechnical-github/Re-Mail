@@ -4,7 +4,7 @@
 //   （2026-12-13 から。Re:Mail が自分で当てる継続ルールは廃止した）
 // - 解除：そのフィルター（または、まだ移していない以前の継続ルールの行）を消し、そのチャットのアーカイブ済みのメールをすべて受信箱に戻す
 // 迷惑メール・ゴミ箱のメールは動かさない。判定と検索式は app/lib/chatArchive.ts
-import type { MutableRefObject } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
@@ -45,7 +45,7 @@ export function useChatArchive({
   getGroupMembers: (room: RoomKeyStr) => { address: string; name: string }[];
   deleteChatConfigByRoomKey: (room: RoomKeyStr) => Promise<void>;
   moveOnScreen: (groups: { ids: string[]; destination: string }[], accountEmail?: string) => void;
-  showErrorToast: (message: string) => void;
+  showErrorToast: (message: string, onRetry?: () => void) => void;
   showInfoToast: (message: string | null, durationMs?: number) => void;
   // 権限なしと分かっているアカウントのフィルターを作ろうとしたとき（ログイン画面で案内する）
   requestRelogin: (account: string, reason: "scope") => void;
@@ -140,10 +140,11 @@ export function useChatArchive({
     return addChatMoveResult(result, { ...EMPTY_CHAT_MOVE_RESULT, moved: targets.length - failed, failed, truncated: listed.truncated });
   };
 
-  const showResult = (mode: "archive" | "unarchive", r: ChatMoveResult) => {
+  // retry：トーストの「再試行」（同じチャットにもう一度同じ操作を行う。済んだ分は移すメールもフィルターも無いので何もしない）
+  const showResult = (mode: "archive" | "unarchive", r: ChatMoveResult, retry: () => void) => {
     const t = chatMoveResultToast(mode, r);
     if (!t) return;
-    if (t.kind === "error") showErrorToast(t.message);
+    if (t.kind === "error") showErrorToast(t.message, retry);
     else showInfoToast(t.message, r.truncated ? 6000 : 4000);
   };
 
@@ -159,6 +160,7 @@ export function useChatArchive({
 
   // future=false のときは今あるメールだけをアーカイブし、これから届くメールのフィルターは作らない（既定は作る。2026-12-19）
   const archiveChats = async (rooms: RoomKeyStr[], future = true) => {
+    const retry = () => { void latestRef.current?.archiveChats(rooms, future); };
     let result: ChatMoveResult = { ...EMPTY_CHAT_MOVE_RESULT };
     let filterFailed = 0;
     for (const room of rooms) {
@@ -181,10 +183,10 @@ export function useChatArchive({
         result = addChatMoveResult(result, await moveChatMail(room, "archive"));
       } catch (e) { logError("chatArchive.archive", {}, e); result = { ...result, errored: true }; }
     }
-    showResult("archive", result);
+    showResult("archive", result, retry);
     if (filterFailed > 0) {
       // 権限なしはログイン画面で案内する（useGmailFilters → requestRelogin）。ここでは結果（フィルターが無いこと）だけを伝える
-      showErrorToast("これから届くメールをアーカイブするフィルターを作れませんでした");
+      showErrorToast("これから届くメールをアーカイブするフィルターを作れませんでした", retry);
     }
   };
 
@@ -205,7 +207,7 @@ export function useChatArchive({
   };
 
   // チャットのアーカイブを解除する：フィルター（行）を消し、アーカイブ済みのメールを受信箱に戻す
-  const unarchiveRows = async (rows: ArchivedChatRow[]) => {
+  const unarchiveRows = async (rows: ArchivedChatRow[], retry: () => void) => {
     let result: ChatMoveResult = { ...EMPTY_CHAT_MOVE_RESULT };
     let refFailed = 0;
     for (const row of rows) {
@@ -217,13 +219,14 @@ export function useChatArchive({
         result = addChatMoveResult(result, r);
       } catch (e) { logError("chatArchive.unarchive", {}, e); result = { ...result, errored: true }; }
     }
-    showResult("unarchive", result);
-    if (refFailed > 0) showErrorToast(`${refFailed}件のチャットのアーカイブを解除できませんでした`);
+    showResult("unarchive", result, retry);
+    if (refFailed > 0) showErrorToast(`${refFailed}件のチャットのアーカイブを解除できませんでした`, retry);
   };
 
   // keepFilter のときは、新着メールをアーカイブするフィルター（行）は残し、アーカイブ済みのメールだけを受信箱に戻す
   // （解除の確認の「新着メールをアーカイブする」をオンにしたとき。2026-12-25 本人指示）
   const unarchiveChats = async (rooms: RoomKeyStr[], keepFilter = false) => {
+    const retry = () => { void latestRef.current?.unarchiveChats(rooms, keepFilter); };
     const rows: ArchivedChatRow[] = [];
     const plain: RoomKeyStr[] = [];
     for (const room of rooms) {
@@ -231,7 +234,7 @@ export function useChatArchive({
       if (ref) rows.push({ key: room, room, ref, name: "", isGroup: false, addresses: [], ownAddress: "" });
       else plain.push(room);
     }
-    if (plain.length === 0) { await unarchiveRows(rows); return; }
+    if (plain.length === 0) { await unarchiveRows(rows, retry); return; }
     // アーカイブタブから選んだ、チャットのアーカイブ（フィルター）が無いチャット（2026-12-17）：
     // 消すフィルターは無いので、そのチャットのアーカイブ済みのメールだけを受信箱に戻す。
     // フィルターのあるチャットと混ざっていたら、結果はまとめて1回で伝える
@@ -240,10 +243,14 @@ export function useChatArchive({
       try { result = addChatMoveResult(result, await moveChatMail(room, "unarchive")); }
       catch (e) { logError("chatArchive.unarchive", {}, e); result = { ...result, errored: true }; }
     }
-    if (rows.length === 0) { showResult("unarchive", result); return; }
-    await unarchiveRows(rows);
-    showResult("unarchive", result);
+    if (rows.length === 0) { showResult("unarchive", result, retry); return; }
+    await unarchiveRows(rows, retry);
+    showResult("unarchive", result, retry);
   };
+
+  // 再試行は押したときのフィルター・アーカイブの状態で行う（作ったフィルターを作り直さない）
+  const latestRef = useRef<{ archiveChats: typeof archiveChats; unarchiveChats: typeof unarchiveChats } | null>(null);
+  useEffect(() => { latestRef.current = { archiveChats, unarchiveChats }; });
 
   return { isArchivedRoom, archiveChats, unarchiveChats };
 }

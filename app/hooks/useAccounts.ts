@@ -26,7 +26,7 @@ export function useAccounts({
   setCurrentNextPageTokens: SetState<Record<string, string | null>>;
   selectedSender: RoomKeyStr | null;
   setSelectedSender: SetState<RoomKeyStr | null>;
-  showErrorToast: (message: string) => void;
+  showErrorToast: (message: string, onRetry?: () => void) => void;
   // すべてログアウトする前に、この端末の新着通知を止める（README §13.16）
   disableNotificationsOnDevice: () => Promise<void>;
 }) {
@@ -52,7 +52,7 @@ export function useAccounts({
       if ((updated?.user?.email || "").toLowerCase() !== next.toLowerCase()) throw new Error("switch failed");
     } catch (e) {
       logError("accounts.logoutOne", {}, e);
-      showErrorToast("ログアウトできませんでした");
+      showErrorToast("ログアウトできませんでした", () => { void logoutAccount(account); });
       return;
     }
     // ログアウトしたアカウントの端末のデータ（添付・ピン留めの中身・下書き）だけを消し、残りのアカウントの分は残す
@@ -74,7 +74,7 @@ export function useAccounts({
       if (!res.ok) throw new Error(`status ${res.status}`);
     } catch (e) {
       logError("accounts.logoutAll", {}, e);
-      showErrorToast("ログアウトできませんでした");
+      showErrorToast("ログアウトできませんでした", () => { void logoutAll(); });
       return;
     }
     // ログアウトの前に、この端末の新着通知を止め、端末に残したメールの中身・下書き・添付を消す（共有の PC で次の人に見られないように）
@@ -116,10 +116,10 @@ export function useAccounts({
     await clearAccountDeviceData(accountEmail);
     try {
       const res = await fetch(`/api/accounts?account_email=${encodeURIComponent(accountEmail)}`, { method: "DELETE" });
-      if (!res.ok) showErrorToast("ログアウトできませんでした");
+      if (!res.ok) showErrorToast("ログアウトできませんでした", () => { void unlinkAccount(accountEmail); });
     } catch (e) {
       logError("accounts.unlink", {}, e);
-      showErrorToast("ログアウトできたか確かめられませんでした");
+      showErrorToast("ログアウトできたか確かめられませんでした", () => { void unlinkAccount(accountEmail); });
     }
   };
 

@@ -35,7 +35,7 @@ export function useDrafts({
   linkRef, onCarriedRef,
 }: {
   selectedSender: RoomKeyStr | null;
-  showErrorToast: (message: string) => void;
+  showErrorToast: (message: string, onRetry?: () => void) => void;
   setReplySubject: SetState<string>;
   insertedSignatureRef: MutableRefObject<string | null>;
   loadCompose: (html: string, images: InlineImage[]) => void;
@@ -122,6 +122,8 @@ export function useDrafts({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いているチャットが変わったときだけ読み戻す（useMailApp.ts にあったときと同じ。渡される関数は描画ごとに作り直されるため入れない）
   }, [selectedSender]);
   const draftSaveFailedRef = useRef(false);
+  // 端末に保存できなかったときの「再試行」（そのときの入力の中身でもう一度保存する）
+  const [saveRetryTick, setSaveRetryTick] = useState(0);
   useEffect(() => {
     const room = selectedSender;
     if (!room || draftReadyRoom !== room) return;
@@ -131,13 +133,13 @@ export function useDrafts({
       void saveDraft(room, { subject: replySubject, html: composeHtml, images: composeImages, insertedSignature: insertedSignatureRef.current, replyToMessage, attachments: replyAttachments, recipients, recipientsBase, updatedAt: Date.now(), gmail }).then(ok => {
         if (!ok && !draftSaveFailedRef.current) {
           draftSaveFailedRef.current = true;
-          showErrorToast("入力中の内容を端末に保存できませんでした");
+          showErrorToast("入力中の内容を端末に保存できませんでした", () => { draftSaveFailedRef.current = false; setSaveRetryTick(t => t + 1); });
         }
       });
     }, 300);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 入力の中身が変わったときだけ保存する（showErrorToast は描画ごとに作り直されるため入れない。ref は入れなくてよい）
-  }, [selectedSender, draftReadyRoom, replySubject, composeHtml, composeImages, replyToMessage, replyAttachments, recipients, recipientsBase]);
+  }, [selectedSender, draftReadyRoom, replySubject, composeHtml, composeImages, replyToMessage, replyAttachments, recipients, recipientsBase, saveRetryTick]);
 
   const draftChatsRef = useRef(draftChats);
   useEffect(() => { draftChatsRef.current = draftChats; }, [draftChats]);

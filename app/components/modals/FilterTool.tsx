@@ -255,7 +255,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const deleteFromList = async (account: string, id: string) => {
     const r = await app.actions.deleteFilter(account, id);
     if (r.ok || r.scope) return;
-    app.actions.showErrorToast("フィルターを削除できませんでした");
+    app.actions.showErrorToast("フィルターを削除できませんでした", () => { void deleteFromList(account, id); });
   };
 
   // フィルターだけを保存する（編集は元のフィルターを消して作り直す）。保存できたら、実際に保存したフィルターを返す。
@@ -281,6 +281,11 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     return toSave;
   };
   const finishSave = () => { setEditing(null); setEditorOpen(false); };
+  // 既存のメールへの適用（フィルターは保存済み。失敗したらトーストの「再試行」で同じメールへもう一度当てる）
+  const applyToExisting = async (account: string, ids: string[], action: NewGmailFilter["action"]) => {
+    const applied = await app.actions.applyToExistingMail(account, ids, action);
+    if (!applied.ok) app.actions.showErrorToast("既存のメールに適用できませんでした", () => { void applyToExisting(account, ids, action); });
+  };
 
   // 保存ボタン。トグルがオンで実行できるアクションなら、既存のメールを全件探してから
   // フィルターを保存し、集めた全件へ一回だけ当てる。オフ（または迷惑メールにしないだけ）ならフィルターだけ保存する。
@@ -310,8 +315,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
         if (!saved) return;
         if (ids !== null) {
           setSavePhase("applying");
-          const applied = await app.actions.applyToExistingMail(account, ids, saved.action);
-          if (!applied.ok) app.actions.showErrorToast("既存のメールに適用できませんでした");
+          await applyToExisting(account, ids, saved.action);
         }
         finishSave();
       } finally { setIsSaving(false); setSavePhase(null); }

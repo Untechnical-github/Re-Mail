@@ -445,11 +445,15 @@ export function ActionBarButton({ label, icon, plain, disabled, onClick }: {
 
 // メッセージの本文をコピーする（アクションバーの「コピー」と、トークの吹き出しの長押しメニューで同じ）。
 // 本文をまだ取っていない（冒頭だけの）メールは、本文を取ってからコピーする（冒頭だけをコピーしない）。コピーできたら true
-export async function copyMessageBody(app: MailAppHook, msg: Email): Promise<boolean> {
+// 本文を取れなかったときはトーストの「再試行」でもう一度コピーする（コピーできたら onCopied）
+export async function copyMessageBody(app: MailAppHook, msg: Email, onCopied?: () => void): Promise<boolean> {
   let text = msg.body || "";
   if (msg.partial) {
     const { loaded } = await app.actions.loadBodies([msg], { force: true });
-    if (!loaded[0]) { app.actions.showErrorToast("コピーできませんでした"); return false; }
+    if (!loaded[0]) {
+      app.actions.showErrorToast("コピーできませんでした", () => { void copyMessageBody(app, msg, onCopied).then(ok => { if (ok) onCopied?.(); }); });
+      return false;
+    }
     text = loaded[0].body || "";
   }
   return navigator.clipboard.writeText(text).then(() => true, () => false);
@@ -651,10 +655,11 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
             onClick={async () => {
               if (!selectedMsg) return;
               if (isAnySelection) safeBack();
-              if (await copyMessageBody(app, selectedMsg)) {
+              const showCopied = () => {
                 setShowCopiedToast(true);
                 setTimeout(() => setShowCopiedToast(false), 1500);
-              }
+              };
+              if (await copyMessageBody(app, selectedMsg, showCopied)) showCopied();
             }}
             className={`${btnBase} ${plainBtn} ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
           >

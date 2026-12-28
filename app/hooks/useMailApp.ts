@@ -920,7 +920,12 @@ export function useMailApp() {
       // （チャットを開き直すと、もう一度取り直す。2026-12-27 本人指示）
       if (retry.attempt >= delays.length && bodyFailNoticeRef.current !== room) {
         bodyFailNoticeRef.current = room;
-        showErrorToast(loadFailed("本文"));
+        // 「再試行」は、そのチャットを開いている間だけ、待たずにもう一度取りにいく（取り直しの時計はもう使い切っている）
+        showErrorToast(loadFailed("本文"), () => {
+          if (bodyRetryRef.current.room !== room) return;
+          bodyFailNoticeRef.current = null;
+          setBodyRetryTick(t => t + 1);
+        });
       }
       if (retry.room !== room || retry.timer || retry.attempt >= delays.length) return;
       retry.timer = setTimeout(() => { retry.timer = null; retry.attempt += 1; setBodyRetryTick(t => t + 1); }, delays[retry.attempt]);
@@ -1072,7 +1077,7 @@ export function useMailApp() {
       contactMembersRequestedRef.current.add(key);
       void contactGroups.loadContactMembers(tab.account, tab.groupId).then(r => {
         contactMembersRequestedRef.current.delete(key);
-        if (!r.ok) showErrorToast(r.message);
+        if (!r.ok) showErrorToast(r.message, r.retryable ? () => ensureContactTabMembers([v]) : undefined);
       });
     }
   };

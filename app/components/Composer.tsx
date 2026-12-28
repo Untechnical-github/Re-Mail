@@ -189,7 +189,7 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                       apiRef={refs.editorApiRef}
                       onChange={actions.onEditorChange}
                       onFocus={() => actions.setComposeActive(true)}
-                      onError={(m) => actions.showErrorToast(m)}
+                      onError={(m, retry) => actions.showErrorToast(m, retry)}
                       onDropFiles={(files) => actions.addReplyAttachments(files)}
                       attachmentBytes={() => state.replyAttachments.reduce((n, a) => n + a.size, 0)}
                       light={state.resolvedTheme === "light"}

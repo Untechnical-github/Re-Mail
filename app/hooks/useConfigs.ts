@@ -7,7 +7,7 @@ import type { useSession } from "next-auth/react";
 import type { ChatConfig } from "../types/mail";
 import { LocalKey, RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey } from "../lib/roomKey";
 import type { UiPrefs } from "../lib/uiPrefs";
-import { sanitizeSyncedSettings, sanitizeAccountSettings, commonMailSettingsToMigrate, pickCommonMailSettings, syncedSettingsKey, type SyncedSettings, type AccountSettings, type CommonMailSettings } from "../lib/syncedSettings";
+import { sanitizeSyncedSettings, sanitizeAccountSettings, commonMailSettingsToMigrate, pickCommonMailSettings, pickCommonSettings, syncedSettingsKey, type SyncedSettings, type AccountSettings, type CommonMailSettings } from "../lib/syncedSettings";
 import { isAbolishedGroupChat } from "../lib/filterMatch";
 import type { CustomTab, HideableTab } from "../lib/customTabs";
 import { chatConfigSaveName } from "../lib/configName";
@@ -31,7 +31,7 @@ type D1ConfigRow = {
 type SetState<T> = Dispatch<SetStateAction<T>>;
 export type UseConfigsParams = {
   session: ReturnType<typeof useSession>["data"];
-  showErrorToast: (message: string) => void;
+  showErrorToast: (message: string, onRetry?: () => void) => void;
   selectedSender: RoomKeyStr | null;
   setSelectedSender: SetState<RoomKeyStr | null>;
   setChatConfigs: SetState<Record<RoomKeyStr, ChatConfig>>;
@@ -66,10 +66,11 @@ export function useConfigs({
   const getSaveQueue = (): SaveQueue => {
     if (!saveQueueRef.current) {
       saveQueueRef.current = createSaveQueue({
-        onRetrying: () => showErrorToast(CONFIG_SAVE_RETRYING),
-        onGaveUp: (key) => showErrorToast(key === SYNCED_SETTINGS_KEY || key.startsWith(ACCOUNT_SETTINGS_KEY_PREFIX)
+        // 自動で送り直している間の「再試行」は待たずに今すぐ送り直す。あきらめたあとの「再試行」はその値をもう一度保存する
+        onRetrying: () => showErrorToast(CONFIG_SAVE_RETRYING, () => saveQueueRef.current?.flush()),
+        onGaveUp: (key, retry) => showErrorToast(key === SYNCED_SETTINGS_KEY || key.startsWith(ACCOUNT_SETTINGS_KEY_PREFIX)
           ? "設定をほかの端末と同期できませんでした"
-          : CONFIG_SAVE_FAILED),
+          : CONFIG_SAVE_FAILED, retry),
       });
     }
     return saveQueueRef.current;
@@ -109,6 +110,14 @@ export function useConfigs({
       sendConfigRequest("config.save", "/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body }));
   };
 
+  // 読めなかったときの「再試行」：読み直して、読めた共通設定を画面に反映する（最初の読み込みと同じ。useMailSync.ts）
+  const retryLoad = () => {
+    void loadD1Configs().then(({ globalSettings }) => {
+      if (!globalSettings) return;
+      applySyncedSettings(globalSettings);
+      savedSyncedKeyRef.current = syncedSettingsKey(pickCommonSettings(globalSettings));
+    });
+  };
   const loadD1Configs = async (): Promise<{ globalSettings: SyncedSettings | null; formatted: Record<RoomKeyStr, ChatConfig> }> => {
     let globalSettings: SyncedSettings | null = null;
     let loadedAccountSettings: Record<string, AccountSettings> | null = null;
@@ -184,11 +193,11 @@ export function useConfigs({
       }
       else {
         logWarn("config.load", { status: res.status });
-        showErrorToast(loadFailed("設定"));
+        showErrorToast(loadFailed("設定"), retryLoad);
       }
     } catch (e) {
       logError("config.load", {}, e);
-      showErrorToast(loadFailed("設定"));
+      showErrorToast(loadFailed("設定"), retryLoad);
     }
     // 共通設定へ移した項目（2026-12-17）は、以前のアカウント設定から移行する（メインアカウントの値を優先）。
     // 共通設定に既にある項目は上書きしない。移行した分は、このあとの共通設定の保存で D1 に書かれる

@@ -12,7 +12,7 @@ import { removeDraft } from "../lib/drafts";
 import { isComposeBodyEmpty, withSignature, withQuote, signatureOf, buildQuoteHtml, hasQuote } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
 import { type RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey } from "../lib/roomKey";
-import { makeMessageId, isRateLimitReason } from "../lib/sendVerify";
+import { makeMessageId, isRateLimitReason, sendFailureRetryable } from "../lib/sendVerify";
 import { excludesPartner, splitByRole, type ComposeRecipient, type RecipientRole } from "../lib/composeRecipients";
 import { buildReferences, pickSendAs, chatSendAs, formatQuoteHeader, quoteTimeOf, extractHtmlBodyInner, forwardSubjectFor, composeForwardBodies } from "../lib/replyCompose";
 import { finalizeOutgoing, headersOf, fromHeaderOf, type SendApiPayload } from "../lib/outgoingMail";
@@ -152,11 +152,12 @@ export function useSend({
     onSent: (sent: { id?: string; threadId?: string }) => void,
     messageId: string = makeMessageId(crypto.getRandomValues(new Uint8Array(40))),
     trace: SendTrace = createSendTrace(),
+    onRetry?: () => void,
   ): Promise<void> => {
     const r = await postSendApi(payload, messageId, trace);
     if (r.ok) { onSent(r); return; }
     if (r.reason === "failed") {
-      showSendFailure(r, label, payload.accountEmail);
+      showSendFailure(r, label, payload.accountEmail, onRetry);
       return;
     }
     const message = r.reason === "unconfirmed"
@@ -167,7 +168,7 @@ export function useSend({
       resend: async () => {
         setSendConfirm(null);
         setIsSending(true);
-        try { await sendWithConfirm(payload, label, onSent, messageId, trace); } finally { setIsSending(false); }
+        try { await sendWithConfirm(payload, label, onSent, messageId, trace, onRetry); } finally { setIsSending(false); }
       },
     });
   };
@@ -217,10 +218,13 @@ export function useSend({
   // 送れなかった理由を伝える（次の行動を添える）
   // 401 は文を出さずログイン画面で「再ログインが必要です」と案内する（入力欄は残したまま画面の上に重ね、「戻る」で戻れる。2026-12-27 本人指示）。
   // ログインが切れていなかった（一時的）ときだけ、送れなかったことを伝える
-  const showSendFailure = (r: { status?: number; code?: string; gmailReason?: string }, label: "送信" | "転送", account?: string) => {
+  // onRetry はトーストの「再試行」（送信ボタンと同じ道を通して送り直す。自動では送り直さない）。宛先・大きさ・下書きの添付など、
+  // 直さないと通らない失敗には付けない（lib/sendVerify.ts の sendFailureRetryable）
+  const showSendFailure = (r: { status?: number; code?: string; gmailReason?: string }, label: "送信" | "転送", account?: string, onRetry?: () => void) => {
+    const retry = onRetry && sendFailureRetryable(r) ? onRetry : undefined;
     if (r.status === 401) {
       void requestRelogin(account || session?.user?.email || "", "expired", { overlay: true }).then(shown => {
-        if (!shown) showErrorToast(`${label}できませんでした`);
+        if (!shown) showErrorToast(`${label}できませんでした`, retry);
       });
       return;
     }
@@ -232,7 +236,8 @@ export function useSend({
       : r.code === "NO_RECIPIENTS" ? "宛先がありません"
       : r.code === "TOO_MANY_RECIPIENTS" ? "宛先は500件までです"
       : r.code === "INVALID_RECIPIENTS" ? "メールアドレスの形になっていない宛先があります"
-      : `${label}できませんでした`
+      : `${label}できませんでした`,
+      retry,
     );
   };
 
@@ -280,6 +285,7 @@ export function useSend({
     payload: SendApiPayload, draft: { room: RoomKeyStr; draftId: string; withContent: boolean; messageId: string; expectMessageId: string | null },
     onSent: (sent: { id?: string; threadId?: string }) => void, onAlreadySent: () => void,
     trace: SendTrace = createSendTrace(),
+    onRetry?: () => void,
   ): Promise<boolean> => {
     const v = await postDraftSendApi(payload, draft.draftId, draft.withContent, draft.messageId, draft.expectMessageId, trace);
     if (v.kind === "sent") { onSent(v); return false; }
@@ -289,7 +295,7 @@ export function useSend({
       return true;
     }
     if (v.kind === "alreadySent") { showInfoToast("このメールはRe:Mail 以外から送信されました", 4000); onAlreadySent(); return false; }
-    if (v.kind === "failed") { showSendFailure({ status: v.status, code: v.code, gmailReason: v.reason }, "送信", payload.accountEmail); return false; }
+    if (v.kind === "failed") { showSendFailure({ status: v.status, code: v.code, gmailReason: v.reason }, "送信", payload.accountEmail, onRetry); return false; }
     if (v.kind === "askResend") {
       setSendConfirm({
         message: "送信されていません。再送しますか？",
@@ -298,7 +304,7 @@ export function useSend({
           setIsSending(true);
           gmailDrafts.sendingRoomsRef.current.add(draft.room);
           let conflict = false;
-          try { conflict = await sendDraftWithConfirm(payload, draft, onSent, onAlreadySent, trace); } finally {
+          try { conflict = await sendDraftWithConfirm(payload, draft, onSent, onAlreadySent, trace, onRetry); } finally {
             gmailDrafts.sendingRoomsRef.current.delete(draft.room);
             setIsSending(false);
           }
@@ -320,7 +326,7 @@ export function useSend({
         setIsSending(true);
         // 新しいメールは新しい Message-ID で送る（確かめられなかったときの再送は、同じメールとして扱われやすいよう同じものを使う）
         // 送信の印は引き継ぐ（ダイアログから続けた同じ送信操作として数える）
-        try { await sendWithConfirm(payload, "送信", onSent, v.kind === "askNew" ? undefined : draft.messageId, trace); } finally { setIsSending(false); }
+        try { await sendWithConfirm(payload, "送信", onSent, v.kind === "askNew" ? undefined : draft.messageId, trace, onRetry); } finally { setIsSending(false); }
       },
     });
     return false;
@@ -373,8 +379,10 @@ export function useSend({
   useEffect(() => { handleSendOuterRef.current = handleSend; });
   useEffect(() => { handleSendRef.current = handleSendNow; });
 
+  // 送っている間（送信取り消しの待ちを含む）。トーストの「再試行」は、送っている間は何もしない（二重に送らない）
+  const sendingNowRef = useRef(false);
   const handleSendNow = async (opts: { allowNoSendAs?: boolean } = {}) => {
-    if (!selectedSender) return;
+    if (!selectedSender || sendingNowRef.current) return;
     // 入力欄の今の中身（署名・引用を含む HTML と本文中の画像）。本文が空なら送らない
     const compose = currentCompose();
     if (isComposeBodyEmpty(compose.html)) return;
@@ -390,6 +398,7 @@ export function useSend({
       if (!groupCfg?.isGroup && excludesPartner(sendRecipients, partnerAddressOf(selectedSender))) { askMoveForRecipients(sendRecipients); return; }
     }
     setIsSending(true);
+    sendingNowRef.current = true;
     try {
       // 差出人アカウントはチャット自身の複合キーから決める（開いているチャットがどの連携アカウント
       // 宛のやり取りかによって、送信に使うGmailアカウントを切り替えるため）
@@ -419,6 +428,9 @@ export function useSend({
       const sentReplyTo = replyToMessage;
       const sentAttachmentsData = replyAttachments;
       const sentRoom = selectedSender;
+      // 送れなかったときの「再試行」：同じチャットのままなら、送信ボタンを押したときと同じく今の入力欄の中身で送る
+      // （入力欄は送れなかったときは消えていないので、送れなかった中身がそのまま残っている）
+      const retrySend = () => { if (selectedSenderRef.current === sentRoom && !sendingNowRef.current) void handleSendOuterRef.current?.(opts); };
 
       // 送信取り消し（設定でオンの人だけ）：確かめがすべて済んだここで、決めた秒数だけ待つ。まだ Gmail には何も送っていない
       // （Message-ID・送信中の印・下書きの送信はこのあと）ので、取り消したら何も届かず、入力欄も端末の下書きもそのまま残る。
@@ -495,16 +507,16 @@ export function useSend({
         // これが無いと messages.send に回っていた（Gmail の下書きが残り、下書きの添付も付けられずに止まっていた）
         if (link?.draftId) {
           const messageId = link.messageIdHeader || makeMessageId(crypto.getRandomValues(new Uint8Array(40)));
-          conflict = await sendDraftWithConfirm(payload, { room: sentRoom, draftId: link.draftId, withContent: gmailDrafts.isDirtyNow(sentRoom), messageId, expectMessageId: link.messageId }, onSent, clearSentCompose);
+          conflict = await sendDraftWithConfirm(payload, { room: sentRoom, draftId: link.draftId, withContent: gmailDrafts.isDirtyNow(sentRoom), messageId, expectMessageId: link.messageId }, onSent, clearSentCompose, undefined, retrySend);
         } else {
-          await sendWithConfirm(payload, "送信", onSent);
+          await sendWithConfirm(payload, "送信", onSent, undefined, undefined, retrySend);
         }
       } finally {
         gmailDrafts.sendingRoomsRef.current.delete(sentRoom);
       }
       // 送信中の印を外した後で読み直す（印があると refreshAccountNow がこのチャットを飛ばす）
       if (conflict) gmailDrafts.reportConflict(sentRoom);
-    } catch (error) { logError("send.reply", {}, error); showErrorToast("送信できませんでした"); } finally { setIsSending(false); }
+    } catch (error) { logError("send.reply", {}, error); showErrorToast("送信できませんでした"); } finally { sendingNowRef.current = false; setIsSending(false); }
   };
 
   // メッセージを任意の宛先（既存のチャットに限らず、新規アドレスも含む）へ転送する。
@@ -600,7 +612,8 @@ export function useSend({
         setEmails(prev => [sentFake, ...prev]);
       }
       showInfoToast("転送しました", 3000);
-    });
+    // 転送できなかったときの「再試行」は、同じメールを同じ宛先へ、転送の操作をもう一度行う（新しい Message-ID で送る）
+    }, undefined, undefined, () => { void forwardMessageToInner(message, recipientIds, opts); });
   };
 
   return { handleSend, forwardMessageTo, prepareOutgoing };

@@ -56,7 +56,7 @@ export function useMailSync({
   setEmails: SetState<Email[]>;
   setIsLoading: SetState<boolean>;
   selectedSender: RoomKeyStr | null;
-  showErrorToast: (message: string) => void;
+  showErrorToast: (message: string, onRetry?: () => void) => void;
   signingOutRef: MutableRefObject<boolean>;
   unloadedIds: Record<string, string[]>;
   setUnloadedIds: SetState<Record<string, string[]>>;
@@ -294,7 +294,7 @@ export function useMailSync({
         }
         if (!loginInvalid) {
           logWarn("emails.unauthorizedTransient", { status: mainResult.res.status });
-          showErrorToast("Gmail との接続が一時的に切れました");
+          showErrorToast("Gmail との接続が一時的に切れました", () => { void fetchEmailsRef.current?.(limit, query, flags, null, false, isSilent, emailsRef.current, () => false, _isInitLoad, opts); });
           return { success: false, emails: currentEmailsState };
         }
         if (!signingOutRef.current) {
@@ -369,6 +369,10 @@ export function useMailSync({
   // opts.limit：1アカウントにつき取り込む上限（ページングする）。opts.lite：本文なしの軽い取得（metadata）。
   // 検索モーダルは lite で広く取り込み、判定に要る本文だけあとで取る（full は1件60ユニット、metadata は20ユニット。
   // 200件でも metadata なら約4,000ユニットで、毎分6,000の枠と予算4,500に収まる。2026-12-16）
+  // 「Gmail との接続が一時的に切れました」の「再試行」で、同じ条件の一覧をもう一度取る（押したときの最新の fetchEmails で）
+  const fetchEmailsRef = useRef<typeof fetchEmails | null>(null);
+  useEffect(() => { fetchEmailsRef.current = fetchEmails; });
+
   const searchServerSide = async (keyword: string, field: "subject" | "body", onlyAccount?: string | string[], marks?: SearchMarks, terms?: string, opts?: { limit?: number; lite?: boolean }): Promise<Email[]> => {
     const trimmed = keyword.trim();
     const withMarks = !!marks && hasSearchMarks(marks);

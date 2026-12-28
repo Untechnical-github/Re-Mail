@@ -240,7 +240,7 @@ export function useCompose({
     const original = await loadWithRetry(() => fetchOriginalFull(m, roomAccountEmail(room)), o => !!(o.html || o.text), { stop: moved });
     if (moved()) return;
     if (!original.html && !original.text) {
-      showErrorToast(loadFailed("引用"));
+      showErrorToast(loadFailed("引用"), () => { if (!moved()) void insertQuoteFor(m, room); });
       return;
     }
     const quote = buildQuoteHtml(formatQuoteHeader(quoteTimeOf(m, original), m.from), original.html ? extractHtmlBodyInner(original.html).inner : null, original.text || m.body || "");

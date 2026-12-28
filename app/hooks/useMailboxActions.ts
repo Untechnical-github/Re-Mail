@@ -59,7 +59,7 @@ export function useMailboxActions({
   visibleBoxes: BoxesInput;
   revealedCrossPrompts: string[];
   setRevealedCrossPrompts: SetState<string[]>;
-  showErrorToast: (message: string) => void;
+  showErrorToast: (message: string, onRetry?: () => void) => void;
   commonMailSettings: CommonMailSettings;
   emailModal: EmailModalState;
   selectionMode: SelectionMode;
@@ -123,11 +123,12 @@ export function useMailboxActions({
       setEmails(prev => prev.map(e => (isMine(e) ? applyLabelChange(e, change) : e)));
       const label = describeLabelChange(change);
       // 失敗したら、記録を消してから画面を戻す（記録が残っていると戻せない）
+      // 「再試行」は戻したラベルの付け外しをもう一度行う（画面もまた変える）
       const revert = (message: string) => {
         clearLabelOverrides(labelOverridesRef.current, refs, myEmail, touched);
         saveLabelOverrides(storage, labelOverridesRef.current, Date.now());
         setEmails(prev => prev.map(e => (isMine(e) && originals.has(e.id) ? restoreLabels(e, originals.get(e.id), change) : e)));
-        showErrorToast(message);
+        showErrorToast(message, () => applyLabelsToIds(accountIds, appliedSelection, accountEmail));
       };
       fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true, body: JSON.stringify({ action: "modifyLabels", accountEmail, ids: accountIds, ...change }) })
         .then(res => {
@@ -199,6 +200,8 @@ export function useMailboxActions({
     const groups = groupIdsByAccount(ids.filter(id => !id.startsWith("fake-")), id => targetAccount(id, account), myEmail);
     const label = kind === "delete" ? "削除" : kind === "move" ? "移動" : kind === "read" ? "既読" : "未読";
     groups.forEach((accountIds, accountEmail) => {
+      // 「再試行」は同じメールに同じ操作をもう一度送る（画面は移した表示のまま）
+      const retry = () => postMailboxChange(kind, accountIds, destination, accountEmail, onFail);
       const payload = kind === "delete"
         ? { action: "delete", accountEmail, trashIds: accountIds }
         : kind === "move"
@@ -211,12 +214,12 @@ export function useMailboxActions({
           onFail?.(accountEmail, accountIds);
           // ログイン切れはログイン画面で案内する（反映されなかったことは伝える）
           if (res.status === 401) requestRelogin(accountEmail, "expired");
-          showErrorToast(gmailSyncFailed(label));
+          showErrorToast(gmailSyncFailed(label), retry);
         })
         .catch(e => {
           logError(`${kind}.request`, {}, e);
           onFail?.(accountEmail, accountIds);
-          showErrorToast(gmailSyncUnknown(label));
+          showErrorToast(gmailSyncUnknown(label), retry);
         });
     });
   };

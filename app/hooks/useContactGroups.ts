@@ -13,8 +13,9 @@ import { CONTACT_GROUP_MEMBER_LIMIT, cleanContactGroupName, sortContactGroups, t
 
 export type ContactGroupsStatus = "loading" | "ok" | "scope" | "reauth" | "apiDisabled" | "error";
 export type AccountContactGroups = { status: ContactGroupsStatus; groups: ContactGroup[] };
-export type ContactMembersResult = { ok: true; members: ContactPerson[]; noAddress: number } | { ok: false; message: string };
-export type ContactGroupResult = { ok: true; group?: ContactGroup } | { ok: false; message: string };
+// retryable：同じ操作をもう一度行えば通るかもしれない失敗（トーストに「再試行」を付ける。名前・人数の上限・ラベルが無い・People API が無効は付けない）
+export type ContactMembersResult = { ok: true; members: ContactPerson[]; noAddress: number } | { ok: false; message: string; retryable?: boolean };
+export type ContactGroupResult = { ok: true; group?: ContactGroup } | { ok: false; message: string; retryable?: boolean };
 export type ContactSearchResult = { ok: true; people: ContactPerson[] } | { ok: false; message: string };
 
 type ApiResult = { ok: boolean; status: number; data: Record<string, unknown> | null };
@@ -24,6 +25,9 @@ const statusOf = (r: ApiResult): ContactGroupsStatus =>
 // 読み込みの失敗の文（取り直しても読めなかったとき）。ログイン切れ・権限なしは空（ログイン画面で案内する）、People API が無効なら取り直しても直らないのでそう伝える
 const loadFailureMessage = (r: ApiResult, target: string): string =>
   r.data?.error === "API_DISABLED" || r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING") ? failureMessage(r, "読め") : loadFailed(target);
+// もう一度行っても同じ結果になる失敗か（API が無効・名前が重なる・使えない名前・ラベルが無い・人数の上限）
+const retryableFailure = (r: ApiResult): boolean =>
+  !["API_DISABLED", "CONFLICT", "INVALID_NAME", "NOT_FOUND", "TOO_MANY"].includes(String(r.data?.error ?? ""));
 // write：書き込み（結果が分からないとき「〜たか確かめられませんでした」）。読むだけなら「〜ませんでした」
 const failureMessage = (r: ApiResult, doing: string, write = true): string => {
   // ログイン切れ・権限なしは文を出さない（noteFailure がログイン画面で案内する。2026-12-27 本人指示）
@@ -117,7 +121,7 @@ export function useContactGroups({ session, onRelogin }: {
     logWarn("contacts.members.load", { status: r.status });
     noteFailure(account, r);
     if (r.status === 404) void loadContactGroups(account);
-    return { ok: false, message: loadFailureMessage(r, "メンバー") };
+    return { ok: false, message: loadFailureMessage(r, "メンバー"), retryable: retryableFailure(r) };
   };
 
   // 連絡先の検索（ラベルにメンバーを足すとき）。空の検索は People API の検索の準備だけ
@@ -179,7 +183,7 @@ export function useContactGroups({ session, onRelogin }: {
     logWarn("contacts.groups.delete", { status: r.status });
     noteFailure(account, r);
     if (r.status === 0) void loadContactGroups(account);
-    return { ok: false, message: failureMessage(r, "ラベルを削除でき") };
+    return { ok: false, message: failureMessage(r, "ラベルを削除でき"), retryable: retryableFailure(r) };
   };
 
   // メンバーの付け外し。終わったらメンバーと人数を読み直す（付け外しできなかった人があれば数を返す）

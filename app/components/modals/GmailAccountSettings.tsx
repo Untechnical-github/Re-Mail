@@ -38,6 +38,17 @@ function SendAsForm({ app, account, sendAs, onBack }: { app: MailAppHook; accoun
     const d = draftOf(s); const o = savedOf(s);
     return d.name.trim() !== o.name || d.sig !== o.sig;
   });
+  // 1件の差出人を保存する（失敗したらトーストの「再試行」で同じ内容をもう一度保存する）
+  const saveOne = async (sendAsEmail: string, patch: { displayName?: string; signature?: string }, values: { name: string; sig: string }) => {
+    const r: GmailSettingsSaveResult = await app.actions.saveSendAs(account, sendAsEmail, patch);
+    if (r.ok) {
+      setSaved(prev => ({ ...prev, [sendAsEmail]: values }));
+      setErrors(prev => { const next = { ...prev }; delete next[sendAsEmail]; return next; });
+    } else {
+      setErrors(prev => ({ ...prev, [sendAsEmail]: r.message }));
+      app.actions.showErrorToast(r.message, r.retryable ? () => { void saveOne(sendAsEmail, patch, values); } : undefined);
+    }
+  };
   const save = async () => {
     setBusy(true);
     for (const s of changed) {
@@ -45,14 +56,7 @@ function SendAsForm({ app, account, sendAs, onBack }: { app: MailAppHook; accoun
       const patch: { displayName?: string; signature?: string } = {};
       if (d.name.trim() !== o.name) patch.displayName = d.name.trim();
       if (d.sig !== o.sig) patch.signature = textToSignatureHtml(d.sig);
-      const r: GmailSettingsSaveResult = await app.actions.saveSendAs(account, s.sendAsEmail, patch);
-      if (r.ok) {
-        setSaved(prev => ({ ...prev, [s.sendAsEmail]: { name: d.name.trim(), sig: d.sig } }));
-        setErrors(prev => { const next = { ...prev }; delete next[s.sendAsEmail]; return next; });
-      } else {
-        setErrors(prev => ({ ...prev, [s.sendAsEmail]: r.message }));
-        app.actions.showErrorToast(r.message);
-      }
+      await saveOne(s.sendAsEmail, patch, { name: d.name.trim(), sig: d.sig });
     }
     setBusy(false);
   };
@@ -94,14 +98,15 @@ function VacationForm({ app, account, initial, onBack }: { app: MailAppHook; acc
     v.restrictToContacts !== saved.restrictToContacts ||
     start !== startToDateInput(saved.startTime) ||
     end !== endToDateInput(saved.endTime);
-  const save = async () => {
-    const settings: VacationSettings = { ...v, startTime: start ? dateInputToStart(start) : null, endTime: end ? dateInputToEnd(end) : null };
+  // 失敗したらトーストの「再試行」で同じ内容をもう一度保存する
+  const saveSettings = async (settings: VacationSettings, prevBodyText: string) => {
     setBusy(true);
-    const r = await app.actions.saveVacation(account, settings, saved.bodyText);
+    const r = await app.actions.saveVacation(account, settings, prevBodyText);
     setBusy(false);
     if (r.ok) { setSaved(settings); setError(null); }
-    else { setError(r.message); app.actions.showErrorToast(r.message); }
+    else { setError(r.message); app.actions.showErrorToast(r.message, r.retryable ? () => { void saveSettings(settings, prevBodyText); } : undefined); }
   };
+  const save = () => saveSettings({ ...v, startTime: start ? dateInputToStart(start) : null, endTime: end ? dateInputToEnd(end) : null }, saved.bodyText);
   return (
     <SheetPage title="自動返信" onBack={onBack}
       footer={<SheetFooter><Button disabled={busy || !changed} onClick={() => { void save(); }}>{busy ? "保存しています…" : "保存"}</Button></SheetFooter>}>

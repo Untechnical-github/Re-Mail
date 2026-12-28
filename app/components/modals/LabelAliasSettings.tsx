@@ -35,7 +35,7 @@ export function LabelSettings({ app, account }: { app: MailAppHook; account: str
   const [deleteTarget, setDeleteTarget] = useState<{ account: string; label: GmailLabel } | null>(null);
   const deleteNow = async (account: string, label: GmailLabel) => {
     const r: LabelUpdateResult = await app.actions.deleteLabel(account, label.id);
-    if (!r.ok) app.actions.showErrorToast(r.message);
+    if (!r.ok) app.actions.showErrorToast(r.message, () => { void deleteNow(account, label); });
   };
   // 開いたら一覧を読み直す（純正 Gmail で足したラベルも出す。ラベルを選ぶ画面と同じ）
   useEffect(() => {

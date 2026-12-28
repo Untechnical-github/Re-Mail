@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { classifySendStatus, gmailErrorReason, makeMessageId, isValidMessageId, matchSentMessage, type SentCandidate } from "./sendVerify";
+import { classifySendStatus, gmailErrorReason, makeMessageId, isValidMessageId, matchSentMessage, sendFailureRetryable, type SentCandidate } from "./sendVerify";
 
 describe("classifySendStatus", () => {
   it("429 だけ再試行、5xx は照合、それ以外の 4xx は失敗", () => {
@@ -88,5 +88,23 @@ describe("matchSentMessage", () => {
     expect(matchSentMessage({ ...base, bcc: "z@example.com" }, expected)).toBeNull();
     // 送信済みの To は「undisclosed-recipients:;」になる（宛先なしとして比べる）
     expect(matchSentMessage({ ...sent, to: "undisclosed-recipients:;" }, bccOnly)).toBe("fields");
+  });
+});
+
+describe("sendFailureRetryable", () => {
+  it("一時的な失敗・利用上限・転送の添付の読み込み失敗には「再試行」を付ける", () => {
+    expect(sendFailureRetryable({ status: 500 })).toBe(true);
+    expect(sendFailureRetryable({ status: 429 })).toBe(true);
+    expect(sendFailureRetryable({ status: 401 })).toBe(true);
+    expect(sendFailureRetryable({ status: 502, code: "FORWARD_ATTACHMENTS_FAILED" })).toBe(true);
+    expect(sendFailureRetryable({ status: 502, code: "DRAFT_ATTACHMENTS_FAILED" })).toBe(true);
+    expect(sendFailureRetryable({})).toBe(true);
+  });
+  it("宛先・大きさ・下書きの添付（409）など、直さないと通らない失敗には付けない", () => {
+    expect(sendFailureRetryable({ status: 413 })).toBe(false);
+    expect(sendFailureRetryable({ status: 409, code: "DRAFT_ATTACHMENTS_FAILED" })).toBe(false);
+    expect(sendFailureRetryable({ status: 400, code: "NO_RECIPIENTS" })).toBe(false);
+    expect(sendFailureRetryable({ status: 400, code: "TOO_MANY_RECIPIENTS" })).toBe(false);
+    expect(sendFailureRetryable({ status: 400, code: "INVALID_RECIPIENTS" })).toBe(false);
   });
 });

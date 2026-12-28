@@ -80,7 +80,7 @@ describe("createSaveQueue", () => {
     expect(send).toHaveBeenCalledTimes(3);
     expect(t.pending.size).toBe(0);
     expect(onGaveUp).toHaveBeenCalledTimes(1);
-    expect(onGaveUp).toHaveBeenCalledWith("a");
+    expect(onGaveUp).toHaveBeenCalledWith("a", expect.any(Function));
     expect(onRecovered).not.toHaveBeenCalled();
     expect(q.hasPending()).toBe(false);
   });
@@ -155,5 +155,44 @@ describe("createSaveQueue", () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect(t.pending.size).toBe(0);
     expect(q.hasPending()).toBe(false);
+  });
+
+  it("送り直してもだめだったときの「再試行」は同じ値をもう一度保存し、成功したら知らせない", async () => {
+    const t = fakeTimers();
+    const onGaveUp = vi.fn(), onRetrying = vi.fn();
+    const q = createSaveQueue({ ...t, delaysMs: [10], onGaveUp, onRetrying });
+    const send = vi.fn().mockResolvedValueOnce(res(503)).mockResolvedValueOnce(res(503)).mockResolvedValueOnce(res(200));
+    await q.save("a", send);
+    await t.runAll();
+    expect(onGaveUp).toHaveBeenCalledTimes(1);
+    const retry = onGaveUp.mock.calls[0][1] as () => void;
+    retry();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(send).toHaveBeenCalledTimes(3);
+    expect(t.pending.size).toBe(0);
+    expect(q.hasPending()).toBe(false);
+    expect(onGaveUp).toHaveBeenCalledTimes(1);
+  });
+
+  it("「再試行」の前に同じ行へ新しい保存が来ていたら、古い値では保存しない", async () => {
+    const t = fakeTimers();
+    const onGaveUp = vi.fn();
+    const q = createSaveQueue({ ...t, delaysMs: [], onGaveUp });
+    const old = vi.fn().mockResolvedValue(res(503));
+    await q.save("a", old);
+    const retry = onGaveUp.mock.calls[0][1] as () => void;
+    const next = vi.fn().mockResolvedValue(res(200));
+    await q.save("a", next);
+    retry();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(old).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("401・400 など送り直しても変わらない失敗には「再試行」を渡さない", async () => {
+    const onGaveUp = vi.fn();
+    const q = createSaveQueue({ ...fakeTimers(), onGaveUp });
+    await q.save("a", vi.fn().mockResolvedValue(res(400)));
+    expect(onGaveUp).toHaveBeenCalledWith("a", undefined);
   });
 });

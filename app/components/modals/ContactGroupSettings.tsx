@@ -31,7 +31,7 @@ export function ContactGroupSettings({ app, account }: { app: MailAppHook; accou
   }, [account]);
   const deleteNow = async (g: ContactGroup) => {
     const r: ContactGroupResult = await app.actions.deleteContactGroup(account, g.id);
-    if (!r.ok) app.actions.showErrorToast(r.message);
+    if (!r.ok) app.actions.showErrorToast(r.message, r.retryable ? () => { void deleteNow(g); } : undefined);
   };
   const st = byAccount[account];
   const usable = st?.status !== "scope" && st?.status !== "apiDisabled";

@@ -503,7 +503,7 @@ export function useGmailDraftInbound({
             await core.enqueue(room);
             const after = await localOf(room);
             if (after && !isDefaultContent(after.content) && hasUnsavedChanges(after.content, after.link)) {
-              showErrorToast("Gmail の下書きに保存できなかったため、入れ替えませんでした");
+              showErrorToast("Gmail の下書きに保存できなかったため、入れ替えませんでした", () => { if (core.isOpen(room)) pickDraft(room, list, key); });
               return false;
             }
           }
@@ -511,7 +511,7 @@ export function useGmailDraftInbound({
         })();
         const res = await applyDraft(room, meta, { expectNfp: nfp, beforeCommit: () => saved });
         if (res === "held") return;
-        if (res === "stale") { showErrorToast("読み込みの途中で入力が変わったため、入れ替えませんでした"); return; }
+        if (res === "stale") { showErrorToast("読み込みの途中で入力が変わったため、入れ替えませんでした", () => { if (core.isOpen(room)) pickDraft(room, list, key); }); return; }
         // 読めなかったら繰り返さず、「下書きの読み込みに失敗しました」と「再試行」（押したら、そのチャットを開いている間だけ読み直す。2026-12-28 本人指示）
         if (res === "failed") {
           await saved;
@@ -583,7 +583,8 @@ export function useGmailDraftInbound({
       confirmLabel: "削除する",
       onCancel: () => reopen(list),
       onConfirm: () => {
-        void (async () => {
+        // 消せなかったときはトーストの「再試行」でもう一度消す（ほかの場所で変更されていたときは付けない）
+        const run = async () => {
           const status = await core.deleteGmailDraft(core.accountOf(room), meta.draftId, meta.messageId);
           const rest = list.filter(m => m.draftId !== meta.draftId);
           if (status === 200) {
@@ -593,10 +594,11 @@ export function useGmailDraftInbound({
             showErrorToast("この下書きはほかの場所で変更されていたため、削除しませんでした");
           } else {
             logWarn("draft.inbound.deleteFailed", { status: status ?? undefined });
-            showErrorToast("下書きを削除できませんでした");
+            showErrorToast("下書きを削除できませんでした", () => { void run(); });
           }
           refreshAccount(core.accountOf(room));
-        })();
+        };
+        void run();
       },
     });
   };
@@ -613,7 +615,8 @@ export function useGmailDraftInbound({
         confirmLabel: "削除する",
         onCancel: () => openPicker(room, list),
         onConfirm: () => {
-          void core.enqueueTask(async () => {
+          // 消せなかったときはトーストの「再試行」でもう一度消す（ほかの場所で変更されていたときは付けない）
+          const run = (): Promise<void> => core.enqueueTask(async () => {
             const now = await localOf(room);
             if (!now) return;
             const status = now.link.draftId ? await core.deleteGmailDraft(core.accountOf(room), now.link.draftId, now.link.messageId ?? "") : 200;
@@ -627,9 +630,10 @@ export function useGmailDraftInbound({
               refreshAccount(core.accountOf(room));
             } else {
               logWarn("draft.inbound.deleteFailed", { status: status ?? undefined });
-              showErrorToast("下書きを削除できませんでした");
+              showErrorToast("下書きを削除できませんでした", () => { void run(); });
             }
           });
+          void run();
         },
       });
     });

@@ -25,7 +25,8 @@ type Props = {
   apiRef: React.MutableRefObject<ComposeEditorApi | null>;
   onChange: (html: string, images: InlineImage[]) => void;
   onFocus: () => void;
-  onError: (message: string) => void;
+  // onRetry：その操作をもう一度行う（入力欄の準備に失敗したときだけ。上限の知らせには付けない）
+  onError: (message: string, onRetry?: () => void) => void;
   onDropFiles: (files: File[]) => void;
   // 添付ファイルの合計バイト数（本文中の画像と合わせて25MBまで）
   attachmentBytes: () => number;
@@ -93,7 +94,7 @@ export function ComposeEditor(props: Props) {
         onFindKey: () => !!cbRef.current.onFindKey?.(),
         onTyping: () => setTyping(true),
       });
-      if (!ctrl.attach()) { cbRef.current.onError("入力欄を準備できませんでした"); return; }
+      if (!ctrl.attach()) { cbRef.current.onError("入力欄を準備できませんでした", onLoad); return; }
       ctrlRef.current = ctrl;
       ctrl.setLight(!!lightRef.current);
       setReady(true);
