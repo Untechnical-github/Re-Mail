@@ -125,7 +125,7 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
   it("共通の文", () => {
     expect(TOTAL_SIZE_LIMIT).toBe("添付ファイルと本文中の画像は合わせて25MBまでです");
     expect(CONTACTS_UNAVAILABLE).toBe("Google コンタクトが使えません");
-    expect(gmailSyncFailed("スター")).toBe("スターの Gmail への反映に失敗しました");
+    expect(gmailSyncFailed("スター")).toBe("スターに失敗しました");
   });
   it("「〜できませんでした」「〜しませんでした」「可能性があります」などの古い形を使わない", () => {
     const olds = ["可能性があります", "Gmail に断られました", "署名が長すぎます", "Google コンタクトが使えないため", "25MBを超えるため",
@@ -145,8 +145,7 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
     expect(send).toContain(': `${label}に失敗しました`');
     expect(send).toContain('`添付ファイルの読み込みに失敗したため、${label}に失敗しました`');
     expect(send).toContain('r.status === 413 ? TOTAL_SIZE_LIMIT');
-    // 直し方が要る例外は残す
-    expect(send).toContain("その添付を外すと送れます");
+    expect(send).not.toContain("その添付を外すと送れます");
   });
   it("入口で防ぐ入力の制限の文は出さない（ボタンのグレーアウトに置き換え。2026-12-28 本人指示）", () => {
     const gone: [string, RegExp][] = [

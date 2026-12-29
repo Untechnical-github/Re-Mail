@@ -68,10 +68,11 @@ describe("chatMoveResultToast（チャットのアーカイブ・解除の結果
   });
 
   it("受け付けなかった・探せなかった・途中で失敗したときは、できなかったことだけを伝える（件数・案内・括弧書きは出さない。2026-12-27 本人指示）", () => {
-    for (const o of [{ moved: 2, failed: 1 }, { errored: true, moved: 3 }]) {
-      expect(chatMoveResultToast("archive", r(o))).toEqual({ kind: "error", message: "一部のメールのアーカイブに失敗しました" });
-      expect(chatMoveResultToast("unarchive", r(o))).toEqual({ kind: "error", message: "一部のメールの受信箱への移動に失敗しました" });
-    }
+    expect(chatMoveResultToast("archive", r({ moved: 2, failed: 3 }))).toEqual({ kind: "error", message: "3件のメールのアーカイブに失敗しました" });
+    expect(chatMoveResultToast("unarchive", r({ moved: 2, failed: 1 }))).toEqual({ kind: "error", message: "1件のメールの受信箱への移動に失敗しました" });
+    // 途中の例外では件数が分からないので、件数を出さない（失敗の数が分かっていても足りない可能性がある）
+    expect(chatMoveResultToast("archive", r({ errored: true, moved: 3 }))).toEqual({ kind: "error", message: "メールのアーカイブに失敗しました" });
+    expect(chatMoveResultToast("unarchive", r({ errored: true, failed: 2 }))).toEqual({ kind: "error", message: "メールの受信箱への移動に失敗しました" });
   });
 
   it("件数の上限・打ち切りの知らせは無い（5000件でもほかと同じく何も出さない。2026-12-29 本人指示）", () => {

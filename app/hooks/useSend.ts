@@ -230,7 +230,6 @@ export function useSend({
     }
     showErrorToast(
       isRateLimitReason(r.gmailReason) || r.status === 429 ? `Gmail の利用上限に一時的に達したため${label}に失敗しました`
-      : r.code === "DRAFT_ATTACHMENTS_FAILED" && r.status === 409 ? "Gmail の下書きにあった添付ファイルを取り出せないため、送信に失敗しました。その添付を外すと送れます"
       : r.code === "FORWARD_ATTACHMENTS_FAILED" || r.code === "DRAFT_ATTACHMENTS_FAILED" ? `添付ファイルの読み込みに失敗したため、${label}に失敗しました`
       : r.status === 413 ? TOTAL_SIZE_LIMIT
       : r.code === "INVALID_RECIPIENTS" ? "メールアドレスの形になっていない宛先があります"

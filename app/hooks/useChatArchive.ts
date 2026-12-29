@@ -140,7 +140,7 @@ export function useChatArchive({
     showResult("archive", result, retry);
     if (filterFailed > 0) {
       // 権限なしはログイン画面で案内する（useGmailFilters → requestRelogin）。ここでは結果（フィルターが無いこと）だけを伝える
-      showErrorToast("新着メールのアーカイブ設定の保存に失敗しました", retry);
+      showErrorToast("アーカイブ設定の保存に失敗しました", retry);
     }
   };
 

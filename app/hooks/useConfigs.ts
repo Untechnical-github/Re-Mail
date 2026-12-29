@@ -67,7 +67,7 @@ export function useConfigs({
       saveQueueRef.current = createSaveQueue({
         // 自動で送り直している間は知らせない（2026-12-28 本人指示）。あきらめたあとの「再試行」はその値をもう一度保存する
         onGaveUp: (key, retry) => showErrorToast(key === SYNCED_SETTINGS_KEY || key.startsWith(ACCOUNT_SETTINGS_KEY_PREFIX)
-          ? "ほかの端末との設定の同期に失敗しました"
+          ? "設定の同期に失敗しました"
           : CONFIG_SAVE_FAILED, retry),
       });
     }

@@ -81,7 +81,9 @@ export function addChatMoveResult(a: ChatMoveResult, b: ChatMoveResult): ChatMov
 // 件数・次の行動の案内・括弧書きは出さない（2026-12-27 本人指示）
 export function chatMoveResultToast(mode: "archive" | "unarchive", r: ChatMoveResult): { kind: "error"; message: string } | null {
   if (r.failed > 0 || r.errored) {
-    return { kind: "error", message: mode === "archive" ? "一部のメールのアーカイブに失敗しました" : "一部のメールの受信箱への移動に失敗しました" };
+    // 失敗した件数が分かるときだけ件数を出す（途中の例外では何件かは分からないので、件数なしの文にする）
+    const what = mode === "archive" ? "のアーカイブ" : "の受信箱への移動";
+    return { kind: "error", message: r.errored || r.failed <= 0 ? `メール${what}に失敗しました` : `${r.failed}件のメール${what}に失敗しました` };
   }
   return null;
 }

@@ -67,7 +67,7 @@ export function useEmailModals({
     if (nextHtml !== html) {
       setEmailModal(prev => prev && prev.email.id === email.id && prev.htmlBody === html ? { ...prev, htmlBody: nextHtml } : prev);
     }
-    if (failed > 0) showErrorToast(`本文中の画像${failed}枚の表示に失敗しました`, retryRefs.length > 0 ? () => { void loadInlineImages(email, nextHtml, retryRefs, accountParam); } : undefined);
+    if (failed > 0) showErrorToast("画像の表示に失敗しました", retryRefs.length > 0 ? () => { void loadInlineImages(email, nextHtml, retryRefs, accountParam); } : undefined);
   };
 
   // reuseHistory: リロード後の復元で、今の履歴の記録が開いたときに積んだもの（{ action: "modal" }）なら積み足さない（戻る1回で閉じる）
