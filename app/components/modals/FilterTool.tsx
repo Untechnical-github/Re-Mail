@@ -492,9 +492,9 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
             {check("trash", "削除する")}
             {check("neverSpam", "迷惑メールにしない")}
             <div className="py-1">
-              <PickField label="重要" value={actions.important === "always" ? "常に重要マークを付ける" : actions.important === "never" ? "常に重要マークをつけない" : "自動判定"}>
+              <PickField label="重要" value={actions.important === "always" ? "常に重要を付ける" : actions.important === "never" ? "常に重要をつけない" : "自動判定"}>
                 {(close) => <RadioGroup label="重要" value={actions.important ?? ""} onChange={(v) => { setActions(prev => ({ ...prev, important: v || undefined })); close(); }}
-                  options={[{ value: "", label: "自動判定" }, { value: "always", label: "常に重要マークを付ける" }, { value: "never", label: "常に重要マークをつけない" }]} />}
+                  options={[{ value: "", label: "自動判定" }, { value: "always", label: "常に重要を付ける" }, { value: "never", label: "常に重要をつけない" }]} />}
               </PickField>
             </div>
             <div className="py-1">

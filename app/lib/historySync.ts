@@ -81,7 +81,7 @@ export function mergeEmails(base: Email[], incoming: Email[], defaultAccount: st
   return Array.from(map.values());
 }
 
-// 「読み込めなかったメール」のうち、いまの一覧にまだ無いもの（アカウントごと）。ほかの取得（差分同期・本文の取得・スター付きタブの取得・取り直し）で
+// 「読み込めなかったメール」のうち、いまの一覧にまだ無いもの（アカウントごと）。ほかの取得（差分同期・本文の取得・スタータブの取得・取り直し）で
 // 読み込めたメールは、バナーの数と取り直しの対象から外す（取れたのにバナーが残り続けない。README §11.1）
 export function stillUnloaded(unloaded: Record<string, string[]>, emails: readonly Pick<Email, "id" | "accountId">[], defaultAccount: string): Record<string, string[]> {
   const loaded = new Set(emails.map(e => mailIdentity(e, defaultAccount)));

@@ -29,8 +29,8 @@ function describeLabelChange(c: LabelChange): string {
   const one = c.addLabelIds.length + c.removeLabelIds.length === 1;
   if (one && c.addLabelIds[0] === STARRED_LABEL_ID) return "スター";
   if (one && c.removeLabelIds[0] === STARRED_LABEL_ID) return "スター";
-  if (one && c.addLabelIds[0] === IMPORTANT_LABEL_ID) return "重要マーク";
-  if (one && c.removeLabelIds[0] === IMPORTANT_LABEL_ID) return "重要マーク";
+  if (one && c.addLabelIds[0] === IMPORTANT_LABEL_ID) return "重要";
+  if (one && c.removeLabelIds[0] === IMPORTANT_LABEL_ID) return "重要";
   return "ラベル";
 }
 

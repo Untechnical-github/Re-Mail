@@ -22,7 +22,7 @@ function extraLabels(set: ConditionSet, long: boolean): string[] {
   if (set.datePreset) p.push(PRESET[set.datePreset]);
   if (set.attachmentType) p.push(long ? `添付の種類: ${KIND[set.attachmentType]}` : KIND[set.attachmentType]);
   if (set.attachmentName) p.push(long ? `添付の名前に「${set.attachmentName}」` : set.attachmentName);
-  if (set.isStarred !== undefined) p.push(set.isStarred ? "スター付き" : "スターなし");
+  if (set.isStarred !== undefined) p.push(set.isStarred ? "スター" : "スターなし");
   if (set.isImportant !== undefined) p.push(set.isImportant ? "重要" : "重要でない");
   if (set.isGroup !== undefined) p.push(set.isGroup ? "グループ宛て" : "個人宛て");
   if (set.isMailingList !== undefined) p.push(set.isMailingList ? "メーリングリスト" : "メーリングリスト以外");

@@ -45,16 +45,16 @@ export function markedRooms<K extends string>(
     .filter(room => !opts.archived(room) && (grouped[room] || []).some(listed))
     .sort((a, b) => Number(opts.pinned(b)) - Number(opts.pinned(a)) || latest(b) - latest(a));
 }
-// スター付きメールを含むチャット（スター付きタブ）
+// スター付きメールを含むチャット（スタータブ）
 export function starredRooms<K extends string>(grouped: Readonly<Record<K, readonly Email[]>>, opts: { archived: (room: K) => boolean; pinned: (room: K) => boolean }): K[] {
   return markedRooms(grouped, isListedStarred, opts);
 }
-// 重要マークの付いたメールを含むチャット（重要タブ。スター付きタブと同じ作り）
+// 重要マークの付いたメールを含むチャット（重要タブ。スタータブと同じ作り）
 export function importantRooms<K extends string>(grouped: Readonly<Record<K, readonly Email[]>>, opts: { archived: (room: K) => boolean; pinned: (room: K) => boolean }): K[] {
   return markedRooms(grouped, isListedImportant, opts);
 }
 
-// 未読メールを含むチャット（未読タブ。スター付きタブと同じ作り）
+// 未読メールを含むチャット（未読タブ。スタータブと同じ作り）
 export function unreadRooms<K extends string>(grouped: Readonly<Record<K, readonly Email[]>>, opts: { archived: (room: K) => boolean; pinned: (room: K) => boolean }): K[] {
   return markedRooms(grouped, isListedUnread, opts);
 }

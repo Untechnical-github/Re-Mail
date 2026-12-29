@@ -487,7 +487,7 @@ function messageMatchesFilterUnsafe(email: MatchableEmail, criteria: FilterCrite
 
 // チャット一覧のタブ種別（"individual" は画面では「メイン」）。以前の「フィルター」タブ（条件で集めるフィルターチャット）は 2026-12-11、
 // 「グループチャット」のタブは 2026-12-20 に廃止した
-// "promotions"・"social"・"forums"・"updates" はプロモーション・ソーシャル・フォーラム・新着（Gmail のカテゴリ）、"otp" は OTP（確認コード・確認リンク。otpDetect.ts）、"starred" はスター付きタブ、"important" は重要タブ、`custom:<id>` は「タブを編集」で足したタブ（app/lib/customTabs.ts）
+// "promotions"・"social"・"forums"・"updates" はプロモーション・ソーシャル・フォーラム・新着（Gmail のカテゴリ）、"otp" は OTP（確認コード・確認リンク。otpDetect.ts）、"starred" はスタータブ、"important" は重要タブ、`custom:<id>` は「タブを編集」で足したタブ（app/lib/customTabs.ts）
 export type ChatListTab = "individual" | "archive" | "spam" | "trash" | "promotions" | "social" | "forums" | "updates" | "otp" | "starred" | "important" | "unread" | "draft" | `custom:${string}` | `label:${string}` | `contact:${string}`;
 
 // 端末に保存されたタブの値を読む。旧 "filter"（廃止したフィルターのタブ）・旧 "group"（廃止したグループのタブ）や壊れた値はメインのタブとして読む

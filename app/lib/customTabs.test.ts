@@ -173,7 +173,7 @@ describe("条件に合うチャットの絞り込み（フィルターと同じ�
   });
 });
 
-describe("スター付き・重要タブの非表示（共通設定 hiddenTabs）", () => {
+describe("スター・重要タブの非表示（共通設定 hiddenTabs）", () => {
   it("非表示にしたタブを選んでいたら個人タブ。表示に戻せば戻る", () => {
     expect(resolveChatTab("starred", [], true, ["starred"])).toBe("individual");
     expect(resolveChatTab("important", [], true, ["starred"])).toBe("important");

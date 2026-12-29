@@ -20,7 +20,7 @@ describe("スターの付け外し（Gmail の STARRED ラベル）", () => {
     expect(applyStarLabels(on, false).labelIds).toEqual(["INBOX", "UNREAD"]);
     expect(e.labelIds).toEqual(["INBOX", "UNREAD"]);
   });
-  it("ゴミ箱・迷惑メールのメールのスターは外さずそのまま（表示は Gmail の値）が、スター付きタブには出さない", () => {
+  it("ゴミ箱・迷惑メールのメールのスターは外さずそのまま（表示は Gmail の値）が、スタータブには出さない", () => {
     expect(isStarred(mail("t", ["TRASH", "STARRED"]))).toBe(true);
     expect(isListedStarred(mail("t", ["TRASH", "STARRED"]))).toBe(false);
     expect(isListedStarred(mail("s", ["SPAM", "STARRED"]))).toBe(false);
@@ -32,7 +32,7 @@ describe("スターの付け外し（Gmail の STARRED ラベル）", () => {
   });
 });
 
-describe("starredRooms（スター付きタブのチャット）", () => {
+describe("starredRooms（スタータブのチャット）", () => {
   const grouped = {
     "A": [mail("1", ["INBOX", "STARRED"], "Tue, 2 Dec 2026 10:00:00 +0900"), mail("2", ["INBOX"])],
     "B": [mail("3", ["INBOX"])],

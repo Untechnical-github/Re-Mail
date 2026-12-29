@@ -32,7 +32,7 @@ export function filterSearchText(f: GmailFilter, labelName: (id: string) => stri
   if (add.has("STARRED")) parts.push("スター");
   if (add.has("TRASH")) parts.push("削除 ゴミ箱");
   if (rem.has("SPAM")) parts.push("迷惑メールにしない 迷惑メール");
-  if (add.has("IMPORTANT") || rem.has("IMPORTANT")) parts.push("重要 重要マーク");
+  if (add.has("IMPORTANT") || rem.has("IMPORTANT")) parts.push("重要");
   for (const id of add) {
     if (/^Label_[0-9]{1,20}$/.test(id)) parts.push("ラベル", labelName(id) || id);
     const cat = (CATEGORY_NAMES as Record<string, string>)[id];

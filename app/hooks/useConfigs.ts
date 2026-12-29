@@ -45,7 +45,7 @@ export type UseConfigsParams = {
   customTabs: CustomTab[];
   setCustomTabs: SetState<CustomTab[]>;
   setCustomTabsLoaded: SetState<boolean>;
-  // 非表示にしたスター付き・重要タブ（共通設定）
+  // 非表示にしたスター・重要タブ（共通設定）
   hiddenTabs: HideableTab[];
   setHiddenTabs: SetState<HideableTab[]>;
   // 送信取り消しの秒数（共通設定。0＝オフ）

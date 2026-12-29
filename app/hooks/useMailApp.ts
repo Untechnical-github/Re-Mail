@@ -194,7 +194,7 @@ export function useMailApp() {
   // 「タブを編集」で足したタブ（共通設定）。タブを消したあとに、そのタブを選んだままにならないよう、読み終えたあとは個人タブへ戻す
   const [customTabs, setCustomTabs] = useState<CustomTab[]>([]);
   const [customTabsLoaded, setCustomTabsLoaded] = useState(false);
-  // 非表示にしたスター付き・重要タブ（共通設定）。選んでいたら個人タブに戻す
+  // 非表示にしたスター・重要タブ（共通設定）。選んでいたら個人タブに戻す
   const [hiddenTabs, setHiddenTabs] = useState<HideableTab[]>([]);
   // 送信取り消しの秒数（共通設定。0＝オフ）と、いま待っている送信（取り消しの窓。lib/sendUndo.ts）
   const [sendUndoSeconds, setSendUndoSeconds] = useState(0);
@@ -1234,7 +1234,7 @@ export function useMailApp() {
     return true;
   };
   const deleteTab = (id: string) => setCustomTabs(prev => removeCustomTab(prev, id));
-  // スター付き・重要タブの表示／非表示（削除ではない）。非表示にしたタブを選んでいたら個人タブへ
+  // スター・重要タブの表示／非表示（削除ではない）。非表示にしたタブを選んでいたら個人タブへ
   const setBuiltinTabHidden = (tab: HideableTab, hide: boolean) => {
     setHiddenTabs(prev => setTabHidden(prev, tab, hide));
     if (hide && rawChatTab === tab) setActiveChatTab("individual");

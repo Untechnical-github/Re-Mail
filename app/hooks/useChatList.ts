@@ -87,20 +87,20 @@ export function useChatList({
     [allTabsSenderList, roomVisibilityKey],
   );
 
-  // 「スター付き」タブのチャット（一覧の上のアカウント・自分のアドレスのタブで絞る前。スターが付いていてゴミ箱・迷惑メールでないメールを含む
+  // 「スター」タブのチャット（一覧の上のアカウント・自分のアドレスのタブで絞る前。スターが付いていてゴミ箱・迷惑メールでないメールを含む
   // チャット。アーカイブしたチャットは出さない。チャットのピン留めが先。lib/starred.ts の starredRooms）。
   // 表示中の場所（受信箱＋送信済み）の外にある（アーカイブした）スター付きメールだけのチャットも出す
   const starredSenderList = useMemo<RoomKeyStr[]>(
     () => starredRooms<RoomKeyStr>(groupedEmails, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
     [groupedEmails, chatConfigs, archivedRooms],
   );
-  // 「重要」タブのチャット（スター付きタブと同じ作り。重要マークの付いたメールを含むチャット。lib/starred.ts の importantRooms）
+  // 「重要」タブのチャット（スタータブと同じ作り。重要マークの付いたメールを含むチャット。lib/starred.ts の importantRooms）
   const importantSenderList = useMemo<RoomKeyStr[]>(
     () => importantRooms<RoomKeyStr>(groupedEmails, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
     [groupedEmails, chatConfigs, archivedRooms],
   );
 
-  // Gmail カテゴリ（プロモーション・ソーシャル・フォーラム・新着）・「OTP」タブのチャット（スター付きタブと同じ作り）
+  // Gmail カテゴリ（プロモーション・ソーシャル・フォーラム・新着）・「OTP」タブのチャット（スタータブと同じ作り）
   const categorySenderLists = useMemo<Record<CategoryTab, RoomKeyStr[]>>(() => ({
     promotions: markedRooms<RoomKeyStr>(groupedEmails, e => isListedCategory(e, "promotions"), { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
     social: markedRooms<RoomKeyStr>(groupedEmails, e => isListedCategory(e, "social"), { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
@@ -112,7 +112,7 @@ export function useChatList({
     () => markedRooms<RoomKeyStr>(groupedEmails, isListedOtpCached, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
     [groupedEmails, chatConfigs, archivedRooms],
   );
-  // 「未読」タブのチャット（スター付きタブと同じ作り。lib/starred.ts の unreadRooms）
+  // 「未読」タブのチャット（スタータブと同じ作り。lib/starred.ts の unreadRooms）
   const unreadSenderList = useMemo<RoomKeyStr[]>(
     () => unreadRooms<RoomKeyStr>(groupedEmails, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned }),
     [groupedEmails, chatConfigs, archivedRooms],
