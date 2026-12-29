@@ -68,22 +68,21 @@ export function archivedRoomsFromFilters(
 }
 
 // チャットのアーカイブ・解除の結果（1回の操作の全チャット分をまとめる）。
-// moved＝Gmail で動かせた数、failed＝Gmail が受け付けなかった数、errored＝途中で例外が起きた
+// moved＝Gmail で動かせた数、failed＝動かせなかった（Gmail が受け付けなかった・途中の例外で動かせなかった。再試行の対象の）メールの数
 // （件数の上限・打ち切りは 2026-12-29 本人指示で廃止。読み込んでいないメールは場所の選択の画面で集め終えてから動かすので、探せなかったときの印も無い）
-export type ChatMoveResult = { moved: number; failed: number; errored: boolean };
-export const EMPTY_CHAT_MOVE_RESULT: Readonly<ChatMoveResult> = Object.freeze({ moved: 0, failed: 0, errored: false });
+export type ChatMoveResult = { moved: number; failed: number };
+export const EMPTY_CHAT_MOVE_RESULT: Readonly<ChatMoveResult> = Object.freeze({ moved: 0, failed: 0 });
 export function addChatMoveResult(a: ChatMoveResult, b: ChatMoveResult): ChatMoveResult {
-  return { moved: a.moved + b.moved, failed: a.failed + b.failed, errored: a.errored || b.errored };
+  return { moved: a.moved + b.moved, failed: a.failed + b.failed };
 }
 
 // 結果をどう伝えるか。失敗が無く全部動かせたときは何も出さず（画面で分かる。2026-12-28 本人指示）、失敗があるときは、できなかったことだけを1つのトーストで伝える
 // （以前は画面に読み込み済みのメールの移動を別に送っていて、成功と失敗のトーストが同時に出ることがあった）。
-// 件数・次の行動の案内・括弧書きは出さない（2026-12-27 本人指示）
+// 次の行動の案内・括弧書きは出さない（2026-12-27 本人指示）
 export function chatMoveResultToast(mode: "archive" | "unarchive", r: ChatMoveResult): { kind: "error"; message: string } | null {
-  if (r.failed > 0 || r.errored) {
-    // 失敗した件数が分かるときだけ件数を出す（途中の例外では何件かは分からないので、件数なしの文にする）
+  if (r.failed > 0) {
     const what = mode === "archive" ? "のアーカイブ" : "の受信箱への移動";
-    return { kind: "error", message: r.errored || r.failed <= 0 ? `メール${what}に失敗しました` : `${r.failed}件のメール${what}に失敗しました` };
+    return { kind: "error", message: `${r.failed}件のメール${what}に失敗しました` };
   }
   return null;
 }

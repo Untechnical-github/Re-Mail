@@ -71,6 +71,9 @@ export function useChatArchive({
 
   // 集めたメールを動かす：読み込み済みのものは画面も一緒に変え（moveOnScreen。読み込んでいないものは画面に無いので変わらない）、
   // Gmail へはそのメールのアカウントで送る。受け付けられなかったメールを返す（結果を伝えるのは呼び出し元で1回だけ）
+  // 動かせなかったメールの件数（アカウントごとの重複を除く）
+  const countMails = (mails: readonly Email[]) => dedupeMail(mails.filter(e => !e.id.startsWith("fake-")), sessionEmail).length;
+
   const moveMails = async (mails: readonly Email[], destination: MoveDestination): Promise<{ result: ChatMoveResult; failedMails: Email[] }> => {
     const byAccount = new Map<string, Email[]>();
     dedupeMail(mails.filter(e => !e.id.startsWith("fake-")), sessionEmail).forEach(e => {
@@ -128,14 +131,14 @@ export function useChatArchive({
             }
           }
         }
-      } catch (e) { logError("chatArchive.archive", {}, e); result = { ...result, errored: true }; }
+      } catch (e) { logError("chatArchive.archive", {}, e); filterFailed++; }
     }
     let failedMails: Email[] = [];
     try {
       const moved = await moveMails(mails.filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e))), "ARCHIVE");
       result = addChatMoveResult(result, moved.result);
       failedMails = moved.failedMails;
-    } catch (e) { logError("chatArchive.archive", {}, e); result = { ...result, errored: true }; failedMails = [...mails]; }
+    } catch (e) { logError("chatArchive.archive", {}, e); failedMails = [...mails]; result = { ...result, failed: result.failed + countMails(failedMails) }; }
     const retry = () => { void latestRef.current?.archiveChats(rooms, future, failedMails); };
     showResult("archive", result, retry);
     if (filterFailed > 0) {
@@ -166,7 +169,7 @@ export function useChatArchive({
         try {
           const removed = await removeRef(ref);
           if (!removed.ok) { refFailed++; retryRooms.set(room, [...mails]); continue; }
-        } catch (e) { logError("chatArchive.unarchive", {}, e); result = { ...result, errored: true }; retryRooms.set(room, [...mails]); continue; }
+        } catch (e) { logError("chatArchive.unarchive", {}, e); result = { ...result, failed: result.failed + countMails(mails) }; retryRooms.set(room, [...mails]); continue; }
       }
       toMove.push(...mails);
     }
@@ -179,7 +182,7 @@ export function useChatArchive({
         const failed = (byRoom.get(room) || []).filter(e => failedIds.has(`${e.accountId || sessionEmail}|${e.id}`));
         if (failed.length > 0) retryRooms.set(room, failed);
       }
-    } catch (e) { logError("chatArchive.unarchive", {}, e); result = { ...result, errored: true }; }
+    } catch (e) { logError("chatArchive.unarchive", {}, e); result = { ...result, failed: result.failed + countMails(toMove) }; }
     const retry = () => { void latestRef.current?.unarchiveChats([...retryRooms.keys()], keepFilter, retryRooms); };
     showResult("unarchive", result, retry);
     if (refFailed > 0) showErrorToast(`${refFailed}件のチャットのアーカイブの解除に失敗しました`, retry);
