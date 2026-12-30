@@ -19,16 +19,11 @@ import type { CommonMailSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
 import { gmailSyncFailed } from "../lib/noticeText";
-import { archiveFailMessage, moveFailMessage } from "../lib/chatArchive";
+import { archiveFailMessage, mailFailMessage, labelFailMessage } from "../lib/chatArchive";
 import { verifyLabelChange } from "../lib/writeVerify";
 import { APPLY_CHUNK, dedupeMail, unloadedOf, type CollectResult } from "../lib/chatCollect";
 import type { FindBarBoxKey } from "../lib/filterMatch";
 
-
-// 付け外しの失敗の知らせに付ける名前。スター・重要・ラベルは付けず、単に「失敗しました」にする（2026-12-30 本人指示）
-function describeLabelChange(_c: LabelChange): string {
-  return "";
-}
 
 export function useMailboxActions({
   session, selectedSender, setSelectedSender, groupedEmails, emailRoomMap, allUniqueEmails, setEmails, labelOverridesRef,
@@ -141,7 +136,6 @@ export function useMailboxActions({
       recordLabelOverrides(labelOverridesRef.current, refs, appliedSelection, myEmail, Date.now());
       saveLabelOverrides(storage, labelOverridesRef.current, Date.now());
       setEmails(prev => prev.map(e => (isMine(e) ? applyLabelChange(e, change) : e)));
-      const label = describeLabelChange(change);
       // 失敗したら、記録を消してから画面を戻す（記録が残っていると戻せない）
       // 「再試行」は戻したラベルの付け外しをもう一度行う（画面もまた変える）
       const revert = (message: string) => {
@@ -156,12 +150,12 @@ export function useMailboxActions({
           logWarn("labels.modify", { status: res.status, count: accountIds.length });
           // ログイン切れはログイン画面で案内する（反映されなかったことと元に戻したことは伝える）
           if (res.status === 401) requestRelogin(accountEmail, "expired");
-          revert(gmailSyncFailed(label));
+          revert(labelFailMessage(change, accountIds.length));
         })
         .catch(async e => {
           logError("labels.modify", {}, e);
           // 反映できたか分からない：メールを読み直して確かめる（済んでいればそのまま。済んでいない・読み直せなければ戻す）
-          if (!(await verifyLabelChange(fetch, accountIds, change, accountQuery(accountEmail)))) revert(gmailSyncFailed(label));
+          if (!(await verifyLabelChange(fetch, accountIds, change, accountQuery(accountEmail)))) revert(labelFailMessage(change, accountIds.length));
         });
     }));
   };
@@ -221,8 +215,8 @@ export function useMailboxActions({
     // 送信直後の仮 ID は Gmail に無いので送らない。アカウントは呼ぶ側が渡したもの、無ければ操作した場所（開いているチャット）のもの
     const groups = groupIdsByAccount(ids.filter(id => !id.startsWith("fake-")), id => targetAccount(id, account), myEmail);
     const label = kind === "delete" ? "削除" : kind === "move" ? "移動" : kind === "read" ? "既読" : "未読";
-    // アーカイブ・解除の入口（メール単位）の失敗は、動かせなかった（この回の再試行の対象の）メールの件数入りで伝える。「移動」の画面からの操作も同じ形（N件のメールの移動に失敗しました。2026-12-30 本人指示）。削除・既読・未読は「〇〇に失敗しました」のまま
-    const failText = (n: number) => archiveMode ? archiveFailMessage(archiveMode, n) : kind === "move" ? moveFailMessage(n) : gmailSyncFailed(label);
+    // 失敗は、動かせなかった（この回の再試行の対象の）メールの件数入りで伝える（アーカイブ・解除・移動・削除・既読・未読とも。2026-12-30 本人指示）
+    const failText = (n: number) => archiveMode ? archiveFailMessage(archiveMode, n) : mailFailMessage(label, n);
     // Gmail での付け外し（サーバーと同じ。結果が分からないときに読み直して確かめる）
     const change = kind === "delete" ? labelChangeFor("TRASH") : kind === "move" ? labelChangeFor(destination) : readLabelChange(kind === "read");
     // 1回に送るのは1000件まで（APPLY_CHUNK）。送れなかった分だけを再試行で送り直す（済んだ分は送り直さない）
@@ -304,10 +298,11 @@ export function useMailboxActions({
       else applyLabelsToIds(ids, op.selection, account, rest);
     };
     idsByAccount(loaded).forEach((ids, account) => applyTo(ids, account));
-    const label = op.kind === "read" ? (op.read ? "既読" : "未読") : describeLabelChange(labelChangeFromSelection(op.selection));
+    const label = op.kind === "read" ? (op.read ? "既読" : "未読") : "";
     const rest = async () => {
       const r = await collectRooms(rooms, extra);
-      if (!r.ok) { showErrorToast(gmailSyncFailed(label), () => { void rest(); }); return; }
+      // 集められなかった分は件数が分からないので件数なし（「メールの既読に失敗しました」「メールにスターをつけられませんでした」）
+      if (!r.ok) { showErrorToast(op.kind === "read" ? gmailSyncFailed(`メールの${label}`) : labelFailMessage(labelChangeFromSelection(op.selection)), () => { void rest(); }); return; }
       const unloaded = unloadedOf(r.emails, loaded, myEmail);
       const byAccount = new Map<string, Email[]>();
       unloaded.forEach(e => { const a = e.accountId || myEmail; const l = byAccount.get(a); if (l) l.push(e); else byAccount.set(a, [e]); });

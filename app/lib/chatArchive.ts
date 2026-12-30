@@ -5,6 +5,8 @@
 // - 解除：そのフィルターを消し、そのチャットのアーカイブ済みのメール（表示範囲のもの）を受信箱に戻す
 // このファイルは純粋関数だけ（継続ルール・フィルターの読み取りと結果の伝え方）
 import type { ChatConfig } from "../types/mail";
+import type { LabelChange } from "./mailboxOps";
+import { STARRED_LABEL_ID, IMPORTANT_LABEL_ID } from "./gmailLabels";
 import { type LocalKey, type RoomKeyStr, decodeRoomKey, encodeRoomKey, keysOf } from "./roomKey";
 
 // どのメールがそのチャットのものか（フィルターの条件に使う。今あるメールを集めるのは lib/chatCollect.ts）
@@ -83,12 +85,27 @@ export function chatMoveResultToast(mode: "archive" | "unarchive", r: ChatMoveRe
   return r.failed > 0 ? { kind: "error", message: archiveFailMessage(mode, r.failed) } : null;
 }
 
-// アーカイブ・アーカイブ解除の失敗の文（チャット単位・メール単位で共通。n＝動かせなかった［再試行の対象の］メールの件数。2026-12-30 本人指示）
-export function archiveFailMessage(mode: "archive" | "unarchive", n: number): string {
-  return `${n}件のメールの${mode === "archive" ? "アーカイブ" : "アーカイブ解除"}に失敗しました`;
+// メールの操作の失敗の文（アーカイブ・解除・移動・削除・既読・未読で共通。n＝できなかった［再試行の対象の］メールの件数。2026-12-30 本人指示）
+export function mailFailMessage(what: "アーカイブ" | "アーカイブ解除" | "移動" | "削除" | "既読" | "未読", n: number): string {
+  return `${n}件のメールの${what}に失敗しました`;
 }
 
-// 「移動」の画面からの移動の失敗の文（アーカイブと同じ形。n＝動かせなかった［再試行の対象の］メールの件数。2026-12-30 本人指示）
+export function archiveFailMessage(mode: "archive" | "unarchive", n: number): string {
+  return mailFailMessage(mode === "archive" ? "アーカイブ" : "アーカイブ解除", n);
+}
+
 export function moveFailMessage(n: number): string {
-  return `${n}件のメールの移動に失敗しました`;
+  return mailFailMessage("移動", n);
+}
+
+// スター・重要・ラベルの付け外しの失敗の文（n＝この回の再試行の対象のメールの件数。undefined は件数が分からないとき［集められなかった分］で、件数なし。2026-12-30 本人指示）
+// 名前：スターだけ→「スター」、重要だけ→「重要」、それ以外→「ラベル」。付けるだけ→「つけられませんでした」、外すだけ→「外せませんでした」、混在→「つけ外しできませんでした」
+export function labelFailMessage(change: LabelChange, n?: number): string {
+  const ids = [...change.addLabelIds, ...change.removeLabelIds];
+  const name = ids.length > 0 && ids.every(id => id === STARRED_LABEL_ID) ? "スター" : ids.length > 0 && ids.every(id => id === IMPORTANT_LABEL_ID) ? "重要" : "ラベル";
+  const mails = n === undefined ? "メール" : `${n}件のメール`;
+  const add = change.addLabelIds.length > 0;
+  const remove = change.removeLabelIds.length > 0;
+  if (add && remove) return `${mails}に${name}をつけ外しできませんでした`;
+  return remove ? `${mails}から${name}を外せませんでした` : `${mails}に${name}をつけられませんでした`;
 }

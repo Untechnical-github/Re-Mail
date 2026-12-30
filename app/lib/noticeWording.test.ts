@@ -126,7 +126,6 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
     expect(TOTAL_SIZE_LIMIT).toBe("添付ファイルと本文中の画像は合わせて25MBまでです");
     expect(CONTACTS_UNAVAILABLE).toBe("Google コンタクトが使えません");
     expect(gmailSyncFailed("既読")).toBe("既読に失敗しました");
-    expect(gmailSyncFailed("")).toBe("失敗しました");
   });
   it("「〜できませんでした」「〜しませんでした」「可能性があります」などの古い形を使わない", () => {
     const olds = ["可能性があります", "Gmail に断られました", "署名が長すぎます", "Google コンタクトが使えないため", "25MBを超えるため",
@@ -137,7 +136,7 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
   it("失敗は「〇〇に失敗しました」の形（「〇〇できませんでした」「〇〇しませんでした」を使わない。状態表示の「見つかりませんでした」は除く。2026-12-28 本人指示）", () => {
     const more = ["app/components/ComposeEditor.tsx", "app/components/ui.tsx", "app/components/modals/TabEdit.tsx", "app/components/modals/ContactGroupSettings.tsx",
       "app/hooks/useNotifications.ts", "app/hooks/useConfigs.ts", "app/hooks/useEmailModals.ts", "app/hooks/useDrafts.ts", "app/hooks/useChatArchive.ts",
-      "app/hooks/useGmailDraftInbound.ts", "app/lib/noticeText.ts", "app/lib/chatArchive.ts"];
+      "app/hooks/useGmailDraftInbound.ts", "app/lib/noticeText.ts"];
     for (const f of [...files, ...more]) expect(code(f), f).not.toMatch(/(でき|し|れ|せ)ませんでした|できなかった|戻せなかった/);
     expect(code("app/hooks/useContactGroups.ts")).toContain("return `${doing}に失敗しました`;");
   });

@@ -70,7 +70,7 @@ describe("チャットの選択のアクションバーの並び（メールの�
     const fn = h.slice(h.indexOf("const applyChatLabelOp"), h.indexOf("// 削除のコア処理"));
     expect(fn).toContain("collectRooms(rooms, extra)");
     expect(fn).toContain("unloadedOf(r.emails, loaded, myEmail)");
-    expect(fn).toContain("showErrorToast(gmailSyncFailed(label)");
+    expect(fn).toContain("op.kind === \"read\" ? gmailSyncFailed(`メールの${label}`) : labelFailMessage(labelChangeFromSelection(op.selection))");
     expect(h).toContain("chunkIds(allIds, APPLY_CHUNK)");
   });
 });

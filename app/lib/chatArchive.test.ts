@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { isChatArchiveRule, archivedRoomsOf, archivedRoomsFromFilters,
-  EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, chatMoveResultToast, archiveFailMessage, moveFailMessage } from "./chatArchive";
+  EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, chatMoveResultToast, archiveFailMessage, moveFailMessage, mailFailMessage, labelFailMessage } from "./chatArchive";
 import { asLocalKey, encodeRoomKey, type RoomKeyStr } from "./roomKey";
 import type { ChatConfig } from "../types/mail";
 
@@ -92,5 +92,33 @@ describe("moveFailMessage", () => {
   it("件数入りの形", () => {
     expect(moveFailMessage(1)).toBe("1件のメールの移動に失敗しました");
     expect(moveFailMessage(1000)).toBe("1000件のメールの移動に失敗しました");
+  });
+});
+
+describe("mailFailMessage", () => {
+  it("削除・既読・未読も件数入り", () => {
+    expect(mailFailMessage("削除", 3)).toBe("3件のメールの削除に失敗しました");
+    expect(mailFailMessage("既読", 1)).toBe("1件のメールの既読に失敗しました");
+    expect(mailFailMessage("未読", 1000)).toBe("1000件のメールの未読に失敗しました");
+  });
+});
+
+describe("labelFailMessage", () => {
+  const add = (...ids: string[]) => ({ addLabelIds: ids, removeLabelIds: [] });
+  const rem = (...ids: string[]) => ({ addLabelIds: [], removeLabelIds: ids });
+  it("付ける・外す・混在と名前", () => {
+    expect(labelFailMessage(add("STARRED"), 3)).toBe("3件のメールにスターをつけられませんでした");
+    expect(labelFailMessage(add("IMPORTANT"), 1)).toBe("1件のメールに重要をつけられませんでした");
+    expect(labelFailMessage(add("Label_1"), 2)).toBe("2件のメールにラベルをつけられませんでした");
+    expect(labelFailMessage(rem("STARRED"), 3)).toBe("3件のメールからスターを外せませんでした");
+    expect(labelFailMessage(rem("IMPORTANT"), 1000)).toBe("1000件のメールから重要を外せませんでした");
+    expect(labelFailMessage(rem("Label_1"), 2)).toBe("2件のメールからラベルを外せませんでした");
+    expect(labelFailMessage(add("STARRED", "IMPORTANT"), 2)).toBe("2件のメールにラベルをつけられませんでした");
+    expect(labelFailMessage({ addLabelIds: ["Label_1"], removeLabelIds: ["Label_2"] }, 2)).toBe("2件のメールにラベルをつけ外しできませんでした");
+  });
+  it("件数が分からないときは件数なし", () => {
+    expect(labelFailMessage(add("STARRED"))).toBe("メールにスターをつけられませんでした");
+    expect(labelFailMessage(rem("STARRED"))).toBe("メールからスターを外せませんでした");
+    expect(labelFailMessage({ addLabelIds: ["Label_1"], removeLabelIds: ["Label_2"] })).toBe("メールにラベルをつけ外しできませんでした");
   });
 });

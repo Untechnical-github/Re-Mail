@@ -6,4 +6,4 @@ export const TOTAL_SIZE_LIMIT = `添付ファイルと本文中の画像は合�
 // People API が無効（ラベルの読み書き・連絡先の検索のどれでも同じ文）
 export const CONTACTS_UNAVAILABLE = "Google コンタクトが使えません";
 // 画面で先に変えた操作が Gmail で断られた（結果が分からないときは読み直して確かめ、済んでいなければこれ。lib/writeVerify.ts）
-export const gmailSyncFailed = (what: string) => what ? `${what}に失敗しました` : "失敗しました";
+export const gmailSyncFailed = (what: string) => `${what}に失敗しました`;
