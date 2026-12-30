@@ -203,15 +203,14 @@ export function useContactGroups({ session, onRelogin }: {
   };
 
   // メンバーの付け外し。終わったらメンバーと人数を読み直す（付け外しできなかった人があれば数を返す）
-  const modifyContactMembers = async (account: string, groupId: string, add: string[], remove: string[], addAddresses: string[] = []): Promise<ContactGroupResult & { skipped?: number }> => {
+  const modifyContactMembers = async (account: string, groupId: string, add: string[], remove: string[], addAddresses: string[] = []): Promise<ContactGroupResult & { addFailed?: number; removeFailed?: number }> => {
     if (add.length + remove.length + addAddresses.length === 0) return { ok: true };
     const r = await post(account, { action: "members", group: groupId, add, remove, addAddresses });
     if (r.ok) {
       const num = (v: unknown) => (typeof v === "number" ? v : 0);
-      const skipped = num(r.data?.notFound) + num(r.data?.cannotRemove) + num(r.data?.createFailed);
-      await loadContactMembers(account, groupId, true);
+            await loadContactMembers(account, groupId, true);
       void loadContactGroups(account);
-      return { ok: true, skipped };
+      return { ok: true, addFailed: num(r.data?.addFailed), removeFailed: num(r.data?.removeFailed) };
     }
     logWarn("contacts.members.modify", { status: r.status });
     noteFailure(account, r);
@@ -220,7 +219,7 @@ export function useContactGroups({ session, onRelogin }: {
       const now = await loadContactMembers(account, groupId, true);
       if (now.ok && membersChanged(now.members, add, remove, addAddresses)) {
         void loadContactGroups(account);
-        return { ok: true, skipped: 0 };
+        return { ok: true };
       }
     } else if (r.status !== 401 && r.status !== 403) void loadContactMembers(account, groupId, true);
     return { ok: false, message: failureMessage(r, addAddresses.length ? "連絡先の作成と追加" : "メンバーの変更") };

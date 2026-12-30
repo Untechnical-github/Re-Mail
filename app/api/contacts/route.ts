@@ -15,7 +15,7 @@ import { gmailErrorReason } from "../../lib/sendVerify";
 import {
   CONTACT_CANDIDATES_LIMIT, CONTACT_GROUP_MEMBER_LIMIT, CONTACT_GROUPS_LIMIT, CONTACT_NEW_ADDRESS_MAX, CONTACT_SEARCH_LIMIT, CONTACT_SEARCH_QUERY_MAX, PEOPLE_BATCH_SIZE,
   classifyPeopleFailure, cleanContactGroupName, isContactGroupId, isPersonResourceName, parseBatchPeople, parseContactGroup, parseContactGroups,
-  filterByPrimary, parseConnections, parseMemberIds, parseSearchPeople, personFromPeople, type ContactPerson,
+  countMemberFailures, filterByPrimary, parseConnections, parseMemberIds, parseSearchPeople, personFromPeople, type ContactPerson,
 } from "../../lib/contactGroups";
 
 const BASE = "https://people.googleapis.com/v1";
@@ -169,12 +169,11 @@ export async function POST(request: Request) {
         break;
       }
       if (lastCreate && add.length + remove.length === 0) return failure("contacts.create", lastCreate);
-      if (add.length + remove.length === 0) return NextResponse.json({ notFound: 0, cannotRemove: 0, createFailed });
+      if (add.length + remove.length === 0) return NextResponse.json({ addFailed: createFailed, removeFailed: 0 });
       const res = await fetch(`${BASE}/${group}/members:modify`, { method: "POST", headers, body: JSON.stringify({ resourceNamesToAdd: add, resourceNamesToRemove: remove }) });
       if (!res.ok) return failure("contacts.members.modify", res);
       const data = (await res.json().catch(() => null)) as { notFoundResourceNames?: unknown; canNotRemoveLastContactGroupResourceNames?: unknown } | null;
-      const len = (v: unknown) => (Array.isArray(v) ? v.length : 0);
-      return NextResponse.json({ notFound: len(data?.notFoundResourceNames), cannotRemove: len(data?.canNotRemoveLastContactGroupResourceNames), createFailed });
+      return NextResponse.json(countMemberFailures(data, add, remove, createFailed));
     }
   } catch (e) {
     logError("contacts.post", {}, e);

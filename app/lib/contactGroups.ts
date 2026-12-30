@@ -215,3 +215,19 @@ export function splitByContact(addresses: readonly string[], known: readonly Con
   }
   return { add, addAddresses };
 }
+
+/** members:modify の結果から、追加・削除それぞれの失敗人数を数える。notFound は追加・削除対象の resourceName と照合し（どちらにも当たらないものは追加側）、cannotRemove は削除側、連絡先の作成失敗は追加側 */
+export function countMemberFailures(data: { notFoundResourceNames?: unknown; canNotRemoveLastContactGroupResourceNames?: unknown } | null, add: string[], remove: string[], createFailed: number): { addFailed: number; removeFailed: number } {
+  const names = (v: unknown) => new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  const addSet = new Set(add);
+  const removeSet = new Set(remove);
+  const cannot = names(data?.canNotRemoveLastContactGroupResourceNames);
+  let addFailed = Math.max(0, createFailed);
+  let removeFailed = cannot.size;
+  for (const n of names(data?.notFoundResourceNames)) {
+    if (cannot.has(n)) continue;
+    if (!addSet.has(n) && removeSet.has(n)) removeFailed++;
+    else addFailed++;
+  }
+  return { addFailed, removeFailed };
+}

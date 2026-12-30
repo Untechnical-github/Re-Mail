@@ -221,3 +221,13 @@ describe("ラベルを選んだときに宛先の上限に収まるか（contact
     expect(contactGroupFits(CONTACT_GROUP_MEMBER_LIMIT, undefined, 0, () => false, [])).toBe(true);
   });
 });
+
+import { countMemberFailures } from "./contactGroups";
+describe("countMemberFailures", () => {
+  it("追加・削除・作成失敗・削除不可を振り分ける", () => {
+    expect(countMemberFailures(null, ["a"], ["b"], 0)).toEqual({ addFailed: 0, removeFailed: 0 });
+    expect(countMemberFailures({ notFoundResourceNames: ["a"] }, ["a"], ["b"], 0)).toEqual({ addFailed: 1, removeFailed: 0 });
+    expect(countMemberFailures({ notFoundResourceNames: ["b", "b"], canNotRemoveLastContactGroupResourceNames: ["c"] }, ["a"], ["b", "c"], 2)).toEqual({ addFailed: 2, removeFailed: 2 });
+    expect(countMemberFailures({ notFoundResourceNames: ["x", 1] }, ["a"], ["b"], 0)).toEqual({ addFailed: 1, removeFailed: 0 });
+  });
+});
