@@ -185,7 +185,7 @@ export function useChatArchive({
     } catch (e) { logError("chatArchive.unarchive", {}, e); result = { ...result, failed: result.failed + countMails(toMove) }; }
     const retry = () => { void latestRef.current?.unarchiveChats([...retryRooms.keys()], keepFilter, retryRooms); };
     showResult("unarchive", result, retry);
-    if (refFailed > 0) showErrorToast(`${refFailed}件のチャットのアーカイブの解除に失敗しました`, retry);
+    if (refFailed > 0) showErrorToast(`${refFailed}件のチャットのアーカイブ解除に失敗しました`, retry);
   };
 
   // 再試行は押したときのフィルター・アーカイブの状態で行う（作ったフィルターを作り直さない）

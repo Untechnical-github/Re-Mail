@@ -80,9 +80,10 @@ export function addChatMoveResult(a: ChatMoveResult, b: ChatMoveResult): ChatMov
 // （以前は画面に読み込み済みのメールの移動を別に送っていて、成功と失敗のトーストが同時に出ることがあった）。
 // 次の行動の案内・括弧書きは出さない（2026-12-27 本人指示）
 export function chatMoveResultToast(mode: "archive" | "unarchive", r: ChatMoveResult): { kind: "error"; message: string } | null {
-  if (r.failed > 0) {
-    const what = mode === "archive" ? "のアーカイブ" : "の受信箱への移動";
-    return { kind: "error", message: `${r.failed}件のメール${what}に失敗しました` };
-  }
-  return null;
+  return r.failed > 0 ? { kind: "error", message: archiveFailMessage(mode, r.failed) } : null;
+}
+
+// アーカイブ・アーカイブ解除の失敗の文（チャット単位・メール単位で共通。n＝動かせなかった［再試行の対象の］メールの件数。2026-12-30 本人指示）
+export function archiveFailMessage(mode: "archive" | "unarchive", n: number): string {
+  return `${n}件のメールの${mode === "archive" ? "アーカイブ" : "アーカイブ解除"}に失敗しました`;
 }

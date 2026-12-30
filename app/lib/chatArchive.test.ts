@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { isChatArchiveRule, archivedRoomsOf, archivedRoomsFromFilters,
-  EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, chatMoveResultToast } from "./chatArchive";
+  EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, chatMoveResultToast, archiveFailMessage } from "./chatArchive";
 import { asLocalKey, encodeRoomKey, type RoomKeyStr } from "./roomKey";
 import type { ChatConfig } from "../types/mail";
 
@@ -69,14 +69,21 @@ describe("chatMoveResultToast（チャットのアーカイブ・解除の結果
 
   it("受け付けなかった・探せなかった・途中で失敗したときは、できなかったことだけを伝える（件数・案内・括弧書きは出さない。2026-12-27 本人指示）", () => {
     expect(chatMoveResultToast("archive", r({ moved: 2, failed: 3 }))).toEqual({ kind: "error", message: "3件のメールのアーカイブに失敗しました" });
-    expect(chatMoveResultToast("unarchive", r({ moved: 2, failed: 1 }))).toEqual({ kind: "error", message: "1件のメールの受信箱への移動に失敗しました" });
+    expect(chatMoveResultToast("unarchive", r({ moved: 2, failed: 1 }))).toEqual({ kind: "error", message: "1件のメールのアーカイブ解除に失敗しました" });
     // 途中の例外で動かせなかったメールも、数えた件数を入れた同じ形にする（件数なしの文は無い）
     expect(chatMoveResultToast("archive", r({ moved: 3, failed: 4 }))).toEqual({ kind: "error", message: "4件のメールのアーカイブに失敗しました" });
-    expect(chatMoveResultToast("unarchive", r({ failed: 2 }))).toEqual({ kind: "error", message: "2件のメールの受信箱への移動に失敗しました" });
+    expect(chatMoveResultToast("unarchive", r({ failed: 2 }))).toEqual({ kind: "error", message: "2件のメールのアーカイブ解除に失敗しました" });
   });
 
   it("件数の上限・打ち切りの知らせは無い（5000件でもほかと同じく何も出さない。2026-12-29 本人指示）", () => {
     expect(chatMoveResultToast("archive", r({ moved: 5000 }))).toBeNull();
     expect(chatMoveResultToast("unarchive", r({ moved: 5001 }))).toBeNull();
+  });
+});
+
+describe("archiveFailMessage", () => {
+  it("アーカイブ・解除の失敗の文は件数入り", () => {
+    expect(archiveFailMessage("archive", 1)).toBe("1件のメールのアーカイブに失敗しました");
+    expect(archiveFailMessage("unarchive", 1000)).toBe("1000件のメールのアーカイブ解除に失敗しました");
   });
 });

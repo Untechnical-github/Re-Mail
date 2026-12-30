@@ -19,6 +19,7 @@ import type { CommonMailSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
 import { gmailSyncFailed } from "../lib/noticeText";
+import { archiveFailMessage } from "../lib/chatArchive";
 import { verifyLabelChange } from "../lib/writeVerify";
 import { APPLY_CHUNK, dedupeMail, unloadedOf, type CollectResult } from "../lib/chatCollect";
 import type { FindBarBoxKey } from "../lib/filterMatch";
@@ -215,17 +216,19 @@ export function useMailboxActions({
   // メールの移動・削除（ゴミ箱へ）を Gmail に反映する。連携アカウントのメールは、そのアカウントとして送る
   // （accountEmail を付けないとメインアカウントのトークンが使われ、連携アカウントのメールには効かないため）。
   // 画面はもう移した表示になっているので、失敗したら再読み込みで元に戻ることと次の行動を伝える（絶対ルール3）
-  const postMailboxChange = (kind: "move" | "delete" | "read" | "unread", ids: string[], destination?: MoveDestination, account?: string, onFail?: (accountEmail: string, accountIds: string[]) => void) => {
+  const postMailboxChange = (kind: "move" | "delete" | "read" | "unread", ids: string[], destination?: MoveDestination, account?: string, onFail?: (accountEmail: string, accountIds: string[]) => void, archiveMode?: "archive" | "unarchive") => {
     const myEmail = session?.user?.email || "";
     // 送信直後の仮 ID は Gmail に無いので送らない。アカウントは呼ぶ側が渡したもの、無ければ操作した場所（開いているチャット）のもの
     const groups = groupIdsByAccount(ids.filter(id => !id.startsWith("fake-")), id => targetAccount(id, account), myEmail);
     const label = kind === "delete" ? "削除" : kind === "move" ? "移動" : kind === "read" ? "既読" : "未読";
+    // アーカイブ・解除の入口（メール単位）の失敗は、動かせなかった（この回の再試行の対象の）メールの件数入りで伝える。「移動」の画面からの操作は「移動に失敗しました」のまま
+    const failText = (n: number) => archiveMode ? archiveFailMessage(archiveMode, n) : gmailSyncFailed(label);
     // Gmail での付け外し（サーバーと同じ。結果が分からないときに読み直して確かめる）
     const change = kind === "delete" ? labelChangeFor("TRASH") : kind === "move" ? labelChangeFor(destination) : readLabelChange(kind === "read");
     // 1回に送るのは1000件まで（APPLY_CHUNK）。送れなかった分だけを再試行で送り直す（済んだ分は送り直さない）
     groups.forEach((allIds, accountEmail) => chunkIds(allIds, APPLY_CHUNK).forEach(accountIds => {
       // 「再試行」は同じメールに同じ操作をもう一度送る（画面は移した表示のまま）
-      const retry = () => postMailboxChange(kind, accountIds, destination, accountEmail, onFail);
+      const retry = () => postMailboxChange(kind, accountIds, destination, accountEmail, onFail, archiveMode);
       const payload = kind === "delete"
         ? { action: "delete", accountEmail, trashIds: accountIds }
         : kind === "move"
@@ -238,14 +241,14 @@ export function useMailboxActions({
           onFail?.(accountEmail, accountIds);
           // ログイン切れはログイン画面で案内する（反映されなかったことは伝える）
           if (res.status === 401) requestRelogin(accountEmail, "expired");
-          showErrorToast(gmailSyncFailed(label), retry);
+          showErrorToast(failText(accountIds.length), retry);
         })
         .catch(async e => {
           logError(`${kind}.request`, {}, e);
           // 反映できたか分からない：メールを読み直して確かめる（済んでいれば何も出さない）
           if (change && await verifyLabelChange(fetch, accountIds, change, accountQuery(accountEmail))) return;
           onFail?.(accountEmail, accountIds);
-          showErrorToast(gmailSyncFailed(label), retry);
+          showErrorToast(failText(accountIds.length), retry);
         });
     }));
   };
@@ -407,11 +410,12 @@ export function useMailboxActions({
     setRevealedCrossPrompts((prev: string[]) => prev.filter(id => !allSet.has(id)));
   };
 
-  const applyMoveToIds = (groups: MoveGroup[]) => {
+  // archiveMode は、アーカイブ・アーカイブ解除の入口のとき失敗の文を件数入りの形にする（「移動」の画面からは渡さない）
+  const applyMoveToIds = (groups: MoveGroup[], archiveMode?: "archive" | "unarchive") => {
     if (groups.every(g => g.ids.length === 0)) return;
     moveOnScreen(groups);
     groups.forEach(({ ids, destination, account }) => {
-      if (ids.length > 0) postMailboxChange("move", ids, destination as MoveDestination, account);
+      if (ids.length > 0) postMailboxChange("move", ids, destination as MoveDestination, account, undefined, archiveMode);
     });
   };
 
@@ -425,7 +429,7 @@ export function useMailboxActions({
     const targets = [...loaded, ...extra.filter(e => wanted.has(e.id) && !loadedIds.has(e.id) && !e.id.startsWith("fake-"))]
       .filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e)))
       .map(e => e.id);
-    if (targets.length > 0) applyMoveToIds([{ ids: [...new Set(targets)], destination: "ARCHIVE", account }]);
+    if (targets.length > 0) applyMoveToIds([{ ids: [...new Set(targets)], destination: "ARCHIVE", account }], "archive");
   };
 
   // メールのアーカイブ解除（アーカイブタブのアクションバー。2026-12-17）。アーカイブの場所にあるメールだけを、
@@ -443,7 +447,7 @@ export function useMailboxActions({
     });
     const groups: MoveGroup[] = [...byAccount.entries()].flatMap(([a, mails]) =>
       moveGroupsFor("RESTORE", mails).map(g => ({ ids: [...new Set(g.ids)], destination: g.destination, account: a })));
-    applyMoveToIds(groups);
+    applyMoveToIds(groups, "unarchive");
   };
 
   const executeBatchMove = async (groups: MoveGroup[]) => {
