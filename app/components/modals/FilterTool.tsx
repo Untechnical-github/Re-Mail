@@ -553,7 +553,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
           )}
           {filtersReadable(state) && (
             <>
-              {shownFilters.length === 0 && <div className="text-xs text-faint text-center py-6">{searchKeyword.trim() ? "見つかりませんでした" : "Gmail のフィルターはありません"}</div>}
+              {shownFilters.length === 0 && <div className="text-xs text-faint text-center py-6">{searchKeyword.trim() ? "見つかりませんでした" : "フィルターはありません"}</div>}
               {shownFilters.map(f => {
                 // 編集できないのは、チャットのアーカイブ（「解除」で扱う）と、転送など Re:Mail で設定できない実行・条件を含むもの（削除だけできる）
                 const editable = !chatArchiveOf(f) && !!gmailToActions(f.action || {}) && (!!parseGmailFilter(f) || !!sanitizeRawCriteria(f.criteria || {}));

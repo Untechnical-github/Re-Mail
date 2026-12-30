@@ -1,9 +1,9 @@
 // メッセージ画面の各メールの差出人名の下に出す「メールの表示」（設定の「メッセージ」の「メールの表示」。2026-12-22 本人指示。lib/mailMeta.ts）。
 // 転送元：転送メールに「〇〇から転送」（〇〇は元の差出人）。押すと元の差出人 → … → 差出人（→ 自分）の順番をモーダルで出す。
-// To/Cc/Bcc：送ったメールは「To 1・Cc 2・Bcc 1」、受け取ったメールは自分がいた欄（To / Cc / 宛先に自分なし）。To・Cc があるときは押すと To・Cc ごとのほかの人をモーダルで出す
+// To/Cc/Bcc：送ったメールは「To 1・Cc 2・Bcc 1」、受け取ったメールは自分がいた欄（To / Cc / 宛先に自分なし）。To・Cc があるときは押すと To・Cc ごとの人（自分には「自分」）をモーダルで出す
 import { useCallback, useState, type MouseEvent, type ReactNode } from "react";
 import type { Email } from "../types/email";
-import { forwardChain, otherRecipients, type MailPerson } from "../lib/mailMeta";
+import { forwardChain, toCcRecipients, type MailPerson } from "../lib/mailMeta";
 import { receivedRole, sentRecipientCounts } from "../lib/composeRecipients";
 import { Button, Sheet, SheetFooter, SheetHeader } from "./kit";
 
@@ -37,9 +37,9 @@ export function MailMetaLine({ email, isMe, myAddresses, myName, showForward, sh
   const chain = showForward ? forwardChain(email, myAddresses, isMe, myName) : null;
   const counts = showRecipients && isMe ? sentRecipientCounts(email) : "";
   const role = showRecipients && !isMe ? receivedRole(email, myAddresses) : null;
-  const others = showRecipients ? otherRecipients(email, myAddresses) : { to: [], cc: [] };
-  // 押してほかの人を見られるのは To・Cc のとき（受け取ったメールで自分がどちらにもいない・送ったメールが Bcc だけのときは押せない）
-  const recipientsTappable = isMe ? others.to.length + others.cc.length > 0 : role === "To" || role === "Cc";
+  const people = showRecipients ? toCcRecipients(email) : { to: [], cc: [] };
+  // 押して To・Cc を見られるのは To・Cc のとき（受け取ったメールで自分がどちらにもいない・送ったメールが Bcc だけのときは押せない）
+  const recipientsTappable = isMe ? people.to.length + people.cc.length > 0 : role === "To" || role === "Cc";
   const recipientsText = isMe ? counts : role || "";
   if (!chain && !recipientsText) return null;
   const tap = (kind: "forward" | "recipients") => (e: MouseEvent) => { e.stopPropagation(); setOpen(kind); };
@@ -67,11 +67,10 @@ export function MailMetaLine({ email, isMe, myAddresses, myName, showForward, sh
       )}
       {open === "recipients" && (
         <InfoSheet title="To/Cc" onClose={close}>
-          {others.to.length + others.cc.length === 0 && <div className="py-6 text-sm text-faint text-center">ほかの宛先はありません</div>}
-          {(["to", "cc"] as const).filter(k => others[k].length > 0).map(k => (
+          {(["to", "cc"] as const).filter(k => people[k].length > 0).map(k => (
             <section key={k} className="mb-3">
               <h3 className="text-xs font-bold text-muted pt-2">{k === "to" ? "To" : "Cc"}</h3>
-              {others[k].map(p => <PersonRow key={p.address} p={p} />)}
+              {people[k].map(p => <PersonRow key={p.address} p={p} me={mine.has(p.address.trim().toLowerCase())} />)}
             </section>
           ))}
         </InfoSheet>

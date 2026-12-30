@@ -410,7 +410,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
             </div>
             {filteredContacts.length === 0 && !newAddressCandidate && (
               <div className="text-faint text-xs py-2 px-3">
-                {query ? "見つかりませんでした" : "やり取りした宛先はありません"}
+                {query ? "見つかりませんでした" : "候補はありません"}
               </div>
             )}
             {app.state.isLoadingMoreChats && (

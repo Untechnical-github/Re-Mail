@@ -103,16 +103,15 @@ export function forwardChain(
   return chain.filter((p, i) => i === 0 || lower(p.address) !== lower(chain[i - 1].address));
 }
 
-// To・Cc ごとの、自分以外の人（タップで開くモーダルの中身）。同じ欄の同じアドレスは1つにまとめる
-export function otherRecipients(email: Pick<Email, "to" | "cc">, myAddresses: readonly string[]): { to: MailPerson[]; cc: MailPerson[] } {
-  const mine = new Set(myAddresses.map(lower));
+// To・Cc ごとの人（自分も含む。タップで開くモーダルの中身）。同じ欄の同じアドレスは1つにまとめる
+export function toCcRecipients(email: Pick<Email, "to" | "cc">): { to: MailPerson[]; cc: MailPerson[] } {
   const list = (h?: string) => {
     const seen = new Set<string>();
     const out: MailPerson[] = [];
     for (const e of splitAddressList((h || "").slice(0, HEADER_LIST_CHARS))) {
       const p = parseAddress(e);
       const k = lower(p.address);
-      if (!k || mine.has(k) || seen.has(k)) continue;
+      if (!k || seen.has(k)) continue;
       seen.add(k);
       out.push({ name: p.name, address: p.address });
     }

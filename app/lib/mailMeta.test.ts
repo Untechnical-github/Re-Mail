@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { MAIL_META_CHOICES, MAX_FORWARD_CHAIN, forwardChain, forwardedSenders, mailMetaPicked, mailMetaToggle, otherRecipients, showsForwardChain, showsRecipients } from "./mailMeta";
+import { MAIL_META_CHOICES, MAX_FORWARD_CHAIN, forwardChain, forwardedSenders, mailMetaPicked, mailMetaToggle, toCcRecipients, showsForwardChain, showsRecipients } from "./mailMeta";
 import { sanitizeSyncedSettings } from "./syncedSettings";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
@@ -93,11 +93,11 @@ describe("forwardChain", () => {
   });
 });
 
-describe("otherRecipients", () => {
-  it("To・Cc ごとに自分以外の人を、同じ欄の同じアドレスは1つにして出す", () => {
-    expect(otherRecipients({ to: "A <a@example.com>, me@example.com, a@EXAMPLE.com", cc: "\"B, Inc\" <b@example.com>, Me+Alias@example.com" }, ["me@example.com", "me+alias@example.com"]))
-      .toEqual({ to: [{ name: "A", address: "a@example.com" }], cc: [{ name: "B, Inc", address: "b@example.com" }] });
-    expect(otherRecipients({ to: "" }, [])).toEqual({ to: [], cc: [] });
+describe("toCcRecipients", () => {
+  it("To・Cc ごとに自分も含め、同じ欄の同じアドレスは1つにして出す", () => {
+    expect(toCcRecipients({ to: "A <a@example.com>, me@example.com, a@EXAMPLE.com", cc: "\"B, Inc\" <b@example.com>, Me+Alias@example.com" }))
+      .toEqual({ to: [{ name: "A", address: "a@example.com" }, { name: "", address: "me@example.com" }], cc: [{ name: "B, Inc", address: "b@example.com" }, { name: "", address: "Me+Alias@example.com" }] });
+    expect(toCcRecipients({ to: "" })).toEqual({ to: [], cc: [] });
   });
 });
 
