@@ -35,7 +35,7 @@ const failureMessage = (r: ApiResult, doing: string): string => {
   if (r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING")) return "";
   if (r.data?.error === "API_DISABLED") return CONTACTS_UNAVAILABLE;
   // 名前の重なり（CONFLICT）・使えない名前（INVALID_NAME）は画面が先に追加・保存ボタンを押せなくするので、届いても通常の失敗の文（2026-12-28 本人指示）
-  if (r.data?.error === "NOT_FOUND") return "このラベルが見つかりません";
+  if (r.data?.error === "NOT_FOUND") return "ラベルが見つかりません";
   if (r.data?.error === "TOO_MANY") return `ラベルは${CONTACT_GROUP_MEMBER_LIMIT}人までです`;
   return `${doing}に失敗しました`;
 };

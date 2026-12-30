@@ -126,7 +126,7 @@ export function useGmailLabels({ session, accounts, enabled, onRelogin }: {
     if (!plan.ok) {
       if (plan.reason === "same") return { ok: true };
       // 重なる・使えない・子の名前が上限を超える名前は、画面が同じ判定で先に変更のボタンを押せなくする（2026-12-28 本人指示）
-      return { ok: false, message: plan.reason === "missing" ? "このラベルが見つかりません" : "ラベルの名前の変更に失敗しました" };
+      return { ok: false, message: plan.reason === "missing" ? "ラベルが見つかりません" : "ラベルの名前の変更に失敗しました" };
     }
     // 親から順に1つずつ送る（子ラベルの付け替え）。途中で失敗したら止めて、一覧を読み直して今の名前を出す
     const done: typeof plan.renames = [];
