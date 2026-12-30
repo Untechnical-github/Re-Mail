@@ -369,7 +369,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     return (
       <>
       <SubSheet open={editorOpen} onClose={() => { if (!isSaving) setEditorOpen(false); }} closeSelfOnly label={editing ? "フィルターを編集" : "新しいフィルター"} z="z-[65]"
-        footer={<SheetFooter><Button disabled={!filterToSave || isSaving} onClick={handleSaveClick}>{savePhase === "searching" ? "検索中" : savePhase === "applying" ? "適用しています…" : isSaving ? "保存中" : "保存"}</Button></SheetFooter>}>
+        footer={<SheetFooter><Button disabled={!filterToSave || isSaving} onClick={handleSaveClick}>{savePhase === "searching" ? "検索中" : savePhase === "applying" ? "適用しています" : isSaving ? "保存中" : "保存"}</Button></SheetFooter>}>
         <div className="space-y-4">
           <CollapsibleSection title="条件" icon="filter" color="purple" open={conditionOpen} onToggle={() => setConditionOpen(v => !v)}>
           {rawMode ? (
