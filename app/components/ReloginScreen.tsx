@@ -24,7 +24,7 @@ export function ReloginScreen({ reason, account, sessionEmail, onBack }: {
       {reason && <p className="mb-2 text-base font-bold text-center">{reloginMessage(reason)}</p>}
       {reason && account && <p className="mb-6 text-sm text-muted text-center break-all">{account}</p>}
       {reason && !account && <div className="mb-6" />}
-      <Button onClick={login} className="px-8 min-h-12 text-base">{reason ? "Googleでログイン" : "Googleでログインして始める"}</Button>
+      <Button onClick={login} className="px-8 min-h-12 text-base">Googleでログイン</Button>
       {onBack
         ? <button type="button" onClick={onBack} className="mt-6 min-h-tap inline-flex items-center text-sm text-muted underline">戻る</button>
         : <a href="/privacy" className="mt-6 min-h-tap inline-flex items-center text-sm text-muted underline">プライバシーポリシー</a>}
