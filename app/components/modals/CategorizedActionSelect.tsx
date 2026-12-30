@@ -239,7 +239,7 @@ function CategorizedActionSelectBody({ app, flow }: { app: MailAppHook; flow: Ac
       })}
 
       {allAvailableKeys.length === 0 && (
-        <div className="text-faint text-sm text-center py-4">読み込まれたメールはありません</div>
+        <div className="text-faint text-sm text-center py-4">対象のメールはありません</div>
       )}
     </SheetPage>
   );
