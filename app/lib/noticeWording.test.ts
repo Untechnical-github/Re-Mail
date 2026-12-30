@@ -125,7 +125,8 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
   it("共通の文", () => {
     expect(TOTAL_SIZE_LIMIT).toBe("添付ファイルと本文中の画像は合わせて25MBまでです");
     expect(CONTACTS_UNAVAILABLE).toBe("Google コンタクトが使えません");
-    expect(gmailSyncFailed("スター")).toBe("スターに失敗しました");
+    expect(gmailSyncFailed("既読")).toBe("既読に失敗しました");
+    expect(gmailSyncFailed("")).toBe("失敗しました");
   });
   it("「〜できませんでした」「〜しませんでした」「可能性があります」などの古い形を使わない", () => {
     const olds = ["可能性があります", "Gmail に断られました", "署名が長すぎます", "Google コンタクトが使えないため", "25MBを超えるため",
@@ -170,5 +171,16 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
   });
   it("結果が分からないときは読み直して確かめ、「確かめられませんでした」を出さない（2026-12-28 本人指示）", () => {
     for (const f of [...files, "app/components/modals/ContactGroupSettings.tsx", "app/lib/noticeText.ts"]) expect(code(f), f).not.toContain("確かめられませんでした");
+  });
+});
+
+describe("スター・重要の文言（2026-12-30 本人指示）", () => {
+  it("要約は「スター付き」「スターなし」、重要は「重要マークを付ける／つけない」", async () => {
+    const { summarizeConditionSet } = await import("./filterSummary");
+    expect(summarizeConditionSet({ isStarred: true })).toContain("スター付き");
+    expect(summarizeConditionSet({ isStarred: false })).toContain("スターなし");
+    expect(readFileSync("app/lib/gmailFilters.ts", "utf8")).toContain('"常に重要マークを付ける"');
+    expect(readFileSync("app/lib/gmailFilters.ts", "utf8")).toContain('"重要マークをつけない"');
+    expect(readFileSync("app/components/modals/FilterTool.tsx", "utf8")).toContain("常に重要マークをつけない");
   });
 });

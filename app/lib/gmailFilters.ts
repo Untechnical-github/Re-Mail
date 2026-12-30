@@ -110,9 +110,9 @@ export function actionToGmail(action: FilterRunAction, destination?: string): Gm
 // ---- 実行（複数をまとめて1つのフィルターに。純正 Gmail のフィルターの作成画面と同じ項目） ----
 // Gmail のフィルターの実行は、ラベルの付け外しと転送だけで表す。純正の画面の項目との対応：
 // 受信トレイをスキップ（アーカイブ）＝INBOX を外す、既読にする＝UNREAD を外す、スターを付ける＝STARRED、ラベルを付ける＝ユーザーのラベル（1つまで。Gmail の決まり）、
-// 削除する＝TRASH、迷惑メールにしない＝SPAM を外す、常に重要を付ける＝IMPORTANT、
+// 削除する＝TRASH、迷惑メールにしない＝SPAM を外す、常に重要マークを付ける＝IMPORTANT、
 // 転送（forward）は Re:Mail のフィルターでは廃止した（2026-12-17。転送先を Re:Mail で追加できないため）。転送を含むフィルターは編集できない
-// 重要を付けない＝IMPORTANT を外す、カテゴリを設定＝CATEGORY_*。未読にする（UNREAD を付ける）は Re:Mail の以前の実行で、純正の画面には無いが API では作れる
+// 重要マークをつけない＝IMPORTANT を外す、カテゴリを設定＝CATEGORY_*。未読にする（UNREAD を付ける）は Re:Mail の以前の実行で、純正の画面には無いが API では作れる
 export const FILTER_CATEGORIES = ["CATEGORY_PERSONAL", "CATEGORY_SOCIAL", "CATEGORY_PROMOTIONS", "CATEGORY_UPDATES", "CATEGORY_FORUMS"] as const;
 export type FilterCategory = typeof FILTER_CATEGORIES[number];
 export const CATEGORY_NAMES: Record<FilterCategory, string> = {
@@ -206,8 +206,8 @@ export function describeGmailAction(g: GmailFilterAction, labelName: (id: string
   if (a.label) parts.push(`ラベル「${name(a.label)}」を付ける`);
   if (a.trash) parts.push("削除");
   if (a.neverSpam) parts.push("迷惑メールにしない");
-  if (a.important === "always") parts.push("常に重要を付ける");
-  if (a.important === "never") parts.push("重要を付けない");
+  if (a.important === "always") parts.push("常に重要マークを付ける");
+  if (a.important === "never") parts.push("重要マークをつけない");
   if (a.category) parts.push(`カテゴリ「${CATEGORY_NAMES[a.category]}」`);
   return parts.join("・");
 }
