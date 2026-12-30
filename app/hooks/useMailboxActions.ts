@@ -19,7 +19,7 @@ import type { CommonMailSettings } from "../lib/syncedSettings";
 import type { SetState, ConfigsApi, EmailModalState } from "./mailAppTypes";
 import type { useMailSync } from "./useMailSync";
 import { gmailSyncFailed } from "../lib/noticeText";
-import { archiveFailMessage } from "../lib/chatArchive";
+import { archiveFailMessage, moveFailMessage } from "../lib/chatArchive";
 import { verifyLabelChange } from "../lib/writeVerify";
 import { APPLY_CHUNK, dedupeMail, unloadedOf, type CollectResult } from "../lib/chatCollect";
 import type { FindBarBoxKey } from "../lib/filterMatch";
@@ -221,8 +221,8 @@ export function useMailboxActions({
     // 送信直後の仮 ID は Gmail に無いので送らない。アカウントは呼ぶ側が渡したもの、無ければ操作した場所（開いているチャット）のもの
     const groups = groupIdsByAccount(ids.filter(id => !id.startsWith("fake-")), id => targetAccount(id, account), myEmail);
     const label = kind === "delete" ? "削除" : kind === "move" ? "移動" : kind === "read" ? "既読" : "未読";
-    // アーカイブ・解除の入口（メール単位）の失敗は、動かせなかった（この回の再試行の対象の）メールの件数入りで伝える。「移動」の画面からの操作は「移動に失敗しました」のまま
-    const failText = (n: number) => archiveMode ? archiveFailMessage(archiveMode, n) : gmailSyncFailed(label);
+    // アーカイブ・解除の入口（メール単位）の失敗は、動かせなかった（この回の再試行の対象の）メールの件数入りで伝える。「移動」の画面からの操作も同じ形（N件のメールの移動に失敗しました。2026-12-30 本人指示）。削除・既読・未読は「〇〇に失敗しました」のまま
+    const failText = (n: number) => archiveMode ? archiveFailMessage(archiveMode, n) : kind === "move" ? moveFailMessage(n) : gmailSyncFailed(label);
     // Gmail での付け外し（サーバーと同じ。結果が分からないときに読み直して確かめる）
     const change = kind === "delete" ? labelChangeFor("TRASH") : kind === "move" ? labelChangeFor(destination) : readLabelChange(kind === "read");
     // 1回に送るのは1000件まで（APPLY_CHUNK）。送れなかった分だけを再試行で送り直す（済んだ分は送り直さない）

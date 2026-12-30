@@ -87,3 +87,8 @@ export function chatMoveResultToast(mode: "archive" | "unarchive", r: ChatMoveRe
 export function archiveFailMessage(mode: "archive" | "unarchive", n: number): string {
   return `${n}件のメールの${mode === "archive" ? "アーカイブ" : "アーカイブ解除"}に失敗しました`;
 }
+
+// 「移動」の画面からの移動の失敗の文（アーカイブと同じ形。n＝動かせなかった［再試行の対象の］メールの件数。2026-12-30 本人指示）
+export function moveFailMessage(n: number): string {
+  return `${n}件のメールの移動に失敗しました`;
+}

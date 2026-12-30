@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { isChatArchiveRule, archivedRoomsOf, archivedRoomsFromFilters,
-  EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, chatMoveResultToast, archiveFailMessage } from "./chatArchive";
+  EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, chatMoveResultToast, archiveFailMessage, moveFailMessage } from "./chatArchive";
 import { asLocalKey, encodeRoomKey, type RoomKeyStr } from "./roomKey";
 import type { ChatConfig } from "../types/mail";
 
@@ -85,5 +85,12 @@ describe("archiveFailMessage", () => {
   it("アーカイブ・解除の失敗の文は件数入り", () => {
     expect(archiveFailMessage("archive", 1)).toBe("1件のメールのアーカイブに失敗しました");
     expect(archiveFailMessage("unarchive", 1000)).toBe("1000件のメールのアーカイブ解除に失敗しました");
+  });
+});
+
+describe("moveFailMessage", () => {
+  it("件数入りの形", () => {
+    expect(moveFailMessage(1)).toBe("1件のメールの移動に失敗しました");
+    expect(moveFailMessage(1000)).toBe("1000件のメールの移動に失敗しました");
   });
 });
