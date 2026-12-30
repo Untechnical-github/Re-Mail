@@ -99,11 +99,12 @@ export function moveFailMessage(n: number): string {
 }
 
 // スター・重要・ラベルの付け外しの失敗の文（n＝この回の再試行の対象のメールの件数。undefined は件数が分からないとき［集められなかった分］で、件数なし。2026-12-30 本人指示）
-// 名前：スターだけ→「スター」、重要だけ→「重要」、それ以外→「ラベル」。付けるだけ→「つけられませんでした」、外すだけ→「外せませんでした」、混在→「つけ外しできませんでした」
+// スターだけ・重要だけ：付けるだけ→「スターをつけられませんでした」、外すだけ→「スターを外せませんでした」、混在→「つけ外しできませんでした」。それ以外（通常ラベル・スターと重要の混在など）は付け外し問わず「ラベル編集に失敗しました」
 export function labelFailMessage(change: LabelChange, n?: number): string {
   const ids = [...change.addLabelIds, ...change.removeLabelIds];
   const name = ids.length > 0 && ids.every(id => id === STARRED_LABEL_ID) ? "スター" : ids.length > 0 && ids.every(id => id === IMPORTANT_LABEL_ID) ? "重要" : "ラベル";
   const mails = n === undefined ? "メール" : `${n}件のメール`;
+  if (name === "ラベル") return `${mails}のラベル編集に失敗しました`;
   const add = change.addLabelIds.length > 0;
   const remove = change.removeLabelIds.length > 0;
   if (add && remove) return `${mails}に${name}をつけ外しできませんでした`;
