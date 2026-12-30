@@ -182,8 +182,7 @@ export function useLoadMore({
 
   const handleLoadMoreMessage = async () => {
     if (loadingMoreMsgRef.current || chatNextPageToken?.startsWith("END")) {
-        if (chatNextPageToken === "END_LIMIT") setMsgStatusMessage("re:mailの読み込み上限に達しました");
-        else if (chatNextPageToken === "END_ALL") setMsgStatusMessage("すべてのメールを読み込みました");
+        if (chatNextPageToken === "END_ALL") setMsgStatusMessage("すべてのメールを読み込みました");
         return;
     }
     loadingMoreMsgRef.current = true;
@@ -198,9 +197,7 @@ export function useLoadMore({
       ? await fetchGroupLoadMore(selectedSender!)
       : await fetchChatCrossbox(loadMoreLocalKey, decodeRoomKey(selectedSender!).accountEmail, true);
 
-    if (result.nextToken === "END_LIMIT") {
-        setMsgStatusMessage("re:mailの読み込み上限に達しました");
-    } else if (result.nextToken === "END_ALL") {
+    if (result.nextToken === "END_ALL") {
         setMsgStatusMessage("すべてのメールを読み込みました");
     }
     

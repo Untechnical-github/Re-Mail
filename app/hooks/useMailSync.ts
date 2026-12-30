@@ -722,7 +722,7 @@ export function useMailSync({
 
   // グループチャットの「追加読み込み」: まだ読み終えていないメンバーだけ、そのメンバー自身の
   // ページングトークンを使って次のページを取得する。全メンバーが読み終わったら
-  // END_ALL/END_LIMIT を共有の chatNextPageToken に反映し、自動読み込みのトリガーを止める
+  // END_ALL を共有の chatNextPageToken に反映し、自動読み込みのトリガーを止める
   const fetchGroupLoadMore = async (room: RoomKeyStr) => {
     const cfg = chatConfigsRef.current[room];
     const { accountEmail } = decodeRoomKey(room);

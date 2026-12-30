@@ -792,7 +792,7 @@ React に依存しない純粋関数を置く。ほぼすべてに `*.test.ts` �
 | `gmailQuota.ts` | Gmail の利用上限の見積もり（§13.6）。`UNITS`（API ごとのユニット数）・`estimateEmailsApiUsage(url)`（`/api/emails` の URL から、アカウントと使うユニット数を見積もる）・`createUsageLedger`（アカウントごとの直近1分の使用量。`waitMs` は枠に収まるまでの待ち）・`createSharedLedger`（タブ間で共有）・`BUDGET_UNITS_PER_WINDOW` / `BUDGET_WINDOW_MS` |
 | `requestGate.ts` | `/api/emails` の同時数・優先順・利用上限の配分（§13.6）。`createRequestGate`・`gatedFetch`・`chargeUnits` |
 | `bodyPlan.ts` | 本文をまだ取っていないメールを、スレッド単位（同じスレッドで3通以上。`THREAD_FETCH_MIN`）か ID 指定かに分ける `planBodyTasks`（§11.1） |
-| `groupPaging.ts` | グループチャットの、メンバーごとのページトークンの状態をまとめる。`PAGING_DONE_STATES = ["END_ALL", "END_LIMIT"]`、`pendingMembers`、`aggregateGroupPagingState`（まだ読める人がいれば `MORE`） |
+| `groupPaging.ts` | グループチャットの、メンバーごとのページトークンの状態をまとめる。`PAGING_DONE_STATES = ["END_ALL"]`、`pendingMembers`、`aggregateGroupPagingState`（まだ読める人がいれば `MORE`） |
 | `archiveMove.ts` | アーカイブ解除の補助（§13.10。`moveGroupsFor`〔「受信箱・送信済みへ」戻すとき、受け取ったメールは受信箱・送ったメールは送信済みへ分ける〕・`ArchivedChatRow`）。設定のアーカイブ・迷惑メール・ゴミ箱リストは 2026-12-17 に廃止し、場所タブと検索が代わり |
 
 **`isMineEmail(email, myEmail | myEmail[])`**：`email.isMe` が true なら自分。そうでなければ、From の `<アドレス>`（無ければヘッダー全体）を小文字にして、自分のアドレス（複数可）と**完全一致**で比べる。`.includes` で部分一致させてはいけない（`a@gmail.com` が `ba@gmail.com` を自分と誤判定する）。
@@ -957,7 +957,7 @@ type FilterCriteria = {
    - 差分を取れなかった（通信・利用上限）アカウント：1ページ目を取り直し（`knownIds` なし。上のほうのラベルを新しくする）、起点はキャッシュのまま残して、次の自動更新でもう一度差分を取る（古いキャッシュの表示を残し続けない）。
    - キャッシュの無いアカウント：同時に、下の 5 のとおり取る。
    キャッシュが1つも無ければ、これまでどおり下の 5 から。
-5. ログインしている全アカウントのメールを `mapWithConcurrency`（**同時3件**）で取り、各メールに `accountId` を付ける。1回に取る数は合計100件を、表示するアカウントで分ける。**取れたアカウントからすぐ一覧に出す**（全アカウントを待たない。画面の一覧に重ねるので、その間にほかの取得で足したメールも消さない）。ページトークンと読み込み完了の状態（`END_ALL` / `END_LIMIT`）はアカウントごとに持つ（全アカウントを取り終えてから入れる）。「読み込み中...」は全アカウントを取り終えるまで出す。
+5. ログインしている全アカウントのメールを `mapWithConcurrency`（**同時3件**）で取り、各メールに `accountId` を付ける。1回に取る数は合計100件を、表示するアカウントで分ける。**取れたアカウントからすぐ一覧に出す**（全アカウントを待たない。画面の一覧に重ねるので、その間にほかの取得で足したメールも消さない）。ページトークンと読み込み完了の状態（`END_ALL`）はアカウントごとに持つ（全アカウントを取り終えてから入れる）。「読み込み中...」は全アカウントを取り終えるまで出す。
 6. 一覧を取る**前に**、各アカウントの `historyId` の起点を `sync=1`（historyId なし）で取っておく（一覧を取っている間に届いたメールを取りこぼさないため）。
 7. 開いていたチャット・画面の状態・スクロール位置を localStorage から戻す。
 

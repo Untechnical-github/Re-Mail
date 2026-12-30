@@ -6,8 +6,8 @@ describe("pendingMembers", () => {
     expect(pendingMembers(["a", "b"], {})).toEqual(["a", "b"]);
   });
 
-  it("END_ALL/END_LIMITのメンバーは除外する", () => {
-    const tokens = { a: "END_ALL", b: "some-token", c: "END_LIMIT" };
+  it("END_ALLのメンバーは除外する", () => {
+    const tokens = { a: "END_ALL", b: "some-token", c: "END_ALL" };
     expect(pendingMembers(["a", "b", "c"], tokens)).toEqual(["b"]);
   });
 });
@@ -25,11 +25,6 @@ describe("aggregateGroupPagingState", () => {
   it("全員END_ALLならEND_ALL", () => {
     const tokens = { a: "END_ALL", b: "END_ALL" };
     expect(aggregateGroupPagingState(["a", "b"], tokens)).toBe("END_ALL");
-  });
-
-  it("全員読み終えていて、1人でもEND_LIMITならEND_LIMITを優先する", () => {
-    const tokens = { a: "END_ALL", b: "END_LIMIT" };
-    expect(aggregateGroupPagingState(["a", "b"], tokens)).toBe("END_LIMIT");
   });
 
   // 実際のRe:mailアプリ（本番環境）に2人のメンバーを持つグループを作成し、
