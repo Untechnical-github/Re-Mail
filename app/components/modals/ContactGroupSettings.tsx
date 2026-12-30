@@ -164,7 +164,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     ? { resourceName: "", address: typed } : null;
   return (
     <SubSheet open onClose={onClose} closeSelfOnly label={group ? "連絡先のラベルを編集" : "連絡先のラベルを追加"} z="z-[65]"
-      footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !dirty || !name.trim() || taken}>{busy ? (group ? "保存中…" : "追加中…") : (group ? "保存" : "追加")}</Button></SheetFooter>}>
+      footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || !dirty || !name.trim() || taken}>{busy ? (group ? "保存中" : "追加中") : (group ? "保存" : "追加")}</Button></SheetFooter>}>
       <div className="px-4 py-3 space-y-4">
         <div>
           <InputField label="ラベルの名前" inputLabel="連絡先のラベルの名前" value={name} onChange={(v) => { setName(v); setError(null); }} maxLength={CONTACT_GROUP_NAME_MAX}

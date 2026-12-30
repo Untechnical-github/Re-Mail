@@ -123,7 +123,7 @@ export function LabelEditor({ app, emails, rooms, extra = [], onApplied, onCance
           );
         })}
       </div>
-      <SheetFooter><Button onClick={() => { void apply(); }} disabled={busy || !changed || invalidNew || !hasTarget}>{busy ? "ラベルを作成中…" : "適用"}</Button></SheetFooter>
+      <SheetFooter><Button onClick={() => { void apply(); }} disabled={busy || !changed || invalidNew || !hasTarget}>{busy ? "作成中" : "適用"}</Button></SheetFooter>
     </div>
   );
 }

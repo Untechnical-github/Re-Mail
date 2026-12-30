@@ -346,7 +346,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     gestureRef.current = null;
     navSwipe.slide.start(x, y, target, root);
     if (canRowSwipe) {
-      // メールの無い行（新規作成中・空のグループ）と、戻りきっていない行は動かさない
+      // メールの無い行（作成中・空のグループ）と、戻りきっていない行は動かさない
       const el = target instanceof Element ? target : null;
       const room = (el?.closest<HTMLElement>("[data-row-room]")?.dataset.rowRoom || null) as RoomKeyStr | null;
       const rowEl = el?.closest<HTMLElement>("[data-row-content]");
@@ -484,7 +484,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
       : allEmails.filter((e) => isShownEmail(e, state.visibleBoxes, state.revealedCrossPrompts));
     const isDraft = state.draftChats.includes(sender) && allEmails.length === 0;
     // 下書きの数：入力欄の下書き（端末の下書き・Gmail から取り込んだ分）に中身があれば1つ、入力欄に出していない Gmail の下書きを足す
-    // （「新規作成中」のチャットも同じ。設定でオンにしたときだけ出す。2026-12-22 本人指示で「下書きあり・」から変えた）
+    // （「作成中」のチャットも同じ。設定でオンにしたときだけ出す。2026-12-22 本人指示で「下書きあり・」から変えた）
     const draftCount = showDraftCount ? roomDraftCount(state.draftContentRooms.has(sender), state.gmailOtherDrafts[sender]) : 0;
     // 受け取ったアドレスとアカウントのアイコンは「すべて」タブの一覧でだけ出す
     const showOwnAddress = showsRoomOwnAddress(tab);
@@ -566,7 +566,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
         )}
         <div
           data-row-content={preview ? undefined : sender}
-          aria-label={`${name}、${isDraft ? "新規作成中" : `${count}件のメッセージ`}${hasUnread ? `、未読${unreadCount}件` : ""}`}
+          aria-label={`${name}、${isDraft ? "作成中" : `${count}件のメッセージ`}${hasUnread ? `、未読${unreadCount}件` : ""}`}
           onClick={(e) => {
             e.stopPropagation();
             if (suppressClickRef.current) { suppressClickRef.current = false; return; }
@@ -627,7 +627,7 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
             {draftCount > 0 && <div className="truncate text-xs text-primary font-bold">下書きが{draftCount}件あります</div>}
             <div className="flex items-center gap-2 mt-0.5">
               <span className={`flex-1 min-w-0 truncate text-[0.875rem] pointer-coarse:text-[0.9375rem] ${hasUnread ? `${unreadBold ? "font-semibold" : ""} text-fg-3` : "text-muted"}`}>
-                {isDraft ? <span className="text-primary font-bold">新規作成中</span> : isEmptyManualGroup ? "メールはありません" : previewSubject}
+                {isDraft ? <span className="text-primary font-bold">作成中</span> : isEmptyManualGroup ? "メールはありません" : previewSubject}
               </span>
               {/* スター・重要・ラベルは一覧に出さず、トークの吹き出しの下に出す（2026-12-19 本人指示） */}
               {hasUnread && showUnreadCount && (

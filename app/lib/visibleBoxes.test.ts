@@ -84,7 +84,7 @@ describe("isChatViewReady（トーク画面を出せるか）", () => {
   it("手動で作ったメール0通のグループは、読み込み中にせずトーク画面と入力欄を出す（2026-12-11 本番：開くと「読み込み中...」のままだった）", () => {
     expect(isChatViewReady({ emails: [], isManualGroup: true })).toBe(true);
   });
-  it("新規作成中の個人チャット（下書きチャット・メール0通）と同じ扱い", () => {
+  it("作成中の個人チャット（下書きチャット・メール0通）と同じ扱い", () => {
     expect(isChatViewReady({ emails: [], isDraft: true })).toBe(true);
     expect(isChatViewReady({ emails: undefined, isDraft: true })).toBe(true);
   });

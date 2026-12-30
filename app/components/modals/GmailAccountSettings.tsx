@@ -64,7 +64,7 @@ function SendAsForm({ app, account, sendAs, onBack }: { app: MailAppHook; accoun
   };
   return (
     <SheetPage title="名前と署名" onBack={onBack}
-      footer={<SheetFooter><Button disabled={busy || changed.length === 0 || tooLong} onClick={() => { void save(); }}>{busy ? "保存しています…" : "保存"}</Button></SheetFooter>}>
+      footer={<SheetFooter><Button disabled={busy || changed.length === 0 || tooLong} onClick={() => { void save(); }}>{busy ? "保存中" : "保存"}</Button></SheetFooter>}>
       <SettingsGroup>
         {sendAs.map(s => {
           const d = draftOf(s);
@@ -114,7 +114,7 @@ function VacationForm({ app, account, initial, onBack }: { app: MailAppHook; acc
   const save = () => saveSettings(toSave(), saved.bodyText);
   return (
     <SheetPage title="自動返信" onBack={onBack}
-      footer={<SheetFooter><Button disabled={busy || !changed || !valid} onClick={() => { void save(); }}>{busy ? "保存しています…" : "保存"}</Button></SheetFooter>}>
+      footer={<SheetFooter><Button disabled={busy || !changed || !valid} onClick={() => { void save(); }}>{busy ? "保存中" : "保存"}</Button></SheetFooter>}>
       <SettingsGroup>
         <ToggleRow title="自動返信" checked={v.enableAutoReply} onChange={on => setV({ ...v, enableAutoReply: on })} />
         <div className={pad}>

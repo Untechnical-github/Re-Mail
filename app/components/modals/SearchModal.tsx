@@ -813,7 +813,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
         </div>
         {/* 検索ボタンは固定表示のまま中央に置く（スクロールしても見える。ほかの画面の「保存」と同じ）。結果を出すのも、Gmail 本体への検索・本文の取得も、このボタン（か Enter）を押したときだけ */}
         <SheetFooter>
-          <Button onClick={() => { void runSearch(); }} disabled={isServerSearching || !canSearch}>{isServerSearching ? "検索中…" : "検索"}</Button>
+          <Button onClick={() => { void runSearch(); }} disabled={isServerSearching || !canSearch}>{isServerSearching ? "検索中" : "検索"}</Button>
         </SheetFooter>
   </>);
   const resultsContent = (<>

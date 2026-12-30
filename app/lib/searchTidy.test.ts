@@ -54,7 +54,7 @@ describe("3. 検索ボタンは固定表示のまま中央", () => {
     const v = conditionsView();
     const footer = v.slice(v.indexOf("<SheetFooter>"));
     expect(footer).toContain("runSearch");
-    expect(footer).toMatch(/isServerSearching \? "検索中…" : "検索"/);
+    expect(footer).toMatch(/isServerSearching \? "検索中" : "検索"/);
     expect(v.slice(0, v.indexOf("<SheetFooter>"))).not.toContain("trailing=");
   });
   it("検索の実行は検索ボタンと Enter だけ（入力中には動かない）", () => {

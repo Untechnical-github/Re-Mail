@@ -177,7 +177,7 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
       </div>
       {/* 検索ボタンは検索画面と同じく固定表示のまま中央。絞り込みも Gmail への検索も、このボタン（か Enter）を押したときだけ */}
       <SheetFooter>
-        <Button onClick={() => { void runSearch(); }} disabled={!canRun}>{isServerSearching ? "検索中…" : "検索"}</Button>
+        <Button onClick={() => { void runSearch(); }} disabled={!canRun}>{isServerSearching ? "検索中" : "検索"}</Button>
       </SheetFooter>
     </div>
   );

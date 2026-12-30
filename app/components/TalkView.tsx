@@ -573,7 +573,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
             e.stopPropagation();
           }}
         >
-          {/* メールがあるチャット・新規作成中の下書きチャット・手動で作ったメール0通のグループはトーク画面と入力欄を出す（visibleBoxes.ts の isChatViewReady） */}
+          {/* メールがあるチャット・作成中の下書きチャット・手動で作ったメール0通のグループはトーク画面と入力欄を出す（visibleBoxes.ts の isChatViewReady） */}
           {room && isChatViewReady({
             emails: computed.groupedEmails[room],
             isDraft: state.draftChats.includes(room),
