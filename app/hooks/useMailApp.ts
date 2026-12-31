@@ -824,7 +824,7 @@ export function useMailApp() {
 
   // 一覧の取得と差分同期は useMailSync.ts
   const { searchServerSide, hasLoadedOnceRef, scheduleListCacheSave, fetchChatCrossbox, fetchCrossboxForRoom, fetchGroupLoadMore, isRetryingUnloaded, unloadedAutoRetry, retryUnloaded } = useMailSync({
-    session, emailsRef, setEmails, setIsLoading, selectedSender, signingOutRef, unloadedIds: unloadedPending, setUnloadedIds,
+    session, updateSession, emailsRef, setEmails, setIsLoading, selectedSender, signingOutRef, unloadedIds: unloadedPending, setUnloadedIds,
     chatConfigsRef, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
     linkedAccountsRef, setLinkedAccounts, setLinkedAccountsLoaded, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
     visibleBoxes, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,

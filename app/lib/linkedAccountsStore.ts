@@ -42,13 +42,16 @@ async function rowsOf(db: Db, userEmail: string): Promise<LinkedAccountRow[]> {
 }
 
 // 本人の連携アカウントの一覧（画面に出すため、アドレス・表示名・画像 URL は元に戻して返す）。
-// 開けない行は飛ばす（ほかのアカウントは使えるように）
+// 開けない行は飛ばす（ほかのアカウントは使えるように）。ログイン中のアカウント自身の行（自分を「別のアカウント」として
+// 連携し直したときにできる）と、大文字小文字だけ違う同じアドレスは1件にして、画面に同じアカウントを2回出さない
 export async function listLinkedAccounts(db: Db, userEmail: string): Promise<{ account_email: string; needs_reauth: number | null; name: string | null; picture: string | null }[]> {
   const out: { account_email: string; needs_reauth: number | null; name: string | null; picture: string | null }[] = [];
   for (const row of await rowsOf(db, userEmail)) {
     try {
       const accountEmail = await decryptSecret(row.account_enc);
       if (!accountEmail) { logError("accounts.openRow.noAccount", {}); continue; }
+      const n = normalizeAddress(accountEmail);
+      if (n === normalizeAddress(userEmail) || out.some(o => normalizeAddress(o.account_email) === n)) continue;
       out.push({ account_email: accountEmail, needs_reauth: row.needs_reauth, name: await openOptional(row.name), picture: await openOptional(row.picture) });
     } catch (e) {
       logError("accounts.openRow", {}, e);
@@ -65,6 +68,29 @@ export async function saveLinkedAccount(db: Db, userEmail: string, accountEmail:
     v.name ? await encryptSecret(v.name) : null,
     v.picture ? await encryptSecret(v.picture) : null,
   ).run();
+}
+
+// ログイン中のアカウント自身の連携行があるか（自分を「別のアカウント」として連携し直した跡）
+export async function hasOwnLinkedAccount(db: Db, userEmail: string): Promise<boolean> {
+  return !!(await findLinkedAccount(db, userEmail, userEmail));
+}
+
+// 自分自身の連携行を、ログインのセッションのトークンに引き取る（新しい権限に同意し直したトークンを、同意前のセッションのトークンの代わりに使うため）。
+// 行は必ず消す（自分自身は連携アカウントに並べない）。再ログインが必要・開けない行のときは null（セッションはそのまま）
+export async function adoptOwnLinkedAccount(db: Db, userEmail: string): Promise<{ refreshToken: string; accessToken: string | null; expiresAt: number | null } | null> {
+  const row = await findLinkedAccount(db, userEmail, userEmail);
+  if (!row) return null;
+  let out: { refreshToken: string; accessToken: string | null; expiresAt: number | null } | null = null;
+  if (!row.needs_reauth) {
+    try {
+      const refreshToken = await openOptional(row.refresh_token);
+      if (refreshToken) out = { refreshToken, accessToken: await openOptional(row.access_token), expiresAt: row.expires_at };
+    } catch (e) {
+      logError("accounts.adoptOwn", {}, e);
+    }
+  }
+  await deleteLinkedAccount(db, userEmail, userEmail);
+  return out;
 }
 
 // 連携を解除する
@@ -126,7 +152,8 @@ export async function listLinkedAccountEmails(db: Db, userEmail: string): Promis
   for (const row of (results || []) as { account_enc: string | null }[]) {
     try {
       const email = await decryptSecret(row.account_enc);
-      if (email && !out.some(e => normalizeAddress(e) === normalizeAddress(email))) out.push(email);
+      // ログイン中のアカウント自身は含めない（呼び出し側が自分を別に足すため、二重にならないように）
+      if (email && normalizeAddress(email) !== normalizeAddress(userEmail) && !out.some(e => normalizeAddress(e) === normalizeAddress(email))) out.push(email);
     } catch (e) {
       // 開けない行は飛ばす（ほかのアカウントの設定は読めるように）
       logError("accounts.listEmails", {}, e);

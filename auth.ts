@@ -4,7 +4,7 @@ import Google from "next-auth/providers/google";
 import { getValidAccessToken } from "./app/lib/googleToken";
 import { logError } from "./app/lib/safeLog";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { promoteLinkedAccount } from "./app/lib/linkedAccountsStore";
+import { promoteLinkedAccount, adoptOwnLinkedAccount } from "./app/lib/linkedAccountsStore";
 import { GOOGLE_OAUTH_SCOPE } from "./app/lib/googleScopes";
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
@@ -57,6 +57,25 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           };
         } catch (error: unknown) {
           logError("auth.switchAccount", {}, error);
+          return token;
+        }
+      }
+
+      // ⓪' 自分自身を「別のアカウント」として連携し直した（新しい権限に同意し直した）ときの、そのトークンの引き取り。
+      // 連携の行は消し、セッションのトークンを新しいものに置き換える（権限が効くのはセッションのトークンだけのため）
+      if (trigger === "update" && (session as { adoptOwn?: unknown } | null)?.adoptOwn === true && token.email) {
+        try {
+          const next = await adoptOwnLinkedAccount(getCloudflareContext().env.DB, token.email);
+          if (!next) return token;
+          return {
+            ...token,
+            accessToken: next.accessToken ?? undefined,
+            expiresAt: next.accessToken && next.expiresAt ? next.expiresAt : 0,
+            refreshToken: next.refreshToken,
+            error: undefined,
+          };
+        } catch (error: unknown) {
+          logError("auth.adoptOwn", {}, error);
           return token;
         }
       }

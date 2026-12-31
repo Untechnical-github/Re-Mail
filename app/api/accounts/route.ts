@@ -3,7 +3,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { errorMessage } from "../../lib/errorMessage";
 import { auth } from "../../../auth";
 import { logError } from "../../lib/safeLog";
-import { listLinkedAccounts, deleteLinkedAccount, deleteAllLinkedAccounts } from "../../lib/linkedAccountsStore";
+import { listLinkedAccounts, hasOwnLinkedAccount, deleteLinkedAccount, deleteAllLinkedAccounts } from "../../lib/linkedAccountsStore";
 import { removeAccountForOwner, watchesByKeys } from "../../lib/notifyStore";
 import { stopWatches } from "../../lib/gmailWatch";
 
@@ -15,7 +15,8 @@ export async function GET() {
   try {
     const db = getCloudflareContext().env.DB;
     // アドレス・表示名・画像 URL は元に戻して返す（D1 では置き換え・暗号化している）
-    return NextResponse.json({ accounts: await listLinkedAccounts(db, session.user.email) });
+    // ownLinked：自分自身の連携行が残っている（画面が引き取りを頼む。auth.ts の adoptOwn）
+    return NextResponse.json({ accounts: await listLinkedAccounts(db, session.user.email), ownLinked: await hasOwnLinkedAccount(db, session.user.email) });
   } catch (error: unknown) {
     logError("accounts.list", {}, error);
     return NextResponse.json({ error: "Database Error", details: errorMessage(error) }, { status: 500 });

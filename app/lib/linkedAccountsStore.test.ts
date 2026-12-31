@@ -135,3 +135,28 @@ describe("deleteAllLinkedAccounts（すべてのアカウントからログア�
     expect(await store.deleteAllLinkedAccounts(db, ME)).toEqual([]);
   });
 });
+
+describe("自分自身の連携行（自分を別のアカウントとして連携し直した跡）", () => {
+  it("一覧・アドレスの一覧には自分（大文字小文字違いも）を出さず、同じアドレスは1件にする", async () => {
+    const fake = createFakeD1();
+    const db = fake as unknown as Db;
+    await store.saveLinkedAccount(db, ME, ME.toUpperCase(), tokens);
+    await store.saveLinkedAccount(db, ME, LINKED, tokens);
+    await store.saveLinkedAccount(db, ME, LINKED.toLowerCase(), tokens);
+    expect((await store.listLinkedAccounts(db, ME)).map(a => a.account_email.toLowerCase())).toEqual([LINKED.toLowerCase()]);
+    expect((await store.listLinkedAccountEmails(db, ME)).map(e => e.toLowerCase())).toEqual([LINKED.toLowerCase()]);
+    expect(await store.hasOwnLinkedAccount(db, ME)).toBe(true);
+    expect(await store.hasOwnLinkedAccount(db, LINKED)).toBe(false);
+  });
+
+  it("引き取るとトークンを返して自分の行を消し、ほかの行は残す。2回目は null", async () => {
+    const fake = createFakeD1();
+    const db = fake as unknown as Db;
+    await store.saveLinkedAccount(db, ME, ME, tokens);
+    await store.saveLinkedAccount(db, ME, LINKED, tokens);
+    expect(await store.adoptOwnLinkedAccount(db, ME)).toEqual({ refreshToken: "rt-1", accessToken: "at-1", expiresAt: 1 });
+    expect(await store.hasOwnLinkedAccount(db, ME)).toBe(false);
+    expect((await store.listLinkedAccounts(db, ME)).length).toBe(1);
+    expect(await store.adoptOwnLinkedAccount(db, ME)).toBeNull();
+  });
+});

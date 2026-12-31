@@ -10,7 +10,7 @@ import { logError } from "./safeLog";
 // トークンをそのまま使う。追加連携アカウントの場合は linked_accounts からリフレッシュトークンを引き、
 // フェーズ2の getValidAccessToken で有効なアクセストークンを得る（必要ならD1に書き戻す）
 export async function resolveAccessToken(session: Session, accountEmail: string | null): Promise<string | null> {
-  if (!accountEmail || accountEmail === session.user?.email) {
+  if (!accountEmail || accountEmail.toLowerCase() === (session.user?.email || "").toLowerCase()) {
     return session.accessToken || null;
   }
 

@@ -3,7 +3,7 @@
 import { RELOGIN_FLAG_KEY } from "../lib/relogin";
 import { accountsForMarks, hasSearchMarks, marksLabelIds, type SearchMarks } from "../lib/searchMarks";
 import { useState, useEffect, useRef, type MutableRefObject } from "react";
-import { signOut } from "next-auth/react";
+import { signOut, type useSession } from "next-auth/react";
 import type { Session } from "next-auth";
 import type { SelectionMode, ModalState } from "../types/mail";
 import type { Email } from "../types/email";
@@ -44,7 +44,7 @@ type FetchListOptions = {
 };
 
 export function useMailSync({
-  session, emailsRef, setEmails, setIsLoading, selectedSender, signingOutRef, unloadedIds, setUnloadedIds,
+  session, updateSession, emailsRef, setEmails, setIsLoading, selectedSender, signingOutRef, unloadedIds, setUnloadedIds,
   chatConfigsRef, loadD1Configs, applySyncedSettings, savedSyncedKeyRef, setSyncedSettingsReady,
   linkedAccountsRef, setLinkedAccounts, setLinkedAccountsLoaded, setReauthNeededAccounts, setLinkedAccountProfiles, draftSyncResultRef,
   visibleBoxes, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, filterKeyRef, isInitialFilterRun, emailsFilterKeyRef, filterCacheRef, activeChatTab,
@@ -52,6 +52,7 @@ export function useMailSync({
   setSelectionMode, setSelectedIds, setModal, setStartupResolved, setRenameInput, openEmailModal, openAttachmentModal, setRevealedCrossPrompts, activeLoadRef, searchTimeoutRef,
 }: {
   session: Session | null;
+  updateSession: ReturnType<typeof useSession>["update"];
   emailsRef: MutableRefObject<Email[]>;
   setEmails: SetState<Email[]>;
   setIsLoading: SetState<boolean>;
@@ -499,7 +500,16 @@ export function useMailSync({
           savedSyncedKeyRef.current = syncedSettingsKey(pickCommonSettings(remoteSettings));
           setSyncedSettingsReady(true);
           // fetchEmails等が読む前に、ref側は同期的に確定させておく（state更新の再レンダリングを待たない）
-          const linkedAccountRows = (linkedAccountsRes.accounts || []) as LinkedAccountRow[];
+          // サーバーでも外しているが、ログイン中のアカウント自身と大文字小文字だけ違う同じアドレスは、ここでも1件にする
+          const seenAccounts = new Set([(session?.user?.email || "").toLowerCase()]);
+          const linkedAccountRows = ((linkedAccountsRes.accounts || []) as LinkedAccountRow[]).filter(a => {
+            const k = (a.account_email || "").toLowerCase();
+            if (!k || seenAccounts.has(k)) return false;
+            seenAccounts.add(k);
+            return true;
+          });
+          // 自分自身を連携し直した跡があれば、そのトークン（新しい権限に同意したもの）をログインのセッションに引き取り、行は消す
+          if ((linkedAccountsRes as { ownLinked?: boolean }).ownLinked) void updateSession({ adoptOwn: true }).catch(() => undefined);
           const linkedEmails: string[] = linkedAccountRows.map((a) => a.account_email).filter(Boolean);
           linkedAccountsRef.current = linkedEmails;
           setLinkedAccounts(linkedEmails);
