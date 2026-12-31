@@ -8,12 +8,14 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
+import { decodeEntities as dec } from "../lib/htmlTree";
+import { PersonIcon, CalendarIcon, PinIcon } from "./ui";
 import { canLookUp, inviteWhenText, type CalendarInvite, type InviteGuest, type InviteResponse, type InviteStatus } from "../lib/calendarInvite";
 import { fileInviteKey, inviteStateKey } from "../hooks/useCalendarInvites";
 import { Button, ChevronDown, IconButton, LoadFailed, RadioGroup, Sheet, SheetFooter, SheetPage, segmentClass } from "./kit";
 import { InviteReplySheet } from "./InviteReplySheet";
 import { InviteAgenda } from "./InviteAgenda";
-import { proposalApplied } from "../lib/calendarEvents";
+import { agendaConflicts, proposalApplied } from "../lib/calendarEvents";
 import { CALENDAR_UNAVAILABLE } from "../lib/noticeText";
 import { DEFAULT_INVITE_CARD } from "../lib/uiPrefs";
 
@@ -32,9 +34,10 @@ function GuestList({ guests, total }: { guests: InviteGuest[]; total: number }) 
   const [open, setOpen] = useState(false);
   const counts = STATUS_ORDER.map(s => ({ s, n: guests.filter(g => g.status === s).length })).filter(x => x.n > 0);
   return (
-    <div className="mt-2">
+    <div className="mt-1">
       <button type="button" aria-expanded={open} className="w-full flex items-center gap-2 text-left text-sm min-h-9 pointer-coarse:min-h-tap"
         onClick={(e) => { e.stopPropagation(); setOpen(v => !v); }}>
+        <PersonIcon className="w-5 h-5 flex-shrink-0 text-muted" />
         <span className="font-bold text-fg-2 flex-shrink-0">ゲスト {total}人</span>
         <span className="flex-1 min-w-0 truncate text-xs text-fg-3">{counts.map(x => `${REPLY_LABEL[x.s]} ${x.n}`).join("・")}</span>
         <ChevronDown open={open} />
@@ -45,14 +48,14 @@ function GuestList({ guests, total }: { guests: InviteGuest[]; total: number }) 
             <li key={g.email} className="text-sm">
               <div className="flex items-center gap-2">
                 <span className={`w-4 flex-shrink-0 text-center font-bold ${STATUS_MARK[g.status].className}`} aria-label={REPLY_LABEL[g.status]}>{STATUS_MARK[g.status].mark}</span>
-                <span className="flex-1 min-w-0 truncate text-fg-2" title={g.email}>{g.name || g.email}</span>
+                <span className="flex-1 min-w-0 truncate text-fg-2" title={g.email}>{dec(g.name || g.email)}</span>
                 {g.organizer && <span className="flex-shrink-0 text-xs text-faint">主催者</span>}
                 {g.optional && <span className="flex-shrink-0 text-xs text-faint">任意</span>}
               </div>
-              {g.comment && <div className="pl-6 text-xs text-fg-3 whitespace-pre-wrap break-words">{g.comment}</div>}
+              {g.comment && <div className="pl-7 text-xs text-fg-3 whitespace-pre-wrap break-words">{dec(g.comment)}</div>}
             </li>
           ))}
-          {total > guests.length && <li className="text-xs text-faint pl-6">ほか {total - guests.length}人</li>}
+          {total > guests.length && <li className="text-xs text-faint pl-7">ほか {total - guests.length}人</li>}
         </ul>
       )}
     </div>
@@ -142,7 +145,7 @@ function InviteEntry({ app, email, account, mine = false, className = "" }: Slot
           <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="4.5" width="14" height="12" rx="2" /><path d="M3 8.5h14M7 3v3M13 3v3" strokeLinecap="round" /></svg>
         </span>
         <span className="min-w-0">
-          <span className={`block text-sm font-bold truncate text-fg-2 ${invite.cancelled ? "line-through" : ""}`}>{count ? `${count}件の予定` : invite.summary || "(タイトルなし)"}</span>
+          <span className={`block text-sm font-bold truncate text-fg-2 ${invite.cancelled ? "line-through" : ""}`}>{count ? `${count}件の予定` : dec(invite.summary) || "(タイトルなし)"}</span>
           {!count && <span className="block text-xs text-muted truncate">{inviteWhenText(invite.start, invite.end)}</span>}
         </span>
       </button>
@@ -187,23 +190,26 @@ function InviteBody({ app, email, account, mine, invite, className = "" }: { app
   const slotTimes = invite.method !== "COUNTER" && state?.found && state.start && state.end ? { start: state.start, end: state.end } : { start: invite.start, end: invite.end };
   const agenda = state?.agenda && state.agendaDay && !invite.cancelled ? { day: state.agendaDay, items: state.agenda, slot: { summary: invite.summary, ...slotTimes } } : null;
 
+  const conflictCount = agenda ? agendaConflicts(agenda.items, slotTimes.start, slotTimes.end).length : 0;
+
   return (
     <div ref={ref} data-invite-card className={`w-full min-w-0 max-w-full overflow-hidden [overflow-wrap:anywhere] rounded-xl border border-line bg-surface text-fg p-3 text-left whitespace-normal font-normal ${className}`}
       onClick={(e) => e.stopPropagation()}>
-      <div className="flex items-start gap-2">
-        <div className={`flex-1 min-w-0 font-bold break-words ${invite.cancelled ? "line-through text-muted" : ""}`}>{invite.summary || "(タイトルなし)"}</div>
+      <div className="text-xs text-fg-3">{inviteWhenText(invite.start, invite.end)}{invite.repeat ? `・${invite.repeat}` : ""}</div>
+      <div className="flex items-start gap-2 mt-0.5">
+        <div className={`flex-1 min-w-0 text-lg leading-snug font-bold break-words ${invite.cancelled ? "line-through text-muted" : ""}`}>{dec(invite.summary) || "(タイトルなし)"}</div>
         {invite.cancelled && <span className="flex-shrink-0 text-xs font-bold px-2 py-0.5 rounded-full bg-danger text-white">中止</span>}
         {!invite.cancelled && outdated && <span className="flex-shrink-0 text-xs font-bold px-2 py-0.5 rounded-full bg-sunken text-muted">更新済み</span>}
       </div>
-      <div className="text-sm text-fg-2 mt-1">{inviteWhenText(invite.start, invite.end)}{invite.repeat ? `・${invite.repeat}` : ""}</div>
-      {invite.location && <div className="text-sm text-fg-3 mt-0.5 break-words">場所: {invite.location}</div>}
-      {(invite.organizer.name || invite.organizer.email) && <div className="text-sm text-fg-3 mt-0.5">主催者: {invite.organizer.name || invite.organizer.email}</div>}
-      {invite.reply && <div className="text-sm text-fg-2 mt-1 break-all">{invite.reply.name || invite.reply.email}: {invite.method === "COUNTER" ? "新しい時間を提案" : REPLY_LABEL[invite.reply.status]}</div>}
-      {invite.reply?.comment && <div className="text-sm text-fg-3 mt-0.5 whitespace-pre-wrap break-words">{invite.reply.comment}</div>}
-      {agenda && <InviteAgenda day={agenda.day} agenda={agenda.items} slot={agenda.slot} />}
+      {invite.location && <div className="flex items-start gap-2 mt-2 text-sm text-fg-2 break-words"><PinIcon className="w-5 h-5 flex-shrink-0 text-muted" /><span className="min-w-0 pt-px">{dec(invite.location)}</span></div>}
+      {(invite.organizer.name || invite.organizer.email) && <div className="text-sm text-fg-3 mt-1">主催者: {dec(invite.organizer.name || invite.organizer.email)}</div>}
+      {invite.reply && <div className="text-sm text-fg-2 mt-1 break-all">{dec(invite.reply.name || invite.reply.email)}: {invite.method === "COUNTER" ? "新しい時間を提案" : REPLY_LABEL[invite.reply.status]}</div>}
+      {invite.reply?.comment && <div className="text-sm text-fg-3 mt-0.5 whitespace-pre-wrap break-words">{dec(invite.reply.comment)}</div>}
       {guests && <GuestList guests={guests.guests} total={guests.total} />}
+      {conflictCount > 0 && <div className="flex items-center gap-2 mt-1 min-h-9 text-sm font-bold text-danger"><CalendarIcon className="w-5 h-5 flex-shrink-0" />重複する予定</div>}
+      {agenda && <InviteAgenda day={agenda.day} agenda={agenda.items} slot={agenda.slot} />}
       {showAnswers && (
-        <div className="flex gap-2 mt-2" role="group" aria-label="出欠">
+        <div className="flex gap-2 mt-3" role="group" aria-label="出欠">
           {ANSWERS.map(a => (
             <button key={a.value} type="button" aria-pressed={current === a.value} disabled={!canAnswer || !!st?.busy}
               className={`${segmentClass(current === a.value)} disabled:opacity-40`}

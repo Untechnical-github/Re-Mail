@@ -183,6 +183,24 @@ export function PinIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+// 人（予定カードのゲスト）。単色 fill
+export function PersonIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" />
+    </svg>
+  );
+}
+
+// カレンダー（予定カードの重複する予定）。単色 fill
+export function CalendarIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14v10zM5 8V6h14v2H5z" />
+    </svg>
+  );
+}
+
 // スター（Gmail のスターと同じ星。付いているときは塗りつぶし）
 export function StarIcon({ className = "w-4 h-4", filled = true }: { className?: string; filled?: boolean }) {
   return (

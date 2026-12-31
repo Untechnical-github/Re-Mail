@@ -47,7 +47,6 @@ export function InviteAgenda({ day, agenda, slot }: { day: string; agenda: Agend
     <div className="mt-2 text-sm" aria-label="予定表">
       <div className="flex items-center gap-2">
         <span className="font-bold text-fg-2">{m}月{d}日({WEEKDAY_JA[new Date(y, m - 1, d).getDay()]})</span>
-        {conflicts.length > 0 && <span className="text-xs font-bold text-danger">予定の重複</span>}
       </div>
       {allDay.length > 0 && (
         <div className="mt-1 flex flex-col gap-0.5 pl-10">
