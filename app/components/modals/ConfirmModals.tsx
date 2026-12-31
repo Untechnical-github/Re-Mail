@@ -9,8 +9,8 @@ import type { ActionFlow } from "./actionFlow";
 
 // 確認画面の左のボタン（やめる。2026-12-31 本人指示で全部の確認画面に付けた）。この確認だけを閉じる（検索の中では ← と同じ）
 const CANCEL = "キャンセル";
-const cancelOf = (flow: ActionFlow) => flow.nav.onBack ?? flow.nav.onClose;
-const CancelButton = ({ onClick }: { onClick?: () => void }) => <Button variant="ghost" onClick={onClick}>{CANCEL}</Button>;
+export const cancelOf = (flow: ActionFlow) => flow.nav.onBack ?? flow.nav.onClose;
+export const CancelButton = ({ onClick }: { onClick?: () => void }) => <Button variant="ghost" onClick={onClick}>{CANCEL}</Button>;
 
 // チャット単位の場所の選択・確認の画面：表示範囲のそのチャットのメール全体を集め終えるまでは「読み込み中」、集められなければ
 // 「メールの読み込みに失敗しました」と「再試行」を出す（中身は集め終えてから。件数は集めた実件数。useChatCollect.ts。2026-12-29 本人指示）。

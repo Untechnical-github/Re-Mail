@@ -6,7 +6,7 @@ import type { MoveGroup } from "../../lib/mailboxOps";
 import { Button, Checkbox, RadioGroup, SheetFooter, SheetPage } from "../kit";
 import { BOX_KEY_TO_LABEL, getFindBarBoxKey } from "../../lib/filterMatch";
 import { BOX_SELECTION_SEP, boxSelectionKey } from "../../lib/boxSummary";
-import { ChatCollectGate } from "./ConfirmModals";
+import { CancelButton, cancelOf, ChatCollectGate } from "./ConfirmModals";
 
 // 選択アイテムを場所別チェックボックス（件数表示）で確認させる中間モーダル。
 // 選択肢は他の画面と同じ共通部品（Checkbox・RadioGroup）を枠で囲まずに並べる（∨の欄のカードに入れない。2026-12-25 本人指示）。
@@ -210,7 +210,7 @@ function CategorizedActionSelectBody({ app, flow }: { app: MailAppHook; flow: Ac
 
   return (
     <SheetPage title={actionTitle[action]} {...flow.nav}
-      footer={<SheetFooter><Button onClick={handleNext} disabled={!canProceed}>次へ</Button></SheetFooter>}>
+      footer={<SheetFooter><CancelButton onClick={cancelOf(flow)} /><Button onClick={handleNext} disabled={!canProceed}>次へ</Button></SheetFooter>}>
       {/* 「〇〇を場所ごとに表示しています。対象にする場所を選んでください」の説明は出さない（2026-12-25 本人指示） */}
       {accounts.map((account, i) => {
         const boxesForAccount = availableKeysByAccount[account];
