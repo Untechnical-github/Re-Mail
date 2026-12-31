@@ -17,7 +17,7 @@ import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SheetNavContext, Toggle
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { TabEditModal } from "./TabEdit";
 import { DeleteConfirmModal } from "./ConfirmModals";
-import { overlayInsetTopOf, overlayInsetBottomOf } from "../../hooks/useOverlayInset";
+import { overlayInsetTopOf, visibleBottomOf } from "../../hooks/useOverlayInset";
 
 // 編集・削除のボタン（フィルター一覧と同じ。FilterTool.tsx。アイコンはアクションバーの名前変更・削除と同じ）
 function IconAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
@@ -90,7 +90,7 @@ function SortableRows<T>({ items, keyOf, onReorder, render }: {
     // 枠は浮かせた見出しの裏まで広がっているので、上の端は見出しの下、下の端は下のバーの上で判定する（hooks/useOverlayInset.ts）
     const windowScroll = !scroller || scroller === document.documentElement || scroller === document.body;
     const box = windowScroll ? null : scroller!.getBoundingClientRect();
-    const rect = box ? { top: box.top + overlayInsetTopOf(scroller!), bottom: box.bottom - overlayInsetBottomOf(scroller!) } : { top: 56, bottom: window.innerHeight };
+    const rect = box ? { top: box.top + overlayInsetTopOf(scroller!), bottom: visibleBottomOf(scroller!) } : { top: 56, bottom: window.innerHeight };
     const edge = 56;
     const speed = d.clientY < rect.top + edge ? -Math.ceil((rect.top + edge - d.clientY) / 4)
       : d.clientY > rect.bottom - edge ? Math.ceil((d.clientY - (rect.bottom - edge)) / 4) : 0;

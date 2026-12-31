@@ -11,7 +11,7 @@ import { loadFailed, LOADING, RETRY } from "../lib/loadRetry";
 import { LOAD_FAILED } from "../hooks/useLoadMore";
 import { RELOGIN_EXPIRED } from "../lib/relogin";
 import { useWheelSlide } from "../hooks/useWheelSlide";
-import { useOverlayInset, overlayInsetTopOf, overlayInsetBottomOf } from "../hooks/useOverlayInset";
+import { useOverlayInset, overlayInsetTopOf, visibleBottomOf } from "../hooks/useOverlayInset";
 import { ActionBar, ArchiveIcon, GearIcon, PinIcon, PlusIcon, ReadIcon, TrashIcon, UnarchiveIcon, WarningIcon } from "./ui";
 import { Avatar, Badge, Chip, CHOICE_HIT, CheckMark, EmptyHeaderBand, IconButton, Logo } from "./kit";
 import { isShownEmail } from "../lib/visibleBoxes";
@@ -294,9 +294,9 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
     const drag = dragSelectRef.current;
     const list = listAreaRef.current?.querySelector<HTMLElement>("[data-chat-list-scroll]");
     if (!drag || !list) return;
-    // 一覧の枠は浮かせたヘッダー・タブバーの裏まで広がっているので、上の端はバーの下、下の端はバーの上で判定する
+    // 一覧の枠は浮かせたヘッダー・タブバーの裏まで広がっているので、上の端はバーの下、下の端は見えている下のバー（ナビバー）の上で判定する
     const rect = list.getBoundingClientRect();
-    const step = edgeScrollStep(drag.y, rect.top + overlayInsetTopOf(list), rect.bottom - overlayInsetBottomOf(list));
+    const step = edgeScrollStep(drag.y, rect.top + overlayInsetTopOf(list), visibleBottomOf(list));
     if (step) {
       list.scrollTop += step;
       applyDragSelectAt(drag.x, drag.y);

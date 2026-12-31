@@ -34,3 +34,17 @@ export function overlayInsetTopOf(el: Element): number {
 export function overlayInsetBottomOf(el: Element): number {
   return parseFloat(getComputedStyle(el).getPropertyValue("--rm-inset-bottom")) || 0;
 }
+
+// いま見えているスクロールの下の端（画面の y）。枠の下端から、下のバーの上端（枠の中のフッター・入力欄は --rm-inset-bottom、
+// 枠の外に fixed で浮くナビバーは .rm-nav-bar の実際の位置。引っ込む途中も追う）と、Safari の下部バーの上（見えている表示領域の下端）を引いた小さいほう。
+// 長押しドラッグ選択とタブ並べ替えの自動スクロールの下の端の判定に使う（2027-01-01 本人報告：ナビバーの裏が下の端になっていた）
+export function visibleBottomOf(el: Element): number {
+  const vv = typeof window !== "undefined" ? window.visualViewport : null;
+  let bottom = Math.min(el.getBoundingClientRect().bottom - overlayInsetBottomOf(el), vv ? vv.offsetTop + vv.height : window.innerHeight);
+  const nav = document.querySelector(".rm-nav-bar");
+  if (nav) {
+    const r = nav.getBoundingClientRect();
+    if (r.width > 0 && r.top > 0) bottom = Math.min(bottom, r.top);
+  }
+  return bottom;
+}
