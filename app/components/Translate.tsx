@@ -154,7 +154,7 @@ function TranslateButton({ ref, className, lang, entry, showOriginal, auto, onPr
   const edge = onPrimary ? "border-white" : "border-primary";
   const base = `${base0} ${edge}`;
   const strong = onPrimary ? "bg-white text-primary" : "bg-primary text-white";
-  const faint = onPrimary ? "bg-white/20 text-white hover:bg-white/30" : "bg-glass backdrop-blur-md text-muted hover:text-fg";
+  const faint = onPrimary ? "bg-white/20 text-white hover:bg-white/30" : "bg-glass backdrop-blur-md text-primary";
   let button: ReactNode = null;
   let note: string | null = null;
   const run = (e: MouseEvent) => { e.stopPropagation(); onRun(); };
