@@ -13,9 +13,10 @@ import { LOCKED_VIEWPORT_CONTENT, restoredViewportContent } from "../../lib/view
 
 type Point = { x: number; y: number };
 // 本文の iframe のパン・ピンチズーム（座標は iframe の中の座標）。iframe を読み込むたびに作り直す
-type BodyGestures = { start: (pts: Point[]) => void; move: (pts: Point[]) => void; end: (pts: Point[]) => void; tap: (pt: Point) => void; select: (pt: Point) => void };
-// 長押しとみなす時間（動かさずにこの時間たつと、その位置の語・画像を選ぶ）
-const LONG_PRESS_MS = 500;
+type BodyGestures = { start: (pts: Point[]) => void; move: (pts: Point[]) => void; end: (pts: Point[]) => void; tap: (pt: Point) => void };
+// 指を止めてこの時間たったら、本文の選択をブラウザ標準の長押し（語の選択・ハンドル・コピーのメニュー、画像のメニュー）に任せる。
+// ブラウザの長押し（Android・iOS とも約0.4〜0.5秒）が始まる前に切り替えるため、それより短くする
+const HOLD_MS = 300;
 // 指を動かしたとみなす距離（これ以下で離したらタップ＝リンクを開く）
 const TAP_SLOP_PX = 8;
 
@@ -31,7 +32,11 @@ export function EmailModal({ app }: { app: MailAppHook }) {
   // パン・ピンチが効かないうえ preventDefault もされないので、iframe の中（overflow:hidden でスクロールしない）の指の動きが
   // 外の文書へ連鎖して背景がスクロールしていた。層は touch-action:none なので、ブラウザのスクロール・拡大も起きない
   const touchLayer = !app.state.hasMouse;
-  const tapRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  // 長押しでは、指を止めて HOLD_MS たったら層を pointer-events:none にして指の下から外す。ブラウザは長押しが成立した時点の位置で
+  // 選ぶ相手を探すので、層の下の本文で標準の選択が始まる（プログラムで選ぶとハンドルもメニューも出ず、選択の色も灰色のままだった）。
+  // 触り始めの相手は層のまま変わらないので、ブラウザのスクロール・拡大は起きず、指を離すまでの動きも層に届く（その間は本文を動かさない）
+  const layerRef = useRef<HTMLDivElement>(null);
+  const tapRef = useRef<{ x: number; y: number; moved: boolean; held: boolean } | null>(null);
   const pressTimerRef = useRef<number | null>(null);
   const clearPress = () => { if (pressTimerRef.current !== null) { window.clearTimeout(pressTimerRef.current); pressTimerRef.current = null; } };
   // 「画像を表示」を押したメールの ID。メールごとに押す（設定として覚えない）。別のメールを開けば元に戻る
@@ -260,7 +265,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
       }
     };
 
-    // 重ねた層をタップしたとき：その位置のリンクを開く（iframe の中のリンクと同じく新しいタブ。http(s)・mailto・tel だけ）
+    // 重ねた層をタップしたとき：選択を外し、その位置のリンクを開く（iframe の中のリンクと同じく新しいタブ。http(s)・mailto・tel だけ）
     const tap = (pt: Point) => {
       doc.getSelection()?.removeAllRanges();
       const link = doc.elementFromPoint(pt.x, pt.y)?.closest("a[href]");
@@ -268,38 +273,35 @@ export function EmailModal({ app }: { app: MailAppHook }) {
       const href = typeof raw === "string" ? raw : "";
       if (/^(https?:|mailto:|tel:)/i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
     };
-    // 重ねた層の長押し：その位置の語（画像なら画像）を選ぶ。層が指を受けるので、ブラウザの長押し選択は起きないため
-    const select = (pt: Point) => {
-      const sel = doc.getSelection();
-      if (!sel) return;
-      const el = doc.elementFromPoint(pt.x, pt.y);
-      if (el instanceof HTMLImageElement) {
-        const r = doc.createRange();
-        r.selectNode(el);
-        sel.removeAllRanges();
-        sel.addRange(r);
-        return;
-      }
-      const caret = doc.caretRangeFromPoint?.(pt.x, pt.y);
-      if (!caret) return;
-      sel.removeAllRanges();
-      sel.addRange(caret);
-      sel.modify("move", "backward", "word");
-      sel.modify("extend", "forward", "word");
-    };
-    gesturesRef.current = { start: touchStart, move: touchMove, end: touchEnd, tap, select };
+    gesturesRef.current = { start: touchStart, move: touchMove, end: touchEnd, tap };
 
-    // iframe の中のタッチ（マウスもある端末。動く環境では preventDefault でページのスクロール・拡大を止める）
+    // iframe の中のタッチ（マウスもある端末。動く環境では preventDefault でページのスクロール・拡大を止める）。
+    // 1本指を動かさず HOLD_MS たったら、その指の間は本文を動かさず preventDefault もしない（ブラウザ標準の長押しの選択に任せる）
     const pointsOf = (t: TouchList): Point[] => Array.from(t, p => ({ x: p.clientX, y: p.clientY }));
+    let hold: { x: number; y: number; timer: number; held: boolean } | null = null;
+    const clearHold = () => { if (hold) window.clearTimeout(hold.timer); hold = null; };
     const onTouchStart = (e: TouchEvent) => {
-      touchStart(pointsOf(e.touches));
+      clearHold();
+      const pts = pointsOf(e.touches);
+      if (pts.length === 1) {
+        const h = { ...pts[0], timer: 0, held: false };
+        h.timer = window.setTimeout(() => { h.held = true; }, HOLD_MS);
+        hold = h;
+      }
+      touchStart(pts);
       if (e.touches.length >= 2) e.preventDefault();
     };
     const onTouchMove = (e: TouchEvent) => {
+      const pts = pointsOf(e.touches);
+      if (hold?.held) return;
+      if (hold && (pts.length !== 1 || Math.hypot(pts[0].x - hold.x, pts[0].y - hold.y) > TAP_SLOP_PX)) clearHold();
       if (e.cancelable) e.preventDefault();
-      touchMove(pointsOf(e.touches));
+      touchMove(pts);
     };
-    const onTouchEnd = (e: TouchEvent) => touchEnd(pointsOf(e.touches));
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length === 0) clearHold();
+      touchEnd(pointsOf(e.touches));
+    };
 
     doc.addEventListener('wheel', onWheel, { passive: false });
     doc.addEventListener('touchstart', onTouchStart, { passive: false });
@@ -307,6 +309,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
     doc.addEventListener('touchend', onTouchEnd);
 
     cleanupRef.current = () => {
+      clearHold();
       stopMomentum();
       timers.forEach(window.clearTimeout);
       if (rafId) window.cancelAnimationFrame(rafId);
@@ -320,23 +323,23 @@ export function EmailModal({ app }: { app: MailAppHook }) {
   };
   const onLayerTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
     const pts = layerPoints(e);
-    tapRef.current = pts.length === 1 ? { ...pts[0], moved: false } : null;
+    tapRef.current = pts.length === 1 ? { ...pts[0], moved: false, held: false } : null;
     clearPress();
     if (pts.length === 1) {
-      const pt = pts[0];
       pressTimerRef.current = window.setTimeout(() => {
         pressTimerRef.current = null;
         const t = tapRef.current;
         if (!t || t.moved) return;
-        t.moved = true; // 離したときのタップ（リンクを開く）にしない
-        gesturesRef.current?.select(pt);
-      }, LONG_PRESS_MS);
+        t.held = true;
+        if (layerRef.current) layerRef.current.style.pointerEvents = "none";
+      }, HOLD_MS);
     }
     gesturesRef.current?.start(pts);
   };
   const onLayerTouchMove = (e: ReactTouchEvent<HTMLDivElement>) => {
     const pts = layerPoints(e);
     const t = tapRef.current;
+    if (t?.held) return; // 長押しの選択（範囲を広げる指の動き）はブラウザに任せ、本文は動かさない
     if (t && (pts.length !== 1 || Math.hypot(pts[0].x - t.x, pts[0].y - t.y) > TAP_SLOP_PX)) { t.moved = true; clearPress(); }
     gesturesRef.current?.move(pts);
   };
@@ -346,7 +349,10 @@ export function EmailModal({ app }: { app: MailAppHook }) {
     const t = tapRef.current;
     if (e.touches.length > 0) { if (t) t.moved = true; return; }
     tapRef.current = null;
-    if (t && !t.moved && e.type === "touchend") gesturesRef.current?.tap(t);
+    // 指を離したら層を戻す（選択とハンドル・メニューはそのまま残る。ハンドルはブラウザの部品なので層の上でも動かせる）
+    if (layerRef.current) layerRef.current.style.pointerEvents = "";
+    // 長押しのあとはタップにしない（選んだ範囲を外さない。層を外した後のタップはブラウザが本文に届けるので、リンクを二重に開かない）
+    if (t && !t.moved && !t.held && e.type === "touchend") gesturesRef.current?.tap(t);
   };
 
   if (!emailModal) return null;
@@ -411,6 +417,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
           )}
           {showHtml && touchLayer && (
             <div
+              ref={layerRef}
               aria-hidden="true"
               className="absolute inset-0"
               style={{ touchAction: "none" }}
