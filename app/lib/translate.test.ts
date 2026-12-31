@@ -156,10 +156,10 @@ describe("mainLang", () => {
 
 describe("浮かぶ翻訳ボタンの文字", () => {
   it("日本語は「あA」・ラテン文字の言語は「Aあ」・全言語に2文字ある", () => {
-    expect(translateIconText("ja")).toBe("あA");
-    expect(translateIconText("en")).toBe("Aあ");
-    expect(translateIconText("zh-Hant")).toBe("文A");
-    expect(translateIconText("uk")).toBe("ЇA");
-    for (const l of TRANSLATE_LANGS) expect([...translateIconText(l.value)]).toHaveLength(2);
+    expect(translateIconText("ja")).toBe("あ");
+    expect(translateIconText("en")).toBe("A");
+    expect(translateIconText("zh-Hant")).toBe("文");
+    expect(translateIconText("uk")).toBe("Ї");
+    for (const l of TRANSLATE_LANGS) expect([...translateIconText(l.value)]).toHaveLength(1);
   });
 });

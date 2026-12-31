@@ -735,6 +735,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                     const hasBody = !!shownText && !!shownText.trim();
                     // 翻訳するのは吹き出しに出している件名と本文（抜粋ならその抜粋）
                     const trTexts = [displaySubject, shownText || ""];
+                    const hasTranslate = !!translateMode && (hasVisibleSubject || hasBody);
                     const trKey = translateMode ? translationKey(`${email.accountId || ""}:${email.id}`, translateLang, trTexts) : "";
                     // スター・重要マーク・Gmail のラベル（README §14.4）。ラベルの名前はそのアカウントのラベルの一覧から
                     const userLabels = messageUserLabels(email, state.labelsByAccount[email.accountId || auth.session?.user?.email || ""]?.labels);
@@ -800,7 +801,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                              <MailChip key={i} kind="forward" isMe={isMe} lines={chipLines(h, chipFields)} />
                            ))}
                            <div
-                              className={`px-3.5 py-2.5 max-w-full text-[0.9375rem] pointer-coarse:text-base leading-relaxed whitespace-pre-wrap ${bubbleTextSelectable ? 'select-text' : ''} transition-[box-shadow,transform] cursor-pointer ${bubbleCornerClass(isMe)} ${email.labelIds?.includes("UNREAD") ? `${talkUnreadBold ? 'font-semibold' : ''} ${talkUnreadAccent ? 'ring-2 ring-inset ring-primary' : ''}` : ''} ${isSelected ? 'ring-2 ring-fg ring-offset-2 ring-offset-app' : ''} ${isMe ? 'bg-primary text-white' : 'bg-bubble text-fg'}`}
+                              className={`relative px-3.5 ${hasTranslate ? 'pt-2.5 pb-12 pointer-coarse:pb-14' : 'py-2.5'} max-w-full text-[0.9375rem] pointer-coarse:text-base leading-relaxed whitespace-pre-wrap ${bubbleTextSelectable ? 'select-text' : ''} transition-[box-shadow,transform] cursor-pointer ${bubbleCornerClass(isMe)} ${email.labelIds?.includes("UNREAD") ? `${talkUnreadBold ? 'font-semibold' : ''} ${talkUnreadAccent ? 'ring-2 ring-inset ring-primary' : ''}` : ''} ${isSelected ? 'ring-2 ring-fg ring-offset-2 ring-offset-app' : ''} ${isMe ? 'bg-primary text-white' : 'bg-bubble text-fg'}`}
                               style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -842,17 +843,14 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                 // 選択モード中は高さを変えないよう出したままにし、押すと吹き出しのタップと同じく選択を切り替える（モーダルは開かない）。翻訳は「もっと見る」の右に並べる
                                 <div className="flex flex-wrap items-baseline gap-x-3 mt-[1lh]">
                                   <button type="button" className="text-sm underline opacity-80" onClick={(e) => { if (inMsgSelection) return; e.stopPropagation(); if (!isActionGrayedOut) actions.openEmailModal(email); }}>もっと見る</button>
-                                  {translateMode && (hasVisibleSubject || hasBody) && (
-                                    <TranslateControl tkey={trKey} texts={trTexts} lang={translateLang} auto={translateMode === "auto"} inline />
-                                  )}
                                 </div>
                               )}
+                              {hasTranslate && (
+                                // 自動は本文を取ってから訳す（抜粋を訳してから本文でもう一度訳さない）。ボタンは吹き出しの右下（下の余白に置く）
+                                <TranslateControl tkey={trKey} texts={trTexts} lang={translateLang} auto={translateMode === "auto"} watch={!showBody || !email.partial} onPrimary={isMe}
+                                  className="absolute bottom-1.5 right-1.5" />
+                              )}
                            </div>
-                           {showBody && translateMode && (hasVisibleSubject || hasBody) && (
-                             // 自動は本文を取ってから訳す（抜粋を訳してから本文でもう一度訳さない）
-                             <TranslateControl tkey={trKey} texts={trTexts} lang={translateLang} auto={translateMode === "auto"} watch={!email.partial}
-                               className={`mt-1 px-1 ${isMe ? 'self-end text-right' : 'self-start'}`} />
-                           )}
                            {state.uiPrefs.linkPreview && bodyMode === "show" && <LinkPreviews email={email} />}
                            {email.attachments && email.attachments.length > 0 && (
                              <div className={`flex flex-wrap gap-2 mt-1.5 ${isMe ? 'justify-end' : 'justify-start'}`}>

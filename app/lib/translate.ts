@@ -16,14 +16,11 @@ export const TRANSLATE_LANGS: readonly { value: string; label: string }[] = [
   { value: "ar", label: "アラビア語" }, { value: "hi", label: "ヒンディー語" }, { value: "th", label: "タイ語" }, { value: "vi", label: "ベトナム語" },
   { value: "id", label: "インドネシア語" }, { value: "ms", label: "マレー語" }, { value: "fil", label: "フィリピン語" },
 ];
-// 浮かぶ翻訳ボタンの文字：翻訳先の言語を表す文字を前に、相手側の文字を後ろに置く（ラテン文字の言語は「Aあ」）
-const ICON_FRONT: Readonly<Record<string, string>> = {
+// 翻訳ボタンの文字：翻訳先の言語を表す1文字（ラテン文字の言語は「A」）
+const ICON_CHAR: Readonly<Record<string, string>> = {
   ja: "あ", "zh-Hans": "文", "zh-Hant": "文", ko: "가", ru: "Я", uk: "Ї", ar: "ع", hi: "अ", th: "ก",
 };
-export const translateIconText = (lang: string): string => {
-  const front = ICON_FRONT[lang];
-  return front ? `${front}A` : "Aあ";
-};
+export const translateIconText = (lang: string): string => ICON_CHAR[lang] ?? "A";
 export const TRANSLATE_LANG_CHOICES: readonly { value: string; label: string }[] = [{ value: "system", label: "デフォルト" }, ...TRANSLATE_LANGS];
 export const isTranslateLang = (v: unknown): v is string => typeof v === "string" && TRANSLATE_LANGS.some(l => l.value === v);
 const FALLBACK_LANG = "en";

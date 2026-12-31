@@ -457,7 +457,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
           )}
           {/* 翻訳は本文の右下に浮かぶ丸いボタン（本文のスクロール・選択は妨げない） */}
           {translateMode && trSource && (
-            <TranslateControl floating className="absolute bottom-3 right-3 z-10" tkey={trKey} texts={trSource.texts} lang={translateLang} auto={translateMode === "auto"} observe={false} />
+            <TranslateControl className="absolute bottom-3 right-3 z-10" tkey={trKey} texts={trSource.texts} lang={translateLang} auto={translateMode === "auto"} observe={false} />
           )}
         </div>
 
