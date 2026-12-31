@@ -40,8 +40,6 @@ export type EditorCallbacks = {
   onPress?: () => void;
   onError: (message: string) => void;
   onLinkRequest: () => void;
-  // 50万文字を超える貼り付けを、文字だけで貼るか聞く
-  confirmPlainPaste: () => Promise<boolean>;
   // 画像以外のファイルを落としたとき（添付にする）
   onDropFiles: (files: File[]) => void;
   // 添付ファイルの合計バイト数（本文中の画像と合わせて25MBまでにするため）
@@ -414,10 +412,8 @@ export class ComposeEditorController {
       return;
     }
     if (plain || !html) { this.exec("insertText", text); return; }
-    if (html.length > COMPOSE_LIMITS.maxPasteChars) {
-      if (await this.cb.confirmPlainPaste()) this.exec("insertText", text);
-      return;
-    }
+    // 書式付きが50万文字を超えるときは文字だけで貼る（確認は出さない。2026-12-31 本人指示）
+    if (html.length > COMPOSE_LIMITS.maxPasteChars) { this.exec("insertText", text); return; }
     this.focus();
     insertSafeHtml(this.doc, html, "paste");
     this.afterChange();

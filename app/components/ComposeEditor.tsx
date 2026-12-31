@@ -56,7 +56,6 @@ export function ComposeEditor(props: Props) {
   const [typing, setTyping] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
-  const [plainAsk, setPlainAsk] = useState<((v: boolean) => void) | null>(null);
   const changeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 「メールの外部の画像」の設定が変わったら iframe を作り直す（中の CSP は最初の HTML でしか決められないため）
   const srcDoc = useMemo(() => editorSrcDoc(allowRemoteImages), [allowRemoteImages]);
@@ -87,7 +86,6 @@ export function ComposeEditor(props: Props) {
         onPress: () => flushSync(() => cbRef.current.onFocus()),
         onError: (m) => cbRef.current.onError(m),
         onLinkRequest: () => { setLinkUrl(""); setLinkOpen(true); },
-        confirmPlainPaste: () => new Promise<boolean>((resolve) => setPlainAsk(() => resolve)),
         onDropFiles: (files) => cbRef.current.onDropFiles(files),
         attachmentBytes: () => cbRef.current.attachmentBytes(),
         onEnterKey: () => !!cbRef.current.onEnterSend?.(),
@@ -176,16 +174,6 @@ export function ComposeEditor(props: Props) {
               </SheetFooter>
             }>
             <input autoFocus type="url" inputMode="url" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://" onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); if (ctrlRef.current?.insertLink(linkUrl)) setLinkOpen(false); } }} className={FIELD_INPUT} />
-          </SheetPage>
-        </Sheet>
-      )}
-
-      {/* 50万文字を超える貼り付け（文字だけで貼るか聞く。文は「本文は100万文字までです」に統一。2026-12-31 本人指示） */}
-      {plainAsk && (
-        <Sheet page z="z-[90]" label="貼り付け" onClose={() => { plainAsk(false); setPlainAsk(null); }}>
-          <SheetPage title="貼り付け" onClose={() => { plainAsk(false); setPlainAsk(null); }}
-            footer={<SheetFooter><Button onClick={() => { plainAsk(true); setPlainAsk(null); }}>文字だけで貼り付ける</Button></SheetFooter>}>
-            <p className="text-sm text-fg-2 leading-relaxed">本文は100万文字までです</p>
           </SheetPage>
         </Sheet>
       )}
