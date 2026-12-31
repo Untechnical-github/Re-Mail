@@ -801,7 +801,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                              <MailChip key={i} kind="forward" isMe={isMe} lines={chipLines(h, chipFields)} />
                            ))}
                            <div
-                              className={`relative px-3.5 ${hasTranslate ? 'pt-2.5 pb-12 pointer-coarse:pb-14' : 'py-2.5'} max-w-full text-[0.9375rem] pointer-coarse:text-base leading-relaxed whitespace-pre-wrap ${bubbleTextSelectable ? 'select-text' : ''} transition-[box-shadow,transform] cursor-pointer ${bubbleCornerClass(isMe)} ${email.labelIds?.includes("UNREAD") ? `${talkUnreadBold ? 'font-semibold' : ''} ${talkUnreadAccent ? 'ring-2 ring-inset ring-primary' : ''}` : ''} ${isSelected ? 'ring-2 ring-fg ring-offset-2 ring-offset-app' : ''} ${isMe ? 'bg-primary text-white' : 'bg-bubble text-fg'}`}
+                              className={`relative px-3.5 ${hasTranslate ? 'pt-2.5 pb-1.5' : 'py-2.5'} max-w-full text-[0.9375rem] pointer-coarse:text-base leading-relaxed whitespace-pre-wrap ${bubbleTextSelectable ? 'select-text' : ''} transition-[box-shadow,transform] cursor-pointer ${bubbleCornerClass(isMe)} ${email.labelIds?.includes("UNREAD") ? `${talkUnreadBold ? 'font-semibold' : ''} ${talkUnreadAccent ? 'ring-2 ring-inset ring-primary' : ''}` : ''} ${isSelected ? 'ring-2 ring-fg ring-offset-2 ring-offset-app' : ''} ${isMe ? 'bg-primary text-white' : 'bg-bubble text-fg'}`}
                               style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -839,16 +839,15 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                 )}
                               </div>
                               </>)}</Translatable>
-                              {!showBody && (
-                                // 選択モード中は高さを変えないよう出したままにし、押すと吹き出しのタップと同じく選択を切り替える（モーダルは開かない）。翻訳は「もっと見る」の右に並べる
-                                <div className="flex flex-wrap items-baseline gap-x-3 mt-[1lh]">
-                                  <button type="button" className="text-sm underline opacity-80" onClick={(e) => { if (inMsgSelection) return; e.stopPropagation(); if (!isActionGrayedOut) actions.openEmailModal(email); }}>もっと見る</button>
+                              {(!showBody || hasTranslate) && (
+                                // 選択モード中は高さを変えないよう出したままにし、押すと吹き出しのタップと同じく選択を切り替える（モーダルは開かない）。「もっと見る」は左・翻訳ボタンは同じ行の右端。全文表示では翻訳ボタンだけの行を下に置く。自動の翻訳は本文を取ってから訳す（抜粋を訳してから本文でもう一度訳さない）
+                                <div className={`flex items-center justify-between gap-x-3 ${showBody ? 'mt-1' : hasTranslate ? 'mt-[0.5lh]' : 'mt-[1lh]'}`}>
+                                  {!showBody && <button type="button" className="text-sm underline opacity-80" onClick={(e) => { if (inMsgSelection) return; e.stopPropagation(); if (!isActionGrayedOut) actions.openEmailModal(email); }}>もっと見る</button>}
+                                  {hasTranslate && (
+                                    <TranslateControl tkey={trKey} texts={trTexts} lang={translateLang} auto={translateMode === "auto"} watch={!showBody || !email.partial} onPrimary={isMe}
+                                      className="ml-auto" />
+                                  )}
                                 </div>
-                              )}
-                              {hasTranslate && (
-                                // 自動は本文を取ってから訳す（抜粋を訳してから本文でもう一度訳さない）。ボタンは吹き出しの右下（下の余白に置く）
-                                <TranslateControl tkey={trKey} texts={trTexts} lang={translateLang} auto={translateMode === "auto"} watch={!showBody || !email.partial} onPrimary={isMe}
-                                  className="absolute bottom-1.5 right-1.5" />
                               )}
                            </div>
                            {state.uiPrefs.linkPreview && bodyMode === "show" && <LinkPreviews email={email} />}

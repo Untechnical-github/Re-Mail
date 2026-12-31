@@ -114,7 +114,7 @@ export function Translatable({ tkey, children }: { tkey: string; children: (tran
 }
 
 // 翻訳の操作：自動なら画面に入ったら取る（watch が false の間は取らない。本文を取る前など）、ボタンなら丸いボタンを押したら取る。
-// 訳したあとはボタンで原文と訳を切り替える。失敗は最低限の文（取り直せるものはボタンを押して再試行）。ボタンは吹き出し・メールの画面の右下に置く（className で位置を決める）
+// 訳したあとはボタンで原文と訳を切り替える。失敗は最低限の文（取り直せるものはボタンを押して再試行）。ボタンの位置は className で決める（吹き出しは「もっと見る」と同じ行の右端、メールの画面は本文の右下）
 export function TranslateControl({ tkey, texts, lang, auto, watch = true, className = "", observe = true, onPrimary = false }: {
   tkey: string; texts: readonly string[]; lang: string; auto: boolean; watch?: boolean; className?: string; observe?: boolean; onPrimary?: boolean;
 }) {
@@ -149,9 +149,12 @@ const langIcon = (lang: string) => <span aria-hidden="true" className="text-sm f
 function TranslateButton({ ref, className, lang, entry, showOriginal, auto, onPrimary, onToggle, onRun }: {
   ref: Ref<HTMLDivElement>; className: string; lang: string; entry: Entry | undefined; showOriginal: boolean; auto: boolean; onPrimary: boolean; onToggle: (e: MouseEvent) => void; onRun: () => void;
 }) {
-  const base = "pointer-events-auto inline-flex items-center justify-center w-10 h-10 pointer-coarse:w-tap pointer-coarse:h-tap rounded-full border shadow-pop transition";
-  const strong = onPrimary ? "bg-white text-primary border-white" : "bg-primary text-white border-primary";
-  const faint = onPrimary ? "bg-white/20 text-white border-white/50 hover:bg-white/30" : "bg-glass backdrop-blur-md text-muted border-line opacity-75 hover:opacity-100 hover:text-fg";
+  const base0 = "pointer-events-auto inline-flex items-center justify-center w-10 h-10 pointer-coarse:w-tap pointer-coarse:h-tap rounded-full border shadow-pop transition";
+  // フチは濃いときの色で、濃淡によらず同じ色・同じ太さ（薄いときも見える）
+  const edge = onPrimary ? "border-white" : "border-primary";
+  const base = `${base0} ${edge}`;
+  const strong = onPrimary ? "bg-white text-primary" : "bg-primary text-white";
+  const faint = onPrimary ? "bg-white/20 text-white hover:bg-white/30" : "bg-glass backdrop-blur-md text-muted hover:text-fg";
   let button: ReactNode = null;
   let note: string | null = null;
   const run = (e: MouseEvent) => { e.stopPropagation(); onRun(); };
@@ -161,7 +164,7 @@ function TranslateButton({ ref, className, lang, entry, showOriginal, auto, onPr
     button = <span role="status" aria-label="翻訳中" className={`${base} ${faint}`}><span className="w-4 h-4 border-2 border-line-strong border-t-primary rounded-full animate-spin" /></span>;
   } else if (entry?.status === "error") {
     note = entry.message;
-    const danger = "bg-glass backdrop-blur-md text-danger-fg border-line";
+    const danger = "bg-glass backdrop-blur-md text-danger-fg";
     button = entry.retry
       ? <button type="button" aria-label="再試行" onClick={run} className={`${base} ${danger}`}>{langIcon(lang)}</button>
       : <span className={`${base} ${danger}`}>{langIcon(lang)}</span>;
