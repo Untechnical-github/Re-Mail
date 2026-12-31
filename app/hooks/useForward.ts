@@ -13,17 +13,18 @@ import { canForward, forwardQuoteHtml, forwardSubjectFor, pickSendAs, quoteTimeO
 import { forwardAttachments, planForwardImages } from "../lib/forwardCompose";
 import { normalizeDraftCids } from "../lib/gmailDrafts";
 import { hasDraftContent, loadDraft } from "../lib/drafts";
+import { EMPTY_LINK, hasUnsavedChanges } from "../lib/gmailDrafts";
 import { logWarn } from "../lib/safeLog";
 import type { useSendAs } from "./useSendAs";
 import type { Attachment, CarriedDraft } from "./useDrafts";
-import type { ComposeDialog } from "./useMailApp";
+import { DRAFT_SAVE_FAILED, type GmailDraftSyncApi } from "./useGmailDraftSync";
 import type { OriginalFull } from "./useCompose";
 import type { SetState } from "./mailAppTypes";
 
 type SendAsApi = ReturnType<typeof useSendAs>;
 
 export function useForward({
-  session, loadBodies, getSendAs, fetchOriginalFull, resolveDirectRoom, carryDraftRef, addDraftChat, openChat, selectedSenderRef, setComposeDialog,
+  session, loadBodies, getSendAs, fetchOriginalFull, resolveDirectRoom, carryDraftRef, addDraftChat, openChat, selectedSenderRef, gmailDrafts,
   showInfoToast, showErrorToast, setReplySubject, insertedSignatureRef, loadCompose, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError,
 }: {
   session: Session | null;
@@ -35,7 +36,7 @@ export function useForward({
   addDraftChat: (room: string) => void;
   openChat: (sender: RoomKeyStr, opts?: { replaceHistory?: boolean }) => Promise<void>;
   selectedSenderRef: MutableRefObject<RoomKeyStr | null>;
-  setComposeDialog: SetState<ComposeDialog | null>;
+  gmailDrafts: GmailDraftSyncApi;
   showInfoToast: (message: string | null, durationMs?: number) => void;
   showErrorToast: (message: string, onRetry?: () => void) => void;
   setReplySubject: SetState<string>;
@@ -75,6 +76,8 @@ export function useForward({
       setRecipients(carry.recipients);
       setRecipientsBase(null);
       setAttachError(null);
+      // 書きかけは下書きとして残してあるので、入れた内容は新しい下書きとして保存する（つなぎ直さない）
+      if (carry.replace) gmailDrafts.core.setLink(dest.room, { ...EMPTY_LINK });
       return;
     }
     carryDraftRef.current = carry;
@@ -133,17 +136,19 @@ export function useForward({
     const dest = resolveDirectRoom(target, account, ownAddress);
     if (!dest || decodeRoomKey(dest.room).accountEmail !== account) { showInfoToast(null); return; }
     carry.room = dest.room;
-    showInfoToast(null);
-    // 開くチャットに書きかけがあれば、置き換えてよいか確かめる（黙って消さない・転送を黙って捨てない）
-    const draft = await loadDraft(dest.room);
-    if (draft && hasDraftContent(draft)) {
-      setComposeDialog({
-        kind: "confirm", title: "下書きを置き換え", message: "このチャットには書きかけの下書きがあります。転送の内容に置き換えますか？",
-        confirmLabel: "置き換える", cancelLabel: "やめる",
-        onConfirm: () => { void apply(dest, { ...carry, replace: true }); },
-      });
-      return;
+    // 開くチャットに書きかけがあれば、Gmail の下書きとして保存して残してから、転送の内容に入れ替える（確認は出さない）。
+    // 保存できないとき（同期オフ・保存の失敗）は、書きかけを失わないよう入れ替えない
+    const { core } = gmailDrafts;
+    const open = selectedSenderRef.current === dest.room;
+    const stored = open ? null : await loadDraft(dest.room);
+    const content = open ? core.liveContent() : stored ? core.fromDraft(stored) : null;
+    if (content && hasDraftContent(content)) {
+      if (core.enabledFor(dest.room)) await core.enqueue(dest.room);
+      const link = open ? core.linkOf(dest.room) : (await loadDraft(dest.room))?.gmail ?? EMPTY_LINK;
+      if (!core.enabledFor(dest.room) || hasUnsavedChanges(content, link)) { showErrorToast(DRAFT_SAVE_FAILED, retry); return; }
+      carry.replace = true;
     }
+    showInfoToast(null);
     await apply(dest, carry);
   };
 

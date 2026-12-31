@@ -1,9 +1,8 @@
 // メッセージ画面の各メールの差出人名の下に出す「メールの表示」（設定の「メッセージ」の「メールの表示」。2026-12-22 本人指示。lib/mailMeta.ts）。
-// 転送元：転送メールに「〇〇から転送」（〇〇は元の差出人）。押すと元の差出人 → … → 差出人（→ 自分）の順番をモーダルで出す。
 // To/Cc/Bcc：送ったメールは「To 1・Cc 2・Bcc 1」、受け取ったメールは自分がいた欄（To / Cc / 宛先に自分なし）。To・Cc があるときは押すと To・Cc ごとの人（自分には「自分」）をモーダルで出す
 import { useCallback, useState, type MouseEvent, type ReactNode } from "react";
 import type { Email } from "../types/email";
-import { forwardChain, toCcRecipients, type MailPerson } from "../lib/mailMeta";
+import { toCcRecipients, type MailPerson } from "../lib/mailMeta";
 import { receivedRole, sentRecipientCounts } from "../lib/composeRecipients";
 import { Button, Sheet, SheetFooter, SheetHeader } from "./kit";
 
@@ -29,43 +28,26 @@ function InfoSheet({ title, onClose, children }: { title: string; onClose: () =>
   );
 }
 
-export function MailMetaLine({ email, isMe, myAddresses, myName, showForward, showRecipients }: {
-  email: Email; isMe: boolean; myAddresses: string[]; myName?: string; showForward: boolean; showRecipients: boolean;
+export function MailMetaLine({ email, isMe, myAddresses, showRecipients }: {
+  email: Email; isMe: boolean; myAddresses: string[]; showRecipients: boolean;
 }) {
-  const [open, setOpen] = useState<"forward" | "recipients" | null>(null);
-  const close = useCallback(() => setOpen(null), []);
-  const chain = showForward ? forwardChain(email, myAddresses, isMe, myName) : null;
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
   const counts = showRecipients && isMe ? sentRecipientCounts(email) : "";
   const role = showRecipients && !isMe ? receivedRole(email, myAddresses) : null;
   const people = showRecipients ? toCcRecipients(email) : { to: [], cc: [] };
   // 押して To・Cc を見られるのは To・Cc のとき（受け取ったメールで自分がどちらにもいない・送ったメールが Bcc だけのときは押せない）
   const recipientsTappable = isMe ? people.to.length + people.cc.length > 0 : role === "To" || role === "Cc";
   const recipientsText = isMe ? counts : role || "";
-  if (!chain && !recipientsText) return null;
-  const tap = (kind: "forward" | "recipients") => (e: MouseEvent) => { e.stopPropagation(); setOpen(kind); };
-  const origin = chain?.[0];
+  if (!recipientsText) return null;
+  const tap = (e: MouseEvent) => { e.stopPropagation(); setOpen(true); };
   const mine = new Set(myAddresses.map(a => a.trim().toLowerCase()));
   return (
     <div className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-0.5 mx-2 text-[11px] text-muted select-none ${isMe ? "justify-end" : "justify-start"}`}>
-      {chain && origin && (
-        <button type="button" className={CHIP_BUTTON} onClick={tap("forward")}>{origin.name || origin.address}から転送</button>
-      )}
       {recipientsText && (recipientsTappable
-        ? <button type="button" className={CHIP_BUTTON} onClick={tap("recipients")}>{recipientsText}</button>
+        ? <button type="button" className={CHIP_BUTTON} onClick={tap}>{recipientsText}</button>
         : <span className={CHIP}>{recipientsText}</span>)}
-      {open === "forward" && chain && (
-        <InfoSheet title="転送元" onClose={close}>
-          <ol>
-            {chain.map((p, i) => (
-              <li key={`${i}:${p.address}`}>
-                {i > 0 && <div aria-hidden="true" className="text-muted pl-1">↓</div>}
-                <PersonRow p={p} me={mine.has(p.address.trim().toLowerCase())} />
-              </li>
-            ))}
-          </ol>
-        </InfoSheet>
-      )}
-      {open === "recipients" && (
+      {open && (
         <InfoSheet title="To/Cc" onClose={close}>
           {(["to", "cc"] as const).filter(k => people[k].length > 0).map(k => (
             <section key={k} className="mb-3">

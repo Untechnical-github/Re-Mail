@@ -112,8 +112,13 @@ describe("転送の流れ（画面とサーバー）", () => {
     expect(fwd).toContain("subject: forwardSubjectFor(source.subject || \"\")");
     expect(fwd).toContain("html: withQuote(\"\", quote)");
     expect(fwd).toContain("const alias = pickSendAs(sendAsList,");
-    // 開くチャットに書きかけがあれば、置き換えてよいか確かめる
-    expect(fwd).toContain("confirmLabel: \"置き換える\"");
+    // 開くチャットに書きかけがあれば、確認を出さずに Gmail の下書きとして保存して残し、転送の内容に入れ替える（保存できなければ入れ替えない）
+    expect(fwd).not.toContain("confirmLabel");
+    expect(fwd).not.toContain("setComposeDialog");
+    expect(fwd).toContain("await core.enqueue(dest.room)");
+    expect(fwd).toContain("showErrorToast(DRAFT_SAVE_FAILED, retry); return; }\n      carry.replace = true;");
+    expect(fwd).toContain("gmailDrafts.core.setLink(dest.room, { ...EMPTY_LINK })");
+    expect(read("app/hooks/useDrafts.ts")).toContain("carry?.replace ? { ...EMPTY_LINK }");
     expect(read("app/hooks/useSend.ts")).not.toContain("forwardMessageTo");
   });
   it("サーバーは入力欄に残っている転送の添付だけを元のメールから取り直す", () => {

@@ -29,7 +29,7 @@ import { anyTalkScrollHide, bandScrollTop, talkBandsOf, talkScrollHideOf } from 
 import { useNavProgress } from "../hooks/useNavProgress";
 import { useWheelSlide } from "../hooks/useWheelSlide";
 import { isImportant, messageUserLabels } from "../lib/gmailLabels";
-import { showsForwardChain, showsRecipients } from "../lib/mailMeta";
+import { showsRecipients } from "../lib/mailMeta";
 import { chipFieldsShown, chipLines, replyChipInfo, splitForwardHeaders } from "../lib/mailChip";
 import { MailMetaLine } from "./MailMetaLine";
 import { attachmentCacheKey } from "../lib/attachmentCache";
@@ -144,9 +144,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   newUi?: boolean;
 }) {
   const { auth, state, actions, computed } = app;
-  const showForwardChain = showsForwardChain(state.commonMailSettings);
   const showRecipientsMeta = showsRecipients(state.commonMailSettings);
-  // 返信チップ・転送チップに出す項目（設定の「メールの表示」。lib/mailChip.ts）
+  // 返信チップ・転送チップに出す項目（設定の「チップの表示」。lib/mailChip.ts）
   const chipFields = chipFieldsShown(state.uiPrefs);
   // 開いているチャットのトークに出すメール：個人チャット・グループは全メール、ほかのタブはそのタブの対象メールだけ（lib/chatTabEmails.ts）。
   // 検索バーで今フォーカスしている一致箇所のメールは、タブの対象外でも出す（∧∨でそこへスクロールして見せるため。2026-12-17）
@@ -930,11 +929,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                               <span className="tabular-nums">{dateText}</span>
                               {showBoxName && <span className="px-1.5 rounded-full bg-sunken text-fg-3">{boxName}</span>}
                            </div>
-                           {/* メールの表示（共通設定・既定オフ。2026-12-22 本人指示で時間の横から差出人名の下へ移し、転送元を足した）：転送元と To/Cc/Bcc（MailMetaLine.tsx） */}
-                           {(showForwardChain || showRecipientsMeta) && (
-                             <MailMetaLine email={email} isMe={isMe} myAddresses={actions.myAddressesFor(mailAccount)}
-                               myName={mailAccount.toLowerCase() === (auth.session?.user?.email || "").toLowerCase() ? auth.session?.user?.name || undefined : (state.linkedAccountProfiles as Record<string, { name?: string }> | undefined)?.[mailAccount]?.name}
-                               showForward={showForwardChain} showRecipients={showRecipientsMeta} />
+                           {/* メールの表示（共通設定・既定オフ。2026-12-22 本人指示で時間の横から差出人名の下へ移し、転送元は同年12-31に廃止）：To/Cc/Bcc（MailMetaLine.tsx） */}
+                           {showRecipientsMeta && (
+                             <MailMetaLine email={email} isMe={isMe} myAddresses={actions.myAddressesFor(mailAccount)} showRecipients={showRecipientsMeta} />
                            )}
                         </div>
                       </div>

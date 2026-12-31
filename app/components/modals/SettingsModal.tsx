@@ -30,7 +30,7 @@ import { ResetSelect } from "./ResetSelect";
 import { MAIL_BODY_MODE_CHOICES, SEARCH_TAP_ACTION_CHOICES, mailBodyModeOf, searchTapActionOf, type MailBodyMode, type SearchTapAction } from "../../lib/syncedSettings";
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, LANGUAGE_CHOICES, DEFAULT_LANGUAGE, DEFAULT_MSG_SWIPE, MSG_SWIPE_ACTION_CHOICES, TALK_SWIPE_CHOICES, INVITE_CARD_CHOICES, DEFAULT_INVITE_CARD, MEDIA_CHOICES, DEFAULT_MEDIA, effectiveSwipeMode, type ChatSort, type Theme, type FontSize, type Language, type MsgSwipeAction, type TalkSwipe, type InviteCardMode, type MediaMode } from "../../lib/uiPrefs";
 import { talkBandsOf, talkScrollHideOf } from "../../lib/talkBands";
-import { MAIL_META_CHOICES, mailMetaPicked, mailMetaToggle } from "../../lib/mailMeta";
+import { recipientsToggle, showsRecipients } from "../../lib/mailMeta";
 import { CHIP_FIELD_CHOICES } from "../../lib/mailChip";
 import { labelTabDisplayName } from "../../lib/labelTabs";
 import { READ_TIMING_CHOICES, UNREAD_STYLE_CHOICES, isReadSyncOn, readTimingOf, readTimingSettings, type ReadTiming, talkUnreadStylePicked, talkUnreadStyleToggle, unreadStylePicked, unreadStyleToggle } from "../../lib/readSync";
@@ -451,19 +451,18 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
           {/* メッセージ画面の添付の画像・動画の出し方（2026-12-31 本人指示。共通設定 uiPrefs.media）。HTMLメールの画像（モーダルの本文の外部の画像）とは対象が別で重ならない */}
           <SelectRow icon={<RowIcon name="image" color="blue" />} title="画像と動画" value={app.state.uiPrefs.media || DEFAULT_MEDIA} options={MEDIA_CHOICES}
             onChange={(v) => app.actions.setUiPrefs({ media: v as MediaMode })} />
-          {MAIL_META_CHOICES.map(c => (
-            <ToggleRow key={c.value} icon={<RowIcon name="eye" color="blue" />} title={c.label}
-              checked={mailMetaPicked(app.state.commonMailSettings).includes(c.value)}
-              onChange={() => app.actions.setCommonMailSetting(mailMetaToggle(app.state.commonMailSettings, c.value))} />
-          ))}
-          {/* 返信チップ・転送チップに出す項目（2026-12-31 本人指示。共通設定 uiPrefs の chipFrom など。既定はすべて表示。lib/mailChip.ts） */}
+          <ToggleRow icon={<RowIcon name="eye" color="blue" />} title="To/Cc/Bcc" checked={showsRecipients(app.state.commonMailSettings)}
+            onChange={() => app.actions.setCommonMailSetting(recipientsToggle(app.state.commonMailSettings))} />
+          {/* リンクプレビュー（2026-12-23 本人指示で独立の欄から「メールの表示」へ移した。保存・既定オフは変えない。§13.18） */}
+          <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} disabled={mailBodyModeOf(app.state.commonMailSettings) !== "show"} className={mailBodyModeOf(app.state.commonMailSettings) !== "show" ? "opacity-50" : undefined} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
+        </SettingsGroup>
+        {/* 返信チップ・転送チップに出す項目（2026-12-31 本人指示で「メールの表示」から「チップの表示」に分けた。共通設定 uiPrefs の chipFrom など。既定はすべて表示。lib/mailChip.ts） */}
+        <SettingsGroup title="チップの表示">
           {CHIP_FIELD_CHOICES.map(c => (
-            <ToggleRow key={c.value} icon={<RowIcon name="eye" color="blue" />} title={`チップの${c.label}`}
+            <ToggleRow key={c.value} icon={<RowIcon name="eye" color="blue" />} title={c.label}
               checked={app.state.uiPrefs[c.pref] !== false}
               onChange={(on) => app.actions.setUiPrefs({ [c.pref]: on })} />
           ))}
-          {/* リンクプレビュー（2026-12-23 本人指示で独立の欄から「メールの表示」へ移した。保存・既定オフは変えない。§13.18） */}
-          <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} disabled={mailBodyModeOf(app.state.commonMailSettings) !== "show"} className={mailBodyModeOf(app.state.commonMailSettings) !== "show" ? "opacity-50" : undefined} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
         </SettingsGroup>
         {/* 既読：Gmail の既読と同じ（UNREAD ラベル）。既定はオフ（開いただけでは既読にしない）。2026-12-22 本人指示で「Gmail でも既読にする」の∨（チェックボックス）を
             「既読にするタイミング」のラジオボタン（既読にしない／チャットを開く／メールを開く）にした（保存は autoReadOnOpenChat / autoReadOnOpenMail のまま。lib/readSync.ts） */}

@@ -70,7 +70,7 @@ describe("設定画面（2026-12-22 16:24）", () => {
     expect(at[1]).toBeGreaterThan(at[0]);
     expect(at[2]).toBeGreaterThan(at[1]);
     expect(at[3]).toBeGreaterThan(at[2]);
-    expect(at[3]).toBeLessThan(view.indexOf("MAIL_META_CHOICES.map"));
+    expect(at[3]).toBeLessThan(view.indexOf("recipientsToggle"));
     expect(at[3]).toBeLessThan(view.indexOf('title="リンクプレビュー"'));
     expect(message).not.toContain('title="予定カードの表示"');
     expect(message).toContain('title="HTMLメールの画像" value=');

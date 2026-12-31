@@ -127,8 +127,11 @@ describe("チップの画面", () => {
     expect(read("app/HomePage.tsx")).not.toContain("メールが見つかりません");
     expect(find).toContain("void openEmailModal(already)");
   });
-  it("設定の「メールの表示」に項目ごとのトグルがある", () => {
+  it("設定の「チップの表示」に項目ごとのトグルがあり、「メールの表示」には無い", () => {
     const settings = read("app/components/modals/SettingsModal.tsx");
+    const message = settings.slice(settings.indexOf("function MessageSettings"), settings.indexOf("function SearchSettings"));
+    expect(message.indexOf('<SettingsGroup title="チップの表示"')).toBeGreaterThan(message.indexOf('<SettingsGroup title="メールの表示"'));
+    expect(message.slice(message.indexOf('<SettingsGroup title="メールの表示"'), message.indexOf('<SettingsGroup title="チップの表示"'))).not.toContain("CHIP_FIELD_CHOICES");
     expect(settings).toContain("CHIP_FIELD_CHOICES.map");
     expect(settings).toContain("app.actions.setUiPrefs({ [c.pref]: on })");
   });

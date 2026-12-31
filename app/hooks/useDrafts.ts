@@ -26,7 +26,7 @@ export type CarriedDraft = {
   recipients: ComposeRecipient[] | null;
   recipientsBase: ComposeRecipient[] | null;
   replyToMessage: Email | null;
-  // 転送を入れるとき（移り先の書きかけを置き換えてよいと確かめたあと。移り元は無い〔fromRoom は空〕）
+  // 転送を入れるとき（移り先の書きかけは Gmail の下書きとして保存してある。移り元は無い〔fromRoom は空〕）
   replace?: boolean;
 };
 type SetState<T> = Dispatch<SetStateAction<T>>;
@@ -86,7 +86,8 @@ export function useDrafts({
       if (cancelled) return;
       const carry = carryDraftRef.current && carryDraftRef.current.room === room ? carryDraftRef.current : null;
       if (carry) carryDraftRef.current = null;
-      if (room) linkRef.current = { room, link: d?.gmail ?? { ...EMPTY_LINK } };
+      // 転送で置き換えるときは、書きかけを下書きとして残してあるので、つなぎ直さず新しい下書きにする
+      if (room) linkRef.current = { room, link: carry?.replace ? { ...EMPTY_LINK } : d?.gmail ?? { ...EMPTY_LINK } };
       // 移り先に書きかけの下書きが無ければ、移り元で入力していた内容を使い、移り元の下書きは消す（両方に残って二重に送られないように）
       if (carry && (carry.replace || ((!d?.html || isComposeBodyEmpty(d.html)) && !d?.subject && !d?.attachments?.length && !d?.replyToMessage && !d?.recipients))) {
         setReplySubject(carry.subject);

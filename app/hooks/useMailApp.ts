@@ -1323,7 +1323,7 @@ export function useMailApp() {
   useEffect(() => { prepareOutgoingRef.current = prepareOutgoing; });
   // 転送（相手のチャットを開いて入力欄に引用・件名・添付を入れる。送るのは handleSend）は useForward.ts
   const { startForward } = useForward({
-    session, loadBodies, getSendAs, fetchOriginalFull, resolveDirectRoom, carryDraftRef, addDraftChat, openChat, selectedSenderRef, setComposeDialog,
+    session, loadBodies, getSendAs, fetchOriginalFull, resolveDirectRoom, carryDraftRef, addDraftChat, openChat, selectedSenderRef, gmailDrafts,
     showInfoToast, showErrorToast, setReplySubject, insertedSignatureRef, loadCompose, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError,
   });
 
