@@ -13,7 +13,7 @@ import {
   StarIcon, ImportantIcon, LabelIcon, ReplyArrowIcon,
   ForwardArrowIcon, ReadIcon, FolderIcon, ArchiveIcon, UnarchiveIcon, TrashIcon,
 } from "./ui";
-import { Avatar, Button, CHOICE_HIT, CheckMark, Chip, EmptyHeaderBand, IconButton } from "./kit";
+import { Avatar, Button, CHOICE_HIT, CheckMark, Chip, IconButton } from "./kit";
 import { FindBar } from "./FindBar";
 import { ScrollArrows } from "./ScrollArrows";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
@@ -961,9 +961,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
               </div>
             </>
           ) : (
-            // チャット未選択の空の画面にはヘッダーも「＜」も出さない（PCの新しいUI・もともとのUIとも。2026-12-18 本人指示）。
-            // （PCでは中身のないヘッダーの帯だけ置く。2026-12-31 本人指示）
-            <div className="flex flex-1 flex-col cursor-default">{!state.isMobile && <EmptyHeaderBand glass={!newUi} />}</div>
+            // チャット未選択の空の画面にはヘッダーも「＜」も出さない（PCの新しいUI・もともとのUIとも。2026-12-18 本人指示）
+            <div className="flex flex-1 cursor-default" />
           )}
         </main>
   );

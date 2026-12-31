@@ -31,7 +31,7 @@ import { LabelEditor } from "./LabelEditModal";
 import { extraBoxesOf, withArchive } from "../../lib/chatCollect";
 import type { FindBarBoxKey } from "../../lib/filterMatch";
 import { STARRED_LABEL_ID } from "../../lib/gmailLabels";
-import { Avatar, Button, CHOICE_HIT, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, EmptyHeaderBand, SheetHeader, SheetNavContext, StepSheet, SubSheet } from "../kit";
+import { Avatar, Button, CHOICE_HIT, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, StepSheet, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { CategorizedActionSelect } from "./CategorizedActionSelect";
 import { ConfirmArchiveModal, ConfirmDeleteModal, ConfirmUnarchiveModal } from "./ConfirmModals";
@@ -909,7 +909,6 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
             <SheetNavContext.Provider value={{ closeAll: handleClose, page: navPage, columnHeader: "none" }}>{conditionContent}</SheetNavContext.Provider>
             {inResults && <PaneResizer width={condWidth} onChange={setCondWidth} label="検索条件と検索結果の境界" />}
           </section>
-          {!inResults && <div aria-hidden="true" className="flex-1 min-w-0 h-full flex flex-col"><EmptyHeaderBand /></div>}
           {inResults && (
             <section aria-label="検索結果" style={talkOpen ? { width: resultsWidth } : undefined} className={`${talkOpen ? "flex-shrink-0 border-r border-line" : "flex-1 min-w-0"} h-full min-h-0 flex flex-col relative`}>
               <SheetNavContext.Provider value={{ closeAll: handleClose, page: navPage, columnHeader: "back" }}>

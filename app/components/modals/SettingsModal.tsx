@@ -14,7 +14,7 @@ import { LOGOUT_ALL_CONFIRM } from "./AccountMenuModal";
 import { LogoutConfirm, TranslateConfirm } from "./ConfirmModals";
 import { TRANSLATE_LANG_CHOICES, TRANSLATE_MODE_CHOICES, type TranslateMode } from "../../lib/translate";
 import { GmailAccountSettings, SendAsPage, VacationPage } from "./GmailAccountSettings";
-import { Button, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow, EmptyHeaderBand } from "../kit";
+import { Button, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
 import { WarningIcon } from "../ui";
 import { useUiVariant } from "../../hooks/useUiVariant";
 import { PaneResizer } from "../PaneResizer";
@@ -172,7 +172,6 @@ export function SettingsModal({ app, page = false, legacy = false, navHidden = f
             </SheetNavContext.Provider>
             {stack.length > 1 && <PaneResizer width={paneWidth} onChange={setPaneWidth} label="設定の最初の画面と遷移先の境界" />}
           </section>
-          {stack.length <= 1 && <div aria-hidden="true" className="flex-1 min-w-0 h-full flex flex-col"><EmptyHeaderBand /></div>}
           {stack.length > 1 && (
             <section className="flex-1 min-w-0 h-full min-h-0 flex flex-col relative">
               <SheetNavContext.Provider value={{ closeAll, page: navPage, columnHeader: "back" }}>

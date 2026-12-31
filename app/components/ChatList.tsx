@@ -13,7 +13,7 @@ import { RELOGIN_EXPIRED } from "../lib/relogin";
 import { useWheelSlide } from "../hooks/useWheelSlide";
 import { useOverlayInset, overlayInsetTopOf } from "../hooks/useOverlayInset";
 import { ActionBar, ArchiveIcon, GearIcon, PinIcon, PlusIcon, ReadIcon, TrashIcon, UnarchiveIcon, WarningIcon } from "./ui";
-import { Avatar, Badge, Chip, CHOICE_HIT, CheckMark, IconButton, Logo } from "./kit";
+import { Avatar, Badge, Chip, CHOICE_HIT, CheckMark, EmptyHeaderBand, IconButton, Logo } from "./kit";
 import { isShownEmail } from "../lib/visibleBoxes";
 import { latestTabEmail } from "../lib/chatTabEmails";
 import { customTabValue, customTabName } from "../lib/customTabs";
@@ -684,13 +684,13 @@ export function ChatList({ app, lastChatIdxRef, newUi = false, navHidden = false
           {/* ヘッダーとタブバーは一覧の枠に浮かせ（.rm-float-top）、一覧はその裏まで広げる。スクロールで隠すときも transform だけで動かす（2026-12-22 本人指示） */}
           <div ref={topBarsRef} className="rm-float-top z-20">
           {/* ヘッダー。アカウントアイコンは出さない（2026-12-18）。
-              PCの新しいUIはナビゲーションバーの右隣の画面なので、「＜」もヘッダーも出さない（2026-12-18 本人指示）。
+              PCの新しいUIはナビゲーションバーの右隣の画面なので「＜」は出さず、タブの上に中身のないヘッダーの帯（EmptyHeaderBand。メッセージ画面と同じ高さ・形。2026-12-31 本人指示）だけ置く。
               PCのもともとのUIはロゴを左端に置き、「＜」はチャット画面には出さない（チャットを開いたメッセージ画面に出す）。
               スマホの新しいUIはロゴだけ（選択の解除はアクションバーのキャンセル）。
               スマホのもともとのUIはロゴと検索・設定（選択モードでは戻る）。
               設定でホーム画面のヘッダーをスクロールで隠すときは、タブバーと同じ進み具合で上へ引っ込める（globals.css の .rm-home-header。
               選択モード中は戻るを押せるよう閉じない。2026-12-21 本人指示） */}
-          {newUi && !state.isMobile ? null : (
+          {newUi && !state.isMobile ? <EmptyHeaderBand /> : (
           <header className={`flex items-center justify-between gap-2 ${state.isMobile && !newUi ? "pl-2" : "pl-4"} pr-2 rm-top-header flex-shrink-0 rm-glass cursor-default relative z-30 pointer-events-auto ${state.selectionMode === "none" ? "rm-home-header" : ""}`} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-1 min-w-0">
               {state.isMobile && !newUi && state.selectionMode !== "none" ? (
