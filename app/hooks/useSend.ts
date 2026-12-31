@@ -397,8 +397,7 @@ export function useSend({
       // 差出人アカウントはチャット自身の複合キーから決める（開いているチャットがどの連携アカウント
       // 宛のやり取りかによって、送信に使うGmailアカウントを切り替えるため）
       const { accountEmail: sendAccountEmail, localKey: sendLocalKey } = decodeRoomKey(selectedSender);
-      // 返信は純正 Gmail と同じ形にする（threadId・In-Reply-To・References を付ける。件名は欄のとおりで、既定は「Re: 元の件名」。
-      // 書き換えると Gmail では別のスレッドになることがあるのは純正の「件名を編集」と同じで、欄の下で伝える）。
+      // 返信は純正 Gmail と同じ形にする（threadId・In-Reply-To・References を付ける。件名は欄のとおりで、既定は「Re: 元の件名」）。
       // 本文の後に署名、その後に引用を付ける。Re:Mail の画面では、受信時の引用除去（stripQuotedReply・
       // stripHtmlQuote）で引用は折りたたまれ、代わりに「どのメッセージへの返信か」のチップで見せる
       const content: OutgoingContent = {

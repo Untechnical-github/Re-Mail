@@ -88,13 +88,13 @@ describe("メッセージ画面・入力欄・通知文", () => {
     const src = code("app/lib/composeEditor.ts");
     for (const m of src.matchAll(/onError\(([^;]*)\)/g)) expect(m[1]).not.toMatch(/[（(]/);
   });
-  it("入力欄の差出人・宛先・返信元に「押すと〜」のツールチップと括弧書きを出さない。送る前に伝えることは残す（絶対ルール2）", () => {
+  it("入力欄の差出人・宛先・返信元に「押すと〜」のツールチップと括弧書きを出さない。送れないアドレスの案内・件名変更の案内も出さない（2026-12-31 本人指示）", () => {
     const src = code("app/components/Composer.tsx");
     expect(src).not.toContain('title="押すと');
     expect(src).not.toContain("押すと返信元を");
     expect(src).not.toContain("なし（新しいメール）");
-    expect(src).toContain("{computed.sendFrom.cannotSendFrom} からは送信できないため、{computed.sendFrom.address} から送信されます");
-    expect(src).toContain("件名を変えると別のスレッドになることがあります");
+    expect(src).not.toContain("から送信されます");
+    expect(src).not.toContain("別のスレッドになることがあります");
   });
   it("タブの名前・検索のタブの選択肢に括弧書きを添えない", () => {
     expect(code("app/lib/searchTab.ts")).not.toContain("（非表示）");
