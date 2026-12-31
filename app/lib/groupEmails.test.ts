@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { groupEmailsByOwnAddress, localRoomOfEmail, groupEmailsByRoom, mergeAccountGroups, mailPartnerOf, roomPartner, normalizeAliasReceived, participantsOf, autoGroupKey, isAutoGroupKey } from "./groupEmails";
+import { groupEmailsByOwnAddress, localRoomOfEmail, groupEmailsByRoom, mergeAccountGroups, mailPartnerOf, roomPartner, normalizeAliasReceived, participantsOf, autoGroupKey, isAutoGroupKey, bubbleSideOf, isOwnMailOf } from "./groupEmails";
 import { Email } from "../types/email";
 import { buildOwnAddressBook, participantSelfAddresses } from "./ownAddresses";
 import { ChatConfig } from "../types/mail";
@@ -568,5 +568,59 @@ describe("localRoomOfEmail：読み込み済みのチャットに無いメール
     const cfg = { [asLocalKey("group:g1")]: { isGroup: true, groupMembers: ["田中", "佐藤"], groupMemberAddresses: ["tanaka@example.com", "sato@example.com"] } } as unknown as Record<LocalKey, ChatConfig>;
     const old = mkEmail({ id: "o4", from: "田中 <tanaka@example.com>", to: `${ME}, sato@example.com` });
     expect(localRoomOfEmail(old, loaded, ME, book, cfg)).toBe("group:g1");
+  });
+});
+
+describe("bubbleSideOf（吹き出しを最初からどちら側で組むか）", () => {
+  const unloaded = buildOwnAddressBook("a@gmail.com", null);
+  const loaded = buildOwnAddressBook("a@gmail.com", [{ sendAsEmail: "a@gmail.com", canSend: true }, { sendAsEmail: "alias@example.org", canSend: true }], [], []);
+  // 相互に sendAs 登録した連携アカウント（b@gmail.com）
+  const linkedB = (linked: string[] | null) => buildOwnAddressBook("a@gmail.com", [{ sendAsEmail: "b@gmail.com", canSend: true }], [], linked);
+  it("主アドレスの From は sendAs を待たず自分側", () => {
+    expect(bubbleSideOf({ from: "A <a@gmail.com>", to: "x@example.com", labelIds: ["SENT"] }, unloaded, false)).toBe("own");
+  });
+  it("sendAs 未読み込みのあいだ、送信済みが付いた（外した）主アドレス以外のメールは pending（別名から送ったか連携アカウントから届いたか分からない）", () => {
+    expect(bubbleSideOf({ from: "alias@example.org", to: "x@example.com", labelIds: ["SENT"] }, unloaded, false)).toBe("pending");
+    expect(bubbleSideOf({ from: "b@gmail.com", to: "a@gmail.com", labelIds: ["INBOX"], sentHidden: true }, unloaded, false)).toBe("pending");
+  });
+  it("送信済みが無いメールは相手側（別名から送ったメールには必ず送信済みが付く）", () => {
+    expect(bubbleSideOf({ from: "x@example.com", to: "a@gmail.com", labelIds: ["INBOX"] }, unloaded, false)).toBe("partner");
+    expect(bubbleSideOf({ from: "x@example.com", to: "a@gmail.com", labelIds: [] }, unloaded, false)).toBe("partner");
+  });
+  it("sendAs を読めたあとは、別名から送ったメールは自分側・ほかの人のメールは相手側", () => {
+    expect(bubbleSideOf({ from: "alias@example.org", to: "x@example.com", labelIds: ["SENT"] }, loaded, false)).toBe("own");
+    expect(bubbleSideOf({ from: "x@example.com", to: "y@example.com", labelIds: ["SENT"] }, loaded, false)).toBe("partner");
+  });
+  it("連携アカウントから届いたメールは、sendAs に入っていても受け取ったアカウントのチャットでは相手側（読み込みの前後で変わらない）", () => {
+    const received = { from: "B <b@gmail.com>", to: "a@gmail.com", labelIds: ["INBOX"], sentHidden: true };
+    expect(bubbleSideOf(received, unloaded, true)).toBe("partner");
+    expect(bubbleSideOf(received, linkedB(null), false)).toBe("partner");
+    expect(bubbleSideOf(received, linkedB(["b@gmail.com"]), false)).toBe("partner");
+    // アーカイブ済み（受信箱に無い）でも、宛先がこのアカウントなら受け取ったメール
+    expect(bubbleSideOf({ ...received, labelIds: ["SENT"] }, linkedB(["b@gmail.com"]), false)).toBe("partner");
+  });
+  it("連携アカウント同士のメールは、送ったアカウントのチャットでは自分側", () => {
+    const bookB = buildOwnAddressBook("b@gmail.com", [{ sendAsEmail: "a@gmail.com", canSend: true }], [], ["a@gmail.com"]);
+    expect(bubbleSideOf({ from: "B <b@gmail.com>", to: "a@gmail.com", labelIds: ["SENT"] }, bookB, false)).toBe("own");
+    expect(bubbleSideOf({ from: "B <b@gmail.com>", to: "a@gmail.com", labelIds: ["SENT"] }, buildOwnAddressBook("b@gmail.com", null), false)).toBe("own");
+  });
+  it("チャットへの分け方で受け取ったメールにしたもの（送信済みを外したもの）は、sendAs を読んだあとも相手側", () => {
+    const book = linkedB(["b@gmail.com"]);
+    const groups = groupEmailsByOwnAddress([
+      mkEmail({ id: "r1", from: "B <b@gmail.com>", to: "a@gmail.com", labelIds: ["INBOX", "SENT"] }),
+      mkEmail({ id: "s1", from: "A <a@gmail.com>", to: "b@gmail.com", labelIds: ["SENT"] }),
+    ], "a@gmail.com", book, {});
+    const room = Object.values(groups).find(list => list.some(e => e.id === "r1")) || [];
+    expect(room.map(e => [e.id, bubbleSideOf(e, book, true)])).toEqual(expect.arrayContaining([["r1", "partner"], ["s1", "own"]]));
+  });
+  it("読み込みに失敗したあとは pending のままにしない", () => {
+    expect(bubbleSideOf({ from: "alias@example.org", to: "x@example.com", labelIds: ["SENT"] }, unloaded, true)).toBe("partner");
+  });
+  it("送信直後のローカルのメール（isMe）は常に自分側", () => {
+    expect(bubbleSideOf({ from: "", to: "", labelIds: [], isMe: true }, unloaded, false)).toBe("own");
+  });
+  it("返信の元にするメール（isOwnMailOf）も同じ決め方", () => {
+    expect(isOwnMailOf({ from: "b@gmail.com", to: "a@gmail.com", labelIds: ["INBOX"] }, linkedB(["b@gmail.com"]))).toBe(false);
+    expect(isOwnMailOf({ from: "a@gmail.com", to: "b@gmail.com", labelIds: ["SENT"] }, linkedB(["b@gmail.com"]))).toBe(true);
   });
 });

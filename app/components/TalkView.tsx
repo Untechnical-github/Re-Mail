@@ -19,7 +19,8 @@ import { ScrollArrows } from "./ScrollArrows";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { LinkPreviews } from "./LinkPreviews";
 import { InviteSlot } from "./InviteCard";
-import { bubbleSideOf, getFindBarBoxKey } from "../lib/filterMatch";
+import { getFindBarBoxKey } from "../lib/filterMatch";
+import { bubbleSideOf } from "../lib/groupEmails";
 import { isInVisibleBoxes, isHiddenEmail, isChatViewReady, BOX_LABELS } from "../lib/visibleBoxes";
 import { emailsForChatTab } from "../lib/chatTabEmails";
 import { isStarred } from "../lib/starred";
@@ -643,7 +644,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                     if (!actions.isAccountVisible(email.accountId)) return null;
                     // 連携アカウントのチャットでは「自分」がメインアカウントとは限らないため、このルーム自身が属するアカウントのアドレスで判定する
                     // （メインアカウントのアドレスで判定すると、連携アカウント側の受信メールが差出人＝メインアカウントの場合に誤って「自分が送った」扱いになる）
-                    // 本文取得・sendAs の読み込みを待たず、最初から自分側・相手側で組む（判定できない間だけ出さずに待つ。bubbleSideOf）
+                    // 本文取得・sendAs の読み込みを待たず、チャットへの分け方と同じ決め方で最初から自分側・相手側で組む（判定できない間だけ出さずに待つ。bubbleSideOf）
                     const roomAccount = actions.roomAccountEmail(room);
                     const side = bubbleSideOf(email, actions.ownBookFor(roomAccount), !state.sendAsStatus.loading.includes(roomAccount));
                     if (side === "pending") return null;

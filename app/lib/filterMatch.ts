@@ -4,7 +4,6 @@ import type { Email } from "../types/email";
 import { splitAddressList, parseAddress } from "./mime";
 import { receivedRole } from "./composeRecipients";
 import { containsUrl } from "./messageParse";
-import { type OwnAddressBook, ownAddressList } from "./ownAddresses";
 
 // 判定に使うフィールドだけを持つメール（テストや送信直後の仮オブジェクトでは一部が欠けている）
 type MatchableEmail = Partial<Email>;
@@ -31,21 +30,6 @@ export function isMineEmail(e: MatchableEmail, myEmail: string | string[]): bool
   const fromAddr = extractFromAddress(e.from || "");
   if (!fromAddr) return false;
   return candidates.includes(fromAddr);
-}
-
-// チャットの吹き出しをどちら側で組み立てるか。本文取得を待たず、差出人・ラベル・自分のアドレスだけで最初から決める。
-// sendAs は読み込みが遅れる（前回の分は端末キャッシュから最初に読む。sendAsCache.ts・useSendAs.ts）ため、別名（エイリアス）から送ったメールは読み込むまで From が自分のアドレスに無く、
-// 相手側で組んでから自分側へ切り替わっていた（2026-12-31 本人指示）。端末キャッシュも無い初回で、sendAs を読み終えるまでの間だけ、送信済みラベルで次のように決める：
-// - 送信済み（SENT）で受信箱（INBOX）に無い → 自分が送ったメール（自分側）
-// - 送信済みと受信箱の両方 → 自分宛ての送信か別の受信箱から届いたメールか From だけでは分からないので "pending"（画面は出さずに待つ）
-// - 送信済みが無い → 相手のメール（別名から送ったメールには必ず送信済みが付く）
-// sendAs を読めたあと・読めなかったあとは従来どおり From だけで決める（読めなかったときに出さないままにしない）
-export type BubbleSide = "own" | "partner" | "pending";
-export function bubbleSideOf(e: MatchableEmail, book: OwnAddressBook, sendAsSettled: boolean): BubbleSide {
-  if (isMineEmail(e, ownAddressList(book))) return "own";
-  if (sendAsSettled || book.sendAsLoaded) return "partner";
-  if (!e.labelIds?.includes("SENT")) return "partner";
-  return e.labelIds.includes("INBOX") ? "pending" : "own";
 }
 
 export type FindBarBoxKey = "inbox" | "archive" | "sent" | "spam" | "trash";

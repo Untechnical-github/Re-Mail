@@ -38,6 +38,9 @@ export type Email = {
   isMe?: boolean;
   // グループチャット等で、このメッセージがどのルームに属するか明示的に指定する場合に使う
   senderRoom?: string;
+  // 受け取ったメールとして画面に出すため、Gmail が付けた「送信済み」を外したもの（groupEmails.ts の asReceived。生データには無い）。
+  // sendAs を読む前は、自分の別名から送ったメールか連携アカウントから届いたメールかを見分けられないので、吹き出しを出さずに待つのに使う（bubbleSideOf）
+  sentHidden?: boolean;
   attachments?: EmailAttachment[];
   // 添付ファイルがあるか。本文を取ったときと、添付タブの追加取得（has:attachment で取ったメール）で分かる。
   // 一覧の軽い取得では分からない（undefined）。添付の一覧（attachments）が無くても添付タブの判定に使う

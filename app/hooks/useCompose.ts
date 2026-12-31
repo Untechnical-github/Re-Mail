@@ -5,7 +5,8 @@ import { useEffect, useState, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
 import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
-import { isMineEmail } from "../lib/filterMatch";
+import { isOwnMailOf } from "../lib/groupEmails";
+import type { OwnAddressBook } from "../lib/ownAddresses";
 import { type RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
 import { withSignature, withQuote, signatureOf, sameSignature, buildQuoteHtml, hasQuote, COMPOSE_LIMITS, overTotalBytes } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
@@ -21,7 +22,7 @@ import type { SetState } from "./mailAppTypes";
 type SendAsApi = ReturnType<typeof useSendAs>;
 
 export function useCompose({
-  session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs, groupedEmails, getRoomPartner, getGroupMembers, roomAccountEmail, resolveDirectRoom, openChat, ownAddressesFor,
+  session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs, groupedEmails, getRoomPartner, getGroupMembers, roomAccountEmail, resolveDirectRoom, openChat, ownBookFor,
   replyAttachments, setReplyAttachments, setAttachError, replyToMessage, setReplyToMessage, replyToMessageRef, recipients, setRecipients, recipientsBase, setRecipientsBase,
   replySubject, setReplySubject, setComposeDialog, currentCompose, loadCompose, insertedSignatureRef, editorLoad, carryDraftRef, addDraftChat, draftReadyRoom,
   sendAsByAccount, setSendAsByAccount, getSendAs, showInfoToast, showErrorToast, keepSignatureRef,
@@ -39,7 +40,7 @@ export function useCompose({
   roomAccountEmail: (room: string) => string;
   resolveDirectRoom: (identifier: string, accountEmail?: string, ownAddress?: string) => { room: RoomKeyStr; existing: boolean } | null;
   // そのアカウントの自分のアドレスすべて（主アドレス・sendAs・受信専用アドレス。useSendAs.ts）
-  ownAddressesFor: (account: string) => string[];
+  ownBookFor: (account: string) => OwnAddressBook;
   openChat: (sender: RoomKeyStr, opts?: { replaceHistory?: boolean }) => Promise<void>;
   replyAttachments: Attachment[];
   setReplyAttachments: SetState<Attachment[]>;
@@ -113,11 +114,12 @@ export function useCompose({
   };
 
   // 開いている個別チャットで返信するときの宛先の候補。返信先を選んでいればそのメール、
-  // なければ相手から届いた最新のメールを元にする（グループチャットは別の決め方なので対象外）
+  // なければ相手から届いた最新のメールを元にする（グループチャットは別の決め方なので対象外）。
+  // 相手から届いたかは吹き出しの側と同じ決め方（isOwnMailOf。連携アカウントから届いたメールも相手のメール）
   const getReplyBase = (room: RoomKeyStr | null): Email | null => {
     if (!room || chatConfigs[room]?.isGroup) return null;
     const { accountEmail } = decodeRoomKey(room);
-    return replyToMessage || (groupedEmails[room] || []).find(e => !isMineEmail(e, ownAddressesFor(accountEmail))) || null;
+    return replyToMessage || (groupedEmails[room] || []).find(e => !isOwnMailOf(e, ownBookFor(accountEmail))) || null;
   };
 
   // ---- 宛先（To / Cc / Bcc） ----

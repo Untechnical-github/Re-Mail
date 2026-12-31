@@ -50,7 +50,26 @@ export function isOwnMail(email: Pick<Email, "from" | "to" | "cc" | "labelIds" |
 
 // 受け取ったメールとして画面に出すときのコピー（エイリアスから届いたメールに Gmail が付けた「送信済み」を外す）
 function asReceived(email: Email): Email {
-  return email.labelIds?.includes("SENT") ? { ...email, labelIds: email.labelIds.filter(l => l !== "SENT") } : email;
+  return email.labelIds?.includes("SENT") ? { ...email, labelIds: email.labelIds.filter(l => l !== "SENT"), sentHidden: true } : email;
+}
+
+// そのアカウントが送ったメールか（チャットへの分け方 groupEmailsByOwnAddress と同じ isOwnMail）
+type SideEmail = Pick<Email, "from" | "to" | "cc" | "labelIds" | "isMe" | "sentHidden">;
+export function isOwnMailOf(email: SideEmail, book: OwnAddressBook): boolean {
+  return isOwnMail(email, [book.primary, ...ownAddressList(book).filter(a => a !== book.primary)], receivingAddresses(book));
+}
+
+// チャットの吹き出しをどちら側で組み立てるか。チャットへの分け方と同じ決め方（isOwnMailOf）で、見ているチャットのアカウントから見て決める。
+// 以前は sendAs のすべて（ownAddressList）と From を比べていたため、相互に sendAs 登録した連携アカウントから届いたメール（このアカウントでは受け取ったメール）が、
+// sendAs（端末キャッシュを含む）を読むまでは相手側、読んだあとは自分側に切り替わっていた（2026-12-31 本人報告）。
+// 連携アカウント同士のメールは、送ったアカウントのチャットでは自分側、受け取ったアカウントのチャットでは相手側（純正 Gmail で各アカウントを開いたときと同じ）。
+// sendAs を読む前（端末キャッシュも無いあいだ）は、送信済みの付いた（付いていて外した）メールが別名から送ったものか連携アカウントから届いたものか分からないので、
+// "pending"（出さずに待つ）。読めた・読めなかったあとは pending にしない
+export type BubbleSide = "own" | "partner" | "pending";
+export function bubbleSideOf(email: SideEmail, book: OwnAddressBook, sendAsSettled: boolean): BubbleSide {
+  if (isOwnMailOf(email, book)) return "own";
+  if (sendAsSettled || book.sendAsLoaded) return "partner";
+  return email.sentHidden || email.labelIds?.includes("SENT") ? "pending" : "partner";
 }
 
 // 画面全体（検索・削除・場所の判定など）で使うメール一覧のための整え方。差出人がエイリアス（別のアカウントのアドレス）で、
