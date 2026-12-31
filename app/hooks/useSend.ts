@@ -138,7 +138,7 @@ export function useSend({
     return { ok: false, reason: "failed", status: res.status, code: err.error, gmailReason: err.reason };
   };
 
-  // 送信して、成功なら onSent、失敗ならトースト、結果が分からなければ再送するかを確認する。
+  // 送信して、成功なら onSent、失敗ならトースト、結果が分からなければ再送するかを確認する（確かめることもできなかったときはトースト）。
   // 再送するときは同じ Message-ID を使う（最初の分が遅れて届いていた場合に、同じメールとして扱われやすくするため）。
   // 送信の印（trace）も再送では引き継ぐ（同じ sendId で attempt が増える）
   const sendWithConfirm = async (
@@ -154,11 +154,10 @@ export function useSend({
       showSendFailure(r, payload.accountEmail, onRetry);
       return;
     }
-    const message = r.reason === "unconfirmed"
-      ? "送信されていません。再送しますか？"
-      : "送信できたかの確認に失敗しました。Gmail の送信済みを確認してから、必要なら再送してください。";
+    // 送れたか確かめられなかったときは、確認画面を出さず通知だけにする（再試行は付けない：送信は自動で繰り返さない。2026-12-31 本人指示）
+    if (r.reason === "unverifiable") { showErrorToast("送信の確認に失敗しました"); return; }
     setSendConfirm({
-      message,
+      message: "送信されていません。再送しますか？",
       resend: async () => {
         setSendConfirm(null);
         setIsSending(true);
@@ -304,19 +303,17 @@ export function useSend({
       return false;
     }
     // 下書きが無くなっていた（ほかで削除・送信された）。送信済みに見つからなければ、新しいメールとして送るかを聞く。
-    // 送れたか確かめられなかったときも、Gmail の送信済みを見てから決めてもらう。どちらも「送る」のときだけ messages.send
+    // 送れたか確かめられなかったとき（unverified）は確認画面を出さず通知だけにする（2026-12-31 本人指示）。「送る」のときだけ messages.send
     gmailDrafts.forgetLink(draft.room);
+    if (v.kind !== "askNew") { showErrorToast("送信の確認に失敗しました"); return false; }
     setSendConfirm({
-      message: v.kind === "askNew"
-        ? "この下書きは別の場所で削除されたか、送信済みです。新しいメールとして送りますか？"
-        : "送信できたかの確認に失敗しました。Gmail の送信済みを確認してから、必要なら再送してください。",
-      actionLabel: v.kind === "askNew" ? "送る" : undefined,
+      message: "この下書きは別の場所で削除されたか、送信済みです。新しいメールとして送りますか？",
+      actionLabel: "送る",
       resend: async () => {
         setSendConfirm(null);
         setIsSending(true);
-        // 新しいメールは新しい Message-ID で送る（確かめられなかったときの再送は、同じメールとして扱われやすいよう同じものを使う）
-        // 送信の印は引き継ぐ（ダイアログから続けた同じ送信操作として数える）
-        try { await sendWithConfirm(payload, onSent, v.kind === "askNew" ? undefined : draft.messageId, trace, onRetry); } finally { setIsSending(false); }
+        // 新しいメールは新しい Message-ID で送る。送信の印は引き継ぐ（ダイアログから続けた同じ送信操作として数える）
+        try { await sendWithConfirm(payload, onSent, undefined, trace, onRetry); } finally { setIsSending(false); }
       },
     });
     return false;
