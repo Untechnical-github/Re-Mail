@@ -444,6 +444,9 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
           <SelectRow icon={<RowIcon name="image" color="orange" />} title="HTMLメールの画像" value={app.state.commonMailSettings.neverLoadImages ? "never" : app.state.commonMailSettings.alwaysLoadImages ? "always" : "ask"}
             options={[{ value: "ask", label: "ボタンを押して表示" }, { value: "always", label: "表示" }, { value: "never", label: "非表示" }]}
             onChange={(v) => app.actions.setCommonMailSetting({ alwaysLoadImages: v === "always", neverLoadImages: v === "never" })} />
+          {/* 予定のカード（招待メール）の出し方（2026-12-31 本人指示で HTMLメールの画像のすぐ下へ。共通設定 uiPrefs.inviteCard。§13.20） */}
+          <SelectRow icon={<RowIcon name="eye" color="blue" />} title="予定カードの表示" value={app.state.uiPrefs.inviteCard || DEFAULT_INVITE_CARD} options={INVITE_CARD_CHOICES}
+            onChange={(v) => app.actions.setUiPrefs({ inviteCard: v as InviteCardMode })} />
           {MAIL_META_CHOICES.map(c => (
             <ToggleRow key={c.value} icon={<RowIcon name="eye" color="blue" />} title={c.label}
               checked={mailMetaPicked(app.state.commonMailSettings).includes(c.value)}
@@ -451,9 +454,6 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
           ))}
           {/* リンクプレビュー（2026-12-23 本人指示で独立の欄から「メールの表示」へ移した。保存・既定オフは変えない。§13.18） */}
           <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} disabled={mailBodyModeOf(app.state.commonMailSettings) !== "show"} className={mailBodyModeOf(app.state.commonMailSettings) !== "show" ? "opacity-50" : undefined} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
-          {/* 予定のカード（招待メール）の出し方（2026-12-31 本人指示。共通設定 uiPrefs.inviteCard。§13.20） */}
-          <SelectRow icon={<RowIcon name="eye" color="blue" />} title="予定カードの表示" value={app.state.uiPrefs.inviteCard || DEFAULT_INVITE_CARD} options={INVITE_CARD_CHOICES}
-            onChange={(v) => app.actions.setUiPrefs({ inviteCard: v as InviteCardMode })} />
         </SettingsGroup>
         {/* 既読：Gmail の既読と同じ（UNREAD ラベル）。既定はオフ（開いただけでは既読にしない）。2026-12-22 本人指示で「Gmail でも既読にする」の∨（チェックボックス）を
             「既読にするタイミング」のラジオボタン（既読にしない／チャットを開く／メールを開く）にした（保存は autoReadOnOpenChat / autoReadOnOpenMail のまま。lib/readSync.ts） */}

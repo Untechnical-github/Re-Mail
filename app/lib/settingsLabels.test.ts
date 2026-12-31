@@ -69,6 +69,8 @@ describe("設定画面（2026-12-22 16:24）", () => {
     expect(at[0]).toBeGreaterThan(0);
     expect(at[1]).toBeGreaterThan(at[0]);
     expect(at[2]).toBeGreaterThan(at[1]);
+    expect(at[2]).toBeLessThan(view.indexOf("MAIL_META_CHOICES.map"));
+    expect(at[2]).toBeLessThan(view.indexOf('title="リンクプレビュー"'));
     expect(message).toContain('title="HTMLメールの画像" value=');
     expect(message).toContain('options={[{ value: "ask", label: "ボタンを押して表示" }, { value: "always", label: "表示" }, { value: "never", label: "非表示" }]}');
     expect(message).not.toContain("外部の画像\" value");
