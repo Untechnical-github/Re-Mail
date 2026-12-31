@@ -821,8 +821,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                   <span>(件名なし)</span>
                                 )}
                               </div>
-                              {!showBody && !inMsgSelection && (
-                                <button type="button" className="block mt-[1lh] text-sm underline opacity-80" onClick={(e) => { e.stopPropagation(); if (!isActionGrayedOut) actions.openEmailModal(email); }}>もっと見る</button>
+                              {!showBody && (
+                                // 選択モード中は高さを変えないよう出したままにし、押すと吹き出しのタップと同じく選択を切り替える（モーダルは開かない）
+                                <button type="button" className="block mt-[1lh] text-sm underline opacity-80" onClick={(e) => { if (inMsgSelection) return; e.stopPropagation(); if (!isActionGrayedOut) actions.openEmailModal(email); }}>もっと見る</button>
                               )}
                            </div>
                            {state.uiPrefs.linkPreview && bodyMode === "show" && <LinkPreviews email={email} />}
