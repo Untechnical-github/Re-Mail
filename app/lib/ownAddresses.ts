@@ -197,7 +197,7 @@ export function checkReceiveOnlyAddress(input: string, book: OwnAddressBook): { 
   if (!isValidOwnAddress(address)) return { ok: false, reason: "メールアドレスの形になっていません" };
   if (address === book.primary || book.sendAs.includes(address)) return { ok: false, reason: ADDRESS_ALREADY_ADDED };
   if (book.receiveOnly.includes(address)) return { ok: false, reason: ADDRESS_ALREADY_ADDED };
-  if (book.receiveOnly.length >= MAX_RECEIVE_ONLY_ADDRESSES) return { ok: false, reason: `自動で見分けるアドレスは${MAX_RECEIVE_ONLY_ADDRESSES}件までです` };
+  if (book.receiveOnly.length >= MAX_RECEIVE_ONLY_ADDRESSES) return { ok: false, reason: "" }; // 上限の文は出さない（ボタンを押せなくするだけ。2026-12-31 本人指示）
   return { ok: true, address };
 }
 

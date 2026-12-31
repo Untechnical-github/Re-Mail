@@ -150,7 +150,7 @@ describe("checkReceiveOnlyAddress", () => {
   });
   it("上限ちょうどで断る", () => {
     const full = buildOwnAddressBook("me@example.com", null, Array.from({ length: MAX_RECEIVE_ONLY_ADDRESSES }, (_, i) => `a${i}@example.org`));
-    expect(checkReceiveOnlyAddress("z@example.org", full).ok).toBe(false);
+    expect(checkReceiveOnlyAddress("z@example.org", full)).toEqual({ ok: false, reason: "" });
     const almost = buildOwnAddressBook("me@example.com", null, Array.from({ length: MAX_RECEIVE_ONLY_ADDRESSES - 1 }, (_, i) => `a${i}@example.org`));
     expect(checkReceiveOnlyAddress("z@example.org", almost).ok).toBe(true);
   });

@@ -180,12 +180,12 @@ export function ComposeEditor(props: Props) {
         </Sheet>
       )}
 
-      {/* 50万文字を超える貼り付け */}
+      {/* 50万文字を超える貼り付け（文字だけで貼るか聞く。文は「本文は100万文字までです」に統一。2026-12-31 本人指示） */}
       {plainAsk && (
         <Sheet page z="z-[90]" label="貼り付け" onClose={() => { plainAsk(false); setPlainAsk(null); }}>
           <SheetPage title="貼り付け" onClose={() => { plainAsk(false); setPlainAsk(null); }}
             footer={<SheetFooter><Button onClick={() => { plainAsk(true); setPlainAsk(null); }}>文字だけで貼り付ける</Button></SheetFooter>}>
-            <p className="text-sm text-fg-2 leading-relaxed">貼り付ける内容が大きすぎるため（50万文字まで）、書式付きでは貼り付けられません。文字だけで貼り付けますか？</p>
+            <p className="text-sm text-fg-2 leading-relaxed">本文は100万文字までです</p>
           </SheetPage>
         </Sheet>
       )}

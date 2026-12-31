@@ -162,6 +162,8 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
       ["app/components/modals/FilterTool.tsx", /この名前は使えません/],
       ["app/components/modals/LabelAliasSettings.tsx", /すでにあります/],
       ["app/hooks/useMailApp.ts", /showErrorToast\(r\.reason\)/],
+      ["app/lib/ownAddresses.ts", /件までです/],
+      ["app/components/ComposeEditor.tsx", /大きすぎる|50万文字まで/],
       ["app/lib/composeEditor.ts", /リンクにできるのは/],
       ["app/hooks/useConfigs.ts", /onRetrying/],
       ["app/hooks/useMailSync.ts", /一時的に切れました"/],
