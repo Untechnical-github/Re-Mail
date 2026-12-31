@@ -22,6 +22,7 @@ describe("sanitizeUiPrefs", () => {
     expect(sanitizeUiPrefs({ talkSwipe: "none", swipeMsgRight: "delete", swipeMsgLeft: "move" })).toEqual({ talkSwipe: "none", swipeMsgRight: "delete", swipeMsgLeft: "move" });
     expect(sanitizeUiPrefs({ inviteCard: "tap" })).toEqual({ inviteCard: "tap" });
     expect(sanitizeUiPrefs({ inviteCard: "direct" })).toEqual({ inviteCard: "direct" });
+    expect(sanitizeUiPrefs({ inviteCard: "hidden" })).toEqual({ inviteCard: "hidden" });
     expect(sanitizeUiPrefs({ inviteCard: "modal" })).toEqual({});
     expect(sanitizeUiPrefs({ talkSwipe: "address", swipeMsgRight: "pin", swipeMsgLeft: "unread" })).toEqual({});
     expect(sanitizeUiPrefs({ chatSort: "name", theme: 1, fontSize: "huge", enterToSend: "yes", linkPreview: "on", startupTab: "x", evil: 1 })).toEqual({});

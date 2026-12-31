@@ -3,7 +3,7 @@
 // 中止（CANCEL）は「中止」、返事のメール（REPLY）は返事をした人とその返事・メモ、提案（COUNTER）は提案の日時と、主催者なら「承諾」「拒否」
 // （繰り返し全体への提案の承諾は Google カレンダーと同じく「この予定」「すべての予定」を選ぶ）、
 // ただの予定の .ics（PUBLISH）は「カレンダーに追加」（いくつもの予定をまとめた .ics は予定ごとのカード）。ゲスト（主催者を先に、各自の回答とメモ）と、その日の予定表（InviteAgenda.tsx）も出す。
-// 出し方は設定の「予定カードの表示」（uiPrefs.inviteCard）：表示＝カードそのもの、ボタンを押して表示＝添付のような入口だけを出し、押すとシートにカードを出す（InviteSlot）。
+// 出し方は設定の「予定カードの表示」（uiPrefs.inviteCard）：表示＝カードそのもの、ボタンを押して表示＝添付のような入口だけを出し、押すとシートにカードを出す、非表示＝何も出さず読み込みもしない（InviteSlot）。
 // 回答の状態・ゲスト・予定表はカードが画面に入ったときだけ Google カレンダーから読む（useCalendarInvites.ts）
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
@@ -117,9 +117,12 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
 
 type SlotProps = { app: MailAppHook; email: Email; account: string; mine?: boolean; className?: string };
 
-// 本文の下に置く予定のカード。設定の「予定カードの表示」で、カードそのものか、押すとシートに出す入口かを切り替える
+// 本文の下に置く予定のカード。設定の「予定カードの表示」で、カードそのもの・押すとシートに出す入口・何も出さない、を切り替える
 export function InviteSlot(props: SlotProps) {
-  return (props.app.state.uiPrefs.inviteCard || DEFAULT_INVITE_CARD) === "tap" ? <InviteEntry {...props} /> : <InviteCard {...props} />;
+  const mode = props.app.state.uiPrefs.inviteCard || DEFAULT_INVITE_CARD;
+  // 非表示ではカードも入口も描かない（招待・出欠の読み込みはカード側が起こすので、ここで止めれば読まない）
+  if (mode === "hidden") return null;
+  return mode === "tap" ? <InviteEntry {...props} /> : <InviteCard {...props} />;
 }
 
 // 入口（添付のファイルと同じ形）。カードの回答・返信・予定表はシートの中でできる
