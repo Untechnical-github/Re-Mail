@@ -838,13 +838,18 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                               </div>
                               </>)}</Translatable>
                               {!showBody && (
-                                // 選択モード中は高さを変えないよう出したままにし、押すと吹き出しのタップと同じく選択を切り替える（モーダルは開かない）
-                                <button type="button" className="block mt-[1lh] text-sm underline opacity-80" onClick={(e) => { if (inMsgSelection) return; e.stopPropagation(); if (!isActionGrayedOut) actions.openEmailModal(email); }}>もっと見る</button>
+                                // 選択モード中は高さを変えないよう出したままにし、押すと吹き出しのタップと同じく選択を切り替える（モーダルは開かない）。翻訳は「もっと見る」の右に並べる
+                                <div className="flex flex-wrap items-baseline gap-x-3 mt-[1lh]">
+                                  <button type="button" className="text-sm underline opacity-80" onClick={(e) => { if (inMsgSelection) return; e.stopPropagation(); if (!isActionGrayedOut) actions.openEmailModal(email); }}>もっと見る</button>
+                                  {translateMode && (hasVisibleSubject || hasBody) && (
+                                    <TranslateControl tkey={trKey} texts={trTexts} lang={translateLang} auto={translateMode === "auto"} inline />
+                                  )}
+                                </div>
                               )}
                            </div>
-                           {translateMode && (hasVisibleSubject || hasBody) && (
+                           {showBody && translateMode && (hasVisibleSubject || hasBody) && (
                              // 自動は本文を取ってから訳す（抜粋を訳してから本文でもう一度訳さない）
-                             <TranslateControl tkey={trKey} texts={trTexts} lang={translateLang} auto={translateMode === "auto"} watch={!(showBody && email.partial)}
+                             <TranslateControl tkey={trKey} texts={trTexts} lang={translateLang} auto={translateMode === "auto"} watch={!email.partial}
                                className={`mt-1 px-1 ${isMe ? 'self-end text-right' : 'self-start'}`} />
                            )}
                            {state.uiPrefs.linkPreview && bodyMode === "show" && <LinkPreviews email={email} />}

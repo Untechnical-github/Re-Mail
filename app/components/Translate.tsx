@@ -1,5 +1,5 @@
 // メールの翻訳（共通設定 uiPrefs.translate。既定はオフ。README §13.21）。呼ぶ側（TalkView・EmailModal）は、設定がオンのときだけ描く。
-// 訳はこのタブのメモリーにだけ置く（端末にもサーバーにも保存しない）。同時に2件まで取り、鍵が無い・月の上限を超えたと分かったら、このタブではもう取りに行かない
+// 訳はこのタブのメモリーにだけ置く（端末にもサーバーにも保存しない）。同時に2件まで取り、月の上限を超えたと分かったら、このタブではもう取りに行かない（鍵が無いのは覚えず、「再試行」で取り直せる）
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import {
   alreadyInLang, countChars, planTranslation, resolveTranslateLang, MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS,
@@ -53,7 +53,7 @@ function requestTranslation(key: string, texts: readonly string[], to: string) {
     fetch("/api/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texts: plan.cores, to }) })
       .then(async (res): Promise<Entry> => {
         if (res.status === 429) { blocked = TRANSLATE_MONTH_LIMIT; return { status: "error", message: blocked, retry: false }; }
-        if (res.status === 503) { blocked = TRANSLATE_UNAVAILABLE; return { status: "error", message: blocked, retry: false }; }
+        if (res.status === 503) return { status: "error", message: TRANSLATE_UNAVAILABLE, retry: true };
         if (!res.ok) return { status: "error", message: TRANSLATE_FAILED, retry: true };
         const body = (await res.json()) as { texts?: unknown; from?: unknown };
         if (!Array.isArray(body.texts) || body.texts.length !== plan.cores.length) return { status: "error", message: TRANSLATE_FAILED, retry: true };
@@ -93,10 +93,10 @@ export function Translatable({ tkey, children }: { tkey: string; children: (tran
   return <>{children(useTranslated(tkey))}</>;
 }
 
-// 翻訳の操作：自動なら画面に入ったら取る（watch が false の間は取らない。本文を取る前など）、ボタンなら「翻訳」を押したら取る。
+// 翻訳の操作（inline は吹き出しの中で「もっと見る」の右に並べる形）：自動なら画面に入ったら取る（watch が false の間は取らない。本文を取る前など）、ボタンなら「翻訳」を押したら取る。
 // 訳したあとは「原文」「翻訳」で切り替える。失敗は最低限の文（取り直せるものは「再試行」）
-export function TranslateControl({ tkey, texts, lang, auto, watch = true, className = "", observe = true }: {
-  tkey: string; texts: readonly string[]; lang: string; auto: boolean; watch?: boolean; className?: string; observe?: boolean;
+export function TranslateControl({ tkey, texts, lang, auto, watch = true, className = "", observe = true, inline = false }: {
+  tkey: string; texts: readonly string[]; lang: string; auto: boolean; watch?: boolean; className?: string; observe?: boolean; inline?: boolean;
 }) {
   const { entry, showOriginal } = useEntry(tkey);
   const ref = useRef<HTMLDivElement>(null);
@@ -120,15 +120,16 @@ export function TranslateControl({ tkey, texts, lang, auto, watch = true, classN
     if (original.has(tkey)) original.delete(tkey); else original.add(tkey);
     notify(tkey);
   };
-  const btn = "text-xs font-bold text-fg-3 hover:text-fg underline";
+  const btn = inline ? "text-sm underline opacity-80" : "text-xs font-bold text-fg-3 hover:text-fg underline";
+  const note = inline ? "text-sm opacity-80" : "text-xs";
   let body: ReactNode = null;
   if (entry?.status === "done") {
     if (entry.texts) body = <button type="button" className={btn} onClick={toggle}>{showOriginal ? "翻訳" : "原文"}</button>;
   } else if (entry?.status === "loading") {
-    body = <span className="text-xs text-faint">翻訳中</span>;
+    body = <span className={`${note} ${inline ? "" : "text-faint"}`}>翻訳中</span>;
   } else if (entry?.status === "error") {
     body = (
-      <span className="text-xs text-danger-fg">
+      <span className={`${note} ${inline ? "" : "text-danger-fg"}`}>
         {entry.message}
         {entry.retry && <button type="button" className={`${btn} ml-2`} onClick={(e) => { e.stopPropagation(); requestTranslation(tkey, texts, lang); }}>再試行</button>}
       </span>
