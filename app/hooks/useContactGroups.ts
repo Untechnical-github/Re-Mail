@@ -222,7 +222,7 @@ export function useContactGroups({ session, onRelogin }: {
         return { ok: true };
       }
     } else if (r.status !== 401 && r.status !== 403) void loadContactMembers(account, groupId, true);
-    return { ok: false, message: failureMessage(r, addAddresses.length ? "連絡先の作成と追加" : "メンバーの変更") };
+    return { ok: false, message: failureMessage(r, addAddresses.length ? (r.data?.stage === "create" ? "連絡先の作成" : "連絡先のラベルの編集") : "メンバーの変更") };
   };
 
   return {

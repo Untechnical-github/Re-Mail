@@ -36,18 +36,18 @@ async function sessionToken(accountEmail: string | null): Promise<{ token: strin
   }
 }
 
-// People API の失敗を画面向けの形にする（401 は再ログイン、権限不足は SCOPE_MISSING、People API が無効なら API_DISABLED）
-async function failure(name: string, res: Response): Promise<NextResponse> {
+// People API の失敗を画面向けの形にする（extra は失敗した段階など。401 は再ログイン、権限不足は SCOPE_MISSING、People API が無効なら API_DISABLED）
+async function failure(name: string, res: Response, extra: Record<string, string> = {}): Promise<NextResponse> {
   const body = await res.json().catch(() => null);
   const kind = classifyPeopleFailure(res.status, body);
-  if (kind === "unauthorized") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  if (kind === "scope") return NextResponse.json({ error: "SCOPE_MISSING" }, { status: 403 });
+  if (kind === "unauthorized") return NextResponse.json({ error: "Unauthorized", ...extra }, { status: 401 });
+  if (kind === "scope") return NextResponse.json({ error: "SCOPE_MISSING", ...extra }, { status: 403 });
   logWarn(name, { status: res.status, reason: gmailErrorReason(body) });
-  if (kind === "apiDisabled") return NextResponse.json({ error: "API_DISABLED" }, { status: 503 });
-  if (kind === "notFound") return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
-  if (kind === "conflict") return NextResponse.json({ error: "CONFLICT" }, { status: 409 });
-  if (kind === "rejected") return NextResponse.json({ error: "REJECTED" }, { status: 400 });
-  return NextResponse.json({ error: "FAILED" }, { status: 502 });
+  if (kind === "apiDisabled") return NextResponse.json({ error: "API_DISABLED", ...extra }, { status: 503 });
+  if (kind === "notFound") return NextResponse.json({ error: "NOT_FOUND", ...extra }, { status: 404 });
+  if (kind === "conflict") return NextResponse.json({ error: "CONFLICT", ...extra }, { status: 409 });
+  if (kind === "rejected") return NextResponse.json({ error: "REJECTED", ...extra }, { status: 400 });
+  return NextResponse.json({ error: "FAILED", ...extra }, { status: 502 });
 }
 
 export async function GET(request: Request) {
@@ -168,7 +168,7 @@ export async function POST(request: Request) {
         lastCreate = c;
         break;
       }
-      if (lastCreate && add.length + remove.length === 0) return failure("contacts.create", lastCreate);
+      if (lastCreate && add.length + remove.length === 0) return failure("contacts.create", lastCreate, { stage: "create" });
       if (add.length + remove.length === 0) return NextResponse.json({ addFailed: createFailed, removeFailed: 0 });
       const res = await fetch(`${BASE}/${group}/members:modify`, { method: "POST", headers, body: JSON.stringify({ resourceNamesToAdd: add, resourceNamesToRemove: remove }) });
       if (!res.ok) return failure("contacts.members.modify", res);
