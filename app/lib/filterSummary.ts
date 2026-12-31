@@ -3,10 +3,10 @@
 import type { ConditionSet, KeywordTarget, TextField } from "./filterMatch";
 
 export const TEXT_FIELD_LABELS: Record<TextField, string> = {
-  from: "差出人", to: "宛先", subject: "件名", body: "本文", recipientName: "相手の名前", recipientAddress: "相手のアドレス",
+  from: "差出人", to: "宛先", subject: "件名", body: "本文", attachmentName: "添付ファイル名", recipientName: "相手の名前", recipientAddress: "相手のアドレス",
 };
 
-export const KEYWORD_TARGET_LABELS: Record<KeywordTarget, string> = { ...TEXT_FIELD_LABELS, attachmentName: "添付ファイル名" };
+export const KEYWORD_TARGET_LABELS: Record<KeywordTarget, string> = TEXT_FIELD_LABELS;
 
 const ROLE: Record<"to" | "cc" | "bcc", string> = { to: "To", cc: "Cc", bcc: "Bcc" };
 const CATEGORY: Record<string, string> = { primary: "メイン", promotions: "プロモーション", social: "ソーシャル", updates: "新着", forums: "フォーラム" };

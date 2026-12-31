@@ -23,12 +23,27 @@ describe("条件 → Gmail の検索式", () => {
     expect(conditionSetToQuery({ textRules: [{ field: "subject", mode: "contains", keyword: '請求"(書)' }] }, ["a@example.com", "b@example.com"])).toBe('subject:("請求書") deliveredto:(a@example.com OR b@example.com)');
     expect(cleanKeyword('""()')).toBeNull();
   });
-  it("以前の「相手の名前・アドレス」は差出人として、方向「受信」は落として変換する", () => {
-    expect(conditionSetToQuery({ direction: "received", textRules: [{ field: "recipientAddress", mode: "contains", keyword: "a@example.com" }] })).toBe('from:("a@example.com")');
+  it("以前の「相手の名前・アドレス」は差出人として変換する。方向は from:me（受信は -from:me）", () => {
+    expect(conditionSetToQuery({ direction: "received", textRules: [{ field: "recipientAddress", mode: "contains", keyword: "a@example.com" }] })).toBe('-from:me from:("a@example.com")');
+    expect(conditionSetToQuery({ direction: "sent" })).toBe("from:me");
   });
-  it("表せない条件（送信方向・返信・転送・形式・期間）・空の条件・壊れたアドレスは変換しない", () => {
-    expect(unsupportedConditions({ direction: "sent", isReply: true, isForward: false, format: "html", dateRange: { from: "2026-01-01" } })).toEqual(["送信メールのみ", "返信メールか", "転送メールか", "HTML／テキスト", "期間"]);
-    expect(conditionSetToQuery({ direction: "sent", textRules: [{ field: "subject", mode: "contains", keyword: "x" }] })).toBeNull();
+  it("期間・スター・重要・カテゴリ・添付の種類・添付ファイル名・差出人のドメイン・検索のキーワードも Gmail の演算子にする（2026-12-31）", () => {
+    const after = Math.floor(new Date(2026, 0, 1).getTime() / 1000) - 1;
+    const before = Math.floor(new Date(2026, 1, 1).getTime() / 1000);
+    expect(conditionSetToQuery({ dateRange: { from: "2026-01-01", to: "2026-01-31" } })).toBe(`after:${after} before:${before}`);
+    expect(conditionSetToQuery({ isStarred: true, isImportant: false, category: "promotions" })).toBe("is:starred -is:important category:promotions");
+    expect(conditionSetToQuery({ hasAttachment: true, attachmentTypes: ["presentation", "pdf"] })).toBe("has:attachment filename:(pdf OR ppt OR pptx OR odp OR key)");
+    expect(conditionSetToQuery({ attachmentType: "calendar", attachmentName: "見積" })).toBe('filename:(ics) filename:("見積")');
+    expect(conditionSetToQuery({ textRules: [{ field: "attachmentName", mode: "not_contains", keyword: "invoice" }] })).toBe('-filename:("invoice")');
+    expect(conditionSetToQuery({ isCalendarInvite: true, fromDomain: "Example.com" })).toBe("from:(example.com) filename:ics");
+    expect(conditionSetToQuery({ keywordSearch: { keyword: "請求", targets: ["subject", "body"], mode: "contains" } })).toBe('(subject:("請求") OR "請求")');
+    expect(conditionSetToQuery({ keywordSearch: { keyword: "請求", targets: ["to", "attachmentName"], mode: "not_contains" } })).toBe('-to:("請求") -filename:("請求")');
+  });
+  it("表せない条件（返信・転送・形式・リンク・グループ宛て・宛先の人数・メーリングリスト経由・宛先の役割・相対の期間・壊れた日付）・空の条件・壊れたアドレスは変換しない", () => {
+    expect(unsupportedConditions({ isReply: true, isForward: false, format: "html", hasLink: true, isGroup: false, recipientCount: { min: 2 }, isMailingList: true, recipientRoles: ["cc"], datePreset: "7d", dateRange: { from: "2026/01/01" } }))
+      .toEqual(["返信メール", "転送メール", "形式", "リンク", "グループ宛て", "宛先の人数", "メーリングリスト経由", "宛先の役割", "相対の期間", "期間"]);
+    expect(unsupportedConditions({ direction: "sent", dateRange: { from: "2026-01-01" }, isStarred: true, isImportant: true, category: "social", attachmentTypes: ["image"], attachmentName: "a", fromDomain: "example.com" })).toEqual([]);
+    expect(conditionSetToQuery({ recipientRole: "to", textRules: [{ field: "subject", mode: "contains", keyword: "x" }] })).toBeNull();
     expect(conditionSetToQuery({})).toBeNull();
     expect(conditionSetToQuery({ hasAttachment: true }, ["not an address"])).toBeNull();
     expect(conditionSetToQuery({ textRules: [{ field: "body", mode: "contains", keyword: "x".repeat(150) }, { field: "body", mode: "contains", keyword: "y".repeat(150) }, ...Array.from({ length: 10 }, () => ({ field: "body" as const, mode: "contains" as const, keyword: "z".repeat(150) }))] })).toBeNull();
@@ -90,11 +105,31 @@ describe("複数の実行 ↔ Gmail の付け外し（純正の作成画面と�
   });
 });
 
-describe("Gmail のフィルター → 条件（表せないものは null）", () => {
+describe("Gmail のフィルター → 条件（読めないものは null）", () => {
   it("Re:Mail が作った式は元の条件に戻る", () => {
     const set = { textRules: [{ field: "from" as const, mode: "contains" as const, keyword: "田中" }, { field: "subject" as const, mode: "contains" as const, keyword: "Re: 見積" }, { field: "body" as const, mode: "not_contains" as const, keyword: "広告" }], hasAttachment: true, isUnread: true };
     const q = conditionSetToQuery(set, ["me@example.com"])!;
     expect(parseGmailFilter({ criteria: { query: q } })).toEqual({ set, ownAddresses: ["me@example.com"], extras: {} });
+  });
+  it("方向・期間・スター・重要・カテゴリ・添付の種類・添付ファイル名も元の条件に戻る（往復）", () => {
+    const set = {
+      direction: "sent" as const, textRules: [{ field: "attachmentName" as const, mode: "contains" as const, keyword: "見積" }],
+      dateRange: { from: "2026-03-01", to: "2026-03-31" }, hasAttachment: true, attachmentTypes: ["image" as const, "spreadsheet" as const],
+      isStarred: false, isImportant: true, category: "updates" as const,
+    };
+    expect(parseGmailFilter({ criteria: { query: conditionSetToQuery(set)! } })).toEqual({ set, ownAddresses: [], extras: {} });
+    expect(parseGmailFilter({ criteria: { query: "-from:me filename:pdf" } })!.set).toEqual({ direction: "received", attachmentTypes: ["pdf"] });
+    expect(parseGmailFilter({ criteria: { query: "filename:report -filename:ics" } })!.set).toEqual({ textRules: [{ field: "attachmentName", mode: "contains", keyword: "report" }, { field: "attachmentName", mode: "not_contains", keyword: "ics" }] });
+  });
+  it("期間は Re:Mail が作る形（その日の始まりの秒）だけ読む。日付の形・日の途中の秒・重なり・カテゴリの除外は Gmail の形式で編集する", () => {
+    expect(parseGmailFilter({ criteria: { query: "after:2026/01/01" } })).toBeNull();
+    expect(parseGmailFilter({ criteria: { query: `after:${Math.floor(new Date(2026, 0, 1, 12).getTime() / 1000)}` } })).toBeNull();
+    const s = Math.floor(new Date(2026, 0, 1).getTime() / 1000) - 1;
+    expect(parseGmailFilter({ criteria: { query: `after:${s} after:${s}` } })).toBeNull();
+    expect(parseGmailFilter({ criteria: { query: "-category:social" } })).toBeNull();
+    expect(parseGmailFilter({ criteria: { query: "category:reservations" } })).toBeNull();
+    expect(parseGmailFilter({ criteria: { query: "is:starred -is:starred" } })).toBeNull();
+    expect(parseGmailFilter({ criteria: { query: "filename:(pdf OR jpg)" } })).toBeNull();
   });
   it("Gmail の画面で作った単純なフィルター（From・件名・含まない語・添付）も読む", () => {
     expect(parseGmailFilter({ criteria: { from: "shop@example.com", subject: "注文", negatedQuery: "広告", hasAttachment: true, excludeChats: true } })).toEqual({
@@ -119,6 +154,7 @@ describe("Gmail のフィルター → 条件（表せないものは null）", 
     expect(parseGmailFilter({ criteria: { query: "from:(a OR b) label:work" } })).toBeNull();
     expect(parseGmailFilter({ criteria: { from: "a@example.com OR b@example.com" } })).toBeNull();
     expect(parseGmailFilter({ criteria: { query: "older_than:1y" } })).toBeNull();
+    expect(parseGmailFilter({ criteria: { query: "list:info@example.com" } })).toBeNull();
     expect(parseGmailFilter({ criteria: { size: 1000, sizeComparison: "larger" } })).toBeNull();
     expect(parseGmailFilter({ criteria: { query: 'subject:("unclosed' } })).toBeNull();
     expect(parseGmailFilter({ criteria: {} })).toBeNull();
@@ -158,7 +194,8 @@ describe("移行・二重に作らない", () => {
     ] });
   });
   it("表せない条件・使えない実行・受信箱を含まない場所は移さず、理由を返す", () => {
-    expect(legacyFilterToGmail(cfg({ filterCriteria: { accountEmail: "me@example.com", conditionSets: [{ direction: "sent" }] } }))).toEqual({ ok: false, reasons: ["送信メールのみ"] });
+    expect(legacyFilterToGmail(cfg({ filterCriteria: { accountEmail: "me@example.com", conditionSets: [{ isReply: true }] } }))).toEqual({ ok: false, reasons: ["返信メール"] });
+    expect(legacyFilterToGmail(cfg({ filterCriteria: { accountEmail: "me@example.com", conditionSets: [{ direction: "sent", isStarred: true }] } }))).toEqual({ ok: true, filters: [{ criteria: { query: "from:me is:starred" }, action: { removeLabelIds: ["INBOX"] } }] });
     expect(legacyFilterToGmail(cfg({ filterAction: "move", filterDestination: "SPAM" }))).toEqual({ ok: false, reasons: ["迷惑メールへの移動"] });
     expect(legacyFilterToGmail(cfg({ filterAction: "hide" }))).toMatchObject({ ok: false });
     expect(legacyFilterToGmail(cfg({ filterCriteria: { accountEmail: "me@example.com", boxes: ["sent"], conditionSets: [{ hasAttachment: true }] } }))).toEqual({ ok: false, reasons: ["受信箱以外の場所"] });

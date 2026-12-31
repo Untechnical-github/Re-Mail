@@ -76,11 +76,11 @@ describe("宛先の役割・添付の種類の複数選択（どれかに合え�
     expect(match(two, { attachmentTypes: ["pdf"], attachmentName: "見積" })).toBe(false);
     expect(match(two, { attachmentTypes: ["image"], attachmentName: "請求" })).toBe(false);
   });
-  it("添付の種類は本文が要る条件。空の選択は落とす。Gmail のフィルターでは使えない条件", () => {
+  it("添付の種類は本文が要る条件。空の選択は落とす。宛先の役割は Gmail のフィルターで表せず、添付の種類は表せる（filename:）", () => {
     expect(criteriaNeedsContent({ accountEmail: ME, conditionSets: [{ attachmentTypes: ["pdf"] }] })).toBe(true);
     expect(searchAdvanced({ conditionSets: [{ recipientRoles: [], attachmentTypes: [] }] }).conditionSets).toEqual([]);
-    expect(unsupportedConditions({ recipientRoles: ["to"] })).toContain("検索・タブだけの条件");
-    expect(unsupportedConditions({ attachmentTypes: ["pdf"] })).toContain("検索・タブだけの条件");
+    expect(unsupportedConditions({ recipientRoles: ["to"] })).toContain("宛先の役割");
+    expect(unsupportedConditions({ attachmentTypes: ["pdf"] })).toEqual([]);
   });
   it("Gmail の検索式：添付の種類がカレンダーだけのときだけ filename:ics", () => {
     expect(conditionQueryTerms({ attachmentTypes: ["calendar"] }, 0)).toEqual(["filename:ics"]);

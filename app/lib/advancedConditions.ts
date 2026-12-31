@@ -28,7 +28,7 @@ const BOX_KEYS: readonly FindBarBoxKey[] = ["inbox", "archive", "sent", "spam", 
 export const ADVANCED_BOX_LABELS: Record<FindBarBoxKey, string> = { inbox: "受信箱", archive: "アーカイブ", sent: "送信済み", spam: "迷惑メール", trash: "ゴミ箱" };
 
 // ---- 条件セットの読み取り（タブの保存・検索で共通。決まった形・上限に整える） ----
-const TEXT_FIELDS: readonly TextField[] = ["from", "to", "subject", "body", "recipientName", "recipientAddress"];
+const TEXT_FIELDS: readonly TextField[] = ["from", "to", "subject", "body", "attachmentName", "recipientName", "recipientAddress"];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function sanitizeTextRule(v: unknown): TextRule | null {

@@ -113,7 +113,7 @@ function ThreeWayPick({ label, value, onChange, yesLabel, noLabel }: { label: st
 }
 
 // チェックボックスで複数選ぶ∨（current は null なら全部。選び終わりの値は呼ぶ側で条件の形に直す）
-function MultiPick<T extends string>({ label, all, labels, current, onChange }: { label: string; all: readonly T[]; labels: Record<T, string>; current: T[] | null; onChange: (v: T[] | null) => void }) {
+export function MultiPick<T extends string>({ label, all, labels, current, onChange }: { label: string; all: readonly T[]; labels: Record<T, string>; current: T[] | null; onChange: (v: T[] | null) => void }) {
   return (
     <PickField label={label} value={pickSummary(current, all, x => labels[x])}>
       <CheckList label={label} options={all.map(v => ({ value: v, label: labels[v] }))} picked={pickedOf(current, all)} onToggle={(v) => onChange(togglePick(current, all, v))} />

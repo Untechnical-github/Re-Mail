@@ -75,15 +75,16 @@ export function isActionBoxRestricted(action: FilterAction, box: FindBarBoxKey):
   return false;
 }
 
-// from（差出人）・to（宛先：To と Cc）・subject（件名）・body（本文）が、条件の画面で選べる項目（Gmail のフィルターで表せるものだけ。2026-12-13）。
+// from（差出人）・to（宛先：To と Cc）・subject（件名）・body（本文）が、条件の画面で選べる項目（2026-12-13）。attachmentName（添付ファイル名）は
+// Gmail のフィルターの画面だけで選ぶ（Gmail の filename:。2026-12-31）。
 // recipientName / recipientAddress（相手の名前・アドレス。方向で差出人か宛先かが決まる）は以前の条件で、画面では選べない。保存されている分は読めて判定もする
-export type TextField = "from" | "to" | "subject" | "body" | "recipientName" | "recipientAddress";
+export type TextField = "from" | "to" | "subject" | "body" | "attachmentName" | "recipientName" | "recipientAddress";
 // 条件の画面で選べる項目
 export const SELECTABLE_TEXT_FIELDS: readonly TextField[] = ["from", "to", "subject", "body"];
 export type DateDirection = "received" | "sent";
 // 検索画面と同じキーワード（2026-12-18 タブの条件を検索と同じ画面にしたため）：語1つ・対象は複数（どれかに含む。含まないなら、どれにも含まない）。
 // 対象は textRules の項目に添付ファイル名を足したもの。targets が空なら全部
-export type KeywordTarget = Exclude<TextField, "from"> | "attachmentName"; // 差出人は対象にしない（2026-12-20）。保存されていても読まない
+export type KeywordTarget = Exclude<TextField, "from">; // 差出人は対象にしない（2026-12-20）。保存されていても読まない
 export const KEYWORD_TARGETS: readonly KeywordTarget[] = ["recipientName", "recipientAddress", "to", "subject", "body", "attachmentName"];
 export type KeywordSearch = { keyword: string; targets: KeywordTarget[]; mode: "contains" | "not_contains" };
 export type TextRule = {
@@ -109,7 +110,7 @@ export type ConditionSet = {
   format?: "html" | "text";
   // 未読（true）か既読（false）か。未指定は問わない（Gmail の UNREAD ラベルで判断する）
   isUnread?: boolean;
-  // ---- 2026-12-13 に足した、検索・タブの詳細条件（Gmail のフィルターでは使わない。gmailFilters.ts の unsupportedConditions） ----
+  // ---- 2026-12-13 に足した、検索・タブの詳細条件（Gmail で表せるものはフィルターでも使う〔2026-12-31〕。表せないものは gmailFilters.ts の unsupportedConditions） ----
   // 宛先の役割：受け取ったメールは自分（エイリアスを含む）が To / Cc のどちらにいたか（どちらにもいなければ bcc＝Bcc・メーリングリスト・自動転送など）。
   // 送ったメールは、その欄に相手がいるか（cc なら Cc を付けて送った）
   recipientRole?: "to" | "cc" | "bcc";
@@ -222,6 +223,7 @@ function matchesTextRule(email: MatchableEmail, rule: TextRule, isSent: boolean,
   } else if (rule.field === "from") target = email.from || "";
   else if (rule.field === "to") target = `${email.to || ""}, ${email.cc || ""}`;
   else if (rule.field === "subject") target = email.subject || "";
+  else if (rule.field === "attachmentName") target = (email.attachments || []).map(a => a.filename || "").join("\n");
   else target = email.body || "";
 
   // 保存データが壊れていて語が無い条件は、どのメールにも一致させない（画面全体を落とさないため）
@@ -308,17 +310,19 @@ export function datePresetRange(preset: DatePreset, now: number): { start: numbe
   }
 }
 
-const KIND_EXT: Record<AttachmentKind, RegExp> = {
-  image: /\.(jpe?g|png|gif|webp|heic|heif|bmp|tiff?|svg)$/i,
-  pdf: /\.pdf$/i,
-  document: /\.(docx?|odt|rtf|txt|pages|md)$/i,
-  spreadsheet: /\.(xlsx?|ods|csv|tsv|numbers)$/i,
-  presentation: /\.(pptx?|odp|key)$/i,
-  archive: /\.(zip|rar|7z|tar|gz|tgz|bz2|xz|lzh)$/i,
-  audio: /\.(mp3|m4a|wav|aac|flac|ogg|opus)$/i,
-  video: /\.(mp4|mov|m4v|avi|mkv|webm|wmv)$/i,
-  calendar: /\.ics$/i,
+// 添付の種類の拡張子（Gmail のフィルター・検索の filename: にもこの並びで使う。gmailFilters.ts）
+export const ATTACHMENT_KIND_EXTENSIONS: Record<AttachmentKind, readonly string[]> = {
+  image: ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff", "svg"],
+  pdf: ["pdf"],
+  document: ["doc", "docx", "odt", "rtf", "txt", "pages", "md"],
+  spreadsheet: ["xls", "xlsx", "ods", "csv", "tsv", "numbers"],
+  presentation: ["ppt", "pptx", "odp", "key"],
+  archive: ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "lzh"],
+  audio: ["mp3", "m4a", "wav", "aac", "flac", "ogg", "opus"],
+  video: ["mp4", "mov", "m4v", "avi", "mkv", "webm", "wmv"],
+  calendar: ["ics"],
 };
+const KIND_EXT = Object.fromEntries(Object.entries(ATTACHMENT_KIND_EXTENSIONS).map(([k, list]) => [k, new RegExp(`\\.(${list.join("|")})$`, "i")])) as Record<AttachmentKind, RegExp>;
 const KIND_MIME: Record<AttachmentKind, (m: string) => boolean> = {
   image: m => m.startsWith("image/"),
   pdf: m => m === "application/pdf",

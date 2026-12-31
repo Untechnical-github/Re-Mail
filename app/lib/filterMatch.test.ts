@@ -219,3 +219,15 @@ describe("本文を取っていないメール（partial）とフィルター", 
   });
 });
 
+
+describe("添付ファイル名の語（Gmail のフィルターの filename:。2026-12-31）", () => {
+  const acc = "me@example.com";
+  const email = { id: "a1", from: "shop@example.com", to: acc, subject: "注文", date: "2026-12-31T00:00:00Z", attachments: [{ filename: "見積書.pdf", mimeType: "application/pdf", size: 10 }] } as unknown as Parameters<typeof messageMatchesFilter>[0];
+  const rule = (mode: "contains" | "not_contains", keyword: string) => ({ accountEmail: acc, conditionSets: [{ textRules: [{ field: "attachmentName" as const, mode, keyword }] }] });
+  it("どれかの添付のファイル名に語があれば含む。含まないは、どの添付にも無いとき", () => {
+    expect(messageMatchesFilter(email, rule("contains", "見積"), acc)).toBe(true);
+    expect(messageMatchesFilter(email, rule("contains", "請求"), acc)).toBe(false);
+    expect(messageMatchesFilter(email, rule("not_contains", "見積"), acc)).toBe(false);
+    expect(messageMatchesFilter({ ...email, attachments: [] }, rule("not_contains", "見積"), acc)).toBe(true);
+  });
+});

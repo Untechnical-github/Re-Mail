@@ -1,13 +1,14 @@
 // Gmail のフィルター（users.settings.filters）と、Re:Mail の条件の画面のあいだの変換（README §13.11・§14.8）。2026-12-13 から
 // フィルターの保存先は Gmail だけで、実行も Gmail だけが行う（Re:Mail 独自の保存・自動適用は廃止）。ここは純粋な処理だけ。
-// - 条件（ConditionSet）→ Gmail の検索式（criteria.query）。表せない条件（送信方向・返信・転送・形式・期間・場所）は変換しない
-// - Gmail のフィルター → 条件（表せないもの＝Gmail で任意の式で作ったものは null。画面は条件をそのまま出し、削除だけできる）
+// - 条件（ConditionSet）→ Gmail の検索式（criteria.query）。表せない条件（unsupportedConditions）は変換しない
+// - Gmail のフィルター → 条件（読めないもの＝Gmail で任意の式で作ったものは null。Gmail の形式で編集する）
 // - 実行（アクション）↔ Gmail のラベルの付け外し
 // - チャットのアーカイブのフィルター（その相手・参加者のいずれかからのメールをアーカイブ）の組み立てと見分け
 // - 以前の Re:Mail のフィルター（D1 の行）を Gmail のフィルターに移す変換と、二重に作らないための見分け
 // 入力の長さ・数には上限を置き、後戻りする正規表現は使わない（前から1回なめる）
 import type { ChatConfig } from "../types/mail";
-import type { ConditionSet, TextField, TextRule } from "./filterMatch";
+import { ATTACHMENT_KIND_EXTENSIONS, KEYWORD_TARGETS, normalizeDomain, type AttachmentKind, type ConditionSet, type KeywordSearch, type MailCategory, type TextField, type TextRule } from "./filterMatch";
+import { ATTACHMENT_KINDS, MAIL_CATEGORIES } from "./advancedConditions";
 
 export type GmailFilterCriteria = {
   from?: string; to?: string; subject?: string; query?: string; negatedQuery?: string;
@@ -43,43 +44,103 @@ export function cleanKeyword(k: string): string | null {
 
 // ---- 条件 → Gmail ----
 
-// その条件セットのうち Gmail のフィルターで表せないもの（日本語の名前）。空なら変換できる。
-// 方向が「受信」は落とせる（フィルターは届いたメールにだけ効くため同じ）。以前の「相手の名前・アドレス」は、届いたメールでは差出人なので from として扱う
+// その条件セットのうち Gmail のフィルターで表せないもの（日本語の名前）。空なら変換できる。2026-12-31 に Gmail の検索式の演算子
+// （support.google.com/mail/answer/7190。フィルターの query は検索ボックスと同じ形式）で見直し、表せるものは変換する：
+// 方向（from:me）・期間（after: / before: を秒で）・スター（is:starred）・重要（is:important）・カテゴリ（category:）・
+// 添付の種類（filename: に拡張子）・添付ファイル名（filename:）・差出人のドメイン（from:）・検索のキーワード（対象ごとの語の OR）。
+// 表せないのは、Gmail に演算子が無いもの（返信・転送・形式・リンク・グループ宛て・宛先の人数・メーリングリスト経由〔list: は宛先が要る〕）、
+// 宛先の役割（to: は Cc・Bcc にも当たり、To だけを分けられない）、相対の期間（newer_than: は今からの日数で、今日・今週などの暦では区切れない）。
+// これらはフィルターの画面に出さない（検索・タブでは選べる）。以前の「相手の名前・アドレス」は、届いたメールでは差出人なので from として扱う
 export function unsupportedConditions(set: ConditionSet): string[] {
   const out: string[] = [];
-  if (set.direction === "sent") out.push("送信メールのみ");
-  if (set.isReply !== undefined) out.push("返信メールか");
-  if (set.isForward !== undefined) out.push("転送メールか");
-  if (set.format !== undefined) out.push("HTML／テキスト");
-  if (set.dateRange) out.push("期間");
-  // 検索・タブだけの条件（フィルターの画面には出ないが、念のため）
-  if (set.recipientRole || set.datePreset || set.attachmentType || set.attachmentName || set.isStarred !== undefined || set.isImportant !== undefined
-    || set.isGroup !== undefined || set.isMailingList !== undefined || set.isCalendarInvite !== undefined
-    || set.category !== undefined || set.hasLink !== undefined || set.fromDomain !== undefined || set.recipientCount || set.keywordSearch || set.recipientRoles?.length || set.attachmentTypes?.length) out.push("検索・タブだけの条件");
+  if (set.isReply !== undefined) out.push("返信メール");
+  if (set.isForward !== undefined) out.push("転送メール");
+  if (set.format !== undefined) out.push("形式");
+  if (set.hasLink !== undefined) out.push("リンク");
+  if (set.isGroup !== undefined) out.push("グループ宛て");
+  if (set.recipientCount) out.push("宛先の人数");
+  if (set.isMailingList !== undefined) out.push("メーリングリスト経由");
+  if (set.recipientRole || set.recipientRoles?.length) out.push("宛先の役割");
+  if (set.datePreset) out.push("相対の期間");
+  const badDate = (d?: string) => d !== undefined && !DAY_RE.test(d);
+  if (set.dateRange && (badDate(set.dateRange.from) || badDate(set.dateRange.to))) out.push("期間");
+  if (set.keywordSearch && !cleanKeyword(set.keywordSearch.keyword)) out.push("使えない文字だけの語");
   for (const r of set.textRules || []) if (r && !cleanKeyword(r.keyword)) out.push("使えない文字だけの語");
   return out;
 }
 
-const FIELD_OP: Partial<Record<TextField, string>> = { from: "from", to: "to", subject: "subject", recipientName: "from", recipientAddress: "from" };
+const FIELD_OP: Partial<Record<TextField, string>> = { from: "from", to: "to", subject: "subject", attachmentName: "filename", recipientName: "from", recipientAddress: "from" };
+const CATEGORY_OPS: Record<MailCategory, string> = { primary: "primary", promotions: "promotions", social: "social", updates: "updates", forums: "forums" };
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+function fieldToken(field: TextField, k: string, neg: boolean): string {
+  const op = FIELD_OP[field];
+  return op ? `${neg ? "-" : ""}${op}:("${k}")` : `${neg ? "-" : ""}"${k}"`;
+}
 function ruleToken(r: TextRule): string | null {
   const k = cleanKeyword(r.keyword);
+  return k ? fieldToken(r.field, k, r.mode === "not_contains") : null;
+}
+// 検索のキーワード（対象のどれかに含む／どれにも含まない）。対象が空なら全部
+function keywordSearchToken(ks: KeywordSearch): string | null {
+  const k = cleanKeyword(ks.keyword);
   if (!k) return null;
-  const neg = r.mode === "not_contains" ? "-" : "";
-  const op = FIELD_OP[r.field];
-  return op ? `${neg}${op}:("${k}")` : `${neg}"${k}"`;
+  const targets = ks.targets?.length ? ks.targets : KEYWORD_TARGETS;
+  const heads = [...new Set(targets.map(t => fieldToken(t, k, false)))];
+  if (ks.mode === "not_contains") return heads.map(h => `-${h}`).join(" ");
+  return heads.length === 1 ? heads[0] : `(${heads.join(" OR ")})`;
+}
+// 'YYYY-MM-DD'（その端末の時刻でのその日）の始まりの秒
+const daySec = (s: string, plusDays = 0): number => {
+  const [y, m, d] = s.split("-").map(Number);
+  return Math.floor(new Date(y, m - 1, d + plusDays).getTime() / 1000);
+};
+const pad = (n: number) => String(n).padStart(2, "0");
+const secToDay = (sec: number, plusDays = 0): string | null => {
+  const t = new Date(sec * 1000);
+  if (t.getHours() !== 0 || t.getMinutes() !== 0 || t.getSeconds() !== 0) return null;
+  const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() + plusDays);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+// 添付の種類 → filename: の拡張子（種類の並びで）
+function kindsToken(kinds: readonly AttachmentKind[]): string {
+  const exts = ATTACHMENT_KINDS.filter(k => kinds.includes(k)).flatMap(k => ATTACHMENT_KIND_EXTENSIONS[k]);
+  return `filename:(${exts.join(" OR ")})`;
+}
+// filename: の拡張子の並びが、添付の種類のまとまりにちょうど当たるなら、その種類
+function extsToKinds(values: string[]): AttachmentKind[] | null {
+  const have = new Set(values.map(v => v.toLowerCase()));
+  const kinds = ATTACHMENT_KINDS.filter(k => ATTACHMENT_KIND_EXTENSIONS[k].every(e => have.has(e)));
+  const covered = kinds.reduce((n, k) => n + ATTACHMENT_KIND_EXTENSIONS[k].length, 0);
+  return kinds.length > 0 && covered === have.size && have.size === values.length ? kinds : null;
 }
 
 // 条件セット1つ（＋受け取ったアドレス）を Gmail の検索式にする。表せない・条件が空・長すぎるときは null
 export function conditionSetToQuery(set: ConditionSet, ownAddresses: string[] = []): string | null {
   if (unsupportedConditions(set).length > 0) return null;
   const tokens: string[] = [];
+  if (set.direction === "sent") tokens.push("from:me");
+  if (set.direction === "received") tokens.push("-from:me");
   for (const r of set.textRules || []) {
     const t = ruleToken(r);
     if (t) tokens.push(t);
   }
+  if (set.keywordSearch) { const t = keywordSearchToken(set.keywordSearch); if (t) tokens.push(t); }
+  const domain = set.fromDomain ? cleanKeyword(normalizeDomain(set.fromDomain)) : null;
+  if (domain) tokens.push(`from:(${domain})`);
+  // 期間（秒で指定する。after: / before: はその時刻を含まないので、開始は1秒前から、終了は翌日の始まりまで）
+  if (set.dateRange?.from) tokens.push(`after:${daySec(set.dateRange.from) - 1}`);
+  if (set.dateRange?.to) tokens.push(`before:${daySec(set.dateRange.to, 1)}`);
   if (set.hasAttachment !== undefined) tokens.push(set.hasAttachment ? "has:attachment" : "-has:attachment");
+  const kinds = [...new Set([...(set.attachmentTypes || []), ...(set.attachmentType ? [set.attachmentType] : [])])];
+  if (kinds.length > 0) tokens.push(kindsToken(kinds));
+  const name = set.attachmentName ? cleanKeyword(set.attachmentName) : null;
+  if (name) tokens.push(`filename:("${name}")`);
+  if (set.isCalendarInvite !== undefined) tokens.push(set.isCalendarInvite ? "filename:ics" : "-filename:ics");
   if (set.isUnread !== undefined) tokens.push(set.isUnread ? "is:unread" : "-is:unread");
+  if (set.isStarred !== undefined) tokens.push(set.isStarred ? "is:starred" : "-is:starred");
+  if (set.isImportant !== undefined) tokens.push(set.isImportant ? "is:important" : "-is:important");
+  if (set.category && CATEGORY_OPS[set.category]) tokens.push(`category:${CATEGORY_OPS[set.category]}`);
   const own = [...new Set(ownAddresses.map(a => (a || "").trim().toLowerCase()).filter(Boolean))];
   if (own.length > 0) {
     const safe = own.map(safeAddress);
@@ -313,7 +374,7 @@ const isPlainToken = (v: string, quoted: boolean) => (quoted ? !!v && !/["(){}]/
 
 export type ParsedGmailFilter = { set: ConditionSet; ownAddresses: string[]; extras: FilterExtras };
 
-// Gmail のフィルターを、Re:Mail の条件セット1つと受け取ったアドレスに読む。表せないものは null（画面は条件をそのまま出し、削除だけできる）
+// Gmail のフィルターを、Re:Mail の条件セット1つと受け取ったアドレスに読む。読めないもの（OR・label: など任意の式）は null（Gmail の形式で編集する）
 export function parseGmailFilter(f: Pick<GmailFilter, "criteria">): ParsedGmailFilter | null {
   const c = f.criteria || {};
   const extras = criteriaExtras(c);
@@ -335,9 +396,32 @@ export function parseGmailFilter(f: Pick<GmailFilter, "criteria">): ParsedGmailF
     if (!tokens) return null;
     for (const t of tokens) {
       const v = unquote(t.value.trim());
+      const bare = !t.group && !t.quoted;
       if (t.op === null) {
         if ((t.group && !t.quoted) || !isPlainToken(v, t.quoted)) return null;
         rules.push({ field: "body", mode: t.neg ? "not_contains" : "contains", keyword: v });
+      } else if (t.op === "from" && bare && v === "me") {
+        if (set.direction !== undefined) return null;
+        set.direction = t.neg ? "received" : "sent";
+      } else if ((t.op === "after" || t.op === "before") && bare && !t.neg && /^[0-9]{1,12}$/.test(v)) {
+        // Re:Mail が作る形（その端末の日の始まりの秒）だけ読む。日付の形（2026/01/01）は Gmail が太平洋時間で読むので Gmail の形式で編集する
+        const range = set.dateRange || {};
+        const day = t.op === "after" ? secToDay(Number(v) + 1) : secToDay(Number(v), -1);
+        if (!day || (t.op === "after" ? range.from : range.to)) return null;
+        set.dateRange = t.op === "after" ? { ...range, from: day } : { ...range, to: day };
+      } else if (t.op === "is" && bare && (v === "starred" || v === "important")) {
+        const k = v === "starred" ? "isStarred" : "isImportant";
+        if (set[k] !== undefined) return null;
+        set[k] = !t.neg;
+      } else if (t.op === "category" && bare && !t.neg && (MAIL_CATEGORIES as readonly string[]).includes(v)) {
+        if (set.category) return null;
+        set.category = v as MailCategory;
+      } else if (t.op === "filename" && !t.quoted && !t.neg && extsToKinds(v.split(" OR "))) {
+        if (set.attachmentTypes) return null;
+        set.attachmentTypes = extsToKinds(v.split(" OR ")) as AttachmentKind[];
+      } else if (t.op === "filename") {
+        if ((t.group && !t.quoted) || !isPlainToken(v, t.quoted)) return null;
+        rules.push({ field: "attachmentName", mode: t.neg ? "not_contains" : "contains", keyword: v });
       } else if (t.op === "from" || t.op === "to" || t.op === "subject") {
         if (!isPlainToken(v, t.quoted)) return null;
         rules.push({ field: t.op, mode: t.neg ? "not_contains" : "contains", keyword: v });
@@ -357,7 +441,7 @@ export function parseGmailFilter(f: Pick<GmailFilter, "criteria">): ParsedGmailF
     }
   }
   if (rules.length > 0) set.textRules = rules;
-  // 条件がサイズだけのものは、条件セットで表せないので Gmail の形式で編集する
+  // 条件がサイズだけのものは、条件セットに入らないので Gmail の形式で編集する
   if (Object.keys(set).length === 0 && own.length === 0) return null;
   return { set, ownAddresses: own, extras };
 }
@@ -369,7 +453,7 @@ function describeSize(c: GmailFilterCriteria): string {
 }
 export function describeFilterSize(c: GmailFilterCriteria): string { return describeSize(c); }
 
-// 条件をそのまま文字で出す（表せないフィルター用）
+// 条件をそのまま文字で出す（条件の画面で読めないフィルター用）
 export function describeGmailCriteria(c: GmailFilterCriteria): string {
   const parts: string[] = [];
   if (c.from) parts.push(`From: ${c.from}`);
@@ -464,7 +548,7 @@ export function filtersToCreate(wanted: NewGmailFilter[], existing: NewGmailFilt
 export type LegacyConversion = { ok: true; filters: NewGmailFilter[] } | { ok: false; reasons: string[] };
 
 // 以前の継続フィルターの行（チャットのアーカイブの継続ルールを除く）を Gmail のフィルターにする。条件セットごとに1つ。
-// 表せない条件（送信方向・返信・転送・形式・期間・受信箱を含まない場所）・使えない実行（迷惑メールへの移動・廃止した非表示）があれば変換しない
+// 表せない条件（unsupportedConditions・受信箱を含まない場所）・使えない実行（迷惑メールへの移動・廃止した非表示）があれば変換しない
 export function legacyFilterToGmail(cfg: ChatConfig): LegacyConversion {
   const reasons: string[] = [];
   const crit = cfg.filterCriteria || {};

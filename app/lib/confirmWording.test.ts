@@ -38,7 +38,7 @@ describe("確認の文言", () => {
     expect(home).toContain('className="flex items-center mb-2 rounded-xl bg-surface overflow-hidden"');
   });
   it("フィルター・ラベル・連絡先ラベル・タブの削除", () => {
-    expect(read("app/components/modals/FilterTool.tsx").match(/"このフィルターを削除します。"/g)).toHaveLength(2);
+    expect(read("app/components/modals/FilterTool.tsx").match(/"このフィルターを削除します。"/g)).toHaveLength(1);
     expect(read("app/components/modals/LabelAliasSettings.tsx")).toContain('"このラベルを削除します。"');
     expect(read("app/components/modals/ContactGroupSettings.tsx")).toContain('"この連絡先ラベルを削除します。"');
     expect(read("app/components/modals/TabSettings.tsx")).toContain('"このタブを削除します。"');

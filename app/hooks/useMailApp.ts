@@ -1419,7 +1419,7 @@ export function useMailApp() {
 
   // 以前の Re:Mail のフィルター・チャットのアーカイブの継続ルール（D1 の行）を、Gmail のフィルターへ一回だけ移す（README §13.11）。
   // アカウントごと、Gmail のフィルターの一覧を読めた（権限が揃った）アカウントから行う。作れたものだけ D1 の行を消し、失敗したら残して次の読み込みで試す。
-  // 同じ条件・同じ実行のものがもう Gmail にあれば作らない（filtersToCreate。二重にしない）。表せない条件のものは消さず、フィルターの画面で知らせる
+  // 同じ条件・同じ実行のものがもう Gmail にあれば作らない（filtersToCreate。二重にしない）。表せない条件のものは D1 に残し、画面には出さない（実行はされない。2026-12-31 に表示を廃止）
   const migratingRef = useRef(new Set<string>());
   const legacyFilterRows = useMemo(() => keysOf(roomConfigs).filter(k => !!roomConfigs[k]?.filterAction && !roomConfigs[k]?.isGroup), [roomConfigs]);
   const migrateAccount = async (account: string, rows: RoomKeyStr[], initial: GmailFilter[]) => {
@@ -1460,14 +1460,6 @@ export function useMailApp() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- フィルターの一覧・以前の行が変わったときだけ（関数は描画ごとに作り直されるため入れない）
   }, [filtersByAccount, legacyFilterRows]);
-  // 移せない（表せない条件を含む）以前のフィルター。フィルターの画面に出し、消せるようにする
-  const unconvertibleFilters = legacyFilterRows.flatMap(k => {
-    const cfg = roomConfigs[k];
-    if (isChatArchiveRule(cfg)) return [];
-    const conv = legacyFilterToGmail(cfg);
-    return conv.ok ? [] : [{ room: k, account: roomAccountEmail(k), name: cfg.customName || "", reasons: conv.reasons }];
-  });
-
   // 検索バーと、検索結果・返信元へのジャンプは useFindBar.ts
   const {
     findBarMatches, findBarBodyStatus, retryFindBarBodies, goToNextFindMatch, goToPrevFindMatch, applyFindBar, findBarDirection, closeFindBar, openFindBar,
@@ -1516,7 +1508,7 @@ export function useMailApp() {
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
       replySubject, composeHtml, composeBodyEmpty, composeSendEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailOtherDrafts: gmailInbound.others,
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
-      revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, vacationByAccount: gmailSettings.vacationByAccount, unconvertibleFilters, labelsByAccount,
+      revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, vacationByAccount: gmailSettings.vacationByAccount, labelsByAccount,
       contactGroupsByAccount: contactGroups.contactGroupsByAccount, contactMembers: contactGroups.contactMembers,
       inviteStates: calendarInvites.inviteStates, fileInvites: calendarInvites.fileInvites,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,

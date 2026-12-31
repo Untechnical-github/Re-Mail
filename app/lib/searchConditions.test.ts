@@ -71,14 +71,14 @@ describe("新しい詳細条件の判定", () => {
     expect(match(g, { isGroup: true })).toBe(true);
     expect(match(mail({ id: "4" }), { isGroup: false })).toBe(true);
   });
-  it("値を整える：新しい条件も保存・読み戻せ、壊れた値は捨てる。Gmail のフィルターでは使えない", () => {
+  it("値を整える：新しい条件も保存・読み戻せ、壊れた値は捨てる。スターは Gmail のフィルターでも使える（is:starred）", () => {
     const set: ConditionSet = { recipientRole: "cc", datePreset: "7d", attachmentType: "pdf", attachmentName: "請求", isStarred: true, isImportant: false, isGroup: true, isMailingList: false, isCalendarInvite: true };
     expect(sanitizeConditionSet(JSON.parse(JSON.stringify(set)))).toEqual(set);
     // 保存済みタブに残る廃止したサイズ条件は読み捨てる
     expect(sanitizeConditionSet({ ...set, size: { comparison: "larger", bytes: 1024 } })).toEqual(set);
     expect(sanitizeConditionSet({ size: { comparison: "larger", bytes: 1024 } })).toBeNull();
     expect(sanitizeConditionSet({ recipientRole: "x", datePreset: "y", attachmentType: "z", size: { comparison: "larger", bytes: -1 } })).toBeNull();
-    expect(unsupportedConditions({ isStarred: true })).toContain("検索・タブだけの条件");
+    expect(unsupportedConditions({ isStarred: true })).toEqual([]);
   });
 });
 
@@ -145,11 +145,11 @@ describe("カテゴリ・リンク・差出人のドメイン・場所", () => {
     expect(normalizeDomain("@")).toBe("");
     expect(cleanConditionSet({ fromDomain: "@" })).toBeNull();
   });
-  it("値を整える・タブに保存できる。Gmail のフィルターでは使えない", () => {
+  it("値を整える・タブに保存できる。リンクは Gmail のフィルターで表せない", () => {
     const set: ConditionSet = { category: "social", hasLink: false, fromDomain: "example.com" };
     expect(sanitizeConditionSet({ ...set, fromDomain: "@Example.com" })).toEqual(set);
     expect(sanitizeConditionSet({ category: "x", fromDomain: "a b" })).toBeNull();
-    expect(unsupportedConditions(set)).toContain("検索・タブだけの条件");
+    expect(unsupportedConditions(set)).toContain("リンク");
     expect(summarizeAdvanced({ conditionSets: [{ ...set, boxes: ["trash"] }] })).toBe("カテゴリ: ソーシャル、差出人のドメインが「example.com」、リンクなし、場所: ゴミ箱");
   });
   it("場所は何も選ばなければすべて", () => {

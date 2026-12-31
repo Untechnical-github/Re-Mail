@@ -244,8 +244,8 @@ describe("8・10. 宛先の人数は数字だけの下限・上限（添付の�
     expect(form()).not.toContain("value.size");
     expect(planServerSearch({ keyword: "", marks: EMPTY_SEARCH_MARKS, set: { recipientCount: { min: 2 } }, boxes: [], defaultBoxes: [] }).narrowed).toBe(false);
   });
-  it("Gmail のフィルターでは使えない条件として扱う", () => {
-    expect(unsupportedConditions({ recipientCount: { min: 2 } })).toContain("検索・タブだけの条件");
+  it("Gmail のフィルターで表せない条件として扱う", () => {
+    expect(unsupportedConditions({ recipientCount: { min: 2 } })).toContain("宛先の人数");
   });
   it("画面：数字だけの入力欄（inputMode numeric）で「宛先の人数」。下限が上限を超えたら欄を離れたときに直し、知らせは出さない", () => {
     const f = read("app/components/modals/AdvancedConditionsEditor.tsx");
