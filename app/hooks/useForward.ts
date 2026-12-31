@@ -12,8 +12,8 @@ import type { ComposeRecipient } from "../lib/composeRecipients";
 import { canForward, forwardQuoteHtml, forwardSubjectFor, pickSendAs, quoteTimeOf } from "../lib/replyCompose";
 import { forwardAttachments, planForwardImages } from "../lib/forwardCompose";
 import { normalizeDraftCids } from "../lib/gmailDrafts";
-import { hasDraftContent, loadDraft } from "../lib/drafts";
-import { EMPTY_LINK, hasUnsavedChanges } from "../lib/gmailDrafts";
+import { hasDraftContent, loadDraft, type ComposeDraft } from "../lib/drafts";
+import { EMPTY_LINK } from "../lib/gmailDrafts";
 import { logWarn } from "../lib/safeLog";
 import type { useSendAs } from "./useSendAs";
 import type { Attachment, CarriedDraft } from "./useDrafts";
@@ -24,7 +24,7 @@ import type { SetState } from "./mailAppTypes";
 type SendAsApi = ReturnType<typeof useSendAs>;
 
 export function useForward({
-  session, loadBodies, getSendAs, fetchOriginalFull, resolveDirectRoom, carryDraftRef, addDraftChat, openChat, selectedSenderRef, gmailDrafts,
+  session, loadBodies, getSendAs, fetchOriginalFull, resolveDirectRoom, carryDraftRef, addDraftChat, openChat, selectedSenderRef, gmailDrafts, stashInput, skipGateRef,
   showInfoToast, showErrorToast, setReplySubject, insertedSignatureRef, loadCompose, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError,
 }: {
   session: Session | null;
@@ -37,6 +37,10 @@ export function useForward({
   openChat: (sender: RoomKeyStr, opts?: { replaceHistory?: boolean }) => Promise<void>;
   selectedSenderRef: MutableRefObject<RoomKeyStr | null>;
   gmailDrafts: GmailDraftSyncApi;
+  // 開くチャットのもともとの入力を退かす（useDrafts.ts の stash.stashInput）
+  stashInput: (room: string, d: ComposeDraft, forwarding: boolean) => Promise<boolean>;
+  // 転送の内容を入れるチャットを、開いたときに「下書きを選択」で隠さない（useGmailDraftInbound.ts の skipGate）
+  skipGateRef: MutableRefObject<((room: string) => void) | null>;
   showInfoToast: (message: string | null, durationMs?: number) => void;
   showErrorToast: (message: string, onRetry?: () => void) => void;
   setReplySubject: SetState<string>;
@@ -76,7 +80,7 @@ export function useForward({
       setRecipients(carry.recipients);
       setRecipientsBase(null);
       setAttachError(null);
-      // 書きかけは下書きとして残してあるので、入れた内容は新しい下書きとして保存する（つなぎ直さない）
+      // 書きかけは退かしてあるので、入れた内容は新しい下書きとして保存する（退かした入力の Gmail の下書きとつなぎ直さない）
       if (carry.replace) gmailDrafts.core.setLink(dest.room, { ...EMPTY_LINK });
       return;
     }
@@ -136,19 +140,26 @@ export function useForward({
     const dest = resolveDirectRoom(target, account, ownAddress);
     if (!dest || decodeRoomKey(dest.room).accountEmail !== account) { showInfoToast(null); return; }
     carry.room = dest.room;
-    // 開くチャットに書きかけがあれば、Gmail の下書きとして保存して残してから、転送の内容に入れ替える（確認は出さない）。
-    // 保存できないとき（同期オフ・保存の失敗）は、書きかけを失わないよう入れ替えない
+    // 開くチャットにもともとの入力があれば、同期のオン・オフにかかわらず端末に退かしてから転送の内容に入れ替える（確認は出さない）。
+    // 転送を送った・転送の入力を消したら入力欄に戻し、送らずに離れたら次に開いたときに「下書きを選択」に並べる（useDrafts.ts の stash・
+    // lib/draftStash.ts。2026-12-31 本人指示）。同期がオンなら先に Gmail の下書きとして保存し、つながりごと退かす（戻したらその下書きを
+    // 書き換える。保存できなくても端末に退かしてあるので止めない）。退かせない（上限・端末に書けない）ときは、書きかけを失わないよう入れ替えない
     const { core } = gmailDrafts;
-    const open = selectedSenderRef.current === dest.room;
-    const stored = open ? null : await loadDraft(dest.room);
-    const content = open ? core.liveContent() : stored ? core.fromDraft(stored) : null;
-    if (content && hasDraftContent(content)) {
+    const readDest = async () => {
+      if (selectedSenderRef.current === dest.room) return { content: core.liveContent(), link: core.linkOf(dest.room), updatedAt: null };
+      const d = await loadDraft(dest.room);
+      return d ? { content: core.fromDraft(d), link: d.gmail ?? EMPTY_LINK, updatedAt: d.updatedAt } : null;
+    };
+    const before = await readDest();
+    if (before && hasDraftContent(before.content)) {
       if (core.enabledFor(dest.room)) await core.enqueue(dest.room);
-      const link = open ? core.linkOf(dest.room) : (await loadDraft(dest.room))?.gmail ?? EMPTY_LINK;
-      if (!core.enabledFor(dest.room) || hasUnsavedChanges(content, link)) { showErrorToast(DRAFT_SAVE_FAILED, retry); return; }
+      const now = (await readDest()) ?? before;
+      const updatedAt = now.updatedAt ?? (await loadDraft(dest.room))?.updatedAt ?? Date.now();
+      if (!(await stashInput(dest.room, { ...now.content, updatedAt, gmail: now.link }, true))) { showErrorToast(DRAFT_SAVE_FAILED, retry); return; }
       carry.replace = true;
     }
     showInfoToast(null);
+    skipGateRef.current?.(dest.room);
     await apply(dest, carry);
   };
 

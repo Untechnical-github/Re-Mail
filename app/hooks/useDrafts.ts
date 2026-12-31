@@ -5,10 +5,11 @@ import type { Email } from "../types/email";
 import type { RoomKeyStr } from "../lib/roomKey";
 import type { InlineImage } from "../lib/composeEditor";
 import type { ComposeRecipient } from "../lib/composeRecipients";
-import { loadDraft, saveDraft, removeDraft, hasDraftContent, draftContentRooms as readDraftContentRooms, scanDraftContent, subscribeDraftContent, type ComposeDraft } from "../lib/drafts";
+import { loadDraft, saveDraft, removeDraft, hasDraftContent, draftContentRooms as readDraftContentRooms, scanDraftContent, subscribeDraftContent, loadStash, updateStash, scanStash, stashSnapshot, subscribeStash, type ComposeDraft } from "../lib/drafts";
+import { dropStash, newStashId, pushStash, takeStash, type StashView } from "../lib/draftStash";
 import { EMPTY_LINK, type GmailDraftLink } from "../lib/gmailDrafts";
 import type { DraftLinkRef } from "./useGmailDraftSync";
-import { isComposeBodyEmpty } from "../lib/composeHtml";
+import { isComposeBodyEmpty, hasForwardQuote } from "../lib/composeHtml";
 
 // fromDraft は Gmail から読み込んだ下書きの添付（data は空。保存・送信のときにサーバーが下書きから取り直す）。
 // forwardFrom は転送の元のメールの添付（data は空。保存・送信のときにサーバーがそのメッセージ ID のメールから取り直す。2026-12-31）
@@ -26,12 +27,13 @@ export type CarriedDraft = {
   recipients: ComposeRecipient[] | null;
   recipientsBase: ComposeRecipient[] | null;
   replyToMessage: Email | null;
-  // 転送を入れるとき（移り先の書きかけは Gmail の下書きとして保存してある。移り元は無い〔fromRoom は空〕）
+  // 転送を入れるとき（移り先の書きかけは退かしてある：stash。移り元は無い〔fromRoom は空〕）
   replace?: boolean;
 };
 type SetState<T> = Dispatch<SetStateAction<T>>;
 
 const EMPTY_ROOMS: ReadonlySet<string> = new Set();
+const EMPTY_STASH_VIEWS: Readonly<Record<string, StashView>> = {};
 
 export function useDrafts({
   selectedSender, showErrorToast, setReplySubject, insertedSignatureRef, loadCompose, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError, replySubject, composeHtml, composeImages, replyToMessage, replyAttachments, recipients, recipientsBase,
@@ -86,7 +88,7 @@ export function useDrafts({
       if (cancelled) return;
       const carry = carryDraftRef.current && carryDraftRef.current.room === room ? carryDraftRef.current : null;
       if (carry) carryDraftRef.current = null;
-      // 転送で置き換えるときは、書きかけを下書きとして残してあるので、つなぎ直さず新しい下書きにする
+      // 転送で置き換えるときは、書きかけを退かしてあるので、つなぎ直さず新しい下書きにする
       if (room) linkRef.current = { room, link: carry?.replace ? { ...EMPTY_LINK } : d?.gmail ?? { ...EMPTY_LINK } };
       // 移り先に書きかけの下書きが無ければ、移り元で入力していた内容を使い、移り元の下書きは消す（両方に残って二重に送られないように）
       if (carry && (carry.replace || ((!d?.html || isComposeBodyEmpty(d.html)) && !d?.subject && !d?.attachments?.length && !d?.replyToMessage && !d?.recipients))) {
@@ -125,6 +127,8 @@ export function useDrafts({
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いているチャットが変わったときだけ読み戻す（useMailApp.ts にあったときと同じ。渡される関数は描画ごとに作り直されるため入れない）
   }, [selectedSender]);
+  // 退かした書きかけを戻す（下の restoreStashed。保存のあとに呼ぶ）
+  const restoreStashedRef = useRef<((room: string) => Promise<boolean>) | null>(null);
   const draftSaveFailedRef = useRef(false);
   // 端末に保存できなかったときの「再試行」（そのときの入力の中身でもう一度保存する）
   const [saveRetryTick, setSaveRetryTick] = useState(0);
@@ -135,6 +139,10 @@ export function useDrafts({
     const timer = setTimeout(() => {
       const gmail = linkRef.current?.room === room ? linkRef.current.link : undefined;
       void saveDraft(room, { subject: replySubject, html: composeHtml, images: composeImages, insertedSignature: insertedSignatureRef.current, replyToMessage, attachments: replyAttachments, recipients, recipientsBase, updatedAt: Date.now(), gmail }).then(ok => {
+        // 転送で入れた内容を送った・消したら、転送で退かした書きかけ（一番新しいもの）を入力欄に戻す（2026-12-31 本人指示）。
+        // 転送の引用だけ残っているあいだは消したことにしない。宛先だけ残っていても消したことにする（宛先は転送で選んだもの）
+        const cleared = !hasDraftContent({ subject: replySubject, html: composeHtml, replyToMessage, attachments: replyAttachments }) && !hasForwardQuote(composeHtml);
+        if (ok && cleared && stashSnapshot()[room]?.forwarding) void restoreStashedRef.current?.(room);
         if (!ok && !draftSaveFailedRef.current) {
           draftSaveFailedRef.current = true;
           showErrorToast("下書きの保存に失敗しました", () => { draftSaveFailedRef.current = false; setSaveRetryTick(t => t + 1); });
@@ -144,6 +152,56 @@ export function useDrafts({
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 入力の中身が変わったときだけ保存する（showErrorToast は描画ごとに作り直されるため入れない。ref は入れなくてよい）
   }, [selectedSender, draftReadyRoom, replySubject, composeHtml, composeImages, replyToMessage, replyAttachments, recipients, recipientsBase, saveRetryTick]);
+
+  // 転送で入れ替えた書きかけ（lib/draftStash.ts。2026-12-31 本人指示）
+  const stashViews = useSyncExternalStore(subscribeStash, stashSnapshot, () => EMPTY_STASH_VIEWS);
+  useEffect(() => { void scanStash(); }, []);
+  const openRoomRef = useRef<{ room: string | null; ready: string | null }>({ room: selectedSender, ready: draftReadyRoom });
+  useEffect(() => { openRoomRef.current = { room: selectedSender, ready: draftReadyRoom }; });
+  // 下書きをチャットの入力に入れる（開いて読み戻し済みなら入力欄も。Gmail の下書きとのつながりも一緒に）
+  const applyLocalDraft = async (room: string, d: ComposeDraft): Promise<boolean> => {
+    const link = d.gmail ?? { ...EMPTY_LINK };
+    if (openRoomRef.current.room === room && openRoomRef.current.ready === room) {
+      linkRef.current = { room, link };
+      setReplySubject(d.subject);
+      insertedSignatureRef.current = d.insertedSignature ?? null;
+      loadCompose(d.html, d.images || []);
+      setReplyToMessage(d.replyToMessage);
+      setReplyAttachments(d.attachments);
+      setRecipients(d.recipients ?? null);
+      setRecipientsBase(d.recipientsBase ?? null);
+      setAttachError(null);
+    }
+    return saveDraft(room, { ...d, gmail: link });
+  };
+  // 退かした書きかけを入力欄に戻す（id を省くと一番新しいもの）。戻せてから退かした分を消す（途中で失わない）
+  const restoringRef = useRef(new Set<string>());
+  const restoreStashed = async (room: string, id?: string): Promise<boolean> => {
+    if (restoringRef.current.has(room)) return false;
+    restoringRef.current.add(room);
+    try {
+      const { entry } = takeStash(await loadStash(room), id);
+      if (!entry || !(await applyLocalDraft(room, entry.draft))) return false;
+      await updateStash(room, cur => takeStash(cur, entry.id).rest);
+      return true;
+    } finally {
+      restoringRef.current.delete(room);
+    }
+  };
+  useEffect(() => { restoreStashedRef.current = restoreStashed; });
+  // 入力を退かす（forwarding：このあと転送の内容を入れる）。上限を超えた・端末に書けなかったら false（入れ替えない）
+  const stashInput = async (room: string, d: ComposeDraft, forwarding: boolean): Promise<boolean> => {
+    const entry = { id: newStashId(() => Math.random().toString(36).slice(2)), draft: d };
+    return !!(await updateStash(room, cur => pushStash(cur, entry, forwarding)));
+  };
+  // 「下書きを選択」で退かした書きかけを選んだ：今の入力（中身があれば）を退かしてから入れ替える
+  const pickStashed = async (room: string, id: string, current: ComposeDraft | null): Promise<boolean> => {
+    if (current && hasDraftContent(current) && !(await stashInput(room, current, false))) return false;
+    return restoreStashed(room, id);
+  };
+  // ほかの下書きを選んだ（入力欄は転送の内容ではなくなった）
+  const clearForwarding = (room: string) => updateStash(room, cur => (cur.forwarding ? { ...cur, forwarding: false } : null));
+  const removeStashed = async (room: string, id: string): Promise<boolean> => !!(await updateStash(room, cur => dropStash(cur, id)));
 
   const draftChatsRef = useRef(draftChats);
   useEffect(() => { draftChatsRef.current = draftChats; }, [draftChats]);
@@ -179,7 +237,10 @@ export function useDrafts({
     presetRecipientsRef.current = { room, recipients: list };
   };
 
-  return { draftChats, draftChatsRef, addDraftChat, removeDraftChat, draftReadyRoom, carryDraftRef, draftContentRooms, presetRecipients };
+  return {
+    draftChats, draftChatsRef, addDraftChat, removeDraftChat, draftReadyRoom, carryDraftRef, draftContentRooms, presetRecipients,
+    stash: { views: stashViews, stashInput, restoreStashed, clearForwarding, pickStashed, removeStashed },
+  };
 }
 
 export function useDraftChatCleanup({
@@ -212,6 +273,8 @@ export function useDraftChatCleanup({
     if ((groupedEmailsRef.current[room] || []).length > 0) return;
     const d = known ?? await loadDraft(room);
     if (d && hasDraftContent(d)) return;
+    // 転送で退かした書きかけが残っていれば消さない（次に開いたときに選べるように）
+    if (stashSnapshot()[room]) return;
     if (selectedSenderRef.current === room) return;
     await removeDraft(room);
     removeDraftChat(room);

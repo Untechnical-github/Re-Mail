@@ -7,6 +7,7 @@ import { decodeRoomKey } from "./roomKey";
 import { normalizeRecipients, recipientsKey, type ComposeRecipient } from "./composeRecipients";
 import { isComposeBodyEmpty, textToComposeHtml, COMPOSE_LIMITS } from "./composeHtml";
 import { readGmailLink, type GmailDraftLink } from "./gmailDrafts";
+import { EMPTY_STASH, readStash, stashItemOf, type StashState, type StashView } from "./draftStash";
 
 // 本文中の画像（cid: で参照する。中身は base64）
 export type DraftImage = { cid: string; filename: string; mimeType: string; size: number; data: string };
@@ -31,6 +32,8 @@ export type ComposeDraft = {
 };
 
 const store = localforage.createInstance({ name: "remail", storeName: "drafts" });
+// 転送で入れ替えた書きかけ（draftStash.ts。キーは下書きと同じチャットの複合キー）
+const stashStore = localforage.createInstance({ name: "remail", storeName: "draftStash" });
 
 // 同じチャットの下書きへの書き込み（保存・同期の状態の書き換え・削除）は、呼んだ順に1つずつ行う。
 // 読んでから書く処理のあいだに別の書き込みが入って、新しい入力や消した下書きを古い値で書き戻さないため
@@ -157,7 +160,16 @@ export async function loadDraft(room: string): Promise<ComposeDraft | null> {
 
 async function readDraft(room: string): Promise<ComposeDraft | null> {
   try {
-    const d = await store.getItem<ComposeDraft & { body?: unknown }>(room);
+    return normalizeDraft(await store.getItem<unknown>(room));
+  } catch {
+    return null;
+  }
+}
+
+// 端末に残っていた下書きの形を確かめて読み戻す（壊れた値は null。上限を超えた分は捨てる）
+function normalizeDraft(v: unknown): ComposeDraft | null {
+  try {
+    const d = v as ComposeDraft & { body?: unknown };
     if (!d || typeof d !== "object") return null;
     // 古い形（文字だけの body）の下書きは、純正と同じ行の HTML にする
     const html = typeof d.html === "string" ? d.html.slice(0, COMPOSE_LIMITS.maxHtmlChars) : typeof d.body === "string" && d.body ? textToComposeHtml(d.body) : "";
@@ -249,6 +261,59 @@ export function removeDraft(room: string): Promise<void> {
   });
 }
 
+// 転送で入れ替えた書きかけ（draftStash.ts）。一覧（件名・本文の冒頭など。中身は持たない）はメモリにも持ち、変わったら知らせる
+let stashViews: Readonly<Record<string, StashView>> = {};
+const stashListeners = new Set<() => void>();
+function noteStash(room: string, s: StashState): void {
+  const next = { ...stashViews };
+  if (s.entries.length) next[room] = { items: s.entries.map(stashItemOf), forwarding: s.forwarding };
+  else if (next[room]) delete next[room];
+  else return;
+  stashViews = next;
+  for (const fn of stashListeners) fn();
+}
+function resetStashViews(keep: (room: string) => boolean): void {
+  const next = Object.fromEntries(Object.entries(stashViews).filter(([k]) => keep(k)));
+  if (Object.keys(next).length === Object.keys(stashViews).length) return;
+  stashViews = next;
+  for (const fn of stashListeners) fn();
+}
+export function stashSnapshot(): Readonly<Record<string, StashView>> {
+  return stashViews;
+}
+export function subscribeStash(fn: () => void): () => void {
+  stashListeners.add(fn);
+  return () => { stashListeners.delete(fn); };
+}
+const stashKey = (room: string) => `stash:${room}`;
+async function readStashOf(room: string): Promise<StashState> {
+  try { return readStash(await stashStore.getItem<unknown>(room), normalizeDraft); } catch { return EMPTY_STASH; }
+}
+export function loadStash(room: string): Promise<StashState> {
+  return inRoomOrder(stashKey(room), () => readStashOf(room));
+}
+// 読んでから書き換える（同じチャットへの書き換えは1つずつ）。fn が null を返したら書かない。書けなかったら null
+export function updateStash(room: string, fn: (s: StashState) => StashState | null): Promise<StashState | null> {
+  return inRoomOrder(stashKey(room), async () => {
+    const next = fn(await readStashOf(room));
+    if (!next) return null;
+    try {
+      if (next.entries.length) await stashStore.setItem(room, next);
+      else await stashStore.removeItem(room);
+    } catch {
+      return null;
+    }
+    noteStash(room, next);
+    return next;
+  });
+}
+// 起動時に一覧を作る
+export async function scanStash(): Promise<void> {
+  let keys: string[];
+  try { keys = (await stashStore.keys()).slice(0, DRAFT_CONTENT_SCAN_LIMIT); } catch { return; }
+  for (const room of keys) noteStash(room, await loadStash(room));
+}
+
 export async function removeAccountDrafts(account: string): Promise<void> {
   const target = account.trim().toLowerCase();
   const ofAccount = (k: string) => {
@@ -259,9 +324,16 @@ export async function removeAccountDrafts(account: string): Promise<void> {
     const keys = await store.keys();
     await Promise.all(keys.filter(ofAccount).map(k => store.removeItem(k)));
   } catch { /* 消せなかった分は次のログアウトでまとめて消える */ }
+  resetStashViews(k => !ofAccount(k));
+  try {
+    const keys = await stashStore.keys();
+    await Promise.all(keys.filter(ofAccount).map(k => stashStore.removeItem(k)));
+  } catch { /* 同上 */ }
 }
 
 export async function clearDrafts(): Promise<void> {
   resetDraftContent(() => false);
+  resetStashViews(() => false);
   try { await store.clear(); } catch { /* 同上 */ }
+  try { await stashStore.clear(); } catch { /* 同上 */ }
 }

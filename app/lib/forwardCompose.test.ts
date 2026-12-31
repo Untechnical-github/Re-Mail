@@ -112,11 +112,12 @@ describe("転送の流れ（画面とサーバー）", () => {
     expect(fwd).toContain("subject: forwardSubjectFor(source.subject || \"\")");
     expect(fwd).toContain("html: withQuote(\"\", quote)");
     expect(fwd).toContain("const alias = pickSendAs(sendAsList,");
-    // 開くチャットに書きかけがあれば、確認を出さずに Gmail の下書きとして保存して残し、転送の内容に入れ替える（保存できなければ入れ替えない）
+    // 開くチャットに書きかけがあれば、確認を出さずに（同期がオンなら Gmail に保存してから）端末に退かし、転送の内容に入れ替える（退かせなければ入れ替えない）
     expect(fwd).not.toContain("confirmLabel");
     expect(fwd).not.toContain("setComposeDialog");
-    expect(fwd).toContain("await core.enqueue(dest.room)");
-    expect(fwd).toContain("showErrorToast(DRAFT_SAVE_FAILED, retry); return; }\n      carry.replace = true;");
+    expect(fwd).toContain("if (core.enabledFor(dest.room)) await core.enqueue(dest.room);");
+    expect(fwd).toContain("if (!(await stashInput(dest.room, { ...now.content, updatedAt, gmail: now.link }, true))) { showErrorToast(DRAFT_SAVE_FAILED, retry); return; }\n      carry.replace = true;");
+    expect(fwd).not.toContain("hasUnsavedChanges");
     expect(fwd).toContain("gmailDrafts.core.setLink(dest.room, { ...EMPTY_LINK })");
     expect(read("app/hooks/useDrafts.ts")).toContain("carry?.replace ? { ...EMPTY_LINK }");
     expect(read("app/hooks/useSend.ts")).not.toContain("forwardMessageTo");

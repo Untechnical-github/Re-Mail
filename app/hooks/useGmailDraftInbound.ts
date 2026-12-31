@@ -11,7 +11,8 @@ import type { Email } from "../types/email";
 import type { InlineImage } from "../lib/composeEditor";
 import { recipientsFromHeader, type ComposeRecipient } from "../lib/composeRecipients";
 import { type RoomKeyStr } from "../lib/roomKey";
-import { loadDraft, saveDraft, removeDraft, draftRooms, hasDraftText, type ComposeDraft } from "../lib/drafts";
+import { loadDraft, saveDraft, removeDraft, draftRooms, hasDraftText, loadStash, stashSnapshot, type ComposeDraft } from "../lib/drafts";
+import { isStashId, stashedDraftIds, type StashItem } from "../lib/draftStash";
 import { textToComposeHtml, signatureOf, composeBodyText, composeHtmlToText, normalizeComposeHtml, COMPOSE_LIMITS } from "../lib/composeHtml";
 import { outgoingReplySubject, replySubjectFor } from "../lib/replyCompose";
 import { headersOf } from "../lib/outgoingMail";
@@ -21,10 +22,12 @@ import {
 } from "../lib/gmailDrafts";
 import { logWarn } from "../lib/safeLog";
 import { loadFailed } from "../lib/loadRetry";
-import type { Attachment } from "./useDrafts";
+import type { Attachment, useDrafts } from "./useDrafts";
 import type { GmailDraftSyncApi, RoomContent } from "./useGmailDraftSync";
 import type { ComposeDialog } from "./useMailApp";
 import type { SetState } from "./mailAppTypes";
+
+type StashApi = ReturnType<typeof useDrafts>["stash"];
 
 type DraftFull = GmailDraftMeta & {
   from?: string;
@@ -61,11 +64,13 @@ const nowMs = () => Date.now();
 const shortPreview = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 60);
 // 送る件名（返信は欄の件名、空なら返信元から作る。送信・Gmail への保存と同じ。outgoingMail.ts）
 const subjectOf = (c: { subject: string; replyToMessage: Email | null }) => (c.replyToMessage ? outgoingReplySubject(c.subject, c.replyToMessage.subject) : c.subject);
+// 転送で退かした書きかけ（lib/draftStash.ts）のうち、件名か本文のあるもの（「下書きを選択」に出す・数える）
+const stashItemsOf = (room: string): StashItem[] => (stashSnapshot()[room]?.items || []).filter(draftMetaHasText);
 
 export function useGmailDraftInbound({
   gmailDrafts, settingsReady, selectedSender, draftReadyRoom, emailsRef, resolveDirectRoom, addDraftChat, partnerRecipient, draftOwnAddress,
   setReplySubject, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError, loadCompose, insertedSignatureRef,
-  setComposeDialog, showInfoToast, showErrorToast, isMailReady, isEditorReady, composeActive, composeDialogOpen,
+  setComposeDialog, showInfoToast, showErrorToast, isMailReady, isEditorReady, composeActive, composeDialogOpen, stash,
 }: {
   gmailDrafts: GmailDraftSyncApi;
   settingsReady: boolean;
@@ -95,10 +100,18 @@ export function useGmailDraftInbound({
   // 入力欄を使っているか（押した・返信を選んだ など）と、確認画面・選ぶ画面を出しているか
   composeActive: boolean;
   composeDialogOpen: boolean;
+  // 転送で退かした書きかけ（useDrafts.ts）
+  stash: StashApi;
 }) {
   const core = gmailDrafts.core;
   // チャットごとの「ほかの下書き」（入力欄に出していない Gmail の下書き）
   const [others, setOthers] = useState<Record<string, GmailDraftMeta[]>>({});
+  // 転送で退かした書きかけがつながっている下書きは除く（退かした側で並べる）
+  const stashViews = stashSnapshot();
+  const stashedIds = stashedDraftIds(stashViews);
+  const othersOf = (room: string): GmailDraftMeta[] => (others[room] || []).filter(m => !stashedIds.has(m.draftId));
+  const othersForCount: Record<string, Pick<GmailDraftMeta, "subject" | "snippet">[]> = {};
+  for (const room of new Set([...Object.keys(others), ...Object.keys(stashViews)])) othersForCount[room] = [...othersOf(room), ...(stashViews[room]?.items || [])];
   // 取った下書きの宛先など（メッセージ ID ごと。変わっていなければ取り直さない）
   const metaCacheRef = useRef(new Map<string, GmailDraftMeta>());
   // 両方で書き換えられたチャットの、Gmail 側の下書き
@@ -112,7 +125,16 @@ export function useGmailDraftInbound({
   // pending：入力欄を隠している。picking：「下書きを選択」を出している。done：選んだ・閉じた・入力欄を使った（このチャットを開き直すまで出さない）
   const [gate, setGate] = useState<{ room: string; status: "pending" | "picking" | "done" } | null>(null);
   const [gateOpenRoom, setGateOpenRoom] = useState<string | null>(selectedSender);
-  if (gateOpenRoom !== selectedSender) { setGateOpenRoom(selectedSender); setGate(null); }
+  // 転送の内容を入れるチャット：開いても入力欄を隠さない（もともとの入力は退かしてあり、次に開いたときに選べる。useForward.ts）
+  const [skipGateRoom, setSkipGateRoom] = useState<string | null>(null);
+  if (gateOpenRoom !== selectedSender) {
+    setGateOpenRoom(selectedSender);
+    setGate(selectedSender && skipGateRoom === selectedSender ? { room: selectedSender, status: "done" } : null);
+    if (skipGateRoom === selectedSender) setSkipGateRoom(null);
+  }
+  const skipGate = (room: string) => {
+    if (room === selectedSender) { setGate({ room, status: "done" }); setSkipGateRoom(null); } else setSkipGateRoom(room);
+  };
   const [pickBusy, setPickBusy] = useState<string | null>(null);
   const gateOf = gate && gate.room === selectedSender ? gate.status : null;
   if (selectedSender && gateOpenRoom === selectedSender) {
@@ -418,7 +440,10 @@ export function useGmailDraftInbound({
       }
     }
     for (const v of vanished) await handleVanished(v, nfpOf(v.room) ?? "");
-    const need = [...plan.changed.map(c => ({ draftId: c.draftId, messageId: c.messageId })), ...plan.unknown];
+    // 転送で退かした書きかけがつながっている下書きは、退かした側で持つ（入力欄に入れない・「ほかの下書き」に二重に並べない）
+    const stashed = stashedDraftIds(stashSnapshot());
+    const unknown = plan.unknown.filter(u => !stashed.has(u.draftId));
+    const need = [...plan.changed.map(c => ({ draftId: c.draftId, messageId: c.messageId })), ...unknown];
     const metas = new Map<string, GmailDraftMeta>();
     (await mapLimit(need, META_CONCURRENCY, d => getMeta(account, d))).forEach(m => { if (m) metas.set(m.draftId, m); });
     // Gmail 側で書き換えられた：この画面で書き換えていなければ黙って入れ、書き換えていれば聞く。
@@ -433,7 +458,7 @@ export function useGmailDraftInbound({
     }
     // 知らない下書き：出し先のチャットを決める
     const byRoom = new Map<string, { metas: GmailDraftMeta[]; existing: boolean }>();
-    for (const u of plan.unknown) {
+    for (const u of unknown) {
       const meta = metas.get(u.draftId);
       if (!meta) continue;
       const addr = draftTargetAddress(meta);
@@ -518,7 +543,25 @@ export function useGmailDraftInbound({
           if (core.isOpen(room)) showErrorToast(loadFailed("下書き"), () => { if (core.isOpen(room)) pickDraft(room, list, key); });
           return;
         }
+        void stash.clearForwarding(room);
         refreshAccount(core.accountOf(room));
+      } finally {
+        setPickBusy(b => (b === room ? null : b));
+      }
+    })();
+  };
+
+  // 転送で退かした書きかけを選んだ：今の入力は（同期がオンなら Gmail に保存してから）つながりごと退かして入れ替える。
+  // 退かせなければ入れ替えない（入力を失わない）。Gmail に保存できなくても端末に退かしてあるので止めない
+  const pickStashed = (room: string, id: string) => {
+    setPickBusy(room);
+    void (async () => {
+      try {
+        const before = await localOf(room);
+        if (before && !isDefaultContent(before.content) && core.enabledFor(room)) await core.enqueue(room);
+        const now = await localOf(room);
+        const current: ComposeDraft | null = now ? { ...now.content, updatedAt: (await loadDraft(room))?.updatedAt || nowMs(), gmail: now.link } : null;
+        if (!(await stash.pickStashed(room, id, current))) showErrorToast("下書きの選択に失敗しました", () => { if (core.isOpen(room)) pickStashed(room, id); });
       } finally {
         setPickBusy(b => (b === room ? null : b));
       }
@@ -528,9 +571,10 @@ export function useGmailDraftInbound({
   // 下書きを選ぶ（同じ相手への Gmail の下書きがほかにもあるチャットの、隠した入力欄を押したとき）。
   // 入力欄が持っている下書きもほかの下書きと同じに並べ、どれも選べる・消せる（「今の入力」とは分けない。2026-12-19 20:52 本人指示）。
   // 件名も本文も無い下書きは出さない（Gmail には残す）
-  const openPicker = (room: string, all: GmailDraftMeta[] = others[room] || [], fromGate = false) => {
+  const openPicker = (room: string, all: GmailDraftMeta[] = othersOf(room), fromGate = false) => {
     const list = all.filter(draftMetaHasText);
-    if (!list.length) { if (fromGate) setGate({ room, status: "done" }); return; }
+    const stashed = stashItemsOf(room);
+    if (!list.length && !stashed.length) { if (fromGate) setGate({ room, status: "done" }); return; }
     void (async () => {
       const local = await localOf(room);
       const inputItem: DraftChoice[] = [];
@@ -542,13 +586,14 @@ export function useGmailDraftInbound({
       }
       const items: DraftChoice[] = [
         ...inputItem,
+        ...stashed.map(it => ({ key: it.id, to: it.to ?? latest.current.partnerRecipient(room as RoomKeyStr)?.address ?? "", subject: it.subject, preview: it.snippet, date: it.date })),
         ...list.map(m => ({ key: m.draftId, to: m.to, subject: m.subject, preview: shortPreview(m.snippet), date: m.internalDate })),
       ];
       const dialog: ComposeDialog = {
         kind: "draftPicker",
         items,
-        onDelete: (key: string) => (key === INPUT_KEY ? confirmDeleteInput(room, list) : confirmDelete(room, list, key)),
-        onPick: (key: string) => pickDraft(room, list, key),
+        onDelete: (key: string) => (key === INPUT_KEY ? confirmDeleteInput(room, list) : isStashId(key) ? confirmDeleteStashed(room, key) : confirmDelete(room, list, key)),
+        onPick: (key: string) => (isStashId(key) ? pickStashed(room, key) : pickDraft(room, list, key)),
       };
       setComposeDialog(dialog);
       if (fromGate) setGate(g => (g && g.room === room && g.status === "pending" ? { room, status: "picking" } : g));
@@ -557,19 +602,23 @@ export function useGmailDraftInbound({
 
   // チャットを開いて下書きを読み戻したら、下書きの数を見る：2つ以上なら入力欄を隠す。入力欄に出していない Gmail の下書きが1つだけ
   // （入力欄に件名も本文も無い）なら、それを入力欄に出す（入力欄の中身は Gmail に保存してから入れ替える）
-  const othersWithText = selectedSender ? (others[selectedSender] || []).filter(draftMetaHasText) : [];
+  // 転送で退かした書きかけも同じに数える（入力欄が空で1つだけなら入力欄に戻す。2026-12-31 本人指示）
+  const othersWithText = selectedSender ? othersOf(selectedSender).filter(draftMetaHasText) : [];
+  const stashCount = selectedSender ? stashItemsOf(selectedSender).length : 0;
   useEffect(() => {
     const room = selectedSender;
-    if (!room || draftReadyRoom !== room || composeActive || gateOf || !othersWithText.length) return;
+    const total = othersWithText.length + stashCount;
+    if (!room || draftReadyRoom !== room || composeActive || gateOf || !total) return;
     let alive = true;
     void localOf(room).then(local => {
       if (!alive) return;
-      if ((local && hasDraftText(local.content, room)) || othersWithText.length >= 2) setGate(g => (g && g.room === room ? g : { room, status: "pending" }));
+      if ((local && hasDraftText(local.content, room)) || total >= 2) setGate(g => (g && g.room === room ? g : { room, status: "pending" }));
+      else if (stashCount) { setGate({ room, status: "done" }); pickStashed(room, stashItemsOf(room)[0].id); }
       else { setGate({ room, status: "done" }); pickDraft(room, othersWithText, othersWithText[0].draftId); }
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたチャット・読み戻し・下書きの数が変わったときだけ見る（関数は描画ごとに作り直される）
-  }, [selectedSender, draftReadyRoom, composeActive, gateOf, othersWithText.length]);
+  }, [selectedSender, draftReadyRoom, composeActive, gateOf, othersWithText.length, stashCount]);
 
   // 下書きを選ぶ画面で、入力欄に出していない Gmail の下書きを消す（純正の「下書きを破棄」と同じ。Gmail で書き換えられていれば消さない）
   const confirmDelete = (room: string, list: GmailDraftMeta[], key: string) => {
@@ -624,6 +673,8 @@ export function useGmailDraftInbound({
             if (status === 200 || status === 404) {
               await resetInput(room);
               core.setNotice(room, null);
+              // 転送で入れた内容を消したら、退かした書きかけを入力欄に戻す（2026-12-31 本人指示）
+              if (stashSnapshot()[room]?.forwarding) { await stash.restoreStashed(room); return; }
               openPicker(room, list);
             } else if (status === 409) {
               showErrorToast("下書きの削除に失敗しました");
@@ -639,13 +690,37 @@ export function useGmailDraftInbound({
     });
   };
 
+  // 下書きを選ぶ画面で、転送で退かした書きかけを消す（Gmail の下書きとつながっていて同期がオンなら、その下書きも消す。書き換えられていれば消さない）
+  const confirmDeleteStashed = (room: string, id: string) => {
+    setComposeDialog({
+      kind: "confirm",
+      title: "下書きを削除",
+      message: "この下書きを削除します。",
+      confirmLabel: "削除する",
+      onCancel: () => openPicker(room),
+      onConfirm: () => {
+        const run = async () => {
+          const entry = (await loadStash(room)).entries.find(e => e.id === id);
+          if (!entry) return;
+          const link = entry.draft.gmail;
+          const status = link?.draftId && core.enabledFor(room) ? await core.deleteGmailDraft(core.accountOf(room), link.draftId, link.messageId ?? "") : 200;
+          if ((status === 200 || status === 404) && (await stash.removeStashed(room, id))) { openPicker(room); return; }
+          if (status !== 409) logWarn("draft.inbound.deleteFailed", { status: status ?? undefined });
+          showErrorToast("下書きの削除に失敗しました", status === 409 ? undefined : () => { void run(); });
+        };
+        void run();
+      },
+    });
+  };
+
   return {
     // 下書きを選ぶまで入力欄を隠しているか（「下書きを選択」を出しているあいだも）
     pickerPending: gateOf === "pending" || gateOf === "picking",
     // 隠した入力欄を押したとき
     openPickerFromInput: () => { if (selectedSender && gateOf === "pending") openPicker(selectedSender, undefined, true); },
-    // チャットごとの入力欄に出していない Gmail の下書き（チャットの行の「下書きが○件あります」に数える）
-    others,
+    // チャットごとの入力欄に出していない下書き（Gmail の下書きと転送で退かした書きかけ。チャットの行の「下書きが○件あります」に数える）
+    others: othersForCount,
+    skipGate,
     onSyncResult,
   };
 }

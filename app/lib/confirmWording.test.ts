@@ -31,7 +31,8 @@ describe("確認の文言", () => {
     expect(read("app/hooks/useSend.ts")).toContain('"この下書きは別の場所で削除されたか、送信済みです。新しいメールとして送りますか？"');
   });
   it("下書き：削除の確認・衝突の見出しは「確認」・削除ボタンは枠の中", () => {
-    expect(read("app/hooks/useGmailDraftInbound.ts").match(/message: "この下書きを削除します。"/g)).toHaveLength(2);
+    // Gmail のほかの下書き・入力欄が持っている下書き・転送で退かした書きかけ（2026-12-31）
+    expect(read("app/hooks/useGmailDraftInbound.ts").match(/message: "この下書きを削除します。"/g)).toHaveLength(3);
     const home = read("app/HomePage.tsx");
     expect(home).not.toContain("下書きの衝突");
     expect(home).toContain('className="flex items-center mb-2 rounded-xl bg-surface overflow-hidden"');

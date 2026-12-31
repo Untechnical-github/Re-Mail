@@ -495,7 +495,7 @@ export function useMailApp() {
   // Gmail から読み込んだ下書きの署名は入れ替えない（useCompose.ts の署名の決まりで1度だけ見る）
   const keepSignatureRef = useRef<((room: string) => boolean) | null>(null);
   const prepareOutgoingRef = useRef<((c: OutgoingContent, opts?: { noFetch?: boolean }) => Promise<PreparedOutgoing>) | null>(null);
-  const { draftChats, draftChatsRef, addDraftChat, removeDraftChat, draftReadyRoom, carryDraftRef, draftContentRooms, presetRecipients } = useDrafts({
+  const { draftChats, draftChatsRef, addDraftChat, removeDraftChat, draftReadyRoom, carryDraftRef, draftContentRooms, presetRecipients, stash: draftStash } = useDrafts({
     selectedSender, showErrorToast, setReplySubject, insertedSignatureRef, loadCompose, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError, replySubject, composeHtml, composeImages, replyToMessage, replyAttachments, recipients, recipientsBase,
     linkRef: draftLinkRef, onCarriedRef,
   });
@@ -1322,8 +1322,9 @@ export function useMailApp() {
   });
   useEffect(() => { prepareOutgoingRef.current = prepareOutgoing; });
   // 転送（相手のチャットを開いて入力欄に引用・件名・添付を入れる。送るのは handleSend）は useForward.ts
+  const skipGateRef = useRef<((room: string) => void) | null>(null);
   const { startForward } = useForward({
-    session, loadBodies, getSendAs, fetchOriginalFull, resolveDirectRoom, carryDraftRef, addDraftChat, openChat, selectedSenderRef, gmailDrafts,
+    session, loadBodies, getSendAs, fetchOriginalFull, resolveDirectRoom, carryDraftRef, addDraftChat, openChat, selectedSenderRef, gmailDrafts, stashInput: draftStash.stashInput, skipGateRef,
     showInfoToast, showErrorToast, setReplySubject, insertedSignatureRef, loadCompose, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError,
   });
 
@@ -1363,9 +1364,9 @@ export function useMailApp() {
     gmailDrafts, settingsReady: accountSettingsLoaded, selectedSender, draftReadyRoom, emailsRef, resolveDirectRoom, addDraftChat, partnerRecipient, draftOwnAddress,
     setReplySubject, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError, loadCompose, insertedSignatureRef,
     setComposeDialog, showInfoToast, showErrorToast, isMailReady: () => hasLoadedOnceRef.current, isEditorReady: () => !!editorApiRef.current,
-    composeActive, composeDialogOpen: !!composeDialog,
+    composeActive, composeDialogOpen: !!composeDialog, stash: draftStash,
   });
-  useEffect(() => { draftSyncResultRef.current = gmailInbound.onSyncResult; });
+  useEffect(() => { draftSyncResultRef.current = gmailInbound.onSyncResult; skipGateRef.current = gmailInbound.skipGate; });
 
   // 返信元に自分と相手以外の人がいるときは、宛先画面を開いて「返信」「全員に返信」を選んでもらう（2026-12-24 本人指示）。
   // 返信元の画面・選択モードから選んだときはそれを閉じる（履歴を戻す）ので、閉じ終わってから開く（先に積むと、戻るでこちらが閉じる）。

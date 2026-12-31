@@ -13,7 +13,8 @@ describe("下書きを選ぶ・作成ボタン・一覧の編集／削除アイ�
 
   it("下書きが2つ以上なら、選ぶまで入力欄に何も出さず、押したら入力欄を開かずに「下書きを選択」（2026-12-19 20:10 本人指示）", () => {
     const inbound = read("app/hooks/useGmailDraftInbound.ts");
-    expect(inbound).toContain('if ((local && hasDraftText(local.content, room)) || othersWithText.length >= 2) setGate(');
+    // 転送で退かした書きかけも数える（2026-12-31 本人指示）
+    expect(inbound).toContain('if ((local && hasDraftText(local.content, room)) || total >= 2) setGate(');
     // 1つだけなら、そのまま入力欄に出す
     expect(inbound).toContain("pickDraft(room, othersWithText, othersWithText[0].draftId);");
     const composer = read("app/components/Composer.tsx");
@@ -25,7 +26,8 @@ describe("下書きを選ぶ・作成ボタン・一覧の編集／削除アイ�
 
   it("選んだ・閉じた・入力欄を使ったら、チャットを開き直すまで出さない", () => {
     const inbound = read("app/hooks/useGmailDraftInbound.ts");
-    expect(inbound).toContain("if (gateOpenRoom !== selectedSender) { setGateOpenRoom(selectedSender); setGate(null); }");
+    // 転送の内容を入れたチャットは開いても隠さない（2026-12-31 本人指示）
+    expect(inbound).toContain('setGate(selectedSender && skipGateRoom === selectedSender ? { room: selectedSender, status: "done" } : null);');
     expect(inbound).toContain('if (composeActive && gateOf !== "done") setGate({ room: selectedSender, status: "done" });');
     expect(inbound).toContain('else if (gateOf === "picking" && !composeDialogOpen && pickBusy !== selectedSender) setGate({ room: selectedSender, status: "done" });');
   });
@@ -42,7 +44,7 @@ describe("下書きを選ぶ・作成ボタン・一覧の編集／削除アイ�
     expect(home).not.toContain("it.current");
     const inbound = read("app/hooks/useGmailDraftInbound.ts");
     expect(inbound).not.toContain("current: true");
-    expect(inbound).toContain("onDelete: (key: string) => (key === INPUT_KEY ? confirmDeleteInput(room, list) : confirmDelete(room, list, key)),");
+    expect(inbound).toContain("onDelete: (key: string) => (key === INPUT_KEY ? confirmDeleteInput(room, list) : isStashId(key) ? confirmDeleteStashed(room, key) : confirmDelete(room, list, key)),");
     // 保存と入れ違わないよう保存の列で消し、Gmail で書き換えられていれば消さない。消せたら入力欄を既定に戻す
     expect(inbound).toContain("const run = (): Promise<void> => core.enqueueTask(async () => {");
     expect(inbound).toContain('await core.deleteGmailDraft(core.accountOf(room), now.link.draftId, now.link.messageId ?? "")');
