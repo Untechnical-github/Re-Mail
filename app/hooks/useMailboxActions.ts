@@ -301,7 +301,7 @@ export function useMailboxActions({
     const label = op.kind === "read" ? (op.read ? "既読" : "未読") : "";
     const rest = async () => {
       const r = await collectRooms(rooms, extra);
-      // 集められなかった分は件数が分からないので件数なし（「メールの既読に失敗しました」「メールのラベル編集に失敗しました」）
+      // 集められなかった分は件数が分からないので件数なし（「メールの既読に失敗しました」「メールのラベルの編集に失敗しました」）
       if (!r.ok) { showErrorToast(op.kind === "read" ? gmailSyncFailed(`メールの${label}`) : labelFailMessage(labelChangeFromSelection(op.selection)), () => { void rest(); }); return; }
       const unloaded = unloadedOf(r.emails, loaded, myEmail);
       const byAccount = new Map<string, Email[]>();

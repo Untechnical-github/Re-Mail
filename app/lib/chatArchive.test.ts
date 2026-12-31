@@ -109,16 +109,19 @@ describe("labelFailMessage", () => {
   it("付ける・外す・混在と名前", () => {
     expect(labelFailMessage(add("STARRED"), 3)).toBe("3件のメールにスターを付けられませんでした");
     expect(labelFailMessage(add("IMPORTANT"), 1)).toBe("1件のメールに重要を付けられませんでした");
-    expect(labelFailMessage(add("Label_1"), 2)).toBe("2件のメールのラベル編集に失敗しました");
+    expect(labelFailMessage(add("Label_1"), 2)).toBe("2件のメールのラベルの編集に失敗しました");
     expect(labelFailMessage(rem("STARRED"), 3)).toBe("3件のメールからスターを外せませんでした");
     expect(labelFailMessage(rem("IMPORTANT"), 1000)).toBe("1000件のメールから重要を外せませんでした");
-    expect(labelFailMessage(rem("Label_1"), 2)).toBe("2件のメールのラベル編集に失敗しました");
-    expect(labelFailMessage(add("STARRED", "IMPORTANT"), 2)).toBe("2件のメールのラベル編集に失敗しました");
-    expect(labelFailMessage({ addLabelIds: ["Label_1"], removeLabelIds: ["Label_2"] }, 2)).toBe("2件のメールのラベル編集に失敗しました");
+    expect(labelFailMessage(rem("Label_1"), 2)).toBe("2件のメールのラベルの編集に失敗しました");
+    expect(labelFailMessage(add("STARRED", "IMPORTANT"), 2)).toBe("2件のメールのラベルの編集に失敗しました");
+    expect(labelFailMessage({ addLabelIds: ["Label_1"], removeLabelIds: ["Label_2"] }, 2)).toBe("2件のメールのラベルの編集に失敗しました");
+  });
+  it("同じスターの付け外しが混ざるときも付け外しの文にしない", () => {
+    expect(labelFailMessage({ addLabelIds: ["STARRED"], removeLabelIds: ["STARRED"] }, 2)).toBe("2件のメールのラベルの編集に失敗しました");
   });
   it("件数が分からないときは件数なし", () => {
     expect(labelFailMessage(add("STARRED"))).toBe("メールにスターを付けられませんでした");
     expect(labelFailMessage(rem("STARRED"))).toBe("メールからスターを外せませんでした");
-    expect(labelFailMessage({ addLabelIds: ["Label_1"], removeLabelIds: ["Label_2"] })).toBe("メールのラベル編集に失敗しました");
+    expect(labelFailMessage({ addLabelIds: ["Label_1"], removeLabelIds: ["Label_2"] })).toBe("メールのラベルの編集に失敗しました");
   });
 });
