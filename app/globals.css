@@ -267,12 +267,6 @@ html {
 .rm-fade-in { animation: rm-fade-in 200ms var(--ease-smooth); }
 .rm-toast-in { animation: rm-toast-in 220ms var(--ease-smooth); }
 
-/* 作成画面の差出人〜宛先の入力欄：タブバーと同じ動き（進み具合の分だけ上へずらす）。スマホ・PCとも（2026-12-21） */
-.rm-compose-head {
-  transform: translate3d(0, calc(var(--rm-head-progress, 0) * -100%), 0);
-  will-change: transform;
-  backface-visibility: hidden;
-}
 /* スマホ（2026-12-18。2026-12-22 本人指示で文書スクロールをやめ、枠の中のスクロール＋浮かせたバーにした）：
    ナビゲーションバーとタブバー（アドレス・種類のタブ）は、スクロールの動きに追随して少しずつ引っ込む。
    バーは画面の枠に浮かせ（hooks/useOverlayInset.ts）、動かすのは transform だけ。中身はバーの裏に潜り込む。進み具合（0＝全部出ている〜1＝全部引っ込んだ）は

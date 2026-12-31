@@ -1,8 +1,7 @@
-import { useState, useEffect, useRef, type ReactNode } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { WarningIcon } from "../ui";
 import { Button, Checkbox, ChevronDown, InputField, FIELD_PICK_SHAPE, ROW_TITLE, OptionSheet, PickField, RadioGroup, SheetFooter, SheetHeader } from "../kit";
 import { SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
-import { useNavProgress } from "../../hooks/useNavProgress";
 import { initialSender, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
 import { TOTAL_SIZE_LIMIT } from "../../lib/noticeText";
@@ -105,16 +104,6 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const participantOf = (id: string) => participants.find(p => p.address.toLowerCase() === id.toLowerCase());
 
   const [search, setSearch] = useState("");
-  // 作成で下へスクロールしたら差出人〜宛先の入力欄を、タブバー・ナビゲーションバーと同じ仕組み（useNavProgress）で滑らかに隠す・出す
-  const headRef = useRef<HTMLDivElement>(null);
-  const headScrollTopRef = useRef(0);
-  const headNav = useNavProgress((progress) => {
-    const el = headRef.current;
-    if (!el) return;
-    el.style.setProperty("--rm-head-progress", String(progress));
-    // 半分以上引っ込んだら押せなくする（タブバーと同じ）
-    el.style.pointerEvents = progress >= 0.5 ? "none" : "";
-  });
   // アクションバーでチャットを選択した状態から開いた場合、それらを選択済みの状態にしておく
   const [selected, setSelected] = useState<string[]>(() => isRecipients ? initialRecipients.map(currentIdOf) : ((modal?.targets as string[]) || []));
 
@@ -337,19 +326,14 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         className="overflow-y-auto flex-1"
         onScroll={(e) => {
           const { scrollTop, clientHeight, scrollHeight } = e.currentTarget;
-          if (isCreate || isRecipients) {
-            headNav.onScroll(headScrollTopRef.current, scrollTop);
-            headScrollTopRef.current = scrollTop;
-          }
           if (scrollHeight - Math.abs(scrollTop) - clientHeight < 50 && !app.state.isLoadingMoreChats && !app.state.chatStatusMessage) {
             app.actions.handleLoadMoreChats();
           }
         }}
       >
-        {/* 作成では差出人〜宛先の入力欄も一覧の先頭に上へ貼り付けて置き、進み具合の分だけ上へずらして隠す（2026-12-21 本人指示。
-            タブバーと同じく場所は残し transform だけ動かすので、スクロール位置は飛ばない。globals.css の .rm-compose-head） */}
+        {/* 作成では差出人〜宛先の入力欄も一覧の先頭に置き、ほかの内容と同じようにスクロールする（2026-12-31 本人指示。それまでは上へ貼り付けて隠していた） */}
         {(isCreate || isRecipients) && (
-          <div ref={headRef} className="rm-compose-head sticky top-0 z-10 bg-app">
+          <div>
             {accountPicker}
             {replyModePicker}
             {searchField}

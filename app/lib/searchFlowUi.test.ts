@@ -60,7 +60,7 @@ describe("アクションバーの共通化と大きさ", () => {
   });
 });
 
-describe("作成・宛先を追加の画面の宛先の種類と、作成の入力欄の隠し方（2026-12-21 本人指示）", () => {
+describe("作成・宛先を追加の画面の宛先の種類と、作成の入力欄の置き方（2026-12-31 本人指示）", () => {
   const c = read("app/components/modals/ComposeNewChatModal.tsx");
   it("候補（元のメールに入っていた人・候補・新しい宛先）でチェックした行にも To／Cc／Bcc のボタンを出し、選択中の宛先と同じキーの立場を変える", () => {
     expect(c).toContain("{id && <RoleButton role={roles[id] || \"to\"} onChange={(v) => setRole(id, v)} />}");
@@ -70,10 +70,11 @@ describe("作成・宛先を追加の画面の宛先の種類と、作成の入�
     expect(c).toContain("filteredContacts.map(c => candidateRow(c.room, selectedIdOfAddress(c.address),");
     expect(c).toContain('candidateRow("new", selected.includes(newAddressCandidate) ? newAddressCandidate : undefined,');
   });
-  it("作成・宛先を選ぶ画面では差出人〜宛先の入力欄（返信／全員に返信の選択があればそれも）を一覧の先頭に上へ貼り付けて置き、タブバー・ナビゲーションバーと同じ useNavProgress の進み具合の分だけ上へずらして隠す（転送の入力欄は今までどおり固定）", () => {
+  it("作成・宛先を選ぶ画面では差出人〜宛先の入力欄（返信／全員に返信の選択があればそれも）を一覧の先頭に置き、貼り付けも隠しもしない（ほかの内容と一緒にスクロールする）", () => {
     expect(c).toContain("{!isCreate && !isRecipients && searchField}");
-    expect(c).toMatch(/\{\(isCreate \|\| isRecipients\) && \(\n\s+<div ref=\{headRef\} className="rm-compose-head sticky top-0 z-10 bg-app">\n\s+\{accountPicker\}\n\s+\{replyModePicker\}\n\s+\{searchField\}/);
-    expect(c).toContain("headNav.onScroll(headScrollTopRef.current, scrollTop)");
-    expect(c).toContain("useNavProgress(");
+    expect(c).toMatch(/\{\(isCreate \|\| isRecipients\) && \(\n\s+<div>\n\s+\{accountPicker\}\n\s+\{replyModePicker\}\n\s+\{searchField\}/);
+    expect(c).not.toContain("sticky");
+    expect(c).not.toContain("useNavProgress");
+    expect(c).not.toContain("rm-compose-head");
   });
 });
