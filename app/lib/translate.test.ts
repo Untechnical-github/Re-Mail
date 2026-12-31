@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   resolveTranslateLang, splitSpace, hasWords, planTranslation, isTimeOnly, subjectWithTranslation, nowrapRuns, mainLang, parseTranslateRequest, azureBatches, parseAzureResponse, alreadyInLang, monthKey, countChars,
-  MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS, AZURE_MAX_ELEMENTS, AZURE_MAX_CHARS, TRANSLATE_LANG_CHOICES, TRANSLATE_MODE_CHOICES,
+  MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS, AZURE_MAX_ELEMENTS, AZURE_MAX_CHARS, TRANSLATE_LANG_CHOICES, TRANSLATE_LANGS, TRANSLATE_MODE_CHOICES, translateIconText,
 } from "./translate";
 
 describe("選択肢", () => {
@@ -151,5 +151,15 @@ describe("mainLang", () => {
     expect(mainLang(["a".repeat(40), "b".repeat(30), "c".repeat(50)], ["en", "fr", "en"])).toBe("en");
     expect(mainLang(["a".repeat(40)], [""])).toBe("");
     expect(mainLang(["a".repeat(40)], ["en&x=1"])).toBe("");
+  });
+});
+
+describe("浮かぶ翻訳ボタンの文字", () => {
+  it("日本語は「あA」・ラテン文字の言語は「Aあ」・全言語に2文字ある", () => {
+    expect(translateIconText("ja")).toBe("あA");
+    expect(translateIconText("en")).toBe("Aあ");
+    expect(translateIconText("zh-Hant")).toBe("文A");
+    expect(translateIconText("uk")).toBe("ЇA");
+    for (const l of TRANSLATE_LANGS) expect([...translateIconText(l.value)]).toHaveLength(2);
   });
 });

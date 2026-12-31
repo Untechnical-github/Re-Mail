@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type Mou
 import {
   alreadyInLang, countChars, nowrapRuns, planTranslation, resolveTranslateLang, MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS,
   TRANSLATE_FAILED, TRANSLATE_MAIL_LIMIT, TRANSLATE_MONTH_LIMIT,
+  translateIconText,
 } from "../lib/translate";
 import { gateStats } from "../lib/requestGate";
 
@@ -139,7 +140,7 @@ export function TranslateControl({ tkey, texts, lang, auto, watch = true, classN
     if (original.has(tkey)) original.delete(tkey); else original.add(tkey);
     notify(tkey);
   };
-  if (floating) return <FloatingTranslate ref={ref} className={className} entry={entry} showOriginal={showOriginal} auto={auto} onToggle={toggle} onRun={() => requestTranslation(tkey, texts, lang, true)} />;
+  if (floating) return <FloatingTranslate ref={ref} className={className} lang={lang} entry={entry} showOriginal={showOriginal} auto={auto} onToggle={toggle} onRun={() => requestTranslation(tkey, texts, lang, true)} />;
   const btn = inline ? "text-sm underline opacity-80" : "text-xs font-bold text-fg-3 hover:text-fg underline";
   const note = inline ? "text-sm opacity-80" : "text-xs";
   let body: ReactNode = null;
@@ -162,25 +163,25 @@ export function TranslateControl({ tkey, texts, lang, auto, watch = true, classN
 }
 
 // メールの画面の右下に浮かぶ丸いアイコンだけのボタン（文字は出さない）。訳を出している間は色付き・原文は通常・翻訳中は回る・失敗は押して取り直す
-const GLOBE = <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" /></svg>;
-function FloatingTranslate({ ref, className, entry, showOriginal, auto, onToggle, onRun }: {
-  ref: Ref<HTMLDivElement>; className: string; entry: Entry | undefined; showOriginal: boolean; auto: boolean; onToggle: (e: MouseEvent) => void; onRun: () => void;
+const langIcon = (lang: string) => <span aria-hidden="true" className="text-sm font-semibold leading-none tracking-tight">{translateIconText(lang)}</span>;
+function FloatingTranslate({ ref, className, lang, entry, showOriginal, auto, onToggle, onRun }: {
+  ref: Ref<HTMLDivElement>; className: string; lang: string; entry: Entry | undefined; showOriginal: boolean; auto: boolean; onToggle: (e: MouseEvent) => void; onRun: () => void;
 }) {
   const base = "pointer-events-auto inline-flex items-center justify-center w-10 h-10 pointer-coarse:w-tap pointer-coarse:h-tap rounded-full border border-line bg-glass backdrop-blur-md shadow-pop transition disabled:opacity-40";
   let button: ReactNode = null;
   let note: string | null = null;
   const run = (e: MouseEvent) => { e.stopPropagation(); onRun(); };
   if (entry?.status === "done") {
-    if (entry.texts) button = <button type="button" aria-label={showOriginal ? "翻訳" : "原文"} aria-pressed={!showOriginal} onClick={onToggle} className={`${base} ${showOriginal ? "text-muted hover:text-fg" : "text-primary border-primary"}`}>{GLOBE}</button>;
+    if (entry.texts) button = <button type="button" aria-label={showOriginal ? "翻訳" : "原文"} aria-pressed={!showOriginal} onClick={onToggle} className={`${base} ${showOriginal ? "text-muted hover:text-fg" : "text-primary border-primary"}`}>{langIcon(lang)}</button>;
   } else if (entry?.status === "loading") {
     button = <span role="status" aria-label="翻訳中" className={`${base} text-primary`}><span className="w-4 h-4 border-2 border-line-strong border-t-primary rounded-full animate-spin" /></span>;
   } else if (entry?.status === "error") {
     note = entry.message;
     button = entry.retry
-      ? <button type="button" aria-label="再試行" onClick={run} className={`${base} text-danger-fg`}>{GLOBE}</button>
-      : <span className={`${base} text-danger-fg`}>{GLOBE}</span>;
+      ? <button type="button" aria-label="再試行" onClick={run} className={`${base} text-danger-fg`}>{langIcon(lang)}</button>
+      : <span className={`${base} text-danger-fg`}>{langIcon(lang)}</span>;
   } else if (!auto) {
-    button = <button type="button" aria-label="翻訳" onClick={run} className={`${base} text-muted hover:text-fg`}>{GLOBE}</button>;
+    button = <button type="button" aria-label="翻訳" onClick={run} className={`${base} text-muted hover:text-fg`}>{langIcon(lang)}</button>;
   }
   // 取る前の目印は高さ1px（高さ0だと「画面に入った」と判定されないブラウザがある）
   return (
