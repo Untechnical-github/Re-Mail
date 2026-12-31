@@ -18,6 +18,8 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "Re:Mail",
   appleWebApp: { capable: true, title: "Re:Mail", statusBarStyle: "black-translucent" },
+  // ブラウザの翻訳（Chrome など）をさせない（下の translate="no" と同じ。README §13.21）
+  other: { google: "notranslate" },
 };
 
 export default function RootLayout({
@@ -26,7 +28,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="ja">
+    // translate="no"：英語のメールが並ぶチャットでブラウザがページを英語と見て訳すと、React の文字が書き換わって、
+    // アプリの翻訳の「原文」を押しても戻らず、訳されて見えるのに「原文」が出ない（2026-12-31 本人報告）。翻訳はアプリの翻訳だけにする
+    <html lang="ja" translate="no">
       <body>
         <Providers>{children}</Providers>
       </body>

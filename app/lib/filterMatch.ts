@@ -175,7 +175,7 @@ export function matchesOwnAddressCondition(criteria: Pick<FilterCriteria, "ownAd
   return list.some(a => a.trim().toLowerCase() === own);
 }
 
-// 受け取ったアドレスの条件のうち、今のアカウントの自分のアドレスに無いもの（画面に「見つからないアドレス」と出す）
+// 受け取ったアドレスの条件のうち、今のアカウントの自分のアドレスに無いもの（選択肢に残して外せるようにする）
 export function missingOwnAddresses(criteria: Pick<FilterCriteria, "ownAddresses">, known: string[]): string[] {
   const set = new Set(known.map(a => a.trim().toLowerCase()));
   return (Array.isArray(criteria.ownAddresses) ? criteria.ownAddresses : []).filter(a => typeof a === "string" && !set.has(a.trim().toLowerCase()));

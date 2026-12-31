@@ -7,7 +7,7 @@ import type { GmailSettingsLoad, GmailSettingsSaveResult } from "../../hooks/use
 import type { SendAsInfo } from "../../lib/replyCompose";
 import {
   type VacationSettings, SIGNATURE_MAX, DISPLAY_NAME_MAX, VACATION_SUBJECT_MAX, VACATION_BODY_MAX,
-  signatureToText, textToSignatureHtml, signatureHasFormatting, signatureFits, vacationToGmail,
+  signatureToText, textToSignatureHtml, signatureFits, vacationToGmail,
   dateInputToStart, dateInputToEnd, startToDateInput, endToDateInput,
 } from "../../lib/gmailSettings";
 
@@ -68,14 +68,12 @@ function SendAsForm({ app, account, sendAs, onBack }: { app: MailAppHook; accoun
       <SettingsGroup>
         {sendAs.map(s => {
           const d = draftOf(s);
-          const sigChanged = d.sig !== savedOf(s).sig;
           const set = (patch: Partial<SendAsDraft>) => setDrafts(prev => ({ ...prev, [s.sendAsEmail]: { ...d, ...patch } }));
           return (
             <div key={s.sendAsEmail} className={pad}>
               <div className={`${FIELD_LABEL} break-all`}>{s.sendAsEmail}</div>
               <input value={d.name} maxLength={DISPLAY_NAME_MAX} onChange={e => set({ name: e.target.value })} placeholder="名前" className={`${FIELD_INPUT} mb-2`} />
               <textarea value={d.sig} maxLength={SIGNATURE_MAX} rows={3} onChange={e => set({ sig: e.target.value })} placeholder="署名" className={`${FIELD_AREA} resize-y`} />
-              {sigChanged && signatureHasFormatting(s.signature) && <div className="text-xs text-pin mt-1">保存すると署名のリンク・画像・書式が外れます</div>}
               {errors[s.sendAsEmail] && <div className={FIELD_ERROR}>{errors[s.sendAsEmail]}</div>}
             </div>
           );

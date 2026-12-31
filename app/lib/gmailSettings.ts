@@ -151,8 +151,3 @@ export function textToSignatureHtml(text: string): string {
 }
 // 入力欄の署名が、保存する形（HTML）で上限に収まるか（収まらなければ保存ボタンを押せなくする。2026-12-28 本人指示）
 export const signatureFits = (text: string): boolean => textToSignatureHtml(text).length <= SIGNATURE_MAX;
-// 署名に、文字にすると消える書式（リンク・画像・文字の飾り）が入っているか。入っていれば、文字で書き換えると書式が外れる
-export function signatureHasFormatting(html: string | undefined): boolean {
-  if (!html?.trim()) return false;
-  return /<(a|img|b|strong|i|em|u|s|font|span|table|ul|ol|blockquote|h[1-6])\b|style\s*=/i.test(html.slice(0, SIGNATURE_MAX * 4));
-}

@@ -431,7 +431,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
               {(addressOptions.length >= 2 || ownAddrFilter.length > 0) && (
                 <PickField label="アドレス" value={pickSummary(addrPick, addressOptions, a => a)} >
                   <CheckList label="アドレス" picked={addrPick ?? addressOptions} onToggle={toggleAddress}
-                    options={addressOptions.map(a => ({ value: a, label: missing.includes(a) ? <>{a}<span className="block text-[11px] text-danger-fg">見つからないアドレス</span></> : a }))} />
+                    options={addressOptions.map(a => ({ value: a, label: a }))} />
                 </PickField>
               )}
               {/* 方向・期間・添付の種類は検索画面と同じ部品・並び（Gmail の from:me・after: / before:・filename:） */}

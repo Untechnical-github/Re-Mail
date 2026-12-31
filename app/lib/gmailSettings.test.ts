@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  vacationFromGmail, vacationToGmail, parseVacationInput, parseSendAsPatch, signatureToText, textToSignatureHtml, signatureHasFormatting, signatureFits,
+  vacationFromGmail, vacationToGmail, parseVacationInput, parseSendAsPatch, signatureToText, textToSignatureHtml, signatureFits,
   dateInputToStart, dateInputToEnd, startToDateInput, endToDateInput,
   VACATION_SUBJECT_MAX, VACATION_BODY_MAX, SIGNATURE_MAX, DISPLAY_NAME_MAX, type VacationSettings,
 } from "./gmailSettings";
@@ -94,11 +94,5 @@ describe("差出人の名前と署名", () => {
     expect(textToSignatureHtml("\n\n")).toBe("");
     expect(signatureToText(textToSignatureHtml("山田\n<b>"))).toBe("山田\n<b>");
     expect(textToSignatureHtml("<script>")).not.toContain("<script>");
-  });
-  it("書式つきの署名を見分ける", () => {
-    expect(signatureHasFormatting('<a href="https://example.com">x</a>')).toBe(true);
-    expect(signatureHasFormatting('<div style="color:red">x</div>')).toBe(true);
-    expect(signatureHasFormatting("<div>x</div><br>")).toBe(false);
-    expect(signatureHasFormatting("")).toBe(false);
   });
 });
