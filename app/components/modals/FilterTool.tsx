@@ -409,7 +409,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                       </IconAction>
                     )}
                   </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
+                  <div className="mt-4 space-y-4">
                     <PickField label="対象" value={TEXT_FIELD_LABELS[rule.field]}>
                       {(close) => <RadioGroup label="対象" value={rule.field} options={fieldOptions(rule.field).map(f => ({ value: f, label: TEXT_FIELD_LABELS[f] }))}
                         onChange={(f) => { updateRule(i, { field: f }); close(); }} />}
@@ -427,6 +427,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                 className="w-full min-h-12 rounded-full bg-sunken text-fg-2 text-2xl leading-none flex items-center justify-center transition hover:bg-hover disabled:opacity-40 disabled:pointer-events-none">
                 <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
               </button>
+              <div className="border-t border-line" />
               {/* アドレス（受け取ったアドレス。検索の「アドレス」と同じ∨。自分のアドレスが2つ以上あるか、もう指定してあるときだけ） */}
               {(addressOptions.length >= 2 || ownAddrFilter.length > 0) && (
                 <PickField label="アドレス" value={pickSummary(addrPick, addressOptions, a => a)} >

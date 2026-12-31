@@ -795,7 +795,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
               その下に条件を見出し＋∨[値] で並べる（2026-12-16） */}
           <div className="px-3 pt-2 pb-4 space-y-4">
             <SearchKeywordBlock keyword={keyword} onKeyword={setKeyword} targetPick={targetPick} onTargetPick={setTargetPick} mode={mode} onMode={setMode} inputRef={inputRef} onEnter={() => { void runSearch(); }} />
-
+            <div className="border-t border-line" />
             {addressOptions.length > 1 && (
               <PickField label="アドレス" value={pickSummary(addrPick, addressValues, a => a)}>
                 {/* 長いアドレスも読めるよう、1行に1つ・折り返して出す（2026-12-16） */}

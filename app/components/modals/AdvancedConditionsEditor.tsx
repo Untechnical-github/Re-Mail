@@ -84,7 +84,7 @@ export function SearchKeywordBlock({ keyword, onKeyword, targetPick, onTargetPic
       <input ref={inputRef} type="text" enterKeyHint="search" value={keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => onKeyword(e.target.value)}
         onKeyDown={onEnter ? (e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } } : undefined}
         placeholder="キーワード" aria-label="キーワード" className={FIELD_INPUT} />
-      <div className="mt-2 grid grid-cols-2 gap-2">
+      <div className="mt-4 space-y-4">
         <PickField label="対象" value={pickSummary(targetPick, targetChoices, t => SEARCH_TARGET_LABELS[t])} >
           <CheckList label="対象" options={targetChoices.map(t => ({ value: t, label: SEARCH_TARGET_LABELS[t] }))} picked={targets} onToggle={(t) => onTargetPick(togglePick(targetPick, targetChoices, t))} />
         </PickField>
@@ -168,6 +168,7 @@ export function TabConditionForm({ value, onChange, ownAddressOptions }: {
         onKeyword={(keyword) => putKeyword({ keyword, targets: targetPick, mode: k?.mode || "contains" })}
         onTargetPick={(targets) => putKeyword({ keyword: k?.keyword || "", targets, mode: k?.mode || "contains" })}
         onMode={(mode) => putKeyword({ keyword: k?.keyword || "", targets: targetPick, mode })} />
+      <div className="border-t border-line" />
       {own.length > 1 && (
         <PickField label="アドレス" value={pickSummary(ownPick, own, a => a)}>
           <CheckList label="アドレス" picked={pickedOf(ownPick, own)} onToggle={(a) => { const p = togglePick(ownPick, own, a); const { ownAddresses: _o, ...rest } = value; onChange(p ? { ...rest, ownAddresses: p } : rest); // eslint-disable-line @typescript-eslint/no-unused-vars -- 置き換える
