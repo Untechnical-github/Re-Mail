@@ -113,9 +113,10 @@ export function sanitizePlusTag(input: string, maxTag: number): string {
 
 // 差出人に指定するプラスエイリアスの確かめ。ログイン中のアカウント（accounts）の主アドレスのプラスエイリアスだけ受け付け、アカウントはアドレスから決まる。
 // 画面は固定部分（主アドレスの「ローカル部+」「@ドメイン」）と使える文字だけのタグから組むので、プラスエイリアスでない形は届かず、その文は出さない
-// （以前の「このアドレスは既に追加済みです」「このアドレスは使えません」「メールアドレスの形になっていません」は、入力が整えられて表示されないため廃止。2026-12-31 本人指示）
+// （以前の「このアドレスは既に追加済みです」「このアドレスは使えません」は表示されないため廃止。2026-12-31 本人指示の総ざらい）
 export function checkPlusAlias(input: string, accounts: string[]): { ok: true; address: string; account: string } | { ok: false; reason: string } {
   const address = normalizeAddress(input);
+  if (!isValidOwnAddress(address)) return { ok: false, reason: "メールアドレスの形になっていません" };
   const account = accounts.find(a => isPlusAliasOf(address, a));
   return account ? { ok: true, address, account } : { ok: false, reason: "" };
 }

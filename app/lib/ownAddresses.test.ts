@@ -191,8 +191,8 @@ describe("checkPlusAlias（差出人に指定するプラスエイリアス）",
       expect(checkPlusAlias(bad, accounts).ok).toBe(false);
     }
   });
-  it("形の違う入力もプラスエイリアスでないアドレス（画面からは届かない）も文を出さない", () => {
-    expect(checkPlusAlias("me+shop@", accounts)).toEqual({ ok: false, reason: "" });
+  it("形の違う入力だけ文を出し、プラスエイリアスでないアドレス（画面からは届かない）は文を出さない", () => {
+    expect(checkPlusAlias("me+shop@", accounts)).toEqual({ ok: false, reason: "メールアドレスの形になっていません" });
     expect(checkPlusAlias("me@example.com", accounts)).toEqual({ ok: false, reason: "" });
     expect(checkPlusAlias("other@example.com", accounts)).toEqual({ ok: false, reason: "" });
   });
