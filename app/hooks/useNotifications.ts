@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Session } from "next-auth";
 import { logWarn } from "../lib/safeLog";
 import {
-  NOTIFY_ACCOUNTS_KEY, NOTIFY_ENABLED_KEY, applicationServerKey, effectiveNotifyAccounts, notifyStatus, onlyLoggedIn, readNotifyAccounts, readNotifyEnabled, toggleNotifyAccount, type NotifyStatus,
+  NOTIFY_ACCOUNTS_KEY, NOTIFY_CHANGE_FAILED, NOTIFY_ENABLED_KEY, applicationServerKey, effectiveNotifyAccounts, notifyStatus, onlyLoggedIn, readNotifyAccounts, readNotifyEnabled, toggleNotifyAccount, type NotifyStatus,
 } from "../lib/notifyClient";
 
 type Env = { hasPush: boolean; hasNotification: boolean; isIos: boolean; standalone: boolean };
@@ -88,7 +88,7 @@ export function useNotifications({ session, loggedInAccounts, ready }: { session
     if (!res.ok) { logWarn("notify.subscribe", { status: res.status }); return false; }
     setSubscribed(true);
     const data = (await res.json().catch(() => null)) as { failed?: number } | null;
-    if (data?.failed) setError("一部のアカウントで通知の登録に失敗しました");
+    if (data?.failed) setError(NOTIFY_CHANGE_FAILED);
     return true;
   };
 
@@ -124,7 +124,7 @@ export function useNotifications({ session, loggedInAccounts, ready }: { session
       else if (on) setError(permissionMessage());
     } catch (e) {
       logWarn("notify.toggle", {}, e);
-      setError("通知の設定の変更に失敗しました");
+      setError(NOTIFY_CHANGE_FAILED);
     } finally {
       setBusy(false);
     }
@@ -139,14 +139,14 @@ export function useNotifications({ session, loggedInAccounts, ready }: { session
       else if (on) setError(permissionMessage());
     } catch (e) {
       logWarn("notify.enabled", {}, e);
-      setError("通知の設定の変更に失敗しました");
+      setError(NOTIFY_CHANGE_FAILED);
     } finally {
       setBusy(false);
     }
   };
   const permissionMessage = () => (typeof Notification !== "undefined" && Notification.permission === "denied"
     ? "通知が拒否されています"
-    : "通知をオンにするのに失敗しました");
+    : NOTIFY_CHANGE_FAILED);
 
   // この端末の通知をすべて止める（ログアウトのとき・設定画面）。失敗しても続ける
   const disableOnDevice = async () => {

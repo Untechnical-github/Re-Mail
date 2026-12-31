@@ -148,7 +148,7 @@ function ContactGroupEditModal({ app, account, group, onClose }: { app: MailAppH
     }
     if (groupId && changes.add.length + changes.remove.length + changes.addAddresses.length > 0) {
       const r = await app.actions.modifyContactMembers(account, groupId, changes.add, changes.remove, changes.addAddresses);
-      if (!r.ok) { setBusy(false); setError(!group ? `ラベルは作りましたが、${r.message}` : nameChanged ? `名前は変わりましたが、${r.message}` : r.message); return; }
+      if (!r.ok) { setBusy(false); setError((!group || nameChanged) && r.message ? "メンバーの変更に失敗しました" : r.message); return; }
       if (r.addFailed) app.actions.showErrorToast(`${r.addFailed}人の追加に失敗しました`);
       if (r.removeFailed) app.actions.showErrorToast(`${r.removeFailed}人の削除に失敗しました`);
     }

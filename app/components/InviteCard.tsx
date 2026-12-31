@@ -108,9 +108,11 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
   useLoadWhenVisible(ref, email.invite === "file", () => { void loadInviteState(account, email); }, `${account} ${email.id}`);
 
   if (!invite) {
-    // 添付の招待を読めなかったときだけ知らせる（読み込み中・カードを出さない形のときは何も出さない）
-    if (file && (file.status === "error" || file.status === "apiDisabled")) {
-      return <div ref={ref} className={className}>{file.status === "apiDisabled" ? <span className="text-xs text-faint">{CALENDAR_UNAVAILABLE}</span> : <LoadFailed target="予定" onRetry={() => { void loadInviteState(account, email, true); }} />}</div>;
+    // 添付の招待を読めなかったときだけ知らせる（読み込み中・カードを出さない形のときは何も出さない）。
+    // ログイン切れ・権限なしは「再試行」を押したらログイン画面（読んだだけでは出さない。README §13.20）
+    if (file && file.status !== "loading" && file.status !== "ok") {
+      const login = file.status === "scope" || file.status === "reauth";
+      return <div ref={ref} className={className}>{file.status === "apiDisabled" ? <span className="text-xs text-faint">{CALENDAR_UNAVAILABLE}</span> : <LoadFailed target="予定" onRetry={() => { if (login) app.actions.requestRelogin(account, file.status === "scope" ? "scope" : "expired"); else void loadInviteState(account, email, true); }} />}</div>;
     }
     return <div ref={ref} />;
   }
@@ -180,6 +182,10 @@ function InviteBody({ app, email, account, mine, invite, className = "" }: { app
   const state = st?.state;
   // 回答できるのは、カレンダーの予定に自分がいる（無ければ招待から作れる）とき
   const canAnswer = showAnswers && invite.answerable && st?.status === "ok" && !!state && (state.found ? state.invited : invite.importable);
+  // ログイン切れ・権限なし：ボタンは押せるままにし、押したらログイン画面（カードが画面に入っただけでは出さない。2026-12-31 本人報告）
+  const loginNeeded = st?.status === "scope" || st?.status === "reauth";
+  const relogin = () => app.actions.requestRelogin(account, st?.status === "scope" ? "scope" : "expired");
+  const answerOpen = canAnswer || (loginNeeded && invite.answerable);
   const busyAnswer = ANSWERS.find(a => a.value === st?.busy)?.value;
   const current = busyAnswer || (state?.found ? state.response : undefined);
   const loaded = st?.status === "ok" && !!state;
@@ -221,14 +227,14 @@ function InviteBody({ app, email, account, mine, invite, className = "" }: { app
       {showAnswers && (
         <div className="flex gap-2 mt-3" role="group" aria-label="出欠">
           {ANSWERS.map(a => (
-            <button key={a.value} type="button" aria-pressed={current === a.value} disabled={!canAnswer || !!st?.busy}
+            <button key={a.value} type="button" aria-pressed={current === a.value} disabled={!answerOpen || !!st?.busy}
               className={`${segmentClass(current === a.value)} disabled:opacity-40`}
-              onClick={(e) => { e.stopPropagation(); if (canAnswer && current !== a.value) void app.actions.respondInvite(account, email, invite, a.value); }}>
+              onClick={(e) => { e.stopPropagation(); if (loginNeeded) relogin(); else if (canAnswer && current !== a.value) void app.actions.respondInvite(account, email, invite, a.value); }}>
               {a.label}
             </button>
           ))}
-          <IconButton label="その他の返信" disabled={!canAnswer || !!st?.busy} className="disabled:opacity-40"
-            onClick={(e) => { e.stopPropagation(); setReplyOpen(true); }}>
+          <IconButton label="その他の返信" disabled={!answerOpen || !!st?.busy} className="disabled:opacity-40"
+            onClick={(e) => { e.stopPropagation(); if (loginNeeded) relogin(); else setReplyOpen(true); }}>
             <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="currentColor"><circle cx="4" cy="10" r="1.6" /><circle cx="10" cy="10" r="1.6" /><circle cx="16" cy="10" r="1.6" /></svg>
           </IconButton>
         </div>
@@ -242,8 +248,8 @@ function InviteBody({ app, email, account, mine, invite, className = "" }: { app
       {guestsOpen && <InviteGuestsSheet onClose={() => setGuestsOpen(false)} onAdd={(emails) => app.actions.inviteGuests(account, email, invite, emails)} />}
       {showAdd && (
         <div className="mt-2">
-          <Button size="sm" variant="secondary" disabled={!loaded || !!state?.found || !!st?.busy}
-            onClick={(e) => { e.stopPropagation(); void app.actions.addInviteToCalendar(account, email, invite); }}>
+          <Button size="sm" variant="secondary" disabled={(!loaded && !loginNeeded) || !!state?.found || !!st?.busy}
+            onClick={(e) => { e.stopPropagation(); if (loginNeeded) relogin(); else void app.actions.addInviteToCalendar(account, email, invite); }}>
             {state?.found ? "追加済み" : "カレンダーに追加"}
           </Button>
         </div>

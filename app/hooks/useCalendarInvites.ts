@@ -1,9 +1,10 @@
 // 招待メールの予定のカード（README §13.20。2026-12-31）。自分の回答（はい・いいえ・未定）・ゲスト・その日の予定表を Google カレンダーから読み、押したら書く
 // （メモ・この予定のみ・新しい時間の提案・提案の承諾と拒否・ただの予定の追加も）。
 // 読むのはカードが画面に入ったときだけ（InviteCard.tsx）で、同じ予定（アカウント・UID・回）はページを読み直すまで読み直さない。
-// 値はメモリにだけ持つ（Google カレンダーが正。端末にも D1 にも置かない）。権限（calendar.events）に同意する前のアカウントは
-// "scope" にして再ログインを促し、ほかの機能・ほかのアカウントは止めない。予定表のほかのカレンダー（calendar.readonly）に同意する前のアカウントは
-// 主カレンダーだけの予定表を出し、再ログインを促す（1度だけ）。回答の書き込みは送り直さない（失敗はトーストの「再試行」で）
+// 値はメモリにだけ持つ（Google カレンダーが正。端末にも D1 にも置かない）。権限（calendar.events）に同意する前・ログイン切れのアカウントは
+// "scope" / "reauth" にし、カードのボタンを押したときだけログイン画面を出す（読んだだけでは出さない。チャットを開いた瞬間にログイン画面へ
+// 切り替わっていた。2026-12-31 本人報告）。予定表のほかのカレンダー（calendar.readonly）に同意する前のアカウントは主カレンダーだけの予定表を出す。
+// ほかの機能・ほかのアカウントは止めない。回答の書き込みは送り直さない（失敗はトーストの「再試行」で）
 import { useRef, useState } from "react";
 import type { Email } from "../types/email";
 import { gatedFetch } from "../lib/requestGate";
@@ -32,8 +33,8 @@ export const inviteStateKey = (account: string, invite: CalendarInvite) => `${ac
 export const fileInviteKey = (account: string, messageId: string) => `${account.toLowerCase()} ${messageId}`;
 
 export function useCalendarInvites({ onRelogin, showErrorToast }: {
-  // auto：裏の読み込みで分かった（同じアカウント・理由につき1度だけ出す）。押した回答で断られたときは毎回出す（README §7.8）
-  onRelogin: (account: string, reason: "expired" | "scope", auto: boolean) => void;
+  // 押した操作で断られたときだけ呼ぶ（毎回出す。README §7.8）
+  onRelogin: (account: string, reason: "expired" | "scope") => void;
   showErrorToast: (message: string, onRetry?: () => void) => void;
 }) {
   const [inviteStates, setInviteStates] = useState<Record<string, InviteCardState>>({});
@@ -50,12 +51,10 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
       return { ok: false, status: 0, data: null };
     }
   };
-  const noteAuth = (account: string, r: ApiResult, auto: boolean) => {
+  const noteAuth = (account: string, r: ApiResult) => {
     const st = statusOf(r);
-    if (st === "scope" || st === "reauth") onRelogin(account, st === "scope" ? "scope" : "expired", auto);
+    if (st === "scope" || st === "reauth") onRelogin(account, st === "scope" ? "scope" : "expired");
   };
-  // 予定表のほかのカレンダーを読む権限が無かった（主カレンダーだけで出す）
-  const noteListScope = (account: string, r: ApiResult) => { if (r.data?.calendarListScope === false) onRelogin(account, "scope", true); };
   const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } };
   const setState = (key: string, f: (prev: InviteCardState | undefined) => InviteCardState) => setInviteStates(prev => ({ ...prev, [key]: f(prev[key]) }));
   const readState = readInviteState;
@@ -72,11 +71,9 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
       const r = await call(`/api/calendar?messageId=${encodeURIComponent(email.id)}&tz=${encodeURIComponent(tz())}&accountEmail=${encodeURIComponent(account)}`);
       if (!r.ok) {
         logWarn("calendar.invite.load", { status: r.status });
-        noteAuth(account, r, true);
         setFileInvites(prev => ({ ...prev, [fk]: { status: statusOf(r), invite: prev[fk]?.invite } }));
         return;
       }
-      noteListScope(account, r);
       const invite = r.data?.invite === null ? null : readInvite(r.data?.invite);
       setFileInvites(prev => ({ ...prev, [fk]: { status: "ok", invite } }));
       const state = readState(r.data?.state);
@@ -98,9 +95,8 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
     const cs = start ? `&cs=${encodeURIComponent(start)}&tz=${encodeURIComponent(tz())}${inv.method === "COUNTER" ? "&counter=1" : ""}` : "";
     const r = await call(`/api/calendar?messageId=${encodeURIComponent(email.id)}&uid=${encodeURIComponent(inv.uid)}${rid ? `&rid=${encodeURIComponent(rid)}` : ""}${cs}&accountEmail=${encodeURIComponent(account)}`);
     const state = r.ok ? readState(r.data?.state) : undefined;
-    if (state) { noteListScope(account, r); setState(key, () => ({ status: "ok", state })); return; }
+    if (state) { setState(key, () => ({ status: "ok", state })); return; }
     logWarn("calendar.state.load", { status: r.status });
-    noteAuth(account, r, true);
     setState(key, prev => ({ state: prev?.state, status: statusOf(r) }));
   };
 
@@ -118,7 +114,7 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
       return true;
     }
     logWarn("calendar.write", { status: r.status });
-    noteAuth(account, r, false);
+    noteAuth(account, r);
     const st = statusOf(r);
     const error = String(r.data?.error ?? "");
     setState(key, prev => ({

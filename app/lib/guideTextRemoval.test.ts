@@ -43,7 +43,7 @@ describe("宛先の種類", () => {
 describe("エラー文は必要最低限", () => {
   it("通知の使えない理由は、次の行動の案内・括弧書きを付けない", () => {
     for (const [k, v] of Object.entries(NOTIFY_STATUS_TEXT)) {
-      if (k === "ready") { expect(v).toBe(""); continue; }
+      if (k === "ready" || k === "not-configured") { expect(v).toBe(""); continue; }
       expect(v).not.toMatch(/[（(。]|してください/);
     }
   });

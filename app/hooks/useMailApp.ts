@@ -1010,7 +1010,7 @@ export function useMailApp() {
   // Google コンタクトのラベル（グループとして使う。設定・作成画面・宛先の画面を開いたときだけ読む。useContactGroups.ts）
   const contactGroups = useContactGroups({ session, onRelogin: (a, r) => { void requestRelogin(a, r, { auto: true }); } });
   // 招待メールの予定のカードの回答（カードが画面に入ったときだけ読む。useCalendarInvites.ts）。
-  const calendarInvites = useCalendarInvites({ onRelogin: (a, r, auto) => { void requestRelogin(a, r, { auto }); }, showErrorToast });
+  const calendarInvites = useCalendarInvites({ onRelogin: (a, r) => { void requestRelogin(a, r); }, showErrorToast });
   // 裏の読み込み（フィルター・ラベル・コンタクトのラベル・Gmail の設定）でログイン切れ・権限なしと分かったら、ログイン画面で案内する（1度だけ）
   useEffect(() => {
     const lists: Record<string, { status: string }>[] = [filtersByAccount, labelsByAccount, contactGroups.contactGroupsByAccount, gmailSettings.vacationByAccount];

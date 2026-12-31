@@ -49,10 +49,14 @@ export function notifyStatus(env: {
 export const NOTIFY_STATUS_TEXT: Record<NotifyStatus, string> = {
   unsupported: "このブラウザでは通知を使えません",
   "ios-install": "ホーム画面に追加すると通知を使えます",
-  "not-configured": "通知の準備ができていません",
+  // サーバーの設定が無いときは文を出さない（トグルを押せないだけ。2026-12-31 本人指示）
+  "not-configured": "",
   denied: "通知が拒否されています",
   ready: "",
 };
+
+// 通知の登録・オン／オフの失敗（一部のアカウントだけ・許可が取れなかったときも同じ文。2026-12-31 本人指示）
+export const NOTIFY_CHANGE_FAILED = "通知設定の変更に失敗しました";
 
 // VAPID の公開鍵（base64url）を、PushManager.subscribe の applicationServerKey の形にする
 export function applicationServerKey(publicKey: string): Uint8Array<ArrayBuffer> {
