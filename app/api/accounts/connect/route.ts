@@ -21,6 +21,15 @@ export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get("code");
   const redirectUri = `${request.nextUrl.origin}/api/accounts/connect`;
 
+  // Googleの同意画面で断られたとき（error=access_denied）は、再度Googleへ送らず何も出さずにトップへ戻す。
+  // それ以外のerrorは同意後の失敗と同じ扱い
+  const oauthError = request.nextUrl.searchParams.get("error");
+  if (oauthError) {
+    const res = NextResponse.redirect(new URL(oauthError === "access_denied" ? "/" : "/?accountLinkError=1", request.url));
+    res.cookies.delete(STATE_COOKIE);
+    return res;
+  }
+
   if (!code) {
     // ①: Googleの同意画面へリダイレクトする。CSRF対策のstateをhttpOnly cookieに保存しておき、
     // コールバック時に一致するか確認する

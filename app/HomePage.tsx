@@ -18,6 +18,7 @@ import { Modals, EmailModal, AttachmentModal, SearchModal } from "./components/M
 import { SettingsModal } from "./components/modals/SettingsModal";
 import { ACTION_BAR_ICON, TrashIcon, WarningIcon } from "./components/ui";
 import { Button, ChoiceMarksContext, Sheet, SheetFooter, SheetPage, Toast } from "./components/kit";
+import { ACCOUNT_LINK_FAILED, readAccountLinkReturn } from "./lib/accountLink";
 import { RETRY } from "./lib/loadRetry";
 import { isInsideComposeKeepOpen } from "./lib/composeKeepOpen";
 import { showsChoiceMarks } from "./lib/uiKit";
@@ -41,6 +42,15 @@ export default function Home() {
     if (!url.searchParams.has(LOGIN_ERROR_PARAM)) return;
     url.searchParams.delete(LOGIN_ERROR_PARAM);
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, []);
+  // アカウント追加から戻ったときの印は1回だけ読んで外す。失敗のときだけ通知（成功は画面で見えるので出さない）
+  const showErrorToastRef = useRef(actions.showErrorToast);
+  useEffect(() => { showErrorToastRef.current = actions.showErrorToast; });
+  useEffect(() => {
+    const r = readAccountLinkReturn(window.location.search);
+    if (!r) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + r.rest + window.location.hash);
+    if (r.failed) showErrorToastRef.current(ACCOUNT_LINK_FAILED);
   }, []);
   const signedIn = !!auth.session && auth.session.error !== "RefreshAccessTokenError";
   if (signedIn && reloginFlag) setReloginFlag(null);

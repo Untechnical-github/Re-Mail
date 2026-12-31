@@ -304,7 +304,7 @@ PC でも、行にホバーしたときのアーカイブ・既読／未読の�
 - NextAuth とは別系統の OAuth。1つのエンドポイントが「Google へのリダイレクト」と「コールバックでのトークン交換」を兼ねる。ログインしていなければ `/` に戻す。
   1. `code` が無いリクエスト：ランダムな `state` を作り、Cookie `remail_link_state`（httpOnly・secure・SameSite=Lax・有効600秒・path はこのエンドポイント）に入れて、`https://accounts.google.com/o/oauth2/v2/auth` へリダイレクトする。パラメータは `scope=GOOGLE_OAUTH_SCOPE`、`access_type=offline`、`prompt=consent select_account`（リフレッシュトークンを毎回確実に受け取るため）、`redirect_uri=<origin>/api/accounts/connect`。
   2. コールバック：`state` を Cookie と照らし合わせる（合わなければ `/?accountLinkError=state_mismatch`）。`code` をトークンに替え、`https://www.googleapis.com/oauth2/v2/userinfo` でアドレス・名前・画像を取る。リフレッシュトークンが無ければ `/?accountLinkError=no_refresh_token`、そのほかの失敗は `/?accountLinkError=1`。成功したら `saveLinkedAccount` で保存して `/?accountLinked=<アドレス>` へ戻す。
-  3. 画面は `accountLinked` / `accountLinkError` を読み取ってトーストを出し、URL からパラメータを消す。
+  3. Google の同意画面で断られて `error=access_denied` で戻ったときは、Google へ送り直さず、Cookie を消して何も出さずに `/` へ戻す（ほかの `error` は `/?accountLinkError=1`）。画面（`HomePage.tsx`・`lib/accountLink.ts`）は `accountLinked` / `accountLinkError` を1回だけ読んで URL から消し、`accountLinkError` のときだけエラートースト「アカウントの追加に失敗しました」を出す（成功のトーストは出さない。「再試行」は付けない。再試行は読み込みの失敗だけのもので、もう一度追加を押せば足りるため。2026-12-31 本人指示）。
 - トークンは D1 の `linked_accounts` に**暗号化して**（`encv1:`）保存する。暗号化 Cookie に移す案は**見送った**（理由は §19）。
 - 行のキーにしている自分のアドレス（`user_email`・`account_email`）は `a1:`＋HMAC に置き換える。そのアカウントの元のアドレス（`account_enc`）・表示名（`name`）・プロフィール画像の URL（`picture`）は暗号化して持つ。名前が取れなかったときは、アドレスを名前の代わりにしない（画面にアドレスが2回出るため。名前なしとして扱う）。
 - リフレッシュトークンが失効したら（`invalid_grant` / `invalid_client`）`needs_reauth=1` を立てる。画面は通知文を出さず、ログイン画面で「再ログインが必要です」とだけ案内し（§7.8）、アカウントの一覧には「再ログイン」のボタン（押すとログイン画面）を出す。ほかのアカウントは動き続ける（ルール3-3）。リフレッシュに成功したら `needs_reauth=0` に戻す。

@@ -59,6 +59,6 @@ describe("画面の日本語の文字列の登録簿", () => {
       ariaOnly: ARIA_ONLY.length,
       internal: INTERNAL.length,
       codeTexts: codeTexts.size,
-    }).toEqual({ notices: 122, noticeParts: 160, excluded: 551, ariaOnly: 42, internal: 27, codeTexts: 780 });
+    }).toEqual({ notices: 123, noticeParts: 161, excluded: 551, ariaOnly: 42, internal: 27, codeTexts: 781 });
   });
 });
