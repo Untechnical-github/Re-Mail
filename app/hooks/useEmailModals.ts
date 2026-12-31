@@ -20,7 +20,7 @@ type InlineImageRef = { contentId: string; attachmentId: string; mimeType: strin
 const INLINE_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
 export function useEmailModals({
-  session, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast, loadBodies, isModalOpen, shownEmailId, attachmentShown,
+  session, setEmailModal, setAttachmentModal, showErrorToast, loadBodies, isModalOpen, shownEmailId, attachmentShown,
 }: {
   session: Session | null;
   /** いま開いているメールの ID（閉じた・別のメールに替わったら取り直さない） */
@@ -31,7 +31,6 @@ export function useEmailModals({
   isModalOpen: () => boolean;
   setEmailModal: SetState<EmailModalState>;
   setAttachmentModal: SetState<AttachmentModalState>;
-  setExpandedMsgIds: SetState<string[]>;
   showErrorToast: (message: string, onRetry?: () => void) => void;
   loadBodies: (emails: Email[], opts?: { force?: boolean }) => Promise<{ loaded: Email[]; failed: Email[] }>;
 }) {
@@ -213,9 +212,5 @@ export function useEmailModals({
     setAttachmentModal(null);
   };
 
-  const toggleMsgExpand = (id: string) => {
-    setExpandedMsgIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
-  };
-
-  return { openEmailModal, retryEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal, toggleMsgExpand };
+  return { openEmailModal, retryEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal };
 }

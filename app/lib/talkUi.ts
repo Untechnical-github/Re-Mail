@@ -131,5 +131,5 @@ export function mailExcerpt(email: { snippet?: string; body?: string }, clean: (
   const base = email.snippet ? clean(email.snippet) : (email.body || "");
   if (!base) return "";
   const cut = base.length > EXCERPT_MAX ? base.slice(0, EXCERPT_MAX) : base;
-  return cut.endsWith("…") ? cut : `${cut}…`;
+  return cut.replace(/…+$/, "");
 }

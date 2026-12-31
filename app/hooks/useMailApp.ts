@@ -543,9 +543,6 @@ export function useMailApp() {
   }, [reauthNeededAccounts]);
 
   // メッセージ折りたたみ・モーダル関連
-  // collapseLinesCount: null = 折りたたまない（設定画面から変更予定）
-  const [collapseLinesCount] = useState<number | null>(null);
-  const [expandedMsgIds, setExpandedMsgIds] = useState<string[]>([]);
   // 本文が省略・非表示の設定でも、検索結果から開いたメールは本文を出す（README §14.4）
   const [shownBodyIds, setShownBodyIds] = useState<string[]>([]);
   const [emailModal, setEmailModal] = useState<EmailModalState>(null);
@@ -588,7 +585,6 @@ export function useMailApp() {
 
 
   // チャットを閉じたら展開状態をリセット
-  useEffect(() => { setExpandedMsgIds([]); }, [selectedSender]);
   useEffect(() => { currentNextPageTokensRef.current = currentNextPageTokens; }, [currentNextPageTokens]);
 
   // チャット単位の LRU キャッシュ（チャット切り替え時に復元）
@@ -817,8 +813,8 @@ export function useMailApp() {
   }, [selectedSender, isMobile, activeChatTab]);
 
   // メールの詳細と添付のプレビューのモーダル・メッセージの折りたたみは useEmailModals.ts
-  const { openEmailModal, retryEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal, toggleMsgExpand } = useEmailModals({ session, isModalOpen: () => !!modalRef.current, shownEmailId: () => shownEmailIdRef.current,
-    attachmentShown: (a) => attachmentShownRef.current?.messageId === a.messageId && attachmentShownRef.current?.attachmentId === a.attachmentId, setEmailModal, setAttachmentModal, setExpandedMsgIds, showErrorToast, loadBodies: (emails, opts) => loadBodiesRef.current(emails, opts) });
+  const { openEmailModal, retryEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal } = useEmailModals({ session, isModalOpen: () => !!modalRef.current, shownEmailId: () => shownEmailIdRef.current,
+    attachmentShown: (a) => attachmentShownRef.current?.messageId === a.messageId && attachmentShownRef.current?.attachmentId === a.attachmentId, setEmailModal, setAttachmentModal, showErrorToast, loadBodies: (emails, opts) => loadBodiesRef.current(emails, opts) });
 
   // 本文をまだ取っていないメール（一覧の軽い取得・端末のキャッシュ）の本文を取るのは useBodyLoader.ts
   const { loadBodies } = useBodyLoader({ session, setEmails });
@@ -1518,7 +1514,7 @@ export function useMailApp() {
       revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, vacationByAccount: gmailSettings.vacationByAccount, unconvertibleFilters, labelsByAccount,
       contactGroupsByAccount: contactGroups.contactGroupsByAccount, contactMembers: contactGroups.contactMembers,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
-      collapseLinesCount, expandedMsgIds, shownBodyIds, emailModal, attachmentModal,
+      shownBodyIds, emailModal, attachmentModal,
       replyNotFoundToast, errorToast, errorToastRetry: !!errorToastRetry, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
       recipients: effectiveRecipients, recipientsCustomized, replyOptions, composeDialog, composeActive, sendAsByAccount, senderChoiceList, allSenderChoiceList, sendAsStatus,
       isDraftReady: draftReadyRoom === selectedSender,
@@ -1551,7 +1547,7 @@ export function useMailApp() {
       openChat, handleLoadMoreChats, retryLoadMoreChats, handleLoadMoreMessage, safeBack, backToChatList, exitChat, closeChat, exitAfterAction, enterSelectionMode, executeBatchMove,
 
       setChatCacheLimit,
-      openEmailModal, closeEmailModal, toggleMsgExpand, applyReadToIds, getActionableEmails,
+      openEmailModal, closeEmailModal, applyReadToIds, getActionableEmails,
       openAttachmentModal, retryAttachmentModal, closeAttachmentModal, retryEmailModal,
       openSearchResult, jumpToReplyTarget, createOrOpenChat, deleteChatConfig, forwardMessageTo,
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount, logoutAll,

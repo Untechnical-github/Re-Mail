@@ -700,13 +700,12 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                     const showBoxName = !isCurrentBox;
 
                     const msgIdx = chatEmails.indexOf(email);
-                    // 「メールの本文」が省略：件名と抜粋だけ、非表示：件名だけ（本文と同じ大きさ）。どちらもタップで本文を取ってモーダルで開く（折りたたみは使わない）
+                    // 「メールの本文」が省略：件名と抜粋だけ、非表示：件名だけ（本文と同じ大きさ）。どちらもタップか「もっと見る」で本文を取ってモーダルで開く
                     const bodyMode = mailBodyModeOf(state.commonMailSettings);
                     const bodyRevealed = state.shownBodyIds.includes(email.id); // 検索結果から開いたメールは本文を出す
                     const findMatched = findMatchedIds.has(email.id);
                     const showBody = bodyMode === "show" || bodyRevealed || findMatched || shownByFind;
                     const subjectOnly = bodyMode === "hidden" && !showBody;
-                    const isCollapsed = showBody && !findMatched && state.collapseLinesCount !== null && !state.expandedMsgIds.includes(email.id);
                     // 「返信先」チップ用: このメッセージがどのメッセージへの返信かを解決する
                     const replyTarget = (email.replyToId || email.inReplyTo)
                       ? computed.allUniqueEmails.find((e) => (email.replyToId && e.id === email.replyToId) || (email.inReplyTo && e.messageIdHeader === email.inReplyTo))
@@ -798,9 +797,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                     actions.toggleSelection(email.id);
                                     lastMsgIdxRef.current = msgIdx;
                                   }
-                                } else if (isCollapsed) {
-                                  // 折りたたみ時はまず展開、展開済みならモーダルを開く
-                                  actions.toggleMsgExpand(email.id);
                                 } else {
                                   actions.openEmailModal(email);
                                 }
@@ -810,14 +806,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                               {hasVisibleSubject && !subjectOnly && (
                                 <div className={`font-bold text-[0.8125rem] leading-snug mb-1 ${hasBody ? `pb-1 mb-1.5 border-b ${isMe ? 'border-white/30' : 'border-line'}` : ''} ${isMe ? 'text-white/90' : 'text-fg-2'}`}><HighlightText text={displaySubject} highlight={subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /></div>
                               )}
-                              <div
-                                style={isCollapsed && state.collapseLinesCount ? {
-                                  display: '-webkit-box',
-                                  WebkitLineClamp: state.collapseLinesCount,
-                                  WebkitBoxOrient: 'vertical',
-                                  overflow: 'hidden',
-                                } : undefined}
-                              >
+                              <div>
                                 {subjectOnly ? (
                                   <span>{hasVisibleSubject ? <HighlightText text={displaySubject} highlight={subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /> : "(件名なし)"}</span>
                                 ) : hasVisibleSubject || hasBody ? (
@@ -826,8 +815,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                   <span>(件名なし)</span>
                                 )}
                               </div>
-                              {isCollapsed && (
-                                <div className="text-xs mt-1.5 opacity-60">もっと見る...</div>
+                              {!showBody && !inMsgSelection && (
+                                <button type="button" className="block mt-[1lh] text-sm underline opacity-80" onClick={(e) => { e.stopPropagation(); if (!isActionGrayedOut) actions.openEmailModal(email); }}>もっと見る</button>
                               )}
                            </div>
                            {state.uiPrefs.linkPreview && bodyMode === "show" && <LinkPreviews email={email} />}
