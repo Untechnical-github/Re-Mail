@@ -386,8 +386,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
 
         {/* 外部の画像は既定で読み込まない（読み込むと送信者に開封が伝わるため） */}
         {remoteBlocked && (
-          <div className="flex items-center gap-2 px-4 py-2 text-xs text-fg-3 bg-sunken border-b border-line flex-shrink-0">
-            <span className="flex-1 min-w-0">外部の画像を読み込んでいません</span>
+          <div className="flex items-center justify-end gap-2 px-4 py-2 text-xs text-fg-3 bg-sunken border-b border-line flex-shrink-0">
             <button onClick={() => setRemoteAllowedFor(email.id)} className="flex-shrink-0 font-bold px-2 py-0.5 rounded border border-line text-fg-2 hover:text-fg">
               画像を表示
             </button>
