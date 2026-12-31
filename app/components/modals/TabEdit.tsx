@@ -80,7 +80,7 @@ export function TabEditModal({ app, tab, onClose }: { app: MailAppHook; tab: Cus
                 <Button variant="secondary" onClick={addPending} disabled={!pending}>この条件セットを追加</Button>
               </div>
             </>} />
-          {saveFailed && <div className="mt-3 px-4 text-xs text-danger-fg">保存に失敗しました</div>}
+          {saveFailed && <div className="mt-3 px-4 text-xs text-danger-fg">タブの保存に失敗しました</div>}
         </div>
       </SubSheet>
       {/* 条件の編集は別のモーダル（検索画面と同じUI）。×・←・背景・戻るではこのモーダルだけを閉じる */}

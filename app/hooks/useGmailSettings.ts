@@ -11,11 +11,11 @@ export type GmailSettingsLoad<T> = { status: "loading" | "ok" | "scope" | "reaut
 // retryable：入力の検証で断られたのではない失敗（トーストに「再試行」を付ける）
 export type GmailSettingsSaveResult = { ok: true } | { ok: false; message: string; retryable: boolean };
 
-const failureMessage = (status: number, data: { error?: string } | null): string => {
+const failureMessage = (status: number, data: { error?: string } | null, failed: string): string => {
   // ログイン切れ・権限なしは文を出さない（ログイン画面で案内する。2026-12-27 本人指示）
   if (reloginReason(status, data)) return "";
   // 検証で断られた値（INVALID・SIGNATURE_TOO_LONG・INVALID_NAME）は、画面が先に保存ボタンを押せなくするので届かない。届いても同じ文（2026-12-28 本人指示）
-  return "保存に失敗しました";
+  return failed;
 };
 const retryableFailure = (data: { error?: string } | null): boolean =>
   !["INVALID", "SIGNATURE_TOO_LONG", "INVALID_NAME"].includes(data?.error ?? "");
@@ -74,13 +74,13 @@ export function useGmailSettings({ session, onSendAsSaved, onRelogin }: {
   };
   const saveVacation = async (account: string, settings: VacationSettings, originalText: string): Promise<GmailSettingsSaveResult> => {
     const r = await post(account, { kind: "vacation", settings, originalText });
-    if (!r.ok || !r.data?.vacation) { logWarn("settings.vacation.save", { status: r.status }); return { ok: false, message: failureMessage(r.status, r.data as { error?: string } | null), retryable: retryableFailure(r.data as { error?: string } | null) }; }
+    if (!r.ok || !r.data?.vacation) { logWarn("settings.vacation.save", { status: r.status }); return { ok: false, message: failureMessage(r.status, r.data as { error?: string } | null, "自動返信の保存に失敗しました"), retryable: retryableFailure(r.data as { error?: string } | null) }; }
     setVacationByAccount(prev => ({ ...prev, [account]: { status: "ok", value: r.data!.vacation as VacationSettings } }));
     return { ok: true };
   };
   const saveSendAs = async (account: string, sendAsEmail: string, patch: { displayName?: string; signature?: string }): Promise<GmailSettingsSaveResult> => {
     const r = await post(account, { kind: "sendAs", sendAsEmail, ...patch });
-    if (!r.ok) { logWarn("settings.sendAs.save", { status: r.status }); return { ok: false, message: failureMessage(r.status, r.data as { error?: string } | null), retryable: retryableFailure(r.data as { error?: string } | null) }; }
+    if (!r.ok) { logWarn("settings.sendAs.save", { status: r.status }); return { ok: false, message: failureMessage(r.status, r.data as { error?: string } | null, "名前と署名の保存に失敗しました"), retryable: retryableFailure(r.data as { error?: string } | null) }; }
     onSendAsSaved(account, sendAsEmail, { displayName: String(r.data?.displayName ?? patch.displayName ?? ""), signature: String(r.data?.signature ?? patch.signature ?? "") });
     return { ok: true };
   };

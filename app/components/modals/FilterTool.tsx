@@ -279,11 +279,11 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     if (editing) {
       const del = await app.actions.deleteFilter(editing.account, editing.filter.id);
       // 権限なしは文を出さない（ログイン画面で案内する。入力した条件はこのまま残る）
-      if (!del.ok) { if (!del.scope) setSaveError("保存に失敗しました"); return null; }
+      if (!del.ok) { if (!del.scope) setSaveError("フィルターの保存に失敗しました"); return null; }
     }
     const r = await app.actions.createFilters(account, [toSave]);
     if (r.failed > 0) {
-      if (!r.scope) setSaveError("保存に失敗しました");
+      if (!r.scope) setSaveError("フィルターの保存に失敗しました");
       return null;
     }
     return toSave;
