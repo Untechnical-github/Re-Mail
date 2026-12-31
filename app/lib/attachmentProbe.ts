@@ -11,12 +11,13 @@ export const PROBE_MAX_PAGES = 4;
 // 検索式に入れてよいアドレス（空白・引用符・括弧・波括弧を含まない、@ のあるもの）
 const SAFE_ADDRESS = /^[^\s"(){}]{1,320}@[^\s"(){}]{1,255}$/;
 
-// チャットの相手（グループは参加者）のいずれかが差出人・宛先にいる、添付つきのメール。oldestMs 以降（1日の余裕つき）だけを見る。使えるアドレスが無ければ null
-export function attachmentProbeQuery(addresses: string[], oldestMs: number): string | null {
+// チャットの相手（グループは参加者）のいずれかが差出人・宛先にいる、添付つきのメール。oldestMs 以降（1日の余裕つき）だけを見る。使えるアドレスが無ければ null。
+// invites：予定カードを出す設定のとき、招待（Gmail の has:invite・.ics の名前）のあるメールも含める（本文を取らないと招待の有無が分からないため。README §13.20）
+export function attachmentProbeQuery(addresses: string[], oldestMs: number, invites = false): string | null {
   const list = [...new Set(addresses.map(a => (a || "").trim().toLowerCase()).filter(a => SAFE_ADDRESS.test(a)))].slice(0, PROBE_MAX_ADDRESSES);
   if (list.length === 0 || !Number.isFinite(oldestMs)) return null;
   const afterSec = Math.max(0, Math.floor(oldestMs / 1000) - 86_400);
-  return `has:attachment after:${afterSec} (${list.map(a => `from:${a} OR to:${a} OR cc:${a}`).join(" OR ")})`;
+  return `${invites ? "(has:attachment OR has:invite OR filename:ics)" : "has:attachment"} after:${afterSec} (${list.map(a => `from:${a} OR to:${a} OR cc:${a}`).join(" OR ")})`;
 }
 
 export const probeKey = (e: Email, myEmail: string): string => `${e.accountId || myEmail}\u0000${e.id}`;

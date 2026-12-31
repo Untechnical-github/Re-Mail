@@ -58,7 +58,7 @@ import { useGmailFilters } from "./useGmailFilters";
 import { useGmailSettings } from "./useGmailSettings";
 import { isListedCategory, isListedOtpCached, type CategoryTab } from "../lib/otpDetect";
 import { sortRoomsByTabLatest } from "../lib/chatTabEmails";
-import { orderAccountTabs, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
+import { orderAccountTabs, DEFAULT_INVITE_CARD, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
@@ -933,7 +933,7 @@ export function useMailApp() {
   }, [selectedSender, groupedEmails, bodyRetryTick, showMailBody]);
   // 本文が省略・非表示のときは、添付のあるメールだけ本文を取って添付のチップを出す（useAttachmentProbe.ts。本文は出さない）
   useAttachmentProbe({
-    session, enabled: !showMailBody, room: selectedSender, emails: selectedSender ? (groupedEmails[selectedSender] || []) : [],
+    session, enabled: !showMailBody, invites: (uiPrefs.inviteCard || DEFAULT_INVITE_CARD) !== "hidden", room: selectedSender, emails: selectedSender ? (groupedEmails[selectedSender] || []) : [],
     addressesOf: (room: RoomKeyStr) => {
       if (chatConfigsRef.current[room]?.isGroup) return getGroupMembers(room).map(m => m.address);
       const a = getRoomAddress(room);

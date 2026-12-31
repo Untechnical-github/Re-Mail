@@ -820,8 +820,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                               )}
                            </div>
                            {state.uiPrefs.linkPreview && bodyMode === "show" && <LinkPreviews email={email} />}
-                           {/* 招待の予定のカード（本文の下・添付と同じ並び。README §13.20）。メールのモーダルを開いている間は、同じメールのカードはモーダルの中の1つだけにする */}
-                           {!subjectOnly && email.invite && state.emailModal?.email.id !== email.id && (
+                           {/* 招待の予定のカード（本文の下・添付と同じ並び。本文の表示方法に関わらず出す。README §13.20）。メールのモーダルを開いている間は、同じメールのカードはモーダルの中の1つだけにする */}
+                           {email.invite && state.emailModal?.email.id !== email.id && (
                              <div className={`mt-1.5 flex ${isMe ? 'justify-end' : 'justify-start'}`}>
                                <InviteSlot app={app} email={email} account={email.accountId || auth.session?.user?.email || ""} mine={isMe} />
                              </div>

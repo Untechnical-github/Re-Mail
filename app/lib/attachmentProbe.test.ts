@@ -5,6 +5,10 @@ import { attachmentProbeQuery, attachmentProbeTargets, probeKey, probeNextStep, 
 const mail = (id: string, o: Partial<Email> = {}): Email => ({ id, threadId: "t", subject: "s", from: "a@x.test", to: "b@x.test", date: "2026-01-01T00:00:00Z", body: "", labelIds: [], partial: true, ...o } as Email);
 
 describe("attachmentProbeQuery", () => {
+  it("予定カードを出す設定のときは招待（has:invite・.ics の名前）も含める", () => {
+    expect(attachmentProbeQuery(["A@x.test"], 1_700_000_000_000, true)).toBe(`(has:attachment OR has:invite OR filename:ics) after:${1_700_000_000 - 86_400} (from:a@x.test OR to:a@x.test OR cc:a@x.test)`);
+    expect(attachmentProbeQuery([], 1, true)).toBeNull();
+  });
   it("相手のアドレスと日付で絞る", () => {
     expect(attachmentProbeQuery(["A@x.test"], 1_700_000_000_000)).toBe(`has:attachment after:${1_700_000_000 - 86_400} (from:a@x.test OR to:a@x.test OR cc:a@x.test)`);
   });
