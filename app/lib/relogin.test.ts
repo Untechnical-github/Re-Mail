@@ -53,4 +53,10 @@ describe("ログインが本当に切れたかの見分け", () => {
     expect(await fetchSessionCheck(async () => new Response("null", { status: 200 }))).toBe("expired");
     expect(await fetchSessionCheck(async () => new Response(JSON.stringify({ user: { email: "user@example.com" } }), { status: 200 }))).toBe("valid");
   });
+  it("返らないときは待ちを打ち切って unknown（「読み込み中」で止まらない）", async () => {
+    const never = ((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+    })) as unknown as typeof fetch;
+    expect(await fetchSessionCheck(never, 10)).toBe("unknown");
+  });
 });

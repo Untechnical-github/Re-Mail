@@ -46,9 +46,9 @@ export function LabelSettings({ app, account }: { app: MailAppHook; account: str
   const labels = selectableLabels(st?.labels || []);
   return (
     <>
-      {/* ログイン切れはログイン画面で案内する（useMailApp.ts の requestRelogin）。ここでは読めなかったのと同じに出す */}
+      {/* ログイン切れは読むだけではログイン画面を出さず、「再試行」を押したときに出す */}
       <SettingsGroup
-        footer={st?.status === "reauth" || st?.status === "error" ? <LoadFailed target="ラベル" onRetry={() => { void app.actions.loadLabels(account); }} /> : undefined}>
+        footer={st?.status === "reauth" || st?.status === "error" ? <LoadFailed target="ラベル" onRetry={() => { if (st?.status === "reauth") app.actions.requestRelogin(account, "expired"); else void app.actions.loadLabels(account); }} /> : undefined}>
         {labels.length === 0
           ? <div className="px-4 py-3 text-sm text-faint">{!st || st.status === "loading" ? LOADING : st.status === "ok" ? "ラベルはありません" : null}</div>
           : labels.map(l => (

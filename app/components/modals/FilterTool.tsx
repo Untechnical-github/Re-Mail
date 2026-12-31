@@ -557,7 +557,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
       <SheetHeader title="フィルター" onBack={nav.back} />
       <div className={`flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-24 ${floatBars ? "rm-float-scroll" : ""}`}>
         <div className="space-y-2">
-          <FilterAccessNotice status={state?.status} onRetry={() => { void app.actions.loadFilters(acc); }} onRelogin={() => app.actions.requestRelogin(acc, "scope")} />
+          <FilterAccessNotice status={state?.status} onRetry={() => { void app.actions.loadFilters(acc); }} onRelogin={(r) => app.actions.requestRelogin(acc, r)} />
           {filtersReadable(state) && (
             <div className={`${FIELD_BOX} gap-2`}>
               <span className="text-muted flex-shrink-0"><SearchIcon /></span>

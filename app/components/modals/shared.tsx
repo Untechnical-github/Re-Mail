@@ -131,24 +131,24 @@ export function reloginForScope(account: string, sessionEmail: string) {
 }
 
 // 権限なし（同意する前にログインしたアカウント）の入口。文は出さず、ボタンでログイン画面（「再ログインと権限の同意が必要です」）を出す
-// （分かった時点で一度は自動で出る。「戻る」で閉じたあとにもう一度出すため。2026-12-27 本人指示）
+// （読むだけでは出さず、このボタンを押したときだけ出す。2026-12-31 本人報告）
 function ReloginButton({ onRelogin }: { onRelogin: () => void }) {
   return <button type="button" onClick={onRelogin} className="min-h-9 pointer-coarse:min-h-tap font-bold text-pin hover:text-fg text-xs">再ログイン</button>;
 }
 
-// Gmail のフィルターの読み込みの状態（README §13.11）。権限（gmail.settings.basic）が無ければ再ログインの入口、読めなければ「フィルターの読み込みに失敗しました」と「再試行」。
-// ログイン切れはログイン画面で案内する（useMailApp.ts の requestRelogin）ので、ここでは読めなかったのと同じに出す
-export function FilterAccessNotice({ status, onRetry, onRelogin }: { status: string | undefined; onRetry: () => void; onRelogin: () => void }) {
+// Gmail のフィルターの読み込みの状態（README §13.11）。権限（gmail.settings.basic）が無い・ログイン切れなら再ログインの入口、
+// 読めなければ「フィルターの読み込みに失敗しました」と「再試行」。読むだけではログイン画面を出さない（ボタンを押したときだけ）
+export function FilterAccessNotice({ status, onRetry, onRelogin }: { status: string | undefined; onRetry: () => void; onRelogin: (reason: "expired" | "scope") => void }) {
   if (status === "ok") return null;
   if (status === undefined || status === "loading") return <LoadingNote className="text-center py-4" />;
-  if (status === "scope") return <div className="py-1"><ReloginButton onRelogin={onRelogin} /></div>;
+  if (status === "scope" || status === "reauth") return <div className="py-1"><ReloginButton onRelogin={() => onRelogin(status === "scope" ? "scope" : "expired")} /></div>;
   return <LoadFailed target="フィルター" className="justify-center py-2" onRetry={onRetry} />;
 }
 
 // Google コンタクトのラベルの読み込みの状態（README §13.19。FilterAccessNotice と同じ形）。People API が無効なのは取り直しても直らないので、そのことだけ伝える
-export function ContactAccessNotice({ status, onRetry, onRelogin }: { status: string | undefined; onRetry: () => void; onRelogin: () => void }) {
+export function ContactAccessNotice({ status, onRetry, onRelogin }: { status: string | undefined; onRetry: () => void; onRelogin: (reason: "expired" | "scope") => void }) {
   if (status === undefined || status === "ok" || status === "loading") return null;
-  if (status === "scope") return <div className="mb-2"><ReloginButton onRelogin={onRelogin} /></div>;
+  if (status === "scope" || status === "reauth") return <div className="mb-2"><ReloginButton onRelogin={() => onRelogin(status === "scope" ? "scope" : "expired")} /></div>;
   if (status === "apiDisabled") {
     return <div className="bg-surface rounded p-3 text-xs text-fg-3 mb-2">{CONTACTS_UNAVAILABLE}</div>;
   }

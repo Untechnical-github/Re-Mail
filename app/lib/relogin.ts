@@ -36,9 +36,11 @@ export function checkSessionResponse(ok: boolean, body: unknown): SessionCheck {
   if (!s.user) return "expired";
   return s.error === "RefreshAccessTokenError" ? "expired" : "valid";
 }
-export async function fetchSessionCheck(f: typeof fetch = fetch): Promise<SessionCheck> {
+// 確かめが返らないまま「読み込み中」で止まらないよう、待ちに上限を付ける（超えたら unknown として確かめ直す）
+export const SESSION_CHECK_TIMEOUT_MS = 10_000;
+export async function fetchSessionCheck(f: typeof fetch = fetch, timeoutMs: number = SESSION_CHECK_TIMEOUT_MS): Promise<SessionCheck> {
   try {
-    const res = await f("/api/auth/session", { cache: "no-store" });
+    const res = await f("/api/auth/session", { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
     const body: unknown = await res.json().catch(() => undefined);
     return body === undefined ? "unknown" : checkSessionResponse(res.ok, body);
   } catch {

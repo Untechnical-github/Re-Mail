@@ -35,7 +35,7 @@ export function useMailboxActions({
 }: {
   session: Session | null;
   // ログイン切れの案内（useMailApp.ts）
-  requestRelogin: (account: string, reason: "expired") => void;
+  requestRelogin: (account: string, reason: "expired", opts?: { background?: boolean }) => void;
   selectedSender: RoomKeyStr | null;
   setSelectedSender: SetState<RoomKeyStr | null>;
   groupedEmails: Record<RoomKeyStr, Email[]>;
@@ -210,7 +210,7 @@ export function useMailboxActions({
   // メールの移動・削除（ゴミ箱へ）を Gmail に反映する。連携アカウントのメールは、そのアカウントとして送る
   // （accountEmail を付けないとメインアカウントのトークンが使われ、連携アカウントのメールには効かないため）。
   // 画面はもう移した表示になっているので、失敗したら再読み込みで元に戻ることと次の行動を伝える（絶対ルール3）
-  const postMailboxChange = (kind: "move" | "delete" | "read" | "unread", ids: string[], destination?: MoveDestination, account?: string, onFail?: (accountEmail: string, accountIds: string[]) => void, archiveMode?: "archive" | "unarchive") => {
+  const postMailboxChange = (kind: "move" | "delete" | "read" | "unread", ids: string[], destination?: MoveDestination, account?: string, onFail?: (accountEmail: string, accountIds: string[]) => void, archiveMode?: "archive" | "unarchive", background = false) => {
     const myEmail = session?.user?.email || "";
     // 送信直後の仮 ID は Gmail に無いので送らない。アカウントは呼ぶ側が渡したもの、無ければ操作した場所（開いているチャット）のもの
     const groups = groupIdsByAccount(ids.filter(id => !id.startsWith("fake-")), id => targetAccount(id, account), myEmail);
@@ -234,7 +234,7 @@ export function useMailboxActions({
           logWarn(`${kind}.request`, { status: res.status, count: accountIds.length });
           onFail?.(accountEmail, accountIds);
           // ログイン切れはログイン画面で案内する（反映されなかったことは伝える）
-          if (res.status === 401) requestRelogin(accountEmail, "expired");
+          if (res.status === 401) requestRelogin(accountEmail, "expired", { background });
           showErrorToast(failText(accountIds.length), retry);
         })
         .catch(async e => {
@@ -254,7 +254,7 @@ export function useMailboxActions({
   // （チャットを開き直したら忘れる）
   const manualUnreadRef = useRef<Set<string>>(new Set());
   // extra は読み込んでいないメール（チャット単位の操作で集めたもの。account のもの。画面には無いので Gmail にだけ送る）
-  const applyReadToIds = (ids: string[], read: boolean, account?: string, extra: Email[] = []) => {
+  const applyReadToIds = (ids: string[], read: boolean, account?: string, extra: Email[] = [], background = false) => {
     const wanted = new Set(ids);
     const loadedChanged = allUniqueEmails
       .filter(e => wanted.has(e.id) && isTargetCopy(e, account) && !e.id.startsWith("fake-") && !!e.labelIds?.includes("UNREAD") === read)
@@ -281,7 +281,7 @@ export function useMailboxActions({
     postMailboxChange(read ? "read" : "unread", changed, undefined, account, (accountEmail, accountIds) => {
       clearLabelOverrides(labelOverridesRef.current, accountIds.map(id => ({ id, accountId: accountEmail })), myEmail, ["UNREAD"]);
       saveLabelOverrides(storage, labelOverridesRef.current, Date.now());
-    });
+    }, undefined, background);
     // 送り終わったら、自動の既読でもう一度送れるようにする
     setTimeout(() => loadedChanged.forEach(id => readInFlightRef.current.delete(id)), 5000);
   };
@@ -467,7 +467,7 @@ export function useMailboxActions({
     const unread = getActionableEmails([selectedSender], "chat").filter(e =>
       e.labelIds?.includes("UNREAD") && !readInFlightRef.current.has(e.id) && !manualUnreadRef.current.has(e.id) &&
       !!commonMailSettings.autoReadOnOpenChat);
-    if (unread.length > 0) applyReadToIds(unread.map(e => e.id), true);
+    if (unread.length > 0) applyReadToIds(unread.map(e => e.id), true, undefined, [], true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いているチャット・届いたメール・設定・画面の表示が変わったときだけ確かめる（関数は描画ごとに作り直されるため入れない）
   }, [selectedSender, groupedEmails, commonMailSettings, pageVisible, visibleBoxes]);
 
@@ -479,7 +479,7 @@ export function useMailboxActions({
     const account = emailModal?.email?.accountId || session?.user?.email || "";
     const mail = messageCopy(openedMailId, account);
     if (!mail?.labelIds?.includes("UNREAD") || readInFlightRef.current.has(mail.id)) return;
-    if (commonMailSettings.autoReadOnOpenMail) applyReadToIds([mail.id], true, account);
+    if (commonMailSettings.autoReadOnOpenMail) applyReadToIds([mail.id], true, account, [], true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いたメールと設定が変わったときだけ確かめる（関数は描画ごとに作り直されるため入れない）
   }, [openedMailId, commonMailSettings]);
 

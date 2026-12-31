@@ -38,7 +38,7 @@ export function ContactGroupSettings({ app, account }: { app: MailAppHook; accou
   const groups = st?.groups || [];
   return (
     <>
-      <ContactAccessNotice status={st?.status} onRetry={() => { void app.actions.loadContactGroups(account); }} onRelogin={() => app.actions.requestRelogin(account, "scope")} />
+      <ContactAccessNotice status={st?.status} onRetry={() => { void app.actions.loadContactGroups(account); }} onRelogin={(r) => app.actions.requestRelogin(account, r)} />
       <SettingsGroup>
         {groups.length === 0
           ? <div className="px-4 py-3 text-sm text-faint">{!st || st.status === "loading" ? LOADING : st.status === "ok" ? "ラベルはありません" : null}</div>

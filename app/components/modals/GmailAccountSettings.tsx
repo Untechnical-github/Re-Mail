@@ -14,10 +14,10 @@ import {
 const pad = "px-4 py-3";
 // 複数行の欄（署名・本文）は kit の FIELD_AREA、1行の欄はほかの画面と同じ FIELD_INPUT
 
-// ログイン切れ・権限なしは文を出さずログイン画面で案内する（useMailApp.ts の requestRelogin）。権限なしは「再ログイン」で案内をもう一度出す
-function LoadNote({ status, onRetry, onRelogin }: { status: GmailSettingsLoad<unknown>["status"] | undefined; onRetry: () => void; onRelogin: () => void }) {
+// ログイン切れ・権限なしは文を出さず「再ログイン」の入口だけ出す（読むだけではログイン画面を出さず、押したときだけ）
+function LoadNote({ status, onRetry, onRelogin }: { status: GmailSettingsLoad<unknown>["status"] | undefined; onRetry: () => void; onRelogin: (reason: "expired" | "scope") => void }) {
   if (status === "loading" || status === undefined) return <LoadingNote />;
-  if (status === "scope") return <button type="button" onClick={onRelogin} className="min-h-9 pointer-coarse:min-h-tap text-xs font-bold text-pin hover:text-fg">再ログイン</button>;
+  if (status === "scope" || status === "reauth") return <button type="button" onClick={() => onRelogin(status === "scope" ? "scope" : "expired")} className="min-h-9 pointer-coarse:min-h-tap text-xs font-bold text-pin hover:text-fg">再ログイン</button>;
   return <LoadFailed target="自動返信" onRetry={onRetry} />;
 }
 
@@ -168,7 +168,7 @@ export function VacationPage({ app, account, onBack }: { app: MailAppHook; accou
   return (
     <SheetPage title="自動返信" onBack={onBack}>
       <SettingsGroup>
-        <div className={pad}><LoadNote status={vacation?.status} onRetry={() => app.actions.loadVacation(account)} onRelogin={() => app.actions.requestRelogin(account, "scope")} /></div>
+        <div className={pad}><LoadNote status={vacation?.status} onRetry={() => app.actions.loadVacation(account)} onRelogin={(r) => app.actions.requestRelogin(account, r)} /></div>
       </SettingsGroup>
     </SheetPage>
   );

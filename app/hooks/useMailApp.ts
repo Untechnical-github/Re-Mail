@@ -505,8 +505,10 @@ export function useMailApp() {
   // 読み込み直して HomePage のログイン画面へ（端末の下書きは残る）。ほかのアカウント・権限なしは、ログイン画面を画面の上に重ねる
   // （入力中の内容・ほかのアカウントは止めない＝絶対ルール3。「戻る」で元の画面に戻れる）。待っているアカウントは順に出す
   const [reloginQueue, setReloginQueue] = useState<ReloginRequest[]>([]);
-  // 裏で分かったもの（一覧・ラベル・フィルターなどの読み込み）は、同じアカウント・理由につき1度だけ自動で出す（ページを読み直すまで）
-  const reloginAutoShownRef = useRef<Set<string>>(new Set());
+  // 読むだけの操作・裏の読み込みではログイン画面を出さない（チャットを開いただけで点滅していた。2026-12-31 本人報告）。
+  // 出すのは、押した操作（保存・作成・削除・差出人の切り替え・再ログインのボタン）で断られたときだけ。
+  // 自動の書き込み（開いたときの既読・下書きの同期）で断られたものは、同じアカウント・理由につき1度だけ出す（「戻る」のあと繰り返し出さない）
+  const reloginBackgroundShownRef = useRef<Set<string>>(new Set());
   // 混んでいて断られた・通信できないときはログインが切れたことにしない（lib/relogin.ts の checkSessionResponse）
   const confirmSessionExpired = async (): Promise<boolean> => (await fetchSessionCheck()) === "expired";
   const toSessionLogin = (reason: ReloginReason) => {
@@ -515,29 +517,20 @@ export function useMailApp() {
   };
   // 本当にログインが切れていて、ログイン画面へ移ったら true（一時的・確かめられないときは false）
   // overlay：ログインのセッションのアカウントでも読み込み直さず、画面の上に重ねる（送信の 401。入力中の内容を画面に残す）
-  const requestRelogin = async (account: string, reason: ReloginReason, opts: { auto?: boolean; overlay?: boolean } = {}): Promise<boolean> => {
+  const requestRelogin = async (account: string, reason: ReloginReason, opts: { background?: boolean; overlay?: boolean } = {}): Promise<boolean> => {
     if (!account) return false;
     const key = `${reason} ${account.toLowerCase()}`;
-    if (opts.auto && reloginAutoShownRef.current.has(key)) return false;
-    reloginAutoShownRef.current.add(key);
+    if (opts.background && reloginBackgroundShownRef.current.has(key)) return false;
+    reloginBackgroundShownRef.current.add(key);
     const isSession = account.toLowerCase() === (session?.user?.email || "").toLowerCase();
     if (isSession && reason === "expired") {
-      if (!(await confirmSessionExpired())) { reloginAutoShownRef.current.delete(key); return false; }
+      if (!(await confirmSessionExpired())) { reloginBackgroundShownRef.current.delete(key); return false; }
       if (!opts.overlay) { toSessionLogin("expired"); return true; }
     }
     setReloginQueue(prev => enqueueRelogin(prev, { account, reason }));
     return true;
   };
   const closeRelogin = () => setReloginQueue(prev => prev.slice(1));
-  // 連携アカウントの連携が切れたら、ログイン画面で案内する（メールが出ないだけでは気づけないため）。再連携して直ったあとにまた切れたら、もう一度出す
-  const prevReauthRef = useRef<string[]>([]);
-  useEffect(() => {
-    const now = new Set(reauthNeededAccounts.map(a => a.toLowerCase()));
-    for (const a of prevReauthRef.current) if (!now.has(a)) reloginAutoShownRef.current.delete(`expired ${a}`);
-    prevReauthRef.current = Array.from(now);
-    reauthNeededAccounts.forEach(a => { void requestRelogin(a, "expired", { auto: true }); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 連携の切れたアカウントが変わったときだけ（requestRelogin は毎回作り直されるが中身は同じ）
-  }, [reauthNeededAccounts]);
 
   // メッセージ折りたたみ・モーダル関連
   // 本文が省略・非表示の設定でも、検索結果から開いたメールは本文を出す（README §14.4）
@@ -1008,20 +1001,11 @@ export function useMailApp() {
   // Gmail のラベル（アカウントごと。吹き出しの表示・ラベルを選ぶ画面・フィルターの「ラベルを付ける」。useGmailLabels.ts）
   const { labelsByAccount, loadLabels, createLabel, renameLabel, deleteLabel } = useGmailLabels({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded, onRelogin: (a, r) => { void requestRelogin(a, r); } });
   // Google コンタクトのラベル（グループとして使う。設定・作成画面・宛先の画面を開いたときだけ読む。useContactGroups.ts）
-  const contactGroups = useContactGroups({ session, onRelogin: (a, r) => { void requestRelogin(a, r, { auto: true }); } });
+  const contactGroups = useContactGroups({ session, onRelogin: (a, r) => { void requestRelogin(a, r); } });
   // 招待メールの予定のカードの回答（カードが画面に入ったときだけ読む。useCalendarInvites.ts）。
   const calendarInvites = useCalendarInvites({ onRelogin: (a, r) => { void requestRelogin(a, r); }, showErrorToast });
-  // 裏の読み込み（フィルター・ラベル・コンタクトのラベル・Gmail の設定）でログイン切れ・権限なしと分かったら、ログイン画面で案内する（1度だけ）
-  useEffect(() => {
-    const lists: Record<string, { status: string }>[] = [filtersByAccount, labelsByAccount, contactGroups.contactGroupsByAccount, gmailSettings.vacationByAccount];
-    for (const byAccount of lists) {
-      for (const [account, st] of Object.entries(byAccount)) {
-        if (st?.status === "reauth") void requestRelogin(account, "expired", { auto: true });
-        else if (st?.status === "scope") void requestRelogin(account, "scope", { auto: true });
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 読み込みの状態が変わったときだけ
-  }, [filtersByAccount, labelsByAccount, contactGroups.contactGroupsByAccount, gmailSettings.vacationByAccount]);
+  // 裏の読み込み（フィルター・ラベル・コンタクトのラベル・Gmail の設定・連携の失効）でログイン切れ・権限なしと分かっても、
+  // ログイン画面は出さない（読むだけの操作のため。各画面の「再ログイン」ボタン・書き込みで断られたときに出す。2026-12-31 本人報告）
   // ラベルごとのタブ（重要の後・追加したタブの前。ラベル一覧は既存の取得結果を使い、API取得は増やさない。2026-12-17）
   const allAccountsKey = allAccountsForFilters.join(",");
   const labelTabs = useMemo(() => labelTabsOf(labelsByAccount, allAccountsKey ? allAccountsKey.split(",") : []), [labelsByAccount, allAccountsKey]);
@@ -1293,7 +1277,7 @@ export function useMailApp() {
     // 保存が 401：セッションを取り直し（トークンの更新もここで行われる）、ログインが本当に切れていれば読み込み直してログイン画面へ移る
     // （HomePage はセッションが無い・RefreshAccessTokenError ならログイン画面を出すので、開くたびにログイン画面になる。2026-12-27 本人指示）。
     // 端末の下書きは消さない（ログインし直すと Gmail に保存する）。一時的・確かめられないときは false（保存の失敗として取り直す）
-    onUnauthorized: () => requestRelogin(session?.user?.email || "", "expired"),
+    onUnauthorized: () => requestRelogin(session?.user?.email || "", "expired", { background: true }),
   });
   useEffect(() => {
     onCarriedRef.current = gmailDrafts.onCarried;

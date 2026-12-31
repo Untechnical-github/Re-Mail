@@ -111,8 +111,8 @@ export function LabelEditor({ app, emails, rooms, extra = [], onApplied, onCance
             <div key={account} className={i > 0 ? "border-t border-line mt-2 pt-2" : ""}>
               {accounts.length > 1 && <div className="text-[11px] text-faint break-all mb-1">{account}</div>}
               {st?.status === "loading" && list.length === 0 && <div className="text-[11px] text-faint py-1">{LOADING}</div>}
-              {/* ログイン切れはログイン画面で案内する（useMailApp.ts の requestRelogin）。ここでは読めなかったのと同じに出す */}
-              {(st?.status === "error" || st?.status === "reauth") && <LoadFailed target="ラベル" className="py-1" onRetry={() => { void loadLabels(account); }} />}
+              {/* ログイン切れは読むだけではログイン画面を出さず、「再試行」を押したときに出す */}
+              {(st?.status === "error" || st?.status === "reauth") && <LoadFailed target="ラベル" className="py-1" onRetry={() => { if (st?.status === "reauth") app.actions.requestRelogin(account, "expired"); else void loadLabels(account); }} />}
               <LabelChoiceList labels={list}
                 stateOf={(id) => displayedLabelState(labelState(own, id), pendingByAccount[account]?.[id])}
                 onToggle={(id) => toggleAccount(account, id)} />

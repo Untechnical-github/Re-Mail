@@ -481,6 +481,8 @@ export function useMailSync({
   useEffect(() => {
     if (session && !initLoadDoneRef.current) {
       initLoadDoneRef.current = true;
+      // 設定・連携アカウントの取得が返らないまま「読み込み中」で止まらないよう、待ちに上限を付ける（画面は出し、取得が届けば反映される）
+      const startupTimer = setTimeout(() => setStartupResolved(true), 15_000);
       const initLoad = async () => {
         try {
           setIsLoading(true);
@@ -624,7 +626,7 @@ export function useMailSync({
             if (mainScroll && mainEl) setScrollTopOf(mainEl as HTMLElement, parseInt(mainScroll, 10));
           }, 150);
 
-        } catch (err) { logError("initialLoad", {}, err); } finally { setStartupResolved(true); setIsLoading(false); hasLoadedOnceRef.current = true; }
+        } catch (err) { logError("initialLoad", {}, err); } finally { clearTimeout(startupTimer); setStartupResolved(true); setIsLoading(false); hasLoadedOnceRef.current = true; }
       };
       initLoad();
     }

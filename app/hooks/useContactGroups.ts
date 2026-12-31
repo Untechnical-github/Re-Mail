@@ -1,7 +1,8 @@
 // Google コンタクトのラベル（連絡先グループ）をグループとして使う（README §13.19。2026-12-21）。
 // ラベルの一覧は、起動時に裏で（優先度 low）1回と、設定のコンタクトのラベルの画面・作成画面・宛先の画面を開いたときに読む（種類タブに出すため。2026-12-21）。
 // メンバーはラベルを選んだとき・編集を開いたとき・そのラベルの種類タブを開いたときに読む。
-// 値はメモリにだけ持つ（Google が正。端末にも D1 にも置かない）。権限（contacts）に同意する前のアカウントは "scope" にして再ログインを促し、
+// 値はメモリにだけ持つ（Google が正。端末にも D1 にも置かない）。権限（contacts）に同意する前のアカウントは "scope" にし、
+// 読むだけではログイン画面を出さない（書き込みで断られたときと、画面の「再ログイン」ボタンを押したときだけ。2026-12-31 本人報告）。
 // ほかの機能・ほかのアカウントは止めない。書き込みは送り直さない（失敗・結果が分からないときは一覧を読み直して確かめる）
 import { fetchUntilLoaded, loadFailed } from "../lib/loadRetry";
 import { useRef, useState } from "react";
@@ -74,10 +75,11 @@ export function useContactGroups({ session, onRelogin }: {
       return { ok: false, status: 0, data: null };
     }
   };
-  // 権限が無いと分かったアカウントは、ページを読み直すまで "scope" のまま（一覧の表示はそのまま）
-  const noteFailure = (account: string, r: ApiResult) => {
+  // 権限が無いと分かったアカウントは、ページを読み直すまで "scope" のまま（一覧の表示はそのまま）。
+  // ログイン画面は書き込みで断られたときだけ出す（読み込みでは出さない）
+  const noteFailure = (account: string, r: ApiResult, write = false) => {
     const st = statusOf(r);
-    if (st === "scope" || st === "reauth") onRelogin(account, st === "scope" ? "scope" : "expired");
+    if (write && (st === "scope" || st === "reauth")) onRelogin(account, st === "scope" ? "scope" : "expired");
     if (st === "scope") {
       scopeMissingRef.current.add(account.toLowerCase());
       setByAccount(prev => ({ ...prev, [account]: { status: "scope", groups: prev[account]?.groups || [] } }));
@@ -153,7 +155,7 @@ export function useContactGroups({ session, onRelogin }: {
       return { ok: true, group };
     }
     logWarn("contacts.groups.create", { status: r.status });
-    noteFailure(account, r);
+    noteFailure(account, r, true);
     // 作れたか分からないときは一覧を読み直して確かめる（作れていればそれを使う。送り直さない）
     // 作れたのにラベルが返らなかったときも同じ
     if (r.ok || r.status === 0 || r.status >= 500) {
@@ -173,7 +175,7 @@ export function useContactGroups({ session, onRelogin }: {
       return { ok: true, group };
     }
     logWarn("contacts.groups.rename", { status: r.status });
-    noteFailure(account, r);
+    noteFailure(account, r, true);
     if (r.status === 0) {
       // 変えられたか分からない：一覧を読み直して確かめる
       const renamed = groupRenamed((await loadContactGroups(account, "normal", true)) || [], groupId, name);
@@ -190,7 +192,7 @@ export function useContactGroups({ session, onRelogin }: {
       return { ok: true };
     }
     logWarn("contacts.groups.delete", { status: r.status });
-    noteFailure(account, r);
+    noteFailure(account, r, true);
     if (r.status === 0) {
       // 消せたか分からない：一覧を読み直して確かめる（読み直せなければ失敗として伝える）
       const groups = await loadContactGroups(account, "normal", true);
@@ -213,7 +215,7 @@ export function useContactGroups({ session, onRelogin }: {
       return { ok: true, addFailed: num(r.data?.addFailed), removeFailed: num(r.data?.removeFailed) };
     }
     logWarn("contacts.members.modify", { status: r.status });
-    noteFailure(account, r);
+    noteFailure(account, r, true);
     if (r.status === 0) {
       // 変えられたか分からない：メンバーを読み直して確かめる（読み直せなければ失敗として伝える）
       const now = await loadContactMembers(account, groupId, true);
