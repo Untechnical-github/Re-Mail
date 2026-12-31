@@ -46,7 +46,7 @@ export function useChatList({
     const factsCache = new Map<RoomKeyStr, SortFacts>();
     const factsOf = (sender: RoomKeyStr): SortFacts => {
       let f = factsCache.get(sender);
-      if (!f) { f = sortFactsOf(shownEmails(sender)); factsCache.set(sender, f); }
+      if (!f) { f = sortFactsOf(shownEmails(sender), draftChats.includes(sender)); factsCache.set(sender, f); }
       return f;
     };
 

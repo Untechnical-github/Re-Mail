@@ -2,7 +2,7 @@
 // 1つのオブジェクトにまとめて持ち、決まった名前・値だけを残す（知らない値は捨てて既定に戻す）
 import type { Email } from "../types/email";
 
-export type ChatSort = "date" | "unread" | "starred" | "important";
+export type ChatSort = "date" | "unread" | "starred" | "important" | "draft";
 export type Theme = "dark" | "light" | "auto";
 export type FontSize = "small" | "normal" | "large";
 // 表示の言語（コード）。翻訳はまだ無いので選べるのは日本語だけ。翻訳を足すときは、型とLANGUAGE_CHOICESに足し、画面の文言を引く仕組みを入れる
@@ -25,6 +25,7 @@ export const CHAT_SORT_CHOICES: readonly { value: ChatSort; label: string }[] = 
   { value: "date", label: "日時優先" },
   { value: "starred", label: "スター優先" },
   { value: "important", label: "重要優先" },
+  { value: "draft", label: "下書き優先" },
 ];
 export const THEME_CHOICES: readonly { value: Theme; label: string }[] = [
   { value: "auto", label: "デフォルト" }, { value: "light", label: "ライト" }, { value: "dark", label: "ダーク" },
@@ -164,14 +165,15 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
 
 // ---- チャット一覧の並び ----
 // ピン留め・作成直後の下書きの扱いは呼ぶ側のまま（ここは、その次に比べる順だけ）。同じ組の中は新しい順
-export type SortFacts = { unread: boolean; starred: boolean; important: boolean; latest: number };
+export type SortFacts = { unread: boolean; starred: boolean; important: boolean; draft: boolean; latest: number };
 export function compareBySort(sort: ChatSort, a: SortFacts, b: SortFacts): number {
-  const flag = sort === "unread" ? "unread" : sort === "starred" ? "starred" : sort === "important" ? "important" : null;
+  const flag = sort === "unread" ? "unread" : sort === "starred" ? "starred" : sort === "important" ? "important" : sort === "draft" ? "draft" : null;
   if (flag && a[flag] !== b[flag]) return a[flag] ? -1 : 1;
   return (b.latest || 0) - (a.latest || 0);
 }
 // チャットのメール（表示中のもの）から並びに使う印を取る
-export function sortFactsOf(emails: readonly Pick<Email, "labelIds" | "date">[]): SortFacts {
+// draft は、そのチャットに下書きがあるか（呼ぶ側が既存の draftChats から渡す）
+export function sortFactsOf(emails: readonly Pick<Email, "labelIds" | "date">[], draft = false): SortFacts {
   let unread = false, starred = false, important = false;
   const live = emails.filter(e => !e.labelIds?.includes("TRASH") && !e.labelIds?.includes("SPAM"));
   for (const e of live) {
@@ -181,7 +183,7 @@ export function sortFactsOf(emails: readonly Pick<Email, "labelIds" | "date">[])
     if (l.includes("IMPORTANT")) important = true;
   }
   const t = emails[0] ? new Date(emails[0].date).getTime() : 0;
-  return { unread, starred, important, latest: Number.isFinite(t) ? t : 0 };
+  return { unread, starred, important, draft, latest: Number.isFinite(t) ? t : 0 };
 }
 
 // ---- タブの並び・非表示（アドレスのタブ・種類のタブで共通） ----

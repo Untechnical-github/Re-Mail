@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { sanitizeUiPrefs, effectiveSwipeMode, compareBySort, sortFactsOf, orderAccountTabs, orderByKeys, reorderKeys, moveTabKey, resolveTheme, resolveLanguage, type SortFacts } from "./uiPrefs";
 
-const f = (o: Partial<SortFacts>): SortFacts => ({ unread: false, starred: false, important: false, latest: 0, ...o });
+const f = (o: Partial<SortFacts>): SortFacts => ({ unread: false, starred: false, important: false, draft: false, latest: 0, ...o });
 
 describe("sanitizeUiPrefs", () => {
   it("決まった値だけ残す", () => {
@@ -53,13 +53,18 @@ describe("並び順", () => {
   it("未読優先は未読が先、同じ組は新しい順", () => expect(sorted("unread")).toEqual([b, a, c]));
   it("スター付き優先", () => expect(sorted("starred")).toEqual([c, b, a]));
   it("重要ラベル優先", () => expect(sorted("important")).toEqual([c, b, a]));
+  it("下書き優先は下書きのあるチャットが先、同じ組は新しい順", () => {
+    const d = f({ latest: 10, draft: true });
+    expect([a, b, d].sort((x, y) => compareBySort("draft", x, y))).toEqual([d, b, a]);
+    expect(sortFactsOf([], true).draft).toBe(true);
+  });
   it("印はゴミ箱・迷惑メールのものを数えない", () => {
     const facts = sortFactsOf([
       { labelIds: ["UNREAD", "TRASH"], date: "2026-12-01T00:00:00Z" },
       { labelIds: ["STARRED"], date: "2026-11-01T00:00:00Z" },
     ]);
     expect(facts).toMatchObject({ unread: false, starred: true, important: false, latest: Date.parse("2026-12-01T00:00:00Z") });
-    expect(sortFactsOf([])).toEqual({ unread: false, starred: false, important: false, latest: 0 });
+    expect(sortFactsOf([])).toEqual({ unread: false, starred: false, important: false, draft: false, latest: 0 });
     expect(sortFactsOf([{ labelIds: [], date: "bad" }]).latest).toBe(0);
   });
 });
