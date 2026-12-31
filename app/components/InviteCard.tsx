@@ -1,8 +1,9 @@
-// 招待メールの予定のカード（README §13.20。2026-12-31）。Gmail と同じく本文の上（吹き出しの中・メールのモーダルの中）に、
+// 招待メールの予定のカード（README §13.20。2026-12-31）。本文の下で添付と同じ並び（吹き出しの中・メールのモーダルの中）に、
 // タイトル・日時・場所・主催者と「はい」「いいえ」「未定」「その他の返信」（メモ・この予定のみ・新しい時間を提案。InviteReplySheet.tsx）を出す。
 // 中止（CANCEL）は「中止」、返事のメール（REPLY）は返事をした人とその返事・メモ、提案（COUNTER）は提案の日時と、主催者なら「承諾」「拒否」
 // （繰り返し全体への提案の承諾は Google カレンダーと同じく「この予定」「すべての予定」を選ぶ）、
 // ただの予定の .ics（PUBLISH）は「カレンダーに追加」（いくつもの予定をまとめた .ics は予定ごとのカード）。ゲスト（主催者を先に、各自の回答とメモ）と、その日の予定表（InviteAgenda.tsx）も出す。
+// 出し方は設定の「予定カードの表示」（uiPrefs.inviteCard）：直接表示＝カードそのもの、タップして表示＝添付のような入口だけを出し、押すとシートにカードを出す（InviteSlot）。
 // 回答の状態・ゲスト・予定表はカードが画面に入ったときだけ Google カレンダーから読む（useCalendarInvites.ts）
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
@@ -14,6 +15,7 @@ import { InviteReplySheet } from "./InviteReplySheet";
 import { InviteAgenda } from "./InviteAgenda";
 import { proposalApplied } from "../lib/calendarEvents";
 import { CALENDAR_UNAVAILABLE } from "../lib/noticeText";
+import { DEFAULT_INVITE_CARD } from "../lib/uiPrefs";
 
 const ANSWERS: { value: InviteResponse; label: string }[] = [
   { value: "accepted", label: "はい" },
@@ -111,6 +113,45 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
     );
   }
   return <InviteBody app={app} email={email} account={account} mine={mine} invite={invite} className={className} />;
+}
+
+type SlotProps = { app: MailAppHook; email: Email; account: string; mine?: boolean; className?: string };
+
+// 本文の下に置く予定のカード。設定の「予定カードの表示」で、カードそのものか、押すとシートに出す入口かを切り替える
+export function InviteSlot(props: SlotProps) {
+  return (props.app.state.uiPrefs.inviteCard || DEFAULT_INVITE_CARD) === "tap" ? <InviteEntry {...props} /> : <InviteCard {...props} />;
+}
+
+// 入口（添付のファイルと同じ形）。カードの回答・返信・予定表はシートの中でできる
+function InviteEntry({ app, email, account, mine = false, className = "" }: SlotProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const file = email.invite === "file" ? app.state.fileInvites[fileInviteKey(account, email.id)] : undefined;
+  const invite: CalendarInvite | null | undefined = email.invite === "file" ? file?.invite : email.invite;
+  const { loadInviteState } = app.actions;
+  useLoadWhenVisible(ref, email.invite === "file", () => { void loadInviteState(account, email); }, `${account} ${email.id}`);
+  // 招待がまだ無い・読めなかったときの出し方（読み込み中は何も出さない、失敗は知らせる）はカードと同じ
+  if (!invite) return <InviteCard app={app} email={email} account={account} mine={mine} className={className} />;
+  const count = invite.items && invite.items.length > 1 ? invite.items.length : 0;
+  return (
+    <div ref={ref} className={className}>
+      <button type="button" onClick={(e) => { e.stopPropagation(); setOpen(true); }}
+        className="flex items-center gap-3 min-h-tap px-3 py-2 rounded-card bg-surface text-fg border border-line hover:bg-hover transition text-left w-60 max-w-full active:scale-[0.98] font-normal whitespace-normal">
+        <span className="flex-shrink-0 w-9 h-9 rounded-xl bg-sunken flex items-center justify-center text-fg-2">
+          <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3" y="4.5" width="14" height="12" rx="2" /><path d="M3 8.5h14M7 3v3M13 3v3" strokeLinecap="round" /></svg>
+        </span>
+        <span className="min-w-0">
+          <span className={`block text-sm font-bold truncate text-fg-2 ${invite.cancelled ? "line-through" : ""}`}>{count ? `${count}件の予定` : invite.summary || "(タイトルなし)"}</span>
+          {!count && <span className="block text-xs text-muted truncate">{inviteWhenText(invite.start, invite.end)}</span>}
+        </span>
+      </button>
+      <Sheet open={open} portal page onClose={() => setOpen(false)} label="予定" z="z-[60]">
+        <SheetPage title="予定" onClose={() => setOpen(false)}>
+          <div className="p-3"><InviteCard app={app} email={email} account={account} mine={mine} /></div>
+        </SheetPage>
+      </Sheet>
+    </div>
+  );
 }
 
 function InviteBody({ app, email, account, mine, invite, className = "" }: { app: MailAppHook; email: Email; account: string; mine: boolean; invite: CalendarInvite; className?: string }) {

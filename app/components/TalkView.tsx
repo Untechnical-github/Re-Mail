@@ -18,7 +18,7 @@ import { FindBar } from "./FindBar";
 import { ScrollArrows } from "./ScrollArrows";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { LinkPreviews } from "./LinkPreviews";
-import { InviteCard } from "./InviteCard";
+import { InviteSlot } from "./InviteCard";
 import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
 import { isInVisibleBoxes, isHiddenEmail, isChatViewReady, BOX_LABELS } from "../lib/visibleBoxes";
 import { emailsForChatTab } from "../lib/chatTabEmails";
@@ -806,10 +806,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                               {hasVisibleSubject && !subjectOnly && (
                                 <div className={`font-bold text-[0.8125rem] leading-snug mb-1 ${hasBody ? `pb-1 mb-1.5 border-b ${isMe ? 'border-white/30' : 'border-line'}` : ''} ${isMe ? 'text-white/90' : 'text-fg-2'}`}><HighlightText text={displaySubject} highlight={subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /></div>
                               )}
-                              {/* 招待の予定のカード（Gmail と同じく本文の上。README §13.20） */}
-                              {!subjectOnly && email.invite && (
-                                <InviteCard app={app} email={email} account={email.accountId || auth.session?.user?.email || ""} mine={isMe} className="mb-2" />
-                              )}
                               <div>
                                 {subjectOnly ? (
                                   <span>{hasVisibleSubject ? <HighlightText text={displaySubject} highlight={subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /> : "(件名なし)"}</span>
@@ -824,6 +820,12 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                               )}
                            </div>
                            {state.uiPrefs.linkPreview && bodyMode === "show" && <LinkPreviews email={email} />}
+                           {/* 招待の予定のカード（本文の下・添付と同じ並び。README §13.20）。メールのモーダルを開いている間は、同じメールのカードはモーダルの中の1つだけにする */}
+                           {!subjectOnly && email.invite && state.emailModal?.email.id !== email.id && (
+                             <div className={`mt-1.5 flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                               <InviteSlot app={app} email={email} account={email.accountId || auth.session?.user?.email || ""} mine={isMe} />
+                             </div>
+                           )}
                            {email.attachments && email.attachments.length > 0 && (
                              <div className={`flex flex-wrap gap-2 mt-1.5 ${isMe ? 'justify-end' : 'justify-start'}`}>
                                {email.attachments.map((att, attIdx) => {

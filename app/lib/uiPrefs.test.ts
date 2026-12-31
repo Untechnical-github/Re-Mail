@@ -20,6 +20,9 @@ describe("sanitizeUiPrefs", () => {
     // メッセージ画面のジェスチャー（2026-12-23）
     expect(sanitizeUiPrefs({ talkSwipe: "message", swipeMsgRight: "forward", swipeMsgLeft: "labels" })).toEqual({ talkSwipe: "message", swipeMsgRight: "forward", swipeMsgLeft: "labels" });
     expect(sanitizeUiPrefs({ talkSwipe: "none", swipeMsgRight: "delete", swipeMsgLeft: "move" })).toEqual({ talkSwipe: "none", swipeMsgRight: "delete", swipeMsgLeft: "move" });
+    expect(sanitizeUiPrefs({ inviteCard: "tap" })).toEqual({ inviteCard: "tap" });
+    expect(sanitizeUiPrefs({ inviteCard: "direct" })).toEqual({ inviteCard: "direct" });
+    expect(sanitizeUiPrefs({ inviteCard: "modal" })).toEqual({});
     expect(sanitizeUiPrefs({ talkSwipe: "address", swipeMsgRight: "pin", swipeMsgLeft: "unread" })).toEqual({});
     expect(sanitizeUiPrefs({ chatSort: "name", theme: 1, fontSize: "huge", enterToSend: "yes", linkPreview: "on", startupTab: "x", evil: 1 })).toEqual({});
     expect(sanitizeUiPrefs(null)).toEqual({});

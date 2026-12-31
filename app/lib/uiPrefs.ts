@@ -68,6 +68,12 @@ export const MSG_SWIPE_ACTION_CHOICES: readonly { value: MsgSwipeAction; label: 
 ];
 // チャットの操作の既定（右へ＝何もしない、左へ＝返信）
 export const DEFAULT_MSG_SWIPE: { right: MsgSwipeAction; left: MsgSwipeAction } = { right: "none", left: "reply" };
+// 予定のカード（招待メール。README §13.20）の出し方：本文の下にカードそのものを出す／本文の下には入口だけを出し、タップするとカードを表示する
+export type InviteCardMode = "direct" | "tap";
+export const INVITE_CARD_CHOICES: readonly { value: InviteCardMode; label: string }[] = [
+  { value: "direct", label: "直接表示" }, { value: "tap", label: "タップして表示" },
+];
+export const DEFAULT_INVITE_CARD: InviteCardMode = "direct";
 export type UiPrefs = {
   chatSort?: ChatSort;
   theme?: Theme;
@@ -78,6 +84,7 @@ export type UiPrefs = {
   enterToSend?: boolean;
   // 本文のリンクのプレビューを出す（サーバーがリンク先に接続する）。既定はオフ（オフのときは一切つながない）
   linkPreview?: boolean;
+  inviteCard?: InviteCardMode;
   swipeTabs?: SwipeTabs;
   swipeChatRight?: ChatSwipeAction;
   swipeChatLeft?: ChatSwipeAction;
@@ -147,6 +154,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   if (typeof o.linkPreview === "boolean") out.linkPreview = o.linkPreview;
   for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll", "hideComposerOnScroll", "chatUnreadCount", "navUnreadCount", "navGlass", "showChoiceMarks", "chatDraftCount", "unreadBold", "unreadAccent", "talkUnreadBold", "talkUnreadAccent"] as const) if (typeof o[k] === "boolean") out[k] = o[k];
   // 起動時に開くタブ（startupTab）は 2026-12-22 本人指示で廃止。残っていても捨てる（いつも前回のタブで開く）
+  const inviteCard = pick(o.inviteCard, INVITE_CARD_CHOICES); if (inviteCard) out.inviteCard = inviteCard;
   const swipeTabs = pick(o.swipeTabs, SWIPE_TABS_CHOICES); if (swipeTabs) out.swipeTabs = swipeTabs;
   const swipeRight = pick(o.swipeChatRight, CHAT_SWIPE_ACTION_CHOICES); if (swipeRight) out.swipeChatRight = swipeRight;
   const swipeLeft = pick(o.swipeChatLeft, CHAT_SWIPE_ACTION_CHOICES); if (swipeLeft) out.swipeChatLeft = swipeLeft;

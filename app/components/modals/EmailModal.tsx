@@ -6,7 +6,7 @@ import { prepareEmailHtml, hasRemoteContent } from "../../lib/emailHtml";
 import { getFindBarBoxKey, isMineEmail } from "../../lib/filterMatch";
 import { BOX_LABELS } from "../../lib/visibleBoxes";
 import { LoadFailed, Sheet, SheetHeader } from "../kit";
-import { InviteCard } from "../InviteCard";
+import { InviteSlot } from "../InviteCard";
 import { LOADING } from "../../lib/loadRetry";
 import { momentumStep, MOMENTUM_MIN_SPEED, MOMENTUM_STALE_MS } from "../../lib/panMomentum";
 import { naturalContentWidth, fitScaleFor, refitScale, MAX_MEASURED_ELEMENTS } from "../../lib/emailFit";
@@ -395,13 +395,6 @@ export function EmailModal({ app }: { app: MailAppHook }) {
           </div>
         )}
 
-        {/* 招待の予定のカード（Gmail と同じく本文の上。README §13.20） */}
-        {email.invite && (
-          <div className="px-4 py-2 bg-surface-2 border-b border-line flex-shrink-0 max-h-[40%] overflow-y-auto">
-            <InviteCard app={app} email={email} account={inviteAccount} mine={isMineEmail(email, app.actions.ownAddressesFor(inviteAccount))} />
-          </div>
-        )}
-
         {/* コンテンツ - 両モードとも h-full で同一高さ */}
         <div className="relative flex-1 min-h-0">
           {isLoading && (
@@ -443,6 +436,13 @@ export function EmailModal({ app }: { app: MailAppHook }) {
             </div>
           )}
         </div>
+
+        {/* 招待の予定のカード（本文の下。README §13.20） */}
+        {email.invite && (
+          <div className="px-4 py-2 bg-surface-2 border-t border-line flex-shrink-0 max-h-[40%] overflow-y-auto">
+            <InviteSlot app={app} email={email} account={inviteAccount} mine={isMineEmail(email, app.actions.ownAddressesFor(inviteAccount))} />
+          </div>
+        )}
     </Sheet>
   );
 }
