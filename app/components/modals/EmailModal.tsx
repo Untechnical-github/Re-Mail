@@ -407,15 +407,11 @@ export function EmailModal({ app }: { app: MailAppHook }) {
         </div>
 
         {/* 外部の画像は既定で読み込まない（読み込むと送信者に開封が伝わるため） */}
-        {/* 翻訳の操作も同じ帯に置く */}
-        {(remoteBlocked || (translateMode && trSource)) && (
+        {remoteBlocked && (
           <div className="flex items-center justify-end gap-3 px-4 py-2 text-xs text-fg-3 bg-sunken border-b border-line flex-shrink-0">
-            {translateMode && trSource && <TranslateControl tkey={trKey} texts={trSource.texts} lang={translateLang} auto={translateMode === "auto"} observe={false} />}
-            {remoteBlocked && (
-              <button onClick={() => setRemoteAllowedFor(email.id)} className="flex-shrink-0 font-bold px-2 py-0.5 rounded border border-line text-fg-2 hover:text-fg">
-                画像を表示
-              </button>
-            )}
+            <button onClick={() => setRemoteAllowedFor(email.id)} className="flex-shrink-0 font-bold px-2 py-0.5 rounded border border-line text-fg-2 hover:text-fg">
+              画像を表示
+            </button>
           </div>
         )}
 
@@ -458,6 +454,10 @@ export function EmailModal({ app }: { app: MailAppHook }) {
                 <BodyWithLinks text={tr ? tr[1] : forwardText ? forwardText.text : email.body || ""} />
               </pre>
             </div>
+          )}
+          {/* 翻訳は本文の右下に浮かぶ丸いボタン（本文のスクロール・選択は妨げない） */}
+          {translateMode && trSource && (
+            <TranslateControl floating className="absolute bottom-3 right-3 z-10" tkey={trKey} texts={trSource.texts} lang={translateLang} auto={translateMode === "auto"} observe={false} />
           )}
         </div>
 

@@ -2,7 +2,7 @@
 // 訳はこのタブのメモリーにだけ置く（端末にもサーバーにも保存しない）。月の上限を超えたと分かったら、このタブではもう取りに行かない（鍵が無いのは覚えず、「再試行」で取り直せる）。
 // 読み込みを妨げないよう、送るのは1件ずつで、自動の翻訳はメールの読み込み（/api/emails。lib/requestGate.ts）が流れている間は待つ
 // （ただし待つのは IDLE_MAX_WAIT_MS まで。押した「翻訳」「再試行」は待たない）。2026-12-31 本人報告
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent, type ReactNode, type Ref } from "react";
 import {
   alreadyInLang, countChars, nowrapRuns, planTranslation, resolveTranslateLang, MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS,
   TRANSLATE_FAILED, TRANSLATE_MAIL_LIMIT, TRANSLATE_MONTH_LIMIT,
@@ -114,8 +114,8 @@ export function Translatable({ tkey, children }: { tkey: string; children: (tran
 
 // 翻訳の操作（inline は吹き出しの中で「もっと見る」の右に並べる形）：自動なら画面に入ったら取る（watch が false の間は取らない。本文を取る前など）、ボタンなら「翻訳」を押したら取る。
 // 訳したあとは「原文」「翻訳」で切り替える。失敗は最低限の文（取り直せるものは「再試行」）
-export function TranslateControl({ tkey, texts, lang, auto, watch = true, className = "", observe = true, inline = false }: {
-  tkey: string; texts: readonly string[]; lang: string; auto: boolean; watch?: boolean; className?: string; observe?: boolean; inline?: boolean;
+export function TranslateControl({ tkey, texts, lang, auto, watch = true, className = "", observe = true, inline = false, floating = false }: {
+  tkey: string; texts: readonly string[]; lang: string; auto: boolean; watch?: boolean; className?: string; observe?: boolean; inline?: boolean; floating?: boolean;
 }) {
   const { entry, showOriginal } = useEntry(tkey);
   const ref = useRef<HTMLDivElement>(null);
@@ -139,6 +139,7 @@ export function TranslateControl({ tkey, texts, lang, auto, watch = true, classN
     if (original.has(tkey)) original.delete(tkey); else original.add(tkey);
     notify(tkey);
   };
+  if (floating) return <FloatingTranslate ref={ref} className={className} entry={entry} showOriginal={showOriginal} auto={auto} onToggle={toggle} onRun={() => requestTranslation(tkey, texts, lang, true)} />;
   const btn = inline ? "text-sm underline opacity-80" : "text-xs font-bold text-fg-3 hover:text-fg underline";
   const note = inline ? "text-sm opacity-80" : "text-xs";
   let body: ReactNode = null;
@@ -158,6 +159,36 @@ export function TranslateControl({ tkey, texts, lang, auto, watch = true, classN
   }
   // 取る前の目印は高さ1px（高さ0だと「画面に入った」と判定されないブラウザがある）
   return <div ref={ref} className={`min-h-px min-w-px max-w-full ${className}`}>{body}</div>;
+}
+
+// メールの画面の右下に浮かぶ丸いアイコンだけのボタン（文字は出さない）。訳を出している間は色付き・原文は通常・翻訳中は回る・失敗は押して取り直す
+const GLOBE = <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" /></svg>;
+function FloatingTranslate({ ref, className, entry, showOriginal, auto, onToggle, onRun }: {
+  ref: Ref<HTMLDivElement>; className: string; entry: Entry | undefined; showOriginal: boolean; auto: boolean; onToggle: (e: MouseEvent) => void; onRun: () => void;
+}) {
+  const base = "pointer-events-auto inline-flex items-center justify-center w-10 h-10 pointer-coarse:w-tap pointer-coarse:h-tap rounded-full border border-line bg-glass backdrop-blur-md shadow-pop transition disabled:opacity-40";
+  let button: ReactNode = null;
+  let note: string | null = null;
+  const run = (e: MouseEvent) => { e.stopPropagation(); onRun(); };
+  if (entry?.status === "done") {
+    if (entry.texts) button = <button type="button" aria-label={showOriginal ? "翻訳" : "原文"} aria-pressed={!showOriginal} onClick={onToggle} className={`${base} ${showOriginal ? "text-muted hover:text-fg" : "text-primary border-primary"}`}>{GLOBE}</button>;
+  } else if (entry?.status === "loading") {
+    button = <span role="status" aria-label="翻訳中" className={`${base} text-primary`}><span className="w-4 h-4 border-2 border-line-strong border-t-primary rounded-full animate-spin" /></span>;
+  } else if (entry?.status === "error") {
+    note = entry.message;
+    button = entry.retry
+      ? <button type="button" aria-label="再試行" onClick={run} className={`${base} text-danger-fg`}>{GLOBE}</button>
+      : <span className={`${base} text-danger-fg`}>{GLOBE}</span>;
+  } else if (!auto) {
+    button = <button type="button" aria-label="翻訳" onClick={run} className={`${base} text-muted hover:text-fg`}>{GLOBE}</button>;
+  }
+  // 取る前の目印は高さ1px（高さ0だと「画面に入った」と判定されないブラウザがある）
+  return (
+    <div ref={ref} className={`pointer-events-none min-h-px min-w-px flex flex-col items-end gap-1 ${className}`}>
+      {note && <span className="pointer-events-auto text-xs text-danger-fg bg-glass backdrop-blur-md rounded px-2 py-0.5">{note}</span>}
+      {button}
+    </div>
+  );
 }
 
 // HTML メールの本文の文字（見た目を保つため、タグ・属性・URL はそのままにして文字だけを訳す）。スクリプト・スタイル・コードの中は訳さない
