@@ -102,10 +102,17 @@ export function isSmimeSignaturePart(mimeType: string, filename: string): boolea
 // 本物の添付（Content-Disposition: attachment）は、HTML でもテキストでも並べる
 export function isBodyTextPart(mimeType: string, disposition: string): boolean {
   const mt = mimeType.toLowerCase();
-  return (mt === "text/html" || mt === "text/plain") && !disposition.trim().startsWith("attachment");
+  return (mt === "text/html" || mt === "text/plain" || mt === "text/x-amp-html") && !disposition.trim().startsWith("attachment");
 }
 
-// 添付として並べるパート。本文のテキストのパート（isBodyTextPart）は並べない。
+// カレンダーの招待のパート（text/calendar・application/ics）。Gmail は招待を添付ではなく本文の上の予定の表示にするので、
+// Content-Disposition が attachment でなければ添付には並べない。attachment 指定の .ics は本物の添付として並べる
+export function isInvitationPart(mimeType: string, disposition: string): boolean {
+  const mt = mimeType.toLowerCase();
+  return (mt === "text/calendar" || mt === "application/ics") && !disposition.trim().startsWith("attachment");
+}
+
+// 添付として並べるパート。本文のテキストのパート（isBodyTextPart）・招待（isInvitationPart）は並べない。
 // html を渡したときは純正 Gmail と同じく、本文の HTML から cid: で参照されている画像は本文の中に出すので並べず、
 // 参照されていないインラインのパート（Content-Disposition: inline）は添付として並べる（どこにも出ずに消えないように）。
 // html を渡さないときは、これまでどおりインラインのパートを並べない
@@ -119,7 +126,7 @@ export function extractAttachments(payload: GmailMessagePart | undefined, html?:
     const contentId = (headers.find((h) => h.name?.toLowerCase() === 'content-id')?.value || '').trim().replace(/^<|>$/g, '');
     const name = part.filename?.trim() || '';
     if (isSmimeSignaturePart(mimeType, name)) return;
-    if (isBodyTextPart(mimeType, disp)) return;
+    if (isBodyTextPart(mimeType, disp) || isInvitationPart(mimeType, disp)) return;
     if (html === undefined) {
       if (name && !disp.startsWith('inline')) results.push({ filename: name, mimeType, size: part.body.size || 0, attachmentId: part.body.attachmentId });
       return;

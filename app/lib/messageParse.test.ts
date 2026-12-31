@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   LIMITS, TRUNCATED_NOTICE, getTextBody, getHtmlBody, extractAttachments, extractHtmlLinks, stripHtmlQuote,
   looksLikeForward, stripLooseCssRules, removeTagBlocks, cleanseBody, parseMessageDetail, parseMessageLite, LITE_MESSAGE_FIELDS, LITE_METADATA_HEADERS, liteMessageQuery, parseInternalDate, parseReceivedTime, RECEIVED_HEADER_MAX, type GmailMessagePart,
-  extractContentIdParts, referencesContentId,
+  extractContentIdParts, referencesContentId, hasCalendarPart,
 } from "./messageParse";
 
 const b64url = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_");
@@ -297,6 +297,18 @@ describe("extractAttachments（本文の HTML を渡したとき）", () => {
     ] };
     expect(extractAttachments(payload, "").map(a => a.attachmentId)).toEqual(["R"]);
     expect(extractAttachments(payload).map(a => a.attachmentId)).toEqual(["R"]);
+  });
+
+  it("招待の ics（text/calendar・application/ics）は並べず、attachment 指定の ics は並べる。hasCalendar は変わらない", () => {
+    const payload: GmailMessagePart = { mimeType: "multipart/mixed", parts: [
+      part({ mimeType: "text/calendar", filename: "invite.ics", body: { attachmentId: "C" } }),
+      part({ mimeType: "application/ics", filename: "invite.ics", disp: "inline", body: { attachmentId: "A" } }),
+      part({ mimeType: "text/calendar", filename: "event.ics", disp: 'attachment; filename="event.ics"', body: { attachmentId: "E" } }),
+      part({ mimeType: "text/x-amp-html", filename: "amp.html", body: { attachmentId: "X" } }),
+    ] };
+    expect(extractAttachments(payload, "").map(a => a.attachmentId)).toEqual(["E"]);
+    expect(extractAttachments(payload).map(a => a.attachmentId)).toEqual(["E"]);
+    expect(hasCalendarPart(payload)).toBe(true);
   });
 
   it("parseMessageDetail でも、参照されていないインラインの画像が添付に出る", () => {
