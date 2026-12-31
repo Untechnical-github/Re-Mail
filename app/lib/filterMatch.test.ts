@@ -239,6 +239,11 @@ describe("bubbleSideOf（吹き出しを最初からどちら側で組むか）"
     expect(bubbleSideOf({ from: "alias@example.org", labelIds: ["SENT", "INBOX"] }, loaded, false)).toBe("own");
     expect(bubbleSideOf({ from: "x@example.com", labelIds: ["SENT"] }, loaded, false)).toBe("partner");
   });
+  it("端末キャッシュの sendAs で組んだ一覧なら、読み込み前でも pending にせず From だけで決める", () => {
+    const cached = buildOwnAddressBook("a@gmail.com", [{ sendAsEmail: "alias@example.org", canSend: true }]);
+    expect(bubbleSideOf({ from: "alias@example.org", labelIds: ["SENT", "INBOX"] }, cached, false)).toBe("own");
+    expect(bubbleSideOf({ from: "x@example.com", labelIds: ["SENT", "INBOX"] }, cached, false)).toBe("partner");
+  });
   it("読み込みに失敗したあとは pending のままにせず From だけで決める", () => {
     expect(bubbleSideOf({ from: "alias@example.org", labelIds: ["SENT", "INBOX"] }, unloaded, true)).toBe("partner");
   });

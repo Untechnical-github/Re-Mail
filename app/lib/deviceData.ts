@@ -9,6 +9,7 @@ import { clearMailListCaches, removeAccountMailListCache } from "./mailListCache
 import { PANE_WIDTH_KEYS } from "./paneWidth";
 import { SCROLL_HIDE_STORAGE_KEYS } from "./scrollHide";
 import { clearBodyCaches, removeAccountBodyCache } from "./mailBodyCache";
+import { clearSendAsCaches, removeAccountSendAsCache } from "./sendAsCache";
 
 // 以前のピン留めの端末キャッシュ（メールの中身入り。永続読み込みは 2026-12-11 に廃止）。
 // もう書かないが、残っていると中身が端末に残り続けるので、起動時とログアウト・連携解除のときに丸ごと消す
@@ -43,6 +44,8 @@ export async function clearDeviceData(): Promise<void> {
     clearMailListCaches(),
     // 本文の端末キャッシュ（mailBodyCache.ts）
     clearBodyCaches(),
+    // sendAs（自分のアドレスの一覧）の端末キャッシュ（sendAsCache.ts）
+    clearSendAsCaches(),
     localforage.clear().catch(() => {}),
     // 新着通知の「ここまで通知した」時刻（Service Worker の Cache Storage。/sw.js）
     typeof caches !== "undefined" ? caches.delete("remail-notify-v1").catch(() => false) : Promise.resolve(false),
@@ -69,5 +72,5 @@ export async function clearAccountDeviceData(account: string): Promise<void> {
     // 開いていた画面の状態（開いていたメール・選択など）は、そのアカウントのものかを見分けにくいので丸ごと消す
     localStorage.removeItem("remail_ui_state");
   } catch { /* 読めない・壊れた値は無視する */ }
-  await Promise.all([removeAccountAttachmentCaches(account), clearLegacyPinnedCache(), removeAccountDrafts(account), removeAccountMailListCache(account), removeAccountBodyCache(account)]);
+  await Promise.all([removeAccountAttachmentCaches(account), clearLegacyPinnedCache(), removeAccountDrafts(account), removeAccountMailListCache(account), removeAccountBodyCache(account), removeAccountSendAsCache(account)]);
 }

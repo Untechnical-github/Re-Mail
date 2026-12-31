@@ -6,6 +6,8 @@ import type { SendAsInfo } from "../lib/replyCompose";
 import { logWarn } from "../lib/safeLog";
 import type { AccountSettings } from "../lib/syncedSettings";
 import { type OwnAddressBook, buildOwnAddressBook, ownAddressList } from "../lib/ownAddresses";
+import { type SendAsCacheEntry, readSendAsCaches, saveSendAsCache, pruneSendAsCaches, toSendAsEntry } from "../lib/sendAsCache";
+import { DEVICE_OWNER_KEY } from "../lib/deviceData";
 
 // sessionEmail: ログインのセッションを持つアカウント / openRoomAccount: 開いているチャットのアカウント（無ければ ""）/
 // sendAsAccountsKey: ログイン中のすべてのアカウント（カンマ区切り）
@@ -21,20 +23,39 @@ export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, ac
   const myAddressesFor = (account: string): string[] => [account, ...(sendAsByAccount[account] || []).map(s => s.sendAsEmail)].filter(Boolean);
   // 確認待ちも含めた sendAs のすべてのアドレス（受け取ったメールがどの自分のアドレスのものかの判定にだけ使う）。メモリにだけ持つ
   const [receiveAddressesByAccount, setReceiveAddressesByAccount] = useState<Record<string, string[]>>({});
-  // アカウントごとの自分のアドレス（README §7.7）。sendAs が読めていないアカウントは主アドレスと受信専用アドレスだけで動かす
+  // 前回読めた sendAs の端末キャッシュ（アドレスだけ。sendAsCache.ts）。まだ読めていないアカウントの自分のアドレスの判定にだけ使い、
+  // 署名などを持つ sendAsByAccount には入れない（読めたら上の値で置き換わる）
+  const [cachedSendAs, setCachedSendAs] = useState<Record<string, SendAsCacheEntry>>({});
+  useEffect(() => {
+    const accounts = sendAsAccountsKey ? sendAsAccountsKey.split(",") : [];
+    let cancelled = false;
+    (async () => {
+      let ownerOk = false;
+      try { ownerOk = !!sessionEmail && localStorage.getItem(DEVICE_OWNER_KEY) === sessionEmail; } catch { /* 読めなければ使わない */ }
+      if (!ownerOk) return;
+      const found = await readSendAsCaches(sessionEmail, accounts);
+      // ログインしていないアカウント（ほかの端末で連携を解除したなど）の分は消す
+      void pruneSendAsCaches(accounts);
+      if (!cancelled) setCachedSendAs(prev => ({ ...found, ...prev }));
+    })();
+    return () => { cancelled = true; };
+  }, [sessionEmail, sendAsAccountsKey]);
+  // アカウントごとの自分のアドレス（README §7.7）。sendAs が読めていないアカウントは、端末キャッシュがあればそれで、なければ主アドレスと受信専用アドレスだけで動かす
   const ownBooks = useMemo(() => {
     const out: Record<string, OwnAddressBook> = {};
     const accounts = sendAsAccountsKey ? sendAsAccountsKey.split(",") : [];
     for (const account of accounts) {
-      const sendable = sendAsByAccount[account];
-      const all = receiveAddressesByAccount[account] || [];
+      const live = sendAsByAccount[account];
+      const cached = cachedSendAs[account];
+      const sendable = live ? live.map(s => s.sendAsEmail) : cached?.sendable;
+      const all = live ? receiveAddressesByAccount[account] || [] : cached?.receive || [];
       const list = sendable
-        ? [...sendable.map(s => ({ sendAsEmail: s.sendAsEmail, canSend: true })), ...all.map(a => ({ sendAsEmail: a, canSend: false }))]
+        ? [...sendable.map(a => ({ sendAsEmail: a, canSend: true })), ...all.map(a => ({ sendAsEmail: a, canSend: false }))]
         : null;
       out[account] = buildOwnAddressBook(account, list, accountSettings[account]?.receiveOnlyAddresses || [], linkedAccountsLoaded ? accounts.filter(a => a !== account) : null);
     }
     return out;
-  }, [sendAsAccountsKey, sendAsByAccount, receiveAddressesByAccount, accountSettings, linkedAccountsLoaded]);
+  }, [sendAsAccountsKey, sendAsByAccount, receiveAddressesByAccount, cachedSendAs, accountSettings, linkedAccountsLoaded]);
   const ownBookFor = (account: string): OwnAddressBook => ownBooks[account] || buildOwnAddressBook(account, null, accountSettings[account]?.receiveOnlyAddresses || [], null);
   // 自分のメールか（isMineEmail）の判定に使う、そのアカウントの自分のアドレスすべて（主アドレス・sendAs・受信専用アドレス）
   const ownAddressesFor = (account: string): string[] => ownAddressList(ownBookFor(account));
@@ -58,11 +79,16 @@ export function useSendAs({ sessionEmail, openRoomAccount, sendAsAccountsKey, ac
         const res = await gatedFetch(`/api/emails?${params.toString()}`, undefined, "low");
         if (!res.ok) { logWarn("sendAs.load", { status: res.status }); return null; }
         const data = (await res.json()) as { sendAs?: SendAsInfo[]; receiveAddresses?: string[] };
-        if (Array.isArray(data.receiveAddresses)) {
-          const list = data.receiveAddresses.filter((a): a is string => typeof a === "string");
-          setReceiveAddressesByAccount(prev => ({ ...prev, [account]: list }));
+        const receive = Array.isArray(data.receiveAddresses) ? data.receiveAddresses.filter((a): a is string => typeof a === "string") : null;
+        if (receive) setReceiveAddressesByAccount(prev => ({ ...prev, [account]: receive }));
+        const sendAs = data.sendAs || [];
+        // 読めたら端末キャッシュを更新する（アドレスだけ置く。次の起動から最初の描画で自分のアドレスの判定に使う）
+        if (sendAs.length > 0 && sessionEmail) {
+          const entry = toSendAsEntry(sessionEmail, account, sendAs.map(s => s.sendAsEmail), receive || sendAs.map(s => s.sendAsEmail));
+          setCachedSendAs(prev => ({ ...prev, [account]: entry }));
+          void saveSendAsCache(entry);
         }
-        return data.sendAs || [];
+        return sendAs;
       } catch (e) {
         logWarn("sendAs.load", {}, e);
         return null;
