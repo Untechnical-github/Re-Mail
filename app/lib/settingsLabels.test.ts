@@ -62,7 +62,13 @@ describe("設定画面（2026-12-22 16:24）", () => {
     expect(message).toContain('<SettingsGroup title="受信トレイ以外のメール"');
     expect(message).not.toContain('title="アーカイブ・迷惑メール・ゴミ箱の表示"');
     expect(BOX_DISPLAY_LABELS).toEqual({ show: "表示", button: "ボタンを押して表示", hidden: "非表示" });
-    expect(message).toContain('<SettingsGroup title="HTMLメールの画像"');
+    expect(message).not.toContain('<SettingsGroup title="HTMLメールの画像"');
+    expect(message).not.toContain('<SettingsGroup title="メールの本文"');
+    const view = message.slice(message.indexOf('<SettingsGroup title="メールの表示"'));
+    const at = ['title="メールの本文"', 'title="HTMLメールの画像"', 'title="予定カードの表示"'].map(t => view.indexOf(t));
+    expect(at[0]).toBeGreaterThan(0);
+    expect(at[1]).toBeGreaterThan(at[0]);
+    expect(at[2]).toBeGreaterThan(at[1]);
     expect(message).toContain('title="HTMLメールの画像" value=');
     expect(message).toContain('options={[{ value: "ask", label: "ボタンを押して表示" }, { value: "always", label: "表示" }, { value: "never", label: "非表示" }]}');
     expect(message).not.toContain("外部の画像\" value");

@@ -418,10 +418,6 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
               onChange={(v) => app.actions.setCommonMailSetting({ [BOX_DISPLAY_SETTING_KEY[box]]: v })} />
           ))}
         </SettingsGroup>
-        <SettingsGroup title="メールの本文">
-          <SelectRow icon={<RowIcon name="text" color="teal" />} title="メールの本文" value={mailBodyModeOf(app.state.commonMailSettings)} options={MAIL_BODY_MODE_CHOICES}
-            onChange={(v) => app.actions.setCommonMailSetting({ mailBodyMode: v as MailBodyMode })} />
-        </SettingsGroup>
         {/* メッセージ画面の上の固定バー（2026-12-22 本人指示で「メッセージ画面の帯」から改名。共通設定 uiPrefs。lib/talkBands.ts。2026-12-20）。スターは以前から出しているので既定はオン、ほかは既定オフ。
             ラベルをオンにしたら、その下にラベルごとのトグルを出す（オフにしたラベルは uiPrefs.hiddenBandLabels。2026-12-22 本人指示）。スクロールで隠すのは下の「スクロールで隠す」 */}
         <SettingsGroup title="固定バー">
@@ -439,15 +435,15 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
           <ToggleRow icon={<RowIcon name="eye" color="purple" />} title="固定バー"
             checked={talkHide.bands} disabled={!anyBand} className={!anyBand ? "opacity-50" : undefined} onChange={(on) => app.actions.setUiPrefs({ hideBandsOnScroll: on })} />
         </SettingsGroup>
-        {/* 2026-12-22 本人指示で「メールの外部の画像」から改名。選択肢も ボタンを押して表示／表示／非表示 に（保存の形は alwaysLoadImages / neverLoadImages のまま） */}
-        <SettingsGroup title="HTMLメールの画像">
-          <SelectRow icon={<RowIcon name="image" color="orange" />} title="HTMLメールの画像" value={app.state.commonMailSettings.neverLoadImages ? "never" : app.state.commonMailSettings.alwaysLoadImages ? "always" : "ask"}
-            options={[{ value: "ask", label: "ボタンを押して表示" }, { value: "always", label: "表示" }, { value: "never", label: "非表示" }]}
-            onChange={(v) => app.actions.setCommonMailSetting({ alwaysLoadImages: v === "always", neverLoadImages: v === "never" })} />
-        </SettingsGroup>
         {/* メールの表示（2026-12-22 本人指示で「宛先の表示」の2つのトグルを∨にし、さらに17:20の本人指示で∨モーダルをやめて「転送元」「To/Cc/Bcc」をそれぞれトグル（ToggleRow）にした。既定はどちらもオフ）。
             選んだものは各メールの差出人名の下に出す（TalkView の MailMetaLine）。メールの詳細には、設定に関係なく To / Cc（送ったメールなら Bcc も）を出す */}
         <SettingsGroup title="メールの表示">
+          <SelectRow icon={<RowIcon name="text" color="teal" />} title="メールの本文" value={mailBodyModeOf(app.state.commonMailSettings)} options={MAIL_BODY_MODE_CHOICES}
+            onChange={(v) => app.actions.setCommonMailSetting({ mailBodyMode: v as MailBodyMode })} />
+          {/* 2026-12-22 本人指示で「メールの外部の画像」から改名。選択肢も ボタンを押して表示／表示／非表示 に（保存の形は alwaysLoadImages / neverLoadImages のまま） */}
+          <SelectRow icon={<RowIcon name="image" color="orange" />} title="HTMLメールの画像" value={app.state.commonMailSettings.neverLoadImages ? "never" : app.state.commonMailSettings.alwaysLoadImages ? "always" : "ask"}
+            options={[{ value: "ask", label: "ボタンを押して表示" }, { value: "always", label: "表示" }, { value: "never", label: "非表示" }]}
+            onChange={(v) => app.actions.setCommonMailSetting({ alwaysLoadImages: v === "always", neverLoadImages: v === "never" })} />
           {MAIL_META_CHOICES.map(c => (
             <ToggleRow key={c.value} icon={<RowIcon name="eye" color="blue" />} title={c.label}
               checked={mailMetaPicked(app.state.commonMailSettings).includes(c.value)}
