@@ -237,6 +237,10 @@ export function RadioGroup<T extends string>({ value, options, onChange, label, 
 // inSheet は普通の画面の上に重ねたシートの中（ナビバーで行き来したときに戻すスクロール位置の対象にしない）
 export type SheetNav = { closeAll: () => void; page?: boolean; columnHeader?: "none" | "back"; appHeader?: boolean; floatBars?: boolean; legacyPage?: boolean; inSheet?: boolean };
 export const SheetNavContext = createContext<SheetNav | null>(null);
+// ヘッダーを持たない画面（チャット未選択の空の画面・検索・設定の右側の空き）に置く、中身のないヘッダーの帯（PC。2026-12-31 本人指示）
+export function EmptyHeaderBand({ glass }: { glass?: boolean }) {
+  return <header aria-hidden="true" className={cx("flex-shrink-0 rm-top-header border-b border-line", glass ? "rm-glass" : "rm-solid-header")} />;
+}
 
 // ---- シート（スマホは下から、PC は中央のダイアログ） ----
 // Esc で閉じられる開いているシート（後ろほど上）

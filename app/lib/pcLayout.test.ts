@@ -43,13 +43,16 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
     expect(kit).toContain('if (nav?.columnHeader === "none") return <header className="flex items-center px-2 rm-top-header flex-shrink-0 border-b border-line rm-solid-header"><h2 className="sr-only">{title}</h2></header>;');
     expect(kit).toContain('if (nav?.columnHeader === "back")');
     const settings = read("app/components/modals/SettingsModal.tsx");
+    expect(settings).toContain("<EmptyHeaderBand />");
     expect(settings).toContain('columnHeader: "none"');
     expect(settings).toContain('columnHeader: "back"');
     expect(settings).toContain('<div className="flex flex-1 h-full min-w-0 bg-app"');
     expect(settings).toContain('<section className="flex-1 min-w-0 h-full min-h-0 flex flex-col relative">');
     expect(settings).toContain('<section ref={firstPaneRef} aria-label="設定" style={{ width: paneWidth }} className="flex-shrink-0 border-r border-line h-full min-h-0 flex flex-col relative bg-surface">');
     const search = read("app/components/modals/SearchModal.tsx");
+    expect(search).toContain("<EmptyHeaderBand />");
     expect(search).toContain('columnHeader: "none"');
+    expect(read("app/components/TalkView.tsx")).toContain("<EmptyHeaderBand glass={!newUi} />");
     expect(search).toContain('columnHeader: "back"');
     expect(search).toContain('talkOpen ? "flex-shrink-0 border-r border-line" : "flex-1 min-w-0"');
     const home = read("app/HomePage.tsx");

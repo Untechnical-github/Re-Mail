@@ -6,9 +6,8 @@ import { prepareEmailHtml, hasRemoteContent } from "../../lib/emailHtml";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { BOX_LABELS } from "../../lib/visibleBoxes";
 import { LoadFailed, Sheet, SheetHeader } from "../kit";
-import { MailChip } from "../MailChip";
 import { TranslateControl, applyHtmlTexts, htmlTexts, translationKey, useTranslateLang, useTranslated } from "../Translate";
-import { chipFieldsShown, chipLines, splitForwardHeaders, splitForwardHeadersHtml } from "../../lib/mailChip";
+import { splitForwardHeaders, splitForwardHeadersHtml } from "../../lib/mailChip";
 import { LOADING } from "../../lib/loadRetry";
 import { momentumStep, MOMENTUM_MIN_SPEED, MOMENTUM_STALE_MS } from "../../lib/panMomentum";
 import { naturalContentWidth, fitScaleFor, refitScale, MAX_MEASURED_ELEMENTS } from "../../lib/emailFit";
@@ -379,10 +378,9 @@ export function EmailModal({ app }: { app: MailAppHook }) {
   const { email, htmlBody, isLoading } = emailModal;
   const showHtml = !isLoading && !!htmlBody;
   const showText = !isLoading && !htmlBody;
-  // 転送メールは本文の転送の見出しを外して出し、代わりに転送チップを上に出す（表示だけ。送る本文はそのまま。lib/mailChip.ts）
+  // 転送メールは本文の転送の見出しを隠して出す（チップは出さない）（表示だけ。送る本文はそのまま。lib/mailChip.ts）
   const forwardHtml = email.isForward && showHtml ? splitForwardHeadersHtml(htmlBody) : null;
   const forwardText = email.isForward && showText ? splitForwardHeaders(email.body) : null;
-  const forwardChips = forwardHtml?.headers ?? forwardText?.headers ?? [];
   // 外部の画像を毎回読み込むかは、共通設定に従う
   const neverRemote = app.actions.neverLoadImagesFor(email.accountId);
   const allowRemote = !neverRemote && (app.actions.alwaysLoadImagesFor(email.accountId) || remoteAllowedFor === email.id);
@@ -406,12 +404,6 @@ export function EmailModal({ app }: { app: MailAppHook }) {
             <span className="ml-2">場所: {BOX_LABELS[getFindBarBoxKey(email)]}</span>
           </div>
         </div>
-
-        {forwardChips.length > 0 && (
-          <div className="flex flex-col items-start px-4 pt-2 flex-shrink-0">
-            {forwardChips.map((h, i) => <MailChip key={i} kind="forward" isMe={false} found lines={chipLines(h, chipFieldsShown(app.state.uiPrefs))} />)}
-          </div>
-        )}
 
         {/* 外部の画像は既定で読み込まない（読み込むと送信者に開封が伝わるため） */}
         {/* 翻訳の操作も同じ帯に置く */}

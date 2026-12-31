@@ -177,10 +177,10 @@ describe("メールのモーダルの転送の見出し", () => {
     splitForwardHeadersHtml("gmail_attr".repeat(100_000));
     expect(Date.now() - t).toBeLessThan(3000);
   });
-  it("モーダルは転送メールだけ、HTML でもテキストでも見出しを外してチップを出す", () => {
+  it("モーダルは転送メールだけ、HTML でもテキストでも見出しを外し、チップは出さない", () => {
     const modal = read("app/components/modals/EmailModal.tsx");
     expect(modal).toContain("email.isForward && showHtml ? splitForwardHeadersHtml(htmlBody)");
     expect(modal).toContain("email.isForward && showText ? splitForwardHeaders(email.body)");
-    expect(modal).toContain('<MailChip key={i} kind="forward" isMe={false} found');
+    expect(modal).not.toContain("MailChip");
   });
 });
