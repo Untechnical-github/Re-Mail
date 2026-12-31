@@ -174,6 +174,13 @@ export function alreadyInLang(from: readonly string[], to: string): boolean {
   return from.length > 0 && from.every(f => sameLang(f, to));
 }
 
+// 訳が原文とまったく同じなら訳は無い（null）。元の言語の見分けがまとまりごとに割れても（日本語の中の英字の行など）、文字が変わらなければ
+// 訳を出さず「原文」ボタンも出さない（押しても見た目が変わらないボタンを出さない）
+export function changedTranslation(original: readonly string[], translated: readonly string[]): string[] | null {
+  if (translated.length !== original.length) return null;
+  return translated.some((t, i) => t !== original[i]) ? [...translated] : null;
+}
+
 // 月の上限を数える単位（UTC の年月）
 export function monthKey(now: number): string {
   return new Date(now).toISOString().slice(0, 7);

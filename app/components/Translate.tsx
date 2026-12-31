@@ -2,11 +2,11 @@
 // 訳はこのタブのメモリーにだけ置く（端末にもサーバーにも保存しない）。同時に2件まで取り、月の上限を超えたと分かったら、このタブではもう取りに行かない（鍵が無いのは覚えず、「再試行」で取り直せる）
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import {
-  alreadyInLang, countChars, nowrapRuns, planTranslation, resolveTranslateLang, MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS,
+  alreadyInLang, changedTranslation, countChars, nowrapRuns, planTranslation, resolveTranslateLang, MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS,
   TRANSLATE_FAILED, TRANSLATE_MAIL_LIMIT, TRANSLATE_MONTH_LIMIT, TRANSLATE_UNAVAILABLE,
 } from "../lib/translate";
 
-// texts は訳（元と同じ言語だったなら null＝訳を出さない）
+// texts は訳（元と同じ言語だった・訳しても文字が変わらなかったなら null＝訳もボタンも出さない）
 type Entry = { status: "loading" } | { status: "done"; texts: string[] | null } | { status: "error"; message: string; retry: boolean };
 const CACHE_MAX = 200;
 const CONCURRENCY = 2;
@@ -59,7 +59,7 @@ function requestTranslation(key: string, texts: readonly string[], to: string) {
         const body = (await res.json()) as { texts?: unknown; from?: unknown };
         if (!Array.isArray(body.texts) || body.texts.length !== plan.cores.length) return { status: "error", message: TRANSLATE_FAILED, retry: true };
         const from = Array.isArray(body.from) ? body.from.filter((f): f is string => typeof f === "string") : [];
-        return { status: "done", texts: alreadyInLang(from, to) ? null : plan.apply(body.texts as string[]) };
+        return { status: "done", texts: alreadyInLang(from, to) ? null : changedTranslation(texts, plan.apply(body.texts as string[])) };
       })
       .catch((): Entry => ({ status: "error", message: TRANSLATE_FAILED, retry: true }))
       .then(e => { running--; setEntry(key, e); pump(); });

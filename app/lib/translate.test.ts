@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  resolveTranslateLang, splitSpace, hasWords, planTranslation, isTimeOnly, subjectWithTranslation, nowrapRuns, mainLang, parseTranslateRequest, azureBatches, parseAzureResponse, alreadyInLang, monthKey, countChars,
+  resolveTranslateLang, splitSpace, hasWords, planTranslation, isTimeOnly, subjectWithTranslation, nowrapRuns, mainLang, parseTranslateRequest, azureBatches, parseAzureResponse, alreadyInLang, changedTranslation, monthKey, countChars,
   MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS, AZURE_MAX_ELEMENTS, AZURE_MAX_CHARS, TRANSLATE_LANG_CHOICES, TRANSLATE_MODE_CHOICES,
 } from "./translate";
 
@@ -151,5 +151,19 @@ describe("mainLang", () => {
     expect(mainLang(["a".repeat(40), "b".repeat(30), "c".repeat(50)], ["en", "fr", "en"])).toBe("en");
     expect(mainLang(["a".repeat(40)], [""])).toBe("");
     expect(mainLang(["a".repeat(40)], ["en&x=1"])).toBe("");
+  });
+});
+
+describe("changedTranslation", () => {
+  it("訳が原文とまったく同じなら null（押しても変わらない「原文」ボタンを出さない）", () => {
+    expect(changedTranslation(["件名", "本文です"], ["件名", "本文です"])).toBeNull();
+    expect(changedTranslation(["", ""], ["", ""])).toBeNull();
+  });
+  it("1か所でも変われば訳を返す（1文字・空白だけの違いも境界として変わったとみなす）", () => {
+    expect(changedTranslation(["Hello", "本文"], ["こんにちは", "本文"])).toEqual(["こんにちは", "本文"]);
+    expect(changedTranslation(["a", "b"], ["a", "b "])).toEqual(["a", "b "]);
+  });
+  it("数が合わなければ null", () => {
+    expect(changedTranslation(["a", "b"], ["x"])).toBeNull();
   });
 });
