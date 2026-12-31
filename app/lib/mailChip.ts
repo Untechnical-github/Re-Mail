@@ -108,6 +108,19 @@ function nextKey(s: string, from: number, limit: number): number {
 
 export type ForwardHeader = ChipInfo;
 
+// 空白だけの行を詰める：連なる空白行は1行にし、先頭・末尾の空白行は無くす（行の中身〔署名の「--」を含む〕は変えない。見出しを外した跡の表示用）
+function squeezeBlankLines(text: string): string {
+  const out: string[] = [];
+  let blank = false;
+  for (const line of text.split("\n")) {
+    if (line.trim() === "") { blank = out.length > 0; continue; }
+    if (blank) out.push("");
+    blank = false;
+    out.push(line);
+  }
+  return out.join("\n");
+}
+
 // 本文から転送の見出しを外した表示用の本文と、外した見出しの中身（本文に出てくる順。外側の転送が先）。
 // "> " で始まる引用行の見出しは外さない（lib/mailMeta.ts の forwardedSenders と同じ）。From: が無い・終わりが読めない見出しは外さずそのまま出す
 export function splitForwardHeaders(body: string | undefined): { text: string; headers: ForwardHeader[] } {
@@ -175,7 +188,7 @@ export function splitForwardHeaders(body: string | undefined): { text: string; h
   let at = 0;
   for (const [s, e] of cuts) { parts.push(src.slice(at, s)); at = e; }
   parts.push(src.slice(at));
-  const text = parts.map(t => t.trim()).filter(Boolean).join("\n\n");
+  const text = squeezeBlankLines(parts.map(t => t.trim()).filter(Boolean).join("\n"));
   return { text, headers };
 }
 
@@ -187,6 +200,26 @@ export function talkBodyText(email: Pick<Email, "body" | "isForward">): string {
 // HTML 版の本文から Gmail の転送の見出し（`class="gmail_attr"` の div で、中が「Forwarded message」で始まるもの）を外し、中身を返す（メールのモーダル用。表示だけで、送る本文は変えない）。
 // 文字列を indexOf で探すだけ（正規表現の後戻りを使わない）。見出しの div が入れ子・長すぎ・From: が読めないものは外さない
 const ATTR_MARK = "gmail_attr";
+// 位置 at から dir の向きに、空白と <br>（<br/>・<br >）だけが続く間を読み飛ばした位置を返す（1文字ずつ。後戻りしない）
+function skipBlankHtml(t: string, at: number, dir: 1 | -1): number {
+  let p = at;
+  for (;;) {
+    if (dir === 1) {
+      if (p < t.length && (isSpace(t[p]) || t[p] === "\n" || t[p] === "\r")) { p++; continue; }
+      if (t.slice(p, p + 3).toLowerCase() === "<br") {
+        const e = t.indexOf(">", p);
+        if (e >= 0 && e - p <= 8 && t.slice(p + 3, e).replace(/[\s/]/g, "") === "") { p = e + 1; continue; }
+      }
+    } else {
+      if (p > 0 && (isSpace(t[p - 1]) || t[p - 1] === "\n" || t[p - 1] === "\r")) { p--; continue; }
+      if (p > 0 && t[p - 1] === ">") {
+        const s = t.lastIndexOf("<", p - 1);
+        if (s >= 0 && p - s <= 8 && t.slice(s, s + 3).toLowerCase() === "<br" && t.slice(s + 3, p - 1).replace(/[\s/]/g, "") === "") { p = s; continue; }
+      }
+    }
+    return p;
+  }
+}
 const MAX_ATTR_CHARS = 8000;
 const NAMED: Record<string, string> = { "&nbsp;": " ", "&#39;": "'", "&apos;": "'" };
 export function splitForwardHeadersHtml(html: string | undefined): { html: string; headers: ForwardHeader[] } {
@@ -235,5 +268,13 @@ export function splitForwardHeadersHtml(html: string | undefined): { html: strin
   }
   if (headers.length === 0) return { html: src, headers };
   parts.push(src.slice(at));
-  return { html: parts.join(""), headers };
+  // 見出しを外した跡の空白行（見出しの前後の <br>・空白）を詰める
+  const tidy = parts.map((t, i) => {
+    let a = 0;
+    let b = t.length;
+    if (i > 0) a = skipBlankHtml(t, 0, 1);
+    if (i < parts.length - 1) b = skipBlankHtml(t, t.length, -1);
+    return a < b ? t.slice(a, b) : "";
+  });
+  return { html: tidy.join(""), headers };
 }

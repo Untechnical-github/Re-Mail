@@ -58,7 +58,7 @@ describe("転送の見出し（表示のときだけ外す）", () => {
   ].join("\n");
   it("純正 Gmail の見出し（To:・続く Cc: まで）を外し、中身を返す", () => {
     const r = splitForwardHeaders(gmail);
-    expect(r.text).toBe("よろしくお願いします\n\n本文です");
+    expect(r.text).toBe("よろしくお願いします\n本文です");
     expect(r.headers).toEqual([{ from: "山田 太郎", date: "2026年1月1日(木) 9:05", to: "b@example.com, 佐藤", subject: "見積もり" }]);
   });
   it("Apple の「Begin forwarded message:」も外す", () => {
@@ -88,7 +88,7 @@ describe("転送の見出し（表示のときだけ外す）", () => {
     const one = (n: number) => `${MARK}\nFrom: u${n}@example.com\nTo: x@example.com\n\nbody${n}`;
     const r = splitForwardHeaders(`${one(1)}\n\n${one(2)}`);
     expect(r.headers.map(h => h.from)).toEqual(["u1@example.com", "u2@example.com"]);
-    expect(r.text).toBe("body1\n\nbody2");
+    expect(r.text).toBe("body1\nbody2");
     const many = Array.from({ length: MAX_FORWARD_HEADERS + 3 }, (_, i) => one(i)).join("\n\n");
     expect(splitForwardHeaders(many).headers).toHaveLength(MAX_FORWARD_HEADERS);
   });
@@ -106,7 +106,7 @@ describe("転送の見出し（表示のときだけ外す）", () => {
     expect(Date.now() - t).toBeLessThan(2000);
   });
   it("メッセージ画面の本文は、転送メールだけ見出しを外す（トーク内検索もこれで数える）", () => {
-    expect(talkBodyText({ body: gmail, isForward: true })).toBe("よろしくお願いします\n\n本文です");
+    expect(talkBodyText({ body: gmail, isForward: true })).toBe("よろしくお願いします\n本文です");
     expect(talkBodyText({ body: gmail, isForward: false })).toBe(gmail);
     expect(talkBodyText({ body: "" })).toBe("");
     expect(read("app/hooks/useFindBar.ts")).toContain("countOccurrences(talkBodyText(e), kw)");
@@ -154,6 +154,17 @@ describe("読み込んでいない返信元のチップ", () => {
   });
 });
 
+describe("転送の見出しを外した跡の空白行", () => {
+  const H = "---------- Forwarded message ---------\nFrom: A <a@example.com>\nDate: 2026-01-01\nSubject: s\nTo: b@example.com";
+  it("見出しの前後と連なる空白行を詰め、署名の「--」とその中身は残す", () => {
+    const body = `trace check\n\n\n--\n高澤テスト\n\n${H}\n\n\n--\n高澤テスト\n \n  \nそして転送メッセージ`;
+    expect(splitForwardHeaders(body).text).toBe("trace check\n\n--\n高澤テスト\n--\n高澤テスト\n\nそして転送メッセージ");
+  });
+  it("見出しが無い本文の空白行は変えない", () => {
+    expect(splitForwardHeaders("a\n\n\n\nb").text).toBe("a\n\n\n\nb");
+  });
+});
+
 describe("メールのモーダルの転送の見出し", () => {
   const attr = (inner: string) => `<div dir="ltr" class="gmail_attr">${inner}</div>`;
   const head = `---------- Forwarded message ---------<br>From: <strong class="gmail_sendername" dir="auto">山田 太郎</strong> <span dir="auto">&lt;<a href="mailto:a@example.com">a@example.com</a>&gt;</span><br>Date: 2026年1月1日(木) 9:05<br>Subject: 件名です<br>To: &lt;<a href="mailto:b@example.com">b@example.com</a>&gt;<br>`;
@@ -161,6 +172,12 @@ describe("メールのモーダルの転送の見出し", () => {
     const r = splitForwardHeadersHtml(`<div>前</div>${attr(head)}<div>本文</div>`);
     expect(r.html).toBe("<div>前</div><div>本文</div>");
     expect(r.headers).toEqual([{ from: "山田 太郎", date: "2026年1月1日(木) 9:05", to: "b@example.com", subject: "件名です" }]);
+  });
+  it("見出しを外した跡の空白行（前後の <br>・空白）を詰める", () => {
+    const r = splitForwardHeadersHtml(`<div>前<br><br>${attr(head)}<br> <br/>\n本文</div>`);
+    expect(r.html).toBe("<div>前本文</div>");
+    const sig = splitForwardHeadersHtml(`<div>a<br>--<br>署名</div><br><br>${attr(head)}<br><br>b`);
+    expect(sig.html).toBe("<div>a<br>--<br>署名</div>b");
   });
   it("転送の見出しでない gmail_attr（返信の「…が書きました」）・入れ子・From: の無いものは外さない", () => {
     const reply = `<div>${attr("2026年1月1日 山田 &lt;a@example.com&gt;:")}</div>`;
