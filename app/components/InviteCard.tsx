@@ -238,21 +238,19 @@ function InviteBody({ app, email, account, mine, invite, className = "" }: { app
           </IconButton>
         </div>
       )}
-      {(route || canInviteGuests) && (
+      {(route || showAdd || canInviteGuests) && (
         <div className="flex flex-wrap gap-2 mt-2">
           {route && <a href={route} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={buttonClass("secondary", "sm")}>ルート</a>}
+          {showAdd && (
+            <Button size="sm" variant="secondary" disabled={(!loaded && !loginNeeded) || !!state?.found || !!st?.busy}
+              onClick={(e) => { e.stopPropagation(); if (loginNeeded) relogin(); else void app.actions.addInviteToCalendar(account, email, invite); }}>
+              {state?.found ? "追加済み" : "カレンダーに追加"}
+            </Button>
+          )}
           {canInviteGuests && <Button size="sm" variant="secondary" disabled={!!st?.busy} onClick={(e) => { e.stopPropagation(); setGuestsOpen(true); }}>他のユーザーを招待する</Button>}
         </div>
       )}
       {guestsOpen && <InviteGuestsSheet onClose={() => setGuestsOpen(false)} onAdd={(emails) => app.actions.inviteGuests(account, email, invite, emails)} />}
-      {showAdd && (
-        <div className="mt-2">
-          <Button size="sm" variant="secondary" disabled={(!loaded && !loginNeeded) || !!state?.found || !!st?.busy}
-            onClick={(e) => { e.stopPropagation(); if (loginNeeded) relogin(); else void app.actions.addInviteToCalendar(account, email, invite); }}>
-            {state?.found ? "追加済み" : "カレンダーに追加"}
-          </Button>
-        </div>
-      )}
       {showApply && (
         <div className="flex gap-2 mt-2">
           <Button size="sm" variant="secondary" disabled={applied || !!st?.busy}
