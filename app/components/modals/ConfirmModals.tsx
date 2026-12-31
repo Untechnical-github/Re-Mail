@@ -153,3 +153,13 @@ export function LogoutConfirm({ message, onLogout, onClose }: { message: string;
     </SubSheet>
   );
 }
+
+// 翻訳をオンにするときの確認（オフから自動・ボタンに変えるときだけ。ほかの確認画面と同じ SubSheet。× で閉じればオフのまま。2026-12-31 本人指示）
+export function TranslateConfirm({ onEnable, onClose }: { onEnable: () => void; onClose: () => void }) {
+  return (
+    <SubSheet open onClose={onClose} label="翻訳" z="z-[70]" closeSelfOnly
+      footer={<SheetFooter><Button onClick={onEnable}>オンにする</Button></SheetFooter>}>
+      <p className="text-sm text-fg-3 leading-relaxed">データはMicrosoftに送信されます</p>
+    </SubSheet>
+  );
+}

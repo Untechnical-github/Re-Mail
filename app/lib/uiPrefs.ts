@@ -1,6 +1,7 @@
 // Re:Mail 独自の表示の設定（共通設定 uiPrefs。どのアカウント・どの端末でも同じ。syncedSettings.ts。README §14.6）。
 // 1つのオブジェクトにまとめて持ち、決まった名前・値だけを残す（知らない値は捨てて既定に戻す）
 import type { Email } from "../types/email";
+import { isTranslateLang } from "./translate";
 
 export type ChatSort = "date" | "unread" | "starred" | "important" | "draft";
 export type Theme = "dark" | "light" | "auto";
@@ -89,6 +90,10 @@ export type UiPrefs = {
   enterToSend?: boolean;
   // 本文のリンクのプレビューを出す（サーバーがリンク先に接続する）。既定はオフ（オフのときは一切つながない）
   linkPreview?: boolean;
+  // メールの翻訳（translate.ts。2026-12-31 本人指示）：自動で翻訳／ボタンを押して翻訳。無い＝オフ（既定。オフのときは一切つながない）。
+  // translateLang は翻訳先（Azure の言語コード）。無い＝デフォルト（端末の言語）
+  translate?: "auto" | "button";
+  translateLang?: string;
   inviteCard?: InviteCardMode;
   media?: MediaMode;
   swipeTabs?: SwipeTabs;
@@ -163,6 +168,8 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   const language = pick(o.language, LANGUAGE_CHOICES); if (language) out.language = language;
   if (typeof o.enterToSend === "boolean") out.enterToSend = o.enterToSend;
   if (typeof o.linkPreview === "boolean") out.linkPreview = o.linkPreview;
+  if (o.translate === "auto" || o.translate === "button") out.translate = o.translate;
+  if (isTranslateLang(o.translateLang)) out.translateLang = o.translateLang;
   for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll", "hideComposerOnScroll", "chatUnreadCount", "navUnreadCount", "navGlass", "showChoiceMarks", "chatDraftCount", "unreadBold", "unreadAccent", "talkUnreadBold", "talkUnreadAccent", "chipFrom", "chipDate", "chipTo", "chipSubject"] as const) if (typeof o[k] === "boolean") out[k] = o[k];
   // 起動時に開くタブ（startupTab）は 2026-12-22 本人指示で廃止。残っていても捨てる（いつも前回のタブで開く）
   const inviteCard = pick(o.inviteCard, INVITE_CARD_CHOICES); if (inviteCard) out.inviteCard = inviteCard;

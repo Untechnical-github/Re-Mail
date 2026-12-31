@@ -6,4 +6,7 @@ interface CloudflareEnv {
   VAPID_SUBJECT?: string;
   GMAIL_PUBSUB_TOPIC?: string;
   PUBSUB_VERIFICATION_TOKEN?: string;
+  // 翻訳（README §13.21）。鍵が無ければ翻訳だけが使えない。地域はグローバル以外のリソースのときだけ
+  AZURE_TRANSLATOR_KEY?: string;
+  AZURE_TRANSLATOR_REGION?: string;
 }

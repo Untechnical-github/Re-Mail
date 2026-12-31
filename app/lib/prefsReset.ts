@@ -28,6 +28,8 @@ const ITEMS: readonly PrefResetItem[] = [
   { id: "hideComposerOnScroll", label: "チャット：スクロールで入力欄を隠す", keys: ["hideComposerOnScroll"], defaults: { hideComposerOnScroll: false } },
   { id: "hideBandsOnScroll", label: "チャット：スクロールで固定バーを隠す", keys: ["hideBandsOnScroll"], defaults: { hideBandsOnScroll: false } },
   { id: "linkPreview", label: "チャット：リンクプレビュー", keys: ["linkPreview"], defaults: { linkPreview: false } },
+  { id: "translate", label: "チャット：翻訳", keys: ["translate"], defaults: {} },
+  { id: "translateLang", label: "チャット：翻訳の言語", keys: ["translateLang"], defaults: {} },
   { id: "chipFields", label: "チャット：チップの項目", keys: ["chipFrom", "chipDate", "chipTo", "chipSubject"], defaults: { chipFrom: true, chipDate: true, chipTo: true, chipSubject: true } },
   { id: "inviteCard", label: "チャット：予定カード", keys: ["inviteCard"], defaults: { inviteCard: DEFAULT_INVITE_CARD } },
   { id: "media", label: "チャット：画像と動画", keys: ["media"], defaults: { media: DEFAULT_MEDIA } },

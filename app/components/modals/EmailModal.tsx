@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, type TouchEvent as ReactTouchEvent } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, type TouchEvent as ReactTouchEvent } from "react";
 import { BodyWithLinks } from "../ui";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { logError } from "../../lib/safeLog";
@@ -7,6 +7,7 @@ import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { BOX_LABELS } from "../../lib/visibleBoxes";
 import { LoadFailed, Sheet, SheetHeader } from "../kit";
 import { MailChip } from "../MailChip";
+import { TranslateControl, applyHtmlTexts, htmlTexts, translationKey, useTranslateLang, useTranslated } from "../Translate";
 import { chipFieldsShown, chipLines, splitForwardHeaders, splitForwardHeadersHtml } from "../../lib/mailChip";
 import { LOADING } from "../../lib/loadRetry";
 import { momentumStep, MOMENTUM_MIN_SPEED, MOMENTUM_STALE_MS } from "../../lib/panMomentum";
@@ -25,6 +26,22 @@ const TAP_SLOP_PX = 8;
 export function EmailModal({ app }: { app: MailAppHook }) {
   const { emailModal } = app.state;
   const { closeEmailModal } = app.actions;
+  // 翻訳（共通設定。既定はオフ。README §13.21）：件名と本文を訳す。HTML は文字だけを訳して入れ替え、見た目（タグ・属性・画像）はそのまま
+  const translateMode = app.state.uiPrefs.translate;
+  const translateLang = useTranslateLang(app.state.uiPrefs.translateLang);
+  const trSource = useMemo(() => {
+    if (!translateMode || !emailModal || emailModal.isLoading) return null;
+    const { email, htmlBody } = emailModal;
+    if (htmlBody) {
+      const html = email.isForward ? splitForwardHeadersHtml(htmlBody).html : htmlBody;
+      return { key: `${email.accountId || ""}:${email.id}:mail`, html, texts: [email.subject || "", ...htmlTexts(html)] };
+    }
+    const text = email.isForward ? splitForwardHeaders(email.body).text : email.body || "";
+    return { key: `${email.accountId || ""}:${email.id}:mail`, html: null, texts: [email.subject || "", text] };
+  }, [translateMode, emailModal]);
+  const trKey = trSource ? translationKey(trSource.key, translateLang, trSource.texts) : "";
+  const tr = useTranslated(trKey);
+  const trHtml = useMemo(() => (tr && trSource?.html != null ? applyHtmlTexts(trSource.html, tr.slice(1)) : null), [tr, trSource]);
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -374,7 +391,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
   return (
     <Sheet page onClose={closeEmailModal} label="メール" className="sm:max-w-3xl h-[calc(100dvh-3.5rem)]">
         {/* 見出し（件名と ×）は固定。設定・検索と同じ部品 */}
-        <SheetHeader title={email.subject || "(件名なし)"} onClose={closeEmailModal} />
+        <SheetHeader title={(tr ? tr[0] : email.subject) || "(件名なし)"} onClose={closeEmailModal} />
         <div className="px-4 pb-3 border-b border-line flex-shrink-0">
           <div className="text-xs text-muted truncate">{email.from}</div>
           {/* 宛先は設定に関係なく出す。Bcc は自分が送ったメール（送信済み）にだけ残っている */}
@@ -397,11 +414,15 @@ export function EmailModal({ app }: { app: MailAppHook }) {
         )}
 
         {/* 外部の画像は既定で読み込まない（読み込むと送信者に開封が伝わるため） */}
-        {remoteBlocked && (
-          <div className="flex items-center justify-end gap-2 px-4 py-2 text-xs text-fg-3 bg-sunken border-b border-line flex-shrink-0">
-            <button onClick={() => setRemoteAllowedFor(email.id)} className="flex-shrink-0 font-bold px-2 py-0.5 rounded border border-line text-fg-2 hover:text-fg">
-              画像を表示
-            </button>
+        {/* 翻訳の操作も同じ帯に置く */}
+        {(remoteBlocked || (translateMode && trSource)) && (
+          <div className="flex items-center justify-end gap-3 px-4 py-2 text-xs text-fg-3 bg-sunken border-b border-line flex-shrink-0">
+            {translateMode && trSource && <TranslateControl tkey={trKey} texts={trSource.texts} lang={translateLang} auto={translateMode === "auto"} observe={false} />}
+            {remoteBlocked && (
+              <button onClick={() => setRemoteAllowedFor(email.id)} className="flex-shrink-0 font-bold px-2 py-0.5 rounded border border-line text-fg-2 hover:text-fg">
+                画像を表示
+              </button>
+            )}
           </div>
         )}
 
@@ -419,7 +440,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
           {showHtml && (
             <iframe
               ref={iframeRef}
-              srcDoc={prepareEmailHtml(forwardHtml?.html ?? htmlBody!, allowRemote)}
+              srcDoc={prepareEmailHtml(trHtml ?? forwardHtml?.html ?? htmlBody!, allowRemote)}
               sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin"
               className="w-full h-full border-none block bg-white"
               title="メール本文"
@@ -441,7 +462,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
           {showText && (
             <div className="overflow-y-auto overscroll-contain h-full p-4 bg-white">
               <pre className="text-gray-800 text-sm whitespace-pre-wrap break-words font-sans leading-relaxed select-text">
-                <BodyWithLinks text={forwardText ? forwardText.text : email.body || ""} />
+                <BodyWithLinks text={tr ? tr[1] : forwardText ? forwardText.text : email.body || ""} />
               </pre>
             </div>
           )}

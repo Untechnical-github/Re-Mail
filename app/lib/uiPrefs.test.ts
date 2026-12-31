@@ -168,3 +168,12 @@ describe("resolveLanguage", () => {
     expect(resolveLanguage(undefined)).toBe("ja");
   });
 });
+
+describe("翻訳の設定", () => {
+  it("自動・ボタンと選べる言語だけを残す（オフ・デフォルトは保存しない）", () => {
+    expect(sanitizeUiPrefs({ translate: "auto", translateLang: "fr" })).toEqual({ translate: "auto", translateLang: "fr" });
+    expect(sanitizeUiPrefs({ translate: "button" })).toEqual({ translate: "button" });
+    expect(sanitizeUiPrefs({ translate: "off", translateLang: "system" })).toEqual({});
+    expect(sanitizeUiPrefs({ translate: true, translateLang: "xx" })).toEqual({});
+  });
+});

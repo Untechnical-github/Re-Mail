@@ -1,0 +1,171 @@
+// メールの翻訳（共通設定 uiPrefs.translate。既定はオフ。README §13.21）。呼ぶ側（TalkView・EmailModal）は、設定がオンのときだけ描く。
+// 訳はこのタブのメモリーにだけ置く（端末にもサーバーにも保存しない）。同時に2件まで取り、鍵が無い・月の上限を超えたと分かったら、このタブではもう取りに行かない
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import {
+  alreadyInLang, countChars, planTranslation, resolveTranslateLang, MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS,
+  TRANSLATE_FAILED, TRANSLATE_MAIL_LIMIT, TRANSLATE_MONTH_LIMIT, TRANSLATE_UNAVAILABLE,
+} from "../lib/translate";
+
+// texts は訳（元と同じ言語だったなら null＝訳を出さない）
+type Entry = { status: "loading" } | { status: "done"; texts: string[] | null } | { status: "error"; message: string; retry: boolean };
+const CACHE_MAX = 200;
+const CONCURRENCY = 2;
+const entries = new Map<string, Entry>();
+const original = new Set<string>(); // 訳したあと原文に戻したもの
+const listeners = new Map<string, Set<() => void>>();
+const queue: (() => void)[] = [];
+let running = 0;
+let blocked: string | null = null;
+
+const notify = (key: string) => listeners.get(key)?.forEach(l => l());
+const setEntry = (key: string, e: Entry) => {
+  entries.delete(key);
+  entries.set(key, e);
+  // 古いものから捨てる（取っている途中のものは残す）
+  for (const [k, v] of entries) {
+    if (entries.size <= CACHE_MAX) break;
+    if (v.status !== "loading") { entries.delete(k); original.delete(k); }
+  }
+  notify(key);
+};
+const pump = () => { while (running < CONCURRENCY && queue.length > 0) queue.shift()!(); };
+
+// 同じメール・同じ言語・同じ中身なら同じキー（本文を取り直して中身が変われば別のキー）
+export function translationKey(id: string, lang: string, texts: readonly string[]): string {
+  let h = 0x811c9dc5;
+  for (const t of texts) for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193);
+  return `${id}\u0000${lang}\u0000${countChars(texts)}:${(h >>> 0).toString(36)}`;
+}
+
+function requestTranslation(key: string, texts: readonly string[], to: string) {
+  const cur = entries.get(key);
+  if (cur && cur.status !== "error") return;
+  if (blocked) { setEntry(key, { status: "error", message: blocked, retry: false }); return; }
+  const plan = planTranslation(texts);
+  if (plan.cores.length === 0) { setEntry(key, { status: "done", texts: null }); return; }
+  // 上限を超えるメールは送らない（サーバーも同じ判定で断る）
+  if (plan.cores.length > MAX_TRANSLATE_SEGMENTS || countChars(plan.cores) > MAX_TRANSLATE_CHARS) {
+    setEntry(key, { status: "error", message: TRANSLATE_MAIL_LIMIT, retry: false }); return;
+  }
+  setEntry(key, { status: "loading" });
+  queue.push(() => {
+    running++;
+    fetch("/api/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texts: plan.cores, to }) })
+      .then(async (res): Promise<Entry> => {
+        if (res.status === 429) { blocked = TRANSLATE_MONTH_LIMIT; return { status: "error", message: blocked, retry: false }; }
+        if (res.status === 503) { blocked = TRANSLATE_UNAVAILABLE; return { status: "error", message: blocked, retry: false }; }
+        if (!res.ok) return { status: "error", message: TRANSLATE_FAILED, retry: true };
+        const body = (await res.json()) as { texts?: unknown; from?: unknown };
+        if (!Array.isArray(body.texts) || body.texts.length !== plan.cores.length) return { status: "error", message: TRANSLATE_FAILED, retry: true };
+        const from = Array.isArray(body.from) ? body.from.filter((f): f is string => typeof f === "string") : [];
+        return { status: "done", texts: alreadyInLang(from, to) ? null : plan.apply(body.texts as string[]) };
+      })
+      .catch((): Entry => ({ status: "error", message: TRANSLATE_FAILED, retry: true }))
+      .then(e => { running--; setEntry(key, e); pump(); });
+  });
+  pump();
+}
+
+function useEntry(key: string): { entry: Entry | undefined; showOriginal: boolean } {
+  const subscribe = useCallback((l: () => void) => {
+    const set = listeners.get(key) ?? new Set();
+    set.add(l); listeners.set(key, set);
+    return () => { set.delete(l); if (set.size === 0) listeners.delete(key); };
+  }, [key]);
+  const entry = useSyncExternalStore(subscribe, () => entries.get(key), () => undefined);
+  const showOriginal = useSyncExternalStore(subscribe, () => original.has(key), () => false);
+  return { entry, showOriginal };
+}
+
+// 翻訳先（設定の言語。デフォルトは端末の言語）
+export function useTranslateLang(pref: string | undefined): string {
+  return useMemo(() => resolveTranslateLang(pref, typeof navigator === "undefined" ? [] : navigator.languages ?? [navigator.language]), [pref]);
+}
+
+// 訳を出すときは訳、原文のとき（まだ訳していない・原文に戻した・元と同じ言語）は null
+export function useTranslated(key: string): string[] | null {
+  const { entry, showOriginal } = useEntry(key);
+  return entry?.status === "done" && entry.texts && !showOriginal ? entry.texts : null;
+}
+
+// 吹き出しの中身：訳があれば訳を、無ければ原文を children に渡す
+export function Translatable({ tkey, children }: { tkey: string; children: (translated: string[] | null) => ReactNode }) {
+  return <>{children(useTranslated(tkey))}</>;
+}
+
+// 翻訳の操作：自動なら画面に入ったら取る（watch が false の間は取らない。本文を取る前など）、ボタンなら「翻訳」を押したら取る。
+// 訳したあとは「原文」「翻訳」で切り替える。失敗は最低限の文（取り直せるものは「再試行」）
+export function TranslateControl({ tkey, texts, lang, auto, watch = true, className = "", observe = true }: {
+  tkey: string; texts: readonly string[]; lang: string; auto: boolean; watch?: boolean; className?: string; observe?: boolean;
+}) {
+  const { entry, showOriginal } = useEntry(tkey);
+  const ref = useRef<HTMLDivElement>(null);
+  const textsRef = useRef(texts);
+  useEffect(() => { textsRef.current = texts; });
+  useEffect(() => {
+    if (!auto || !watch) return;
+    if (!observe) { requestTranslation(tkey, textsRef.current, lang); return; }
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(es => {
+      if (!es.some(e => e.isIntersecting)) return;
+      observer.disconnect();
+      requestTranslation(tkey, textsRef.current, lang);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [auto, watch, observe, tkey, lang]);
+  const toggle = (e: MouseEvent) => {
+    e.stopPropagation();
+    if (original.has(tkey)) original.delete(tkey); else original.add(tkey);
+    notify(tkey);
+  };
+  const btn = "text-xs font-bold text-fg-3 hover:text-fg underline";
+  let body: ReactNode = null;
+  if (entry?.status === "done") {
+    if (entry.texts) body = <button type="button" className={btn} onClick={toggle}>{showOriginal ? "翻訳" : "原文"}</button>;
+  } else if (entry?.status === "loading") {
+    body = <span className="text-xs text-faint">翻訳中</span>;
+  } else if (entry?.status === "error") {
+    body = (
+      <span className="text-xs text-danger-fg">
+        {entry.message}
+        {entry.retry && <button type="button" className={`${btn} ml-2`} onClick={(e) => { e.stopPropagation(); requestTranslation(tkey, texts, lang); }}>再試行</button>}
+      </span>
+    );
+  } else if (!auto) {
+    body = <button type="button" className={btn} disabled={!watch} onClick={(e) => { e.stopPropagation(); requestTranslation(tkey, texts, lang); }}>翻訳</button>;
+  }
+  // 取る前の目印は高さ1px（高さ0だと「画面に入った」と判定されないブラウザがある）
+  return <div ref={ref} className={`min-h-px min-w-px max-w-full ${className}`}>{body}</div>;
+}
+
+// HTML メールの本文の文字（見た目を保つため、タグ・属性・URL はそのままにして文字だけを訳す）。スクリプト・スタイル・コードの中は訳さない
+const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "TEXTAREA", "CODE"]);
+function textNodesOf(doc: Document): Text[] {
+  const out: Text[] = [];
+  if (!doc.body) return out;
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => {
+      for (let p = n.parentElement; p; p = p.parentElement) if (SKIP_TAGS.has(p.tagName)) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n as Text);
+  return out;
+}
+const parseHtml = (html: string) => new DOMParser().parseFromString(html, "text/html");
+
+// HTML の本文の、訳す文字の並び（DOMParser の document ではスクリプトは動かない・読み込みもしない）
+export function htmlTexts(html: string): string[] {
+  return textNodesOf(parseHtml(html)).map(n => n.data);
+}
+
+// 訳した文字を HTML の本文に戻す（文字の数が合わなければ元の HTML のまま）
+export function applyHtmlTexts(html: string, texts: readonly string[]): string {
+  const doc = parseHtml(html);
+  const nodes = textNodesOf(doc);
+  if (nodes.length !== texts.length) return html;
+  nodes.forEach((n, i) => { n.data = texts[i]; });
+  return `<!DOCTYPE html>${doc.documentElement.outerHTML}`;
+}

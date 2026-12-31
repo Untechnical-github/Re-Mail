@@ -18,6 +18,7 @@ import { FindBar } from "./FindBar";
 import { ScrollArrows } from "./ScrollArrows";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { LinkPreviews } from "./LinkPreviews";
+import { Translatable, TranslateControl, translationKey, useTranslateLang } from "./Translate";
 import { InviteSlot } from "./InviteCard";
 import { getFindBarBoxKey } from "../lib/filterMatch";
 import { bubbleSideOf } from "../lib/groupEmails";
@@ -299,6 +300,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   const msgSwipeRight = state.uiPrefs.swipeMsgRight ?? DEFAULT_MSG_SWIPE.right;
   const msgSwipeLeft = state.uiPrefs.swipeMsgLeft ?? DEFAULT_MSG_SWIPE.left;
   const mediaMode = state.uiPrefs.media || DEFAULT_MEDIA;
+  // 翻訳（共通設定。既定はオフで、オフのときは何も描かず、何もつながない。README §13.21）
+  const translateMode = state.uiPrefs.translate;
+  const translateLang = useTranslateLang(state.uiPrefs.translateLang);
   // メールの選択を外したら、選んでいた文字の選択も外す（次に選んだとき前の文字選択が残らないように。2026-12-19 本人指示）
   const wasInMsgSelectionRef = useRef(false);
   useEffect(() => {
@@ -728,6 +732,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                       : null;
                     const shownText = subjectOnly ? "" : forwardSplit ? forwardSplit.text : showBody ? email.body : mailExcerpt(email, t => cleanseBody(t, !!email.isForward));
                     const hasBody = !!shownText && !!shownText.trim();
+                    // 翻訳するのは吹き出しに出している件名と本文（抜粋ならその抜粋）
+                    const trTexts = [displaySubject, shownText || ""];
+                    const trKey = translateMode ? translationKey(`${email.accountId || ""}:${email.id}`, translateLang, trTexts) : "";
                     // スター・重要マーク・Gmail のラベル（README §14.4）。ラベルの名前はそのアカウントのラベルの一覧から
                     const userLabels = messageUserLabels(email, state.labelsByAccount[email.accountId || auth.session?.user?.email || ""]?.labels);
                     const starred = isStarred(email);
@@ -814,24 +821,32 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                 }
                               }}
                            >
+                              {/* 訳したときは訳を出す（検索の一致の印は原文にだけ付ける） */}
+                              <Translatable tkey={trKey}>{(tr) => (<>
                               {/* 件名は吹き出しの上に小さく太字で */}
                               {hasVisibleSubject && !subjectOnly && (
-                                <div className={`font-bold text-[0.8125rem] leading-snug mb-1 ${hasBody ? `pb-1 mb-1.5 border-b ${isMe ? 'border-white/30' : 'border-line'}` : ''} ${isMe ? 'text-white/90' : 'text-fg-2'}`}><HighlightText text={displaySubject} highlight={subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /></div>
+                                <div className={`font-bold text-[0.8125rem] leading-snug mb-1 ${hasBody ? `pb-1 mb-1.5 border-b ${isMe ? 'border-white/30' : 'border-line'}` : ''} ${isMe ? 'text-white/90' : 'text-fg-2'}`}><HighlightText text={tr ? tr[0] : displaySubject} highlight={tr ? "" : subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /></div>
                               )}
                               <div>
                                 {subjectOnly ? (
-                                  <span>{hasVisibleSubject ? <HighlightText text={displaySubject} highlight={subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /> : "(件名なし)"}</span>
+                                  <span>{hasVisibleSubject ? <HighlightText text={tr ? tr[0] : displaySubject} highlight={tr ? "" : subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /> : "(件名なし)"}</span>
                                 ) : hasVisibleSubject || hasBody ? (
-                                  <BodyWithLinks text={shownText || ""} highlight={bodyFindHighlight} htmlLinks={showBody ? email.htmlLinks : undefined} field="body" activeField={activeFindField} activeIndex={activeFindIndex} />
+                                  <BodyWithLinks text={tr ? tr[1] : shownText || ""} highlight={tr ? "" : bodyFindHighlight} htmlLinks={showBody && !tr ? email.htmlLinks : undefined} field="body" activeField={activeFindField} activeIndex={activeFindIndex} />
                                 ) : (
                                   <span>(件名なし)</span>
                                 )}
                               </div>
+                              </>)}</Translatable>
                               {!showBody && (
                                 // 選択モード中は高さを変えないよう出したままにし、押すと吹き出しのタップと同じく選択を切り替える（モーダルは開かない）
                                 <button type="button" className="block mt-[1lh] text-sm underline opacity-80" onClick={(e) => { if (inMsgSelection) return; e.stopPropagation(); if (!isActionGrayedOut) actions.openEmailModal(email); }}>もっと見る</button>
                               )}
                            </div>
+                           {translateMode && (hasVisibleSubject || hasBody) && (
+                             // 自動は本文を取ってから訳す（抜粋を訳してから本文でもう一度訳さない）
+                             <TranslateControl tkey={trKey} texts={trTexts} lang={translateLang} auto={translateMode === "auto"} watch={!(showBody && email.partial)}
+                               className={`mt-1 px-1 ${isMe ? 'self-end text-right' : 'self-start'}`} />
+                           )}
                            {state.uiPrefs.linkPreview && bodyMode === "show" && <LinkPreviews email={email} />}
                            {email.attachments && email.attachments.length > 0 && (
                              <div className={`flex flex-wrap gap-2 mt-1.5 ${isMe ? 'justify-end' : 'justify-start'}`}>

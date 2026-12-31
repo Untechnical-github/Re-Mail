@@ -11,7 +11,8 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import { senderChoiceKey } from "../../lib/ownAddresses";
 import { accountTabLabel } from "./shared";
 import { LOGOUT_ALL_CONFIRM } from "./AccountMenuModal";
-import { LogoutConfirm } from "./ConfirmModals";
+import { LogoutConfirm, TranslateConfirm } from "./ConfirmModals";
+import { TRANSLATE_LANG_CHOICES, TRANSLATE_MODE_CHOICES, type TranslateMode } from "../../lib/translate";
 import { GmailAccountSettings, SendAsPage, VacationPage } from "./GmailAccountSettings";
 import { Button, RowIcon, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
 import { WarningIcon } from "../ui";
@@ -371,6 +372,26 @@ function UnreadStyleGroup({ app }: { app: MailAppHook }) {
   );
 }
 
+// チャット：翻訳（共通設定 uiPrefs.translate / translateLang。既定はオフ。2026-12-31 本人指示。lib/translate.ts・README §13.21）。
+// オフから自動・ボタンに変えるときだけ確認を出し、「オンにする」で保存する（× で閉じればオフのまま）。言語はデフォルト（端末の言語）が一番上
+function TranslateSettings({ app }: { app: MailAppHook }) {
+  const [pending, setPending] = useState<"auto" | "button" | null>(null);
+  const mode: TranslateMode = app.state.uiPrefs.translate || "off";
+  const choose = (v: TranslateMode) => {
+    if (v === "off") app.actions.setUiPrefs({ translate: undefined });
+    else if (mode === "off") setPending(v);
+    else app.actions.setUiPrefs({ translate: v });
+  };
+  return (
+    <SettingsGroup title="翻訳">
+      <SelectRow icon={<RowIcon name="globe" color="blue" />} title="翻訳" value={mode} options={TRANSLATE_MODE_CHOICES} onChange={choose} />
+      <SelectRow icon={<RowIcon name="globe" color="blue" />} title="言語" value={app.state.uiPrefs.translateLang || "system"} options={TRANSLATE_LANG_CHOICES} searchable
+        onChange={(v) => app.actions.setUiPrefs({ translateLang: v === "system" ? undefined : v })} />
+      {pending && <TranslateConfirm onEnable={() => { app.actions.setUiPrefs({ translate: pending }); setPending(null); }} onClose={() => setPending(null)} />}
+    </SettingsGroup>
+  );
+}
+
 // メッセージ：未読のメール＝メッセージ画面の未読メールの見せ方（2026-12-22 本人指示で「未読の見せ方」「未読メールの見せ方」から改名。保存は uiPrefs.talkUnreadBold / talkUnreadAccent）。
 // 同期していなければ未読のチャットと同じくグレーアウト（2026-12-22 17:53 本人指示。分けたときに同期の条件を付けていなかったので、同期していなくても選べていた）
 function TalkUnreadStyleGroup({ app }: { app: MailAppHook }) {
@@ -470,6 +491,7 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
           <SelectRow icon={<RowIcon name="check" color="green" />} title="既読にするタイミング" value={readTimingOf(app.state.commonMailSettings)} options={READ_TIMING_CHOICES}
             onChange={(v) => app.actions.setCommonMailSetting(readTimingSettings(v as ReadTiming))} />
         </SettingsGroup>
+        <TranslateSettings app={app} />
         <TalkUnreadStyleGroup app={app} />
         <SendSettings app={app} onSenders={onSenders} />
       </>
