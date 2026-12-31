@@ -30,6 +30,7 @@ import { useNavProgress } from "../hooks/useNavProgress";
 import { useWheelSlide } from "../hooks/useWheelSlide";
 import { isImportant, messageUserLabels } from "../lib/gmailLabels";
 import { showsForwardChain, showsRecipients } from "../lib/mailMeta";
+import { chipFieldsShown, chipLines, replyChipInfo, splitForwardHeaders } from "../lib/mailChip";
 import { MailMetaLine } from "./MailMetaLine";
 import { attachmentCacheKey } from "../lib/attachmentCache";
 import { swipeAxis } from "../lib/accountTabs";
@@ -100,6 +101,30 @@ function inHorizontalScroller(target: Element, stop: Element): boolean {
   return false;
 }
 
+// 返信チップ・転送チップ（吹き出しの上。Discord 風）。行は「差出人: 山田 太郎」の形（lib/mailChip.ts の chipLines）。
+// onClick が無ければ押せない表示だけのチップ。found でない（返信元が読み込まれていない）ときは枠の色をグレーにする
+function MailChip({ kind, isMe, found, lines, onClick }: { kind: "reply" | "forward"; isMe: boolean; found: boolean; lines: string[]; onClick?: () => void }) {
+  const cls = `flex items-center gap-2 mb-1 max-w-full pl-3 pr-4 min-h-9 py-1.5 rounded-xl bg-sunken border-l-4 text-left ${isMe ? 'self-end' : 'self-start'}`;
+  const style = { borderColor: found ? 'var(--rm-primary-strong)' : 'var(--rm-faint)' };
+  const body = (
+    <>
+      {kind === "reply" ? <ReplyArrowIcon className="w-4 h-4 flex-shrink-0 text-muted" /> : <ForwardArrowIcon className="w-4 h-4 flex-shrink-0 text-muted" />}
+      {lines.length > 0 && (
+        <span className="min-w-0 flex flex-col">
+          {lines.map((l, i) => <span key={i} className="text-xs text-fg-3 truncate">{l}</span>)}
+        </span>
+      )}
+    </>
+  );
+  if (!onClick) return <div className={cls} style={style}>{body}</div>;
+  return (
+    <button type="button" className={`${cls} hover:bg-hover transition`} style={style}
+      onClick={(e) => { e.stopPropagation(); onClick(); }}>
+      {body}
+    </button>
+  );
+}
+
 // 吹き出しの中の文字を選んでいるか（選んでいる間は長押し・スワイプを効かせず、文字の選択に任せる）
 function hasTextSelectionIn(el: Element): boolean {
   const sel = typeof window !== "undefined" ? window.getSelection() : null;
@@ -121,6 +146,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   const { auth, state, actions, computed } = app;
   const showForwardChain = showsForwardChain(state.commonMailSettings);
   const showRecipientsMeta = showsRecipients(state.commonMailSettings);
+  // 返信チップ・転送チップに出す項目（設定の「メールの表示」。lib/mailChip.ts）
+  const chipFields = chipFieldsShown(state.uiPrefs);
   // 開いているチャットのトークに出すメール：個人チャット・グループは全メール、ほかのタブはそのタブの対象メールだけ（lib/chatTabEmails.ts）。
   // 検索バーで今フォーカスしている一致箇所のメールは、タブの対象外でも出す（∧∨でそこへスクロールして見せるため。2026-12-17）
   const findTargetId = state.findBarOpen && state.findBarMatchIndex >= 0 ? computed.findBarMatches[state.findBarMatchIndex]?.id : undefined;
@@ -719,7 +746,11 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                       : null;
                     const displaySubject = (email.subject || "").trim();
                     const hasVisibleSubject = !!displaySubject;
-                    const shownText = subjectOnly ? "" : showBody ? email.body : mailExcerpt(email, t => cleanseBody(t, !!email.isForward));
+                    // 転送メールは本文の転送の見出しを外して出し、代わりに転送チップを出す（表示だけ。送る本文はそのまま。lib/mailChip.ts）
+                    const forwardSplit = email.isForward && !subjectOnly
+                      ? splitForwardHeaders(showBody ? email.body : mailExcerpt(email, t => cleanseBody(t, true)))
+                      : null;
+                    const shownText = subjectOnly ? "" : forwardSplit ? forwardSplit.text : showBody ? email.body : mailExcerpt(email, t => cleanseBody(t, !!email.isForward));
                     const hasBody = !!shownText && !!shownText.trim();
                     // スター・重要マーク・Gmail のラベル（README §14.4）。ラベルの名前はそのアカウントのラベルの一覧から
                     const userLabels = messageUserLabels(email, state.labelsByAccount[email.accountId || auth.session?.user?.email || ""]?.labels);
@@ -776,16 +807,15 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                           // タッチ端末の選択モードの外では、長押しで標準のメニュー・文字の選択を出さない（右クリックのある PC は変えない）
                           onContextMenu={bubbleTextSelectable || !selectInput.longPress ? undefined : (e) => { if (!(e.target as Element).closest(INTERACTIVE)) e.preventDefault(); }}>
                            {(email.replyToId || email.inReplyTo) && (
-                             <button
-                               type="button"
-                               onClick={(e) => { e.stopPropagation(); actions.jumpToReplyTarget(email); }}
-                               className={`flex items-center gap-2 mb-1 max-w-full pl-3 pr-4 min-h-9 py-1.5 rounded-xl bg-sunken border-l-4 hover:bg-hover transition text-left ${isMe ? 'self-end' : 'self-start'}`}
-                               style={{ borderColor: replyTarget ? 'var(--rm-primary-strong)' : 'var(--rm-faint)' /* 見つからない返信元はグレーにする */ }}
-                             >
-                               <ReplyArrowIcon className="w-4 h-4 flex-shrink-0 text-muted" />
-                               <span className="text-xs text-fg-3 truncate">{replyTarget ? (replyTarget.subject || "(件名なし)") : "元のメッセージ"}</span>
-                             </button>
+                             // 返信チップ：押すと返信元をメールの詳細モーダルで開く（チャットは移らない。見つからなければ何もしない。2026-12-31 本人指示）
+                             <MailChip kind="reply" isMe={isMe} found={!!replyTarget}
+                               lines={replyTarget ? chipLines(replyChipInfo(replyTarget), chipFields) : ["元のメッセージ"]}
+                               onClick={() => { void actions.openReplyTarget(email); }} />
                            )}
+                           {forwardSplit?.headers.map((h, i) => (
+                             // 転送チップ：表示だけ（押しても何も起きない）
+                             <MailChip key={i} kind="forward" isMe={isMe} found lines={chipLines(h, chipFields)} />
+                           ))}
                            <div
                               className={`px-3.5 py-2.5 max-w-full text-[0.9375rem] pointer-coarse:text-base leading-relaxed whitespace-pre-wrap ${bubbleTextSelectable ? 'select-text' : ''} transition-[box-shadow,transform] cursor-pointer ${bubbleCornerClass(isMe)} ${email.labelIds?.includes("UNREAD") ? `${talkUnreadBold ? 'font-semibold' : ''} ${talkUnreadAccent ? 'ring-2 ring-inset ring-primary' : ''}` : ''} ${isSelected ? 'ring-2 ring-fg ring-offset-2 ring-offset-app' : ''} ${isMe ? 'bg-primary text-white' : 'bg-bubble text-fg'}`}
                               style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}

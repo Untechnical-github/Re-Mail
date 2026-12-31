@@ -6,12 +6,12 @@ import { join } from "node:path";
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 
 describe("確認の文言", () => {
-  it("チャットを移動する確認（宛先から外したとき・別のチャットの返信元。「移動しますか？」と「移動」。2026-12-25）", () => {
+  // 別のチャットの返信元へ移る確認は 2026-12-31 本人指示で廃止（返信チップはモーダルで開くだけ。mailChip.test.ts）
+  it("チャットを移動する確認（宛先から外したとき。「移動しますか？」と「移動」。2026-12-25）", () => {
     const compose = read("app/hooks/useCompose.ts");
-    const find = read("app/hooks/useFindBar.ts");
     expect(compose).toContain("message: `${partnerLabel(room)}が宛先にないので、このチャットからは送れません。${displayRecipientName(target)}のチャットに移動しますか？`");
-    expect(find).toContain("message: `このメールはこのチャットにはありません。${partnerLabel(otherRoom)}のチャットに移動しますか？`");
-    for (const src of [compose, find]) { expect(src).toContain('confirmLabel: "移動",'); expect(src).not.toContain("移りますか"); }
+    expect(compose).toContain('confirmLabel: "移動",');
+    expect(compose).not.toContain("移りますか");
   });
   it("下書き：「下書きを選択」に説明を出さず、衝突の画面は Gmail・Re:Mail のボタンと「元に戻す」の説明を出さない（× で入力を残して同期を再開）", () => {
     const home = read("app/HomePage.tsx");

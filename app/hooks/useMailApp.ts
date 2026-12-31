@@ -455,7 +455,6 @@ export function useMailApp() {
   const [renameInput, setRenameInput] = useState("");
   const [revealedCrossPrompts, setRevealedCrossPrompts] = useState<string[]>([]);
   // 返信元メッセージへジャンプしようとして見つからなかった場合のトースト表示
-  const [replyNotFoundToast, setReplyNotFoundToast] = useState(false);
   const isJumpingToReplyRef = useRef(false);
   // 送信・転送・移動・削除など、alert()に頼らず一貫してユーザーに伝えたい汎用エラートースト
   const [errorToast, setErrorToast] = useState<string | null>(null);
@@ -1469,13 +1468,13 @@ export function useMailApp() {
   // 検索バーと、検索結果・返信元へのジャンプは useFindBar.ts
   const {
     findBarMatches, findBarBodyStatus, retryFindBarBodies, goToNextFindMatch, goToPrevFindMatch, applyFindBar, findBarDirection, closeFindBar, openFindBar,
-    jumpToSearchResult, jumpToReplyTarget,
+    jumpToSearchResult, openReplyTarget,
   } = useFindBar({
-    session, emailsRef, setEmails, selectedSender, groupedEmails, isMobile, openChat, partnerLabel,
+    session, emailsRef, setEmails, selectedSender, groupedEmails, isMobile, openChat,
     findBarOpen, setFindBarOpen, findBarKeyword, setFindBarKeyword, findBarMatchIndex, setFindBarMatchIndex, findBarSearchSubject, setFindBarSearchSubjectState,
     findBarSearchBody, setFindBarSearchBodyState, findBarBoxFilter, setFindBarBoxFilter, hasPushedFindBarRef, skipFindBarAutoCloseRef,
     checkInbox, checkArchive, checkSpam, checkTrash, checkSent, setRevealedCrossPrompts, setModal, setSelectionMode, setSelectedIds,
-    setReplyNotFoundToast, isJumpingToReplyRef, setComposeDialog, loadBodies, showMailBody,
+    openEmailModal, isJumpingToReplyRef, loadBodies, showMailBody,
   });
 
   // さらに読み込む（チャット一覧・メッセージ。スクロールバーが出るまで自動で続ける）は useLoadMore.ts
@@ -1519,7 +1518,7 @@ export function useMailApp() {
       inviteStates: calendarInvites.inviteStates, fileInvites: calendarInvites.fileInvites,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       shownBodyIds, emailModal, attachmentModal,
-      replyNotFoundToast, errorToast, errorToastRetry: !!errorToastRetry, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
+      errorToast, errorToastRetry: !!errorToastRetry, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
       recipients: effectiveRecipients, recipientsCustomized, replyOptions, composeDialog, composeActive, sendAsByAccount, senderChoiceList, allSenderChoiceList, sendAsStatus,
       isDraftReady: draftReadyRoom === selectedSender,
       draftPickerPending: gmailInbound.pickerPending,
@@ -1554,7 +1553,7 @@ export function useMailApp() {
       setChatCacheLimit,
       openEmailModal, closeEmailModal, applyReadToIds, getActionableEmails,
       openAttachmentModal, retryAttachmentModal, closeAttachmentModal, retryEmailModal,
-      openSearchResult, jumpToReplyTarget, createOrOpenChat, deleteChatConfig, forwardMessageTo,
+      openSearchResult, openReplyTarget, createOrOpenChat, deleteChatConfig, forwardMessageTo,
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount, logoutAll,
       unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
       loadBodies,

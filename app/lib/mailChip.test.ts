@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { CHIP_FIELD_CHOICES, MAX_FORWARD_HEADERS, chipFieldsShown, chipLines, peopleLabel, replyChipInfo, splitForwardHeaders, talkBodyText } from "./mailChip";
+import { sanitizeUiPrefs } from "./uiPrefs";
+import { changedPrefItems, prefsResetPatch } from "./prefsReset";
+
+const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+const MARK = "---------- Forwarded message ---------";
+
+// 2026-12-31 本人指示：返信チップ・転送チップに差出人・日時・宛先・件名を「差出人: …」の形で出し、設定の「メールの表示」で1つずつ表示／非表示を選べる（既定はすべて表示）
+describe("チップの項目", () => {
+  it("項目は差出人・日時・宛先・件名の順で、既定はすべて表示", () => {
+    expect(CHIP_FIELD_CHOICES.map(c => c.label)).toEqual(["差出人", "日時", "宛先", "件名"]);
+    expect(chipFieldsShown(undefined)).toEqual(["from", "date", "to", "subject"]);
+    expect(chipFieldsShown({})).toEqual(["from", "date", "to", "subject"]);
+    expect(chipFieldsShown({ chipDate: false, chipTo: false })).toEqual(["from", "subject"]);
+    expect(chipFieldsShown({ chipFrom: true, chipDate: true, chipTo: true, chipSubject: true })).toEqual(["from", "date", "to", "subject"]);
+  });
+  it("保存値は uiPrefs の boolean だけを残し、リセットの対象になる", () => {
+    expect(sanitizeUiPrefs({ chipFrom: false, chipDate: true, chipTo: "no", chipSubject: 0 })).toEqual({ chipFrom: false, chipDate: true });
+    expect(changedPrefItems({ chipTo: false }).map(i => i.id)).toEqual(["chipFields"]);
+    expect(changedPrefItems({ chipTo: true })).toEqual([]);
+    expect(prefsResetPatch(["chipFields"])).toEqual({ chipFrom: undefined, chipDate: undefined, chipTo: undefined, chipSubject: undefined });
+  });
+  it("行は「差出人: …」の形で、出さない項目・値の無い項目は行にしない", () => {
+    const info = { from: "山田 太郎", date: "2026年1月1日(木) 9:05", to: "佐藤", subject: "見積もり" };
+    expect(chipLines(info, ["from", "date", "to", "subject"])).toEqual(["差出人: 山田 太郎", "日時: 2026年1月1日(木) 9:05", "宛先: 佐藤", "件名: 見積もり"]);
+    expect(chipLines(info, ["subject", "from"])).toEqual(["差出人: 山田 太郎", "件名: 見積もり"]);
+    expect(chipLines({ ...info, to: "", subject: "  " }, ["from", "date", "to", "subject"])).toEqual(["差出人: 山田 太郎", "日時: 2026年1月1日(木) 9:05"]);
+    expect(chipLines(info, [])).toEqual([]);
+  });
+  it("返信チップは返信元のメールの差出人（名前、無ければアドレス）・日時・To・件名", () => {
+    const d = new Date(2026, 0, 1, 9, 5);
+    expect(replyChipInfo({ from: "山田 太郎 <a@example.com>", to: "b@example.com, 佐藤 <c@example.com>", date: d.toUTCString(), subject: " 見積もり " }))
+      .toEqual({ from: "山田 太郎", date: "2026年1月1日(木) 9:05", to: "b@example.com, 佐藤", subject: "見積もり" });
+    expect(replyChipInfo({ from: "", to: "", date: "", subject: "" })).toEqual({ from: "", date: "", to: "", subject: "" });
+  });
+  it("宛先の並びは50人まで", () => {
+    const list = Array.from({ length: 60 }, (_, i) => `u${i}@example.com`).join(", ");
+    expect(peopleLabel(list).split(", ")).toHaveLength(50);
+  });
+});
+
+describe("転送の見出し（表示のときだけ外す）", () => {
+  const gmail = [
+    "よろしくお願いします",
+    "",
+    MARK,
+    "From: 山田 太郎 <a@example.com>",
+    "Date: 2026年1月1日(木) 9:05",
+    "Subject: 見積もり",
+    "To: <b@example.com>, 佐藤 <c@example.com>",
+    "Cc: <d@example.com>",
+    "",
+    "",
+    "本文です",
+  ].join("\n");
+  it("純正 Gmail の見出し（To:・続く Cc: まで）を外し、中身を返す", () => {
+    const r = splitForwardHeaders(gmail);
+    expect(r.text).toBe("よろしくお願いします\n\n本文です");
+    expect(r.headers).toEqual([{ from: "山田 太郎", date: "2026年1月1日(木) 9:05", to: "b@example.com, 佐藤", subject: "見積もり" }]);
+  });
+  it("Apple の「Begin forwarded message:」も外す", () => {
+    const r = splitForwardHeaders("Begin forwarded message:\n\nFrom: A <a@example.com>\nSubject: Hi\nDate: 2026-01-01\nTo: b@example.com\n\nbody");
+    expect(r.text).toBe("body");
+    expect(r.headers[0]).toEqual({ from: "A", date: "2026-01-01", to: "b@example.com", subject: "Hi" });
+  });
+  it("改行が詰められた抜粋でも、宛先の並びの終わりまでを外す", () => {
+    const r = splitForwardHeaders(`${MARK} From: A <a@example.com> Date: 2026年1月1日(木) 9:05 Subject: 件名 To: <b@example.com>, C <c@example.com> 本文の冒頭`);
+    expect(r.text).toBe("本文の冒頭");
+    expect(r.headers[0]).toEqual({ from: "A", date: "2026年1月1日(木) 9:05", to: "b@example.com, C", subject: "件名" });
+  });
+  it("件名に「to:」があっても、行に分かれた見出しなら件名の行の終わりまで", () => {
+    const r = splitForwardHeaders(`${MARK}\nFrom: a@example.com\nSubject: reply to: you\nTo: b@example.com\n\nx`);
+    expect(r.headers[0].subject).toBe("reply to: you");
+    expect(r.text).toBe("x");
+  });
+  it("引用行（>）の見出し・From: の無い見出し・終わりの読めない抜粋は外さない", () => {
+    const quoted = `返信です\n> ${MARK}\n> From: a@example.com\n> To: b@example.com`;
+    expect(splitForwardHeaders(quoted)).toEqual({ text: quoted, headers: [] });
+    const noFrom = `${MARK}\nSubject: x\nTo: b@example.com\n\nbody`;
+    expect(splitForwardHeaders(noFrom)).toEqual({ text: noFrom, headers: [] });
+    const cut = `${MARK} From: A <a@example.com> Date: 2026年1月1日 Subject: 途中で切れ`;
+    expect(splitForwardHeaders(cut)).toEqual({ text: cut, headers: [] });
+  });
+  it("何重もの転送はそれぞれ外し、外側が先。外すのは10個まで", () => {
+    const one = (n: number) => `${MARK}\nFrom: u${n}@example.com\nTo: x@example.com\n\nbody${n}`;
+    const r = splitForwardHeaders(`${one(1)}\n\n${one(2)}`);
+    expect(r.headers.map(h => h.from)).toEqual(["u1@example.com", "u2@example.com"]);
+    expect(r.text).toBe("body1\n\nbody2");
+    const many = Array.from({ length: MAX_FORWARD_HEADERS + 3 }, (_, i) => one(i)).join("\n\n");
+    expect(splitForwardHeaders(many).headers).toHaveLength(MAX_FORWARD_HEADERS);
+  });
+  it("文字参照のまま残った見出しも読める", () => {
+    expect(splitForwardHeaders(`${MARK}\nFrom: A &lt;a@example.com&gt;\nTo: b@example.com`).headers[0].from).toBe("A");
+  });
+  it("長い本文・閉じない < でも固まらない", () => {
+    const huge = `${MARK} From: a@example.com To: ${"<".repeat(300_000)}`;
+    const t = Date.now();
+    splitForwardHeaders(huge);
+    splitForwardHeaders("forwarded message ".repeat(50_000));
+    expect(Date.now() - t).toBeLessThan(2000);
+  });
+  it("メッセージ画面の本文は、転送メールだけ見出しを外す（トーク内検索もこれで数える）", () => {
+    expect(talkBodyText({ body: gmail, isForward: true })).toBe("よろしくお願いします\n\n本文です");
+    expect(talkBodyText({ body: gmail, isForward: false })).toBe(gmail);
+    expect(talkBodyText({ body: undefined })).toBe("");
+    expect(read("app/hooks/useFindBar.ts")).toContain("countOccurrences(talkBodyText(e), kw)");
+  });
+});
+
+describe("チップの画面", () => {
+  const talk = read("app/components/TalkView.tsx");
+  it("返信チップは返信元をモーダルで開き、転送チップは押せない表示だけ", () => {
+    expect(talk).toContain("actions.openReplyTarget(email)");
+    expect(talk).toMatch(/<MailChip key=\{i\} kind="forward" isMe=\{isMe\} found lines=\{chipLines\(h, chipFields\)\} \/>/);
+    expect(talk).not.toContain("jumpToReplyTarget");
+  });
+  it("押したときのエラー文・チャットの移動の確認は出さない", () => {
+    const find = read("app/hooks/useFindBar.ts");
+    expect(find).not.toContain("このメールはこのチャットにはありません");
+    expect(find).not.toContain("setReplyNotFoundToast");
+    expect(read("app/HomePage.tsx")).not.toContain("メールが見つかりません");
+    expect(find).toContain("void openEmailModal(already)");
+  });
+  it("設定の「メールの表示」に項目ごとのトグルがある", () => {
+    const settings = read("app/components/modals/SettingsModal.tsx");
+    expect(settings).toContain("CHIP_FIELD_CHOICES.map");
+    expect(settings).toContain("app.actions.setUiPrefs({ [c.pref]: on })");
+  });
+});

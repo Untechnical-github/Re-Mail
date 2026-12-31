@@ -31,6 +31,7 @@ import { MAIL_BODY_MODE_CHOICES, SEARCH_TAP_ACTION_CHOICES, mailBodyModeOf, sear
 import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, LANGUAGE_CHOICES, DEFAULT_LANGUAGE, DEFAULT_MSG_SWIPE, MSG_SWIPE_ACTION_CHOICES, TALK_SWIPE_CHOICES, INVITE_CARD_CHOICES, DEFAULT_INVITE_CARD, MEDIA_CHOICES, DEFAULT_MEDIA, effectiveSwipeMode, type ChatSort, type Theme, type FontSize, type Language, type MsgSwipeAction, type TalkSwipe, type InviteCardMode, type MediaMode } from "../../lib/uiPrefs";
 import { talkBandsOf, talkScrollHideOf } from "../../lib/talkBands";
 import { MAIL_META_CHOICES, mailMetaPicked, mailMetaToggle } from "../../lib/mailMeta";
+import { CHIP_FIELD_CHOICES } from "../../lib/mailChip";
 import { labelTabDisplayName } from "../../lib/labelTabs";
 import { READ_TIMING_CHOICES, UNREAD_STYLE_CHOICES, isReadSyncOn, readTimingOf, readTimingSettings, type ReadTiming, talkUnreadStylePicked, talkUnreadStyleToggle, unreadStylePicked, unreadStyleToggle } from "../../lib/readSync";
 
@@ -454,6 +455,12 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
             <ToggleRow key={c.value} icon={<RowIcon name="eye" color="blue" />} title={c.label}
               checked={mailMetaPicked(app.state.commonMailSettings).includes(c.value)}
               onChange={() => app.actions.setCommonMailSetting(mailMetaToggle(app.state.commonMailSettings, c.value))} />
+          ))}
+          {/* 返信チップ・転送チップに出す項目（2026-12-31 本人指示。共通設定 uiPrefs の chipFrom など。既定はすべて表示。lib/mailChip.ts） */}
+          {CHIP_FIELD_CHOICES.map(c => (
+            <ToggleRow key={c.value} icon={<RowIcon name="eye" color="blue" />} title={`チップの${c.label}`}
+              checked={app.state.uiPrefs[c.pref] !== false}
+              onChange={(on) => app.actions.setUiPrefs({ [c.pref]: on })} />
           ))}
           {/* リンクプレビュー（2026-12-23 本人指示で独立の欄から「メールの表示」へ移した。保存・既定オフは変えない。§13.18） */}
           <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} disabled={mailBodyModeOf(app.state.commonMailSettings) !== "show"} className={mailBodyModeOf(app.state.commonMailSettings) !== "show" ? "opacity-50" : undefined} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />

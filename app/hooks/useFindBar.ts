@@ -6,9 +6,9 @@ import type { SelectionMode, ModalState } from "../types/mail";
 import type { Email } from "../types/email";
 import { getFindBarBoxKey } from "../lib/filterMatch";
 import { initialFindBar, matchesFindBarDirection, type FindBarConditions, type FindBarDirection } from "../lib/findBarFilter";
-import { type RoomKeyStr, keysOf } from "../lib/roomKey";
+import { type RoomKeyStr } from "../lib/roomKey";
+import { talkBodyText } from "../lib/mailChip";
 import { countOccurrences } from "../lib/mailAppHelpers";
-import type { ComposeDialog } from "./useMailApp";
 import type { SetState } from "./mailAppTypes";
 import { smoothScrollBehavior } from "../lib/motion";
 import { searchResume } from "../lib/searchResume";
@@ -20,11 +20,11 @@ export const FIND_BAR_BODY_LIMIT = 100;
 type FindMatch = { id: string; field: "subject" | "body"; fieldIndex: number };
 
 export function useFindBar({
-  session, emailsRef, setEmails, selectedSender, groupedEmails, isMobile, openChat, partnerLabel,
+  session, emailsRef, setEmails, selectedSender, groupedEmails, isMobile, openChat,
   findBarOpen, setFindBarOpen, findBarKeyword, setFindBarKeyword, findBarMatchIndex, setFindBarMatchIndex, findBarSearchSubject, setFindBarSearchSubjectState,
   findBarSearchBody, setFindBarSearchBodyState, findBarBoxFilter, setFindBarBoxFilter, hasPushedFindBarRef, skipFindBarAutoCloseRef,
   checkInbox, checkArchive, checkSpam, checkTrash, checkSent, setRevealedCrossPrompts, setModal, setSelectionMode, setSelectedIds,
-  setReplyNotFoundToast, isJumpingToReplyRef, setComposeDialog, loadBodies, showMailBody,
+  openEmailModal, isJumpingToReplyRef, loadBodies, showMailBody,
 }: {
   session: Session | null;
   emailsRef: MutableRefObject<Email[]>;
@@ -33,7 +33,6 @@ export function useFindBar({
   groupedEmails: Record<RoomKeyStr, Email[]>;
   isMobile: boolean;
   openChat: (sender: RoomKeyStr, opts?: { replaceHistory?: boolean; fromSearch?: boolean }) => Promise<void>;
-  partnerLabel: (room: RoomKeyStr) => string;
   findBarOpen: boolean;
   setFindBarOpen: SetState<boolean>;
   findBarKeyword: string;
@@ -57,9 +56,8 @@ export function useFindBar({
   setModal: SetState<ModalState>;
   setSelectionMode: SetState<SelectionMode>;
   setSelectedIds: SetState<string[]>;
-  setReplyNotFoundToast: SetState<boolean>;
+  openEmailModal: (email: Email) => Promise<void>;
   isJumpingToReplyRef: MutableRefObject<boolean>;
-  setComposeDialog: SetState<ComposeDialog | null>;
   loadBodies: (emails: Email[], opts?: { force?: boolean }) => Promise<{ loaded: Email[]; failed: Email[] }>;
   showMailBody: boolean;
 }) {
@@ -105,7 +103,7 @@ export function useFindBar({
       }
       // 本文をまだ取っていないメールの body は冒頭（snippet）なので数えない（取れてから数える。件数が途中で変わらないように）
       if (findBarSearchBody && !e.partial) {
-        const count = countOccurrences(e.body || "", kw);
+        const count = countOccurrences(talkBodyText(e), kw);
         for (let i = 0; i < count; i++) result.push({ id: e.id, field: "body", fieldIndex: i });
       }
     });
@@ -243,7 +241,7 @@ export function useFindBar({
 
   // 検索モーダルの件名/本文タブから結果をクリックしたときのジャンプ処理。
   // 検索結果は既に読み込み済みのデータ（allUniqueEmails）から生成されているため、
-  // jumpToReplyTarget と異なりGmailへの再取得は不要で、チャットを開いてメッセージ画面上部に
+  // Gmailへの再取得は不要で、チャットを開いてメッセージ画面上部に
   // Ctrl+F風の検索バー（ハイライト・次/前の一致への移動）を表示する。
   //
   // 注意: モーダルを閉じる際、exitAfterAction()（内部で window.history.go(-N) を使う）は使わない。
@@ -301,96 +299,32 @@ export function useFindBar({
     }
   };
 
-  const showReplyNotFoundToast = () => {
-    setReplyNotFoundToast(true);
-    setTimeout(() => setReplyNotFoundToast(false), 2000);
-  };
-
-  // Discord風の返信チップをクリックしたときのジャンプ処理。
-  // ①今のフィルターで表示中 → そのままスクロール
-  // ②読み込み済みだが他の場所（アーカイブ等）にあり「〜が含まれています」のプロンプトになっている → そのボタンへスクロール
-  // ③まだ読み込んでいない過去のメール、またはローカルのラベル情報が古い可能性がある場合 →
-  //   Message-IDを指定してGmailに直接問い合わせ（rfc822msgid: 検索）、最新の状態で上書きする
-  // ④見つからない（削除済み等） → 「このメールは存在しません」をトースト表示
-  const jumpToReplyTarget = async (email: Email) => {
-    if (!selectedSender || isJumpingToReplyRef.current) return;
+  // 返信チップを押したとき：返信元をメールの詳細モーダルで開く（チャットは移らずスクロールもしない。2026-12-31 本人指示）。
+  // 読み込んでいなければ Message-ID で Gmail に問い合わせ（rfc822msgid:）、見つかれば一覧に足して（チップに中身を出すため）開く。
+  // 見つからない・取れないときは何もしない（「メールが見つかりません」などは出さない）
+  const openReplyTarget = async (email: Email) => {
+    if (isJumpingToReplyRef.current) return;
     const targetId = email.replyToId as string | undefined;
     const targetHeader = email.inReplyTo as string | undefined;
     if (!targetId && !targetHeader) return;
-
     const matches = (m: Email) => (!!targetId && m.id === targetId) || (!!targetHeader && !!m.messageIdHeader && m.messageIdHeader === targetHeader);
+    const already = emailsRef.current.find(matches);
+    if (already) { void openEmailModal(already); return; }
+    if (!targetHeader) return;
     // 返信元は同じスレッド上のメッセージなので、返信メール自身と同じアカウントに属する
     const lookupAccountEmail = email.accountId || session?.user?.email || "";
-    const lookupParams = new URLSearchParams({ lookupByMessageId: targetHeader || "" });
+    const lookupParams = new URLSearchParams({ lookupByMessageId: targetHeader });
     if (lookupAccountEmail !== (session?.user?.email || "")) lookupParams.append("accountEmail", lookupAccountEmail);
-
-    const already = emailsRef.current.find(matches);
-    // 返信元がほかのチャットのメール（返信元はほかのチャットからも選べる）なら、確かめてからそのチャットへ移ってスクロールする
-    if (already && !(groupedEmails[selectedSender] || []).some(matches)) {
-      const otherRoom = keysOf(groupedEmails).find(room => room !== selectedSender && (groupedEmails[room] || []).some(matches));
-      if (otherRoom) {
-        setComposeDialog({
-          kind: "confirm",
-          title: "チャットを移動",
-          message: `このメールはこのチャットにはありません。${partnerLabel(otherRoom)}のチャットに移動しますか？`,
-          confirmLabel: "移動",
-          cancelLabel: "やめる",
-          onConfirm: () => {
-            setRevealedCrossPrompts(prev => prev.includes(already.id) ? prev : [...prev, already.id]);
-            void openChat(otherRoom).then(() => scrollToMsg(already.id));
-          },
-        });
-        return;
-      }
-    }
-    // 移動などの楽観的更新がこのメッセージに正しく反映されていない場合に備え、
-    // 見つかった場合もすぐ確定させず、裏で最新状態を取得して上書きする（表示は先にスクロールする）
-    if (already) { scrollToMsg(already.id); }
-
-    if (!targetHeader) {
-      if (!already) showReplyNotFoundToast();
-      return;
-    }
-
-    if (already && !isJumpingToReplyRef.current) {
-      // 既存表示は崩さず、裏で静かに最新情報へ更新するだけ（見つからなくてもトーストは出さない）
-      fetch(`/api/emails?${lookupParams.toString()}`)
-        .then(res => (res.ok ? res.json() : null))
-        .then(data => {
-          if (data?.found && data.email) {
-            const taggedEmail = { ...data.email, accountId: lookupAccountEmail };
-            setEmails(prev => {
-              const idx = prev.findIndex(e => e.id === taggedEmail.id);
-              if (idx === -1) return prev;
-              const next = [...prev];
-              next[idx] = taggedEmail;
-              return next;
-            });
-          }
-        })
-        .catch(() => {});
-      return;
-    }
-
     isJumpingToReplyRef.current = true;
     try {
       const res = await fetch(`/api/emails?${lookupParams.toString()}`);
-      const data = res.ok ? await res.json() : { found: false };
-      if (data.found && data.email) {
-        const taggedEmail = { ...data.email, accountId: lookupAccountEmail };
-        setEmails(prev => {
-          const idx = prev.findIndex(e => e.id === taggedEmail.id);
-          if (idx === -1) return [...prev, taggedEmail];
-          const next = [...prev];
-          next[idx] = taggedEmail; // ローカルに古い情報が残っていた場合に備え、最新の内容で上書きする
-          return next;
-        });
-        scrollToMsg(taggedEmail.id);
-      } else {
-        showReplyNotFoundToast();
-      }
+      const data = (res.ok ? await res.json() : { found: false }) as { found?: boolean; email?: Email };
+      if (!data.found || !data.email) return;
+      const taggedEmail: Email = { ...data.email, accountId: lookupAccountEmail };
+      setEmails(prev => prev.some(e => e.id === taggedEmail.id) ? prev : [...prev, taggedEmail]);
+      void openEmailModal(taggedEmail);
     } catch {
-      showReplyNotFoundToast();
+      // 取れなければ何もしない
     } finally {
       isJumpingToReplyRef.current = false;
     }
@@ -398,6 +332,6 @@ export function useFindBar({
 
   return {
     findBarMatches, findBarBodyStatus, retryFindBarBodies, goToNextFindMatch, goToPrevFindMatch, applyFindBar, findBarDirection, closeFindBar, openFindBar,
-    jumpToSearchResult, jumpToReplyTarget,
+    jumpToSearchResult, openReplyTarget,
   };
 }

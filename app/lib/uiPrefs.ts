@@ -132,6 +132,11 @@ export type UiPrefs = {
   // メッセージ画面の未読メールの見せ方（2026-12-22。ホームの unreadBold / unreadAccent とは別。同期の有無に関わらず効く）：太字は既定で有効（false で太字にしない）、アクセントの枠は既定で無効
   talkUnreadBold?: boolean;
   talkUnreadAccent?: boolean;
+  // 返信チップ・転送チップに出す項目（設定の「メールの表示」。2026-12-31 本人指示。lib/mailChip.ts）。既定はすべて表示（false で出さない）
+  chipFrom?: boolean;
+  chipDate?: boolean;
+  chipTo?: boolean;
+  chipSubject?: boolean;
 };
 
 const LIST_MAX = 64;
@@ -158,7 +163,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   const language = pick(o.language, LANGUAGE_CHOICES); if (language) out.language = language;
   if (typeof o.enterToSend === "boolean") out.enterToSend = o.enterToSend;
   if (typeof o.linkPreview === "boolean") out.linkPreview = o.linkPreview;
-  for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll", "hideComposerOnScroll", "chatUnreadCount", "navUnreadCount", "navGlass", "showChoiceMarks", "chatDraftCount", "unreadBold", "unreadAccent", "talkUnreadBold", "talkUnreadAccent"] as const) if (typeof o[k] === "boolean") out[k] = o[k];
+  for (const k of ["starBand", "importantBand", "labelBand", "hideBandsOnScroll", "hideComposerOnScroll", "chatUnreadCount", "navUnreadCount", "navGlass", "showChoiceMarks", "chatDraftCount", "unreadBold", "unreadAccent", "talkUnreadBold", "talkUnreadAccent", "chipFrom", "chipDate", "chipTo", "chipSubject"] as const) if (typeof o[k] === "boolean") out[k] = o[k];
   // 起動時に開くタブ（startupTab）は 2026-12-22 本人指示で廃止。残っていても捨てる（いつも前回のタブで開く）
   const inviteCard = pick(o.inviteCard, INVITE_CARD_CHOICES); if (inviteCard) out.inviteCard = inviteCard;
   const media = pick(o.media, MEDIA_CHOICES); if (media) out.media = media;
