@@ -154,12 +154,19 @@ export function swipeOffset(dx: number, width: number, hasPrev: boolean, hasNext
   return clamped;
 }
 
-// 指の動きが横（"x"）か縦（"y"）かを決める。動きが小さいうちは決めない（null）。横に決まったら一覧を横に滑らせ、縦なら普通にスクロールさせる
+// 指の動きが横（"x"）か縦（"y"）かを決める。動きが小さいうちは決めない（null）。横に決まったら一覧を横に滑らせ、縦なら普通にスクロールさせる。
+// 横は、横の動きが縦の SWIPE_AXIS_RATIO（2）倍以上のときだけ（2026-12-31 本人指示。上下スクロールで反応しないよう狭めた）。
+// 縦以上に動いたら縦。その間（斜め）は決めず、SWIPE_AXIS_GIVEUP（30px）動いても横に決まらなければ縦。
+// ホーム・メッセージ画面・ナビゲーションバー・ホイールが同じこの関数を通る
+export const SWIPE_AXIS_RATIO = 2;
+export const SWIPE_AXIS_GIVEUP = 30;
 export function swipeAxis(dx: number, dy: number, threshold = 10): "x" | "y" | null {
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return null;
   const ax = Math.abs(dx), ay = Math.abs(dy);
   if (Math.max(ax, ay) < threshold) return null;
-  return ax > ay ? "x" : "y";
+  if (ax >= ay * SWIPE_AXIS_RATIO) return "x";
+  if (ay >= ax) return "y";
+  return Math.max(ax, ay) >= SWIPE_AXIS_GIVEUP ? "y" : null;
 }
 
 // 選択中のタブの下線の位置。スワイプの途中（progress 0〜1）は、今のタブから隣のタブへ位置と幅をなめらかに移す

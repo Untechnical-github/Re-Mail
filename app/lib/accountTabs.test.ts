@@ -263,6 +263,13 @@ describe("横スワイプの向きと下線", () => {
     expect(swipeAxis(-30, 12)).toBe("x");
     expect(swipeAxis(12, 30)).toBe("y");
     expect(swipeAxis(20, 20)).toBe("y");
+    // 横は縦の2倍以上のときだけ。斜めは決めず、30px動いても横に決まらなければ縦
+    expect(swipeAxis(20, 10)).toBe("x");
+    expect(swipeAxis(19, 10)).toBeNull();
+    expect(swipeAxis(29, 20)).toBeNull();
+    expect(swipeAxis(30, 20)).toBe("y");
+    expect(swipeAxis(-40, 21)).toBe("y");
+    expect(swipeAxis(-40, 20)).toBe("x");
   });
   it("壊れた値では決めない", () => {
     expect(swipeAxis(NaN, 50)).toBeNull();
