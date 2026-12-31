@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isMineEmail, messageMatchesFilter, criteriaNeedsContent, matchesOwnAddressCondition, missingOwnAddresses, parseChatListTab, isAbolishedGroupChat } from "./filterMatch";
+import { isMineEmail, bubbleSideOf, messageMatchesFilter, criteriaNeedsContent, matchesOwnAddressCondition, missingOwnAddresses, parseChatListTab, isAbolishedGroupChat } from "./filterMatch";
 import { isOwnMail } from "./groupEmails";
 import { buildOwnAddressBook, ownAddressList, receivingAddresses } from "./ownAddresses";
 
@@ -216,5 +216,33 @@ describe("本文を取っていないメール（partial）とフィルター", 
   it("本文が要らない条件では、本文を取っていないメールにもこれまでどおり当てる", () => {
     const bySubject = { accountEmail: acc, conditionSets: [{ textRules: [{ field: "subject" as const, mode: "contains" as const, keyword: "請求" }] }] };
     expect(messageMatchesFilter({ ...received, partial: true }, bySubject, acc)).toBe(true);
+  });
+});
+
+describe("bubbleSideOf（吹き出しを最初からどちら側で組むか）", () => {
+  const unloaded = buildOwnAddressBook("a@gmail.com", null);
+  const loaded = buildOwnAddressBook("a@gmail.com", [{ sendAsEmail: "a@gmail.com", canSend: true }, { sendAsEmail: "alias@example.org", canSend: true }]);
+  it("主アドレスの From は sendAs を待たず自分側", () => {
+    expect(bubbleSideOf({ from: "A <a@gmail.com>", labelIds: ["SENT"] }, unloaded, false)).toBe("own");
+  });
+  it("sendAs 未読み込みでも、送信済みで受信箱に無い別名のメールは自分側（相手側に出して切り替えない）", () => {
+    expect(bubbleSideOf({ from: "alias@example.org", labelIds: ["SENT"] }, unloaded, false)).toBe("own");
+  });
+  it("送信済みと受信箱の両方で From が未知なら、読み込むまで pending", () => {
+    expect(bubbleSideOf({ from: "alias@example.org", labelIds: ["SENT", "INBOX"] }, unloaded, false)).toBe("pending");
+  });
+  it("送信済みが無いメールは相手側（別名から送ったメールには必ず送信済みが付く）", () => {
+    expect(bubbleSideOf({ from: "x@example.com", labelIds: ["INBOX"] }, unloaded, false)).toBe("partner");
+    expect(bubbleSideOf({ from: "x@example.com" }, unloaded, false)).toBe("partner");
+  });
+  it("sendAs を読み込めたあとは From だけで決める", () => {
+    expect(bubbleSideOf({ from: "alias@example.org", labelIds: ["SENT", "INBOX"] }, loaded, false)).toBe("own");
+    expect(bubbleSideOf({ from: "x@example.com", labelIds: ["SENT"] }, loaded, false)).toBe("partner");
+  });
+  it("読み込みに失敗したあとは pending のままにせず From だけで決める", () => {
+    expect(bubbleSideOf({ from: "alias@example.org", labelIds: ["SENT", "INBOX"] }, unloaded, true)).toBe("partner");
+  });
+  it("送信直後のローカルのメール（isMe）は常に自分側", () => {
+    expect(bubbleSideOf({ from: "", isMe: true }, unloaded, false)).toBe("own");
   });
 });
