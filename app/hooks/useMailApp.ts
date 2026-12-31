@@ -816,7 +816,7 @@ export function useMailApp() {
   }, [selectedSender, isMobile, activeChatTab]);
 
   // メールの詳細と添付のプレビューのモーダル・メッセージの折りたたみは useEmailModals.ts
-  const { openEmailModal, retryEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal } = useEmailModals({ session, isModalOpen: () => !!modalRef.current, shownEmailId: () => shownEmailIdRef.current,
+  const { openEmailModal, printEmail, retryEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal } = useEmailModals({ session, isModalOpen: () => !!modalRef.current, shownEmailId: () => shownEmailIdRef.current,
     attachmentShown: (a) => attachmentShownRef.current?.messageId === a.messageId && attachmentShownRef.current?.attachmentId === a.attachmentId, setEmailModal, setAttachmentModal, showErrorToast, loadBodies: (emails, opts) => loadBodiesRef.current(emails, opts) });
 
   // 本文をまだ取っていないメール（一覧の軽い取得・端末のキャッシュ）の本文を取るのは useBodyLoader.ts
@@ -1560,7 +1560,7 @@ export function useMailApp() {
       openChat, handleLoadMoreChats, retryLoadMoreChats, handleLoadMoreMessage, safeBack, backToChatList, exitChat, closeChat, exitAfterAction, enterSelectionMode, executeBatchMove,
 
       setChatCacheLimit,
-      openEmailModal, closeEmailModal, applyReadToIds, getActionableEmails,
+      openEmailModal, printEmail, closeEmailModal, applyReadToIds, getActionableEmails,
       openAttachmentModal, retryAttachmentModal, closeAttachmentModal, retryEmailModal,
       openSearchResult, openReplyTarget, createOrOpenChat, deleteChatConfig, startForward,
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount, logoutAll,

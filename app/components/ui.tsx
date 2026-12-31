@@ -337,6 +337,14 @@ export function CopyIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+export function PrintIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3zm-3 11H8v-5h8v5zm3-7c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zM18 3H6v4h12V3z" />
+    </svg>
+  );
+}
+
 export function FolderIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -687,6 +695,18 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
             className={`${btnBase} ${plainBtn} ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
           >
             {renderLabel("コピー", <CopyIcon className={iconSize} />)}
+          </button>
+          <button
+            onClick={() => {
+              if (!selectedMsg) return;
+              if (isAnySelection) safeBack();
+              // 外部の画像はメールの表示と同じ設定に従う（「非表示」「ボタンを押して表示」は読み込まない）
+              const acc = selectedMsg.accountId;
+              void app.actions.printEmail(selectedMsg, !app.actions.neverLoadImagesFor(acc) && app.actions.alwaysLoadImagesFor(acc));
+            }}
+            className={`${btnBase} ${plainBtn} ${!selectedMsg ? "opacity-30 pointer-events-none grayscale" : ""}`}
+          >
+            {renderLabel("印刷", <PrintIcon className={iconSize} />)}
           </button>
         </>
       )}

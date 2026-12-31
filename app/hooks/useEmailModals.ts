@@ -5,6 +5,8 @@ import type { Email } from "../types/email";
 import { getCachedAttachment, setCachedAttachment, attachmentIdCacheKey } from "../lib/attachmentCache";
 import { attachmentBase64FromGmail, withTimeout } from "../lib/attachmentData";
 import { replaceCidImages } from "../lib/emailHtml";
+import { buildPrintHtml } from "../lib/printMail";
+import { printHtmlDocument } from "../lib/printFrame";
 import type { SetState, EmailModalState, AttachmentModalState } from "./mailAppTypes";
 import { searchResume } from "../lib/searchResume";
 import { LOCKED_VIEWPORT_CONTENT } from "../lib/viewportMeta";
@@ -36,7 +38,7 @@ export function useEmailModals({
 }) {
   // 本文中の画像を1枚ずつ取りにいき、取れたものを本文に差し込む（本文は先に出しておき、あとから画像を足す）。
   // 取りにいくのは画像の数だけ（同時に3枚まで）。サーバーにもこの端末にも保存しない
-  const loadInlineImages = async (email: Email, html: string, refs: InlineImageRef[], accountParam: string | null) => {
+  const fetchInlineImages = async (email: Email, refs: InlineImageRef[], accountParam: string | null) => {
     const images: Record<string, string> = {};
     let failed = 0;
     // 大きすぎる画像は取り直しても出せないので、再試行するのは取りにいって失敗した分だけ
@@ -61,12 +63,32 @@ export function useEmailModals({
       }
     };
     await Promise.all([worker(), worker(), worker()]);
+    return { images, failed, retryRefs };
+  };
+  const loadInlineImages = async (email: Email, html: string, refs: InlineImageRef[], accountParam: string | null) => {
+    const { images, failed, retryRefs } = await fetchInlineImages(email, refs, accountParam);
     // 待っているあいだに別のメールを開いていたら差し込まない
     const nextHtml = Object.keys(images).length > 0 ? replaceCidImages(html, images) : html;
     if (nextHtml !== html) {
       setEmailModal(prev => prev && prev.email.id === email.id && prev.htmlBody === html ? { ...prev, htmlBody: nextHtml } : prev);
     }
     if (failed > 0) showErrorToast("画像の表示に失敗しました", retryRefs.length > 0 ? () => { void loadInlineImages(email, nextHtml, retryRefs, accountParam); } : undefined);
+  };
+
+  // 本文（HTML）を1回取る。キャッシュされた古いレスポンス（引用除去ロジック更新前のもの等）を掴まないよう、
+  // 毎回ユニークなURLになるキャッシュバスターを付ける
+  const fetchEmailHtml = async (email: Email): Promise<{ ok: true; htmlBody: string | null; inlineImages?: InlineImageRef[]; accountParam: string | null } | { ok: false; final: boolean }> => {
+    const emailAccountEmail = email.accountId || session?.user?.email || "";
+    const htmlParams = new URLSearchParams({ messageId: email.id, html: "true", _t: Date.now().toString() });
+    if (emailAccountEmail !== (session?.user?.email || "")) htmlParams.append("accountEmail", emailAccountEmail);
+    try {
+      const res = await fetch(`/api/emails?${htmlParams.toString()}`);
+      if (!res.ok) return { ok: false, final: res.status === 401 || res.status === 403 || res.status === 404 };
+      const data = (await res.json()) as { htmlBody?: string | null; inlineImages?: InlineImageRef[] };
+      return { ok: true, htmlBody: data.htmlBody || null, inlineImages: data.inlineImages, accountParam: htmlParams.get("accountEmail") };
+    } catch {
+      return { ok: false, final: false };
+    }
   };
 
   // reuseHistory: リロード後の復元で、今の履歴の記録が開いたときに積んだもの（{ action: "modal" }）なら積み足さない（戻る1回で閉じる）
@@ -100,19 +122,7 @@ export function useEmailModals({
     }
     // キャッシュされた古いレスポンス（引用除去ロジック更新前のもの等）を掴まないよう、
     // 毎回ユニークなURLになるキャッシュバスターを付ける
-    const emailAccountEmail = email.accountId || session?.user?.email || "";
-    const attempt = async (): Promise<{ ok: true; htmlBody: string | null; inlineImages?: InlineImageRef[]; accountParam: string | null } | { ok: false; final: boolean }> => {
-      const htmlParams = new URLSearchParams({ messageId: email.id, html: "true", _t: Date.now().toString() });
-      if (emailAccountEmail !== (session?.user?.email || "")) htmlParams.append("accountEmail", emailAccountEmail);
-      try {
-        const res = await fetch(`/api/emails?${htmlParams.toString()}`);
-        if (!res.ok) return { ok: false, final: res.status === 401 || res.status === 403 || res.status === 404 };
-        const data = (await res.json()) as { htmlBody?: string | null; inlineImages?: InlineImageRef[] };
-        return { ok: true, htmlBody: data.htmlBody || null, inlineImages: data.inlineImages, accountParam: htmlParams.get("accountEmail") };
-      } catch {
-        return { ok: false, final: false };
-      }
-    };
+    const attempt = () => fetchEmailHtml(email);
     const r = await loadWithRetry(attempt, x => x.ok || x.final, { stop: () => !isShowing(email) });
     if (r.ok) {
       setEmailModal(prev => prev && prev.email.id === email.id ? { ...prev, htmlBody: r.htmlBody, isLoading: false } : prev);
@@ -121,6 +131,27 @@ export function useEmailModals({
       failed = true;
     }
     if (failed) setEmailModal(prev => prev && prev.email.id === email.id ? { ...prev, isLoading: false, failed: true } : prev);
+  };
+  // 印刷：本文（HTML・本文中の画像）を取り、印刷用の文書を作って印刷の画面を出す（lib/printMail.ts・lib/printFrame.ts）。
+  // 本文を取っていない（partial）メールは先に取る。取れなければ印刷せず、失敗だけ伝える（再試行付き）。外部の画像は表示の設定（allowRemote）に従う
+  const printEmail = async (email: Email, allowRemote: boolean) => {
+    let target = email;
+    let htmlBody: string | null = null;
+    if (!email.id.startsWith("fake-")) {
+      if (email.partial) {
+        const { loaded } = await loadBodies([email], { force: true });
+        if (!loaded[0]) { showErrorToast("印刷に失敗しました", () => { void printEmail(email, allowRemote); }); return; }
+        target = loaded[0];
+      }
+      const r = await loadWithRetry(() => fetchEmailHtml(target), x => x.ok || x.final);
+      if (!r.ok) { showErrorToast("印刷に失敗しました", () => { void printEmail(email, allowRemote); }); return; }
+      htmlBody = r.htmlBody;
+      if (htmlBody && r.inlineImages?.length) {
+        const { images } = await fetchInlineImages(target, r.inlineImages, r.accountParam);
+        htmlBody = replaceCidImages(htmlBody, images);
+      }
+    }
+    printHtmlDocument(buildPrintHtml(target, htmlBody, allowRemote));
   };
   // 「再試行」
   const retryEmailModal = (email: Email) => {
@@ -212,5 +243,5 @@ export function useEmailModals({
     setAttachmentModal(null);
   };
 
-  return { openEmailModal, retryEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal };
+  return { openEmailModal, printEmail, retryEmailModal, closeEmailModal, openAttachmentModal, retryAttachmentModal, closeAttachmentModal };
 }
