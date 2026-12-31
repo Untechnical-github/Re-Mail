@@ -6,6 +6,8 @@ import { prepareEmailHtml, hasRemoteContent } from "../../lib/emailHtml";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { BOX_LABELS } from "../../lib/visibleBoxes";
 import { LoadFailed, Sheet, SheetHeader } from "../kit";
+import { MailChip } from "../MailChip";
+import { chipFieldsShown, chipLines, splitForwardHeaders, splitForwardHeadersHtml } from "../../lib/mailChip";
 import { LOADING } from "../../lib/loadRetry";
 import { momentumStep, MOMENTUM_MIN_SPEED, MOMENTUM_STALE_MS } from "../../lib/panMomentum";
 import { naturalContentWidth, fitScaleFor, refitScale, MAX_MEASURED_ELEMENTS } from "../../lib/emailFit";
@@ -360,6 +362,10 @@ export function EmailModal({ app }: { app: MailAppHook }) {
   const { email, htmlBody, isLoading } = emailModal;
   const showHtml = !isLoading && !!htmlBody;
   const showText = !isLoading && !htmlBody;
+  // 転送メールは本文の転送の見出しを外して出し、代わりに転送チップを上に出す（表示だけ。送る本文はそのまま。lib/mailChip.ts）
+  const forwardHtml = email.isForward && showHtml ? splitForwardHeadersHtml(htmlBody) : null;
+  const forwardText = email.isForward && showText ? splitForwardHeaders(email.body) : null;
+  const forwardChips = forwardHtml?.headers ?? forwardText?.headers ?? [];
   // 外部の画像を毎回読み込むかは、共通設定に従う
   const neverRemote = app.actions.neverLoadImagesFor(email.accountId);
   const allowRemote = !neverRemote && (app.actions.alwaysLoadImagesFor(email.accountId) || remoteAllowedFor === email.id);
@@ -384,6 +390,12 @@ export function EmailModal({ app }: { app: MailAppHook }) {
           </div>
         </div>
 
+        {forwardChips.length > 0 && (
+          <div className="flex flex-col items-start px-4 pt-2 flex-shrink-0">
+            {forwardChips.map((h, i) => <MailChip key={i} kind="forward" isMe={false} found lines={chipLines(h, chipFieldsShown(app.state.uiPrefs))} />)}
+          </div>
+        )}
+
         {/* 外部の画像は既定で読み込まない（読み込むと送信者に開封が伝わるため） */}
         {remoteBlocked && (
           <div className="flex items-center justify-end gap-2 px-4 py-2 text-xs text-fg-3 bg-sunken border-b border-line flex-shrink-0">
@@ -407,7 +419,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
           {showHtml && (
             <iframe
               ref={iframeRef}
-              srcDoc={prepareEmailHtml(htmlBody!, allowRemote)}
+              srcDoc={prepareEmailHtml(forwardHtml?.html ?? htmlBody!, allowRemote)}
               sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin"
               className="w-full h-full border-none block bg-white"
               title="メール本文"
@@ -429,7 +441,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
           {showText && (
             <div className="overflow-y-auto overscroll-contain h-full p-4 bg-white">
               <pre className="text-gray-800 text-sm whitespace-pre-wrap break-words font-sans leading-relaxed select-text">
-                <BodyWithLinks text={email.body || ""} />
+                <BodyWithLinks text={forwardText ? forwardText.text : email.body || ""} />
               </pre>
             </div>
           )}

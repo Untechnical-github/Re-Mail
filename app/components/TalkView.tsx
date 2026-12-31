@@ -30,7 +30,8 @@ import { useNavProgress } from "../hooks/useNavProgress";
 import { useWheelSlide } from "../hooks/useWheelSlide";
 import { isImportant, messageUserLabels } from "../lib/gmailLabels";
 import { showsRecipients } from "../lib/mailMeta";
-import { chipFieldsShown, chipLines, replyChipInfo, splitForwardHeaders } from "../lib/mailChip";
+import { chipFieldsShown, chipLines, splitForwardHeaders } from "../lib/mailChip";
+import { MailChip, ReplyChip } from "./MailChip";
 import { MailMetaLine } from "./MailMetaLine";
 import { attachmentCacheKey } from "../lib/attachmentCache";
 import { swipeAxis } from "../lib/accountTabs";
@@ -99,30 +100,6 @@ function inHorizontalScroller(target: Element, stop: Element): boolean {
     }
   }
   return false;
-}
-
-// 返信チップ・転送チップ（吹き出しの上。Discord 風）。行は「差出人: 山田 太郎」の形（lib/mailChip.ts の chipLines）。
-// onClick が無ければ押せない表示だけのチップ。found でない（返信元が読み込まれていない）ときは枠の色をグレーにする
-function MailChip({ kind, isMe, found, lines, onClick }: { kind: "reply" | "forward"; isMe: boolean; found: boolean; lines: string[]; onClick?: () => void }) {
-  const cls = `flex items-center gap-2 mb-1 max-w-full pl-3 pr-4 min-h-9 py-1.5 rounded-xl bg-sunken border-l-4 text-left ${isMe ? 'self-end' : 'self-start'}`;
-  const style = { borderColor: found ? 'var(--rm-primary-strong)' : 'var(--rm-faint)' };
-  const body = (
-    <>
-      {kind === "reply" ? <ReplyArrowIcon className="w-4 h-4 flex-shrink-0 text-muted" /> : <ForwardArrowIcon className="w-4 h-4 flex-shrink-0 text-muted" />}
-      {lines.length > 0 && (
-        <span className="min-w-0 flex flex-col">
-          {lines.map((l, i) => <span key={i} className="text-xs text-fg-3 truncate">{l}</span>)}
-        </span>
-      )}
-    </>
-  );
-  if (!onClick) return <div className={cls} style={style}>{body}</div>;
-  return (
-    <button type="button" className={`${cls} hover:bg-hover transition`} style={style}
-      onClick={(e) => { e.stopPropagation(); onClick(); }}>
-      {body}
-    </button>
-  );
 }
 
 // 吹き出しの中の文字を選んでいるか（選んでいる間は長押し・スワイプを効かせず、文字の選択に任せる）
@@ -807,8 +784,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                           onContextMenu={bubbleTextSelectable || !selectInput.longPress ? undefined : (e) => { if (!(e.target as Element).closest(INTERACTIVE)) e.preventDefault(); }}>
                            {(email.replyToId || email.inReplyTo) && (
                              // 返信チップ：押すと返信元をメールの詳細モーダルで開く（チャットは移らない。見つからなければ何もしない。2026-12-31 本人指示）
-                             <MailChip kind="reply" isMe={isMe} found={!!replyTarget}
-                               lines={replyTarget ? chipLines(replyChipInfo(replyTarget), chipFields) : ["元のメッセージ"]}
+                             <ReplyChip email={email} target={replyTarget ?? null} account={email.accountId || auth.session?.user?.email || ""} isMe={isMe} fields={chipFields}
                                onClick={() => { void actions.openReplyTarget(email); }} />
                            )}
                            {forwardSplit?.headers.map((h, i) => (

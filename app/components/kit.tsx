@@ -309,8 +309,8 @@ export function SheetHeader({ title, onBack, onClose, closeLabel = "閉じる" }
       </header>
     );
   }
-  // PCの新しいUI：ナビゲーションバーの右隣の画面には「＜」もヘッダーも出さない（画面名は読み上げ用だけ。2026-12-18）
-  if (nav?.columnHeader === "none") return <h2 className="sr-only">{title}</h2>;
+  // PCの新しいUI：ナビゲーションバーの右隣の画面には「＜」を出さず、ヘッダーの帯（次の画面と同じ形）だけ置く。中身は何も出さない（画面名は読み上げ用だけ。2026-12-18、帯は 2026-12-31 本人指示）
+  if (nav?.columnHeader === "none") return <header className="flex items-center px-2 rm-top-header flex-shrink-0 border-b border-line rm-solid-header"><h2 className="sr-only">{title}</h2></header>;
   // PCの新しいUI：ナビゲーションバーの2つ右隣の画面にはヘッダーと「＜」を出す。
   // 「＜」は1つずつ戻り、最後はその画面を閉じる（戻る先が無いときは押しても反応しない）。
   // ヘッダーの形（高さ・下の線）はメッセージ画面と共通で、半透明にせず不透明にする（rm-solid-header。2026-12-23 本人指示）

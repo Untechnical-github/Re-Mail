@@ -183,3 +183,57 @@ export function splitForwardHeaders(body: string | undefined): { text: string; h
 export function talkBodyText(email: Pick<Email, "body" | "isForward">): string {
   return email.isForward ? splitForwardHeaders(email.body).text : (email.body || "");
 }
+
+// HTML 版の本文から Gmail の転送の見出し（`class="gmail_attr"` の div で、中が「Forwarded message」で始まるもの）を外し、中身を返す（メールのモーダル用。表示だけで、送る本文は変えない）。
+// 文字列を indexOf で探すだけ（正規表現の後戻りを使わない）。見出しの div が入れ子・長すぎ・From: が読めないものは外さない
+const ATTR_MARK = "gmail_attr";
+const MAX_ATTR_CHARS = 8000;
+const NAMED: Record<string, string> = { "&nbsp;": " ", "&#39;": "'", "&apos;": "'" };
+export function splitForwardHeadersHtml(html: string | undefined): { html: string; headers: ForwardHeader[] } {
+  const src = html || "";
+  const scan = src.slice(0, SCAN_CHARS);
+  const headers: ForwardHeader[] = [];
+  const parts: string[] = [];
+  let at = 0;
+  let from = 0;
+  while (headers.length < MAX_FORWARD_HEADERS) {
+    const idx = scan.indexOf(ATTR_MARK, from);
+    if (idx < 0) break;
+    from = idx + ATTR_MARK.length;
+    // 開きタグの始まりは直前の200文字の中だけで探す（「<」の無い長い入力で毎回先頭まで戻らない）
+    const back = Math.max(at, idx - 200);
+    const rel0 = scan.slice(back, idx).lastIndexOf("<");
+    const open = rel0 < 0 ? -1 : back + rel0;
+    if (open < at || scan.slice(open, open + 4).toLowerCase() !== "<div" || scan.indexOf(">", open) < idx) continue;
+    const innerStart = scan.indexOf(">", idx) + 1;
+    if (innerStart === 0) continue;
+    // 閉じタグは見出しの長さの上限の中だけで探す（閉じない <div> が並ぶ入力で、毎回末尾まで読み直さない）
+    const window = scan.slice(innerStart, innerStart + MAX_ATTR_CHARS + 6);
+    const rel = window.indexOf("</div>");
+    if (rel < 0) continue;
+    const close = innerStart + rel;
+    const inner = window.slice(0, rel);
+    if (inner.toLowerCase().includes("<div")) continue;
+    // 改行（<br>）を残してタグを外す
+    let text = "";
+    let inTag = false;
+    for (let i = 0; i < inner.length; i++) {
+      const c = inner[i];
+      if (c === "<") {
+        inTag = true;
+        if (inner.slice(i, i + 3).toLowerCase() === "<br") text += "\n";
+      } else if (c === ">" && inTag) inTag = false;
+      else if (!inTag) text += c;
+    }
+    for (const [k, v] of Object.entries(NAMED)) text = text.split(k).join(v);
+    const got = splitForwardHeaders(text);
+    if (got.headers.length !== 1 || got.text.trim()) continue;
+    headers.push(got.headers[0]);
+    parts.push(src.slice(at, open));
+    at = close + "</div>".length;
+    from = at;
+  }
+  if (headers.length === 0) return { html: src, headers };
+  parts.push(src.slice(at));
+  return { html: parts.join(""), headers };
+}

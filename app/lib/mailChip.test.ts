@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHIP_FIELD_CHOICES, MAX_FORWARD_HEADERS, chipFieldsShown, chipLines, peopleLabel, replyChipInfo, splitForwardHeaders, talkBodyText } from "./mailChip";
+import { CHIP_FIELD_CHOICES, MAX_FORWARD_HEADERS, chipFieldsShown, chipLines, peopleLabel, replyChipInfo, splitForwardHeaders, splitForwardHeadersHtml, talkBodyText } from "./mailChip";
 import { sanitizeUiPrefs } from "./uiPrefs";
 import { changedPrefItems, prefsResetPatch } from "./prefsReset";
 
@@ -118,6 +118,8 @@ describe("チップの画面", () => {
   it("返信チップは返信元をモーダルで開き、転送チップは押せない表示だけ", () => {
     expect(talk).toContain("actions.openReplyTarget(email)");
     expect(talk).toMatch(/<MailChip key=\{i\} kind="forward" isMe=\{isMe\} found lines=\{chipLines\(h, chipFields\)\} \/>/);
+    expect(talk).toContain("<ReplyChip email={email} target={replyTarget ?? null}");
+    expect(talk).not.toContain("元のメッセージ");
     expect(talk).not.toContain("jumpToReplyTarget");
   });
   it("押したときのエラー文・チャットの移動の確認は出さない", () => {
@@ -134,5 +136,51 @@ describe("チップの画面", () => {
     expect(message.slice(message.indexOf('<SettingsGroup title="メールの表示"'), message.indexOf('<SettingsGroup title="チップの表示"'))).not.toContain("CHIP_FIELD_CHOICES");
     expect(settings).toContain("CHIP_FIELD_CHOICES.map");
     expect(settings).toContain("app.actions.setUiPrefs({ [c.pref]: on })");
+  });
+});
+
+describe("読み込んでいない返信元のチップ", () => {
+  const chip = read("app/components/MailChip.tsx");
+  const hook = read("app/hooks/useReplyTargetInfo.ts");
+  it("返信元が無ければ Message-ID で取り、読み込み中・見つからないときは文字を出さない", () => {
+    expect(chip).toContain("useReplyTargetInfo(target ? undefined : email.inReplyTo, account)");
+    expect(chip).toContain("lines={shown ? chipLines(replyChipInfo(shown), fields) : []}");
+    expect(chip).not.toContain("元のメッセージ");
+  });
+  it("問い合わせは同時3件・覚えるのは300件・端末には置かず、エラー文も出さない", () => {
+    expect(hook).toContain("const MAX_PARALLEL = 3;");
+    expect(hook).toContain("const MAX_KEPT = 300;");
+    expect(hook).not.toMatch(/localStorage|indexedDB|alert\(|console\./);
+  });
+});
+
+describe("メールのモーダルの転送の見出し", () => {
+  const attr = (inner: string) => `<div dir="ltr" class="gmail_attr">${inner}</div>`;
+  const head = `---------- Forwarded message ---------<br>From: <strong class="gmail_sendername" dir="auto">山田 太郎</strong> <span dir="auto">&lt;<a href="mailto:a@example.com">a@example.com</a>&gt;</span><br>Date: 2026年1月1日(木) 9:05<br>Subject: 件名です<br>To: &lt;<a href="mailto:b@example.com">b@example.com</a>&gt;<br>`;
+  it("Gmail の見出しを外してチップの中身にし、前後の本文は変えない", () => {
+    const r = splitForwardHeadersHtml(`<div>前</div>${attr(head)}<div>本文</div>`);
+    expect(r.html).toBe("<div>前</div><div>本文</div>");
+    expect(r.headers).toEqual([{ from: "山田 太郎", date: "2026年1月1日(木) 9:05", to: "b@example.com", subject: "件名です" }]);
+  });
+  it("転送の見出しでない gmail_attr（返信の「…が書きました」）・入れ子・From: の無いものは外さない", () => {
+    const reply = `<div>${attr("2026年1月1日 山田 &lt;a@example.com&gt;:")}</div>`;
+    expect(splitForwardHeadersHtml(reply)).toEqual({ html: reply, headers: [] });
+    const nested = attr(`<div>${head}</div>`);
+    expect(splitForwardHeadersHtml(nested).headers).toEqual([]);
+    const noFrom = attr("---------- Forwarded message ---------<br>Subject: x<br>");
+    expect(splitForwardHeadersHtml(noFrom).headers).toEqual([]);
+  });
+  it("見出しは10個まで・巨大な入力でも固まらない", () => {
+    expect(splitForwardHeadersHtml(attr(head).repeat(12)).headers).toHaveLength(10);
+    const t = Date.now();
+    splitForwardHeadersHtml("<div class=\"gmail_attr\">".repeat(100_000));
+    splitForwardHeadersHtml("gmail_attr".repeat(100_000));
+    expect(Date.now() - t).toBeLessThan(3000);
+  });
+  it("モーダルは転送メールだけ、HTML でもテキストでも見出しを外してチップを出す", () => {
+    const modal = read("app/components/modals/EmailModal.tsx");
+    expect(modal).toContain("email.isForward && showHtml ? splitForwardHeadersHtml(htmlBody)");
+    expect(modal).toContain("email.isForward && showText ? splitForwardHeaders(email.body)");
+    expect(modal).toContain('<MailChip key={i} kind="forward" isMe={false} found');
   });
 });

@@ -40,7 +40,7 @@ describe("PCの画面の形（2026-12-18 本人指示）", () => {
 
   it("右隣の画面はヘッダー無し、2つ右隣はヘッダーと＜で、右端まで広げる", () => {
     const kit = read("app/components/kit.tsx");
-    expect(kit).toContain('if (nav?.columnHeader === "none") return <h2 className="sr-only">{title}</h2>;');
+    expect(kit).toContain('if (nav?.columnHeader === "none") return <header className="flex items-center px-2 rm-top-header flex-shrink-0 border-b border-line rm-solid-header"><h2 className="sr-only">{title}</h2></header>;');
     expect(kit).toContain('if (nav?.columnHeader === "back")');
     const settings = read("app/components/modals/SettingsModal.tsx");
     expect(settings).toContain('columnHeader: "none"');
