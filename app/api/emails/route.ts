@@ -143,6 +143,8 @@ const SEND_TIMEOUT_MS = 90_000;
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 // メールの詳細表示で、本文中に出す画像の上限（1通あたり。超えた分は表示しない）
 const INLINE_IMAGE_LIMIT = 30;
+// 転送で入力欄に入れる元のメールの本文中の画像の一覧の上限（入力欄に入らない分は転送の添付として引き継ぐ。lib/forwardCompose.ts）
+const FORWARD_INLINE_LIMIT = 200;
 
 // 送信は fetchWithRetry を通さない（5xx やタイムアウトでも Gmail 側では送れていることがあり、
 // 再試行すると二重送信になる）。再試行するのは、Gmail が受け付けを断った（＝送られていない）429 とレート制限の 403 だけ。
@@ -178,11 +180,13 @@ async function postSendOnce(upload: { body: Uint8Array<ArrayBuffer>; contentType
 type ForwardAttachmentsResult =
   | { ok: true; attachments: { filename: string; mimeType: string; data: string }[]; inline: MimeInlinePart[] }
   // 失敗した段階・HTTP ステータス・Gmail の理由コードだけを持つ（個人情報は入れない）。原因を追えるよう画面側にも返す
-  | { ok: false; stage: "list" | "tooLarge" | "get" | "empty" | "exception"; status?: number; reason?: string };
+  | { ok: false; stage: "list" | "tooLarge" | "get" | "empty" | "missing" | "exception"; status?: number; reason?: string };
 
 // 転送する元のメールの添付を Gmail から取り直す。合計が 25MB を超える、または1つでも取れない場合は失敗。
-// 本文の HTML が cid: で参照している画像（本文中の画像）は、添付ではなくインライン画像として返す（純正 Gmail と同じ）
-async function loadForwardAttachments(accessToken: string, messageId: string, bodyHtml: string): Promise<ForwardAttachmentsResult> {
+// 本文の HTML が cid: で参照している画像（本文中の画像）は、添付ではなくインライン画像として返す（純正 Gmail と同じ）。
+// want（入力欄に残っている転送の添付の名前と大きさ）を渡したときは、その分だけを取る（入力欄で外した添付・引用ごと消した本文中の画像は付けない。
+// 2026-12-31 本人指示で転送を入力欄で書き換えられるようにした）。元のメールにもう無いものがあれば missing で失敗
+async function loadForwardAttachments(accessToken: string, messageId: string, bodyHtml: string, want?: { filename: string; size: number }[]): Promise<ForwardAttachmentsResult> {
   const auth = { headers: { Authorization: `Bearer ${accessToken}` } };
   const base = `https://gmail.googleapis.com/gmail/v1/users/me/messages/${messageId}`;
   const fail = async (stage: "list" | "get", res: Response): Promise<ForwardAttachmentsResult> => {
@@ -194,11 +198,27 @@ async function loadForwardAttachments(accessToken: string, messageId: string, bo
     const msgRes = await fetchWithRetry(`${base}?fields=payload`, auth);
     if (!msgRes.ok) return fail("list", msgRes);
     const payload = ((await msgRes.json()) as GmailMessage).payload;
-    const inlineList = extractContentIdParts(payload).filter(p => referencesContentId(bodyHtml, p.contentId));
+    const cidParts = extractContentIdParts(payload);
+    let inlineList = cidParts.filter(p => referencesContentId(bodyHtml, p.contentId));
     const inlineIds = new Set(inlineList.map(p => p.attachmentId));
     // 本文から参照される画像は、添付の一覧からは外す（同じ画像が添付とインラインに二重に付かないように）
     // 本文から参照されていないインラインの画像も、画面と同じく添付として引き継ぐ（黙って落とさない）
-    const list = extractAttachments(payload, bodyHtml).filter(a => !inlineIds.has(a.attachmentId));
+    let list: { filename: string; mimeType: string; size: number; attachmentId: string }[] = extractAttachments(payload, bodyHtml).filter(a => !inlineIds.has(a.attachmentId));
+    if (want) {
+      // 名前と大きさで合わせる（添付の ID は取り直すたびに変わることがあるため）。本文から参照される画像は、合ったものだけインラインにする
+      const pool = [...list, ...inlineList];
+      const pickedList: typeof list = [];
+      const pickedInline: typeof inlineList = [];
+      for (const w of want) {
+        const i = pool.findIndex(a => a.filename === w.filename && a.size === w.size);
+        if (i < 0) { logWarn("forward.attachments.missing", { messageId, count: want.length }); return { ok: false, stage: "missing" }; }
+        const [a] = pool.splice(i, 1);
+        const inl = inlineList.find(p => p.attachmentId === a.attachmentId);
+        if (inl) pickedInline.push(inl); else pickedList.push(a);
+      }
+      list = pickedList;
+      inlineList = pickedInline;
+    }
     const total = [...list, ...inlineList].reduce((sum, a) => sum + (a.size || 0), 0);
     if (total > 25 * 1024 * 1024) { logWarn("forward.attachments.tooLarge", { messageId, count: list.length }); return { ok: false, stage: "tooLarge" }; }
     const download = async (attachmentId: string): Promise<string | ForwardAttachmentsResult> => {
@@ -440,10 +460,18 @@ async function prepareSendMime(bodyData: Record<string, unknown>, accessToken: s
   const forwardFrom = bodyData.forwardAttachmentsFrom;
   if (typeof forwardFrom === "string" && forwardFrom) {
     if (!/^[0-9a-f]{6,32}$/i.test(forwardFrom)) return { ok: false, response: NextResponse.json({ error: "FORWARD_ATTACHMENTS_FAILED" }, { status: 400 }) };
-    const forwarded = await loadForwardAttachments(accessToken, forwardFrom, html);
+    // 入力欄に残っている転送の添付（名前と大きさ）。無ければ元のメールの添付をすべて
+    let want: { filename: string; size: number }[] | undefined;
+    if (bodyData.forwardAttachmentList !== undefined) {
+      const list = readDraftAttachmentList(bodyData.forwardAttachmentList);
+      if (!list) return { ok: false, response: NextResponse.json({ error: "FORWARD_ATTACHMENTS_FAILED" }, { status: 400 }) };
+      want = list;
+    }
+    const forwarded = await loadForwardAttachments(accessToken, forwardFrom, html, want);
     if (!forwarded.ok) {
       const { stage, status, reason } = forwarded;
-      return { ok: false, response: NextResponse.json({ error: "FORWARD_ATTACHMENTS_FAILED", stage, status, reason }, { status: 502 }) };
+      // 元のメールにもう無い添付（missing）は取り直しても取れないので 409（画面は「再試行」を出さない。lib/sendVerify.ts）
+      return { ok: false, response: NextResponse.json({ error: "FORWARD_ATTACHMENTS_FAILED", stage, status, reason }, { status: stage === "missing" ? 409 : 502 }) };
     }
     attachments.push(...forwarded.attachments);
     inline.push(...forwarded.inline);
@@ -847,7 +875,14 @@ export async function GET(request: Request) {
       if (searchParams.get("full") === "true") {
         const rawText = message.payload ? getTextBody(message.payload) : "";
         // 受け取った時刻も返す（引用・転送の見出しの時刻。端末のキャッシュにある古いメールは持っていないため）
-        return NextResponse.json({ htmlBody: rawHtml.trim() || null, textBody: rawText || null, hasHtml: !!rawHtml.trim(), internalDate: parseInternalDate(message.internalDate) ?? null, receivedAt: topReceivedTime(message.payload?.headers || []) ?? null });
+        // 本文が cid: で参照している画像の一覧（転送で入力欄に入れるとき、画面が1枚ずつ取る。2026-12-31）
+        const fullInline = rawHtml.trim()
+          ? extractContentIdParts(message.payload)
+              .filter(p => referencesContentId(rawHtml, p.contentId))
+              .slice(0, FORWARD_INLINE_LIMIT)
+              .map(p => ({ contentId: p.contentId, attachmentId: p.attachmentId, mimeType: p.mimeType, size: p.size, filename: p.filename }))
+          : [];
+        return NextResponse.json({ htmlBody: rawHtml.trim() || null, textBody: rawText || null, hasHtml: !!rawHtml.trim(), internalDate: parseInternalDate(message.internalDate) ?? null, receivedAt: topReceivedTime(message.payload?.headers || []) ?? null, inlineImages: fullInline });
       }
       const subject = decodeMimeHeader(getHeader(message.payload?.headers || [], "Subject"));
       // HTML側の引用は "> " ではなく <blockquote>/gmail_quote タグで表現されるため、

@@ -1,4 +1,4 @@
-// 送る：送信 API の呼び出し（自動で再試行しない。結果が分からなければ送信済みと照合する）・送る前の確認・返信・転送。
+// 送る：送信 API の呼び出し（自動で再試行しない。結果が分からなければ送信済みと照合する）・送る前の確認・返信・転送（転送は入力欄に入れてから送る。useForward.ts）。
 // useMailApp.ts から分けた（動きは変えない。中身は場所を移しただけ）
 import { LOADING, loadFailed, loadWithRetry } from "../lib/loadRetry";
 import { TOTAL_SIZE_LIMIT } from "../lib/noticeText";
@@ -9,13 +9,13 @@ import type { ChatConfig } from "../types/mail";
 import type { Email } from "../types/email";
 import { setCachedAttachment, attachmentCacheKey } from "../lib/attachmentCache";
 import { removeDraft } from "../lib/drafts";
-import { isComposeBodyEmpty, withSignature, withQuote, signatureOf, buildQuoteHtml, hasQuote } from "../lib/composeHtml";
+import { isComposeSendable, hasForwardQuote, withSignature, withQuote, signatureOf, buildQuoteHtml, hasQuote } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
-import { type RoomKeyStr, asLocalKey, encodeRoomKey, decodeRoomKey } from "../lib/roomKey";
+import { type RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
 import { makeMessageId, isRateLimitReason, sendFailureRetryable } from "../lib/sendVerify";
-import { excludesPartner, splitByRole, type ComposeRecipient, type RecipientRole } from "../lib/composeRecipients";
-import { buildReferences, pickSendAs, chatSendAs, formatQuoteHeader, quoteTimeOf, extractHtmlBodyInner, forwardSubjectFor, composeForwardBodies, canForward } from "../lib/replyCompose";
-import { finalizeOutgoing, headersOf, fromHeaderOf, type SendApiPayload } from "../lib/outgoingMail";
+import { excludesPartner, type ComposeRecipient } from "../lib/composeRecipients";
+import { chatSendAs, formatQuoteHeader, quoteTimeOf, extractHtmlBodyInner } from "../lib/replyCompose";
+import { finalizeOutgoing, headersOf, type SendApiPayload } from "../lib/outgoingMail";
 import { judgeDraftSend, type DraftSendVerdict } from "../lib/gmailDrafts";
 import { logError, logWarn } from "../lib/safeLog";
 import { createSendTrace, nextSendRequest, type SendTrace } from "../lib/sendTrace";
@@ -44,15 +44,15 @@ export type OutgoingContent = {
 };
 export type PreparedOutgoing =
   | { ok: true; payload: SendApiPayload; bodyText: string; subject: string; threadId?: string; to: string; cc: string; bcc: string }
-  | { ok: false; kind: "noSendAs" | "noQuote" | "tooLong" | "tooLarge" };
+  | { ok: false; kind: "noSendAs" | "noQuote" | "tooLong" | "tooLarge" | "forwardMixed" };
 type SendAsApi = ReturnType<typeof useSendAs>;
 type DraftsApi = ReturnType<typeof useDrafts>;
 
 export function useSend({
-  session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs, chatConfigsRef, groupedEmails, getRoomRecipient, setEmails,
+  session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs, setEmails,
   currentCompose, loadCompose, insertedSignatureRef, effectiveRecipients, partnerAddressOf, askMoveForRecipients, fetchOriginalFull, MAX_TOTAL_ATTACHMENT_BYTES,
   replyToMessage, setReplyToMessage, replySubject, setReplySubject, replyAttachments, setReplyAttachments, setAttachError, setRecipients, setRecipientsBase,
-  setIsSending, setSendConfirm, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts, loadBodies,
+  setIsSending, setSendConfirm, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts,
   sendUndoSeconds, setPendingSend, pendingSendRef, requestRelogin,
 }: {
   session: Session | null;
@@ -63,10 +63,7 @@ export function useSend({
   selectedSender: RoomKeyStr | null;
   selectedSenderRef: MutableRefObject<RoomKeyStr | null>;
   chatConfigs: Record<RoomKeyStr, ChatConfig>;
-  chatConfigsRef: MutableRefObject<Record<RoomKeyStr, ChatConfig>>;
-  groupedEmails: Record<RoomKeyStr, Email[]>;
   roomAccountEmail: (room: string) => string;
-  getRoomRecipient: (room: RoomKeyStr) => string;
   setEmails: SetState<Email[]>;
   currentCompose: () => { html: string; images: InlineImage[] };
   loadCompose: (html: string, images: InlineImage[]) => void;
@@ -74,8 +71,6 @@ export function useSend({
   effectiveRecipients: ComposeRecipient[];
   partnerAddressOf: (room: RoomKeyStr | null) => string;
   askMoveForRecipients: (list: ComposeRecipient[]) => void;
-  // 本文をまだ取っていないメールの本文を取る（useBodyLoader.ts）
-  loadBodies: (emails: Email[], opts?: { force?: boolean }) => Promise<{ loaded: Email[]; failed: Email[] }>;
   fetchOriginalFull: (message: Email, account: string) => Promise<{ html: string | null; text: string | null; internalDate?: number; receivedAt?: number }>;
   MAX_TOTAL_ATTACHMENT_BYTES: number;
   replyToMessage: Email | null;
@@ -197,7 +192,7 @@ export function useSend({
     // （黙って署名なしで送らない。自分で消した署名は入れ直さない）
     let html = c.html;
     if (alias?.signature?.trim() && c.insertedSignature === null && signatureOf(html) === null) {
-      html = withSignature(html, alias.signature, c.replyToMessage ? "reply" : "new");
+      html = withSignature(html, alias.signature, c.replyToMessage || hasQuote(html) ? "reply" : "new");
     }
     // 本文・署名・引用は組み立て直さず、入力欄の HTML を純正の形に整えて送る。
     // 引用がまだ入っていない（返信元を選んだときに読み込めなかった）ときは、ここでもう一度取りにいく
@@ -341,7 +336,7 @@ export function useSend({
     if (!room || sendWaitRef.current) return;
     const account = decodeRoomKey(room).accountEmail;
     const html = currentCompose().html;
-    if (isComposeBodyEmpty(html)) return;
+    if (!isComposeSendable(html)) return;
     const quoteSrc = replyToMessage && !hasQuote(html) ? replyToMessage : null;
     const replyId = replyToMessage?.id ?? null;
     const same = () => selectedSenderRef.current === room && replyToMessageIdRef.current === replyId;
@@ -381,7 +376,7 @@ export function useSend({
     if (!selectedSender || sendingNowRef.current) return;
     // 入力欄の今の中身（署名・引用を含む HTML と本文中の画像）。本文が空なら送らない
     const compose = currentCompose();
-    if (isComposeBodyEmpty(compose.html)) return;
+    if (!isComposeSendable(compose.html)) return;
     const groupCfg = chatConfigs[selectedSender];
     // 送る直前にも宛先を確かめる（どこかで抜けていても、相手を含まない宛先のまま今のチャットから送らない）
     const sendRecipients = effectiveRecipients;
@@ -413,6 +408,7 @@ export function useSend({
         if (prep.kind === "noSendAs") showErrorToast(loadFailed("署名・差出人"), retry);
         else if (prep.kind === "noQuote") showErrorToast(loadFailed("引用"), retry);
         else if (prep.kind === "tooLong") showErrorToast("本文は100万文字までです");
+        else if (prep.kind === "forwardMixed") showErrorToast("添付ファイルの読み込みに失敗したため、送信に失敗しました");
         else showErrorToast(TOTAL_SIZE_LIMIT);
         return;
       }
@@ -421,6 +417,8 @@ export function useSend({
       const sentReplyTo = replyToMessage;
       const sentAttachmentsData = replyAttachments;
       const sentRoom = selectedSender;
+      // 転送は、吹き出しの本文に転送の見出しと元の本文も入れる（受け取ったメールと同じく、見出しは表示のときに転送チップにする。lib/mailChip.ts）
+      const sentForward = hasForwardQuote(content.html);
       // 送れなかったときの「再試行」：同じチャットのままなら、送信ボタンを押したときと同じく今の入力欄の中身で送る
       // （入力欄は送れなかったときは消えていないので、送れなかった中身がそのまま残っている）
       const retrySend = () => { if (selectedSenderRef.current === sentRoom && !sendingNowRef.current) void handleSendOuterRef.current?.(opts); };
@@ -467,8 +465,9 @@ export function useSend({
           cc: actualCc || undefined,
           bcc: actualBcc || undefined,
           date: new Date().toUTCString(),
-          body: finalBody,
-          snippet: finalBody.slice(0, 60),
+          body: sentForward ? payload.body : finalBody,
+          snippet: (sentForward ? payload.body : finalBody).slice(0, 60),
+          ...(sentForward ? { isForward: true } : {}),
           senderRoom: sendLocalKey,
           isMe: true,
           labelIds: ["SENT"],
@@ -482,7 +481,7 @@ export function useSend({
         // TalkView.tsx側のattachmentCacheKeyと同じ組み立て方＝messageId+添付順+ファイル名+サイズを使う）
         sentAttachmentsData.forEach((a, idx) => {
           // Gmail の下書きから取り直した添付は中身を持っていないので、先回りのキャッシュには入れない
-          if (a.fromDraft) return;
+          if (a.fromDraft || a.forwardFrom) return;
           setCachedAttachment(attachmentCacheKey(sendAccountEmail, sentId, idx, a.filename, a.size), a.data);
         });
         setEmails(prev => [sentFake, ...prev]);
@@ -512,100 +511,5 @@ export function useSend({
     } catch (error) { logError("send.reply", {}, error); showErrorToast("送信に失敗しました"); } finally { sendingNowRef.current = false; setIsSending(false); }
   };
 
-  // メッセージを任意の宛先（既存のチャットに限らず、新規アドレスも含む）へ転送する。
-  // 現在開いているチャットとは無関係に送信できるようにするため handleSend とは独立させている
-  // roles は宛先ごとの立場（転送の宛先を選ぶ画面で選んだもの。無ければ To）
-  const forwardMessageTo = async (message: Email, recipientIds: string[], opts: { roles?: Record<string, RecipientRole> } = {}) => {
-    if (!message || recipientIds.length === 0) return;
-    {
-      // 本文をまだ取っていない（一覧の軽い取得の）メールは、添付の一覧と転送の判定が仮の値なので、先に本文を取る（添付を落として転送しない）
-      let source = message;
-      if (message.partial) {
-        const { loaded } = await loadBodies([message], { force: true });
-        if (!loaded[0]) { showErrorToast(loadFailed("メール"), () => { void forwardMessageTo(message, recipientIds, opts); }); return; }
-        source = loaded[0];
-      }
-      await forwardMessageToInner(source, recipientIds, opts);
-    }
-  };
-
-  const forwardMessageToInner = async (message: Email, recipientIds: string[], opts: { roles?: Record<string, RecipientRole> }) => {
-    const myEmail = session?.user?.email || "";
-    // 転送は元メッセージを受信したのと同じアカウントから送る（reply同様、相手から見て自然な差出人にするため）
-    const sendAccountEmail = message.accountId || myEmail;
-    // recipientIds は contactDirectory 由来の複合キーと、新規入力の生アドレスが混在する
-    const toRoomKey = (id: string): RoomKeyStr => {
-      try { decodeRoomKey(id); return id as RoomKeyStr; } catch { return encodeRoomKey(myEmail, asLocalKey(id)); }
-    };
-    const recipientRoomKeys = recipientIds.map(toRoomKey);
-    // 既存のチャットの相手には、純正 Gmail と同じく表示名を付けて送る（「髙澤家 <a@example.com>」）
-    // 宛先ごとの立場どおりに To / Cc / Bcc に分ける（選んでいなければ To）
-    const { to, cc, bcc } = splitByRole(recipientRoomKeys.map((room, i) => ({
-      header: groupedEmails[room] ? getRoomRecipient(room) : recipientIds[i].trim().toLowerCase(),
-      role: opts.roles?.[recipientIds[i]],
-    })));
-    if (!to && !cc && !bcc) return;
-
-    const subject = forwardSubjectFor(message.subject || "");
-
-    // 元のメールの添付も一緒に転送する（純正 Gmail と同じ）。送信直後でまだ Gmail の ID が無いメールは
-    // 添付を取り直せないので、添付を落として送らずに止める
-    const hasAttachments = (message.attachments || []).length > 0;
-    // 転送ボタンは canForward で先に押せなくするので、ここは文を出さずに止める（2026-12-28 本人指示）
-    if (!canForward(message)) return;
-
-    // 差出人と署名は返信と同じく Gmail の設定に従う（元のメールが自分のエイリアス宛てなら、そのエイリアスから送る）
-    // 読めなければ（getSendAs が一度取り直す）送らずに「署名・差出人の読み込みに失敗しました」と「再試行」を出す（送信と同じ。2026-12-28 本人指示）
-    const sendAsList = await getSendAs(sendAccountEmail);
-    if (sendAsList === null) {
-      showErrorToast(loadFailed("署名・差出人"), () => { void forwardMessageToInner(message, recipientIds, opts); });
-      return;
-    }
-    // 自分の送ったメール（送信済み。エイリアスから届いたメールの「送信済み」は allUniqueEmails で外してある〔normalizeAliasReceived〕）の転送は、
-    // 送ったアドレスから送る（宛先の sendAs から送らない。replyCompose.ts の pickSendAs）
-    const ownFrom = message.isMe || message.labelIds?.includes("SENT") ? (message.from || "") : undefined;
-    const alias = pickSendAs(sendAsList, `${message.to}, ${message.cc || ""}`, sendAccountEmail, ownFrom);
-    const fromHeader = fromHeaderOf(alias);
-
-    // 画面用のテキストは整形済みで情報が欠けるため、元の HTML 本文を取り直してそのまま使う
-    const originalFull = await fetchOriginalFull(message, sendAccountEmail);
-    const originalHtml = originalFull.html;
-    const bodies = composeForwardBodies({
-      signatureHtml: alias?.signature,
-      original: { from: message.from || "", date: quoteTimeOf(message, originalFull), subject: message.subject || "", to: message.to || "", cc: message.cc, text: originalFull.text || message.body || "", html: originalHtml || undefined },
-    });
-    const bodyText = bodies.text;
-    const bodyHtml = bodies.html;
-
-    // 純正 Gmail の転送は、元のメールへの In-Reply-To / References を付け、送った側では同じスレッドに入れる
-    const isRealMessage = !message.id.startsWith("fake-");
-    await sendWithConfirm({
-      to, cc: cc || undefined, bcc: bcc || undefined, subject, body: bodyText, bodyHtml, accountEmail: sendAccountEmail,
-      from: fromHeader, replyTo: alias?.replyToAddress || undefined,
-      inReplyTo: message.messageIdHeader,
-      references: buildReferences(message.references, message.messageIdHeader) || undefined,
-      threadId: isRealMessage && message.threadId ? message.threadId : undefined,
-      // 本文中の画像（cid:）だけがあるメールでも、サーバーに元のメールから取り直させる
-      forwardAttachmentsFrom: isRealMessage && (hasAttachments || /cid:/i.test(originalHtml || "")) ? message.id : undefined,
-    }, "転送", (sentData) => {
-      // 転送先が既存の個別チャット1件だけの場合は、そのチャットにすぐ反映されるようローカルにも追加する
-      // （複数宛先やグループ・新規アドレスの場合は、対応する単一のルームが存在しないため追加しない）
-      if (recipientRoomKeys.length === 1 && groupedEmails[recipientRoomKeys[0]] && !chatConfigsRef.current[recipientRoomKeys[0]]?.isGroup) {
-        const room = recipientRoomKeys[0];
-        const sentFake = {
-          id: sentData.id || `fake-${Date.now()}`,
-          threadId: sentData.threadId || "",
-          subject, from: sendAccountEmail || "自分", to, cc: cc || undefined, bcc: bcc || undefined,
-          date: new Date().toUTCString(), body: bodyText, snippet: bodyText.slice(0, 60),
-          senderRoom: decodeRoomKey(room).localKey, isMe: true, labelIds: ["SENT"],
-          accountId: sendAccountEmail,
-        };
-        setEmails(prev => [sentFake, ...prev]);
-      }
-      showInfoToast("転送しました", 3000);
-    // 転送できなかったときの「再試行」は、同じメールを同じ宛先へ、転送の操作をもう一度行う（新しい Message-ID で送る）
-    }, undefined, undefined, () => { void forwardMessageToInner(message, recipientIds, opts); });
-  };
-
-  return { handleSend, forwardMessageTo, prepareOutgoing };
+  return { handleSend, prepareOutgoing };
 }

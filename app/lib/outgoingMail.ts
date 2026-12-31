@@ -2,7 +2,7 @@
 // 「下書きを純正から送っても、Re:Mail から送ったのと同じメール」になるようにする（絶対ルール2）。
 // ここは純粋な部分だけ（署名・引用の補い・差出人の選択は useSend.ts の prepareOutgoing）
 import type { Email } from "../types/email";
-import { normalizeComposeHtml, truncateComposeHtml, composeHtmlToText, composeBodyText, imageCids, COMPOSE_LIMITS } from "./composeHtml";
+import { normalizeComposeHtml, truncateComposeHtml, composeHtmlToText, composeBodyText, imageCids, hasQuote, COMPOSE_LIMITS } from "./composeHtml";
 import { recipientsHeader, type ComposeRecipient } from "./composeRecipients";
 import { outgoingReplySubject, buildReferences, type SendAsInfo } from "./replyCompose";
 
@@ -14,8 +14,10 @@ export type SendApiPayload = {
   from?: string;
   replyTo?: string;
   references?: string;
-  // 転送のとき、このメッセージ ID のメールの添付をサーバー側で取り直して一緒に送る
+  // 転送のとき、このメッセージ ID のメールの添付をサーバー側で取り直して一緒に送る。
+  // forwardAttachmentList はそのうち入力欄に残っている添付（名前と大きさ）。この分だけを付ける
   forwardAttachmentsFrom?: string;
+  forwardAttachmentList?: { filename: string; size: number }[];
   subject: string;
   body: string;
   bodyHtml?: string;
@@ -30,8 +32,9 @@ export type SendApiPayload = {
 };
 
 export type OutgoingImage = { cid: string; filename: string; mimeType: string; size: number; data: string };
-// fromDraft は Gmail から読み込んだ下書きの添付（data は空。保存・送信のときにサーバーが下書きから取り直す）
-export type OutgoingAttachment = { filename: string; mimeType: string; size: number; data: string; fromDraft?: boolean };
+// fromDraft は Gmail から読み込んだ下書きの添付（data は空。保存・送信のときにサーバーが下書きから取り直す）。
+// forwardFrom は転送の元のメールの添付（data は空。保存・送信のときにサーバーがそのメッセージ ID のメールから取り直す）
+export type OutgoingAttachment = { filename: string; mimeType: string; size: number; data: string; fromDraft?: boolean; forwardFrom?: string };
 
 export type FinalizeInput = {
   accountEmail: string;
@@ -55,7 +58,7 @@ export type FinalizeInput = {
 
 export type FinalizeResult =
   | { ok: true; payload: SendApiPayload; bodyText: string; subject: string; threadId?: string }
-  | { ok: false; error: "tooLong" | "tooLarge" };
+  | { ok: false; error: "tooLong" | "tooLarge" | "forwardMixed" };
 
 // 宛先の一覧から To / Cc / Bcc のヘッダーを作る
 export function headersOf(list: ComposeRecipient[]): { to: string; cc: string; bcc: string } {
@@ -75,7 +78,8 @@ export function finalizeOutgoing(input: FinalizeInput): FinalizeResult {
   const subject = reply ? outgoingReplySubject(input.subject, reply.subject) : input.subject;
   const ref = reply ? null : input.threadRef || null;
   const threadId = reply?.threadId || ref?.threadId || undefined;
-  const kind = reply ? "reply" : "new";
+  // 引用があれば（返信・転送）純正と同じく「本文 → 引用 → 署名」の並びにする
+  const kind = reply || hasQuote(input.html) ? "reply" : "new";
   let finalHtml = normalizeComposeHtml(input.html, kind);
   if (finalHtml.length > COMPOSE_LIMITS.maxHtmlChars) {
     if (!input.truncate) return { ok: false, error: "tooLong" };
@@ -94,10 +98,19 @@ export function finalizeOutgoing(input: FinalizeInput): FinalizeResult {
     references: reply ? buildReferences(reply.references, reply.messageIdHeader) || undefined : ref?.references,
     from: fromHeaderOf(input.alias), replyTo: input.alias?.replyToAddress || undefined,
     accountEmail: input.accountEmail,
-    attachments: input.attachments.filter(a => !a.fromDraft).map(a => ({ filename: a.filename, mimeType: a.mimeType, data: a.data })),
+    attachments: input.attachments.filter(a => !a.fromDraft && !a.forwardFrom).map(a => ({ filename: a.filename, mimeType: a.mimeType, data: a.data })),
     inlineImages: inlineImages.length ? inlineImages : undefined,
   };
   const fromDraft = input.attachments.filter(a => a.fromDraft);
   if (fromDraft.length) payload.draftAttachments = fromDraft.map(a => ({ filename: a.filename, size: a.size }));
+  // 転送の元のメールの添付。元のメールは1通だけ（入力欄に転送を入れるときは中身を置き換えるので、2通の転送の添付は混ざらない。
+  // 混ざっていたら黙ってどちらかを落とさず、送らない）
+  const forwarded = input.attachments.filter(a => a.forwardFrom);
+  if (forwarded.length) {
+    const from = forwarded[0].forwardFrom as string;
+    if (forwarded.some(a => a.forwardFrom !== from)) return { ok: false, error: "forwardMixed" };
+    payload.forwardAttachmentsFrom = from;
+    payload.forwardAttachmentList = forwarded.map(a => ({ filename: a.filename, size: a.size }));
+  }
   return { ok: true, payload, bodyText: composeBodyText(finalHtml), subject, threadId };
 }

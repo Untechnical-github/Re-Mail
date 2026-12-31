@@ -200,12 +200,7 @@ export function formatForwardDate(date: Date | null): string {
   return validDate(date) ? formatJaDateTime(date) : "";
 }
 
-export type ForwardComposeInput = {
-  // 転送に添える本文（Re:Mail の転送画面では今は書けないので、空のことが多い）
-  text?: string;
-  signatureHtml?: string;
-  original: { from: string; date: Date | null; subject: string; to: string; cc?: string; text: string; html?: string };
-};
+export type ForwardOriginal = { from: string; date: Date | null; subject: string; to: string; cc?: string; text: string; html?: string };
 
 // 転送の見出しの宛先（HTML）。純正 Gmail と同じく「表示名 &lt;アドレス&gt;」、表示名が無ければ「 &lt;アドレス&gt;」
 function forwardAddressHtml(list: string): string {
@@ -215,34 +210,20 @@ function forwardAddressHtml(list: string): string {
   }).join(", ");
 }
 
-// 転送の本文を純正 Gmail と同じ並び（本文 →「---------- Forwarded message ---------」の見出し → 元の本文 → 署名）で作る。
-// 見出しの文言は日本語版 Gmail でも英語のまま。実際に純正 Gmail から送ったメールのソースと比べて合わせてある
-export function composeForwardBodies(input: ForwardComposeInput): { text: string; html: string } {
-  const o = input.original;
-  const sig = (input.signatureHtml || "").trim();
-  const body = input.text || "";
-  const headerLines = [
-    "---------- Forwarded message ---------",
-    `From: ${displayAddress(o.from)}`,
-    `Date: ${formatForwardDate(o.date)}`,
-    `Subject: ${o.subject}`,
-    `To: ${displayAddressList(o.to)}`,
-    ...(o.cc ? [`Cc: ${displayAddressList(o.cc)}`] : []),
-  ];
-
-  let text = `${body}\n\n\n${headerLines.join("\n")}\n\n\n${o.text.replace(/\s+$/, "")}\n`;
-  if (sig) text += `\n\n-- \n${signatureToText(sig)}\n`;
-
+// 入力欄に入れる転送の引用（純正 Gmail と同じ「---------- Forwarded message ---------」の見出しに From・Date・Subject・To（・Cc）、続けて元の本文）。
+// 見出しの文言は日本語版 Gmail でも英語のまま。実際に純正 Gmail から送ったメールのソースと比べて合わせてある。
+// 入力欄に入れるときに composeHtml.ts の withQuote が安全化する（2026-12-31 本人指示で、転送は入力欄で書き換えてから送る）。
+// 引用の外枠の class は純正 Gmail（2026-10 時点）と同じく gmail_quote_container も付ける（返信の引用と同じ。入力欄はこれを引用として扱う）
+export function forwardQuoteHtml(o: ForwardOriginal): string {
   const from = parseAddress(o.from);
   const headerHtml = [
-    "---------- Forwarded message ---------",
+    FORWARD_MARK,
     `From: <strong class="gmail_sendername" dir="auto">${escapeHtml(from.name || from.address)}</strong> <span dir="auto">&lt;${escapeHtml(from.address)}&gt;</span>`,
     `Date: ${escapeHtml(formatForwardDate(o.date))}`,
     `Subject: ${escapeHtml(o.subject)}`,
     `To: ${forwardAddressHtml(o.to)}`,
     ...(o.cc ? [`Cc: ${forwardAddressHtml(o.cc)}`] : []),
   ].join("<br>");
-
   let original: string;
   if (o.html && o.html.trim()) {
     // <body> があるときだけ、その属性（背景色など）を残すために div で包む。無ければそのまま入れる（純正と同じ）
@@ -251,9 +232,8 @@ export function composeForwardBodies(input: ForwardComposeInput): { text: string
   } else {
     original = `<div dir="ltr">${textToHtml(o.text)}</div>`;
   }
-  // 引用の外枠の class は純正 Gmail（2026-10 時点）と同じく gmail_quote_container も付ける（返信の引用と同じ）
-  let html = `<div dir="ltr">${textToHtml(body)}<div><br><br><div class="gmail_quote gmail_quote_container"><div dir="ltr" class="gmail_attr">${headerHtml}<br></div><br><br>${original}\n</div>`;
-  if (sig) html += signatureHtmlBlock(sig);
-  html += "</div></div>";
-  return { text, html };
+  return `<div class="gmail_quote gmail_quote_container"><div dir="ltr" class="gmail_attr">${headerHtml}<br></div><br><br>${original}\n</div>`;
 }
+
+// 転送の見出しの1行目（入力欄の引用が転送かどうかの判定にも使う。composeHtml.ts の hasForwardQuote）
+export const FORWARD_MARK = "---------- Forwarded message ---------";

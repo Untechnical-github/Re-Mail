@@ -10,8 +10,9 @@ import { EMPTY_LINK, type GmailDraftLink } from "../lib/gmailDrafts";
 import type { DraftLinkRef } from "./useGmailDraftSync";
 import { isComposeBodyEmpty } from "../lib/composeHtml";
 
-// fromDraft は Gmail から読み込んだ下書きの添付（data は空。保存・送信のときにサーバーが下書きから取り直す）
-export type Attachment = { filename: string; mimeType: string; size: number; data: string; fromDraft?: boolean };
+// fromDraft は Gmail から読み込んだ下書きの添付（data は空。保存・送信のときにサーバーが下書きから取り直す）。
+// forwardFrom は転送の元のメールの添付（data は空。保存・送信のときにサーバーがそのメッセージ ID のメールから取り直す。2026-12-31）
+export type Attachment = { filename: string; mimeType: string; size: number; data: string; fromDraft?: boolean; forwardFrom?: string };
 // 差出人の切り替え・宛先の変更でほかのチャットへ移るときに持っていく入力中の内容
 export type CarriedDraft = {
   room: string;
@@ -25,6 +26,8 @@ export type CarriedDraft = {
   recipients: ComposeRecipient[] | null;
   recipientsBase: ComposeRecipient[] | null;
   replyToMessage: Email | null;
+  // 転送を入れるとき（移り先の書きかけを置き換えてよいと確かめたあと。移り元は無い〔fromRoom は空〕）
+  replace?: boolean;
 };
 type SetState<T> = Dispatch<SetStateAction<T>>;
 
@@ -85,7 +88,7 @@ export function useDrafts({
       if (carry) carryDraftRef.current = null;
       if (room) linkRef.current = { room, link: d?.gmail ?? { ...EMPTY_LINK } };
       // 移り先に書きかけの下書きが無ければ、移り元で入力していた内容を使い、移り元の下書きは消す（両方に残って二重に送られないように）
-      if (carry && (!d?.html || isComposeBodyEmpty(d.html)) && !d?.subject && !d?.attachments?.length && !d?.replyToMessage && !d?.recipients) {
+      if (carry && (carry.replace || ((!d?.html || isComposeBodyEmpty(d.html)) && !d?.subject && !d?.attachments?.length && !d?.replyToMessage && !d?.recipients))) {
         setReplySubject(carry.subject);
         insertedSignatureRef.current = carry.insertedSignature;
         loadCompose(carry.html, carry.images);
@@ -98,6 +101,7 @@ export function useDrafts({
         setAttachError(null);
         setDraftReadyRoom(room);
         // 移り元の Gmail の下書きは、同じアカウントなら持っていき、違うアカウントなら消す（useGmailDraftSync.ts）
+        if (!carry.fromRoom) return;
         void loadDraft(carry.fromRoom).then(from => {
           onCarriedRef.current?.(carry.fromRoom, room as string, from?.gmail, carry.attachments.some(a => a.fromDraft));
           return removeDraft(carry.fromRoom);

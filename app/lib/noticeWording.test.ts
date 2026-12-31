@@ -89,7 +89,8 @@ describe("下書きの通知文", () => {
     const send = read("app/hooks/useSend.ts");
     expect(send).toContain('if ((await sendAsPromise) === null) failed = "署名・差出人";');
     expect(send).toContain('showErrorToast(loadFailed(failed), () => { if (same()) void handleSendOuterRef.current?.(opts); });');
-    expect(send).toContain('showErrorToast(loadFailed("署名・差出人"), () => { void forwardMessageToInner(message, recipientIds, opts); });');
+    // 転送は入力欄に入れる前に読む（2026-12-31。送るのは通常の送信）
+    expect(read("app/hooks/useForward.ts")).toContain('if (sendAsList === null) { showErrorToast(loadFailed("署名・差出人"), retry); return; }');
     expect(read("app/hooks/useCompose.ts")).toContain('showErrorToast(loadFailed("差出人"), () => {');
     for (const f of ["app/hooks/useSend.ts", "app/hooks/useCompose.ts"]) expect(read(f)).not.toContain("UntilReady");
   });

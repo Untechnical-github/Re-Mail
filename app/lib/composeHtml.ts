@@ -8,7 +8,7 @@ import {
   parseHtml, serializeHtml, getAttr, setAttr, removeAttr, hasClass, textContent, escapeText,
   type HtmlNode, type HtmlElement,
 } from "./htmlTree";
-import { escapeHtml } from "./replyCompose";
+import { escapeHtml, FORWARD_MARK } from "./replyCompose";
 
 // 上限（絶対ルール3）。超えたら入れない・打ち切る
 export const COMPOSE_LIMITS = {
@@ -675,6 +675,19 @@ export function isComposeBodyEmpty(html: string): boolean {
 // 引用が入っているか
 export function hasQuote(html: string): boolean {
   return splitCompose(stripEditorMarks(parseHtml(html, { maxDepth: COMPOSE_LIMITS.maxDepth }))).quote !== null;
+}
+
+// 引用が転送の引用（見出しが「---------- Forwarded message ---------」）か。転送は本文が空でも送れる（純正 Gmail と同じ。2026-12-31）
+export function hasForwardQuote(html: string): boolean {
+  const { quote } = splitCompose(stripEditorMarks(parseHtml(html, { maxDepth: COMPOSE_LIMITS.maxDepth })));
+  if (!quote) return false;
+  const attr = (quote as HtmlElement).children.find((c): c is HtmlElement => isEl(c) && hasClass(c, "gmail_attr"));
+  return !!attr && textContent(attr.children).trimStart().startsWith(FORWARD_MARK);
+}
+
+// 送れる中身があるか（本文に文字・画像・表がある、または転送の引用がある）
+export function isComposeSendable(html: string): boolean {
+  return !isComposeBodyEmpty(html) || hasForwardQuote(html);
 }
 
 // 署名・引用を除いた本文のテキスト（送ったメールの吹き出しに出す）

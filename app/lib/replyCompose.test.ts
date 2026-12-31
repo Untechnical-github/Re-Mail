@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { replySubjectFor, outgoingReplySubject, replySubjectEdited, buildReferences, pickSendAs, chatSendAs, signatureToText, formatQuoteHeader, quoteTimeOf, type QuoteTimeSource, composeReplyBodies, escapeHtml, extractHtmlBodyInner, forwardSubjectFor, canForward, composeForwardBodies, displayAddressList } from "./replyCompose";
+import { replySubjectFor, outgoingReplySubject, replySubjectEdited, buildReferences, pickSendAs, chatSendAs, signatureToText, formatQuoteHeader, quoteTimeOf, type QuoteTimeSource, composeReplyBodies, escapeHtml, extractHtmlBodyInner, forwardSubjectFor, canForward, forwardQuoteHtml, displayAddressList } from "./replyCompose";
 
 describe("replySubjectFor", () => {
   it("Re: を1回だけ付ける", () => {
@@ -129,10 +129,9 @@ describe("quoteTimeOf（純正 Gmail と同じく、受け取った時刻 intern
     expect(quoteTimeOf({})).toBeNull();
     expect(head({ date: "", internalDate: 0 })).toBe("<a@example.com>:");
     expect(formatQuoteHeader(new Date("x"), "相手 <a@example.com>")).toBe("相手 <a@example.com>:");
-    const f = composeForwardBodies({ original: { from: "a@example.com", date: quoteTimeOf({ date: "x" }), subject: "s", to: "b@example.com", text: "本文" } });
-    expect(f.text).toContain("\nDate: \n");
-    expect(f.text).not.toContain("NaN");
-    expect(f.html).not.toContain("NaN");
+    const f = forwardQuoteHtml({ from: "a@example.com", date: quoteTimeOf({ date: "x" }), subject: "s", to: "b@example.com", text: "本文" });
+    expect(f).toContain("<br>Date: <br>");
+    expect(f).not.toContain("NaN");
   });
 });
 
@@ -199,36 +198,34 @@ describe("forwardSubjectFor", () => {
   });
 });
 
-describe("composeForwardBodies", () => {
+// 2026-12-31 本人指示で、転送は入力欄に引用を入れてから送る（forwardQuoteHtml。送る形は forwardCompose.test.ts）
+describe("forwardQuoteHtml（入力欄に入れる転送の引用）", () => {
   const original = { from: '"相手" <a@example.com>', date: new Date(2026, 0, 1, 9, 5), subject: "見積書", to: "me@example.com", cc: "相手 <c@example.com>", text: "本文1\n本文2\n" };
 
-  // 純正 Gmail から実際に転送したメールのソースと同じ並び・空行・宛先の書き方にする
+  // 純正 Gmail から実際に転送したメールのソースと同じ見出し・宛先の書き方にする
   it("日本語版 Gmail と同じ見出し。Cc があれば Cc 行も入り、表示名の無い宛先は <アドレス> と書く", () => {
-    const r = composeForwardBodies({ text: "ご確認ください", original });
-    expect(r.text).toBe("ご確認ください\n\n\n---------- Forwarded message ---------\nFrom: 相手 <a@example.com>\nDate: 2026年1月1日(木) 9:05\nSubject: 見積書\nTo: <me@example.com>\nCc: 相手 <c@example.com>\n\n\n本文1\n本文2\n");
-    expect(r.html).toContain('From: <strong class="gmail_sendername" dir="auto">相手</strong> <span dir="auto">&lt;a@example.com&gt;</span><br>Date: 2026年1月1日(木) 9:05');
-    expect(r.html).toContain("To:  &lt;me@example.com&gt;<br>Cc: 相手 &lt;c@example.com&gt;");
-    expect(r.html).toContain("本文1<br>本文2");
+    const r = forwardQuoteHtml(original);
+    expect(r).toContain('---------- Forwarded message ---------<br>From: <strong class="gmail_sendername" dir="auto">相手</strong> <span dir="auto">&lt;a@example.com&gt;</span><br>Date: 2026年1月1日(木) 9:05<br>Subject: 見積書');
+    expect(r).toContain("To:  &lt;me@example.com&gt;<br>Cc: 相手 &lt;c@example.com&gt;<br></div>");
+    expect(r).toContain("本文1<br>本文2");
+    expect(forwardQuoteHtml({ ...original, cc: undefined })).not.toContain("Cc:");
   });
 
-  it("見出しの外枠は純正 Gmail と同じ class（gmail_quote gmail_quote_container）", () => {
-    const r = composeForwardBodies({ original });
-    expect(r.html.startsWith('<div dir="ltr"><div><br><br><div class="gmail_quote gmail_quote_container"><div dir="ltr" class="gmail_attr">---------- Forwarded message ---------<br>')).toBe(true);
+  it("外枠は純正 Gmail と同じ class（gmail_quote gmail_quote_container。入力欄はこれを引用として扱う）", () => {
+    expect(forwardQuoteHtml(original).startsWith('<div class="gmail_quote gmail_quote_container"><div dir="ltr" class="gmail_attr">---------- Forwarded message ---------<br>')).toBe(true);
   });
 
-  it("署名は元の本文の後、元の HTML があれば body の中身を使う", () => {
-    const r = composeForwardBodies({ signatureHtml: "山田", original: { ...original, cc: undefined, html: '<html><body bgcolor="#eee"><p>元</p></body></html>' } });
-    expect(r.html.indexOf("gmail_signature")).toBeGreaterThan(r.html.indexOf('<div bgcolor="#eee"><p>元</p></div>'));
-    expect(r.text).not.toContain("Cc:");
-    expect(r.text.endsWith("本文1\n本文2\n\n\n-- \n山田\n")).toBe(true);
+  it("元の HTML があれば body の中身を属性ごと div で包み、<body> の無い HTML はそのまま入れる（純正と同じ）", () => {
+    expect(forwardQuoteHtml({ ...original, html: '<html><body bgcolor="#eee"><p>元</p></body></html>' })).toContain('<br><br><div bgcolor="#eee"><p>元</p></div>\n</div>');
+    const r = forwardQuoteHtml({ ...original, html: '<div dir="ltr">元</div>' });
+    expect(r).toContain('<br><br><div dir="ltr">元</div>\n');
+    expect(r).not.toContain('<div><div dir="ltr">元</div></div>');
   });
-});
 
-describe("composeForwardBodies の元の HTML", () => {
-  it("<body> の無い HTML は div で包まずそのまま入れる（純正と同じ）", () => {
-    const r = composeForwardBodies({ original: { from: "a@example.com", date: new Date(2026, 0, 1), subject: "s", to: "b@example.com", text: "t", html: '<div dir="ltr">元</div>' } });
-    expect(r.html).toContain('<br><br><div dir="ltr">元</div>\n');
-    expect(r.html).not.toContain('<div><div dir="ltr">元</div></div>');
+  it("名前・件名の HTML は文字にする", () => {
+    const r = forwardQuoteHtml({ ...original, from: '"<b>x</b>" <a@example.com>', subject: "<i>s</i>" });
+    expect(r).not.toContain("<b>x</b>");
+    expect(r).toContain("Subject: &lt;i&gt;s&lt;/i&gt;");
   });
 });
 

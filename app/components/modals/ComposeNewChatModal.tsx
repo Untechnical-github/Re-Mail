@@ -1,10 +1,8 @@
 import { useState, useEffect, type ReactNode } from "react";
-import { WarningIcon } from "../ui";
 import { Button, Checkbox, ChevronDown, InputField, FIELD_PICK_SHAPE, ROW_TITLE, OptionSheet, PickField, RadioGroup, SheetFooter, SheetHeader } from "../kit";
 import { SendAsLoadNotice, SenderRadioList, checkAliasTag } from "./shared";
 import { initialSender, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
 import type { RoomKeyStr } from "../../lib/roomKey";
-import { TOTAL_SIZE_LIMIT } from "../../lib/noticeText";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import type { ModalState } from "../../types/mail";
 import { ROLE_SHORT, MAX_RECIPIENTS, originalParticipants, uniqueContactsByAddress, pickChatTarget, needsPresetRecipients, recipientsKey, isValidRecipientAddress, type ComposeRecipient, type RecipientRole } from "../../lib/composeRecipients";
@@ -33,16 +31,12 @@ function RoleButton({ role, onChange }: { role: RecipientRole; onChange: (r: Rec
 export type ComposeNav = { onBack: () => void; onCloseAll?: () => void; onForwarded: () => void };
 export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; modal: NonNullable<ModalState>; nav?: ComposeNav }) {
   const { contactDirectory } = app.computed;
-  const { safeBack, createOrOpenChat, forwardMessageTo, exitAfterAction } = app.actions;
+  const { safeBack, createOrOpenChat, startForward, exitAfterAction } = app.actions;
   const isForward = modal?.composeMode === "forward";
   // 見出し（←・×）：検索から来たときは ← が検索へ戻る
   const headerNav = nav ? { onBack: nav.onBack, onClose: nav.onCloseAll } : { onClose: safeBack };
   const isRecipients = modal.type === "select_recipients";
   const sendAccount = isRecipients && app.state.selectedSender ? app.actions.roomAccountEmail(app.state.selectedSender) : "";
-  // 転送では元のメールの添付も一緒に送る。純正 Gmail と同じ 25MB を超える場合は、送る前に止める
-  const forwardAttachments = isForward ? (modal.forwardMessage?.attachments || []) : [];
-  const forwardAttachmentBytes = forwardAttachments.reduce((sum, a) => sum + (a.size || 0), 0);
-  const forwardTooLarge = forwardAttachmentBytes > 25 * 1024 * 1024;
 
   const mainEmail: string = app.auth?.session?.user?.email || "";
   const linkedAccounts: string[] = app.state.linkedAccounts || [];
@@ -67,7 +61,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
   const aliasInvalid = !!aliasCheck && (!aliasCheck.ok || !app.actions.canRegisterPlusAlias(aliasActive as string, aliasCheck.address));
   const chosen = (fromChoice ? choices.find(c => c.address === fromChoice) : undefined)
     || initialSender(choices, tabAccount, tabAddress, (app.state.sendAsByAccount[tabAccount] || []).find(s => s.isDefault)?.sendAsEmail);
-  // 転送は元のメールのアカウントから送る（useSend.ts の forwardMessageTo）ので、候補もそのアカウントの相手にする
+  // 転送は元のメールのアカウントから送る（useForward.ts の startForward）ので、候補もそのアカウントの相手にする
   const forwardAccount = isForward ? (modal.forwardMessage?.accountId || mainEmail) : "";
   const account = isRecipients ? sendAccount : isForward ? forwardAccount : (chosen?.account || mainEmail);
   // チャットは自分のアドレスごとに分かれるので、選んだアドレスのチャットを開く・作る
@@ -219,9 +213,14 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       return;
     }
     if (isForward && modal.forwardMessage) {
+      // そのまま送らず、相手のチャットを開いて入力欄に引用・件名・添付を入れる（2026-12-31 本人指示。useForward.ts）。
+      // 開くのは「チャットを作成」と同じく、すでにチャットのある一番上の人（無ければ一番上の人）。宛先は選んだ人と立場のまま
+      const target = pickChatTarget(selected, isChatRoom);
+      if (!target) return;
+      const list = recipientsOfSelected();
       // 履歴の戻し方はメッセージ選択モードの終了も兼ねる exitAfterAction に統一する
       if (nav) nav.onForwarded(); else exitAfterAction();
-      forwardMessageTo(modal.forwardMessage, selected, { roles });
+      void startForward(modal.forwardMessage, target, list);
       return;
     }
     {
@@ -310,12 +309,6 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
         {isForward && (
           <p className="text-xs text-muted mt-1 truncate">
             件名: {modal.forwardMessage?.subject || "(件名なし)"}
-          </p>
-        )}
-        {forwardTooLarge && (
-          <p className="text-xs mt-1 flex items-center gap-1 text-danger-fg">
-            <WarningIcon className="w-3.5 h-3.5 flex-shrink-0" />
-            {TOTAL_SIZE_LIMIT}
           </p>
         )}
       </div>
@@ -412,7 +405,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
       </div>
 
       <SheetFooter>
-        <Button disabled={(selected.length === 0 && !isRecipients) || forwardTooLarge || waitingSendAs || aliasInvalid} onClick={handleNext}>
+        <Button disabled={(selected.length === 0 && !isRecipients) || waitingSendAs || aliasInvalid} onClick={handleNext}>
           {isRecipients ? "決定" : isForward ? "転送" : "作成"}
         </Button>
       </SheetFooter>

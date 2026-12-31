@@ -92,6 +92,9 @@ describe("転送の見出し（表示のときだけ外す）", () => {
     const many = Array.from({ length: MAX_FORWARD_HEADERS + 3 }, (_, i) => one(i)).join("\n\n");
     expect(splitForwardHeaders(many).headers).toHaveLength(MAX_FORWARD_HEADERS);
   });
+  it("テキスト版の太字の名前（*名前*）は記号を外す", () => {
+    expect(splitForwardHeaders(`${MARK}\nFrom: *山田* <a@example.com>\nTo: b@example.com`).headers[0].from).toBe("山田");
+  });
   it("文字参照のまま残った見出しも読める", () => {
     expect(splitForwardHeaders(`${MARK}\nFrom: A &lt;a@example.com&gt;\nTo: b@example.com`).headers[0].from).toBe("A");
   });
@@ -105,7 +108,7 @@ describe("転送の見出し（表示のときだけ外す）", () => {
   it("メッセージ画面の本文は、転送メールだけ見出しを外す（トーク内検索もこれで数える）", () => {
     expect(talkBodyText({ body: gmail, isForward: true })).toBe("よろしくお願いします\n\n本文です");
     expect(talkBodyText({ body: gmail, isForward: false })).toBe(gmail);
-    expect(talkBodyText({ body: undefined })).toBe("");
+    expect(talkBodyText({ body: "" })).toBe("");
     expect(read("app/hooks/useFindBar.ts")).toContain("countOccurrences(talkBodyText(e), kw)");
   });
 });

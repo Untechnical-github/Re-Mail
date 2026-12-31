@@ -18,7 +18,7 @@ import { useCalendarInvites } from "./useCalendarInvites";
 import { ChatConfig, SelectionMode, ModalState } from "../types/mail";
 import { Email } from "../types/email";
 import { clearDeviceData, clearLegacyPinnedCache, DEVICE_OWNER_KEY } from "../lib/deviceData";
-import { isComposeBodyEmpty } from "../lib/composeHtml";
+import { isComposeBodyEmpty, hasForwardQuote } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
 import type { ComposeEditorApi } from "../components/ComposeEditor";
 import { ChatListTab, parseChatListTab } from "../lib/filterMatch";
@@ -38,6 +38,7 @@ import type { OutgoingContent, PreparedOutgoing } from "./useSend";
 import { useMailboxActions } from "./useMailboxActions";
 import { useCompose } from "./useCompose";
 import { useSend } from "./useSend";
+import { useForward } from "./useForward";
 import { useEmailModals } from "./useEmailModals";
 import { useMailSync } from "./useMailSync";
 import { useAttachmentProbe } from "./useAttachmentProbe";
@@ -300,6 +301,8 @@ export function useMailApp() {
   // 最後に入れた署名（手で書き換えたかを見分けるため。下書きにも残す）
   const insertedSignatureRef = useRef<string | null>(null);
   const composeBodyEmpty = useMemo(() => isComposeBodyEmpty(composeHtml), [composeHtml]);
+  // 送れる中身が無いか（転送の引用があれば本文が空でも送れる。送信ボタン）
+  const composeSendEmpty = useMemo(() => composeBodyEmpty && !hasForwardQuote(composeHtml), [composeBodyEmpty, composeHtml]);
   // 最後に知った入力欄の中身（入れ替え・変更の知らせのたびにすぐ書く）。入力欄が無い・準備中（メッセージ画面を閉じた・
   // 設定や検索を開いた・iframe の読み込み中）のときの currentCompose はこれを返す（空と読んで下書きを空で上書きしないため。2026-12-19）
   const composeLatestRef = useRef<{ html: string; images: InlineImage[] }>({ html: "", images: [] });
@@ -890,7 +893,7 @@ export function useMailApp() {
   // ルームの計算（チャットへの分け方・メッセージのルームとアカウント・相手・宛先の候補）は useRooms.ts
   const {
     roomConfigs, getGroupMembers, roomDisplayName,
-    ownAddressOfEmail, ownContextOf, groupedEmails, groupedEmailsRef, emailRoomMap, roomOfEmail, resolveRoomOfEmail, resolveMessageAccountEmail, getRoomPartner, getRoomRecipient, getRoomAddress, contactDirectory, groupReplyPools,
+    ownAddressOfEmail, ownContextOf, groupedEmails, groupedEmailsRef, emailRoomMap, roomOfEmail, resolveRoomOfEmail, resolveMessageAccountEmail, getRoomPartner, getRoomAddress, contactDirectory, groupReplyPools,
   } = useRooms({ session, chatConfigs, allUniqueEmails, linkedAccounts, ownBooks });
   // 画面とこの先のフックは、自動で作ったグループを重ねた設定（roomConfigs）を見る。保存の重ね合わせ（updateChatConfig）も
   // chatConfigsRef を元にするので、自動のグループを名前変更・ピン留めしたときは、グループとしての値ごと保存される
@@ -1267,7 +1270,7 @@ export function useMailApp() {
 
   // 入力欄まわり（添付・宛先・返信元と引用・差出人と署名）は useCompose.ts
   const {
-    MAX_TOTAL_ATTACHMENT_BYTES, addReplyAttachments, removeReplyAttachment, partnerRecipient, partnerAddressOf, defaultRecipientsFor, effectiveRecipients, recipientsCustomized, partnerLabel,
+    MAX_TOTAL_ATTACHMENT_BYTES, addReplyAttachments, removeReplyAttachment, partnerRecipient, partnerAddressOf, defaultRecipientsFor, effectiveRecipients, recipientsCustomized,
     askMoveForRecipients, addComposeRecipients, setComposeRecipients, removeComposeRecipient, setComposeRecipientRole, clearReplyTarget, chooseReplyTarget, getSendFrom, fetchOriginalFull,
     replyOptions, replyScreenRequest, setReplyScreenRequest,
   } = useCompose({
@@ -1310,14 +1313,19 @@ export function useMailApp() {
   });
 
   // 送る（送信 API・送る前の確認・返信・転送）は useSend.ts
-  const { handleSend, forwardMessageTo, prepareOutgoing } = useSend({
-    session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs: roomConfigs, chatConfigsRef, groupedEmails, roomAccountEmail, getRoomRecipient, setEmails,
+  const { handleSend, prepareOutgoing } = useSend({
+    session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs: roomConfigs, roomAccountEmail, setEmails,
     currentCompose, loadCompose, insertedSignatureRef, effectiveRecipients, partnerAddressOf, askMoveForRecipients, fetchOriginalFull, MAX_TOTAL_ATTACHMENT_BYTES,
     replyToMessage, setReplyToMessage, replySubject, setReplySubject, replyAttachments, setReplyAttachments, setAttachError, setRecipients, setRecipientsBase,
-    setIsSending, setSendConfirm, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts, loadBodies,
+    setIsSending, setSendConfirm, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts,
     sendUndoSeconds, setPendingSend, pendingSendRef, requestRelogin,
   });
   useEffect(() => { prepareOutgoingRef.current = prepareOutgoing; });
+  // 転送（相手のチャットを開いて入力欄に引用・件名・添付を入れる。送るのは handleSend）は useForward.ts
+  const { startForward } = useForward({
+    session, loadBodies, getSendAs, fetchOriginalFull, resolveDirectRoom, carryDraftRef, addDraftChat, openChat, selectedSenderRef, setComposeDialog,
+    showInfoToast, showErrorToast, setReplySubject, insertedSignatureRef, loadCompose, setReplyToMessage, setReplyAttachments, setRecipients, setRecipientsBase, setAttachError,
+  });
 
   // Gmail → Re:Mail（純正の下書きを入力欄に出す・両方で書き換えたら聞く・純正で送られたら戻す）は useGmailDraftInbound.ts
   // Gmail の下書きを出す自分のアドレス：From が自分のアドレスならそれ。From が主アドレス（や一覧に無いアドレス）で、
@@ -1511,7 +1519,7 @@ export function useMailApp() {
       notifyStatus: notify.notifyStatus, notifyAccounts: notify.notifyAccounts, notifyEnabled: notify.notifyEnabled, notifyPermission: notify.notifyPermission, notifySubscribed: notify.notifySubscribed, notifyBusy: notify.notifyBusy, notifyError: notify.notifyError,
       isLoadingMore, checkInbox, checkArchive, checkSpam, checkTrash, checkSent, uiPrefs, resolvedTheme, accountSettings, commonMailSettings,
       currentNextPageTokens, chatStatusMessage, msgStatusMessage, isLoadingMoreChats, linkedAccounts, reauthNeededAccounts, linkedAccountProfiles,
-      replySubject, composeHtml, composeBodyEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailOtherDrafts: gmailInbound.others,
+      replySubject, composeHtml, composeBodyEmpty, composeSendEmpty, editorLoad, isSending, replyToMessage, replyAttachments, attachError, gmailDraftNotice: gmailDrafts.notice, gmailOtherDrafts: gmailInbound.others,
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
       revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, vacationByAccount: gmailSettings.vacationByAccount, unconvertibleFilters, labelsByAccount,
       contactGroupsByAccount: contactGroups.contactGroupsByAccount, contactMembers: contactGroups.contactMembers,
@@ -1553,7 +1561,7 @@ export function useMailApp() {
       setChatCacheLimit,
       openEmailModal, closeEmailModal, applyReadToIds, getActionableEmails,
       openAttachmentModal, retryAttachmentModal, closeAttachmentModal, retryEmailModal,
-      openSearchResult, openReplyTarget, createOrOpenChat, deleteChatConfig, forwardMessageTo,
+      openSearchResult, openReplyTarget, createOrOpenChat, deleteChatConfig, startForward,
       updateChatConfigByRoomKey, deleteChatConfigByRoomKey, roomLocalKey, roomDisplayName, roomAccountEmail, switchSendAccount, logoutAccount, logoutAll,
       unlinkAccount, isAccountVisible, ensureSendAs, setSendConfirm, retryUnloaded, isArchivedRoom, archiveChats, unarchiveChats,
       loadBodies,

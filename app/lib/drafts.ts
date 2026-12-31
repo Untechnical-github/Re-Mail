@@ -19,7 +19,7 @@ export type ComposeDraft = {
   // 最後に入れた署名（手で書き換えたかを見分けるため）
   insertedSignature?: string | null;
   replyToMessage: Email | null;
-  attachments: { filename: string; mimeType: string; size: number; data: string; fromDraft?: boolean }[];
+  attachments: { filename: string; mimeType: string; size: number; data: string; fromDraft?: boolean; forwardFrom?: string }[];
   // 入力中の宛先。null は「既定（開いているチャットの相手を To に1人）」のまま。
   // recipientsBase は返信元を選んで置き換えたときの内容（自分で変えたかどうかの判定に使う。null は既定）
   recipients?: ComposeRecipient[] | null;

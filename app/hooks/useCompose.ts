@@ -20,6 +20,10 @@ import type { ComposeDialog } from "./useMailApp";
 import type { SetState } from "./mailAppTypes";
 
 type SendAsApi = ReturnType<typeof useSendAs>;
+// 元のメールの本文中の画像（cid: で参照するもの。中身は画面が1枚ずつ取る）
+export type OriginalInlineImage = { contentId: string; attachmentId: string; mimeType: string; size: number; filename: string };
+// 引用・転送に使う元のメールの全体
+export type OriginalFull = { html: string | null; text: string | null; internalDate?: number; receivedAt?: number; inlineImages?: OriginalInlineImage[] };
 
 export function useCompose({
   session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs, groupedEmails, getRoomPartner, getGroupMembers, roomAccountEmail, resolveDirectRoom, openChat, ownBookFor,
@@ -344,9 +348,10 @@ export function useCompose({
     if (sameSignature(current, desiredSignature)) { insertedSignatureRef.current = desiredSignature; return; }
     // 自分で消した署名は入れ直さない（同じ署名のまま）
     if (current === null && insertedSignatureRef.current !== null && sameSignature(insertedSignatureRef.current, desiredSignature)) return;
-    const kind = replyToMessageRef.current ? "reply" : "new";
     const apply = () => {
       const latest = currentCompose();
+      // 引用があれば（返信・転送）純正と同じく署名は引用の後ろ
+      const kind = replyToMessageRef.current || hasQuote(latest.html) ? "reply" : "new";
       insertedSignatureRef.current = desiredSignature;
       loadCompose(withSignature(latest.html, desiredSignature, kind), latest.images);
     };
@@ -357,7 +362,7 @@ export function useCompose({
   // 返信・転送で引用するために、元のメールの HTML 本文を取り直す（画面用のテキストは整形済みで情報が欠けるため）。
   // 取れなければ null を返し、呼び出し側はテキスト版を使う
   // 引用・転送に使う元のメールの全体（HTML とテキスト。どちらも引用部分を含み、画面用の整形をしていないもの）
-  const fetchOriginalFull = async (message: Email, account: string): Promise<{ html: string | null; text: string | null; internalDate?: number; receivedAt?: number }> => {
+  const fetchOriginalFull = async (message: Email, account: string): Promise<OriginalFull> => {
     if (typeof message.id !== "string" || message.id.startsWith("fake-")) return { html: null, text: null };
     try {
       const params = new URLSearchParams({ messageId: message.id, html: "true", full: "true" });
@@ -365,10 +370,10 @@ export function useCompose({
       // 古い応答を使わないよう、ブラウザのキャッシュを通さない
       const res = await fetch(`/api/emails?${params.toString()}`, { cache: "no-store" });
       if (!res.ok) return { html: null, text: null };
-      const data = (await res.json()) as { htmlBody?: string | null; textBody?: string | null; internalDate?: number | null; receivedAt?: number | null };
+      const data = (await res.json()) as { htmlBody?: string | null; textBody?: string | null; internalDate?: number | null; receivedAt?: number | null; inlineImages?: OriginalInlineImage[] };
       // HTML しか無いメールでは textBody に HTML が入るので、テキストとしては使わない
       const text = data.textBody && !/<\/?(html|body|div|p|br)\b/i.test(data.textBody) ? data.textBody : null;
-      return { html: data.htmlBody || null, text, internalDate: data.internalDate ?? undefined, receivedAt: data.receivedAt ?? undefined };
+      return { html: data.htmlBody || null, text, internalDate: data.internalDate ?? undefined, receivedAt: data.receivedAt ?? undefined, inlineImages: Array.isArray(data.inlineImages) ? data.inlineImages : [] };
     } catch (e) {
       logWarn("original.fetchHtml", {}, e);
       return { html: null, text: null };

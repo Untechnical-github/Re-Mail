@@ -34,7 +34,8 @@ const MAX_PEOPLE = 50;
 export function peopleLabel(list: string | undefined): string {
   return splitAddressList((list || "").slice(0, MAX_LIST_CHARS)).slice(0, MAX_PEOPLE).map(e => {
     const p = parseAddress(e);
-    return p.name || p.address;
+    // テキスト版の転送の見出しは、太字の差出人の名前を「*名前*」と書く（純正 Gmail と同じ変換）
+    return p.name.replace(/^\*(.+)\*$/, "$1") || p.address;
   }).filter(Boolean).join(", ");
 }
 

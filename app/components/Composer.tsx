@@ -186,7 +186,7 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                       // Enter で送信（共通設定。オフなら Enter は改行のまま）。送信ボタンを押せないとき（本文が空・宛先なし・送信中）は改行にする
                       onFindKey={() => { if (!state.selectedSender || state.modal) return false; actions.openFindBar(); return true; }}
                       onEnterSend={state.uiPrefs.enterToSend ? () => {
-                        if (state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients) return false;
+                        if (state.isSending || !state.isDraftReady || state.composeSendEmpty || noRecipients) return false;
                         actions.handleSend();
                         return true;
                       } : undefined}
@@ -200,7 +200,7 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                       </button>
                     )}
                     </div>
-                    <button title={noRecipients ? "宛先がありません" : "送信"} aria-label={noRecipients ? "宛先がありません" : "送信"} onClick={(e) => { e.stopPropagation(); actions.handleSend(); }} disabled={pickFirst || state.isSending || !state.isDraftReady || state.composeBodyEmpty || noRecipients} className="flex-shrink-0 w-tap h-tap rounded-full flex items-center justify-center text-white font-bold text-sm bg-primary hover:bg-primary-strong transition disabled:bg-control disabled:text-faint active:scale-95">
+                    <button title={noRecipients ? "宛先がありません" : "送信"} aria-label={noRecipients ? "宛先がありません" : "送信"} onClick={(e) => { e.stopPropagation(); actions.handleSend(); }} disabled={pickFirst || state.isSending || !state.isDraftReady || state.composeSendEmpty || noRecipients} className="flex-shrink-0 w-tap h-tap rounded-full flex items-center justify-center text-white font-bold text-sm bg-primary hover:bg-primary-strong transition disabled:bg-control disabled:text-faint active:scale-95">
                       {state.isSending ? "..." : <SendIcon className="w-5 h-5" />}
                     </button>
                   </div>

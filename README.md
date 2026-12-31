@@ -566,7 +566,7 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 | `draft=<下書き ID>` ＋ `meta=1` | 出し先を決めるための宛先・件名・冒頭（`format=metadata`） | `{ draftId, messageId, threadId, internalDate, to, cc, bcc, subject, snippet }`。`DRAFT` ラベルが無い（純正で送られた直後）・404 は `404 DRAFT_GONE` |
 | `draft=<下書き ID>` | 入力欄に入れる中身（`format=full`）。HTML は画面が入力欄に入れるときに安全化する | 上に加えて `from, inReplyTo, references, html, text, inlineImages[{ contentId, attachmentId, mimeType, size }], attachments[{ filename, mimeType, size }]`（画像と添付は一覧だけ） |
 | `lookupByMessageId=<Message-ID>` | `rfc822msgid:` で検索して1件取る（迷惑メール・ゴミ箱も含む） | `{ found, email? }` |
-| `messageId` ＋ `html=true` | HTML 本文（§11.4）。`full=true` なら加工しない HTML とテキストを返す | `{ htmlBody, hasHtml, inlineImages }` / `{ htmlBody, textBody, hasHtml }` |
+| `messageId` ＋ `html=true` | HTML 本文（§11.4）。`full=true` なら加工しない HTML とテキストと、本文が参照する画像の一覧（200件まで。転送で入力欄に入れる。§10.5）を返す | `{ htmlBody, hasHtml, inlineImages }` / `{ htmlBody, textBody, hasHtml, internalDate, receivedAt, inlineImages[{ contentId, attachmentId, mimeType, size, filename }] }` |
 | （上記以外） | 一覧（§11.1） | `{ messages, topIds, nextPageToken, failedIds }` |
 
 `lite=1` を付けると、一覧・`ids=`・`sync=1` の詳細を本文なしの軽い取得にする。Gmail の **`format=metadata`** で、必要なヘッダーだけを `metadataHeaders`（`LITE_METADATA_HEADERS`：From・To・Cc・Bcc・Subject・Date・Message-ID・In-Reply-To・References・Reply-To・Delivered-To・Received・List-Id）に並べ、`fields` は `id,threadId,snippet,labelIds,internalDate,payload/headers` だけにする（List-Id は検索・タブのメーリングリストの条件に使う。2026-12-13 に足した）（`liteMessageQuery`、`parseMessageLite`。§11.3）。`format` を指定しないと、`fields` で絞っても本文込みの `full` として数えられ、Gmail の利用上限（1ユーザー毎分のユニット数）を1通あたり3倍使うため。画面は一覧・続きの読み込み・チャットを開いたときの取得・読み込めなかった分の取り直し・差分同期・差分で表示する場所に入ってきたメールで付け、本文を取るとき（`useBodyLoader.ts`）・サーバー検索では付けない。
@@ -588,7 +588,7 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 
 | `action` | 本文 | 動き |
 | --- | --- | --- |
-| `send`（省略時も） | `to, cc, bcc, subject, body, bodyHtml, threadId, inReplyTo, references, from, replyTo, attachments[{filename,mimeType,data}], forwardAttachmentsFrom, messageId` | §10。宛先は `validateSendHeaders` で確かめ、1件も無ければ `400 NO_RECIPIENTS`、合計500件を超えたら `400 TOO_MANY_RECIPIENTS`、改行・形が正しくないアドレスがあれば `400 INVALID_RECIPIENTS`（宛先を勝手に直さない） |
+| `send`（省略時も） | `to, cc, bcc, subject, body, bodyHtml, threadId, inReplyTo, references, from, replyTo, attachments[{filename,mimeType,data}], forwardAttachmentsFrom, forwardAttachmentList[{filename,size}], messageId` | §10。宛先は `validateSendHeaders` で確かめ、1件も無ければ `400 NO_RECIPIENTS`、合計500件を超えたら `400 TOO_MANY_RECIPIENTS`、改行・形が正しくないアドレスがあれば `400 INVALID_RECIPIENTS`（宛先を勝手に直さない） |
 | `verifySent` | `messageId, to, cc, bcc, subject, body, sentAfterMs`（下書きを送ったときは `draftId` も） | 送信済みフォルダを照合し、`{ found, id?, threadId? }`。`draftId` があれば先に下書きが残っているかを見て、残っていれば `{ found: false, draftExists: true }`（送られていない） |
 | `modifyLabels` | `ids, addLabelIds, removeLabelIds` | スター・重要マーク・ユーザーのラベルの付け外し（`batchModify`、1000件ごと）。送れるラベルは `STARRED` / `IMPORTANT` / `Label_<数字>` だけ（各50まで）で、どちらも空なら `400` |
 | `labelCreate` | `name` | ラベルを作る（`labels.create`。名前は `cleanLabelName`、だめなら `400 INVALID_LABEL_NAME`）。**自動で再試行しない**。同じ名前があれば `409 LABEL_EXISTS`（画面は一覧を読み直してそれを使う）。`{ label }` |
@@ -690,13 +690,14 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 - **sendAs の読み込み**：10分キャッシュする。失敗したら4秒待って1回だけ取り直す。それでもだめなら、**送らずに、トーストに「署名・差出人の読み込みに失敗しました」と「再試行」を出す**（2026-12-28 本人指示。以前は読めるまで読み直していた。「署名なし・既定のアドレスで送りますか」の確認は 2026-12-24 に廃止）。再試行を押すと読み込みからやり直し、読めてから送る（読んでいる間は送信中にして二重に送らず、「読み込み中」を出す。チャットを移る・返信元を選び直すなど対象が変わったら送らない）。引用（返信元の元のメール）も同じで、取り直しても取れなければ「引用の読み込みに失敗しました」と「再試行」。黙って署名・引用なしで送らない。転送（`forwardMessageTo`）も同じ（「署名・差出人の読み込みに失敗しました」と「再試行」。本文をまだ取っていないメールが取れないときは「メールの読み込みに失敗しました」と「再試行」）。トーストの「再試行」は 10 秒出す（`showErrorToast` の `onRetry`）。
 
 ### 10.5 転送
-- 宛先選びは新規作成と同じモーダル（`compose_new_chat` の `composeMode: "forward"`）。ボタンは「転送」。選んだ宛先ごとに立場（宛先〔To〕・Cc・Bcc。既定は To）を選べ、そのとおりに To / Cc / Bcc のヘッダーへ振り分けて送る（2026-12-14。`splitByRole`。宛先を追加する画面〔`select_recipients`〕と同じ選び方）。
-- 差出人は元のメールのアカウントから、`pickSendAs`（§10.4。自分の送ったメールの転送は送ったアドレスから）で決める。
-- 件名は「Fwd: 元の件名」（すでに `Fwd:` / `Fw:` で始まっていれば付け足さない）。本文は純正と同じ見出し `---------- Forwarded message ---------` に、From・Date・Subject・To（・Cc）を並べ、元の HTML・テキストを続ける（`composeForwardBodies`）。
-- **元のメールの添付と本文中の画像（cid:）は、サーバーで元のメールから取り直して一緒に送る**（`forwardAttachmentsFrom` に元のメッセージ ID）。本文から参照されている cid: 画像は `multipart/related` のインライン画像に、それ以外は添付にする。
-- 取れなかったら**送らずに** `502 { error: "FORWARD_ATTACHMENTS_FAILED", stage, status, reason }` を返す（`stage` は `list` / `tooLarge` / `get` / `empty` / `exception`）。画面は理由だけを伝える（次の行動の案内は付けない。2026-12-27 本人指示）。25MB を超えるなら送る前に止める。
-- `In-Reply-To` / `References` / `threadId` を付ける（純正の転送と同じく元のスレッドに入る）。
-- 終わったら「転送しました」と表示する（転送中の表示はしない）。送信直後で実 ID がまだ無いメール（`fake-`）に添付があれば、転送のボタンを押せなくする（`replyCompose.ts` の `canForward`。通知は 2026-12-28 本人指示で廃止）。
+- **宛先を選んだらそのまま送らず、相手のチャットを開いて入力欄に入れる**（2026-12-31 本人指示。`useForward.ts` の `startForward`・`lib/forwardCompose.ts`）。宛先選びは新規作成と同じモーダル（`compose_new_chat` の `composeMode: "forward"`）。ボタンは「転送」。選んだ宛先ごとに立場（宛先〔To〕・Cc・Bcc。既定は To）を選べ、開いたチャットの宛先はその顔ぶれと立場のまま（`splitByRole` ではなく入力欄の宛先〔`headersOf`〕で送る）。開くのは「チャットを作成」と同じく、すでにチャットのある一番上の人（無ければ一番上の人の新しいチャット。`pickChatTarget`）。
+- 入力欄には、件名「Fwd: 元の件名」（すでに `Fwd:` / `Fw:` で始まっていれば付け足さない。`forwardSubjectFor`）、本文の引用として純正と同じ見出し `---------- Forwarded message ---------` に From・Date・Subject・To（・Cc）を並べ、元の HTML（無ければテキスト）を続けたもの（`forwardQuoteHtml`。外枠は `gmail_quote gmail_quote_container` なので入力欄では返信の引用と同じく「…」でたたみ、開けば書き換え・削除できる。入れるときに `withQuote` で安全化する）、元のメールの添付を入れる。書き換え・付け加え・削除をしてから、**通常の送信**（§13.8 の `handleSend`。送信取り消し・送れたかの照合・下書き〔端末・Gmail〕も通常の入力と同じ）で送る。本文が空でも転送の引用があれば送れる（`isComposeSendable`・`hasForwardQuote`）。署名は引用の後ろ（返信と同じ並び。`finalizeOutgoing` は引用があれば返信の形で組む）。
+- 差出人は今までと同じ決め方で元のメールのアカウントから、`pickSendAs`（§10.4。自分の送ったメールの転送は送ったアドレスから）で決め、そのアドレスのチャットを開く（送るときの差出人はチャットのアドレス。§7.7）。
+- **元のスレッドには入れない**（`In-Reply-To` / `References` / `threadId` を付けない。2026-12-31 本人指示で「Gmail と同じ」として変更。以前は付けて送った側では同じスレッドに入れていた）。
+- **元のメールの添付は中身を持たずに入力欄に並べ**（`Attachment.forwardFrom` に元のメッセージ ID）、保存・送信のときにサーバーが元のメールから取り直す（`forwardAttachmentsFrom` と、入力欄に残っている分の名前と大きさ `forwardAttachmentList`。外した添付は付けない）。本文中の画像（cid:）は、入力欄の決まり（20枚・1枚10MB・png/jpeg/gif/webp/bmp）に入るものを画面で1枚ずつ取って入力欄の画像にし（`planForwardImages`。`full=true` の `inlineImages`）、入らないものは転送の添付として引き継ぐ（本文から参照されていればサーバーがインライン画像にする）。
+- 本文・画像・差出人の設定が読めなければ入力欄に入れず「メールの読み込みに失敗しました」「署名・差出人の読み込みに失敗しました」と「再試行」。開くチャットに書きかけがあれば「このチャットには書きかけの下書きがあります。転送の内容に置き換えますか？」（「置き換える」「やめる」）と確かめる。
+- 元のメールにもう無い添付は送らずに `409 { error: "FORWARD_ATTACHMENTS_FAILED", stage: "missing" }`（「再試行」は出さない）、取れなかったら `502`（`stage` は `list` / `tooLarge` / `get` / `empty` / `exception`）。画面は理由だけを伝える。25MB は入力欄の添付と同じく送る前に確かめる（宛先を選ぶ画面での止め方は廃止。入力欄で外せるため）。
+- 送ったメールの吹き出しは、転送の見出しと元の本文も本文に入れ（受け取ったメールと同じく見出しは転送チップで出す。§14.4）、成功の「転送しました」は出さない（通常の送信と同じ）。送信直後で実 ID がまだ無いメール（`fake-`）に添付があれば、転送のボタンを押せなくする（`replyCompose.ts` の `canForward`）。
 
 ### 10.6 二重送信・送信漏れを防ぐ流れ
 1. 入力中の内容（本文・件名・返信元・宛先・添付）は、チャットごとに端末へ下書き保存してある（§13.7）。
@@ -880,7 +881,8 @@ type FilterCriteria = {
 | ★`htmlTree.ts` | HTML を1回なめて木にする（`parseHtml`。入れ子は100まで、超えた部分は文字だけ）・戻す（`serializeHtml`。値と文字は必ずエスケープ）・文字参照を戻す（`decodeEntities`）。DOMParser を使わないので、テスト・Worker でも同じに動く |
 | `composeEditor.ts` | 入力欄の編集の処理（ブラウザでだけ動く。`ComposeEditorController`）：iframe の最初の HTML（`editorSrcDoc`）、イベント（入力・変換・ショートカット・貼り付け・ドロップ・選択）、見張り（MutationObserver）、書式の操作、本文中の画像、高さ、引用・署名のたたみ方。§14.4・§15.6 |
 | ★`inlineImages.ts` | `validateInlineImages`：送信の API に届いた本文中の画像の検証（§10.3） |
-| ★`outgoingMail.ts` | 送る中身の仕上げ（送信と Gmail の下書きの保存で共通）：`finalizeOutgoing`（HTML を純正の形に整え、件名・`threadId`・`In-Reply-To`・`References`・From・Reply-To・添付・本文中の画像を API の形にする。下書きの添付は `draftAttachments` に分ける）・`headersOf`（宛先から To / Cc / Bcc）・`fromHeaderOf` |
+| ★`outgoingMail.ts` | 送る中身の仕上げ（送信と Gmail の下書きの保存で共通）：`finalizeOutgoing`（HTML を純正の形に整え、件名・`threadId`・`In-Reply-To`・`References`・From・Reply-To・添付・本文中の画像を API の形にする。下書きの添付は `draftAttachments`、転送の元のメールの添付は `forwardAttachmentsFrom`・`forwardAttachmentList` に分ける〔2通の転送の添付が混ざれば `forwardMixed` で送らない〕。引用があれば返信の並びで組む）・`headersOf`（宛先から To / Cc / Bcc）・`fromHeaderOf` |
+| `forwardCompose.ts` | §10.5。転送を入力欄に入れるときの本文中の画像の分け方（`planForwardImages`：入力欄の決まりに入るものは画面で取り、入らないものは転送の添付）・入力欄の転送の添付（`forwardAttachments`。中身なし・`forwardFrom` に元のメッセージ ID。`fake-` からは付けない） |
 | ★`gmailDrafts.ts` | §13.7。Gmail の下書きとの同期の判断：`draftFingerprint` / `normalizedFingerprint`（中身の指紋）・`hasUnsavedChanges`（最後の保存から書き換えたか）・`planDraftSave`（保存・消す・何もしない）・`judgeDraftSend`（`drafts.send` の結果の扱い）・`planDraftReconcile`（一覧と端末の下書きを比べる）・`draftTargetAddress`（出し先）・`normalizeDraftCids`・`readGmailLink`（端末に残す同期の状態の検証） |
 
 ### 12.3 暗号・保存
@@ -1068,8 +1070,8 @@ type FilterCriteria = {
 
 **返信チップ**：押すと返信元をメールの詳細モーダルで開く（チャットは移らず、スクロールもしない。2026-12-31 本人指示。以前はそのメールへスクロールし、ほかのチャットのメールなら「移動しますか？」と確かめて移っていた）。
 
-### 13.9 転送（`forwardMessageTo`。`useSend.ts`）
-§10.5。終わったら「転送しました」。
+### 13.9 転送（`startForward`。`useForward.ts`）
+§10.5。相手のチャットを開いて入力欄に入れ、送るのは §13.8（2026-12-31 本人指示で、そのまま送る `forwardMessageTo` と `composeForwardBodies` を廃止）。
 
 ### 13.10 移動・削除・既読／未読・アーカイブ・ピン留め・リセット・名前変更（`useMailboxActions.ts`）
 - 選択モード（`SelectionMode`）でチャットやメッセージを選び、アクションバーから操作する。対象が複数の場所にまたがるときは、`categorized_action_select` モーダルで「アカウント × 場所」ごとの件数を見せて選ばせる。
@@ -1392,7 +1394,7 @@ type FilterCriteria = {
 | （廃止）アーカイブ・迷惑メール・ゴミ箱のリスト | 設定のアカウント画面にあった3つのリスト（アーカイブは「チャット」「メール」のタブ付き）は 2026-12-17 に廃止した。代わりは場所タブ（アーカイブ・迷惑メール・ゴミ箱。§14.3）と検索（場所で受信箱が選択されていなければ検索できる。§14.7）。チャットのアーカイブ解除はアーカイブタブのアクションバー「アーカイブ解除」から行う（フィルターがあれば消してアーカイブ済みのメールをすべて受信箱へ、無ければアーカイブ済みのメールだけを受信箱へ）。リストにあった行き先ボタンは無くなったが、チャット・トーク・検索のアクションバーの「移動」（2026-12-17 復活）で受信箱・迷惑メール・ゴミ箱へ移せる。完全削除はしない |
 | `select_send_account` | 見出し「差出人のアドレス」。全アカウントの差出人に使えるアドレス（§7.7 の `senderChoices`）を1行ずつ、アカウントのアイコン・名前とアドレスで出す（エイリアスなら「（アカウント） のエイリアス」）。今のチャットの差出人の行は「使用中」、再ログインが必要なアカウントの行は「再ログインが必要」で押せない。選ぶと、そのアドレスで同じ相手とのチャットを開く（「…入力中の本文・添付・宛先は引き継ぎ、返信元は外します（スレッドはアドレスごとのチャットにあるため）」）。一覧はアカウントごとに境界線で分け、各アカウントの行の下に「エイリアスを指定」の行（固定の「ローカル部+」「@ドメイン」の間にタグを入力し、「開く」か Enter で選ぶ。§7.7）。開いたときに sendAs を読みにいき、読み込み中・読めなかったことを出す（読み込み中は「エイリアスを指定」の行を入力できない） |
 | `select_recipients` | 入力欄の「宛先」を押すと直接開く「宛先」。`compose_new_chat` の相手選び（既存の相手＋新しいアドレス、検索つき）と同じUIで、候補はチェックボックス。候補は差出人と同じアカウントのチャットの相手で、今の宛先もチェック済みで出す。複数選べ、選んだ人ごとに立場（To・Cc・Bcc。選択肢・選択中の行に説明は出さない。既定は To）を、選択中の宛先の行の To／Cc／Bcc のボタンからモーダルで選べる。「元のメールに入っていた人」の欄は出さない（2026-12-23 本人指示）。返信元に自分と相手以外の人がいるときは、入力欄の上に「返信」「全員に返信」の選択を出す（§10.4。2026-12-24 本人指示）。ボタンは「決定」で、選んだ顔ぶれに置き換える（2026-12-20 本人指示）。「候補」の上に「コンタクトのラベル」の欄（選ぶとラベルの全員が入る。§13.19。2026-12-21）。候補でチェックした行にも To／Cc／Bcc のボタン（「コンタクトのラベルに追加」は2026-12-24 に廃止） |
-| `compose_new_chat` | 新規作成・グループ作成・転送の宛先選び。作成では「差出人」（∨の一覧にアカウントごとのアドレスと「エイリアスを指定」の行。差出人の欄に選んでいるアドレスを出す〔下に出していた「〜から送ります」の文は 2026-12-27 に廃止〕。sendAs の読み込み中・読めなかったことを出し、タブのアカウントを読み込み中は差出人を選ぶまで作成に進めない。§7.7）を選び、既存の相手か新しいアドレスを選ぶ（転送では差出人を出さない）。複数選ぶとグループ作成になり、チャット名を入れる（受信専用・送信専用のモードと、メンバーの個別チャットを隠すオプションは廃止した）。転送モードでは25MB を確かめ、ボタンは「転送」。転送の候補は元のメールのアカウント（送るアカウント）の相手で、**アドレスごとに1件**（`uniqueContactsByAddress`。いちばん新しくやり取りしたチャットを残す。自分のアドレスのタブごとに同じ相手が出ていた。2026-12-11）。宛先の追加も同じくアドレスごとに1件。作成は選んだ差出人のアドレスのチャットだけを候補にするのでそのまま。作成では「候補」の上に差出人のアカウントの「コンタクトのラベル」の欄（選ぶとラベルの全員が宛先に入る。転送では出さない。§13.19。2026-12-21） |
+| `compose_new_chat` | 新規作成・グループ作成・転送の宛先選び。作成では「差出人」（∨の一覧にアカウントごとのアドレスと「エイリアスを指定」の行。差出人の欄に選んでいるアドレスを出す〔下に出していた「〜から送ります」の文は 2026-12-27 に廃止〕。sendAs の読み込み中・読めなかったことを出し、タブのアカウントを読み込み中は差出人を選ぶまで作成に進めない。§7.7）を選び、既存の相手か新しいアドレスを選ぶ（転送では差出人を出さない）。複数選ぶとグループ作成になり、チャット名を入れる（受信専用・送信専用のモードと、メンバーの個別チャットを隠すオプションは廃止した）。転送モードのボタンは「転送」で、押すと相手のチャットを開いて入力欄に入れる（そのまま送らない。25MB は入力欄で確かめる。§10.5。2026-12-31 本人指示）。転送の候補は元のメールのアカウント（送るアカウント）の相手で、**アドレスごとに1件**（`uniqueContactsByAddress`。いちばん新しくやり取りしたチャットを残す。自分のアドレスのタブごとに同じ相手が出ていた。2026-12-11）。宛先の追加も同じくアドレスごとに1件。作成は選んだ差出人のアドレスのチャットだけを候補にするのでそのまま。作成では「候補」の上に差出人のアカウントの「コンタクトのラベル」の欄（選ぶとラベルの全員が宛先に入る。転送では出さない。§13.19。2026-12-21） |
 | `categorized_action_select` | 削除・アーカイブ・移動の対象を、アカウント × 場所ごとの件数で選ぶ（チャットの件数は、表示範囲のそのチャットのメール全体を集めた実件数〔§13.10 のチャット単位の操作。2026-12-29 本人指示〕。集め終えるまでは「読み込み中」、集められなければ「メールの読み込みに失敗しました」と「再試行」〔`ChatCollectGate`。確認・解除の確認も同じ〕。移動はアーカイブ・削除と同じく「次へ」で確認画面「移動」へ進み、そこで場所ごとに移動先〔受信箱・アーカイブ・迷惑メール・ゴミ箱〕だけを選んで「移動する」で移す〔件数は出さない。2026-12-27〕。確認画面の場所は押せない見出しで、移動先を選ぶまで「移動する」は押せない〔「移動先を選んでください」の表示は出さない〕。2026-12-17 復活、12-19 にアーカイブを追加。§14.5。場所の行は他の画面と同じ共通の `Checkbox` を、∨の欄と同じカード〔`SettingsGroup`〕で囲まずに並べ〔行の高さ・行の間の空白・印を出さない設定の見た目も共通。複数アカウントのときだけアカウント名の見出し〕、移動先は `RadioGroup`。2026-12-25 本人指示。チャット〔削除・アーカイブ〕では「次へ」に件数を出さず、選んだ場所を `boxes`・すべて選んだかを `allBoxes` で確認へ渡す。「〇〇を場所ごとに表示しています。対象にする場所を選んでください」の説明は出さない。2026-12-25）。検索の結果の削除・アーカイブ・アーカイブの解除・移動も、この画面と下の確認を同じ部品・同じ流れで使う（行き来と実行は `modals/actionFlow.ts` の `ActionFlow`。一覧・トークは `appActionFlow`、検索は検索の画面の上に `StepSheet` で1段ずつ重ね、メールはアカウント入りの印で持ってそのアカウントごとに送る。2026-12-25 本人指示で検索専用の確認を廃止）。チャットのピン留め・ピン留めの解除・メッセージのスターは確認も選ぶ画面も無く、アクションバーから直接行う |
 | `confirm_delete` / `confirm_delete_group` / `confirm_archive` / `confirm_unarchive` | 確認。削除は「受信箱2件、アーカイブ3件のメールをゴミ箱に移動します。」だけ、アーカイブ（メール・チャット）は「受信箱2件、送信済み3件のメールをアーカイブに移動します。」（どちらも0件の場所は出さない。チャットは選択画面で選んだ場所〔`modal.boxes`〕のメールだけを数え、動かす。2026-12-25）。チャットのアーカイブはすべての場所を選んだときだけ「新着メールもアーカイブする」（§13.10）。ピン留めの解除の確認（`confirm_unpin`）は 2026-12-25 に廃止（確認なしで解除）。解除は「3件のメールを受信箱に移動します。」（行き先ごとの実件数。0件の行き先は出さない）と、フィルターのあるチャットだけ「新着メールをアーカイブする」（§13.10）。グループの削除は設定の行を消すだけ（メールは触らない） |
 | `rename` | チャットの名前を変える |
