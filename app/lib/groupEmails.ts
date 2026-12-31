@@ -13,6 +13,7 @@ import { isMineEmail } from "./filterMatch";
 import { LocalKey, RoomKeyStr, encodeRoomKey, keysOf, localKeyFor, splitLocalKey } from "./roomKey";
 import { splitAddressList, parseAddress } from "./mime";
 import { type OwnAddressBook, assignOwnAddresses, ownAddressList, receivingAddresses, participantSelfAddresses, isPlusAliasOf } from "./ownAddresses";
+import { compareNewestFirst } from "./mailOrder";
 
 // グループのメンバーの実メールアドレス集合。作成時に確定させて保存した値（groupMemberAddresses）だけを使う。
 // 保存が無い・メンバーの数と合わない（壊れた）グループは空にする（受信メールから推定した相手に送らない。送信は呼び出し側で止める）
@@ -64,12 +65,21 @@ export function isOwnMailOf(email: SideEmail, book: OwnAddressBook): boolean {
 // sendAs（端末キャッシュを含む）を読むまでは相手側、読んだあとは自分側に切り替わっていた（2026-12-31 本人報告）。
 // 連携アカウント同士のメールは、送ったアカウントのチャットでは自分側、受け取ったアカウントのチャットでは相手側（純正 Gmail で各アカウントを開いたときと同じ）。
 // sendAs を読む前（端末キャッシュも無いあいだ）は、送信済みの付いた（付いていて外した）メールが別名から送ったものか連携アカウントから届いたものか分からないので、
-// "pending"（出さずに待つ）。読めた・読めなかったあとは pending にしない
+// "pending"（出さずに待つ）。読めたら pending にしない。
+// 読めなかった（sendAsFailed）ときも出さないままにはしない：Gmail は From がそのアカウントの sendAs のときだけ送信済みを付けるので、
+// 送信済みの付いたメールは From をそのアカウントの別名とみなして同じ決め方をする（別名から送ったメールを相手側に出さない）。
+// 「読み込み中か」は読み込み中のアカウントの一覧に無いことでは決めない（連携アカウントの一覧を読む前は、そのアカウントが一覧に無く、
+// 読み終えたものとして相手側に出してから自分側へ切り替わっていた。2026-12-31 本人報告）
 export type BubbleSide = "own" | "partner" | "pending";
-export function bubbleSideOf(email: SideEmail, book: OwnAddressBook, sendAsSettled: boolean): BubbleSide {
+export function bubbleSideOf(email: SideEmail, book: OwnAddressBook, sendAsFailed: boolean): BubbleSide {
   if (isOwnMailOf(email, book)) return "own";
-  if (sendAsSettled || book.sendAsLoaded) return "partner";
-  return email.sentHidden || email.labelIds?.includes("SENT") ? "pending" : "partner";
+  if (book.sendAsLoaded) return "partner";
+  const sent = email.labelIds?.includes("SENT");
+  if (!sent && !email.sentHidden) return "partner";
+  if (!sendAsFailed) return "pending";
+  if (!sent) return "partner";
+  const from = parseAddress(email.from || "").address.trim().toLowerCase();
+  return isOwnMail(email, [book.primary, from], receivingAddresses(book)) ? "own" : "partner";
 }
 
 // 画面全体（検索・削除・場所の判定など）で使うメール一覧のための整え方。差出人がエイリアス（別のアカウントのアドレス）で、
@@ -378,7 +388,7 @@ export function groupEmailsByRoom(
     }
   });
 
-  Object.keys(groups).forEach(sender => groups[sender].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+  Object.keys(groups).forEach(sender => groups[sender].sort(compareNewestFirst));
   // groups の内部実装は素の文字列キーのまま（Phase3のロジックを一切変更しないため）。
   // 「このRecordのキーはこの関数のローカルroom空間に閉じている」という保証だけ、公開シグネチャで型として表す
   return groups as Record<LocalKey, Email[]>;

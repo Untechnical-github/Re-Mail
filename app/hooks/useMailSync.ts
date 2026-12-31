@@ -27,6 +27,7 @@ import type { useEmailModals } from "./useEmailModals";
 import type { SetState, ConfigsApi } from "./mailAppTypes";
 import { CHAT_LIST_SCROLL_SELECTOR } from "../lib/accountTabs";
 import { setScrollTopOf } from "../lib/scrollPosition";
+import { compareNewestFirst } from "../lib/mailOrder";
 
 // /api/accounts が返す linked_accounts の行
 type LinkedAccountRow = { account_email: string; needs_reauth: number | null; name: string | null; picture: string | null };
@@ -158,7 +159,7 @@ export function useMailSync({
         }
       }
       if (fetched.length > 0) {
-        const applyFetched = (list: Email[]) => reconcileFakeSentEmails(applySyncResult(list, { messages: fetched, labelUpdates: [], deleted: [] }, flags, undefined, myEmail)).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        const applyFetched = (list: Email[]) => reconcileFakeSentEmails(applySyncResult(list, { messages: fetched, labelUpdates: [], deleted: [] }, flags, undefined, myEmail)).sort(compareNewestFirst);
         setEmails(prev => applyFetched(prev));
       }
       setUnloadedIds(stillFailed);
@@ -260,7 +261,7 @@ export function useMailSync({
         const topIds = new Set(Array.isArray(data.topIds) ? (data.topIds as string[]) : []);
         const isStale = (e: Email) => !!stale && e.partial === true && stale.has(e.id) && !topIds.has(e.id) && (e.accountId || myEmail) === accountEmail;
         if (accountMessages.length > 0 || stale) {
-          setEmails(prev => reconcileFakeSentEmails(mergeEmails(prev, accountMessages, myEmail).filter(e => !isStale(e))).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+          setEmails(prev => reconcileFakeSentEmails(mergeEmails(prev, accountMessages, myEmail).filter(e => !isStale(e))).sort(compareNewestFirst));
         }
       };
       const results = await mapWithConcurrency(accounts, 3, async (accountEmail) => {
@@ -350,7 +351,7 @@ export function useMailSync({
       }
 
       // 呼び出し元（チャットを開いたときの取得の knownEmails など）に返す一覧。画面にはアカウントごとに出し終えている
-      const updatedEmails = reconcileFakeSentEmails(mergeEmails(currentEmailsState, newMessages, myEmail)).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      const updatedEmails = reconcileFakeSentEmails(mergeEmails(currentEmailsState, newMessages, myEmail)).sort(compareNewestFirst);
 
 
       // 絞って取ったときは、そのアカウントの続きの位置だけを入れる
@@ -575,7 +576,7 @@ export function useMailSync({
           const cachedAccounts = Object.keys(cached);
 
           if (cachedAccounts.length > 0) {
-            const fromCache = reconcileFakeSentEmails(cachedAccounts.flatMap(a => cached[a].emails)).sort((x, y) => new Date(y.date).getTime() - new Date(x.date).getTime());
+            const fromCache = reconcileFakeSentEmails(cachedAccounts.flatMap(a => cached[a].emails)).sort(compareNewestFirst);
             emailsRef.current = fromCache;
             setEmails(fromCache);
             for (const a of cachedAccounts) historyIdsRef.current[a] = cached[a].historyId;
@@ -882,7 +883,7 @@ export function useMailSync({
       const applyAll = (list: Email[]) => {
         let updated = list;
         for (const { account, result } of results) updated = applySyncResult(updated, result, flags, account, myEmail);
-        return reconcileFakeSentEmails(updated).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        return reconcileFakeSentEmails(updated).sort(compareNewestFirst);
       };
       // 画面の一覧に重ねる（ref は描画のあとで入れ替わるので、そこから作った一覧で置き換えると、その間に取れた本文などを戻してしまう）。
       // 端末のキャッシュの保存（saveListCaches）が新しい起点と古い一覧を組み合わせないよう、ref も先に入れ替える

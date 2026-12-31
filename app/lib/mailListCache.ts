@@ -5,6 +5,7 @@
 import localforage from "localforage";
 import type { Email, EmailAttachment } from "../types/email";
 import { cleanseBody } from "./messageParse";
+import { compareNewestFirst } from "./mailOrder";
 import { isInVisibleBoxes, DEFAULT_VISIBLE_BOXES } from "./visibleBoxes";
 
 // 2：添付の一覧の判定を変えた（2026-12-31。本文 html・招待 ics・名前なし添付）。一覧に残る古い添付の一覧を使わず、取り直す
@@ -80,7 +81,7 @@ export function selectEmailsToCache(emails: Email[], account: string, defaultAcc
   const target = accountKey(account);
   const sorted = emails
     .filter(e => accountKey(e.accountId || defaultAccount) === target && !e.id.startsWith("fake-") && !(e.labelIds || []).includes("DRAFT"))
-    .sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0));
+    .sort(compareNewestFirst);
   const picked: Email[] = [];
   const pickedIds = new Set<string>();
   const take = (bucket: CacheBucket, cap: number) => {
@@ -98,7 +99,7 @@ export function selectEmailsToCache(emails: Email[], account: string, defaultAcc
     if (!pickedIds.has(e.id)) { picked.push(e); pickedIds.add(e.id); }
   }
   return picked
-    .sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0))
+    .sort(compareNewestFirst)
     .map(e => toCachedEmail({ ...e, accountId: e.accountId || defaultAccount }));
 }
 

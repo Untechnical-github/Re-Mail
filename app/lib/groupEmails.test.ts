@@ -613,8 +613,17 @@ describe("bubbleSideOf（吹き出しを最初からどちら側で組むか）"
     const room = Object.values(groups).find(list => list.some(e => e.id === "r1")) || [];
     expect(room.map(e => [e.id, bubbleSideOf(e, book, true)])).toEqual(expect.arrayContaining([["r1", "partner"], ["s1", "own"]]));
   });
-  it("読み込みに失敗したあとは pending のままにしない", () => {
-    expect(bubbleSideOf({ from: "alias@example.org", to: "x@example.com", labelIds: ["SENT"] }, unloaded, true)).toBe("partner");
+  it("読み込みに失敗したあとは pending のままにせず、送信済みの付いたメールは From を別名とみなして決める（別名から送ったメールを相手側に出さない）", () => {
+    expect(bubbleSideOf({ from: "alias@example.org", to: "x@example.com", labelIds: ["SENT"] }, unloaded, true)).toBe("own");
+    expect(bubbleSideOf({ from: "b@gmail.com", to: "a@gmail.com", labelIds: ["SENT", "INBOX"] }, unloaded, true)).toBe("partner");
+    expect(bubbleSideOf({ from: "b@gmail.com", to: "a@gmail.com", labelIds: ["SENT"] }, unloaded, true)).toBe("partner");
+    expect(bubbleSideOf({ from: "b@gmail.com", to: "a@gmail.com", labelIds: ["INBOX"], sentHidden: true }, unloaded, true)).toBe("partner");
+    expect(bubbleSideOf({ from: "x@example.com", to: "a@gmail.com", labelIds: ["INBOX"] }, unloaded, true)).toBe("partner");
+  });
+  it("読めなかったと分かるまでは、読み込み中のアカウントの一覧に無くても（連携アカウントの一覧を読む前など）相手側に出さず待ち、読めたら自分側で出す", () => {
+    const mail = { from: "alias@example.org", to: "x@example.com", labelIds: ["SENT"] };
+    expect(bubbleSideOf(mail, unloaded, false)).toBe("pending");
+    expect(bubbleSideOf(mail, loaded, false)).toBe("own");
   });
   it("送信直後のローカルのメール（isMe）は常に自分側", () => {
     expect(bubbleSideOf({ from: "", to: "", labelIds: [], isMe: true }, unloaded, false)).toBe("own");
