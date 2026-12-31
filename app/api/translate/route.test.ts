@@ -3,7 +3,7 @@ import { createFakeD1, type FakeD1 } from "../../lib/fakeD1.testutil";
 import { MONTHLY_TRANSLATE_CHARS } from "../../lib/translate";
 
 const ctx = vi.hoisted(() => ({ session: null as unknown, env: {} as Record<string, unknown> }));
-vi.mock("../../../auth", () => ({ auth: async () => ctx.session }));
+vi.mock("../../lib/sessionToken", () => ({ readSessionLogin: async () => ctx.session }));
 vi.mock("@opennextjs/cloudflare", () => ({ getCloudflareContext: () => ({ env: ctx.env }) }));
 
 let POST: typeof import("./route").POST;
@@ -18,7 +18,7 @@ let db: FakeD1;
 const azure = vi.fn();
 beforeEach(() => {
   db = createFakeD1();
-  ctx.session = { user: { email: "owner@example.com" } };
+  ctx.session = "owner@example.com";
   ctx.env = { DB: db, AZURE_TRANSLATOR_KEY: "test-key" };
   azure.mockReset();
   vi.stubGlobal("fetch", azure);
@@ -29,7 +29,7 @@ describe("/api/translate", () => {
   it("未ログインは 401、形が違えば 400、鍵が無ければ 503（Azure につながない）", async () => {
     ctx.session = null;
     expect((await post({ texts: ["Hi"], to: "ja" })).status).toBe(401);
-    ctx.session = { user: { email: "owner@example.com" } };
+    ctx.session = "owner@example.com";
     expect((await post({ texts: ["Hi"], to: "xx" })).status).toBe(400);
     ctx.env = { DB: db };
     expect((await post({ texts: ["Hi"], to: "ja" })).status).toBe(503);

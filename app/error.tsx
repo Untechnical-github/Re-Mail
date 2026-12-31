@@ -1,9 +1,9 @@
 "use client";
-// 画面のどこかで例外が起きたときの受け皿（エラーバウンダリ）。自動で読み込み直すのはやめ、「画面の読み込みに失敗しました」と
-// 「再試行」（押したら読み込み直す）を出す（2026-12-28 本人指示。以前は直るまで読み込み直していた）
+// 画面のどこかで例外が起きたときの受け皿（エラーバウンダリ）。確認画面を出さず自動で読み込み直す（2026-12-31 本人指示）。
+// 何度も続くときは読み込み直し続けず、「画面の読み込みに失敗しました」と「再試行」を出す（components/AutoReload.tsx・lib/autoReload.ts）
 import { useEffect } from "react";
 import { logError } from "./lib/safeLog";
-import { LoadFailed } from "./components/kit";
+import { AutoReload } from "./components/AutoReload";
 
 export default function ErrorPage({ error }: { error: Error & { digest?: string } }) {
   useEffect(() => {
@@ -11,9 +11,5 @@ export default function ErrorPage({ error }: { error: Error & { digest?: string 
     logError("ui.errorBoundary", {}, error);
   }, [error]);
 
-  return (
-    <div role="alert" className="flex h-[100dvh] w-full items-center justify-center bg-app">
-      <LoadFailed target="画面" onRetry={() => window.location.reload()} />
-    </div>
-  );
+  return <AutoReload />;
 }

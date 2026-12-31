@@ -94,17 +94,20 @@ describe("下書きの通知文", () => {
     expect(read("app/hooks/useCompose.ts")).toContain('showErrorToast(loadFailed("差出人"), () => {');
     for (const f of ["app/hooks/useSend.ts", "app/hooks/useCompose.ts"]) expect(read(f)).not.toContain("UntilReady");
   });
-  it("添付の有無の確認と画面の表示エラーは繰り返さず、失敗と「再試行」を出す", () => {
+  it("添付の有無の確認は繰り返さず、失敗と「再試行」を出す。画面の表示エラーは回数を決めて自動で読み込み直す", () => {
     const probe = read("app/hooks/useAttachmentProbe.ts");
     // 取り直しは回数の決まった PROBE_RETRY_DELAYS_MS だけ（使い切ったら知らせて「再試行」を待つ。30秒ごとの取り直しを続けない）
     expect(probe).toContain("probeNextStep(retry.attempt, { keys: [...failedKeys], retryable }, notifiedRef.current)");
     expect(probe).toContain('showErrorToast(loadFailed("添付"), () => {');
     expect(probe).toContain("retry.gaveUp = true;");
     expect(probe).not.toContain("RETRY_MS = ");
-    for (const f of ["app/error.tsx", "app/global-error.tsx"]) {
+    // 読み込み直すのは lib/autoReload.ts の tryAutoReload（直近5分に2回まで）を通したときだけ。超えたら「再試行」（2026-12-31 本人指示）
+    for (const f of ["app/components/AutoReload.tsx", "app/global-error.tsx"]) {
       expect(read(f)).not.toContain("setTimeout");
-      expect(read(f)).toContain("window.location.reload()");
+      expect(read(f)).toContain("tryAutoReload(");
+      expect(read(f)).toContain("() => window.location.reload()");
     }
+    expect(read("app/error.tsx")).toContain("<AutoReload />");
   });
 });
 

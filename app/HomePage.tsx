@@ -3,6 +3,7 @@
 import { useRef, useState, useEffect } from "react";
 import { useMailApp } from "./hooks/useMailApp";
 import { ReloginScreen } from "./components/ReloginScreen";
+import { AutoReload } from "./components/AutoReload";
 import { parseReloginFlag, RELOGIN_FLAG_KEY, type ReloginReason } from "./lib/relogin";
 import { ChatList } from "./components/ChatList";
 import { NavBar } from "./components/NavBar";
@@ -27,10 +28,12 @@ export default function Home() {
   const { auth, state, actions } = app;
   // ログイン切れで読み込み直したときの印（useMailApp.ts の requestRelogin）。ログイン画面で「再ログインが必要です」と案内する。ログインできたら消す
   // （最初の描画はログインの確かめ中＝「読み込み中」なので、サーバーの描画とずれない）
-  const [reloginFlag] = useState<ReloginReason | null>(() => {
+  // ログインできたら印は覚えている分も消す（あとでログアウトしたとき、ログイン切れでないのに「再ログインが必要です」を出さない）
+  const [reloginFlag, setReloginFlag] = useState<ReloginReason | null>(() => {
     try { return typeof window === "undefined" ? null : parseReloginFlag(sessionStorage.getItem(RELOGIN_FLAG_KEY)); } catch { return null; }
   });
   const signedIn = !!auth.session && auth.session.error !== "RefreshAccessTokenError";
+  if (signedIn && reloginFlag) setReloginFlag(null);
   useEffect(() => {
     try { if (signedIn) sessionStorage.removeItem(RELOGIN_FLAG_KEY); } catch { /* 消せなくても次のログイン画面で案内が出るだけ */ }
   }, [signedIn]);
@@ -138,6 +141,8 @@ export default function Home() {
   // メッセージ一覧のスクロールが始まったらたたむ（指やホイールで動かしたときだけ。読み込みでの自動のスクロールではたたまない）
   const collapseCompose = () => { setComposeActive(false); };
 
+  // ログインを確かめられなかった（混んでいて /api/auth/session を何度も取れなかった）ときは、確認画面を出さず読み込み直す（components/AutoReload.tsx）
+  if (auth.status === "failed") return <AutoReload />;
   if (auth.status === "loading") return <div className="flex h-[100lvh] items-center justify-center bg-app text-muted font-bold">読み込み中</div>;
   // 直前の画面・タブを戻し終えるまではホームやすべてタブを出さない（リロードで一瞬ホームが開く・タブが切り替わるのを防ぐ）
   if (auth.session && !auth.session.error && state.appRestoring) return <div className="flex h-[100lvh] items-center justify-center bg-app text-muted font-bold">読み込み中</div>;

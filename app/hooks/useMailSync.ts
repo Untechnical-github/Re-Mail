@@ -1,6 +1,6 @@
 // 一覧の取得と差分同期：全アカウントの一覧の取得・サーバー検索・最初の読み込み・チャットごとの取得（場所をまたぐ）・
 // 場所の切り替え・読み込めなかったメールの再試行・裏からの差分同期（Gmail の history）。useMailApp.ts から分けた（動きは変えない）
-import { RELOGIN_FLAG_KEY } from "../lib/relogin";
+import { fetchSessionCheck, RELOGIN_FLAG_KEY } from "../lib/relogin";
 import { accountsForMarks, hasSearchMarks, marksLabelIds, type SearchMarks } from "../lib/searchMarks";
 import { useState, useEffect, useRef, type MutableRefObject } from "react";
 import { signOut, type useSession } from "next-auth/react";
@@ -291,14 +291,8 @@ export function useMailSync({
         // Gmail に断られただけのこともある（実機テストで、これで勝手にログアウトされ下書きも消えた）。
         // セッションを取り直して（ここでトークンの更新とログイン情報の保存も行われる）、
         // Google がログインを無効と言っている場合だけログアウトする
-        let loginInvalid = true;
-        try {
-          const s = (await (await fetch("/api/auth/session", { cache: "no-store" })).json()) as { user?: unknown; error?: string } | null;
-          loginInvalid = !s?.user || s.error === "RefreshAccessTokenError";
-        } catch {
-          // 通信できないときはログイン状態を判断できないので、ログアウトはしない
-          loginInvalid = false;
-        }
+        // 混んでいて断られた・通信できないときはログイン状態を判断できないので、ログアウトはしない（lib/relogin.ts の checkSessionResponse）
+        const loginInvalid = (await fetchSessionCheck()) === "expired";
         if (!loginInvalid) {
           logWarn("emails.unauthorizedTransient", { status: mainResult.res.status });
           // 知らせずに、少しあけて同じ条件の一覧を自動で取り直す（「Gmail との接続が一時的に切れました」の通知は 2026-12-28 本人指示で廃止）。

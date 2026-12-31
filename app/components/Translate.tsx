@@ -1,20 +1,26 @@
 // メールの翻訳（共通設定 uiPrefs.translate。既定はオフ。README §13.21）。呼ぶ側（TalkView・EmailModal）は、設定がオンのときだけ描く。
-// 訳はこのタブのメモリーにだけ置く（端末にもサーバーにも保存しない）。同時に2件まで取り、月の上限を超えたと分かったら、このタブではもう取りに行かない（鍵が無いのは覚えず、「再試行」で取り直せる）
+// 訳はこのタブのメモリーにだけ置く（端末にもサーバーにも保存しない）。月の上限を超えたと分かったら、このタブではもう取りに行かない（鍵が無いのは覚えず、「再試行」で取り直せる）。
+// 読み込みを妨げないよう、送るのは1件ずつで、自動の翻訳はメールの読み込み（/api/emails。lib/requestGate.ts）が流れている間は待つ
+// （ただし待つのは IDLE_MAX_WAIT_MS まで。押した「翻訳」「再試行」は待たない）。2026-12-31 本人報告
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import {
   alreadyInLang, changedTranslation, countChars, nowrapRuns, planTranslation, resolveTranslateLang, MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS,
   TRANSLATE_FAILED, TRANSLATE_MAIL_LIMIT, TRANSLATE_MONTH_LIMIT, TRANSLATE_UNAVAILABLE,
 } from "../lib/translate";
+import { gateStats } from "../lib/requestGate";
 
 // texts は訳（元と同じ言語だった・訳しても文字が変わらなかったなら null＝訳もボタンも出さない）
 type Entry = { status: "loading" } | { status: "done"; texts: string[] | null } | { status: "error"; message: string; retry: boolean };
 const CACHE_MAX = 200;
-const CONCURRENCY = 2;
+const CONCURRENCY = 1;
+const IDLE_POLL_MS = 400;
+const IDLE_MAX_WAIT_MS = 5_000;
 const entries = new Map<string, Entry>();
 const original = new Set<string>(); // 訳したあと原文に戻したもの
 const listeners = new Map<string, Set<() => void>>();
-const queue: (() => void)[] = [];
+const queue: { start: () => void; manual: boolean; since: number }[] = [];
 let running = 0;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let blocked: string | null = null;
 
 const notify = (key: string) => listeners.get(key)?.forEach(l => l());
@@ -28,7 +34,20 @@ const setEntry = (key: string, e: Entry) => {
   }
   notify(key);
 };
-const pump = () => { while (running < CONCURRENCY && queue.length > 0) queue.shift()!(); };
+const pump = () => {
+  while (running < CONCURRENCY && queue.length > 0) {
+    // 押したものを先に送る
+    const i = Math.max(0, queue.findIndex(q => q.manual));
+    const next = queue[i];
+    const gate = gateStats();
+    if (!next.manual && gate.running + gate.waiting > 0 && Date.now() - next.since < IDLE_MAX_WAIT_MS) {
+      if (!idleTimer) idleTimer = setTimeout(() => { idleTimer = null; pump(); }, IDLE_POLL_MS);
+      return;
+    }
+    queue.splice(i, 1);
+    next.start();
+  }
+};
 
 // 同じメール・同じ言語・同じ中身なら同じキー（本文を取り直して中身が変われば別のキー）
 export function translationKey(id: string, lang: string, texts: readonly string[]): string {
@@ -37,7 +56,7 @@ export function translationKey(id: string, lang: string, texts: readonly string[
   return `${id}\u0000${lang}\u0000${countChars(texts)}:${(h >>> 0).toString(36)}`;
 }
 
-function requestTranslation(key: string, texts: readonly string[], to: string) {
+function requestTranslation(key: string, texts: readonly string[], to: string, manual = false) {
   const cur = entries.get(key);
   if (cur && cur.status !== "error") return;
   if (blocked) { setEntry(key, { status: "error", message: blocked, retry: false }); return; }
@@ -49,7 +68,7 @@ function requestTranslation(key: string, texts: readonly string[], to: string) {
   }
   original.delete(key); // 翻訳を押し直したら訳を出し、ボタンは「原文」にする
   setEntry(key, { status: "loading" });
-  queue.push(() => {
+  queue.push({ manual, since: Date.now(), start: () => {
     running++;
     fetch("/api/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texts: plan.cores, to }) })
       .then(async (res): Promise<Entry> => {
@@ -63,7 +82,7 @@ function requestTranslation(key: string, texts: readonly string[], to: string) {
       })
       .catch((): Entry => ({ status: "error", message: TRANSLATE_FAILED, retry: true }))
       .then(e => { running--; setEntry(key, e); pump(); });
-  });
+  } });
   pump();
 }
 
@@ -132,11 +151,11 @@ export function TranslateControl({ tkey, texts, lang, auto, watch = true, classN
     body = (
       <span className={`${note} ${inline ? "" : "text-danger-fg"}`}>
         {entry.message}
-        {entry.retry && <button type="button" className={`${btn} ml-2`} onClick={(e) => { e.stopPropagation(); requestTranslation(tkey, texts, lang); }}>再試行</button>}
+        {entry.retry && <button type="button" className={`${btn} ml-2`} onClick={(e) => { e.stopPropagation(); requestTranslation(tkey, texts, lang, true); }}>再試行</button>}
       </span>
     );
   } else if (!auto) {
-    body = <button type="button" className={btn} disabled={!watch} onClick={(e) => { e.stopPropagation(); requestTranslation(tkey, texts, lang); }}>翻訳</button>;
+    body = <button type="button" className={btn} disabled={!watch} onClick={(e) => { e.stopPropagation(); requestTranslation(tkey, texts, lang, true); }}>翻訳</button>;
   }
   // 取る前の目印は高さ1px（高さ0だと「画面に入った」と判定されないブラウザがある）
   return <div ref={ref} className={`min-h-px min-w-px max-w-full ${className}`}>{body}</div>;

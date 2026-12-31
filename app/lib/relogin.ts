@@ -24,3 +24,24 @@ export function enqueueRelogin(queue: ReloginRequest[], req: ReloginRequest): Re
 // ログイン画面で再ログインを案内するために、読み込み直す前に残しておく印（中身は理由だけ。アドレスは置かない）
 export const RELOGIN_FLAG_KEY = "remail:relogin";
 export const parseReloginFlag = (v: string | null): ReloginReason | null => (v === "expired" || v === "scope" ? v : null);
+
+// /api/auth/session の答えから、ログインが本当に切れたかを見分ける（2026-12-31 本人報告：混んでいるだけで「再ログインが必要です」が出た）。
+// サーバーが答えた（200）うえでログインが無い・トークンを更新できないと言ったときだけ "expired"。
+// 混んでいて断られた（5xx・429）・通信できない・中身が読めないときは "unknown"（ログインは切れたことにしない）
+export type SessionCheck = "valid" | "expired" | "unknown";
+export function checkSessionResponse(ok: boolean, body: unknown): SessionCheck {
+  if (!ok) return "unknown";
+  if (!body || typeof body !== "object") return "expired";
+  const s = body as { user?: unknown; error?: unknown };
+  if (!s.user) return "expired";
+  return s.error === "RefreshAccessTokenError" ? "expired" : "valid";
+}
+export async function fetchSessionCheck(f: typeof fetch = fetch): Promise<SessionCheck> {
+  try {
+    const res = await f("/api/auth/session", { cache: "no-store" });
+    const body: unknown = await res.json().catch(() => undefined);
+    return body === undefined ? "unknown" : checkSessionResponse(res.ok, body);
+  } catch {
+    return "unknown";
+  }
+}

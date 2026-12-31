@@ -2,16 +2,16 @@
 // 文字は本文に入れて POST し、Azure Translator に渡して訳を返すだけ（保存・ログしない）。鍵が無ければ 503、月の上限を超えれば 429
 import { NextResponse } from "next/server";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { auth } from "../../../auth";
+import { readSessionLogin } from "../../lib/sessionToken";
 import { countChars, monthKey, parseTranslateRequest } from "../../lib/translate";
 import { refundTranslateChars, reserveTranslateChars } from "../../lib/translateUsage";
 import { translateWithAzure } from "../../lib/translateAzure";
 import { logError, logWarn } from "../../lib/safeLog";
 
 export async function POST(request: Request) {
-  const session = await auth();
-  const me = session?.user?.email;
-  if (!me || session.error === "RefreshAccessTokenError") {
+  // Google を使わないので、auth() ではなくクッキーを読むだけにする（翻訳の数だけトークンを取り直さない。lib/sessionToken.ts）
+  const me = await readSessionLogin(request);
+  if (!me) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const req = parseTranslateRequest(await request.json().catch(() => null));

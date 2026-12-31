@@ -1,4 +1,4 @@
-import { useSession } from "next-auth/react";
+import { useStableSession } from "./useStableSession";
 import { useNotifications } from "./useNotifications";
 import type { UndoWindow } from "../lib/sendUndo";
 import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type SetStateAction } from "react";
@@ -53,7 +53,7 @@ import { useChatArchive } from "./useChatArchive";
 import { useChatCollect } from "./useChatCollect";
 import { archivedRoomsOf, archivedRoomsFromFilters, isChatArchiveRule, type ArchiveFilterInfo } from "../lib/chatArchive";
 import { loadFailed } from "../lib/loadRetry";
-import { enqueueRelogin, RELOGIN_FLAG_KEY, type ReloginReason, type ReloginRequest } from "../lib/relogin";
+import { enqueueRelogin, fetchSessionCheck, RELOGIN_FLAG_KEY, type ReloginReason, type ReloginRequest } from "../lib/relogin";
 import { chatArchiveOf, filtersReadable, chatArchiveFilter, filtersToCreate, legacyFilterToGmail, type GmailFilter, type NewGmailFilter } from "../lib/gmailFilters";
 import { useGmailFilters } from "./useGmailFilters";
 import { useGmailSettings } from "./useGmailSettings";
@@ -94,7 +94,7 @@ export type ComposeDialog =
   | { kind: "draftPicker"; items: DraftChoice[]; onPick: (key: string) => void; onDelete: (key: string) => void };
 
 export function useMailApp() {
-  const { data: session, status, update: updateSession } = useSession();
+  const { data: session, status, update: updateSession } = useStableSession();
   const [emails, setEmailsRaw] = useState<Email[]>([]);
   // 自分で付け外ししたラベル（スター・重要マーク・ユーザーのラベル）の記録（lib/labelOverrides.ts）。画面の一覧への書き込みは必ずここを通し、古い取得の結果で戻さない。
   // ログインのアカウントは ref で持つ（古い setEmails を持ったままの処理があっても、同じ判断になるように）
@@ -507,14 +507,8 @@ export function useMailApp() {
   const [reloginQueue, setReloginQueue] = useState<ReloginRequest[]>([]);
   // 裏で分かったもの（一覧・ラベル・フィルターなどの読み込み）は、同じアカウント・理由につき1度だけ自動で出す（ページを読み直すまで）
   const reloginAutoShownRef = useRef<Set<string>>(new Set());
-  const confirmSessionExpired = async (): Promise<boolean> => {
-    try {
-      const s = (await (await fetch("/api/auth/session", { cache: "no-store" })).json()) as { user?: unknown; error?: string } | null;
-      return !(s?.user && s.error !== "RefreshAccessTokenError");
-    } catch {
-      return false;
-    }
-  };
+  // 混んでいて断られた・通信できないときはログインが切れたことにしない（lib/relogin.ts の checkSessionResponse）
+  const confirmSessionExpired = async (): Promise<boolean> => (await fetchSessionCheck()) === "expired";
   const toSessionLogin = (reason: ReloginReason) => {
     try { sessionStorage.setItem(RELOGIN_FLAG_KEY, reason); } catch { /* 印を残せなくてもログイン画面には移る */ }
     window.location.reload();

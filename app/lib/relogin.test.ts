@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { enqueueRelogin, reloginMessage, parseReloginFlag, MAX_RELOGIN_QUEUE, RELOGIN_EXPIRED, RELOGIN_SCOPE, type ReloginRequest } from "./relogin";
+import { checkSessionResponse, fetchSessionCheck, enqueueRelogin, reloginMessage, parseReloginFlag, MAX_RELOGIN_QUEUE, RELOGIN_EXPIRED, RELOGIN_SCOPE, type ReloginRequest } from "./relogin";
 
 describe("再ログインの案内", () => {
   it("文言はログイン切れと権限なしの2つだけ", () => {
@@ -31,5 +31,26 @@ describe("再ログインの案内", () => {
     expect(parseReloginFlag("scope")).toBe("scope");
     expect(parseReloginFlag(null)).toBeNull();
     expect(parseReloginFlag("user@example.com")).toBeNull();
+  });
+});
+
+describe("ログインが本当に切れたかの見分け", () => {
+  it("200 でログインがあれば valid、無い・更新できないなら expired", () => {
+    expect(checkSessionResponse(true, { user: { email: "user@example.com" } })).toBe("valid");
+    expect(checkSessionResponse(true, null)).toBe("expired");
+    expect(checkSessionResponse(true, {})).toBe("expired");
+    expect(checkSessionResponse(true, { user: { email: "user@example.com" }, error: "RefreshAccessTokenError" })).toBe("expired");
+  });
+  it("断られた（5xx・429）ときはログインが切れたことにしない", () => {
+    expect(checkSessionResponse(false, { message: "There was a problem with the server configuration." })).toBe("unknown");
+    expect(checkSessionResponse(false, null)).toBe("unknown");
+  });
+  it("通信できない・中身が JSON でない（混んでいるときの HTML）ときは unknown", async () => {
+    expect(await fetchSessionCheck(async () => { throw new TypeError("Failed to fetch"); })).toBe("unknown");
+    expect(await fetchSessionCheck(async () => new Response("<html>503</html>", { status: 503 }))).toBe("unknown");
+    expect(await fetchSessionCheck(async () => new Response("<html>ok</html>", { status: 200 }))).toBe("unknown");
+    expect(await fetchSessionCheck(async () => new Response("{}", { status: 200 }))).toBe("expired");
+    expect(await fetchSessionCheck(async () => new Response("null", { status: 200 }))).toBe("expired");
+    expect(await fetchSessionCheck(async () => new Response(JSON.stringify({ user: { email: "user@example.com" } }), { status: 200 }))).toBe("valid");
   });
 });
