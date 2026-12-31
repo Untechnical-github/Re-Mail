@@ -29,7 +29,7 @@ import { ContactGroupSettings } from "./ContactGroupSettings";
 import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_KEY, DISPLAY_BOX_KEYS, boxDisplayMode } from "../../lib/visibleBoxes";
 import { ResetSelect } from "./ResetSelect";
 import { MAIL_BODY_MODE_CHOICES, SEARCH_TAP_ACTION_CHOICES, mailBodyModeOf, searchTapActionOf, type MailBodyMode, type SearchTapAction } from "../../lib/syncedSettings";
-import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, LANGUAGE_CHOICES, DEFAULT_LANGUAGE, DEFAULT_MSG_SWIPE, MSG_SWIPE_ACTION_CHOICES, TALK_SWIPE_CHOICES, INVITE_CARD_CHOICES, DEFAULT_INVITE_CARD, MEDIA_CHOICES, DEFAULT_MEDIA, effectiveSwipeMode, type ChatSort, type Theme, type FontSize, type Language, type MsgSwipeAction, type TalkSwipe, type InviteCardMode, type MediaMode } from "../../lib/uiPrefs";
+import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, LANGUAGE_CHOICES, DEFAULT_LANGUAGE, DEFAULT_MSG_SWIPE, MSG_SWIPE_ACTION_CHOICES, TALK_SWIPE_CHOICES, INVITE_CARD_CHOICES, DEFAULT_INVITE_CARD, MEDIA_CHOICES, DEFAULT_MEDIA, DEFAULT_SCROLLBAR, SCROLLBAR_CHOICES, effectiveSwipeMode, type ScrollbarMode, type ChatSort, type Theme, type FontSize, type Language, type MsgSwipeAction, type TalkSwipe, type InviteCardMode, type MediaMode } from "../../lib/uiPrefs";
 import { talkBandsOf, talkScrollHideOf } from "../../lib/talkBands";
 import { recipientsToggle, showsRecipients } from "../../lib/mailMeta";
 import { CHIP_FIELD_CHOICES } from "../../lib/mailChip";
@@ -561,6 +561,10 @@ function CommonSettings({ app }: { app: MailAppHook }) {
           <SelectRow icon={<RowIcon name="theme" color="purple" />} title="テーマ" value={app.state.uiPrefs.theme || "auto"} options={THEME_CHOICES} onChange={(v) => app.actions.setUiPrefs({ theme: v as Theme })} />
           <SelectRow icon={<RowIcon name="text" color="teal" />} title="文字サイズ" value={app.state.uiPrefs.fontSize || "normal"} options={FONT_SIZE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ fontSize: v as FontSize })} />
           <SelectRow icon={<RowIcon name="globe" color="blue" />} title="言語" value={app.state.uiPrefs.language || DEFAULT_LANGUAGE} options={LANGUAGE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ language: v as Language })} />
+          {/* 2027-01-01 本人指示：効くのはマウスのある画面だけなので、ほかではグレーアウト（hasMouse） */}
+          <SelectRow icon={<RowIcon name="eye" color="teal" />} title="スクロールバー" value={app.state.uiPrefs.scrollbar || DEFAULT_SCROLLBAR} options={SCROLLBAR_CHOICES}
+            disabled={!app.state.hasMouse} className={!app.state.hasMouse ? "opacity-50" : undefined}
+            onChange={(v) => app.actions.setUiPrefs({ scrollbar: v as ScrollbarMode })} />
         </SettingsGroup>
         {/* 画面の形（ナビゲーションバーを出す＝新しいUI・出さない＝もともとのUI）は端末ごとに選ぶ（同期しない。切り替えは即時反映。2026-12-18。
             2026-12-22 の本人指示でグループ名を「UI」に、「表示」の下へ移し、選択肢からトグルに変えた） */}

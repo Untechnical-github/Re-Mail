@@ -1,4 +1,4 @@
-import { DEFAULT_CHAT_SWIPE, DEFAULT_INVITE_CARD, DEFAULT_LANGUAGE, DEFAULT_MEDIA, DEFAULT_MSG_SWIPE, type UiPrefs } from "./uiPrefs";
+import { DEFAULT_CHAT_SWIPE, DEFAULT_INVITE_CARD, DEFAULT_LANGUAGE, DEFAULT_MEDIA, DEFAULT_MSG_SWIPE, DEFAULT_SCROLLBAR, type UiPrefs } from "./uiPrefs";
 
 // リセットの画面の「設定」（2026-12-22 本人指示）：Re:Mail 独自の表示の設定（uiPrefs）のうち、既定から変えたものを1項目ずつ出し、選んだものを既定に戻す。
 // 既定に戻す＝保存値を消す（読むときの既定値がそのまま使われる）。アカウントごとの設定・Gmail の設定・この端末だけの設定・通知は対象にしない（Gmail や送信の動きを変えない）
@@ -38,6 +38,7 @@ const ITEMS: readonly PrefResetItem[] = [
   { id: "theme", label: "共通：テーマ", keys: ["theme"], defaults: { theme: "auto" } },
   { id: "fontSize", label: "共通：文字サイズ", keys: ["fontSize"], defaults: { fontSize: "normal" } },
   { id: "language", label: "共通：言語", keys: ["language"], defaults: { language: DEFAULT_LANGUAGE } },
+  { id: "scrollbar", label: "共通：スクロールバー", keys: ["scrollbar"], defaults: { scrollbar: DEFAULT_SCROLLBAR } },
   { id: "navUnreadCount", label: "共通：ナビゲーションバーの未読の数", keys: ["navUnreadCount"], defaults: { navUnreadCount: false } },
   { id: "navGlass", label: "共通：ナビゲーションバーをLiquid Glassにする", keys: ["navGlass"], defaults: { navGlass: true } },
   { id: "showChoiceMarks", label: "共通：ラジオボタンとチェックボックスを表示する", keys: ["showChoiceMarks"], defaults: { showChoiceMarks: true } },

@@ -172,6 +172,15 @@ describe("画面のつなぎ", () => {
     expect(read("app/components/NavBar.tsx")).toContain("state.uiPrefs.navGlass === false");
   });
 
+  it("スクロールバー（PC版だけ。既定は表示）は決まった値だけ残り、リセットの対象で、非表示はマウスのある画面の CSS だけで効く", () => {
+    expect(sanitizeUiPrefs({ scrollbar: "hide" })).toEqual({ scrollbar: "hide" });
+    expect(sanitizeUiPrefs({ scrollbar: "show" })).toEqual({ scrollbar: "show" });
+    expect(sanitizeUiPrefs({ scrollbar: "none" })).toEqual({});
+    expect(read("app/lib/prefsReset.ts")).toContain('keys: ["scrollbar"]');
+    expect(read("app/components/modals/SettingsModal.tsx")).toContain("disabled={!app.state.hasMouse}");
+    const css = read("app/globals.css");
+    expect(css).toMatch(/@media \(any-pointer: fine\) \{\s*html\[data-scrollbar="hide"\]/);
+  });
   it("ラジオボタンとチェックボックスを表示するトグルは共通にあり、既定オンで値を保存するだけ。返信元は左のラジオボタンで選ぶ", () => {
     expect(sanitizeUiPrefs({ showChoiceMarks: false })).toEqual({ showChoiceMarks: false });
     expect(sanitizeUiPrefs({ showChoiceMarks: "no" })).toEqual({});

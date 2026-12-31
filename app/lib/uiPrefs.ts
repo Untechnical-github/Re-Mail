@@ -80,6 +80,12 @@ export const DEFAULT_INVITE_CARD: InviteCardMode = "direct";
 export type MediaMode = "direct" | "tap";
 export const MEDIA_CHOICES: readonly { value: MediaMode; label: string }[] = INVITE_CARD_CHOICES;
 export const DEFAULT_MEDIA: MediaMode = "direct";
+// PC版（マウスのある画面）のスクロールバーを出すか（2026-01-01 本人指示）。スマホ版はこの値によらず出さない
+export type ScrollbarMode = "show" | "hide";
+export const SCROLLBAR_CHOICES: readonly { value: ScrollbarMode; label: string }[] = [
+  { value: "show", label: "表示" }, { value: "hide", label: "非表示" },
+];
+export const DEFAULT_SCROLLBAR: ScrollbarMode = "show";
 export type UiPrefs = {
   chatSort?: ChatSort;
   theme?: Theme;
@@ -96,6 +102,7 @@ export type UiPrefs = {
   translateLang?: string;
   inviteCard?: InviteCardMode;
   media?: MediaMode;
+  scrollbar?: ScrollbarMode;
   swipeTabs?: SwipeTabs;
   swipeChatRight?: ChatSwipeAction;
   swipeChatLeft?: ChatSwipeAction;
@@ -174,6 +181,7 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   // 起動時に開くタブ（startupTab）は 2026-12-22 本人指示で廃止。残っていても捨てる（いつも前回のタブで開く）
   const inviteCard = pick(o.inviteCard, INVITE_CARD_CHOICES); if (inviteCard) out.inviteCard = inviteCard;
   const media = pick(o.media, MEDIA_CHOICES); if (media) out.media = media;
+  const scrollbar = pick(o.scrollbar, SCROLLBAR_CHOICES); if (scrollbar) out.scrollbar = scrollbar;
   const swipeTabs = pick(o.swipeTabs, SWIPE_TABS_CHOICES); if (swipeTabs) out.swipeTabs = swipeTabs;
   const swipeRight = pick(o.swipeChatRight, CHAT_SWIPE_ACTION_CHOICES); if (swipeRight) out.swipeChatRight = swipeRight;
   const swipeLeft = pick(o.swipeChatLeft, CHAT_SWIPE_ACTION_CHOICES); if (swipeLeft) out.swipeChatLeft = swipeLeft;

@@ -59,7 +59,7 @@ import { useGmailFilters } from "./useGmailFilters";
 import { useGmailSettings } from "./useGmailSettings";
 import { isListedCategory, isListedOtpCached, type CategoryTab } from "../lib/otpDetect";
 import { sortRoomsByTabLatest } from "../lib/chatTabEmails";
-import { orderAccountTabs, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
+import { orderAccountTabs, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, DEFAULT_SCROLLBAR, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
@@ -166,6 +166,10 @@ export function useMailApp() {
       if (uiPrefs.fontSize) localStorage.setItem(FONT_SIZE_STORAGE_KEY, uiPrefs.fontSize);
     } catch { /* 保存できない環境では、この画面の間だけ */ }
   }, [resolvedTheme, fontSizePref, uiPrefs.theme, uiPrefs.fontSize]);
+  // スクロールバーの非表示（PC版だけ。効く条件は globals.css の any-pointer: fine）。モーダルも含めるため <html> に当てる
+  useEffect(() => {
+    document.documentElement.dataset.scrollbar = uiPrefs.scrollbar || DEFAULT_SCROLLBAR;
+  }, [uiPrefs.scrollbar]);
   // アカウント設定（アカウントごと。名前と型は app/lib/syncedSettings.ts の ACCOUNT_SETTING_TYPES）。
   // 今は「メールの外部の画像を、押さずに毎回読み込むか」だけ（既定はオフ。読み込むと送り手に開封が伝わる）。
   // そのアカウントの D1 の置き場所に持ち、ログアウトしても変えない。読み込むまでは既定（オフ）のまま
