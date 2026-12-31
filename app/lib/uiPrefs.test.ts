@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeUiPrefs, effectiveSwipeMode, compareBySort, sortFactsOf, orderAccountTabs, orderByKeys, reorderKeys, moveTabKey, resolveTheme, resolveLanguage, type SortFacts } from "./uiPrefs";
+import { sanitizeUiPrefs, INVITE_CARD_CHOICES, MEDIA_CHOICES, DEFAULT_MEDIA, effectiveSwipeMode, compareBySort, sortFactsOf, orderAccountTabs, orderByKeys, reorderKeys, moveTabKey, resolveTheme, resolveLanguage, type SortFacts } from "./uiPrefs";
 
 const f = (o: Partial<SortFacts>): SortFacts => ({ unread: false, starred: false, important: false, draft: false, latest: 0, ...o });
 
@@ -22,7 +22,15 @@ describe("sanitizeUiPrefs", () => {
     expect(sanitizeUiPrefs({ talkSwipe: "none", swipeMsgRight: "delete", swipeMsgLeft: "move" })).toEqual({ talkSwipe: "none", swipeMsgRight: "delete", swipeMsgLeft: "move" });
     expect(sanitizeUiPrefs({ inviteCard: "tap" })).toEqual({ inviteCard: "tap" });
     expect(sanitizeUiPrefs({ inviteCard: "direct" })).toEqual({ inviteCard: "direct" });
-    expect(sanitizeUiPrefs({ inviteCard: "hidden" })).toEqual({ inviteCard: "hidden" });
+    // 廃止した「非表示」の保存分は捨てる（既定の「表示」になる）
+    expect(sanitizeUiPrefs({ inviteCard: "hidden" })).toEqual({});
+    expect(INVITE_CARD_CHOICES.map(c => c.label)).toEqual(["表示", "ボタンを押して表示"]);
+    expect(sanitizeUiPrefs({ media: "tap" })).toEqual({ media: "tap" });
+    expect(sanitizeUiPrefs({ media: "direct" })).toEqual({ media: "direct" });
+    expect(sanitizeUiPrefs({ media: "hidden" })).toEqual({});
+    expect(sanitizeUiPrefs({ media: 1 })).toEqual({});
+    expect(MEDIA_CHOICES.map(c => c.label)).toEqual(["表示", "ボタンを押して表示"]);
+    expect(DEFAULT_MEDIA).toBe("direct");
     expect(sanitizeUiPrefs({ inviteCard: "modal" })).toEqual({});
     expect(sanitizeUiPrefs({ talkSwipe: "address", swipeMsgRight: "pin", swipeMsgLeft: "unread" })).toEqual({});
     expect(sanitizeUiPrefs({ chatSort: "name", theme: 1, fontSize: "huge", enterToSend: "yes", linkPreview: "on", startupTab: "x", evil: 1 })).toEqual({});

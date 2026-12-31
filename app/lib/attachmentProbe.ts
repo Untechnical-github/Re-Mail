@@ -12,7 +12,7 @@ export const PROBE_MAX_PAGES = 4;
 const SAFE_ADDRESS = /^[^\s"(){}]{1,320}@[^\s"(){}]{1,255}$/;
 
 // チャットの相手（グループは参加者）のいずれかが差出人・宛先にいる、添付つきのメール。oldestMs 以降（1日の余裕つき）だけを見る。使えるアドレスが無ければ null。
-// invites：予定カードを出す設定のとき、招待（Gmail の has:invite・.ics の名前）のあるメールも含める（本文を取らないと招待の有無が分からないため。README §13.20）
+// invites：招待（Gmail の has:invite・.ics の名前）のあるメールも含める（本文を取らないと招待の有無が分からないため。予定カードはいつも出すので、アプリからは常に true。README §13.20）
 export function attachmentProbeQuery(addresses: string[], oldestMs: number, invites = false): string | null {
   const list = [...new Set(addresses.map(a => (a || "").trim().toLowerCase()).filter(a => SAFE_ADDRESS.test(a)))].slice(0, PROBE_MAX_ADDRESSES);
   if (list.length === 0 || !Number.isFinite(oldestMs)) return null;
@@ -23,7 +23,7 @@ export function attachmentProbeQuery(addresses: string[], oldestMs: number, invi
 export const probeKey = (e: Email, myEmail: string): string => `${e.accountId || myEmail}\u0000${e.id}`;
 
 // まだ確かめていない対象：partial で、添付の有無がまだ分からないメール（attachments・hasAttachment が分かっているものは除く）。
-// invites（予定カードを出す設定）のときは、添付が分かっているものも対象にする：端末のキャッシュのメールは添付の一覧を持つが本文・招待を持たず、
+// invites のときは、添付が分かっているものも対象にする：端末のキャッシュのメールは添付の一覧を持つが本文・招待を持たず、
 // 除くと invite.ics のチップだけが出て、カードはモーダルで本文を取るまで出ない（2026-12-31 本人報告。README §13.20）
 export function attachmentProbeTargets(emails: Email[], checked: ReadonlySet<string>, myEmail: string, invites = false): Email[] {
   const seen = new Set<string>();

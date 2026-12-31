@@ -15,11 +15,9 @@ import type { BodyLoadResult } from "./useBodyLoader";
 
 type RetryState = { room: string | null; attempt: number; timer: ReturnType<typeof setTimeout> | null; force: boolean; gaveUp: boolean };
 
-export function useAttachmentProbe({ session, enabled, invites, room, emails, addressesOf, loadBodies, showErrorToast }: {
+export function useAttachmentProbe({ session, enabled, room, emails, addressesOf, loadBodies, showErrorToast }: {
   session: Session | null;
   enabled: boolean;
-  // 予定カードを出す設定（招待のあるメールも本文を取る）
-  invites: boolean;
   room: RoomKeyStr | null;
   emails: Email[];
   addressesOf: (room: RoomKeyStr) => string[];
@@ -28,8 +26,6 @@ export function useAttachmentProbe({ session, enabled, invites, room, emails, ad
 }) {
   const checkedRef = useRef(new Set<string>());
   const withAttachmentRef = useRef(new Set<string>());
-  // 検索の範囲（招待を含めるか）が変わったら、確かめたものを忘れて確かめ直す
-  const invitesRef = useRef(invites);
   // 知らせた失敗（probeKey）。取れたら・「再試行」を押したら外す
   const notifiedRef = useRef(new Set<string>());
   const runningRef = useRef(false);
@@ -44,7 +40,6 @@ export function useAttachmentProbe({ session, enabled, invites, room, emails, ad
 
   useEffect(() => {
     if (!enabled || !room) return;
-    if (invitesRef.current !== invites) { invitesRef.current = invites; checkedRef.current.clear(); }
     if (retryRef.current.room !== room) {
       if (retryRef.current.timer) clearTimeout(retryRef.current.timer);
       retryRef.current = { room, attempt: 0, timer: null, force: false, gaveUp: false };
@@ -53,7 +48,7 @@ export function useAttachmentProbe({ session, enabled, invites, room, emails, ad
     // 取り直しを待っている間は、メールが変わっても取りにいかない（待ちが明けたら、そのとき確かめる）
     if (runningRef.current || retry.timer || retry.gaveUp) return;
     const myEmail = session?.user?.email || "";
-    const targets = attachmentProbeTargets(emails, checkedRef.current, myEmail, invites);
+    const targets = attachmentProbeTargets(emails, checkedRef.current, myEmail, true);
     // 添付があると分かっていて、まだ本文を取れていないもの（前の取得の失敗の取り直し）
     const pending = emails.filter(e => e.partial && !e.id.startsWith("fake-") && withAttachmentRef.current.has(probeKey(e, myEmail)));
     if (targets.length === 0 && pending.length === 0) return;
@@ -72,7 +67,7 @@ export function useAttachmentProbe({ session, enabled, invites, room, emails, ad
         const found: Email[] = [...pending];
         const byAccount = new Map<string, Email[]>();
         for (const e of targets) { const a = e.accountId || myEmail; byAccount.set(a, [...(byAccount.get(a) || []), e]); }
-        const query = byAccount.size > 0 ? attachmentProbeQuery(addressesOf(room), Math.min(...targets.map(e => e.internalDate ?? (new Date(e.date).getTime() || 0))), invites) : null;
+        const query = byAccount.size > 0 ? attachmentProbeQuery(addressesOf(room), Math.min(...targets.map(e => e.internalDate ?? (new Date(e.date).getTime() || 0))), true) : null;
         for (const [account, list] of query ? byAccount : []) {
           const ids = new Set<string>();
           let pageToken = "";
@@ -144,6 +139,6 @@ export function useAttachmentProbe({ session, enabled, invites, room, emails, ad
       }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 開いているチャット・そのメール・設定が変わったときだけ（関数は描画ごとに作り直されるため入れない）
-  }, [enabled, invites, room, emails, tick]);
+  }, [enabled, room, emails, tick]);
 
 }

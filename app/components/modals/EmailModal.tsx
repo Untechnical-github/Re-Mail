@@ -3,10 +3,9 @@ import { BodyWithLinks } from "../ui";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { logError } from "../../lib/safeLog";
 import { prepareEmailHtml, hasRemoteContent } from "../../lib/emailHtml";
-import { getFindBarBoxKey, isMineEmail } from "../../lib/filterMatch";
+import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { BOX_LABELS } from "../../lib/visibleBoxes";
 import { LoadFailed, Sheet, SheetHeader } from "../kit";
-import { InviteSlot } from "../InviteCard";
 import { LOADING } from "../../lib/loadRetry";
 import { momentumStep, MOMENTUM_MIN_SPEED, MOMENTUM_STALE_MS } from "../../lib/panMomentum";
 import { naturalContentWidth, fitScaleFor, refitScale, MAX_MEASURED_ELEMENTS } from "../../lib/emailFit";
@@ -359,7 +358,6 @@ export function EmailModal({ app }: { app: MailAppHook }) {
   if (!emailModal) return null;
 
   const { email, htmlBody, isLoading } = emailModal;
-  const inviteAccount = email.accountId || app.auth.session?.user?.email || "";
   const showHtml = !isLoading && !!htmlBody;
   const showText = !isLoading && !htmlBody;
   // 外部の画像を毎回読み込むかは、共通設定に従う
@@ -437,12 +435,6 @@ export function EmailModal({ app }: { app: MailAppHook }) {
           )}
         </div>
 
-        {/* 招待の予定のカード（本文の下。README §13.20） */}
-        {email.invite && (
-          <div className="px-4 py-2 bg-surface-2 border-t border-line flex-shrink-0 max-h-[40%] overflow-y-auto">
-            <InviteSlot app={app} email={email} account={inviteAccount} mine={isMineEmail(email, app.actions.ownAddressesFor(inviteAccount))} />
-          </div>
-        )}
     </Sheet>
   );
 }

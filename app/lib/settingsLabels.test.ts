@@ -65,12 +65,14 @@ describe("設定画面（2026-12-22 16:24）", () => {
     expect(message).not.toContain('<SettingsGroup title="HTMLメールの画像"');
     expect(message).not.toContain('<SettingsGroup title="メールの本文"');
     const view = message.slice(message.indexOf('<SettingsGroup title="メールの表示"'));
-    const at = ['title="メールの本文"', 'title="HTMLメールの画像"', 'title="予定カードの表示"'].map(t => view.indexOf(t));
+    const at = ['title="メールの本文"', 'title="HTMLメールの画像"', 'title="予定カード"', 'title="画像と動画"'].map(t => view.indexOf(t));
     expect(at[0]).toBeGreaterThan(0);
     expect(at[1]).toBeGreaterThan(at[0]);
     expect(at[2]).toBeGreaterThan(at[1]);
-    expect(at[2]).toBeLessThan(view.indexOf("MAIL_META_CHOICES.map"));
-    expect(at[2]).toBeLessThan(view.indexOf('title="リンクプレビュー"'));
+    expect(at[3]).toBeGreaterThan(at[2]);
+    expect(at[3]).toBeLessThan(view.indexOf("MAIL_META_CHOICES.map"));
+    expect(at[3]).toBeLessThan(view.indexOf('title="リンクプレビュー"'));
+    expect(message).not.toContain('title="予定カードの表示"');
     expect(message).toContain('title="HTMLメールの画像" value=');
     expect(message).toContain('options={[{ value: "ask", label: "ボタンを押して表示" }, { value: "always", label: "表示" }, { value: "never", label: "非表示" }]}');
     expect(message).not.toContain("外部の画像\" value");

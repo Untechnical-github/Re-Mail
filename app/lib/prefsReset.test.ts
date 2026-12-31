@@ -17,7 +17,8 @@ describe("changedPrefItems", () => {
   it("メッセージのジェスチャーは右・左へスライドと別の項目", () => {
     expect(ids({ inviteCard: "direct" })).toEqual([]);
     expect(ids({ inviteCard: "tap" })).toEqual(["inviteCard"]);
-    expect(ids({ inviteCard: "hidden" })).toEqual(["inviteCard"]);
+    expect(ids({ media: "direct" })).toEqual([]);
+    expect(ids({ media: "tap" })).toEqual(["media"]);
     expect(ids({ talkSwipe: "message", swipeMsgRight: "star", swipeMsgLeft: "delete" })).toEqual(["talkSwipe", "swipeMsgRight", "swipeMsgLeft"]);
   });
   it("同じ行の設定（未読の見せ方）は片方だけ変えても1項目", () => {

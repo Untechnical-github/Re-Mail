@@ -28,7 +28,7 @@ import { ContactGroupSettings } from "./ContactGroupSettings";
 import { BOX_LABELS, BOX_DISPLAY_LABELS, BOX_DISPLAY_MODES, BOX_DISPLAY_SETTING_KEY, DISPLAY_BOX_KEYS, boxDisplayMode } from "../../lib/visibleBoxes";
 import { ResetSelect } from "./ResetSelect";
 import { MAIL_BODY_MODE_CHOICES, SEARCH_TAP_ACTION_CHOICES, mailBodyModeOf, searchTapActionOf, type MailBodyMode, type SearchTapAction } from "../../lib/syncedSettings";
-import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, LANGUAGE_CHOICES, DEFAULT_LANGUAGE, DEFAULT_MSG_SWIPE, MSG_SWIPE_ACTION_CHOICES, TALK_SWIPE_CHOICES, INVITE_CARD_CHOICES, DEFAULT_INVITE_CARD, effectiveSwipeMode, type ChatSort, type Theme, type FontSize, type Language, type MsgSwipeAction, type TalkSwipe, type InviteCardMode } from "../../lib/uiPrefs";
+import { CHAT_SORT_CHOICES, THEME_CHOICES, FONT_SIZE_CHOICES, LANGUAGE_CHOICES, DEFAULT_LANGUAGE, DEFAULT_MSG_SWIPE, MSG_SWIPE_ACTION_CHOICES, TALK_SWIPE_CHOICES, INVITE_CARD_CHOICES, DEFAULT_INVITE_CARD, MEDIA_CHOICES, DEFAULT_MEDIA, effectiveSwipeMode, type ChatSort, type Theme, type FontSize, type Language, type MsgSwipeAction, type TalkSwipe, type InviteCardMode, type MediaMode } from "../../lib/uiPrefs";
 import { talkBandsOf, talkScrollHideOf } from "../../lib/talkBands";
 import { MAIL_META_CHOICES, mailMetaPicked, mailMetaToggle } from "../../lib/mailMeta";
 import { labelTabDisplayName } from "../../lib/labelTabs";
@@ -444,9 +444,12 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
           <SelectRow icon={<RowIcon name="image" color="orange" />} title="HTMLメールの画像" value={app.state.commonMailSettings.neverLoadImages ? "never" : app.state.commonMailSettings.alwaysLoadImages ? "always" : "ask"}
             options={[{ value: "ask", label: "ボタンを押して表示" }, { value: "always", label: "表示" }, { value: "never", label: "非表示" }]}
             onChange={(v) => app.actions.setCommonMailSetting({ alwaysLoadImages: v === "always", neverLoadImages: v === "never" })} />
-          {/* 予定のカード（招待メール）の出し方（2026-12-31 本人指示で HTMLメールの画像のすぐ下へ。共通設定 uiPrefs.inviteCard。§13.20） */}
-          <SelectRow icon={<RowIcon name="eye" color="blue" />} title="予定カードの表示" value={app.state.uiPrefs.inviteCard || DEFAULT_INVITE_CARD} options={INVITE_CARD_CHOICES}
+          {/* 予定のカード（招待メール）の出し方（2026-12-31 本人指示で HTMLメールの画像のすぐ下へ。同日「予定カード」に改名し「非表示」を廃止。共通設定 uiPrefs.inviteCard。§13.20） */}
+          <SelectRow icon={<RowIcon name="eye" color="blue" />} title="予定カード" value={app.state.uiPrefs.inviteCard || DEFAULT_INVITE_CARD} options={INVITE_CARD_CHOICES}
             onChange={(v) => app.actions.setUiPrefs({ inviteCard: v as InviteCardMode })} />
+          {/* メッセージ画面の添付の画像・動画の出し方（2026-12-31 本人指示。共通設定 uiPrefs.media）。HTMLメールの画像（モーダルの本文の外部の画像）とは対象が別で重ならない */}
+          <SelectRow icon={<RowIcon name="image" color="blue" />} title="画像と動画" value={app.state.uiPrefs.media || DEFAULT_MEDIA} options={MEDIA_CHOICES}
+            onChange={(v) => app.actions.setUiPrefs({ media: v as MediaMode })} />
           {MAIL_META_CHOICES.map(c => (
             <ToggleRow key={c.value} icon={<RowIcon name="eye" color="blue" />} title={c.label}
               checked={mailMetaPicked(app.state.commonMailSettings).includes(c.value)}

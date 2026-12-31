@@ -34,7 +34,7 @@ import { swipeAxis } from "../lib/accountTabs";
 import { LONG_PRESS_MS, movedBeyondSlop } from "../lib/chatListUi";
 import { selectionInput } from "../lib/selectionInput";
 import { isReadSyncOn, showsTalkUnreadAccent, showsTalkUnreadBold } from "../lib/readSync";
-import { DEFAULT_MSG_SWIPE, type MsgSwipeAction } from "../lib/uiPrefs";
+import { DEFAULT_MEDIA, DEFAULT_MSG_SWIPE, type MsgSwipeAction } from "../lib/uiPrefs";
 import { mailBodyModeOf } from "../lib/syncedSettings";
 import { cleanseBody } from "../lib/messageParse";
 import { adjacentRoom, backSwipeEnd, backSwipeOffset, bubbleCornerClass, chatMoveEnd, chatMoveOffset, mailExcerpt, msgSwipeAct, msgSwipeEnd, msgSwipeOffset, REPLY_TRIGGER, talkSwipeOwnerFor, type MsgSwipeAct } from "../lib/talkUi";
@@ -293,6 +293,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
   const talkSwipe = state.uiPrefs.talkSwipe ?? "chat";
   const msgSwipeRight = state.uiPrefs.swipeMsgRight ?? DEFAULT_MSG_SWIPE.right;
   const msgSwipeLeft = state.uiPrefs.swipeMsgLeft ?? DEFAULT_MSG_SWIPE.left;
+  const mediaMode = state.uiPrefs.media || DEFAULT_MEDIA;
   // メールの選択を外したら、選んでいた文字の選択も外す（次に選んだとき前の文字選択が残らないように。2026-12-19 本人指示）
   const wasInMsgSelectionRef = useRef(false);
   useEffect(() => {
@@ -830,7 +831,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                  // attachmentId は再取得のたびに変わることがあるため、
                                  // 添付順+ファイル名+サイズで安定したキャッシュキーを作る
                                  const cacheKey = attachmentCacheKey(email.accountId || auth.session?.user?.email || "", email.id, attIdx, att.filename, att.size);
-                                 if (att.mimeType.startsWith('image/')) {
+                                 // 設定の「画像と動画」が「ボタンを押して表示」なら、画像・動画もその場で読まず、ほかの添付と同じ入口にする（押すとモーダルで表示）
+                                 if (mediaMode === "direct" && att.mimeType.startsWith('image/')) {
                                    return (
                                      <InlineAttachmentImage
                                        key={cacheKey}
@@ -842,7 +844,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                      />
                                    );
                                  }
-                                 if (att.mimeType.startsWith('video/')) {
+                                 if (mediaMode === "direct" && att.mimeType.startsWith('video/')) {
                                    return (
                                      <VideoAttachmentChip
                                        key={cacheKey}
@@ -871,8 +873,8 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                })}
                              </div>
                            )}
-                           {/* 招待の予定のカード（添付の下。本文の表示方法に関わらず出す。README §13.20）。メールのモーダルを開いている間は、同じメールのカードはモーダルの中の1つだけにする */}
-                           {email.invite && state.emailModal?.email.id !== email.id && (
+                           {/* 招待の予定のカード（添付の下。本文の表示方法に関わらず出す。メールのモーダルには出さないので、モーダルを開いている間も出したまま。README §13.20） */}
+                           {email.invite && (
                              <div className={`mt-1.5 flex w-full min-w-0 max-w-full ${isMe ? 'justify-end' : 'justify-start'}`}>
                                <InviteSlot app={app} email={email} account={email.accountId || auth.session?.user?.email || ""} mine={isMe} />
                              </div>
