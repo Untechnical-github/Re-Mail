@@ -47,6 +47,7 @@ function requestTranslation(key: string, texts: readonly string[], to: string) {
   if (plan.cores.length > MAX_TRANSLATE_SEGMENTS || countChars(plan.cores) > MAX_TRANSLATE_CHARS) {
     setEntry(key, { status: "error", message: TRANSLATE_MAIL_LIMIT, retry: false }); return;
   }
+  original.delete(key); // 翻訳を押し直したら訳を出し、ボタンは「原文」にする
   setEntry(key, { status: "loading" });
   queue.push(() => {
     running++;
