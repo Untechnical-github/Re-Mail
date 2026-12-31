@@ -29,3 +29,8 @@ export function useOverlayInset(name: OverlayInsetName): (el: HTMLElement | null
 export function overlayInsetTopOf(el: Element): number {
   return parseFloat(getComputedStyle(el).getPropertyValue("--rm-inset-top")) || 0;
 }
+
+// 下のバー（フッター・入力欄）の高さ（px）。スクロールの下の端の判定をバーの上からにするのに使う
+export function overlayInsetBottomOf(el: Element): number {
+  return parseFloat(getComputedStyle(el).getPropertyValue("--rm-inset-bottom")) || 0;
+}
