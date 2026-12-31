@@ -1,4 +1,4 @@
-// 招待メールの予定のカード（README §13.20。2026-12-31）。本文の下で添付と同じ並び（吹き出しの中・メールのモーダルの中）に、
+// 招待メールの予定のカード（README §13.20。2026-12-31）。添付の下（吹き出しの中）とメールのモーダルの本文の下に、
 // タイトル・日時・場所・主催者と「はい」「いいえ」「未定」「その他の返信」（メモ・この予定のみ・新しい時間を提案。InviteReplySheet.tsx）を出す。
 // 中止（CANCEL）は「中止」、返事のメール（REPLY）は返事をした人とその返事・メモ、提案（COUNTER）は提案の日時と、主催者なら「承諾」「拒否」
 // （繰り返し全体への提案の承諾は Google カレンダーと同じく「この予定」「すべての予定」を選ぶ）、
@@ -107,7 +107,7 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
   // いくつもの予定をまとめた .ics：予定ごとのカード（それぞれ「カレンダーに追加」）
   if (invite.items && invite.items.length > 1) {
     return (
-      <div className={`w-full space-y-2 ${className}`}>
+      <div className={`w-full min-w-0 max-w-full space-y-2 ${className}`}>
         {invite.items.map(item => <InviteBody key={inviteStateKey(account, item)} app={app} email={email} account={account} mine={mine} invite={item} />)}
       </div>
     );
@@ -137,7 +137,7 @@ function InviteEntry({ app, email, account, mine = false, className = "" }: Slot
   if (!invite) return <InviteCard app={app} email={email} account={account} mine={mine} className={className} />;
   const count = invite.items && invite.items.length > 1 ? invite.items.length : 0;
   return (
-    <div ref={ref} className={className}>
+    <div ref={ref} className={`min-w-0 max-w-full ${className}`}>
       <button type="button" onClick={(e) => { e.stopPropagation(); setOpen(true); }}
         className="flex items-center gap-3 min-h-tap px-3 py-2 rounded-card bg-surface text-fg border border-line hover:bg-hover transition text-left w-60 max-w-full active:scale-[0.98] font-normal whitespace-normal">
         <span className="flex-shrink-0 w-9 h-9 rounded-xl bg-sunken flex items-center justify-center text-fg-2">
@@ -190,7 +190,7 @@ function InviteBody({ app, email, account, mine, invite, className = "" }: { app
   const agenda = state?.agenda && state.agendaDay && !invite.cancelled ? { day: state.agendaDay, items: state.agenda, slot: { summary: invite.summary, ...slotTimes } } : null;
 
   return (
-    <div ref={ref} data-invite-card className={`w-full rounded-xl border border-line bg-surface text-fg p-3 text-left whitespace-normal font-normal ${className}`}
+    <div ref={ref} data-invite-card className={`w-full min-w-0 max-w-full overflow-hidden [overflow-wrap:anywhere] rounded-xl border border-line bg-surface text-fg p-3 text-left whitespace-normal font-normal ${className}`}
       onClick={(e) => e.stopPropagation()}>
       <div className="flex items-start gap-2">
         <div className={`flex-1 min-w-0 font-bold break-words ${invite.cancelled ? "line-through text-muted" : ""}`}>{invite.summary || "(タイトルなし)"}</div>
@@ -199,7 +199,7 @@ function InviteBody({ app, email, account, mine, invite, className = "" }: { app
       </div>
       <div className="text-sm text-fg-2 mt-1">{inviteWhenText(invite.start, invite.end)}{invite.repeat ? `・${invite.repeat}` : ""}</div>
       {invite.location && <div className="text-sm text-fg-3 mt-0.5 break-words">場所: {invite.location}</div>}
-      {(invite.organizer.name || invite.organizer.email) && <div className="text-sm text-fg-3 mt-0.5 break-all">主催者: {invite.organizer.name || invite.organizer.email}</div>}
+      {(invite.organizer.name || invite.organizer.email) && <div className="text-sm text-fg-3 mt-0.5">主催者: {invite.organizer.name || invite.organizer.email}</div>}
       {invite.reply && <div className="text-sm text-fg-2 mt-1 break-all">{invite.reply.name || invite.reply.email}: {invite.method === "COUNTER" ? "新しい時間を提案" : REPLY_LABEL[invite.reply.status]}</div>}
       {invite.reply?.comment && <div className="text-sm text-fg-3 mt-0.5 whitespace-pre-wrap break-words">{invite.reply.comment}</div>}
       {agenda && <InviteAgenda day={agenda.day} agenda={agenda.items} slot={agenda.slot} />}

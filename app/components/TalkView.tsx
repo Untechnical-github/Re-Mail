@@ -820,12 +820,6 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                               )}
                            </div>
                            {state.uiPrefs.linkPreview && bodyMode === "show" && <LinkPreviews email={email} />}
-                           {/* 招待の予定のカード（本文の下・添付と同じ並び。本文の表示方法に関わらず出す。README §13.20）。メールのモーダルを開いている間は、同じメールのカードはモーダルの中の1つだけにする */}
-                           {email.invite && state.emailModal?.email.id !== email.id && (
-                             <div className={`mt-1.5 flex ${isMe ? 'justify-end' : 'justify-start'}`}>
-                               <InviteSlot app={app} email={email} account={email.accountId || auth.session?.user?.email || ""} mine={isMe} />
-                             </div>
-                           )}
                            {email.attachments && email.attachments.length > 0 && (
                              <div className={`flex flex-wrap gap-2 mt-1.5 ${isMe ? 'justify-end' : 'justify-start'}`}>
                                {email.attachments.map((att, attIdx) => {
@@ -871,6 +865,12 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                    </button>
                                  );
                                })}
+                             </div>
+                           )}
+                           {/* 招待の予定のカード（添付の下。本文の表示方法に関わらず出す。README §13.20）。メールのモーダルを開いている間は、同じメールのカードはモーダルの中の1つだけにする */}
+                           {email.invite && state.emailModal?.email.id !== email.id && (
+                             <div className={`mt-1.5 flex w-full min-w-0 max-w-full ${isMe ? 'justify-end' : 'justify-start'}`}>
+                               <InviteSlot app={app} email={email} account={email.accountId || auth.session?.user?.email || ""} mine={isMe} />
                              </div>
                            )}
                            {/* 吹き出しの下に小さく：スター・重要マーク・ラベル・差出人（相手）・日時・場所・宛先の表示 */}
