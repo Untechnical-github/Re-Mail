@@ -6,8 +6,10 @@
 // 容量は件数と総量の両方に上限を置き、使っていない古いものから捨てる（planBodyPrune）
 import localforage from "localforage";
 import type { Email, EmailAttachment } from "../types/email";
+import { readInvite } from "./calendarInvite";
 
-// 2：招待の有無（hasCalendar）・リンクの有無（hasLink）・大きさ・List-Id も置く（1 の本文は使わず、次に要るとき取り直す）
+// 2：招待の有無（hasCalendar）・リンクの有無（hasLink）・大きさ・List-Id も置く（1 の本文は使わず、次に要るとき取り直す）。
+// 予定のカード（invite。2026-12-31）は版を上げずに足した：招待があるのに invite の無い古いものだけを使わず取り直す（ほかの本文は捨てない）
 export const BODY_CACHE_VERSION = 2;
 // 置く数と総量（JSON の文字数の合計）の上限。超えたら、最後に使った時刻の古いものから捨てる
 export const BODY_CACHE_MAX_ENTRIES = 400;
@@ -69,6 +71,7 @@ export function toBodyEntry(e: Email, owner: string, account: string, now: numbe
   if (e.isForward) email.isForward = true;
   if (e.hasHtml !== undefined) email.hasHtml = !!e.hasHtml;
   if (e.hasCalendar !== undefined) email.hasCalendar = e.hasCalendar;
+  if (e.invite !== undefined) email.invite = e.invite;
   if (e.hasLink !== undefined) email.hasLink = e.hasLink;
   if (typeof e.listId === "string") email.listId = e.listId;
   if (e.htmlLinks) email.htmlLinks = e.htmlLinks.slice(0, LINKS_MAX).map(l => ({ text: l.text, href: l.href }));
@@ -112,6 +115,10 @@ export function readBodyEntry(v: unknown, owner: string, account: string, id: st
   if (r.isForward === true) email.isForward = true;
   if (typeof r.hasHtml === "boolean") email.hasHtml = r.hasHtml;
   if (typeof r.hasCalendar === "boolean") email.hasCalendar = r.hasCalendar;
+  if (r.invite === "file" || r.invite === null) email.invite = r.invite;
+  else if (r.invite !== undefined) { const inv = readInvite(r.invite); if (inv) email.invite = inv; }
+  // 予定のカードを足す前に置いた招待のメールは、カードが出ないので使わず取り直す
+  if (email.hasCalendar && email.invite === undefined) return null;
   if (typeof r.hasLink === "boolean") email.hasLink = r.hasLink;
   const listId = str(r.listId, 320); if (listId !== undefined) email.listId = listId;
   if (Array.isArray(r.htmlLinks)) {

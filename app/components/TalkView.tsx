@@ -18,6 +18,7 @@ import { FindBar } from "./FindBar";
 import { ScrollArrows } from "./ScrollArrows";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { LinkPreviews } from "./LinkPreviews";
+import { InviteCard } from "./InviteCard";
 import { isMineEmail, getFindBarBoxKey } from "../lib/filterMatch";
 import { isInVisibleBoxes, isHiddenEmail, isChatViewReady, BOX_LABELS } from "../lib/visibleBoxes";
 import { emailsForChatTab } from "../lib/chatTabEmails";
@@ -804,6 +805,10 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                               {/* 件名は吹き出しの上に小さく太字で */}
                               {hasVisibleSubject && !subjectOnly && (
                                 <div className={`font-bold text-[0.8125rem] leading-snug mb-1 ${hasBody ? `pb-1 mb-1.5 border-b ${isMe ? 'border-white/30' : 'border-line'}` : ''} ${isMe ? 'text-white/90' : 'text-fg-2'}`}><HighlightText text={displaySubject} highlight={subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /></div>
+                              )}
+                              {/* 招待の予定のカード（Gmail と同じく本文の上。README §13.20） */}
+                              {!subjectOnly && email.invite && (
+                                <InviteCard app={app} email={email} account={email.accountId || auth.session?.user?.email || ""} mine={isMe} className="mb-2" />
                               )}
                               <div>
                                 {subjectOnly ? (

@@ -162,7 +162,7 @@ describe("カテゴリ・リンク・差出人のドメイン・場所", () => {
 
 describe("端末のキャッシュに条件の判定に使う値を残す", () => {
   it("本文のキャッシュ：招待・リンク・List-Id", () => {
-    const entry = toBodyEntry(mail({ id: "a1", hasCalendar: true, hasLink: false, listId: "" }), ME, ME, 1000)!;
+    const entry = toBodyEntry(mail({ id: "a1", hasCalendar: true, invite: null, hasLink: false, listId: "" }), ME, ME, 1000)!;
     expect(readBodyEntry(JSON.parse(JSON.stringify(entry)), ME, ME, "a1", 1000)!.email).toMatchObject({ hasCalendar: true, hasLink: false, listId: "" });
   });
   it("一覧のキャッシュ：List-Id（無いと分かっている \"\" も）", () => {

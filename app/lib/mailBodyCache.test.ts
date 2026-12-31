@@ -25,6 +25,17 @@ const memStore = (): BodyStore & { data: Map<string, unknown> } => {
 };
 
 describe("toBodyEntry / readBodyEntry", () => {
+  it("予定のカード（invite）を置いて戻す。招待があるのに invite の無い古いものは使わない", () => {
+    const invite = { method: "REQUEST" as const, uid: "u1", sequence: 0, summary: "定例", location: "", organizer: { name: "", email: "o@example.com" },
+      start: { kind: "date" as const, date: "2027-01-05" }, end: { kind: "date" as const, date: "2027-01-06" }, cancelled: false, answerable: true, importable: true };
+    const back = (e: Email) => readBodyEntry(JSON.parse(JSON.stringify(toBodyEntry(e, ME, ME, NOW))), ME, ME, e.id, NOW);
+    expect(back(full("c1", { hasCalendar: true, invite }))?.email.invite).toEqual(invite);
+    expect(back(full("c2", { hasCalendar: true, invite: "file" }))?.email.invite).toBe("file");
+    expect(back(full("c3", { hasCalendar: true, invite: null }))?.email.invite).toBeNull();
+    expect(back(full("c4", { hasCalendar: true }))).toBeNull();
+    expect(back(full("c5", { hasCalendar: true, invite: { ...invite, method: "X" } as unknown as typeof invite }))).toBeNull();
+    expect(back(full("c6", { hasCalendar: false }))?.email.invite).toBeUndefined();
+  });
   it("本文・リンク・添付の一覧を置き、partial・仮のメール・下書きは置かない", () => {
     const e = toBodyEntry(full("a1"), ME, ME, NOW)!;
     expect(e.email).toMatchObject({ body: "本文 a1", hasHtml: true, htmlLinks: [{ text: "リンク", href: "https://example.com/x" }], attachments: [{ filename: "見積書.pdf", size: 100, attachmentId: "att" }] });

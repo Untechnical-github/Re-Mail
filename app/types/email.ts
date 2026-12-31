@@ -1,3 +1,5 @@
+import type { CalendarInvite } from "../lib/calendarInvite";
+
 // 添付ファイルのメタデータ。送信直後にローカルで作ったメールには attachmentId が無い
 // （中身はアタッチメントキャッシュに先回りで書き込んである）
 export type EmailAttachment = {
@@ -61,6 +63,9 @@ export type Email = {
   listId?: string;
   // カレンダーの招待（text/calendar のパート・.ics の添付）があるか。本文を取ったときだけ分かる（partial・古いキャッシュでは undefined）
   hasCalendar?: boolean;
+  // 本文の上に出す予定のカード（README §13.20）。CalendarInvite は本文にある招待を読んだもの、"file" は招待が添付にしか無い
+  // （カードを出すときに /api/calendar が読む）、null は招待のパートはあるがカードを出さない（PUBLISH など）。本文を取ったときだけ入る
+  invite?: CalendarInvite | "file" | null;
   // 本文にリンク（http / https の <a>、または本文の URL）があるか。本文を取ったときだけ分かる
   hasLink?: boolean;
 };

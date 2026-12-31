@@ -9,6 +9,10 @@
 // - contacts：Google コンタクトのラベル（連絡先グループ）の一覧・メンバーの読み取りと、ラベルの作成・名前の変更・削除・メンバーの付け外し
 //   （作成画面・宛先の画面でラベルを選ぶとその全員が宛先に入る。2026-12-21 本人承認。README §7.1・§13.19）。
 //   この権限に同意する前にログインしたアカウントはコンタクトのラベルだけが使えず、再ログインを促す（ほかの機能はそのまま）
+// - calendar.events：Google カレンダーの予定の読み書き（招待メールの予定のカードで、自分の回答〔はい・いいえ・未定〕を読み・書き、
+//   カレンダーに無い招待は予定を作る。2026-12-31 本人承認。README §7.1・§13.20）。予定の一覧を読んで画面に出すことはしない。
+//   この権限に同意する前にログインしたアカウントは予定のカードの回答だけが使えず、再ログインを促す（ほかの機能はそのまま）
 export const GMAIL_SETTINGS_SCOPE = "https://www.googleapis.com/auth/gmail.settings.basic";
 export const CONTACTS_SCOPE = "https://www.googleapis.com/auth/contacts";
-export const GOOGLE_OAUTH_SCOPE = `openid email profile https://www.googleapis.com/auth/gmail.modify ${GMAIL_SETTINGS_SCOPE} ${CONTACTS_SCOPE}`;
+export const CALENDAR_EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events";
+export const GOOGLE_OAUTH_SCOPE = `openid email profile https://www.googleapis.com/auth/gmail.modify ${GMAIL_SETTINGS_SCOPE} ${CONTACTS_SCOPE} ${CALENDAR_EVENTS_SCOPE}`;

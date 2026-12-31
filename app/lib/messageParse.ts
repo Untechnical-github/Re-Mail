@@ -4,6 +4,7 @@
 // 後戻りが爆発する正規表現を使わず（indexOf で前から1回なめる）、入力の長さと数に上限を設ける
 import { decodeMimeHeader, decodeBytes, charsetOf } from "./mime";
 import type { Email } from "../types/email";
+import { ICS_LIMITS, parseInvite, type CalendarInvite } from "./calendarInvite";
 
 // Gmail API の生データ（必要なフィールドだけ）
 export type GmailHeader = { name: string; value: string };
@@ -170,6 +171,40 @@ export function hasCalendarPart(payload: GmailMessagePart | undefined): boolean 
     if (mt === "text/calendar" || mt === "application/ics" || /\.ics$/i.test(part.filename || "")) found = true;
   });
   return found;
+}
+
+// 招待の中身を持つパート（text/calendar・application/ics、または .ics の名前）を、text/calendar・本文に入っているものを先に並べる。
+// data は本文に入っている中身（base64url）、attachmentId は別に取りに行くもの（README §13.20）
+export type InvitePartRef = { data?: string; attachmentId?: string; charset?: string; method: string };
+export function invitePartsOf(payload: GmailMessagePart | undefined): InvitePartRef[] {
+  const out: (InvitePartRef & { rank: number })[] = [];
+  walkParts(payload, (part) => {
+    const mt = (part.mimeType || "").toLowerCase();
+    if (mt !== "text/calendar" && mt !== "application/ics" && !/\.ics$/i.test(part.filename || "")) return;
+    if ((part.body?.size || 0) > ICS_LIMITS.chars * 2) return;
+    const ct = (part.headers || []).find((h) => h.name.toLowerCase() === "content-type")?.value || "";
+    const m = /;\s*method\s*=\s*"?([A-Za-z-]{1,20})/i.exec(ct.slice(0, 1000));
+    const ref: InvitePartRef = { charset: partCharset(part), method: m ? m[1].toUpperCase() : "" };
+    if (part.body?.data) ref.data = part.body.data;
+    else if (part.body?.attachmentId) ref.attachmentId = part.body.attachmentId;
+    else return;
+    out.push({ ...ref, rank: (ref.data ? 0 : 2) + (mt === "text/calendar" ? 0 : 1) });
+  });
+  return out.sort((a, b) => a.rank - b.rank).slice(0, 5).map(({ rank: _rank, ...r }) => r);
+}
+
+// 本文の上に出す予定のカード（Email.invite）。本文に入っている招待を読み、カードを出す形なら CalendarInvite、
+// 招待が添付（attachmentId）にしか無ければ "file"（カードを出すときにサーバーが読む。/api/calendar）、カードを出さない（PUBLISH など）なら null。
+// 招待のパートが無ければ undefined
+export function inviteOf(payload: GmailMessagePart | undefined): CalendarInvite | "file" | null | undefined {
+  const parts = invitePartsOf(payload);
+  if (!parts.length) return undefined;
+  for (const p of parts) {
+    if (!p.data) continue;
+    const parsed = parseInvite(decodeBase64Url(p.data, p.charset), p.method);
+    if (parsed) return parsed.invite;
+  }
+  return parts.some(p => p.data) ? null : "file";
 }
 
 // Content-ID を持つパート（HTML 本文から cid: で参照される画像など）。転送で本文中の画像を引き継ぐために使う
@@ -467,7 +502,8 @@ export function parseMessageDetail(message: GmailMessage) {
   const hasHtml = !!htmlBodyForLinks;
   const hasCalendar = hasCalendarPart(payload);
   const hasLink = hasHttpAnchor(htmlBodyForLinks) || containsUrl(cleansedBody);
-  return { ...h, body: cleansedBody, snippet: message.snippet, htmlLinks, attachments, hasAttachment: attachments.length > 0, inReplyTo, isForward, hasHtml, hasCalendar, hasLink };
+  const invite = hasCalendar ? inviteOf(payload) : undefined;
+  return { ...h, body: cleansedBody, snippet: message.snippet, htmlLinks, attachments, hasAttachment: attachments.length > 0, inReplyTo, isForward, hasHtml, hasCalendar, hasLink, ...(invite !== undefined ? { invite } : {}) };
 }
 
 // 一覧の軽い取得（本文の中身を取らない。README §11.1）：Gmail の format=metadata で、必要なヘッダーだけを metadataHeaders で指定する

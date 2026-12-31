@@ -145,10 +145,10 @@ API ルートに `export const runtime = 'edge'` を書いてはいけない（O
 - `app/globals.css` はデザイントークン（色・角丸・影・動き・タップ領域。§14.1）と、タッチ端末で入力欄の文字を16pxにする指定（§14.4）を置く。画面の色はトークンのクラスで指定する。`public/` の SVG は画面では使っていない。
 
 ### 3.3 Google Cloud の設定
-1. **Gmail API と People API を有効にする。**（People API は Google コンタクトのラベル〔§13.19〕のため。2026-12-21。無効のままだとコンタクトのラベルだけが使えず、画面は「People API を有効に」と出す）
+1. **Gmail API と People API と Google Calendar API を有効にする。**（People API は Google コンタクトのラベル〔§13.19〕のため。2026-12-21。無効のままだとコンタクトのラベルだけが使えず、画面は「People API を有効に」と出す。Google Calendar API は招待メールの予定のカードの回答〔§13.20〕のため。2026-12-31。無効のままだとカードの回答だけが使えず、カードに「Google カレンダーが使えません」と出す）
 2. **OAuth 同意画面**：
    - ユーザーの種類は「外部」。公開ステータスは「本番」（審査は受けていない＝未確認のアプリ）。テストユーザーの登録は要らない（§7.6）。
-   - スコープは `openid` `email` `profile` `https://www.googleapis.com/auth/gmail.modify` `https://www.googleapis.com/auth/gmail.settings.basic` `https://www.googleapis.com/auth/contacts`（§7.1）。
+   - スコープは `openid` `email` `profile` `https://www.googleapis.com/auth/gmail.modify` `https://www.googleapis.com/auth/gmail.settings.basic` `https://www.googleapis.com/auth/contacts` `https://www.googleapis.com/auth/calendar.events`（§7.1）。
    - ブランディング：ホームページは `https://<本番ドメイン>/`、プライバシーポリシーは `https://<本番ドメイン>/privacy`、承認済みドメインは `eusng90912.workers.dev`。ロゴは入れない（入れると審査が必要になる）。
 3. **OAuth クライアント ID**（ウェブアプリケーション）：
    - 承認済みのリダイレクト URI に、次の**2つ**を登録する（本番とローカルの両方）。
@@ -277,7 +277,7 @@ PC でも、行にホバーしたときのアーカイブ・既読／未読の�
 - 複数の Google アカウントに**同時にログインでき、どれも対等な別々のアカウント**として扱う（ログインできた＝同じ人）。**画面に「連携」「メインアカウント」のような区別を出さない。**
 - メールの表示はまとめて出すが、チャット・設定・フィルターはアカウントごとに分ける（§7.5・§8.3）。設定はそのアカウント自身の置き場所（D1 の `user_email` がそのアカウント）に保存するので、どのアカウントで直接ログインしても同じ設定で使える。
 - 内部では、**ログインのセッション（NextAuth の JWT Cookie）を持つアカウントが1つ**あり、ほかのアカウントは D1 の `linked_accounts` にそのアカウントの付属として付いている。コードの中では今も前者を「メイン」、後者を「連携アカウント」と呼ぶことがあるが、画面には出さない。
-- Google に求める権限は `app/lib/googleScopes.ts` の `GOOGLE_OAUTH_SCOPE`（`openid email profile https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.settings.basic https://www.googleapis.com/auth/contacts`）の1か所だけに書き、最初のログインにも別のアカウントの追加にも同じものを使う。
+- Google に求める権限は `app/lib/googleScopes.ts` の `GOOGLE_OAUTH_SCOPE`（`openid email profile https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.settings.basic https://www.googleapis.com/auth/contacts https://www.googleapis.com/auth/calendar.events`）の1か所だけに書き、最初のログインにも別のアカウントの追加にも同じものを使う。
   - `openid` / `email`：どのアカウントかを確かめる
   - `profile`：名前とプロフィール画像（画面に出すだけ。認証や照合には使わない）
   - `gmail.modify`：メールの読み取り・送信・ラベルの付け外し（**完全削除はできない**）・下書きの作成／更新／送信／削除／読み取り（`drafts.create` / `update` / `send` / `delete` / `get` / `list` はどれも `gmail.modify` で使える〔公式リファレンスの各メソッドの Authorization scopes で確認〕。下書きのために範囲を増やさない）
@@ -285,6 +285,8 @@ PC でも、行にホバーしたときのアーカイブ・既読／未読の�
   - **追加より前に同意したアカウント**はこの権限を持たない。**一覧の取得（`filters.list`）は以前の `gmail.modify` でも通る**ので、同意していないことは作成・削除（編集の削除も、チャットのアーカイブ・解除も）が `SCOPE_MISSING` で断られたときに分かる（Google の権限を前もって確かめる仕組みはサーバーに無く、確かめるために Google への呼び出しを増やさない）。断られたアカウントは、通知文を出さず**ログイン画面**（`ReloginScreen`）で「再ログインと権限の同意が必要です」とだけ案内し（§7.8。「Googleでログイン」はログインのセッションのアカウントなら `signIn("google")`〔`login_hint` 付き〕、ほかのアカウントは `/api/accounts/connect`。「戻る」で元の画面に戻れ、入力した条件は残る）、ページを読み直すまでフィルターの画面の上に「再ログイン」のボタンだけを出す（一覧はそのまま見せる。`FilterAccessNotice`）。メールの読み書き・送信などほかの機能は今までどおり動く（Gmail は権限不足を 403 で返すので、サーバーは `403 SCOPE_MISSING` にして、ログアウトの判定には使わない）。
   - `contacts`：Google コンタクトのラベル（People API の連絡先グループ）の一覧・メンバーの読み取りと、ラベルの作成・名前の変更・削除・メンバーの付け外し（§9.11・§13.19。2026-12-21 に本人の承認を得て追加。作成・編集・削除もするので読み取り専用の `contacts.readonly` ではなく読み書き）。連絡先の削除や既存の連絡先の名前・アドレスの変更はしない。連絡先の作成は、設定のラベルの編集で連絡先にないメールアドレスをメンバーに足すときだけ（名前なし・アドレスだけ。2026-12-21 本人指示）。
   - **`contacts` に同意する前にログインしたアカウント**は、コンタクトのラベルの読み書きが People API に権限不足（403）で断られ、サーバーは `403 SCOPE_MISSING` にする（ログアウトの判定には使わない）。画面は通知文を出さず、ログイン画面で「再ログインと権限の同意が必要です」とだけ案内し（フィルターと同じ導線。§7.8）、設定の「コンタクトのラベル」の上（`ContactAccessNotice`）に「再ログイン」のボタンだけを出す（作成・宛先の画面の1行の知らせは 2026-12-27 に廃止）。メールの読み書き・送信・フィルターなどほかの機能は今までどおり動く。People API がプロジェクトで無効なとき（`SERVICE_DISABLED`）は `503 API_DISABLED` にし、再ログインは促さない（同意し直しても直らないため）。
+  - `calendar.events`：Google カレンダーの予定の読み書き（§9.12・§13.20。2026-12-31 に本人の承認を得て追加）。招待メールの予定のカードで、その予定（`iCalUID` で探す）の自分の回答を読み、「はい」「いいえ」「未定」で自分の回答だけを書き換えて主催者へ知らせる（`sendUpdates=all`）。カレンダーに予定が無いときだけ、招待から予定を作る（`events.import`）。予定の一覧を読んで画面に出すこと・ほかの人の予定や回答を変えること・予定を消すことはしない。回答を書くので読み取り専用の `calendar.events.readonly` ではなく読み書き。
+  - **`calendar.events` に同意する前にログインしたアカウント**は、カードの回答の読み書きが Calendar API に権限不足（403）で断られ、サーバーは `403 SCOPE_MISSING` にする。画面は通知文を出さず、ログイン画面で「再ログインと権限の同意が必要です」とだけ案内し（カードが画面に入って分かったときは1度だけ、回答を押して断られたときは毎回。§7.8）、カードの回答のボタンを押せなくする。カードの表示（タイトル・日時・場所・主催者）とほかの機能は今までどおり動く。Calendar API がプロジェクトで無効なとき（`SERVICE_DISABLED`）は `503 API_DISABLED` にし、再ログインは促さない。
 
 ### 7.2 最初のログイン（`auth.ts`）
 - Google でログインする。`prompt=consent` と `access_type=offline` でリフレッシュトークンを取る。
@@ -377,6 +379,7 @@ PC でも、行にホバーしたときのアーカイブ・既読／未読の�
 | --- | --- | --- |
 | Gmail | メールの正本（すべて） | — |
 | Google コンタクト | コンタクトのラベル（グループ）とそのメンバーの正本（Re:Mail はタブのメモリにだけ持つ。§13.19） | — |
+| Google カレンダー | 招待の予定と自分の回答の正本（Re:Mail は回答の状態をタブのメモリにだけ持つ。§13.20） | — |
 | NextAuth の JWT Cookie（暗号化） | セッションを持つアカウントのアクセストークン・期限・リフレッシュトークン | — |
 | D1 `chat_configs` | 利用者が Re:Mail で行った設定（チャットのピン留め・名前変更・グループ・フィルター）・共通設定（追加したタブを含む）・アカウント設定。どれもそのアカウント自身の置き場所に置く（§8.3.1） | メールの本文・件名・添付・HTML。平文のアドレス・名前・キーワード |
 | D1 `linked_accounts` | セッションを持たないアカウントの暗号化したトークン、暗号化したアドレス・表示名・画像 URL | 平文のトークン・アドレス |
@@ -502,7 +505,7 @@ PC でも、行にホバーしたときのアーカイブ・既読／未読の�
 - localStorage の値が読めない（壊れている・複合キーでない）ときは無視して、既定の状態で動く（止めない）。
 - 一覧のキャッシュに本文を置かないのは、端末に残る個人情報を少なくするため（本文はチャットを開いたときに、下の本文のキャッシュか Gmail から取る。§11.1）。ログインしていないアカウントの分は起動時に消す（`pruneMailListCaches`）。
 
-**本文の端末キャッシュ（`mail_body_v1`。`mailBodyCache.ts`）**：本文を取ったメール（`partial` でないもの）を1通ずつ置く。キーは `<アカウント(小文字)>|<メッセージID>`、値は `{ v: 2, owner〔保存したときのログイン〕, account, savedAt, usedAt, email }`（`email` は本文・本文から取ったリンク・添付の一覧〔名前・種類・大きさ・ID〕・ヘッダーの項目・招待とリンクの有無・大きさ・List-Id。版 1 の本文は使わず、次に要るとき取り直す。**添付ファイルの中身は置かない**）。ほかに使った時刻と大きさの索引（`__index__`）を持つ。サーバー（D1 など）には置かない。
+**本文の端末キャッシュ（`mail_body_v1`。`mailBodyCache.ts`）**：本文を取ったメール（`partial` でないもの）を1通ずつ置く。キーは `<アカウント(小文字)>|<メッセージID>`、値は `{ v: 2, owner〔保存したときのログイン〕, account, savedAt, usedAt, email }`（`email` は本文・本文から取ったリンク・添付の一覧〔名前・種類・大きさ・ID〕・ヘッダーの項目・招待とリンクの有無・予定のカード〔`invite`。§13.20。招待があるのに `invite` の無い、カードを足す前に置いたものは使わず取り直す〕・大きさ・List-Id。版 1 の本文は使わず、次に要るとき取り直す。**添付ファイルの中身は置かない**）。ほかに使った時刻と大きさの索引（`__index__`）を持つ。サーバー（D1 など）には置かない。
   - 使うのは、本文を取る前（`useBodyLoader` の `loadBodies`）。置いてあれば Gmail に取りにいかず、本文・リンク・添付はキャッシュのもの、**ラベルはいまの一覧のもの**にして（`applyCachedBody`。古いラベルで上書きしない）、一覧の同じメールと入れ替える。本文は変わらない前提。
   - 置くのは、本文を取れたとき（`ids=`・`thread=` の応答）。Gmail に無かったメール（`missing`）と、差分で削除を知ったメール（`deleted`）は消す（復活しない）。一覧に無い（読み込んでいない）メールの本文は使わない。
   - 一覧のキャッシュと同じ決まり：アカウント別。持ち主（`remail_device_owner`）が今のログインのときだけ使う・置く。版・持ち主・アカウント・ID が合わない、30日使っていない、壊れた値は使わず捨てる（止めない）。ログアウト・アカウントのログアウト・別の人のログインで消す（`deviceData.ts`）。ログインしていないアカウントの分・索引に無い残りは起動時に消す（`pruneBodyCaches`）。
@@ -720,6 +723,12 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 - `POST { action: "create", name }` → `{ group }`／`{ action: "rename", group, name }`（今の `etag` を読んでから `contactGroups.update`）→ `{ group }`／`{ action: "delete", group }`（`deleteContacts=false`。連絡先は消さない）→ `{ ok }`／`{ action: "members", group, add, remove, addAddresses? }`（`members:modify`。各500件まで。`addAddresses` は連絡先にないメールアドレス〔形を確かめ、20件まで〕で、先に `people:createContact`〔名前なし・アドレスだけ。**送り直さない**〕で連絡先を作り、その `resourceName` を `add` に足してから `members:modify`。作れなかったものがあればそこで止め、作れた分だけ足して追加の失敗に数える。1つも作れず他の変更もなければ失敗）→ `{ addFailed, removeFailed }`（`members:modify` の `notFoundResourceNames` を追加・削除対象の `resourceName` と照合して振り分け〔どちらにも当たらないものは追加側〕、`canNotRemoveLastContactGroupResourceNames` は削除側、連絡先の作成失敗〔`createFailed`〕は追加側に数える。画面は0でない側ごとに別のトーストで「○人の追加に失敗しました」「○人の削除に失敗しました」と出す。2026-12-30 本人指示）。名前は空・改行・100字超えを `400 INVALID_NAME`。
 - 失敗：401（ログイン切れ）・`403 SCOPE_MISSING`（`contacts` に未同意）・`503 API_DISABLED`（People API が無効）・`404 NOT_FOUND`・`409 CONFLICT`（同じ名前）・`400 REJECTED`・`502 FAILED`。`group` は `contactGroups/` ＋英数字、メンバーは `people/` ＋英数字だけを通す（URL のパスに入るため）。
 
+### 9.12 `/api/calendar`（招待メールの予定のカード。§13.20。2026-12-31）
+- Google Calendar API（`https://www.googleapis.com/calendar/v3/calendars/primary/events`）をそのアカウントのトークンで呼ぶ（`accountEmail` で選ぶ）。値は保存せず、ログは処理名・ステータス・理由コードだけ。読み取りは `fetchWithRetry`、書き込み（`import`・`patch`）は送り直さない。
+- `GET ?messageId=&uid=[&rid=]` → `{ state: { found, invited, response?, sequence? } }`（`events.list` の `iCalUID`。1回だけの招待〔`rid` は `YYYY-MM-DD` か UTC の ISO〕で一覧にその回が無ければ、元の予定の `events.instances` の `originalStart`）。`uid` を付けない（招待が添付にしか無い）ときは、Gmail からメールと添付の .ics を読んで `{ invite, state? }` を返す（カードを出さない形なら `invite: null`）。
+- `POST { messageId, response }`（`accepted` / `declined` / `tentative`）→ `{ state }`。招待は Gmail から読み直す（画面から受け取った中身は使わない）。予定を `iCalUID` で探し、無ければ招待から作り（`events.import`。作れない形は `400 NOT_IMPORTABLE`、出席者に自分がいなければ作らず `409 NOT_INVITED`）、その予定の出席者を読み直して自分の `responseStatus` だけを変えて `events.patch`（`sendUpdates=all`）。
+- 失敗：401（ログイン切れ）・`403 SCOPE_MISSING`（`calendar.events` に未同意）・`503 API_DISABLED`（Calendar API が無効）・`400 NOT_ANSWERABLE`（回答できない招待）・`409 NOT_INVITED`（自分が出席者にいない・主催者が自分）・`404 NOT_FOUND`・`400 REJECTED`・`502 FAILED`。`messageId` は16進32字まで。
+
 ---
 
 ## 11. 受信・解析の仕様
@@ -762,7 +771,7 @@ Workers では処理中に時計が進まないので、「○ミリ秒で打ち
   - `stripHtmlQuote`：HTML の `gmail_attr` / `gmail_quote` の div や blockquote 以降を取り除く。
   - `looksLikeForward`：件名が `Fwd:` / `Fw:` で始まるか、本文（200万文字まで）に `forwarded message` があり、その行が `>` で始まっていなければ転送メールとみなす。転送なら引用を取り除かない（中身そのものなので）。
 - **リンク**：`extractHtmlLinks` で HTML の `<a href>` を `indexOf` でなめて取り出す（`https?://` だけ）。テキスト版の本文ではリンク先が失われるため。
-- **添付**：`extractAttachments` で添付の一覧を作る。S/MIME の署名（`application/pkcs7-signature` など）は除く。本文の HTML・テキストのパート（`text/html`・`text/plain` で Content-Disposition が attachment でないもの）は、送信側がファイル名を付けていても除く（`isBodyTextPart`。2026-12-31 本人指示）。`text/x-amp-html` も同じ。カレンダーの招待（`text/calendar`・`application/ics` で Content-Disposition が attachment でないもの。`isInvitationPart`）も、Gmail と同じく添付には並べない（招待の判定 `hasCalendar` は変えない）。Content-Disposition: attachment の HTML・ics は添付に並べる。Content-Disposition: attachment でファイル名が無いパートは、Gmail と同じく名前「noname」で並べる（text/plain・text/html も。2026-12-31 本人指示）。添付の有無（`hasAttachment`）も同じ一覧で決まる。詳細・転送・下書きの取り直しも同じ `extractAttachments` を通る。本文から cid: で参照されていない名前のないインライン画像（iPhone のメールの写真など）は `image.<拡張子>` という名前を付けて添付として並べる（どこにも出ずに消えないように）。
+- **添付**：`extractAttachments` で添付の一覧を作る。S/MIME の署名（`application/pkcs7-signature` など）は除く。本文の HTML・テキストのパート（`text/html`・`text/plain` で Content-Disposition が attachment でないもの）は、送信側がファイル名を付けていても除く（`isBodyTextPart`。2026-12-31 本人指示）。`text/x-amp-html` も同じ。カレンダーの招待（`text/calendar`・`application/ics` で Content-Disposition が attachment でないもの。`isInvitationPart`）も、Gmail と同じく添付には並べない（招待の判定 `hasCalendar` は変えない）。Content-Disposition: attachment の HTML・ics は添付に並べる。招待の中身は `inviteOf` で読み、予定のカード（`invite`。§13.20）にする。Content-Disposition: attachment でファイル名が無いパートは、Gmail と同じく名前「noname」で並べる（text/plain・text/html も。2026-12-31 本人指示）。添付の有無（`hasAttachment`）も同じ一覧で決まる。詳細・転送・下書きの取り直しも同じ `extractAttachments` を通る。本文から cid: で参照されていない名前のないインライン画像（iPhone のメールの写真など）は `image.<拡張子>` という名前を付けて添付として並べる（どこにも出ずに消えないように）。
 - **`parseMessageDetail`**（`Email` 型に変える）：`subject`（無ければ「(件名なし)」）・`from`・`to`（無ければ `Delivered-To`）・`cc`・`bcc`（自分が送ったメール＝送信済みにだけ入る）・`replyTo`・`date`・`messageIdHeader`・`references`・`inReplyTo`（転送メールでは付けない）・`isForward`・`body`（整形後）・`snippet`・`labelIds`・`attachments`・`htmlLinks`・`hasHtml`。
 - **`parseMessageLite`**（本文を取らない軽い取得〔`lite=1`。`format=metadata` で `liteMessageQuery` のヘッダーだけを取る〕を `Email` 型に変える）：ヘッダーの項目は `parseMessageDetail` と同じ（共通の `parseHeaderFields`）。`partial: true` を付け、`body` は冒頭（`snippet`）を `cleanseBody` で整えたもの（画面を空にしない）、`isForward` は件名と冒頭での仮の判定。metadata ではパートの組み立てが返らないので、**`attachments`（添付の一覧）・`hasHtml`・`htmlLinks` は付けない**（`undefined`＝まだ分からない。「添付なし」の `[]` とは別）。すでに知っている値（端末のキャッシュ・本文を取ってある一覧）は、軽い取得で消さない（`historySync.ts` の `preferLoaded`：本文を取ってあるメールはラベルだけ新しくし、本文の無いものどうしは新しいほうに、添付の一覧・`hasHtml`・転送かを引き継ぐ）。本文を取ったとき正しい値に入れ替わる（§11.1）。添付の有無が分からない間は、添付のボタンを出さない。
 
@@ -845,6 +854,8 @@ type FilterCriteria = {
 | --- | --- |
 | `historySync.ts` | `summarizeHistory(records)`：history の記録を「新着 `added`・削除 `deleted`・ラベルが変わった `labels`（変わった後のラベル）」にまとめる。新着のあとに消えたものは両方から外す。新着のラベルはまとめない（詳細を取るので）。`matchesBoxFlags(labelIds, flags)`：今のチェックボックスで表示する場所か（下書きは出さない。迷惑メール・ゴミ箱・送信済みのどれもオフなら、迷惑メールとゴミ箱は出さない。アーカイブがオンなら「受信箱がオン、または受信箱ではない」）。`applySyncResult`：削除を外し、ラベルを書き換え、新着を足す（すでに画面にあるか、表示する場所に入るものだけ）。`idsToFetchForLabelChanges`：ラベルの変化で表示する場所に入ってきた、画面に無いメールの ID。`mergeEmails`・`applySyncResult` は `preferLoaded` で、本文を取ってあるメールを本文なしの取得（`partial`）で上書きしない（ラベルだけ新しくする） |
 | ★`messageParse.ts` | §11.3 |
+| ★`calendarInvite.ts` | §13.20。招待（iCalendar）の解析：`parseInvite`（カードの形 `CalendarInvite` と、予定を作る形 `importEvent`）・`inviteWhenText`（日時の文）・`resolveIanaZone`（TZID・Windows の名前）・`readInvite`（端末のキャッシュから戻す値の確認）。文字数・行数・予定の数に上限 |
+| `calendarEvents.ts` | §9.12。Calendar API の予定から回答の状態（`eventState`）・予定の選び方（`pickEvent`。1回だけの招待はその回）・自分の回答だけを変えた出席者（`attendeesWithResponse`） |
 | ★`mime.ts` | §10.3。`buildMimeSegments`・`buildGmailUploadBody`・`encodeMimeHeader`・`decodeMimeHeader`・`formatAddressHeader`・`splitAddressList`・`parseAddress`・`normalizeCharset` |
 | ★`replyCompose.ts` | §10.4・§10.5 |
 | ★`recipients.ts` | §10.4。`planReply`（純正 Gmail と同じ返信・全員に返信の宛先） |
@@ -1155,6 +1166,17 @@ type FilterCriteria = {
 - **設定**（アカウントのページの「コンタクト」の欄の「コンタクトのラベル」。`SettingsPage` の `contactGroups`）：一覧（名前と人数）、右下の＋ボタンで追加（`contactGroups.create`。追加の画面も編集と同じ画面で、名前の下にメンバーの検索・候補・「このアドレスを追加」が出て、「追加」でラベルを作ってからメンバーを足す〔作れたがメンバーの追加に失敗したときは、押し直しても二重に作らずメンバーだけ足し直す〕。2026-12-21 本人指示）、行の右の編集（名前の変更と、1つの画面に上から名前・検索欄・選択中のメンバー〔チェックを外して外す〕・「候補」〔チェックで足す〕を並べる。候補は検索語が空でも常に出し〔最近変えた連絡先30件。`kind=candidates`〕、検索語を入れると Google コンタクトの検索結果に変わる〔主のアドレスと名前に当たる人だけ。主でないアドレスで見つかっても出さない〕。検索欄に形の正しいメールアドレスを入れると、連絡先にないアドレスなら候補の一番上に「連絡先にないアドレスを追加」の行を出し、保存のときに名前なしの連絡先をアドレスだけで作ってからラベルに足す〔`addAddresses`。1回の保存で20件まで。2026-12-21 本人指示〕。保存で名前→メンバーの順に送る）・削除（確認のあと。連絡先は消さずラベルだけを消す）。見た目は Gmail のラベルの画面と同じ部品。連絡先を作るのは、連絡先にないアドレスを足すときだけ（すでに Google コンタクトにいる人は作らず、その連絡先を足す）。　ラベルの変更・削除では成功のトーストを出さない（失敗は今までどおり `showErrorToast`。2026-12-21 本人指示）。
 - 送信は今までどおり（ラベルは宛先を選ぶ手段だけで、送るのは選ばれた宛先そのもの。§10）。
 - **検索結果が0件のときの文言**（2026-12-27）：検索・返信元の選択・ラベルの絞り込み・宛先の候補一覧・連絡先ラベルのメンバー検索の5か所すべて「見つかりませんでした」のみ（括弧書きの案内は付けない）。
+
+### 13.20 招待メールの予定のカード（`InviteCard.tsx`・`useCalendarInvites.ts`・`calendarInvite.ts`・`calendarEvents.ts`・`/api/calendar`。2026-12-31 本人指示）
+- **出すメール**：招待（`text/calendar`・`application/ics`・`.ics` の名前のパート）の `METHOD` が `REQUEST`（招待・更新）・`CANCEL`（中止）・`REPLY`（返事）のもの。`METHOD` が無ければ Content-Type の `method=` を使う。`PUBLISH`（ただの予定の .ics）・`METHOD` の無いもの・読めないものには出さない。本文に入っている招待（`text/calendar` を先に）を本文の取得のときに読み（`Email.invite`）、添付にしか無いときはカードが画面に入ったときにサーバーが読む（`"file"`）。
+- **出す場所**：Gmail と同じく本文の上。吹き出しの中（件名の下。件名だけの表示では出さない）と、メールのモーダルの本文の上。本文を取ったメールだけ。
+- **中身**：タイトル・日時（端末の時刻帯。終日は日付だけ、日をまたぐと終わりの日付も）と繰り返し（`毎週 火曜日` など。読めない規則は「繰り返し」）・場所・主催者。中止は「中止」とタイトルの取り消し線、カレンダーの予定の版（`sequence`）が招待より新しければ「更新済み」。返事のメールは返事をした人とその返事（はい・いいえ・未定）。
+- **回答**：`REQUEST` で中止でないときに「はい」「いいえ」「未定」（自分が送った招待には出さない）。押すと確認なしで Google カレンダーのその予定の自分の回答を書き、主催者へ知らせる（§9.12）。Gmail・Google カレンダーが自動で入れた予定はそれを書き換え（`iCalUID` で探す）、二重に作らない。今の回答のボタンを選んだ色にする。
+- **回答の状態**：カードが画面に入ったとき（`IntersectionObserver`）だけ Calendar API で読み（1枚につき1回、1回だけの招待で一覧に無ければ2回）、同じ予定（アカウント・UID・回）はページを読み直すまで読み直さない。値はタブのメモリだけ（端末・D1 に置かない）なので、再表示・別の端末でもカレンダーの今の回答が出る。
+- **扱い**：時刻帯は `TZID` が IANA の名前・Windows の名前（よく使うもの）・前置き付きの IANA（`/mozilla.org/.../Asia/Tokyo`）ならその時刻帯、ほかは `VTIMEZONE` の年ごとの規則（「○月の第n○曜日」）で読む。それでも分からない時刻と時刻帯の無い時刻は書かれたままの時刻を出す。繰り返し（`RRULE`・`EXDATE`・`RDATE`）・終日・`DURATION`・更新（`SEQUENCE`）・中止（`CANCEL`・`STATUS:CANCELLED`）・繰り返しの1回だけの招待（`RECURRENCE-ID`。その回に回答する）を扱う。
+- **推測で作らないもの**：カレンダーに予定が無いときに招待から作るのは、時刻帯が分かり（繰り返しなら IANA の名前）、繰り返しの例外の回を含まず、1回だけの招待でなく、主催者と自分が出席者にいるときだけ。作れない・別々の UID の予定が混ざる・時刻の分からない1回だけの招待は、カードの表示だけで回答のボタンを押せなくする。
+- **失敗**：状態を読めなければカードに「出欠の読み込みに失敗しました」と「再試行」、回答を書けなければ「予定の回答に失敗しました」のトーストと「再試行」（同じ結果になる失敗には付けない）。Calendar API が無効なら「Google カレンダーが使えません」。ログイン切れ・権限なしはログイン画面で案内する（§7.1・§7.8）。
+- **Gmail と違うところ**：返信のコメント・「ほかの日時を提案」・ゲストの一覧・「カレンダーに追加」（PUBLISH）・カレンダーの重なりの表示は無い。繰り返しの予定への回答は Gmail の既定と同じく全体に対してで、「この回だけ」は選べない（1回だけの招待はその回）。
 
 ## 14. 画面仕様
 

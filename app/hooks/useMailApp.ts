@@ -14,6 +14,7 @@ import { scrollTopOf, setScrollTopOf } from "../lib/scrollPosition";
 import { isStaleAfterReload, modalAfterPop, restoredModalHistory, shouldCloseChatOnPop, skippedSettingsForward } from "../lib/mailAppHelpers";
 import { useGmailLabels } from "./useGmailLabels";
 import { useContactGroups } from "./useContactGroups";
+import { useCalendarInvites } from "./useCalendarInvites";
 import { ChatConfig, SelectionMode, ModalState } from "../types/mail";
 import { Email } from "../types/email";
 import { clearDeviceData, clearLegacyPinnedCache, DEVICE_OWNER_KEY } from "../lib/deviceData";
@@ -1012,6 +1013,8 @@ export function useMailApp() {
   const { labelsByAccount, loadLabels, createLabel, renameLabel, deleteLabel } = useGmailLabels({ session, accounts: allAccountsForFilters, enabled: linkedAccountsLoaded, onRelogin: (a, r) => { void requestRelogin(a, r); } });
   // Google コンタクトのラベル（グループとして使う。設定・作成画面・宛先の画面を開いたときだけ読む。useContactGroups.ts）
   const contactGroups = useContactGroups({ session, onRelogin: (a, r) => { void requestRelogin(a, r, { auto: true }); } });
+  // 招待メールの予定のカードの回答（カードが画面に入ったときだけ読む。useCalendarInvites.ts）。
+  const calendarInvites = useCalendarInvites({ onRelogin: (a, r, auto) => { void requestRelogin(a, r, { auto }); }, showErrorToast });
   // 裏の読み込み（フィルター・ラベル・コンタクトのラベル・Gmail の設定）でログイン切れ・権限なしと分かったら、ログイン画面で案内する（1度だけ）
   useEffect(() => {
     const lists: Record<string, { status: string }>[] = [filtersByAccount, labelsByAccount, contactGroups.contactGroupsByAccount, gmailSettings.vacationByAccount];
@@ -1513,6 +1516,7 @@ export function useMailApp() {
       hasMouse, isMobile, selectionMode, selectedIds, modal, renameInput,
       revealedCrossPrompts, visibleBoxes, archivedRooms, filtersByAccount, vacationByAccount: gmailSettings.vacationByAccount, unconvertibleFilters, labelsByAccount,
       contactGroupsByAccount: contactGroups.contactGroupsByAccount, contactMembers: contactGroups.contactMembers,
+      inviteStates: calendarInvites.inviteStates, fileInvites: calendarInvites.fileInvites,
       chatCacheLimit, chatAutoStopped, hasMoreChatsToLoad,
       shownBodyIds, emailModal, attachmentModal,
       replyNotFoundToast, errorToast, errorToastRetry: !!errorToastRetry, infoToast, sendConfirm, unloadedCount, isRetryingUnloaded, unloadedAutoRetry, draftChats, draftContentRooms, activeChatTab, activeAccountTab, accountTabs, barAccountTabs, activeTabAccount, activeActionTab,
@@ -1534,6 +1538,7 @@ export function useMailApp() {
       loadVacation: gmailSettings.loadVacation, saveVacation: gmailSettings.saveVacation, saveSendAs: gmailSettings.saveSendAs,
       setAccountNotify: notify.setAccountNotify, setNotifyEnabled: notify.setNotifyEnabled, disableNotificationsOnDevice: notify.disableNotificationsOnDevice, loadFilters, createFilters, deleteFilter, searchExistingMail, applyToExistingMail, loadLabels, createLabel, renameLabel, deleteLabel, applyLabelsToIds, applyChatLabelOp, chatScopeExtra, collectionFor, collectedMail, startCollection, resetCollection,
       ensureContactTabMembers,
+      loadInviteState: calendarInvites.loadInviteState, respondInvite: calendarInvites.respondInvite,
       contactMemberKey: contactGroups.contactMemberKey, loadContactGroups: contactGroups.loadContactGroups, loadContactMembers: contactGroups.loadContactMembers, searchContacts: contactGroups.searchContacts, loadContactCandidates: contactGroups.loadContactCandidates,
       createContactGroup: contactGroups.createContactGroup, renameContactGroup: contactGroups.renameContactGroup, deleteContactGroup: contactGroups.deleteContactGroup, modifyContactMembers: contactGroups.modifyContactMembers,
       handleSend, addReplyAttachments, removeReplyAttachment, searchServerSide, runConfirmedAction, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,

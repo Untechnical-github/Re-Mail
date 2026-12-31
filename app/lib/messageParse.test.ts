@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   LIMITS, TRUNCATED_NOTICE, getTextBody, getHtmlBody, extractAttachments, extractHtmlLinks, stripHtmlQuote,
   looksLikeForward, stripLooseCssRules, removeTagBlocks, cleanseBody, parseMessageDetail, parseMessageLite, LITE_MESSAGE_FIELDS, LITE_METADATA_HEADERS, liteMessageQuery, parseInternalDate, parseReceivedTime, RECEIVED_HEADER_MAX, type GmailMessagePart,
-  extractContentIdParts, referencesContentId, hasCalendarPart,
+  extractContentIdParts, referencesContentId, hasCalendarPart, inviteOf, invitePartsOf,
 } from "./messageParse";
 
 const b64url = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_");
@@ -401,5 +401,35 @@ describe("parseMessageLite（本文を取らない軽い取得）", () => {
     expect(params.get("fields")).toBe(LITE_MESSAGE_FIELDS);
     expect(LITE_MESSAGE_FIELDS).toBe("id,threadId,snippet,labelIds,internalDate,payload/headers");
     expect(LITE_MESSAGE_FIELDS).not.toMatch(/parts|body/);
+  });
+});
+
+describe("予定のカード（inviteOf）", () => {
+  const cal = (method: string) => ["BEGIN:VCALENDAR", `METHOD:${method}`, "BEGIN:VEVENT", "UID:u1", "DTSTART:20270105T010000Z", "ORGANIZER:mailto:o@example.com", "SUMMARY:定例", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  const ct = (v: string) => [{ name: "Content-Type", value: v }];
+  it("本文の text/calendar を読み、添付の invite.ics より先に使う", () => {
+    const payload: GmailMessagePart = { mimeType: "multipart/mixed", parts: [
+      { mimeType: "application/ics", filename: "invite.ics", headers: ct('application/ics; name="invite.ics"'), body: { attachmentId: "A", size: 300 } },
+      { mimeType: "multipart/alternative", parts: [
+        { mimeType: "text/plain", body: { data: b64url("本文") } },
+        { mimeType: "text/calendar", headers: ct('text/calendar; charset="UTF-8"; method=REQUEST'), body: { data: b64url(cal("REQUEST")) } },
+      ] },
+    ] };
+    expect(invitePartsOf(payload).map(p => p.attachmentId || "data")).toEqual(["data", "A"]);
+    const inv = inviteOf(payload);
+    expect(inv && typeof inv === "object" && inv.summary).toBe("定例");
+    expect(parseMessageDetail({ id: "m1", threadId: "t1", payload: { ...payload, headers: [] } }).invite).toEqual(inv);
+  });
+  it("PUBLISH は null、添付にしか無ければ \"file\"、招待が無ければ undefined", () => {
+    expect(inviteOf({ mimeType: "text/calendar", body: { data: b64url(cal("PUBLISH")) } })).toBeNull();
+    expect(inviteOf({ mimeType: "multipart/mixed", parts: [{ mimeType: "application/ics", filename: "invite.ics", body: { attachmentId: "A", size: 10 } }] })).toBe("file");
+    expect(inviteOf({ mimeType: "text/plain", body: { data: b64url("x") } })).toBeUndefined();
+    expect(parseMessageDetail({ id: "m2", threadId: "t2", payload: { mimeType: "text/plain", headers: [], body: { data: b64url("x") } } })).not.toHaveProperty("invite");
+  });
+  it("Content-Type の method= を使う。大きすぎるパートは見ない", () => {
+    const noMethod = cal("REQUEST").replace("METHOD:REQUEST\r\n", "");
+    const inv = inviteOf({ mimeType: "text/calendar", headers: ct("text/calendar; method=REQUEST"), body: { data: b64url(noMethod) } });
+    expect(inv && typeof inv === "object" && inv.method).toBe("REQUEST");
+    expect(inviteOf({ mimeType: "text/calendar", body: { attachmentId: "B", size: 10_000_000 } })).toBeUndefined();
   });
 });
