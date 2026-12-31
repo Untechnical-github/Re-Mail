@@ -82,12 +82,10 @@ export function ConfirmArchiveModal({ app, flow }: { app: MailAppHook; flow: Act
 // 件数と動かすメールは、集めた表示範囲のそのチャットのメール全体のうち選んだ場所のもの（読み込んでいないものも。2026-12-29 本人指示）。
 // 選べる場所をすべて選んだときだけ「新着メールもアーカイブする」を出し、オンなら、これから届くメールも Gmail のフィルターでアーカイブさせる
 // （既定オン。フィルターの説明は出さない。2026-12-25 本人指示。useChatArchive の archiveChats）。一部の場所だけならフィルターは作らない（runConfirmedAction）。
-// グループは「参加者のいずれかから」のフィルターになるので、その参加者から届いた別の話題のメール（1対1のメールも）もアーカイブされることを伝える
 function ChatArchiveConfirm({ app, flow }: { app: MailAppHook; flow: ActionFlow }) {
   const { modal } = flow;
   const rooms = modal.targets as RoomKeyStr[];
   const all = modal.allBoxes !== false;
-  const hasGroup = rooms.some(r => !!app.state.chatConfigs[r]?.isGroup);
   const [future, setFuture] = useState(true);
   const archivable = actionableInBoxes(app, flow).filter(e => !isActionBoxRestricted("archive", getFindBarBoxKey(e)));
   const run = () => { if (all) { flow.finish(); void app.actions.archiveChats(rooms, future, archivable); } else flow.run(); };
@@ -99,11 +97,6 @@ function ChatArchiveConfirm({ app, flow }: { app: MailAppHook; flow: ActionFlow 
         <SettingsGroup className="mb-3">
           <ToggleRow title="新着メールもアーカイブする" checked={future} onChange={setFuture} />
         </SettingsGroup>
-      )}
-      {all && hasGroup && future && (
-        <p className="text-xs text-pin mb-0 leading-relaxed">
-          グループのフィルターは「参加者のいずれかから届いたメール」をアーカイブします。参加者から届いた、このグループとは別の話題のメール（その人との1対1のメールなど）もアーカイブされます。
-        </p>
       )}
     </SheetPage>
   );
