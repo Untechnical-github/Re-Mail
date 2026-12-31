@@ -124,7 +124,7 @@ describe("画面のつなぎ", () => {
     const kit = read("app/components/kit.tsx");
     const row = kit.slice(kit.indexOf("export function SettingsMultiRow"), kit.indexOf("// ---- 日付選択"));
     expect(row).toContain('indicator="modal"');
-    expect(row).toContain("<CheckList label={name} options={options} picked={picked} onToggle={onToggle} allowEmpty />");
+    expect(row).toContain("<CheckList label={label} options={options} picked={picked} onToggle={onToggle} allowEmpty />");
     expect(row).toContain(">決定</Button>");
     expect(kit).toContain("const last = !allowEmpty && on && picked.length === 1;");
   });

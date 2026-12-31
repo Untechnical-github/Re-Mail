@@ -4,7 +4,13 @@ export type ReloginRequest = { account: string; reason: ReloginReason };
 
 export const RELOGIN_EXPIRED = "再ログインが必要です";
 export const RELOGIN_SCOPE = "再ログインと権限の同意が必要です";
-export const reloginMessage = (reason: ReloginReason) => (reason === "scope" ? RELOGIN_SCOPE : RELOGIN_EXPIRED);
+// ログインできなかったとき（Google の画面で断った・ログインの処理に失敗した）。Auth.js の英語のエラー画面は出さず（auth.ts の pages で
+// トップに /?error=… で戻す）、ログイン画面にこの1行だけ出す（2026-12-31 本人指示：外部のエラー文をそのまま出さない）
+export const LOGIN_FAILED = "ログインに失敗しました";
+export type LoginScreenReason = ReloginReason | "failed";
+export const reloginMessage = (reason: LoginScreenReason) => (reason === "scope" ? RELOGIN_SCOPE : reason === "failed" ? LOGIN_FAILED : RELOGIN_EXPIRED);
+export const LOGIN_ERROR_PARAM = "error";
+export const isLoginErrorSearch = (search: string): boolean => new URLSearchParams(search).has(LOGIN_ERROR_PARAM);
 
 // 待っている案内の上限（アカウントの数より多くはならないが、念のため）
 export const MAX_RELOGIN_QUEUE = 20;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseUiVariant, UI_VARIANT_CHOICES } from "./uiVariant";
+import { parseUiVariant } from "./uiVariant";
 
 describe("parseUiVariant", () => {
   it("保存した値をそのまま読む", () => {
@@ -11,8 +11,5 @@ describe("parseUiVariant", () => {
     expect(parseUiVariant(undefined)).toBe("new");
     expect(parseUiVariant("")).toBe("new");
     expect(parseUiVariant("unknown")).toBe("new");
-  });
-  it("選択肢はもともとのUIと新しいUI", () => {
-    expect(UI_VARIANT_CHOICES.map(c => c.value)).toEqual(["original", "new"]);
   });
 });

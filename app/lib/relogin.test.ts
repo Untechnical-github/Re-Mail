@@ -1,12 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { checkSessionResponse, fetchSessionCheck, enqueueRelogin, reloginMessage, parseReloginFlag, MAX_RELOGIN_QUEUE, RELOGIN_EXPIRED, RELOGIN_SCOPE, type ReloginRequest } from "./relogin";
+import { checkSessionResponse, fetchSessionCheck, enqueueRelogin, reloginMessage, parseReloginFlag, isLoginErrorSearch, LOGIN_FAILED, MAX_RELOGIN_QUEUE, RELOGIN_EXPIRED, RELOGIN_SCOPE, type ReloginRequest } from "./relogin";
 
 describe("再ログインの案内", () => {
-  it("文言はログイン切れと権限なしの2つだけ", () => {
+  it("文言はログイン切れ・権限なし・ログインの失敗の3つだけ", () => {
     expect(reloginMessage("expired")).toBe("再ログインが必要です");
     expect(reloginMessage("scope")).toBe("再ログインと権限の同意が必要です");
     expect(RELOGIN_EXPIRED).toBe(reloginMessage("expired"));
     expect(RELOGIN_SCOPE).toBe(reloginMessage("scope"));
+    expect(reloginMessage("failed")).toBe("ログインに失敗しました");
+    expect(LOGIN_FAILED).toBe(reloginMessage("failed"));
   });
   it("同じアカウントは1つにまとめ、権限なしを優先する（大文字小文字は区別しない）", () => {
     let q: ReloginRequest[] = [];
@@ -31,6 +33,16 @@ describe("再ログインの案内", () => {
     expect(parseReloginFlag("scope")).toBe("scope");
     expect(parseReloginFlag(null)).toBeNull();
     expect(parseReloginFlag("user@example.com")).toBeNull();
+  });
+});
+
+describe("ログインの失敗の戻り（Auth.js の /?error=…）", () => {
+  it("error が付いていれば失敗、無ければ失敗でない", () => {
+    expect(isLoginErrorSearch("?error=AccessDenied")).toBe(true);
+    expect(isLoginErrorSearch("?error=")).toBe(true);
+    expect(isLoginErrorSearch("?a=1&error=Configuration")).toBe(true);
+    expect(isLoginErrorSearch("")).toBe(false);
+    expect(isLoginErrorSearch("?accountLinked=1")).toBe(false);
   });
 });
 

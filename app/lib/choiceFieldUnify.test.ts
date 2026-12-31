@@ -73,8 +73,8 @@ describe("入力欄と∨・トグルの要素（2026-12-23 本人指示で全�
     expect(row.indexOf("{value}")).toBeLessThan(row.indexOf("<ChevronDown"));
     expect(row).not.toContain("break-all");
   });
-  it("Select・PickField・DatePicker・MultiPickRow のボタンは FIELD_PICK と PickRowText で、小さい形（size）は無い", () => {
-    for (const name of ["Select", "PickField", "DatePicker", "MultiPickRow"]) {
+  it("Select・PickField・DatePicker のボタンは FIELD_PICK と PickRowText で、小さい形（size）は無い", () => {
+    for (const name of ["Select", "PickField", "DatePicker"]) {
       const body = fnBody(kit, name);
       expect(body, name).toMatch(/className=\{(cx\(|hideValue \? FIELD_PICK_COMPACT : )?FIELD_PICK\b/);
       expect(body, name).toContain("<PickRowText ");

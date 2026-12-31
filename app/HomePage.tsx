@@ -4,7 +4,7 @@ import { useRef, useState, useEffect } from "react";
 import { useMailApp } from "./hooks/useMailApp";
 import { ReloginScreen } from "./components/ReloginScreen";
 import { AutoReload } from "./components/AutoReload";
-import { parseReloginFlag, RELOGIN_FLAG_KEY, type ReloginReason } from "./lib/relogin";
+import { isLoginErrorSearch, LOGIN_ERROR_PARAM, parseReloginFlag, RELOGIN_FLAG_KEY, type LoginScreenReason } from "./lib/relogin";
 import { ChatList } from "./components/ChatList";
 import { NavBar } from "./components/NavBar";
 import { useUiVariant } from "./hooks/useUiVariant";
@@ -29,9 +29,19 @@ export default function Home() {
   // ログイン切れで読み込み直したときの印（useMailApp.ts の requestRelogin）。ログイン画面で「再ログインが必要です」と案内する。ログインできたら消す
   // （最初の描画はログインの確かめ中＝「読み込み中」なので、サーバーの描画とずれない）
   // ログインできたら印は覚えている分も消す（あとでログアウトしたとき、ログイン切れでないのに「再ログインが必要です」を出さない）
-  const [reloginFlag, setReloginFlag] = useState<ReloginReason | null>(() => {
-    try { return typeof window === "undefined" ? null : parseReloginFlag(sessionStorage.getItem(RELOGIN_FLAG_KEY)); } catch { return null; }
+  // ログインに失敗して Auth.js から /?error=… で戻ったときは「ログインに失敗しました」（auth.ts の pages）
+  const [reloginFlag, setReloginFlag] = useState<LoginScreenReason | null>(() => {
+    if (typeof window === "undefined") return null;
+    if (isLoginErrorSearch(window.location.search)) return "failed";
+    try { return parseReloginFlag(sessionStorage.getItem(RELOGIN_FLAG_KEY)); } catch { return null; }
   });
+  // 読み込み直しで同じ文を出し続けないよう、URL の印は外す
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has(LOGIN_ERROR_PARAM)) return;
+    url.searchParams.delete(LOGIN_ERROR_PARAM);
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, []);
   const signedIn = !!auth.session && auth.session.error !== "RefreshAccessTokenError";
   if (signedIn && reloginFlag) setReloginFlag(null);
   useEffect(() => {
@@ -194,7 +204,7 @@ export default function Home() {
   return (
     <Sheet page z="z-[90]" label="確認" onClose={dismiss}>
         {d.kind === "confirm" ? (
-          <SheetPage title={d.title ?? "確認"} onClose={dismiss}
+          <SheetPage title={d.title} onClose={dismiss}
             footer={
               <SheetFooter>
                 <Button variant="ghost" onClick={() => { close(); d.onCancel?.(); }}>キャンセル</Button>

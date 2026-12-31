@@ -66,8 +66,8 @@ export function SenderRadioList({ accounts, choices, value, onPick, aliasTags, o
 // アカウントのメインアドレスの下に、ほかの行と同じ大きさのラジオボタンと入力欄を置く。入力欄は「ローカル部+」と「@ドメイン」が固定で、
 // 打てるのはタグ（英数字と . _ -）だけ。打ち始めたらラジオボタンを選ぶ（active）。ログイン中のアカウントの主アドレスのプラスエイリアスだけ作れる
 // disabled は sendAs（エイリアス）の読み込み中。登録済みのエイリアスが選択肢に出る前に手で指定させない
-export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onSubmit, submitLabel, noRadio }: {
-  account: string; tag: string; onTag: (tag: string) => void; active: boolean; disabled?: boolean; error?: string | null; onSubmit?: () => void; submitLabel?: string; noRadio?: boolean;
+export function PlusAliasRow({ account, tag, onTag, active, disabled, error, noRadio }: {
+  account: string; tag: string; onTag: (tag: string) => void; active: boolean; disabled?: boolean; error?: string | null; noRadio?: boolean;
 }) {
   const marks = useChoiceMarks();
   const parts = plusAliasParts(account);
@@ -92,12 +92,10 @@ export function PlusAliasRow({ account, tag, onTag, active, disabled, error, onS
             maxLength={parts.maxTag}
             placeholder="タグ"
             onChange={(e) => onTag(sanitizePlusTag(e.target.value, parts.maxTag))}
-            onKeyDown={(e) => { if (onSubmit && e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onSubmit(); } }}
             className={`${FIELD_BOX_INPUT} min-w-[3rem]`}
           />
           <span className="min-w-0 max-w-full break-all text-muted">{parts.suffix}</span>
         </div>
-        {onSubmit && <button type="button" onClick={onSubmit} disabled={disabled || !tag} className="text-xs font-bold px-3 py-1 rounded bg-primary text-white hover:bg-primary-strong disabled:bg-control disabled:text-muted flex-shrink-0">{submitLabel || "指定"}</button>}
       </div>
       {error && <div className={`${FIELD_ERROR} ${noRadio ? "" : marks ? CHOICE_NOTE : "px-3"}`}>{error}</div>}
     </div>

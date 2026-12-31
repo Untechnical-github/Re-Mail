@@ -27,22 +27,22 @@ export function overTotalBytes(current: number, add: number): boolean {
   return current + add > COMPOSE_LIMITS.maxTotalBytes;
 }
 
-// 純正 Gmail（日本語）のフォントの候補。face は純正が送る HTML の値
-export const GMAIL_FONTS: { label: string; face: string }[] = [
-  { label: "Ｐゴシック", face: "ms pgothic, sans-serif" },
-  { label: "Ｐ明朝", face: "ms pmincho, sans-serif" },
-  { label: "ゴシック", face: "ms gothic, monospace" },
-  { label: "Sans Serif", face: "arial, sans-serif" },
-  { label: "Serif", face: "times new roman, serif" },
-  { label: "固定幅", face: "monospace" },
-  { label: "幅広", face: "arial black, sans-serif" },
-  { label: "幅狭", face: "arial narrow, sans-serif" },
-  { label: "Comic Sans MS", face: "comic sans ms, sans-serif" },
-  { label: "Garamond", face: "garamond, times new roman, serif" },
-  { label: "Georgia", face: "georgia, serif" },
-  { label: "Tahoma", face: "tahoma, sans-serif" },
-  { label: "Trebuchet MS", face: "trebuchet ms, sans-serif" },
-  { label: "Verdana", face: "verdana, sans-serif" },
+// 純正 Gmail（日本語）のフォントの候補。face は純正が送る HTML の値（行末は純正の画面での名前）
+export const GMAIL_FONTS: { face: string }[] = [
+  { face: "ms pgothic, sans-serif" }, // Ｐゴシック
+  { face: "ms pmincho, sans-serif" }, // Ｐ明朝
+  { face: "ms gothic, monospace" }, // ゴシック
+  { face: "arial, sans-serif" }, // Sans Serif
+  { face: "times new roman, serif" }, // Serif
+  { face: "monospace" }, // 固定幅
+  { face: "arial black, sans-serif" }, // 幅広
+  { face: "arial narrow, sans-serif" }, // 幅狭
+  { face: "comic sans ms, sans-serif" }, // Comic Sans MS
+  { face: "garamond, times new roman, serif" }, // Garamond
+  { face: "georgia, serif" }, // Georgia
+  { face: "tahoma, sans-serif" }, // Tahoma
+  { face: "trebuchet ms, sans-serif" }, // Trebuchet MS
+  { face: "verdana, sans-serif" }, // Verdana
 ];
 // 純正が作る形
 export const INDENT_STYLE = "margin:0 0 0 40px;border:none;padding:0px";

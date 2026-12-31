@@ -94,10 +94,6 @@ export function archiveFailMessage(mode: "archive" | "unarchive", n: number): st
   return mailFailMessage(mode === "archive" ? "アーカイブ" : "アーカイブ解除", n);
 }
 
-export function moveFailMessage(n: number): string {
-  return mailFailMessage("移動", n);
-}
-
 // スター・重要・ラベルの付け外しの失敗の文（n＝この回の再試行の対象のメールの件数。undefined は件数が分からないとき［集められなかった分］で、件数なし。2026-12-30 本人指示）
 // スターだけ・重要だけ：付けるだけ→「スターを付けられませんでした」、外すだけ→「スターを外せませんでした」、混在→「ラベルの編集に失敗しました」。それ以外（通常ラベル・スターと重要の混在など）は付け外し問わず「ラベルの編集に失敗しました」
 export function labelFailMessage(change: LabelChange, n?: number): string {

@@ -60,10 +60,6 @@ describe("∨の選択肢と日付選択の出し方", () => {
     expect(fnBody("Select")).toMatch(/open && modal && <OptionSheet/);
   });
   it("複数選択の∨（検索のアドレス、タブの受け取ったアドレス）も、行の中に開かず body 直下のモーダルの上のモーダルにする", () => {
-    const body = fnBody("MultiPickRow");
-    expect(body).toMatch(/<Sheet [^>]*\bportal\b/);
-    expect(body).toMatch(/<SheetHeader title=\{label\} onClose=\{close\}/);
-    expect(body).not.toContain("useSubSheetNav");
     const search = readFileSync("app/components/modals/SearchModal.tsx", "utf8");
     // 検索のアドレス・タブなどは 2026-12-16 から見出しの下の∨（PickField。同じモーダルの上のモーダル）
     expect(search).toContain('<PickField label="アドレス"');

@@ -25,7 +25,7 @@ const statusOf = (r: ApiResult): ContactGroupsStatus =>
 // 失敗の文（次の行動を添える）
 // 読み込みの失敗の文（取り直しても読めなかったとき）。ログイン切れ・権限なしは空（ログイン画面で案内する）
 const loadFailureMessage = (r: ApiResult, target: string): string =>
-  r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING") ? failureMessage(r, "読み込み") : loadFailed(target);
+  r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING") ? "" : loadFailed(target);
 // もう一度行っても同じ結果になる失敗か（API が無効・名前が重なる・使えない名前・ラベルが無い・人数の上限）
 const retryableFailure = (r: ApiResult): boolean =>
   !["API_DISABLED", "CONFLICT", "INVALID_NAME", "NOT_FOUND", "TOO_MANY"].includes(String(r.data?.error ?? ""));

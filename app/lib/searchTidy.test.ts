@@ -41,9 +41,9 @@ describe("2. 左下のキャンセル・戻るの廃止（× ／ ← と重な�
       expect(read(`app/components/modals/${f}.tsx`)).not.toContain("SheetFooter onCancel");
     }
   });
-  it("MultiPickRow（アドレスの選択など）は × と右下の「決定」だけ", () => {
+  it("PickField（アドレスの選択など）は × と右下の「決定」だけ", () => {
     const kit = read("app/components/kit.tsx");
-    const row = kit.slice(kit.indexOf("export function MultiPickRow"), kit.indexOf("// ---- 選択（ドロップダウンの代わり"));
+    const row = kit.slice(kit.indexOf("export function PickField"), kit.indexOf("// ---- 選択（ドロップダウンの代わり"));
     expect(row).toContain("<SheetFooter><Button");
     expect(row).not.toContain("キャンセル");
   });

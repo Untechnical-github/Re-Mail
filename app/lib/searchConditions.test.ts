@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import type { Email } from "../types/email";
 import { messageMatchesFilter, datePresetRange, attachmentKindOf, otherParticipantCount, setNeedsHeaderInfo, criteriaNeedsContent, normalizeDomain, type ConditionSet } from "./filterMatch";
-import { searchAdvanced, sanitizeConditionSet, emailsNeedingBodyForAdvanced, cleanConditionSet, matchesBoxes, sameBoxes, summarizeAdvanced } from "./advancedConditions";
+import { searchAdvanced, sanitizeConditionSet, emailsNeedingBodyForAdvanced, cleanConditionSet, matchesBoxes, sameBoxes, summarizeAdvancedSet } from "./advancedConditions";
 import { searchAddressOptions, accountsForAddresses, matchesSelectedAddress } from "./searchMarks";
 import { unsupportedConditions } from "./gmailFilters";
 import { hasCalendarPart, parseMessageLite, hasHttpAnchor, containsUrl } from "./messageParse";
@@ -150,7 +150,7 @@ describe("カテゴリ・リンク・差出人のドメイン・場所", () => {
     expect(sanitizeConditionSet({ ...set, fromDomain: "@Example.com" })).toEqual(set);
     expect(sanitizeConditionSet({ category: "x", fromDomain: "a b" })).toBeNull();
     expect(unsupportedConditions(set)).toContain("リンク");
-    expect(summarizeAdvanced({ conditionSets: [{ ...set, boxes: ["trash"] }] })).toBe("カテゴリ: ソーシャル、差出人のドメインが「example.com」、リンクなし、場所: ゴミ箱");
+    expect(summarizeAdvancedSet({ ...set, boxes: ["trash"] })).toBe("カテゴリ: ソーシャル、差出人のドメインが「example.com」、リンクなし、場所: ゴミ箱");
   });
   it("場所は何も選ばなければすべて", () => {
     expect(matchesBoxes("trash", [])).toBe(true);

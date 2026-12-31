@@ -4,10 +4,10 @@
 import { signIn } from "next-auth/react";
 import { Button, Logo } from "./kit";
 import { reloginForScope } from "./modals/shared";
-import { reloginMessage, type ReloginReason } from "../lib/relogin";
+import { reloginMessage, type LoginScreenReason } from "../lib/relogin";
 
 export function ReloginScreen({ reason, account, sessionEmail, onBack }: {
-  reason: ReloginReason | null;
+  reason: LoginScreenReason | null;
   // 重ねて出すときのアカウント（無ければログインのセッションのログイン）
   account?: string;
   sessionEmail?: string;

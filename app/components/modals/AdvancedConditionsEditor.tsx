@@ -1,8 +1,6 @@
 import type { ReactNode, RefObject } from "react";
 import { CheckList, CollapsibleSection, DatePicker, FIELD_INPUT, FIELD_SHAPE, IconButton, PickField, RadioGroup, SettingsGroup, SettingsRow } from "../kit";
 import { ACTION_BAR_ICON, TrashIcon } from "../ui";
-import type { TextField, TextRule } from "../../lib/filterMatch";
-import { TEXT_FIELD_LABELS } from "../../lib/filterSummary";
 import { ADVANCED_BOX_LABELS, placeChoices, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, parseRangeInput, dropInvertedEnd, type NumberRange, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, summarizeAdvancedSet, type AdvancedSet } from "../../lib/advancedConditions";
 import { SEARCH_TARGET_LABELS, searchTargetChoices, SEARCH_MODE_LABELS, type SearchMode, type SearchTarget } from "../../lib/searchRun";
 import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
@@ -15,64 +13,6 @@ import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
 type ThreeWay = "any" | "yes" | "no";
 const toThree = (v: boolean | undefined): ThreeWay => (v === undefined ? "any" : v ? "yes" : "no");
 const fromThree = (v: ThreeWay): boolean | undefined => (v === "any" ? undefined : v === "yes");
-// キーワードの欄と、その下の対象・含む／含まないの選択（フィルター・タブのテキスト条件。README §14.7）。
-// 欄の右には呼ぶ側のボタン（テキスト条件なら削除）を置く。欄は高さ48px・文字16px、選択も同じ高さ
-export function KeywordFields<F extends string>({ keyword, onKeyword, field, onField, fieldOptions, mode, onMode, trailing, inputRef, onEnter, className }: {
-  keyword: string; onKeyword: (v: string) => void;
-  field: F; onField: (v: F) => void; fieldOptions: readonly { value: F; label: string }[];
-  mode: "contains" | "not_contains"; onMode: (v: "contains" | "not_contains") => void;
-  trailing?: ReactNode; inputRef?: RefObject<HTMLInputElement | null>; onEnter?: () => void; className?: string;
-}) {
-  return (
-    <div className={className}>
-      <div className="flex items-center gap-2">
-        <input ref={inputRef} type="text" value={keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => onKeyword(e.target.value)}
-          onKeyDown={onEnter ? (e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } } : undefined}
-          placeholder="キーワード" aria-label="キーワード" className={`${FIELD_INPUT} flex-1`} />
-        {trailing}
-      </div>
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        <PickField label="対象" value={fieldOptions.find(o => o.value === field)?.label || field}>
-          {(close) => <RadioGroup label="対象" value={field} options={fieldOptions} onChange={(v) => { onField(v); close(); }} />}
-        </PickField>
-        <PickField label="含む／含まない" value={mode === "contains" ? "含む" : "含まない"}>
-          {(close) => <RadioGroup label="含む／含まない" value={mode} options={[{ value: "contains", label: "含む" }, { value: "not_contains", label: "含まない" }]} onChange={(v) => { onMode(v); close(); }} />}
-        </PickField>
-      </div>
-    </div>
-  );
-}
-
-// テキスト条件の行（キーワード・対象・含む／含まない・削除）。フィルター・タブで同じ部品（検索のキーワードの欄は 2026-12-16 から SearchModal で∨の複数選択）
-export function TextRulesEditor({ rules, onChange, fieldOptions, title = "テキスト条件" }: {
-  rules: TextRule[]; onChange: (r: TextRule[]) => void;
-  // その行で選べる対象（以前の項目のまま開いた語は、その項目も選べるようにする）
-  fieldOptions?: (current: TextField) => TextField[];
-  title?: string;
-}) {
-  const fields = fieldOptions ?? (() => Object.keys(TEXT_FIELD_LABELS) as TextField[]);
-  const update = (i: number, u: Partial<TextRule>) => onChange(rules.map((r, j) => (j === i ? { ...r, ...u } : r)));
-  return (
-    <div>
-      <div className="mb-1.5">
-        <span className="text-xs font-bold text-muted">{title}</span>
-      </div>
-      <div className="space-y-3">
-        {rules.map((rule, i) => (
-          <KeywordFields key={i} keyword={rule.keyword} onKeyword={(keyword) => update(i, { keyword })}
-            field={rule.field} onField={(field) => update(i, { field })} fieldOptions={fields(rule.field).map(f => ({ value: f, label: TEXT_FIELD_LABELS[f] }))}
-            mode={rule.mode} onMode={(mode) => update(i, { mode })}
-            trailing={
-              <button type="button" aria-label="この条件を削除" title="この条件を削除" onClick={() => onChange(rules.filter((_, j) => j !== i))}
-                className="w-11 h-11 inline-flex items-center justify-center rounded-full text-faint hover:text-fg hover:bg-hover flex-shrink-0">
-                <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 5l10 10M15 5L5 15" /></svg>
-              </button>} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
 // 数字だけの入力欄の下限・上限（検索の宛先の人数。2026-12-16）。空の欄は既定値（下限0・上限 limit）として扱い、placeholder に出す。
 // 数字以外は受け付けず、limit を超えた入力は limit に丸める（lib/advancedConditions.ts の parseRangeInput）。欄を離れたとき下限が上限を超えていたら、直前まで入力していた方を捨てる（知らせは出さない。2026-12-27 本人指示）
 function NumberRangeField({ label, limit, value, onChange }: { label: string; limit: number; value: NumberRange | undefined; onChange: (v: NumberRange | undefined) => void }) {

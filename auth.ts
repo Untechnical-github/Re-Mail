@@ -9,6 +9,8 @@ import { GOOGLE_OAUTH_SCOPE } from "./app/lib/googleScopes";
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   trustHost: true,
+  // ログインの失敗で Auth.js の英語のエラー画面・ログイン画面を出さず、トップ（/?error=…）に戻してログイン画面に「ログインに失敗しました」だけ出す（lib/relogin.ts）
+  pages: { signIn: "/", error: "/" },
   secret: process.env.AUTH_SECRET,
   session: {
     strategy: "jwt",

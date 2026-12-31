@@ -5,11 +5,6 @@ export type UiVariant = "original" | "new";
 
 export const UI_VARIANT_STORAGE_KEY = "remail_ui_variant";
 
-export const UI_VARIANT_CHOICES: readonly { value: UiVariant; label: string }[] = [
-  { value: "original", label: "もともとのUI" },
-  { value: "new", label: "新しいUI" },
-];
-
 // 保存が無い・壊れた値のときは新しいUI（選べばもともとのUIに戻せる）
 export function parseUiVariant(v: string | null | undefined): UiVariant {
   return v === "original" ? "original" : "new";

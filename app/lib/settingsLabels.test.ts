@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BOX_DISPLAY_LABELS } from "./visibleBoxes";
-import { HIDEABLE_TAB_LABELS } from "./customTabs";
 import { BUILTIN_SEARCH_TABS } from "./searchTab";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
@@ -25,7 +24,6 @@ describe("設定画面（2026-12-22 16:24）", () => {
     expect(tabs).toContain('{ key: "starred", label: "スター", hideable');
     expect(s).toContain('<SheetPage title="上段のタブバー"');
     expect(s).toContain('<SheetPage title="下段のタブバー"');
-    expect(HIDEABLE_TAB_LABELS.starred).toBe("スター");
     expect(BUILTIN_SEARCH_TABS.find(([v]) => v === "starred")?.[1]).toBe("スター");
     expect(read("app/components/ChatList.tsx")).toContain('["starred", "スター"]');
   });

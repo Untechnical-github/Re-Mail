@@ -430,7 +430,7 @@ export const FIELD_INPUT = `w-full ${FIELD_SHAPE}`;
 export const FIELD_BOX = `${FIELD_BASE} flex items-center focus-within:ring-2 focus-within:ring-primary`;
 export const FIELD_BOX_INPUT = "flex-1 min-w-0 bg-transparent text-fg-2 focus:outline-none";
 // ∨・トグルの要素は設定画面の行の形（2026-12-23 本人指示で全画面を統一。例外なし）：カード（ROW_CARD）と、行の高さ56px・横の余白（ROW_SIZE。設定画面の行 ROW_BODY も同じ数値）。
-// FIELD_PICK は選択肢を選ぶ∨の欄（Select・PickField・DatePicker・MultiPickRow・送信スペースの差出人・宛先・返信元。幅を決めない形だけは FIELD_PICK_SHAPE。中身は PickRowText）
+// FIELD_PICK は選択肢を選ぶ∨の欄（Select・PickField・DatePicker・送信スペースの差出人・宛先・返信元。幅を決めない形だけは FIELD_PICK_SHAPE。中身は PickRowText）
 export const ROW_CARD = "bg-surface rounded-card border border-line";
 const ROW_SIZE = "min-h-[56px] px-4";
 // ∨・トグルの行の押したときの反応と文字（設定画面の行・∨の欄・折りたたみの見出しで共通。項目名 ROW_TITLE、値 ROW_VALUE）
@@ -561,33 +561,7 @@ export function OptionSheet<T extends string>({ onClose, label, options, value, 
 }
 const MAX_OPTION_SEARCH_INPUT = 60;
 
-// ---- 複数選択の∨の行（検索のアドレス・ラベル、タブの受け取ったアドレス）。押すと「モーダルの上のモーダル」で選ぶ ----
-// × と「決定」はこのモーダルだけを閉じる（下の設定・検索は閉じない）。選ぶとすぐ反映する（保存形式・意味は呼び出し側のまま）
-export function MultiPickRow({ label, value, children }: { label: string; value: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const close = useCallback(() => { setOpen(false); buttonRef.current?.focus(); }, []);
-  useBackCloses(open, close, !!useContext(SheetNavContext));
-  return (
-    <>
-      <button ref={buttonRef} type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
-        className={FIELD_PICK}>
-        <PickRowText label={label} value={value} />
-      </button>
-      {open && (
-        <Sheet onClose={close} label={label} z="z-[95]" page portal>
-          <SheetHeader title={label} onClose={close} />
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">
-            {children}
-          </div>
-          <SheetFooter><Button variant="primary" onClick={close}>決定</Button></SheetFooter>
-        </Sheet>
-      )}
-    </>
-  );
-}
-
-// ---- 項目名と∨[値] の選択（検索の条件。2026-12-16）。設定画面の行のように項目名を左・値を右に出し（2026-12-23 本人指示）、押すと MultiPickRow と同じ「モーダルの上のモーダル」で選ぶ ----
+// ---- 項目名と∨[値] の選択（検索の条件。2026-12-16）。設定画面の行のように項目名を左・値を右に出し（2026-12-23 本人指示）、押すと「モーダルの上のモーダル」で選ぶ ----
 // × と「決定」はこのモーダルだけを閉じる（下の検索は閉じない）。選ぶとすぐ反映する。children に関数を渡すと閉じる関数を受け取り、下の「決定」は出さない（入力欄の無いラジオは選ぶと閉じる）。通常の要素を渡すと「決定」を出す（チェックボックス・入力欄を含むもの）。
 // ∨の欄は設定画面の行の形（FIELD_PICK）。hideValue は欄に値を出さず項目名と∨だけにする（値は選ぶモーダルの中で見せる。読み上げの名前には値を残す）
 export function PickField({ label, value, children, className, hideValue }: {
@@ -878,29 +852,28 @@ export function ToggleCard({ className, ...row }: RowBase & { checked: boolean; 
   return <div className={cx(ROW_CARD, "overflow-hidden", className)}><ToggleRow {...row} /></div>;
 }
 // 選ぶ行（右に今の値。押すと選択肢のシート＝新たにモーダルが出るので右端は ∨。searchable なら検索できる）
-export function SelectRow<T extends string>({ icon, title, desc, value, options, onChange, label, disabled, searchable, className }: RowBase & { value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label?: string; searchable?: boolean }) {
+export function SelectRow<T extends string>({ icon, title, desc, value, options, onChange, label, disabled, searchable, className }: Omit<RowBase, "title"> & { title: string; value: T; options: readonly ChoiceOption<T>[]; onChange: (v: T) => void; label?: string; searchable?: boolean }) {
   const [open, setOpen] = useState(false);
   const current = options.find(o => o.value === value);
   return (
     <>
       <SettingsRow icon={icon} title={title} desc={desc} value={current?.label ?? ""} disabled={disabled} className={className} indicator="modal" onClick={() => setOpen(true)} />
-      {open && <OptionSheet label={label ?? (typeof title === "string" ? title : "選択")} options={options} value={value} onChange={onChange} onClose={() => setOpen(false)} searchable={searchable} />}
+      {open && <OptionSheet label={label ?? title} options={options} value={value} onChange={onChange} onClose={() => setOpen(false)} searchable={searchable} />}
     </>
   );
 }
 
-// 複数選べる行（右に選んでいるものを並べ、押すと MultiPickRow と同じ「モーダルの上のモーダル」でチェックボックスを選ぶ。新たにモーダルが出るので右端は ∨）。
+// 複数選べる行（右に選んでいるものを並べ、押すと PickField と同じ「モーダルの上のモーダル」でチェックボックスを選ぶ。新たにモーダルが出るので右端は ∨）。
 // 1つだけ選ぶものは SelectRow（ラジオ）。「両方」「なし」の選択肢は作らず、それぞれを選ぶ（2026-12-21 本人指示）。選ぶとすぐ反映し、× と「決定」はこのモーダルだけを閉じる
 // lead は行の左に置く、∨とは別に押せる部品（リセットの画面の「全部選ぶ」チェックボックス。2026-12-22）。行のボタンの外に並べる（ボタンを入れ子にしない）。
 // onAll は選択の行の印を出さない設定のとき、lead の代わりにモーダルの先頭に出す「すべて選ぶ」の行（リセットの画面。2026-12-23）
-export function SettingsMultiRow<T extends string>({ icon, title, desc, options, picked, onToggle, label, emptyText = "なし", disabled, className, lead, onAll, choice }: RowBase & {
-  options: readonly { value: T; label: string }[]; picked: readonly T[]; onToggle: (v: T) => void; label?: string; emptyText?: string; lead?: ReactNode; onAll?: (on: boolean) => void; choice?: boolean;
+export function SettingsMultiRow<T extends string>({ icon, title, desc, options, picked, onToggle, label, emptyText, disabled, className, lead, onAll, choice }: RowBase & {
+  options: readonly { value: T; label: string }[]; picked: readonly T[]; onToggle: (v: T) => void; label: string; emptyText: string; lead?: ReactNode; onAll?: (on: boolean) => void; choice?: boolean;
 }) {
   const marks = useChoiceMarks();
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   useBackCloses(open, close, !!useContext(SheetNavContext));
-  const name = label ?? (typeof title === "string" ? title : "選択");
   const value = options.filter(o => picked.includes(o.value)).map(o => o.label).join("・") || emptyText;
   return (
     <>
@@ -911,8 +884,8 @@ export function SettingsMultiRow<T extends string>({ icon, title, desc, options,
         </div>
       ) : <SettingsRow icon={icon} title={title} desc={desc} value={value} disabled={disabled} className={className} indicator="modal" choice={choice} onClick={() => setOpen(true)} />}
       {open && (
-        <Sheet onClose={close} label={name} z="z-[95]" page portal>
-          <SheetHeader title={name} onClose={close} />
+        <Sheet onClose={close} label={label} z="z-[95]" page portal>
+          <SheetHeader title={label} onClose={close} />
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">
             {onAll && !marks && (() => {
               const n = options.filter(o => picked.includes(o.value)).length;
@@ -924,7 +897,7 @@ export function SettingsMultiRow<T extends string>({ icon, title, desc, options,
                 </button>
               );
             })()}
-            <CheckList label={name} options={options} picked={picked} onToggle={onToggle} allowEmpty />
+            <CheckList label={label} options={options} picked={picked} onToggle={onToggle} allowEmpty />
           </div>
           <SheetFooter><Button variant="primary" onClick={close}>決定</Button></SheetFooter>
         </Sheet>

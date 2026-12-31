@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { isChatArchiveRule, archivedRoomsOf, archivedRoomsFromFilters,
-  EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, chatMoveResultToast, archiveFailMessage, moveFailMessage, mailFailMessage, labelFailMessage } from "./chatArchive";
+  EMPTY_CHAT_MOVE_RESULT, addChatMoveResult, chatMoveResultToast, archiveFailMessage, mailFailMessage, labelFailMessage } from "./chatArchive";
 import { asLocalKey, encodeRoomKey, type RoomKeyStr } from "./roomKey";
 import type { ChatConfig } from "../types/mail";
 
@@ -88,10 +88,10 @@ describe("archiveFailMessage", () => {
   });
 });
 
-describe("moveFailMessage", () => {
+describe("mailFailMessage（移動）", () => {
   it("件数入りの形", () => {
-    expect(moveFailMessage(1)).toBe("1件のメールの移動に失敗しました");
-    expect(moveFailMessage(1000)).toBe("1000件のメールの移動に失敗しました");
+    expect(mailFailMessage("移動", 1)).toBe("1件のメールの移動に失敗しました");
+    expect(mailFailMessage("移動", 1000)).toBe("1000件のメールの移動に失敗しました");
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Email } from "../types/email";
-import { EMPTY_ADVANCED, hasAdvanced, emailMatchesAdvanced, advancedNeedsContent, emailsNeedingBodyForAdvanced, sanitizeAdvanced, summarizeAdvanced, sanitizeAdvancedSet, cleanConditionSet, type AdvancedCriteria } from "./advancedConditions";
+import { EMPTY_ADVANCED, hasAdvanced, emailMatchesAdvanced, advancedNeedsContent, emailsNeedingBodyForAdvanced, sanitizeAdvanced, summarizeAdvancedSet, sanitizeAdvancedSet, cleanConditionSet, type AdvancedCriteria } from "./advancedConditions";
 import { messageMatchesFilter, type ConditionSet, type FindBarBoxKey, type OwnMatchContext } from "./filterMatch";
 import { sanitizeCustomTabs, addCustomTab, updateCustomTab, emailMatchesTab, customTabName } from "./customTabs";
 
@@ -71,8 +71,8 @@ describe("詳細条件の判定（以前の独自フィルターの条件を検�
     expect(c.conditionSets.length).toBeLessThanOrEqual(10);
     expect(c.conditionSets.every(s => s.boxes?.join() === "inbox" && s.ownAddresses?.join() === "me@example.com")).toBe(true);
     expect(sanitizeAdvanced(null)).toEqual({ conditionSets: [] });
-    expect(summarizeAdvanced({ conditionSets: [{ isUnread: true, boxes: ["inbox"] }] })).toBe("未読、場所: 受信箱");
-    expect(summarizeAdvanced({ conditionSets: [{ boxes: ["inbox"] }, { isUnread: true, ownAddresses: ["me+a@example.com"] }] })).toBe("場所: 受信箱 ／ または ／ 未読、受け取り: me+a@example.com");
+    expect(summarizeAdvancedSet({ isUnread: true, boxes: ["inbox"] })).toBe("未読、場所: 受信箱");
+    expect(summarizeAdvancedSet({ isUnread: true, ownAddresses: ["me+a@example.com"] })).toBe("未読、受け取り: me+a@example.com");
   });
 });
 
@@ -90,7 +90,7 @@ describe("タブの条件の移行（以前に保存したタブも読める）"
       { id: "size0002", conditionSets: [{ size: { comparison: "smaller", bytes: 1024 } }] },
     ]);
     expect(tabs).toEqual([{ id: "size0001", conditionSets: [{ isUnread: true }] }]);
-    expect(summarizeAdvanced({ conditionSets: [{ isUnread: true, size: { comparison: "larger", bytes: 1024 } } as never] })).toBe("未読");
+    expect(summarizeAdvancedSet({ isUnread: true, size: { comparison: "larger", bytes: 1024 } } as never)).toBe("未読");
     expect(cleanConditionSet({ size: { comparison: "larger", bytes: 1024 } } as never)).toBeNull();
   });
   it("詳細条件（方向・期間・場所・受け取ったアドレス）を保存・読み戻せる。場所だけの条件セットのタブを作れる", () => {
