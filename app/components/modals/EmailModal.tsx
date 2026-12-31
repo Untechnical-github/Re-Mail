@@ -13,7 +13,9 @@ import { LOCKED_VIEWPORT_CONTENT, restoredViewportContent } from "../../lib/view
 
 type Point = { x: number; y: number };
 // 本文の iframe のパン・ピンチズーム（座標は iframe の中の座標）。iframe を読み込むたびに作り直す
-type BodyGestures = { start: (pts: Point[]) => void; move: (pts: Point[]) => void; end: (pts: Point[]) => void; tap: (pt: Point) => void };
+type BodyGestures = { start: (pts: Point[]) => void; move: (pts: Point[]) => void; end: (pts: Point[]) => void; tap: (pt: Point) => void; select: (pt: Point) => void };
+// 長押しとみなす時間（動かさずにこの時間たつと、その位置の語・画像を選ぶ）
+const LONG_PRESS_MS = 500;
 // 指を動かしたとみなす距離（これ以下で離したらタップ＝リンクを開く）
 const TAP_SLOP_PX = 8;
 
@@ -30,6 +32,8 @@ export function EmailModal({ app }: { app: MailAppHook }) {
   // 外の文書へ連鎖して背景がスクロールしていた。層は touch-action:none なので、ブラウザのスクロール・拡大も起きない
   const touchLayer = !app.state.hasMouse;
   const tapRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const pressTimerRef = useRef<number | null>(null);
+  const clearPress = () => { if (pressTimerRef.current !== null) { window.clearTimeout(pressTimerRef.current); pressTimerRef.current = null; } };
   // 「画像を表示」を押したメールの ID。メールごとに押す（設定として覚えない）。別のメールを開けば元に戻る
   const [remoteAllowedFor, setRemoteAllowedFor] = useState<string | null>(null);
 
@@ -60,7 +64,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
   }, [emailModal]);
 
   // アンマウント時のクリーンアップ
-  useEffect(() => { return () => { cleanupRef.current?.(); }; }, []);
+  useEffect(() => { return () => { cleanupRef.current?.(); clearPress(); }; }, []);
 
   const onIframeLoad = useCallback(() => {
     if (cleanupRef.current) { cleanupRef.current(); cleanupRef.current = null; }
@@ -173,36 +177,6 @@ export function EmailModal({ app }: { app: MailAppHook }) {
       }
     };
 
-    // マウスドラッグ（iframe 外に出ても追跡できるよう window に登録）
-    let isDragging = false, iframeOffsetX = 0, iframeOffsetY = 0;
-    let dragStartX = 0, dragStartY = 0, dragStartSX = 0, dragStartSY = 0;
-
-    const onMouseDown = (e: MouseEvent) => {
-      if (e.button !== 0) return;
-      stopMomentum();
-      const r = iframe.getBoundingClientRect();
-      iframeOffsetX = r.left; iframeOffsetY = r.top;
-      isDragging = true;
-      dragStartX = e.clientX; dragStartY = e.clientY; // iframe 座標系
-      dragStartSX = state.x; dragStartSY = state.y;
-      htmlEl.style.cursor = 'grabbing';
-    };
-    const onWinMouseMove = (e: MouseEvent) => {
-      if (!isDragging) return;
-      // ボタンが離されていたらドラッグ終了（iframe 内 mouseup は window に伝播しないため）
-      if (!(e.buttons & 1)) { isDragging = false; htmlEl.style.cursor = ''; return; }
-      // parent 座標 → iframe 座標に変換してデルタを計算
-      state.x = dragStartSX + (e.clientX - iframeOffsetX) - dragStartX;
-      state.y = dragStartSY + (e.clientY - iframeOffsetY) - dragStartY;
-      clamp();
-      updateTransform();
-    };
-    const onWinMouseUp = () => {
-      if (!isDragging) return;
-      isDragging = false;
-      htmlEl.style.cursor = '';
-    };
-
     // タッチ: 1本指パン・2本指ピンチズーム
     const getDist = (t: Point[]) => {
       const dx = t[0].x - t[1].x, dy = t[0].y - t[1].y;
@@ -288,12 +262,32 @@ export function EmailModal({ app }: { app: MailAppHook }) {
 
     // 重ねた層をタップしたとき：その位置のリンクを開く（iframe の中のリンクと同じく新しいタブ。http(s)・mailto・tel だけ）
     const tap = (pt: Point) => {
+      doc.getSelection()?.removeAllRanges();
       const link = doc.elementFromPoint(pt.x, pt.y)?.closest("a[href]");
       const raw = (link as HTMLAnchorElement | null | undefined)?.href;
       const href = typeof raw === "string" ? raw : "";
       if (/^(https?:|mailto:|tel:)/i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
     };
-    gesturesRef.current = { start: touchStart, move: touchMove, end: touchEnd, tap };
+    // 重ねた層の長押し：その位置の語（画像なら画像）を選ぶ。層が指を受けるので、ブラウザの長押し選択は起きないため
+    const select = (pt: Point) => {
+      const sel = doc.getSelection();
+      if (!sel) return;
+      const el = doc.elementFromPoint(pt.x, pt.y);
+      if (el instanceof HTMLImageElement) {
+        const r = doc.createRange();
+        r.selectNode(el);
+        sel.removeAllRanges();
+        sel.addRange(r);
+        return;
+      }
+      const caret = doc.caretRangeFromPoint?.(pt.x, pt.y);
+      if (!caret) return;
+      sel.removeAllRanges();
+      sel.addRange(caret);
+      sel.modify("move", "backward", "word");
+      sel.modify("extend", "forward", "word");
+    };
+    gesturesRef.current = { start: touchStart, move: touchMove, end: touchEnd, tap, select };
 
     // iframe の中のタッチ（マウスもある端末。動く環境では preventDefault でページのスクロール・拡大を止める）
     const pointsOf = (t: TouchList): Point[] => Array.from(t, p => ({ x: p.clientX, y: p.clientY }));
@@ -307,18 +301,12 @@ export function EmailModal({ app }: { app: MailAppHook }) {
     };
     const onTouchEnd = (e: TouchEvent) => touchEnd(pointsOf(e.touches));
 
-    window.addEventListener('mousemove', onWinMouseMove);
-    window.addEventListener('mouseup', onWinMouseUp);
     doc.addEventListener('wheel', onWheel, { passive: false });
-    doc.addEventListener('mousedown', onMouseDown);
-    doc.addEventListener('mouseup', onWinMouseUp); // iframe 内での mouseup（window には伝播しないため）
     doc.addEventListener('touchstart', onTouchStart, { passive: false });
     doc.addEventListener('touchmove', onTouchMove, { passive: false });
     doc.addEventListener('touchend', onTouchEnd);
 
     cleanupRef.current = () => {
-      window.removeEventListener('mousemove', onWinMouseMove);
-      window.removeEventListener('mouseup', onWinMouseUp);
       stopMomentum();
       timers.forEach(window.clearTimeout);
       if (rafId) window.cancelAnimationFrame(rafId);
@@ -333,16 +321,28 @@ export function EmailModal({ app }: { app: MailAppHook }) {
   const onLayerTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
     const pts = layerPoints(e);
     tapRef.current = pts.length === 1 ? { ...pts[0], moved: false } : null;
+    clearPress();
+    if (pts.length === 1) {
+      const pt = pts[0];
+      pressTimerRef.current = window.setTimeout(() => {
+        pressTimerRef.current = null;
+        const t = tapRef.current;
+        if (!t || t.moved) return;
+        t.moved = true; // 離したときのタップ（リンクを開く）にしない
+        gesturesRef.current?.select(pt);
+      }, LONG_PRESS_MS);
+    }
     gesturesRef.current?.start(pts);
   };
   const onLayerTouchMove = (e: ReactTouchEvent<HTMLDivElement>) => {
     const pts = layerPoints(e);
     const t = tapRef.current;
-    if (t && (pts.length !== 1 || Math.hypot(pts[0].x - t.x, pts[0].y - t.y) > TAP_SLOP_PX)) t.moved = true;
+    if (t && (pts.length !== 1 || Math.hypot(pts[0].x - t.x, pts[0].y - t.y) > TAP_SLOP_PX)) { t.moved = true; clearPress(); }
     gesturesRef.current?.move(pts);
   };
   const onLayerTouchEnd = (e: ReactTouchEvent<HTMLDivElement>) => {
     gesturesRef.current?.end(layerPoints(e));
+    clearPress();
     const t = tapRef.current;
     if (e.touches.length > 0) { if (t) t.moved = true; return; }
     tapRef.current = null;

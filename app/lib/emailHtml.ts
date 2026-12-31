@@ -33,7 +33,7 @@ export function replaceCidImages(html: string, images: Record<string, string>): 
 }
 
 const BASE_STYLE =
-  '<style>*{box-sizing:border-box;}img{max-width:100%;height:auto;}body{margin:0;padding:16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;word-break:break-word;opacity:0;transform-origin:0 0;will-change:transform;}</style>';
+  '<style>*{box-sizing:border-box;}*{-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important;}img{-webkit-user-drag:auto!important;}img{max-width:100%;height:auto;}body{margin:0;padding:16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;word-break:break-word;opacity:0;transform-origin:0 0;will-change:transform;}</style>';
 
 // iframe の srcDoc に入れる HTML を作る。CSP はほかの何より先に効くよう、head の先頭に入れる
 export function prepareEmailHtml(raw: string, allowRemote: boolean): string {

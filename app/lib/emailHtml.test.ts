@@ -69,3 +69,12 @@ describe("prepareEmailHtml", () => {
     expect(out).not.toMatch(/refresh/i);
   });
 });
+
+describe("prepareEmailHtml の選択", () => {
+  it("メール側が user-select:none を指定しても、文章と画像を選べるようにする", () => {
+    const out = prepareEmailHtml('<style>*{user-select:none}</style><img src="data:image/png;base64,AAAA">', false);
+    expect(out).toContain("user-select:text!important");
+    expect(out).toContain("-webkit-touch-callout:default!important");
+    expect(out.indexOf("user-select:text!important")).toBeLessThan(out.indexOf("user-select:none"));
+  });
+});
