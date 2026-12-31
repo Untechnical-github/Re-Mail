@@ -1,6 +1,8 @@
 // 招待メールの予定のカード（README §9.12・§13.20。2026-12-31）。権限は calendar.events（googleScopes.ts）。
-// - GET  ?messageId=&uid=[&rid=][&cs=&ce=[&counter=1]][&accountEmail=]：カレンダーの予定の自分の回答・ゲスト（uid は招待の UID、rid は1回だけの招待の回）。
-//        cs・ce（UTC の ISO）を付けたときは、その時間帯のほかの予定（重なり）も返す（カレンダーに予定があればその日時で。counter は提案の日時のまま）。
+// - GET  ?messageId=&uid=[&rid=][&cs=[&tz=][&counter=1]][&accountEmail=]：カレンダーの予定の自分の回答・ゲスト（uid は招待の UID、rid は1回だけの招待の回）。
+//        cs（招待の始まり。UTC の ISO か "YYYY-MM-DD"）を付けたときは、その日（tz の時刻帯）の予定表も返す（カレンダーに予定があればその日で。counter は提案の日のまま）。
+//        予定表は主カレンダーと、Google カレンダーで表示しているほかのカレンダー（calendarList。calendar.calendarlist.readonly に同意する前のアカウントは主カレンダーだけで、
+//        calendarListScope: false を付けて再ログインを促す）。
 //        uid が無いとき（招待が添付にしか無いメール）は、サーバーが Gmail から招待を読み、{ invite } と状態を返す
 // - POST { messageId, accountEmail, action? }：招待はサーバーが Gmail から読み直す（画面から受け取った予定の中身は使わない）。予定は iCalUID で探す
 //   - action "respond"（既定）{ response, comment?, scope? }：自分の回答（accepted / declined / tentative）とメモを Google カレンダーに書き、主催者へ知らせる
@@ -24,12 +26,14 @@ import { buildCounterIcs, buildCounterMime, buildDeclineCounterIcs, counterSubje
 import { buildGmailUploadBody } from "../../lib/mime";
 import { classifySendStatus, isValidMessageId, makeMessageId } from "../../lib/sendVerify";
 import {
-  CALENDAR_EVENT_FIELDS, CALENDAR_LIST_FIELDS, CONFLICT_LIST_FIELDS, CONFLICT_MAX, attendeesWithResponse, conflictWindow, conflictsOf, eventState, importIncludesSelf,
+  AGENDA_LIST_FIELDS, AGENDA_MAX, CALENDAR_EVENT_FIELDS, CALENDAR_LIST_ENTRY_FIELDS, CALENDAR_LIST_FIELDS, agendaCalendars, agendaOf, agendaWindow, attendeesWithResponse, eventState, importIncludesSelf,
   icsTimeOf, isGmailMessageId, isInviteResponse, parseCalendarEvent, parseCalendarEvents, parseProposal, parseRecurrenceParam, pickEvent, proposalPatch, selfAttendee, seriesProposalPatch,
   type CalendarEvent, type InviteState,
 } from "../../lib/calendarEvents";
 
 const CAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+const CALS = "https://www.googleapis.com/calendar/v3/calendars";
+const CAL_LIST = "https://www.googleapis.com/calendar/v3/users/me/calendarList";
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
 
 async function sessionToken(accountEmail: string | null): Promise<{ token: string; account: string } | { res: NextResponse }> {
@@ -99,18 +103,30 @@ async function findEvent(headers: HeadersInit, uid: string, rid: IcsTime | undef
   return pickEvent(parseCalendarEvents(await r.json()).map(e => ({ ...e, recurringEventId: e.recurringEventId || master.id })), rid).event;
 }
 
-// その時間帯のほかの予定（重なり）。カレンダーに予定があればその日時（更新された招待でも今の日時）、提案はその日時で調べる。
-// 読めなくてもカードのほかの表示は止めない（重なりを出さないだけ）
-async function withConflicts(headers: HeadersInit, uid: string, state: InviteState, start: IcsTime | undefined, end: IcsTime | undefined, counter: boolean): Promise<InviteState> {
-  const useEvent = !counter && state.found && state.start && state.end;
-  const win = conflictWindow(useEvent ? state.start : start, useEvent ? state.end : end, Date.now());
-  if (!win) return state;
-  const res = await fetchWithRetry(`${CAL}?timeMin=${encodeURIComponent(win.timeMin)}&timeMax=${encodeURIComponent(win.timeMax)}&singleEvents=true&maxResults=${CONFLICT_MAX + 5}&fields=${encodeURIComponent(CONFLICT_LIST_FIELDS)}`, { headers });
-  if (!res.ok) {
-    logWarn("calendar.conflicts.list", { status: res.status });
-    return state;
-  }
-  return { ...state, conflicts: conflictsOf(parseCalendarEvents(await res.json().catch(() => null)), uid) };
+// 予定表に読むカレンダー。calendarList を読めなければ主カレンダーだけ（権限に同意する前なら scope: false）
+async function calendarsToRead(headers: HeadersInit): Promise<{ ids: string[]; scope: boolean }> {
+  const res = await fetchWithRetry(`${CAL_LIST}?minAccessRole=reader&maxResults=250&fields=${encodeURIComponent(CALENDAR_LIST_ENTRY_FIELDS)}`, { headers });
+  if (res.ok) return { ids: agendaCalendars(await res.json().catch(() => null)), scope: true };
+  const kind = classifyPeopleFailure(res.status, await res.json().catch(() => null));
+  if (kind !== "scope") logWarn("calendar.calendarList.list", { status: res.status });
+  return { ids: ["primary"], scope: kind !== "scope" };
+}
+
+// その日の予定表。カレンダーに予定があればその日（更新された招待でも今の日）、提案は提案の日で読む。
+// 読めないカレンダーは飛ばし、どれも読めなくてもカードのほかの表示は止めない（予定表を出さないだけ）
+async function withAgenda(headers: HeadersInit, uid: string, state: InviteState, start: IcsTime | undefined, tz: string | undefined, counter: boolean): Promise<{ state: InviteState; scope: boolean }> {
+  const win = agendaWindow(!counter && state.found && state.start ? state.start : start, tz);
+  if (!win) return { state, scope: true };
+  const { ids, scope } = await calendarsToRead(headers);
+  const q = `timeMin=${encodeURIComponent(win.timeMin)}&timeMax=${encodeURIComponent(win.timeMax)}&singleEvents=true&orderBy=startTime&maxResults=${AGENDA_MAX + 10}&fields=${encodeURIComponent(AGENDA_LIST_FIELDS)}`;
+  const lists = await Promise.all(ids.map(async id => {
+    const res = await fetchWithRetry(`${CALS}/${encodeURIComponent(id)}/events?${q}`, { headers }).catch(() => null);
+    if (!res?.ok) { logWarn("calendar.agenda.list", { status: res?.status ?? 0 }); return null; }
+    return parseCalendarEvents(await res.json().catch(() => null));
+  }));
+  const read = lists.filter((l): l is CalendarEvent[] => !!l);
+  if (!read.length) return { state, scope };
+  return { state: { ...state, agenda: agendaOf(read, uid), agendaDay: win.day }, scope };
 }
 
 export async function GET(request: Request) {
@@ -118,22 +134,26 @@ export async function GET(request: Request) {
   const messageId = searchParams.get("messageId");
   const uid = searchParams.get("uid");
   const rid = parseRecurrenceParam(searchParams.get("rid"));
-  const cs = parseRecurrenceParam(searchParams.get("cs")), ce = parseRecurrenceParam(searchParams.get("ce"));
-  if (!isGmailMessageId(messageId) || (uid !== null && (!uid || uid.length > 1000)) || rid === null || cs === null || ce === null) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  const cs = parseRecurrenceParam(searchParams.get("cs"));
+  const tz = (searchParams.get("tz") || "").slice(0, 64) || undefined;
+  if (!isGmailMessageId(messageId) || (uid !== null && (!uid || uid.length > 1000)) || rid === null || cs === null) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const got = await sessionToken(searchParams.get("accountEmail"));
   if ("res" in got) return got.res;
   const headers = { Authorization: `Bearer ${got.token}` };
   try {
     if (uid) {
       const state = eventState(await findEvent(headers, uid, rid), got.account);
-      return NextResponse.json({ state: cs && ce ? await withConflicts(headers, uid, state, cs, ce, searchParams.get("counter") === "1") : state });
+      if (!cs) return NextResponse.json({ state });
+      const a = await withAgenda(headers, uid, state, cs, tz, searchParams.get("counter") === "1");
+      return NextResponse.json({ state: a.state, ...(a.scope ? {} : { calendarListScope: false }) });
     }
     const parsed = await loadInvite(headers, messageId);
     if (!parsed) return NextResponse.json({ invite: null });
     const inv = parsed.invite;
     let state = canLookUp(inv) ? eventState(await findEvent(headers, inv.uid, inv.recurrenceId), got.account) : undefined;
-    if (state && checksConflicts(inv)) state = await withConflicts(headers, inv.uid, state, inv.start, inv.end, inv.method === "COUNTER");
-    return NextResponse.json({ invite: inv, ...(state ? { state } : {}) });
+    let scopeOk = true;
+    if (state && checksConflicts(inv)) ({ state, scope: scopeOk } = await withAgenda(headers, inv.uid, state, inv.start, tz, inv.method === "COUNTER"));
+    return NextResponse.json({ invite: inv, ...(state ? { state } : {}), ...(scopeOk ? {} : { calendarListScope: false }) });
   } catch (e) {
     if (e instanceof ApiFailure) return e.res;
     logError("calendar.get", {}, e);

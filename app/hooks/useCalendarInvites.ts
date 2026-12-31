@@ -1,8 +1,9 @@
-// 招待メールの予定のカード（README §13.20。2026-12-31）。自分の回答（はい・いいえ・未定）・ゲスト・重なりを Google カレンダーから読み、押したら書く
+// 招待メールの予定のカード（README §13.20。2026-12-31）。自分の回答（はい・いいえ・未定）・ゲスト・その日の予定表を Google カレンダーから読み、押したら書く
 // （メモ・この予定のみ・新しい時間の提案・提案の承諾と拒否・ただの予定の追加も）。
 // 読むのはカードが画面に入ったときだけ（InviteCard.tsx）で、同じ予定（アカウント・UID・回）はページを読み直すまで読み直さない。
 // 値はメモリにだけ持つ（Google カレンダーが正。端末にも D1 にも置かない）。権限（calendar.events）に同意する前のアカウントは
-// "scope" にして再ログインを促し、ほかの機能・ほかのアカウントは止めない。回答の書き込みは送り直さない（失敗はトーストの「再試行」で）
+// "scope" にして再ログインを促し、ほかの機能・ほかのアカウントは止めない。予定表のほかのカレンダー（calendar.calendarlist.readonly）に同意する前のアカウントは
+// 主カレンダーだけの予定表を出し、再ログインを促す（1度だけ）。回答の書き込みは送り直さない（失敗はトーストの「再試行」で）
 import { useRef, useState } from "react";
 import type { Email } from "../types/email";
 import { gatedFetch } from "../lib/requestGate";
@@ -53,6 +54,9 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
     const st = statusOf(r);
     if (st === "scope" || st === "reauth") onRelogin(account, st === "scope" ? "scope" : "expired", auto);
   };
+  // 予定表のほかのカレンダーを読む権限が無かった（主カレンダーだけで出す）
+  const noteListScope = (account: string, r: ApiResult) => { if (r.data?.calendarListScope === false) onRelogin(account, "scope", true); };
+  const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } };
   const setState = (key: string, f: (prev: InviteCardState | undefined) => InviteCardState) => setInviteStates(prev => ({ ...prev, [key]: f(prev[key]) }));
   const readState = readInviteState;
 
@@ -65,13 +69,14 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
       if (requestedRef.current.has(fk) && !force) return;
       requestedRef.current.add(fk);
       setFileInvites(prev => ({ ...prev, [fk]: { status: "loading", invite: prev[fk]?.invite } }));
-      const r = await call(`/api/calendar?messageId=${encodeURIComponent(email.id)}&accountEmail=${encodeURIComponent(account)}`);
+      const r = await call(`/api/calendar?messageId=${encodeURIComponent(email.id)}&tz=${encodeURIComponent(tz())}&accountEmail=${encodeURIComponent(account)}`);
       if (!r.ok) {
         logWarn("calendar.invite.load", { status: r.status });
         noteAuth(account, r, true);
         setFileInvites(prev => ({ ...prev, [fk]: { status: statusOf(r), invite: prev[fk]?.invite } }));
         return;
       }
+      noteListScope(account, r);
       const invite = r.data?.invite === null ? null : readInvite(r.data?.invite);
       setFileInvites(prev => ({ ...prev, [fk]: { status: "ok", invite } }));
       const state = readState(r.data?.state);
@@ -88,11 +93,12 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
     requestedRef.current.add(key);
     setState(key, prev => ({ ...prev, status: "loading" }));
     const rid = originalStartOf(inv.recurrenceId);
-    // 重なりは時刻の決まった予定だけ（終日・過ぎた予定はサーバーが調べない）
-    const cs = checksConflicts(inv) && inv.start.kind === "utc" && inv.end.kind === "utc" ? `&cs=${encodeURIComponent(originalStartOf(inv.start)!)}&ce=${encodeURIComponent(originalStartOf(inv.end)!)}${inv.method === "COUNTER" ? "&counter=1" : ""}` : "";
+    // その日の予定表（招待・提案・ただの予定。時刻帯の分からない時刻は除く）
+    const start = checksConflicts(inv) ? originalStartOf(inv.start) : null;
+    const cs = start ? `&cs=${encodeURIComponent(start)}&tz=${encodeURIComponent(tz())}${inv.method === "COUNTER" ? "&counter=1" : ""}` : "";
     const r = await call(`/api/calendar?messageId=${encodeURIComponent(email.id)}&uid=${encodeURIComponent(inv.uid)}${rid ? `&rid=${encodeURIComponent(rid)}` : ""}${cs}&accountEmail=${encodeURIComponent(account)}`);
     const state = r.ok ? readState(r.data?.state) : undefined;
-    if (state) { setState(key, () => ({ status: "ok", state })); return; }
+    if (state) { noteListScope(account, r); setState(key, () => ({ status: "ok", state })); return; }
     logWarn("calendar.state.load", { status: r.status });
     noteAuth(account, r, true);
     setState(key, prev => ({ state: prev?.state, status: statusOf(r) }));
@@ -105,8 +111,8 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
     setState(key, prev => ({ ...prev, status: prev?.status || "ok", state: prev?.state, busy }));
     const r = await call("/api/calendar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, messageId: email.id, accountEmail: account }) });
     const state = readState(r.data?.state);
-    // 重なりは書き込みの応答に無いので、読んであったものを残す
-    const keep = (prev: InviteCardState | undefined, next: InviteState) => ({ ...next, ...(prev?.state?.conflicts ? { conflicts: prev.state.conflicts } : {}) });
+    // 予定表は書き込みの応答に無いので、読んであったものを残す
+    const keep = (prev: InviteCardState | undefined, next: InviteState) => ({ ...next, ...(prev?.state?.agenda ? { agenda: prev.state.agenda, agendaDay: prev.state.agendaDay } : {}) });
     if (r.ok) {
       setState(key, prev => ({ status: "ok", state: state ? keep(prev, state) : prev?.state, ...(prev?.declined || r.data?.declined === true ? { declined: true } : {}) }));
       return true;

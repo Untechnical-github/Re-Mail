@@ -1,7 +1,7 @@
 // 予定のカードの回答（Google Calendar API の予定）の純粋な判定。/api/calendar が使う（README §9.12・§13.20。2026-12-31）。
 // 予定は iCalUID で探す（Gmail・Google カレンダーが自動で入れた予定もこれで見つかるので、二重に作らない）。
 // 繰り返しの1回だけの招待は、その回（originalStartTime が RECURRENCE-ID と同じもの）を探す
-import { ICS_LIMITS, readGuests, readIcsTime, sameInstance, wallClockMs, type IcsTime, type InviteGuest, type InviteResponse, type InviteStatus } from "./calendarInvite";
+import { ICS_LIMITS, localToUtc, readGuests, readIcsTime, sameInstance, wallClockMs, type IcsTime, type InviteGuest, type InviteResponse, type InviteStatus } from "./calendarInvite";
 
 export type CalendarAttendee = {
   email?: string; displayName?: string; self?: boolean; responseStatus?: string; organizer?: boolean; optional?: boolean; resource?: boolean; comment?: string;
@@ -24,23 +24,26 @@ export type CalendarEvent = {
   attendees?: CalendarAttendee[];
   organizer?: { email?: string; displayName?: string; self?: boolean };
 };
-// 予定の重なり（その時間帯のほかの予定。カードに出す）
-export type InviteConflict = { summary: string; start: IcsTime; end: IcsTime };
+// その日の予定表の1件（Gmail のカードの日表示と同じく、主カレンダーと表示しているほかのカレンダーの予定）。
+// busy：その時間を埋める予定（予定なし〔transparent〕・終日は false。重なりに数えるのは busy だけ）
+export type AgendaItem = { summary: string; start: IcsTime; end: IcsTime; busy: boolean };
 // カードに返す回答の状態。found：カレンダーに予定がある、invited：自分が出席者にいる（主催者が自分なら false）、organizer：自分が主催者、
 // sequence：カレンダーの予定の版（招待より新しければ、このメールの内容は古い）、comment：自分の回答のメモ、
 // guests：カレンダーのゲストとその回答（招待のメールより新しい）、start・end：カレンダーの予定の日時、recurring：繰り返しの予定、
-// conflicts：その時間帯のほかの予定（調べたときだけ）、applied：提案をこの予定のみに承諾した（承諾の応答だけ）
+// agenda・agendaDay：その日（端末の時刻帯の "YYYY-MM-DD"）のほかの予定（調べたときだけ）、applied：提案をこの予定のみに承諾した（承諾の応答だけ）
 export type InviteState = {
   found: boolean; invited: boolean; organizer?: boolean; response?: InviteStatus; comment?: string; sequence?: number;
-  guests?: InviteGuest[]; guestTotal?: number; start?: IcsTime; end?: IcsTime; recurring?: boolean; conflicts?: InviteConflict[]; applied?: boolean;
+  guests?: InviteGuest[]; guestTotal?: number; start?: IcsTime; end?: IcsTime; recurring?: boolean; agenda?: AgendaItem[]; agendaDay?: string; applied?: boolean;
 };
 
 const EVENT_FIELDS = "id,iCalUID,status,summary,start,end,recurrence,sequence,recurringEventId,originalStartTime,attendees(email,displayName,self,responseStatus,organizer,optional,resource,comment),organizer(email,displayName,self)";
 export const CALENDAR_LIST_FIELDS = `items(${EVENT_FIELDS})`;
 export const CALENDAR_EVENT_FIELDS = EVENT_FIELDS;
-// 重なりを調べるときの一覧（その時間帯の予定。1回ずつに分けたもの）
-export const CONFLICT_LIST_FIELDS = "items(id,iCalUID,status,summary,start,end,transparency,eventType,attendees(self,responseStatus))";
-export const CONFLICT_MAX = 10;
+// その日の予定表の一覧（1回ずつに分けたもの）と、読むカレンダーの一覧（calendarList。権限は calendar.calendarlist.readonly）
+export const AGENDA_LIST_FIELDS = "items(id,iCalUID,status,summary,start,end,transparency,eventType,attendees(self,responseStatus))";
+export const CALENDAR_LIST_ENTRY_FIELDS = "items(id,primary,selected,hidden)";
+export const AGENDA_MAX = 30;
+export const AGENDA_CALENDARS_MAX = 10;
 
 const RESPONSES: readonly string[] = ["accepted", "declined", "tentative"];
 export const isInviteResponse = (v: unknown): v is InviteResponse => typeof v === "string" && RESPONSES.includes(v);
@@ -122,27 +125,82 @@ export function eventState(ev: CalendarEvent | undefined, account: string): Invi
   return state;
 }
 
-// その時間帯のほかの予定（重なり）。この招待の予定（同じ iCalUID）・予定なし（transparent）・消された予定・
-// 自分が「いいえ」と答えた予定・終日の予定・勤務場所は重なりに数えない（Google カレンダーの「予定あり」と同じ）
-export function conflictsOf(items: CalendarEvent[], uid: string): InviteConflict[] {
-  const out: InviteConflict[] = [];
-  for (const e of items) {
-    if (e.status === "cancelled" || e.transparency === "transparent" || e.eventType === "workingLocation") continue;
-    if (uid && e.iCalUID === uid) continue;
-    if ((e.attendees || []).some(a => a.self && a.responseStatus === "declined")) continue;
-    const start = icsTimeOf(e.start), end = icsTimeOf(e.end);
-    if (!start || !end || start.kind !== "utc" || end.kind !== "utc") continue;
-    out.push({ summary: text(e.summary).trim(), start, end });
-    if (out.length >= CONFLICT_MAX) break;
+// 読むカレンダー（Google カレンダーで表示しているもの〔selected〕。隠したもの〔hidden〕は除く）。主カレンダーを先に、上限まで
+export function agendaCalendars(v: unknown): string[] {
+  const items = (v as { items?: unknown } | null)?.items;
+  const out = ["primary"];
+  if (!Array.isArray(items)) return out;
+  for (const i of items.slice(0, 250)) {
+    const c = i as Record<string, unknown> | null;
+    if (!c || typeof c.id !== "string" || !c.id || c.id.length > 300 || c.primary === true || c.selected !== true || c.hidden === true) continue;
+    if (!out.includes(c.id)) out.push(c.id);
+    if (out.length >= AGENDA_CALENDARS_MAX) break;
   }
   return out;
 }
 
-// 重なりを調べる時間帯（UTC の ISO）。時刻の決まった、終わっていない予定だけ（終日・過ぎた予定は調べない）。調べないなら null
-export function conflictWindow(start: IcsTime | undefined, end: IcsTime | undefined, now: number): { timeMin: string; timeMax: string } | null {
-  if (!start || !end || start.kind !== "utc" || end.kind !== "utc" || end.ms <= start.ms || end.ms <= now) return null;
-  if (end.ms - start.ms > 7 * 86_400_000) return null;
-  return { timeMin: new Date(start.ms).toISOString(), timeMax: new Date(end.ms).toISOString() };
+// その日の予定表（カレンダーごとの一覧をまとめる）。この招待の予定（同じ iCalUID。カードが自分で描く）・消された予定・
+// 自分が「いいえ」と答えた予定・勤務場所は出さない（Google カレンダーと同じ）。いくつものカレンダーに入った同じ予定は1つ。終日を先に、始まりの順
+export function agendaOf(lists: CalendarEvent[][], uid: string): AgendaItem[] {
+  const seen = new Set<string>();
+  const out: AgendaItem[] = [];
+  for (const e of lists.flat()) {
+    if (e.status === "cancelled" || e.eventType === "workingLocation") continue;
+    if (uid && e.iCalUID === uid) continue;
+    if ((e.attendees || []).some(a => a.self && a.responseStatus === "declined")) continue;
+    const start = icsTimeOf(e.start), end = icsTimeOf(e.end);
+    if (!start || !end || start.kind === "floating" || end.kind === "floating") continue;
+    const key = `${e.iCalUID || e.id} ${originalOrder(start)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ summary: text(e.summary).trim(), start, end, busy: start.kind === "utc" && e.transparency !== "transparent" });
+  }
+  out.sort((x, y) => (x.start.kind === y.start.kind ? originalOrder(x.start) - originalOrder(y.start) : x.start.kind === "date" ? -1 : 1));
+  return out.slice(0, AGENDA_MAX);
+}
+const originalOrder = (t: IcsTime): number => (t.kind === "utc" ? t.ms : t.kind === "date" ? Date.parse(`${t.date}T00:00:00Z`) : 0);
+
+// 予定表のうち、招待の時間に重なる予定（時刻の決まった予定どうしだけ。Google カレンダーの「予定あり」と同じ）
+export function agendaConflicts(agenda: readonly AgendaItem[] | undefined, start: IcsTime, end: IcsTime): AgendaItem[] {
+  if (!agenda || start.kind !== "utc" || end.kind !== "utc") return [];
+  return agenda.filter(a => a.busy && a.start.kind === "utc" && a.end.kind === "utc" && a.start.ms < end.ms && a.end.ms > start.ms && a.end.ms > a.start.ms);
+}
+
+// 予定表の日（端末の時刻帯 tz での、招待の始まりの日）と、その日を読む時間帯（UTC の ISO）。時刻帯が分からなければ UTC。決まらなければ null
+export function agendaWindow(start: IcsTime | undefined, tz: string | undefined): { day: string; timeMin: string; timeMax: string } | null {
+  if (!start || start.kind === "floating") return null;
+  let zone = "UTC";
+  if (tz && tz.length <= 64) {
+    try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); zone = tz; } catch { /* 知らない時刻帯は UTC */ }
+  }
+  const day = start.kind === "date" ? start.date : new Date(wallClockMs(start.ms, zone)).toISOString().slice(0, 10);
+  const [y, m, d] = day.split("-").map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  const min = localToUtc({ y, m, d, hh: 0, mm: 0, ss: 0 }, zone);
+  const max = localToUtc({ y: next.getUTCFullYear(), m: next.getUTCMonth() + 1, d: next.getUTCDate(), hh: 0, mm: 0, ss: 0 }, zone);
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return null;
+  return { day, timeMin: new Date(min).toISOString(), timeMax: new Date(max).toISOString() };
+}
+
+// 予定表の時間軸に並べる列（重なる予定は横に並べる。同じ塊の中の列の数が cols）。blocks は始まりの順でなくてよい
+export function layoutAgenda(blocks: readonly { start: number; end: number }[]): { col: number; cols: number }[] {
+  const order = blocks.map((b, i) => i).sort((a, b) => blocks[a].start - blocks[b].start || blocks[b].end - blocks[a].end);
+  const out: { col: number; cols: number }[] = blocks.map(() => ({ col: 0, cols: 1 }));
+  let group: number[] = [];
+  let colEnds: number[] = [];
+  let groupEnd = -Infinity;
+  const close = () => { for (const i of group) out[i].cols = colEnds.length; group = []; colEnds = []; };
+  for (const i of order) {
+    const b = blocks[i];
+    if (b.start >= groupEnd) { close(); groupEnd = -Infinity; }
+    let col = colEnds.findIndex(e => e <= b.start);
+    if (col === -1) { col = colEnds.length; colEnds.push(b.end); } else colEnds[col] = b.end;
+    out[i].col = col;
+    group.push(i);
+    groupEnd = Math.max(groupEnd, b.end);
+  }
+  close();
+  return out;
 }
 
 // 自分の回答だけを変えた出席者の一覧（ほかの出席者・項目はそのまま。patch は配列を丸ごと置き換えるため全員を渡す）。自分がいなければ null。
@@ -196,11 +254,12 @@ export function readInviteState(v: unknown): InviteState | undefined {
   if (start && end) { st.start = start; st.end = end; }
   if (o.recurring === true) st.recurring = true;
   if (o.applied === true) st.applied = true;
-  if (Array.isArray(o.conflicts)) {
-    st.conflicts = o.conflicts.slice(0, CONFLICT_MAX).flatMap((c): InviteConflict[] => {
+  if (Array.isArray(o.agenda) && typeof o.agendaDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.agendaDay)) {
+    st.agendaDay = o.agendaDay;
+    st.agenda = o.agenda.slice(0, AGENDA_MAX).flatMap((c): AgendaItem[] => {
       const x = c as Record<string, unknown> | null;
       const cs = x ? readIcsTime(x.start) : null, ce = x ? readIcsTime(x.end) : null;
-      return x && cs && ce ? [{ summary: text(x.summary), start: cs, end: ce }] : [];
+      return x && cs && ce ? [{ summary: text(x.summary), start: cs, end: ce, busy: x.busy === true }] : [];
     });
   }
   return st;

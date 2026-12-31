@@ -9,10 +9,10 @@ import { GOOGLE_OAUTH_SCOPE } from "./googleScopes";
 const person = (id: string, address: string, name?: string): ContactPerson => (name ? { resourceName: `people/${id}`, address, name } : { resourceName: `people/${id}`, address });
 
 describe("権限", () => {
-  it("コンタクトの読み書き（contacts）・カレンダーの予定の読み書き（calendar.events）を求める。ほかの権限はそのまま", () => {
+  it("コンタクトの読み書き（contacts）・カレンダーの予定の読み書き（calendar.events）・カレンダーの一覧の読み取り（calendar.calendarlist.readonly）を求める。ほかの権限はそのまま", () => {
     expect(GOOGLE_OAUTH_SCOPE.split(" ")).toEqual([
       "openid", "email", "profile", "https://www.googleapis.com/auth/gmail.modify", "https://www.googleapis.com/auth/gmail.settings.basic", "https://www.googleapis.com/auth/contacts",
-      "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/calendar.events", "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
     ]);
   });
 });

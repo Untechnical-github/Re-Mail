@@ -2,15 +2,16 @@
 // タイトル・日時・場所・主催者と「はい」「いいえ」「未定」「その他の返信」（メモ・この予定のみ・新しい時間を提案。InviteReplySheet.tsx）を出す。
 // 中止（CANCEL）は「中止」、返事のメール（REPLY）は返事をした人とその返事・メモ、提案（COUNTER）は提案の日時と、主催者なら「承諾」「拒否」
 // （繰り返し全体への提案の承諾は Google カレンダーと同じく「この予定」「すべての予定」を選ぶ）、
-// ただの予定の .ics（PUBLISH）は「カレンダーに追加」。ゲスト（主催者を先に、各自の回答とメモ）と、その時間帯のほかの予定（重なり）も出す。
-// 回答の状態・ゲスト・重なりはカードが画面に入ったときだけ Google カレンダーから読む（useCalendarInvites.ts）
+// ただの予定の .ics（PUBLISH）は「カレンダーに追加」。ゲスト（主催者を先に、各自の回答とメモ）と、その日の予定表（InviteAgenda.tsx）も出す。
+// 回答の状態・ゲスト・予定表はカードが画面に入ったときだけ Google カレンダーから読む（useCalendarInvites.ts）
 import { useEffect, useRef, useState } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
-import { canLookUp, inviteWhenText, timeRangeText, type CalendarInvite, type InviteGuest, type InviteResponse, type InviteStatus } from "../lib/calendarInvite";
+import { canLookUp, inviteWhenText, type CalendarInvite, type InviteGuest, type InviteResponse, type InviteStatus } from "../lib/calendarInvite";
 import { fileInviteKey, inviteStateKey } from "../hooks/useCalendarInvites";
 import { Button, ChevronDown, IconButton, LoadFailed, RadioGroup, Sheet, SheetFooter, SheetPage, segmentClass } from "./kit";
 import { InviteReplySheet } from "./InviteReplySheet";
+import { InviteAgenda } from "./InviteAgenda";
 import { proposalApplied } from "../lib/calendarEvents";
 import { CALENDAR_UNAVAILABLE } from "../lib/noticeText";
 
@@ -121,7 +122,9 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
   const outdated = !!state?.found && typeof state.sequence === "number" && state.sequence > invite.sequence;
   // ゲストはカレンダーの今の回答（読めるまでは招待のメールに書かれたもの）
   const guests = state?.guests ? { guests: state.guests, total: state.guestTotal ?? state.guests.length } : invite.guests ? { guests: invite.guests, total: invite.guestTotal ?? invite.guests.length } : null;
-  const conflicts = state?.conflicts;
+  // その日の予定表。この招待の枠はカレンダーの今の日時（提案は提案の日時）
+  const slotTimes = invite.method !== "COUNTER" && state?.found && state.start && state.end ? { start: state.start, end: state.end } : { start: invite.start, end: invite.end };
+  const agenda = state?.agenda && state.agendaDay && !invite.cancelled ? { day: state.agendaDay, items: state.agenda, slot: { summary: invite.summary, ...slotTimes } } : null;
 
   return (
     <div ref={ref} data-invite-card className={`w-full rounded-xl border border-line bg-surface text-fg p-3 text-left whitespace-normal font-normal ${className}`}
@@ -136,15 +139,7 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
       {(invite.organizer.name || invite.organizer.email) && <div className="text-sm text-fg-3 mt-0.5 break-all">主催者: {invite.organizer.name || invite.organizer.email}</div>}
       {invite.reply && <div className="text-sm text-fg-2 mt-1 break-all">{invite.reply.name || invite.reply.email}: {invite.method === "COUNTER" ? "新しい時間を提案" : REPLY_LABEL[invite.reply.status]}</div>}
       {invite.reply?.comment && <div className="text-sm text-fg-3 mt-0.5 whitespace-pre-wrap break-words">{invite.reply.comment}</div>}
-      {conflicts && conflicts.length > 0 && (
-        <div className="mt-2 text-sm">
-          <div className="font-bold text-danger">予定の重複</div>
-          {conflicts.slice(0, 3).map((c, i) => (
-            <div key={i} className="text-fg-3 break-words">{timeRangeText(c.start, c.end, invite.start)} {c.summary || "(タイトルなし)"}</div>
-          ))}
-          {conflicts.length > 3 && <div className="text-xs text-faint">ほか {conflicts.length - 3}件</div>}
-        </div>
-      )}
+      {agenda && <InviteAgenda day={agenda.day} agenda={agenda.items} slot={agenda.slot} />}
       {guests && <GuestList guests={guests.guests} total={guests.total} />}
       {showAnswers && (
         <div className="flex gap-2 mt-2" role="group" aria-label="出欠">

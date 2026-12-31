@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  CONFLICT_MAX, attendeesWithResponse, conflictWindow, conflictsOf, eventState, guestsOfEvent, icsTimeOf, importIncludesSelf, isGmailMessageId, isInviteResponse,
+  AGENDA_CALENDARS_MAX, AGENDA_MAX, agendaCalendars, agendaConflicts, agendaOf, agendaWindow, attendeesWithResponse, eventState, layoutAgenda, guestsOfEvent, icsTimeOf, importIncludesSelf, isGmailMessageId, isInviteResponse,
   parseCalendarEvents, parseProposal, parseRecurrenceParam, pickEvent, proposalApplied, proposalPatch, readInviteState, seriesProposalPatch, shiftRecurrenceLine, type CalendarEvent,
 } from "./calendarEvents";
 import { ICS_LIMITS } from "./calendarInvite";
@@ -123,9 +123,10 @@ describe("ゲスト", () => {
   });
 });
 
-describe("予定の重なり", () => {
+describe("その日の予定表", () => {
   const at = (h: number) => ({ dateTime: new Date(Date.UTC(2027, 0, 5, h)).toISOString() });
-  it("ほかの予定だけを数える", () => {
+  const u = (h: number) => ({ kind: "utc" as const, ms: Date.UTC(2027, 0, 5, h) });
+  it("ほかの予定を終日を先に始まりの順で。この招待・断った・消えた・勤務場所は出さず、ほかのカレンダーの同じ予定は1つ", () => {
     const items: CalendarEvent[] = [
       { id: "1", iCalUID: "same", summary: "この招待", start: at(1), end: at(2) },
       { id: "2", iCalUID: "x", summary: "会議", start: at(1), end: at(3) },
@@ -136,21 +137,50 @@ describe("予定の重なり", () => {
       { id: "7", summary: "勤務場所", eventType: "workingLocation", start: at(1), end: at(2) },
       { id: "8", start: at(0), end: at(2) },
     ];
-    expect(conflictsOf(items, "same")).toEqual([
-      { summary: "会議", start: { kind: "utc", ms: Date.UTC(2027, 0, 5, 1) }, end: { kind: "utc", ms: Date.UTC(2027, 0, 5, 3) } },
-      { summary: "", start: { kind: "utc", ms: Date.UTC(2027, 0, 5, 0) }, end: { kind: "utc", ms: Date.UTC(2027, 0, 5, 2) } },
+    const other: CalendarEvent[] = [{ id: "z", iCalUID: "x", summary: "会議", start: at(1), end: at(3) }, { id: "9", summary: "家族", start: at(4), end: at(5) }];
+    expect(agendaOf([items, other], "same")).toEqual([
+      { summary: "終日", start: { kind: "date", date: "2027-01-05" }, end: { kind: "date", date: "2027-01-06" }, busy: false },
+      { summary: "", start: u(0), end: u(2), busy: true },
+      { summary: "会議", start: u(1), end: u(3), busy: true },
+      { summary: "予定なし", start: u(1), end: u(2), busy: false },
+      { summary: "家族", start: u(4), end: u(5), busy: true },
     ]);
-    const many = Array.from({ length: CONFLICT_MAX + 4 }, (_, i): CalendarEvent => ({ id: String(i), start: at(1), end: at(2) }));
-    expect(conflictsOf(many, "u")).toHaveLength(CONFLICT_MAX);
+    const many = Array.from({ length: AGENDA_MAX + 4 }, (_, i): CalendarEvent => ({ id: String(i), start: at(1), end: at(2) }));
+    expect(agendaOf([many], "u")).toHaveLength(AGENDA_MAX);
   });
-  it("調べるのは時刻の決まった、終わっていない、7日以内の予定だけ", () => {
-    const s = { kind: "utc" as const, ms: Date.UTC(2027, 0, 5, 1) }, e = { kind: "utc" as const, ms: Date.UTC(2027, 0, 5, 2) };
-    expect(conflictWindow(s, e, Date.UTC(2027, 0, 1))).toEqual({ timeMin: "2027-01-05T01:00:00.000Z", timeMax: "2027-01-05T02:00:00.000Z" });
-    expect(conflictWindow(s, e, Date.UTC(2027, 0, 6))).toBeNull();
-    expect(conflictWindow(e, s, 0)).toBeNull();
-    expect(conflictWindow({ kind: "date", date: "2027-01-05" }, { kind: "date", date: "2027-01-06" }, 0)).toBeNull();
-    expect(conflictWindow(s, { kind: "utc", ms: s.ms + 8 * 86_400_000 }, 0)).toBeNull();
-    expect(conflictWindow(undefined, e, 0)).toBeNull();
+  it("重なりは招待の時間にかかる時刻の予定だけ（予定なし・終日・終日の招待は数えない）", () => {
+    const agenda = agendaOf([[
+      { id: "a", summary: "前", start: at(0), end: at(1) }, { id: "b", summary: "重なる", start: at(1), end: at(3) },
+      { id: "c", summary: "予定なし", transparency: "transparent", start: at(1), end: at(2) }, { id: "d", summary: "終日", start: { date: "2027-01-05" }, end: { date: "2027-01-06" } },
+    ]], "");
+    expect(agendaConflicts(agenda, u(1), u(2)).map(a => a.summary)).toEqual(["重なる"]);
+    expect(agendaConflicts(agenda, { kind: "date", date: "2027-01-05" }, { kind: "date", date: "2027-01-06" })).toEqual([]);
+    expect(agendaConflicts(undefined, u(1), u(2))).toEqual([]);
+  });
+  it("読む日は端末の時刻帯での招待の始まりの日（終日はその日）。知らない時刻帯は UTC、時刻帯の分からない時刻は読まない", () => {
+    expect(agendaWindow(u(16), "Asia/Tokyo")).toEqual({ day: "2027-01-06", timeMin: "2027-01-05T15:00:00.000Z", timeMax: "2027-01-06T15:00:00.000Z" });
+    expect(agendaWindow({ kind: "date", date: "2027-01-05" }, "Asia/Tokyo")).toEqual({ day: "2027-01-05", timeMin: "2027-01-04T15:00:00.000Z", timeMax: "2027-01-05T15:00:00.000Z" });
+    expect(agendaWindow(u(16), "Not/AZone")).toEqual({ day: "2027-01-05", timeMin: "2027-01-05T00:00:00.000Z", timeMax: "2027-01-06T00:00:00.000Z" });
+    // 夏時間の始まる日は23時間
+    const dst = agendaWindow({ kind: "date", date: "2027-03-14" }, "America/New_York")!;
+    expect(Date.parse(dst.timeMax) - Date.parse(dst.timeMin)).toBe(23 * 3_600_000);
+    expect(agendaWindow({ kind: "floating", local: "2027-01-05T10:00:00" }, "Asia/Tokyo")).toBeNull();
+    expect(agendaWindow(undefined, "Asia/Tokyo")).toBeNull();
+  });
+  it("読むカレンダーは主カレンダーと、表示している隠していないもの（上限まで）", () => {
+    expect(agendaCalendars({ items: [
+      { id: "me@example.com", primary: true, selected: true }, { id: "family@group.calendar.google.com", selected: true },
+      { id: "off@group.calendar.google.com", selected: false }, { id: "hidden@group.calendar.google.com", selected: true, hidden: true }, { id: 5, selected: true },
+    ] })).toEqual(["primary", "family@group.calendar.google.com"]);
+    expect(agendaCalendars(null)).toEqual(["primary"]);
+    expect(agendaCalendars({ items: Array.from({ length: 30 }, (_, i) => ({ id: `c${i}`, selected: true })) })).toHaveLength(AGENDA_CALENDARS_MAX);
+  });
+  it("時間軸の列：重なる予定は横に並べ、重ならない塊は1列", () => {
+    expect(layoutAgenda([{ start: 0, end: 10 }, { start: 5, end: 15 }, { start: 12, end: 20 }, { start: 30, end: 40 }])).toEqual([
+      { col: 0, cols: 2 }, { col: 1, cols: 2 }, { col: 0, cols: 2 }, { col: 0, cols: 1 },
+    ]);
+    expect(layoutAgenda([{ start: 0, end: 10 }, { start: 0, end: 10 }, { start: 0, end: 10 }]).map(x => x.cols)).toEqual([3, 3, 3]);
+    expect(layoutAgenda([])).toEqual([]);
   });
   it("Calendar API の日時", () => {
     expect(icsTimeOf({ dateTime: "2027-01-05T10:00:00+09:00", timeZone: "Asia/Tokyo" })).toEqual({ kind: "utc", ms: Date.UTC(2027, 0, 5, 1), tz: "Asia/Tokyo" });
@@ -163,8 +193,9 @@ describe("予定の重なり", () => {
 describe("届いた状態を確かめる", () => {
   it("形の合う項目だけ残す", () => {
     const st = eventState(ev({ start: { dateTime: "2027-01-05T01:00:00Z" }, end: { dateTime: "2027-01-05T02:00:00Z" }, recurrence: ["RRULE:FREQ=DAILY"] }), ME);
-    const back = readInviteState(JSON.parse(JSON.stringify({ ...st, conflicts: [{ summary: "会議", start: st.start, end: st.end }, { summary: "壊れ", start: 1 }] })));
-    expect(back).toEqual({ ...st, conflicts: [{ summary: "会議", start: st.start, end: st.end }] });
+    const back = readInviteState(JSON.parse(JSON.stringify({ ...st, agendaDay: "2027-01-05", agenda: [{ summary: "会議", start: st.start, end: st.end, busy: true }, { summary: "壊れ", start: 1 }] })));
+    expect(back).toEqual({ ...st, agendaDay: "2027-01-05", agenda: [{ summary: "会議", start: st.start, end: st.end, busy: true }] });
+    expect(readInviteState({ found: true, agenda: [], agendaDay: "bogus" })!.agenda).toBeUndefined();
     expect(back!.recurring).toBe(true);
     expect(readInviteState({ found: "yes" })).toBeUndefined();
     expect(readInviteState({ found: false, response: "bogus", guests: "x" })).toEqual({ found: false, invited: false });
