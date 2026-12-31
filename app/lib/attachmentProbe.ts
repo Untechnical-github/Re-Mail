@@ -22,13 +22,15 @@ export function attachmentProbeQuery(addresses: string[], oldestMs: number, invi
 
 export const probeKey = (e: Email, myEmail: string): string => `${e.accountId || myEmail}\u0000${e.id}`;
 
-// まだ確かめていない対象：partial で、添付の有無がまだ分からないメール（attachments・hasAttachment が分かっているものは除く）
-export function attachmentProbeTargets(emails: Email[], checked: ReadonlySet<string>, myEmail: string): Email[] {
+// まだ確かめていない対象：partial で、添付の有無がまだ分からないメール（attachments・hasAttachment が分かっているものは除く）。
+// invites（予定カードを出す設定）のときは、添付が分かっているものも対象にする：端末のキャッシュのメールは添付の一覧を持つが本文・招待を持たず、
+// 除くと invite.ics のチップだけが出て、カードはモーダルで本文を取るまで出ない（2026-12-31 本人報告。README §13.20）
+export function attachmentProbeTargets(emails: Email[], checked: ReadonlySet<string>, myEmail: string, invites = false): Email[] {
   const seen = new Set<string>();
   const out: Email[] = [];
   for (const e of emails) {
     if (!e.partial || e.id.startsWith("fake-")) continue;
-    if (e.attachments?.length || e.hasAttachment !== undefined) continue;
+    if (!invites && (e.attachments?.length || e.hasAttachment !== undefined)) continue;
     const k = probeKey(e, myEmail);
     if (checked.has(k) || seen.has(mailIdentity(e, myEmail))) continue;
     seen.add(mailIdentity(e, myEmail));

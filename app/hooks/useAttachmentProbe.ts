@@ -1,4 +1,5 @@
 // 本文が省略・非表示のとき、開いているチャットの partial なメールのうち添付のあるものだけ本文を取る（README §14.4）。
+// 予定カードを出す設定のときは、添付が分かっているメール（端末のキャッシュ）も確かめる（招待は本文を取るまで分からないため）。
 // 添付の有無は Gmail の検索 has:attachment（チャットの相手・日付の範囲に絞る）で知る。確認したメール（添付なしと分かったものを含む）は
 // 覚えておき、新しく出たメールだけ確かめる。取得は loadBodies（本文の端末キャッシュ・失敗の待ち・利用上限の扱いはそのまま）。
 // 確かめられなかったら、本文の自動取得と同じく 3・8・15・30秒あとに取り直し（取り直しは loadBodies の30秒の待ちを飛ばす）、それでも取れなければ
@@ -52,7 +53,7 @@ export function useAttachmentProbe({ session, enabled, invites, room, emails, ad
     // 取り直しを待っている間は、メールが変わっても取りにいかない（待ちが明けたら、そのとき確かめる）
     if (runningRef.current || retry.timer || retry.gaveUp) return;
     const myEmail = session?.user?.email || "";
-    const targets = attachmentProbeTargets(emails, checkedRef.current, myEmail);
+    const targets = attachmentProbeTargets(emails, checkedRef.current, myEmail, invites);
     // 添付があると分かっていて、まだ本文を取れていないもの（前の取得の失敗の取り直し）
     const pending = emails.filter(e => e.partial && !e.id.startsWith("fake-") && withAttachmentRef.current.has(probeKey(e, myEmail)));
     if (targets.length === 0 && pending.length === 0) return;

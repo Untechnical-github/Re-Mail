@@ -32,6 +32,14 @@ describe("attachmentProbeTargets", () => {
     const out = attachmentProbeTargets(list, new Set([probeKey(list[3], "me@x.test")]), "me@x.test");
     expect(out.map(e => e.id)).toEqual(["1"]);
   });
+  it("予定カードを出す設定のときは、添付が分かっているメール（端末のキャッシュ）も対象にする", () => {
+    const list = [
+      mail("1"), mail("2", { hasAttachment: true }), mail("3", { attachments: [{ filename: "invite.ics", mimeType: "text/calendar", size: 1, attachmentId: "x" }] }),
+      mail("fake-4"), mail("5", { partial: false }),
+    ];
+    expect(attachmentProbeTargets(list, new Set(), "me@x.test", true).map(e => e.id)).toEqual(["1", "2", "3"]);
+    expect(attachmentProbeTargets(list, new Set([probeKey(list[2], "me@x.test")]), "me@x.test", true).map(e => e.id)).toEqual(["1", "2"]);
+  });
 });
 
 describe("probeNextStep", () => {
