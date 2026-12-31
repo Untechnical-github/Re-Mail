@@ -7,7 +7,8 @@ import type { Email, EmailAttachment } from "../types/email";
 import { cleanseBody } from "./messageParse";
 import { isInVisibleBoxes, DEFAULT_VISIBLE_BOXES } from "./visibleBoxes";
 
-export const MAIL_LIST_CACHE_VERSION = 1;
+// 2：添付の一覧の判定を変えた（2026-12-31。本文 html・招待 ics・名前なし添付）。一覧に残る古い添付の一覧を使わず、取り直す
+export const MAIL_LIST_CACHE_VERSION = 2;
 // 1アカウントで置く数（新しい順）。起動時に出す一覧（合計100件をアカウントで分ける）と、続きを少し読んだ分が入る数
 export const MAIL_LIST_CACHE_MAX = 300;
 // これより古いキャッシュは使わない（Gmail の history は古いと取れなくなり、どのみち取り直しになるため）

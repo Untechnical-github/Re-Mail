@@ -11,7 +11,9 @@ import { INVITE_PARSE_VERSION, readInvite } from "./calendarInvite";
 // 2：招待の有無（hasCalendar）・リンクの有無（hasLink）・大きさ・List-Id も置く（1 の本文は使わず、次に要るとき取り直す）。
 // 予定のカード（invite。2026-12-31）は版を上げずに足した：招待のあるメールは、招待の読み方の版（iv。INVITE_PARSE_VERSION）が
 // 今と違うもの（invite の無い古いものも）だけを使わず取り直す（ほかの本文は捨てない）
-export const BODY_CACHE_VERSION = 2;
+// 3：本文 html・招待 ics・名前なし添付の判定を変えた（2026-12-31）。それより前に取ったメールは添付の一覧が古く、html が添付に出続けるため、
+// 2 の本文は使わず、次に開くとき取り直す（現在の判定＝Gmail と同じになる）
+export const BODY_CACHE_VERSION = 3;
 // 置く数と総量（JSON の文字数の合計）の上限。超えたら、最後に使った時刻の古いものから捨てる
 export const BODY_CACHE_MAX_ENTRIES = 400;
 export const BODY_CACHE_MAX_BYTES = 16 * 1024 * 1024;
