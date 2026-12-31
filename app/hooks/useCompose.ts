@@ -313,10 +313,7 @@ export function useCompose({
     const own = decodeRoomKey(room).ownAddress;
     const alias = chatSendAs(list || [], own, account, accountNameOf(account));
     const address = alias?.sendAsEmail || account;
-    // チャットの自分のアドレスから送れない（受信専用アドレス・確認待ち）ときは、そのアドレス（入力欄に「〇〇から送信されます」と出す）
-    // （差出人の設定を読めるまでは分からないので出さない）
-    const cannotSendFrom = list && own !== address.toLowerCase() ? own : undefined;
-    return { account, address, displayName: alias?.displayName || undefined, isAlias: address.toLowerCase() !== account.toLowerCase(), cannotSendFrom };
+    return { account, address, displayName: alias?.displayName || undefined, isAlias: address.toLowerCase() !== account.toLowerCase() };
   };
 
   // 署名：差出人（アカウント・エイリアス）の sendAs の署名を入力欄に入れる。差出人が変わったら署名の部分だけを入れ替える（純正と同じ）。
