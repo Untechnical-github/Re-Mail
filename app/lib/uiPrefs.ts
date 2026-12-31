@@ -71,7 +71,7 @@ export const DEFAULT_MSG_SWIPE: { right: MsgSwipeAction; left: MsgSwipeAction } 
 // 予定のカード（招待メール。README §13.20）の出し方：本文の下にカードそのものを出す／本文の下には入口だけを出し、タップするとカードを表示する
 export type InviteCardMode = "direct" | "tap";
 export const INVITE_CARD_CHOICES: readonly { value: InviteCardMode; label: string }[] = [
-  { value: "direct", label: "直接表示" }, { value: "tap", label: "タップして表示" },
+  { value: "direct", label: "表示" }, { value: "tap", label: "ボタンを押して表示" },
 ];
 export const DEFAULT_INVITE_CARD: InviteCardMode = "direct";
 export type UiPrefs = {
