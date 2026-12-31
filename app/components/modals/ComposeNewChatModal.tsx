@@ -406,7 +406,7 @@ export function ComposeNewChatModal({ app, modal, nav }: { app: MailAppHook; mod
 
       <SheetFooter>
         <Button disabled={(selected.length === 0 && !isRecipients) || waitingSendAs || aliasInvalid} onClick={handleNext}>
-          {isRecipients ? "決定" : isForward ? "転送" : "作成"}
+          {isRecipients ? "決定" : isForward ? "次へ" : "作成"}
         </Button>
       </SheetFooter>
     </div>
