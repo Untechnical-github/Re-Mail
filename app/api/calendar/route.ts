@@ -1,7 +1,7 @@
 // 招待メールの予定のカード（README §9.12・§13.20。2026-12-31）。権限は calendar.events（googleScopes.ts）。
 // - GET  ?messageId=&uid=[&rid=][&cs=[&tz=][&counter=1]][&accountEmail=]：カレンダーの予定の自分の回答・ゲスト（uid は招待の UID、rid は1回だけの招待の回）。
 //        cs（招待の始まり。UTC の ISO か "YYYY-MM-DD"）を付けたときは、その日（tz の時刻帯）の予定表も返す（カレンダーに予定があればその日で。counter は提案の日のまま）。
-//        予定表は主カレンダーと、Google カレンダーで表示しているほかのカレンダー（calendarList。calendar.calendarlist.readonly に同意する前のアカウントは主カレンダーだけで、
+//        予定表は主カレンダーと、Google カレンダーで表示しているほかのカレンダー（calendarList。calendar.readonly に同意する前のアカウントは主カレンダーだけで、
 //        calendarListScope: false を付けて再ログインを促す）。
 //        uid が無いとき（招待が添付にしか無いメール）は、サーバーが Gmail から招待を読み、{ invite } と状態を返す
 // - POST { messageId, accountEmail, action? }：招待はサーバーが Gmail から読み直す（画面から受け取った予定の中身は使わない）。予定は iCalUID で探す
@@ -11,7 +11,8 @@
 //   - action "applyProposal" { scope? }：提案（COUNTER）のメールの日時に、自分が主催者の予定を変えて知らせる（sendUpdates=all）。
 //        繰り返し全体への提案は scope が要る（"instance" はカードの回だけ、"all" は全体。付けなければ変えない）
 //   - action "declineProposal"：提案を断る。提案した人へ DECLINECOUNTER のメールを返信として送る（予定は変えない。送り直さない）
-//   - action "add"：ただの予定の .ics（PUBLISH）を自分のカレンダーに入れる（events.import。主催者・出席者は付けず、誰にも知らせない）
+//   - action "add" { uid? }：ただの予定の .ics（PUBLISH）を自分のカレンダーに入れる（events.import。主催者・出席者は付けず、誰にも知らせない）。
+//        いくつもの予定をまとめた .ics は uid の予定だけ
 // 予定・本文はどこにも保存せず、ログにも出さない（safeLog には処理名と HTTP ステータス・理由コードだけ）。書き込みは送り直さない
 import { NextResponse } from "next/server";
 import { auth } from "../../../auth";
@@ -248,10 +249,12 @@ export async function POST(request: Request) {
     const inv = parsed?.invite;
     if (!parsed || !inv) return NextResponse.json({ error: "NOT_ANSWERABLE" }, { status: 400 });
 
-    // ただの予定を自分のカレンダーに入れる（入っていればそのまま）
+    // ただの予定を自分のカレンダーに入れる（入っていればそのまま）。いくつもの予定をまとめた .ics は uid の予定
     if (action === "add") {
-      if (inv.method !== "PUBLISH" || inv.cancelled) return NextResponse.json({ error: "NOT_ANSWERABLE" }, { status: 400 });
-      const ev = await ensureEvent(headers, parsed, got.account);
+      const uid = typeof body.uid === "string" ? body.uid : inv.uid;
+      const pick = parsed.items ? parsed.items.find(i => i.invite.uid === uid) : inv.uid === uid ? parsed : undefined;
+      if (!pick || pick.invite.method !== "PUBLISH" || pick.invite.cancelled) return NextResponse.json({ error: "NOT_ANSWERABLE" }, { status: 400 });
+      const ev = await ensureEvent(headers, pick, got.account);
       if (ev instanceof NextResponse) return ev;
       return NextResponse.json({ state: eventState(ev, got.account) });
     }

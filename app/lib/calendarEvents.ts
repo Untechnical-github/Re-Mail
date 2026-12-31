@@ -39,7 +39,7 @@ export type InviteState = {
 const EVENT_FIELDS = "id,iCalUID,status,summary,start,end,recurrence,sequence,recurringEventId,originalStartTime,attendees(email,displayName,self,responseStatus,organizer,optional,resource,comment),organizer(email,displayName,self)";
 export const CALENDAR_LIST_FIELDS = `items(${EVENT_FIELDS})`;
 export const CALENDAR_EVENT_FIELDS = EVENT_FIELDS;
-// その日の予定表の一覧（1回ずつに分けたもの）と、読むカレンダーの一覧（calendarList。権限は calendar.calendarlist.readonly）
+// その日の予定表の一覧（1回ずつに分けたもの）と、読むカレンダーの一覧（calendarList。権限は calendar.readonly）
 export const AGENDA_LIST_FIELDS = "items(id,iCalUID,status,summary,start,end,transparency,eventType,attendees(self,responseStatus))";
 export const CALENDAR_LIST_ENTRY_FIELDS = "items(id,primary,selected,hidden)";
 export const AGENDA_MAX = 30;

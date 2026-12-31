@@ -12,11 +12,12 @@
 // - calendar.events：Google カレンダーの予定の読み書き（招待メールの予定のカードで、自分の回答〔はい・いいえ・未定〕を読み・書き、
 //   カレンダーに無い招待は予定を作る。2026-12-31 本人承認。README §7.1・§13.20）。予定の一覧は、カードの予定の日の予定表のためだけに読む。
 //   この権限に同意する前にログインしたアカウントは予定のカードの回答だけが使えず、再ログインを促す（ほかの機能はそのまま）
-// - calendar.calendarlist.readonly：Google カレンダーのカレンダーの一覧（どのカレンダーを表示しているか）だけを読む（予定のカードのその日の予定表に、
-//   主カレンダーのほか表示しているカレンダーの予定も並べるため。予定そのものは calendar.events で読む。2026-12-31 本人承認〔指示では calendar.readonly を
-//   許されたが、一覧だけで足りるので狭いほうにした〕。README §7.1・§13.20）。この権限に同意する前にログインしたアカウントは予定表が主カレンダーだけになり、再ログインを促す
+// - calendar.readonly：Google カレンダーのカレンダーの一覧（どのカレンダーを表示しているか）を読む（予定のカードのその日の予定表に、
+//   主カレンダーのほか表示しているカレンダーの予定も並べるため。calendarList.list はこの権限で読める。予定の読み書きは calendar.events のまま。
+//   2026-12-31 本人承認〔Google Cloud に足したのがこの権限のため calendar.calendarlist.readonly から揃えた〕。README §7.1・§13.20）。
+//   この権限に同意する前にログインしたアカウントは予定表が主カレンダーだけになり、再ログインを促す
 export const GMAIL_SETTINGS_SCOPE = "https://www.googleapis.com/auth/gmail.settings.basic";
 export const CONTACTS_SCOPE = "https://www.googleapis.com/auth/contacts";
 export const CALENDAR_EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events";
-export const CALENDAR_LIST_SCOPE = "https://www.googleapis.com/auth/calendar.calendarlist.readonly";
+export const CALENDAR_LIST_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
 export const GOOGLE_OAUTH_SCOPE = `openid email profile https://www.googleapis.com/auth/gmail.modify ${GMAIL_SETTINGS_SCOPE} ${CONTACTS_SCOPE} ${CALENDAR_EVENTS_SCOPE} ${CALENDAR_LIST_SCOPE}`;

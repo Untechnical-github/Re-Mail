@@ -2,7 +2,7 @@
 // （メモ・この予定のみ・新しい時間の提案・提案の承諾と拒否・ただの予定の追加も）。
 // 読むのはカードが画面に入ったときだけ（InviteCard.tsx）で、同じ予定（アカウント・UID・回）はページを読み直すまで読み直さない。
 // 値はメモリにだけ持つ（Google カレンダーが正。端末にも D1 にも置かない）。権限（calendar.events）に同意する前のアカウントは
-// "scope" にして再ログインを促し、ほかの機能・ほかのアカウントは止めない。予定表のほかのカレンダー（calendar.calendarlist.readonly）に同意する前のアカウントは
+// "scope" にして再ログインを促し、ほかの機能・ほかのアカウントは止めない。予定表のほかのカレンダー（calendar.readonly）に同意する前のアカウントは
 // 主カレンダーだけの予定表を出し、再ログインを促す（1度だけ）。回答の書き込みは送り直さない（失敗はトーストの「再試行」で）
 import { useRef, useState } from "react";
 import type { Email } from "../types/email";
@@ -60,9 +60,9 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
   const setState = (key: string, f: (prev: InviteCardState | undefined) => InviteCardState) => setInviteStates(prev => ({ ...prev, [key]: f(prev[key]) }));
   const readState = readInviteState;
 
-  // カードが画面に入ったとき。force は読み込みの失敗の「再試行」
-  const loadInviteState = async (account: string, email: Email, force = false) => {
-    const inv = email.invite;
+  // カードが画面に入ったとき。force は読み込みの失敗の「再試行」、item はそのカードの予定（いくつもの予定をまとめた .ics の1つ。無ければメールの招待）
+  const loadInviteState = async (account: string, email: Email, force = false, item?: CalendarInvite) => {
+    const inv = item ?? email.invite;
     if (!account || !inv) return;
     if (inv === "file") {
       const fk = fileInviteKey(account, email.id);
@@ -148,9 +148,9 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
     if (opts.proposal) { body.proposal = opts.proposal; body.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone; }
     return post(account, email, invite, opts.response || "propose", body, "予定の回答に失敗しました");
   };
-  // ただの予定の .ics を自分のカレンダーに入れる
+  // ただの予定の .ics を自分のカレンダーに入れる（uid でどの予定かを選ぶ。いくつもの予定をまとめた .ics のため）
   const addInviteToCalendar = (account: string, email: Email, invite: CalendarInvite) =>
-    post(account, email, invite, "add", { action: "add" }, "カレンダーへの追加に失敗しました");
+    post(account, email, invite, "add", { action: "add", uid: invite.uid }, "カレンダーへの追加に失敗しました");
   // 提案の日時に、自分が主催者の予定を変える。scope は繰り返し全体への提案で選んだ範囲（この予定のみ・すべての予定）
   const applyProposal = (account: string, email: Email, invite: CalendarInvite, scope?: "all" | "instance") =>
     post(account, email, invite, "apply", { action: "applyProposal", ...(scope ? { scope } : {}) }, "提案の承諾に失敗しました");

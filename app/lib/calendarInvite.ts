@@ -14,12 +14,13 @@ export const ICS_LIMITS = {
   description: 8000, // 予定を作るときに渡す説明の文字数（カードには出さない）
   guests: 100, // カードに出す（端末のキャッシュに置く）ゲストの数。超えた分は数だけ（guestTotal）
   comment: 2000, // 回答に付けるメモ・返事のメモの文字数
+  items: 20, // いくつもの予定をまとめた .ics の、カードにする予定の数
 } as const;
 
 // 招待の読み方の版。カードに出す項目を足したら上げる（端末の本文のキャッシュの、古い版で読んだ招待を使わず取り直す。mailBodyCache.ts）。
 // 2：ゲスト・返事のメモ・別日時の提案（COUNTER）・ただの予定の .ics（PUBLISH・METHOD なし）。2026-12-31
-// 3：ゲストごとの回答のメモ。2026-12-31
-export const INVITE_PARSE_VERSION = 3;
+// 3：ゲストごとの回答のメモ。4：いくつもの予定をまとめた .ics（items）。2026-12-31
+export const INVITE_PARSE_VERSION = 4;
 
 export type InviteResponse = "accepted" | "declined" | "tentative";
 export type InviteStatus = InviteResponse | "needsAction";
@@ -56,6 +57,8 @@ export type CalendarInvite = {
   answerable: boolean;
   // カレンダーに予定が無いとき、この招待から予定を作れる（時刻帯が分かり、繰り返しの例外を含まない）。PUBLISH は「カレンダーに追加」できる
   importable: boolean;
+  // いくつもの予定をまとめたただの予定の .ics の、予定ごとの招待（2つ以上のときだけ。上の項目は最初の予定のもの）
+  items?: CalendarInvite[];
 };
 
 // Google Calendar API の events.import に渡す形（サーバーだけで使う。端末にもログにも置かない）
@@ -73,7 +76,7 @@ export type GoogleImportEvent = {
   attendees?: { email: string; displayName?: string; responseStatus: InviteStatus; optional?: boolean; resource?: boolean }[];
   sequence: number;
 };
-export type ParsedInvite = { invite: CalendarInvite; importEvent: GoogleImportEvent | null };
+export type ParsedInvite = { invite: CalendarInvite; importEvent: GoogleImportEvent | null; items?: ParsedInvite[] };
 
 type Prop = { name: string; params: Record<string, string>; value: string };
 type Component = { name: string; props: Prop[]; children: Component[] };
@@ -452,12 +455,29 @@ export function parseInvite(text: string, methodHint = ""): ParsedInvite | null 
   }
   const events = cal.children.filter(c => c.name === "VEVENT");
   if (!events.length || events.length > ICS_LIMITS.events) return null;
+  // いくつもの予定をまとめたただの予定の .ics：UID ごとに1つの予定として読み、予定ごとのカードにする（items。読めない予定は飛ばす）
+  if (method === "PUBLISH") {
+    const groups = new Map<string, Component[]>();
+    for (const e of events) {
+      const u = (first(e, "UID")?.value || "").trim();
+      const g = groups.get(u);
+      if (g) g.push(e); else groups.set(u, [e]);
+    }
+    if (groups.size > 1) {
+      const items = [...groups.values()].slice(0, ICS_LIMITS.items).flatMap(g => { const p = parseEvents(method, g, zones); return p ? [p] : []; });
+      if (items.length <= 1) return items[0] ?? null;
+      return { ...items[0], invite: { ...items[0].invite, items: items.map(i => i.invite) }, items };
+    }
+  }
+  return parseEvents(method, events, zones);
+}
+
+// 1つの UID の予定（元の予定と、その繰り返しの例外の回）を読む
+function parseEvents(method: InviteMethod, events: Component[], zones: Zones): ParsedInvite | null {
   const master = events.find(e => !first(e, "RECURRENCE-ID")) || events[0];
   const uid = (first(master, "UID")?.value || "").trim();
   if (!uid || uid.length > 1000) return null;
   const sameUid = events.every(e => (first(e, "UID")?.value || "").trim() === uid);
-  // ただの予定の .ics は、1つの予定のものだけ（いくつもの予定をまとめたファイルはカードにしない）
-  if (method === "PUBLISH" && !sameUid) return null;
   const start = parseTime(first(master, "DTSTART"), zones);
   if (!start) return null;
   const durMs = first(master, "DURATION") ? parseDuration(first(master, "DURATION")!.value) : null;
@@ -630,7 +650,7 @@ export function readGuests(v: unknown, total: unknown): { guests: InviteGuest[];
 
 const INVITE_METHODS: readonly InviteMethod[] = ["REQUEST", "CANCEL", "REPLY", "COUNTER", "PUBLISH"];
 const readStatus = (v: unknown): InviteStatus => (v === "accepted" || v === "declined" || v === "tentative" ? v : "needsAction");
-export function readInvite(v: unknown): CalendarInvite | null {
+export function readInvite(v: unknown, nested = false): CalendarInvite | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
   if (!INVITE_METHODS.includes(o.method as InviteMethod)) return null;
@@ -650,5 +670,9 @@ export function readInvite(v: unknown): CalendarInvite | null {
   }
   const g = readGuests(o.guests, o.guestTotal);
   if (g) { inv.guests = g.guests; inv.guestTotal = g.total; }
+  if (!nested && Array.isArray(o.items)) {
+    const items = o.items.slice(0, ICS_LIMITS.items).flatMap(i => { const x = readInvite(i, true); return x ? [x] : []; });
+    if (items.length > 1) inv.items = items;
+  }
   return inv;
 }

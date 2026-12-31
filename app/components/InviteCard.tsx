@@ -2,9 +2,9 @@
 // タイトル・日時・場所・主催者と「はい」「いいえ」「未定」「その他の返信」（メモ・この予定のみ・新しい時間を提案。InviteReplySheet.tsx）を出す。
 // 中止（CANCEL）は「中止」、返事のメール（REPLY）は返事をした人とその返事・メモ、提案（COUNTER）は提案の日時と、主催者なら「承諾」「拒否」
 // （繰り返し全体への提案の承諾は Google カレンダーと同じく「この予定」「すべての予定」を選ぶ）、
-// ただの予定の .ics（PUBLISH）は「カレンダーに追加」。ゲスト（主催者を先に、各自の回答とメモ）と、その日の予定表（InviteAgenda.tsx）も出す。
+// ただの予定の .ics（PUBLISH）は「カレンダーに追加」（いくつもの予定をまとめた .ics は予定ごとのカード）。ゲスト（主催者を先に、各自の回答とメモ）と、その日の予定表（InviteAgenda.tsx）も出す。
 // 回答の状態・ゲスト・予定表はカードが画面に入ったときだけ Google カレンダーから読む（useCalendarInvites.ts）
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
 import { canLookUp, inviteWhenText, type CalendarInvite, type InviteGuest, type InviteResponse, type InviteStatus } from "../lib/calendarInvite";
@@ -72,29 +72,28 @@ function ApplyScopeSheet({ onClose, onOk }: { onClose: () => void; onOk: (scope:
   );
 }
 
+// 画面に入ったときだけ読む（トークに招待が並んでいても、見ていないものは読まない）
+function useLoadWhenVisible(ref: RefObject<HTMLDivElement | null>, enabled: boolean, load: () => void, key: string) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !enabled) return;
+    if (typeof IntersectionObserver === "undefined") { load(); return; }
+    const io = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) { io.disconnect(); load(); }
+    }, { rootMargin: "200px" });
+    io.observe(el);
+    return () => io.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 読む対象（key）が変わったときだけ
+  }, [enabled, key]);
+}
+
 export function InviteCard({ app, email, account, mine = false, className = "" }: { app: MailAppHook; email: Email; account: string; mine?: boolean; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const file = email.invite === "file" ? app.state.fileInvites[fileInviteKey(account, email.id)] : undefined;
   const invite: CalendarInvite | null | undefined = email.invite === "file" ? file?.invite : email.invite;
-  const st = invite ? app.state.inviteStates[inviteStateKey(account, invite)] : undefined;
-  // 自分が送った招待もゲストの回答を出すために読む。ただの予定は自分が送ったものも「カレンダーに追加」できる。自分が送った提案は読まない
-  const needsLoad = email.invite === "file" || (!!invite && canLookUp(invite) && (!mine || invite.method !== "COUNTER"));
   const { loadInviteState } = app.actions;
-  const [replyOpen, setReplyOpen] = useState(false);
-  const [scopeOpen, setScopeOpen] = useState(false);
-
-  // 画面に入ったときだけ読む（トークに招待が並んでいても、見ていないものは読まない）
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !needsLoad) return;
-    if (typeof IntersectionObserver === "undefined") { void loadInviteState(account, email); return; }
-    const io = new IntersectionObserver(entries => {
-      if (entries.some(e => e.isIntersecting)) { io.disconnect(); void loadInviteState(account, email); }
-    }, { rootMargin: "200px" });
-    io.observe(el);
-    return () => io.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- メール・アカウントが変わったときだけ
-  }, [needsLoad, account, email.id, email.invite]);
+  // 招待が添付にしか無いメールは、まずサーバーに招待を読ませる（カードの状態は InviteBody が読む）
+  useLoadWhenVisible(ref, email.invite === "file", () => { void loadInviteState(account, email); }, `${account} ${email.id}`);
 
   if (!invite) {
     // 添付の招待を読めなかったときだけ知らせる（読み込み中・カードを出さない形のときは何も出さない）
@@ -103,6 +102,26 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
     }
     return <div ref={ref} />;
   }
+  // いくつもの予定をまとめた .ics：予定ごとのカード（それぞれ「カレンダーに追加」）
+  if (invite.items && invite.items.length > 1) {
+    return (
+      <div className={`w-full space-y-2 ${className}`}>
+        {invite.items.map(item => <InviteBody key={inviteStateKey(account, item)} app={app} email={email} account={account} mine={mine} invite={item} />)}
+      </div>
+    );
+  }
+  return <InviteBody app={app} email={email} account={account} mine={mine} invite={invite} className={className} />;
+}
+
+function InviteBody({ app, email, account, mine, invite, className = "" }: { app: MailAppHook; email: Email; account: string; mine: boolean; invite: CalendarInvite; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const st = app.state.inviteStates[inviteStateKey(account, invite)];
+  // 自分が送った招待もゲストの回答を出すために読む。ただの予定は自分が送ったものも「カレンダーに追加」できる。自分が送った提案は読まない
+  const needsLoad = canLookUp(invite) && (!mine || invite.method !== "COUNTER");
+  const { loadInviteState } = app.actions;
+  const [replyOpen, setReplyOpen] = useState(false);
+  const [scopeOpen, setScopeOpen] = useState(false);
+  useLoadWhenVisible(ref, needsLoad, () => { void loadInviteState(account, email, false, invite); }, `${email.id} ${inviteStateKey(account, invite)}`);
 
   const showAnswers = invite.method === "REQUEST" && !invite.cancelled && !mine;
   const state = st?.state;
@@ -177,7 +196,7 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
         </div>
       )}
       {scopeOpen && <ApplyScopeSheet onClose={() => setScopeOpen(false)} onOk={(scope) => { setScopeOpen(false); void app.actions.applyProposal(account, email, invite, scope); }} />}
-      {showActions && st?.status === "error" && !state && <LoadFailed target={showAnswers ? "出欠" : "予定"} className="mt-1" onRetry={() => { void loadInviteState(account, email, true); }} />}
+      {showActions && st?.status === "error" && !state && <LoadFailed target={showAnswers ? "出欠" : "予定"} className="mt-1" onRetry={() => { void loadInviteState(account, email, true, invite); }} />}
       {showActions && st?.status === "apiDisabled" && <div className="text-xs text-faint mt-1">{CALENDAR_UNAVAILABLE}</div>}
       {replyOpen && (
         <InviteReplySheet invite={invite} state={state} onClose={() => setReplyOpen(false)}

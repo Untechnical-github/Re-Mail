@@ -236,3 +236,24 @@ describe("端末のキャッシュから読み戻す", () => {
     expect(readInvite(null)).toBeNull();
   });
 });
+
+describe("いくつもの予定をまとめた .ics", () => {
+  const multi = (method: string, uids: string[]) => ["BEGIN:VCALENDAR", "VERSION:2.0", `METHOD:${method}`,
+    ...uids.flatMap((u, i) => ["BEGIN:VEVENT", `UID:${u}`, `DTSTART:202701${String(i + 1).padStart(2, "0")}T010000Z`, `DTEND:202701${String(i + 1).padStart(2, "0")}T020000Z`, `SUMMARY:予定${i + 1}`, "END:VEVENT"]), "END:VCALENDAR"].join("\r\n");
+  it("ただの予定は UID ごとの予定（items）にし、それぞれ追加できる形。上の項目は最初の予定", () => {
+    const r = parseInvite(multi("PUBLISH", ["a", "b", "c"]))!;
+    expect(r.invite.uid).toBe("a");
+    expect(r.invite.items!.map(i => [i.uid, i.summary, i.importable])).toEqual([["a", "予定1", true], ["b", "予定2", true], ["c", "予定3", true]]);
+    expect(r.items!.map(i => i.importEvent!.iCalUID)).toEqual(["a", "b", "c"]);
+    expect(readInvite(JSON.parse(JSON.stringify(r.invite)))!.items!.map(i => i.uid)).toEqual(["a", "b", "c"]);
+  });
+  it("予定の数の上限・読めない予定は飛ばす・1つしか読めなければふつうの予定。招待（REQUEST）はまとめず回答しない", () => {
+    expect(parseInvite(multi("PUBLISH", Array.from({ length: ICS_LIMITS.items + 3 }, (_, i) => `u${i}`)))!.invite.items).toHaveLength(ICS_LIMITS.items);
+    const one = parseInvite(multi("PUBLISH", ["a", ""]))!;
+    expect(one.invite.items).toBeUndefined();
+    expect(one.invite.uid).toBe("a");
+    const req = parseInvite(multi("REQUEST", ["a", "b"]))!;
+    expect(req.invite.items).toBeUndefined();
+    expect(req.invite.answerable).toBe(false);
+  });
+});
