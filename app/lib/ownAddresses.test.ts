@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  buildOwnAddressBook, receivingAddresses, participantSelfAddresses, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, ADDRESS_ALREADY_ADDED, canSendFrom, discoverOwnAddresses,
+  buildOwnAddressBook, receivingAddresses, participantSelfAddresses, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom, discoverOwnAddresses,
   MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, plusAliasParts, sanitizePlusTag, senderChoices, senderChoiceKey, visibleSenderChoices, initialSender, sendAsLoadStatus, type SenderChoice,
 } from "./ownAddresses";
 import { isMineEmail } from "./filterMatch";
@@ -150,7 +150,7 @@ describe("checkReceiveOnlyAddress", () => {
   });
   it("上限ちょうどで断る", () => {
     const full = buildOwnAddressBook("me@example.com", null, Array.from({ length: MAX_RECEIVE_ONLY_ADDRESSES }, (_, i) => `a${i}@example.org`));
-    expect(checkReceiveOnlyAddress("z@example.org", full)).toEqual({ ok: false, reason: "" });
+    expect(checkReceiveOnlyAddress("z@example.org", full)).toEqual({ ok: false });
     const almost = buildOwnAddressBook("me@example.com", null, Array.from({ length: MAX_RECEIVE_ONLY_ADDRESSES - 1 }, (_, i) => `a${i}@example.org`));
     expect(checkReceiveOnlyAddress("z@example.org", almost).ok).toBe(true);
   });
@@ -186,21 +186,15 @@ describe("checkPlusAlias（差出人に指定するプラスエイリアス）",
     expect(checkPlusAlias(" Work+Team@example.org ", accounts)).toEqual({ ok: true, address: "work+team@example.org", account: "work@example.org" });
     expect(checkPlusAlias("me+shop@example.com", accounts)).toEqual({ ok: true, address: "me+shop@example.com", account: "me@example.com" });
   });
-  it("形の違う入力・主アドレスそのもの・ほかのアドレスは理由つきで受け付けない", () => {
+  it("形の違う入力・主アドレスそのもの・ほかのアドレスは受け付けない", () => {
     for (const bad of ["", "me+shop", "me+shop@", "a b@example.com", "me@example.com", "other+shop@example.com", "me+shop@example.org", "me+a+b@example.com"]) {
-      const r = checkPlusAlias(bad, accounts);
-      expect(r.ok).toBe(false);
-      if (!r.ok) expect(r.reason.length).toBeGreaterThan(0);
+      expect(checkPlusAlias(bad, accounts).ok).toBe(false);
     }
   });
-  it("追加済みのアドレスは「既に追加済み」、ほかは「使えません」に統一する", () => {
-    expect(ADDRESS_ALREADY_ADDED).toBe("このアドレスは既に追加済みです");
-    expect(checkPlusAlias("me@example.com", accounts)).toEqual({ ok: false, reason: ADDRESS_ALREADY_ADDED });
-    expect(checkPlusAlias("other@example.com", accounts)).toEqual({ ok: false, reason: "このアドレスは使えません" });
-  });
-  it("案内に Gmail の設定は出さない", () => {
-    const r = checkPlusAlias("other@example.com", accounts);
-    expect(!r.ok && r.reason.includes("Gmail")).toBe(false);
+  it("形の違う入力だけ文を出し、プラスエイリアスでないアドレス（画面からは届かない）は文を出さない", () => {
+    expect(checkPlusAlias("me+shop@", accounts)).toEqual({ ok: false, reason: "メールアドレスの形になっていません" });
+    expect(checkPlusAlias("me@example.com", accounts)).toEqual({ ok: false, reason: "" });
+    expect(checkPlusAlias("other@example.com", accounts)).toEqual({ ok: false, reason: "" });
   });
 });
 

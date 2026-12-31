@@ -143,7 +143,6 @@ export function useSend({
   // 送信の印（trace）も再送では引き継ぐ（同じ sendId で attempt が増える）
   const sendWithConfirm = async (
     payload: SendApiPayload,
-    label: "送信" | "転送",
     onSent: (sent: { id?: string; threadId?: string }) => void,
     messageId: string = makeMessageId(crypto.getRandomValues(new Uint8Array(40))),
     trace: SendTrace = createSendTrace(),
@@ -152,18 +151,18 @@ export function useSend({
     const r = await postSendApi(payload, messageId, trace);
     if (r.ok) { onSent(r); return; }
     if (r.reason === "failed") {
-      showSendFailure(r, label, payload.accountEmail, onRetry);
+      showSendFailure(r, payload.accountEmail, onRetry);
       return;
     }
     const message = r.reason === "unconfirmed"
-      ? `${label}されていません。再送しますか？`
-      : `${label}できたかの確認に失敗しました。Gmail の送信済みを確認してから、必要なら再送してください。`;
+      ? "送信されていません。再送しますか？"
+      : "送信できたかの確認に失敗しました。Gmail の送信済みを確認してから、必要なら再送してください。";
     setSendConfirm({
       message,
       resend: async () => {
         setSendConfirm(null);
         setIsSending(true);
-        try { await sendWithConfirm(payload, label, onSent, messageId, trace, onRetry); } finally { setIsSending(false); }
+        try { await sendWithConfirm(payload, onSent, messageId, trace, onRetry); } finally { setIsSending(false); }
       },
     });
   };
@@ -215,20 +214,20 @@ export function useSend({
   // ログインが切れていなかった（一時的）ときだけ、送れなかったことを伝える
   // onRetry はトーストの「再試行」（送信ボタンと同じ道を通して送り直す。自動では送り直さない）。宛先・大きさ・下書きの添付など、
   // 直さないと通らない失敗には付けない（lib/sendVerify.ts の sendFailureRetryable）
-  const showSendFailure = (r: { status?: number; code?: string; gmailReason?: string }, label: "送信" | "転送", account?: string, onRetry?: () => void) => {
+  const showSendFailure = (r: { status?: number; code?: string; gmailReason?: string }, account?: string, onRetry?: () => void) => {
     const retry = onRetry && sendFailureRetryable(r) ? onRetry : undefined;
     if (r.status === 401) {
       void requestRelogin(account || session?.user?.email || "", "expired", { overlay: true }).then(shown => {
-        if (!shown) showErrorToast(`${label}に失敗しました`, retry);
+        if (!shown) showErrorToast("送信に失敗しました", retry);
       });
       return;
     }
     showErrorToast(
-      isRateLimitReason(r.gmailReason) || r.status === 429 ? `利用上限に達したため、${label}に失敗しました`
-      : r.code === "FORWARD_ATTACHMENTS_FAILED" || r.code === "DRAFT_ATTACHMENTS_FAILED" ? `添付ファイルの読み込みに失敗したため、${label}に失敗しました`
+      isRateLimitReason(r.gmailReason) || r.status === 429 ? "利用上限に達したため、送信に失敗しました"
+      : r.code === "FORWARD_ATTACHMENTS_FAILED" || r.code === "DRAFT_ATTACHMENTS_FAILED" ? "添付ファイルの読み込みに失敗したため、送信に失敗しました"
       : r.status === 413 ? TOTAL_SIZE_LIMIT
       : r.code === "INVALID_RECIPIENTS" ? "メールアドレスの形になっていない宛先があります"
-      : `${label}に失敗しました`,
+      : "送信に失敗しました",
       retry,
     );
   };
@@ -286,7 +285,7 @@ export function useSend({
       return true;
     }
     if (v.kind === "alreadySent") { showInfoToast("このメールはRe:Mail 以外から送信されました", 4000); onAlreadySent(); return false; }
-    if (v.kind === "failed") { showSendFailure({ status: v.status, code: v.code, gmailReason: v.reason }, "送信", payload.accountEmail, onRetry); return false; }
+    if (v.kind === "failed") { showSendFailure({ status: v.status, code: v.code, gmailReason: v.reason }, payload.accountEmail, onRetry); return false; }
     if (v.kind === "askResend") {
       setSendConfirm({
         message: "送信されていません。再送しますか？",
@@ -317,7 +316,7 @@ export function useSend({
         setIsSending(true);
         // 新しいメールは新しい Message-ID で送る（確かめられなかったときの再送は、同じメールとして扱われやすいよう同じものを使う）
         // 送信の印は引き継ぐ（ダイアログから続けた同じ送信操作として数える）
-        try { await sendWithConfirm(payload, "送信", onSent, v.kind === "askNew" ? undefined : draft.messageId, trace, onRetry); } finally { setIsSending(false); }
+        try { await sendWithConfirm(payload, onSent, v.kind === "askNew" ? undefined : draft.messageId, trace, onRetry); } finally { setIsSending(false); }
       },
     });
     return false;
@@ -501,7 +500,7 @@ export function useSend({
           const messageId = link.messageIdHeader || makeMessageId(crypto.getRandomValues(new Uint8Array(40)));
           conflict = await sendDraftWithConfirm(payload, { room: sentRoom, draftId: link.draftId, withContent: gmailDrafts.isDirtyNow(sentRoom), messageId, expectMessageId: link.messageId }, onSent, clearSentCompose, undefined, retrySend);
         } else {
-          await sendWithConfirm(payload, "送信", onSent, undefined, undefined, retrySend);
+          await sendWithConfirm(payload, onSent, undefined, undefined, retrySend);
         }
       } finally {
         gmailDrafts.sendingRoomsRef.current.delete(sentRoom);

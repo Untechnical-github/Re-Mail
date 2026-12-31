@@ -143,10 +143,11 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
     for (const f of [...files, ...more]) expect(code(f), f).not.toMatch(/(でき|し|れ|せ)ませんでした|できなかった|戻せなかった/);
     expect(code("app/hooks/useContactGroups.ts")).toContain("return `${doing}に失敗しました`;");
   });
-  it("送信・転送の失敗は操作名だけ変え、上限は「〜は〜までです」の形", () => {
+  it("送信の失敗は「送信に失敗しました」の形（転送も送信として送るので「転送に失敗しました」系は無い）、上限は「〜は〜までです」の形", () => {
     const send = code("app/hooks/useSend.ts");
-    expect(send).toContain(': `${label}に失敗しました`');
-    expect(send).toContain('`添付ファイルの読み込みに失敗したため、${label}に失敗しました`');
+    expect(send).toContain(': "送信に失敗しました"');
+    expect(send).toContain('"添付ファイルの読み込みに失敗したため、送信に失敗しました"');
+    expect(send).not.toMatch(/\$\{label\}|"転送" \| |転送されていません|転送に失敗/);
     expect(send).toContain('r.status === 413 ? TOTAL_SIZE_LIMIT');
     expect(send).not.toContain("その添付を外すと送れます");
   });
@@ -169,9 +170,9 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
       ["app/hooks/useMailSync.ts", /一時的に切れました"/],
     ];
     for (const [f, re] of gone) expect(code(f), f).not.toMatch(re);
-    // 残す上限：本文100万文字・添付と画像・ラベルの人数
+    // 残す上限：本文100万文字・添付と画像。ラベルの人数の文は書き込みで届かないので廃止（500人を超えるラベルはメンバーの読み込みの失敗。2026-12-31 本人指示の総ざらい）
     expect(code("app/lib/composeEditor.ts")).toContain('"本文は100万文字までです"');
-    expect(code("app/hooks/useContactGroups.ts")).toContain("`ラベルは${CONTACT_GROUP_MEMBER_LIMIT}人までです`");
+    expect(code("app/hooks/useContactGroups.ts")).not.toContain("人までです");
   });
   it("結果が分からないときは読み直して確かめ、「確かめられませんでした」を出さない（2026-12-28 本人指示）", () => {
     for (const f of [...files, "app/components/modals/ContactGroupSettings.tsx", "app/lib/noticeText.ts"]) expect(code(f), f).not.toContain("確かめられませんでした");

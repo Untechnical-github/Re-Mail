@@ -111,17 +111,14 @@ export function sanitizePlusTag(input: string, maxTag: number): string {
   return input.replace(/[^A-Za-z0-9._-]/g, "").slice(0, maxTag);
 }
 
-// 追加するアドレスがもう自分のアドレス（主アドレス・差出人・受信専用）になっているときの理由（2026-12-31 本人指示で1つに統一）
-export const ADDRESS_ALREADY_ADDED = "このアドレスは既に追加済みです";
-
-// 差出人に指定するプラスエイリアスの確かめ。ログイン中のアカウント（accounts）の主アドレスのプラスエイリアスだけ受け付け、アカウントはアドレスから決まる
+// 差出人に指定するプラスエイリアスの確かめ。ログイン中のアカウント（accounts）の主アドレスのプラスエイリアスだけ受け付け、アカウントはアドレスから決まる。
+// 画面は固定部分（主アドレスの「ローカル部+」「@ドメイン」）と使える文字だけのタグから組むので、プラスエイリアスでない形は届かず、その文は出さない
+// （以前の「このアドレスは既に追加済みです」「このアドレスは使えません」は表示されないため廃止。2026-12-31 本人指示の総ざらい）
 export function checkPlusAlias(input: string, accounts: string[]): { ok: true; address: string; account: string } | { ok: false; reason: string } {
   const address = normalizeAddress(input);
   if (!isValidOwnAddress(address)) return { ok: false, reason: "メールアドレスの形になっていません" };
   const account = accounts.find(a => isPlusAliasOf(address, a));
-  if (account) return { ok: true, address, account };
-  if (accounts.some(a => normalizeAddress(a) === address)) return { ok: false, reason: ADDRESS_ALREADY_ADDED };
-  return { ok: false, reason: "このアドレスは使えません" };
+  return account ? { ok: true, address, account } : { ok: false, reason: "" };
 }
 
 // 差出人の選択肢（作成と差出人の切り替え）。アカウントの順（accounts）に、そのアカウントの差出人に使えるアドレス（主アドレスが先頭）を並べる。
@@ -191,13 +188,13 @@ export function canSendFrom(book: OwnAddressBook, address: string): boolean {
   return book.sendable.includes(normalizeAddress(address));
 }
 
-// 差出人に指定したプラスエイリアスを自分のアドレスに足せるかの確かめ。足せるならそのアドレス（小文字）、できなければ理由
-export function checkReceiveOnlyAddress(input: string, book: OwnAddressBook): { ok: true; address: string } | { ok: false; reason: string } {
+// 差出人に指定したプラスエイリアスを自分のアドレスに足せるかの確かめ。足せるならそのアドレス（小文字）。
+// 足せない（形が違う・もう自分のアドレス・上限）ときの文は出さない（画面がボタンを押せなくするだけ。2026-12-31 本人指示）
+export function checkReceiveOnlyAddress(input: string, book: OwnAddressBook): { ok: true; address: string } | { ok: false } {
   const address = normalizeAddress(input);
-  if (!isValidOwnAddress(address)) return { ok: false, reason: "メールアドレスの形になっていません" };
-  if (address === book.primary || book.sendAs.includes(address)) return { ok: false, reason: ADDRESS_ALREADY_ADDED };
-  if (book.receiveOnly.includes(address)) return { ok: false, reason: ADDRESS_ALREADY_ADDED };
-  if (book.receiveOnly.length >= MAX_RECEIVE_ONLY_ADDRESSES) return { ok: false, reason: "" }; // 上限の文は出さない（ボタンを押せなくするだけ。2026-12-31 本人指示）
+  if (!isValidOwnAddress(address)) return { ok: false };
+  if (address === book.primary || book.sendAs.includes(address) || book.receiveOnly.includes(address)) return { ok: false };
+  if (book.receiveOnly.length >= MAX_RECEIVE_ONLY_ADDRESSES) return { ok: false };
   return { ok: true, address };
 }
 
