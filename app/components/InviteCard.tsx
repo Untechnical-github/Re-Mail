@@ -16,7 +16,6 @@ import { Button, IconButton, InputField, buttonClass, LoadFailed, RadioGroup, Sh
 import { InviteReplySheet } from "./InviteReplySheet";
 import { InviteAgenda } from "./InviteAgenda";
 import { agendaConflicts, parseInviteAddresses, proposalApplied, routeUrl } from "../lib/calendarEvents";
-import { CALENDAR_UNAVAILABLE } from "../lib/noticeText";
 import { DEFAULT_INVITE_CARD } from "../lib/uiPrefs";
 
 const ANSWERS: { value: InviteResponse; label: string }[] = [
@@ -112,7 +111,7 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
     // ログイン切れ・権限なしは「再試行」を押したらログイン画面（読んだだけでは出さない。README §13.20）
     if (file && file.status !== "loading" && file.status !== "ok") {
       const login = file.status === "scope" || file.status === "reauth";
-      return <div ref={ref} className={className}>{file.status === "apiDisabled" ? <span className="text-xs text-faint">{CALENDAR_UNAVAILABLE}</span> : <LoadFailed target="予定" onRetry={() => { if (login) app.actions.requestRelogin(account, file.status === "scope" ? "scope" : "expired"); else void loadInviteState(account, email, true); }} />}</div>;
+      return <div ref={ref} className={className}><LoadFailed target="予定" onRetry={() => { if (login) app.actions.requestRelogin(account, file.status === "scope" ? "scope" : "expired"); else void loadInviteState(account, email, true); }} /></div>;
     }
     return <div ref={ref} />;
   }
@@ -268,7 +267,6 @@ function InviteBody({ app, email, account, mine, invite, className = "" }: { app
       )}
       {scopeOpen && <ApplyScopeSheet onClose={() => setScopeOpen(false)} onOk={(scope) => { setScopeOpen(false); void app.actions.applyProposal(account, email, invite, scope); }} />}
       {showActions && st?.status === "error" && !state && <LoadFailed target={showAnswers ? "出欠" : "予定"} className="mt-1" onRetry={() => { void loadInviteState(account, email, true, invite); }} />}
-      {showActions && st?.status === "apiDisabled" && <div className="text-xs text-faint mt-1">{CALENDAR_UNAVAILABLE}</div>}
       {replyOpen && (
         <InviteReplySheet invite={invite} state={state} onClose={() => setReplyOpen(false)}
           onSend={(opts) => app.actions.replyInvite(account, email, invite, opts)} />

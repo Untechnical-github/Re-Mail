@@ -9,7 +9,6 @@ import { useRef, useState } from "react";
 import type { Session } from "next-auth";
 import { gatedFetch, type GatePriority } from "../lib/requestGate";
 import { logWarn } from "../lib/safeLog";
-import { CONTACTS_UNAVAILABLE } from "../lib/noticeText";
 import { findGroupByName, groupRenamed, groupDeleted, membersChanged } from "../lib/writeVerify";
 import { CONTACT_GROUP_MEMBER_LIMIT, cleanContactGroupName, sortContactGroups, type ContactGroup, type ContactPerson } from "../lib/contactGroups";
 
@@ -24,9 +23,9 @@ type ApiResult = { ok: boolean; status: number; data: Record<string, unknown> | 
 const statusOf = (r: ApiResult): ContactGroupsStatus =>
   r.status === 401 ? "reauth" : r.status === 403 && r.data?.error === "SCOPE_MISSING" ? "scope" : r.data?.error === "API_DISABLED" ? "apiDisabled" : "error";
 // 失敗の文（次の行動を添える）
-// 読み込みの失敗の文（取り直しても読めなかったとき）。ログイン切れ・権限なしは空（ログイン画面で案内する）、People API が無効なら取り直しても直らないのでそう伝える
+// 読み込みの失敗の文（取り直しても読めなかったとき）。ログイン切れ・権限なしは空（ログイン画面で案内する）
 const loadFailureMessage = (r: ApiResult, target: string): string =>
-  r.data?.error === "API_DISABLED" || r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING") ? failureMessage(r, "読み込み") : loadFailed(target);
+  r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING") ? failureMessage(r, "読み込み") : loadFailed(target);
 // もう一度行っても同じ結果になる失敗か（API が無効・名前が重なる・使えない名前・ラベルが無い・人数の上限）
 const retryableFailure = (r: ApiResult): boolean =>
   !["API_DISABLED", "CONFLICT", "INVALID_NAME", "NOT_FOUND", "TOO_MANY"].includes(String(r.data?.error ?? ""));
@@ -34,7 +33,6 @@ const retryableFailure = (r: ApiResult): boolean =>
 const failureMessage = (r: ApiResult, doing: string): string => {
   // ログイン切れ・権限なしは文を出さない（noteFailure がログイン画面で案内する。2026-12-27 本人指示）
   if (r.status === 401 || (r.status === 403 && r.data?.error === "SCOPE_MISSING")) return "";
-  if (r.data?.error === "API_DISABLED") return CONTACTS_UNAVAILABLE;
   // 名前の重なり（CONFLICT）・使えない名前（INVALID_NAME）は画面が先に追加・保存ボタンを押せなくするので、届いても通常の失敗の文（2026-12-28 本人指示）
   if (r.data?.error === "NOT_FOUND") return "ラベルが見つかりません";
   if (r.data?.error === "TOO_MANY") return `ラベルは${CONTACT_GROUP_MEMBER_LIMIT}人までです`;

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  LIMITS, TRUNCATED_NOTICE, getTextBody, getHtmlBody, extractAttachments, extractHtmlLinks, stripHtmlQuote,
+  LIMITS, stripTags, getTextBody, getHtmlBody, extractAttachments, extractHtmlLinks, stripHtmlQuote,
   looksLikeForward, stripLooseCssRules, removeTagBlocks, cleanseBody, parseMessageDetail, parseMessageLite, LITE_MESSAGE_FIELDS, LITE_METADATA_HEADERS, liteMessageQuery, parseInternalDate, parseReceivedTime, RECEIVED_HEADER_MAX, type GmailMessagePart,
   extractContentIdParts, referencesContentId, hasCalendarPart, inviteOf, invitePartsOf,
 } from "./messageParse";
@@ -130,12 +130,26 @@ describe("cleanseBody", () => {
     expect(cleanseBody("<p>こんにちは&nbsp;&#x1F600;</p><style>.a{}</style>\n\n2026年1月1日(木) 9:00 相手 <a@example.com>:\n> 前のメール")).toBe("こんにちは 😀");
   });
 
-  it("上限を超える本文は整形せず、先頭だけを生のまま出す", () => {
-    const text = "<b>x</b>".repeat(LIMITS.bodyChars);
-    const out = cleanseBody(text);
-    expect(out.endsWith(TRUNCATED_NOTICE)).toBe(true);
-    expect(out.length).toBe(LIMITS.bodyChars + TRUNCATED_NOTICE.length);
-    expect(out.startsWith("<b>x</b>")).toBe(true);
+  it("長い本文も切らずに全文を整形する", () => {
+    const out = cleanseBody("<b>x</b>".repeat(400_000) + "<p>末尾</p>");
+    expect(out.length).toBe(400_000 + 2);
+    expect(out.endsWith("x末尾")).toBe(true);
+  });
+
+  it("閉じない < が大量にある長い本文でも固まらず、文字はそのまま残す", () => {
+    const { ms, value } = timed(() => cleanseBody("<".repeat(1_000_000) + "end"));
+    expect(ms).toBeLessThan(FAST_MS);
+    expect(value).toBe("<".repeat(1_000_000) + "end");
+  });
+});
+
+describe("stripTags", () => {
+  it("<…> を取り除き、> の無い < と <> は残す", () => {
+    expect(stripTags("a<b>c</b>d")).toBe("acd");
+    expect(stripTags("1 < 2")).toBe("1 < 2");
+    expect(stripTags("<>x<b>y")).toBe("<>xy");
+    expect(stripTags("<<a>z")).toBe("z");
+    expect(stripTags("x<a")).toBe("x<a");
   });
 });
 

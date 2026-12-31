@@ -329,7 +329,7 @@ export class ComposeEditorController {
       if (file.size > COMPOSE_LIMITS.maxImageBytes) { this.cb.onError(`画像は1枚10MBまでです：${file.name}`); continue; }
       if (this.getImages().length >= COMPOSE_LIMITS.maxImages) { this.cb.onError(`本文中の画像は${COMPOSE_LIMITS.maxImages}枚までです`); return; }
       const used = (this.cb.attachmentBytes?.() ?? 0) + this.getImages().reduce((n, i) => n + i.size, 0);
-      if (overTotalBytes(used, file.size)) { this.cb.onError(`${TOTAL_SIZE_LIMIT}：${file.name}`); continue; }
+      if (overTotalBytes(used, file.size)) { this.cb.onError(TOTAL_SIZE_LIMIT); continue; }
       const data = await fileToBase64(file);
       const url = URL.createObjectURL(file);
       const cid = makeInlineContentId(this.images.size);

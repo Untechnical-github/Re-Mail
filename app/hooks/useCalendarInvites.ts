@@ -10,7 +10,7 @@ import type { Email } from "../types/email";
 import { gatedFetch } from "../lib/requestGate";
 import { fetchUntilLoaded } from "../lib/loadRetry";
 import { logWarn } from "../lib/safeLog";
-import { CALENDAR_UNAVAILABLE, PROPOSAL_FAILED } from "../lib/noticeText";
+import { PROPOSAL_FAILED } from "../lib/noticeText";
 import { canLookUp, checksConflicts, originalStartOf, readInvite, type CalendarInvite, type InviteResponse } from "../lib/calendarInvite";
 import { readInviteState, type InviteState } from "../lib/calendarEvents";
 
@@ -127,7 +127,7 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
     if (st === "scope" || st === "reauth") return false;
     // 提案のメールの結果が分からず送信済みにも無い（SEND_UNCONFIRMED）ときも送れていないものとし、送り直すかは本人が「再試行」で決める（送信と同じ）
     const proposalFailed = busy !== "decline" && (error === "PROPOSAL_FAILED" || error === "SEND_UNCONFIRMED");
-    const text = st === "apiDisabled" ? CALENDAR_UNAVAILABLE : proposalFailed ? PROPOSAL_FAILED : failText;
+    const text = proposalFailed ? PROPOSAL_FAILED : failText;
     // 回答が書けて提案だけ失敗したときの再試行は、提案だけを送り直す
     const retryBody = proposalFailed && state ? { ...body, response: undefined } : body;
     showErrorToast(text, retryable(r) ? () => { void post(account, email, invite, busy, retryBody, failText); } : undefined);

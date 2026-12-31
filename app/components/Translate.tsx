@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import {
   alreadyInLang, countChars, nowrapRuns, planTranslation, resolveTranslateLang, MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS,
-  TRANSLATE_FAILED, TRANSLATE_MAIL_LIMIT, TRANSLATE_MONTH_LIMIT, TRANSLATE_UNAVAILABLE,
+  TRANSLATE_FAILED, TRANSLATE_MAIL_LIMIT, TRANSLATE_MONTH_LIMIT,
 } from "../lib/translate";
 import { gateStats } from "../lib/requestGate";
 
@@ -73,7 +73,6 @@ function requestTranslation(key: string, texts: readonly string[], to: string, m
     fetch("/api/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ texts: plan.cores, to }) })
       .then(async (res): Promise<Entry> => {
         if (res.status === 429) { blocked = TRANSLATE_MONTH_LIMIT; return { status: "error", message: blocked, retry: false }; }
-        if (res.status === 503) return { status: "error", message: TRANSLATE_UNAVAILABLE, retry: true };
         if (!res.ok) return { status: "error", message: TRANSLATE_FAILED, retry: true };
         const body = (await res.json()) as { texts?: unknown; from?: unknown };
         if (!Array.isArray(body.texts) || body.texts.length !== plan.cores.length) return { status: "error", message: TRANSLATE_FAILED, retry: true };

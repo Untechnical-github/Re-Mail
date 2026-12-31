@@ -21,13 +21,10 @@ export type GmailMessage = { id: string; threadId: string; snippet?: string; lab
 export const LIMITS = {
   mimeDepth: 30, // MIME パートの入れ子の深さ
   mimeParts: 500, // 1通で見る MIME パートの数
-  bodyChars: 300_000, // 整形する本文テキストの長さ。超えたら整形せずに生のまま（先頭だけ）出す
   cssRuleChars: 100_000, // 紛れ込んだ CSS を探す本文の長さ
   htmlChars: 2_000_000, // リンク抽出・転送判定にかける HTML の長さ
   links: 300, // 取り出すリンクの数
 } as const;
-
-export const TRUNCATED_NOTICE = "\n…(長文のため以下省略。全文は Gmail で確認してください)";
 
 export function getHeader(headers: GmailHeader[], name: string): string {
   const header = headers.find((h) => h.name.toLowerCase() === name.toLowerCase());
@@ -350,7 +347,7 @@ export function stripQuotedReply(text: string): string {
     // 引用元の本文が空などの理由で "> " 行自体が残っていない場合でも、
     // 日付ヘッダー行（「YYYY年M月D日(曜) H:MM 差出人:」）だけが末尾に取り残されることがあるため、
     // 定番の日英ヘッダー文言は保険として除去する
-    let stripped = text.replace(/\n{0,2}\d{4}年\d{1,2}月\d{1,2}日\([日月火水木金土]\)\s*\d{1,2}:\d{2}\s+[^\n]*?:\s*[\s\S]*$/, "");
+    let stripped = text.replace(/\n{0,2}\d{4}年\d{1,2}月\d{1,2}日\([日月火水木金土]\)\s*\d{1,2}:\d{2}\s+[^\n]{0,300}?:\s*[\s\S]*$/, "");
     stripped = stripped.replace(/\n{0,2}On\s.{0,150}?wrote:\s*[\s\S]*$/i, "");
     return stripped.trim();
   }
@@ -395,15 +392,31 @@ export function removeTagBlocks(text: string, tag: string): string {
   return out + text.slice(pos);
 }
 
+// <…> を取り除く。閉じの > が無い < は文字のまま残す。正規表現だと > の無い < が大量にあるとき後ろまで何度も探し直すため、indexOf で前から1回なめる
+// （本文の長さに上限を置かずに整形するため）。< の直後が > のとき（<>）は、正規表現のときと同じくタグとみなさない
+export function stripTags(text: string): string {
+  let out = "";
+  let pos = 0;
+  let close = text.indexOf(">");
+  while (pos < text.length) {
+    const start = text.indexOf("<", pos);
+    if (start === -1) break;
+    if (close !== -1 && close <= start) close = text.indexOf(">", start + 1);
+    if (close === -1) break;
+    if (close === start + 1) { out += text.slice(pos, close); pos = close; continue; }
+    out += text.slice(pos, start);
+    pos = close + 1;
+  }
+  return out + text.slice(pos);
+}
+
 export function cleanseBody(text: string, isForward = false): string {
   if (!text) return "";
-  // 長すぎる本文は整形せず、生のまま先頭だけを出す（整形の正規表現で Worker を固めないため）
-  if (text.length > LIMITS.bodyChars) return text.slice(0, LIMITS.bodyChars) + TRUNCATED_NOTICE;
   let cleaned = removeTagBlocks(text, "style");
   cleaned = removeTagBlocks(cleaned, "script");
   cleaned = cleaned.replace(/<br\s*\/?>/gi, "\n");
   cleaned = cleaned.replace(/<\/p>|<\/div>|<\/tr>|<\/li>/gi, "\n");
-  cleaned = cleaned.replace(/<[^>]+>/g, "");
+  cleaned = stripTags(cleaned);
   cleaned = cleaned.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&zwnj;/g, "").replace(/&shy;/g, "");
   cleaned = cleaned.replace(/&#(\d+);/g, (_, dec) => decodeNumericEntity(dec, false));
   cleaned = cleaned.replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => decodeNumericEntity(hex, true));

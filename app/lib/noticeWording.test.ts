@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { TOTAL_SIZE_LIMIT, CONTACTS_UNAVAILABLE, gmailSyncFailed } from "./noticeText";
+import { TOTAL_SIZE_LIMIT, gmailSyncFailed } from "./noticeText";
 
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 
@@ -128,7 +128,6 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
   ];
   it("共通の文", () => {
     expect(TOTAL_SIZE_LIMIT).toBe("添付ファイルと本文中の画像は合わせて25MBまでです");
-    expect(CONTACTS_UNAVAILABLE).toBe("Google コンタクトが使えません");
     expect(gmailSyncFailed("既読")).toBe("既読に失敗しました");
   });
   it("「〜できませんでした」「〜しませんでした」「可能性があります」などの古い形を使わない", () => {

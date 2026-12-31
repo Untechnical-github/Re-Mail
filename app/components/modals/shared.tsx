@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { LOADING } from "../../lib/loadRetry";
-import { CONTACTS_UNAVAILABLE } from "../../lib/noticeText";
 import { signIn } from "next-auth/react";
 import type { Email } from "../../types/email";
 import { checkPlusAlias, plusAliasParts, sanitizePlusTag, type SenderChoice, type SendAsLoadStatus } from "../../lib/ownAddresses";
@@ -145,13 +144,10 @@ export function FilterAccessNotice({ status, onRetry, onRelogin }: { status: str
   return <LoadFailed target="フィルター" className="justify-center py-2" onRetry={onRetry} />;
 }
 
-// Google コンタクトのラベルの読み込みの状態（README §13.19。FilterAccessNotice と同じ形）。People API が無効なのは取り直しても直らないので、そのことだけ伝える
+// Google コンタクトのラベルの読み込みの状態（README §13.19。FilterAccessNotice と同じ形）
 export function ContactAccessNotice({ status, onRetry, onRelogin }: { status: string | undefined; onRetry: () => void; onRelogin: (reason: "expired" | "scope") => void }) {
   if (status === undefined || status === "ok" || status === "loading") return null;
   if (status === "scope" || status === "reauth") return <div className="mb-2"><ReloginButton onRelogin={() => onRelogin(status === "scope" ? "scope" : "expired")} /></div>;
-  if (status === "apiDisabled") {
-    return <div className="bg-surface rounded p-3 text-xs text-fg-3 mb-2">{CONTACTS_UNAVAILABLE}</div>;
-  }
   return <LoadFailed target="ラベル" className="mb-2" onRetry={onRetry} />;
 }
 

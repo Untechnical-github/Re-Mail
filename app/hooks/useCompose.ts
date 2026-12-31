@@ -109,7 +109,7 @@ export function useCompose({
     }
     if (accepted.length > 0) setReplyAttachments(prev => [...prev, ...accepted]);
     if (rejected.length > 0) {
-      setAttachError(`${TOTAL_SIZE_LIMIT}：${rejected.join("、")}`);
+      setAttachError(TOTAL_SIZE_LIMIT);
     }
   };
 

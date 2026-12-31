@@ -111,14 +111,17 @@ export function sanitizePlusTag(input: string, maxTag: number): string {
   return input.replace(/[^A-Za-z0-9._-]/g, "").slice(0, maxTag);
 }
 
+// 追加するアドレスがもう自分のアドレス（主アドレス・差出人・受信専用）になっているときの理由（2026-12-31 本人指示で1つに統一）
+export const ADDRESS_ALREADY_ADDED = "このアドレスは既に追加済みです";
+
 // 差出人に指定するプラスエイリアスの確かめ。ログイン中のアカウント（accounts）の主アドレスのプラスエイリアスだけ受け付け、アカウントはアドレスから決まる
 export function checkPlusAlias(input: string, accounts: string[]): { ok: true; address: string; account: string } | { ok: false; reason: string } {
   const address = normalizeAddress(input);
   if (!isValidOwnAddress(address)) return { ok: false, reason: "メールアドレスの形になっていません" };
   const account = accounts.find(a => isPlusAliasOf(address, a));
   if (account) return { ok: true, address, account };
-  if (accounts.some(a => normalizeAddress(a) === address)) return { ok: false, reason: "主アドレスそのものです" };
-  return { ok: false, reason: "このアドレスは指定できません" };
+  if (accounts.some(a => normalizeAddress(a) === address)) return { ok: false, reason: ADDRESS_ALREADY_ADDED };
+  return { ok: false, reason: "このアドレスは使えません" };
 }
 
 // 差出人の選択肢（作成と差出人の切り替え）。アカウントの順（accounts）に、そのアカウントの差出人に使えるアドレス（主アドレスが先頭）を並べる。
@@ -192,8 +195,8 @@ export function canSendFrom(book: OwnAddressBook, address: string): boolean {
 export function checkReceiveOnlyAddress(input: string, book: OwnAddressBook): { ok: true; address: string } | { ok: false; reason: string } {
   const address = normalizeAddress(input);
   if (!isValidOwnAddress(address)) return { ok: false, reason: "メールアドレスの形になっていません" };
-  if (address === book.primary || book.sendAs.includes(address)) return { ok: false, reason: "このアドレスはもう自分のアドレスになっています" };
-  if (book.receiveOnly.includes(address)) return { ok: false, reason: "このアドレスはもう自分のアドレスになっています" };
+  if (address === book.primary || book.sendAs.includes(address)) return { ok: false, reason: ADDRESS_ALREADY_ADDED };
+  if (book.receiveOnly.includes(address)) return { ok: false, reason: ADDRESS_ALREADY_ADDED };
   if (book.receiveOnly.length >= MAX_RECEIVE_ONLY_ADDRESSES) return { ok: false, reason: `自動で見分けるアドレスは${MAX_RECEIVE_ONLY_ADDRESSES}件までです` };
   return { ok: true, address };
 }

@@ -43,7 +43,6 @@ export const AZURE_MAX_ELEMENTS = 1000;
 export const AZURE_MAX_CHARS = 50_000;
 
 export const TRANSLATE_FAILED = "翻訳に失敗しました";
-export const TRANSLATE_UNAVAILABLE = "翻訳が使えません";
 export const TRANSLATE_MAIL_LIMIT = "翻訳は1通5万文字までです";
 export const TRANSLATE_MONTH_LIMIT = "翻訳は月50万文字までです";
 

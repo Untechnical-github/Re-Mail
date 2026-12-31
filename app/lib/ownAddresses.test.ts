@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  buildOwnAddressBook, receivingAddresses, participantSelfAddresses, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, canSendFrom, discoverOwnAddresses,
+  buildOwnAddressBook, receivingAddresses, participantSelfAddresses, ownAddressList, resolveOwnAddress, assignOwnAddresses, checkReceiveOnlyAddress, ADDRESS_ALREADY_ADDED, canSendFrom, discoverOwnAddresses,
   MAX_RECEIVE_ONLY_ADDRESSES, isPlusAliasOf, checkPlusAlias, plusAliasParts, sanitizePlusTag, senderChoices, senderChoiceKey, visibleSenderChoices, initialSender, sendAsLoadStatus, type SenderChoice,
 } from "./ownAddresses";
 import { isMineEmail } from "./filterMatch";
@@ -192,6 +192,11 @@ describe("checkPlusAlias（差出人に指定するプラスエイリアス）",
       expect(r.ok).toBe(false);
       if (!r.ok) expect(r.reason.length).toBeGreaterThan(0);
     }
+  });
+  it("追加済みのアドレスは「既に追加済み」、ほかは「使えません」に統一する", () => {
+    expect(ADDRESS_ALREADY_ADDED).toBe("このアドレスは既に追加済みです");
+    expect(checkPlusAlias("me@example.com", accounts)).toEqual({ ok: false, reason: ADDRESS_ALREADY_ADDED });
+    expect(checkPlusAlias("other@example.com", accounts)).toEqual({ ok: false, reason: "このアドレスは使えません" });
   });
   it("案内に Gmail の設定は出さない", () => {
     const r = checkPlusAlias("other@example.com", accounts);
