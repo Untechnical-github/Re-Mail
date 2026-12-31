@@ -98,7 +98,6 @@ export function guestsOfEvent(ev: CalendarEvent): { guests: InviteGuest[]; total
   const guests = sorted.slice(0, ICS_LIMITS.guests).map((a): InviteGuest => ({
     name: text(a.displayName).trim(), email: text(a.email, 320), status: isStatus(a.responseStatus) ? a.responseStatus : "needsAction",
     ...(isOrg(a) ? { organizer: true as const } : {}), ...(a.optional ? { optional: true as const } : {}),
-    ...(text(a.comment, ICS_LIMITS.comment).trim() ? { comment: text(a.comment, ICS_LIMITS.comment).trim() } : {}),
   }));
   // 主催者が出席者にいない予定（Google で作った予定はふつう主催者も出席者に入る）は、主催者を先に足す
   if (orgEmail && !guests.some(g => g.organizer) && ev.organizer?.email) {
@@ -217,6 +216,37 @@ export function attendeesWithResponse(ev: CalendarEvent, account: string, respon
     }
     return next;
   });
+}
+
+// 招待するアドレスの入力（カンマ・セミコロン・空白・改行で区切る）。同じアドレスは1つに、形が違うもの・多すぎるものは null
+export const INVITE_ADD_MAX = 20;
+const ADDRESS_RE = /^[^\s@<>,;"()[\]\\]{1,64}@[^\s@<>,;"()[\]\\]{1,255}\.[^\s@<>,;"()[\]\\]{2,63}$/;
+export function parseInviteAddresses(input: string): string[] | null {
+  if (input.length > 4000) return null;
+  const out: string[] = [];
+  for (const raw of input.split(/[\s,;]+/)) {
+    if (!raw) continue;
+    const a = raw.replace(/^<|>$/g, "");
+    if (!ADDRESS_RE.test(a) || a.length > 320) return null;
+    if (!out.some(x => x.toLowerCase() === a.toLowerCase())) out.push(a);
+  }
+  return out.length > 0 && out.length <= INVITE_ADD_MAX ? out : null;
+}
+
+// ゲストを足した出席者の一覧（今のゲストはそのまま。patch は配列を丸ごと置き換えるため全員を渡す）。すでにいるアドレスは足さない。
+// 足すものが無い・上限（ICS_LIMITS.attendees）を超えるときは null
+export function attendeesWithGuests(ev: CalendarEvent, emails: readonly string[]): CalendarAttendee[] | null {
+  const cur = ev.attendees || [];
+  const have = new Set(cur.map(a => text(a.email, 320).toLowerCase()));
+  const add = emails.filter(e => !have.has(e.toLowerCase())).map((email): CalendarAttendee => ({ email }));
+  if (!add.length || cur.length + add.length > ICS_LIMITS.attendees) return null;
+  return [...cur, ...add];
+}
+
+// 地図で場所への道順を開く URL（Google マップ。押したときだけ開く）。場所が空なら null
+export function routeUrl(location: string): string | null {
+  const q = location.trim();
+  return q ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(q.slice(0, ICS_LIMITS.text))}` : null;
 }
 
 // 招待から作る予定の出席者に自分がいるか（いなければ作らない。作っても回答できないため）

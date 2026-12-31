@@ -14,7 +14,7 @@ import { canLookUp, checksConflicts, originalStartOf, readInvite, type CalendarI
 import { readInviteState, type InviteState } from "../lib/calendarEvents";
 
 export type InviteLoadStatus = "loading" | "ok" | "scope" | "reauth" | "apiDisabled" | "error";
-export type InviteBusy = InviteResponse | "propose" | "add" | "apply" | "decline";
+export type InviteBusy = InviteResponse | "propose" | "add" | "apply" | "decline" | "invite";
 // declined：提案を断った（このタブのメモリだけ。Google カレンダーには断った記録が無いため）
 export type InviteCardState = { status: InviteLoadStatus; state?: InviteState; busy?: InviteBusy; declined?: boolean };
 // 返信のシートの中身。proposal は別日時の提案（終日は "YYYY-MM-DD"、時刻は UTC の ISO）。scope "instance" は繰り返しのカードの回だけ
@@ -154,9 +154,12 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
   // 提案の日時に、自分が主催者の予定を変える。scope は繰り返し全体への提案で選んだ範囲（この予定のみ・すべての予定）
   const applyProposal = (account: string, email: Email, invite: CalendarInvite, scope?: "all" | "instance") =>
     post(account, email, invite, "apply", { action: "applyProposal", ...(scope ? { scope } : {}) }, "提案の承諾に失敗しました");
+  // 主催者の予定にゲストを足す（Google カレンダーの予定に書き、足したゲストへ招待のメールが送られる）
+  const inviteGuests = (account: string, email: Email, invite: CalendarInvite, emails: string[]) =>
+    post(account, email, invite, "invite", { action: "invite", emails }, "ゲストの追加に失敗しました");
   // 提案を断る（提案した人へ DECLINECOUNTER のメール）
   const declineProposal = (account: string, email: Email, invite: CalendarInvite) =>
     post(account, email, invite, "decline", { action: "declineProposal", timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, "提案の拒否に失敗しました");
 
-  return { inviteStates, fileInvites, loadInviteState, respondInvite, replyInvite, addInviteToCalendar, applyProposal, declineProposal };
+  return { inviteStates, fileInvites, loadInviteState, respondInvite, replyInvite, addInviteToCalendar, applyProposal, declineProposal, inviteGuests };
 }

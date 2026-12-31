@@ -11,6 +11,7 @@
 //   - action "applyProposal" { scope? }：提案（COUNTER）のメールの日時に、自分が主催者の予定を変えて知らせる（sendUpdates=all）。
 //        繰り返し全体への提案は scope が要る（"instance" はカードの回だけ、"all" は全体。付けなければ変えない）
 //   - action "declineProposal"：提案を断る。提案した人へ DECLINECOUNTER のメールを返信として送る（予定は変えない。送り直さない）
+//   - action "invite" { emails }：自分が主催者の予定にゲストを足す（Google カレンダーの予定に書き、足したゲストへ招待のメールが送られる。sendUpdates=all。送り直さない）
 //   - action "add" { uid? }：ただの予定の .ics（PUBLISH）を自分のカレンダーに入れる（events.import。主催者・出席者は付けず、誰にも知らせない）。
 //        いくつもの予定をまとめた .ics は uid の予定だけ
 // 予定・本文はどこにも保存せず、ログにも出さない（safeLog には処理名と HTTP ステータス・理由コードだけ）。書き込みは送り直さない
@@ -27,8 +28,8 @@ import { buildCounterIcs, buildCounterMime, buildDeclineCounterIcs, counterSubje
 import { buildGmailUploadBody } from "../../lib/mime";
 import { classifySendStatus, isValidMessageId, makeMessageId } from "../../lib/sendVerify";
 import {
-  AGENDA_LIST_FIELDS, AGENDA_MAX, CALENDAR_EVENT_FIELDS, CALENDAR_LIST_ENTRY_FIELDS, CALENDAR_LIST_FIELDS, agendaCalendars, agendaOf, agendaWindow, attendeesWithResponse, eventState, importIncludesSelf,
-  icsTimeOf, isGmailMessageId, isInviteResponse, parseCalendarEvent, parseCalendarEvents, parseProposal, parseRecurrenceParam, pickEvent, proposalPatch, selfAttendee, seriesProposalPatch,
+  AGENDA_LIST_FIELDS, AGENDA_MAX, CALENDAR_EVENT_FIELDS, CALENDAR_LIST_ENTRY_FIELDS, CALENDAR_LIST_FIELDS, agendaCalendars, agendaOf, agendaWindow, attendeesWithGuests, attendeesWithResponse, eventState, importIncludesSelf,
+  icsTimeOf, isGmailMessageId, isInviteResponse, parseCalendarEvent, parseCalendarEvents, parseInviteAddresses, parseProposal, parseRecurrenceParam, pickEvent, proposalPatch, selfAttendee, seriesProposalPatch,
   type CalendarEvent, type InviteState,
 } from "../../lib/calendarEvents";
 
@@ -238,7 +239,7 @@ export async function POST(request: Request) {
   const comment = body.comment === undefined ? undefined : typeof body.comment === "string" && body.comment.length <= ICS_LIMITS.comment ? body.comment.trim() : null;
   const scope = body.scope ?? "all";
   const proposal = action === "propose" ? parseProposal(body.proposal) : undefined;
-  if (!isGmailMessageId(messageId) || (action !== "respond" && action !== "propose" && action !== "applyProposal" && action !== "declineProposal" && action !== "add")
+  if (!isGmailMessageId(messageId) || (action !== "respond" && action !== "propose" && action !== "applyProposal" && action !== "declineProposal" && action !== "add" && action !== "invite")
     || (action === "respond" && !isInviteResponse(response)) || (response !== undefined && !isInviteResponse(response))
     || comment === null || (scope !== "all" && scope !== "instance") || proposal === null) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const got = await sessionToken(typeof body.accountEmail === "string" ? body.accountEmail : null);
@@ -248,6 +249,23 @@ export async function POST(request: Request) {
     const parsed = await loadInvite(headers, messageId);
     const inv = parsed?.invite;
     if (!parsed || !inv) return NextResponse.json({ error: "NOT_ANSWERABLE" }, { status: 400 });
+
+    // 自分が主催者の予定にゲストを足す。出席者は全員の項目が要る（patch は配列を丸ごと置き換える）ので、その予定を読み直す
+    if (action === "invite") {
+      const emails = Array.isArray(body.emails) && body.emails.every(e => typeof e === "string") ? parseInviteAddresses((body.emails as string[]).join(" ")) : null;
+      if (!emails || inv.method !== "REQUEST" || inv.cancelled || !canLookUp(inv)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+      const found = await findEvent(headers, inv.uid, inv.recurrenceId);
+      if (!found) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+      if (!found.organizer?.self) return NextResponse.json({ error: "NOT_ORGANIZER" }, { status: 409 });
+      const cur = await fetchWithRetry(`${CAL}/${encodeURIComponent(found.id)}?fields=${encodeURIComponent("id,sequence,attendees,organizer(email,self)")}`, { headers });
+      if (!cur.ok) throw await failure("calendar.events.get", cur);
+      const event = parseCalendarEvent(await cur.json());
+      const attendees = event ? attendeesWithGuests(event, emails) : null;
+      if (!event || !attendees) return NextResponse.json({ error: "NOT_APPLICABLE" }, { status: 400 });
+      const res = await fetch(`${CAL}/${encodeURIComponent(event.id)}?sendUpdates=all&fields=${encodeURIComponent(CALENDAR_EVENT_FIELDS)}`, { method: "PATCH", headers, body: JSON.stringify({ attendees }) });
+      if (!res.ok) throw await failure("calendar.events.patch", res);
+      return NextResponse.json({ state: eventState(parseCalendarEvent(await res.json()) || undefined, got.account) });
+    }
 
     // ただの予定を自分のカレンダーに入れる（入っていればそのまま）。いくつもの予定をまとめた .ics は uid の予定
     if (action === "add") {

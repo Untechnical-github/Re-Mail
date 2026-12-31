@@ -17,7 +17,9 @@ describe("別日時の提案（COUNTER）", () => {
     const back = parseInvite(ics)!.invite;
     expect(back).toMatchObject({ method: "COUNTER", uid: "abc123@google.com", sequence: 2, summary: "定例, 第1回", start: u(1), end: u(2) });
     expect(back.organizer).toEqual({ name: "主催 太郎", email: "organizer@example.com" });
-    expect(back.reply).toEqual({ name: "自分", email: "user@example.com", status: "tentative", comment: "この日なら;\n行けます" });
+    expect(back.reply).toEqual({ name: "自分", email: "user@example.com", status: "tentative" });
+    // 送る側はメモを入れる（読む側はカードに出さない）
+    expect(ics).toContain("COMMENT:");
   });
   it("1回への提案は RECURRENCE-ID、終日は VALUE=DATE。時刻帯の分からない時刻・アドレスの無いものは作らない", () => {
     expect(buildCounterIcs({ ...input, recurrenceId: u(0) })).toContain("RECURRENCE-ID:20270106T000000Z");
@@ -28,7 +30,7 @@ describe("別日時の提案（COUNTER）", () => {
   });
   it("メモは上限で切り、改行・区切りはエスケープ。名前の引用符・改行は除く", () => {
     const ics = buildCounterIcs({ ...input, comment: "x".repeat(ICS_LIMITS.comment + 50), self: { name: 'a"b\r\nc', email: "user@example.com" } })!;
-    expect(parseInvite(ics)!.invite.reply!.comment!.length).toBe(ICS_LIMITS.comment);
+    expect(ics.replace(/\r\n /g, "").match(/COMMENT:(x+)/)![1].length).toBe(ICS_LIMITS.comment);
     expect(ics.replace(/\r\n /g, "")).toContain('CN="ab c"');
     expect(escapeIcsText("a\\b;c,d\ne")).toBe("a\\\\b\\;c\\,d\\ne");
   });

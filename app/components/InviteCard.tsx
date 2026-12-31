@@ -9,13 +9,13 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
 import { decodeEntities as dec } from "../lib/htmlTree";
-import { PersonIcon, CalendarIcon, PinIcon } from "./ui";
+import { CalendarIcon } from "./ui";
 import { canLookUp, inviteWhenText, type CalendarInvite, type InviteGuest, type InviteResponse, type InviteStatus } from "../lib/calendarInvite";
 import { fileInviteKey, inviteStateKey } from "../hooks/useCalendarInvites";
-import { Button, ChevronDown, IconButton, LoadFailed, RadioGroup, Sheet, SheetFooter, SheetPage, segmentClass } from "./kit";
+import { Button, IconButton, InputField, buttonClass, LoadFailed, RadioGroup, Sheet, SheetFooter, SheetPage, segmentClass } from "./kit";
 import { InviteReplySheet } from "./InviteReplySheet";
 import { InviteAgenda } from "./InviteAgenda";
-import { agendaConflicts, proposalApplied } from "../lib/calendarEvents";
+import { agendaConflicts, parseInviteAddresses, proposalApplied, routeUrl } from "../lib/calendarEvents";
 import { CALENDAR_UNAVAILABLE } from "../lib/noticeText";
 import { DEFAULT_INVITE_CARD } from "../lib/uiPrefs";
 
@@ -30,35 +30,42 @@ const STATUS_ORDER: InviteStatus[] = ["accepted", "declined", "tentative", "need
 const STATUS_MARK: Record<InviteStatus, { mark: string; className: string }> = {
   accepted: { mark: "✓", className: "text-primary" }, declined: { mark: "✕", className: "text-danger" }, tentative: { mark: "?", className: "text-muted" }, needsAction: { mark: "", className: "" },
 };
+// 参加者（主催者を先に。Gmail のカードのゲストの一覧と同じ並び）。「アドレス: 回答」
 function GuestList({ guests, total }: { guests: InviteGuest[]; total: number }) {
-  const [open, setOpen] = useState(false);
-  const counts = STATUS_ORDER.map(s => ({ s, n: guests.filter(g => g.status === s).length })).filter(x => x.n > 0);
   return (
-    <div className="mt-1">
-      <button type="button" aria-expanded={open} className="w-full flex items-center gap-2 text-left text-sm min-h-9 pointer-coarse:min-h-tap"
-        onClick={(e) => { e.stopPropagation(); setOpen(v => !v); }}>
-        <PersonIcon className="w-5 h-5 flex-shrink-0 text-muted" />
-        <span className="font-bold text-fg-2 flex-shrink-0">ゲスト {total}人</span>
-        <span className="flex-1 min-w-0 truncate text-xs text-fg-3">{counts.map(x => `${REPLY_LABEL[x.s]} ${x.n}`).join("・")}</span>
-        <ChevronDown open={open} />
-      </button>
-      {open && (
-        <ul className="mt-1 space-y-1">
-          {guests.map(g => (
-            <li key={g.email} className="text-sm">
-              <div className="flex items-center gap-2">
-                <span className={`w-4 flex-shrink-0 text-center font-bold ${STATUS_MARK[g.status].className}`} aria-label={REPLY_LABEL[g.status]}>{STATUS_MARK[g.status].mark}</span>
-                <span className="flex-1 min-w-0 truncate text-fg-2" title={g.email}>{dec(g.name || g.email)}</span>
-                {g.organizer && <span className="flex-shrink-0 text-xs text-faint">主催者</span>}
-                {g.optional && <span className="flex-shrink-0 text-xs text-faint">任意</span>}
-              </div>
-              {g.comment && <div className="pl-7 text-xs text-fg-3 whitespace-pre-wrap break-words">{dec(g.comment)}</div>}
-            </li>
-          ))}
-          {total > guests.length && <li className="text-xs text-faint pl-7">ほか {total - guests.length}人</li>}
-        </ul>
-      )}
+    <div className="mt-1 text-sm">
+      <div className="text-fg-3">参加者:</div>
+      <ul className="space-y-0.5">
+        {guests.map(g => (
+          <li key={g.email} className="text-fg-2 break-all">{g.email}: {REPLY_LABEL[g.status]}{g.organizer ? "（主催者）" : ""}{g.optional ? "（任意）" : ""}</li>
+        ))}
+        {total > guests.length && <li className="text-xs text-faint">ほか {total - guests.length}人</li>}
+      </ul>
     </div>
+  );
+}
+
+// 主催者の予定にゲストを足す（アドレスを入れる。足したゲストへ招待のメールが送られる）
+function InviteGuestsSheet({ onClose, onAdd }: { onClose: () => void; onAdd: (emails: string[]) => Promise<boolean> }) {
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const emails = parseInviteAddresses(text);
+  const add = async () => {
+    if (!emails || sending) return;
+    setSending(true);
+    const ok = await onAdd(emails);
+    setSending(false);
+    if (ok) onClose();
+  };
+  return (
+    <Sheet open portal page onClose={onClose} label="他のユーザーを招待する" z="z-[70]">
+      <SheetPage title="他のユーザーを招待する" onClose={onClose}
+        footer={<SheetFooter><Button disabled={!emails || sending} onClick={() => { void add(); }}>追加</Button></SheetFooter>}>
+        <div className="p-3">
+          <InputField label="アドレス" value={text} onChange={setText} maxLength={4000} autoFocus disabled={sending} onEnter={() => { void add(); }} />
+        </div>
+      </SheetPage>
+    </Sheet>
   );
 }
 
@@ -166,6 +173,7 @@ function InviteBody({ app, email, account, mine, invite, className = "" }: { app
   const { loadInviteState } = app.actions;
   const [replyOpen, setReplyOpen] = useState(false);
   const [scopeOpen, setScopeOpen] = useState(false);
+  const [guestsOpen, setGuestsOpen] = useState(false);
   useLoadWhenVisible(ref, needsLoad, () => { void loadInviteState(account, email, false, invite); }, `${email.id} ${inviteStateKey(account, invite)}`);
 
   const showAnswers = invite.method === "REQUEST" && !invite.cancelled && !mine;
@@ -190,6 +198,9 @@ function InviteBody({ app, email, account, mine, invite, className = "" }: { app
   const slotTimes = invite.method !== "COUNTER" && state?.found && state.start && state.end ? { start: state.start, end: state.end } : { start: invite.start, end: invite.end };
   const agenda = state?.agenda && state.agendaDay && !invite.cancelled ? { day: state.agendaDay, items: state.agenda, slot: { summary: invite.summary, ...slotTimes } } : null;
 
+  // ルート：場所があるときだけ。招待：自分が主催者の予定（カレンダーに予定があるとき）だけ
+  const route = invite.cancelled ? null : routeUrl(dec(invite.location));
+  const canInviteGuests = invite.method === "REQUEST" && !invite.cancelled && canLookUp(invite) && loaded && !!state?.found && !!state.organizer;
   const conflictCount = agenda ? agendaConflicts(agenda.items, slotTimes.start, slotTimes.end).length : 0;
 
   return (
@@ -201,10 +212,9 @@ function InviteBody({ app, email, account, mine, invite, className = "" }: { app
         {invite.cancelled && <span className="flex-shrink-0 text-xs font-bold px-2 py-0.5 rounded-full bg-danger text-white">中止</span>}
         {!invite.cancelled && outdated && <span className="flex-shrink-0 text-xs font-bold px-2 py-0.5 rounded-full bg-sunken text-muted">更新済み</span>}
       </div>
-      {invite.location && <div className="flex items-start gap-2 mt-2 text-sm text-fg-2 break-words"><PinIcon className="w-5 h-5 flex-shrink-0 text-muted" /><span className="min-w-0 pt-px">{dec(invite.location)}</span></div>}
+      {invite.location && <div className="mt-2 text-sm text-fg-2 break-words">場所: {dec(invite.location)}</div>}
       {(invite.organizer.name || invite.organizer.email) && <div className="text-sm text-fg-3 mt-1">主催者: {dec(invite.organizer.name || invite.organizer.email)}</div>}
       {invite.reply && <div className="text-sm text-fg-2 mt-1 break-all">{dec(invite.reply.name || invite.reply.email)}: {invite.method === "COUNTER" ? "新しい時間を提案" : REPLY_LABEL[invite.reply.status]}</div>}
-      {invite.reply?.comment && <div className="text-sm text-fg-3 mt-0.5 whitespace-pre-wrap break-words">{dec(invite.reply.comment)}</div>}
       {guests && <GuestList guests={guests.guests} total={guests.total} />}
       {conflictCount > 0 && <div className="flex items-center gap-2 mt-1 min-h-9 text-sm font-bold text-danger"><CalendarIcon className="w-5 h-5 flex-shrink-0" />重複する予定</div>}
       {agenda && <InviteAgenda day={agenda.day} agenda={agenda.items} slot={agenda.slot} />}
@@ -223,6 +233,13 @@ function InviteBody({ app, email, account, mine, invite, className = "" }: { app
           </IconButton>
         </div>
       )}
+      {(route || canInviteGuests) && (
+        <div className="flex flex-wrap gap-2 mt-2">
+          {route && <a href={route} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className={buttonClass("secondary", "sm")}>ルート</a>}
+          {canInviteGuests && <Button size="sm" variant="secondary" disabled={!!st?.busy} onClick={(e) => { e.stopPropagation(); setGuestsOpen(true); }}>他のユーザーを招待する</Button>}
+        </div>
+      )}
+      {guestsOpen && <InviteGuestsSheet onClose={() => setGuestsOpen(false)} onAdd={(emails) => app.actions.inviteGuests(account, email, invite, emails)} />}
       {showAdd && (
         <div className="mt-2">
           <Button size="sm" variant="secondary" disabled={!loaded || !!state?.found || !!st?.busy}

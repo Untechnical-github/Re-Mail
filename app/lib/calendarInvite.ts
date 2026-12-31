@@ -20,7 +20,8 @@ export const ICS_LIMITS = {
 // 招待の読み方の版。カードに出す項目を足したら上げる（端末の本文のキャッシュの、古い版で読んだ招待を使わず取り直す。mailBodyCache.ts）。
 // 2：ゲスト・返事のメモ・別日時の提案（COUNTER）・ただの予定の .ics（PUBLISH・METHOD なし）。2026-12-31
 // 3：ゲストごとの回答のメモ。4：いくつもの予定をまとめた .ics（items）。2026-12-31
-export const INVITE_PARSE_VERSION = 4;
+// 5：返事・ゲストのメモをカードに出さない（持たない）。2026-12-31
+export const INVITE_PARSE_VERSION = 5;
 
 export type InviteResponse = "accepted" | "declined" | "tentative";
 export type InviteStatus = InviteResponse | "needsAction";
@@ -28,8 +29,8 @@ export type InviteStatus = InviteResponse | "needsAction";
 // floating は時刻帯が分からず書かれたままの時刻（"YYYY-MM-DDTHH:MM:SS"。表示だけ）
 export type IcsTime = { kind: "date"; date: string } | { kind: "utc"; ms: number; tz?: string } | { kind: "floating"; local: string };
 export type InvitePerson = { name: string; email: string };
-// ゲスト（Gmail のカードのゲストの一覧と同じく、主催者を先に、会議室などの設備は除く）。comment はその人の回答のメモ
-export type InviteGuest = InvitePerson & { status: InviteStatus; organizer?: true; optional?: true; comment?: string };
+// ゲスト（Gmail のカードのゲストの一覧と同じく、主催者を先に、会議室などの設備は除く）。回答のメモは持たない（Gmail と同じく返事のメール本文だけに出す）
+export type InviteGuest = InvitePerson & { status: InviteStatus; organizer?: true; optional?: true };
 export type InviteMethod = "REQUEST" | "CANCEL" | "REPLY" | "COUNTER" | "PUBLISH";
 
 // カードに出す招待（本文と一緒に端末のキャッシュにも置く。mailBodyCache.ts）
@@ -49,7 +50,7 @@ export type CalendarInvite = {
   repeat?: string;
   cancelled: boolean;
   // 返事のメール（REPLY）・提案のメール（COUNTER）：返事・提案をした人とその返事・メモ
-  reply?: InvitePerson & { status: InviteStatus; comment?: string };
+  reply?: InvitePerson & { status: InviteStatus };
   // ゲスト（REQUEST・CANCEL・PUBLISH。上限を超えた分は guestTotal の数だけ）
   guests?: InviteGuest[];
   guestTotal?: number;
@@ -428,16 +429,9 @@ function guestsOf(organizer: InvitePerson, attendees: Prop[]): { guests: InviteG
     if (!k || seen.has(k) || isResource(a)) continue;
     seen.add(k); total++;
     if (out.length >= ICS_LIMITS.guests) continue;
-    const comment = unescapeText(a.params["X-RESPONSE-COMMENT"] || "", ICS_LIMITS.comment).trim();
-    out.push({ ...p, status: statusOfProp(a), ...((a.params.ROLE || "").toUpperCase() === "OPT-PARTICIPANT" ? { optional: true as const } : {}), ...(comment ? { comment } : {}) });
+    out.push({ ...p, status: statusOfProp(a), ...((a.params.ROLE || "").toUpperCase() === "OPT-PARTICIPANT" ? { optional: true as const } : {}) });
   }
   return { guests: out, total };
-}
-
-// 返事・提案のメモ（Google は ATTENDEE の X-RESPONSE-COMMENT、Outlook などは COMMENT）
-function commentOf(ev: Component, attendee: Prop): string {
-  const raw = attendee.params["X-RESPONSE-COMMENT"] || first(ev, "COMMENT")?.value || "";
-  return unescapeText(raw, ICS_LIMITS.comment).trim();
 }
 
 // 招待の文字（text/calendar）を読む。読めない形は null。METHOD が無いものはただの予定（PUBLISH）として読む。
@@ -497,8 +491,7 @@ function parseEvents(method: InviteMethod, events: Component[], zones: Zones): P
   if (method === "REPLY" || method === "COUNTER") {
     const a = attendees[0];
     if (!a) return null;
-    const comment = commentOf(master, a);
-    reply = { ...personOf(a), status: statusOfProp(a), ...(comment ? { comment } : {}) };
+    reply = { ...personOf(a), status: statusOfProp(a) };
   }
   const answerable = method === "REQUEST" && !cancelled && sameUid && (!ridProp || (!!recurrenceId && recurrenceId.kind !== "floating"));
   const invite: CalendarInvite = {
@@ -641,8 +634,7 @@ export function readGuests(v: unknown, total: unknown): { guests: InviteGuest[];
     if (!g || typeof g !== "object") return [];
     const x = g as Record<string, unknown>;
     const p = readPerson(g);
-    const comment = str(x.comment, ICS_LIMITS.comment);
-    return p.email ? [{ ...p, status: readStatus(x.status), ...(x.organizer === true ? { organizer: true as const } : {}), ...(x.optional === true ? { optional: true as const } : {}), ...(comment ? { comment } : {}) }] : [];
+    return p.email ? [{ ...p, status: readStatus(x.status), ...(x.organizer === true ? { organizer: true as const } : {}), ...(x.optional === true ? { optional: true as const } : {}) }] : [];
   });
   if (!guests.length) return null;
   return { guests, total: typeof total === "number" && Number.isInteger(total) && total >= guests.length ? Math.min(total, 100_000) : guests.length };
@@ -665,8 +657,7 @@ export function readInvite(v: unknown, nested = false): CalendarInvite | null {
   const repeat = str(o.repeat, 100); if (repeat) inv.repeat = repeat;
   if (o.reply && typeof o.reply === "object") {
     const r = o.reply as Record<string, unknown>;
-    const comment = str(r.comment, ICS_LIMITS.comment);
-    inv.reply = { ...readPerson(o.reply), status: readStatus(r.status), ...(comment ? { comment } : {}) };
+    inv.reply = { ...readPerson(o.reply), status: readStatus(r.status) };
   }
   const g = readGuests(o.guests, o.guestTotal);
   if (g) { inv.guests = g.guests; inv.guestTotal = g.total; }

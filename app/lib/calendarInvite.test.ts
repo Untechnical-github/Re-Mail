@@ -80,19 +80,18 @@ describe("招待を読む", () => {
     // 返事のメールにはゲストを付けない
     expect(parseInvite(ics("REPLY", base))!.invite.guests).toBeUndefined();
   });
-  it("ゲストごとの回答のメモ（X-RESPONSE-COMMENT）を一覧に付け、キャッシュから読み戻せる", () => {
+  it("ゲストごとの回答のメモは持たない（返事のメール本文だけに出る）", () => {
     const inv = parseInvite(ics("REQUEST", [...base.slice(0, 7), 'ATTENDEE;PARTSTAT=DECLINED;X-RESPONSE-COMMENT="出張中\\, すみません":mailto:a@example.com', "ATTENDEE:mailto:b@example.com"]))!.invite;
-    expect(inv.guests!.map(g => g.comment)).toEqual([undefined, "出張中, すみません", undefined]);
-    expect(readInvite(JSON.parse(JSON.stringify(inv)))!.guests![1].comment).toBe("出張中, すみません");
+    expect(inv.guests!.some(g => "comment" in g)).toBe(false);
+    expect(readInvite(JSON.parse(JSON.stringify({ ...inv, guests: [{ email: "a@example.com", comment: "メモ" }] })))!.guests![0]).not.toHaveProperty("comment");
   });
-  it("返事・提案のメモ（X-RESPONSE-COMMENT か COMMENT）。提案（COUNTER）の日時は提案の日時", () => {
+  it("返事・提案にメモは持たない。提案（COUNTER）の日時は提案の日時", () => {
     const reply = ["UID:abc123@google.com", "DTSTART:20270105T010000Z", "DTEND:20270105T020000Z", 'ATTENDEE;PARTSTAT=ACCEPTED;X-RESPONSE-COMMENT="遅れます, 10分":mailto:user@example.com'];
-    expect(parseInvite(ics("REPLY", reply))!.invite.reply).toEqual({ name: "", email: "user@example.com", status: "accepted", comment: "遅れます, 10分" });
+    expect(parseInvite(ics("REPLY", reply))!.invite.reply).toEqual({ name: "", email: "user@example.com", status: "accepted" });
     const counter = ["UID:abc123@google.com", "DTSTART:20270106T010000Z", "DTEND:20270106T020000Z", "COMMENT:この日なら\, 行けます", "ATTENDEE;PARTSTAT=TENTATIVE:mailto:user@example.com"];
     const c = parseInvite(ics("COUNTER", counter))!.invite;
     expect(c).toMatchObject({ method: "COUNTER", answerable: false, importable: false, start: { kind: "utc", ms: Date.UTC(2027, 0, 6, 1) } });
-    expect(c.reply).toEqual({ name: "", email: "user@example.com", status: "tentative", comment: "この日なら, 行けます" });
-    expect(parseInvite(ics("REPLY", [...reply.slice(0, 3), `ATTENDEE;X-RESPONSE-COMMENT="${"x".repeat(ICS_LIMITS.comment + 5)}":mailto:a@example.com`]))!.invite.reply!.comment!.length).toBe(ICS_LIMITS.comment);
+    expect(c.reply).toEqual({ name: "", email: "user@example.com", status: "tentative" });
   });
   it("中止（CANCEL・STATUS:CANCELLED）は回答しない", () => {
     expect(parseInvite(ics("CANCEL", base))!.invite).toMatchObject({ cancelled: true, answerable: false, importable: false });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  AGENDA_CALENDARS_MAX, AGENDA_MAX, agendaCalendars, agendaConflicts, agendaOf, agendaWindow, attendeesWithResponse, eventState, layoutAgenda, guestsOfEvent, icsTimeOf, importIncludesSelf, isGmailMessageId, isInviteResponse,
+  AGENDA_CALENDARS_MAX, AGENDA_MAX, agendaCalendars, agendaConflicts, agendaOf, agendaWindow, attendeesWithGuests, attendeesWithResponse, eventState, layoutAgenda, guestsOfEvent, INVITE_ADD_MAX, parseInviteAddresses, routeUrl, icsTimeOf, importIncludesSelf, isGmailMessageId, isInviteResponse,
   parseCalendarEvents, parseProposal, parseRecurrenceParam, pickEvent, proposalApplied, proposalPatch, readInviteState, seriesProposalPatch, shiftRecurrenceLine, type CalendarEvent,
 } from "./calendarEvents";
 import { ICS_LIMITS } from "./calendarInvite";
@@ -39,7 +39,7 @@ describe("回答の状態", () => {
     expect(eventState(ev(), ME)).toEqual({
       found: true, invited: true, response: "needsAction", sequence: 2, comment: "残す", guestTotal: 3, guests: [
         { name: "", email: "organizer@example.com", status: "accepted", organizer: true },
-        { name: "", email: "User@Example.com", status: "needsAction", comment: "残す" },
+        { name: "", email: "User@Example.com", status: "needsAction" },
         { name: "", email: "other@example.com", status: "declined" },
       ],
     });
@@ -110,12 +110,32 @@ describe("ゲスト", () => {
     expect(guestsOfEvent(many).guests).toHaveLength(ICS_LIMITS.guests);
     expect(guestsOfEvent(many).total).toBe(ICS_LIMITS.guests + 3);
   });
-  it("各自の回答のメモ（上限で切る。空白だけは無し）", () => {
-    const g = guestsOfEvent(ev({ attendees: [{ email: "a@example.com", comment: " 遅れます " }, { email: "b@example.com", comment: "  " }, { email: "c@example.com", comment: "x".repeat(ICS_LIMITS.comment + 5) }] }));
-    expect(g.guests[0].comment).toBe("遅れます");
-    expect(g.guests[1].comment).toBeUndefined();
-    expect(g.guests[2].comment).toHaveLength(ICS_LIMITS.comment);
-    expect(readInviteState({ found: true, guests: [{ email: "a@example.com", comment: "メモ" }] })!.guests![0].comment).toBe("メモ");
+  it("各自の回答のメモは一覧に出さない", () => {
+    const g = guestsOfEvent(ev({ attendees: [{ email: "a@example.com", comment: " 遅れます " }] }));
+    expect(g.guests[0]).not.toHaveProperty("comment");
+    expect(readInviteState({ found: true, guests: [{ email: "a@example.com", comment: "メモ" }] })!.guests![0]).not.toHaveProperty("comment");
+  });
+  it("招待するアドレスの入力：区切り・重複・形・数の上限", () => {
+    expect(parseInviteAddresses("a@example.com, b@example.com;A@Example.com\n<c@example.com>")).toEqual(["a@example.com", "b@example.com", "c@example.com"]);
+    expect(parseInviteAddresses("")).toBeNull();
+    expect(parseInviteAddresses("a@example.com x")).toBeNull();
+    expect(parseInviteAddresses("a@b")).toBeNull();
+    const n = (k: number) => Array.from({ length: k }, (_, i) => `g${i}@example.com`).join(" ");
+    expect(parseInviteAddresses(n(INVITE_ADD_MAX))).toHaveLength(INVITE_ADD_MAX);
+    expect(parseInviteAddresses(n(INVITE_ADD_MAX + 1))).toBeNull();
+    expect(parseInviteAddresses("x".repeat(4001))).toBeNull();
+  });
+  it("ゲストを足した出席者（今の全員を残す・いるアドレスは足さない・上限）", () => {
+    const e = ev({ attendees: [{ email: "a@example.com", responseStatus: "accepted" }] });
+    expect(attendeesWithGuests(e, ["b@example.com", "A@example.com"])).toEqual([{ email: "a@example.com", responseStatus: "accepted" }, { email: "b@example.com" }]);
+    expect(attendeesWithGuests(e, ["a@example.com"])).toBeNull();
+    const full = ev({ attendees: Array.from({ length: ICS_LIMITS.attendees }, (_, i) => ({ email: `g${i}@example.com` })) });
+    expect(attendeesWithGuests(full, ["z@example.com"])).toBeNull();
+  });
+  it("ルートの URL（場所があるときだけ。長さを切る）", () => {
+    expect(routeUrl("  ")).toBeNull();
+    expect(routeUrl("テスト会場 1-2")).toBe(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent("テスト会場 1-2")}`);
+    expect(decodeURIComponent(routeUrl("x".repeat(ICS_LIMITS.text + 50))!.split("destination=")[1])).toHaveLength(ICS_LIMITS.text);
   });
   it("主催者が出席者にいなければ先に足す", () => {
     const g = guestsOfEvent(ev({ organizer: { email: "x@example.com", displayName: "X" }, attendees: [{ email: "a@example.com" }] }));
