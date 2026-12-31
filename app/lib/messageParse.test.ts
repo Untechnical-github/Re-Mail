@@ -286,6 +286,19 @@ describe("extractAttachments（本文の HTML を渡したとき）", () => {
     expect(extractAttachments(payload, "")).toEqual([{ filename: "image.jpeg", mimeType: "image/jpeg", size: 5, attachmentId: "P" }]);
   });
 
+  it("本文の HTML・テキストのパートはファイル名があっても並べず、Content-Disposition: attachment の HTML は並べる", () => {
+    const payload: GmailMessagePart = { mimeType: "multipart/mixed", parts: [
+      { mimeType: "multipart/alternative", parts: [
+        part({ mimeType: "text/plain", filename: "body.txt", body: { attachmentId: "T" } }),
+        part({ mimeType: "text/html", filename: "body.html", body: { attachmentId: "H" } }),
+        part({ mimeType: "text/html", filename: "inline.html", disp: "inline", body: { attachmentId: "I" } }),
+      ] },
+      part({ mimeType: "text/html", filename: "report.html", disp: 'attachment; filename="report.html"', body: { attachmentId: "R" } }),
+    ] };
+    expect(extractAttachments(payload, "").map(a => a.attachmentId)).toEqual(["R"]);
+    expect(extractAttachments(payload).map(a => a.attachmentId)).toEqual(["R"]);
+  });
+
   it("parseMessageDetail でも、参照されていないインラインの画像が添付に出る", () => {
     const parsed = parseMessageDetail({ id: "m1", threadId: "t1", payload: { mimeType: "multipart/mixed", headers: [{ name: "From", value: "user@example.com" }], parts: [
       { mimeType: "text/html", body: { data: b64url("<p>写真です</p>") } },

@@ -97,7 +97,15 @@ export function isSmimeSignaturePart(mimeType: string, filename: string): boolea
   return /^smime\.p7[sm]$/i.test(filename.trim());
 }
 
-// 添付として並べるパート。
+// 本文のテキスト（text/html・text/plain）のパート。Content-Disposition が attachment でなければ本文で、
+// 送信側がファイル名を付けていても（本文が大きく attachmentId で渡されるときも）添付には並べない。
+// 本物の添付（Content-Disposition: attachment）は、HTML でもテキストでも並べる
+export function isBodyTextPart(mimeType: string, disposition: string): boolean {
+  const mt = mimeType.toLowerCase();
+  return (mt === "text/html" || mt === "text/plain") && !disposition.trim().startsWith("attachment");
+}
+
+// 添付として並べるパート。本文のテキストのパート（isBodyTextPart）は並べない。
 // html を渡したときは純正 Gmail と同じく、本文の HTML から cid: で参照されている画像は本文の中に出すので並べず、
 // 参照されていないインラインのパート（Content-Disposition: inline）は添付として並べる（どこにも出ずに消えないように）。
 // html を渡さないときは、これまでどおりインラインのパートを並べない
@@ -111,6 +119,7 @@ export function extractAttachments(payload: GmailMessagePart | undefined, html?:
     const contentId = (headers.find((h) => h.name?.toLowerCase() === 'content-id')?.value || '').trim().replace(/^<|>$/g, '');
     const name = part.filename?.trim() || '';
     if (isSmimeSignaturePart(mimeType, name)) return;
+    if (isBodyTextPart(mimeType, disp)) return;
     if (html === undefined) {
       if (name && !disp.startsWith('inline')) results.push({ filename: name, mimeType, size: part.body.size || 0, attachmentId: part.body.attachmentId });
       return;
