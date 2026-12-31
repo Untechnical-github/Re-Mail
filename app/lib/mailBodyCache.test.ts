@@ -1,3 +1,4 @@
+import { INVITE_PARSE_VERSION } from "./calendarInvite";
 import { describe, it, expect } from "vitest";
 import type { Email } from "../types/email";
 import {
@@ -35,6 +36,15 @@ describe("toBodyEntry / readBodyEntry", () => {
     expect(back(full("c4", { hasCalendar: true }))).toBeNull();
     expect(back(full("c5", { hasCalendar: true, invite: { ...invite, method: "X" } as unknown as typeof invite }))).toBeNull();
     expect(back(full("c6", { hasCalendar: false }))?.email.invite).toBeUndefined();
+  });
+  it("招待の読み方の版（iv）が今と違う招待のメールは使わない（ゲスト・PUBLISH を足す前に置いたもの）", () => {
+    const entry = JSON.parse(JSON.stringify(toBodyEntry(full("d1", { hasCalendar: true, invite: null }), ME, ME, NOW)));
+    expect(entry.iv).toBe(INVITE_PARSE_VERSION);
+    expect(readBodyEntry({ ...entry, iv: undefined }, ME, ME, "d1", NOW)).toBeNull();
+    expect(readBodyEntry({ ...entry, iv: INVITE_PARSE_VERSION - 1 }, ME, ME, "d1", NOW)).toBeNull();
+    const plain = JSON.parse(JSON.stringify(toBodyEntry(full("d2", { hasCalendar: false }), ME, ME, NOW)));
+    expect(plain.iv).toBeUndefined();
+    expect(readBodyEntry(plain, ME, ME, "d2", NOW)).not.toBeNull();
   });
   it("本文・リンク・添付の一覧を置き、partial・仮のメール・下書きは置かない", () => {
     const e = toBodyEntry(full("a1"), ME, ME, NOW)!;

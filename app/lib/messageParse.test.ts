@@ -420,8 +420,10 @@ describe("予定のカード（inviteOf）", () => {
     expect(inv && typeof inv === "object" && inv.summary).toBe("定例");
     expect(parseMessageDetail({ id: "m1", threadId: "t1", payload: { ...payload, headers: [] } }).invite).toEqual(inv);
   });
-  it("PUBLISH は null、添付にしか無ければ \"file\"、招待が無ければ undefined", () => {
-    expect(inviteOf({ mimeType: "text/calendar", body: { data: b64url(cal("PUBLISH")) } })).toBeNull();
+  it("PUBLISH はただの予定のカード、読めなければ null、添付にしか無ければ \"file\"、招待が無ければ undefined", () => {
+    const pub = inviteOf({ mimeType: "text/calendar", body: { data: b64url(cal("PUBLISH")) } });
+    expect(pub && typeof pub === "object" && pub.method).toBe("PUBLISH");
+    expect(inviteOf({ mimeType: "text/calendar", body: { data: b64url("BEGIN:VCALENDAR\r\nEND:VCALENDAR") } })).toBeNull();
     expect(inviteOf({ mimeType: "multipart/mixed", parts: [{ mimeType: "application/ics", filename: "invite.ics", body: { attachmentId: "A", size: 10 } }] })).toBe("file");
     expect(inviteOf({ mimeType: "text/plain", body: { data: b64url("x") } })).toBeUndefined();
     expect(parseMessageDetail({ id: "m2", threadId: "t2", payload: { mimeType: "text/plain", headers: [], body: { data: b64url("x") } } })).not.toHaveProperty("invite");

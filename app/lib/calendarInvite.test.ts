@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ICS_LIMITS, inviteWhenText, localToUtc, originalStartOf, parseContentLine, parseDuration, parseInvite, readInvite, repeatLabel, resolveIanaZone, sameInstance, unescapeText } from "./calendarInvite";
+import { ICS_LIMITS, inviteWhenText, timeRangeText, localToUtc, originalStartOf, parseContentLine, parseDuration, parseInvite, readInvite, repeatLabel, resolveIanaZone, sameInstance, unescapeText } from "./calendarInvite";
 
 const ics = (method: string | null, event: string[], extra: string[] = []) =>
   ["BEGIN:VCALENDAR", "VERSION:2.0", ...(method ? [`METHOD:${method}`] : []), ...extra, "BEGIN:VEVENT", ...event, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
@@ -54,11 +54,40 @@ describe("招待を読む", () => {
       { email: "user@example.com", displayName: "自分; 本人", responseStatus: "needsAction", optional: true },
     ]);
   });
-  it("METHOD は Content-Type の method= でも分かる。PUBLISH・METHOD なしはカードを出さない", () => {
+  it("METHOD は Content-Type の method= でも分かる。METHOD なしはただの予定（PUBLISH）。知らない METHOD はカードを出さない", () => {
     expect(parseInvite(ics(null, base), "REQUEST")?.invite.method).toBe("REQUEST");
-    expect(parseInvite(ics("PUBLISH", base))).toBeNull();
-    expect(parseInvite(ics(null, base))).toBeNull();
-    expect(parseInvite(ics("COUNTER", base))).toBeNull();
+    expect(parseInvite(ics(null, base))?.invite.method).toBe("PUBLISH");
+    expect(parseInvite(ics("PUBLISH", base))?.invite.method).toBe("PUBLISH");
+    expect(parseInvite(ics("ADD", base))).toBeNull();
+    expect(parseInvite(ics("DECLINECOUNTER", base))).toBeNull();
+  });
+  it("ゲスト：主催者を先に（出席者の回答を使う）、設備・同じアドレスは除き、上限を超えた分は数だけ", () => {
+    const g = parseInvite(ics("REQUEST", [...base, "ATTENDEE;CUTYPE=ROOM;CN=会議室:mailto:room@example.com", "ATTENDEE;PARTSTAT=DECLINED:mailto:USER@example.com",
+      "ATTENDEE;PARTSTAT=TENTATIVE;CN=ほか:mailto:other@example.com"]))!.invite;
+    expect(g.guests).toEqual([
+      { name: "主催 太郎", email: "organizer@example.com", status: "accepted", organizer: true },
+      { name: "自分; 本人", email: "user@example.com", status: "needsAction", optional: true },
+      { name: "ほか", email: "other@example.com", status: "tentative" },
+    ]);
+    expect(g.guestTotal).toBe(3);
+    const many = Array.from({ length: ICS_LIMITS.guests + 5 }, (_, i) => `ATTENDEE:mailto:g${i}@example.com`);
+    const m = parseInvite(ics("REQUEST", [...base, ...many]))!.invite;
+    expect(m.guests).toHaveLength(ICS_LIMITS.guests);
+    expect(m.guestTotal).toBe(ICS_LIMITS.guests + 5 + 2);
+    // 主催者が出席者にいなければ「はい」として先に置く
+    const noOrgAtt = base.filter(l => !l.startsWith("ATTENDEE;CUTYPE"));
+    expect(parseInvite(ics("REQUEST", noOrgAtt))!.invite.guests![0]).toEqual({ name: "主催 太郎", email: "organizer@example.com", status: "accepted", organizer: true });
+    // 返事のメールにはゲストを付けない
+    expect(parseInvite(ics("REPLY", base))!.invite.guests).toBeUndefined();
+  });
+  it("返事・提案のメモ（X-RESPONSE-COMMENT か COMMENT）。提案（COUNTER）の日時は提案の日時", () => {
+    const reply = ["UID:abc123@google.com", "DTSTART:20270105T010000Z", "DTEND:20270105T020000Z", 'ATTENDEE;PARTSTAT=ACCEPTED;X-RESPONSE-COMMENT="遅れます, 10分":mailto:user@example.com'];
+    expect(parseInvite(ics("REPLY", reply))!.invite.reply).toEqual({ name: "", email: "user@example.com", status: "accepted", comment: "遅れます, 10分" });
+    const counter = ["UID:abc123@google.com", "DTSTART:20270106T010000Z", "DTEND:20270106T020000Z", "COMMENT:この日なら\, 行けます", "ATTENDEE;PARTSTAT=TENTATIVE:mailto:user@example.com"];
+    const c = parseInvite(ics("COUNTER", counter))!.invite;
+    expect(c).toMatchObject({ method: "COUNTER", answerable: false, importable: false, start: { kind: "utc", ms: Date.UTC(2027, 0, 6, 1) } });
+    expect(c.reply).toEqual({ name: "", email: "user@example.com", status: "tentative", comment: "この日なら, 行けます" });
+    expect(parseInvite(ics("REPLY", [...reply.slice(0, 3), `ATTENDEE;X-RESPONSE-COMMENT="${"x".repeat(ICS_LIMITS.comment + 5)}":mailto:a@example.com`]))!.invite.reply!.comment!.length).toBe(ICS_LIMITS.comment);
   });
   it("中止（CANCEL・STATUS:CANCELLED）は回答しない", () => {
     expect(parseInvite(ics("CANCEL", base))!.invite).toMatchObject({ cancelled: true, answerable: false, importable: false });
@@ -179,11 +208,25 @@ describe("日時の文", () => {
   });
 });
 
+describe("重なる予定の時刻", () => {
+  it("同じ日なら時刻だけ、ほかは日付から", () => {
+    const u = (d: number, h: number) => ({ kind: "utc" as const, ms: Date.UTC(2027, 0, d, h) });
+    expect(timeRangeText(u(5, 1), u(5, 2), u(5, 0), "Asia/Tokyo")).toBe("10:00～11:00");
+    expect(timeRangeText(u(5, 14), u(5, 16), u(5, 0), "Asia/Tokyo")).toBe("2027年1月5日(火) 23:00～1月6日(水) 01:00");
+    expect(timeRangeText(u(4, 1), u(4, 2), u(5, 0), "Asia/Tokyo")).toBe("2027年1月4日(月) 10:00～11:00");
+  });
+});
+
 describe("端末のキャッシュから読み戻す", () => {
   it("形の合うものだけ戻す", () => {
     const inv = parseInvite(ics("REQUEST", [...base, "RRULE:FREQ=DAILY"]))!.invite;
     expect(readInvite(JSON.parse(JSON.stringify(inv)))).toEqual(inv);
-    expect(readInvite({ ...inv, method: "PUBLISH" })).toBeNull();
+    expect(readInvite({ ...inv, method: "ADD" })).toBeNull();
+    expect(inv.guests?.length).toBe(2);
+    expect(readInvite({ ...inv, guests: [{ email: "" }, { email: "x@example.com", status: "bogus", organizer: "yes" }], guestTotal: -1 })).toMatchObject({ guests: [{ name: "", email: "x@example.com", status: "needsAction" }], guestTotal: 1 });
+    expect(readInvite({ ...inv, guests: "x" })!.guests).toBeUndefined();
+    const c = parseInvite(ics("COUNTER", ["UID:u", "DTSTART:20270106T010000Z", "COMMENT:メモ", "ATTENDEE:mailto:a@example.com"]))!.invite;
+    expect(readInvite(JSON.parse(JSON.stringify(c)))).toEqual(c);
     expect(readInvite({ ...inv, start: { kind: "utc", ms: "x" } })).toBeNull();
     expect(readInvite(null)).toBeNull();
   });

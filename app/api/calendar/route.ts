@@ -1,8 +1,13 @@
 // 招待メールの予定のカード（README §9.12・§13.20。2026-12-31）。権限は calendar.events（googleScopes.ts）。
-// - GET  ?messageId=&uid=[&rid=][&accountEmail=]：カレンダーの予定の自分の回答（uid は招待の UID、rid は1回だけの招待の回）。
+// - GET  ?messageId=&uid=[&rid=][&cs=&ce=[&counter=1]][&accountEmail=]：カレンダーの予定の自分の回答・ゲスト（uid は招待の UID、rid は1回だけの招待の回）。
+//        cs・ce（UTC の ISO）を付けたときは、その時間帯のほかの予定（重なり）も返す（カレンダーに予定があればその日時で。counter は提案の日時のまま）。
 //        uid が無いとき（招待が添付にしか無いメール）は、サーバーが Gmail から招待を読み、{ invite } と状態を返す
-// - POST { messageId, response, accountEmail }：自分の回答（accepted / declined / tentative）を Google カレンダーに書き、主催者へ知らせる（sendUpdates=all）。
-//        招待はサーバーが Gmail から読み直す（画面から受け取った予定の中身は使わない）。予定は iCalUID で探し、無ければ招待から作る（events.import）
+// - POST { messageId, accountEmail, action? }：招待はサーバーが Gmail から読み直す（画面から受け取った予定の中身は使わない）。予定は iCalUID で探す
+//   - action "respond"（既定）{ response, comment?, scope? }：自分の回答（accepted / declined / tentative）とメモを Google カレンダーに書き、主催者へ知らせる
+//        （sendUpdates=all）。予定が無ければ招待から作る（events.import）。scope "instance" は繰り返しの予定のカードの回だけ（例外の回を作る）
+//   - action "propose" { proposal: { start, end }, response?, comment?, scope? }：別日時の提案。回答があれば先に書き、主催者へ COUNTER のメールを送る（Gmail で送信。送り直さない）
+//   - action "applyProposal"：提案（COUNTER）のメールの日時に、自分が主催者の予定を変えて知らせる（sendUpdates=all）
+//   - action "add"：ただの予定の .ics（PUBLISH）を自分のカレンダーに入れる（events.import。主催者・出席者は付けず、誰にも知らせない）
 // 予定・本文はどこにも保存せず、ログにも出さない（safeLog には処理名と HTTP ステータス・理由コードだけ）。書き込みは送り直さない
 import { NextResponse } from "next/server";
 import { auth } from "../../../auth";
@@ -11,11 +16,15 @@ import { fetchWithRetry } from "../../lib/gmailFetch";
 import { logError, logWarn } from "../../lib/safeLog";
 import { gmailErrorReason } from "../../lib/sendVerify";
 import { classifyPeopleFailure } from "../../lib/contactGroups";
-import { decodeBase64Url, invitePartsOf, type GmailMessage } from "../../lib/messageParse";
-import { originalStartOf, parseInvite, type IcsTime, type ParsedInvite } from "../../lib/calendarInvite";
+import { decodeBase64Url, getHeader, invitePartsOf, type GmailMessage } from "../../lib/messageParse";
+import { ICS_LIMITS, canLookUp, checksConflicts, originalStartOf, parseInvite, type IcsTime, type InviteResponse, type ParsedInvite } from "../../lib/calendarInvite";
+import { buildCounterIcs, buildCounterMime, counterSubject, counterText, replyReferences } from "../../lib/calendarCounter";
+import { buildGmailUploadBody } from "../../lib/mime";
+import { classifySendStatus, isValidMessageId, makeMessageId } from "../../lib/sendVerify";
 import {
-  CALENDAR_EVENT_FIELDS, CALENDAR_LIST_FIELDS, attendeesWithResponse, eventState, importIncludesSelf, isGmailMessageId, isInviteResponse,
-  parseCalendarEvent, parseCalendarEvents, parseRecurrenceParam, pickEvent, type CalendarEvent,
+  CALENDAR_EVENT_FIELDS, CALENDAR_LIST_FIELDS, CONFLICT_LIST_FIELDS, CONFLICT_MAX, attendeesWithResponse, conflictWindow, conflictsOf, eventState, importIncludesSelf,
+  icsTimeOf, isGmailMessageId, isInviteResponse, parseCalendarEvent, parseCalendarEvents, parseProposal, parseRecurrenceParam, pickEvent, proposalPatch, selfAttendee,
+  type CalendarEvent, type InviteState,
 } from "../../lib/calendarEvents";
 
 const CAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
@@ -53,11 +62,15 @@ async function failure(name: string, res: Response): Promise<ApiFailure> {
   return new ApiFailure(NextResponse.json({ error: "FAILED" }, { status: 502 }));
 }
 
-// Gmail のメールから招待を読む（本文に入っているもの、無ければ添付の .ics を取りに行く）
-async function loadInvite(headers: HeadersInit, messageId: string): Promise<ParsedInvite | null> {
-  const res = await fetchWithRetry(`${GMAIL}/${messageId}?format=full&fields=${encodeURIComponent("payload(mimeType,filename,headers,body,parts)")}`, { headers });
+// Gmail のメールから招待を読む（本文に入っているもの、無ければ添付の .ics を取りに行く）。
+// meta は提案のメールを返信として送るためのスレッドとヘッダー（POST の propose だけで使う）
+type MessageMeta = { threadId?: string; messageIdHeader: string; references: string };
+async function loadInvite(headers: HeadersInit, messageId: string): Promise<(ParsedInvite & { meta: MessageMeta }) | null> {
+  const res = await fetchWithRetry(`${GMAIL}/${messageId}?format=full&fields=${encodeURIComponent("threadId,payload(mimeType,filename,headers,body,parts)")}`, { headers });
   if (!res.ok) throw await failure("calendar.message.get", res);
-  const message = await res.json() as Pick<GmailMessage, "payload">;
+  const message = await res.json() as Pick<GmailMessage, "payload" | "threadId">;
+  const h = message.payload?.headers || [];
+  const meta: MessageMeta = { threadId: message.threadId, messageIdHeader: getHeader(h, "Message-ID").trim(), references: getHeader(h, "References").trim() };
   for (const p of invitePartsOf(message.payload)) {
     let data = p.data;
     if (!data && p.attachmentId) {
@@ -66,7 +79,7 @@ async function loadInvite(headers: HeadersInit, messageId: string): Promise<Pars
       data = ((await a.json()) as { data?: string }).data;
     }
     const parsed = data ? parseInvite(decodeBase64Url(data, p.charset), p.method) : null;
-    if (parsed) return parsed;
+    if (parsed) return { ...parsed, meta };
   }
   return null;
 }
@@ -84,27 +97,108 @@ async function findEvent(headers: HeadersInit, uid: string, rid: IcsTime | undef
   return pickEvent(parseCalendarEvents(await r.json()).map(e => ({ ...e, recurringEventId: e.recurringEventId || master.id })), rid).event;
 }
 
+// その時間帯のほかの予定（重なり）。カレンダーに予定があればその日時（更新された招待でも今の日時）、提案はその日時で調べる。
+// 読めなくてもカードのほかの表示は止めない（重なりを出さないだけ）
+async function withConflicts(headers: HeadersInit, uid: string, state: InviteState, start: IcsTime | undefined, end: IcsTime | undefined, counter: boolean): Promise<InviteState> {
+  const useEvent = !counter && state.found && state.start && state.end;
+  const win = conflictWindow(useEvent ? state.start : start, useEvent ? state.end : end, Date.now());
+  if (!win) return state;
+  const res = await fetchWithRetry(`${CAL}?timeMin=${encodeURIComponent(win.timeMin)}&timeMax=${encodeURIComponent(win.timeMax)}&singleEvents=true&maxResults=${CONFLICT_MAX + 5}&fields=${encodeURIComponent(CONFLICT_LIST_FIELDS)}`, { headers });
+  if (!res.ok) {
+    logWarn("calendar.conflicts.list", { status: res.status });
+    return state;
+  }
+  return { ...state, conflicts: conflictsOf(parseCalendarEvents(await res.json().catch(() => null)), uid) };
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const messageId = searchParams.get("messageId");
   const uid = searchParams.get("uid");
   const rid = parseRecurrenceParam(searchParams.get("rid"));
-  if (!isGmailMessageId(messageId) || (uid !== null && (!uid || uid.length > 1000)) || rid === null) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  const cs = parseRecurrenceParam(searchParams.get("cs")), ce = parseRecurrenceParam(searchParams.get("ce"));
+  if (!isGmailMessageId(messageId) || (uid !== null && (!uid || uid.length > 1000)) || rid === null || cs === null || ce === null) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const got = await sessionToken(searchParams.get("accountEmail"));
   if ("res" in got) return got.res;
   const headers = { Authorization: `Bearer ${got.token}` };
   try {
-    if (uid) return NextResponse.json({ state: eventState(await findEvent(headers, uid, rid), got.account) });
+    if (uid) {
+      const state = eventState(await findEvent(headers, uid, rid), got.account);
+      return NextResponse.json({ state: cs && ce ? await withConflicts(headers, uid, state, cs, ce, searchParams.get("counter") === "1") : state });
+    }
     const parsed = await loadInvite(headers, messageId);
     if (!parsed) return NextResponse.json({ invite: null });
     const inv = parsed.invite;
-    const state = inv.answerable ? eventState(await findEvent(headers, inv.uid, inv.recurrenceId), got.account) : undefined;
+    let state = canLookUp(inv) ? eventState(await findEvent(headers, inv.uid, inv.recurrenceId), got.account) : undefined;
+    if (state && checksConflicts(inv)) state = await withConflicts(headers, inv.uid, state, inv.start, inv.end, inv.method === "COUNTER");
     return NextResponse.json({ invite: inv, ...(state ? { state } : {}) });
   } catch (e) {
     if (e instanceof ApiFailure) return e.res;
     logError("calendar.get", {}, e);
     return NextResponse.json({ error: "FAILED" }, { status: 502 });
   }
+}
+
+// カレンダーの予定を探し、無ければ招待から作る（作れない形・自分のいない招待は作らない）
+async function ensureEvent(headers: HeadersInit, parsed: ParsedInvite, account: string): Promise<CalendarEvent | NextResponse> {
+  const inv = parsed.invite;
+  const found = await findEvent(headers, inv.uid, inv.recurrenceId);
+  if (found) return found;
+  // カレンダーに無い（自動で入らない設定・消した）：招待から予定を作る
+  if (!parsed.importEvent) return NextResponse.json({ error: "NOT_IMPORTABLE" }, { status: 400 });
+  if (inv.method !== "PUBLISH" && !importIncludesSelf(parsed.importEvent.attendees, account)) return NextResponse.json({ error: "NOT_INVITED" }, { status: 409 });
+  const res = await fetch(`${CAL}/import?fields=${encodeURIComponent(CALENDAR_EVENT_FIELDS)}`, { method: "POST", headers, body: JSON.stringify(parsed.importEvent) });
+  if (!res.ok) throw await failure("calendar.events.import", res);
+  return parseCalendarEvent(await res.json()) || NextResponse.json({ error: "FAILED" }, { status: 502 });
+}
+
+// 繰り返しの予定のカードの回（元の予定の始まり）を探す。無ければ null
+async function firstInstance(headers: HeadersInit, master: CalendarEvent): Promise<CalendarEvent | null> {
+  const start = originalStartOf(icsTimeOf(master.start) || undefined);
+  if (!start || master.recurringEventId || !master.recurrence?.length) return null;
+  const r = await fetchWithRetry(`${CAL}/${encodeURIComponent(master.id)}/instances?originalStart=${encodeURIComponent(start)}&maxResults=1&fields=${encodeURIComponent(CALENDAR_LIST_FIELDS)}`, { headers });
+  if (!r.ok) throw await failure("calendar.events.instances", r);
+  return parseCalendarEvents(await r.json()).find(e => e.status !== "cancelled") || null;
+}
+
+// 自分の回答（とメモ）を書く。出席者は全員の項目が要る（patch は配列を丸ごと置き換える）ので、その予定を読み直す
+async function writeResponse(headers: HeadersInit, target: CalendarEvent, account: string, response: InviteResponse, comment: string | undefined): Promise<CalendarEvent | NextResponse> {
+  const cur = await fetchWithRetry(`${CAL}/${encodeURIComponent(target.id)}?fields=${encodeURIComponent("id,sequence,attendees,organizer(email,self)")}`, { headers });
+  if (!cur.ok) throw await failure("calendar.events.get", cur);
+  const event = parseCalendarEvent(await cur.json());
+  const attendees = event ? attendeesWithResponse(event, account, response, comment) : null;
+  if (!event || !attendees) return NextResponse.json({ error: "NOT_INVITED" }, { status: 409 });
+  const res = await fetch(`${CAL}/${encodeURIComponent(event.id)}?sendUpdates=all&fields=${encodeURIComponent(CALENDAR_EVENT_FIELDS)}`, { method: "PATCH", headers, body: JSON.stringify({ attendees }) });
+  if (!res.ok) throw await failure("calendar.events.patch", res);
+  return parseCalendarEvent(await res.json()) || NextResponse.json({ error: "FAILED" }, { status: 502 });
+}
+
+// 提案のメールを送る。送り直さない（429 は送られていないので失敗、結果が分からなければ送信済みを Message-ID で確かめる）
+async function sendCounter(token: string, raw: string, messageId: string, threadId: string | undefined): Promise<"ok" | "unauthorized" | "failed" | "unconfirmed"> {
+  const upload = buildGmailUploadBody([raw], threadId);
+  let res: Response | undefined;
+  try {
+    res = await fetch("https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=multipart", {
+      method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": upload.contentType }, body: upload.body, signal: AbortSignal.timeout(30_000),
+    });
+  } catch (e) {
+    logWarn("calendar.counter.noResponse", {}, e);
+  }
+  if (res) {
+    const reason = res.status === 403 ? gmailErrorReason(await res.clone().json().catch(() => null)) : undefined;
+    const outcome = classifySendStatus(res.status, reason);
+    if (outcome === "ok") return "ok";
+    if (outcome === "unauthorized") return "unauthorized";
+    if (outcome !== "unknown") { logWarn("calendar.counter.send", { status: res.status, reason }); return "failed"; }
+    logWarn("calendar.counter.serverError", { status: res.status });
+  }
+  for (const delay of [1500, 4000]) {
+    await new Promise(r => setTimeout(r, delay));
+    const q = await fetchWithRetry(`${GMAIL}?maxResults=1&fields=messages(id)&q=${encodeURIComponent(`in:sent rfc822msgid:${messageId.slice(1, -1)}`)}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (q.ok && ((await q.json().catch(() => ({}))) as { messages?: unknown[] }).messages?.length) return "ok";
+  }
+  logError("calendar.counter.unconfirmed", {});
+  return "unconfirmed";
 }
 
 export async function POST(request: Request) {
@@ -117,33 +211,92 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
   const { messageId, response } = body;
-  if (!isGmailMessageId(messageId) || !isInviteResponse(response)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  const action = body.action ?? "respond";
+  const comment = body.comment === undefined ? undefined : typeof body.comment === "string" && body.comment.length <= ICS_LIMITS.comment ? body.comment.trim() : null;
+  const scope = body.scope ?? "all";
+  const proposal = action === "propose" ? parseProposal(body.proposal) : undefined;
+  if (!isGmailMessageId(messageId) || (action !== "respond" && action !== "propose" && action !== "applyProposal" && action !== "add")
+    || (action === "respond" && !isInviteResponse(response)) || (response !== undefined && !isInviteResponse(response))
+    || comment === null || (scope !== "all" && scope !== "instance") || proposal === null) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const got = await sessionToken(typeof body.accountEmail === "string" ? body.accountEmail : null);
   if ("res" in got) return got.res;
   const headers = { Authorization: `Bearer ${got.token}`, "Content-Type": "application/json" };
   try {
     const parsed = await loadInvite(headers, messageId);
-    if (!parsed || !parsed.invite.answerable) return NextResponse.json({ error: "NOT_ANSWERABLE" }, { status: 400 });
-    const inv = parsed.invite;
-    let found = await findEvent(headers, inv.uid, inv.recurrenceId);
-    if (!found) {
-      // カレンダーに無い（自動で入らない設定・消した）：招待から予定を作る。作れない形・自分のいない招待は作らない
-      if (!parsed.importEvent) return NextResponse.json({ error: "NOT_IMPORTABLE" }, { status: 400 });
-      if (!importIncludesSelf(parsed.importEvent.attendees, got.account)) return NextResponse.json({ error: "NOT_INVITED" }, { status: 409 });
-      const res = await fetch(`${CAL}/import?fields=${encodeURIComponent(CALENDAR_EVENT_FIELDS)}`, { method: "POST", headers, body: JSON.stringify(parsed.importEvent) });
-      if (!res.ok) throw await failure("calendar.events.import", res);
-      found = parseCalendarEvent(await res.json()) || undefined;
-      if (!found) return NextResponse.json({ error: "FAILED" }, { status: 502 });
+    const inv = parsed?.invite;
+    if (!parsed || !inv) return NextResponse.json({ error: "NOT_ANSWERABLE" }, { status: 400 });
+
+    // ただの予定を自分のカレンダーに入れる（入っていればそのまま）
+    if (action === "add") {
+      if (inv.method !== "PUBLISH" || inv.cancelled) return NextResponse.json({ error: "NOT_ANSWERABLE" }, { status: 400 });
+      const ev = await ensureEvent(headers, parsed, got.account);
+      if (ev instanceof NextResponse) return ev;
+      return NextResponse.json({ state: eventState(ev, got.account) });
     }
-    // 出席者は全員の項目が要る（patch は配列を丸ごと置き換える）ので、その予定を読み直す
-    const cur = await fetchWithRetry(`${CAL}/${encodeURIComponent(found.id)}?fields=${encodeURIComponent("id,sequence,attendees,organizer(email,self)")}`, { headers });
-    if (!cur.ok) throw await failure("calendar.events.get", cur);
-    const event = parseCalendarEvent(await cur.json());
-    const attendees = event ? attendeesWithResponse(event, got.account, response) : null;
-    if (!event || !attendees) return NextResponse.json({ error: "NOT_INVITED" }, { status: 409 });
-    const res = await fetch(`${CAL}/${encodeURIComponent(event.id)}?sendUpdates=all&fields=${encodeURIComponent(CALENDAR_EVENT_FIELDS)}`, { method: "PATCH", headers, body: JSON.stringify({ attendees }) });
-    if (!res.ok) throw await failure("calendar.events.patch", res);
-    return NextResponse.json({ state: eventState(parseCalendarEvent(await res.json()) || undefined, got.account) });
+
+    // 提案の日時に、自分が主催者の予定を変える。繰り返し全体を動かす提案（RECURRENCE-ID の無い繰り返しの予定）は変えない
+    if (action === "applyProposal") {
+      if (inv.method !== "COUNTER" || !canLookUp(inv)) return NextResponse.json({ error: "NOT_ANSWERABLE" }, { status: 400 });
+      const ev = await findEvent(headers, inv.uid, inv.recurrenceId);
+      if (!ev) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+      if (!ev.organizer?.self) return NextResponse.json({ error: "NOT_ORGANIZER" }, { status: 409 });
+      const patch = proposalPatch(ev, inv.start, inv.end);
+      if (!patch) return NextResponse.json({ error: "NOT_APPLICABLE" }, { status: 400 });
+      const res = await fetch(`${CAL}/${encodeURIComponent(ev.id)}?sendUpdates=all&fields=${encodeURIComponent(CALENDAR_EVENT_FIELDS)}`, { method: "PATCH", headers, body: JSON.stringify(patch) });
+      if (!res.ok) throw await failure("calendar.events.patch", res);
+      return NextResponse.json({ state: eventState(parseCalendarEvent(await res.json()) || undefined, got.account) });
+    }
+
+    if (!inv.answerable) return NextResponse.json({ error: "NOT_ANSWERABLE" }, { status: 400 });
+    if (proposal && (proposal.start.kind !== inv.start.kind)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    let master: CalendarEvent | undefined;
+    let state: InviteState | undefined;
+    let instance: CalendarEvent | null = null;
+    if (isInviteResponse(response)) {
+      const ev = await ensureEvent(headers, parsed, got.account);
+      if (ev instanceof NextResponse) return ev;
+      master = ev;
+      // この回だけ：繰り返しの予定のカードの回（例外の回になる）。カードの状態は全体の回答のまま
+      if (scope === "instance") {
+        instance = await firstInstance(headers, ev);
+        if (!instance) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+      }
+      const written = await writeResponse(headers, instance || ev, got.account, response, comment);
+      if (written instanceof NextResponse) return written;
+      state = eventState(instance ? ev : written, got.account);
+    }
+    if (!proposal) return NextResponse.json({ state });
+
+    // 別日時の提案：主催者へ COUNTER を返信として送る
+    if (!master) master = await findEvent(headers, inv.uid, inv.recurrenceId);
+    if (scope === "instance" && master && !instance) instance = await firstInstance(headers, master);
+    const me = master ? selfAttendee(master, got.account) : undefined;
+    const meta = parsed.meta;
+    const ics = buildCounterIcs({
+      uid: inv.uid, sequence: master?.sequence ?? inv.sequence, summary: inv.summary, organizer: inv.organizer,
+      recurrenceId: inv.recurrenceId || (instance ? icsTimeOf(instance.originalStartTime) || undefined : undefined),
+      self: { name: typeof me?.displayName === "string" ? me.displayName : "", email: got.account }, status: isInviteResponse(response) ? response : (master ? eventState(master, got.account).response : undefined) ?? "needsAction",
+      start: proposal.start, end: proposal.end, comment: comment || "", now: Date.now(),
+    });
+    if (!ics) return NextResponse.json({ error: "NOT_ANSWERABLE", ...(state ? { state } : {}) }, { status: 400 });
+    const outId = makeMessageId(crypto.getRandomValues(new Uint8Array(24)));
+    const inReplyTo = meta && isValidMessageId(meta.messageIdHeader) ? meta.messageIdHeader : undefined;
+    const tz = typeof body.timeZone === "string" && body.timeZone.length <= 64 ? body.timeZone : undefined;
+    let subject: string, text: string;
+    try {
+      subject = counterSubject(inv.summary, proposal.start, proposal.end, tz);
+      text = counterText(inv.summary, proposal.start, proposal.end, comment || "", tz);
+    } catch {
+      return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    }
+    // 返信として送る（純正 Gmail の返信と同じく、元の References のあとに元の Message-ID）
+    const to = inv.organizer.name ? `"${inv.organizer.name.replace(/["\\]/g, "")}" <${inv.organizer.email}>` : inv.organizer.email;
+    const raw = buildCounterMime({ to, subject, messageId: outId, ics, text, ...(inReplyTo ? { inReplyTo, references: replyReferences(meta.references, inReplyTo) } : {}) });
+    const sent = await sendCounter(got.token, raw, outId, meta?.threadId);
+    if (sent === "unauthorized") return NextResponse.json({ error: "Unauthorized", ...(state ? { state } : {}) }, { status: 401 });
+    if (sent === "failed") return NextResponse.json({ error: "PROPOSAL_FAILED", ...(state ? { state } : {}) }, { status: 502 });
+    if (sent === "unconfirmed") return NextResponse.json({ error: "SEND_UNCONFIRMED", ...(state ? { state } : {}) }, { status: 502 });
+    return NextResponse.json({ ...(state ? { state } : {}), proposed: true });
   } catch (e) {
     if (e instanceof ApiFailure) return e.res;
     logError("calendar.respond", {}, e);

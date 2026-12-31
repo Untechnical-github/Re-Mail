@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { attendeesWithResponse, eventState, importIncludesSelf, isGmailMessageId, isInviteResponse, parseCalendarEvents, parseRecurrenceParam, pickEvent, type CalendarEvent } from "./calendarEvents";
+import {
+  CONFLICT_MAX, attendeesWithResponse, conflictWindow, conflictsOf, eventState, guestsOfEvent, icsTimeOf, importIncludesSelf, isGmailMessageId, isInviteResponse,
+  parseCalendarEvents, parseProposal, parseRecurrenceParam, pickEvent, proposalApplied, proposalPatch, readInviteState, type CalendarEvent,
+} from "./calendarEvents";
+import { ICS_LIMITS } from "./calendarInvite";
 
 const ME = "user@example.com";
 const ev = (over: Partial<CalendarEvent> = {}): CalendarEvent => ({
@@ -32,13 +36,19 @@ describe("予定を選ぶ", () => {
 
 describe("回答の状態", () => {
   it("自分（self、無ければアドレス）の回答と版", () => {
-    expect(eventState(ev(), ME)).toEqual({ found: true, invited: true, response: "needsAction", sequence: 2 });
+    expect(eventState(ev(), ME)).toEqual({
+      found: true, invited: true, response: "needsAction", sequence: 2, comment: "残す", guestTotal: 3, guests: [
+        { name: "", email: "organizer@example.com", status: "accepted", organizer: true },
+        { name: "", email: "User@Example.com", status: "needsAction" },
+        { name: "", email: "other@example.com", status: "declined" },
+      ],
+    });
     const noSelf = ev({ attendees: [{ email: "user@example.com", responseStatus: "tentative" }] });
     expect(eventState(noSelf, ME).response).toBe("tentative");
     expect(eventState(undefined, ME)).toEqual({ found: false, invited: false });
   });
   it("自分が主催者・出席者にいないときは invited: false", () => {
-    expect(eventState(ev({ organizer: { self: true } }), ME).invited).toBe(false);
+    expect(eventState(ev({ organizer: { self: true } }), ME)).toMatchObject({ invited: false, organizer: true });
     expect(eventState(ev({ attendees: [] }), "someone@example.com").invited).toBe(false);
   });
 });
@@ -52,7 +62,13 @@ describe("回答を書く出席者", () => {
       { email: "other@example.com", responseStatus: "declined" },
     ]);
   });
+  it("メモを渡したら自分のメモを書き、空なら消す", () => {
+    expect(attendeesWithResponse(ev(), ME, "declined", "行けません")![1]).toEqual({ email: "User@Example.com", self: true, responseStatus: "declined", comment: "行けません" });
+    expect(attendeesWithResponse(ev(), ME, "declined", "")![1]).toEqual({ email: "User@Example.com", self: true, responseStatus: "declined" });
+    expect(attendeesWithResponse(ev(), ME, "declined", "x")![2]).toEqual({ email: "other@example.com", responseStatus: "declined" });
+  });
   it("自分がいなければ null", () => {
+    expect(importIncludesSelf(undefined, ME)).toBe(false);
     expect(attendeesWithResponse(ev({ attendees: [{ email: "a@example.com" }] }), ME, "declined")).toBeNull();
     expect(attendeesWithResponse(ev({ organizer: { self: true } }), ME, "declined")).toBeNull();
     expect(importIncludesSelf([{ email: "USER@example.com" }], ME)).toBe(true);
@@ -73,5 +89,105 @@ describe("受け取る値の形", () => {
     expect(parseRecurrenceParam("2027-01-12T01:00:00Z")).toEqual({ kind: "utc", ms: Date.UTC(2027, 0, 12, 1) });
     expect(parseRecurrenceParam("2027-01-12T01:00:00+09:00")).toBeNull();
     expect(parseRecurrenceParam("x")).toBeNull();
+  });
+});
+
+describe("ゲスト", () => {
+  it("主催者を先に、設備・アドレスの無いものは除き、上限を超えた分は数だけ", () => {
+    const e = ev({ organizer: { email: "organizer@example.com" }, attendees: [
+      { email: "a@example.com", displayName: "A", responseStatus: "accepted", optional: true },
+      { email: "room@resource.calendar.google.com", resource: true },
+      { email: "organizer@example.com", responseStatus: "accepted" },
+      { displayName: "アドレスなし" },
+      { email: "b@example.com", responseStatus: "bogus" },
+    ] });
+    expect(guestsOfEvent(e)).toEqual({ total: 3, guests: [
+      { name: "", email: "organizer@example.com", status: "accepted", organizer: true },
+      { name: "A", email: "a@example.com", status: "accepted", optional: true },
+      { name: "", email: "b@example.com", status: "needsAction" },
+    ] });
+    const many = ev({ attendees: Array.from({ length: ICS_LIMITS.guests + 3 }, (_, i) => ({ email: `g${i}@example.com` })) });
+    expect(guestsOfEvent(many).guests).toHaveLength(ICS_LIMITS.guests);
+    expect(guestsOfEvent(many).total).toBe(ICS_LIMITS.guests + 3);
+  });
+  it("主催者が出席者にいなければ先に足す", () => {
+    const g = guestsOfEvent(ev({ organizer: { email: "x@example.com", displayName: "X" }, attendees: [{ email: "a@example.com" }] }));
+    expect(g).toEqual({ total: 2, guests: [{ name: "X", email: "x@example.com", status: "accepted", organizer: true }, { name: "", email: "a@example.com", status: "needsAction" }] });
+  });
+});
+
+describe("予定の重なり", () => {
+  const at = (h: number) => ({ dateTime: new Date(Date.UTC(2027, 0, 5, h)).toISOString() });
+  it("ほかの予定だけを数える", () => {
+    const items: CalendarEvent[] = [
+      { id: "1", iCalUID: "same", summary: "この招待", start: at(1), end: at(2) },
+      { id: "2", iCalUID: "x", summary: "会議", start: at(1), end: at(3) },
+      { id: "3", summary: "予定なし", transparency: "transparent", start: at(1), end: at(2) },
+      { id: "4", summary: "断った", attendees: [{ self: true, responseStatus: "declined" }], start: at(1), end: at(2) },
+      { id: "5", summary: "終日", start: { date: "2027-01-05" }, end: { date: "2027-01-06" } },
+      { id: "6", summary: "消えた", status: "cancelled", start: at(1), end: at(2) },
+      { id: "7", summary: "勤務場所", eventType: "workingLocation", start: at(1), end: at(2) },
+      { id: "8", start: at(0), end: at(2) },
+    ];
+    expect(conflictsOf(items, "same")).toEqual([
+      { summary: "会議", start: { kind: "utc", ms: Date.UTC(2027, 0, 5, 1) }, end: { kind: "utc", ms: Date.UTC(2027, 0, 5, 3) } },
+      { summary: "", start: { kind: "utc", ms: Date.UTC(2027, 0, 5, 0) }, end: { kind: "utc", ms: Date.UTC(2027, 0, 5, 2) } },
+    ]);
+    const many = Array.from({ length: CONFLICT_MAX + 4 }, (_, i): CalendarEvent => ({ id: String(i), start: at(1), end: at(2) }));
+    expect(conflictsOf(many, "u")).toHaveLength(CONFLICT_MAX);
+  });
+  it("調べるのは時刻の決まった、終わっていない、7日以内の予定だけ", () => {
+    const s = { kind: "utc" as const, ms: Date.UTC(2027, 0, 5, 1) }, e = { kind: "utc" as const, ms: Date.UTC(2027, 0, 5, 2) };
+    expect(conflictWindow(s, e, Date.UTC(2027, 0, 1))).toEqual({ timeMin: "2027-01-05T01:00:00.000Z", timeMax: "2027-01-05T02:00:00.000Z" });
+    expect(conflictWindow(s, e, Date.UTC(2027, 0, 6))).toBeNull();
+    expect(conflictWindow(e, s, 0)).toBeNull();
+    expect(conflictWindow({ kind: "date", date: "2027-01-05" }, { kind: "date", date: "2027-01-06" }, 0)).toBeNull();
+    expect(conflictWindow(s, { kind: "utc", ms: s.ms + 8 * 86_400_000 }, 0)).toBeNull();
+    expect(conflictWindow(undefined, e, 0)).toBeNull();
+  });
+  it("Calendar API の日時", () => {
+    expect(icsTimeOf({ dateTime: "2027-01-05T10:00:00+09:00", timeZone: "Asia/Tokyo" })).toEqual({ kind: "utc", ms: Date.UTC(2027, 0, 5, 1), tz: "Asia/Tokyo" });
+    expect(icsTimeOf({ date: "2027-01-05" })).toEqual({ kind: "date", date: "2027-01-05" });
+    expect(icsTimeOf({ dateTime: "x" })).toBeNull();
+    expect(icsTimeOf(undefined)).toBeNull();
+  });
+});
+
+describe("届いた状態を確かめる", () => {
+  it("形の合う項目だけ残す", () => {
+    const st = eventState(ev({ start: { dateTime: "2027-01-05T01:00:00Z" }, end: { dateTime: "2027-01-05T02:00:00Z" }, recurrence: ["RRULE:FREQ=DAILY"] }), ME);
+    const back = readInviteState(JSON.parse(JSON.stringify({ ...st, conflicts: [{ summary: "会議", start: st.start, end: st.end }, { summary: "壊れ", start: 1 }] })));
+    expect(back).toEqual({ ...st, conflicts: [{ summary: "会議", start: st.start, end: st.end }] });
+    expect(back!.recurring).toBe(true);
+    expect(readInviteState({ found: "yes" })).toBeUndefined();
+    expect(readInviteState({ found: false, response: "bogus", guests: "x" })).toEqual({ found: false, invited: false });
+  });
+});
+
+describe("別日時の提案", () => {
+  const s = { kind: "utc" as const, ms: Date.UTC(2027, 0, 6, 1) }, e = { kind: "utc" as const, ms: Date.UTC(2027, 0, 6, 2) };
+  it("届いた日時：同じ種類・終わりが後・31日以内だけ", () => {
+    expect(parseProposal({ start: "2027-01-06T01:00:00Z", end: "2027-01-06T02:00:00Z" })).toEqual({ start: s, end: e });
+    expect(parseProposal({ start: "2027-01-06", end: "2027-01-07" })).toEqual({ start: { kind: "date", date: "2027-01-06" }, end: { kind: "date", date: "2027-01-07" } });
+    expect(parseProposal({ start: "2027-01-06T02:00:00Z", end: "2027-01-06T01:00:00Z" })).toBeNull();
+    expect(parseProposal({ start: "2027-01-06T01:00:00Z", end: "2027-01-06T01:00:00Z" })).toBeNull();
+    expect(parseProposal({ start: "2027-01-06", end: "2027-01-06T01:00:00Z" })).toBeNull();
+    expect(parseProposal({ start: "2027-01-01", end: "2027-02-01" })).toEqual({ start: { kind: "date", date: "2027-01-01" }, end: { kind: "date", date: "2027-02-01" } });
+    expect(parseProposal({ start: "2027-01-01", end: "2027-02-02" })).toBeNull();
+    expect(parseProposal({ start: "x", end: "y" })).toBeNull();
+    expect(parseProposal(undefined)).toBeNull();
+  });
+  it("承諾の patch はその予定の時刻帯のまま。繰り返しの元の予定は変えない", () => {
+    expect(proposalPatch(ev({ start: { dateTime: "2027-01-05T10:00:00+09:00", timeZone: "Asia/Tokyo" } }), s, e)).toEqual({
+      start: { dateTime: "2027-01-06T01:00:00Z", timeZone: "Asia/Tokyo" }, end: { dateTime: "2027-01-06T02:00:00Z", timeZone: "Asia/Tokyo" },
+    });
+    expect(proposalPatch(ev(), { kind: "date", date: "2027-01-06" }, { kind: "date", date: "2027-01-07" })).toEqual({ start: { date: "2027-01-06" }, end: { date: "2027-01-07" } });
+    expect(proposalPatch(ev({ recurrence: ["RRULE:FREQ=DAILY"] }), s, e)).toBeNull();
+    expect(proposalPatch(ev(), { kind: "floating", local: "2027-01-06T10:00:00" }, e)).toBeNull();
+  });
+  it("承諾済み（カレンダーの予定が提案の日時）", () => {
+    expect(proposalApplied({ found: true, invited: false, start: s, end: e }, s, e)).toBe(true);
+    expect(proposalApplied({ found: true, invited: false, start: s, end: { ...e, ms: e.ms + 1 } }, s, e)).toBe(false);
+    expect(proposalApplied(undefined, s, e)).toBe(false);
   });
 });

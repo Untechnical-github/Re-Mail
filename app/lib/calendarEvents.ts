@@ -1,24 +1,46 @@
 // 予定のカードの回答（Google Calendar API の予定）の純粋な判定。/api/calendar が使う（README §9.12・§13.20。2026-12-31）。
 // 予定は iCalUID で探す（Gmail・Google カレンダーが自動で入れた予定もこれで見つかるので、二重に作らない）。
 // 繰り返しの1回だけの招待は、その回（originalStartTime が RECURRENCE-ID と同じもの）を探す
-import { sameInstance, type IcsTime, type InviteResponse, type InviteStatus } from "./calendarInvite";
+import { ICS_LIMITS, readGuests, readIcsTime, sameInstance, type IcsTime, type InviteGuest, type InviteResponse, type InviteStatus } from "./calendarInvite";
 
-export type CalendarAttendee = { email?: string; self?: boolean; responseStatus?: string; [key: string]: unknown };
+export type CalendarAttendee = {
+  email?: string; displayName?: string; self?: boolean; responseStatus?: string; organizer?: boolean; optional?: boolean; resource?: boolean; comment?: string;
+  [key: string]: unknown;
+};
+export type CalendarTime = { date?: string; dateTime?: string; timeZone?: string };
 export type CalendarEvent = {
   id: string;
+  iCalUID?: string;
   status?: string;
+  summary?: string;
+  start?: CalendarTime;
+  end?: CalendarTime;
+  recurrence?: string[];
+  transparency?: string;
+  eventType?: string;
   sequence?: number;
   recurringEventId?: string;
   originalStartTime?: { date?: string; dateTime?: string };
   attendees?: CalendarAttendee[];
-  organizer?: { email?: string; self?: boolean };
+  organizer?: { email?: string; displayName?: string; self?: boolean };
 };
-// カードに返す回答の状態。found：カレンダーに予定がある、invited：自分が出席者にいる（主催者が自分なら false）、
-// sequence：カレンダーの予定の版（招待より新しければ、このメールの内容は古い）
-export type InviteState = { found: boolean; invited: boolean; response?: InviteStatus; sequence?: number };
+// 予定の重なり（その時間帯のほかの予定。カードに出す）
+export type InviteConflict = { summary: string; start: IcsTime; end: IcsTime };
+// カードに返す回答の状態。found：カレンダーに予定がある、invited：自分が出席者にいる（主催者が自分なら false）、organizer：自分が主催者、
+// sequence：カレンダーの予定の版（招待より新しければ、このメールの内容は古い）、comment：自分の回答のメモ、
+// guests：カレンダーのゲストとその回答（招待のメールより新しい）、start・end：カレンダーの予定の日時、recurring：繰り返しの予定、
+// conflicts：その時間帯のほかの予定（調べたときだけ）
+export type InviteState = {
+  found: boolean; invited: boolean; organizer?: boolean; response?: InviteStatus; comment?: string; sequence?: number;
+  guests?: InviteGuest[]; guestTotal?: number; start?: IcsTime; end?: IcsTime; recurring?: boolean; conflicts?: InviteConflict[];
+};
 
-export const CALENDAR_LIST_FIELDS = "items(id,status,sequence,recurringEventId,originalStartTime,attendees(email,self,responseStatus),organizer(email,self))";
-export const CALENDAR_EVENT_FIELDS = "id,status,sequence,recurringEventId,originalStartTime,attendees(email,self,responseStatus),organizer(email,self)";
+const EVENT_FIELDS = "id,iCalUID,status,summary,start,end,recurrence,sequence,recurringEventId,originalStartTime,attendees(email,displayName,self,responseStatus,organizer,optional,resource,comment),organizer(email,displayName,self)";
+export const CALENDAR_LIST_FIELDS = `items(${EVENT_FIELDS})`;
+export const CALENDAR_EVENT_FIELDS = EVENT_FIELDS;
+// 重なりを調べるときの一覧（その時間帯の予定。1回ずつに分けたもの）
+export const CONFLICT_LIST_FIELDS = "items(id,iCalUID,status,summary,start,end,transparency,eventType,attendees(self,responseStatus))";
+export const CONFLICT_MAX = 10;
 
 const RESPONSES: readonly string[] = ["accepted", "declined", "tentative"];
 export const isInviteResponse = (v: unknown): v is InviteResponse => typeof v === "string" && RESPONSES.includes(v);
@@ -51,26 +73,97 @@ export function selfAttendee(ev: CalendarEvent, account: string): CalendarAttend
   return list.find(x => x.self === true) || (a ? list.find(x => (x.email || "").trim().toLowerCase() === a) : undefined);
 }
 
+// Calendar API の日時（{ date } か { dateTime }）
+export function icsTimeOf(t: CalendarTime | undefined): IcsTime | null {
+  if (!t) return null;
+  if (typeof t.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(t.date)) return { kind: "date", date: t.date };
+  if (typeof t.dateTime === "string") {
+    const ms = Date.parse(t.dateTime);
+    if (Number.isFinite(ms)) return typeof t.timeZone === "string" && t.timeZone.length <= 64 ? { kind: "utc", ms, tz: t.timeZone } : { kind: "utc", ms };
+  }
+  return null;
+}
+
+const text = (v: unknown, max: number = ICS_LIMITS.text): string => (typeof v === "string" ? v.slice(0, max) : "");
+
+// カレンダーのゲスト（Gmail のカードと同じく主催者を先に。設備は除く）。上限を超えた分は数だけ
+export function guestsOfEvent(ev: CalendarEvent): { guests: InviteGuest[]; total: number } {
+  const list = (ev.attendees || []).filter(a => !a.resource && text(a.email, 320).includes("@"));
+  const orgEmail = text(ev.organizer?.email, 320).toLowerCase();
+  const isOrg = (a: CalendarAttendee) => a.organizer === true || (!!orgEmail && text(a.email, 320).toLowerCase() === orgEmail);
+  const sorted = [...list.filter(isOrg), ...list.filter(a => !isOrg(a))];
+  const guests = sorted.slice(0, ICS_LIMITS.guests).map((a): InviteGuest => ({
+    name: text(a.displayName).trim(), email: text(a.email, 320), status: isStatus(a.responseStatus) ? a.responseStatus : "needsAction",
+    ...(isOrg(a) ? { organizer: true as const } : {}), ...(a.optional ? { optional: true as const } : {}),
+  }));
+  // 主催者が出席者にいない予定（Google で作った予定はふつう主催者も出席者に入る）は、主催者を先に足す
+  if (orgEmail && !guests.some(g => g.organizer) && ev.organizer?.email) {
+    guests.unshift({ name: text(ev.organizer.displayName).trim(), email: text(ev.organizer.email, 320), status: "accepted", organizer: true });
+    return { guests: guests.slice(0, ICS_LIMITS.guests), total: sorted.length + 1 };
+  }
+  return { guests, total: sorted.length };
+}
+
 export function eventState(ev: CalendarEvent | undefined, account: string): InviteState {
   if (!ev) return { found: false, invited: false };
   const me = ev.organizer?.self ? undefined : selfAttendee(ev, account);
   const state: InviteState = { found: true, invited: !!me };
+  if (ev.organizer?.self) state.organizer = true;
   if (me) state.response = isStatus(me.responseStatus) ? me.responseStatus : "needsAction";
+  const comment = me ? text(me.comment, ICS_LIMITS.comment) : "";
+  if (comment) state.comment = comment;
   if (typeof ev.sequence === "number") state.sequence = ev.sequence;
+  const { guests, total } = guestsOfEvent(ev);
+  if (guests.length) { state.guests = guests; state.guestTotal = total; }
+  const start = icsTimeOf(ev.start), end = icsTimeOf(ev.end);
+  if (start && end) { state.start = start; state.end = end; }
+  if ((ev.recurrence && ev.recurrence.length) || ev.recurringEventId) state.recurring = true;
   return state;
 }
 
-// 自分の回答だけを変えた出席者の一覧（ほかの出席者・項目はそのまま。patch は配列を丸ごと置き換えるため全員を渡す）。自分がいなければ null
-export function attendeesWithResponse(ev: CalendarEvent, account: string, response: InviteResponse): CalendarAttendee[] | null {
+// その時間帯のほかの予定（重なり）。この招待の予定（同じ iCalUID）・予定なし（transparent）・消された予定・
+// 自分が「いいえ」と答えた予定・終日の予定・勤務場所は重なりに数えない（Google カレンダーの「予定あり」と同じ）
+export function conflictsOf(items: CalendarEvent[], uid: string): InviteConflict[] {
+  const out: InviteConflict[] = [];
+  for (const e of items) {
+    if (e.status === "cancelled" || e.transparency === "transparent" || e.eventType === "workingLocation") continue;
+    if (uid && e.iCalUID === uid) continue;
+    if ((e.attendees || []).some(a => a.self && a.responseStatus === "declined")) continue;
+    const start = icsTimeOf(e.start), end = icsTimeOf(e.end);
+    if (!start || !end || start.kind !== "utc" || end.kind !== "utc") continue;
+    out.push({ summary: text(e.summary).trim(), start, end });
+    if (out.length >= CONFLICT_MAX) break;
+  }
+  return out;
+}
+
+// 重なりを調べる時間帯（UTC の ISO）。時刻の決まった、終わっていない予定だけ（終日・過ぎた予定は調べない）。調べないなら null
+export function conflictWindow(start: IcsTime | undefined, end: IcsTime | undefined, now: number): { timeMin: string; timeMax: string } | null {
+  if (!start || !end || start.kind !== "utc" || end.kind !== "utc" || end.ms <= start.ms || end.ms <= now) return null;
+  if (end.ms - start.ms > 7 * 86_400_000) return null;
+  return { timeMin: new Date(start.ms).toISOString(), timeMax: new Date(end.ms).toISOString() };
+}
+
+// 自分の回答だけを変えた出席者の一覧（ほかの出席者・項目はそのまま。patch は配列を丸ごと置き換えるため全員を渡す）。自分がいなければ null。
+// comment を渡したときは自分の回答のメモも書く（空ならメモを消す。Gmail の「メモを追加して返信」と同じく主催者へ届く）
+export function attendeesWithResponse(ev: CalendarEvent, account: string, response: InviteResponse, comment?: string): CalendarAttendee[] | null {
   const me = ev.organizer?.self ? undefined : selfAttendee(ev, account);
   if (!me) return null;
-  return (ev.attendees || []).map(a => (a === me ? { ...a, responseStatus: response } : a));
+  return (ev.attendees || []).map(a => {
+    if (a !== me) return a;
+    const next: CalendarAttendee = { ...a, responseStatus: response };
+    if (comment !== undefined) {
+      if (comment) next.comment = comment;
+      else delete next.comment;
+    }
+    return next;
+  });
 }
 
 // 招待から作る予定の出席者に自分がいるか（いなければ作らない。作っても回答できないため）
-export function importIncludesSelf(attendees: readonly { email: string }[], account: string): boolean {
+export function importIncludesSelf(attendees: readonly { email: string }[] | undefined, account: string): boolean {
   const a = (account || "").trim().toLowerCase();
-  return !!a && attendees.some(x => x.email.trim().toLowerCase() === a);
+  return !!a && !!attendees && attendees.some(x => x.email.trim().toLowerCase() === a);
 }
 
 // 1回だけの招待の RECURRENCE-ID を、画面とサーバーの間で渡す文字（"YYYY-MM-DD" か ISO の UTC）から戻す
@@ -86,3 +179,56 @@ export function parseRecurrenceParam(v: string | null): IcsTime | undefined | nu
 
 // Gmail のメッセージ ID（URL のパスに入るので形を確かめる）
 export const isGmailMessageId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-fA-F]{1,32}$/.test(v);
+
+// サーバーから届いた状態を確かめる（形の違うものは捨てる）。useCalendarInvites.ts が使う
+export function readInviteState(v: unknown): InviteState | undefined {
+  const o = v as Record<string, unknown> | null;
+  if (!o || typeof o !== "object" || typeof o.found !== "boolean") return undefined;
+  const st: InviteState = { found: o.found, invited: o.invited === true };
+  if (o.organizer === true) st.organizer = true;
+  if (isStatus(o.response)) st.response = o.response;
+  const comment = text(o.comment, ICS_LIMITS.comment); if (comment) st.comment = comment;
+  if (typeof o.sequence === "number") st.sequence = o.sequence;
+  const g = readGuests(o.guests, o.guestTotal);
+  if (g) { st.guests = g.guests; st.guestTotal = g.total; }
+  const start = readIcsTime(o.start), end = readIcsTime(o.end);
+  if (start && end) { st.start = start; st.end = end; }
+  if (o.recurring === true) st.recurring = true;
+  if (Array.isArray(o.conflicts)) {
+    st.conflicts = o.conflicts.slice(0, CONFLICT_MAX).flatMap((c): InviteConflict[] => {
+      const x = c as Record<string, unknown> | null;
+      const cs = x ? readIcsTime(x.start) : null, ce = x ? readIcsTime(x.end) : null;
+      return x && cs && ce ? [{ summary: text(x.summary), start: cs, end: ce }] : [];
+    });
+  }
+  return st;
+}
+
+// 別日時の提案の日時（画面から届いた { start, end }。終日は "YYYY-MM-DD"、時刻は UTC の ISO）。
+// 同じ種類で、終わりが始まりより後、31日以内のものだけ。無ければ undefined、形が違えば null
+export function parseProposal(v: unknown): { start: IcsTime; end: IcsTime } | null {
+  const o = v as Record<string, unknown> | null;
+  if (!o || typeof o !== "object" || typeof o.start !== "string" || typeof o.end !== "string") return null;
+  const start = parseRecurrenceParam(o.start), end = parseRecurrenceParam(o.end);
+  if (!start || !end || start.kind !== end.kind) return null;
+  const ms = (t: IcsTime) => (t.kind === "utc" ? t.ms : t.kind === "date" ? Date.parse(`${t.date}T00:00:00Z`) : NaN);
+  const d = ms(end) - ms(start);
+  return d > 0 && d <= 31 * 86_400_000 ? { start, end } : null;
+}
+
+// 提案の日時に予定を変える patch（主催者が承諾したとき）。繰り返しの元の予定（全体を動かす）・時刻帯の分からない時刻は変えない（null）。
+// 時刻はその予定の時刻帯のまま
+export function proposalPatch(ev: CalendarEvent, start: IcsTime, end: IcsTime): { start: CalendarTime; end: CalendarTime } | null {
+  if (ev.recurrence?.length) return null;
+  if (start.kind === "date" && end.kind === "date") return { start: { date: start.date }, end: { date: end.date } };
+  if (start.kind !== "utc" || end.kind !== "utc") return null;
+  const tz = ev.start?.timeZone;
+  const t = (ms: number): CalendarTime => ({ dateTime: new Date(ms).toISOString().replace(/\.000Z$/, "Z"), ...(tz ? { timeZone: tz } : {}) });
+  return { start: t(start.ms), end: t(end.ms) };
+}
+
+// 提案の日時がカレンダーの予定に入っているか（承諾済み）
+export function proposalApplied(state: InviteState | undefined, start: IcsTime, end: IcsTime): boolean {
+  const same = (a: IcsTime | undefined, b: IcsTime) => !!a && (a.kind === "utc" && b.kind === "utc" ? a.ms === b.ms : a.kind === "date" && b.kind === "date" ? a.date === b.date : false);
+  return !!state?.found && same(state.start, start) && same(state.end, end);
+}

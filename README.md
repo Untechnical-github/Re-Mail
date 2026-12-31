@@ -285,7 +285,7 @@ PC でも、行にホバーしたときのアーカイブ・既読／未読の�
   - **追加より前に同意したアカウント**はこの権限を持たない。**一覧の取得（`filters.list`）は以前の `gmail.modify` でも通る**ので、同意していないことは作成・削除（編集の削除も、チャットのアーカイブ・解除も）が `SCOPE_MISSING` で断られたときに分かる（Google の権限を前もって確かめる仕組みはサーバーに無く、確かめるために Google への呼び出しを増やさない）。断られたアカウントは、通知文を出さず**ログイン画面**（`ReloginScreen`）で「再ログインと権限の同意が必要です」とだけ案内し（§7.8。「Googleでログイン」はログインのセッションのアカウントなら `signIn("google")`〔`login_hint` 付き〕、ほかのアカウントは `/api/accounts/connect`。「戻る」で元の画面に戻れ、入力した条件は残る）、ページを読み直すまでフィルターの画面の上に「再ログイン」のボタンだけを出す（一覧はそのまま見せる。`FilterAccessNotice`）。メールの読み書き・送信などほかの機能は今までどおり動く（Gmail は権限不足を 403 で返すので、サーバーは `403 SCOPE_MISSING` にして、ログアウトの判定には使わない）。
   - `contacts`：Google コンタクトのラベル（People API の連絡先グループ）の一覧・メンバーの読み取りと、ラベルの作成・名前の変更・削除・メンバーの付け外し（§9.11・§13.19。2026-12-21 に本人の承認を得て追加。作成・編集・削除もするので読み取り専用の `contacts.readonly` ではなく読み書き）。連絡先の削除や既存の連絡先の名前・アドレスの変更はしない。連絡先の作成は、設定のラベルの編集で連絡先にないメールアドレスをメンバーに足すときだけ（名前なし・アドレスだけ。2026-12-21 本人指示）。
   - **`contacts` に同意する前にログインしたアカウント**は、コンタクトのラベルの読み書きが People API に権限不足（403）で断られ、サーバーは `403 SCOPE_MISSING` にする（ログアウトの判定には使わない）。画面は通知文を出さず、ログイン画面で「再ログインと権限の同意が必要です」とだけ案内し（フィルターと同じ導線。§7.8）、設定の「コンタクトのラベル」の上（`ContactAccessNotice`）に「再ログイン」のボタンだけを出す（作成・宛先の画面の1行の知らせは 2026-12-27 に廃止）。メールの読み書き・送信・フィルターなどほかの機能は今までどおり動く。People API がプロジェクトで無効なとき（`SERVICE_DISABLED`）は `503 API_DISABLED` にし、再ログインは促さない（同意し直しても直らないため）。
-  - `calendar.events`：Google カレンダーの予定の読み書き（§9.12・§13.20。2026-12-31 に本人の承認を得て追加）。招待メールの予定のカードで、その予定（`iCalUID` で探す）の自分の回答を読み、「はい」「いいえ」「未定」で自分の回答だけを書き換えて主催者へ知らせる（`sendUpdates=all`）。カレンダーに予定が無いときだけ、招待から予定を作る（`events.import`）。予定の一覧を読んで画面に出すこと・ほかの人の予定や回答を変えること・予定を消すことはしない。回答を書くので読み取り専用の `calendar.events.readonly` ではなく読み書き。
+  - `calendar.events`：Google カレンダーの予定の読み書き（§9.12・§13.20。2026-12-31 に本人の承認を得て追加）。招待メールの予定のカードで、その予定（`iCalUID` で探す）の自分の回答とゲストの回答を読み、「はい」「いいえ」「未定」で自分の回答だけを書き換えて主催者へ知らせる（`sendUpdates=all`）。カレンダーに予定が無いときだけ、招待から予定を作る（`events.import`）。回答にメモを付ける・繰り返しの1回だけに回答する（その回の例外）・ただの予定の .ics を自分のカレンダーに入れる・別日時の提案を主催者として承諾したときにその予定の日時を変える（2026-12-31 本人指示）。重なりの表示のため、カードの予定の時間帯（7日以内・終わっていないもの）の自分の予定だけを読む（`events.list` の `timeMin`／`timeMax`。2026-12-31 本人指示）。ほかの時間帯の予定の一覧を読むこと・ほかの人の予定や回答を変えること・予定を消すことはしない。回答を書くので読み取り専用の `calendar.events.readonly` ではなく読み書き。
   - **`calendar.events` に同意する前にログインしたアカウント**は、カードの回答の読み書きが Calendar API に権限不足（403）で断られ、サーバーは `403 SCOPE_MISSING` にする。画面は通知文を出さず、ログイン画面で「再ログインと権限の同意が必要です」とだけ案内し（カードが画面に入って分かったときは1度だけ、回答を押して断られたときは毎回。§7.8）、カードの回答のボタンを押せなくする。カードの表示（タイトル・日時・場所・主催者）とほかの機能は今までどおり動く。Calendar API がプロジェクトで無効なとき（`SERVICE_DISABLED`）は `503 API_DISABLED` にし、再ログインは促さない。
 
 ### 7.2 最初のログイン（`auth.ts`）
@@ -506,7 +506,7 @@ PC でも、行にホバーしたときのアーカイブ・既読／未読の�
 - localStorage の値が読めない（壊れている・複合キーでない）ときは無視して、既定の状態で動く（止めない）。
 - 一覧のキャッシュに本文を置かないのは、端末に残る個人情報を少なくするため（本文はチャットを開いたときに、下の本文のキャッシュか Gmail から取る。§11.1）。ログインしていないアカウントの分は起動時に消す（`pruneMailListCaches`）。
 
-**本文の端末キャッシュ（`mail_body_v1`。`mailBodyCache.ts`）**：本文を取ったメール（`partial` でないもの）を1通ずつ置く。キーは `<アカウント(小文字)>|<メッセージID>`、値は `{ v: 2, owner〔保存したときのログイン〕, account, savedAt, usedAt, email }`（`email` は本文・本文から取ったリンク・添付の一覧〔名前・種類・大きさ・ID〕・ヘッダーの項目・招待とリンクの有無・予定のカード〔`invite`。§13.20。招待があるのに `invite` の無い、カードを足す前に置いたものは使わず取り直す〕・大きさ・List-Id。版 1 の本文は使わず、次に要るとき取り直す。**添付ファイルの中身は置かない**）。ほかに使った時刻と大きさの索引（`__index__`）を持つ。サーバー（D1 など）には置かない。
+**本文の端末キャッシュ（`mail_body_v1`。`mailBodyCache.ts`）**：本文を取ったメール（`partial` でないもの）を1通ずつ置く。キーは `<アカウント(小文字)>|<メッセージID>`、値は `{ v: 2, owner〔保存したときのログイン〕, account, savedAt, usedAt, email }`（`email` は本文・本文から取ったリンク・添付の一覧〔名前・種類・大きさ・ID〕・ヘッダーの項目・招待とリンクの有無・予定のカード〔`invite`。§13.20。招待のあるメールは招待の読み方の版 `iv`〔`INVITE_PARSE_VERSION`〕も置き、`invite` の無いもの・版の違うものは使わず取り直す〕・大きさ・List-Id。版 1 の本文は使わず、次に要るとき取り直す。**添付ファイルの中身は置かない**）。ほかに使った時刻と大きさの索引（`__index__`）を持つ。サーバー（D1 など）には置かない。
   - 使うのは、本文を取る前（`useBodyLoader` の `loadBodies`）。置いてあれば Gmail に取りにいかず、本文・リンク・添付はキャッシュのもの、**ラベルはいまの一覧のもの**にして（`applyCachedBody`。古いラベルで上書きしない）、一覧の同じメールと入れ替える。本文は変わらない前提。
   - 置くのは、本文を取れたとき（`ids=`・`thread=` の応答）。Gmail に無かったメール（`missing`）と、差分で削除を知ったメール（`deleted`）は消す（復活しない）。一覧に無い（読み込んでいない）メールの本文は使わない。
   - 一覧のキャッシュと同じ決まり：アカウント別。持ち主（`remail_device_owner`）が今のログインのときだけ使う・置く。版・持ち主・アカウント・ID が合わない、30日使っていない、壊れた値は使わず捨てる（止めない）。ログアウト・アカウントのログアウト・別の人のログインで消す（`deviceData.ts`）。ログインしていないアカウントの分・索引に無い残りは起動時に消す（`pruneBodyCaches`）。
@@ -726,9 +726,13 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
 
 ### 9.12 `/api/calendar`（招待メールの予定のカード。§13.20。2026-12-31）
 - Google Calendar API（`https://www.googleapis.com/calendar/v3/calendars/primary/events`）をそのアカウントのトークンで呼ぶ（`accountEmail` で選ぶ）。値は保存せず、ログは処理名・ステータス・理由コードだけ。読み取りは `fetchWithRetry`、書き込み（`import`・`patch`）は送り直さない。
-- `GET ?messageId=&uid=[&rid=]` → `{ state: { found, invited, response?, sequence? } }`（`events.list` の `iCalUID`。1回だけの招待〔`rid` は `YYYY-MM-DD` か UTC の ISO〕で一覧にその回が無ければ、元の予定の `events.instances` の `originalStart`）。`uid` を付けない（招待が添付にしか無い）ときは、Gmail からメールと添付の .ics を読んで `{ invite, state? }` を返す（カードを出さない形なら `invite: null`）。
-- `POST { messageId, response }`（`accepted` / `declined` / `tentative`）→ `{ state }`。招待は Gmail から読み直す（画面から受け取った中身は使わない）。予定を `iCalUID` で探し、無ければ招待から作り（`events.import`。作れない形は `400 NOT_IMPORTABLE`、出席者に自分がいなければ作らず `409 NOT_INVITED`）、その予定の出席者を読み直して自分の `responseStatus` だけを変えて `events.patch`（`sendUpdates=all`）。
-- 失敗：401（ログイン切れ）・`403 SCOPE_MISSING`（`calendar.events` に未同意）・`503 API_DISABLED`（Calendar API が無効）・`400 NOT_ANSWERABLE`（回答できない招待）・`409 NOT_INVITED`（自分が出席者にいない・主催者が自分）・`404 NOT_FOUND`・`400 REJECTED`・`502 FAILED`。`messageId` は16進32字まで。
+- `GET ?messageId=&uid=[&rid=][&cs=&ce=[&counter=1]]` → `{ state: { found, invited, organizer?, response?, comment?, sequence?, guests?, guestTotal?, start?, end?, recurring?, conflicts? } }`（`guests` はカレンダーのゲストと回答〔主催者を先に、設備を除く、100人まで〕。`cs`・`ce`〔UTC の ISO〕を付けると、その時間帯のほかの予定 `conflicts`〔`{ summary, start, end }` 10件まで〕も返す。カレンダーに予定があればその日時で、`counter=1`〔別日時の提案〕は提案の日時で調べる。終日・終わった予定・7日を超える予定は調べない。数えないもの：同じ `iCalUID`・予定なし〔`transparent`〕・自分が「いいえ」・終日・勤務場所・消された予定。重なりが読めなくてもほかは返す。`events.list` の `iCalUID`。1回だけの招待〔`rid` は `YYYY-MM-DD` か UTC の ISO〕で一覧にその回が無ければ、元の予定の `events.instances` の `originalStart`）。`uid` を付けない（招待が添付にしか無い）ときは、Gmail からメールと添付の .ics を読んで `{ invite, state? }` を返す（カードを出さない形なら `invite: null`）。
+- `POST { messageId, action?, … }` → `{ state }`。招待は Gmail から読み直す（画面から受け取った中身は使わない）。`action`：
+  - `respond`（既定）`{ response, comment?, scope? }`（`accepted` / `declined` / `tentative`。`comment` は2000字まで）：予定を `iCalUID` で探し、無ければ招待から作り（`events.import`。作れない形は `400 NOT_IMPORTABLE`、出席者に自分がいなければ作らず `409 NOT_INVITED`）、その予定の出席者を読み直して自分の `responseStatus`（と `comment`。空ならメモを消す）だけを変えて `events.patch`（`sendUpdates=all`）。`scope: "instance"` は繰り返しの予定のカードの回（元の予定の始まりの回。`events.instances` の `originalStart`）だけに書き、Google カレンダーにその回の例外ができる（返す `state` は全体の回答）。
+  - `propose` `{ proposal: { start, end }, response?, comment?, scope?, timeZone? }`（終日は `YYYY-MM-DD`、時刻は UTC の ISO。同じ種類・終わりが後・31日以内）：回答があれば先に `respond` と同じく書き、主催者へ別日時の提案のメール（iTIP の `METHOD:COUNTER`。件名「新しい時間の提案: タイトル @ 日時」、本文はテキストと `text/calendar; method=COUNTER`、元の招待のメールへの返信〔`In-Reply-To`・`References`・`threadId`〕、From は付けず Gmail の既定）を Gmail で送る（`calendarCounter.ts`）。送り直さない（429 は失敗、結果が分からなければ送信済みを Message-ID で2回探し、無ければ `502 SEND_UNCONFIRMED`）。送れなければ `502 PROPOSAL_FAILED`（書けた回答の `state` を付ける）。成功は `{ state?, proposed: true }`。
+  - `applyProposal`：提案（`COUNTER`）のメールの日時に、自分が主催者の予定を変えて知らせる（`events.patch` の `start`・`end`、時刻帯はその予定のまま、`sendUpdates=all`）。自分が主催者でなければ `409 NOT_ORGANIZER`、繰り返し全体を動かす提案は `400 NOT_APPLICABLE`。
+  - `add`：ただの予定の .ics（`PUBLISH`）を自分のカレンダーに入れる（`events.import`。主催者・出席者は付けず、誰にも知らせない。入っていればそのまま）。
+- 失敗：401（ログイン切れ）・`403 SCOPE_MISSING`（`calendar.events` に未同意）・`503 API_DISABLED`（Calendar API が無効）・`400 NOT_ANSWERABLE`（回答できない招待）・`409 NOT_INVITED`（自分が出席者にいない・主催者が自分）・`409 NOT_ORGANIZER`・`400 NOT_APPLICABLE`・`502 PROPOSAL_FAILED`・`502 SEND_UNCONFIRMED`・`404 NOT_FOUND`・`400 REJECTED`・`502 FAILED`。`messageId` は16進32字まで。
 
 ---
 
@@ -856,7 +860,8 @@ type FilterCriteria = {
 | `historySync.ts` | `summarizeHistory(records)`：history の記録を「新着 `added`・削除 `deleted`・ラベルが変わった `labels`（変わった後のラベル）」にまとめる。新着のあとに消えたものは両方から外す。新着のラベルはまとめない（詳細を取るので）。`matchesBoxFlags(labelIds, flags)`：今のチェックボックスで表示する場所か（下書きは出さない。迷惑メール・ゴミ箱・送信済みのどれもオフなら、迷惑メールとゴミ箱は出さない。アーカイブがオンなら「受信箱がオン、または受信箱ではない」）。`applySyncResult`：削除を外し、ラベルを書き換え、新着を足す（すでに画面にあるか、表示する場所に入るものだけ）。`idsToFetchForLabelChanges`：ラベルの変化で表示する場所に入ってきた、画面に無いメールの ID。`mergeEmails`・`applySyncResult` は `preferLoaded` で、本文を取ってあるメールを本文なしの取得（`partial`）で上書きしない（ラベルだけ新しくする） |
 | ★`messageParse.ts` | §11.3 |
 | ★`calendarInvite.ts` | §13.20。招待（iCalendar）の解析：`parseInvite`（カードの形 `CalendarInvite` と、予定を作る形 `importEvent`）・`inviteWhenText`（日時の文）・`resolveIanaZone`（TZID・Windows の名前）・`readInvite`（端末のキャッシュから戻す値の確認）。文字数・行数・予定の数に上限 |
-| `calendarEvents.ts` | §9.12。Calendar API の予定から回答の状態（`eventState`）・予定の選び方（`pickEvent`。1回だけの招待はその回）・自分の回答だけを変えた出席者（`attendeesWithResponse`） |
+| `calendarEvents.ts` | §9.12。Calendar API の予定から回答の状態（`eventState`。ゲスト `guestsOfEvent`）・予定の選び方（`pickEvent`。1回だけの招待はその回）・自分の回答とメモだけを変えた出席者（`attendeesWithResponse`）・重なり（`conflictsOf`・`conflictWindow`）・提案の日時（`parseProposal`・`proposalPatch`） |
+| `calendarCounter.ts` | §9.12。別日時の提案のメール（iTIP `COUNTER`）：`buildCounterIcs`・`buildCounterMime`（返信のヘッダー・7bit）・件名と本文・`replyReferences` |
 | ★`mime.ts` | §10.3。`buildMimeSegments`・`buildGmailUploadBody`・`encodeMimeHeader`・`decodeMimeHeader`・`formatAddressHeader`・`splitAddressList`・`parseAddress`・`normalizeCharset` |
 | ★`replyCompose.ts` | §10.4・§10.5 |
 | ★`recipients.ts` | §10.4。`planReply`（純正 Gmail と同じ返信・全員に返信の宛先） |
@@ -1168,16 +1173,21 @@ type FilterCriteria = {
 - 送信は今までどおり（ラベルは宛先を選ぶ手段だけで、送るのは選ばれた宛先そのもの。§10）。
 - **検索結果が0件のときの文言**（2026-12-27）：検索・返信元の選択・ラベルの絞り込み・宛先の候補一覧・連絡先ラベルのメンバー検索の5か所すべて「見つかりませんでした」のみ（括弧書きの案内は付けない）。
 
-### 13.20 招待メールの予定のカード（`InviteCard.tsx`・`useCalendarInvites.ts`・`calendarInvite.ts`・`calendarEvents.ts`・`/api/calendar`。2026-12-31 本人指示）
-- **出すメール**：招待（`text/calendar`・`application/ics`・`.ics` の名前のパート）の `METHOD` が `REQUEST`（招待・更新）・`CANCEL`（中止）・`REPLY`（返事）のもの。`METHOD` が無ければ Content-Type の `method=` を使う。`PUBLISH`（ただの予定の .ics）・`METHOD` の無いもの・読めないものには出さない。本文に入っている招待（`text/calendar` を先に）を本文の取得のときに読み（`Email.invite`）、添付にしか無いときはカードが画面に入ったときにサーバーが読む（`"file"`）。
+### 13.20 招待メールの予定のカード（`InviteCard.tsx`・`InviteReplySheet.tsx`・`useCalendarInvites.ts`・`calendarCounter.ts`・`calendarInvite.ts`・`calendarEvents.ts`・`/api/calendar`。2026-12-31 本人指示）
+- **出すメール**：招待（`text/calendar`・`application/ics`・`.ics` の名前のパート）の `METHOD` が `REQUEST`（招待・更新）・`CANCEL`（中止）・`REPLY`（返事）・`COUNTER`（別日時の提案）・`PUBLISH`（ただの予定の .ics）のもの。`METHOD` が無ければ Content-Type の `method=` を使い、それも無ければ `PUBLISH` として読む。ほかの `METHOD`（`DECLINECOUNTER` など）・読めないもの・いくつもの予定をまとめた `PUBLISH` には出さない。本文に入っている招待（`text/calendar` を先に）を本文の取得のときに読み（`Email.invite`）、添付にしか無いときはカードが画面に入ったときにサーバーが読む（`"file"`）。
 - **出す場所**：Gmail と同じく本文の上。吹き出しの中（件名の下。件名だけの表示では出さない）と、メールのモーダルの本文の上。本文を取ったメールだけ。
-- **中身**：タイトル・日時（端末の時刻帯。終日は日付だけ、日をまたぐと終わりの日付も）と繰り返し（`毎週 火曜日` など。読めない規則は「繰り返し」）・場所・主催者。中止は「中止」とタイトルの取り消し線、カレンダーの予定の版（`sequence`）が招待より新しければ「更新済み」。返事のメールは返事をした人とその返事（はい・いいえ・未定）。
-- **回答**：`REQUEST` で中止でないときに「はい」「いいえ」「未定」（自分が送った招待には出さない）。押すと確認なしで Google カレンダーのその予定の自分の回答を書き、主催者へ知らせる（§9.12）。Gmail・Google カレンダーが自動で入れた予定はそれを書き換え（`iCalUID` で探す）、二重に作らない。今の回答のボタンを選んだ色にする。
-- **回答の状態**：カードが画面に入ったとき（`IntersectionObserver`）だけ Calendar API で読み（1枚につき1回、1回だけの招待で一覧に無ければ2回）、同じ予定（アカウント・UID・回）はページを読み直すまで読み直さない。値はタブのメモリだけ（端末・D1 に置かない）なので、再表示・別の端末でもカレンダーの今の回答が出る。
+- **中身**：タイトル・日時（端末の時刻帯。終日は日付だけ、日をまたぐと終わりの日付も）と繰り返し（`毎週 火曜日` など。読めない規則は「繰り返し」）・場所・主催者。中止は「中止」とタイトルの取り消し線、カレンダーの予定の版（`sequence`）が招待より新しければ「更新済み」。返事のメールは返事をした人とその返事（はい・いいえ・未定）とメモ（Google の `X-RESPONSE-COMMENT`、ほかは `COMMENT`）。
+  - **ゲスト**：「ゲスト N人」と回答ごとの人数（はい・いいえ・未定・未回答）。押すと一覧（主催者を先に、名前が無ければアドレス、回答の印 ✓ ✕ ?、「主催者」「任意」）。会議室などの設備は除く（Gmail と同じ）。カレンダーの予定を読めたらその今の回答、読めるまでは招待のメールに書かれた回答。100人を超える分は「ほか N人」。自分が送った招待もゲストの回答を読む。
+  - **予定の重複**：その時間帯の自分のほかの予定（Google カレンダーの主カレンダー）を「予定の重複」と時刻・タイトルで3件まで（超えた分は「ほか N件」）。
+- **回答**：`REQUEST` で中止でないときに「はい」「いいえ」「未定」（自分が送った招待には出さない）。押すと確認なしで Google カレンダーのその予定の自分の回答を書き、主催者へ知らせる（§9.12）。Gmail・Google カレンダーが自動で入れた予定はそれを書き換え（`iCalUID` で探す）、二重に作らない。今の回答のボタンを選んだ色にする。繰り返しの予定への3つのボタンは Gmail の既定と同じく全体への回答。
+  - **その他の返信**（3つのボタンの横の ⋯。`InviteReplySheet.tsx`）：シート「返信」に、出欠（はい・いいえ・未定）・対象（カレンダーにある繰り返しの予定のときだけ「すべての予定」「この予定のみ」。この予定はカードの回）・メモ（2000字まで。今のメモを初めに入れる）・「新しい時間を提案」（時刻の決まった予定だけ。オンにすると日付・開始・終了〔15分ごと〕。初めは今の日時）を置き、「送信」で1度に送る（§9.12。メモは主催者へ届く回答に付く。提案は主催者へ COUNTER のメール）。送れなかったときはシートを閉じず入力を残す。
+  - **提案のメール**（`COUNTER`）：提案した人と「新しい時間を提案」・メモ、日時の行は提案の日時。自分が主催者の予定なら「承諾」で予定をその日時に変えて知らせ、済めば「承諾済み」（繰り返し全体を動かす提案には出さない）。
+  - **ただの予定**（`PUBLISH`）：「カレンダーに追加」で自分のカレンダーに入れる（主催者・出席者は付けず誰にも知らせない）。入っていれば（`iCalUID`）「追加済み」。
+- **回答の状態**：カードが画面に入ったとき（`IntersectionObserver`）だけ Calendar API で読み（1枚につき1回、1回だけの招待で一覧に無ければ2回。時刻の決まった終わっていない予定は重なりの1回を足す）、同じ予定（アカウント・UID・回）はページを読み直すまで読み直さない。値はタブのメモリだけ（端末・D1 に置かない）なので、再表示・別の端末でもカレンダーの今の回答が出る。
 - **扱い**：時刻帯は `TZID` が IANA の名前・Windows の名前（よく使うもの）・前置き付きの IANA（`/mozilla.org/.../Asia/Tokyo`）ならその時刻帯、ほかは `VTIMEZONE` の年ごとの規則（「○月の第n○曜日」）で読む。それでも分からない時刻と時刻帯の無い時刻は書かれたままの時刻を出す。繰り返し（`RRULE`・`EXDATE`・`RDATE`）・終日・`DURATION`・更新（`SEQUENCE`）・中止（`CANCEL`・`STATUS:CANCELLED`）・繰り返しの1回だけの招待（`RECURRENCE-ID`。その回に回答する）を扱う。
-- **推測で作らないもの**：カレンダーに予定が無いときに招待から作るのは、時刻帯が分かり（繰り返しなら IANA の名前）、繰り返しの例外の回を含まず、1回だけの招待でなく、主催者と自分が出席者にいるときだけ。作れない・別々の UID の予定が混ざる・時刻の分からない1回だけの招待は、カードの表示だけで回答のボタンを押せなくする。
-- **失敗**：状態を読めなければカードに「出欠の読み込みに失敗しました」と「再試行」、回答を書けなければ「予定の回答に失敗しました」のトーストと「再試行」（同じ結果になる失敗には付けない）。Calendar API が無効なら「Google カレンダーが使えません」。ログイン切れ・権限なしはログイン画面で案内する（§7.1・§7.8）。
-- **Gmail と違うところ**：返信のコメント・「ほかの日時を提案」・ゲストの一覧・「カレンダーに追加」（PUBLISH）・カレンダーの重なりの表示は無い。繰り返しの予定への回答は Gmail の既定と同じく全体に対してで、「この回だけ」は選べない（1回だけの招待はその回）。
+- **推測で作らないもの**：カレンダーに予定が無いときに招待から作るのは、時刻帯が分かり（繰り返しなら IANA の名前）、繰り返しの例外の回を含まず、1回だけの招待でなく、主催者と自分が出席者にいるときだけ。作れない・別々の UID の予定が混ざる・時刻の分からない1回だけの招待は、カードの表示だけで回答のボタンを押せなくする。ただの予定（`PUBLISH`）は主催者が無くてもよく、1つの予定（例外の回を含まない）で時刻帯が分かるときだけ「カレンダーに追加」を出す。
+- **失敗**：状態を読めなければカードに「出欠の読み込みに失敗しました」（提案・ただの予定は「予定の読み込みに失敗しました」）と「再試行」、回答を書けなければ「予定の回答に失敗しました」、追加は「カレンダーへの追加に失敗しました」、承諾は「提案の承諾に失敗しました」、提案のメールは「新しい時間の提案の送信に失敗しました」（回答は書けたときも。再試行は提案だけを送る。結果が分からず送信済みにも無いときも、送信と同じく送れていないものとして本人が再試行する）のトーストと「再試行」（同じ結果になる失敗には付けない）。Calendar API が無効なら「Google カレンダーが使えません」。ログイン切れ・権限なしはログイン画面で案内する（§7.1・§7.8）。
+- **Gmail と違うところ**（2026-12-31 時点）：重なりは重なる予定の一覧で、Gmail のカードのその日の予定表（時間軸）は出さない。重なりを調べるのは主カレンダーだけ（ほかのカレンダーの一覧には `calendar.readonly` が要り、権限を増やさないため）・繰り返しはカードの回だけ。別日時の提案は Calendar API に仕組みが無いので COUNTER のメールで送り、Google カレンダーの「提案」としては主催者に出ない場合がある（純正で主催者側にどう見えるかは要確認）。提案の辞退（`DECLINECOUNTER`）・終日の予定の提案・繰り返し全体を動かす提案の承諾は無い。ほかのゲストのメモは出さない。
 
 ## 14. 画面仕様
 

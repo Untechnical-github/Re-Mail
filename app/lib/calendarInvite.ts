@@ -12,7 +12,13 @@ export const ICS_LIMITS = {
   attendees: 500, // 予定を作るときに渡す出席者の数
   text: 1000, // タイトル・場所・名前など1項目の文字数
   description: 8000, // 予定を作るときに渡す説明の文字数（カードには出さない）
+  guests: 100, // カードに出す（端末のキャッシュに置く）ゲストの数。超えた分は数だけ（guestTotal）
+  comment: 2000, // 回答に付けるメモ・返事のメモの文字数
 } as const;
+
+// 招待の読み方の版。カードに出す項目を足したら上げる（端末の本文のキャッシュの、古い版で読んだ招待を使わず取り直す。mailBodyCache.ts）。
+// 2：ゲスト・返事のメモ・別日時の提案（COUNTER）・ただの予定の .ics（PUBLISH・METHOD なし）。2026-12-31
+export const INVITE_PARSE_VERSION = 2;
 
 export type InviteResponse = "accepted" | "declined" | "tentative";
 export type InviteStatus = InviteResponse | "needsAction";
@@ -20,10 +26,14 @@ export type InviteStatus = InviteResponse | "needsAction";
 // floating は時刻帯が分からず書かれたままの時刻（"YYYY-MM-DDTHH:MM:SS"。表示だけ）
 export type IcsTime = { kind: "date"; date: string } | { kind: "utc"; ms: number; tz?: string } | { kind: "floating"; local: string };
 export type InvitePerson = { name: string; email: string };
+// ゲスト（Gmail のカードのゲストの一覧と同じく、主催者を先に、会議室などの設備は除く）
+export type InviteGuest = InvitePerson & { status: InviteStatus; organizer?: true; optional?: true };
+export type InviteMethod = "REQUEST" | "CANCEL" | "REPLY" | "COUNTER" | "PUBLISH";
 
 // カードに出す招待（本文と一緒に端末のキャッシュにも置く。mailBodyCache.ts）
 export type CalendarInvite = {
-  method: "REQUEST" | "CANCEL" | "REPLY";
+  // REQUEST 招待・更新、CANCEL 中止、REPLY 返事、COUNTER 別日時の提案（start・end が提案の日時）、PUBLISH ただの予定（METHOD なしも）
+  method: InviteMethod;
   uid: string;
   sequence: number;
   // 繰り返しの予定の1回だけの招待・中止（RECURRENCE-ID）
@@ -36,11 +46,14 @@ export type CalendarInvite = {
   // 繰り返しの文（RRULE から。読めない規則は「繰り返し」）
   repeat?: string;
   cancelled: boolean;
-  // 返事のメール（METHOD:REPLY）：返事をした人とその返事
-  reply?: InvitePerson & { status: InviteStatus };
+  // 返事のメール（REPLY）・提案のメール（COUNTER）：返事・提案をした人とその返事・メモ
+  reply?: InvitePerson & { status: InviteStatus; comment?: string };
+  // ゲスト（REQUEST・CANCEL・PUBLISH。上限を超えた分は guestTotal の数だけ）
+  guests?: InviteGuest[];
+  guestTotal?: number;
   // カレンダーの予定を探して回答できる（REQUEST で、UID が1つに決まり、1回だけの招待ならその回の時刻が分かる）
   answerable: boolean;
-  // カレンダーに予定が無いとき、この招待から予定を作れる（時刻帯が分かり、繰り返しの例外を含まない）
+  // カレンダーに予定が無いとき、この招待から予定を作れる（時刻帯が分かり、繰り返しの例外を含まない）。PUBLISH は「カレンダーに追加」できる
   importable: boolean;
 };
 
@@ -54,8 +67,9 @@ export type GoogleImportEvent = {
   start: GoogleEventTime;
   end: GoogleEventTime;
   recurrence?: string[];
-  organizer: { email: string; displayName?: string };
-  attendees: { email: string; displayName?: string; responseStatus: InviteStatus; optional?: boolean; resource?: boolean }[];
+  // PUBLISH（ただの予定）は主催者・出席者を付けずに自分の予定として入れる
+  organizer?: { email: string; displayName?: string };
+  attendees?: { email: string; displayName?: string; responseStatus: InviteStatus; optional?: boolean; resource?: boolean }[];
   sequence: number;
 };
 export type ParsedInvite = { invite: CalendarInvite; importEvent: GoogleImportEvent | null };
@@ -387,13 +401,44 @@ function googleTime(t: IcsTime, needZone: boolean): GoogleEventTime | null {
   return t.tz ? { dateTime, timeZone: t.tz } : { dateTime };
 }
 
-// 招待の文字（text/calendar）を読む。カードを出さない形（PUBLISH・METHOD なし・読めない）は null。
+const isResource = (a: Prop) => { const c = (a.params.CUTYPE || "").toUpperCase(); return c === "RESOURCE" || c === "ROOM"; };
+const statusOfProp = (a: Prop): InviteStatus => STATUS_OF[(a.params.PARTSTAT || "").toUpperCase()] || "needsAction";
+
+// ゲストの一覧（Gmail と同じく主催者を先に。設備〔会議室など〕は除く。同じアドレスは1人）
+function guestsOf(organizer: InvitePerson, attendees: Prop[]): { guests: InviteGuest[]; total: number } {
+  const seen = new Set<string>();
+  const out: InviteGuest[] = [];
+  let total = 0;
+  const orgKey = organizer.email.toLowerCase();
+  const orgProp = orgKey ? attendees.find(a => mailtoAddress(a.value).toLowerCase() === orgKey) : undefined;
+  if (orgKey) {
+    seen.add(orgKey); total++;
+    out.push({ ...organizer, ...(orgProp && !organizer.name ? { name: personOf(orgProp).name } : {}), status: orgProp ? statusOfProp(orgProp) : "accepted", organizer: true });
+  }
+  for (const a of attendees.slice(0, ICS_LIMITS.attendees)) {
+    const p = personOf(a);
+    const k = p.email.toLowerCase();
+    if (!k || seen.has(k) || isResource(a)) continue;
+    seen.add(k); total++;
+    if (out.length >= ICS_LIMITS.guests) continue;
+    out.push({ ...p, status: statusOfProp(a), ...((a.params.ROLE || "").toUpperCase() === "OPT-PARTICIPANT" ? { optional: true as const } : {}) });
+  }
+  return { guests: out, total };
+}
+
+// 返事・提案のメモ（Google は ATTENDEE の X-RESPONSE-COMMENT、Outlook などは COMMENT）
+function commentOf(ev: Component, attendee: Prop): string {
+  const raw = attendee.params["X-RESPONSE-COMMENT"] || first(ev, "COMMENT")?.value || "";
+  return unescapeText(raw, ICS_LIMITS.comment).trim();
+}
+
+// 招待の文字（text/calendar）を読む。読めない形は null。METHOD が無いものはただの予定（PUBLISH）として読む。
 // methodHint は Content-Type の method= の値（VCALENDAR に METHOD が無いときに使う）
 export function parseInvite(text: string, methodHint = ""): ParsedInvite | null {
   const cal = parseComponents(text);
   if (!cal) return null;
-  const method = ((first(cal, "METHOD")?.value || methodHint || "").trim().toUpperCase());
-  if (method !== "REQUEST" && method !== "CANCEL" && method !== "REPLY") return null;
+  const method = ((first(cal, "METHOD")?.value || methodHint || "PUBLISH").trim().toUpperCase());
+  if (method !== "REQUEST" && method !== "CANCEL" && method !== "REPLY" && method !== "COUNTER" && method !== "PUBLISH") return null;
   const zones: Zones = new Map();
   for (const c of cal.children) {
     if (c.name !== "VTIMEZONE") continue;
@@ -406,6 +451,8 @@ export function parseInvite(text: string, methodHint = ""): ParsedInvite | null 
   const uid = (first(master, "UID")?.value || "").trim();
   if (!uid || uid.length > 1000) return null;
   const sameUid = events.every(e => (first(e, "UID")?.value || "").trim() === uid);
+  // ただの予定の .ics は、1つの予定のものだけ（いくつもの予定をまとめたファイルはカードにしない）
+  if (method === "PUBLISH" && !sameUid) return null;
   const start = parseTime(first(master, "DTSTART"), zones);
   if (!start) return null;
   const durMs = first(master, "DURATION") ? parseDuration(first(master, "DURATION")!.value) : null;
@@ -422,10 +469,11 @@ export function parseInvite(text: string, methodHint = ""): ParsedInvite | null 
   const organizer = personOf(first(master, "ORGANIZER"));
   const attendees = all(master, "ATTENDEE");
   let reply: CalendarInvite["reply"];
-  if (method === "REPLY") {
+  if (method === "REPLY" || method === "COUNTER") {
     const a = attendees[0];
     if (!a) return null;
-    reply = { ...personOf(a), status: STATUS_OF[(a.params.PARTSTAT || "").toUpperCase()] || "needsAction" };
+    const comment = commentOf(master, a);
+    reply = { ...personOf(a), status: statusOfProp(a), ...(comment ? { comment } : {}) };
   }
   const answerable = method === "REQUEST" && !cancelled && sameUid && (!ridProp || (!!recurrenceId && recurrenceId.kind !== "floating"));
   const invite: CalendarInvite = {
@@ -435,29 +483,33 @@ export function parseInvite(text: string, methodHint = ""): ParsedInvite | null 
   if (recurrenceId) invite.recurrenceId = recurrenceId;
   if (rrule) invite.repeat = repeatLabel(rrule);
   if (reply) invite.reply = reply;
+  if (method === "REQUEST" || method === "CANCEL" || method === "PUBLISH") {
+    const { guests, total } = guestsOf(organizer, attendees);
+    if (guests.length) { invite.guests = guests; invite.guestTotal = total; }
+  }
 
-  // 予定を作る形：繰り返しの例外（RECURRENCE-ID の VEVENT）・1回だけの招待・時刻帯の分からない時刻・主催者の無いものは作らない
+  // 予定を作る形：繰り返しの例外（RECURRENCE-ID の VEVENT）・1回だけの招待・時刻帯の分からない時刻・主催者の無いものは作らない。
+  // ただの予定（PUBLISH）は主催者が無くてもよく、主催者・出席者を付けずに入れる（Google から誰にも知らせが行かない）
+  const publish = method === "PUBLISH" && !cancelled;
   let importEvent: GoogleImportEvent | null = null;
   const recurrenceLines = master.props.filter(p => p.name === "RRULE" || p.name === "EXDATE" || p.name === "RDATE");
   // 繰り返しの EXDATE・RDATE の時刻帯も IANA で分かるものだけ（Google に Windows の名前は渡せない）
   const recurrenceZonesOk = recurrenceLines.every(p => !p.params.TZID || resolveIanaZone(p.params.TZID) === p.params.TZID);
   const needZone = !!rrule;
   const gStart = googleTime(start, needZone), gEnd = googleTime(end, needZone);
-  if (answerable && events.length === 1 && !ridProp && gStart && gEnd && organizer.email && recurrenceZonesOk) {
-    importEvent = {
-      iCalUID: uid, summary: invite.summary, start: gStart, end: gEnd, sequence,
-      organizer: organizer.name ? { email: organizer.email, displayName: organizer.name } : { email: organizer.email },
-      attendees: attendees.slice(0, ICS_LIMITS.attendees).flatMap(a => {
+  if ((answerable || publish) && events.length === 1 && !ridProp && gStart && gEnd && (publish || organizer.email) && recurrenceZonesOk) {
+    importEvent = { iCalUID: uid, summary: invite.summary, start: gStart, end: gEnd, sequence };
+    if (!publish) {
+      importEvent.organizer = organizer.name ? { email: organizer.email, displayName: organizer.name } : { email: organizer.email };
+      importEvent.attendees = attendees.slice(0, ICS_LIMITS.attendees).flatMap(a => {
         const p = personOf(a);
         if (!p.email) return [];
-        const role = (a.params.ROLE || "").toUpperCase();
-        const cutype = (a.params.CUTYPE || "").toUpperCase();
         return [{
-          email: p.email, ...(p.name ? { displayName: p.name } : {}), responseStatus: STATUS_OF[(a.params.PARTSTAT || "").toUpperCase()] || "needsAction",
-          ...(role === "OPT-PARTICIPANT" ? { optional: true } : {}), ...(cutype === "RESOURCE" || cutype === "ROOM" ? { resource: true } : {}),
+          email: p.email, ...(p.name ? { displayName: p.name } : {}), responseStatus: statusOfProp(a),
+          ...((a.params.ROLE || "").toUpperCase() === "OPT-PARTICIPANT" ? { optional: true } : {}), ...(isResource(a) ? { resource: true } : {}),
         }];
-      }),
-    };
+      });
+    }
     if (invite.location) importEvent.location = invite.location;
     const desc = first(master, "DESCRIPTION");
     if (desc) importEvent.description = unescapeText(desc.value, ICS_LIMITS.description);
@@ -506,6 +558,26 @@ export function inviteWhenText(start: IcsTime, end: IcsTime, timeZone?: string):
   return `${dateText(s.y, s.m, s.d)} ${s.time}～${e.y === s.y ? "" : `${e.y}年`}${e.m}月${e.d}日(${WEEKDAY_JA[new Date(Date.UTC(e.y, e.m - 1, e.d)).getUTCDay()]}) ${e.time}`;
 }
 
+// カレンダーの予定を探して状態を読むか（回答できる招待・別日時の提案・ただの予定）。中止・返事・時刻の分からない1回は読まない
+export function canLookUp(inv: CalendarInvite): boolean {
+  if (inv.answerable) return true;
+  if (inv.cancelled || (inv.method !== "COUNTER" && inv.method !== "PUBLISH")) return false;
+  return !inv.recurrenceId || inv.recurrenceId.kind !== "floating";
+}
+
+// 重なりを調べるか（招待・提案・ただの予定。中止・返事は調べない）
+export const checksConflicts = (inv: CalendarInvite): boolean => !inv.cancelled && (inv.method === "REQUEST" || inv.method === "COUNTER" || inv.method === "PUBLISH");
+
+// 重なる予定の時刻の文。day（招待の始まり）と同じ日に始まって終わるなら時刻だけ（"10:00～11:00"）、ほかは inviteWhenText
+export function timeRangeText(start: IcsTime, end: IcsTime, day: IcsTime, timeZone?: string): string {
+  if (start.kind === "utc" && end.kind === "utc" && day.kind === "utc") {
+    const s = partsOf(start, timeZone), e = partsOf(end, timeZone), d = partsOf(day, timeZone);
+    const same = (a: Parts, b: Parts) => a.y === b.y && a.m === b.m && a.d === b.d;
+    if (same(s, d) && same(e, d) && end.ms > start.ms) return `${s.time}～${e.time}`;
+  }
+  return inviteWhenText(start, end, timeZone);
+}
+
 // Calendar API に渡す1回の始まり（RECURRENCE-ID → events.instances の originalStart）。決まらなければ null
 export function originalStartOf(t: IcsTime | undefined): string | null {
   if (!t) return null;
@@ -525,7 +597,7 @@ export function sameInstance(orig: { date?: string; dateTime?: string } | undefi
 // ---- 端末のキャッシュから読み戻した値を確かめる（mailBodyCache.ts）----
 
 const str = (v: unknown, max: number = ICS_LIMITS.text): string | null => (typeof v === "string" ? v.slice(0, max) : null);
-function readTime(v: unknown): IcsTime | null {
+export function readIcsTime(v: unknown): IcsTime | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
   if (o.kind === "date" && typeof o.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.date)) return { kind: "date", date: o.date };
@@ -537,22 +609,40 @@ function readPerson(v: unknown): InvitePerson {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   return { name: str(o.name) ?? "", email: str(o.email, 320) ?? "" };
 }
+// ゲストの一覧（端末のキャッシュ・サーバーから届いた値）。無ければ null
+export function readGuests(v: unknown, total: unknown): { guests: InviteGuest[]; total: number } | null {
+  if (!Array.isArray(v)) return null;
+  const guests = v.slice(0, ICS_LIMITS.guests).flatMap((g): InviteGuest[] => {
+    if (!g || typeof g !== "object") return [];
+    const x = g as Record<string, unknown>;
+    const p = readPerson(g);
+    return p.email ? [{ ...p, status: readStatus(x.status), ...(x.organizer === true ? { organizer: true as const } : {}), ...(x.optional === true ? { optional: true as const } : {}) }] : [];
+  });
+  if (!guests.length) return null;
+  return { guests, total: typeof total === "number" && Number.isInteger(total) && total >= guests.length ? Math.min(total, 100_000) : guests.length };
+}
+
+const INVITE_METHODS: readonly InviteMethod[] = ["REQUEST", "CANCEL", "REPLY", "COUNTER", "PUBLISH"];
+const readStatus = (v: unknown): InviteStatus => (v === "accepted" || v === "declined" || v === "tentative" ? v : "needsAction");
 export function readInvite(v: unknown): CalendarInvite | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
-  if (o.method !== "REQUEST" && o.method !== "CANCEL" && o.method !== "REPLY") return null;
+  if (!INVITE_METHODS.includes(o.method as InviteMethod)) return null;
   const uid = str(o.uid);
-  const start = readTime(o.start), end = readTime(o.end);
+  const start = readIcsTime(o.start), end = readIcsTime(o.end);
   if (!uid || !start || !end || typeof o.sequence !== "number") return null;
   const inv: CalendarInvite = {
-    method: o.method, uid, sequence: o.sequence, summary: str(o.summary) ?? "", location: str(o.location) ?? "", organizer: readPerson(o.organizer),
+    method: o.method as InviteMethod, uid, sequence: o.sequence, summary: str(o.summary) ?? "", location: str(o.location) ?? "", organizer: readPerson(o.organizer),
     start, end, cancelled: o.cancelled === true, answerable: o.answerable === true, importable: o.importable === true,
   };
-  const rid = readTime(o.recurrenceId); if (rid) inv.recurrenceId = rid;
+  const rid = readIcsTime(o.recurrenceId); if (rid) inv.recurrenceId = rid;
   const repeat = str(o.repeat, 100); if (repeat) inv.repeat = repeat;
   if (o.reply && typeof o.reply === "object") {
-    const st = (o.reply as Record<string, unknown>).status;
-    inv.reply = { ...readPerson(o.reply), status: st === "accepted" || st === "declined" || st === "tentative" ? st : "needsAction" };
+    const r = o.reply as Record<string, unknown>;
+    const comment = str(r.comment, ICS_LIMITS.comment);
+    inv.reply = { ...readPerson(o.reply), status: readStatus(r.status), ...(comment ? { comment } : {}) };
   }
+  const g = readGuests(o.guests, o.guestTotal);
+  if (g) { inv.guests = g.guests; inv.guestTotal = g.total; }
   return inv;
 }

@@ -1,12 +1,16 @@
 // 招待メールの予定のカード（README §13.20。2026-12-31）。Gmail と同じく本文の上（吹き出しの中・メールのモーダルの中）に、
-// タイトル・日時・場所・主催者と「はい」「いいえ」「未定」を出す。中止（CANCEL）は「中止」、返事のメール（REPLY）は返事をした人とその返事。
-// 回答の状態はカードが画面に入ったときだけ Google カレンダーから読む（useCalendarInvites.ts）
-import { useEffect, useRef } from "react";
+// タイトル・日時・場所・主催者と「はい」「いいえ」「未定」「その他の返信」（メモ・この予定のみ・新しい時間を提案。InviteReplySheet.tsx）を出す。
+// 中止（CANCEL）は「中止」、返事のメール（REPLY）は返事をした人とその返事・メモ、提案（COUNTER）は提案の日時と、主催者なら「承諾」、
+// ただの予定の .ics（PUBLISH）は「カレンダーに追加」。ゲスト（主催者を先に、各自の回答）と、その時間帯のほかの予定（重なり）も出す。
+// 回答の状態・ゲスト・重なりはカードが画面に入ったときだけ Google カレンダーから読む（useCalendarInvites.ts）
+import { useEffect, useRef, useState } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
-import { inviteWhenText, type CalendarInvite, type InviteResponse, type InviteStatus } from "../lib/calendarInvite";
+import { canLookUp, inviteWhenText, timeRangeText, type CalendarInvite, type InviteGuest, type InviteResponse, type InviteStatus } from "../lib/calendarInvite";
 import { fileInviteKey, inviteStateKey } from "../hooks/useCalendarInvites";
-import { LoadFailed, segmentClass } from "./kit";
+import { Button, ChevronDown, IconButton, LoadFailed, segmentClass } from "./kit";
+import { InviteReplySheet } from "./InviteReplySheet";
+import { proposalApplied } from "../lib/calendarEvents";
 import { CALENDAR_UNAVAILABLE } from "../lib/noticeText";
 
 const ANSWERS: { value: InviteResponse; label: string }[] = [
@@ -15,14 +19,48 @@ const ANSWERS: { value: InviteResponse; label: string }[] = [
   { value: "tentative", label: "未定" },
 ];
 const REPLY_LABEL: Record<InviteStatus, string> = { accepted: "はい", declined: "いいえ", tentative: "未定", needsAction: "未回答" };
+const STATUS_ORDER: InviteStatus[] = ["accepted", "declined", "tentative", "needsAction"];
+// ゲストの回答の印（Gmail の ✓ ✕ ? と同じ。未回答は印なし）
+const STATUS_MARK: Record<InviteStatus, { mark: string; className: string }> = {
+  accepted: { mark: "✓", className: "text-primary" }, declined: { mark: "✕", className: "text-danger" }, tentative: { mark: "?", className: "text-muted" }, needsAction: { mark: "", className: "" },
+};
+function GuestList({ guests, total }: { guests: InviteGuest[]; total: number }) {
+  const [open, setOpen] = useState(false);
+  const counts = STATUS_ORDER.map(s => ({ s, n: guests.filter(g => g.status === s).length })).filter(x => x.n > 0);
+  return (
+    <div className="mt-2">
+      <button type="button" aria-expanded={open} className="w-full flex items-center gap-2 text-left text-sm min-h-9 pointer-coarse:min-h-tap"
+        onClick={(e) => { e.stopPropagation(); setOpen(v => !v); }}>
+        <span className="font-bold text-fg-2 flex-shrink-0">ゲスト {total}人</span>
+        <span className="flex-1 min-w-0 truncate text-xs text-fg-3">{counts.map(x => `${REPLY_LABEL[x.s]} ${x.n}`).join("・")}</span>
+        <ChevronDown open={open} />
+      </button>
+      {open && (
+        <ul className="mt-1 space-y-1">
+          {guests.map(g => (
+            <li key={g.email} className="flex items-center gap-2 text-sm">
+              <span className={`w-4 flex-shrink-0 text-center font-bold ${STATUS_MARK[g.status].className}`} aria-label={REPLY_LABEL[g.status]}>{STATUS_MARK[g.status].mark}</span>
+              <span className="flex-1 min-w-0 truncate text-fg-2" title={g.email}>{g.name || g.email}</span>
+              {g.organizer && <span className="flex-shrink-0 text-xs text-faint">主催者</span>}
+              {g.optional && <span className="flex-shrink-0 text-xs text-faint">任意</span>}
+            </li>
+          ))}
+          {total > guests.length && <li className="text-xs text-faint pl-6">ほか {total - guests.length}人</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 export function InviteCard({ app, email, account, mine = false, className = "" }: { app: MailAppHook; email: Email; account: string; mine?: boolean; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const file = email.invite === "file" ? app.state.fileInvites[fileInviteKey(account, email.id)] : undefined;
   const invite: CalendarInvite | null | undefined = email.invite === "file" ? file?.invite : email.invite;
   const st = invite ? app.state.inviteStates[inviteStateKey(account, invite)] : undefined;
-  const needsLoad = email.invite === "file" || (!!invite && invite.answerable && !mine);
+  // 自分が送った招待もゲストの回答を出すために読む。ただの予定は自分が送ったものも「カレンダーに追加」できる。自分が送った提案は読まない
+  const needsLoad = email.invite === "file" || (!!invite && canLookUp(invite) && (!mine || invite.method !== "COUNTER"));
   const { loadInviteState } = app.actions;
+  const [replyOpen, setReplyOpen] = useState(false);
 
   // 画面に入ったときだけ読む（トークに招待が並んでいても、見ていないものは読まない）
   useEffect(() => {
@@ -49,8 +87,19 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
   const state = st?.state;
   // 回答できるのは、カレンダーの予定に自分がいる（無ければ招待から作れる）とき
   const canAnswer = showAnswers && invite.answerable && st?.status === "ok" && !!state && (state.found ? state.invited : invite.importable);
-  const current = st?.busy || (state?.found ? state.response : undefined);
+  const busyAnswer = ANSWERS.find(a => a.value === st?.busy)?.value;
+  const current = busyAnswer || (state?.found ? state.response : undefined);
+  const loaded = st?.status === "ok" && !!state;
+  // ただの予定（PUBLISH）：「カレンダーに追加」。入っていれば「追加済み」
+  const showAdd = invite.method === "PUBLISH" && !invite.cancelled && invite.importable;
+  // 提案（COUNTER）：自分が主催者の予定なら「承諾」で提案の日時に変える（繰り返し全体を動かす提案は除く）。済んでいれば「承諾済み」
+  const showApply = invite.method === "COUNTER" && !mine && loaded && !!state?.found && !!state.organizer && !(state.recurring && !invite.recurrenceId);
+  const applied = showApply && proposalApplied(state, invite.start, invite.end);
+  const showActions = showAnswers || showAdd || (invite.method === "COUNTER" && !mine);
   const outdated = !!state?.found && typeof state.sequence === "number" && state.sequence > invite.sequence;
+  // ゲストはカレンダーの今の回答（読めるまでは招待のメールに書かれたもの）
+  const guests = state?.guests ? { guests: state.guests, total: state.guestTotal ?? state.guests.length } : invite.guests ? { guests: invite.guests, total: invite.guestTotal ?? invite.guests.length } : null;
+  const conflicts = state?.conflicts;
 
   return (
     <div ref={ref} data-invite-card className={`w-full rounded-xl border border-line bg-surface text-fg p-3 text-left whitespace-normal font-normal ${className}`}
@@ -63,7 +112,18 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
       <div className="text-sm text-fg-2 mt-1">{inviteWhenText(invite.start, invite.end)}{invite.repeat ? `・${invite.repeat}` : ""}</div>
       {invite.location && <div className="text-sm text-fg-3 mt-0.5 break-words">場所: {invite.location}</div>}
       {(invite.organizer.name || invite.organizer.email) && <div className="text-sm text-fg-3 mt-0.5 break-all">主催者: {invite.organizer.name || invite.organizer.email}</div>}
-      {invite.reply && <div className="text-sm text-fg-2 mt-1 break-all">{invite.reply.name || invite.reply.email}: {REPLY_LABEL[invite.reply.status]}</div>}
+      {invite.reply && <div className="text-sm text-fg-2 mt-1 break-all">{invite.reply.name || invite.reply.email}: {invite.method === "COUNTER" ? "新しい時間を提案" : REPLY_LABEL[invite.reply.status]}</div>}
+      {invite.reply?.comment && <div className="text-sm text-fg-3 mt-0.5 whitespace-pre-wrap break-words">{invite.reply.comment}</div>}
+      {conflicts && conflicts.length > 0 && (
+        <div className="mt-2 text-sm">
+          <div className="font-bold text-danger">予定の重複</div>
+          {conflicts.slice(0, 3).map((c, i) => (
+            <div key={i} className="text-fg-3 break-words">{timeRangeText(c.start, c.end, invite.start)} {c.summary || "(タイトルなし)"}</div>
+          ))}
+          {conflicts.length > 3 && <div className="text-xs text-faint">ほか {conflicts.length - 3}件</div>}
+        </div>
+      )}
+      {guests && <GuestList guests={guests.guests} total={guests.total} />}
       {showAnswers && (
         <div className="flex gap-2 mt-2" role="group" aria-label="出欠">
           {ANSWERS.map(a => (
@@ -73,10 +133,34 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
               {a.label}
             </button>
           ))}
+          <IconButton label="その他の返信" disabled={!canAnswer || !!st?.busy} className="disabled:opacity-40"
+            onClick={(e) => { e.stopPropagation(); setReplyOpen(true); }}>
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="currentColor"><circle cx="4" cy="10" r="1.6" /><circle cx="10" cy="10" r="1.6" /><circle cx="16" cy="10" r="1.6" /></svg>
+          </IconButton>
         </div>
       )}
-      {showAnswers && st?.status === "error" && !state && <LoadFailed target="出欠" className="mt-1" onRetry={() => { void loadInviteState(account, email, true); }} />}
-      {showAnswers && st?.status === "apiDisabled" && <div className="text-xs text-faint mt-1">{CALENDAR_UNAVAILABLE}</div>}
+      {showAdd && (
+        <div className="mt-2">
+          <Button size="sm" variant="secondary" disabled={!loaded || !!state?.found || !!st?.busy}
+            onClick={(e) => { e.stopPropagation(); void app.actions.addInviteToCalendar(account, email, invite); }}>
+            {state?.found ? "追加済み" : "カレンダーに追加"}
+          </Button>
+        </div>
+      )}
+      {showApply && (
+        <div className="mt-2">
+          <Button size="sm" variant="secondary" disabled={applied || !!st?.busy}
+            onClick={(e) => { e.stopPropagation(); void app.actions.applyProposal(account, email, invite); }}>
+            {applied ? "承諾済み" : "承諾"}
+          </Button>
+        </div>
+      )}
+      {showActions && st?.status === "error" && !state && <LoadFailed target={showAnswers ? "出欠" : "予定"} className="mt-1" onRetry={() => { void loadInviteState(account, email, true); }} />}
+      {showActions && st?.status === "apiDisabled" && <div className="text-xs text-faint mt-1">{CALENDAR_UNAVAILABLE}</div>}
+      {replyOpen && (
+        <InviteReplySheet invite={invite} state={state} onClose={() => setReplyOpen(false)}
+          onSend={(opts) => app.actions.replyInvite(account, email, invite, opts)} />
+      )}
     </div>
   );
 }
