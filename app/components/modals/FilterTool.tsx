@@ -399,7 +399,6 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
               {/* キーワード（検索画面と同じ：見出しの下に欄、その下に∨の行［対象］・［含む／含まない］） */}
               {textRules.map((rule, i) => (
                 <div key={i}>
-                  <div className="text-xs font-bold text-muted mb-1">キーワード</div>
                   <div className="flex items-center gap-2">
                     <input type="text" value={rule.keyword} maxLength={200} onChange={(e) => updateRule(i, { keyword: e.target.value })}
                       placeholder="キーワード" aria-label="キーワード" className={`${FIELD_INPUT} flex-1`} />
@@ -439,7 +438,6 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
               <MultiPick label="方向" all={DIRECTIONS} labels={{ received: "受信", sent: "送信" }} current={draftMore.direction ? [draftMore.direction] : null}
                 onChange={(p) => setMore("direction", p && p.length === 1 ? p[0] : undefined)} />
               <div>
-                <div className="text-xs font-bold text-muted mb-1">期間</div>
                 <div className="grid grid-cols-2 gap-2">
                   <DatePicker label="開始日" value={draftMore.dateRange?.from || ""} onChange={(v) => { const r = { ...draftMore.dateRange, from: v || undefined }; setMore("dateRange", r.from || r.to ? r : undefined); }} />
                   <DatePicker label="終了日" value={draftMore.dateRange?.to || ""} onChange={(v) => { const r = { ...draftMore.dateRange, to: v || undefined }; setMore("dateRange", r.from || r.to ? r : undefined); }} />

@@ -95,10 +95,10 @@ describe("検索画面の並び（見出しの下に∨[値]）", () => {
   // キーワードの欄・対象・含む／含まないは部品 SearchKeywordBlock（検索画面とタブの条件で共通。2026-12-18）
   const v = s.slice(s.indexOf('<SheetHeader title="検索" />'), s.indexOf("検索結果専用画面")) + ed.slice(ed.indexOf("export function SearchKeywordBlock"), ed.indexOf("export function SearchConditionForm"));
   const form = ed.slice(ed.indexOf("// ---- 検索画面の条件"), ed.indexOf("export function ConditionSetList"));
-  it("「キーワード」の見出しの下に欄、その下に∨の行［対象］と［含む／含まない］。アドレス・タブも∨の行", () => {
-    const kw = v.indexOf(">キーワード</div>");
-    expect(kw).toBeGreaterThan(0);
-    expect(v.indexOf('aria-label="キーワード"')).toBeGreaterThan(kw);
+  it("キーワードの欄（枠外の小見出しは無い）、その下に∨の行［対象］と［含む／含まない］。アドレス・タブも∨の行", () => {
+    expect(v).not.toContain(">キーワード</div>");
+    expect(v).not.toContain(">期間</div>");
+    expect(v.indexOf('aria-label="キーワード"')).toBeGreaterThan(0);
     expect(v.indexOf('<PickField label="対象"')).toBeGreaterThan(v.indexOf('aria-label="キーワード"'));
     expect(v.indexOf('<PickField label="含む／含まない"')).toBeGreaterThan(v.indexOf('label="対象"'));
     expect(v).toContain('<SearchKeywordBlock ');

@@ -80,7 +80,6 @@ export function SearchKeywordBlock({ keyword, onKeyword, targetPick, onTargetPic
   const targets = pickedOf(targetPick, targetChoices);
   return (
     <div>
-      <div className="text-xs font-bold text-muted mb-1">キーワード</div>
       <input ref={inputRef} type="text" enterKeyHint="search" value={keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => onKeyword(e.target.value)}
         onKeyDown={onEnter ? (e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } } : undefined}
         placeholder="キーワード" aria-label="キーワード" className={FIELD_INPUT} />
@@ -112,7 +111,6 @@ export function SearchConditionForm({ value, onChange }: { value: AdvancedSet; o
           onChange={(p) => set("boxes", p ?? [])} />
         <MultiPick label="方向" all={DIRECTIONS} labels={{ received: "受信", sent: "送信" }} current={one(value.direction)} onChange={(p) => set("direction", fromOne(p))} />
       <div>
-        <div className="text-xs font-bold text-muted mb-1">期間</div>
         {/* 開始日・終了日の∨の行（項目名は行の左）。狭い幅でも横2列のまま、日付は…で省略して1行にする（2026-12-23 本人指示） */}
         <div className="grid grid-cols-2 gap-2">
           <DatePicker label="開始日" value={value.dateRange?.from || ""} onChange={(v) => set("dateRange", { ...value.dateRange, from: v || undefined })} />
