@@ -299,6 +299,21 @@ describe("extractAttachments（本文の HTML を渡したとき）", () => {
     expect(extractAttachments(payload).map(a => a.attachmentId)).toEqual(["R"]);
   });
 
+  it("Content-Disposition: attachment でファイル名が無いパートは「noname」で並べる（text/plain・text/html も。attachment でないものは並べない）", () => {
+    const payload: GmailMessagePart = { mimeType: "multipart/mixed", parts: [
+      part({ mimeType: "application/octet-stream", disp: "attachment", body: { attachmentId: "A" } }),
+      part({ mimeType: "text/plain", disp: "attachment", body: { attachmentId: "T" } }),
+      part({ mimeType: "text/html", disp: "attachment", body: { attachmentId: "H" } }),
+      part({ mimeType: "message/delivery-status", body: { attachmentId: "D" } }),
+      part({ mimeType: "application/pdf", disp: "attachment", filename: "  ", body: { attachmentId: "B" } }),
+    ] };
+    const expected = ["A", "T", "H", "B"];
+    expect(extractAttachments(payload, "")).toHaveLength(4);
+    expect(extractAttachments(payload, "").map(a => a.attachmentId)).toEqual(expected);
+    expect(extractAttachments(payload).map(a => a.attachmentId)).toEqual(expected);
+    expect(extractAttachments(payload).every(a => a.filename === "noname")).toBe(true);
+  });
+
   it("招待の ics（text/calendar・application/ics）は並べず、attachment 指定の ics は並べる。hasCalendar は変わらない", () => {
     const payload: GmailMessagePart = { mimeType: "multipart/mixed", parts: [
       part({ mimeType: "text/calendar", filename: "invite.ics", body: { attachmentId: "C" } }),

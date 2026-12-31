@@ -112,7 +112,7 @@ export function isInvitationPart(mimeType: string, disposition: string): boolean
   return (mt === "text/calendar" || mt === "application/ics") && !disposition.trim().startsWith("attachment");
 }
 
-// 添付として並べるパート。本文のテキストのパート（isBodyTextPart）・招待（isInvitationPart）は並べない。
+// 添付として並べるパート。attachment 指定でファイル名が無いものは「noname」。本文のテキストのパート（isBodyTextPart）・招待（isInvitationPart）は並べない。
 // html を渡したときは純正 Gmail と同じく、本文の HTML から cid: で参照されている画像は本文の中に出すので並べず、
 // 参照されていないインラインのパート（Content-Disposition: inline）は添付として並べる（どこにも出ずに消えないように）。
 // html を渡さないときは、これまでどおりインラインのパートを並べない
@@ -124,7 +124,8 @@ export function extractAttachments(payload: GmailMessagePart | undefined, html?:
     const disp = headers.find((h) => h.name?.toLowerCase() === 'content-disposition')?.value?.toLowerCase() ?? '';
     const mimeType = part.mimeType || 'application/octet-stream';
     const contentId = (headers.find((h) => h.name?.toLowerCase() === 'content-id')?.value || '').trim().replace(/^<|>$/g, '');
-    const name = part.filename?.trim() || '';
+    // Content-Disposition: attachment でファイル名が無いパートは、Gmail と同じく「noname」の名前で並べる
+    const name = part.filename?.trim() || (disp.startsWith('attachment') ? 'noname' : '');
     if (isSmimeSignaturePart(mimeType, name)) return;
     if (isBodyTextPart(mimeType, disp) || isInvitationPart(mimeType, disp)) return;
     if (html === undefined) {
