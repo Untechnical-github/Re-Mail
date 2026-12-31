@@ -75,7 +75,7 @@ function ApplyScopeSheet({ onClose, onOk }: { onClose: () => void; onOk: (scope:
   return (
     <Sheet open portal page onClose={onClose} label="繰り返しの予定の変更" z="z-[70]">
       <SheetPage title="繰り返しの予定の変更" onClose={onClose}
-        footer={<SheetFooter><Button variant="secondary" onClick={onClose}>キャンセル</Button><Button onClick={() => onOk(scope)}>OK</Button></SheetFooter>}>
+        footer={<SheetFooter><Button variant="ghost" onClick={onClose}>キャンセル</Button><Button onClick={() => onOk(scope)}>変更</Button></SheetFooter>}>
         <RadioGroup label="繰り返しの予定の変更" value={scope} onChange={setScope}
           options={[{ value: "instance", label: "この予定" }, { value: "all", label: "すべての予定" }]} />
       </SheetPage>

@@ -11,6 +11,7 @@ describe("確認の文言", () => {
     const compose = read("app/hooks/useCompose.ts");
     expect(compose).toContain("message: `${partnerLabel(room)}が宛先にないので、このチャットからは送れません。${displayRecipientName(target)}のチャットに移動しますか？`");
     expect(compose).toContain('confirmLabel: "移動",');
+    expect(compose).not.toContain("cancelLabel");
     expect(compose).not.toContain("移りますか");
   });
   it("下書き：「下書きを選択」に説明を出さず、衝突の画面は Gmail・Re:Mail のボタンと「元に戻す」の説明を出さない（× で入力を残して同期を再開）", () => {
@@ -43,7 +44,7 @@ describe("確認の文言", () => {
     expect(read("app/components/modals/ContactGroupSettings.tsx")).toContain('"この連絡先ラベルを削除します。"');
     expect(read("app/components/modals/TabSettings.tsx")).toContain('"このタブを削除します。"');
   });
-  it("ログアウト（設定・アカウントメニュー）は共通の LogoutConfirm で、ボタンは「ログアウト」1つ", () => {
+  it("ログアウト（設定・アカウントメニュー）は共通の LogoutConfirm で、ボタンは「キャンセル」と「ログアウト」", () => {
     for (const f of ["app/components/modals/SettingsModal.tsx", "app/components/modals/AccountMenuModal.tsx"]) {
       const src = read(f);
       expect(src).toContain("このアカウントをログアウトします。");
@@ -54,8 +55,42 @@ describe("確認の文言", () => {
     const c = read("app/components/modals/ConfirmModals.tsx");
     const lc = c.slice(c.indexOf("export function LogoutConfirm"));
     expect(lc).toContain(">ログアウト</Button>");
+    expect(lc).toContain("<CancelButton onClick={onClose} />");
     expect(lc).not.toContain(">いいえ</Button>");
     expect(lc).not.toContain(">はい</Button>");
+  });
+});
+
+describe("確認画面の選択肢（2026-12-31 本人指示）", () => {
+  it("送信エラーは「再送」「キャンセル」、下書きが無くなっていたときは「送信」「キャンセル」", () => {
+    const home = read("app/HomePage.tsx");
+    const sheet = home.slice(home.indexOf("{state.sendConfirm && ("), home.indexOf("{/* 入力欄の確認画面"));
+    expect(sheet).toContain(">キャンセル</Button>");
+    expect(sheet).toContain('state.sendConfirm.actionLabel || "再送"');
+    expect(sheet).not.toContain("再送しない");
+    expect(sheet).not.toContain("送らない");
+    const send = read("app/hooks/useSend.ts");
+    expect(send).toContain('actionLabel: "送信",');
+    expect(send).not.toContain('actionLabel: "送る"');
+  });
+  it("入力欄の確認画面（チャットの移動・下書きの削除）にも「キャンセル」を出す", () => {
+    const home = read("app/HomePage.tsx");
+    expect(home).toContain('d.onCancel?.(); }}>キャンセル</Button>');
+    expect(read("app/hooks/useMailApp.ts")).not.toContain("cancelLabel");
+  });
+  it("繰り返しの予定の変更は「変更」「キャンセル」", () => {
+    const card = read("app/components/InviteCard.tsx");
+    const sheet = card.slice(card.indexOf("function ApplyScopeSheet"), card.indexOf("function useLoadWhenVisible"));
+    expect(sheet).toContain(">キャンセル</Button>");
+    expect(sheet).toContain(">変更</Button>");
+    expect(sheet).not.toContain(">OK</Button>");
+  });
+  it("削除・アーカイブ・アーカイブ解除・ログアウト・翻訳の確認はすべて「キャンセル」を持つ", () => {
+    const src = read("app/components/modals/ConfirmModals.tsx");
+    // 主ボタンのフッターは SheetFooter ごとに CancelButton を先頭に置く（読み込み中の画面を含む）
+    const footers = src.match(/<SheetFooter>.*?<\/SheetFooter>/g) || [];
+    expect(footers).toHaveLength(8);
+    for (const f of footers) expect(f.startsWith("<SheetFooter><CancelButton ")).toBe(true);
   });
 });
 

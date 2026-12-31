@@ -371,7 +371,7 @@ export function SheetPage({ title, onBack, onClose, footer, children, bodyClassN
   );
 }
 // フッター：主ボタン（保存・次へ・決定・適用・削除する など）だけを中央に置く。主ボタンの無い画面には置かない。
-// 左下のキャンセル・戻るは 2026-12-16 に無くした（見出しの ← ／ × と役割が重なるため。やめるときは ← か ×）。
+// 左下のキャンセル・戻るは 2026-12-16 に無くした（見出しの ← ／ × と役割が重なるため）。確認画面だけ 2026-12-31 から主ボタンの左に「キャンセル」を置く。
 // 主ボタンは中央（検索も固定表示のまま中央）。end を付けると右下
 // スマホの普通の画面（floatBars）では画面の枠の下端に浮かせ（中身はその裏に潜り込む）、ナビバーと一緒に transform だけで上下する（globals.css の .rm-sticky-footer）
 export function SheetFooter({ children, end = false }: { children: ReactNode; end?: boolean }) {

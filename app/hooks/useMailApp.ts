@@ -87,7 +87,7 @@ import { MOUSE_QUERY } from "../lib/selectionInput";
 
 // 入力欄の確認画面（チャットを移る・引用の注意）
 export type ComposeDialog =
-  | { kind: "confirm"; title?: string; message: string; confirmLabel: string; cancelLabel?: string; onConfirm: () => void; onCancel?: () => void }
+  | { kind: "confirm"; title?: string; message: string; confirmLabel: string; onConfirm: () => void; onCancel?: () => void }
   // Gmail の下書きとこの画面の入力の両方が書き換えられた：知らせて比べて見せる（閉じたら入力を残して同期を再開する）
   | { kind: "draftConflict"; gmail: { preview: string; date: number }; local: { preview: string; date: number }; onDismiss: () => void }
   // 同じ相手への Gmail の下書きが複数あるときに選ぶ（onDelete は入力欄に出していない下書きを消す）
@@ -465,7 +465,7 @@ export function useMailApp() {
   const [errorToastRetry, setErrorToastRetry] = useState<(() => void) | null>(null);
   const errorToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 送信の結果が分からず、送信済みにも見つからなかったときの「再送しますか？」の確認
-  // actionLabel は確認ダイアログの実行ボタンの文字（既定は「再送する」）
+  // actionLabel は確認ダイアログの実行ボタンの文字（既定は「再送」。下書きが無くなっていたときは「送信」）
   const [sendConfirm, setSendConfirm] = useState<{ message: string; resend: () => Promise<void>; actionLabel?: string } | null>(null);
   // 転送中・転送完了など、エラーではない知らせ（null で消す。duration を省くと消えない）
   const [infoToast, setInfoToast] = useState<string | null>(null);

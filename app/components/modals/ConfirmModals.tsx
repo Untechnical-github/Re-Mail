@@ -7,6 +7,11 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import type { Email } from "../../types/email";
 import type { ActionFlow } from "./actionFlow";
 
+// 確認画面の左のボタン（やめる。2026-12-31 本人指示で全部の確認画面に付けた）。この確認だけを閉じる（検索の中では ← と同じ）
+const CANCEL = "キャンセル";
+const cancelOf = (flow: ActionFlow) => flow.nav.onBack ?? flow.nav.onClose;
+const CancelButton = ({ onClick }: { onClick?: () => void }) => <Button variant="ghost" onClick={onClick}>{CANCEL}</Button>;
+
 // チャット単位の場所の選択・確認の画面：表示範囲のそのチャットのメール全体を集め終えるまでは「読み込み中」、集められなければ
 // 「メールの読み込みに失敗しました」と「再試行」を出す（中身は集め終えてから。件数は集めた実件数。useChatCollect.ts。2026-12-29 本人指示）。
 // 集めるのは画面を開いたときに1回だけで、確認の画面では同じものを使う（確認のあとに集め直さない）
@@ -22,7 +27,7 @@ export function ChatCollectGate({ app, flow, title, button, children }: { app: M
   }, [missing]);
   if (!isChat || collection?.status === "ok") return <>{children}</>;
   return (
-    <SheetPage title={title} {...flow.nav} footer={<SheetFooter><Button disabled>{button}</Button></SheetFooter>}>
+    <SheetPage title={title} {...flow.nav} footer={<SheetFooter><CancelButton onClick={cancelOf(flow)} /><Button disabled>{button}</Button></SheetFooter>}>
       {collection?.status === "error"
         ? <LoadFailed target="メール" onRetry={() => app.actions.startCollection(rooms, flow.extra)} />
         : <LoadingNote />}
@@ -44,7 +49,7 @@ export function DeleteConfirmModal({ open, title, message, onClose, onDelete, cl
 }) {
   return (
     <SubSheet open={open} onClose={onClose} label={title} z="z-[70]" closeSelfOnly={closeSelfOnly}
-      footer={<SheetFooter><Button variant="danger" onClick={() => { onClose(); onDelete(); }}>削除する</Button></SheetFooter>}>
+      footer={<SheetFooter><CancelButton onClick={onClose} /><Button variant="danger" onClick={() => { onClose(); onDelete(); }}>削除する</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 leading-relaxed">{message}</p>
     </SubSheet>
   );
@@ -59,7 +64,7 @@ function ConfirmDeleteBody({ app, flow }: { app: MailAppHook; flow: ActionFlow }
   const liveEmails = actionableInBoxes(app, flow).filter(e => !isActionBoxRestricted("delete", getFindBarBoxKey(e)));
   return (
     <SheetPage title="メールを削除" {...flow.nav}
-      footer={<SheetFooter><Button variant="danger" disabled={liveEmails.length === 0} onClick={flow.run}>削除する</Button></SheetFooter>}>
+      footer={<SheetFooter><CancelButton onClick={cancelOf(flow)} /><Button variant="danger" disabled={liveEmails.length === 0} onClick={flow.run}>削除する</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 mb-0 leading-relaxed">{moveConfirmText(liveEmails, "ゴミ箱")}</p>
     </SheetPage>
   );
@@ -72,7 +77,7 @@ export function ConfirmArchiveModal({ app, flow }: { app: MailAppHook; flow: Act
 
   return (
     <SheetPage title="メールをアーカイブ" {...flow.nav}
-      footer={<SheetFooter><Button disabled={archivable.length === 0} onClick={flow.run}>アーカイブする</Button></SheetFooter>}>
+      footer={<SheetFooter><CancelButton onClick={cancelOf(flow)} /><Button disabled={archivable.length === 0} onClick={flow.run}>アーカイブする</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 mb-0 leading-relaxed">{moveConfirmText(archivable, "アーカイブ")}</p>
     </SheetPage>
   );
@@ -91,7 +96,7 @@ function ChatArchiveConfirm({ app, flow }: { app: MailAppHook; flow: ActionFlow 
   const run = () => { if (all) { flow.finish(); void app.actions.archiveChats(rooms, future, archivable); } else flow.run(); };
   return (
     <SheetPage title="メールをアーカイブ" {...flow.nav}
-      footer={<SheetFooter><Button disabled={!all && archivable.length === 0} onClick={run}>アーカイブする</Button></SheetFooter>}>
+      footer={<SheetFooter><CancelButton onClick={cancelOf(flow)} /><Button disabled={!all && archivable.length === 0} onClick={run}>アーカイブする</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 mb-3 leading-relaxed">{moveConfirmText(archivable, "アーカイブ")}</p>
       {all && (
         <SettingsGroup className="mb-3">
@@ -126,7 +131,7 @@ function ConfirmUnarchiveBody({ app, flow }: { app: MailAppHook; flow: ActionFlo
   };
   return (
     <SheetPage title="アーカイブを解除" {...flow.nav}
-      footer={<SheetFooter><Button disabled={modal.targetMode === "msg" && archived.length === 0} onClick={run}>解除する</Button></SheetFooter>}>
+      footer={<SheetFooter><CancelButton onClick={cancelOf(flow)} /><Button disabled={modal.targetMode === "msg" && archived.length === 0} onClick={run}>解除する</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 mb-3 leading-relaxed">{unarchiveConfirmText(archived)}</p>
       {hasFilter && (
         <SettingsGroup>
@@ -137,21 +142,21 @@ function ConfirmUnarchiveBody({ app, flow }: { app: MailAppHook; flow: ActionFlo
   );
 }
 
-// ログアウトの確認（設定・アカウントメニューで共通。他の確認画面と同じ SubSheet で、ボタンは「ログアウト」1つ。× で閉じればログアウトしない。2026-12-26 本人指示）
+// ログアウトの確認（設定・アカウントメニューで共通。他の確認画面と同じ SubSheet で、ボタンは「キャンセル」と「ログアウト」。閉じればログアウトしない。2026-12-26 本人指示）
 export function LogoutConfirm({ message, onLogout, onClose }: { message: string; onLogout: () => void; onClose: () => void }) {
   return (
     <SubSheet open onClose={onClose} label="ログアウト" z="z-[70]" closeSelfOnly
-      footer={<SheetFooter><Button variant="danger" onClick={onLogout}>ログアウト</Button></SheetFooter>}>
+      footer={<SheetFooter><CancelButton onClick={onClose} /><Button variant="danger" onClick={onLogout}>ログアウト</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 leading-relaxed">{message}</p>
     </SubSheet>
   );
 }
 
-// 翻訳をオンにするときの確認（オフから自動・ボタンに変えるときだけ。ほかの確認画面と同じ SubSheet。× で閉じればオフのまま。2026-12-31 本人指示）
+// 翻訳をオンにするときの確認（オフから自動・ボタンに変えるときだけ。ほかの確認画面と同じ SubSheet。「キャンセル」・× で閉じればオフのまま。2026-12-31 本人指示）
 export function TranslateConfirm({ onEnable, onClose }: { onEnable: () => void; onClose: () => void }) {
   return (
     <SubSheet open onClose={onClose} label="翻訳" z="z-[70]" closeSelfOnly
-      footer={<SheetFooter><Button onClick={onEnable}>オンにする</Button></SheetFooter>}>
+      footer={<SheetFooter><CancelButton onClick={onClose} /><Button onClick={onEnable}>オンにする</Button></SheetFooter>}>
       <p className="text-sm text-fg-3 leading-relaxed">データはMicrosoftに送信されます</p>
     </SubSheet>
   );

@@ -181,7 +181,7 @@ export default function Home() {
 {state.sendConfirm && (
   <Sheet page z="z-[90]" label="送信エラー" onClose={() => actions.setSendConfirm(null)}>
     <SheetPage title="送信エラー" onClose={() => actions.setSendConfirm(null)}
-      footer={<SheetFooter><Button variant="ghost" onClick={() => actions.setSendConfirm(null)}>{state.sendConfirm.actionLabel === "送る" ? "送らない" : "再送しない"}</Button><Button onClick={() => { void state.sendConfirm?.resend(); }}>{state.sendConfirm.actionLabel || "再送する"}</Button></SheetFooter>}>
+      footer={<SheetFooter><Button variant="ghost" onClick={() => actions.setSendConfirm(null)}>キャンセル</Button><Button onClick={() => { void state.sendConfirm?.resend(); }}>{state.sendConfirm.actionLabel || "再送"}</Button></SheetFooter>}>
       <p className="text-sm text-fg-2 leading-relaxed">{state.sendConfirm.message}</p>
     </SheetPage>
   </Sheet>
@@ -197,7 +197,7 @@ export default function Home() {
           <SheetPage title={d.title ?? "確認"} onClose={dismiss}
             footer={
               <SheetFooter>
-                {d.cancelLabel && d.cancelLabel !== "やめる" && <Button variant="ghost" onClick={() => { close(); d.onCancel?.(); }}>{d.cancelLabel}</Button>}
+                <Button variant="ghost" onClick={() => { close(); d.onCancel?.(); }}>キャンセル</Button>
                 <Button onClick={() => { close(); d.onConfirm(); }}>{d.confirmLabel}</Button>
               </SheetFooter>
             }>

@@ -189,7 +189,6 @@ export function useCompose({
       title: "チャットを移動",
       message: `${partnerLabel(room)}が宛先にないので、このチャットからは送れません。${displayRecipientName(target)}のチャットに移動しますか？`,
       confirmLabel: "移動",
-      cancelLabel: "やめる",
       onConfirm: () => { void moveComposeTo(list); },
     });
   };

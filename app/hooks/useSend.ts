@@ -308,7 +308,7 @@ export function useSend({
     if (v.kind !== "askNew") { showErrorToast("送信の確認に失敗しました"); return false; }
     setSendConfirm({
       message: "この下書きは別の場所で削除されたか、送信済みです。新しいメールとして送りますか？",
-      actionLabel: "送る",
+      actionLabel: "送信",
       resend: async () => {
         setSendConfirm(null);
         setIsSending(true);
