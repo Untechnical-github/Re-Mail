@@ -6,7 +6,9 @@
 //   - action "respond"（既定）{ response, comment?, scope? }：自分の回答（accepted / declined / tentative）とメモを Google カレンダーに書き、主催者へ知らせる
 //        （sendUpdates=all）。予定が無ければ招待から作る（events.import）。scope "instance" は繰り返しの予定のカードの回だけ（例外の回を作る）
 //   - action "propose" { proposal: { start, end }, response?, comment?, scope? }：別日時の提案。回答があれば先に書き、主催者へ COUNTER のメールを送る（Gmail で送信。送り直さない）
-//   - action "applyProposal"：提案（COUNTER）のメールの日時に、自分が主催者の予定を変えて知らせる（sendUpdates=all）
+//   - action "applyProposal" { scope? }：提案（COUNTER）のメールの日時に、自分が主催者の予定を変えて知らせる（sendUpdates=all）。
+//        繰り返し全体への提案は scope が要る（"instance" はカードの回だけ、"all" は全体。付けなければ変えない）
+//   - action "declineProposal"：提案を断る。提案した人へ DECLINECOUNTER のメールを返信として送る（予定は変えない。送り直さない）
 //   - action "add"：ただの予定の .ics（PUBLISH）を自分のカレンダーに入れる（events.import。主催者・出席者は付けず、誰にも知らせない）
 // 予定・本文はどこにも保存せず、ログにも出さない（safeLog には処理名と HTTP ステータス・理由コードだけ）。書き込みは送り直さない
 import { NextResponse } from "next/server";
@@ -18,12 +20,12 @@ import { gmailErrorReason } from "../../lib/sendVerify";
 import { classifyPeopleFailure } from "../../lib/contactGroups";
 import { decodeBase64Url, getHeader, invitePartsOf, type GmailMessage } from "../../lib/messageParse";
 import { ICS_LIMITS, canLookUp, checksConflicts, originalStartOf, parseInvite, type IcsTime, type InviteResponse, type ParsedInvite } from "../../lib/calendarInvite";
-import { buildCounterIcs, buildCounterMime, counterSubject, counterText, replyReferences } from "../../lib/calendarCounter";
+import { buildCounterIcs, buildCounterMime, buildDeclineCounterIcs, counterSubject, counterText, declineCounterSubject, replyReferences } from "../../lib/calendarCounter";
 import { buildGmailUploadBody } from "../../lib/mime";
 import { classifySendStatus, isValidMessageId, makeMessageId } from "../../lib/sendVerify";
 import {
   CALENDAR_EVENT_FIELDS, CALENDAR_LIST_FIELDS, CONFLICT_LIST_FIELDS, CONFLICT_MAX, attendeesWithResponse, conflictWindow, conflictsOf, eventState, importIncludesSelf,
-  icsTimeOf, isGmailMessageId, isInviteResponse, parseCalendarEvent, parseCalendarEvents, parseProposal, parseRecurrenceParam, pickEvent, proposalPatch, selfAttendee,
+  icsTimeOf, isGmailMessageId, isInviteResponse, parseCalendarEvent, parseCalendarEvents, parseProposal, parseRecurrenceParam, pickEvent, proposalPatch, selfAttendee, seriesProposalPatch,
   type CalendarEvent, type InviteState,
 } from "../../lib/calendarEvents";
 
@@ -173,7 +175,7 @@ async function writeResponse(headers: HeadersInit, target: CalendarEvent, accoun
   return parseCalendarEvent(await res.json()) || NextResponse.json({ error: "FAILED" }, { status: 502 });
 }
 
-// 提案のメールを送る。送り直さない（429 は送られていないので失敗、結果が分からなければ送信済みを Message-ID で確かめる）
+// 提案・提案の拒否のメールを送る。送り直さない（429 は送られていないので失敗、結果が分からなければ送信済みを Message-ID で確かめる）
 async function sendCounter(token: string, raw: string, messageId: string, threadId: string | undefined): Promise<"ok" | "unauthorized" | "failed" | "unconfirmed"> {
   const upload = buildGmailUploadBody([raw], threadId);
   let res: Response | undefined;
@@ -215,7 +217,7 @@ export async function POST(request: Request) {
   const comment = body.comment === undefined ? undefined : typeof body.comment === "string" && body.comment.length <= ICS_LIMITS.comment ? body.comment.trim() : null;
   const scope = body.scope ?? "all";
   const proposal = action === "propose" ? parseProposal(body.proposal) : undefined;
-  if (!isGmailMessageId(messageId) || (action !== "respond" && action !== "propose" && action !== "applyProposal" && action !== "add")
+  if (!isGmailMessageId(messageId) || (action !== "respond" && action !== "propose" && action !== "applyProposal" && action !== "declineProposal" && action !== "add")
     || (action === "respond" && !isInviteResponse(response)) || (response !== undefined && !isInviteResponse(response))
     || comment === null || (scope !== "all" && scope !== "instance") || proposal === null) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const got = await sessionToken(typeof body.accountEmail === "string" ? body.accountEmail : null);
@@ -234,17 +236,58 @@ export async function POST(request: Request) {
       return NextResponse.json({ state: eventState(ev, got.account) });
     }
 
-    // 提案の日時に、自分が主催者の予定を変える。繰り返し全体を動かす提案（RECURRENCE-ID の無い繰り返しの予定）は変えない
+    // 提案の日時に、自分が主催者の予定を変える。繰り返し全体への提案（RECURRENCE-ID の無い繰り返しの予定）は、
+    // 選んだ範囲（この予定のみ・すべての予定）だけ。選んでいなければ変えない（誤って全体を動かさない）
     if (action === "applyProposal") {
       if (inv.method !== "COUNTER" || !canLookUp(inv)) return NextResponse.json({ error: "NOT_ANSWERABLE" }, { status: 400 });
       const ev = await findEvent(headers, inv.uid, inv.recurrenceId);
       if (!ev) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
       if (!ev.organizer?.self) return NextResponse.json({ error: "NOT_ORGANIZER" }, { status: 409 });
-      const patch = proposalPatch(ev, inv.start, inv.end);
+      const series = !!ev.recurrence?.length;
+      if (series && body.scope === undefined) return NextResponse.json({ error: "NOT_APPLICABLE" }, { status: 400 });
+      const target = series && scope === "instance" ? await firstInstance(headers, ev) : ev;
+      if (!target) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+      const patch = series && scope === "all" ? seriesProposalPatch(ev, inv.start, inv.end) : proposalPatch(target, inv.start, inv.end);
       if (!patch) return NextResponse.json({ error: "NOT_APPLICABLE" }, { status: 400 });
-      const res = await fetch(`${CAL}/${encodeURIComponent(ev.id)}?sendUpdates=all&fields=${encodeURIComponent(CALENDAR_EVENT_FIELDS)}`, { method: "PATCH", headers, body: JSON.stringify(patch) });
+      const res = await fetch(`${CAL}/${encodeURIComponent(target.id)}?sendUpdates=all&fields=${encodeURIComponent(CALENDAR_EVENT_FIELDS)}`, { method: "PATCH", headers, body: JSON.stringify(patch) });
       if (!res.ok) throw await failure("calendar.events.patch", res);
-      return NextResponse.json({ state: eventState(parseCalendarEvent(await res.json()) || undefined, got.account) });
+      const written = parseCalendarEvent(await res.json()) || undefined;
+      // この予定のみ：カードの状態は全体（元の予定）のまま、承諾済みの印を付ける
+      if (target !== ev) return NextResponse.json({ state: { ...eventState(ev, got.account), applied: true } });
+      return NextResponse.json({ state: eventState(written, got.account) });
+    }
+
+    // 提案を断る：提案した人へ DECLINECOUNTER を返信として送る（予定は変えない）
+    if (action === "declineProposal") {
+      if (inv.method !== "COUNTER" || !canLookUp(inv) || !inv.reply?.email) return NextResponse.json({ error: "NOT_ANSWERABLE" }, { status: 400 });
+      const ev = await findEvent(headers, inv.uid, inv.recurrenceId);
+      if (!ev) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+      if (!ev.organizer?.self) return NextResponse.json({ error: "NOT_ORGANIZER" }, { status: 409 });
+      const state = eventState(ev, got.account);
+      const ics = buildDeclineCounterIcs({
+        uid: inv.uid, sequence: ev.sequence ?? inv.sequence, recurrenceId: inv.recurrenceId, summary: ev.summary ?? inv.summary,
+        organizer: { name: typeof ev.organizer.displayName === "string" ? ev.organizer.displayName : "", email: got.account },
+        attendee: { name: inv.reply.name, email: inv.reply.email }, start: state.start, end: state.end, now: Date.now(),
+      });
+      if (!ics) return NextResponse.json({ error: "NOT_ANSWERABLE" }, { status: 400 });
+      const tz = typeof body.timeZone === "string" && body.timeZone.length <= 64 ? body.timeZone : undefined;
+      let subject: string, text: string;
+      try {
+        subject = declineCounterSubject(inv.summary, inv.start, inv.end, tz);
+        text = counterText(inv.summary, inv.start, inv.end, "", tz);
+      } catch {
+        return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+      }
+      const outId = makeMessageId(crypto.getRandomValues(new Uint8Array(24)));
+      const meta = parsed.meta;
+      const inReplyTo = isValidMessageId(meta.messageIdHeader) ? meta.messageIdHeader : undefined;
+      const to = inv.reply.name ? `"${inv.reply.name.replace(/["\\]/g, "")}" <${inv.reply.email}>` : inv.reply.email;
+      const raw = buildCounterMime({ to, subject, messageId: outId, ics, text, method: "DECLINECOUNTER", ...(inReplyTo ? { inReplyTo, references: replyReferences(meta.references, inReplyTo) } : {}) });
+      const sent = await sendCounter(got.token, raw, outId, meta.threadId);
+      if (sent === "unauthorized") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      if (sent === "failed") return NextResponse.json({ error: "PROPOSAL_FAILED", state }, { status: 502 });
+      if (sent === "unconfirmed") return NextResponse.json({ error: "SEND_UNCONFIRMED", state }, { status: 502 });
+      return NextResponse.json({ state, declined: true });
     }
 
     if (!inv.answerable) return NextResponse.json({ error: "NOT_ANSWERABLE" }, { status: 400 });

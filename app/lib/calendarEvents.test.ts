@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   CONFLICT_MAX, attendeesWithResponse, conflictWindow, conflictsOf, eventState, guestsOfEvent, icsTimeOf, importIncludesSelf, isGmailMessageId, isInviteResponse,
-  parseCalendarEvents, parseProposal, parseRecurrenceParam, pickEvent, proposalApplied, proposalPatch, readInviteState, type CalendarEvent,
+  parseCalendarEvents, parseProposal, parseRecurrenceParam, pickEvent, proposalApplied, proposalPatch, readInviteState, seriesProposalPatch, shiftRecurrenceLine, type CalendarEvent,
 } from "./calendarEvents";
 import { ICS_LIMITS } from "./calendarInvite";
 
@@ -39,7 +39,7 @@ describe("回答の状態", () => {
     expect(eventState(ev(), ME)).toEqual({
       found: true, invited: true, response: "needsAction", sequence: 2, comment: "残す", guestTotal: 3, guests: [
         { name: "", email: "organizer@example.com", status: "accepted", organizer: true },
-        { name: "", email: "User@Example.com", status: "needsAction" },
+        { name: "", email: "User@Example.com", status: "needsAction", comment: "残す" },
         { name: "", email: "other@example.com", status: "declined" },
       ],
     });
@@ -109,6 +109,13 @@ describe("ゲスト", () => {
     const many = ev({ attendees: Array.from({ length: ICS_LIMITS.guests + 3 }, (_, i) => ({ email: `g${i}@example.com` })) });
     expect(guestsOfEvent(many).guests).toHaveLength(ICS_LIMITS.guests);
     expect(guestsOfEvent(many).total).toBe(ICS_LIMITS.guests + 3);
+  });
+  it("各自の回答のメモ（上限で切る。空白だけは無し）", () => {
+    const g = guestsOfEvent(ev({ attendees: [{ email: "a@example.com", comment: " 遅れます " }, { email: "b@example.com", comment: "  " }, { email: "c@example.com", comment: "x".repeat(ICS_LIMITS.comment + 5) }] }));
+    expect(g.guests[0].comment).toBe("遅れます");
+    expect(g.guests[1].comment).toBeUndefined();
+    expect(g.guests[2].comment).toHaveLength(ICS_LIMITS.comment);
+    expect(readInviteState({ found: true, guests: [{ email: "a@example.com", comment: "メモ" }] })!.guests![0].comment).toBe("メモ");
   });
   it("主催者が出席者にいなければ先に足す", () => {
     const g = guestsOfEvent(ev({ organizer: { email: "x@example.com", displayName: "X" }, attendees: [{ email: "a@example.com" }] }));
@@ -185,9 +192,47 @@ describe("別日時の提案", () => {
     expect(proposalPatch(ev({ recurrence: ["RRULE:FREQ=DAILY"] }), s, e)).toBeNull();
     expect(proposalPatch(ev(), { kind: "floating", local: "2027-01-06T10:00:00" }, e)).toBeNull();
   });
-  it("承諾済み（カレンダーの予定が提案の日時）", () => {
+  it("承諾済み（カレンダーの予定が提案の日時。この予定のみの承諾は applied）", () => {
     expect(proposalApplied({ found: true, invited: false, start: s, end: e }, s, e)).toBe(true);
+    expect(proposalApplied(readInviteState({ found: true, applied: true }), s, e)).toBe(true);
     expect(proposalApplied({ found: true, invited: false, start: s, end: { ...e, ms: e.ms + 1 } }, s, e)).toBe(false);
     expect(proposalApplied(undefined, s, e)).toBe(false);
+  });
+});
+
+describe("繰り返し全体を動かす承諾", () => {
+  // 火曜 10:00（東京）の毎週の予定を、水曜 11:00 に
+  const master = ev({ start: { dateTime: "2027-01-05T10:00:00+09:00", timeZone: "Asia/Tokyo" }, end: { dateTime: "2027-01-05T11:00:00+09:00", timeZone: "Asia/Tokyo" },
+    recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=TU;UNTIL=20271231T000000Z", "EXDATE;TZID=Asia/Tokyo:20270112T100000", "EXDATE:20270119T010000Z"] });
+  const s = { kind: "utc" as const, ms: Date.UTC(2027, 0, 6, 2) }, e = { kind: "utc" as const, ms: Date.UTC(2027, 0, 6, 3) };
+  it("日時と曜日の規則・除いた回を同じだけずらす（時刻帯はその予定のまま）", () => {
+    expect(seriesProposalPatch(master, s, e)).toEqual({
+      start: { dateTime: "2027-01-06T02:00:00Z", timeZone: "Asia/Tokyo" }, end: { dateTime: "2027-01-06T03:00:00Z", timeZone: "Asia/Tokyo" },
+      recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20271231T000000Z", "EXDATE;TZID=Asia/Tokyo:20270113T110000", "EXDATE:20270120T020000Z"],
+    });
+  });
+  it("終日の繰り返し。繰り返しでなければふつうの承諾", () => {
+    const allDay = ev({ start: { date: "2027-01-31" }, end: { date: "2027-02-01" }, recurrence: ["RRULE:FREQ=MONTHLY;BYMONTHDAY=31", "EXDATE;VALUE=DATE:20270331"] });
+    expect(seriesProposalPatch(allDay, { kind: "date", date: "2027-01-30" }, { kind: "date", date: "2027-01-31" })).toEqual({
+      start: { date: "2027-01-30" }, end: { date: "2027-01-31" }, recurrence: ["RRULE:FREQ=MONTHLY;BYMONTHDAY=30", "EXDATE;VALUE=DATE:20270330"],
+    });
+    expect(seriesProposalPatch(ev(), s, e)).toEqual(proposalPatch(ev(), s, e));
+  });
+  it("ずらし方の決まらない規則・時刻帯の無い予定・種類の違う日時は null", () => {
+    expect(seriesProposalPatch({ ...master, recurrence: ["RRULE:FREQ=YEARLY;BYYEARDAY=5"] }, s, e)).toBeNull();
+    expect(seriesProposalPatch({ ...master, recurrence: ["RRULE:FREQ=MONTHLY;BYMONTHDAY=-1"] }, s, e)).toBeNull();
+    expect(seriesProposalPatch({ ...master, start: { dateTime: "2027-01-05T01:00:00Z" } }, s, e)).toBeNull();
+    expect(seriesProposalPatch(master, { kind: "date", date: "2027-01-06" }, { kind: "date", date: "2027-01-07" })).toBeNull();
+  });
+  it("1行のずらし方（日付が同じなら規則はそのまま、序数付きの曜日・境界の日付）", () => {
+    expect(shiftRecurrenceLine("RRULE:FREQ=WEEKLY;BYDAY=MO,FR", 0, 3_600_000, 3_600_000)).toBe("RRULE:FREQ=WEEKLY;BYDAY=MO,FR");
+    expect(shiftRecurrenceLine("RRULE:FREQ=MONTHLY;BYDAY=2SA", 1, 0, 0)).toBe("RRULE:FREQ=MONTHLY;BYDAY=2SU");
+    expect(shiftRecurrenceLine("RRULE:FREQ=WEEKLY;BYDAY=SU", -1, 0, 0)).toBe("RRULE:FREQ=WEEKLY;BYDAY=SA");
+    expect(shiftRecurrenceLine("RRULE:FREQ=MONTHLY;BYMONTHDAY=31", 1, 0, 0)).toBeNull();
+    expect(shiftRecurrenceLine("RRULE:FREQ=MONTHLY;BYMONTHDAY=1", -1, 0, 0)).toBeNull();
+    expect(shiftRecurrenceLine("RDATE;VALUE=PERIOD:20270101T000000Z/PT1H", 0, 0, 0)).toBeNull();
+    expect(shiftRecurrenceLine("EXDATE:bogus", 0, 0, 0)).toBeNull();
+    expect(shiftRecurrenceLine("NOCOLON", 0, 0, 0)).toBeNull();
+    expect(shiftRecurrenceLine(`EXDATE:${"20270101,".repeat(300)}20270101`, 1, 0, 0)).toBeNull();
   });
 });

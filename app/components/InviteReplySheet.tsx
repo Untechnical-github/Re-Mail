@@ -1,5 +1,5 @@
 // 予定のカードの「その他の返信」（README §13.20。2026-12-31）。Gmail の返信のオプションと同じく、回答（はい・いいえ・未定）に
-// メモを付ける・繰り返しの予定で「この予定のみ」に回答する・新しい時間を提案する、を1枚で送る。
+// メモを付ける・繰り返しの予定で「この予定のみ」に回答する・新しい時間を提案する（終日の予定は開始日・終了日）、を1枚で送る。
 // 送れなかったときはシートを閉じず、入力を残す（失敗はトーストで知らせる。useCalendarInvites.ts）
 import { useState } from "react";
 import { ICS_LIMITS, type CalendarInvite, type IcsTime, type InviteResponse } from "../lib/calendarInvite";
@@ -23,6 +23,8 @@ function timeOptions(extra: string[]): { value: string; label: string }[] {
   for (const t of extra) set.add(t);
   return [...set].sort().map(v => ({ value: v, label: v }));
 }
+// 終日の日付を days 日ずらす（"YYYY-MM-DD"）
+const shiftDate = (date: string, days: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const toIso = (date: string, time: string): string | null => {
   const ms = new Date(`${date}T${time}:00`).getTime();
   return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
@@ -39,17 +41,21 @@ export function InviteReplySheet({ invite, state, onClose, onSend }: {
   // 提案の初めの値は今の日時（カレンダーの予定があればその日時）
   const base: { start: IcsTime; end: IcsTime } = state?.start && state.end && !invite.recurrenceId ? { start: state.start, end: state.end } : invite;
   const startMs = base.start.kind === "utc" ? base.start.ms : 0, endMs = base.end.kind === "utc" ? base.end.ms : 0;
-  const [date, setDate] = useState(startMs ? localDate(startMs) : "");
+  const allDay = base.start.kind === "date" && base.end.kind === "date";
+  const [date, setDate] = useState(startMs ? localDate(startMs) : base.start.kind === "date" ? base.start.date : "");
+  // 終日の終わりの日（含む。Google の終わりは次の日なので1日戻す）
+  const [endDate, setEndDate] = useState(base.end.kind === "date" ? shiftDate(base.end.date, -1) : "");
   const [from, setFrom] = useState(startMs ? localTime(startMs) : "09:00");
   const [to, setTo] = useState(endMs ? localTime(endMs) : "10:00");
   const [sending, setSending] = useState(false);
 
-  // 新しい時間を提案できるのは時刻の決まった予定だけ（主催者のアドレスが要る）
-  const canPropose = base.start.kind === "utc" && base.end.kind === "utc" && !!invite.organizer.email;
+  // 新しい時間を提案できるのは時刻の決まった予定と終日の予定（主催者のアドレスが要る。時刻帯の分からない時刻は除く）
+  const canPropose = (allDay || (base.start.kind === "utc" && base.end.kind === "utc")) && !!invite.organizer.email;
   // 「この予定のみ」は、カレンダーにある繰り返しの予定（1回だけの招待はもともとその回）
   const canScope = !!invite.repeat && !invite.recurrenceId && !!state?.found && !!state.recurring;
-  const startIso = propose && date ? toIso(date, from) : null, endIso = propose && date ? toIso(date, to) : null;
-  const proposalOk = !propose || (!!startIso && !!endIso && Date.parse(endIso) > Date.parse(startIso));
+  const startIso = !propose || !date ? null : allDay ? date : toIso(date, from);
+  const endIso = !propose || !date ? null : allDay ? (endDate && endDate >= date ? shiftDate(endDate, 1) : null) : toIso(date, to);
+  const proposalOk = !propose || (!!startIso && !!endIso && (allDay ? endIso > startIso : Date.parse(endIso) > Date.parse(startIso)));
   const canSend = !sending && proposalOk && (!!response || propose);
 
   const send = async () => {
@@ -88,7 +94,19 @@ export function InviteReplySheet({ invite, state, onClose, onSend }: {
             <textarea id="invite-reply-note" className={FIELD_AREA} rows={3} maxLength={ICS_LIMITS.comment} value={comment} onChange={(e) => setComment(e.target.value)} />
           </div>
           {canPropose && <ToggleCard title="新しい時間を提案" checked={propose} onChange={setPropose} />}
-          {canPropose && propose && (
+          {canPropose && propose && allDay && (
+            <div className="space-y-2">
+              <div>
+                <div className={`${ROW_TITLE} mb-2`}>開始日</div>
+                <DatePicker label="開始日" value={date} onChange={(v) => { if (endDate && v > endDate) setEndDate(v); setDate(v); }} />
+              </div>
+              <div>
+                <div className={`${ROW_TITLE} mb-2`}>終了日</div>
+                <DatePicker label="終了日" value={endDate} min={date || undefined} onChange={setEndDate} />
+              </div>
+            </div>
+          )}
+          {canPropose && propose && !allDay && (
             <div className="space-y-2">
               <div>
                 <div className={`${ROW_TITLE} mb-2`}>日付</div>

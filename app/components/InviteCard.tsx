@@ -1,14 +1,15 @@
 // 招待メールの予定のカード（README §13.20。2026-12-31）。Gmail と同じく本文の上（吹き出しの中・メールのモーダルの中）に、
 // タイトル・日時・場所・主催者と「はい」「いいえ」「未定」「その他の返信」（メモ・この予定のみ・新しい時間を提案。InviteReplySheet.tsx）を出す。
-// 中止（CANCEL）は「中止」、返事のメール（REPLY）は返事をした人とその返事・メモ、提案（COUNTER）は提案の日時と、主催者なら「承諾」、
-// ただの予定の .ics（PUBLISH）は「カレンダーに追加」。ゲスト（主催者を先に、各自の回答）と、その時間帯のほかの予定（重なり）も出す。
+// 中止（CANCEL）は「中止」、返事のメール（REPLY）は返事をした人とその返事・メモ、提案（COUNTER）は提案の日時と、主催者なら「承諾」「拒否」
+// （繰り返し全体への提案の承諾は Google カレンダーと同じく「この予定」「すべての予定」を選ぶ）、
+// ただの予定の .ics（PUBLISH）は「カレンダーに追加」。ゲスト（主催者を先に、各自の回答とメモ）と、その時間帯のほかの予定（重なり）も出す。
 // 回答の状態・ゲスト・重なりはカードが画面に入ったときだけ Google カレンダーから読む（useCalendarInvites.ts）
 import { useEffect, useRef, useState } from "react";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
 import { canLookUp, inviteWhenText, timeRangeText, type CalendarInvite, type InviteGuest, type InviteResponse, type InviteStatus } from "../lib/calendarInvite";
 import { fileInviteKey, inviteStateKey } from "../hooks/useCalendarInvites";
-import { Button, ChevronDown, IconButton, LoadFailed, segmentClass } from "./kit";
+import { Button, ChevronDown, IconButton, LoadFailed, RadioGroup, Sheet, SheetFooter, SheetPage, segmentClass } from "./kit";
 import { InviteReplySheet } from "./InviteReplySheet";
 import { proposalApplied } from "../lib/calendarEvents";
 import { CALENDAR_UNAVAILABLE } from "../lib/noticeText";
@@ -38,17 +39,35 @@ function GuestList({ guests, total }: { guests: InviteGuest[]; total: number }) 
       {open && (
         <ul className="mt-1 space-y-1">
           {guests.map(g => (
-            <li key={g.email} className="flex items-center gap-2 text-sm">
-              <span className={`w-4 flex-shrink-0 text-center font-bold ${STATUS_MARK[g.status].className}`} aria-label={REPLY_LABEL[g.status]}>{STATUS_MARK[g.status].mark}</span>
-              <span className="flex-1 min-w-0 truncate text-fg-2" title={g.email}>{g.name || g.email}</span>
-              {g.organizer && <span className="flex-shrink-0 text-xs text-faint">主催者</span>}
-              {g.optional && <span className="flex-shrink-0 text-xs text-faint">任意</span>}
+            <li key={g.email} className="text-sm">
+              <div className="flex items-center gap-2">
+                <span className={`w-4 flex-shrink-0 text-center font-bold ${STATUS_MARK[g.status].className}`} aria-label={REPLY_LABEL[g.status]}>{STATUS_MARK[g.status].mark}</span>
+                <span className="flex-1 min-w-0 truncate text-fg-2" title={g.email}>{g.name || g.email}</span>
+                {g.organizer && <span className="flex-shrink-0 text-xs text-faint">主催者</span>}
+                {g.optional && <span className="flex-shrink-0 text-xs text-faint">任意</span>}
+              </div>
+              {g.comment && <div className="pl-6 text-xs text-fg-3 whitespace-pre-wrap break-words">{g.comment}</div>}
             </li>
           ))}
           {total > guests.length && <li className="text-xs text-faint pl-6">ほか {total - guests.length}人</li>}
         </ul>
       )}
     </div>
+  );
+}
+
+// 繰り返しの予定の全体への提案を承諾する範囲（Google カレンダーの「繰り返しの予定の変更」と同じ。初めは「この予定」。
+// カードの回は最初の回なので「これ以降のすべての予定」は「すべての予定」と同じになり、出さない）
+function ApplyScopeSheet({ onClose, onOk }: { onClose: () => void; onOk: (scope: "all" | "instance") => void }) {
+  const [scope, setScope] = useState<"all" | "instance">("instance");
+  return (
+    <Sheet open portal page onClose={onClose} label="繰り返しの予定の変更" z="z-[70]">
+      <SheetPage title="繰り返しの予定の変更" onClose={onClose}
+        footer={<SheetFooter><Button variant="secondary" onClick={onClose}>キャンセル</Button><Button onClick={() => onOk(scope)}>OK</Button></SheetFooter>}>
+        <RadioGroup label="繰り返しの予定の変更" value={scope} onChange={setScope}
+          options={[{ value: "instance", label: "この予定" }, { value: "all", label: "すべての予定" }]} />
+      </SheetPage>
+    </Sheet>
   );
 }
 
@@ -61,6 +80,7 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
   const needsLoad = email.invite === "file" || (!!invite && canLookUp(invite) && (!mine || invite.method !== "COUNTER"));
   const { loadInviteState } = app.actions;
   const [replyOpen, setReplyOpen] = useState(false);
+  const [scopeOpen, setScopeOpen] = useState(false);
 
   // 画面に入ったときだけ読む（トークに招待が並んでいても、見ていないものは読まない）
   useEffect(() => {
@@ -92,9 +112,11 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
   const loaded = st?.status === "ok" && !!state;
   // ただの予定（PUBLISH）：「カレンダーに追加」。入っていれば「追加済み」
   const showAdd = invite.method === "PUBLISH" && !invite.cancelled && invite.importable;
-  // 提案（COUNTER）：自分が主催者の予定なら「承諾」で提案の日時に変える（繰り返し全体を動かす提案は除く）。済んでいれば「承諾済み」
-  const showApply = invite.method === "COUNTER" && !mine && loaded && !!state?.found && !!state.organizer && !(state.recurring && !invite.recurrenceId);
+  // 提案（COUNTER）：自分が主催者の予定なら「承諾」で提案の日時に変え、「拒否」で提案した人へ断りのメールを送る。済んでいれば「承諾済み」「拒否済み」。
+  // 繰り返し全体への提案の承諾は、範囲（この予定・すべての予定）を選んでから
+  const showApply = invite.method === "COUNTER" && !mine && loaded && !!state?.found && !!state.organizer;
   const applied = showApply && proposalApplied(state, invite.start, invite.end);
+  const seriesProposal = showApply && !!state?.recurring && !invite.recurrenceId;
   const showActions = showAnswers || showAdd || (invite.method === "COUNTER" && !mine);
   const outdated = !!state?.found && typeof state.sequence === "number" && state.sequence > invite.sequence;
   // ゲストはカレンダーの今の回答（読めるまでは招待のメールに書かれたもの）
@@ -148,13 +170,18 @@ export function InviteCard({ app, email, account, mine = false, className = "" }
         </div>
       )}
       {showApply && (
-        <div className="mt-2">
+        <div className="flex gap-2 mt-2">
           <Button size="sm" variant="secondary" disabled={applied || !!st?.busy}
-            onClick={(e) => { e.stopPropagation(); void app.actions.applyProposal(account, email, invite); }}>
+            onClick={(e) => { e.stopPropagation(); if (seriesProposal) setScopeOpen(true); else void app.actions.applyProposal(account, email, invite); }}>
             {applied ? "承諾済み" : "承諾"}
+          </Button>
+          <Button size="sm" variant="secondary" disabled={applied || !!st?.declined || !!st?.busy}
+            onClick={(e) => { e.stopPropagation(); void app.actions.declineProposal(account, email, invite); }}>
+            {st?.declined ? "拒否済み" : "拒否"}
           </Button>
         </div>
       )}
+      {scopeOpen && <ApplyScopeSheet onClose={() => setScopeOpen(false)} onOk={(scope) => { setScopeOpen(false); void app.actions.applyProposal(account, email, invite, scope); }} />}
       {showActions && st?.status === "error" && !state && <LoadFailed target={showAnswers ? "出欠" : "予定"} className="mt-1" onRetry={() => { void loadInviteState(account, email, true); }} />}
       {showActions && st?.status === "apiDisabled" && <div className="text-xs text-faint mt-1">{CALENDAR_UNAVAILABLE}</div>}
       {replyOpen && (

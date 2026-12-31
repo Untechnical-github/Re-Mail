@@ -1,7 +1,7 @@
 // 予定のカードの回答（Google Calendar API の予定）の純粋な判定。/api/calendar が使う（README §9.12・§13.20。2026-12-31）。
 // 予定は iCalUID で探す（Gmail・Google カレンダーが自動で入れた予定もこれで見つかるので、二重に作らない）。
 // 繰り返しの1回だけの招待は、その回（originalStartTime が RECURRENCE-ID と同じもの）を探す
-import { ICS_LIMITS, readGuests, readIcsTime, sameInstance, type IcsTime, type InviteGuest, type InviteResponse, type InviteStatus } from "./calendarInvite";
+import { ICS_LIMITS, readGuests, readIcsTime, sameInstance, wallClockMs, type IcsTime, type InviteGuest, type InviteResponse, type InviteStatus } from "./calendarInvite";
 
 export type CalendarAttendee = {
   email?: string; displayName?: string; self?: boolean; responseStatus?: string; organizer?: boolean; optional?: boolean; resource?: boolean; comment?: string;
@@ -29,10 +29,10 @@ export type InviteConflict = { summary: string; start: IcsTime; end: IcsTime };
 // カードに返す回答の状態。found：カレンダーに予定がある、invited：自分が出席者にいる（主催者が自分なら false）、organizer：自分が主催者、
 // sequence：カレンダーの予定の版（招待より新しければ、このメールの内容は古い）、comment：自分の回答のメモ、
 // guests：カレンダーのゲストとその回答（招待のメールより新しい）、start・end：カレンダーの予定の日時、recurring：繰り返しの予定、
-// conflicts：その時間帯のほかの予定（調べたときだけ）
+// conflicts：その時間帯のほかの予定（調べたときだけ）、applied：提案をこの予定のみに承諾した（承諾の応答だけ）
 export type InviteState = {
   found: boolean; invited: boolean; organizer?: boolean; response?: InviteStatus; comment?: string; sequence?: number;
-  guests?: InviteGuest[]; guestTotal?: number; start?: IcsTime; end?: IcsTime; recurring?: boolean; conflicts?: InviteConflict[];
+  guests?: InviteGuest[]; guestTotal?: number; start?: IcsTime; end?: IcsTime; recurring?: boolean; conflicts?: InviteConflict[]; applied?: boolean;
 };
 
 const EVENT_FIELDS = "id,iCalUID,status,summary,start,end,recurrence,sequence,recurringEventId,originalStartTime,attendees(email,displayName,self,responseStatus,organizer,optional,resource,comment),organizer(email,displayName,self)";
@@ -86,7 +86,7 @@ export function icsTimeOf(t: CalendarTime | undefined): IcsTime | null {
 
 const text = (v: unknown, max: number = ICS_LIMITS.text): string => (typeof v === "string" ? v.slice(0, max) : "");
 
-// カレンダーのゲスト（Gmail のカードと同じく主催者を先に。設備は除く）。上限を超えた分は数だけ
+// カレンダーのゲスト（Gmail のカードと同じく主催者を先に。設備は除く）と各自の回答のメモ。上限を超えた分は数だけ
 export function guestsOfEvent(ev: CalendarEvent): { guests: InviteGuest[]; total: number } {
   const list = (ev.attendees || []).filter(a => !a.resource && text(a.email, 320).includes("@"));
   const orgEmail = text(ev.organizer?.email, 320).toLowerCase();
@@ -95,6 +95,7 @@ export function guestsOfEvent(ev: CalendarEvent): { guests: InviteGuest[]; total
   const guests = sorted.slice(0, ICS_LIMITS.guests).map((a): InviteGuest => ({
     name: text(a.displayName).trim(), email: text(a.email, 320), status: isStatus(a.responseStatus) ? a.responseStatus : "needsAction",
     ...(isOrg(a) ? { organizer: true as const } : {}), ...(a.optional ? { optional: true as const } : {}),
+    ...(text(a.comment, ICS_LIMITS.comment).trim() ? { comment: text(a.comment, ICS_LIMITS.comment).trim() } : {}),
   }));
   // 主催者が出席者にいない予定（Google で作った予定はふつう主催者も出席者に入る）は、主催者を先に足す
   if (orgEmail && !guests.some(g => g.organizer) && ev.organizer?.email) {
@@ -194,6 +195,7 @@ export function readInviteState(v: unknown): InviteState | undefined {
   const start = readIcsTime(o.start), end = readIcsTime(o.end);
   if (start && end) { st.start = start; st.end = end; }
   if (o.recurring === true) st.recurring = true;
+  if (o.applied === true) st.applied = true;
   if (Array.isArray(o.conflicts)) {
     st.conflicts = o.conflicts.slice(0, CONFLICT_MAX).flatMap((c): InviteConflict[] => {
       const x = c as Record<string, unknown> | null;
@@ -227,8 +229,88 @@ export function proposalPatch(ev: CalendarEvent, start: IcsTime, end: IcsTime): 
   return { start: t(start.ms), end: t(end.ms) };
 }
 
+// 繰り返し全体を提案の日時に動かす patch（主催者が「すべての予定」で承諾したとき。Google カレンダーで全体の日時を変えるのと同じく、
+// 曜日・日付の規則〔BYDAY・BYMONTHDAY〕と除いた回・足した回〔EXDATE・RDATE〕も同じだけずらす）。繰り返しでなければ proposalPatch。
+// ずらし方の決まらない規則（BYYEARDAY・BYWEEKNO・月末からの日付・期間の RDATE）を日付ごと動かすときは null
+export function seriesProposalPatch(ev: CalendarEvent, start: IcsTime, end: IcsTime): { start: CalendarTime; end: CalendarTime; recurrence?: string[] } | null {
+  if (!ev.recurrence?.length) return proposalPatch(ev, start, end);
+  let oldWall: number, newWall: number, msDelta: number;
+  let times: { start: CalendarTime; end: CalendarTime };
+  if (start.kind === "date" && end.kind === "date" && ev.start?.date) {
+    oldWall = Date.parse(`${ev.start.date}T00:00:00Z`); newWall = Date.parse(`${start.date}T00:00:00Z`); msDelta = newWall - oldWall;
+    times = { start: { date: start.date }, end: { date: end.date } };
+  } else if (start.kind === "utc" && end.kind === "utc" && ev.start?.dateTime && ev.start.timeZone) {
+    const tz = ev.start.timeZone;
+    const oldMs = Date.parse(ev.start.dateTime);
+    if (!Number.isFinite(oldMs)) return null;
+    try { oldWall = wallClockMs(oldMs, tz); newWall = wallClockMs(start.ms, tz); } catch { return null; }
+    msDelta = start.ms - oldMs;
+    const t = (ms: number): CalendarTime => ({ dateTime: new Date(ms).toISOString().replace(/\.000Z$/, "Z"), timeZone: tz });
+    times = { start: t(start.ms), end: t(end.ms) };
+  } else return null;
+  if (!Number.isFinite(oldWall) || !Number.isFinite(newWall)) return null;
+  const dayDelta = Math.floor(newWall / 86_400_000) - Math.floor(oldWall / 86_400_000);
+  const recurrence: string[] = [];
+  for (const line of ev.recurrence.slice(0, 50)) {
+    const next = shiftRecurrenceLine(line, dayDelta, newWall - oldWall, msDelta);
+    if (next === null) return null;
+    recurrence.push(next);
+  }
+  return { ...times, recurrence };
+}
+
+const WEEKDAY_CODES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+const icsStamp = (ms: number, withTime: boolean, z: boolean) => {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, "0");
+  const date = `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}`;
+  return withTime ? `${date}T${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}${z ? "Z" : ""}` : date;
+};
+const stampMs = (v: string): number => Date.UTC(+v.slice(0, 4), +v.slice(4, 6) - 1, +v.slice(6, 8), v.length > 8 ? +v.slice(9, 11) : 0, v.length > 8 ? +v.slice(11, 13) : 0, v.length > 8 ? +v.slice(13, 15) : 0);
+
+// 繰り返しの1行（RRULE・EXDATE・RDATE）を、日付は dayDelta 日、壁時計の時刻は wallDelta、UTC の時刻は msDelta だけずらす。ずらせなければ null
+export function shiftRecurrenceLine(line: string, dayDelta: number, wallDelta: number, msDelta: number): string | null {
+  const colon = line.indexOf(":");
+  if (colon <= 0 || line.length > 2000) return null;
+  const head = line.slice(0, colon), value = line.slice(colon + 1);
+  const name = head.split(";")[0].toUpperCase();
+  if (name === "RRULE" || name === "EXRULE") {
+    if (!dayDelta) return line;
+    const parts = value.split(";").map(kv => {
+      const eq = kv.indexOf("=");
+      const k = kv.slice(0, eq).toUpperCase(), v = kv.slice(eq + 1);
+      if (k === "BYYEARDAY" || k === "BYWEEKNO") return null;
+      if (k === "BYDAY") {
+        const days = v.split(",").map(d => {
+          const m = /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/.exec(d.trim().toUpperCase());
+          return m ? `${m[1] || ""}${WEEKDAY_CODES[(((WEEKDAY_CODES.indexOf(m[2]) + dayDelta) % 7) + 7) % 7]}` : null;
+        });
+        return days.includes(null) ? null : `${k}=${days.join(",")}`;
+      }
+      if (k === "BYMONTHDAY") {
+        const days = v.split(",").map(d => { const n = /^\d{1,2}$/.test(d.trim()) ? +d + dayDelta : NaN; return n >= 1 && n <= 31 ? String(n) : null; });
+        return days.includes(null) ? null : `${k}=${days.join(",")}`;
+      }
+      return kv;
+    });
+    return parts.includes(null) ? null : `${head}:${parts.join(";")}`;
+  }
+  if (name === "EXDATE" || name === "RDATE") {
+    if (/;VALUE=PERIOD/i.test(head)) return null;
+    const out = value.split(",").slice(0, 500).map(v => {
+      const t = v.trim();
+      if (/^\d{8}$/.test(t)) return icsStamp(stampMs(t) + dayDelta * 86_400_000, false, false);
+      if (/^\d{8}T\d{6}$/.test(t)) return icsStamp(stampMs(t) + wallDelta, true, false);
+      if (/^\d{8}T\d{6}Z$/.test(t)) return icsStamp(stampMs(t) + msDelta, true, true);
+      return null;
+    });
+    return out.includes(null) ? null : `${head}:${out.join(",")}`;
+  }
+  return line;
+}
+
 // 提案の日時がカレンダーの予定に入っているか（承諾済み）
 export function proposalApplied(state: InviteState | undefined, start: IcsTime, end: IcsTime): boolean {
   const same = (a: IcsTime | undefined, b: IcsTime) => !!a && (a.kind === "utc" && b.kind === "utc" ? a.ms === b.ms : a.kind === "date" && b.kind === "date" ? a.date === b.date : false);
-  return !!state?.found && same(state.start, start) && same(state.end, end);
+  return !!state?.found && (state.applied === true || (same(state.start, start) && same(state.end, end)));
 }

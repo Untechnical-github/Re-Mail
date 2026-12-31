@@ -18,7 +18,8 @@ export const ICS_LIMITS = {
 
 // 招待の読み方の版。カードに出す項目を足したら上げる（端末の本文のキャッシュの、古い版で読んだ招待を使わず取り直す。mailBodyCache.ts）。
 // 2：ゲスト・返事のメモ・別日時の提案（COUNTER）・ただの予定の .ics（PUBLISH・METHOD なし）。2026-12-31
-export const INVITE_PARSE_VERSION = 2;
+// 3：ゲストごとの回答のメモ。2026-12-31
+export const INVITE_PARSE_VERSION = 3;
 
 export type InviteResponse = "accepted" | "declined" | "tentative";
 export type InviteStatus = InviteResponse | "needsAction";
@@ -26,8 +27,8 @@ export type InviteStatus = InviteResponse | "needsAction";
 // floating は時刻帯が分からず書かれたままの時刻（"YYYY-MM-DDTHH:MM:SS"。表示だけ）
 export type IcsTime = { kind: "date"; date: string } | { kind: "utc"; ms: number; tz?: string } | { kind: "floating"; local: string };
 export type InvitePerson = { name: string; email: string };
-// ゲスト（Gmail のカードのゲストの一覧と同じく、主催者を先に、会議室などの設備は除く）
-export type InviteGuest = InvitePerson & { status: InviteStatus; organizer?: true; optional?: true };
+// ゲスト（Gmail のカードのゲストの一覧と同じく、主催者を先に、会議室などの設備は除く）。comment はその人の回答のメモ
+export type InviteGuest = InvitePerson & { status: InviteStatus; organizer?: true; optional?: true; comment?: string };
 export type InviteMethod = "REQUEST" | "CANCEL" | "REPLY" | "COUNTER" | "PUBLISH";
 
 // カードに出す招待（本文と一緒に端末のキャッシュにも置く。mailBodyCache.ts）
@@ -227,7 +228,10 @@ function zoneOffset(tz: string, ms: number): number {
   return asUtc - Math.floor(ms / 1000) * 1000;
 }
 
-type Local = { y: number; m: number; d: number; hh: number; mm: number; ss: number };
+// その時刻帯の壁時計の時刻を UTC の形で表したミリ秒（日付・時刻の差を壁時計で数えるため）
+export const wallClockMs = (ms: number, tz: string): number => Math.floor(ms / 1000) * 1000 + zoneOffset(tz, ms);
+
+export type Local = { y: number; m: number; d: number; hh: number; mm: number; ss: number };
 const wall = (l: Local) => Date.UTC(l.y, l.m - 1, l.d, l.hh, l.mm, l.ss);
 
 // その時刻帯の壁時計の時刻 → UTC のミリ秒（夏時間の切り替えの前後も2回で合わせる）
@@ -421,7 +425,8 @@ function guestsOf(organizer: InvitePerson, attendees: Prop[]): { guests: InviteG
     if (!k || seen.has(k) || isResource(a)) continue;
     seen.add(k); total++;
     if (out.length >= ICS_LIMITS.guests) continue;
-    out.push({ ...p, status: statusOfProp(a), ...((a.params.ROLE || "").toUpperCase() === "OPT-PARTICIPANT" ? { optional: true as const } : {}) });
+    const comment = unescapeText(a.params["X-RESPONSE-COMMENT"] || "", ICS_LIMITS.comment).trim();
+    out.push({ ...p, status: statusOfProp(a), ...((a.params.ROLE || "").toUpperCase() === "OPT-PARTICIPANT" ? { optional: true as const } : {}), ...(comment ? { comment } : {}) });
   }
   return { guests: out, total };
 }
@@ -616,7 +621,8 @@ export function readGuests(v: unknown, total: unknown): { guests: InviteGuest[];
     if (!g || typeof g !== "object") return [];
     const x = g as Record<string, unknown>;
     const p = readPerson(g);
-    return p.email ? [{ ...p, status: readStatus(x.status), ...(x.organizer === true ? { organizer: true as const } : {}), ...(x.optional === true ? { optional: true as const } : {}) }] : [];
+    const comment = str(x.comment, ICS_LIMITS.comment);
+    return p.email ? [{ ...p, status: readStatus(x.status), ...(x.organizer === true ? { organizer: true as const } : {}), ...(x.optional === true ? { optional: true as const } : {}), ...(comment ? { comment } : {}) }] : [];
   });
   if (!guests.length) return null;
   return { guests, total: typeof total === "number" && Number.isInteger(total) && total >= guests.length ? Math.min(total, 100_000) : guests.length };

@@ -1,5 +1,5 @@
 // 招待メールの予定のカード（README §13.20。2026-12-31）。自分の回答（はい・いいえ・未定）・ゲスト・重なりを Google カレンダーから読み、押したら書く
-// （メモ・この予定のみ・新しい時間の提案・提案の承諾・ただの予定の追加も）。
+// （メモ・この予定のみ・新しい時間の提案・提案の承諾と拒否・ただの予定の追加も）。
 // 読むのはカードが画面に入ったときだけ（InviteCard.tsx）で、同じ予定（アカウント・UID・回）はページを読み直すまで読み直さない。
 // 値はメモリにだけ持つ（Google カレンダーが正。端末にも D1 にも置かない）。権限（calendar.events）に同意する前のアカウントは
 // "scope" にして再ログインを促し、ほかの機能・ほかのアカウントは止めない。回答の書き込みは送り直さない（失敗はトーストの「再試行」で）
@@ -13,8 +13,9 @@ import { canLookUp, checksConflicts, originalStartOf, readInvite, type CalendarI
 import { readInviteState, type InviteState } from "../lib/calendarEvents";
 
 export type InviteLoadStatus = "loading" | "ok" | "scope" | "reauth" | "apiDisabled" | "error";
-export type InviteBusy = InviteResponse | "propose" | "add" | "apply";
-export type InviteCardState = { status: InviteLoadStatus; state?: InviteState; busy?: InviteBusy };
+export type InviteBusy = InviteResponse | "propose" | "add" | "apply" | "decline";
+// declined：提案を断った（このタブのメモリだけ。Google カレンダーには断った記録が無いため）
+export type InviteCardState = { status: InviteLoadStatus; state?: InviteState; busy?: InviteBusy; declined?: boolean };
 // 返信のシートの中身。proposal は別日時の提案（終日は "YYYY-MM-DD"、時刻は UTC の ISO）。scope "instance" は繰り返しのカードの回だけ
 export type InviteReplyOptions = { response?: InviteResponse; comment: string; scope: "all" | "instance"; proposal?: { start: string; end: string } };
 // 招待が添付にしか無いメール（Email.invite が "file"）の、サーバーが読んだ招待（カードを出さない形なら null）
@@ -101,13 +102,13 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
   const post = async (account: string, email: Email, invite: CalendarInvite, busy: InviteBusy, body: Record<string, unknown>, failText: string): Promise<boolean> => {
     const key = inviteStateKey(account, invite);
     if (inviteStates[key]?.busy) return false;
-    setState(key, prev => ({ status: prev?.status || "ok", state: prev?.state, busy }));
+    setState(key, prev => ({ ...prev, status: prev?.status || "ok", state: prev?.state, busy }));
     const r = await call("/api/calendar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, messageId: email.id, accountEmail: account }) });
     const state = readState(r.data?.state);
     // 重なりは書き込みの応答に無いので、読んであったものを残す
     const keep = (prev: InviteCardState | undefined, next: InviteState) => ({ ...next, ...(prev?.state?.conflicts ? { conflicts: prev.state.conflicts } : {}) });
     if (r.ok) {
-      setState(key, prev => ({ status: "ok", state: state ? keep(prev, state) : prev?.state }));
+      setState(key, prev => ({ status: "ok", state: state ? keep(prev, state) : prev?.state, ...(prev?.declined || r.data?.declined === true ? { declined: true } : {}) }));
       return true;
     }
     logWarn("calendar.write", { status: r.status });
@@ -115,6 +116,7 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
     const st = statusOf(r);
     const error = String(r.data?.error ?? "");
     setState(key, prev => ({
+      ...(prev?.declined ? { declined: true } : {}),
       status: st === "error" ? prev?.status || "ok" : st,
       // 回答は書けて提案だけ送れなかったときは、書けた回答を出す。自分のいない招待と分かったら、回答を押せなくする
       state: state ? keep(prev, state) : error === "NOT_INVITED" ? { found: prev?.state?.found ?? false, invited: false } : prev?.state,
@@ -122,7 +124,7 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
     // ログイン切れ・権限なしは文を出さない（ログイン画面で案内する。README §7.8）
     if (st === "scope" || st === "reauth") return false;
     // 提案のメールの結果が分からず送信済みにも無い（SEND_UNCONFIRMED）ときも送れていないものとし、送り直すかは本人が「再試行」で決める（送信と同じ）
-    const proposalFailed = error === "PROPOSAL_FAILED" || error === "SEND_UNCONFIRMED";
+    const proposalFailed = busy !== "decline" && (error === "PROPOSAL_FAILED" || error === "SEND_UNCONFIRMED");
     const text = st === "apiDisabled" ? CALENDAR_UNAVAILABLE : proposalFailed ? PROPOSAL_FAILED : failText;
     // 回答が書けて提案だけ失敗したときの再試行は、提案だけを送り直す
     const retryBody = proposalFailed && state ? { ...body, response: undefined } : body;
@@ -143,9 +145,12 @@ export function useCalendarInvites({ onRelogin, showErrorToast }: {
   // ただの予定の .ics を自分のカレンダーに入れる
   const addInviteToCalendar = (account: string, email: Email, invite: CalendarInvite) =>
     post(account, email, invite, "add", { action: "add" }, "カレンダーへの追加に失敗しました");
-  // 提案の日時に、自分が主催者の予定を変える
-  const applyProposal = (account: string, email: Email, invite: CalendarInvite) =>
-    post(account, email, invite, "apply", { action: "applyProposal" }, "提案の承諾に失敗しました");
+  // 提案の日時に、自分が主催者の予定を変える。scope は繰り返し全体への提案で選んだ範囲（この予定のみ・すべての予定）
+  const applyProposal = (account: string, email: Email, invite: CalendarInvite, scope?: "all" | "instance") =>
+    post(account, email, invite, "apply", { action: "applyProposal", ...(scope ? { scope } : {}) }, "提案の承諾に失敗しました");
+  // 提案を断る（提案した人へ DECLINECOUNTER のメール）
+  const declineProposal = (account: string, email: Email, invite: CalendarInvite) =>
+    post(account, email, invite, "decline", { action: "declineProposal", timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, "提案の拒否に失敗しました");
 
-  return { inviteStates, fileInvites, loadInviteState, respondInvite, replyInvite, addInviteToCalendar, applyProposal };
+  return { inviteStates, fileInvites, loadInviteState, respondInvite, replyInvite, addInviteToCalendar, applyProposal, declineProposal };
 }

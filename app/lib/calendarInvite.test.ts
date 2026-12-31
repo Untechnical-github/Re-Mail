@@ -80,6 +80,11 @@ describe("招待を読む", () => {
     // 返事のメールにはゲストを付けない
     expect(parseInvite(ics("REPLY", base))!.invite.guests).toBeUndefined();
   });
+  it("ゲストごとの回答のメモ（X-RESPONSE-COMMENT）を一覧に付け、キャッシュから読み戻せる", () => {
+    const inv = parseInvite(ics("REQUEST", [...base.slice(0, 7), 'ATTENDEE;PARTSTAT=DECLINED;X-RESPONSE-COMMENT="出張中\\, すみません":mailto:a@example.com', "ATTENDEE:mailto:b@example.com"]))!.invite;
+    expect(inv.guests!.map(g => g.comment)).toEqual([undefined, "出張中, すみません", undefined]);
+    expect(readInvite(JSON.parse(JSON.stringify(inv)))!.guests![1].comment).toBe("出張中, すみません");
+  });
   it("返事・提案のメモ（X-RESPONSE-COMMENT か COMMENT）。提案（COUNTER）の日時は提案の日時", () => {
     const reply = ["UID:abc123@google.com", "DTSTART:20270105T010000Z", "DTEND:20270105T020000Z", 'ATTENDEE;PARTSTAT=ACCEPTED;X-RESPONSE-COMMENT="遅れます, 10分":mailto:user@example.com'];
     expect(parseInvite(ics("REPLY", reply))!.invite.reply).toEqual({ name: "", email: "user@example.com", status: "accepted", comment: "遅れます, 10分" });

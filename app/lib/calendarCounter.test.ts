@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildCounterIcs, buildCounterMime, counterSubject, counterText, escapeIcsText, foldIcsLine, replyReferences, type CounterInput } from "./calendarCounter";
+import { buildCounterIcs, buildCounterMime, buildDeclineCounterIcs, counterSubject, declineCounterSubject, counterText, escapeIcsText, foldIcsLine, replyReferences, type CounterInput } from "./calendarCounter";
 import { ICS_LIMITS, parseInvite } from "./calendarInvite";
 
 const u = (h: number) => ({ kind: "utc" as const, ms: Date.UTC(2027, 0, 6, h) });
@@ -59,5 +59,29 @@ describe("別日時の提案（COUNTER）", () => {
     const r = replyReferences(many, "<last@x>").split(" ");
     expect(r).toHaveLength(20);
     expect(r[19]).toBe("<last@x>");
+  });
+});
+
+describe("提案の拒否（DECLINECOUNTER）", () => {
+  const decline = { uid: "abc123@google.com", sequence: 3, summary: "定例", organizer: { name: "自分", email: "user@example.com" }, attendee: { name: "提案 花子", email: "a@example.com" }, start: u(0), end: u(1), now: Date.UTC(2027, 0, 1) };
+  it("主催者・提案した人・今の日時・版を書く。1回への提案は RECURRENCE-ID", () => {
+    const ics = buildDeclineCounterIcs(decline)!.replace(/\r\n /g, "");
+    expect(ics).toContain("METHOD:DECLINECOUNTER");
+    expect(ics).toContain("ORGANIZER;CN=\"自分\":mailto:user@example.com");
+    expect(ics).toContain("ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;CN=\"提案 花子\":mailto:a@example.com");
+    expect(ics).toContain("DTSTART:20270106T000000Z");
+    expect(ics).toContain("SEQUENCE:3");
+    expect(buildDeclineCounterIcs({ ...decline, recurrenceId: u(0) })).toContain("RECURRENCE-ID:20270106T000000Z");
+  });
+  it("日時の分からない予定は日時を付けず、アドレスの無いもの・時刻の分からない回は作らない", () => {
+    expect(buildDeclineCounterIcs({ ...decline, start: undefined, end: undefined })).not.toContain("DTSTART");
+    expect(buildDeclineCounterIcs({ ...decline, attendee: { name: "", email: "" } })).toBeNull();
+    expect(buildDeclineCounterIcs({ ...decline, recurrenceId: { kind: "floating", local: "2027-01-06T10:00:00" } })).toBeNull();
+  });
+  it("件名と MIME の method", () => {
+    expect(declineCounterSubject("定例", u(1), u(2), "Asia/Tokyo")).toBe("新しい時間の提案の拒否: 定例 @ 2027年1月6日(水) 10:00～11:00");
+    const raw = buildCounterMime({ to: "a@example.com", subject: "s", messageId: "<x@example.com>", ics: "BEGIN:VCALENDAR\r\n", text: "t", method: "DECLINECOUNTER" });
+    expect(raw).toContain('Content-Type: text/calendar; charset="UTF-8"; method=DECLINECOUNTER');
+    expect(buildCounterMime({ to: "a@example.com", subject: "s", messageId: "<x@example.com>", ics: "x", text: "t" })).toContain("method=COUNTER");
   });
 });

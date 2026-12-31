@@ -1,7 +1,8 @@
 // 別日時の提案のメール（iTIP の COUNTER。RFC 5546 §3.2.7）を組み立てる純粋関数（README §9.12・§13.20。2026-12-31）。
 // Google Calendar API に「提案」の仕組みが無いので、Outlook などと同じく主催者へ COUNTER の招待を付けたメールを送る。
 // 本文はテキストと text/calendar（method=COUNTER）の multipart/alternative。全体を 7bit の ASCII にする（mime.ts と同じ）。
-// 返信として送る（In-Reply-To・References・threadId）。送信は送り直さない（/api/calendar）
+// 返信として送る（In-Reply-To・References・threadId）。送信は送り直さない（/api/calendar）。
+// 主催者が提案を断るときは同じ形で DECLINECOUNTER（RFC 5546 §3.2.8）を提案した人へ送る
 import { encodeHeaderText, formatAddressHeader, stripLineBreaks, utf8ToBase64 } from "./mime";
 import { ICS_LIMITS, inviteWhenText, type IcsTime, type InvitePerson, type InviteStatus } from "./calendarInvite";
 
@@ -76,6 +77,42 @@ export function buildCounterIcs(c: CounterInput): string | null {
   return lines.map(foldIcsLine).join("\r\n") + "\r\n";
 }
 
+export type DeclineCounterInput = {
+  uid: string;
+  sequence: number;
+  recurrenceId?: IcsTime;
+  summary: string;
+  // 主催者（自分）と、提案をした人
+  organizer: InvitePerson;
+  attendee: InvitePerson;
+  // 今の予定の日時（書けない形なら付けない）
+  start?: IcsTime;
+  end?: IcsTime;
+  now: number;
+};
+
+export function buildDeclineCounterIcs(c: DeclineCounterInput): string | null {
+  const rid = c.recurrenceId ? timeLine("RECURRENCE-ID", c.recurrenceId) : "";
+  if (rid === null || !c.organizer.email || !c.attendee.email) return null;
+  const start = c.start ? timeLine("DTSTART", c.start) : null, end = c.end ? timeLine("DTEND", c.end) : null;
+  const person = (p: InvitePerson) => `${p.name ? `;CN=${paramText(p.name)}` : ""}:mailto:${stripLineBreaks(p.email)}`;
+  const lines = [
+    "BEGIN:VCALENDAR", "PRODID:-//Calendar//Calendar//EN", "VERSION:2.0", "CALSCALE:GREGORIAN", "METHOD:DECLINECOUNTER",
+    "BEGIN:VEVENT", ...(start && end ? [start, end] : []), `DTSTAMP:${utcStamp(c.now)}`,
+    `ORGANIZER${person(c.organizer)}`, `UID:${stripLineBreaks(c.uid)}`,
+    `ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT${person(c.attendee)}`,
+    ...(rid ? [rid] : []), `SEQUENCE:${Math.max(0, Math.floor(c.sequence))}`,
+    `SUMMARY:${escapeIcsText(c.summary)}`,
+    "END:VEVENT", "END:VCALENDAR",
+  ];
+  return lines.map(foldIcsLine).join("\r\n") + "\r\n";
+}
+
+// 断ったときの件名（日時は提案の日時）
+export function declineCounterSubject(summary: string, start: IcsTime, end: IcsTime, timeZone?: string): string {
+  return `新しい時間の提案の拒否: ${summary || "(タイトルなし)"} @ ${inviteWhenText(start, end, timeZone)}`;
+}
+
 // 件名（Gmail・Google カレンダーの提案のメールと同じ形）
 export function counterSubject(summary: string, start: IcsTime, end: IcsTime, timeZone?: string): string {
   return `新しい時間の提案: ${summary || "(タイトルなし)"} @ ${inviteWhenText(start, end, timeZone)}`;
@@ -98,7 +135,7 @@ export function replyReferences(references: string, inReplyTo: string): string {
   return out.slice(-20).join(" ");
 }
 
-export type CounterMail = { to: string; subject: string; inReplyTo?: string; references?: string; messageId: string; ics: string; text: string };
+export type CounterMail = { to: string; subject: string; inReplyTo?: string; references?: string; messageId: string; ics: string; text: string; method?: "COUNTER" | "DECLINECOUNTER" };
 
 // メール全体（MIME）。From は付けない（Gmail がアカウントの既定の差出人を入れる。純正と同じ）
 export function buildCounterMime(m: CounterMail): string {
@@ -116,7 +153,7 @@ export function buildCounterMime(m: CounterMail): string {
   return [
     h.join("\r\n"), "",
     `--${b}`, 'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "", wrap(utf8ToBase64(m.text)),
-    `--${b}`, 'Content-Type: text/calendar; charset="UTF-8"; method=COUNTER', "Content-Transfer-Encoding: base64", "", wrap(utf8ToBase64(m.ics)),
+    `--${b}`, `Content-Type: text/calendar; charset="UTF-8"; method=${m.method || "COUNTER"}`, "Content-Transfer-Encoding: base64", "", wrap(utf8ToBase64(m.ics)),
     `--${b}--`, "",
   ].join("\r\n");
 }
