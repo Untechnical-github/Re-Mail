@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  resolveTranslateLang, splitSpace, hasWords, planTranslation, parseTranslateRequest, azureBatches, parseAzureResponse, alreadyInLang, monthKey, countChars,
+  resolveTranslateLang, splitSpace, hasWords, planTranslation, isTimeOnly, subjectWithTranslation, nowrapRuns, mainLang, parseTranslateRequest, azureBatches, parseAzureResponse, alreadyInLang, monthKey, countChars,
   MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS, AZURE_MAX_ELEMENTS, AZURE_MAX_CHARS, TRANSLATE_LANG_CHOICES, TRANSLATE_MODE_CHOICES,
 } from "./translate";
 
@@ -37,6 +37,24 @@ describe("planTranslation", () => {
     const plan = planTranslation([" Hi ", "\n", "42", "Bye"]);
     expect(plan.cores).toEqual(["Hi", "Bye"]);
     expect(plan.apply(["やあ", "さよなら"])).toEqual([" やあ ", "\n", "42", "さよなら"]);
+  });
+  it("Gmail と同じく、単独行の短い単語・空港コードも訳し、単独行の時刻だけ残す", () => {
+    const plan = planTranslation(["NRT", "Gate\nB12\n10:30\nDeparture to HND\n  9:05 PM\nBoarding"]);
+    expect(plan.cores).toEqual(["NRT", "Gate\nB12", "Departure to HND", "Boarding"]);
+    expect(plan.apply(["成田", "ゲート\nB12", "羽田行き出発", "搭乗"])).toEqual(["成田", "ゲート\nB12\n10:30\n羽田行き出発\n  9:05 PM\n搭乗"]);
+    expect(planTranslation(["10:30 AM", "at 10:30", "12:00:00"]).cores).toEqual(["at 10:30"]);
+    expect(isTimeOnly("10:30")).toBe(true);
+    expect(isTimeOnly("10:30 JST")).toBe(false);
+    expect(isTimeOnly("10:3")).toBe(false);
+  });
+  it("時刻の行が無ければ本文は1つのまとまりのまま（前後の文脈ごと訳す）", () => {
+    expect(planTranslation(["Hello\nSee you at 10:30\nBye"]).cores).toEqual(["Hello\nSee you at 10:30\nBye"]);
+  });
+  it("長い本文・行が多くても固まらない", () => {
+    const s = "a\n10:30\n".repeat(20_000);
+    const plan = planTranslation([s]);
+    expect(plan.cores.length).toBe(20_000);
+    expect(plan.apply(plan.cores)).toEqual([s]);
   });
   it("訳が足りないときは元の文のまま", () => {
     expect(planTranslation(["a", "b"]).apply(["A"])).toEqual(["A", "b"]);
@@ -96,5 +114,42 @@ describe("alreadyInLang / monthKey", () => {
   it("月は UTC の年月", () => {
     expect(monthKey(Date.UTC(2026, 11, 31, 23, 59))).toBe("2026-12");
     expect(monthKey(Date.UTC(2027, 0, 1, 0, 0))).toBe("2027-01");
+  });
+});
+
+describe("subjectWithTranslation", () => {
+  it("件名は原文の後ろに括弧付きで訳を並べる（Gmail と同じ）", () => {
+    expect(subjectWithTranslation("[re-mail-test] translate layout 2026-12-31", "[re-mail-test] レイアウトを翻訳 2026-12-31"))
+      .toBe("[re-mail-test] translate layout 2026-12-31 ([re-mail-test] レイアウトを翻訳 2026-12-31)");
+  });
+  it("訳が無い・原文と同じなら原文だけ", () => {
+    expect(subjectWithTranslation(" Hi ", null)).toBe("Hi");
+    expect(subjectWithTranslation("Hi", "  ")).toBe("Hi");
+    expect(subjectWithTranslation("2026-12-31", "2026-12-31")).toBe("2026-12-31");
+  });
+});
+
+describe("nowrapRuns", () => {
+  const nowrap = (s: string) => nowrapRuns(s).filter(r => r.nowrap).map(r => r.text);
+  it("数字・時刻・日付を改行されないまとまりにする", () => {
+    expect(nowrap("出発は午後3時30分、2026-12-31 の 10:30 AM です。料金は1,000円")).toEqual(["午後3時30分", "2026-12-31", "10:30 AM", "1,000円"]);
+    expect(nowrap("12月31日 9:05pm")).toEqual(["12月31日", "9:05pm"]);
+  });
+  it("数字だけ・英単語の頭の am は分けず、つなげると元の文", () => {
+    expect(nowrap("Gate 42 at 3 amazing")).toEqual([]);
+    const s = "便 NH123 は 10:30 発";
+    expect(nowrapRuns(s).map(r => r.text).join("")).toBe(s);
+  });
+  it("長い数字の並びでも固まらない", () => {
+    const s = "1:".repeat(50_000) + "x";
+    expect(nowrapRuns(s).map(r => r.text).join("")).toBe(s);
+  });
+});
+
+describe("mainLang", () => {
+  it("文字数がいちばん多い元の言語（見分けられなければ空）", () => {
+    expect(mainLang(["a".repeat(40), "b".repeat(30), "c".repeat(50)], ["en", "fr", "en"])).toBe("en");
+    expect(mainLang(["a".repeat(40)], [""])).toBe("");
+    expect(mainLang(["a".repeat(40)], ["en&x=1"])).toBe("");
   });
 });

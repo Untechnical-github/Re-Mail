@@ -19,6 +19,7 @@ import { ScrollArrows } from "./ScrollArrows";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { LinkPreviews } from "./LinkPreviews";
 import { Translatable, TranslateControl, translationKey, useTranslateLang } from "./Translate";
+import { subjectWithTranslation } from "../lib/translate";
 import { InviteSlot } from "./InviteCard";
 import { getFindBarBoxKey } from "../lib/filterMatch";
 import { bubbleSideOf } from "../lib/groupEmails";
@@ -821,15 +822,15 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                 }
                               }}
                            >
-                              {/* 訳したときは訳を出す（検索の一致の印は原文にだけ付ける） */}
+                              {/* 訳したときは訳を出す（件名は原文の後ろに括弧付きで訳を並べる。差出人名は訳さない。検索の一致の印は原文にだけ付ける） */}
                               <Translatable tkey={trKey}>{(tr) => (<>
                               {/* 件名は吹き出しの上に小さく太字で */}
                               {hasVisibleSubject && !subjectOnly && (
-                                <div className={`font-bold text-[0.8125rem] leading-snug mb-1 ${hasBody ? `pb-1 mb-1.5 border-b ${isMe ? 'border-white/30' : 'border-line'}` : ''} ${isMe ? 'text-white/90' : 'text-fg-2'}`}><HighlightText text={tr ? tr[0] : displaySubject} highlight={tr ? "" : subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /></div>
+                                <div className={`font-bold text-[0.8125rem] leading-snug mb-1 ${hasBody ? `pb-1 mb-1.5 border-b ${isMe ? 'border-white/30' : 'border-line'}` : ''} ${isMe ? 'text-white/90' : 'text-fg-2'}`}><HighlightText text={tr ? subjectWithTranslation(displaySubject, tr[0]) : displaySubject} highlight={tr ? "" : subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /></div>
                               )}
                               <div>
                                 {subjectOnly ? (
-                                  <span>{hasVisibleSubject ? <HighlightText text={tr ? tr[0] : displaySubject} highlight={tr ? "" : subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /> : "(件名なし)"}</span>
+                                  <span>{hasVisibleSubject ? <HighlightText text={tr ? subjectWithTranslation(displaySubject, tr[0]) : displaySubject} highlight={tr ? "" : subjectFindHighlight} field="subject" activeField={activeFindField} activeIndex={activeFindIndex} /> : "(件名なし)"}</span>
                                 ) : hasVisibleSubject || hasBody ? (
                                   <BodyWithLinks text={tr ? tr[1] : shownText || ""} highlight={tr ? "" : bodyFindHighlight} htmlLinks={showBody && !tr ? email.htmlLinks : undefined} field="body" activeField={activeFindField} activeIndex={activeFindIndex} />
                                 ) : (

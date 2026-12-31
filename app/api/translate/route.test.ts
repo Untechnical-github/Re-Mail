@@ -41,6 +41,14 @@ describe("/api/translate", () => {
     expect(await res.json()).toEqual({ texts: ["やあ"], from: ["en"] });
     expect(db.dump("translate_usage").map(r => r.chars)).toEqual([2]);
   });
+  it("メールがもともと翻訳先の言語で送らなかった短いまとまりは数えない", async () => {
+    const long = "あ".repeat(30);
+    azure.mockResolvedValue(new Response(JSON.stringify([{ detectedLanguage: { language: "ja" }, translations: [{ text: long }] }])));
+    const res = await post({ texts: ["OK", long], to: "ja" });
+    expect(await res.json()).toEqual({ texts: ["OK", long], from: ["ja", "ja"] });
+    expect(azure).toHaveBeenCalledTimes(1);
+    expect(db.dump("translate_usage").map(r => r.chars)).toEqual([30]);
+  });
   it("月の上限を超えれば 429（Azure につながない）", async () => {
     const big = "a".repeat(50_000);
     azure.mockImplementation(async (_u: string, init: RequestInit) => new Response(JSON.stringify((JSON.parse(String(init.body)) as unknown[]).map(() => ({ translations: [{ text: "x" }] })))));

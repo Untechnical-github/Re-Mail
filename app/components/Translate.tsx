@@ -2,7 +2,7 @@
 // 訳はこのタブのメモリーにだけ置く（端末にもサーバーにも保存しない）。同時に2件まで取り、月の上限を超えたと分かったら、このタブではもう取りに行かない（鍵が無いのは覚えず、「再試行」で取り直せる）
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import {
-  alreadyInLang, countChars, planTranslation, resolveTranslateLang, MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS,
+  alreadyInLang, countChars, nowrapRuns, planTranslation, resolveTranslateLang, MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS,
   TRANSLATE_FAILED, TRANSLATE_MAIL_LIMIT, TRANSLATE_MONTH_LIMIT, TRANSLATE_UNAVAILABLE,
 } from "../lib/translate";
 
@@ -162,11 +162,25 @@ export function htmlTexts(html: string): string[] {
   return textNodesOf(parseHtml(html)).map(n => n.data);
 }
 
-// 訳した文字を HTML の本文に戻す（文字の数が合わなければ元の HTML のまま）
+// 訳した文字を HTML の本文に戻す（文字の数が合わなければ元の HTML のまま）。
+// 訳で文字が長くなっても、数字・時刻・日付は途中で改行させない（white-space: nowrap のまとまりにする。訳を省いて乱れを抑えることはしない）
 export function applyHtmlTexts(html: string, texts: readonly string[]): string {
   const doc = parseHtml(html);
   const nodes = textNodesOf(doc);
   if (nodes.length !== texts.length) return html;
-  nodes.forEach((n, i) => { n.data = texts[i]; });
+  nodes.forEach((n, i) => {
+    if (n.data === texts[i]) return;
+    const runs = nowrapRuns(texts[i]);
+    if (!runs.some(r => r.nowrap)) { n.data = texts[i]; return; }
+    const frag = doc.createDocumentFragment();
+    for (const r of runs) {
+      if (!r.nowrap) { frag.append(r.text); continue; }
+      const span = doc.createElement("span");
+      span.style.whiteSpace = "nowrap";
+      span.textContent = r.text;
+      frag.append(span);
+    }
+    n.replaceWith(frag);
+  });
   return `<!DOCTYPE html>${doc.documentElement.outerHTML}`;
 }

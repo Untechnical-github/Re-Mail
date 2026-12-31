@@ -58,21 +58,60 @@ export function splitSpace(s: string): { lead: string; core: string; trail: stri
 }
 // 訳す意味のあるまとまり（文字を1つでも含む。数字・記号・空白だけは送らない）
 export const hasWords = (s: string) => /\p{L}/u.test(s);
+// 時刻だけの行（Gmail と同じく、単独行の時刻だけは訳さずに残す。例 10:30・9:05:00・10:30 AM）
+const TIME_ONLY = /^[0-9０-９]{1,2}[:：][0-9０-９]{2}(?:[:：][0-9０-９]{2})?(?:\s?[AaPp]\.?[Mm]\.?)?$/;
+export const isTimeOnly = (s: string) => s.length <= 16 && TIME_ONLY.test(s);
+
+// まとまりを、時刻だけの行の前後で分ける（行は分けずにまとめて送り、前後の文脈ごと訳す）
+function splitAtTimeLines(s: string): string[] {
+  if (!s.includes("\n")) return [s];
+  const out: string[] = [];
+  let cur = "";
+  for (const line of s.split(/(?<=\n)/)) {
+    if (isTimeOnly(line.trim())) { if (cur) out.push(cur); out.push(line); cur = ""; } else cur += line;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
 
 export type TranslatePlan = { cores: string[]; apply: (translated: readonly string[]) => string[] };
-// 文字のまとまりの並びから、送る中身の並びと、訳を元の並びに戻す関数を作る
+// 文字のまとまりの並びから、送る中身の並びと、訳を元の並びに戻す関数を作る。
+// Gmail と同じく、短い単語・略語（空港コードなど）も訳す。訳さないのは文字の無いもの・時刻だけの行だけ
 export function planTranslation(texts: readonly string[]): TranslatePlan {
-  const parts = texts.map(splitSpace);
-  const idx: number[] = [];
-  parts.forEach((p, i) => { if (hasWords(p.core)) idx.push(i); });
+  const pieces = texts.map(t => splitAtTimeLines(t).map(splitSpace));
+  const idx: [number, number][] = [];
+  pieces.forEach((ps, i) => ps.forEach((p, j) => { if (hasWords(p.core) && !isTimeOnly(p.core)) idx.push([i, j]); }));
   return {
-    cores: idx.map(i => parts[i].core),
+    cores: idx.map(([i, j]) => pieces[i][j].core),
     apply: (translated) => {
-      const out = [...texts];
-      idx.forEach((i, k) => { const t = translated[k]; if (typeof t === "string") out[i] = parts[i].lead + t + parts[i].trail; });
-      return out;
+      const out = pieces.map(ps => ps.map(p => p.lead + p.core + p.trail));
+      idx.forEach(([i, j], k) => { const t = translated[k]; if (typeof t === "string") out[i][j] = pieces[i][j].lead + t + pieces[i][j].trail; });
+      return out.map(ps => ps.join(""));
     },
   };
+}
+
+// 件名は置き換えず、原文の後ろに括弧付きで訳を並べる（Gmail と同じ）。訳が無い・原文と同じなら原文だけ
+export function subjectWithTranslation(subject: string, translated: string | null | undefined): string {
+  const s = subject.trim(), t = (translated ?? "").trim();
+  return !t || t === s ? s : `${s} (${t})`;
+}
+
+// 訳した HTML の文字を、数字・時刻・日付の途中で改行されないまとまりに分ける（訳が長くなって表の幅が狭いときの乱れを抑える）。
+// 例 10:30 AM・2026-12-31・12月31日・午後3時30分・1,000円。数字だけのもの（もともと途中で折れない）は分けない
+const NUM_RUN = /(?:(?:午前|午後)\s?)?[0-9０-９]+(?:[:：.,/\-][0-9０-９]+)*(?:\s?[AaPp]\.?[Mm]\.?(?![A-Za-z]))?(?:[年月日時分秒円][0-9０-９]*)*/gu;
+export function nowrapRuns(s: string): { text: string; nowrap: boolean }[] {
+  const out: { text: string; nowrap: boolean }[] = [];
+  let last = 0;
+  for (const m of s.matchAll(NUM_RUN)) {
+    if (/^[0-9０-９]+$/.test(m[0])) continue;
+    const at = m.index ?? 0;
+    if (at > last) out.push({ text: s.slice(last, at), nowrap: false });
+    out.push({ text: m[0], nowrap: true });
+    last = at + m[0].length;
+  }
+  if (last < s.length) out.push({ text: s.slice(last), nowrap: false });
+  return out;
 }
 
 export type TranslateRequest = { texts: string[]; to: string };
@@ -99,6 +138,18 @@ export function azureBatches(texts: readonly string[]): string[][] {
   return out;
 }
 
+// 短いまとまり（単独行の単語・略語など）は、1つだけでは元の言語を見分けにくい。長いまとまりで見分けた、メールの主な言語から訳す
+export const CONTEXT_MIN_CHARS = 30;
+const LANG_CODE = /^[A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?$/;
+// 長いまとまりの元の言語のうち、文字数がいちばん多いもの（見分けられなければ ""）
+export function mainLang(texts: readonly string[], from: readonly string[]): string {
+  const chars = new Map<string, number>();
+  texts.forEach((t, i) => { const f = from[i]; if (f && LANG_CODE.test(f)) chars.set(f, (chars.get(f) ?? 0) + t.length); });
+  let best = "", n = 0;
+  for (const [f, c] of chars) if (c > n) { best = f; n = c; }
+  return best;
+}
+
 // Azure の応答（[{ detectedLanguage: { language }, translations: [{ text }] }]）から訳と元の言語を取り出す。形が違えば null
 export function parseAzureResponse(v: unknown, count: number): { texts: string[]; from: string[] } | null {
   if (!Array.isArray(v) || v.length !== count) return null;
@@ -114,10 +165,13 @@ export function parseAzureResponse(v: unknown, count: number): { texts: string[]
 }
 
 // 訳す前から翻訳先の言語だったか（すべてのまとまりの元の言語が翻訳先と同じ）。そのときは訳を出さず、元に戻すボタンも出さない
-export function alreadyInLang(from: readonly string[], to: string): boolean {
-  // 中国語は簡体字と繁体字を分ける
+// 中国語は簡体字と繁体字を分ける
+export const sameLang = (a: string, b: string) => {
   const base = (s: string) => { const l = s.toLowerCase(); return l.startsWith("zh") ? l : l.split("-")[0]; };
-  return from.length > 0 && from.every(f => base(f) === base(to));
+  return base(a) === base(b);
+};
+export function alreadyInLang(from: readonly string[], to: string): boolean {
+  return from.length > 0 && from.every(f => sameLang(f, to));
 }
 
 // 月の上限を数える単位（UTC の年月）

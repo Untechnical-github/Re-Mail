@@ -35,5 +35,7 @@ export async function POST(request: Request) {
     await refundTranslateChars(env.DB, me, chars, month).catch((e: unknown) => logError("translate.refund", {}, e));
     return NextResponse.json({ error: "Failed" }, { status: 502 });
   }
+  // 送らなかった分は数えない
+  if (result.unsentChars > 0) await refundTranslateChars(env.DB, me, result.unsentChars, month).catch((e: unknown) => logError("translate.refund", {}, e));
   return NextResponse.json({ texts: result.texts, from: result.from });
 }

@@ -7,6 +7,7 @@ import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { BOX_LABELS } from "../../lib/visibleBoxes";
 import { LoadFailed, Sheet, SheetHeader } from "../kit";
 import { TranslateControl, applyHtmlTexts, htmlTexts, translationKey, useTranslateLang, useTranslated } from "../Translate";
+import { subjectWithTranslation } from "../../lib/translate";
 import { splitForwardHeaders, splitForwardHeadersHtml } from "../../lib/mailChip";
 import { LOADING } from "../../lib/loadRetry";
 import { momentumStep, MOMENTUM_MIN_SPEED, MOMENTUM_STALE_MS } from "../../lib/panMomentum";
@@ -25,7 +26,7 @@ const TAP_SLOP_PX = 8;
 export function EmailModal({ app }: { app: MailAppHook }) {
   const { emailModal } = app.state;
   const { closeEmailModal } = app.actions;
-  // 翻訳（共通設定。既定はオフ。README §13.21）：件名と本文を訳す。HTML は文字だけを訳して入れ替え、見た目（タグ・属性・画像）はそのまま
+  // 翻訳（共通設定。既定はオフ。README §13.21）：件名と本文を訳す（件名は原文の後ろに括弧付きで訳を並べ、差出人名は訳さない）。HTML は文字だけを訳して入れ替え、見た目（タグ・属性・画像）はそのまま
   const translateMode = app.state.uiPrefs.translate;
   const translateLang = useTranslateLang(app.state.uiPrefs.translateLang);
   const trSource = useMemo(() => {
@@ -389,7 +390,7 @@ export function EmailModal({ app }: { app: MailAppHook }) {
   return (
     <Sheet page onClose={closeEmailModal} label="メール" className="sm:max-w-3xl h-[calc(100dvh-3.5rem)]">
         {/* 見出し（件名と ×）は固定。設定・検索と同じ部品 */}
-        <SheetHeader title={(tr ? tr[0] : email.subject) || "(件名なし)"} onClose={closeEmailModal} />
+        <SheetHeader title={(tr ? subjectWithTranslation(email.subject || "", tr[0]) : email.subject) || "(件名なし)"} onClose={closeEmailModal} />
         <div className="px-4 pb-3 border-b border-line flex-shrink-0">
           <div className="text-xs text-muted truncate">{email.from}</div>
           {/* 宛先は設定に関係なく出す。Bcc は自分が送ったメール（送信済み）にだけ残っている */}
