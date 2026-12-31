@@ -117,7 +117,7 @@ describe("チップの画面", () => {
   const talk = read("app/components/TalkView.tsx");
   it("返信チップは返信元をモーダルで開き、転送チップは押せない表示だけ", () => {
     expect(talk).toContain("actions.openReplyTarget(email)");
-    expect(talk).toMatch(/<MailChip key=\{i\} kind="forward" isMe=\{isMe\} found lines=\{chipLines\(h, chipFields\)\} \/>/);
+    expect(talk).toMatch(/<MailChip key=\{i\} kind="forward" isMe=\{isMe\} lines=\{chipLines\(h, chipFields\)\} \/>/);
     expect(talk).toContain("<ReplyChip email={email} target={replyTarget ?? null}");
     expect(talk).not.toContain("元のメッセージ");
     expect(talk).not.toContain("jumpToReplyTarget");
@@ -142,9 +142,9 @@ describe("チップの画面", () => {
 describe("読み込んでいない返信元のチップ", () => {
   const chip = read("app/components/MailChip.tsx");
   const hook = read("app/hooks/useReplyTargetInfo.ts");
-  it("返信元が無ければ Message-ID で取り、読み込み中・見つからないときは文字を出さない", () => {
+  it("返信元が無ければ Message-ID で取り、読み込み中・見つからないときはチップを出さない", () => {
     expect(chip).toContain("useReplyTargetInfo(target ? undefined : email.inReplyTo, account)");
-    expect(chip).toContain("lines={shown ? chipLines(replyChipInfo(shown), fields) : []}");
+    expect(chip).toContain("if (!shown) return null;");
     expect(chip).not.toContain("元のメッセージ");
   });
   it("問い合わせは同時3件・覚えるのは300件・端末には置かず、エラー文も出さない", () => {

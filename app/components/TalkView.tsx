@@ -797,7 +797,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                            )}
                            {forwardSplit?.headers.map((h, i) => (
                              // 転送チップ：表示だけ（押しても何も起きない）
-                             <MailChip key={i} kind="forward" isMe={isMe} found lines={chipLines(h, chipFields)} />
+                             <MailChip key={i} kind="forward" isMe={isMe} lines={chipLines(h, chipFields)} />
                            ))}
                            <div
                               className={`px-3.5 py-2.5 max-w-full text-[0.9375rem] pointer-coarse:text-base leading-relaxed whitespace-pre-wrap ${bubbleTextSelectable ? 'select-text' : ''} transition-[box-shadow,transform] cursor-pointer ${bubbleCornerClass(isMe)} ${email.labelIds?.includes("UNREAD") ? `${talkUnreadBold ? 'font-semibold' : ''} ${talkUnreadAccent ? 'ring-2 ring-inset ring-primary' : ''}` : ''} ${isSelected ? 'ring-2 ring-fg ring-offset-2 ring-offset-app' : ''} ${isMe ? 'bg-primary text-white' : 'bg-bubble text-fg'}`}
