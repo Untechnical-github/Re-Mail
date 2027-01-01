@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, type TouchEvent } from "react";
 import { flushSync } from "react-dom";
 import { UnsubscribeButton } from "../Unsubscribe";
-import { hasUnsubscribe } from "../../lib/unsubscribe";
 import { HighlightText, ActionBarButton, ActionBarShell, ACTION_BAR_COVER, ACTION_BAR_ICON, SelectAllIcon, CloseIcon, ReadIcon, StarIcon, ImportantIcon, LabelIcon, FolderIcon, ArchiveIcon, TrashIcon, PinIcon, RenameIcon, ForwardArrowIcon, ReplyArrowIcon } from "../ui";
 import { IMPORTANT_LABEL_ID } from "../../lib/gmailLabels";
 import { searchTapActionOf } from "../../lib/syncedSettings";
@@ -770,7 +769,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
               {/* メール：トークのアクションバーと同じ（転送・リプライは1件のとき） */}
               <ActionBarButton plain label="転送" icon={<ForwardArrowIcon className={ACTION_BAR_ICON} />} disabled={!oneMail || !canForward(oneMail)} onClick={forwardOne} />
               <ActionBarButton plain label="リプライ" icon={<ReplyArrowIcon className={ACTION_BAR_ICON} />} disabled={!oneMail} onClick={replyOne} />
-              {oneMail && hasUnsubscribe(oneMail) && <UnsubscribeButton app={app} email={oneMail} />}
+              <UnsubscribeButton app={app} email={oneMail ?? null} />
               {readSyncOn && <ActionBarButton label={allRead(chosen) ? "未読" : "既読"} icon={<ReadIcon className={ACTION_BAR_ICON} />} count={n} disabled={noTarget(allRead(chosen) ? "unread" : "read")} onClick={() => runBulk(allRead(chosen) ? "unread" : "read")} />}
               <ActionBarButton label={allStarred(chosen) ? "スター解除" : "スター"} icon={<StarIcon className={ACTION_BAR_ICON} filled={allStarred(chosen)} />} count={n} disabled={noTarget(allStarred(chosen) ? "unstar" : "star")} onClick={() => runBulk(allStarred(chosen) ? "unstar" : "star")} />
               {/* 重要マーク（2026-12-20 にラベルの画面から独立させた。スターと同じく確認なし） */}

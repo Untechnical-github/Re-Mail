@@ -1,4 +1,4 @@
-// 配信停止ボタン（README §13.23）。List-Unsubscribe のあるメールだけ、アクションバーの項目として出し、押すと確認画面を経てから配信停止する。
+// 配信停止ボタン（README §13.23）。アクションバーの項目として常に出し（List-Unsubscribe のあるメールを1通だけ選んだとき以外はグレーアウト）、押すと確認画面を経てから配信停止する。
 // 動きは lib/unsubscribe.ts の pickUnsubscribe：ワンクリック（/api/unsubscribe へ。サーバーが POST する）→ mailto（自分のアカウントから1回だけ送る。自動で再試行しない）→ https の URL（新しいタブで開く）
 import { useState } from "react";
 import { Button, SheetFooter, SubSheet } from "./kit";
@@ -6,7 +6,7 @@ import { ActionBarButton, ACTION_BAR_ICON, UnsubscribeIcon } from "./ui";
 import { CancelButton } from "./modals/ConfirmModals";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
-import { pickUnsubscribe, type UnsubscribeAction } from "../lib/unsubscribe";
+import { hasUnsubscribe, pickUnsubscribe, type UnsubscribeAction } from "../lib/unsubscribe";
 import { makeMessageId } from "../lib/sendVerify";
 import { createSendTrace, nextSendRequest } from "../lib/sendTrace";
 
@@ -31,10 +31,11 @@ async function unsubscribe(action: UnsubscribeAction, accountEmail: string): Pro
   }
 }
 
-export function UnsubscribeButton({ app, email }: { app: MailAppHook; email: Email }) {
+// email が無い（対象外のメール・複数選択）ときは、グレーアウトして押せない
+export function UnsubscribeButton({ app, email }: { app: MailAppHook; email: Email | null }) {
   const [asking, setAsking] = useState(false);
-  const action = pickUnsubscribe(email.listUnsubscribe, email.oneClick ? "List-Unsubscribe=One-Click" : undefined);
-  if (!action) return null;
+  const action = email && hasUnsubscribe(email) ? pickUnsubscribe(email.listUnsubscribe, email.oneClick ? "List-Unsubscribe=One-Click" : undefined) : null;
+  if (!email || !action) return <ActionBarButton label="配信停止" icon={<UnsubscribeIcon className={ACTION_BAR_ICON} />} disabled onClick={() => {}} />;
   const accountEmail = email.accountId || app.auth?.session?.user?.email || "";
   const run = async () => {
     // 新しいタブは、押した操作の中で開く（待ってから開くとブロックされる）

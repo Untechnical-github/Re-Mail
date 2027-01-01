@@ -250,6 +250,7 @@ export function AddressTabSettings({ app }: { app: MailAppHook }) {
 export function KindTabSettings({ app }: { app: MailAppHook }) {
   const prefs = app.state.uiPrefs;
   const hiddenKinds = app.state.hiddenTabs as HideableTab[];
+  const hiddenFromMain = prefs.hiddenFromMain || [];
   // 追加・編集モーダル（null＝閉じている、"new"＝追加、タブ＝編集）と削除の確認
   const [editing, setEditing] = useState<CustomTab | "new" | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CustomTab | null>(null);
@@ -282,8 +283,9 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
           onReorder={keys => app.actions.setUiPrefs({ kindTabOrder: keys })}
           render={(k, handle) => (
             <div className="flex pl-4 pr-1 min-h-[56px]">
+              <div className="flex-1 min-w-0 pr-3 py-1.5 flex flex-col justify-center">
               {/* タブ名の文字・編集・削除ボタン・トグルは同じ高さで揃える（2026-12-18）。行の高さは設定画面の行と同じ56px（2026-12-23） */}
-              <div className="flex-1 min-w-0 pr-3 py-1.5 flex items-center gap-1">
+              <div className="flex items-center gap-1">
                 <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={k.label}>{k.label}</div>
                 {/* 追加したタブはフィルターと同じく右側に編集・削除ボタン（2026-12-18） */}
                 {k.custom && <IconAction label="編集" onClick={() => setEditing(k.custom!)}><EditIcon className={ACTION_BAR_ICON} /></IconAction>}
@@ -291,6 +293,15 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
                 {k.hideable && (
                   <Toggle className="ml-2" label={`${k.label}をタブに表示`} checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
                 )}
+              </div>
+              {/* 「メインで表示」：オフにすると、そのタブに出るメールのチャットをメインに出さない（メインの行にはない。2027-01-01） */}
+              {k.key !== "individual" && (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-xs text-fg-3">メインで表示</span>
+                  <Toggle label={`${k.label}をメインで表示`} checked={!hiddenFromMain.includes(k.key)}
+                    onChange={on => app.actions.setUiPrefs({ hiddenFromMain: on ? hiddenFromMain.filter(x => x !== k.key) : [...hiddenFromMain, k.key] })} />
+                </div>
+              )}
               </div>
               {/* 縦の境界線の右側、欄の上下中央に「三」を置く（2026-12-18） */}
               <div className="border-l border-line flex items-center pl-1">{handle}</div>

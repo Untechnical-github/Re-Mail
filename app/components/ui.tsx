@@ -9,7 +9,6 @@ import { shouldShowActionBar } from "../lib/accountTabs";
 import { actionBarTabState } from "../lib/chatListUi";
 import { allStarred, allImportant, bulkCount, bulkTargets } from "../lib/searchSelection";
 import { isReadSyncOn } from "../lib/readSync";
-import { hasUnsubscribe } from "../lib/unsubscribe";
 import { UnsubscribeButton } from "./Unsubscribe";
 import { Toast } from "./kit";
 import { isSelectAllKey, isTextEntryTarget } from "../lib/shortcutKeys";
@@ -721,8 +720,8 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
           >
             {renderLabel("印刷", <PrintIcon className={iconSize} />)}
           </button>
-          {/* 配信停止（List-Unsubscribe があるメール1通を選んだときだけ。README §13.23） */}
-          {selectedMsg && hasUnsubscribe(selectedMsg) && <UnsubscribeButton app={app} email={selectedMsg} />}
+          {/* 配信停止（常に出す。List-Unsubscribe があるメール1通を選んだとき以外はグレーアウト。README §13.23） */}
+          <UnsubscribeButton app={app} email={selectedMsg ?? null} />
         </>
       )}
 

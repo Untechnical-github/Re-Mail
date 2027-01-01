@@ -60,7 +60,7 @@ import { useGmailFilters } from "./useGmailFilters";
 import { useGmailSettings } from "./useGmailSettings";
 import { isListedCategory, isListedOtpCached, type CategoryTab } from "../lib/otpDetect";
 import { sortRoomsByTabLatest } from "../lib/chatTabEmails";
-import { orderAccountTabs, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, DEFAULT_SCROLLBAR, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
+import { roomHiddenFromMain, orderAccountTabs, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, DEFAULT_SCROLLBAR, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
@@ -1126,6 +1126,43 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ownContextOf は ownBooks から引くだけ（描画ごとに作り直されるため入れない。自分のアドレスが変わったら groupedEmails も変わる）
   }, [customTabs, allTabsSenderList, groupedEmails, visibleBoxes, revealedCrossPrompts, session]);
 
+  // メインに出さないチャット（共通設定 uiPrefs.hiddenFromMain「メインで表示」をオフにしたタブ。uiPrefs.ts の roomHiddenFromMain）。
+  // メール単位の種類（アーカイブ・迷惑メール・ゴミ箱・カテゴリ・OTP・スター・重要・未読・ラベル・追加したタブ）は、表示中のメールがすべて当たるチャット。
+  // チャット単位の種類（未返信・下書き・コンタクトのラベル）は、そのタブに出るチャット。ピン留めしたチャットは隠さない
+  const hiddenFromMainKey = (uiPrefs.hiddenFromMain || []).join(",");
+  const hiddenMainRooms = useMemo(() => {
+    const kinds = hiddenFromMainKey ? hiddenFromMainKey.split(",") : [];
+    const out = new Set<RoomKeyStr>();
+    if (kinds.length === 0) return out;
+    const revealed = new Set(revealedCrossPrompts);
+    const me = session?.user?.email || "";
+    const tabById = new Map(customTabs.map(t => [t.id, t]));
+    const roomKinds = kinds.filter(k => k === "unreplied" || k === "draft" || !!parseContactTab(k));
+    const mailKinds = kinds.filter(k => !roomKinds.includes(k));
+    const matches = (kind: string, e: Email): boolean => {
+      if (kind === "archive" || kind === "spam" || kind === "trash") return !e.id.startsWith("fake-") && getFindBarBoxKey(e) === kind;
+      if (kind === "promotions" || kind === "social" || kind === "forums" || kind === "updates") return isListedCategory(e, kind);
+      if (kind === "otp") return isListedOtpCached(e);
+      if (kind === "starred") return isListedStarred(e);
+      if (kind === "important") return isListedImportant(e);
+      if (kind === "unread") return isListedUnread(e);
+      const labelRef = parseLabelTab(kind);
+      if (labelRef) return isListedLabel(e, labelRef, me);
+      const tab = tabById.get(customTabIdOf(kind) || "");
+      return !!tab && emailMatchesTab(e, tab, me, ownContextOf(e));
+    };
+    const unreplied = roomKinds.includes("unreplied") ? new Set(unrepliedSenderList) : null;
+    for (const r of allTabsSenderList) {
+      if (roomConfigs[r]?.isPinned) continue;
+      if (unreplied?.has(r) || (roomKinds.includes("draft") && draftContentRooms.has(r))) { out.add(r); continue; }
+      if (roomKinds.some(k => !!parseContactTab(k) && contactRoomsOf(parseContactTab(k)!, [r]).length > 0)) { out.add(r); continue; }
+      const shown = (groupedEmails[r] || []).filter(e => isShownEmail(e, visibleBoxes, revealed));
+      if (roomHiddenFromMain(shown, mailKinds, matches)) out.add(r);
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ownContextOf・contactRoomsOf は描画ごとに作り直されるため入れない（customRoomSets と同じ）
+  }, [hiddenFromMainKey, allTabsSenderList, groupedEmails, roomConfigs, customTabs, visibleBoxes, revealedCrossPrompts, session, unrepliedSenderList, draftContentRooms, contactMemberSets, contactTabs]);
+
   // 種類のタブ（chatTab）と、一覧の上のアカウント・自分のアドレスのタブ（accountTab）に出すチャット
   const markedListOf = (chatTab: string): RoomKeyStr[] | null => {
     // アーカイブ・迷惑メール・ゴミ箱タブ：その場所のメールだけのチャット。アーカイブしたチャットも出す
@@ -1179,7 +1216,7 @@ export function useMailApp() {
     const contactRef = parseContactTab(chatTab);
     if (contactRef) return byTabLatest(contactRoomsOf(contactRef, rooms));
     // グループチャットは 2026-12-20 に廃止し、チャットはすべてメインのタブ（"individual"）に出る
-    return chatTab === "individual" ? rooms : [];
+    return chatTab === "individual" ? rooms.filter(r => !hiddenMainRooms.has(r)) : [];
   };
   // そのチャットが、その種類のタブに出るか（開いたチャットに合わせてタブを切り替えるかの判断）
   function chatTabContains(chatTab: string, room: RoomKeyStr): boolean {
@@ -1189,7 +1226,7 @@ export function useMailApp() {
     if (customId) return !!customRoomSets[customId]?.has(room);
     const contactRef = parseContactTab(chatTab);
     if (contactRef) return contactRoomsOf(contactRef, [room]).length > 0;
-    return chatTab === "individual";
+    return chatTab === "individual" && !hiddenMainRooms.has(room);
   }
 
   // 追加したタブを開いていて、その条件が本文を要するとき（本文の設定が省略・非表示でも取る）：本文をまだ取っていないメール（画面に出す場所のもの。新しい順に最大 CUSTOM_TAB_BODY_LIMIT 通）の本文を取る

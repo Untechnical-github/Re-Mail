@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeUiPrefs, INVITE_CARD_CHOICES, MEDIA_CHOICES, DEFAULT_MEDIA, effectiveSwipeMode, compareBySort, sortFactsOf, orderAccountTabs, orderByKeys, reorderKeys, moveTabKey, resolveTheme, resolveLanguage, type SortFacts } from "./uiPrefs";
+import { sanitizeUiPrefs, roomHiddenFromMain, INVITE_CARD_CHOICES, MEDIA_CHOICES, DEFAULT_MEDIA, effectiveSwipeMode, compareBySort, sortFactsOf, orderAccountTabs, orderByKeys, reorderKeys, moveTabKey, resolveTheme, resolveLanguage, type SortFacts } from "./uiPrefs";
 
 const f = (o: Partial<SortFacts>): SortFacts => ({ unread: false, starred: false, important: false, draft: false, latest: 0, ...o });
 
@@ -43,6 +43,18 @@ describe("sanitizeUiPrefs", () => {
   });
   it("廃止した個人チャットに表示（hideFromPersonal）は読まない", () => {
     expect(sanitizeUiPrefs({ hideFromPersonal: ["group", "otp"] })).toEqual({});
+  });
+  it("メインで表示（hiddenFromMain）は下段のタブのキーだけ残し、256件まで", () => {
+    expect(sanitizeUiPrefs({ hiddenFromMain: ["otp", "unreplied", "draft", "custom:abcd1234", "label:me@example.com:Label_12", "contact:me%40example.com:abc123", "individual", "inbox", 1, "otp"] }).hiddenFromMain)
+      .toEqual(["otp", "unreplied", "draft", "custom:abcd1234", "label:me@example.com:Label_12", "contact:me%40example.com:abc123"]);
+    expect(sanitizeUiPrefs({ hiddenFromMain: Array.from({ length: 300 }, () => "otp") }).hiddenFromMain).toEqual(["otp"]);
+  });
+  it("メインに出さないチャット（roomHiddenFromMain）：全メールが当たるときだけ隠す", () => {
+    const m = (k: string, e: string) => (k === "otp" ? e.startsWith("o") : false);
+    expect(roomHiddenFromMain(["o1", "o2"], ["otp"], m)).toBe(true);
+    expect(roomHiddenFromMain(["o1", "x"], ["otp"], m)).toBe(false);
+    expect(roomHiddenFromMain([], ["otp"], m)).toBe(false);
+    expect(roomHiddenFromMain(["o1"], [], m)).toBe(false);
   });
   it("差出人の非表示はアカウントとアドレスの組だけ・小文字で残す", () => {
     expect(sanitizeUiPrefs({ hiddenSenderAddresses: ["Me@Example.com Me+Shop@Example.com", "me@example.com me+shop@example.com", "bad", "a@example.com", 1] }).hiddenSenderAddresses)

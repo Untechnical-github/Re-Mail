@@ -124,6 +124,8 @@ export type UiPrefs = {
   labelBand?: boolean;
   // ラベルの固定バーに出さないラベル（labelTabs.ts の labelTabValue。設定のラベルごとのトグル。2026-12-22 本人指示。無いラベルは出す）
   hiddenBandLabels?: string[];
+  // メインに出さない種類（「メインで表示」をオフにしたタブのキー。下段のタブのキーと同じ。既定は空＝すべて出す。2027-01-01）
+  hiddenFromMain?: string[];
   hideBandsOnScroll?: boolean;
   // メッセージ画面の入力欄もスクロールで隠す（talkBands.ts の talkScrollHideOf。2026-12-21。既定オフ）。
   // ヘッダーの hideTalkHeaderOnScroll は 2026-12-22 に「共通」の「ヘッダー」（scrollHide.ts の homeHeader）へまとめて廃止し、残っていても読まずに捨てる
@@ -194,8 +196,17 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
   const kindOrder = strList(o.kindTabOrder, isKindTabKey, 256); if (kindOrder) out.kindTabOrder = kindOrder;
   const hiddenBandLabels = strList(o.hiddenBandLabels, s => /^label:[^:]+:Label_[0-9]{1,20}$/.test(s), 256); if (hiddenBandLabels) out.hiddenBandLabels = hiddenBandLabels;
   const hiddenSenders = strList(o.hiddenSenderAddresses, s => SENDER_KEY_RE.test(s), 256); if (hiddenSenders) out.hiddenSenderAddresses = [...new Set(hiddenSenders.map(s => s.toLowerCase()))];
-  // 以前の hideFromPersonal（個人チャットに表示）は 2026-12-18 に廃止。読まずに捨て、次回保存で消える
+  // 以前の hideFromPersonal（個人チャットに表示）は 2026-12-18 に廃止。読まずに捨て、次回保存で消える（2027-01-01 に hiddenFromMain「メインで表示」として作り直した。キーは別）
+  const hiddenFromMain = strList(o.hiddenFromMain, isHideKey, 256); if (hiddenFromMain) out.hiddenFromMain = hiddenFromMain;
   return out;
+}
+
+// ---- メインに出さないチャット（hiddenFromMain） ----
+// メインのチャットのうち、表示中のメールがすべて「出さない種類」に当たるチャットは、メインに出さない（その種類のタブには出る）。
+// 1通でも当たらないメールがあれば出す。メールの無い（下書きだけの）チャットは、メール単位の種類では隠さない
+export function roomHiddenFromMain<E>(emails: readonly E[], kinds: readonly string[], matches: (kind: string, e: E) => boolean): boolean {
+  if (kinds.length === 0 || emails.length === 0) return false;
+  return emails.every(e => kinds.some(k => matches(k, e)));
 }
 
 // ---- チャット一覧の並び ----
