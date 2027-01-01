@@ -113,10 +113,10 @@ function LabelRenameModal({ app, account, label, onClose }: { app: MailAppHook; 
     onClose();
   };
   return (
-    <SubSheet open onClose={onClose} closeSelfOnly label="Gmailのラベルを編集" z="z-[65]"
+    <SubSheet open onClose={onClose} closeSelfOnly label="ラベルを編集" z="z-[65]"
       footer={<SheetFooter><Button onClick={() => void submit()} disabled={busy || blocked}>{busy ? "変更中" : "変更"}</Button></SheetFooter>}>
       <div className="px-4 py-3">
-        <InputField label="ラベルの名前" inputLabel="Gmailのラベルの名前" value={name} onChange={(v) => { setName(v); setError(null); }} maxLength={LABEL_NAME_MAX}
+        <InputField label="ラベルの名前" value={name} onChange={(v) => { setName(v); setError(null); }} maxLength={LABEL_NAME_MAX}
           disabled={busy} onEnter={() => void submit()} error={error} />
       </div>
     </SubSheet>

@@ -235,7 +235,7 @@ function SettingsPages({ app, stack, push, replace, back, backTo }: {
   if (!gone && top.page === "kindTabs") return <SheetPage title="下段のタブバー" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><KindTabSettings app={app} /></SheetPage>;
   if (!gone && top.page === "notifications") return <SheetPage title="通知" onBack={onBack}><NotificationSettings app={app} accounts={accounts} nameOf={(a) => profileOf(a)?.name} avatarSrc={avatarSrc} /></SheetPage>;
   // ラベル・エイリアスは右下の＋ボタンの分、下に余白を取る（種類のタブと同じ）
-  if (!gone && top.page === "labels") return <SheetPage title="Gmailのラベル" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><LabelSettings key={top.account} app={app} account={top.account} /></SheetPage>;
+  if (!gone && top.page === "labels") return <SheetPage title="ラベル" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><LabelSettings key={top.account} app={app} account={top.account} /></SheetPage>;
   if (!gone && top.page === "contactGroups") return <SheetPage title="連絡先のラベル" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><ContactGroupSettings key={top.account} app={app} account={top.account} /></SheetPage>;
   if (!gone && top.page === "aliases") return <SheetPage title="エイリアス" onBack={onBack} bodyClassName="px-4 pt-2 pb-24"><AliasSettings key={top.account} app={app} account={top.account} /></SheetPage>;
   if (!gone && top.page === "accounts") {
@@ -702,7 +702,7 @@ function AccountSettings({ app, account: a, avatarSrc, name, onSendAs, onVacatio
           </SettingsGroup>
           {/* ラベル・エイリアス：このアカウントの分だけの画面（2026-12-20 本人指示で最初の画面からアカウントごとの画面へ移した） */}
           <SettingsGroup title="ラベル・エイリアス">
-            <SettingsRow icon={<RowIcon name="bookmark" color="orange" />} title="Gmailのラベル" onClick={onLabels} />
+            <SettingsRow icon={<RowIcon name="bookmark" color="orange" />} title="ラベル" onClick={onLabels} />
             <SettingsRow icon={<RowIcon name="at" color="teal" />} title="エイリアス" onClick={onAliases} />
           </SettingsGroup>
           {/* Google コンタクトのラベル（グループとして使う。2026-12-21 本人指示） */}

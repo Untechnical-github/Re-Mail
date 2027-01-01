@@ -8,10 +8,6 @@ import { extractUiTexts } from "./uiText.testutil";
 const KEPT: readonly { file: string; text: string }[] = [
   { file: "components/modals/FilterTool.tsx", text: "Gmail の形式で入力する" },
   { file: "components/modals/GmailAccountSettings.tsx", text: "Gmail の設定" },
-  { file: "components/modals/LabelAliasSettings.tsx", text: "Gmailのラベルを編集" },
-  { file: "components/modals/LabelAliasSettings.tsx", text: "Gmailのラベルの名前" },
-  { file: "components/modals/SettingsModal.tsx", text: "Gmailのラベル" },
-  { file: "components/modals/SettingsModal.tsx", text: "Gmailのラベル" },
   { file: "privacy/page.tsx", text: "Gmail のデータ" },
   { file: "privacy/page.tsx", text: "下書きを Gmail に保存し、Gmail の下書きを本サービスに表示する" },
   { file: "privacy/page.tsx", text: "既読・ボックスの移動・ゴミ箱への移動・完全な削除など、利用者が本サービスで行った操作を Gmail に反映する" },
@@ -32,7 +28,7 @@ describe("画面に出る Gmail の文言", () => {
 
   it("共通にした文言に Gmail が入っていない", () => {
     const all = extractUiTexts(join(process.cwd(), "app")).map(o => o.text);
-    for (const t of ["メールの下書き", "下書きを同期する", "メールをチャットの形で読み書きする"]) expect(all).toContain(t);
+    for (const t of ["下書き", "下書きを同期する", "メールをチャットの形で読み書きする"]) expect(all).toContain(t);
     expect(all.filter(t => /Gmail/.test(t) && t.length < 12 && !KEPT.some(k => k.text === t))).toEqual([]);
   }, 30000);
 });

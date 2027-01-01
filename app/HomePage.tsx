@@ -227,7 +227,7 @@ export default function Home() {
         ) : d.kind === "draftConflict" ? (
           <SheetPage title="下書きを選択" onClose={dismiss}>
             <h3 className="text-base font-bold text-fg mb-2">この下書きは別の場所でも変更されました</h3>
-            {([["メールの下書き", d.gmail], ["この画面の入力", d.local]] as const).map(([label, v]) => (
+            {([["下書き", d.gmail], ["この画面の入力", d.local]] as const).map(([label, v]) => (
               <div key={label} className="bg-surface rounded-xl p-3 mb-2">
                 <div className="text-xs font-bold text-fg-3 mb-1">{label}<span className="ml-2 font-normal text-faint">{new Date(v.date).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}</span></div>
                 <div className="text-xs text-muted break-words">{v.preview || "本文なし"}</div>
