@@ -720,8 +720,8 @@ export function ActionBar({ app, isChat, overlay }: { app: MailAppHook, isChat: 
           >
             {renderLabel("印刷", <PrintIcon className={iconSize} />)}
           </button>
-          {/* 配信停止（常に出す。List-Unsubscribe があるメール1通を選んだとき以外はグレーアウト。README §13.23） */}
-          <UnsubscribeButton app={app} email={selectedMsg ?? null} />
+          {/* 配信停止（常に出す。選んだメールに List-Unsubscribe のあるものが無いときだけグレーアウト。README §13.23） */}
+          <UnsubscribeButton app={app} emails={selectedMsgs} />
         </>
       )}
 
