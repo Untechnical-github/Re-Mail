@@ -19,6 +19,8 @@ import { ScrollArrows } from "./ScrollArrows";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { LinkPreviews } from "./LinkPreviews";
 import { Translatable, TranslateControl, translationKey, useTranslateLang } from "./Translate";
+import { UnsubscribeButton } from "./Unsubscribe";
+import { pickUnsubscribe } from "../lib/unsubscribe";
 import { subjectWithTranslation } from "../lib/translate";
 import { InviteSlot } from "./InviteCard";
 import { getFindBarBoxKey } from "../lib/filterMatch";
@@ -736,6 +738,9 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                     // 翻訳するのは吹き出しに出している件名と本文（抜粋ならその抜粋）
                     const trTexts = [displaySubject, shownText || ""];
                     const hasTranslate = !!translateMode && (hasVisibleSubject || hasBody);
+                    // 配信停止（List-Unsubscribe があるメールだけ。翻訳ボタンの左隣）
+                    const hasUnsub = !!pickUnsubscribe(email.listUnsubscribe, email.oneClick ? "List-Unsubscribe=One-Click" : undefined);
+                    const hasFoot = hasTranslate || hasUnsub;
                     const trKey = translateMode ? translationKey(`${email.accountId || ""}:${email.id}`, translateLang, trTexts) : "";
                     // スター・重要マーク・Gmail のラベル（README §14.4）。ラベルの名前はそのアカウントのラベルの一覧から
                     const userLabels = messageUserLabels(email, state.labelsByAccount[email.accountId || auth.session?.user?.email || ""]?.labels);
@@ -801,7 +806,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                              <MailChip key={i} kind="forward" isMe={isMe} lines={chipLines(h, chipFields)} />
                            ))}
                            <div
-                              className={`relative px-3.5 ${hasTranslate ? 'pt-2.5 pb-1.5' : 'py-2.5'} max-w-full text-[0.9375rem] pointer-coarse:text-base leading-relaxed whitespace-pre-wrap ${bubbleTextSelectable ? 'select-text' : ''} transition-[box-shadow,transform] cursor-pointer ${bubbleCornerClass(isMe)} ${email.labelIds?.includes("UNREAD") ? `${talkUnreadBold ? 'font-semibold' : ''} ${talkUnreadAccent ? 'ring-2 ring-inset ring-primary' : ''}` : ''} ${isSelected ? 'ring-2 ring-fg ring-offset-2 ring-offset-app' : ''} ${isMe ? 'bg-primary text-white' : 'bg-bubble text-fg'}`}
+                              className={`relative px-3.5 ${hasFoot ? 'pt-2.5 pb-1.5' : 'py-2.5'} max-w-full text-[0.9375rem] pointer-coarse:text-base leading-relaxed whitespace-pre-wrap ${bubbleTextSelectable ? 'select-text' : ''} transition-[box-shadow,transform] cursor-pointer ${bubbleCornerClass(isMe)} ${email.labelIds?.includes("UNREAD") ? `${talkUnreadBold ? 'font-semibold' : ''} ${talkUnreadAccent ? 'ring-2 ring-inset ring-primary' : ''}` : ''} ${isSelected ? 'ring-2 ring-fg ring-offset-2 ring-offset-app' : ''} ${isMe ? 'bg-primary text-white' : 'bg-bubble text-fg'}`}
                               style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -839,13 +844,17 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                                 )}
                               </div>
                               </>)}</Translatable>
-                              {(!showBody || hasTranslate) && (
+                              {(!showBody || hasFoot) && (
                                 // 選択モード中は高さを変えないよう出したままにし、押すと吹き出しのタップと同じく選択を切り替える（モーダルは開かない）。「もっと見る」は左・翻訳ボタンは同じ行の右端。全文表示では翻訳ボタンだけの行を下に置く。自動の翻訳は本文を取ってから訳す（抜粋を訳してから本文でもう一度訳さない）
-                                <div className={`flex items-center justify-between gap-x-3 ${showBody ? 'mt-1' : hasTranslate ? 'mt-[0.5lh]' : 'mt-[1lh]'}`}>
+                                <div className={`flex items-center justify-between gap-x-3 ${showBody ? 'mt-1' : hasFoot ? 'mt-[0.5lh]' : 'mt-[1lh]'}`}>
                                   {!showBody && <button type="button" className="text-sm underline opacity-80" onClick={(e) => { if (inMsgSelection) return; e.stopPropagation(); if (!isActionGrayedOut) actions.openEmailModal(email); }}>もっと見る</button>}
-                                  {hasTranslate && (
-                                    <TranslateControl tkey={trKey} texts={trTexts} lang={translateLang} auto={translateMode === "auto"} watch={!showBody || !email.partial} onPrimary={isMe}
-                                      className="ml-auto" />
+                                  {hasFoot && (
+                                    <div className="ml-auto flex items-center gap-2">
+                                      {hasUnsub && <UnsubscribeButton app={app} email={email} onPrimary={isMe} />}
+                                      {hasTranslate && (
+                                        <TranslateControl tkey={trKey} texts={trTexts} lang={translateLang} auto={translateMode === "auto"} watch={!showBody || !email.partial} onPrimary={isMe} />
+                                      )}
+                                    </div>
                                   )}
                                 </div>
                               )}

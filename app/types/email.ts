@@ -64,6 +64,9 @@ export type Email = {
   partial?: boolean;
   // List-Id ヘッダー（メーリングリスト経由か）。無いときは ""（無いと分かっている）。古いキャッシュのメールには無い（undefined＝分からない）
   listId?: string;
+  // List-Unsubscribe の値（配信停止の入口。無いメールには付けない）と、List-Unsubscribe-Post がワンクリックか（README §13.23）
+  listUnsubscribe?: string;
+  oneClick?: boolean;
   // カレンダーの招待（text/calendar のパート・.ics の添付）があるか。本文を取ったときだけ分かる（partial・古いキャッシュでは undefined）
   hasCalendar?: boolean;
   // 本文の上に出す予定のカード（README §13.20）。CalendarInvite は本文にある招待を読んだもの、"file" は招待が添付にしか無い

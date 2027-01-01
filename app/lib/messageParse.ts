@@ -4,6 +4,7 @@
 // 後戻りが爆発する正規表現を使わず（indexOf で前から1回なめる）、入力の長さと数に上限を設ける
 import { decodeMimeHeader, decodeBytes, charsetOf } from "./mime";
 import type { Email } from "../types/email";
+import { clipUnsubscribe, isOneClick } from "./unsubscribe";
 import { ICS_LIMITS, parseInvite, type CalendarInvite } from "./calendarInvite";
 
 // Gmail API の生データ（必要なフィールドだけ）
@@ -486,7 +487,10 @@ function parseHeaderFields(message: GmailMessage) {
   const receivedAt = topReceivedTime(headers);
   // メーリングリスト経由か（List-Id。無ければ "" ＝無いと分かっている）
   const listId = (getHeader(headers, "List-Id") || "").slice(0, 320);
-  return { id: message.id, threadId: message.threadId, subject, from, to, cc, bcc, deliveredTo, replyTo, date, internalDate, receivedAt, labelIds, messageIdHeader, references, listId };
+  // 配信停止（List-Unsubscribe。lib/unsubscribe.ts）。長すぎる値は使わない
+  const listUnsubscribe = clipUnsubscribe(getHeader(headers, "List-Unsubscribe"));
+  const oneClick = listUnsubscribe && isOneClick(getHeader(headers, "List-Unsubscribe-Post")) ? true : undefined;
+  return { id: message.id, threadId: message.threadId, subject, from, to, cc, bcc, deliveredTo, replyTo, date, internalDate, receivedAt, labelIds, messageIdHeader, references, listId, ...(listUnsubscribe ? { listUnsubscribe } : {}), ...(oneClick ? { oneClick } : {}) };
 }
 
 export function parseMessageDetail(message: GmailMessage) {
@@ -523,7 +527,7 @@ export function parseMessageDetail(message: GmailMessage) {
 // （format の指定が無いと本文込みの full として数えられ、1通あたりの利用上限の消費が3倍になる。README §11.1）。
 // metadata ではパートの組み立てが返らないので、添付の一覧と HTML かどうかは分からない（本文を取ったときに入る）
 export const LITE_METADATA_HEADERS = [
-  "From", "To", "Cc", "Bcc", "Subject", "Date", "Message-ID", "In-Reply-To", "References", "Reply-To", "Delivered-To", "Received", "List-Id",
+  "From", "To", "Cc", "Bcc", "Subject", "Date", "Message-ID", "In-Reply-To", "References", "Reply-To", "Delivered-To", "Received", "List-Id", "List-Unsubscribe", "List-Unsubscribe-Post",
 ] as const;
 export const LITE_MESSAGE_FIELDS = "id,threadId,snippet,labelIds,internalDate,payload/headers";
 // messages.get のクエリ（? のあと）。バッチの中の1通ごとに付ける

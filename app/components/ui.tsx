@@ -422,6 +422,17 @@ export function SendIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+// 配信停止（封筒に斜線）
+export function UnsubscribeIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 7l9 6 9-6" />
+      <path d="M4 20L20 4" />
+    </svg>
+  );
+}
+
 export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;

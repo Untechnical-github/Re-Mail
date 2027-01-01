@@ -5,6 +5,7 @@
 import localforage from "localforage";
 import type { Email, EmailAttachment } from "../types/email";
 import { cleanseBody } from "./messageParse";
+import { MAX_UNSUBSCRIBE_LENGTH } from "./unsubscribe";
 import { compareNewestFirst } from "./mailOrder";
 import { isInVisibleBoxes, DEFAULT_VISIBLE_BOXES } from "./visibleBoxes";
 
@@ -56,6 +57,7 @@ export function toCachedEmail(e: Email): Email {
   if (e.isForward) out.isForward = true;
   if (e.hasHtml) out.hasHtml = true;
   if (typeof e.listId === "string") out.listId = e.listId;
+  if (e.listUnsubscribe) { out.listUnsubscribe = e.listUnsubscribe; if (e.oneClick) out.oneClick = true; }
   if (e.accountId) out.accountId = e.accountId;
   return out;
 }
@@ -136,6 +138,8 @@ function readCachedEmail(v: unknown, account: string): Email | null {
   // "" は「List-Id が無いと分かっている」
   const listId = str(o.listId, 320);
   if (listId !== undefined) e.listId = listId;
+  const listUnsubscribe = str(o.listUnsubscribe, MAX_UNSUBSCRIBE_LENGTH);
+  if (listUnsubscribe) { e.listUnsubscribe = listUnsubscribe; if (o.oneClick === true) e.oneClick = true; }
   if (Array.isArray(o.attachments)) {
     const atts: EmailAttachment[] = [];
     for (const a of o.attachments.slice(0, 100)) {

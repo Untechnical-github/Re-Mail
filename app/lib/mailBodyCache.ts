@@ -7,6 +7,7 @@
 import localforage from "localforage";
 import type { Email, EmailAttachment } from "../types/email";
 import { INVITE_PARSE_VERSION, readInvite } from "./calendarInvite";
+import { MAX_UNSUBSCRIBE_LENGTH } from "./unsubscribe";
 
 // 2：招待の有無（hasCalendar）・リンクの有無（hasLink）・大きさ・List-Id も置く（1 の本文は使わず、次に要るとき取り直す）。
 // 予定のカード（invite。2026-12-31）は版を上げずに足した：招待のあるメールは、招待の読み方の版（iv。INVITE_PARSE_VERSION）が
@@ -79,6 +80,7 @@ export function toBodyEntry(e: Email, owner: string, account: string, now: numbe
   if (e.invite !== undefined) email.invite = e.invite;
   if (e.hasLink !== undefined) email.hasLink = e.hasLink;
   if (typeof e.listId === "string") email.listId = e.listId;
+  if (e.listUnsubscribe) { email.listUnsubscribe = e.listUnsubscribe; if (e.oneClick) email.oneClick = true; }
   if (e.htmlLinks) email.htmlLinks = e.htmlLinks.slice(0, LINKS_MAX).map(l => ({ text: l.text, href: l.href }));
   if (e.attachments) email.attachments = e.attachments.slice(0, ATTACHMENTS_MAX).map(a => ({ filename: a.filename, mimeType: a.mimeType, size: a.size, attachmentId: a.attachmentId }));
   const entry: BodyCacheEntry = { v: BODY_CACHE_VERSION, owner: accountKey(owner), account: accountKey(account), savedAt: now, usedAt: now, ...(e.hasCalendar ? { iv: INVITE_PARSE_VERSION } : {}), email };
@@ -126,6 +128,8 @@ export function readBodyEntry(v: unknown, owner: string, account: string, id: st
   if (email.hasCalendar && (email.invite === undefined || o.iv !== INVITE_PARSE_VERSION)) return null;
   if (typeof r.hasLink === "boolean") email.hasLink = r.hasLink;
   const listId = str(r.listId, 320); if (listId !== undefined) email.listId = listId;
+  const listUnsubscribe = str(r.listUnsubscribe, MAX_UNSUBSCRIBE_LENGTH);
+  if (listUnsubscribe) { email.listUnsubscribe = listUnsubscribe; if (r.oneClick === true) email.oneClick = true; }
   if (Array.isArray(r.htmlLinks)) {
     email.htmlLinks = r.htmlLinks.slice(0, LINKS_MAX).flatMap(l => {
       const x = l as Record<string, unknown> | null;
