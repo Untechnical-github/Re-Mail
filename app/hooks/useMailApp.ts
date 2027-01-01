@@ -1103,7 +1103,7 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- roomAddressesOf は roomConfigs と groupedEmails から引くだけ（描画ごとに作り直されるため入れない）
   }, [roomConfigs, groupedEmails, archiveFilterInfos]);
   // チャット一覧（並び・ピン留め／名前を変えたものの一覧・消えたチャットを閉じる）は useChatList.ts
-  const { senderList, allTabsSenderList, starredSenderList, importantSenderList, categorySenderLists, otpSenderList, unreadSenderList, pinnedChats, nameChangedChats } = useChatList({
+  const { senderList, allTabsSenderList, starredSenderList, importantSenderList, categorySenderLists, otpSenderList, unreadSenderList, unrepliedSenderList, pinnedChats, nameChangedChats } = useChatList({
     session, groupedEmails, chatConfigs: roomConfigs, isRoomVisible, roomVisibilityKey,
     visibleBoxes, revealedCrossPrompts, draftChats, hasLoadedOnceRef, isLoading, selectedSender, setSelectedSender, archivedRooms,
     chatSort: uiPrefs.chatSort || "date",
@@ -1135,6 +1135,8 @@ export function useMailApp() {
     if (chatTab === "starred") return starredSenderList;
     if (chatTab === "important") return importantSenderList;
     if (chatTab === "unread") return unreadSenderList;
+    // 未返信タブ：メッセージ画面は個人チャットと同じ（tabEmailFilter は null）
+    if (chatTab === "unreplied") return unrepliedSenderList;
     // 下書きタブ：件名か本文のある下書きがあるチャット（個人・グループ・作成中のチャット。並びは一覧と同じ。lib/drafts.ts の hasDraftText）。
     // メッセージ画面は個人チャットと同じ（tabEmailFilter は null）
     if (chatTab === "draft") return allTabsSenderList.filter(r => draftContentRooms.has(r));

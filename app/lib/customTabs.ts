@@ -144,10 +144,10 @@ export function resolveChatTab(saved: string | null | undefined, tabs: readonly 
 }
 
 // ---- スター・重要タブの非表示（「タブを編集」。共通設定 hiddenTabs。削除ではなく、戻せる） ----
-export type BuiltinHideableTab = "archive" | "spam" | "trash" | "promotions" | "social" | "forums" | "updates" | "otp" | "starred" | "important" | "unread" | "draft";
+export type BuiltinHideableTab = "archive" | "spam" | "trash" | "promotions" | "social" | "forums" | "updates" | "otp" | "starred" | "important" | "unread" | "unreplied" | "draft";
 // ラベルごとのタブ（label:<アカウント>:<ラベルID>）・コンタクトのラベルごとのタブ（contact:<アカウント>:<ラベルID>。contactTabs.ts）も同じく非表示にできる
 export type HideableTab = BuiltinHideableTab | `label:${string}` | `contact:${string}`;
-export const HIDEABLE_TABS: readonly BuiltinHideableTab[] = ["archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "draft"];
+export const HIDEABLE_TABS: readonly BuiltinHideableTab[] = ["archive", "spam", "trash", "promotions", "social", "forums", "updates", "otp", "starred", "important", "unread", "unreplied", "draft"];
 export function sanitizeHiddenTabs(v: unknown): HideableTab[] {
   if (!Array.isArray(v)) return [];
   const builtin = HIDEABLE_TABS.filter(t => v.includes(t));

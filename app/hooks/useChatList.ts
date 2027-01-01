@@ -8,6 +8,7 @@ import { type RoomKeyStr, keysOf } from "../lib/roomKey";
 import type { SetState } from "./mailAppTypes";
 import { isRenamed } from "../lib/configName";
 import { starredRooms, importantRooms, unreadRooms, markedRooms } from "../lib/starred";
+import { unrepliedRooms } from "../lib/unreplied";
 import { isListedCategory, isListedOtpCached, type CategoryTab } from "../lib/otpDetect";
 import type { ArchiveRef } from "../lib/chatArchive";
 import { isShownEmail, shouldListChat, type BoxesInput } from "../lib/visibleBoxes";
@@ -118,6 +119,12 @@ export function useChatList({
     [groupedEmails, chatConfigs, archivedRooms],
   );
 
+  // 「未返信」タブのチャット（最後のメールが3日以上前の個人チャット。端末の中で判定。lib/unreplied.ts）
+  const unrepliedSenderList = useMemo<RoomKeyStr[]>(
+    () => unrepliedRooms<RoomKeyStr>(groupedEmails, { archived: (r) => archivedRooms.has(r), pinned: (r) => !!chatConfigs[r]?.isPinned, isGroup: (r) => !!chatConfigs[r]?.isGroup, now: Date.now() }),
+    [groupedEmails, chatConfigs, archivedRooms],
+  );
+
   // ピン留めしたチャット・名前を変えたチャットの一覧（リセットの画面で使う）
   const pinnedChats = keysOf(chatConfigs).filter(k => chatConfigs[k]?.isPinned);
   const nameChangedChats = keysOf(chatConfigs).filter(k => isRenamed(chatConfigs[k]));
@@ -143,5 +150,5 @@ export function useChatList({
     prevSenderListRef.current = senderList;
   }, [senderList, isLoading]);
 
-  return { senderList, allTabsSenderList, starredSenderList, importantSenderList, promotionSenderList, categorySenderLists, otpSenderList, unreadSenderList, pinnedChats, nameChangedChats };
+  return { senderList, allTabsSenderList, starredSenderList, importantSenderList, promotionSenderList, categorySenderLists, otpSenderList, unreadSenderList, unrepliedSenderList, pinnedChats, nameChangedChats };
 }

@@ -266,6 +266,7 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
     { key: "starred", label: "スター", hideable: "starred" as HideableTab },
     { key: "important", label: "重要", hideable: "important" as HideableTab },
     { key: "unread", label: "未読", hideable: "unread" as HideableTab },
+    { key: "unreplied", label: "未返信", hideable: "unreplied" as HideableTab },
     { key: "draft", label: "下書き", hideable: "draft" as HideableTab },
     ...app.state.labelTabs.map(t => ({ key: t.value, label: labelTabDisplayName(t, app.state.labelTabs), hideable: t.value as HideableTab })),
     // Google コンタクトのラベルごとのタブ（2026-12-21）
