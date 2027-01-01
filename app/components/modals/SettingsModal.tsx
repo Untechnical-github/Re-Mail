@@ -330,7 +330,6 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
   const draftSyncOn = app.state.commonMailSettings.gmailDraftSync !== false;
   return (
       <>
-        <TabSettings app={app} onAddressTabs={onAddressTabs} onKindTabs={onKindTabs} />
         <SettingsGroup title="並び順">
           <SelectRow icon={<RowIcon name="sort" color="blue" />} title="並び順" value={app.state.uiPrefs.chatSort || "date"} options={CHAT_SORT_CHOICES} onChange={(v) => app.actions.setUiPrefs({ chatSort: v as ChatSort })} />
         </SettingsGroup>
@@ -346,6 +345,7 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
             onChange={(on) => app.actions.setUiPrefs({ chatDraftCount: on })} />
         </SettingsGroup>
         <UnreadStyleGroup app={app} />
+        <TabSettings app={app} onAddressTabs={onAddressTabs} onKindTabs={onKindTabs} />
         {/* スクロールで隠すもの（スマホ。端末ごと・同期しない。2026-12-19）。ヘッダー・ナビゲーションバーは 2026-12-21 21:55 の本人指示で「共通」へ移し、
             ブラウザのツールバーはどの画面にも効くので 22:10 の本人指示（どの画面の動きを変えるかで置く）で「共通」へ移した。メッセージ画面の入力欄・帯のぶんはメッセージの画面にある（ヘッダーは 2026-12-22 から共通の1つで全画面） */}
         <SettingsGroup title="スクロールで隠す">
@@ -435,7 +435,43 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
   const anyBand = bands.starred || bands.important || bands.labels;
   return (
       <>
-        <TalkSwipeSettings app={app} />
+        <SendSettings app={app} onSenders={onSenders} />
+        {/* メールの表示（2026-12-22 本人指示で「宛先の表示」の2つのトグルを∨にし、さらに17:20の本人指示で∨モーダルをやめて「転送元」「To/Cc/Bcc」をそれぞれトグル（ToggleRow）にした。既定はどちらもオフ）。
+            選んだものは各メールの差出人名の下に出す（TalkView の MailMetaLine）。メールの詳細には、設定に関係なく To / Cc（送ったメールなら Bcc も）を出す */}
+        <SettingsGroup title="メールの表示">
+          <SelectRow icon={<RowIcon name="doc" color="teal" />} title="メールの本文" value={mailBodyModeOf(app.state.commonMailSettings)} options={MAIL_BODY_MODE_CHOICES}
+            onChange={(v) => app.actions.setCommonMailSetting({ mailBodyMode: v as MailBodyMode })} />
+          {/* 2026-12-22 本人指示で「メールの外部の画像」から改名。選択肢も ボタンを押して表示／表示／非表示 に（保存の形は alwaysLoadImages / neverLoadImages のまま） */}
+          <SelectRow icon={<RowIcon name="image" color="orange" />} title="HTMLメールの画像" value={app.state.commonMailSettings.neverLoadImages ? "never" : app.state.commonMailSettings.alwaysLoadImages ? "always" : "ask"}
+            options={[{ value: "ask", label: "ボタンを押して表示" }, { value: "always", label: "表示" }, { value: "never", label: "非表示" }]}
+            onChange={(v) => app.actions.setCommonMailSetting({ alwaysLoadImages: v === "always", neverLoadImages: v === "never" })} />
+          {/* 予定のカード（招待メール）の出し方（2026-12-31 本人指示で HTMLメールの画像のすぐ下へ。同日「予定カード」に改名し「非表示」を廃止。共通設定 uiPrefs.inviteCard。§13.20） */}
+          <SelectRow icon={<RowIcon name="calendar" color="blue" />} title="予定カード" value={app.state.uiPrefs.inviteCard || DEFAULT_INVITE_CARD} options={INVITE_CARD_CHOICES}
+            onChange={(v) => app.actions.setUiPrefs({ inviteCard: v as InviteCardMode })} />
+          {/* メッセージ画面の添付の画像・動画の出し方（2026-12-31 本人指示。共通設定 uiPrefs.media）。HTMLメールの画像（モーダルの本文の外部の画像）とは対象が別で重ならない */}
+          <SelectRow icon={<RowIcon name="video" color="blue" />} title="画像と動画" value={app.state.uiPrefs.media || DEFAULT_MEDIA} options={MEDIA_CHOICES}
+            onChange={(v) => app.actions.setUiPrefs({ media: v as MediaMode })} />
+          <ToggleRow icon={<RowIcon name="users" color="blue" />} title="To/Cc/Bcc" checked={showsRecipients(app.state.commonMailSettings)}
+            onChange={() => app.actions.setCommonMailSetting(recipientsToggle(app.state.commonMailSettings))} />
+          {/* リンクプレビュー（2026-12-23 本人指示で独立の欄から「メールの表示」へ移した。保存・既定オフは変えない。§13.18） */}
+          <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} disabled={mailBodyModeOf(app.state.commonMailSettings) !== "show"} className={mailBodyModeOf(app.state.commonMailSettings) !== "show" ? "opacity-50" : undefined} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
+        </SettingsGroup>
+        <TalkUnreadStyleGroup app={app} />
+        {/* 返信チップ・転送チップに出す項目（2026-12-31 本人指示で「メールの表示」から「チップの表示」に分けた。共通設定 uiPrefs の chipFrom など。既定はすべて表示。lib/mailChip.ts） */}
+        <SettingsGroup title="チップの表示">
+          {CHIP_FIELD_CHOICES.map(c => (
+            <ToggleRow key={c.value} icon={<RowIcon name={CHIP_FIELD_ICONS[c.value]} color="blue" />} title={c.label}
+              checked={app.state.uiPrefs[c.pref] !== false}
+              onChange={(on) => app.actions.setUiPrefs({ [c.pref]: on })} />
+          ))}
+        </SettingsGroup>
+        {/* 既読：Gmail の既読と同じ（UNREAD ラベル）。既定はオフ（開いただけでは既読にしない）。2026-12-22 本人指示で「Gmail でも既読にする」の∨（チェックボックス）を
+            「既読にするタイミング」のラジオボタン（既読にしない／チャットを開く／メールを開く）にした（保存は autoReadOnOpenChat / autoReadOnOpenMail のまま。lib/readSync.ts） */}
+        <SettingsGroup title="既読">
+          <SelectRow icon={<RowIcon name="checks" color="green" />} title="既読にするタイミング" value={readTimingOf(app.state.commonMailSettings)} options={READ_TIMING_CHOICES}
+            onChange={(v) => app.actions.setCommonMailSetting(readTimingSettings(v as ReadTiming))} />
+        </SettingsGroup>
+        <TranslateSettings app={app} />
         {/* 2026-12-22 本人指示で「アーカイブ・迷惑メール・ゴミ箱の表示」から改名。選択肢も 表示／ボタンを押して表示／非表示 に */}
         <SettingsGroup title="受信トレイ以外のメール">
           {DISPLAY_BOX_KEYS.map(box => (
@@ -461,43 +497,7 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
           <ToggleRow icon={<RowIcon name="pin" color="purple" />} title="固定バー"
             checked={talkHide.bands} disabled={!anyBand} className={!anyBand ? "opacity-50" : undefined} onChange={(on) => app.actions.setUiPrefs({ hideBandsOnScroll: on })} />
         </SettingsGroup>
-        {/* メールの表示（2026-12-22 本人指示で「宛先の表示」の2つのトグルを∨にし、さらに17:20の本人指示で∨モーダルをやめて「転送元」「To/Cc/Bcc」をそれぞれトグル（ToggleRow）にした。既定はどちらもオフ）。
-            選んだものは各メールの差出人名の下に出す（TalkView の MailMetaLine）。メールの詳細には、設定に関係なく To / Cc（送ったメールなら Bcc も）を出す */}
-        <SettingsGroup title="メールの表示">
-          <SelectRow icon={<RowIcon name="doc" color="teal" />} title="メールの本文" value={mailBodyModeOf(app.state.commonMailSettings)} options={MAIL_BODY_MODE_CHOICES}
-            onChange={(v) => app.actions.setCommonMailSetting({ mailBodyMode: v as MailBodyMode })} />
-          {/* 2026-12-22 本人指示で「メールの外部の画像」から改名。選択肢も ボタンを押して表示／表示／非表示 に（保存の形は alwaysLoadImages / neverLoadImages のまま） */}
-          <SelectRow icon={<RowIcon name="image" color="orange" />} title="HTMLメールの画像" value={app.state.commonMailSettings.neverLoadImages ? "never" : app.state.commonMailSettings.alwaysLoadImages ? "always" : "ask"}
-            options={[{ value: "ask", label: "ボタンを押して表示" }, { value: "always", label: "表示" }, { value: "never", label: "非表示" }]}
-            onChange={(v) => app.actions.setCommonMailSetting({ alwaysLoadImages: v === "always", neverLoadImages: v === "never" })} />
-          {/* 予定のカード（招待メール）の出し方（2026-12-31 本人指示で HTMLメールの画像のすぐ下へ。同日「予定カード」に改名し「非表示」を廃止。共通設定 uiPrefs.inviteCard。§13.20） */}
-          <SelectRow icon={<RowIcon name="calendar" color="blue" />} title="予定カード" value={app.state.uiPrefs.inviteCard || DEFAULT_INVITE_CARD} options={INVITE_CARD_CHOICES}
-            onChange={(v) => app.actions.setUiPrefs({ inviteCard: v as InviteCardMode })} />
-          {/* メッセージ画面の添付の画像・動画の出し方（2026-12-31 本人指示。共通設定 uiPrefs.media）。HTMLメールの画像（モーダルの本文の外部の画像）とは対象が別で重ならない */}
-          <SelectRow icon={<RowIcon name="video" color="blue" />} title="画像と動画" value={app.state.uiPrefs.media || DEFAULT_MEDIA} options={MEDIA_CHOICES}
-            onChange={(v) => app.actions.setUiPrefs({ media: v as MediaMode })} />
-          <ToggleRow icon={<RowIcon name="users" color="blue" />} title="To/Cc/Bcc" checked={showsRecipients(app.state.commonMailSettings)}
-            onChange={() => app.actions.setCommonMailSetting(recipientsToggle(app.state.commonMailSettings))} />
-          {/* リンクプレビュー（2026-12-23 本人指示で独立の欄から「メールの表示」へ移した。保存・既定オフは変えない。§13.18） */}
-          <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} disabled={mailBodyModeOf(app.state.commonMailSettings) !== "show"} className={mailBodyModeOf(app.state.commonMailSettings) !== "show" ? "opacity-50" : undefined} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
-        </SettingsGroup>
-        {/* 返信チップ・転送チップに出す項目（2026-12-31 本人指示で「メールの表示」から「チップの表示」に分けた。共通設定 uiPrefs の chipFrom など。既定はすべて表示。lib/mailChip.ts） */}
-        <SettingsGroup title="チップの表示">
-          {CHIP_FIELD_CHOICES.map(c => (
-            <ToggleRow key={c.value} icon={<RowIcon name={CHIP_FIELD_ICONS[c.value]} color="blue" />} title={c.label}
-              checked={app.state.uiPrefs[c.pref] !== false}
-              onChange={(on) => app.actions.setUiPrefs({ [c.pref]: on })} />
-          ))}
-        </SettingsGroup>
-        {/* 既読：Gmail の既読と同じ（UNREAD ラベル）。既定はオフ（開いただけでは既読にしない）。2026-12-22 本人指示で「Gmail でも既読にする」の∨（チェックボックス）を
-            「既読にするタイミング」のラジオボタン（既読にしない／チャットを開く／メールを開く）にした（保存は autoReadOnOpenChat / autoReadOnOpenMail のまま。lib/readSync.ts） */}
-        <SettingsGroup title="既読">
-          <SelectRow icon={<RowIcon name="checks" color="green" />} title="既読にするタイミング" value={readTimingOf(app.state.commonMailSettings)} options={READ_TIMING_CHOICES}
-            onChange={(v) => app.actions.setCommonMailSetting(readTimingSettings(v as ReadTiming))} />
-        </SettingsGroup>
-        <TranslateSettings app={app} />
-        <TalkUnreadStyleGroup app={app} />
-        <SendSettings app={app} onSenders={onSenders} />
+        <TalkSwipeSettings app={app} />
       </>
   );
 }
@@ -562,9 +562,9 @@ function CommonSettings({ app }: { app: MailAppHook }) {
   return (
       <>
         <SettingsGroup title="表示">
+          <SelectRow icon={<RowIcon name={SHARED_ROW_ICONS.language} color="blue" />} title="言語" value={app.state.uiPrefs.language || DEFAULT_LANGUAGE} options={LANGUAGE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ language: v as Language })} />
           <SelectRow icon={<RowIcon name="theme" color="purple" />} title="テーマ" value={app.state.uiPrefs.theme || "auto"} options={THEME_CHOICES} onChange={(v) => app.actions.setUiPrefs({ theme: v as Theme })} />
           <SelectRow icon={<RowIcon name="text" color="teal" />} title="文字サイズ" value={app.state.uiPrefs.fontSize || "normal"} options={FONT_SIZE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ fontSize: v as FontSize })} />
-          <SelectRow icon={<RowIcon name={SHARED_ROW_ICONS.language} color="blue" />} title="言語" value={app.state.uiPrefs.language || DEFAULT_LANGUAGE} options={LANGUAGE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ language: v as Language })} />
           {/* 2027-01-01 本人指示：効くのはマウスのある画面だけなので、ほかではグレーアウト（hasMouse） */}
           <SelectRow icon={<RowIcon name="updown" color="teal" />} title="スクロールバー" value={app.state.uiPrefs.scrollbar || DEFAULT_SCROLLBAR} options={SCROLLBAR_CHOICES}
             disabled={!app.state.hasMouse} className={!app.state.hasMouse ? "opacity-50" : undefined}
