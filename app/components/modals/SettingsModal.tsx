@@ -449,7 +449,7 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
         <SettingsGroup title="固定バー">
           <ToggleRow icon={<RowIcon name="star" color="orange" />} title="スター" checked={bands.starred} onChange={(on) => app.actions.setUiPrefs({ starBand: on })} />
           <ToggleRow icon={<RowIcon name="flag" color="orange" />} title="重要" checked={bands.important} onChange={(on) => app.actions.setUiPrefs({ importantBand: on })} />
-          <ToggleRow icon={<RowIcon name="bookmark" color="orange" />} title="ラベル" checked={bands.labels} onChange={(on) => app.actions.setUiPrefs({ labelBand: on })} />
+          <ToggleRow icon={<RowIcon name="label" color="orange" />} title="ラベル" checked={bands.labels} onChange={(on) => app.actions.setUiPrefs({ labelBand: on })} />
           {bands.labels && <LabelBandToggles app={app} />}
         </SettingsGroup>
         {/* メッセージ画面のスクロールで隠すもの（共通設定 uiPrefs。lib/talkBands.ts の talkScrollHideOf。PC でも効く。2026-12-21 本人指示で帯の切り替えをここへ移し、入力欄を足した。どれも既定オフ）。
@@ -507,11 +507,11 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
 function LabelBandToggles({ app }: { app: MailAppHook }) {
   const tabs = app.state.labelTabs;
   const hidden = app.state.uiPrefs.hiddenBandLabels || [];
-  if (tabs.length === 0) return <SettingsRow icon={<RowIcon name="tag" color="orange" />} title="ラベルはありません" chevron={false} />;
+  if (tabs.length === 0) return <SettingsRow icon={<RowIcon name="bookmark" color="orange" />} title="ラベルはありません" chevron={false} />;
   return (
     <>
       {tabs.map(t => (
-        <ToggleRow key={t.value} icon={<RowIcon name="tag" color="orange" />} title={labelTabDisplayName(t, tabs)} checked={!hidden.includes(t.value)}
+        <ToggleRow key={t.value} icon={<RowIcon name="bookmark" color="orange" />} title={labelTabDisplayName(t, tabs)} checked={!hidden.includes(t.value)}
           onChange={(on) => app.actions.setUiPrefs({ hiddenBandLabels: on ? hidden.filter(k => k !== t.value) : [...hidden, t.value] })} />
       ))}
     </>
@@ -701,7 +701,7 @@ function AccountSettings({ app, account: a, avatarSrc, name, onSendAs, onVacatio
           </SettingsGroup>
           {/* ラベル・エイリアス：このアカウントの分だけの画面（2026-12-20 本人指示で最初の画面からアカウントごとの画面へ移した） */}
           <SettingsGroup title="ラベル・エイリアス">
-            <SettingsRow icon={<RowIcon name="tag" color="orange" />} title="Gmailのラベル" onClick={onLabels} />
+            <SettingsRow icon={<RowIcon name="bookmark" color="orange" />} title="Gmailのラベル" onClick={onLabels} />
             <SettingsRow icon={<RowIcon name="at" color="teal" />} title="エイリアス" onClick={onAliases} />
           </SettingsGroup>
           {/* Google コンタクトのラベル（グループとして使う。2026-12-21 本人指示） */}

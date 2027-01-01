@@ -11,6 +11,7 @@ import { WEEKDAY_LABELS, displayDate, formatDateInput, inRange, isCalendarKey, m
 import { avatarHue, avatarInitial } from "../lib/chatListUi";
 import { menuHistory } from "../lib/menuHistory";
 import { matchesMouse } from "../lib/selectionInput";
+import { ACTION_BAR_ICON, ArchiveIcon, ImportantIcon, LabelIcon, PinIcon, StarIcon, TrashIcon } from "./ui";
 import { useOverlayInset } from "../hooks/useOverlayInset";
 import { LOADING, loadFailed, RETRY } from "../lib/loadRetry";
 
@@ -756,17 +757,14 @@ const ROW_ICON_PATHS = {
   mail: "M4 6h16v12H4zM4 7l8 6 8-6",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9h.01",
   pen: "M4 20l4-1 11-11-3-3L5 16zM14 6l3 3",
-  archive: "M4 5h16v4H4zM6 9v10h12V9M10 13h4",
   globe: "M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
   palette: "M12 3a9 9 0 100 18c1.5 0 2-1 1.5-2s0-2 1.5-2h2a3 3 0 003-3c0-6-4-11-8-11zM8 11h.01M12 8h.01M16 11h.01",
-  trash: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
   reset: "M4 4v6h6M4 10a8 8 0 112 8",
   eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z",
   check: "M4 12l5 5L20 6",
   signal: "M5 12a10 10 0 0114 0M8 15a6 6 0 018 0M12 19h.01",
   calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
   plus: "M12 5v14M5 12h14",
-  tag: "M3 12V4h8l10 10-8 8zM7.5 7.5h.01",
   at: "M16 12a4 4 0 11-8 0 4 4 0 018 0zM16 12v1.5a2.5 2.5 0 005 0V12a9 9 0 10-3.5 7.1",
   logout: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
   reauth: "M12 4l9 16H3zM12 10v4M12 17h.01",
@@ -785,11 +783,8 @@ const ROW_ICON_PATHS = {
   pointer: "M6 3l13 7-6 2 3 6-3 1-3-6-4 4z",
   chevronsRight: "M6 6l6 6-6 6M13 6l6 6-6 6",
   chevronsLeft: "M18 6l-6 6 6 6M11 6l-6 6 6 6",
-  star: "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z",
-  flag: "M5 21V4h11l-2 4 2 4H5",
   bookmark: "M6 3h12v18l-6-4-6 4z",
   composer: "M4 7h16v10H4zM8 12h6",
-  pin: "M9 4h6l-1 6 3 3H7l3-3zM12 13v7",
   doc: "M6 3h9l4 4v14H6zM9 12h7M9 16h7",
   video: "M3 6h13v12H3zM16 10l5-3v10l-5-3",
   users: "M9 11a3 3 0 100-6 3 3 0 000 6zM3 19a6 6 0 0112 0M17 8a3 3 0 010 6M21 19a5 5 0 00-3-4.5",
@@ -812,7 +807,13 @@ const ROW_ICON_PATHS = {
   navbarHide: "M4 16h16v4H4zM12 4v7M9 8l3 3 3-3",
   open: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
 } as const;
-export type RowIconName = keyof typeof ROW_ICON_PATHS;
+// アクションバーと同じ意味の行は、アクションバーのアイコンをそのまま使う（複製しない。2027-01-01 本人指示）
+const ACTION_BAR_ROW_ICONS = {
+  trash: TrashIcon, archive: ArchiveIcon, pin: PinIcon, label: LabelIcon,
+  star: (p: { className: string }) => <StarIcon className={p.className} filled={false} />,
+  flag: (p: { className: string }) => <ImportantIcon className={p.className} filled={false} />,
+} as const;
+export type RowIconName = keyof typeof ROW_ICON_PATHS | keyof typeof ACTION_BAR_ROW_ICONS;
 // 文言が同じ設定項目は同じアイコンにする（設定のホーム・チャット・検索・共通。2027-01-01 本人指示）
 export const SHARED_ROW_ICONS = {
   gesture: "swipe", slideRight: "arrowRight", slideLeft: "arrowLeft", unreadCount: "count", language: "globe", unreadBold: "bold", unreadAccent: "frame",
@@ -822,7 +823,9 @@ export type RowIconColor = "purple" | "blue" | "green" | "orange" | "red" | "pin
 export function RowIcon({ name }: { name: RowIconName; color?: RowIconColor }) {
   return (
     <span aria-hidden="true" className="flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center text-white">
-      <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ROW_ICON_PATHS[name]} /></svg>
+      {name in ACTION_BAR_ROW_ICONS
+        ? (() => { const Icon = ACTION_BAR_ROW_ICONS[name as keyof typeof ACTION_BAR_ROW_ICONS]; return <Icon className={ACTION_BAR_ICON} />; })()
+        : <svg viewBox="0 0 24 24" className={ACTION_BAR_ICON} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={ROW_ICON_PATHS[name as keyof typeof ROW_ICON_PATHS]} /></svg>}
     </span>
   );
 }

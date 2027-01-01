@@ -52,7 +52,7 @@ export function LabelSettings({ app, account }: { app: MailAppHook; account: str
         {labels.length === 0
           ? <div className="px-4 py-3 text-sm text-faint">{!st || st.status === "loading" ? LOADING : st.status === "ok" ? "ラベルはありません" : null}</div>
           : labels.map(l => (
-            <SettingsRow key={l.id} icon={<RowIcon name="tag" color="orange" />} title={<span className="break-all">{l.name}</span>} chevron={false}
+            <SettingsRow key={l.id} icon={<RowIcon name="bookmark" color="orange" />} title={<span className="break-all">{l.name}</span>} chevron={false}
               right={<span className="flex flex-shrink-0">
                 <IconAction label="名前を変更" onClick={() => setEditing({ account, label: l })}><RenameIcon className={ACTION_BAR_ICON} /></IconAction>
                 <IconAction label="削除" onClick={() => setDeleteTarget({ account, label: l })}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>
