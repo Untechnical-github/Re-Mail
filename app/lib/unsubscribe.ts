@@ -91,3 +91,8 @@ export async function postOneClick(raw: string, opts: { fetch?: typeof fetch; se
     return false;
   }
 }
+
+// 配信停止の入口が取れるメールか（アクションバーに「配信停止」を出す条件）
+export function hasUnsubscribe(email: { listUnsubscribe?: string; oneClick?: boolean }): boolean {
+  return !!pickUnsubscribe(email.listUnsubscribe, email.oneClick ? "List-Unsubscribe=One-Click" : undefined);
+}

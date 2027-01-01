@@ -6,8 +6,6 @@ import { prepareEmailHtml, hasRemoteContent } from "../../lib/emailHtml";
 import { getFindBarBoxKey } from "../../lib/filterMatch";
 import { BOX_LABELS } from "../../lib/visibleBoxes";
 import { LoadFailed, Sheet, SheetHeader } from "../kit";
-import { UnsubscribeButton } from "../Unsubscribe";
-import { pickUnsubscribe } from "../../lib/unsubscribe";
 import { TranslateControl, applyHtmlTexts, htmlTexts, translationKey, useTranslateLang, useTranslated } from "../Translate";
 import { subjectWithTranslation } from "../../lib/translate";
 import { splitForwardHeaders, splitForwardHeadersHtml } from "../../lib/mailChip";
@@ -379,7 +377,6 @@ export function EmailModal({ app }: { app: MailAppHook }) {
   if (!emailModal) return null;
 
   const { email, htmlBody, isLoading } = emailModal;
-  const hasUnsub = !!pickUnsubscribe(email.listUnsubscribe, email.oneClick ? "List-Unsubscribe=One-Click" : undefined);
   const showHtml = !isLoading && !!htmlBody;
   const showText = !isLoading && !htmlBody;
   // 転送メールは本文の転送の見出しを隠して出す（チップは出さない）（表示だけ。送る本文はそのまま。lib/mailChip.ts）
@@ -459,11 +456,8 @@ export function EmailModal({ app }: { app: MailAppHook }) {
             </div>
           )}
           {/* 翻訳は本文の右下に浮かぶ丸いボタン（本文のスクロール・選択は妨げない） */}
-          {((translateMode && trSource) || hasUnsub) && (
-            <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex items-end gap-2">
-              {hasUnsub && <UnsubscribeButton app={app} email={email} />}
-              {translateMode && trSource && <TranslateControl tkey={trKey} texts={trSource.texts} lang={translateLang} auto={translateMode === "auto"} observe={false} />}
-            </div>
+          {translateMode && trSource && (
+            <TranslateControl className="absolute bottom-3 right-3 z-10" tkey={trKey} texts={trSource.texts} lang={translateLang} auto={translateMode === "auto"} observe={false} />
           )}
         </div>
 

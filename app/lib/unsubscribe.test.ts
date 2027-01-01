@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { MAX_UNSUBSCRIBE_LENGTH, clipUnsubscribe, isOneClick, pickUnsubscribe, postOneClick } from "./unsubscribe";
+import { MAX_UNSUBSCRIBE_LENGTH, clipUnsubscribe, isOneClick, hasUnsubscribe, pickUnsubscribe, postOneClick } from "./unsubscribe";
 import { parseMessageLite } from "./messageParse";
 
 const ONE = "List-Unsubscribe=One-Click";
@@ -95,5 +95,14 @@ describe("ヘッダーの読み取り", () => {
     expect("oneClick" in b).toBe(false);
     const c = parseMessageLite(msg([{ name: "List-Unsubscribe-Post", value: ONE }]));
     expect("oneClick" in c).toBe(false);
+  });
+});
+
+describe("hasUnsubscribe", () => {
+  it("使える入口があるときだけ true", () => {
+    expect(hasUnsubscribe({ listUnsubscribe: "<https://a.example/u>" })).toBe(true);
+    expect(hasUnsubscribe({ listUnsubscribe: "<mailto:u@a.example>" })).toBe(true);
+    expect(hasUnsubscribe({})).toBe(false);
+    expect(hasUnsubscribe({ listUnsubscribe: "<http://a.example/u>" })).toBe(false);
   });
 });

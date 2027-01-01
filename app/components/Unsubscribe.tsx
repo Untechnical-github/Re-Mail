@@ -1,8 +1,8 @@
-// 配信停止ボタン（README §13.23）。List-Unsubscribe のあるメールだけ、翻訳ボタンの左隣に同じ大きさの丸ボタンで出し、押すと確認画面を経てから配信停止する。
+// 配信停止ボタン（README §13.23）。List-Unsubscribe のあるメールだけ、アクションバーの項目として出し、押すと確認画面を経てから配信停止する。
 // 動きは lib/unsubscribe.ts の pickUnsubscribe：ワンクリック（/api/unsubscribe へ。サーバーが POST する）→ mailto（自分のアカウントから1回だけ送る。自動で再試行しない）→ https の URL（新しいタブで開く）
 import { useState } from "react";
 import { Button, SheetFooter, SubSheet } from "./kit";
-import { UnsubscribeIcon } from "./ui";
+import { ActionBarButton, ACTION_BAR_ICON, UnsubscribeIcon } from "./ui";
 import { CancelButton } from "./modals/ConfirmModals";
 import type { MailAppHook } from "../hooks/useMailApp";
 import type { Email } from "../types/email";
@@ -31,7 +31,7 @@ async function unsubscribe(action: UnsubscribeAction, accountEmail: string): Pro
   }
 }
 
-export function UnsubscribeButton({ app, email, onPrimary = false }: { app: MailAppHook; email: Email; onPrimary?: boolean }) {
+export function UnsubscribeButton({ app, email }: { app: MailAppHook; email: Email }) {
   const [asking, setAsking] = useState(false);
   const action = pickUnsubscribe(email.listUnsubscribe, email.oneClick ? "List-Unsubscribe=One-Click" : undefined);
   if (!action) return null;
@@ -42,13 +42,9 @@ export function UnsubscribeButton({ app, email, onPrimary = false }: { app: Mail
     if (await unsubscribe(action, accountEmail)) app.actions.showInfoToast("配信停止しました", 3000);
     else app.actions.showErrorToast(FAILED, () => { void run(); });
   };
-  const tone = onPrimary ? "bg-white/20 text-white hover:bg-white/30 border-white" : "bg-glass backdrop-blur-md text-primary border-primary";
   return (
     <>
-      <button type="button" aria-label="配信停止" onClick={(e) => { e.stopPropagation(); setAsking(true); }}
-        className={`pointer-events-auto inline-flex items-center justify-center w-10 h-10 pointer-coarse:w-tap pointer-coarse:h-tap rounded-full border shadow-pop transition ${tone}`}>
-        <UnsubscribeIcon className="w-5 h-5" />
-      </button>
+      <ActionBarButton label="配信停止" icon={<UnsubscribeIcon className={ACTION_BAR_ICON} />} onClick={() => setAsking(true)} />
       {asking && (
         <div onClick={(e) => e.stopPropagation()}>
         <SubSheet open onClose={() => setAsking(false)} label="配信停止" z="z-[70]" closeSelfOnly
