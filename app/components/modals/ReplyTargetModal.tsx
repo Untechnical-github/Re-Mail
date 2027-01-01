@@ -139,11 +139,11 @@ export function ReplyTargetModal({ app }: { app: MailAppHook }) {
           {currentMsgs.length === 0 && <div className="text-faint text-sm p-4 text-center">メールはありません</div>}
         </div>
         <div className="px-4 pt-3 pb-3 border-t border-line">
-          <div className="text-xs font-bold text-muted mb-1">キーワード</div>
           <input
             type="text"
             enterKeyHint="search"
             aria-label="キーワード"
+            placeholder="キーワード"
             value={draft.keyword}
             maxLength={MAX_KEYWORD_CHARS}
             onChange={(e) => setDraft({ ...draft, keyword: e.target.value })}
