@@ -25,8 +25,8 @@ export default function PrivacyPage() {
     <main className="min-h-screen bg-app text-fg-2">
       <div className="mx-auto max-w-3xl px-6 py-10 leading-relaxed break-words">
         <h1 className="mb-4 text-2xl font-extrabold text-primary sm:text-3xl">Re:Mail プライバシーポリシー</h1>
-        <p className="mb-6 text-sm text-muted">制定日：2026年11月11日<br />改定日：2026年12月14日</p>
-        <p>Re:Mail（以下「本サービス」）は、Gmail を相手ごとのチャットの形で読み書きできるようにする Web アプリです。本サービスは Google アカウントとメールという大切な情報を扱うため、<strong className="text-fg">メールを預からないこと、外に出さないこと</strong>を前提に作っています。このページでは、本サービスがどんな情報を、どう扱うかを説明します。</p>
+        <p className="mb-6 text-sm text-muted">制定日：2026年11月11日<br />改定日：2027年1月2日</p>
+        <p>Re:Mail（以下「本サービス」）は、メールを相手ごとのチャットの形で読み書きできるようにする Web アプリです。本サービスはアカウントとメールという大切な情報を扱うため、<strong className="text-fg">メールを預からないこと、外に出さないこと</strong>を前提に作っています。このページでは、本サービスがどんな情報を、どう扱うかを説明します。</p>
 
         <H2>1. 本サービスが扱う情報</H2>
         <Sub>Google アカウントの基本情報</Sub>
@@ -57,7 +57,7 @@ export default function PrivacyPage() {
         </List>
 
         <H2>2. 情報の保存場所</H2>
-        <p><strong className="text-fg">メールの中身は、本サービスのサーバーに保存しません。</strong><br />本文・件名・宛先・添付は、Gmail と利用者のブラウザのあいだを中継するだけで、サーバーには残りません。メールの正本は常に Gmail にあります。</p>
+        <p><strong className="text-fg">メールの中身は、本サービスのサーバーに保存しません。</strong><br />本文・件名・宛先・添付は、メールサービスと利用者のブラウザのあいだを中継するだけで、サーバーには残りません。メールの正本は常にメールサービス側にあります。</p>
         <Sub>サーバー（Cloudflare D1）に保存するもの</Sub>
         <List>
           <li>本サービスでの設定</li>
@@ -73,7 +73,7 @@ export default function PrivacyPage() {
           <li>個人の情報を含まない見た目の設定（アイコンの表示など）だけは、ログアウトしても端末に残ります。</li>
         </List>
         <Sub>ログ</Sub>
-        <p>障害を調べるためのログには、処理の名前・成功か失敗か・エラーの種類・件数・かかった時間・Gmail のメッセージ ID（意味を持たない英数字）だけを残します。メールアドレス・名前・件名・本文・トークンはログに残しません。</p>
+        <p>障害を調べるためのログには、処理の名前・成功か失敗か・エラーの種類・件数・かかった時間・メッセージ ID（意味を持たない英数字）だけを残します。メールアドレス・名前・件名・本文・トークンはログに残しません。</p>
 
         <H2>3. 第三者への提供</H2>
         <List>

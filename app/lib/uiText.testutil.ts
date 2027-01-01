@@ -44,7 +44,7 @@ function inAriaOnlyAttribute(node: ts.Node): boolean {
 // JSX の文字は、改行をまたぐと行ごとに前後の空白を取って空白1つでつなぐ（React の描き方と同じ）
 const jsxTextValue = (raw: string) => raw.split("\n").map(s => s.trim()).filter(Boolean).join(" ");
 
-function collect(source: string, fileName: string, file: string, kind: ts.ScriptKind, out: UiTextOccurrence[], lineOffset = 0): void {
+function collect(source: string, fileName: string, file: string, kind: ts.ScriptKind, out: UiTextOccurrence[], accept: (text: string) => boolean, lineOffset = 0): void {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, kind);
   const embeddedVar = EMBEDDED_SCRIPTS[file];
   const visit = (n: ts.Node): void => {
@@ -54,21 +54,21 @@ function collect(source: string, fileName: string, file: string, kind: ts.Script
     else if (ts.isJsxText(n)) { text = jsxTextValue(n.text); jsxText = true; }
     const line = lineOffset + sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
     if (text !== undefined && embeddedVar && lineOffset === 0 && ts.isVariableDeclaration(n.parent) && n.parent.name.getText(sf) === embeddedVar) {
-      collect(text, `${fileName}#${embeddedVar}.js`, file, ts.ScriptKind.JS, out, line - 1);
+      collect(text, `${fileName}#${embeddedVar}.js`, file, ts.ScriptKind.JS, out, accept, line - 1);
       return;
     }
-    if (text !== undefined && JAPANESE.test(text)) out.push({ file, line, text, jsxText, ariaOnly: inAriaOnlyAttribute(n) });
+    if (text !== undefined && accept(text)) out.push({ file, line, text, jsxText, ariaOnly: inAriaOnlyAttribute(n) });
     ts.forEachChild(n, visit);
   };
   visit(sf);
 }
 
 // root（リポジトリの app/）の本番コードの日本語の文字列を、出てくる場所ごとに返す
-export function extractUiTexts(root: string): UiTextOccurrence[] {
+export function extractUiTexts(root: string, accept: (text: string) => boolean = t => JAPANESE.test(t)): UiTextOccurrence[] {
   const out: UiTextOccurrence[] = [];
   for (const path of productionFiles(root).sort()) {
     const file = relative(root, path).split("\\").join("/");
-    collect(readFileSync(path, "utf8"), path, file, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS, out);
+    collect(readFileSync(path, "utf8"), path, file, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS, out, accept);
   }
   return out;
 }

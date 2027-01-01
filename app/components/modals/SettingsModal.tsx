@@ -545,7 +545,7 @@ function SendSettings({ app, onSenders }: { app: MailAppHook; onSenders: () => v
             options={[{ value: "0", label: "オフ" }, ...SEND_UNDO_CHOICES.map(sec => ({ value: String(sec), label: `${sec}秒` }))]}
             onChange={(v) => app.actions.setSendUndoSeconds(Number(v))} />
           {/* Gmail の下書きとの同期。既定はオン（保存していない＝オン）。オフにしても、どちらの下書きも消さない */}
-          <ToggleRow icon={<RowIcon name="sync" color="purple" />} title="Gmail の下書きと同期する"
+          <ToggleRow icon={<RowIcon name="sync" color="purple" />} title="下書きを同期する"
            
             checked={app.state.commonMailSettings.gmailDraftSync !== false} onChange={(on) => app.actions.setCommonMailSetting({ gmailDraftSync: on })} />
         </SettingsGroup>

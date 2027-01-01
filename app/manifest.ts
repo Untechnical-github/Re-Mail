@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Re:Mail",
     short_name: "Re:Mail",
-    description: "Gmail をチャットの形で読み書きする",
+    description: "メールをチャットの形で読み書きする",
     start_url: "/",
     scope: "/",
     display: "standalone",
