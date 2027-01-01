@@ -292,11 +292,11 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
                 {k.custom && <IconAction label="削除" onClick={() => setDeleteTarget(k.custom!)}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>}
               </div>
               {k.hideable && (
-                <ToggleRow title="タブバーに表示" checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
+                <ToggleRow dim title="タブバーに表示" checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
               )}
               {/* 「メインでも表示」：オフにすると、そのタブに出るメールのチャットをメインに出さない（メイン・アーカイブ・迷惑メール・ゴミ箱の行にはない。この3つは場所別表示設定で決まる。2027-01-01） */}
               {k.key !== "individual" && !PLACE_TAB_KEYS.includes(k.key) && (
-                <ToggleRow title="メインでも表示" checked={!hiddenFromMain.includes(k.key)}
+                <ToggleRow dim title="メインでも表示" checked={!hiddenFromMain.includes(k.key)}
                   onChange={on => app.actions.setUiPrefs({ hiddenFromMain: on ? hiddenFromMain.filter(x => x !== k.key) : [...hiddenFromMain, k.key] })} />
               )}
               </div>

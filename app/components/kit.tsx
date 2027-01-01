@@ -808,11 +808,11 @@ type RowBase = { icon?: ReactNode; title: ReactNode; desc?: ReactNode; danger?: 
 const ROW_BODY = `w-full flex items-center gap-3 ${ROW_SIZE} py-2 text-left`;
 // choice の行（設定の行の形で選ぶ行。リセットの分類）は、高さだけ選択の行（CHOICE_ROW_MIN）にそろえる
 const ROW_BODY_CHOICE = `w-full flex items-center gap-3 ${CHOICE_ROW_MIN} ${CHOICE_ROW_GAP} px-4 py-2 text-left`;
-function RowText({ title, desc, danger }: Pick<RowBase, "title" | "desc" | "danger">) {
+function RowText({ title, desc, danger, dim }: Pick<RowBase, "title" | "desc" | "danger"> & { dim?: boolean }) {
   return (
     <span className="min-w-0 flex-1">
       {/* 長いアドレス等は折り返して全部読めるようにする（右のトグル・値に被らない。2026-12-18） */}
-      <span className={cx("block break-all", ROW_TITLE_SIZE, danger ? "text-danger-fg" : "text-fg")}>{title}</span>
+      <span className={cx("block break-all", ROW_TITLE_SIZE, danger ? "text-danger-fg" : dim ? "text-fg-3" : "text-fg")}>{title}</span>
       {desc && <span className="block text-xs text-faint leading-relaxed mt-0.5 break-all">{desc}</span>}
     </span>
   );
@@ -836,12 +836,12 @@ export function SettingsRow({ icon, title, desc, value, onClick, chevron = true,
   return <button type="button" onClick={onClick} disabled={disabled} className={cx(rowBody, ROW_PRESS, "disabled:opacity-40", className)}>{body}</button>;
 }
 // オン／オフの行（行全体が押せるスイッチ）
-export function ToggleRow({ icon, title, desc, checked, onChange, disabled, className }: RowBase & { checked: boolean; onChange: (next: boolean) => void }) {
+export function ToggleRow({ icon, title, desc, checked, onChange, disabled, className, dim }: RowBase & { dim?: boolean; checked: boolean; onChange: (next: boolean) => void }) {
   return (
     <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
       className={cx(ROW_BODY, ROW_PRESS, "disabled:cursor-default", className)}>
       {icon}
-      <RowText title={title} desc={desc} />
+      <RowText title={title} desc={desc} dim={dim} />
       <SwitchMark checked={checked} disabled={disabled} />
     </button>
   );
