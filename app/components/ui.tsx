@@ -228,6 +228,15 @@ export function LabelIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+// Google ドライブ（入力欄の「ドライブから添付」。線の形は Material Design Icons の google-drive）
+export function DriveIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M7.71 3.5L1.15 15l3.43 6 6.55-11.5M9.73 15L6.3 21h13.12l3.43-6M22.28 14L15.42 2H8.58l6.85 12h6.85z" />
+    </svg>
+  );
+}
+
 export function PaperclipIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" className={className}>

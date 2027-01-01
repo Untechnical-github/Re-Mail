@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { undoSecondsLeft } from "../lib/sendUndo";
 import dynamic from "next/dynamic";
 import type { MailAppHook } from "../hooks/useMailApp";
-import { getFileIcon, formatFileSize, PaperclipIcon, SendIcon } from "./ui";
+import { getFileIcon, formatFileSize, DriveIcon, PaperclipIcon, SendIcon } from "./ui";
 import { summarizeRecipients } from "../lib/composeRecipients";
 import { replySubjectFor } from "../lib/replyCompose";
 import { Button, FIELD_AREA_BOX, FIELD_INPUT, FIELD_PICK, PickRowText } from "./kit";
@@ -165,6 +165,18 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                       />
                       <PaperclipIcon className="w-6 h-6" />
                     </label>
+                    {/* ドライブから添付（Google の Picker で選ぶ。小さいファイルは添付、大きいもの・Google 形式は本文のリンク。README §14.4）。
+                        下書きを選ぶまでは、添付と同じく先に「下書きを選択」を出す */}
+                    <button
+                      type="button"
+                      title="ドライブから添付"
+                      aria-label="ドライブから添付"
+                      className="flex-shrink-0 w-tap h-tap rounded-full flex items-center justify-center text-muted hover:text-fg hover:bg-hover transition"
+                      onPointerDown={pickFirst ? (e) => e.stopPropagation() : undefined}
+                      onClick={(e) => { e.stopPropagation(); if (pickFirst) actions.openDraftPicker(); else void actions.addDriveFiles(); }}
+                    >
+                      <DriveIcon className="w-5 h-5" />
+                    </button>
                     {/* 本文の丸いピル（複数行で伸びる。高さの上限は ComposeEditor の iframe が持つ）。色・丸み・余白・高さ48px・フォーカスの輪はほかの入力欄と同じ（FIELD_AREA_BOX。2026-12-23） */}
                     <div className={`relative flex-1 flex items-center ${FIELD_AREA_BOX} ${pickFirst ? "h-12 overflow-hidden" : ""}`}>
                     <ComposeEditor

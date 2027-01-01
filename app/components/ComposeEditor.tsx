@@ -10,6 +10,8 @@ export type ComposeEditorApi = {
   getHtml: () => string;
   getImages: () => InlineImage[];
   setContent: (html: string, images: InlineImage[]) => void;
+  // カーソルの位置に入れる（ドライブから添付のリンク。安全化は composeEditor.ts）
+  insertHtml: (html: string) => boolean;
   focus: () => void;
 };
 
@@ -129,6 +131,7 @@ export function ComposeEditor(props: Props) {
       getHtml: () => ctrlRef.current?.getHtml() ?? "",
       getImages: () => ctrlRef.current?.getImages() ?? [],
       setContent: (html, images) => ctrlRef.current?.setContent(html, images),
+      insertHtml: (html) => ctrlRef.current?.insertHtml(html) ?? false,
       focus: () => ctrlRef.current?.focus(),
     } : null;
     apiRef.current = api;

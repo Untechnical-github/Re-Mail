@@ -318,6 +318,16 @@ export class ComposeEditorController {
     return insertSafeHtml(this.doc, a.outerHTML, "paste");
   }
 
+  // カーソルの位置に HTML を入れる（ドライブから添付のリンク。貼り付けと同じく安全化する。README §14.4）
+  insertHtml(html: string): boolean {
+    if (!this.doc) return false;
+    if (this.currentLength() + html.length > COMPOSE_LIMITS.maxHtmlChars) { this.cb.onError("本文は100万文字までです"); return false; }
+    this.focus();
+    const ok = insertSafeHtml(this.doc, html, "paste");
+    this.afterChange();
+    return ok;
+  }
+
   // ---- 画像 ----
 
   async insertImages(files: File[]): Promise<void> {

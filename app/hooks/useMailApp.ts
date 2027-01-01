@@ -37,6 +37,7 @@ import { useGmailDraftInbound, type DraftChoice } from "./useGmailDraftInbound";
 import type { OutgoingContent, PreparedOutgoing } from "./useSend";
 import { useMailboxActions } from "./useMailboxActions";
 import { useCompose } from "./useCompose";
+import { useDriveAttach } from "./useDriveAttach";
 import { useSend } from "./useSend";
 import { useForward } from "./useForward";
 import { useEmailModals } from "./useEmailModals";
@@ -87,7 +88,8 @@ import { MOUSE_QUERY } from "../lib/selectionInput";
 
 // 入力欄の確認画面（チャットを移る・引用の注意）
 export type ComposeDialog =
-  | { kind: "confirm"; title: string; message: string; confirmLabel: string; onConfirm: () => void; onCancel?: () => void }
+  // secondaryLabel・onSecondary：確認のボタンのほかにもう1つの選び方（ドライブのファイルを共有せずに送信）
+  | { kind: "confirm"; title: string; message: string; confirmLabel: string; onConfirm: () => void; onCancel?: () => void; secondaryLabel?: string; onSecondary?: () => void }
   // Gmail の下書きとこの画面の入力の両方が書き換えられた：知らせて比べて見せる（閉じたら入力を残して同期を再開する）
   | { kind: "draftConflict"; gmail: { preview: string; date: number }; local: { preview: string; date: number }; onDismiss: () => void }
   // 同じ相手への Gmail の下書きが複数あるときに選ぶ（onDelete は入力欄に出していない下書きを消す）
@@ -1294,13 +1296,25 @@ export function useMailApp() {
     };
   });
 
+  // ドライブから添付（Picker で選ぶ・添付かリンクか・送る前の共有の確認）は useDriveAttach.ts。
+  // 取るのを待つあいだに添付が変わっても最新の添付に足すよう、添付の追加と合計は最新のものを呼ぶ
+  const addReplyAttachmentsRef = useRef(addReplyAttachments);
+  const replyAttachmentsRef = useRef(replyAttachments);
+  useEffect(() => { addReplyAttachmentsRef.current = addReplyAttachments; replyAttachmentsRef.current = replyAttachments; });
+  const { addDriveFiles, confirmDriveShares } = useDriveAttach({
+    session, selectedSenderRef, editorApiRef, currentCompose, loadCompose,
+    attachedBytes: () => replyAttachmentsRef.current.reduce((n, a) => n + a.size, 0) + currentCompose().images.reduce((n, i) => n + i.size, 0),
+    addReplyAttachments: (files) => addReplyAttachmentsRef.current(files),
+    requestRelogin: (a, r) => { void requestRelogin(a, r); }, showErrorToast, setComposeDialog,
+  });
+
   // 送る（送信 API・送る前の確認・返信・転送）は useSend.ts
   const { handleSend, prepareOutgoing } = useSend({
     session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs: roomConfigs, roomAccountEmail, setEmails,
     currentCompose, loadCompose, insertedSignatureRef, effectiveRecipients, partnerAddressOf, askMoveForRecipients, fetchOriginalFull, MAX_TOTAL_ATTACHMENT_BYTES,
     replyToMessage, setReplyToMessage, replySubject, setReplySubject, replyAttachments, setReplyAttachments, setAttachError, setRecipients, setRecipientsBase,
     setIsSending, setSendConfirm, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts,
-    sendUndoSeconds, setPendingSend, pendingSendRef, requestRelogin,
+    sendUndoSeconds, setPendingSend, pendingSendRef, requestRelogin, confirmDriveShares,
   });
   useEffect(() => { prepareOutgoingRef.current = prepareOutgoing; });
   // 転送（相手のチャットを開いて入力欄に引用・件名・添付を入れる。送るのは handleSend）は useForward.ts
@@ -1523,7 +1537,7 @@ export function useMailApp() {
       loadInviteState: calendarInvites.loadInviteState, respondInvite: calendarInvites.respondInvite, replyInvite: calendarInvites.replyInvite, addInviteToCalendar: calendarInvites.addInviteToCalendar, applyProposal: calendarInvites.applyProposal, declineProposal: calendarInvites.declineProposal, inviteGuests: calendarInvites.inviteGuests,
       contactMemberKey: contactGroups.contactMemberKey, loadContactGroups: contactGroups.loadContactGroups, loadContactMembers: contactGroups.loadContactMembers, searchContacts: contactGroups.searchContacts, loadContactCandidates: contactGroups.loadContactCandidates,
       createContactGroup: contactGroups.createContactGroup, renameContactGroup: contactGroups.renameContactGroup, deleteContactGroup: contactGroups.deleteContactGroup, modifyContactMembers: contactGroups.modifyContactMembers,
-      handleSend, addReplyAttachments, removeReplyAttachment, searchServerSide, runConfirmedAction, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
+      handleSend, addReplyAttachments, addDriveFiles, removeReplyAttachment, searchServerSide, runConfirmedAction, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       // トーストの「再試行」：トーストを消して、失敗した読み込みをもう一度行う
       retryErrorToast: () => {
         const retry = errorToastRetry;

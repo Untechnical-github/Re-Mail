@@ -48,14 +48,19 @@ export type PreparedOutgoing =
 type SendAsApi = ReturnType<typeof useSendAs>;
 type DraftsApi = ReturnType<typeof useDrafts>;
 
+// driveChecked：ドライブのリンクの共有を確かめ終えた（共有の確認に答えたあとの送り直し）
+type SendOpts = { allowNoSendAs?: boolean; driveChecked?: boolean };
+
 export function useSend({
   session, accountNameOf, selectedSender, selectedSenderRef, chatConfigs, setEmails,
   currentCompose, loadCompose, insertedSignatureRef, effectiveRecipients, partnerAddressOf, askMoveForRecipients, fetchOriginalFull, MAX_TOTAL_ATTACHMENT_BYTES,
   replyToMessage, setReplyToMessage, replySubject, setReplySubject, replyAttachments, setReplyAttachments, setAttachError, setRecipients, setRecipientsBase,
   setIsSending, setSendConfirm, getSendAs, draftChatsRef, removeDraftChat, showInfoToast, setInfoToast, showErrorToast, gmailDrafts,
-  sendUndoSeconds, setPendingSend, pendingSendRef, requestRelogin,
+  sendUndoSeconds, setPendingSend, pendingSendRef, requestRelogin, confirmDriveShares,
 }: {
   session: Session | null;
+  // 送る前に、本文のドライブのリンクが宛先に共有されているか確かめる（useDriveAttach.ts。聞いたら false で、答えたら resume で送り直す）
+  confirmDriveShares: (room: RoomKeyStr, html: string, recipients: string[], resume: () => void) => Promise<boolean>;
   // ログイン切れの案内（useMailApp.ts。案内を出したら true）
   requestRelogin: (account: string, reason: "expired" | "scope", opts?: { overlay?: boolean }) => Promise<boolean>;
   // アカウントの名前（Google アカウントの名前。プラスエイリアスから送るときの表示名）
@@ -323,11 +328,11 @@ export function useSend({
   // 「〇〇の読み込みに失敗しました」と「再試行」を出す（黙って署名・引用なしで送らない。2026-12-28 本人指示）。
   // 読んでいる間は送信中にして二重に送らない。チャットを移る・返信元を選び直すなど対象が変わったら、読み込みも送信もやめる
   const sendWaitRef = useRef(false);
-  const handleSendRef = useRef<((o: { allowNoSendAs?: boolean }) => Promise<void>) | null>(null);
-  const handleSendOuterRef = useRef<((o: { allowNoSendAs?: boolean }) => Promise<void>) | null>(null);
+  const handleSendRef = useRef<((o: SendOpts) => Promise<void>) | null>(null);
+  const handleSendOuterRef = useRef<((o: SendOpts) => Promise<void>) | null>(null);
   const replyToMessageIdRef = useRef<string | null>(null);
   replyToMessageIdRef.current = replyToMessage?.id ?? null;
-  const handleSend = async (opts: { allowNoSendAs?: boolean } = {}) => {
+  const handleSend = async (opts: SendOpts = {}) => {
     const room = selectedSender;
     if (!room || sendWaitRef.current) return;
     const account = decodeRoomKey(room).accountEmail;
@@ -368,7 +373,7 @@ export function useSend({
 
   // 送っている間（送信取り消しの待ちを含む）。トーストの「再試行」は、送っている間は何もしない（二重に送らない）
   const sendingNowRef = useRef(false);
-  const handleSendNow = async (opts: { allowNoSendAs?: boolean } = {}) => {
+  const handleSendNow = async (opts: SendOpts = {}) => {
     if (!selectedSender || sendingNowRef.current) return;
     // 入力欄の今の中身（署名・引用を含む HTML と本文中の画像）。本文が空なら送らない
     const compose = currentCompose();
@@ -381,6 +386,21 @@ export function useSend({
       if (sendRecipients.length === 0) return;
       // 個人チャットでは、相手を含まない宛先のまま今のチャットから送らない（グループは送った宛先の組み合わせで振り分けるので確かめない）
       if (!groupCfg?.isGroup && excludesPartner(sendRecipients, partnerAddressOf(selectedSender))) { askMoveForRecipients(sendRecipients); return; }
+    }
+    // 本文のドライブのリンクが宛先に共有されていなければ、共有するかを聞く（純正 Gmail と同じ。答えたら同じチャットのままのときだけ送り直す）
+    if (!opts.driveChecked) {
+      const room = selectedSender;
+      sendingNowRef.current = true;
+      setIsSending(true);
+      let go = true;
+      try {
+        go = await confirmDriveShares(room, compose.html, sendRecipients.map(r => r.address),
+          () => { if (selectedSenderRef.current === room) void handleSendOuterRef.current?.({ ...opts, driveChecked: true }); });
+      } finally {
+        sendingNowRef.current = false;
+        setIsSending(false);
+      }
+      if (!go || selectedSenderRef.current !== room) return;
     }
     setIsSending(true);
     sendingNowRef.current = true;

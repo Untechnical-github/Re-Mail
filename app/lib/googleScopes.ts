@@ -16,8 +16,13 @@
 //   主カレンダーのほか表示しているカレンダーの予定も並べるため。calendarList.list はこの権限で読める。予定の読み書きは calendar.events のまま。
 //   2026-12-31 本人承認〔Google Cloud に足したのがこの権限のため calendar.calendarlist.readonly から揃えた〕。README §7.1・§13.20）。
 //   この権限に同意する前にログインしたアカウントは予定表が主カレンダーだけになり、再ログインを促す
+// - drive.file：Google ドライブのうち、Picker（ファイルを選ぶ画面）で本人が選んだファイルだけの読み取りと、その共有の追加
+//   （入力欄の「ドライブから添付」。小さいファイルは中身を取って添付し、大きいもの・Google 形式はリンクにし、宛先に共有するかを聞く。
+//   2027-01-01 本人承認。README §14.4）。ドライブ全体を読む権限（drive.readonly など）は使わない。
+//   この権限に同意する前にログインしたアカウントはドライブからの添付だけが使えず、再ログインを促す（ほかの機能はそのまま）
 export const GMAIL_SETTINGS_SCOPE = "https://www.googleapis.com/auth/gmail.settings.basic";
 export const CONTACTS_SCOPE = "https://www.googleapis.com/auth/contacts";
 export const CALENDAR_EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events";
 export const CALENDAR_LIST_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
-export const GOOGLE_OAUTH_SCOPE = `openid email profile https://www.googleapis.com/auth/gmail.modify ${GMAIL_SETTINGS_SCOPE} ${CONTACTS_SCOPE} ${CALENDAR_EVENTS_SCOPE} ${CALENDAR_LIST_SCOPE}`;
+export const DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+export const GOOGLE_OAUTH_SCOPE = `openid email profile https://www.googleapis.com/auth/gmail.modify ${GMAIL_SETTINGS_SCOPE} ${CONTACTS_SCOPE} ${CALENDAR_EVENTS_SCOPE} ${CALENDAR_LIST_SCOPE} ${DRIVE_FILE_SCOPE}`;

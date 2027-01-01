@@ -218,6 +218,7 @@ export default function Home() {
             footer={
               <SheetFooter>
                 <Button variant="ghost" onClick={() => { close(); d.onCancel?.(); }}>キャンセル</Button>
+                {d.secondaryLabel && d.onSecondary && <Button variant="secondary" onClick={() => { close(); d.onSecondary?.(); }}>{d.secondaryLabel}</Button>}
                 <Button onClick={() => { close(); d.onConfirm(); }}>{d.confirmLabel}</Button>
               </SheetFooter>
             }>

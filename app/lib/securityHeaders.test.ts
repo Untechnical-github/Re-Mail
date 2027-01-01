@@ -5,8 +5,8 @@ const directiveOf = (csp: string, name: string) => csp.split("; ").find((d) => d
 const directive = (name: string) => directiveOf(CONTENT_SECURITY_POLICY, name);
 
 describe("securityHeaders", () => {
-  it("スクリプトは自分のサイトだけ。インラインのスクリプト・外部のスクリプト・eval は許さない", () => {
-    expect(directive("script-src")).toBe("script-src 'self'");
+  it("スクリプトは自分のサイトと Google の Picker（ドライブから添付）だけ。インラインのスクリプト・ほかの外部のスクリプト・eval は許さない", () => {
+    expect(directive("script-src")).toBe("script-src 'self' https://apis.google.com");
     expect(CONTENT_SECURITY_POLICY).not.toContain("unsafe-eval");
     expect(directive("connect-src")).toBe("connect-src 'self'");
     expect(directive("object-src")).toBe("object-src 'none'");
@@ -14,7 +14,7 @@ describe("securityHeaders", () => {
 
   it("nonce 付きの版は、その nonce のインラインスクリプトだけを許す（unsafe-inline は付けない）", () => {
     const csp = buildContentSecurityPolicy("abc123==");
-    expect(directiveOf(csp, "script-src")).toBe("script-src 'self' 'nonce-abc123=='");
+    expect(directiveOf(csp, "script-src")).toBe("script-src 'self' 'nonce-abc123==' https://apis.google.com");
     expect(directiveOf(csp, "script-src")).not.toContain("unsafe-inline");
     // style-src に nonce を入れると unsafe-inline が無視され、style 属性が効かなくなる
     expect(directiveOf(csp, "style-src")).not.toContain("nonce-");
@@ -32,6 +32,7 @@ describe("securityHeaders", () => {
   it("メールの画像（押したとき）・添付のプレビュー・Google のログインを止めない", () => {
     expect(directive("img-src")).toContain("https:");
     expect(directive("frame-src")).toContain("blob:");
+    expect(directive("frame-src")).toBe("frame-src 'self' data: blob: https://docs.google.com");
     expect(directive("media-src")).toContain("data:");
     expect(directive("form-action")).toContain("https://accounts.google.com");
   });

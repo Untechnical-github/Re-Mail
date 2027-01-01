@@ -279,7 +279,7 @@ PC でも、行にホバーしたときのアーカイブ・既読／未読の�
 - 複数の Google アカウントに**同時にログインでき、どれも対等な別々のアカウント**として扱う（ログインできた＝同じ人）。**画面に「連携」「メインアカウント」のような区別を出さない。**
 - メールの表示はまとめて出すが、チャット・設定・フィルターはアカウントごとに分ける（§7.5・§8.3）。設定はそのアカウント自身の置き場所（D1 の `user_email` がそのアカウント）に保存するので、どのアカウントで直接ログインしても同じ設定で使える。
 - 内部では、**ログインのセッション（NextAuth の JWT Cookie）を持つアカウントが1つ**あり、ほかのアカウントは D1 の `linked_accounts` にそのアカウントの付属として付いている。コードの中では今も前者を「メイン」、後者を「連携アカウント」と呼ぶことがあるが、画面には出さない。
-- Google に求める権限は `app/lib/googleScopes.ts` の `GOOGLE_OAUTH_SCOPE`（`openid email profile https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.settings.basic https://www.googleapis.com/auth/contacts https://www.googleapis.com/auth/calendar.events`）の1か所だけに書き、最初のログインにも別のアカウントの追加にも同じものを使う。
+- Google に求める権限は `app/lib/googleScopes.ts` の `GOOGLE_OAUTH_SCOPE`（`openid email profile https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.settings.basic https://www.googleapis.com/auth/contacts https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/drive.file`）の1か所だけに書き、最初のログインにも別のアカウントの追加にも同じものを使う。
   - `openid` / `email`：どのアカウントかを確かめる
   - `profile`：名前とプロフィール画像（画面に出すだけ。認証や照合には使わない）
   - `gmail.modify`：メールの読み取り・送信・ラベルの付け外し（**完全削除はできない**）・下書きの作成／更新／送信／削除／読み取り（`drafts.create` / `update` / `send` / `delete` / `get` / `list` はどれも `gmail.modify` で使える〔公式リファレンスの各メソッドの Authorization scopes で確認〕。下書きのために範囲を増やさない）
@@ -291,6 +291,8 @@ PC でも、行にホバーしたときのアーカイブ・既読／未読の�
   - **`calendar.events` に同意する前にログインしたアカウント**は、カードの回答の読み書きが Calendar API に権限不足（403）で断られ、サーバーは `403 SCOPE_MISSING` にする。画面は通知文を出さず、カードのボタン（回答・その他の返信・カレンダーに追加・添付の招待の「再試行」）を押したときだけログイン画面で「再ログインと権限の同意が必要です」と案内する（§7.8。カードが画面に入って分かっただけでは出さない。チャットを開いた瞬間にログイン画面へ切り替わっていたため。2026-12-31 本人報告）。ログイン切れ（401）も同じ。カードの表示（タイトル・日時・場所・主催者）とほかの機能は今までどおり動く。Calendar API がプロジェクトで無効なとき（`SERVICE_DISABLED`）は `503 API_DISABLED` にし、再ログインは促さない。
   - `calendar.readonly`：Google カレンダーのカレンダーの一覧（表示している〔`selected`〕・隠した〔`hidden`〕）を読む（`calendarList.list` はこの権限で読める。2026-12-31 本人承認。Google Cloud に足した権限に揃えた）。予定表に、主カレンダーのほか表示しているカレンダーの予定を並べるため（予定そのものは `calendar.events` で読む）。カレンダーの作成・変更・共有の設定は読まない・変えない。
   - **`calendar.readonly` に同意する前にログインしたアカウント**は、予定表を主カレンダーだけで出す（ログイン画面は出さない。2026-12-31 本人報告で、カードが画面に入ったときに出していたのを廃止）。
+  - `drive.file`：Google ドライブのうち、**Picker（ファイルを選ぶ画面）で本人が選んだファイルだけ**の読み取り（中身・名前・種類・大きさ・権限）と、そのファイルの共有の追加（§9.13・§13.22。2027-01-01 に本人の承認を得て追加）。ドライブ全体を読む `drive.readonly`・`drive` は使わない。ファイルの作成・変更・削除・共有を外すことはしない。
+  - **`drive.file` に同意する前にログインしたアカウント**は、「ドライブから添付」を押したときにサーバーがトークンの権限を確かめて（`tokeninfo`）`403 SCOPE_MISSING` にし、画面は通知文を出さずログイン画面で「再ログインと権限の同意が必要です」と案内する（§7.8）。ドライブからの添付だけが使えず、ほかの機能は今までどおり動く。
 
 ### 7.2 最初のログイン（`auth.ts`）
 - Google でログインする。`prompt=consent` と `access_type=offline` でリフレッシュトークンを取る。
@@ -754,6 +756,14 @@ Gmail の読み取りはすべて `fetchWithRetry` を通す（§10.1）。詳�
   - `invite` `{ emails }`（20件まで。形が違うものは `400`）：自分が主催者の予定（`409 NOT_ORGANIZER`。無ければ `404 NOT_FOUND`）に、出席者を読み直してゲストを足して `events.patch`（`sendUpdates=all`＝足したゲストへ招待のメールが送られる。すでにいるアドレスは足さず、足すものが無い・出席者500人超は `400 NOT_APPLICABLE`）。送り直さない。
   - `add` `{ uid? }`：ただの予定の .ics（`PUBLISH`）を自分のカレンダーに入れる（`events.import`。主催者・出席者は付けず、誰にも知らせない。入っていればそのまま）。いくつもの予定をまとめた .ics は `uid` の予定だけ（無ければ `400 NOT_ANSWERABLE`）。
 - 失敗：401（ログイン切れ）・`403 SCOPE_MISSING`（`calendar.events` に未同意）・`503 API_DISABLED`（Calendar API が無効）・`400 NOT_ANSWERABLE`（回答できない招待）・`409 NOT_INVITED`（自分が出席者にいない・主催者が自分）・`409 NOT_ORGANIZER`・`400 NOT_APPLICABLE`・`502 PROPOSAL_FAILED`・`502 SEND_UNCONFIRMED`・`404 NOT_FOUND`・`400 REJECTED`・`502 FAILED`。`messageId` は16進32字まで。
+
+### 9.13 `/api/drive`（ドライブから添付。§13.22。2027-01-01 本人指示）
+- Drive API（`https://www.googleapis.com/drive/v3/files`）をそのアカウントのトークンで呼ぶ（`accountEmail` で選ぶ）。権限は `drive.file`（§7.1）なので、Picker で選んだファイルにだけ触れる。ファイルの中身・名前・アドレスは保存せず、ログは処理名・ステータス・理由コードだけ。読み取りと共有の追加は `fetchWithRetry`（同じ人に同じ権限を付け直しても重ならない）。
+- `GET ?kind=picker` → `{ apiKey, appId, token }`（`Cache-Control: no-store`）。`apiKey` は Worker のシークレット `GOOGLE_PICKER_API_KEY`、`appId` は `GOOGLE_CLIENT_ID` の先頭の数字（プロジェクト番号）、`token` はそのアカウントのアクセストークン（Picker に渡すだけ。画面も保存しない）。トークンが `drive.file` を持たなければ `403 SCOPE_MISSING`、シークレットが無ければ `503 FAILED`。
+- `GET ?kind=file&id=` → ファイルの中身（`application/octet-stream`。名前と種類は `X-Drive-Name`・`X-Drive-Mime` に URL の形で。`no-store`）。ドライブの応答を流すだけで、Worker にも置かない。Google 形式は `400 NOT_FILE`、25MB を超えるものは `413 TOO_LARGE`。
+- `POST { action: "access", fileIds, recipients }`（ファイル20件・宛先100人まで）→ `{ files: [{ id, name, missing }] }`：宛先のうちファイルを開けない人（`missing`）がいるファイルだけ。開けるとみなすのは、リンクを知っている全員（`anyone`）・宛先のドメイン（`domain`）・宛先のアドレスそのもの（`user`・`group`）の権限。読めないファイル（Picker で選んでいない・権限を読めない・共有できない〔`canShare` が無い〕）は数えない。
+- `POST { action: "share", shares: [{ fileId, emails }] }` → `{ failed }`：宛先に閲覧権限（`reader`）を付ける（`permissions.create`。共有の知らせのメールは送らない〔`sendNotificationEmail=false`。送るメールが知らせになる〕）。`failed` は付けられなかったファイルの ID。
+- 失敗：401（ログイン切れ）・`403 SCOPE_MISSING`・`503 API_DISABLED`（Drive API が無効）・`404 NOT_FOUND`（無い・開けない）・`502 FAILED`。ファイルの ID は英数字・`-`・`_` の10〜200字。
 
 ---
 
@@ -1230,6 +1240,17 @@ type FilterCriteria = {
 - **読み込みを妨げない（2026-12-31 本人報告）**：送るのは1件ずつ。自動の翻訳は、メールの読み込み（`/api/emails`。`lib/requestGate.ts`）が流れている・待っている間は待つ（5秒まで）。押した「翻訳」「再試行」は待たず先に送る。`/api/translate` は Google を使わないので `auth()` を通さず、セッションのクッキーを読むだけ（`lib/sessionToken.ts`。`auth()` はアクセストークンの期限が切れていると要求のたびに Google へ取り直しに行くため、翻訳の数だけ取り直しが増えていた）。
 - **環境変数**：`AZURE_TRANSLATOR_KEY`（Worker のシークレット。無ければ翻訳だけが使えない）・`AZURE_TRANSLATOR_REGION`（グローバル以外のリソースのときだけ。例 `japaneast`）。
 
+### 13.22 ドライブから添付（`useDriveAttach.ts`・`driveAttach.ts`・`drivePicker.ts`・`/api/drive`。2027-01-01 本人指示）
+- **本人の指示（2027-01-01）による、絶対ルール1「外部通信を増やさない」の例外**：Google の Picker（ドライブのファイルを選ぶ画面）。ブラウザが `https://apis.google.com/js/api.js` を読み込み、Picker を `https://docs.google.com` の iframe で出す（CSP の `script-src`・`frame-src` にこの2つだけを足した。§15.1）。スクリプトは入力欄の「ドライブから添付」を押したときに初めて読み込み、押さなければ Google には何もつながない。
+- **入口**：入力欄の下の行の📎「ファイルを添付」の右のボタン「ドライブから添付」（§14.4）。下書きが2つ以上あって選んでいないあいだは、📎と同じく先に「下書きを選択」を出す。押すと `/api/drive?kind=picker` で API キー・プロジェクト番号・アクセストークンを受け取り（開いているチャットのアカウントのもの）、Picker を開く（ドライブのファイル。フォルダは開けるが選べない。複数選択可・1回50件まで）。
+- **選んだファイルの扱い**（`driveAttach.ts` の `planDriveFiles`。選んだ順に判定）：
+  - 通常のファイルで、添付ファイルと本文中の画像の合計に足して **25MB ちょうどまで**に収まるもの：`/api/drive?kind=file` で中身を取り、📎で選んだファイルと同じ添付にする（チップ・×で外す・端末と Gmail の下書き・送信は同じ仕組み）。
+  - **25MB を超えるもの・Google 形式のファイル**（ドキュメント・スプレッドシートなど `application/vnd.google-apps.*`）・大きさの分からないもの：本文のカーソルの位置に、**ファイル名の文字のリンク**（Picker のファイルの URL。ドライブ・ドキュメントの https 以外は `https://drive.google.com/open?id=<ID>`）を1つ1行で入れる（純正 Gmail と同じくリンクで送る）。貼り付けと同じ安全化を通す（`composeHtml.ts`）。本文の一部なので、下書きに残り、送ったメールにもリンクとして届く。
+  - 取るのに失敗したら「<ファイル名>の読み込みに失敗しました」（無い・開けない〔404〕以外は「再試行」付き）。Picker の準備・読み込みに失敗したら「ドライブの読み込みに失敗しました」と「再試行」。ログイン切れ・権限なしはログイン画面で案内する。取っているあいだにチャットを移ったら、移った先には入れない。
+- **送る前の共有の確認**（純正 Gmail と同じ）：本文（引用・署名を除く）のドライブのファイルへのリンク（20件まで）を `/api/drive` の `access` で確かめ、宛先（To / Cc / Bcc）に共有されていないファイルがあれば確認画面を出す（見出し「ドライブのファイルを共有」・本文「<ファイル名>は宛先に共有されていません」・ボタン「キャンセル」「共有せずに送信」「共有して送信」）。「共有して送信」は宛先に閲覧権限で共有してから送り、共有に失敗したら送らずに「<ファイル名>の共有に失敗しました」と「再試行」。「共有せずに送信」はそのまま送る。「キャンセル」は送らない（入力はそのまま）。確かめられなかったとき（通信の失敗など）は聞かずに送る（送信を止めない）。確認に答えたあとの送信は、同じチャットのままのときだけ。
+- **値**：トークン・ファイルの中身・名前はメモリーにだけ持ち、端末にもサーバーにも保存しない。
+- **環境変数**：`GOOGLE_PICKER_API_KEY`（Worker のシークレット。ブラウザ向けの API キー。無ければドライブからの添付だけが使えない）。
+
 ## 14. 画面仕様
 
 ### 14.1 色・デザイントークン・内製部品
@@ -1373,7 +1394,7 @@ type FilterCriteria = {
    - **宛先**：1行の要約「宛先：山田さん ほか2名（Cc 1・Bcc 1）」。押すと「宛先」モーダルを直接開く（2026-12-20 本人指示。たたんで開くチップは廃止）。中身は作成の宛先画面と同じUIで、候補・選択中の宛先はチェックボックス（入力欄の左上に「宛先」の文字、選択中の宛先の行に To／Cc／Bcc のボタン。§7.7）。今の宛先はチェック済みで出し、外す・立場（To・Cc・Bcc）を変えるのもこの画面で、「決定」で置き換える（相手が外れて移る確認が要る場合は従来どおり確認を出す）。送るときは立場どおりに To / Cc / Bcc のヘッダーへ振り分ける（`headersOf`）。返信・全員に返信・転送の初期値（§10.4）・下書き（端末・Gmail）でも立場を保つ。0人なら「宛先がありません」。長いアドレス・名前は1行に切らず折り返して全部出す（差出人・宛先の要約。`break-all`。2026-12-19）。差出人・返信元の文字は欄の中央に表示する（2026-12-20 本人指示）。入力欄の文字は、タッチ端末で件名・本文（iframe）・検索などすべて16px以上（`globals.css` の `any-pointer: coarse` と本文 iframe の `16px/24px`。確認済み）。
    - **返信元**：「返信元:」と元のメッセージ（無ければ「なし（新しいメール）」）と右端の ∨（2026-12-20 本人指示。押したときの動きは変えない）。「×」は置かない（2026-12-23 本人指示。外すのは返信元の画面で、選択中の行を押す）。欄を押すと `select_reply_target`（「返信元を選択／変更」の文言は出さない）。返信元の画面で外すと、返信元を選んだときに自動で入れた件名（Re: 元の件名）も一緒に消す（自分で書き換えた件名は残す）。
    - 件名は返信元があってもなくても出す（返信元なしは「件名 (省略可)」。返信元ありは選んだときに「Re: 元の件名」が入り、書き換えられる。§10.4 の件名）。ほかのアカウントへ切り替えるときは、自動で入れた「Re: 元の件名」は持っていかず、書き換えた件名は持っていく。
-   - 添付（📎「ファイルを添付」。複数可、本文中の画像と合わせて25MB まで。超える分は入れずに入力欄の上で伝える）、本文、「送信」ボタン（本文が空・宛先が0人・送信中・下書きを読み込み中は押せない）。本文の欄は最初は1行で、入力に合わせて伸び、画面の高さの約40%（13rem まで）で止まって中をスクロールし、カーソルの位置が見えるようにする（PC・スマホ共通。スマホでキーボードが出たら、入力欄が隠れないようにスクロールする）。
+   - 添付（📎「ファイルを添付」。複数可、本文中の画像と合わせて25MB まで。超える分は入れずに入力欄の上で伝える）、その右に「ドライブから添付」（Google ドライブのアイコン。収まるファイルは添付、25MB を超えるもの・Google 形式は本文のリンク。§13.22）、本文、「送信」ボタン（本文が空・宛先が0人・送信中・下書きを読み込み中は押せない）。本文の欄は最初は1行で、入力に合わせて伸び、画面の高さの約40%（13rem まで）で止まって中をスクロールし、カーソルの位置が見えるようにする（PC・スマホ共通。スマホでキーボードが出たら、入力欄が隠れないようにスクロールする）。
    - **本文は書式付きの入力欄**（`ComposeEditor.tsx` ＋ `composeEditor.ts`。チャットを開いたときに読み込む〔`next/dynamic`〕。§15.6 の iframe）。見た目は今の入力欄に合わせて暗い背景・明るい文字（入力欄の中の CSS だけ。送る HTML には画面の色を入れない。文字の色を付けたところだけ色が入る）。本文が空のときは「Message to 〇〇」を薄く出す。本文と「Message to 〇〇」の文字は16px・行の高さ24px（iOS Safari は16px未満の入力欄にフォーカスすると画面を拡大するため。ほかの入力欄も、タッチ端末では `globals.css` で16pxにする。viewport の `maximum-scale` / `user-scalable=no` では止めない〔利用者が拡大できなくなるため〕）。送信のキー操作は今までどおり（Enter は改行。送信は「送信」ボタン）。
    - **書式のボタン**（純正の作成画面にあるものだけ。表を作る機能は付けない）：
      - **書式のボタンは無い**（2026-12-23 本人指示で、非表示のまま残していた「Aa」〔すべての書式のバー〕・文字を選んだときの小さな書式バー・画像を選んだときの大きさのバーのコードを消した。2026-12-14・15 に出さないことにしたもの）。キーボードのショートカット（下）・画像の選択と Backspace/Delete での削除・挿入時の大きさ（最適）は今までどおり。
@@ -1487,12 +1508,12 @@ type FilterCriteria = {
 **CSP**（トップページは `_headers`、それ以外のページは `worker.ts` が付ける）
 ```
 default-src 'self';
-script-src 'self' 'nonce-<毎回作る値>';   ← トップページ（/）は 'self' 'sha256-<インラインスクリプトのハッシュ>' …
+script-src 'self' 'nonce-<毎回作る値>' https://apis.google.com;   ← トップページ（/）は 'self' 'sha256-<インラインスクリプトのハッシュ>' … https://apis.google.com
 style-src 'self' 'unsafe-inline' https:;
 img-src 'self' data: blob: https:;
 font-src 'self' data: https:;
 media-src 'self' data: blob:;
-frame-src 'self' data: blob:;
+frame-src 'self' data: blob: https://docs.google.com;
 connect-src 'self';
 worker-src 'self' blob:;
 object-src 'none';
@@ -1501,6 +1522,7 @@ form-action 'self' https://accounts.google.com;
 frame-ancestors 'none'
 ```
 - **nonce の流れ**：`worker.ts` がリクエストのたびに16バイトの乱数（base64）を作る → `withNonceRequest` でリクエストに CSP ヘッダーを付けて OpenNext に渡す → Next.js がリクエストの CSP から nonce を読み、自分の起動用スクリプトに付ける → `withNonceResponse` で、HTML の応答に同じ nonce の CSP を、それ以外の応答には nonce なしの CSP を付ける。
+- 外部のスクリプト・iframe は Google の Picker（`https://apis.google.com` のスクリプトと `https://docs.google.com` の iframe。ドライブから添付。§13.22。2027-01-01 本人指示）だけ。
 - スクリプトに `'unsafe-inline'` を使わない。入り込んだスクリプトは nonce を知らないので動かない。**`script-src` に `'unsafe-inline'` を戻さない。**
 - **CSP を `next.config.ts` の `headers()` に入れてはいけない。** OpenNext がリクエスト側を上書きして nonce が消え、画面が動かなくなる（ページは 200 を返すので気づきにくい。ヘルスチェックで見つける）。
 - **トップページ（`/`）は静的アセットとして配る**（ページの応答に Worker の起動と Next.js の描画を待たないため）。トップページの中身はブラウザで動くアプリ（`HomePage.tsx`）で、サーバーで描くものに人ごとの内容は無い（ログインの判定もブラウザ）ので、ビルドのときに一度だけ描く（`app/page.tsx` の `force-static`）。
