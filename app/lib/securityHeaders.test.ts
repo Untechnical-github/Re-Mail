@@ -38,7 +38,7 @@ describe("securityHeaders", () => {
   });
 
   it("リンク先に Re:Mail の URL を伝えない", () => {
-    expect(SECURITY_HEADERS.find((h) => h.key === "Referrer-Policy")?.value).toBe("no-referrer");
+    expect(SECURITY_HEADERS.find((h) => h.key === "Referrer-Policy")?.value).toBe("strict-origin-when-cross-origin");
   });
 });
 

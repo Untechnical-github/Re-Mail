@@ -1544,7 +1544,7 @@ frame-ancestors 'none'
 | --- | --- | --- |
 | `X-Frame-Options` | `DENY` | ほかのサイトに埋め込ませない |
 | `X-Content-Type-Options` | `nosniff` | |
-| `Referrer-Policy` | `no-referrer` | メールのリンク先に Re:Mail の URL を伝えない |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | 外部にはオリジンだけを送る（パス・クエリは送らない）。Google Picker の API キーのウェブサイト制限の照合に必要 |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()` | 使わない機能を使わせない |
 | `Strict-Transport-Security` | `max-age=31536000` | |
 | `Cross-Origin-Opener-Policy` | `same-origin` | |

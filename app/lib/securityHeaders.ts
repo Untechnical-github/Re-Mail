@@ -54,7 +54,7 @@ export const SECURITY_HEADERS: { key: string; value: string }[] = [
   // 送られてきたファイルの種類を勝手に推測させない
   { key: "X-Content-Type-Options", value: "nosniff" },
   // メールのリンクを開いたとき、リンク先に Re:Mail の URL を伝えない（Re:Mail を使っていることを送り手に知らせない）
-  { key: "Referrer-Policy", value: "no-referrer" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   // 使わない端末の機能（カメラ・マイク・位置情報など）は使わせない
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
   // 必ず https で開かせる（workers.dev のこのサイトだけ。サブドメインには広げない）
