@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pickDriveFiles } from "./drivePicker";
+import { PICKER_LOAD_TIMEOUT_MS, pickDriveFiles } from "./drivePicker";
 
 type Cb = (d: { action?: string; docs?: unknown[] }) => void;
 
@@ -65,5 +65,44 @@ describe("pickDriveFiles", () => {
     fire({ action: "cancel" });
     await expect(p).resolves.toEqual([]);
     expect(picker.dispose).not.toHaveBeenCalled();
+  });
+
+  describe("読み込み完了が来ないとき", () => {
+    afterEach(() => { vi.useRealTimers(); });
+    const open = async () => {
+      vi.useFakeTimers();
+      const h = installPicker(false);
+      const p = pickDriveFiles(opts);
+      p.catch(() => {});
+      await vi.advanceTimersByTimeAsync(0);
+      return { ...h, p };
+    };
+
+    it("上限の直前までは閉じず、過ぎたら画面を閉じて片付け、例外にする", async () => {
+      const { picker, p } = await open();
+      await vi.advanceTimersByTimeAsync(PICKER_LOAD_TIMEOUT_MS - 1);
+      expect(picker.dispose).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(p).rejects.toThrow();
+      expect(picker.setVisible).toHaveBeenLastCalledWith(false);
+      expect(picker.dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it("loaded が来たら、どれだけ経っても閉じない", async () => {
+      const { picker, fire, p } = await open();
+      fire({ action: "loaded" });
+      await vi.advanceTimersByTimeAsync(PICKER_LOAD_TIMEOUT_MS * 100);
+      expect(picker.dispose).not.toHaveBeenCalled();
+      fire({ action: "picked", docs: [] });
+      await expect(p).resolves.toEqual([]);
+    });
+
+    it("上限の前にキャンセルされたら閉じる操作は足さない", async () => {
+      const { picker, fire, p } = await open();
+      fire({ action: "cancel" });
+      await vi.advanceTimersByTimeAsync(PICKER_LOAD_TIMEOUT_MS * 2);
+      await expect(p).resolves.toEqual([]);
+      expect(picker.dispose).not.toHaveBeenCalled();
+    });
   });
 });

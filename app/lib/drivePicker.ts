@@ -23,10 +23,12 @@ type PickerNs = {
   DocsView: new (viewId?: unknown) => { setIncludeFolders(v: boolean): unknown; setSelectFolderEnabled(v: boolean): unknown };
   ViewId: { DOCS: unknown };
   Feature: { MULTISELECT_ENABLED: unknown };
-  Action: { PICKED: string; CANCEL: string; ERROR?: string };
+  Action: { PICKED: string; CANCEL: string; LOADED?: string; ERROR?: string };
 };
 type PickerWindow = Window & { gapi?: { load(name: string, opts: { callback: () => void; onerror: () => void }): void }; google?: { picker?: PickerNs } };
 
+// Picker を開いてから読み込み完了（LOADED）が来るまでの上限。API キーが無効なときは Picker がエラー画面を出すだけでコールバックが来ないため、これで失敗と判定する
+export const PICKER_LOAD_TIMEOUT_MS = 10_000;
 const SCRIPT_URL = "https://apis.google.com/js/api.js";
 let loading: Promise<PickerNs> | null = null;
 
@@ -68,6 +70,13 @@ export async function pickDriveFiles(opts: { apiKey: string; appId: string; toke
   const picker = await loadPicker();
   return new Promise<PickedDriveFile[]>((resolve, reject) => {
     let built: { setVisible(v: boolean): unknown; dispose?: () => void } | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stopTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
+    const fail = () => {
+      stopTimer();
+      try { built?.setVisible(false); built?.dispose?.(); } catch { /* 閉じるのに失敗しても失敗の通知は出す */ }
+      reject(new Error("picker"));
+    };
     const view = new picker.DocsView(picker.ViewId.DOCS);
     view.setIncludeFolders(true);
     view.setSelectFolderEnabled(false);
@@ -80,14 +89,13 @@ export async function pickDriveFiles(opts: { apiKey: string; appId: string; toke
       .setMaxItems(DRIVE_PICK_MAX)
       .setLocale("ja")
       .setCallback((data) => {
+        if (data.action !== picker.Action.ERROR) stopTimer(); // 何か返ってきたら読み込めている（LOADED 以降は何分選んでいても閉じない）
         if (data.action === picker.Action.PICKED) resolve((data.docs || []).map(pickedFile).filter((f): f is PickedDriveFile => !!f));
         else if (data.action === picker.Action.CANCEL) resolve([]);
-        else if (data.action === (picker.Action.ERROR ?? "error")) {
-          try { built?.setVisible(false); built?.dispose?.(); } catch { /* 閉じるのに失敗しても失敗の通知は出す */ }
-          reject(new Error("picker"));
-        }
+        else if (data.action === (picker.Action.ERROR ?? "error")) fail();
       })
       .build();
+    timer = setTimeout(fail, PICKER_LOAD_TIMEOUT_MS);
     built.setVisible(true);
   });
 }
