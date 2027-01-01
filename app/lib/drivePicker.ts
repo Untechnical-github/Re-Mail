@@ -16,14 +16,14 @@ type PickerBuilder = {
   setMaxItems(v: number): PickerBuilder;
   setLocale(v: string): PickerBuilder;
   setCallback(cb: (data: PickerData) => void): PickerBuilder;
-  build(): { setVisible(v: boolean): void };
+  build(): { setVisible(v: boolean): void; dispose?: () => void };
 };
 type PickerNs = {
   PickerBuilder: new () => PickerBuilder;
   DocsView: new (viewId?: unknown) => { setIncludeFolders(v: boolean): unknown; setSelectFolderEnabled(v: boolean): unknown };
   ViewId: { DOCS: unknown };
   Feature: { MULTISELECT_ENABLED: unknown };
-  Action: { PICKED: string; CANCEL: string };
+  Action: { PICKED: string; CANCEL: string; ERROR?: string };
 };
 type PickerWindow = Window & { gapi?: { load(name: string, opts: { callback: () => void; onerror: () => void }): void }; google?: { picker?: PickerNs } };
 
@@ -63,14 +63,15 @@ const pickedFile = (d: PickerDoc): PickedDriveFile | null => {
   };
 };
 
-// Picker を開き、選んだファイルを返す（閉じたら空）。読み込めなければ例外
+// Picker を開き、選んだファイルを返す（閉じたら空）。読み込めなければ例外（Picker 自身のエラーも、画面を閉じてから例外にする）
 export async function pickDriveFiles(opts: { apiKey: string; appId: string; token: string }): Promise<PickedDriveFile[]> {
   const picker = await loadPicker();
-  return new Promise<PickedDriveFile[]>((resolve) => {
+  return new Promise<PickedDriveFile[]>((resolve, reject) => {
+    let built: { setVisible(v: boolean): unknown; dispose?: () => void } | null = null;
     const view = new picker.DocsView(picker.ViewId.DOCS);
     view.setIncludeFolders(true);
     view.setSelectFolderEnabled(false);
-    new picker.PickerBuilder()
+    built = new picker.PickerBuilder()
       .setAppId(opts.appId)
       .setOAuthToken(opts.token)
       .setDeveloperKey(opts.apiKey)
@@ -81,8 +82,12 @@ export async function pickDriveFiles(opts: { apiKey: string; appId: string; toke
       .setCallback((data) => {
         if (data.action === picker.Action.PICKED) resolve((data.docs || []).map(pickedFile).filter((f): f is PickedDriveFile => !!f));
         else if (data.action === picker.Action.CANCEL) resolve([]);
+        else if (data.action === (picker.Action.ERROR ?? "error")) {
+          try { built?.setVisible(false); built?.dispose?.(); } catch { /* 閉じるのに失敗しても失敗の通知は出す */ }
+          reject(new Error("picker"));
+        }
       })
-      .build()
-      .setVisible(true);
+      .build();
+    built.setVisible(true);
   });
 }
