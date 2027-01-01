@@ -813,6 +813,10 @@ const ROW_ICON_PATHS = {
   open: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
 } as const;
 export type RowIconName = keyof typeof ROW_ICON_PATHS;
+// 文言が同じ設定項目は同じアイコンにする（設定のホーム・チャット・検索・共通。2027-01-01 本人指示）
+export const SHARED_ROW_ICONS = {
+  gesture: "swipe", slideRight: "arrowRight", slideLeft: "arrowLeft", unreadCount: "count", language: "globe", unreadBold: "bold", unreadAccent: "frame",
+} as const satisfies Record<string, RowIconName>;
 export type RowIconColor = "purple" | "blue" | "green" | "orange" | "red" | "pink" | "gray" | "teal";
 /** 設定の行の左のアイコン。背景は透明で白い線だけ（2026-12-19 本人指示）。`color` は呼び出し側との互換のためだけに受け取り、描画には使わない */
 export function RowIcon({ name }: { name: RowIconName; color?: RowIconColor }) {

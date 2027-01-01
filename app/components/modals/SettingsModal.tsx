@@ -14,7 +14,7 @@ import { LOGOUT_ALL_CONFIRM } from "./AccountMenuModal";
 import { LogoutConfirm, TranslateConfirm } from "./ConfirmModals";
 import { TRANSLATE_LANG_CHOICES, TRANSLATE_MODE_CHOICES, type TranslateMode } from "../../lib/translate";
 import { GmailAccountSettings, SendAsPage, VacationPage } from "./GmailAccountSettings";
-import { Button, RowIcon, type RowIconName, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
+import { Button, RowIcon, type RowIconName, SHARED_ROW_ICONS, SelectRow, SettingsGroup, SettingsRow, Sheet, SheetNavContext, SheetPage, ToggleRow } from "../kit";
 import { WarningIcon } from "../ui";
 import { useUiVariant } from "../../hooks/useUiVariant";
 import { PaneResizer } from "../PaneResizer";
@@ -338,7 +338,7 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
             ナビゲーションバーのホームのぶんは 22:22 の本人指示で「共通」へ移した。
             下書きの数は 2026-12-22 本人指示（以前の「下書きあり・」を廃止。既定は出さない） */}
         <SettingsGroup title="チャットの表示">
-          <ToggleRow icon={<RowIcon name="count" color="purple" />} title="未読の数"
+          <ToggleRow icon={<RowIcon name={SHARED_ROW_ICONS.unreadCount} color="purple" />} title="未読の数"
             checked={readSyncOn && app.state.uiPrefs.chatUnreadCount !== false} disabled={!readSyncOn} className={!readSyncOn ? "opacity-50" : undefined}
             onChange={(on) => app.actions.setUiPrefs({ chatUnreadCount: on })} />
           <ToggleRow icon={<RowIcon name="pen" color="purple" />} title="下書きの数"
@@ -355,9 +355,8 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
   );
 }
 
-// 未読の見せ方・チップの項目ごとのアイコン（設定画面のアイコンを重ならないようにした。2027-01-01 本人指示）。ホームとメッセージで別の絵にする
-const UNREAD_STYLE_ICONS: Record<UnreadStyle, RowIconName> = { bold: "bold", accent: "frame" };
-const TALK_UNREAD_STYLE_ICONS: Record<UnreadStyle, RowIconName> = { bold: "heading", accent: "highlight" };
+// 未読の見せ方・チップの項目ごとのアイコン（設定画面のアイコンを重ならないようにした。2027-01-01 本人指示）。ホームとチャットで同じ文言は共通
+const UNREAD_STYLE_ICONS: Record<UnreadStyle, RowIconName> = { bold: SHARED_ROW_ICONS.unreadBold, accent: SHARED_ROW_ICONS.unreadAccent };
 const CHIP_FIELD_ICONS: Record<ChipField, RowIconName> = { from: "idcard", date: "clock", to: "send", subject: "hash" };
 
 // 未読のチャット（2026-12-22 本人指示で「未読の見せ方」から改名。2026-12-21 本人指示。22:10 の本人指示で、設定画面には∨の行だけを出し、
@@ -390,7 +389,7 @@ function TranslateSettings({ app }: { app: MailAppHook }) {
   return (
     <SettingsGroup title="翻訳">
       <SelectRow icon={<RowIcon name="translate" color="blue" />} title="翻訳" value={mode} options={TRANSLATE_MODE_CHOICES} onChange={choose} />
-      <SelectRow icon={<RowIcon name="book" color="blue" />} title="言語" value={app.state.uiPrefs.translateLang || "system"} options={TRANSLATE_LANG_CHOICES} searchable
+      <SelectRow icon={<RowIcon name={SHARED_ROW_ICONS.language} color="blue" />} title="言語" value={app.state.uiPrefs.translateLang || "system"} options={TRANSLATE_LANG_CHOICES} searchable
         onChange={(v) => app.actions.setUiPrefs({ translateLang: v === "system" ? undefined : v })} />
       {pending && <TranslateConfirm onEnable={() => { app.actions.setUiPrefs({ translate: pending }); setPending(null); }} onClose={() => setPending(null)} />}
     </SettingsGroup>
@@ -404,7 +403,7 @@ function TalkUnreadStyleGroup({ app }: { app: MailAppHook }) {
   return (
     <SettingsGroup title="未読のメール">
       {UNREAD_STYLE_CHOICES.map(c => (
-        <ToggleRow key={c.value} icon={<RowIcon name={TALK_UNREAD_STYLE_ICONS[c.value]} color="purple" />} title={c.label}
+        <ToggleRow key={c.value} icon={<RowIcon name={UNREAD_STYLE_ICONS[c.value]} color="purple" />} title={c.label}
           checked={talkUnreadStylePicked(app.state.commonMailSettings, app.state.uiPrefs).includes(c.value)} disabled={!readSyncOn} className={!readSyncOn ? "opacity-50" : undefined}
           onChange={() => app.actions.setUiPrefs(talkUnreadStyleToggle(app.state.uiPrefs, c.value))} />
       ))}
@@ -420,11 +419,11 @@ function TalkSwipeSettings({ app }: { app: MailAppHook }) {
   const mode: TalkSwipe = prefs.talkSwipe || "chat";
   return (
     <SettingsGroup title="ジェスチャー">
-      <SelectRow icon={<RowIcon name="pointer" color="purple" />} title="ジェスチャー" value={mode} options={TALK_SWIPE_CHOICES}
+      <SelectRow icon={<RowIcon name={SHARED_ROW_ICONS.gesture} color="purple" />} title="ジェスチャー" value={mode} options={TALK_SWIPE_CHOICES}
         onChange={(v) => app.actions.setUiPrefs({ talkSwipe: v as TalkSwipe })} />
-      <SelectRow icon={<RowIcon name="chevronsRight" color="blue" />} title="右へスライド" value={prefs.swipeMsgRight || DEFAULT_MSG_SWIPE.right} options={MSG_SWIPE_ACTION_CHOICES}
+      <SelectRow icon={<RowIcon name={SHARED_ROW_ICONS.slideRight} color="blue" />} title="右へスライド" value={prefs.swipeMsgRight || DEFAULT_MSG_SWIPE.right} options={MSG_SWIPE_ACTION_CHOICES}
         disabled={mode !== "message"} onChange={(v) => app.actions.setUiPrefs({ swipeMsgRight: v as MsgSwipeAction })} />
-      <SelectRow icon={<RowIcon name="chevronsLeft" color="blue" />} title="左へスライド" value={prefs.swipeMsgLeft || DEFAULT_MSG_SWIPE.left} options={MSG_SWIPE_ACTION_CHOICES}
+      <SelectRow icon={<RowIcon name={SHARED_ROW_ICONS.slideLeft} color="blue" />} title="左へスライド" value={prefs.swipeMsgLeft || DEFAULT_MSG_SWIPE.left} options={MSG_SWIPE_ACTION_CHOICES}
         disabled={mode !== "message"} onChange={(v) => app.actions.setUiPrefs({ swipeMsgLeft: v as MsgSwipeAction })} />
     </SettingsGroup>
   );
@@ -565,7 +564,7 @@ function CommonSettings({ app }: { app: MailAppHook }) {
         <SettingsGroup title="表示">
           <SelectRow icon={<RowIcon name="theme" color="purple" />} title="テーマ" value={app.state.uiPrefs.theme || "auto"} options={THEME_CHOICES} onChange={(v) => app.actions.setUiPrefs({ theme: v as Theme })} />
           <SelectRow icon={<RowIcon name="text" color="teal" />} title="文字サイズ" value={app.state.uiPrefs.fontSize || "normal"} options={FONT_SIZE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ fontSize: v as FontSize })} />
-          <SelectRow icon={<RowIcon name="globe" color="blue" />} title="言語" value={app.state.uiPrefs.language || DEFAULT_LANGUAGE} options={LANGUAGE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ language: v as Language })} />
+          <SelectRow icon={<RowIcon name={SHARED_ROW_ICONS.language} color="blue" />} title="言語" value={app.state.uiPrefs.language || DEFAULT_LANGUAGE} options={LANGUAGE_CHOICES} onChange={(v) => app.actions.setUiPrefs({ language: v as Language })} />
           {/* 2027-01-01 本人指示：効くのはマウスのある画面だけなので、ほかではグレーアウト（hasMouse） */}
           <SelectRow icon={<RowIcon name="updown" color="teal" />} title="スクロールバー" value={app.state.uiPrefs.scrollbar || DEFAULT_SCROLLBAR} options={SCROLLBAR_CHOICES}
             disabled={!app.state.hasMouse} className={!app.state.hasMouse ? "opacity-50" : undefined}
@@ -587,7 +586,7 @@ function CommonSettings({ app }: { app: MailAppHook }) {
         </SettingsGroup>
         {/* ナビゲーションバーのホームの未読の数（ナビゲーションバーはどの画面にも出るので、22:22 の本人指示でホームから移した。既定は出さない） */}
         <SettingsGroup title="ナビゲーションバーの表示">
-          <ToggleRow icon={<RowIcon name="badge" color="purple" />} title="未読の数"
+          <ToggleRow icon={<RowIcon name={SHARED_ROW_ICONS.unreadCount} color="purple" />} title="未読の数"
             checked={!navUnreadOff && !!app.state.uiPrefs.navUnreadCount} disabled={navUnreadOff} className={navUnreadOff ? "opacity-50" : undefined}
             onChange={(on) => app.actions.setUiPrefs({ navUnreadCount: on })} />
         </SettingsGroup>

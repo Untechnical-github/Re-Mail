@@ -13,7 +13,7 @@ import { contactTabDisplayName } from "../../lib/contactTabs";
 import { CHAT_SWIPE_ACTION_CHOICES, PLACE_TAB_KEYS, DEFAULT_CHAT_SWIPE, SWIPE_TABS_CHOICES, orderByKeys, reorderKeys, type ChatSwipeAction, type SwipeTabs } from "../../lib/uiPrefs";
 import { useUiVariant } from "../../hooks/useUiVariant";
 import { clampDragOffset, dragRowShift, dragTargetIndex } from "../../lib/sortableDrag";
-import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SheetNavContext, Toggle, ToggleRow } from "../kit";
+import { RowIcon, SHARED_ROW_ICONS, SelectRow, SettingsGroup, SettingsRow, SheetNavContext, Toggle, ToggleRow } from "../kit";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { TabEditModal } from "./TabEdit";
 import { DeleteConfirmModal } from "./ConfirmModals";
@@ -209,12 +209,12 @@ function SwipeSettings({ app }: { app: MailAppHook }) {
     : o.value === "address" && singleAddress ? { ...o, disabled: true } : o));
   return (
     <SettingsGroup title="ジェスチャー">
-      <SelectRow icon={<RowIcon name="swipe" color="purple" />} title="ジェスチャー" value={mode} options={options}
+      <SelectRow icon={<RowIcon name={SHARED_ROW_ICONS.gesture} color="purple" />} title="ジェスチャー" value={mode} options={options}
         onChange={(v) => app.actions.setUiPrefs({ swipeTabs: v as SwipeTabs })} />
       {/* ジェスチャーがチャットの操作でないときは、非表示ではなくグレーアウト（2026-12-22 本人指示） */}
-      <SelectRow icon={<RowIcon name="arrowRight" color="blue" />} title="右へスライド" value={prefs.swipeChatRight || DEFAULT_CHAT_SWIPE.right} options={CHAT_SWIPE_ACTION_CHOICES}
+      <SelectRow icon={<RowIcon name={SHARED_ROW_ICONS.slideRight} color="blue" />} title="右へスライド" value={prefs.swipeChatRight || DEFAULT_CHAT_SWIPE.right} options={CHAT_SWIPE_ACTION_CHOICES}
         disabled={mode !== "chat"} onChange={(v) => app.actions.setUiPrefs({ swipeChatRight: v as ChatSwipeAction })} />
-      <SelectRow icon={<RowIcon name="arrowLeft" color="blue" />} title="左へスライド" value={prefs.swipeChatLeft || DEFAULT_CHAT_SWIPE.left} options={CHAT_SWIPE_ACTION_CHOICES}
+      <SelectRow icon={<RowIcon name={SHARED_ROW_ICONS.slideLeft} color="blue" />} title="左へスライド" value={prefs.swipeChatLeft || DEFAULT_CHAT_SWIPE.left} options={CHAT_SWIPE_ACTION_CHOICES}
         disabled={mode !== "chat"} onChange={(v) => app.actions.setUiPrefs({ swipeChatLeft: v as ChatSwipeAction })} />
     </SettingsGroup>
   );
