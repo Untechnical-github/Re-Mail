@@ -44,7 +44,7 @@ describe("sanitizeUiPrefs", () => {
   it("廃止した個人チャットに表示（hideFromPersonal）は読まない", () => {
     expect(sanitizeUiPrefs({ hideFromPersonal: ["group", "otp"] })).toEqual({});
   });
-  it("メインで表示（hiddenFromMain）は下段のタブのキーだけ残し、256件まで", () => {
+  it("メインでも表示（hiddenFromMain）は下段のタブのキーだけ残し、256件まで", () => {
     expect(sanitizeUiPrefs({ hiddenFromMain: ["otp", "unreplied", "draft", "custom:abcd1234", "label:me@example.com:Label_12", "contact:me%40example.com:abc123", "individual", "inbox", 1, "otp"] }).hiddenFromMain)
       .toEqual(["otp", "unreplied", "draft", "custom:abcd1234", "label:me@example.com:Label_12", "contact:me%40example.com:abc123"]);
     expect(sanitizeUiPrefs({ hiddenFromMain: Array.from({ length: 300 }, () => "otp") }).hiddenFromMain).toEqual(["otp"]);

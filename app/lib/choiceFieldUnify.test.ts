@@ -114,7 +114,8 @@ describe("入力欄と∨・トグルの要素（2026-12-23 本人指示で全�
   it("行の中のトグルもカードの行（高さ56px）：フィルターの「Google Chatを除外する」・タブに表示", () => {
     expect(read("app/components/modals/FilterTool.tsx")).toContain('<ToggleCard title="Google Chatを除外する"');
     const t = read("app/components/modals/TabSettings.tsx");
-    expect(t.split('<div className="flex pl-4 pr-1 min-h-[56px]">').length - 1).toBe(2);
+    expect(t.split('<div className="flex pl-4 pr-1 min-h-[56px]">').length - 1).toBe(1);
+    expect(t.split('<div className="flex pr-1 min-h-[56px]">').length - 1).toBe(1);
     expect(t).not.toContain("min-h-11");
   });
 });

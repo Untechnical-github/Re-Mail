@@ -1126,7 +1126,7 @@ export function useMailApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ownContextOf は ownBooks から引くだけ（描画ごとに作り直されるため入れない。自分のアドレスが変わったら groupedEmails も変わる）
   }, [customTabs, allTabsSenderList, groupedEmails, visibleBoxes, revealedCrossPrompts, session]);
 
-  // メインに出さないチャット（共通設定 uiPrefs.hiddenFromMain「メインで表示」をオフにしたタブ。uiPrefs.ts の roomHiddenFromMain）。
+  // メインに出さないチャット（共通設定 uiPrefs.hiddenFromMain「メインでも表示」をオフにしたタブ。uiPrefs.ts の roomHiddenFromMain）。
   // メール単位の種類（アーカイブ・迷惑メール・ゴミ箱・カテゴリ・OTP・スター・重要・未読・ラベル・追加したタブ）は、表示中のメールがすべて当たるチャット。
   // チャット単位の種類（未返信・下書き・コンタクトのラベル）は、そのタブに出るチャット。ピン留めしたチャットは隠さない
   const hiddenFromMainKey = (uiPrefs.hiddenFromMain || []).join(",");

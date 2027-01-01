@@ -13,7 +13,7 @@ import { contactTabDisplayName } from "../../lib/contactTabs";
 import { CHAT_SWIPE_ACTION_CHOICES, DEFAULT_CHAT_SWIPE, SWIPE_TABS_CHOICES, orderByKeys, reorderKeys, type ChatSwipeAction, type SwipeTabs } from "../../lib/uiPrefs";
 import { useUiVariant } from "../../hooks/useUiVariant";
 import { clampDragOffset, dragRowShift, dragTargetIndex } from "../../lib/sortableDrag";
-import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SheetNavContext, Toggle } from "../kit";
+import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SheetNavContext, Toggle, ToggleRow } from "../kit";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { TabEditModal } from "./TabEdit";
 import { DeleteConfirmModal } from "./ConfirmModals";
@@ -282,29 +282,22 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
         <SortableRows items={kinds} keyOf={k => k.key}
           onReorder={keys => app.actions.setUiPrefs({ kindTabOrder: keys })}
           render={(k, handle) => (
-            <div className="flex pl-4 pr-1 min-h-[56px]">
-              <div className="flex-1 min-w-0 pr-3 py-1.5 flex flex-col justify-center">
-              {/* タブ名の文字・編集・削除ボタン・トグルは同じ高さで揃える（2026-12-18）。行の高さは設定画面の行と同じ56px（2026-12-23） */}
-              <div className="flex items-center gap-1">
+            <div className="flex pr-1 min-h-[56px]">
+              <div className="flex-1 min-w-0 flex flex-col justify-center">
+              {/* タブ名の文字・編集・削除ボタンは同じ高さで揃える（2026-12-18）。下のトグルは設定画面の行（ToggleRow）をそのまま使う（2027-01-01 本人指示） */}
+              <div className="flex items-center gap-1 px-4 py-2">
                 <div className="flex-1 min-w-0 text-sm font-medium text-fg break-all" title={k.label}>{k.label}</div>
                 {/* 追加したタブはフィルターと同じく右側に編集・削除ボタン（2026-12-18） */}
                 {k.custom && <IconAction label="編集" onClick={() => setEditing(k.custom!)}><EditIcon className={ACTION_BAR_ICON} /></IconAction>}
                 {k.custom && <IconAction label="削除" onClick={() => setDeleteTarget(k.custom!)}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>}
               </div>
-              {/* 「タブバーに表示」は「メインで表示」の上に、同じ見た目・文字の大きさで置く（2027-01-01 本人指示） */}
               {k.hideable && (
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="text-xs text-fg-3">タブバーに表示</span>
-                  <Toggle label={`${k.label}をタブに表示`} checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
-                </div>
+                <ToggleRow title="タブバーに表示" checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
               )}
-              {/* 「メインで表示」：オフにすると、そのタブに出るメールのチャットをメインに出さない（メインの行にはない。2027-01-01） */}
+              {/* 「メインでも表示」：オフにすると、そのタブに出るメールのチャットをメインに出さない（メインの行にはない。2027-01-01） */}
               {k.key !== "individual" && (
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="text-xs text-fg-3">メインで表示</span>
-                  <Toggle label={`${k.label}をメインで表示`} checked={!hiddenFromMain.includes(k.key)}
-                    onChange={on => app.actions.setUiPrefs({ hiddenFromMain: on ? hiddenFromMain.filter(x => x !== k.key) : [...hiddenFromMain, k.key] })} />
-                </div>
+                <ToggleRow title="メインでも表示" checked={!hiddenFromMain.includes(k.key)}
+                  onChange={on => app.actions.setUiPrefs({ hiddenFromMain: on ? hiddenFromMain.filter(x => x !== k.key) : [...hiddenFromMain, k.key] })} />
               )}
               </div>
               {/* 縦の境界線の右側、欄の上下中央に「三」を置く（2026-12-18） */}

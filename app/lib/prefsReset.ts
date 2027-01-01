@@ -13,7 +13,7 @@ const ITEMS: readonly PrefResetItem[] = [
   { id: "unreadStyle", label: "ホーム：未読のチャット", keys: ["unreadBold", "unreadAccent"], defaults: { unreadBold: true, unreadAccent: false } },
   { id: "accountTabOrder", label: "ホーム：上段のタブバーの並び", keys: ["accountTabOrder"], defaults: {} },
   { id: "hiddenAccountTabs", label: "ホーム：上段のタブバーの表示", keys: ["hiddenAccountTabs"], defaults: {} },
-  { id: "hiddenFromMain", label: "ホーム：メインで表示", keys: ["hiddenFromMain"], defaults: {} },
+  { id: "hiddenFromMain", label: "ホーム：メインでも表示", keys: ["hiddenFromMain"], defaults: {} },
   { id: "kindTabOrder", label: "ホーム：下段のタブバーの並び", keys: ["kindTabOrder"], defaults: {} },
   { id: "swipeTabs", label: "ホーム：ジェスチャー", keys: ["swipeTabs"], defaults: { swipeTabs: "address" } },
   { id: "swipeChatRight", label: "ホーム：右へスライド", keys: ["swipeChatRight"], defaults: { swipeChatRight: DEFAULT_CHAT_SWIPE.right } },
