@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  mayNeedTranslation,
   resolveTranslateLang, splitSpace, hasWords, planTranslation, isTimeOnly, subjectWithTranslation, nowrapRuns, mainLang, parseTranslateRequest, azureBatches, parseAzureResponse, alreadyInLang, monthKey, countChars,
   MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS, AZURE_MAX_ELEMENTS, AZURE_MAX_CHARS, TRANSLATE_LANG_CHOICES, TRANSLATE_LANGS, TRANSLATE_MODE_CHOICES, translateIconText,
 } from "./translate";
@@ -161,5 +162,33 @@ describe("浮かぶ翻訳ボタンの文字", () => {
     expect(translateIconText("zh-Hant")).toBe("文");
     expect(translateIconText("uk")).toBe("Ї");
     for (const l of TRANSLATE_LANGS) expect([...translateIconText(l.value)]).toHaveLength(1);
+  });
+});
+
+describe("mayNeedTranslation", () => {
+  const en = "Hello, thanks for your message. We will send the report to you and the team on Monday.";
+  const ja = "こんにちは。ご連絡ありがとうございます。月曜日に報告書をお送りします。";
+  it("翻訳先と同じ言語なら false", () => {
+    expect(mayNeedTranslation(["件名です", ja], "ja")).toBe(false);
+    expect(mayNeedTranslation(["Report", en], "en")).toBe(false);
+    expect(mayNeedTranslation(["Привет, как дела у вас сегодня"], "ru")).toBe(false);
+    expect(mayNeedTranslation(["안녕하세요 감사합니다"], "ko")).toBe(false);
+  });
+  it("違う言語なら true", () => {
+    expect(mayNeedTranslation([en], "ja")).toBe(true);
+    expect(mayNeedTranslation([ja], "en")).toBe(true);
+    expect(mayNeedTranslation([ja], "zh-Hans")).toBe(true);
+    expect(mayNeedTranslation(["你好，谢谢你的来信"], "ja")).toBe(true);
+    expect(mayNeedTranslation([`${ja}\n${en}\n${en}`], "ja")).toBe(true);
+  });
+  it("本文も件名も無ければ false、判定できなければ true", () => {
+    expect(mayNeedTranslation(["", "  \n"], "ja")).toBe(false);
+    expect(mayNeedTranslation(["12:30 2026-12-31"], "en")).toBe(false);
+    expect(mayNeedTranslation(["Bonjour, merci pour votre message de la semaine"], "en")).toBe(true);
+    expect(mayNeedTranslation(["Hello"], "en")).toBe(true);
+    expect(mayNeedTranslation([en], "fr")).toBe(true);
+  });
+  it("長い入力でも先頭だけを見る", () => {
+    expect(mayNeedTranslation([ja.repeat(5000)], "ja")).toBe(false);
   });
 });

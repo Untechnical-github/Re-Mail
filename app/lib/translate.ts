@@ -182,3 +182,47 @@ export function alreadyInLang(from: readonly string[], to: string): boolean {
 export function monthKey(now: number): string {
   return new Date(now).toISOString().slice(0, 7);
 }
+
+// 端末側の簡易判定（翻訳 API は呼ばない）：本文・件名が翻訳先と同じ言語と言い切れるときだけ false（翻訳できるメールではない）。
+// 文字種で見分けられる言語（日本語・中国語・韓国語・キリル文字・アラビア文字・デーヴァナーガリー・タイ文字）と、英語（よく出る語の割合）だけ判定し、
+// ほかの言語・見分けられないとき・短すぎるときは true（消しすぎない）。見る文字は先頭の一部だけ（長さの上限）
+const DETECT_MAX_CHARS = 4000;
+const SAME_SHARE = 0.85;
+const EN_WORDS = new Set(("the and is are was were be been to of in for on at by with from that this it its you your we our they their he she his her i me my not no "
+  + "have has had do does will would can could should may please thanks thank hello hi dear best regards as or if but so an a about up out all more new one").split(" "));
+type Script = "kana" | "han" | "hangul" | "cyrillic" | "arabic" | "deva" | "thai" | "latin";
+const SCRIPT_RES: readonly [Script, RegExp][] = [
+  ["kana", /[\p{Script=Hiragana}\p{Script=Katakana}]/u], ["han", /\p{Script=Han}/u], ["hangul", /\p{Script=Hangul}/u],
+  ["cyrillic", /\p{Script=Cyrillic}/u], ["arabic", /\p{Script=Arabic}/u], ["deva", /\p{Script=Devanagari}/u], ["thai", /\p{Script=Thai}/u], ["latin", /\p{Script=Latin}/u],
+];
+export function mayNeedTranslation(texts: readonly string[], to: string): boolean {
+  let sample = "";
+  for (const t of texts) { if (sample.length >= DETECT_MAX_CHARS) break; sample += `${t}\n`; }
+  sample = sample.slice(0, DETECT_MAX_CHARS);
+  const n: Record<Script, number> = { kana: 0, han: 0, hangul: 0, cyrillic: 0, arabic: 0, deva: 0, thai: 0, latin: 0 };
+  let letters = 0;
+  for (const ch of sample) {
+    if (!/\p{L}/u.test(ch)) continue;
+    letters++;
+    const hit = SCRIPT_RES.find(([, re]) => re.test(ch));
+    if (hit) n[hit[0]]++;
+  }
+  if (letters === 0) return false; // 本文が無い・文字の無いメール
+  const share = (...k: Script[]) => k.reduce((a, s) => a + n[s], 0) / letters;
+  switch (to) {
+    case "ja": return !(n.kana > 0 && share("kana", "han") >= SAME_SHARE);
+    case "zh-Hans": case "zh-Hant": return !(n.kana === 0 && share("han") >= SAME_SHARE);
+    case "ko": return !(share("hangul", "han") >= SAME_SHARE && n.hangul > 0);
+    case "ru": case "uk": return !(share("cyrillic") >= SAME_SHARE);
+    case "ar": return !(share("arabic") >= SAME_SHARE);
+    case "hi": return !(share("deva") >= SAME_SHARE);
+    case "th": return !(share("thai") >= SAME_SHARE);
+    case "en": {
+      if (share("latin") < SAME_SHARE) return true;
+      const words = sample.toLowerCase().match(/[a-z]+/g) ?? [];
+      const hits = words.filter(w => EN_WORDS.has(w)).length;
+      return !(words.length >= 8 && hits >= 3 && hits / words.length >= 0.3);
+    }
+    default: return true;
+  }
+}

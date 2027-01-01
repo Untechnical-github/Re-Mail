@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type Mou
 import {
   alreadyInLang, countChars, nowrapRuns, planTranslation, resolveTranslateLang, MAX_TRANSLATE_CHARS, MAX_TRANSLATE_SEGMENTS,
   TRANSLATE_FAILED, TRANSLATE_MAIL_LIMIT, TRANSLATE_MONTH_LIMIT,
-  translateIconText,
+  translateIconText, mayNeedTranslation,
 } from "../lib/translate";
 import { gateStats } from "../lib/requestGate";
 
@@ -122,8 +122,11 @@ export function TranslateControl({ tkey, texts, lang, auto, watch = true, classN
   const ref = useRef<HTMLDivElement>(null);
   const textsRef = useRef(texts);
   useEffect(() => { textsRef.current = texts; });
+  // tkey は texts の中身を表す（同じ tkey なら同じ判定）
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- texts は毎回新しい配列なので tkey で見る
+  const translatable = useMemo(() => mayNeedTranslation(texts, lang), [tkey, lang]);
   useEffect(() => {
-    if (!auto || !watch) return;
+    if (!auto || !watch || !translatable) return;
     if (!observe) { requestTranslation(tkey, textsRef.current, lang); return; }
     const el = ref.current;
     if (!el) return;
@@ -134,20 +137,20 @@ export function TranslateControl({ tkey, texts, lang, auto, watch = true, classN
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [auto, watch, observe, tkey, lang]);
+  }, [auto, watch, observe, translatable, tkey, lang]);
   const toggle = (e: MouseEvent) => {
     e.stopPropagation();
     if (original.has(tkey)) original.delete(tkey); else original.add(tkey);
     notify(tkey);
   };
-  return <TranslateButton ref={ref} className={className} lang={lang} entry={entry} showOriginal={showOriginal} auto={auto} onPrimary={onPrimary} onToggle={toggle} onRun={() => requestTranslation(tkey, texts, lang, true)} />;
+  return <TranslateButton ref={ref} className={className} lang={lang} entry={translatable ? entry : undefined} hidden={!translatable} showOriginal={showOriginal} auto={auto} onPrimary={onPrimary} onToggle={toggle} onRun={() => requestTranslation(tkey, texts, lang, true)} />;
 }
 
 // 翻訳先の言語の1文字を載せた丸ボタン。訳を出している間は濃く（色付き・不透明）、原文と翻訳前は薄く（押せると分かる程度）・翻訳中は回る・失敗は赤い文字で、押して取り直す。
 // onPrimary は、アクセント色の吹き出しの上に置く配色
 const langIcon = (lang: string) => <span aria-hidden="true" className="text-sm font-semibold leading-none">{translateIconText(lang)}</span>;
-function TranslateButton({ ref, className, lang, entry, showOriginal, auto, onPrimary, onToggle, onRun }: {
-  ref: Ref<HTMLDivElement>; className: string; lang: string; entry: Entry | undefined; showOriginal: boolean; auto: boolean; onPrimary: boolean; onToggle: (e: MouseEvent) => void; onRun: () => void;
+function TranslateButton({ ref, className, lang, entry, hidden, showOriginal, auto, onPrimary, onToggle, onRun }: {
+  ref: Ref<HTMLDivElement>; className: string; lang: string; entry: Entry | undefined; hidden: boolean; showOriginal: boolean; auto: boolean; onPrimary: boolean; onToggle: (e: MouseEvent) => void; onRun: () => void;
 }) {
   const base0 = "pointer-events-auto inline-flex items-center justify-center w-10 h-10 pointer-coarse:w-tap pointer-coarse:h-tap rounded-full border shadow-pop transition";
   // フチは濃いときの色で、濃淡によらず同じ色・同じ太さ（薄いときも見える）
@@ -168,7 +171,7 @@ function TranslateButton({ ref, className, lang, entry, showOriginal, auto, onPr
     button = entry.retry
       ? <button type="button" aria-label="再試行" onClick={run} className={`${base} ${danger}`}>{langIcon(lang)}</button>
       : <span className={`${base} ${danger}`}>{langIcon(lang)}</span>;
-  } else if (!auto) {
+  } else if (!auto && !hidden) {
     button = <button type="button" aria-label="翻訳" onClick={run} className={`${base} ${faint}`}>{langIcon(lang)}</button>;
   }
   // 取る前の目印は高さ1px（高さ0だと「画面に入った」と判定されないブラウザがある）

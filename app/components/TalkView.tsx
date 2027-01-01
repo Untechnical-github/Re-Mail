@@ -19,6 +19,7 @@ import { ScrollArrows } from "./ScrollArrows";
 import { InlineAttachmentImage, VideoAttachmentChip } from "./AttachmentChips";
 import { LinkPreviews } from "./LinkPreviews";
 import { Translatable, TranslateControl, translationKey, useTranslateLang } from "./Translate";
+import { mayNeedTranslation } from "../lib/translate";
 import { subjectWithTranslation } from "../lib/translate";
 import { InviteSlot } from "./InviteCard";
 import { getFindBarBoxKey } from "../lib/filterMatch";
@@ -735,7 +736,7 @@ export function TalkView({ app, lastMsgIdxRef, collapseCompose, subjectFindHighl
                     const hasBody = !!shownText && !!shownText.trim();
                     // 翻訳するのは吹き出しに出している件名と本文（抜粋ならその抜粋）
                     const trTexts = [displaySubject, shownText || ""];
-                    const hasTranslate = !!translateMode && (hasVisibleSubject || hasBody);
+                    const hasTranslate = !!translateMode && (hasVisibleSubject || hasBody) && mayNeedTranslation(trTexts, translateLang);
                     const trKey = translateMode ? translationKey(`${email.accountId || ""}:${email.id}`, translateLang, trTexts) : "";
                     // スター・重要マーク・Gmail のラベル（README §14.4）。ラベルの名前はそのアカウントのラベルの一覧から
                     const userLabels = messageUserLabels(email, state.labelsByAccount[email.accountId || auth.session?.user?.email || ""]?.labels);
