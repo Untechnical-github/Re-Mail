@@ -290,10 +290,14 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
                 {/* 追加したタブはフィルターと同じく右側に編集・削除ボタン（2026-12-18） */}
                 {k.custom && <IconAction label="編集" onClick={() => setEditing(k.custom!)}><EditIcon className={ACTION_BAR_ICON} /></IconAction>}
                 {k.custom && <IconAction label="削除" onClick={() => setDeleteTarget(k.custom!)}><TrashIcon className={ACTION_BAR_ICON} /></IconAction>}
-                {k.hideable && (
-                  <Toggle className="ml-2" label={`${k.label}をタブに表示`} checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
-                )}
               </div>
+              {/* 「タブバーに表示」は「メインで表示」の上に、同じ見た目・文字の大きさで置く（2027-01-01 本人指示） */}
+              {k.hideable && (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-xs text-fg-3">タブバーに表示</span>
+                  <Toggle label={`${k.label}をタブに表示`} checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
+                </div>
+              )}
               {/* 「メインで表示」：オフにすると、そのタブに出るメールのチャットをメインに出さない（メインの行にはない。2027-01-01） */}
               {k.key !== "individual" && (
                 <div className="flex items-center justify-between gap-2 pt-1">
