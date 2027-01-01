@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ComposeEditorController, editorSrcDoc, isLinkUrl, type EditorFormatState, type InlineImage } from "../lib/composeEditor";
+import { loadFailed, LOAD_RETRY_DELAYS_MS } from "../lib/loadRetry";
 import { Button, FIELD_INPUT, Sheet, SheetFooter, SheetPage } from "./kit";
 
 export type ComposeEditorApi = {
@@ -27,7 +28,7 @@ type Props = {
   apiRef: React.MutableRefObject<ComposeEditorApi | null>;
   onChange: (html: string, images: InlineImage[]) => void;
   onFocus: () => void;
-  // onRetry：その操作をもう一度行う（入力欄の準備に失敗したときだけ。上限の知らせには付けない）
+  // onRetry：その操作をもう一度行う（入力欄の読み込みに失敗したときなど。上限の知らせには付けない）
   onError: (message: string, onRetry?: () => void) => void;
   onDropFiles: (files: File[]) => void;
   // 添付ファイルの合計バイト数（本文中の画像と合わせて25MBまで）
@@ -67,6 +68,9 @@ export function ComposeEditor(props: Props) {
     const iframe = iframeRef.current;
     if (!iframe) return;
     let ctrl: ComposeEditorController | null = null;
+    // 準備に失敗したときの自動の作り直し（回数は LOAD_RETRY_DELAYS_MS まで。入力欄の中身は作り直しのあとに入れ直すので失われない）
+    let tries = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const onLoad = () => {
       // 読み込みの前の空のページ（about:blank）には付けない。中の CSP がある最初の HTML を読み終わってから付ける
       if (!iframe.contentDocument?.querySelector('meta[http-equiv="Content-Security-Policy"]')) return;
@@ -94,7 +98,16 @@ export function ComposeEditor(props: Props) {
         onFindKey: () => !!cbRef.current.onFindKey?.(),
         onTyping: () => setTyping(true),
       });
-      if (!ctrl.attach()) { cbRef.current.onError("入力欄の準備に失敗しました", onLoad); return; }
+      if (!ctrl.attach()) {
+        ctrl.destroy(); ctrl = null;
+        if (tries < LOAD_RETRY_DELAYS_MS.length) {
+          retryTimer = setTimeout(onLoad, LOAD_RETRY_DELAYS_MS[tries++]);
+        } else {
+          cbRef.current.onError(loadFailed("入力欄"), () => { tries = 0; onLoad(); });
+        }
+        return;
+      }
+      tries = 0;
       ctrlRef.current = ctrl;
       ctrl.setLight(!!lightRef.current);
       setReady(true);
@@ -105,6 +118,7 @@ export function ComposeEditor(props: Props) {
     if (iframe.contentDocument?.readyState === "complete" && iframe.contentDocument.body) onLoad();
     return () => {
       iframe.removeEventListener("load", onLoad);
+      if (retryTimer) clearTimeout(retryTimer);
       // 知らせの待ち時間のうちに閉じた（メッセージ画面を閉じた・作り直した）ときも、打った分を知らせてから外す（入力を失わない）
       if (changeTimer.current && ctrl && ctrlRef.current === ctrl) {
         clearTimeout(changeTimer.current);
