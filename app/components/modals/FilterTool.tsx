@@ -105,9 +105,8 @@ export type FilterNav = { push: (step: FilterStep) => void; replace: (step: Filt
 export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHook; account: string; steps: FilterStep[]; nav: FilterNav }) {
   const [editing, setEditing] = useState<{ account: string; filter: GmailFilter } | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
-  // Gmail の形式で編集しているか（条件の画面で読めないフィルター・任意の検索式）。rawLocked は、開いた時点で Gmail の形式だったもの（条件の画面へは戻さない）
+  // Gmail の形式で編集しているか（開いた既存フィルターが条件の画面で読めないとき＝任意の検索式など。条件の画面へは戻さない）
   const [rawMode, setRawMode] = useState(false);
-  const [rawLocked, setRawLocked] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ account: string; id: string; name: string } | null>(null);
 
   // 実行（複数まとめて1つのフィルターに）
@@ -180,7 +179,6 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     setExcludeChats(false);
     setRawCriteria({});
     setRawMode(false);
-    setRawLocked(false);
     setConditionOpen(false);
     setActionOpen(false);
     setApplyExisting(false);
@@ -232,15 +230,8 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
       setRawCriteria({ from: c.from, to: c.to, subject: c.subject, query: c.query, negatedQuery: c.negatedQuery, hasAttachment: c.hasAttachment });
       loadExtras(criteriaExtras(c) || {});
       setRawMode(true);
-      setRawLocked(true);
     }
     setEditorOpen(true);
-  };
-  // 条件の画面から Gmail の形式へ（いまの条件の検索式を「含む」に入れる）
-  const switchToRaw = () => {
-    const q = conditionSetToQuery(draftSet, ownAddrFilter);
-    setRawCriteria(q ? { query: q } : {});
-    setRawMode(true);
   };
 
   // 保存する Gmail のフィルター（1つだけ）。空の条件なら作らない
@@ -390,9 +381,6 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
               <ThreeWayPick label="添付ファイル" value={rawCriteria.hasAttachment ? "yes" : "any"} yesLabel="あり" noLabel="なし"
                 onChange={(v) => setRawCriteria(prev => ({ ...prev, hasAttachment: v === "yes" ? true : undefined }))} />
               <SizeAndChatsFields size={sizeInput} onSize={setSizeInput} excludeChats={excludeChats} onExcludeChats={setExcludeChats} />
-              {!rawLocked && (
-                <button type="button" onClick={() => setRawMode(false)} className="text-xs font-bold text-primary hover:text-fg min-h-9 pointer-coarse:min-h-tap px-1">条件の画面に戻る</button>
-              )}
             </>
           ) : (
             <>
@@ -456,9 +444,6 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
                   options={[{ value: "", label: "問わない" }, ...MAIL_CATEGORIES.map(c => ({ value: c, label: MAIL_CATEGORY_LABELS[c] }))]} />}
               </PickField>
               <SizeAndChatsFields size={sizeInput} onSize={setSizeInput} excludeChats={excludeChats} onExcludeChats={setExcludeChats} />
-              <button type="button" onClick={switchToRaw} className="w-full text-left px-3 rounded-xl text-xs text-muted hover:text-fg hover:bg-hover min-h-9 pointer-coarse:min-h-tap">
-                Gmail の形式で入力する
-              </button>
             </>
           )}
           </CollapsibleSection>

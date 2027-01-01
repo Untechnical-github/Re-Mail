@@ -6,7 +6,6 @@ import { extractUiTexts } from "./uiText.testutil";
 // ここにあるのは、Gmail 固有の機能・設定か、Gmail のデータの扱いの説明だけ。新しい「Gmail」文言が増えたら落ちる
 // （メールの種類によらない文言には「Gmail」を付けない。固有の文言なら、Gmail のアカウントの文脈でだけ出ることを確かめてここに足す）
 const KEPT: readonly { file: string; text: string }[] = [
-  { file: "components/modals/FilterTool.tsx", text: "Gmail の形式で入力する" },
   { file: "components/modals/GmailAccountSettings.tsx", text: "Gmail の設定" },
   { file: "privacy/page.tsx", text: "Gmail のデータ" },
   { file: "privacy/page.tsx", text: "下書きを Gmail に保存し、Gmail の下書きを本サービスに表示する" },
