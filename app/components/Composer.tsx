@@ -1,14 +1,14 @@
 "use client";
 
 import type { RefObject } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { undoSecondsLeft } from "../lib/sendUndo";
 import dynamic from "next/dynamic";
 import type { MailAppHook } from "../hooks/useMailApp";
-import { getFileIcon, formatFileSize, DriveIcon, PaperclipIcon, SendIcon } from "./ui";
+import { getFileIcon, formatFileSize, PaperclipIcon, SendIcon } from "./ui";
 import { summarizeRecipients } from "../lib/composeRecipients";
 import { replySubjectFor } from "../lib/replyCompose";
-import { Button, Menu, FIELD_AREA_BOX, FIELD_INPUT, FIELD_PICK, PickRowText } from "./kit";
+import { Button, FIELD_AREA_BOX, FIELD_INPUT, FIELD_PICK, PickRowText } from "./kit";
 
 // 書式付きの入力欄は、チャットを開いたときに読み込む（最初の表示を遅くしない）
 const ComposeEditor = dynamic(() => import("./ComposeEditor").then(m => m.ComposeEditor), { ssr: false, loading: () => <div className="flex-1 h-8" /> });
@@ -45,8 +45,6 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
   const { auth, state, actions, computed, refs } = app;
   // 下書きが2つ以上あり、まだ選んでいない（useGmailDraftInbound.ts）
   const pickFirst = state.draftPickerPending;
-  const [attachMenu, setAttachMenu] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   return (
               <div
                 ref={composeRef}
@@ -151,35 +149,23 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                     </div>
                   )}
                   <div className="flex items-end gap-1.5">
-                    {/* 添付ボタン：押すと共通の Menu で「ファイル」「ドライブ」を選ぶ。ドライブは Google の Picker（小さいファイルは添付、大きいもの・Google 形式は本文のリンク。README §14.4）。
-                        下書きを選ぶまでは、どちらを選んでも先に「下書きを選択」を出す（どの下書きに付けるかを決めてから） */}
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      multiple
-                      className="hidden"
-                      onChange={(e) => { if (e.target.files && e.target.files.length > 0) void actions.addLocalFiles(e.target.files); e.target.value = ""; }}
-                    />
-                    <button
-                      type="button"
+                    {/* 端末のファイルを添付する（合計25MBに収まらない分はドライブへ上げてリンクにする。README §14.4）。
+                        下書きを選ぶまでは、添付も先に「下書きを選択」を出す（どの下書きに付けるかを決めてから） */}
+                    <label
                       title="ファイルを添付"
                       aria-label="ファイルを添付"
-                      aria-haspopup="menu"
-                      className="flex-shrink-0 w-tap h-tap rounded-full flex items-center justify-center text-muted hover:text-fg hover:bg-hover transition"
+                      className="flex-shrink-0 w-tap h-tap rounded-full flex items-center justify-center text-muted hover:text-fg hover:bg-hover transition cursor-pointer"
                       onPointerDown={pickFirst ? (e) => e.stopPropagation() : undefined}
-                      onClick={(e) => { e.stopPropagation(); setAttachMenu(true); }}
+                      onClick={(e) => { e.stopPropagation(); if (pickFirst) { e.preventDefault(); actions.openDraftPicker(); } }}
                     >
+                      <input
+                        type="file"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => { if (e.target.files && e.target.files.length > 0) void actions.addLocalFiles(e.target.files); e.target.value = ""; }}
+                      />
                       <PaperclipIcon className="w-6 h-6" />
-                    </button>
-                    <Menu
-                      open={attachMenu}
-                      onClose={() => setAttachMenu(false)}
-                      label="ファイルを添付"
-                      items={[
-                        { key: "file", label: "ファイル", icon: <PaperclipIcon className="w-6 h-6" />, onSelect: () => { if (pickFirst) actions.openDraftPicker(); else fileInputRef.current?.click(); } },
-                        { key: "drive", label: "ドライブ", icon: <DriveIcon className="w-6 h-6" />, onSelect: () => { if (pickFirst) actions.openDraftPicker(); else void actions.addDriveFiles(); } },
-                      ]}
-                    />
+                    </label>
                     {/* 本文の丸いピル（複数行で伸びる。高さの上限は ComposeEditor の iframe が持つ）。色・丸み・余白・高さ48px・フォーカスの輪はほかの入力欄と同じ（FIELD_AREA_BOX。2026-12-23） */}
                     <div className={`relative flex-1 flex items-center ${FIELD_AREA_BOX} ${pickFirst ? "h-12 overflow-hidden" : ""}`}>
                     <ComposeEditor

@@ -1296,14 +1296,12 @@ export function useMailApp() {
     };
   });
 
-  // ドライブから添付（Picker で選ぶ・添付かリンクか・送る前の共有の確認）は useDriveAttach.ts。
-  // 取るのを待つあいだに添付が変わっても最新の添付に足すよう、添付の追加と合計は最新のものを呼ぶ
+  // 端末のファイルの添付・ドライブへのアップロード・送る前の共有の確認は useDriveAttach.ts。
+  // アップロードを待つあいだに添付が変わっても最新の添付に足すよう、添付の追加は最新のものを呼ぶ
   const addReplyAttachmentsRef = useRef(addReplyAttachments);
-  const replyAttachmentsRef = useRef(replyAttachments);
-  useEffect(() => { addReplyAttachmentsRef.current = addReplyAttachments; replyAttachmentsRef.current = replyAttachments; });
-  const { addDriveFiles, addLocalFiles, addLargeImages, confirmDriveShares } = useDriveAttach({
+  useEffect(() => { addReplyAttachmentsRef.current = addReplyAttachments; });
+  const { addLocalFiles, addLargeImages, confirmDriveShares } = useDriveAttach({
     session, selectedSenderRef, editorApiRef, currentCompose, loadCompose,
-    attachedBytes: () => replyAttachmentsRef.current.reduce((n, a) => n + a.size, 0) + currentCompose().images.reduce((n, i) => n + i.size, 0),
     addReplyAttachments: (files) => addReplyAttachmentsRef.current(files),
     requestRelogin: (a, r) => { void requestRelogin(a, r); }, showErrorToast, setComposeDialog,
   });
@@ -1537,7 +1535,7 @@ export function useMailApp() {
       loadInviteState: calendarInvites.loadInviteState, respondInvite: calendarInvites.respondInvite, replyInvite: calendarInvites.replyInvite, addInviteToCalendar: calendarInvites.addInviteToCalendar, applyProposal: calendarInvites.applyProposal, declineProposal: calendarInvites.declineProposal, inviteGuests: calendarInvites.inviteGuests,
       contactMemberKey: contactGroups.contactMemberKey, loadContactGroups: contactGroups.loadContactGroups, loadContactMembers: contactGroups.loadContactMembers, searchContacts: contactGroups.searchContacts, loadContactCandidates: contactGroups.loadContactCandidates,
       createContactGroup: contactGroups.createContactGroup, renameContactGroup: contactGroups.renameContactGroup, deleteContactGroup: contactGroups.deleteContactGroup, modifyContactMembers: contactGroups.modifyContactMembers,
-      handleSend, addReplyAttachments, addLocalFiles, addLargeImages, addDriveFiles, removeReplyAttachment, searchServerSide, runConfirmedAction, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
+      handleSend, addReplyAttachments, addLocalFiles, addLargeImages, removeReplyAttachment, searchServerSide, runConfirmedAction, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       // トーストの「再試行」：トーストを消して、失敗した読み込みをもう一度行う
       retryErrorToast: () => {
         const retry = errorToastRetry;

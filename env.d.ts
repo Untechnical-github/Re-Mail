@@ -9,6 +9,4 @@ interface CloudflareEnv {
   // 翻訳（README §13.21）。鍵が無ければ翻訳だけが使えない。地域はグローバル以外のリソースのときだけ
   AZURE_TRANSLATOR_KEY?: string;
   AZURE_TRANSLATOR_REGION?: string;
-  // ドライブから添付（README §14.4）の Picker 用のブラウザ向け API キー。無ければドライブからの添付だけが使えない
-  GOOGLE_PICKER_API_KEY?: string;
 }

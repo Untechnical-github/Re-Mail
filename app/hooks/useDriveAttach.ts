@@ -1,35 +1,27 @@
-// Google ドライブからの添付（README §14.4。2027-01-01 本人指示）。判定は lib/driveAttach.ts、Picker は lib/drivePicker.ts、サーバーは /api/drive。
-// - 「ドライブから添付」：Picker で選んだファイルのうち、添付の合計（本文中の画像を含む）25MB に収まる通常のファイルは中身を取って普通の添付にし
-//   （チップ・削除・下書き・送信は既存の添付と同じ）、25MB を超えるもの・Google 形式はカーソルの位置にファイル名のリンクとして入れる
+// Google ドライブへのアップロードとリンク（README §14.4。2027-01-01 本人指示）。判定は lib/driveAttach.ts、サーバーは /api/drive。
 // - 端末のファイル・本文中の画像で添付に収まらないもの（合計25MB超・本文中の画像は1枚10MB超）は、差出人のドライブへ上げて（/api/drive の uploadStart・PUT）
 //   カーソルの位置にファイル名のリンクとして入れる（純正 Gmail と同じ。2027-01-01 本人決定）。失敗は「〇〇のアップロードに失敗しました」と「再試行」
 // - 送る前：本文のドライブのリンクが宛先に共有されていなければ、共有するか（閲覧権限）を聞く。確かめられなかったときは聞かずに送る（送信を止めない）
-// - drive.file に同意する前にログインしたアカウントは、ドライブからの添付だけが使えず再ログインを促す（ほかの機能はそのまま）
+// - drive.file に同意する前にログインしたアカウントは、アップロードだけが使えず再ログインを促す（ほかの機能はそのまま）
 // 値（トークン・ファイルの中身・名前）はメモリにだけ持ち、どこにも保存せず、ログにも出さない
 import type { MutableRefObject } from "react";
 import type { Session } from "next-auth";
-import { loadFailed } from "../lib/loadRetry";
 import { logWarn } from "../lib/safeLog";
 import { decodeRoomKey, type RoomKeyStr } from "../lib/roomKey";
 import {
-  DRIVE_UPLOAD_MAX_BYTES, driveFileIdsInCompose, driveLinksHtml, planDriveFiles, shareFailed, uploadChunk, uploadFailed, type PickedDriveFile,
+  DRIVE_UPLOAD_MAX_BYTES, driveFileIdsInCompose, driveLinksHtml, shareFailed, uploadChunk, uploadFailed, type DriveFile,
 } from "../lib/driveAttach";
-import { pickDriveFiles } from "../lib/drivePicker";
 import type { ComposeEditorApi } from "../components/ComposeEditor";
 import type { InlineImage } from "../lib/composeEditor";
 import type { ComposeDialog } from "./useMailApp";
 import type { SetState } from "./mailAppTypes";
 
-type PickerConfig = { apiKey?: unknown; appId?: unknown; token?: unknown; error?: unknown };
-
-export function useDriveAttach({ session, selectedSenderRef, editorApiRef, currentCompose, loadCompose, attachedBytes, addReplyAttachments, requestRelogin, showErrorToast, setComposeDialog }: {
+export function useDriveAttach({ session, selectedSenderRef, editorApiRef, currentCompose, loadCompose, addReplyAttachments, requestRelogin, showErrorToast, setComposeDialog }: {
   session: Session | null;
   selectedSenderRef: MutableRefObject<RoomKeyStr | null>;
   editorApiRef: MutableRefObject<ComposeEditorApi | null>;
   currentCompose: () => { html: string; images: InlineImage[] };
   loadCompose: (html: string, images: InlineImage[]) => void;
-  // 今の添付ファイルと本文中の画像の合計（バイト）
-  attachedBytes: () => number;
   // 添付に足す（合計の上限を超える分は足さずに返す。useCompose.ts）
   addReplyAttachments: (files: File[]) => Promise<File[]>;
   requestRelogin: (account: string, reason: "expired" | "scope") => void;
@@ -40,7 +32,7 @@ export function useDriveAttach({ session, selectedSenderRef, editorApiRef, curre
   const acct = (account: string) => (account && account !== me ? `&accountEmail=${encodeURIComponent(account)}` : "");
   const bodyAccount = (account: string) => (account && account !== me ? { accountEmail: account } : {});
 
-  const insertLinks = (files: PickedDriveFile[]) => {
+  const insertLinks = (files: DriveFile[]) => {
     if (files.length === 0) return;
     const html = driveLinksHtml(files);
     const api = editorApiRef.current;
@@ -50,47 +42,8 @@ export function useDriveAttach({ session, selectedSenderRef, editorApiRef, curre
     loadCompose(c.html + html, c.images);
   };
 
-  // 1つのファイルの中身を取って File にする。大きすぎる・Google 形式だったときは "link"（リンクにする）
-  const fetchFile = async (account: string, f: PickedDriveFile): Promise<File | "link" | { status: number }> => {
-    try {
-      const res = await fetch(`/api/drive?kind=file&id=${encodeURIComponent(f.id)}${acct(account)}`, { cache: "no-store" });
-      if (res.status === 413 || res.status === 400) {
-        const err = (await res.json().catch(() => null)) as { error?: unknown } | null;
-        if (err?.error === "TOO_LARGE" || err?.error === "NOT_FILE") return "link";
-      }
-      if (!res.ok) return { status: res.status };
-      const blob = await res.blob();
-      const mime = decodeURIComponent(res.headers.get("X-Drive-Mime") || "") || f.mimeType || "application/octet-stream";
-      return new File([blob], f.name, { type: mime });
-    } catch (e) {
-      logWarn("drive.file", {}, e);
-      return { status: 0 };
-    }
-  };
-
-  // 選んだファイルを添付・リンクにする。チャットを移ったら、移った先には入れない
-  const placeFiles = async (room: RoomKeyStr, account: string, files: PickedDriveFile[]) => {
-    const plan = planDriveFiles(files, attachedBytes());
-    const links = [...plan.link];
-    const got: { picked: PickedDriveFile; file: File }[] = [];
-    for (const f of plan.attach) {
-      const r = await fetchFile(account, f);
-      if (selectedSenderRef.current !== room) return;
-      if (r === "link") { links.push(f); continue; }
-      if (r instanceof File) { got.push({ picked: f, file: r }); continue; }
-      if (r.status === 401) { requestRelogin(account, "expired"); continue; }
-      if (r.status === 403) { requestRelogin(account, "scope"); continue; }
-      // 見つからない・開けない（権限なし）は取り直しても同じなので再試行を付けない
-      showErrorToast(loadFailed(f.name), r.status === 404 ? undefined : () => { if (selectedSenderRef.current === room) void placeFiles(room, account, [f]); });
-    }
-    // 取るあいだにほかの添付が増えて収まらなくなったものもリンクにする
-    const over = got.length > 0 ? await addReplyAttachments(got.map(g => g.file)) : [];
-    if (selectedSenderRef.current !== room) return;
-    insertLinks([...links, ...got.filter(g => over.includes(g.file)).map(g => g.picked)]);
-  };
-
   // 1つのファイルを差出人のドライブへ上げる（8MB ずつ）。上げたファイル、または失敗の HTTP ステータス（0 は通信の失敗）
-  const uploadFile = async (account: string, file: File): Promise<PickedDriveFile | { status: number; scope?: boolean }> => {
+  const uploadFile = async (account: string, file: File): Promise<DriveFile | { status: number; scope?: boolean }> => {
     try {
       const res = await fetch("/api/drive", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -148,40 +101,6 @@ export function useDriveAttach({ session, selectedSenderRef, editorApiRef, curre
     if (room && files.length > 0) void uploadToDrive(room, files);
   };
 
-  // 入力欄の「ドライブから添付」
-  const addDriveFiles = async () => {
-    const room = selectedSenderRef.current;
-    if (!room) return;
-    const account = decodeRoomKey(room).accountEmail;
-    const retry = () => { if (selectedSenderRef.current === room) void addDriveFiles(); };
-    let cfg = null as PickerConfig | null;
-    let status = 0;
-    try {
-      const res = await fetch(`/api/drive?kind=picker${acct(account)}`, { cache: "no-store" });
-      status = res.status;
-      cfg = (await res.json().catch(() => null)) as PickerConfig | null;
-    } catch (e) {
-      logWarn("drive.picker.config", {}, e);
-    }
-    if (status === 401) { requestRelogin(account, "expired"); return; }
-    if (status === 403 && cfg?.error === "SCOPE_MISSING") { requestRelogin(account, "scope"); return; }
-    if (status !== 200 || typeof cfg?.apiKey !== "string" || typeof cfg.appId !== "string" || typeof cfg.token !== "string") {
-      logWarn("drive.picker.config", { status });
-      showErrorToast(loadFailed("ドライブ"), retry);
-      return;
-    }
-    let files: PickedDriveFile[];
-    try {
-      files = await pickDriveFiles({ apiKey: cfg.apiKey, appId: cfg.appId, token: cfg.token });
-    } catch (e) {
-      logWarn("drive.picker", {}, e);
-      showErrorToast(loadFailed("ドライブ"), retry);
-      return;
-    }
-    if (files.length === 0 || selectedSenderRef.current !== room) return;
-    await placeFiles(room, account, files);
-  };
-
   // 送る前：本文のドライブのリンクのうち宛先に共有されていないものがあれば、共有するかを聞いて false（答えたら resume で送り直す）。
   // 無い・確かめられなかったときは true（そのまま送る）
   const confirmDriveShares = async (room: RoomKeyStr, html: string, recipients: string[], resume: () => void): Promise<boolean> => {
@@ -232,5 +151,5 @@ export function useDriveAttach({ session, selectedSenderRef, editorApiRef, curre
     return false;
   };
 
-  return { addDriveFiles, addLocalFiles, addLargeImages, confirmDriveShares };
+  return { addLocalFiles, addLargeImages, confirmDriveShares };
 }

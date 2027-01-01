@@ -11,7 +11,7 @@ export type ComposeEditorApi = {
   getHtml: () => string;
   getImages: () => InlineImage[];
   setContent: (html: string, images: InlineImage[]) => void;
-  // カーソルの位置に入れる（ドライブから添付のリンク。安全化は composeEditor.ts）
+  // カーソルの位置に入れる（ドライブへ上げたファイルのリンク。安全化は composeEditor.ts）
   insertHtml: (html: string) => boolean;
   focus: () => void;
 };

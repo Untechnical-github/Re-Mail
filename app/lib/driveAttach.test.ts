@@ -1,54 +1,16 @@
 import { describe, it, expect } from "vitest";
 import {
-  DRIVE_PICK_MAX, DRIVE_SHARE_CHECK_MAX, driveFileIdOf, driveFileIdsInCompose, driveFileUrl, driveLinksHtml, isDriveFileId, isGoogleNativeMime,
-  pickerAppId, planDriveFiles, recipientsWithoutAccess, shareFailed, type PickedDriveFile,
+  DRIVE_SHARE_CHECK_MAX, driveFileIdOf, driveFileIdsInCompose, driveFileUrl, driveLinksHtml, isDriveFileId,
+  recipientsWithoutAccess, shareFailed,
   DRIVE_UPLOAD_CHUNK_BYTES, DRIVE_UPLOAD_MAX_BYTES, inlineImageToDrive, isDriveUploadUrl, splitByTotal, uploadChunk, uploadContentRange, uploadFailed, uploadedUpTo,
 } from "./driveAttach";
 import { COMPOSE_LIMITS, buildQuoteHtml, sanitizeHtml } from "./composeHtml";
 
 const MB = 1024 * 1024;
 const LIMIT = COMPOSE_LIMITS.maxTotalBytes;
-const file = (id: string, sizeBytes?: number, mimeType = "application/pdf"): PickedDriveFile => ({ id: `file_${id}_0123456789`, name: `${id}.pdf`, mimeType, ...(sizeBytes === undefined ? {} : { sizeBytes }) });
-const ids = (list: PickedDriveFile[]) => list.map(f => f.id);
-
-describe("添付かリンクか", () => {
-  it("合計が 25MB ちょうどまでは添付、1バイトでも超えればリンク（本文中の画像・今の添付も数える）", () => {
-    expect(ids(planDriveFiles([file("a", LIMIT)], 0).attach)).toEqual([file("a").id]);
-    expect(ids(planDriveFiles([file("a", LIMIT + 1)], 0).link)).toEqual([file("a").id]);
-    expect(ids(planDriveFiles([file("a", 10 * MB)], LIMIT - 10 * MB).attach)).toEqual([file("a").id]);
-    expect(ids(planDriveFiles([file("a", 10 * MB)], LIMIT - 10 * MB + 1).link)).toEqual([file("a").id]);
-  });
-  it("選んだ順に足し、収まらなくなったものだけリンク（後の小さいものは収まれば添付）", () => {
-    const p = planDriveFiles([file("a", 20 * MB), file("b", 10 * MB), file("c", 5 * MB)], 0);
-    expect(ids(p.attach)).toEqual([file("a").id, file("c").id]);
-    expect(ids(p.link)).toEqual([file("b").id]);
-  });
-  it("Google 形式・フォルダ・ショートカット・大きさが分からないものはリンク", () => {
-    const p = planDriveFiles([
-      file("doc", 0, "application/vnd.google-apps.document"),
-      file("sheet", undefined, "application/vnd.google-apps.spreadsheet"),
-      file("shortcut", 10, "application/vnd.google-apps.shortcut"),
-      file("nosize"),
-      file("nan", Number.NaN),
-      file("neg", -1),
-    ], 0);
-    expect(p.attach).toEqual([]);
-    expect(p.link).toHaveLength(6);
-    expect(isGoogleNativeMime("application/vnd.google-apps.folder")).toBe(true);
-    expect(isGoogleNativeMime("application/pdf")).toBe(false);
-  });
-  it("0バイトのファイルは添付", () => {
-    expect(planDriveFiles([file("empty", 0, "text/plain")], LIMIT).attach).toHaveLength(1);
-  });
-  it("選べる数の上限を超える分は扱わない", () => {
-    const many = Array.from({ length: DRIVE_PICK_MAX + 1 }, (_, i) => file(`f${i}`, 1));
-    const p = planDriveFiles(many, 0);
-    expect(p.attach.length + p.link.length).toBe(DRIVE_PICK_MAX);
-  });
-});
 
 describe("リンク", () => {
-  it("Picker の URL がドライブ・ドキュメントの https ならそのまま、ほかはファイルを開く URL", () => {
+  it("上げたファイルの URL がドライブ・ドキュメントの https ならそのまま、ほかはファイルを開く URL", () => {
     expect(driveFileUrl({ id: "abcdefghijk", url: "https://docs.google.com/document/d/abcdefghijk/edit?usp=drive_web" })).toBe("https://docs.google.com/document/d/abcdefghijk/edit?usp=drive_web");
     expect(driveFileUrl({ id: "abcdefghijk", url: "https://evil.example.com/d/abcdefghijk" })).toBe("https://drive.google.com/open?id=abcdefghijk");
     expect(driveFileUrl({ id: "abcdefghijk", url: "javascript:alert(1)" })).toBe("https://drive.google.com/open?id=abcdefghijk");
@@ -115,11 +77,6 @@ describe("宛先が開けるか", () => {
 });
 
 describe("そのほか", () => {
-  it("Picker のアプリの番号はクライアント ID の先頭の数字", () => {
-    expect(pickerAppId("123456789012-abcdef.apps.googleusercontent.com")).toBe("123456789012");
-    expect(pickerAppId("abc-def.apps.googleusercontent.com")).toBeNull();
-    expect(pickerAppId(undefined)).toBeNull();
-  });
   it("共有の失敗の文", () => {
     expect(shareFailed("a.pdf")).toBe("a.pdfの共有に失敗しました");
   });

@@ -34,11 +34,11 @@ describe("assertStaticPageHtml", () => {
 
 describe("ハッシュの CSP", () => {
   const hashOf = (s: string) => `sha256-${createHash("sha256").update(s, "utf8").digest("base64")}`;
-  it("script-src に 'self' とハッシュと Picker（ドライブから添付）だけを入れ、'unsafe-inline' と nonce は入れない。ほかの項目は nonce の版と同じ", () => {
+  it("script-src に 'self' とハッシュだけを入れ、'unsafe-inline' と nonce は入れない。ほかの項目は nonce の版と同じ", () => {
     const h = [hashOf("a()"), hashOf("日本語()")];
     const csp = buildContentSecurityPolicy(undefined, h);
     const scriptSrc = csp.split("; ").find(s => s.startsWith("script-src"))!;
-    expect(scriptSrc).toBe(`script-src 'self' '${h[0]}' '${h[1]}' https://apis.google.com`);
+    expect(scriptSrc).toBe(`script-src 'self' '${h[0]}' '${h[1]}'`);
     expect(scriptSrc).not.toContain("unsafe-inline");
     expect(scriptSrc).not.toContain("nonce");
     const rest = (c: string) => c.split("; ").filter(s => !s.startsWith("script-src"));
@@ -48,8 +48,8 @@ describe("ハッシュの CSP", () => {
     expect(() => buildContentSecurityPolicy(undefined, ["sha256-x' 'unsafe-inline"])).toThrow();
     expect(() => buildContentSecurityPolicy(undefined, ["sha384-" + "A".repeat(64)])).toThrow();
   });
-  it("ハッシュも nonce も無ければ 'self' と Picker だけ（HTML 以外の応答）", () => {
-    expect(buildContentSecurityPolicy()).toContain("script-src 'self' https://apis.google.com;");
+  it("ハッシュも nonce も無ければ 'self' だけ（HTML 以外の応答）", () => {
+    expect(buildContentSecurityPolicy()).toContain("script-src 'self';");
   });
 });
 

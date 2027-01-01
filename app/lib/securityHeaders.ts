@@ -5,9 +5,7 @@
 //   'unsafe-inline' は使わない（入り込んだスクリプトがあっても、nonce を知らないので動かせない）。
 //   Next.js はリクエストの Content-Security-Policy ヘッダーから nonce を読み、自分が埋め込む起動用のスクリプトに付ける。
 //   その nonce は worker.ts が毎回作って渡す（下の withNonceRequest / withNonceResponse）。
-//   外部のスクリプト・解析ツールは読み込ませない（絶対ルール1：外部への通信を増やさない）。
-//   例外は Google の Picker（ドライブから添付でファイルを選ぶ画面。2027-01-01 本人指示。README §14.4）だけ：
-//   読み込むスクリプトは apis.google.com、画面は docs.google.com の iframe。「ドライブから添付」を押したときだけ読み込む（app/lib/drivePicker.ts）
+//   外部のスクリプト・解析ツールは読み込ませない（絶対ルール1：外部への通信を増やさない）
 // - CSS は 'unsafe-inline' を残す。React の style 属性とメール本文の style が使うため（style-src に nonce を入れると
 //   'unsafe-inline' が無視されて画面が崩れるので、nonce は script-src にだけ入れる）。CSS ではスクリプトは動かない
 // - 画像・CSS・フォントは https を許す。メール本文の iframe（srcdoc）はこのページの CSP も受け継ぐため、
@@ -18,8 +16,6 @@
 // - ログインのとき Google のログイン画面へ移るので、form-action に accounts.google.com を入れる
 // scriptHashes を渡したときは、nonce の代わりにインラインスクリプトの SHA-256 ハッシュ（'sha256-<base64>'）で許す
 // （ビルドのときに描いて静的に配るトップページ用。README §15.1・staticPage.ts）
-const PICKER_SCRIPT = "https://apis.google.com";
-const PICKER_FRAME = "https://docs.google.com";
 export function buildContentSecurityPolicy(nonce?: string, scriptHashes: string[] = []): string {
   const hashes = scriptHashes.map(h => {
     if (!/^sha256-[A-Za-z0-9+/]{43}=$/.test(h)) throw new Error("CSP のハッシュの形が正しくありません");
@@ -27,12 +23,12 @@ export function buildContentSecurityPolicy(nonce?: string, scriptHashes: string[
   });
   return [
     "default-src 'self'",
-    nonce ? `script-src 'self' 'nonce-${nonce}' ${PICKER_SCRIPT}` : hashes.length > 0 ? `script-src 'self' ${hashes.join(" ")} ${PICKER_SCRIPT}` : `script-src 'self' ${PICKER_SCRIPT}`,
+    nonce ? `script-src 'self' 'nonce-${nonce}'` : hashes.length > 0 ? `script-src 'self' ${hashes.join(" ")}` : "script-src 'self'",
     "style-src 'self' 'unsafe-inline' https:",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data: https:",
     "media-src 'self' data: blob:",
-    `frame-src 'self' data: blob: ${PICKER_FRAME}`,
+    "frame-src 'self' data: blob:",
     "connect-src 'self'",
     "worker-src 'self' blob:",
     "object-src 'none'",
@@ -54,7 +50,7 @@ export const SECURITY_HEADERS: { key: string; value: string }[] = [
   // 送られてきたファイルの種類を勝手に推測させない
   { key: "X-Content-Type-Options", value: "nosniff" },
   // メールのリンクを開いたとき、リンク先に Re:Mail の URL を伝えない（Re:Mail を使っていることを送り手に知らせない）
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Referrer-Policy", value: "no-referrer" },
   // 使わない端末の機能（カメラ・マイク・位置情報など）は使わせない
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
   // 必ず https で開かせる（workers.dev のこのサイトだけ。サブドメインには広げない）

@@ -1,39 +1,18 @@
-// Google ドライブからの添付（README §14.4。2027-01-01 本人指示）。権限は drive.file（googleScopes.ts。Picker で選んだファイルだけに触れる）。
-// - 選んだファイルのうち、添付の合計（本文中の画像を含む）25MB に収まる通常のファイルは、中身を取って普通の添付にする
-// - 25MB を超えるもの・Google 形式のファイル（ドキュメント・スプレッドシートなど）は、本文にファイル名のリンクとして入れる（純正 Gmail と同じ）
+// Google ドライブへのアップロードとリンク（README §14.4。2027-01-01 本人指示）。権限は drive.file（googleScopes.ts。このアプリが作ったファイルだけに触れる）。
 // - 端末のファイル・本文中の画像で添付に収まらないもの（合計25MB超、本文中の画像は1枚10MB超も）は、差出人のドライブへ上げてリンクにする（純正 Gmail と同じ。2027-01-01 本人決定）
-// - 送る前に、本文のドライブのリンクが宛先に共有されているかを確かめ、共有されていなければ共有するかを聞く（純正 Gmail と同じ。閲覧権限）
+// - 送る前に、本文のドライブのリンクが宛先に共有されているかを確かめ、共有されていなければ共有するかを聞く（純正 Gmail と同じ。閲覧権限。貼り付けたリンクも対象）
 import { parseHtml, getAttr, escapeText, escapeAttr, type HtmlNode } from "./htmlTree";
 import { COMPOSE_LIMITS, overTotalBytes, splitCompose } from "./composeHtml";
 
-// Picker が返すファイル（使う項目だけ）
-export type PickedDriveFile = { id: string; name: string; mimeType: string; sizeBytes?: number; url?: string };
+// ドライブのファイル（リンクにする項目だけ）
+export type DriveFile = { id: string; name: string; mimeType: string; url?: string };
 
-// 1回に選べる数・送る前に共有を確かめるリンクの数・1つのファイルの宛先の数の上限（絶対ルール3）
-export const DRIVE_PICK_MAX = 50;
+// 送る前に共有を確かめるリンクの数・1つのファイルの宛先の数の上限（絶対ルール3）
 export const DRIVE_SHARE_CHECK_MAX = 20;
 export const DRIVE_SHARE_RECIPIENTS_MAX = 100;
 
 // ドライブのファイルの ID の形（英数字・-・_）
 export const isDriveFileId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{10,200}$/.test(v);
-
-// Google 形式のファイル（中身をそのまま取れないので、リンクにする）。フォルダ・ショートカットも同じ
-export const isGoogleNativeMime = (mime: string): boolean => mime.startsWith("application/vnd.google-apps.");
-
-// 選んだファイルを、添付にするものとリンクにするものに分ける（選んだ順に、合計が上限に収まるあいだは添付）。
-// currentBytes は今の添付ファイルと本文中の画像の合計。大きさが分からないものはリンクにする
-export function planDriveFiles(files: readonly PickedDriveFile[], currentBytes: number): { attach: PickedDriveFile[]; link: PickedDriveFile[] } {
-  const attach: PickedDriveFile[] = [];
-  const link: PickedDriveFile[] = [];
-  let total = currentBytes;
-  for (const f of files.slice(0, DRIVE_PICK_MAX)) {
-    const size = f.sizeBytes;
-    if (isGoogleNativeMime(f.mimeType) || typeof size !== "number" || !Number.isFinite(size) || size < 0 || overTotalBytes(total, size)) { link.push(f); continue; }
-    attach.push(f);
-    total += size;
-  }
-  return { attach, link };
-}
 
 // 端末のファイルを、順に足して添付の合計（本文中の画像を含む）に収まるもの（fit）と、収まらないもの（over。ドライブへ上げてリンクにする）に分ける
 export function splitByTotal<T extends { size: number }>(files: readonly T[], currentBytes: number): { fit: T[]; over: T[] } {
@@ -80,8 +59,8 @@ export const uploadFailed = (target: string) => `${target}のアップロード�
 
 const DRIVE_HOSTS = new Set(["drive.google.com", "docs.google.com"]);
 
-// リンクの URL。Picker の URL がドライブ・ドキュメントの https のものならそれを、ほかはファイルを開く URL を作る
-export function driveFileUrl(f: Pick<PickedDriveFile, "id" | "url">): string {
+// リンクの URL。上げたファイルの URL がドライブ・ドキュメントの https のものならそれを、ほかはファイルを開く URL を作る
+export function driveFileUrl(f: Pick<DriveFile, "id" | "url">): string {
   if (f.url) {
     try {
       const u = new URL(f.url);
@@ -92,7 +71,7 @@ export function driveFileUrl(f: Pick<PickedDriveFile, "id" | "url">): string {
 }
 
 // 本文に入れるリンク（ファイル名の文字のリンク。1つ1行）
-export function driveLinksHtml(files: readonly Pick<PickedDriveFile, "id" | "name" | "url">[]): string {
+export function driveLinksHtml(files: readonly Pick<DriveFile, "id" | "name" | "url">[]): string {
   return files.map(f => `<a href="${escapeAttr(driveFileUrl(f))}">${escapeText(f.name || f.id)}</a><br>`).join("");
 }
 
@@ -142,12 +121,6 @@ export function recipientsWithoutAccess(permissions: readonly DrivePermission[],
     out.push(a);
   }
   return out;
-}
-
-// Picker のアプリの番号（Google Cloud のプロジェクト番号）。OAuth のクライアント ID の先頭の数字（「番号-文字列.apps.googleusercontent.com」）
-export function pickerAppId(clientId: string | undefined): string | null {
-  const m = (clientId || "").match(/^(\d+)-/);
-  return m ? m[1] : null;
 }
 
 // 共有に失敗したときの文（対象はファイル名）
