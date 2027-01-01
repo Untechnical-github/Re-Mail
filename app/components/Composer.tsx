@@ -176,8 +176,8 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                       onClose={() => setAttachMenu(false)}
                       label="ファイルを添付"
                       items={[
-                        { key: "file", label: "ファイル", icon: <PaperclipIcon className="w-5 h-5" />, onSelect: () => { if (pickFirst) actions.openDraftPicker(); else fileInputRef.current?.click(); } },
-                        { key: "drive", label: "ドライブ", icon: <DriveIcon className="w-5 h-5" />, onSelect: () => { if (pickFirst) actions.openDraftPicker(); else void actions.addDriveFiles(); } },
+                        { key: "file", label: "ファイル", icon: <PaperclipIcon className="w-6 h-6" />, onSelect: () => { if (pickFirst) actions.openDraftPicker(); else fileInputRef.current?.click(); } },
+                        { key: "drive", label: "ドライブ", icon: <DriveIcon className="w-6 h-6" />, onSelect: () => { if (pickFirst) actions.openDraftPicker(); else void actions.addDriveFiles(); } },
                       ]}
                     />
                     {/* 本文の丸いピル（複数行で伸びる。高さの上限は ComposeEditor の iframe が持つ）。色・丸み・余白・高さ48px・フォーカスの輪はほかの入力欄と同じ（FIELD_AREA_BOX。2026-12-23） */}

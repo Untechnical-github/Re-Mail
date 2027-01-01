@@ -495,10 +495,9 @@ export function Menu({ open = true, onClose, items, label }: { open?: boolean; o
         {items.map((it, i) => (
           <button key={it.key} ref={el => { refs.current[i] = el; }} type="button" role="menuitem" disabled={it.disabled}
             onClick={() => { onClose(); it.onSelect(); }}
-            className={cx("w-full flex items-center gap-3 min-h-tap px-3 rounded-xl text-left text-sm font-medium transition hover:bg-hover focus-visible:bg-hover disabled:opacity-40",
-              it.danger ? "text-danger-fg" : "text-fg")}>
-            {it.icon && <span className="flex-shrink-0 w-5 h-5 flex items-center justify-center">{it.icon}</span>}
-            <span className="min-w-0 truncate">{it.label}</span>
+            className={cx(CHOICE_ROW, it.danger && "text-danger-fg")}>
+            {it.icon && <span className="flex-shrink-0 w-6 h-6 flex items-center justify-center">{it.icon}</span>}
+            <span className={CHOICE_TEXT}>{it.label}</span>
           </button>
         ))}
       </div>
