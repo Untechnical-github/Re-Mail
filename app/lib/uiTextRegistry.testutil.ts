@@ -171,7 +171,7 @@ export const EXCLUDED: readonly string[] = [
   // components/ComposeEditor.tsx
   "リンク", "リンクを外す", "リンクにする",
   // components/Composer.tsx
-  "宛先", "返信元", "件名 (省略可)", "件名", "ファイルを添付", "ドライブから添付", "送信",
+  "宛先", "返信元", "件名 (省略可)", "件名", "ファイルを添付", "ファイル", "送信",
   // components/FindBar.tsx
   "キーワード", "前の一致", "次の一致", "検索を閉じる", "対象", "場所", "送信済みだけ", "方向",
   // components/InviteAgenda.tsx
