@@ -1,9 +1,10 @@
 // Google ドライブからの添付（README §14.4。2027-01-01 本人指示）。権限は drive.file（googleScopes.ts。Picker で選んだファイルだけに触れる）。
 // - 選んだファイルのうち、添付の合計（本文中の画像を含む）25MB に収まる通常のファイルは、中身を取って普通の添付にする
 // - 25MB を超えるもの・Google 形式のファイル（ドキュメント・スプレッドシートなど）は、本文にファイル名のリンクとして入れる（純正 Gmail と同じ）
+// - 端末のファイル・本文中の画像で添付に収まらないもの（合計25MB超、本文中の画像は1枚10MB超も）は、差出人のドライブへ上げてリンクにする（純正 Gmail と同じ。2027-01-01 本人決定）
 // - 送る前に、本文のドライブのリンクが宛先に共有されているかを確かめ、共有されていなければ共有するかを聞く（純正 Gmail と同じ。閲覧権限）
 import { parseHtml, getAttr, escapeText, escapeAttr, type HtmlNode } from "./htmlTree";
-import { overTotalBytes, splitCompose } from "./composeHtml";
+import { COMPOSE_LIMITS, overTotalBytes, splitCompose } from "./composeHtml";
 
 // Picker が返すファイル（使う項目だけ）
 export type PickedDriveFile = { id: string; name: string; mimeType: string; sizeBytes?: number; url?: string };
@@ -33,6 +34,49 @@ export function planDriveFiles(files: readonly PickedDriveFile[], currentBytes: 
   }
   return { attach, link };
 }
+
+// 端末のファイルを、順に足して添付の合計（本文中の画像を含む）に収まるもの（fit）と、収まらないもの（over。ドライブへ上げてリンクにする）に分ける
+export function splitByTotal<T extends { size: number }>(files: readonly T[], currentBytes: number): { fit: T[]; over: T[] } {
+  const fit: T[] = [];
+  const over: T[] = [];
+  let total = currentBytes;
+  for (const f of files) {
+    if (overTotalBytes(total, f.size)) { over.push(f); continue; }
+    fit.push(f);
+    total += f.size;
+  }
+  return { fit, over };
+}
+
+// 本文中の画像を、ドライブへ上げてリンクにするか（1枚10MB超、または添付と本文中の画像の合計が25MBを超える）。used は今の添付と本文中の画像の合計
+export const inlineImageToDrive = (size: number, used: number): boolean => size > COMPOSE_LIMITS.maxImageBytes || overTotalBytes(used, size);
+
+// ドライブへ上げる（resumable upload）。1回に送る大きさ（256KiB の倍数。Worker を通すので小さめ）と、上げられる1つのファイルの大きさ（純正 Gmail と同じ10GB）
+export const DRIVE_UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024;
+export const DRIVE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024 * 1024;
+
+// ドライブが返す上げる先の URL か（サーバーはこの URL にだけ送る）
+export function isDriveUploadUrl(v: unknown): v is string {
+  if (typeof v !== "string" || v.length > 2000) return false;
+  let u: URL;
+  try { u = new URL(v); } catch { return false; }
+  return u.protocol === "https:" && u.hostname === "www.googleapis.com" && u.pathname === "/upload/drive/v3/files" && !!u.searchParams.get("upload_id");
+}
+
+// start から送る1回分の範囲（end は含まない）
+export const uploadChunk = (start: number, total: number): { start: number; end: number } => ({ start, end: Math.min(total, start + DRIVE_UPLOAD_CHUNK_BYTES) });
+
+// Content-Range（中身の無いファイルは「bytes */0」）
+export const uploadContentRange = (start: number, end: number, total: number): string => (end > start ? `bytes ${start}-${end - 1}/${total}` : `bytes */${total}`);
+
+// 途中（308）の Range「bytes=0-N」から、次に送る位置（N+1）。無ければ 0
+export function uploadedUpTo(range: string | null): number {
+  const m = (range || "").match(/^bytes=0-(\d{1,15})$/);
+  return m ? Number(m[1]) + 1 : 0;
+}
+
+// 上げるのに失敗したときの文（対象はファイル名）
+export const uploadFailed = (target: string) => `${target}のアップロードに失敗しました`;
 
 const DRIVE_HOSTS = new Set(["drive.google.com", "docs.google.com"]);
 

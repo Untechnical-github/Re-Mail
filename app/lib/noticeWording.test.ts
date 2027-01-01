@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { TOTAL_SIZE_LIMIT, gmailSyncFailed } from "./noticeText";
+import { gmailSyncFailed } from "./noticeText";
 
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 
@@ -111,10 +111,14 @@ describe("下書きの通知文", () => {
   });
 });
 
-describe("25MB は入れるときに止める", () => {
-  it("添付は本文中の画像と合わせて数え、本文の画像は添付と合わせて数える", () => {
+describe("25MB・画像1枚10MB を超える分は入れるときにドライブのリンクにする（2027-01-01 本人決定）", () => {
+  it("添付は本文中の画像と合わせて数え、本文の画像は添付と合わせて数える。上限の通知文は無い", () => {
     expect(read("app/hooks/useCompose.ts")).toContain("currentCompose().images.reduce((sum, i) => sum + i.size, 0)");
-    expect(read("app/lib/composeEditor.ts")).toContain("if (overTotalBytes(used, file.size))");
+    expect(read("app/hooks/useCompose.ts")).toContain("splitByTotal(Array.from(files), currentTotal)");
+    expect(read("app/lib/composeEditor.ts")).toContain("if (inlineImageToDrive(file.size, used)) { toDrive.push(file); continue; }");
+    for (const f of ["app/hooks/useCompose.ts", "app/hooks/useSend.ts", "app/lib/composeEditor.ts", "app/lib/noticeText.ts"]) {
+      expect(read(f), f).not.toMatch(/MBまでです|TOTAL_SIZE_LIMIT/);
+    }
     expect(read("app/components/Composer.tsx")).toContain("attachmentBytes={() => state.replyAttachments.reduce((n, a) => n + a.size, 0)}");
   });
 });
@@ -127,7 +131,6 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
     "app/hooks/useGmailSettings.ts", "app/hooks/useMailboxActions.ts", "app/hooks/useSend.ts", "app/lib/composeEditor.ts",
   ];
   it("共通の文", () => {
-    expect(TOTAL_SIZE_LIMIT).toBe("添付ファイルと本文中の画像は合わせて25MBまでです");
     expect(gmailSyncFailed("既読")).toBe("既読に失敗しました");
   });
   it("「〜できませんでした」「〜しませんでした」「可能性があります」などの古い形を使わない", () => {
@@ -148,7 +151,6 @@ describe("同じ形のエラー文の統一（2026-12-28 本人指示）", () =>
     expect(send).toContain(': "送信に失敗しました"');
     expect(send).toContain('"添付ファイルの読み込みに失敗したため、送信に失敗しました"');
     expect(send).not.toMatch(/\$\{label\}|"転送" \| |転送されていません|転送に失敗/);
-    expect(send).toContain('r.status === 413 ? TOTAL_SIZE_LIMIT');
     expect(send).not.toContain("その添付を外すと送れます");
   });
   it("入口で防ぐ入力の制限の文は出さない（ボタンのグレーアウトに置き換え。2026-12-28 本人指示）", () => {

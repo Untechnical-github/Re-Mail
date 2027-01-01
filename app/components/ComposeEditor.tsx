@@ -31,8 +31,9 @@ type Props = {
   // onRetry：その操作をもう一度行う（入力欄の読み込みに失敗したときなど。上限の知らせには付けない）
   onError: (message: string, onRetry?: () => void) => void;
   onDropFiles: (files: File[]) => void;
-  // 添付ファイルの合計バイト数（本文中の画像と合わせて25MBまで）
+  // 添付ファイルの合計バイト数（本文中の画像と合わせて25MBまで。超える画像はドライブのリンクにする）
   attachmentBytes: () => number;
+  onLargeImages: (files: File[]) => void;
   // Enter で送る（渡したときだけ。送れたら true。Shift+Enter は改行）
   onEnterSend?: () => boolean;
   // Ctrl/⌘+F（メッセージ画面の検索を開けたら true。false ならブラウザ標準の検索）
@@ -94,6 +95,7 @@ export function ComposeEditor(props: Props) {
         onLinkRequest: () => { setLinkUrl(""); setLinkOpen(true); },
         onDropFiles: (files) => cbRef.current.onDropFiles(files),
         attachmentBytes: () => cbRef.current.attachmentBytes(),
+        onLargeImages: (files) => cbRef.current.onLargeImages(files),
         onEnterKey: () => !!cbRef.current.onEnterSend?.(),
         onFindKey: () => !!cbRef.current.onFindKey?.(),
         onTyping: () => setTyping(true),

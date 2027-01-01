@@ -1301,7 +1301,7 @@ export function useMailApp() {
   const addReplyAttachmentsRef = useRef(addReplyAttachments);
   const replyAttachmentsRef = useRef(replyAttachments);
   useEffect(() => { addReplyAttachmentsRef.current = addReplyAttachments; replyAttachmentsRef.current = replyAttachments; });
-  const { addDriveFiles, confirmDriveShares } = useDriveAttach({
+  const { addDriveFiles, addLocalFiles, addLargeImages, confirmDriveShares } = useDriveAttach({
     session, selectedSenderRef, editorApiRef, currentCompose, loadCompose,
     attachedBytes: () => replyAttachmentsRef.current.reduce((n, a) => n + a.size, 0) + currentCompose().images.reduce((n, i) => n + i.size, 0),
     addReplyAttachments: (files) => addReplyAttachmentsRef.current(files),
@@ -1537,7 +1537,7 @@ export function useMailApp() {
       loadInviteState: calendarInvites.loadInviteState, respondInvite: calendarInvites.respondInvite, replyInvite: calendarInvites.replyInvite, addInviteToCalendar: calendarInvites.addInviteToCalendar, applyProposal: calendarInvites.applyProposal, declineProposal: calendarInvites.declineProposal, inviteGuests: calendarInvites.inviteGuests,
       contactMemberKey: contactGroups.contactMemberKey, loadContactGroups: contactGroups.loadContactGroups, loadContactMembers: contactGroups.loadContactMembers, searchContacts: contactGroups.searchContacts, loadContactCandidates: contactGroups.loadContactCandidates,
       createContactGroup: contactGroups.createContactGroup, renameContactGroup: contactGroups.renameContactGroup, deleteContactGroup: contactGroups.deleteContactGroup, modifyContactMembers: contactGroups.modifyContactMembers,
-      handleSend, addReplyAttachments, addDriveFiles, removeReplyAttachment, searchServerSide, runConfirmedAction, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
+      handleSend, addReplyAttachments, addLocalFiles, addLargeImages, addDriveFiles, removeReplyAttachment, searchServerSide, runConfirmedAction, executeConfirmedAction, executeResetSelection, renameChat, applyStarToIds, applyDeleteToIds, applyMoveToIds, applyArchiveToIds, messageCopy,
       // トーストの「再試行」：トーストを消して、失敗した読み込みをもう一度行う
       retryErrorToast: () => {
         const retry = errorToastRetry;

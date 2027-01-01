@@ -158,7 +158,7 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                       type="file"
                       multiple
                       className="hidden"
-                      onChange={(e) => { if (e.target.files && e.target.files.length > 0) actions.addReplyAttachments(e.target.files); e.target.value = ""; }}
+                      onChange={(e) => { if (e.target.files && e.target.files.length > 0) void actions.addLocalFiles(e.target.files); e.target.value = ""; }}
                     />
                     <button
                       type="button"
@@ -195,7 +195,8 @@ export function Composer({ app, composeRef, selectedRoom, showComposeExtras, noR
                       onChange={actions.onEditorChange}
                       onFocus={() => actions.setComposeActive(true)}
                       onError={(m, retry) => actions.showErrorToast(m, retry)}
-                      onDropFiles={(files) => actions.addReplyAttachments(files)}
+                      onDropFiles={(files) => { void actions.addLocalFiles(files); }}
+                      onLargeImages={actions.addLargeImages}
                       attachmentBytes={() => state.replyAttachments.reduce((n, a) => n + a.size, 0)}
                       light={state.resolvedTheme === "light"}
                       // Enter で送信（共通設定。オフなら Enter は改行のまま）。送信ボタンを押せないとき（本文が空・宛先なし・送信中）は改行にする

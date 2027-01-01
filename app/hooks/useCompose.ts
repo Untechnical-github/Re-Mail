@@ -8,12 +8,12 @@ import type { Email } from "../types/email";
 import { isOwnMailOf } from "../lib/groupEmails";
 import type { OwnAddressBook } from "../lib/ownAddresses";
 import { type RoomKeyStr, decodeRoomKey } from "../lib/roomKey";
-import { withSignature, withQuote, signatureOf, sameSignature, buildQuoteHtml, hasQuote, COMPOSE_LIMITS, overTotalBytes } from "../lib/composeHtml";
+import { withSignature, withQuote, signatureOf, sameSignature, buildQuoteHtml, hasQuote, COMPOSE_LIMITS } from "../lib/composeHtml";
 import type { InlineImage } from "../lib/composeEditor";
 import { normalizeRecipients, excludesPartner, pickMoveTarget, replyChoices, recipientsKey, isValidRecipientAddress, displayRecipientName, withRecipientRole, type ComposeRecipient, type RecipientRole } from "../lib/composeRecipients";
 import { replySubjectFor, chatSendAs, formatQuoteHeader, quoteTimeOf, extractHtmlBodyInner } from "../lib/replyCompose";
 import { logWarn } from "../lib/safeLog";
-import { TOTAL_SIZE_LIMIT } from "../lib/noticeText";
+import { splitByTotal } from "../lib/driveAttach";
 import type { useSendAs } from "./useSendAs";
 import type { CarriedDraft, Attachment } from "./useDrafts";
 import type { ComposeDialog } from "./useMailApp";
@@ -89,28 +89,25 @@ export function useCompose({
     reader.readAsDataURL(file);
   });
 
-  // 作成中のメールにファイルを添付する（複数選択・複数回呼び出しの両方に対応。合計サイズの上限を超える分は追加しない）
-  const addReplyAttachments = async (files: FileList | File[]) => {
+  // 作成中のメールにファイルを添付する（複数選択・複数回呼び出しの両方に対応）。合計サイズの上限に収まらない分は追加せずに返す
+  // （呼ぶ側がドライブへ上げてリンクにする。useDriveAttach.ts）
+  const addReplyAttachments = async (files: FileList | File[]): Promise<File[]> => {
     setAttachError(null);
-    const fileArray = Array.from(files);
     const currentTotal = replyAttachments.reduce((sum, a) => sum + a.size, 0) + currentCompose().images.reduce((sum, i) => sum + i.size, 0);
-    let runningTotal = currentTotal;
+    const { fit, over } = splitByTotal(Array.from(files), currentTotal);
     const accepted: { filename: string; mimeType: string; size: number; data: string }[] = [];
-    const rejected: string[] = [];
-    for (const file of fileArray) {
-      if (overTotalBytes(runningTotal, file.size)) { rejected.push(file.name); continue; }
+    let unread = false;
+    for (const file of fit) {
       try {
         const data = await readFileAsBase64(file);
         accepted.push({ filename: file.name, mimeType: file.type || "application/octet-stream", size: file.size, data });
-        runningTotal += file.size;
       } catch {
-        rejected.push(file.name);
+        unread = true;
       }
     }
     if (accepted.length > 0) setReplyAttachments(prev => [...prev, ...accepted]);
-    if (rejected.length > 0) {
-      setAttachError(TOTAL_SIZE_LIMIT);
-    }
+    if (unread) setAttachError(loadFailed("添付"));
+    return over;
   };
 
   const removeReplyAttachment = (index: number) => {

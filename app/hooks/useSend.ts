@@ -1,7 +1,6 @@
 // 送る：送信 API の呼び出し（自動で再試行しない。結果が分からなければ送信済みと照合する）・送る前の確認・返信・転送（転送は入力欄に入れてから送る。useForward.ts）。
 // useMailApp.ts から分けた（動きは変えない。中身は場所を移しただけ）
 import { LOADING, loadFailed, loadWithRetry } from "../lib/loadRetry";
-import { TOTAL_SIZE_LIMIT } from "../lib/noticeText";
 import { normalizeUndoSeconds, openUndoWindow, type UndoWindow } from "../lib/sendUndo";
 import { useEffect, useRef, type MutableRefObject } from "react";
 import type { Session } from "next-auth";
@@ -229,7 +228,6 @@ export function useSend({
     showErrorToast(
       isRateLimitReason(r.gmailReason) || r.status === 429 ? "利用上限に達したため、送信に失敗しました"
       : r.code === "FORWARD_ATTACHMENTS_FAILED" || r.code === "DRAFT_ATTACHMENTS_FAILED" ? "添付ファイルの読み込みに失敗したため、送信に失敗しました"
-      : r.status === 413 ? TOTAL_SIZE_LIMIT
       : r.code === "INVALID_RECIPIENTS" ? "メールアドレスの形になっていない宛先があります"
       : "送信に失敗しました",
       retry,
@@ -425,7 +423,8 @@ export function useSend({
         else if (prep.kind === "noQuote") showErrorToast(loadFailed("引用"), retry);
         else if (prep.kind === "tooLong") showErrorToast("本文は100万文字までです");
         else if (prep.kind === "forwardMixed") showErrorToast("添付ファイルの読み込みに失敗したため、送信に失敗しました");
-        else showErrorToast(TOTAL_SIZE_LIMIT);
+        // 25MB を超える分は入れるときにドライブのリンクにするので、ここへ来るのは転送の元の添付が大きいときだけ
+        else showErrorToast("送信に失敗しました");
         return;
       }
       const { payload, bodyText: finalBody, subject: finalSubject, threadId, to: actualTo, cc: actualCc, bcc: actualBcc } = prep;

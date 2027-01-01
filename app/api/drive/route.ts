@@ -6,6 +6,9 @@
 // - POST { action: "access", fileIds, recipients }：本文のドライブのリンクのうち、宛先に共有されていないもの（宛先ごと）。
 //        権限を読めないファイル（Picker で選んでいない・共有できない）は数えない
 // - POST { action: "share", shares: [{ fileId, emails }] }：宛先に閲覧権限で共有する（共有の知らせのメールは送らない。送るメール自体が知らせになる）
+// - POST { action: "uploadStart", name, mimeType, size }：差出人のドライブへ上げる準備（resumable upload。drive.file で作るファイル）→ { uploadUrl }
+// - PUT  ?url=&start=&total=[&accountEmail=]：上げる中身の1回分（8MB まで）を、その URL へ流す → 途中は { next }、終わったら { file: { id, name, url } }。
+//        中身はその場でドライブへ渡すだけで、どこにも保存しない。上げるのは取り直さない（同じファイルが2つできないように）
 // ファイル名・アドレスはログに出さない（safeLog には処理名・HTTP ステータス・理由コードだけ）
 import { NextResponse } from "next/server";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
@@ -19,10 +22,11 @@ import { isValidRecipientAddress } from "../../lib/composeRecipients";
 import { COMPOSE_LIMITS } from "../../lib/composeHtml";
 import { DRIVE_FILE_SCOPE } from "../../lib/googleScopes";
 import {
-  DRIVE_SHARE_CHECK_MAX, DRIVE_SHARE_RECIPIENTS_MAX, isDriveFileId, isGoogleNativeMime, pickerAppId, recipientsWithoutAccess, type DrivePermission,
+  DRIVE_SHARE_CHECK_MAX, DRIVE_SHARE_RECIPIENTS_MAX, DRIVE_UPLOAD_CHUNK_BYTES, DRIVE_UPLOAD_MAX_BYTES, isDriveFileId, isDriveUploadUrl, uploadContentRange, uploadedUpTo, isGoogleNativeMime, pickerAppId, recipientsWithoutAccess, type DrivePermission,
 } from "../../lib/driveAttach";
 
 const FILES = "https://www.googleapis.com/drive/v3/files";
+const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,webViewLink";
 const NO_STORE = { "Cache-Control": "no-store" };
 
 async function sessionToken(accountEmail: string | null): Promise<{ token: string } | { res: NextResponse }> {
@@ -146,6 +150,23 @@ export async function POST(request: Request) {
       }
       return NextResponse.json({ files }, { headers: NO_STORE });
     }
+    if (body.action === "uploadStart") {
+      const name = typeof body.name === "string" ? body.name.trim() : "";
+      const mime = typeof body.mimeType === "string" && /^[\w.+-]{1,100}\/[\w.+-]{1,100}$/.test(body.mimeType) ? body.mimeType : "application/octet-stream";
+      const size = body.size;
+      if (!name || name.length > 500 || typeof size !== "number" || !Number.isSafeInteger(size) || size < 0 || size > DRIVE_UPLOAD_MAX_BYTES) {
+        return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+      }
+      const res = await fetch(UPLOAD, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": mime, "X-Upload-Content-Length": String(size) },
+        body: JSON.stringify({ name }),
+      });
+      if (!res.ok) return failure("drive.upload.start", res);
+      const uploadUrl = res.headers.get("Location");
+      if (!isDriveUploadUrl(uploadUrl)) { logWarn("drive.upload.start", { status: res.status }); return NextResponse.json({ error: "FAILED" }, { status: 502 }); }
+      return NextResponse.json({ uploadUrl }, { headers: NO_STORE });
+    }
     if (body.action === "share") {
       if (!Array.isArray(body.shares) || body.shares.length > DRIVE_SHARE_CHECK_MAX) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
       const shares: { fileId: string; emails: string[] }[] = [];
@@ -178,4 +199,39 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "FAILED" }, { status: 500 });
   }
   return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+}
+
+export async function PUT(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const url = searchParams.get("url");
+  const start = Number(searchParams.get("start"));
+  const total = Number(searchParams.get("total"));
+  if (!isDriveUploadUrl(url) || !Number.isSafeInteger(start) || !Number.isSafeInteger(total) || start < 0 || total < 0 || total > DRIVE_UPLOAD_MAX_BYTES) {
+    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  }
+  const got = await sessionToken(searchParams.get("accountEmail"));
+  if ("res" in got) return got.res;
+  try {
+    const chunk = await request.arrayBuffer();
+    const end = start + chunk.byteLength;
+    // 最後の1回のほかは決まった大きさ（ドライブは 256KiB の倍数で受け取る）
+    if (chunk.byteLength > DRIVE_UPLOAD_CHUNK_BYTES || end > total || (end < total && chunk.byteLength !== DRIVE_UPLOAD_CHUNK_BYTES)) {
+      return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    }
+    const res = await fetch(url, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${got.token}`, "Content-Range": uploadContentRange(start, end, total) },
+      body: chunk,
+    });
+    if (res.status === 308) return NextResponse.json({ next: uploadedUpTo(res.headers.get("Range")) }, { headers: NO_STORE });
+    if (!res.ok) return failure("drive.upload", res);
+    const f = (await res.json().catch(() => null)) as { id?: unknown; name?: unknown; webViewLink?: unknown } | null;
+    if (!isDriveFileId(f?.id)) { logWarn("drive.upload", { status: res.status }); return NextResponse.json({ error: "FAILED" }, { status: 502 }); }
+    return NextResponse.json({
+      file: { id: f.id, name: typeof f.name === "string" ? f.name : f.id, ...(typeof f.webViewLink === "string" ? { url: f.webViewLink } : {}) },
+    }, { headers: NO_STORE });
+  } catch (e) {
+    logError("drive.upload", {}, e);
+    return NextResponse.json({ error: "FAILED" }, { status: 500 });
+  }
 }

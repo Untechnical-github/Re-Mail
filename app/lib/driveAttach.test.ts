@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   DRIVE_PICK_MAX, DRIVE_SHARE_CHECK_MAX, driveFileIdOf, driveFileIdsInCompose, driveFileUrl, driveLinksHtml, isDriveFileId, isGoogleNativeMime,
   pickerAppId, planDriveFiles, recipientsWithoutAccess, shareFailed, type PickedDriveFile,
+  DRIVE_UPLOAD_CHUNK_BYTES, DRIVE_UPLOAD_MAX_BYTES, inlineImageToDrive, isDriveUploadUrl, splitByTotal, uploadChunk, uploadContentRange, uploadFailed, uploadedUpTo,
 } from "./driveAttach";
 import { COMPOSE_LIMITS, buildQuoteHtml, sanitizeHtml } from "./composeHtml";
 
@@ -121,5 +122,60 @@ describe("そのほか", () => {
   });
   it("共有の失敗の文", () => {
     expect(shareFailed("a.pdf")).toBe("a.pdfの共有に失敗しました");
+  });
+});
+
+describe("端末のファイル・本文中の画像：添付かドライブのリンクか（2027-01-01 本人決定）", () => {
+  const f = (name: string, size: number) => ({ name, size });
+  const names = (list: { name: string }[]) => list.map(x => x.name);
+  it("合計が 25MB ちょうどまでは添付、1バイトでも超える分はドライブ（今の添付・本文中の画像も数える）", () => {
+    expect(splitByTotal([f("a", LIMIT)], 0)).toEqual({ fit: [f("a", LIMIT)], over: [] });
+    expect(splitByTotal([f("a", LIMIT + 1)], 0)).toEqual({ fit: [], over: [f("a", LIMIT + 1)] });
+    expect(names(splitByTotal([f("a", 10 * MB)], LIMIT - 10 * MB).fit)).toEqual(["a"]);
+    expect(names(splitByTotal([f("a", 10 * MB)], LIMIT - 10 * MB + 1).over)).toEqual(["a"]);
+    expect(names(splitByTotal([f("a", 0)], LIMIT).fit)).toEqual(["a"]);
+  });
+  it("選んだ順に足し、収まらなくなったものだけドライブ（後の小さいものは収まれば添付）", () => {
+    const p = splitByTotal([f("a", 20 * MB), f("b", 10 * MB), f("c", 5 * MB), f("d", 1)], 0);
+    expect(names(p.fit)).toEqual(["a", "c"]);
+    expect(names(p.over)).toEqual(["b", "d"]);
+  });
+  it("本文中の画像は1枚10MB を超えるか、合計が 25MB を超えればドライブ", () => {
+    expect(inlineImageToDrive(COMPOSE_LIMITS.maxImageBytes, 0)).toBe(false);
+    expect(inlineImageToDrive(COMPOSE_LIMITS.maxImageBytes + 1, 0)).toBe(true);
+    expect(inlineImageToDrive(MB, LIMIT - MB)).toBe(false);
+    expect(inlineImageToDrive(MB, LIMIT - MB + 1)).toBe(true);
+  });
+});
+
+describe("ドライブへ上げる", () => {
+  it("上げる先の URL はドライブの resumable upload のものだけ", () => {
+    expect(isDriveUploadUrl("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=ABC")).toBe(true);
+    expect(isDriveUploadUrl("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable")).toBe(false);
+    expect(isDriveUploadUrl("http://www.googleapis.com/upload/drive/v3/files?upload_id=ABC")).toBe(false);
+    expect(isDriveUploadUrl("https://evil.example.com/upload/drive/v3/files?upload_id=ABC")).toBe(false);
+    expect(isDriveUploadUrl("https://www.googleapis.com/drive/v3/files?upload_id=ABC")).toBe(false);
+    expect(isDriveUploadUrl(`https://www.googleapis.com/upload/drive/v3/files?upload_id=${"A".repeat(2000)}`)).toBe(false);
+    expect(isDriveUploadUrl(null)).toBe(false);
+  });
+  it("1回に送る大きさは 256KiB の倍数で、最後は残りだけ", () => {
+    expect(DRIVE_UPLOAD_CHUNK_BYTES % (256 * 1024)).toBe(0);
+    expect(uploadChunk(0, 3)).toEqual({ start: 0, end: 3 });
+    expect(uploadChunk(0, DRIVE_UPLOAD_CHUNK_BYTES + 1)).toEqual({ start: 0, end: DRIVE_UPLOAD_CHUNK_BYTES });
+    expect(uploadChunk(DRIVE_UPLOAD_CHUNK_BYTES, DRIVE_UPLOAD_CHUNK_BYTES + 1)).toEqual({ start: DRIVE_UPLOAD_CHUNK_BYTES, end: DRIVE_UPLOAD_CHUNK_BYTES + 1 });
+    expect(uploadChunk(0, 0)).toEqual({ start: 0, end: 0 });
+    expect(DRIVE_UPLOAD_MAX_BYTES).toBe(10 * 1024 * MB);
+  });
+  it("Content-Range と、途中の Range から次に送る位置", () => {
+    expect(uploadContentRange(0, 10, 20)).toBe("bytes 0-9/20");
+    expect(uploadContentRange(10, 20, 20)).toBe("bytes 10-19/20");
+    expect(uploadContentRange(0, 0, 0)).toBe("bytes */0");
+    expect(uploadedUpTo("bytes=0-8388607")).toBe(8388608);
+    expect(uploadedUpTo(null)).toBe(0);
+    expect(uploadedUpTo("bytes=5-9")).toBe(0);
+    expect(uploadedUpTo("bytes=0-99999999999999999")).toBe(0);
+  });
+  it("上げるのに失敗したときの文", () => {
+    expect(uploadFailed("a.pdf")).toBe("a.pdfのアップロードに失敗しました");
   });
 });
