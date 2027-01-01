@@ -330,9 +330,7 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
   const draftSyncOn = app.state.commonMailSettings.gmailDraftSync !== false;
   return (
       <>
-        <SettingsGroup title="並び順">
-          <SelectRow icon={<RowIcon name="sort" color="blue" />} title="並び順" value={app.state.uiPrefs.chatSort || "date"} options={CHAT_SORT_CHOICES} onChange={(v) => app.actions.setUiPrefs({ chatSort: v as ChatSort })} />
-        </SettingsGroup>
+        <TabSettings app={app} onAddressTabs={onAddressTabs} onKindTabs={onKindTabs}>
         {/* 未読の数（2026-12-21 本人指示。21:55 の本人指示でメッセージからホームへ移した）。チャットの行は以前から出していたので既定で表示。
             ナビゲーションバーのホームのぶんは 22:22 の本人指示で「共通」へ移した。
             下書きの数は 2026-12-22 本人指示（以前の「下書きあり・」を廃止。既定は出さない） */}
@@ -345,11 +343,14 @@ function HomeSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; on
             onChange={(on) => app.actions.setUiPrefs({ chatDraftCount: on })} />
         </SettingsGroup>
         <UnreadStyleGroup app={app} />
-        <TabSettings app={app} onAddressTabs={onAddressTabs} onKindTabs={onKindTabs} />
         {/* スクロールで隠すもの（スマホ。端末ごと・同期しない。2026-12-19）。ヘッダー・ナビゲーションバーは 2026-12-21 21:55 の本人指示で「共通」へ移し、
             ブラウザのツールバーはどの画面にも効くので 22:10 の本人指示（どの画面の動きを変えるかで置く）で「共通」へ移した。メッセージ画面の入力欄・帯のぶんはメッセージの画面にある（ヘッダーは 2026-12-22 から共通の1つで全画面） */}
         <SettingsGroup title="スクロールで隠す">
           <ToggleRow icon={<RowIcon name="tabs" color="blue" />} title="タブバー" checked={scrollHide.tabBar} onChange={(on) => setScrollHide("tabBar", on)} />
+        </SettingsGroup>
+        </TabSettings>
+        <SettingsGroup title="並び順">
+          <SelectRow icon={<RowIcon name="sort" color="blue" />} title="並び順" value={app.state.uiPrefs.chatSort || "date"} options={CHAT_SORT_CHOICES} onChange={(v) => app.actions.setUiPrefs({ chatSort: v as ChatSort })} />
         </SettingsGroup>
       </>
   );
@@ -435,7 +436,7 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
   const anyBand = bands.starred || bands.important || bands.labels;
   return (
       <>
-        <SendSettings app={app} onSenders={onSenders} />
+        <TalkSwipeSettings app={app} />
         {/* メールの表示（2026-12-22 本人指示で「宛先の表示」の2つのトグルを∨にし、さらに17:20の本人指示で∨モーダルをやめて「転送元」「To/Cc/Bcc」をそれぞれトグル（ToggleRow）にした。既定はどちらもオフ）。
             選んだものは各メールの差出人名の下に出す（TalkView の MailMetaLine）。メールの詳細には、設定に関係なく To / Cc（送ったメールなら Bcc も）を出す */}
         <SettingsGroup title="メールの表示">
@@ -457,37 +458,6 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
           <ToggleRow icon={<RowIcon name="link" color="green" />} title="リンクプレビュー" checked={!!app.state.uiPrefs.linkPreview} disabled={mailBodyModeOf(app.state.commonMailSettings) !== "show"} className={mailBodyModeOf(app.state.commonMailSettings) !== "show" ? "opacity-50" : undefined} onChange={(on) => app.actions.setUiPrefs({ linkPreview: on })} />
         </SettingsGroup>
         <TalkUnreadStyleGroup app={app} />
-        {/* 返信チップ・転送チップに出す項目（2026-12-31 本人指示で「メールの表示」から「チップの表示」に分けた。共通設定 uiPrefs の chipFrom など。既定はすべて表示。lib/mailChip.ts） */}
-        <SettingsGroup title="チップの表示">
-          {CHIP_FIELD_CHOICES.map(c => (
-            <ToggleRow key={c.value} icon={<RowIcon name={CHIP_FIELD_ICONS[c.value]} color="blue" />} title={c.label}
-              checked={app.state.uiPrefs[c.pref] !== false}
-              onChange={(on) => app.actions.setUiPrefs({ [c.pref]: on })} />
-          ))}
-        </SettingsGroup>
-        {/* 既読：Gmail の既読と同じ（UNREAD ラベル）。既定はオフ（開いただけでは既読にしない）。2026-12-22 本人指示で「Gmail でも既読にする」の∨（チェックボックス）を
-            「既読にするタイミング」のラジオボタン（既読にしない／チャットを開く／メールを開く）にした（保存は autoReadOnOpenChat / autoReadOnOpenMail のまま。lib/readSync.ts） */}
-        <SettingsGroup title="既読">
-          <SelectRow icon={<RowIcon name="checks" color="green" />} title="既読にするタイミング" value={readTimingOf(app.state.commonMailSettings)} options={READ_TIMING_CHOICES}
-            onChange={(v) => app.actions.setCommonMailSetting(readTimingSettings(v as ReadTiming))} />
-        </SettingsGroup>
-        <TranslateSettings app={app} />
-        {/* 2026-12-22 本人指示で「アーカイブ・迷惑メール・ゴミ箱の表示」から改名。選択肢も 表示／ボタンを押して表示／非表示 に */}
-        <SettingsGroup title="受信トレイ以外のメール">
-          {DISPLAY_BOX_KEYS.map(box => (
-            <SelectRow key={box} icon={<RowIcon name={box === "archive" ? "archive" : box === "spam" ? "reauth" : "trash"} color={box === "spam" ? "orange" : "gray"} />} title={BOX_LABELS[box]}
-              value={boxDisplayMode(app.state.commonMailSettings, box)} options={BOX_DISPLAY_MODES.map(m => ({ value: m, label: BOX_DISPLAY_LABELS[m] }))}
-              onChange={(v) => app.actions.setCommonMailSetting({ [BOX_DISPLAY_SETTING_KEY[box]]: v })} />
-          ))}
-        </SettingsGroup>
-        {/* メッセージ画面の上の固定バー（2026-12-22 本人指示で「メッセージ画面の帯」から改名。共通設定 uiPrefs。lib/talkBands.ts。2026-12-20）。スターは以前から出しているので既定はオン、ほかは既定オフ。
-            ラベルをオンにしたら、その下にラベルごとのトグルを出す（オフにしたラベルは uiPrefs.hiddenBandLabels。2026-12-22 本人指示）。スクロールで隠すのは下の「スクロールで隠す」 */}
-        <SettingsGroup title="固定バー">
-          <ToggleRow icon={<RowIcon name="star" color="orange" />} title="スター" checked={bands.starred} onChange={(on) => app.actions.setUiPrefs({ starBand: on })} />
-          <ToggleRow icon={<RowIcon name="flag" color="orange" />} title="重要" checked={bands.important} onChange={(on) => app.actions.setUiPrefs({ importantBand: on })} />
-          <ToggleRow icon={<RowIcon name="label" color="orange" />} title="ラベル" checked={bands.labels} onChange={(on) => app.actions.setUiPrefs({ labelBand: on })} />
-          {bands.labels && <LabelBandToggles app={app} />}
-        </SettingsGroup>
         {/* メッセージ画面のスクロールで隠すもの（共通設定 uiPrefs。lib/talkBands.ts の talkScrollHideOf。PC でも効く。2026-12-21 本人指示で帯の切り替えをここへ移し、入力欄を足した。どれも既定オフ）。
             ヘッダーは 2026-12-22 の本人指示で「共通」の「ヘッダー」1つにまとめた。隠す動きはホームのタブバー・ナビゲーションバーと同じ共通の仕組み（hooks/useNavProgress.ts）。
             固定バーは、固定バーのどれも有効でないときはグレーアウト（2026-12-22 本人指示） */}
@@ -497,7 +467,38 @@ function MessageSettings({ app, onSenders }: { app: MailAppHook; onSenders: () =
           <ToggleRow icon={<RowIcon name="pin" color="purple" />} title="固定バー"
             checked={talkHide.bands} disabled={!anyBand} className={!anyBand ? "opacity-50" : undefined} onChange={(on) => app.actions.setUiPrefs({ hideBandsOnScroll: on })} />
         </SettingsGroup>
-        <TalkSwipeSettings app={app} />
+        {/* メッセージ画面の上の固定バー（2026-12-22 本人指示で「メッセージ画面の帯」から改名。共通設定 uiPrefs。lib/talkBands.ts。2026-12-20）。スターは以前から出しているので既定はオン、ほかは既定オフ。
+            ラベルをオンにしたら、その下にラベルごとのトグルを出す（オフにしたラベルは uiPrefs.hiddenBandLabels。2026-12-22 本人指示）。スクロールで隠すのは上の「スクロールで隠す」 */}
+        <SettingsGroup title="固定バー">
+          <ToggleRow icon={<RowIcon name="star" color="orange" />} title="スター" checked={bands.starred} onChange={(on) => app.actions.setUiPrefs({ starBand: on })} />
+          <ToggleRow icon={<RowIcon name="flag" color="orange" />} title="重要" checked={bands.important} onChange={(on) => app.actions.setUiPrefs({ importantBand: on })} />
+          <ToggleRow icon={<RowIcon name="label" color="orange" />} title="ラベル" checked={bands.labels} onChange={(on) => app.actions.setUiPrefs({ labelBand: on })} />
+          {bands.labels && <LabelBandToggles app={app} />}
+        </SettingsGroup>
+        {/* 返信チップ・転送チップに出す項目（2026-12-31 本人指示で「メールの表示」から「チップの表示」に分けた。共通設定 uiPrefs の chipFrom など。既定はすべて表示。lib/mailChip.ts） */}
+        <SettingsGroup title="チップの表示">
+          {CHIP_FIELD_CHOICES.map(c => (
+            <ToggleRow key={c.value} icon={<RowIcon name={CHIP_FIELD_ICONS[c.value]} color="blue" />} title={c.label}
+              checked={app.state.uiPrefs[c.pref] !== false}
+              onChange={(on) => app.actions.setUiPrefs({ [c.pref]: on })} />
+          ))}
+        </SettingsGroup>
+        {/* 2026-12-22 本人指示で「アーカイブ・迷惑メール・ゴミ箱の表示」から改名。選択肢も 表示／ボタンを押して表示／非表示 に */}
+        <SettingsGroup title="受信トレイ以外のメール">
+          {DISPLAY_BOX_KEYS.map(box => (
+            <SelectRow key={box} icon={<RowIcon name={box === "archive" ? "archive" : box === "spam" ? "reauth" : "trash"} color={box === "spam" ? "orange" : "gray"} />} title={BOX_LABELS[box]}
+              value={boxDisplayMode(app.state.commonMailSettings, box)} options={BOX_DISPLAY_MODES.map(m => ({ value: m, label: BOX_DISPLAY_LABELS[m] }))}
+              onChange={(v) => app.actions.setCommonMailSetting({ [BOX_DISPLAY_SETTING_KEY[box]]: v })} />
+          ))}
+        </SettingsGroup>
+        {/* 既読：Gmail の既読と同じ（UNREAD ラベル）。既定はオフ（開いただけでは既読にしない）。2026-12-22 本人指示で「Gmail でも既読にする」の∨（チェックボックス）を
+            「既読にするタイミング」のラジオボタン（既読にしない／チャットを開く／メールを開く）にした（保存は autoReadOnOpenChat / autoReadOnOpenMail のまま。lib/readSync.ts） */}
+        <SettingsGroup title="既読">
+          <SelectRow icon={<RowIcon name="checks" color="green" />} title="既読にするタイミング" value={readTimingOf(app.state.commonMailSettings)} options={READ_TIMING_CHOICES}
+            onChange={(v) => app.actions.setCommonMailSetting(readTimingSettings(v as ReadTiming))} />
+        </SettingsGroup>
+        <TranslateSettings app={app} />
+        <SendSettings app={app} onSenders={onSenders} />
       </>
   );
 }
@@ -570,20 +571,6 @@ function CommonSettings({ app }: { app: MailAppHook }) {
             disabled={!app.state.hasMouse} className={!app.state.hasMouse ? "opacity-50" : undefined}
             onChange={(v) => app.actions.setUiPrefs({ scrollbar: v as ScrollbarMode })} />
         </SettingsGroup>
-        {/* 画面の形（ナビゲーションバーを出す＝新しいUI・出さない＝もともとのUI）は端末ごとに選ぶ（同期しない。切り替えは即時反映。2026-12-18。
-            2026-12-22 の本人指示でグループ名を「UI」に、「表示」の下へ移し、選択肢からトグルに変えた） */}
-        <SettingsGroup title="UI">
-          <ToggleRow icon={<RowIcon name="navbar" color="purple" />} title="ナビゲーションバーを表示する"
-            checked={uiVariant === "new"} onChange={(on) => setUiVariant(on ? "new" : "original")} />
-          {/* 2026-12-23 本人指示：オフは下端に貼り付いた横いっぱいのバー（Xのよう）。ナビゲーションバーを出さないときはグレーアウト（隠さない） */}
-          <ToggleRow icon={<RowIcon name="drop" color="purple" />} title="ナビゲーションバーをLiquid Glassにする"
-            checked={app.state.uiPrefs.navGlass !== false} disabled={uiVariant === "original"} className={uiVariant === "original" ? "opacity-50" : undefined}
-            onChange={(on) => app.actions.setUiPrefs({ navGlass: on })} />
-          {/* 2026-12-23 本人指示：オフのときの画面は未定のため、いまは値を保存するだけ（表示はオンと同じ） */}
-          <ToggleRow icon={<RowIcon name="checkSquare" color="blue" />} title="ラジオボタンとチェックボックスを表示する"
-            checked={app.state.uiPrefs.showChoiceMarks !== false}
-            onChange={(on) => app.actions.setUiPrefs({ showChoiceMarks: on })} />
-        </SettingsGroup>
         {/* ナビゲーションバーのホームの未読の数（ナビゲーションバーはどの画面にも出るので、22:22 の本人指示でホームから移した。既定は出さない） */}
         <SettingsGroup title="ナビゲーションバーの表示">
           <ToggleRow icon={<RowIcon name={SHARED_ROW_ICONS.unreadCount} color="purple" />} title="未読の数"
@@ -599,6 +586,20 @@ function CommonSettings({ app }: { app: MailAppHook }) {
           <ToggleRow icon={<RowIcon name="header" color="purple" />} title="ヘッダー" checked={scrollHide.homeHeader} onChange={(on) => setScrollHide("homeHeader", on)} />
           <ToggleRow icon={<RowIcon name="navbarHide" color="green" />} title="ナビゲーションバー"
             checked={scrollHide.navBar} disabled={uiVariant === "original"} className={uiVariant === "original" ? "opacity-50" : undefined} onChange={(on) => setScrollHide("navBar", on)} />
+        </SettingsGroup>
+        {/* 画面の形（ナビゲーションバーを出す＝新しいUI・出さない＝もともとのUI）は端末ごとに選ぶ（同期しない。切り替えは即時反映。2026-12-18。
+            2026-12-22 の本人指示でグループ名を「UI」に、「表示」の下へ移し、選択肢からトグルに変えた） */}
+        <SettingsGroup title="UI">
+          <ToggleRow icon={<RowIcon name="navbar" color="purple" />} title="ナビゲーションバーを表示する"
+            checked={uiVariant === "new"} onChange={(on) => setUiVariant(on ? "new" : "original")} />
+          {/* 2026-12-23 本人指示：オフは下端に貼り付いた横いっぱいのバー（Xのよう）。ナビゲーションバーを出さないときはグレーアウト（隠さない） */}
+          <ToggleRow icon={<RowIcon name="drop" color="purple" />} title="ナビゲーションバーをLiquid Glassにする"
+            checked={app.state.uiPrefs.navGlass !== false} disabled={uiVariant === "original"} className={uiVariant === "original" ? "opacity-50" : undefined}
+            onChange={(on) => app.actions.setUiPrefs({ navGlass: on })} />
+          {/* 2026-12-23 本人指示：オフのときの画面は未定のため、いまは値を保存するだけ（表示はオンと同じ） */}
+          <ToggleRow icon={<RowIcon name="checkSquare" color="blue" />} title="ラジオボタンとチェックボックスを表示する"
+            checked={app.state.uiPrefs.showChoiceMarks !== false}
+            onChange={(on) => app.actions.setUiPrefs({ showChoiceMarks: on })} />
         </SettingsGroup>
       </>
   );

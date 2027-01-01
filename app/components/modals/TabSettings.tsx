@@ -179,11 +179,12 @@ function SortableRows<T>({ items, keyOf, onReorder, render }: {
 type KindRow = { key: string; label: string; hideable?: HideableTab; custom?: CustomTab };
 
 // 「タブ」画面：ジェスチャーと、「上段のタブ」「下段のタブ」への行（＞で遷移。2026-12-18）
-export function TabSettings({ app, onAddressTabs, onKindTabs }: { app: MailAppHook; onAddressTabs: () => void; onKindTabs: () => void }) {
+export function TabSettings({ app, onAddressTabs, onKindTabs, children }: { app: MailAppHook; onAddressTabs: () => void; onKindTabs: () => void; children?: ReactNode }) {
   const tabs = app.state.accountTabs as AccountTab[];
   return (
     <>
       <SwipeSettings app={app} />
+      {children}
       {/* 上段・下段のタブバーの行の上に見出し「タブバー」（ジェスチャーと同じ SettingsGroup の見出し。2026-12-22 本人指示）。
           上段のタブバーはアドレスのタブが2つ以上のときだけ一覧に出るので、1つのときは非表示ではなくグレーアウト（2026-12-22 17:50 本人指示） */}
       <SettingsGroup title="タブバー">
