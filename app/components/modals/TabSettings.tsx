@@ -10,7 +10,7 @@ import type { AccountTab } from "../../lib/accountTabs";
 import { customTabName, customTabValue, MAX_CUSTOM_TABS, type CustomTab, type HideableTab } from "../../lib/customTabs";
 import { labelTabDisplayName } from "../../lib/labelTabs";
 import { contactTabDisplayName } from "../../lib/contactTabs";
-import { CHAT_SWIPE_ACTION_CHOICES, DEFAULT_CHAT_SWIPE, SWIPE_TABS_CHOICES, orderByKeys, reorderKeys, type ChatSwipeAction, type SwipeTabs } from "../../lib/uiPrefs";
+import { CHAT_SWIPE_ACTION_CHOICES, PLACE_TAB_KEYS, DEFAULT_CHAT_SWIPE, SWIPE_TABS_CHOICES, orderByKeys, reorderKeys, type ChatSwipeAction, type SwipeTabs } from "../../lib/uiPrefs";
 import { useUiVariant } from "../../hooks/useUiVariant";
 import { clampDragOffset, dragRowShift, dragTargetIndex } from "../../lib/sortableDrag";
 import { RowIcon, SelectRow, SettingsGroup, SettingsRow, SheetNavContext, Toggle, ToggleRow } from "../kit";
@@ -294,8 +294,8 @@ export function KindTabSettings({ app }: { app: MailAppHook }) {
               {k.hideable && (
                 <ToggleRow title="タブバーに表示" checked={!hiddenKinds.includes(k.hideable)} onChange={on => app.actions.setBuiltinTabHidden(k.hideable!, !on)} />
               )}
-              {/* 「メインでも表示」：オフにすると、そのタブに出るメールのチャットをメインに出さない（メインの行にはない。2027-01-01） */}
-              {k.key !== "individual" && (
+              {/* 「メインでも表示」：オフにすると、そのタブに出るメールのチャットをメインに出さない（メイン・アーカイブ・迷惑メール・ゴミ箱の行にはない。この3つは場所別表示設定で決まる。2027-01-01） */}
+              {k.key !== "individual" && !PLACE_TAB_KEYS.includes(k.key) && (
                 <ToggleRow title="メインでも表示" checked={!hiddenFromMain.includes(k.key)}
                   onChange={on => app.actions.setUiPrefs({ hiddenFromMain: on ? hiddenFromMain.filter(x => x !== k.key) : [...hiddenFromMain, k.key] })} />
               )}

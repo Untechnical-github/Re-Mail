@@ -60,7 +60,7 @@ import { useGmailFilters } from "./useGmailFilters";
 import { useGmailSettings } from "./useGmailSettings";
 import { isListedCategory, isListedOtpCached, type CategoryTab } from "../lib/otpDetect";
 import { sortRoomsByTabLatest } from "../lib/chatTabEmails";
-import { roomHiddenFromMain, orderAccountTabs, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, DEFAULT_SCROLLBAR, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
+import { roomHiddenFromMain, PLACE_TAB_KEYS, orderAccountTabs, sanitizeUiPrefs, resolveTheme, FONT_SIZE_PX, THEME_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, DEFAULT_SCROLLBAR, type UiPrefs, type Theme, type FontSize } from "../lib/uiPrefs";
 import { useChatNavigation } from "./useChatNavigation";
 import { useAccounts } from "./useAccounts";
 import type { EmailModalState, AttachmentModalState } from "./mailAppTypes";
@@ -1131,7 +1131,7 @@ export function useMailApp() {
   // チャット単位の種類（未返信・下書き・コンタクトのラベル）は、そのタブに出るチャット。ピン留めしたチャットは隠さない
   const hiddenFromMainKey = (uiPrefs.hiddenFromMain || []).join(",");
   const hiddenMainRooms = useMemo(() => {
-    const kinds = hiddenFromMainKey ? hiddenFromMainKey.split(",") : [];
+    const kinds = hiddenFromMainKey ? hiddenFromMainKey.split(",").filter(k => !PLACE_TAB_KEYS.includes(k)) : [];
     const out = new Set<RoomKeyStr>();
     if (kinds.length === 0) return out;
     const revealed = new Set(revealedCrossPrompts);

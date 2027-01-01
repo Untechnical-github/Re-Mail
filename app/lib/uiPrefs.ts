@@ -202,6 +202,8 @@ export function sanitizeUiPrefs(v: unknown): UiPrefs {
 }
 
 // ---- メインに出さないチャット（hiddenFromMain） ----
+// アーカイブ・迷惑メール・ゴミ箱は場所別表示設定で決まるので、hiddenFromMain に値があっても効かせない（トグルも出さない。2027-01-01）
+export const PLACE_TAB_KEYS: readonly string[] = ["archive", "spam", "trash"];
 // メインのチャットのうち、表示中のメールがすべて「出さない種類」に当たるチャットは、メインに出さない（その種類のタブには出る）。
 // 1通でも当たらないメールがあれば出す。メールの無い（下書きだけの）チャットは、メール単位の種類では隠さない
 export function roomHiddenFromMain<E>(emails: readonly E[], kinds: readonly string[], matches: (kind: string, e: E) => boolean): boolean {
