@@ -106,8 +106,7 @@ function gmailFilterName(f: GmailFilter): string {
   if (archive) return `チャットのアーカイブ：${archive.addresses.join("、")}`;
   const parsed = parseGmailFilterParts(f);
   if (!parsed) return describeGmailCriteria(f.criteria || {});
-  // 複数の条件（OR）は「または」でつなぐ
-  const label = parsed.parts.map(p => filterConditionLabel(p.set, p.ownAddresses)).filter(Boolean).join(" または ");
+  const label = parsed.parts.map(p => filterConditionLabel(p.set, p.ownAddresses)).filter(Boolean).join("・");
   const size = f.criteria?.size !== undefined ? `サイズ${describeFilterSize(f.criteria)}` : "";
   return [label, size, f.criteria?.excludeChats ? "Google Chatを除外する" : ""].filter(Boolean).join("・") || "条件なし";
 }
