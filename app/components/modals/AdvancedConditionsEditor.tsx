@@ -1,8 +1,9 @@
 import type { RefObject } from "react";
-import { CheckList, DatePicker, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup } from "../kit";
-import { ADVANCED_BOX_LABELS, placeChoices, MAX_KEYWORD_CHARS, MAX_SEARCH_RECIPIENTS, parseRangeInput, dropInvertedEnd, type NumberRange, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, type AdvancedSet } from "../../lib/advancedConditions";
+import { AddPillButton, CheckList, DatePicker, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup } from "../kit";
+import { ADVANCED_BOX_LABELS, placeChoices, MAX_KEYWORD_CHARS, MAX_TEXT_RULES, MAX_SEARCH_RECIPIENTS, parseRangeInput, dropInvertedEnd, type NumberRange, ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, type AdvancedSet } from "../../lib/advancedConditions";
 import { SEARCH_TARGET_LABELS, searchTargetChoices, SEARCH_MODE_LABELS, type SearchMode, type SearchTarget } from "../../lib/searchRun";
 import { pickSummary, pickedOf, togglePick } from "../../lib/searchPick";
+import type { KeywordSearch } from "../../lib/filterMatch";
 
 // 検索とタブで共通の「詳細条件」の部品（README §14.7・§14.3）。以前の Re:Mail 独自フィルターの条件画面を、絞り込み用の部品にしたもの。
 // Gmail のフィルターの条件画面（FilterTool。Gmail で表せる条件だけ）とは別。条件セット（AND）に場所・受け取ったアドレスも入る（2026-12-15。OR のセットごとに違う指定ができる）。
@@ -159,21 +160,29 @@ export function SearchConditionForm({ value, onChange }: { value: AdvancedSet; o
 export function TabConditionForm({ value, onChange, ownAddressOptions }: {
   value: AdvancedSet; onChange: (v: AdvancedSet) => void; ownAddressOptions?: string[];
 }) {
-  const k = value.keywordSearch;
-  const putKeyword = (next: { keyword: string; targets: SearchTarget[] | null; mode: SearchMode }) => {
-    const { keywordSearch: _old, ...rest } = value; // eslint-disable-line @typescript-eslint/no-unused-vars -- 置き換える
-    onChange(next.keyword === "" && next.targets === null && next.mode === "contains" ? rest
-      : { ...rest, keywordSearch: { keyword: next.keyword, targets: next.targets ?? [], mode: next.mode } });
+  // キーワードの欄（1つ目は keywordSearch、2つ目からは extraKeywords。2027-01-02 本人指示で＋を付けた）。
+  // 入力中は空の欄も残し、保存では落として詰める（TabEdit の cleanConditionSet）。対象は空なら全部
+  const keywords: KeywordSearch[] = [value.keywordSearch ?? { keyword: "", targets: [], mode: "contains" }, ...(value.extraKeywords || [])];
+  const putKeywords = (list: KeywordSearch[]) => {
+    const { keywordSearch: _old, extraKeywords: _extra, ...rest } = value; // eslint-disable-line @typescript-eslint/no-unused-vars -- 置き換える
+    const [first, ...more] = list;
+    const blank = !first || (first.keyword === "" && first.targets.length === 0 && first.mode === "contains");
+    onChange({ ...rest, ...(blank && more.length === 0 ? {} : { keywordSearch: first }), ...(more.length > 0 ? { extraKeywords: more } : {}) });
   };
-  const targetPick = k?.targets.length ? k.targets : null;
+  const patch = (i: number, p: { keyword?: string; targets?: SearchTarget[] | null; mode?: SearchMode }) =>
+    putKeywords(keywords.map((k, j) => j !== i ? k : { keyword: p.keyword ?? k.keyword, targets: p.targets !== undefined ? (p.targets ?? []) : k.targets, mode: p.mode ?? k.mode }));
+  // ＋は前の欄に入力があり、上限（1つ目を含め MAX_TEXT_RULES）に達していないときだけ
+  const canAdd = keywords.length < MAX_TEXT_RULES && keywords[keywords.length - 1].keyword.trim().length > 0;
   const own = [...new Set([...(ownAddressOptions || []), ...(value.ownAddresses || [])])];
   const ownPick = value.ownAddresses?.length ? value.ownAddresses : null;
   return (
     <div className="space-y-4">
-      <SearchKeywordBlock keyword={k?.keyword || ""} targetPick={targetPick} mode={k?.mode || "contains"}
-        onKeyword={(keyword) => putKeyword({ keyword, targets: targetPick, mode: k?.mode || "contains" })}
-        onTargetPick={(targets) => putKeyword({ keyword: k?.keyword || "", targets, mode: k?.mode || "contains" })}
-        onMode={(mode) => putKeyword({ keyword: k?.keyword || "", targets: targetPick, mode })} />
+      {keywords.map((k, i) => (
+        <SearchKeywordBlock key={i} keyword={k.keyword} targetPick={k.targets.length ? k.targets : null} mode={k.mode}
+          onKeyword={(keyword) => patch(i, { keyword })} onTargetPick={(targets) => patch(i, { targets })} onMode={(mode) => patch(i, { mode })}
+          onDelete={keywords.length > 1 ? () => putKeywords(keywords.filter((_, j) => j !== i)) : undefined} />
+      ))}
+      <AddPillButton label="キーワードを追加" disabled={!canAdd} onClick={() => putKeywords([...keywords, { keyword: "", targets: [], mode: "contains" }])} />
       <div className="border-t border-line" />
       {own.length > 1 && (
         <PickField label="アドレス" value={pickSummary(ownPick, own, a => a)}>

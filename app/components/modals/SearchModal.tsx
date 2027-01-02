@@ -21,7 +21,7 @@ import { contactTabDisplayName } from "../../lib/contactTabs";
 import { ALL_ACCOUNT_TAB } from "../../lib/accountTabs";
 import { allRead, allStarred, allImportant, bulkCount, bulkTargets, selectedEmails, selectAllKeys, toggleKey, selectionKind, canToggleKind, singleMail, singleRoom, type SearchBulkAction } from "../../lib/searchSelection";
 import { SearchConditionForm, SearchKeywordBlock } from "./AdvancedConditionsEditor";
-import { planServerSearch, targetQuery } from "../../lib/searchQuery";
+import { extraKeywordsQuery, planServerSearch, targetQuery } from "../../lib/searchQuery";
 import { searchTargetChoices, canAddSearchKeyword, emptySearchKeyword, extraKeywordsOf, searchKeywordTerms, emailMatchesKeywords, roomMatchesKeywords, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, canRunSearch, pressSearch, backToConditions, type AppliedSearch, type SearchKeywordInput, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
 import { PaneResizer } from "../PaneResizer";
 import { usePaneWidth } from "../../hooks/usePaneWidth";
@@ -320,7 +320,10 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const { keyword: serverKeyword, term: targetTerm, branchTerms, roomTerm } = targetQuery(leadTargets, leadMode, leadKeyword);
   const basePlan = planServerSearch({ keyword: serverKeyword, marks: EMPTY_SEARCH_MARKS, set: setForServer, boxes: searchBoxes, defaultBoxes: defaultBoxesAll() });
   // アドレス・タブだけを選んだときも、Gmail から取り込んで手元で絞る（式にはできないので narrowed は付けない）
-  const serverPlan = { enabled: basePlan.enabled || !!targetTerm || !!roomTerm || addrFilter.length > 0 || pickedTabs.length > 0, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm || !!roomTerm };
+  // 2つ目からのキーワードは、メールを探す式にすべて足す（lib/searchQuery.ts の extraKeywordsQuery。式にできない語は手元の判定だけ）。
+  // チャットを探す roomTerm には足さない（チャットは名前か、読み込み済みのメールのどれかで当たるので、メール1通の条件にすると落とす）
+  const extraTerm = extraKeywordsQuery(keywordTerms.slice(1), roomInfos);
+  const serverPlan = { enabled: basePlan.enabled || !!targetTerm || !!roomTerm || addrFilter.length > 0 || pickedTabs.length > 0, terms: [basePlan.terms, targetTerm, extraTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm || !!roomTerm };
   // 下限が上限を超えた数字の範囲（宛先の人数）があるときは押せない（欄を離れると直るので、知らせは出さない）
   const rangeError = rangeInverted(set0.recipientCount, MAX_SEARCH_RECIPIENTS);
   // 「検索」を押せるかは lib/searchRun.ts の canRunSearch：キーワードか条件を1つでも選んでいれば押せる。
@@ -414,7 +417,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
         else jobs.push(search("body"));
         // 追加の検索（本文の「含まない」の2つ目、添付ファイル名の「含む」など。本文込みで取り込み、手元で判定し直す）
         for (const branch of branchTerms) {
-          jobs.push(app.actions.searchServerSide("", "body", activeAccounts, undefined, [basePlan.terms, branch].filter(Boolean).join(" "), importOpts));
+          jobs.push(app.actions.searchServerSide("", "body", activeAccounts, undefined, [basePlan.terms, branch, extraTerm].filter(Boolean).join(" "), importOpts));
         }
       }
       // 相手の名前・アドレス：差出人・宛先（Cc・Bcc も）を Gmail で探して取り込み、既存の振り分けでチャットを作る。

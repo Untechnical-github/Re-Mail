@@ -1,6 +1,6 @@
 // 検索モーダルの「対象」「含む／含まない」と、検索ボタンを押した時点の条件（README §14.7）。画面から切り離した判定。
 // キーワードの欄は＋で増やせる（2027-01-02。空の欄は数えず、すべてに当てはまるもの＝AND）。1つ目の欄（空なら最初に入力のある欄）を今までどおり区分・検索式に使い、
-// 2つ目からは結果の絞り込み（searchKeywordTerms・emailMatchesKeywords・roomMatchesKeywords）。対象はチェックボックスで複数選び（既定は全部。2026-12-16）、選んだ対象のどれかに含む（含まないなら、どれにも含まない）ものを出す。
+// 2つ目からも Gmail の検索式に足し（searchQuery.ts の extraKeywordsQuery）、結果には手元の判定を当てる（searchKeywordTerms・emailMatchesKeywords・roomMatchesKeywords）。対象はチェックボックスで複数選び（既定は全部。2026-12-16）、選んだ対象のどれかに含む（含まないなら、どれにも含まない）ものを出す。
 // 検索ボタン（か Enter）を押すまで結果は出さず、押した時点の条件（AppliedSearch）で結果を決める。
 import type { FindBarBoxKey } from "./filterMatch";
 import type { AdvancedCriteria, AdvancedSet } from "./advancedConditions";

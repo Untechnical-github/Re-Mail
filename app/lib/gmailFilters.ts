@@ -7,7 +7,7 @@
 // - 以前の Re:Mail のフィルター（D1 の行）を Gmail のフィルターに移す変換と、二重に作らないための見分け
 // 入力の長さ・数には上限を置き、後戻りする正規表現は使わない（前から1回なめる）
 import type { ChatConfig } from "../types/mail";
-import { ATTACHMENT_KIND_EXTENSIONS, KEYWORD_TARGETS, normalizeDomain, type AttachmentKind, type ConditionSet, type KeywordSearch, type MailCategory, type TextField, type TextRule } from "./filterMatch";
+import { ATTACHMENT_KIND_EXTENSIONS, KEYWORD_TARGETS, keywordSearchesOf, normalizeDomain, type AttachmentKind, type ConditionSet, type KeywordSearch, type MailCategory, type TextField, type TextRule } from "./filterMatch";
 import { ATTACHMENT_KINDS, MAIL_CATEGORIES } from "./advancedConditions";
 
 export type GmailFilterCriteria = {
@@ -64,7 +64,7 @@ export function unsupportedConditions(set: ConditionSet): string[] {
   if (set.datePreset) out.push("相対の期間");
   const badDate = (d?: string) => d !== undefined && !DAY_RE.test(d);
   if (set.dateRange && (badDate(set.dateRange.from) || badDate(set.dateRange.to))) out.push("期間");
-  if (set.keywordSearch && !cleanKeyword(set.keywordSearch.keyword)) out.push("使えない文字だけの語");
+  if (keywordSearchesOf(set).some(k => !cleanKeyword(k.keyword))) out.push("使えない文字だけの語");
   for (const r of set.textRules || []) if (r && !cleanKeyword(r.keyword)) out.push("使えない文字だけの語");
   return out;
 }
@@ -125,7 +125,7 @@ export function conditionSetToQuery(set: ConditionSet, ownAddresses: string[] = 
     const t = ruleToken(r);
     if (t) tokens.push(t);
   }
-  if (set.keywordSearch) { const t = keywordSearchToken(set.keywordSearch); if (t) tokens.push(t); }
+  for (const k of keywordSearchesOf(set)) { const t = keywordSearchToken(k); if (t) tokens.push(t); }
   const domain = set.fromDomain ? cleanKeyword(normalizeDomain(set.fromDomain)) : null;
   if (domain) tokens.push(`from:(${domain})`);
   // 期間（秒で指定する。after: / before: はその時刻を含まないので、開始は1秒前から、終了は翌日の始まりまで）

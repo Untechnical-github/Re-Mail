@@ -3,7 +3,7 @@
 // フィルター（Gmail のフィルターと同期。gmailFilters.ts）とは別のもので、メールを動かさない。判定はフィルターのときと同じ messageMatchesFilter。
 // 本文を取っていないメール（partial）は、本文が要る条件では一致させない（criteriaNeedsContent。README §11.1）
 import type { Email } from "../types/email";
-import { KEYWORD_TARGETS, type KeywordSearch, type ConditionSet, type FilterCriteria, type FindBarBoxKey, type OwnMatchContext, type TextField, type TextRule, type DatePreset, type AttachmentKind, type MailCategory, criteriaNeedsContent, normalizeDomain, messageMatchesFilter, setNeedsHeaderInfo } from "./filterMatch";
+import { KEYWORD_TARGETS, keywordSearchesOf, type KeywordSearch, type ConditionSet, type FilterCriteria, type FindBarBoxKey, type OwnMatchContext, type TextField, type TextRule, type DatePreset, type AttachmentKind, type MailCategory, criteriaNeedsContent, normalizeDomain, messageMatchesFilter, setNeedsHeaderInfo } from "./filterMatch";
 import { summarizeConditionSet, conditionSetLabel } from "./filterSummary";
 
 // 検索・タブの条件セット：条件セット（AND）に、そのセットの場所・受け取ったアドレスを足したもの（2026-12-15）。
@@ -60,6 +60,11 @@ export function sanitizeConditionSet(v: unknown): ConditionSet | null {
   }
   const kw = sanitizeKeywordSearch(o.keywordSearch);
   if (kw) set.keywordSearch = kw;
+  // 2つ目からのキーワード（2027-01-02。1つ目を含め MAX_TEXT_RULES まで。無い古い形はそのまま）
+  if (kw && Array.isArray(o.extraKeywords)) {
+    const extra = o.extraKeywords.slice(0, MAX_TEXT_RULES - 1).map(sanitizeKeywordSearch).filter((k): k is KeywordSearch => !!k);
+    if (extra.length > 0) set.extraKeywords = extra;
+  }
   if (o.dateRange && typeof o.dateRange === "object") {
     const d = o.dateRange as Record<string, unknown>;
     const from = typeof d.from === "string" && DATE_RE.test(d.from) ? d.from : undefined;
@@ -132,7 +137,12 @@ export function cleanConditionSet<S extends AdvancedSet>(s: S): S | null {
   if (next.ownAddresses !== undefined && next.ownAddresses.length === 0) delete next.ownAddresses;
   const rules = (s.textRules || []).filter(r => r.keyword.trim());
   if (rules.length > 0) next.textRules = rules; else delete next.textRules;
-  if (next.keywordSearch && !next.keywordSearch.keyword.trim()) delete next.keywordSearch;
+  // キーワードは空の欄を除いて詰める（1つ目が空なら、入力のある次の欄が1つ目になる。2027-01-02）
+  const keywords = keywordSearchesOf(s).filter(k => k.keyword.trim()).slice(0, MAX_TEXT_RULES);
+  delete next.keywordSearch;
+  delete next.extraKeywords;
+  if (keywords.length > 0) next.keywordSearch = keywords[0];
+  if (keywords.length > 1) next.extraKeywords = keywords.slice(1);
   if (next.dateRange && !next.dateRange.from && !next.dateRange.to) delete next.dateRange;
   if (next.attachmentName !== undefined && !next.attachmentName.trim()) delete next.attachmentName;
   if (next.recipientRoles !== undefined && next.recipientRoles.length === 0) delete next.recipientRoles;

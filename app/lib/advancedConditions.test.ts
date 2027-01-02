@@ -148,3 +148,34 @@ describe("保存済みタブの移行（条件セットの外の場所・受け�
     expect(sanitizeCustomTabs(JSON.parse(JSON.stringify(tabs)))).toEqual(tabs);
   });
 });
+
+describe("タブの条件のキーワードの＋（2つ目からは extraKeywords。2027-01-02）", () => {
+  const ks = (keyword: string, mode: "contains" | "not_contains" = "contains", targets: ("subject" | "body")[] = ["subject"]) => ({ keyword, targets, mode });
+  it("すべてのキーワードに当てはまるもの（AND）。無い古い形は1つだけ", () => {
+    const c = { conditionSets: [{ keywordSearch: ks("請求"), extraKeywords: [ks("至急"), ks("広告", "not_contains")] }] };
+    expect(emailMatchesAdvanced(mail({ id: "1", subject: "至急 請求書" }), c, ME)).toBe(true);
+    expect(emailMatchesAdvanced(mail({ id: "2", subject: "請求書" }), c, ME)).toBe(false);
+    expect(emailMatchesAdvanced(mail({ id: "3", subject: "至急 請求書 広告" }), c, ME)).toBe(false);
+    expect(emailMatchesAdvanced(mail({ id: "4", subject: "請求書" }), { conditionSets: [{ keywordSearch: ks("請求") }] }, ME)).toBe(true);
+  });
+  it("空の欄は落として詰める（1つ目が空なら次の欄が1つ目）", () => {
+    expect(cleanConditionSet({ keywordSearch: ks("請求"), extraKeywords: [ks(" "), ks("至急")] })).toEqual({ keywordSearch: ks("請求"), extraKeywords: [ks("至急")] });
+    expect(cleanConditionSet({ keywordSearch: ks(""), extraKeywords: [ks("至急")] })).toEqual({ keywordSearch: ks("至急") });
+    expect(cleanConditionSet({ keywordSearch: ks(""), extraKeywords: [ks("")] })).toBeNull();
+    expect(cleanConditionSet({ keywordSearch: ks("請求") })).toEqual({ keywordSearch: ks("請求") });
+  });
+  it("読み込みは1つ目を含め10まで・形の崩れた欄は落とす・1つ目が無ければ読まない", () => {
+    const many = Array.from({ length: 12 }, (_, i) => ks(`語${i}`));
+    const read = sanitizeAdvancedSet({ keywordSearch: ks("請求"), extraKeywords: [...many, { keyword: 1 }] });
+    expect(read?.extraKeywords).toHaveLength(9);
+    expect(sanitizeAdvancedSet({ keywordSearch: ks("請求"), extraKeywords: [{ keyword: "" }, ks("至急")] })?.extraKeywords).toEqual([ks("至急")]);
+    expect(sanitizeAdvancedSet({ extraKeywords: [ks("至急")] })).toBeNull();
+    expect(sanitizeAdvancedSet({ keywordSearch: ks("請求"), extraKeywords: "x" })).toEqual({ keywordSearch: ks("請求") });
+  });
+  it("本文を見るキーワードが2つ目にあれば本文が要る。要約・タブの名前にも出す", () => {
+    expect(advancedNeedsContent({ conditionSets: [{ keywordSearch: ks("請求"), extraKeywords: [ks("至急", "contains", ["body"])] }] })).toBe(true);
+    expect(advancedNeedsContent({ conditionSets: [{ keywordSearch: ks("請求"), extraKeywords: [ks("至急")] }] })).toBe(false);
+    expect(summarizeAdvancedSet({ keywordSearch: ks("請求"), extraKeywords: [ks("広告", "not_contains")] })).toBe("件名が「請求」を含む、件名が「広告」を含まない");
+    expect(customTabName({ conditionSets: [{ keywordSearch: ks("請求"), extraKeywords: [ks("広告", "not_contains")] }] })).toContain("広告以外");
+  });
+});

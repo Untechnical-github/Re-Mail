@@ -122,6 +122,58 @@ export function targetQuery(targets: readonly string[], mode: string, keyword: s
   };
 }
 
+// 2つ目からのキーワード（2027-01-02。すべてに当てはまる AND）を Gmail の検索式にする。どの語も「手元の判定に当たるメールを落とさない」形
+// （広めに取り込み、手元の判定 emailMatchesKeywords をもう一度当てる）にし、その形にできない語は式に入れず手元の判定だけにする。
+// 「含む」：対象ごとの式を OR でつなぐ（本文は語のまま、件名・宛先・添付ファイル名は subject: / to: cc: / filename:）。
+// 相手の名前・アドレスは差出人・宛先の式に加え、読み込み済みのチャットで名前・アドレスが当たるものの相手のアドレスも足す
+// （名前変更したチャット名はヘッダーに無いため）。当たるチャットにグループがある・多すぎるときは表せないので式に入れない。
+// 「含まない」：件名・宛先・添付ファイル名の除外（1つの欄でも語があれば外れるので、ほかの対象にかかわらず落とさない）。
+// 本文の「含まない」（語全体の除外は本文以外の語でも消える）と相手の名前・アドレスの「含まない」（メールのチャットで決まる）は式にしない
+export type KeywordQueryTerm = { keyword: string; targets: readonly string[]; mode: string };
+export type KeywordQueryRoom = { label: string; originalName: string; address: string | null };
+export const MAX_EXTRA_KEYWORD_QUERY = 1500; // 2つ目からの語の式の長さの上限（超える語は式に入れず、手元の判定だけ）
+const MAX_ROOM_ADDRESSES = 10;
+const ROOM_HEADS = ["from", "to", "cc", "bcc", "replyto"];
+const roomAddressesOf = (term: KeywordQueryTerm, rooms: readonly KeywordQueryRoom[]): string[] | null => {
+  const kw = term.keyword.trim().toLowerCase();
+  const byName = term.targets.includes("recipientName"), byAddress = term.targets.includes("recipientAddress");
+  const hit = rooms.filter(r => (byName && (r.label.toLowerCase().includes(kw) || r.originalName.toLowerCase().includes(kw)))
+    || (byAddress && (r.address || "").toLowerCase().includes(kw)));
+  if (hit.some(r => !r.address)) return null;
+  const addresses = [...new Set(hit.map(r => clean(r.address || "").toLowerCase()).filter(Boolean))];
+  return addresses.length > MAX_ROOM_ADDRESSES ? null : addresses;
+};
+export function extraKeywordTerm(term: KeywordQueryTerm, rooms: readonly KeywordQueryRoom[]): string {
+  const k = clean(term.keyword);
+  if (!k) return "";
+  const t = term.targets;
+  if (term.mode === "not_contains") {
+    return headsOf((Object.keys(FIELD_HEADS) as FieldTarget[]).filter(f => t.includes(f)), k).map(h => `-${h}`).join(" ");
+  }
+  const parts: string[] = [];
+  if (t.includes("body")) parts.push(`"${k}"`, k);
+  parts.push(...containsHeadsOf((Object.keys(FIELD_HEADS) as FieldTarget[]).filter(f => t.includes(f)).flatMap(f => FIELD_HEADS[f]), k));
+  if (t.includes("recipientName") || t.includes("recipientAddress")) {
+    const addresses = roomAddressesOf(term, rooms);
+    if (!addresses) return "";
+    parts.push(...containsHeadsOf(ROOM_HEADS, k), ...addresses.flatMap(a => ROOM_HEADS.map(h => `${h}:("${a}")`)));
+  }
+  const uniq = [...new Set(parts)];
+  return uniq.length === 0 ? "" : uniq.length === 1 ? uniq[0] : `(${uniq.join(" OR ")})`;
+}
+// 語ごとの式を空白（AND）でつなぐ。上限を超える語は入れない（入れなければ広く取り込むだけで、落とさない）
+export function extraKeywordsQuery(terms: readonly KeywordQueryTerm[] | undefined, rooms: readonly KeywordQueryRoom[]): string {
+  const out: string[] = [];
+  let len = 0;
+  for (const term of terms || []) {
+    const q = extraKeywordTerm(term, rooms);
+    if (!q || len + q.length + 1 > MAX_EXTRA_KEYWORD_QUERY) continue;
+    out.push(q);
+    len += q.length + 1;
+  }
+  return out.join(" ");
+}
+
 export type ServerSearchPlan = {
   // Gmail 本体へ探しにいくか（語・印・詳細条件があるか、場所を初期値から変えた。ボタンを押せるかは SearchModal の canSearch）
   enabled: boolean;

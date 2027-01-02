@@ -40,6 +40,8 @@ describe("条件 → Gmail の検索式", () => {
     expect(conditionSetToQuery({ isCalendarInvite: true, fromDomain: "Example.com" })).toBe("from:(example.com) filename:ics");
     expect(conditionSetToQuery({ keywordSearch: { keyword: "請求", targets: ["subject", "body"], mode: "contains" } })).toBe('(subject:("請求") OR "請求")');
     expect(conditionSetToQuery({ keywordSearch: { keyword: "請求", targets: ["to", "attachmentName"], mode: "not_contains" } })).toBe('-to:("請求") -filename:("請求")');
+    // 2つ目からのキーワード（タブの条件の＋。2027-01-02）も AND で入れる
+    expect(conditionSetToQuery({ keywordSearch: { keyword: "請求", targets: ["subject"], mode: "contains" }, extraKeywords: [{ keyword: "広告", targets: ["subject"], mode: "not_contains" }] })).toBe('subject:("請求") -subject:("広告")');
   });
   it("表せない条件（返信・転送・形式・リンク・グループ宛て・宛先の人数・メーリングリスト経由・宛先の役割・相対の期間・壊れた日付）・空の条件・壊れたアドレスは変換しない", () => {
     expect(unsupportedConditions({ isReply: true, isForward: false, format: "html", hasLink: true, isGroup: false, recipientCount: { min: 2 }, isMailingList: true, recipientRoles: ["cc"], datePreset: "7d", dateRange: { from: "2026/01/01" } }))

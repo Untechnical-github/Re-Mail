@@ -38,4 +38,11 @@ describe("フィルターとタブの条件（OR）", () => {
     expect(tab).toContain("setOpen(sets.length)");
     expect(filter).toContain("setOpenPart(parts.length)");
   });
+  it("タブ：キーワードの＋（検索・フィルターと同じ AddPillButton）は含む／含まないの下、アドレスの上（2027-01-02）", () => {
+    const form = editor.slice(editor.indexOf("export function TabConditionForm"));
+    const plus = form.indexOf('<AddPillButton label="キーワードを追加"');
+    expect(plus).toBeGreaterThan(form.indexOf("<SearchKeywordBlock "));
+    expect(form.indexOf('label="アドレス"')).toBeGreaterThan(plus);
+    expect(form).toContain("disabled={!canAdd}");
+  });
 });

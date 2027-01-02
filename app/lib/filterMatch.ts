@@ -103,6 +103,8 @@ export type ConditionSet = {
   textRules?: TextRule[];
   // 検索画面と同じキーワード（textRules とは別。タブの条件で使う）
   keywordSearch?: KeywordSearch;
+  // 2つ目からのキーワード（タブの条件の＋。2027-01-02。すべてに当てはまる AND。無い古い保存は1つだけ）
+  extraKeywords?: KeywordSearch[];
   dateRange?: { from?: string; to?: string };
   hasAttachment?: boolean;
   isReply?: boolean;
@@ -232,6 +234,10 @@ function matchesTextRule(email: MatchableEmail, rule: TextRule, isSent: boolean,
   return rule.mode === "not_contains" ? !contains : contains;
 }
 
+// 条件セットのキーワード（1つ目と2つ目から。語の無い欄は画面の入力から作るときに落とす）
+export const keywordSearchesOf = (set: Pick<ConditionSet, "keywordSearch" | "extraKeywords">): KeywordSearch[] =>
+  [...(set.keywordSearch ? [set.keywordSearch] : []), ...(Array.isArray(set.extraKeywords) ? set.extraKeywords : [])];
+
 function matchesKeywordSearch(email: MatchableEmail, k: KeywordSearch, isSent: boolean, direction: DateDirection | undefined): boolean {
   if (typeof k?.keyword !== "string" || !k.keyword) return false;
   const picked = Array.isArray(k.targets) ? KEYWORD_TARGETS.filter(t => k.targets.includes(t)) : [];
@@ -253,7 +259,7 @@ function matchesConditionSet(email: MatchableEmail, set: ConditionSet, isSent: b
     if (!set.textRules.every(rule => matchesTextRule(email, rule, isSent, set.direction))) return false;
   }
 
-  if (set.keywordSearch && !matchesKeywordSearch(email, set.keywordSearch, isSent, set.direction)) return false;
+  if (!keywordSearchesOf(set).every(k => matchesKeywordSearch(email, k, isSent, set.direction))) return false;
 
   if (set.dateRange) {
     const { from, to } = set.dateRange;
@@ -443,7 +449,7 @@ export function criteriaNeedsContent(criteria: FilterCriteria): boolean {
     return getConditionSets(criteria).some(set => !set || typeof set !== "object"
       || set.hasAttachment !== undefined || set.isReply !== undefined || set.isForward !== undefined || set.format !== undefined
       || set.attachmentType !== undefined || !!set.attachmentTypes?.length || !!set.attachmentName || set.isCalendarInvite !== undefined || set.hasLink !== undefined
-      || (!!set.keywordSearch && (!Array.isArray(set.keywordSearch.targets) || set.keywordSearch.targets.length === 0 || set.keywordSearch.targets.some(t => t === "body" || t === "attachmentName")))
+      || keywordSearchesOf(set).some(k => !k || !Array.isArray(k.targets) || k.targets.length === 0 || k.targets.some(t => t === "body" || t === "attachmentName"))
       || (Array.isArray(set.textRules) && set.textRules.some(r => !r || (r.field !== "from" && r.field !== "to" && r.field !== "recipientName" && r.field !== "recipientAddress" && r.field !== "subject"))));
   } catch {
     return true;
