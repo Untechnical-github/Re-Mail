@@ -152,6 +152,48 @@ export function conditionSetToQuery(set: ConditionSet, ownAddresses: string[] = 
   return q.length <= QUERY_MAX ? q : null;
 }
 
+// フィルターの条件1つ（条件セット＋受け取ったアドレス）。複数の条件は OR（どれか1つに当てはまれば実行する。2027-01-02 本人指示）
+export type FilterConditionPart = { set: ConditionSet; ownAddresses: string[] };
+export const MAX_FILTER_CONDITIONS = 10;
+const isEmptyPart = (p: FilterConditionPart) => Object.keys(p.set).length === 0 && p.ownAddresses.length === 0;
+// 条件ごとの検索式を括弧でくくり OR でつないだ1つの検索式にする（空の条件は含めない。条件が1つなら括弧を付けず今までと同じ形）。
+// 表せない条件がある・条件が無い・長すぎる・多すぎるときは null
+export function conditionPartsToQuery(parts: readonly FilterConditionPart[]): string | null {
+  const filled = parts.filter(p => !isEmptyPart(p));
+  if (filled.length === 0 || filled.length > MAX_FILTER_CONDITIONS) return null;
+  const qs = filled.map(p => conditionSetToQuery(p.set, p.ownAddresses));
+  if (qs.some(q => !q)) return null;
+  if (qs.length === 1) return qs[0];
+  const q = qs.map(x => `(${x})`).join(" OR ");
+  return q.length <= QUERY_MAX ? q : null;
+}
+// 「(式1) OR (式2) …」の形の検索式を、括弧の中の式に分ける（引用符の中の括弧は数えない）。その形でなければ null
+export function splitOrGroups(q: string): string[] | null {
+  if (q.length > QUERY_MAX) return null;
+  const groups: string[] = [];
+  let i = 0;
+  for (;;) {
+    if (q[i] !== "(") return null;
+    let depth = 0;
+    let quoted = false;
+    let j = i;
+    for (; j < q.length; j++) {
+      const ch = q[j];
+      if (quoted) { if (ch === '"') quoted = false; continue; }
+      if (ch === '"') quoted = true;
+      else if (ch === "(") depth++;
+      else if (ch === ")" && --depth === 0) break;
+    }
+    if (j >= q.length) return null;
+    groups.push(q.slice(i + 1, j));
+    i = j + 1;
+    if (i === q.length) break;
+    if (q.slice(i, i + 4) !== " OR ") return null;
+    i += 4;
+  }
+  return groups.length >= 2 && groups.length <= MAX_FILTER_CONDITIONS ? groups : null;
+}
+
 // 実行 → Gmail のラベルの付け外し。移動先が使えないときは null
 export function actionToGmail(action: FilterRunAction, destination?: string): GmailFilterAction | null {
   switch (action) {
@@ -446,6 +488,26 @@ export function parseGmailFilter(f: Pick<GmailFilter, "criteria">): ParsedGmailF
   return { set, ownAddresses: own, extras };
 }
 
+// 条件が複数（OR）のものも含めて、条件ごとに読む（Re:Mail が作る「(式1) OR (式2)」の形。条件が1つなら parseGmailFilter と同じ）。
+// 読めないものは null（Gmail の形式で編集する）
+export type ParsedGmailFilterParts = { parts: FilterConditionPart[]; extras: FilterExtras };
+export function parseGmailFilterParts(f: Pick<GmailFilter, "criteria">): ParsedGmailFilterParts | null {
+  const one = parseGmailFilter(f);
+  if (one) return { parts: [{ set: one.set, ownAddresses: one.ownAddresses }], extras: one.extras };
+  const c = f.criteria || {};
+  const extras = criteriaExtras(c);
+  if (!extras || c.from || c.to || c.subject || c.negatedQuery || c.hasAttachment || !c.query) return null;
+  const groups = splitOrGroups(c.query);
+  if (!groups) return null;
+  const parts: FilterConditionPart[] = [];
+  for (const g of groups) {
+    const p = parseGmailFilter({ criteria: { query: g } });
+    if (!p) return null;
+    parts.push({ set: p.set, ownAddresses: p.ownAddresses });
+  }
+  return { parts, extras };
+}
+
 function describeSize(c: GmailFilterCriteria): string {
   if (typeof c.size !== "number") return "";
   const { value, unit } = bytesToSize(c.size);
@@ -474,7 +536,8 @@ export function criteriaSearchQuery(c: GmailFilterCriteria): string | null {
   const parts: string[] = [];
   const wrap = (op: string, v?: string) => { const k = v?.trim(); if (k) parts.push(`${op}:(${k})`); };
   wrap("from", c.from); wrap("to", c.to); wrap("subject", c.subject);
-  if (c.query?.trim()) parts.push(c.query.trim());
+  // 条件が複数（OR）の式は括弧でくくってほかの条件と AND にする
+  if (c.query?.trim()) parts.push(splitOrGroups(c.query.trim()) ? `(${c.query.trim()})` : c.query.trim());
   if (c.negatedQuery?.trim()) parts.push(`-(${c.negatedQuery.trim()})`);
   if (c.hasAttachment === true) parts.push("has:attachment");
   else if (c.hasAttachment === false) parts.push("-has:attachment");

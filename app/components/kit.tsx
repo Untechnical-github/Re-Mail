@@ -832,8 +832,8 @@ export function RowIcon({ name }: { name: RowIconName; color?: RowIconColor }) {
 
 // 行の右端の印（2026-12-18 本人指示で統一）：同じモーダルの中で画面が進むときは ＞、新たにモーダルが表示されるときは ∨
 const Chevron = () => <svg aria-hidden="true" viewBox="0 0 16 16" className="w-4 h-4 flex-shrink-0 text-faint" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3l5 5-5 5" /></svg>;
-// 開閉できる見出し（フィルターの条件・アクション、タブの条件セットの追加。設定画面の行のような、丸いアイコン・見出し・∨／∧。閉じても中身は保持する。
-// 2026-12-17 に FilterTool で作り、2026-12-22 本人指示でタブの条件セットの追加にも使うため kit へ移した）
+// 開閉できる見出し（フィルターの条件・アクション。設定画面の行のような、丸いアイコン・見出し・∨／∧。閉じても中身は保持する。
+// 2026-12-17 に FilterTool で作り、2026-12-22 に kit へ移した）
 export function CollapsibleSection({ title, icon, color, open, onToggle, disabled, className, children }: {
   title: string; icon: RowIconName; color: RowIconColor; open: boolean; onToggle: () => void; disabled?: boolean; className?: string; children: ReactNode;
 }) {
@@ -847,6 +847,41 @@ export function CollapsibleSection({ title, icon, color, open, onToggle, disable
         <ChevronDown open={open} />
       </button>
       <div className={open ? "space-y-4 px-4 pb-4 pt-1 border-t border-line" : "hidden"}>{children}</div>
+    </div>
+  );
+}
+// 追加の＋ボタン（入力欄と同じ大きさの横長の丸、＋は中央。フィルターのキーワード・条件、タブの条件で共通。2027-01-02 本人指示で共通部品に）
+export function AddPillButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick}
+      className="w-full min-h-12 rounded-full bg-sunken text-fg-2 flex items-center justify-center transition hover:bg-hover disabled:opacity-40 disabled:pointer-events-none">
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+    </button>
+  );
+}
+// 条件の一覧（OR。フィルターとタブの条件で共通。2027-01-02 本人指示）。条件ごとに開閉し、同時に開くのは1つだけ（open）。
+// 見出しは条件の要約（2つ目からは「または」）、右に削除（onDelete があるとき）。閉じても中身は保持する
+export function ConditionList({ titles, open, onOpen, onDelete, render }: {
+  titles: string[]; open: number | null; onOpen: (i: number | null) => void; onDelete?: (i: number) => void; render: (i: number) => ReactNode;
+}) {
+  return (
+    <div className="space-y-2">
+      {titles.map((title, i) => (
+        <div key={i} className={cx(ROW_CARD, "overflow-hidden")}>
+          <div className="flex items-center">
+            <button type="button" aria-expanded={open === i} onClick={() => onOpen(open === i ? null : i)} className={cx(ROW_BODY, ROW_PRESS, "flex-1 min-w-0")}>
+              <RowText title={title} desc={i > 0 ? "または" : undefined} />
+              <ChevronDown open={open === i} />
+            </button>
+            {onDelete && (
+              <IconButton label="この条件を削除" onClick={() => onDelete(i)} className="mr-2 flex-shrink-0">
+                <TrashIcon className={ACTION_BAR_ICON} />
+              </IconButton>
+            )}
+          </div>
+          {open === i && <div className="space-y-4 px-4 pb-4 pt-1 border-t border-line">{render(i)}</div>}
+        </div>
+      ))}
     </div>
   );
 }

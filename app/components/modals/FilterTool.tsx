@@ -1,5 +1,5 @@
 import { useState, useEffect, useContext } from "react";
-import { Button, CHOICE_HIT, CHOICE_TEXT, choiceRowBoxClass, choiceRowClass, useChoiceMarks, Checkbox, CheckList, CollapsibleSection, DatePicker, RadioMark, FIELD_BOX, FIELD_BOX_INPUT, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, ToggleCard, ToggleRow } from "../kit";
+import { AddPillButton, Button, CHOICE_HIT, CHOICE_TEXT, choiceRowBoxClass, choiceRowClass, useChoiceMarks, Checkbox, CheckList, CollapsibleSection, ConditionList, DatePicker, RadioMark, FIELD_BOX, FIELD_BOX_INPUT, FIELD_INPUT, FIELD_SHAPE, PickField, RadioGroup, Select, SheetFooter, SheetHeader, SheetNavContext, SubSheet, ToggleCard, ToggleRow } from "../kit";
 import { ACTION_BAR_ICON, EditIcon, TrashIcon } from "../ui";
 import { SELECTABLE_TEXT_FIELDS, missingOwnAddresses, type ConditionSet, type MailCategory, type TextField, type TextRule } from "../../lib/filterMatch";
 import { ATTACHMENT_KINDS, ATTACHMENT_KIND_LABELS, MAIL_CATEGORIES, MAIL_CATEGORY_LABELS } from "../../lib/advancedConditions";
@@ -9,14 +9,14 @@ import type { MailAppHook } from "../../hooks/useMailApp";
 import { FilterAccessNotice, LabelDot } from "./shared";
 import { DeleteConfirmModal } from "./ConfirmModals";
 import { cleanLabelName, selectableLabels } from "../../lib/gmailLabels";
-import { conditionSetLabel, TEXT_FIELD_LABELS } from "../../lib/filterSummary";
+import { filterConditionLabel, TEXT_FIELD_LABELS } from "../../lib/filterSummary";
 import { canAddKeywordRule } from "../../lib/filterEditor";
 import { pickSummary } from "../../lib/searchPick";
 import { filterMatchesKeyword } from "../../lib/filterSearch";
 import {
-  CATEGORY_NAMES, FILTER_CATEGORIES, actionsToGmail, canChooseUnread, bytesToSize, chatArchiveOf, conditionSetToQuery, criteriaExtras, describeFilterSize, describeGmailAction, describeGmailCriteria,
-  extrasToCriteria, filtersReadable, gmailToActions, canApplyToExistingMail, parseGmailFilter, sanitizeRawCriteria, sizeToBytes,
-  type FilterActions, type FilterCategory, type FilterExtras, type GmailFilter, type GmailFilterCriteria, type NewGmailFilter, type SizeUnit,
+  CATEGORY_NAMES, FILTER_CATEGORIES, actionsToGmail, canChooseUnread, bytesToSize, chatArchiveOf, conditionPartsToQuery, criteriaExtras, describeFilterSize, describeGmailAction, describeGmailCriteria,
+  extrasToCriteria, filtersReadable, gmailToActions, canApplyToExistingMail, parseGmailFilterParts, sanitizeRawCriteria, sizeToBytes, MAX_FILTER_CONDITIONS,
+  type FilterActions, type FilterCategory, type FilterConditionPart, type FilterExtras, type GmailFilter, type GmailFilterCriteria, type NewGmailFilter, type SizeUnit,
 } from "../../lib/gmailFilters";
 
 type ThreeWay = "any" | "yes" | "no";
@@ -30,6 +30,31 @@ const FILTER_TEXT_FIELDS: readonly TextField[] = [...SELECTABLE_TEXT_FIELDS, "at
 const toThree = (v: boolean | undefined): ThreeWay => (v === undefined ? "any" : v ? "yes" : "no");
 const fromThree = (v: ThreeWay): boolean | undefined => (v === "any" ? undefined : v === "yes");
 const DIRECTIONS = ["received", "sent"] as const;
+// 条件1つの入力中の値（キーワード・添付・未読のほかの条件〔方向・期間・添付の種類・スター・重要・カテゴリ〕と、受け取ったアドレス。空＝全アドレス。README §7.7）。
+// 複数の条件は OR（2027-01-02 本人指示）
+type PartDraft = { more: ConditionSet; textRules: TextRule[]; attachment: ThreeWay; unread: ThreeWay; own: string[] };
+const emptyPart = (): PartDraft => ({ more: {}, textRules: [emptyRule()], attachment: "any", unread: "any", own: [] });
+const partFromCondition = ({ set, ownAddresses }: FilterConditionPart): PartDraft => {
+  const { textRules: rules, hasAttachment, isUnread, ...more } = set;
+  return {
+    more,
+    textRules: rules && rules.length > 0 ? rules.map(r => ({ ...r })) : [emptyRule()],
+    // 添付の種類は「あり」の下に出す（filename: だけのフィルターも、あり として開く）
+    attachment: hasAttachment === undefined ? (more.attachmentTypes ? "yes" : "any") : hasAttachment ? "yes" : "no",
+    unread: isUnread === undefined ? "any" : isUnread ? "yes" : "no",
+    own: [...ownAddresses],
+  };
+};
+const partToCondition = (d: PartDraft): FilterConditionPart => {
+  const s: ConditionSet = { ...d.more };
+  if (d.attachment !== "yes") delete s.attachmentTypes;
+  const validRules = d.textRules.filter(r => r.keyword.trim().length > 0);
+  if (validRules.length > 0) s.textRules = validRules;
+  if (d.attachment !== "any") s.hasAttachment = d.attachment === "yes";
+  if (d.unread !== "any") s.isUnread = d.unread === "yes";
+  return { set: s, ownAddresses: d.own };
+};
+const isEmptyCondition = (c: FilterConditionPart) => Object.keys(c.set).length === 0 && c.ownAddresses.length === 0;
 
 // 編集・削除のボタン（一覧の文字ボタンの代わり。2026-12-16。アイコンはアクションバーの名前変更・削除と同じ ui.tsx の EditIcon・TrashIcon・大きさ。2026-12-19）
 const SearchIcon = () => (
@@ -44,13 +69,12 @@ export function IconAction({ label, onClick, children }: { label: string; onClic
   );
 }
 
-// サイズ・Google Chatを除外するの入力（条件セットとは別に、フィルター全体にかかる。Gmail の形式でも同じ部品）
+// サイズ・Google Chatを除外するの入力（条件とは別に、フィルター全体にかかる。Gmail の形式でも同じ部品）
 function SizeAndChatsFields({ size, onSize, excludeChats, onExcludeChats }: { size: SizeInput; onSize: (s: SizeInput) => void; excludeChats: boolean; onExcludeChats: (v: boolean) => void }) {
   const invalid = !!size.value.trim() && sizeInputBytes(size) === null;
   return (
     <div className="space-y-4">
       <div>
-        <div className="text-xs font-bold text-muted mb-1">サイズ</div>
         <div className="flex gap-1.5 items-center">
           <Select label="サイズの条件" className="w-36" value={size.comparison} onChange={(v) => onSize({ ...size, comparison: v })}
             options={[{ value: "larger", label: "より大きい" }, { value: "smaller", label: "より小さい" }]} />
@@ -80,26 +104,27 @@ function ThreeWayPick({ label, value, onChange, yesLabel, noLabel }: { label: st
 function gmailFilterName(f: GmailFilter): string {
   const archive = chatArchiveOf(f);
   if (archive) return `チャットのアーカイブ：${archive.addresses.join("、")}`;
-  const parsed = parseGmailFilter(f);
+  const parsed = parseGmailFilterParts(f);
   if (!parsed) return describeGmailCriteria(f.criteria || {});
-  const label = conditionSetLabel(parsed.set);
+  // 複数の条件（OR）は「または」でつなぐ
+  const label = parsed.parts.map(p => filterConditionLabel(p.set, p.ownAddresses)).filter(Boolean).join(" または ");
   const size = f.criteria?.size !== undefined ? `サイズ${describeFilterSize(f.criteria)}` : "";
-  return [label, ...parsed.ownAddresses.map(a => `受け取り:${a}`), size, f.criteria?.excludeChats ? "Google Chatを除外する" : ""].filter(Boolean).join("・") || "条件なし";
+  return [label, size, f.criteria?.excludeChats ? "Google Chatを除外する" : ""].filter(Boolean).join("・") || "条件なし";
 }
 
 // フィルターツール（README §14.8）：Gmail のフィルター（users.settings.filters）を一覧・作成・編集・削除する。フィルターの保存先は Gmail だけで、
 // 実行も Gmail だけが行う（Re:Mail 独自の保存・自動適用は 2026-12-13 に廃止）。Gmail で作ったフィルターも同じ一覧に出る。
 // 条件は Gmail で表せるもの（差出人・宛先・件名・本文・添付ファイル名の語〔含む／含まない〕・受け取ったアドレス・方向・期間・添付と添付の種類・未読・スター・重要・
 // カテゴリ、フィルター全体のサイズ・Google Chatを除外する。2026-12-31 に Gmail の検索式の演算子で見直した。gmailFilters.ts の unsupportedConditions）。
-// 表せない条件（返信・転送・形式・リンク・宛先の役割・人数など）は出さない。条件セットは1つだけ
-// （OR追加は2026-12-17に廃止）。条件の画面で読めない Gmail のフィルター（任意の検索式など）は「Gmail の形式」（純正の作成画面と同じ欄）で編集する。
+// 表せない条件（返信・転送・形式・リンク・宛先の役割・人数など）は出さない。条件は＋で複数足せ、どれか1つに当てはまれば実行する（OR。2027-01-02 本人指示。
+// 条件ごとの検索式を括弧でくくり OR でつないだ1つのフィルターにする。サイズ・Google Chatを除外するはフィルター全体）。条件の画面で読めない Gmail のフィルター（任意の検索式など）は「Gmail の形式」（純正の作成画面と同じ欄）で編集する。
 // 実行は複数まとめて選べる（アーカイブ・既読・スター・ラベル・削除・迷惑メールにしない・重要マーク・カテゴリ）。転送は廃止（2026-12-17。転送先を Re:Mail で追加できないため）。
 // 転送・テンプレート送信など Re:Mail で設定できない実行を含むフィルターは編集ボタンを出さない（削除だけできる）。編集は削除＋作り直し（Gmail に更新が無いため）。
 // 既存のメールにも実行するかは、アクションの下のトグルで選ぶ（迷惑メールにしないだけのときはグレーアウト。2026-12-18）。
 // 条件と実行する処理はそれぞれ開閉できる見出しにし、追加・編集モーダルの×・←はこのモーダルだけを閉じる。アーカイブと削除は両方選べない。
 // 入口は設定のアカウントごとの画面の「フィルター」だけ（2026-12-16 に共通側から移動）。一覧はそのアカウントのフィルターだけを出す（アカウントのタブは廃止）。
 // 編集と新規追加は新しいモーダルを開き、検索画面と同じUI（キーワードの欄と∨[対象]・∨[含む／含まない]、その下にアドレスなどの∨）で条件を設定する（2026-12-16。
-// Gmail で設定できない要素は出さない）。キーワードとアドレスの間の＋（入力欄と同じ大きさ）は、前の入力欄に入力があるときだけ押せ、キーワードの欄をもう1つ増やす。
+// Gmail で設定できない要素は出さない）。キーワードとアドレスの間の＋（入力欄と同じ大きさ。kit の AddPillButton）は、前の入力欄に入力があるときだけ押せ、キーワードの欄をもう1つ増やす。
 // 削除はほかのモーダルと共通の削除確認モーダル（ConfirmModals.tsx の DeleteConfirmModal）
 export type FilterNav = { push: (step: FilterStep) => void; replace: (step: FilterStep) => void; back: () => void; backToList: () => void };
 export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHook; account: string; steps: FilterStep[]; nav: FilterNav }) {
@@ -133,43 +158,25 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  // キーワード・添付・未読のほかの条件（方向・期間・添付の種類・スター・重要・カテゴリ）
-  const [draftMore, setDraftMore] = useState<ConditionSet>({});
-  const [textRules, setTextRules] = useState<TextRule[]>([emptyRule()]);
-  const [attachmentChoice, setAttachmentChoice] = useState<ThreeWay>("any");
-  // 未読（yes）か既読（no）か。問わないなら any
-  const [unreadChoice, setUnreadChoice] = useState<ThreeWay>("any");
+  // 条件（OR）の入力中の値と、開いている条件（同時に開くのは1つだけ。null は全部閉じている）
+  const [parts, setParts] = useState<PartDraft[]>([emptyPart()]);
+  const [openPart, setOpenPart] = useState<number | null>(0);
 
   // このフィルターのアカウント。Gmail のフィルターはアカウントごと
   const [filterAccountEmail, setFilterAccountEmail] = useState("");
-  // 受け取ったアドレスの条件（そのアカウントの自分のアドレスから複数選ぶ。空＝全アドレス。README §7.7）
-  const [ownAddrFilter, setOwnAddrFilter] = useState<string[]>([]);
-
-  const clearDraft = () => {
-    setDraftMore({});
-    setTextRules([emptyRule()]);
-    setAttachmentChoice("any"); setUnreadChoice("any");
+  const conditions = parts.map(partToCondition);
+  // ＋は上限まで、空の条件が無いときだけ押せる（＋は開いている条件を閉じて新しい条件を開く）
+  const canAddPart = parts.length < MAX_FILTER_CONDITIONS && !conditions.some(isEmptyCondition);
+  const addPart = () => {
+    if (!canAddPart) return;
+    setParts([...parts, emptyPart()]);
+    setOpenPart(parts.length);
   };
-
-  const loadDraftFromSet = (set: ConditionSet) => {
-    const { textRules: rules, hasAttachment, isUnread, ...more } = set;
-    setDraftMore(more);
-    setTextRules(rules && rules.length > 0 ? rules.map(r => ({ ...r })) : [emptyRule()]);
-    // 添付の種類は「あり」の下に出す（filename: だけのフィルターも、あり として開く）
-    setAttachmentChoice(hasAttachment === undefined ? (more.attachmentTypes ? "yes" : "any") : hasAttachment ? "yes" : "no");
-    setUnreadChoice(isUnread === undefined ? "any" : isUnread ? "yes" : "no");
+  const removePart = (i: number) => {
+    setParts(parts.filter((_, j) => j !== i));
+    setOpenPart(openPart === null || openPart === i ? null : openPart > i ? openPart - 1 : openPart);
   };
-
-  const draftToConditionSet = (): ConditionSet => {
-    const s: ConditionSet = { ...draftMore };
-    if (attachmentChoice !== "yes") delete s.attachmentTypes;
-    const validRules = textRules.filter(r => r.keyword.trim().length > 0);
-    if (validRules.length > 0) s.textRules = validRules;
-    if (attachmentChoice !== "any") s.hasAttachment = attachmentChoice === "yes";
-    if (unreadChoice !== "any") s.isUnread = unreadChoice === "yes";
-    return s;
-  };
-  const draftSet = draftToConditionSet();
+  const patchPart = (i: number, f: (p: PartDraft) => Partial<PartDraft>) => setParts(ps => ps.map((p, j) => (j === i ? { ...p, ...f(p) } : p)));
 
   const resetBuilderFields = () => {
     setActions({});
@@ -184,9 +191,9 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     setApplyExisting(false);
     setSavePhase(null);
     setSaveError(null);
-    clearDraft();
+    setParts([emptyPart()]);
+    setOpenPart(0);
     setFilterAccountEmail("");
-    setOwnAddrFilter([]);
   };
 
   // 「受け取ったアドレス」の選択肢にエイリアス（sendAs）を含めるため、開いたとき・対象のアカウントを切り替えたときに、
@@ -220,10 +227,11 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     setEditing({ account, filter: f });
     setFilterAccountEmail(account);
     setActions(run);
-    const parsed = parseGmailFilter(f);
+    const parsed = parseGmailFilterParts(f);
     if (parsed) {
-      loadDraftFromSet(parsed.set);
-      setOwnAddrFilter(parsed.ownAddresses);
+      // 条件ごとに読み戻す（条件が1つなら開いておく）
+      setParts(parsed.parts.map(partFromCondition));
+      setOpenPart(parsed.parts.length === 1 ? 0 : null);
       loadExtras(parsed.extras);
     } else {
       const c = f.criteria || {};
@@ -234,9 +242,9 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     setEditorOpen(true);
   };
 
-  // 保存する Gmail のフィルター（1つだけ）。空の条件なら作らない
+  // 保存する Gmail のフィルター（1つだけ。複数の条件は括弧でくくって OR でつなぐ）。空の条件は含めず、全部空なら作らない
   const gmailAction = actionsToGmail(actions);
-  const query = conditionSetToQuery(draftSet, ownAddrFilter);
+  const query = conditionPartsToQuery(conditions);
   const sizeBytes = sizeInputBytes(sizeInput);
   const sizeInvalid = !!sizeInput.value.trim() && sizeBytes === null;
   const extrasCriteria = extrasToCriteria({ ...(sizeBytes ? { size: { comparison: sizeInput.comparison, bytes: sizeBytes } } : {}), excludeChats: !!excludeChats });
@@ -340,22 +348,86 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
     );
     // 以前の条件の項目（相手の名前・アドレス）のまま開いた語は、その項目も選べるようにしておく（読めなくしない）
     const fieldOptions = (current: TextField): TextField[] => (FILTER_TEXT_FIELDS.includes(current) ? [...FILTER_TEXT_FIELDS] : [...FILTER_TEXT_FIELDS, current]);
-    const setMore = <K extends keyof ConditionSet>(k: K, v: ConditionSet[K] | undefined) => setDraftMore(prev => {
-      const next = { ...prev };
-      if (v === undefined) delete next[k]; else next[k] = v;
-      return next;
-    });
-    const updateRule = (i: number, u: Partial<TextRule>) => setTextRules(rules => rules.map((r, j) => (j === i ? { ...r, ...u } : r)));
-    // 受け取ったアドレス（検索の「アドレス」と同じ∨。全部選んだら条件にしない＝全アドレス）
     const known = app.actions.ownAddressesFor(account);
-    const missing = missingOwnAddresses({ ownAddresses: ownAddrFilter }, known);
-    const addressOptions = [...known, ...missing];
-    const addrPick: string[] | null = ownAddrFilter.length === 0 ? null : ownAddrFilter;
-    const toggleAddress = (addr: string) => {
-      const picked = addrPick ?? addressOptions;
-      const next = picked.includes(addr) ? picked.filter(a => a !== addr) : [...picked, addr];
-      if (next.length === 0) return;
-      setOwnAddrFilter(next.length === addressOptions.length ? [] : next);
+    // 条件1つの入力欄（検索画面と同じUI）
+    const renderPart = (i: number) => {
+      const d = parts[i];
+      const setMore = <K extends keyof ConditionSet>(k: K, v: ConditionSet[K] | undefined) => patchPart(i, p => {
+        const next = { ...p.more };
+        if (v === undefined) delete next[k]; else next[k] = v;
+        return { more: next };
+      });
+      const setTextRules = (f: (rules: TextRule[]) => TextRule[]) => patchPart(i, p => ({ textRules: f(p.textRules) }));
+      const updateRule = (k: number, u: Partial<TextRule>) => setTextRules(rules => rules.map((r, j) => (j === k ? { ...r, ...u } : r)));
+      // 受け取ったアドレス（検索の「アドレス」と同じ∨。全部選んだら条件にしない＝全アドレス）
+      const missing = missingOwnAddresses({ ownAddresses: d.own }, known);
+      const addressOptions = [...known, ...missing];
+      const addrPick: string[] | null = d.own.length === 0 ? null : d.own;
+      const toggleAddress = (addr: string) => {
+        const picked = addrPick ?? addressOptions;
+        const next = picked.includes(addr) ? picked.filter(a => a !== addr) : [...picked, addr];
+        if (next.length === 0) return;
+        patchPart(i, () => ({ own: next.length === addressOptions.length ? [] : next }));
+      };
+      return (
+        <>
+          {/* キーワード（検索画面と同じ：見出しの下に欄、その下に∨の行［対象］・［含む／含まない］） */}
+          {d.textRules.map((rule, k) => (
+            <div key={k}>
+              <div className="flex items-center gap-2">
+                <input type="text" value={rule.keyword} maxLength={200} onChange={(e) => updateRule(k, { keyword: e.target.value })}
+                  placeholder="キーワード" aria-label="キーワード" className={`${FIELD_INPUT} flex-1`} />
+                {d.textRules.length > 1 && (
+                  <IconAction label="このキーワードを削除" onClick={() => setTextRules(rules => rules.filter((_, j) => j !== k))}>
+                    <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 5l10 10M15 5L5 15" /></svg>
+                  </IconAction>
+                )}
+              </div>
+              <div className="mt-4 space-y-4">
+                <PickField label="対象" value={TEXT_FIELD_LABELS[rule.field]}>
+                  {(close) => <RadioGroup label="対象" value={rule.field} options={fieldOptions(rule.field).map(f => ({ value: f, label: TEXT_FIELD_LABELS[f] }))}
+                    onChange={(f) => { updateRule(k, { field: f }); close(); }} />}
+                </PickField>
+                <PickField label="含む／含まない" value={rule.mode === "contains" ? "含む" : "含まない"}>
+                  {(close) => <RadioGroup label="含む／含まない" value={rule.mode} options={[{ value: "contains" as const, label: "含む" }, { value: "not_contains" as const, label: "含まない" }]}
+                    onChange={(m) => { updateRule(k, { mode: m }); close(); }} />}
+                </PickField>
+              </div>
+            </div>
+          ))}
+          {/* キーワードとアドレスの間の＋（入力欄と同じ大きさ。前の入力欄に入力があるときだけ押せる） */}
+          <AddPillButton label="キーワードを追加" disabled={!canAddKeywordRule(d.textRules)} onClick={() => setTextRules(rules => [...rules, emptyRule()])} />
+          <div className="border-t border-line" />
+          {/* アドレス（受け取ったアドレス。検索の「アドレス」と同じ∨。自分のアドレスが2つ以上あるか、もう指定してあるときだけ） */}
+          {(addressOptions.length >= 2 || d.own.length > 0) && (
+            <PickField label="アドレス" value={pickSummary(addrPick, addressOptions, a => a)} >
+              <CheckList label="アドレス" picked={addrPick ?? addressOptions} onToggle={toggleAddress}
+                options={addressOptions.map(a => ({ value: a, label: a }))} />
+            </PickField>
+          )}
+          {/* 方向・期間・添付の種類は検索画面と同じ部品・並び（Gmail の from:me・after: / before:・filename:） */}
+          <MultiPick label="方向" all={DIRECTIONS} labels={{ received: "受信", sent: "送信" }} current={d.more.direction ? [d.more.direction] : null}
+            onChange={(p) => setMore("direction", p && p.length === 1 ? p[0] : undefined)} />
+          <div>
+            <div className="grid grid-cols-2 gap-2">
+              <DatePicker label="開始日" value={d.more.dateRange?.from || ""} onChange={(v) => { const r = { ...d.more.dateRange, from: v || undefined }; setMore("dateRange", r.from || r.to ? r : undefined); }} />
+              <DatePicker label="終了日" value={d.more.dateRange?.to || ""} onChange={(v) => { const r = { ...d.more.dateRange, to: v || undefined }; setMore("dateRange", r.from || r.to ? r : undefined); }} />
+            </div>
+          </div>
+          <ThreeWayPick label="未読・既読" value={d.unread} onChange={(v) => patchPart(i, () => ({ unread: v }))} yesLabel="未読" noLabel="既読" />
+          <ThreeWayPick label="添付ファイル" value={d.attachment} onChange={(v) => patchPart(i, () => ({ attachment: v }))} yesLabel="あり" noLabel="なし" />
+          {d.attachment === "yes" && (
+            <MultiPick label="添付の種類" all={ATTACHMENT_KINDS} labels={ATTACHMENT_KIND_LABELS} current={d.more.attachmentTypes?.length ? d.more.attachmentTypes : null}
+              onChange={(p) => setMore("attachmentTypes", p ?? undefined)} />
+          )}
+          <ThreeWayPick label="スター" value={toThree(d.more.isStarred)} onChange={(v) => setMore("isStarred", fromThree(v))} yesLabel="スター付き" noLabel="スターなし" />
+          <ThreeWayPick label="重要" value={toThree(d.more.isImportant)} onChange={(v) => setMore("isImportant", fromThree(v))} yesLabel="重要" noLabel="重要でない" />
+          <PickField label="カテゴリ" value={d.more.category ? MAIL_CATEGORY_LABELS[d.more.category] : "問わない"}>
+            {(close) => <RadioGroup label="カテゴリ" value={d.more.category ?? ""} onChange={(v) => { setMore("category", (v || undefined) as MailCategory | undefined); close(); }}
+              options={[{ value: "", label: "問わない" }, ...MAIL_CATEGORIES.map(c => ({ value: c, label: MAIL_CATEGORY_LABELS[c] }))]} />}
+          </PickField>
+        </>
+      );
     };
     const setRaw = (k: keyof GmailFilterCriteria, v: string) => setRawCriteria(prev => ({ ...prev, [k]: v }));
     const rawField = (k: "from" | "to" | "subject" | "query" | "negatedQuery", label: string) => (
@@ -384,65 +456,9 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
             </>
           ) : (
             <>
-              {/* キーワード（検索画面と同じ：見出しの下に欄、その下に∨の行［対象］・［含む／含まない］） */}
-              {textRules.map((rule, i) => (
-                <div key={i}>
-                  <div className="flex items-center gap-2">
-                    <input type="text" value={rule.keyword} maxLength={200} onChange={(e) => updateRule(i, { keyword: e.target.value })}
-                      placeholder="キーワード" aria-label="キーワード" className={`${FIELD_INPUT} flex-1`} />
-                    {textRules.length > 1 && (
-                      <IconAction label="このキーワードを削除" onClick={() => setTextRules(rules => rules.filter((_, j) => j !== i))}>
-                        <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 5l10 10M15 5L5 15" /></svg>
-                      </IconAction>
-                    )}
-                  </div>
-                  <div className="mt-4 space-y-4">
-                    <PickField label="対象" value={TEXT_FIELD_LABELS[rule.field]}>
-                      {(close) => <RadioGroup label="対象" value={rule.field} options={fieldOptions(rule.field).map(f => ({ value: f, label: TEXT_FIELD_LABELS[f] }))}
-                        onChange={(f) => { updateRule(i, { field: f }); close(); }} />}
-                    </PickField>
-                    <PickField label="含む／含まない" value={rule.mode === "contains" ? "含む" : "含まない"}>
-                      {(close) => <RadioGroup label="含む／含まない" value={rule.mode} options={[{ value: "contains" as const, label: "含む" }, { value: "not_contains" as const, label: "含まない" }]}
-                        onChange={(m) => { updateRule(i, { mode: m }); close(); }} />}
-                    </PickField>
-                  </div>
-                </div>
-              ))}
-              {/* キーワードとアドレスの間の＋（入力欄と同じ大きさ。前の入力欄に入力があるときだけ押せる） */}
-              <button type="button" aria-label="キーワードを追加" title="キーワードを追加" disabled={!canAddKeywordRule(textRules)}
-                onClick={() => setTextRules(rules => [...rules, emptyRule()])}
-                className="w-full min-h-12 rounded-full bg-sunken text-fg-2 text-2xl leading-none flex items-center justify-center transition hover:bg-hover disabled:opacity-40 disabled:pointer-events-none">
-                <svg aria-hidden="true" viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-              </button>
-              <div className="border-t border-line" />
-              {/* アドレス（受け取ったアドレス。検索の「アドレス」と同じ∨。自分のアドレスが2つ以上あるか、もう指定してあるときだけ） */}
-              {(addressOptions.length >= 2 || ownAddrFilter.length > 0) && (
-                <PickField label="アドレス" value={pickSummary(addrPick, addressOptions, a => a)} >
-                  <CheckList label="アドレス" picked={addrPick ?? addressOptions} onToggle={toggleAddress}
-                    options={addressOptions.map(a => ({ value: a, label: a }))} />
-                </PickField>
-              )}
-              {/* 方向・期間・添付の種類は検索画面と同じ部品・並び（Gmail の from:me・after: / before:・filename:） */}
-              <MultiPick label="方向" all={DIRECTIONS} labels={{ received: "受信", sent: "送信" }} current={draftMore.direction ? [draftMore.direction] : null}
-                onChange={(p) => setMore("direction", p && p.length === 1 ? p[0] : undefined)} />
-              <div>
-                <div className="grid grid-cols-2 gap-2">
-                  <DatePicker label="開始日" value={draftMore.dateRange?.from || ""} onChange={(v) => { const r = { ...draftMore.dateRange, from: v || undefined }; setMore("dateRange", r.from || r.to ? r : undefined); }} />
-                  <DatePicker label="終了日" value={draftMore.dateRange?.to || ""} onChange={(v) => { const r = { ...draftMore.dateRange, to: v || undefined }; setMore("dateRange", r.from || r.to ? r : undefined); }} />
-                </div>
-              </div>
-              <ThreeWayPick label="未読・既読" value={unreadChoice} onChange={setUnreadChoice} yesLabel="未読" noLabel="既読" />
-              <ThreeWayPick label="添付ファイル" value={attachmentChoice} onChange={setAttachmentChoice} yesLabel="あり" noLabel="なし" />
-              {attachmentChoice === "yes" && (
-                <MultiPick label="添付の種類" all={ATTACHMENT_KINDS} labels={ATTACHMENT_KIND_LABELS} current={draftMore.attachmentTypes?.length ? draftMore.attachmentTypes : null}
-                  onChange={(p) => setMore("attachmentTypes", p ?? undefined)} />
-              )}
-              <ThreeWayPick label="スター" value={toThree(draftMore.isStarred)} onChange={(v) => setMore("isStarred", fromThree(v))} yesLabel="スター付き" noLabel="スターなし" />
-              <ThreeWayPick label="重要" value={toThree(draftMore.isImportant)} onChange={(v) => setMore("isImportant", fromThree(v))} yesLabel="重要" noLabel="重要でない" />
-              <PickField label="カテゴリ" value={draftMore.category ? MAIL_CATEGORY_LABELS[draftMore.category] : "問わない"}>
-                {(close) => <RadioGroup label="カテゴリ" value={draftMore.category ?? ""} onChange={(v) => { setMore("category", (v || undefined) as MailCategory | undefined); close(); }}
-                  options={[{ value: "", label: "問わない" }, ...MAIL_CATEGORIES.map(c => ({ value: c, label: MAIL_CATEGORY_LABELS[c] }))]} />}
-              </PickField>
+              <ConditionList titles={conditions.map(c => filterConditionLabel(c.set, c.ownAddresses) || "条件")} open={openPart} onOpen={setOpenPart}
+                onDelete={parts.length > 1 ? removePart : undefined} render={renderPart} />
+              <AddPillButton label="条件を追加" onClick={addPart} disabled={!canAddPart} />
               <SizeAndChatsFields size={sizeInput} onSize={setSizeInput} excludeChats={excludeChats} onExcludeChats={setExcludeChats} />
             </>
           )}
@@ -559,7 +575,7 @@ export function FilterTool({ app, account: pageAccount, nav }: { app: MailAppHoo
               {shownFilters.length === 0 && <div className="text-xs text-faint text-center py-6">{searchKeyword.trim() ? "見つかりませんでした" : "フィルターはありません"}</div>}
               {shownFilters.map(f => {
                 // 編集できないのは、チャットのアーカイブ（「解除」で扱う）と、転送など Re:Mail で設定できない実行・条件を含むもの（削除だけできる）
-                const editable = !chatArchiveOf(f) && !!gmailToActions(f.action || {}) && (!!parseGmailFilter(f) || !!sanitizeRawCriteria(f.criteria || {}));
+                const editable = !chatArchiveOf(f) && !!gmailToActions(f.action || {}) && (!!parseGmailFilterParts(f) || !!sanitizeRawCriteria(f.criteria || {}));
                 return (
                   <div key={f.id} className="flex items-center gap-1 bg-surface-2 rounded p-2.5">
                     <div className="flex-1 min-w-0">

@@ -1,32 +1,29 @@
 import { useState } from "react";
 import type { MailAppHook } from "../../hooks/useMailApp";
 import { customTabName, CUSTOM_TAB_NAME_MAX_CHARS, type CustomTab } from "../../lib/customTabs";
-import { EMPTY_ADVANCED, MAX_ADVANCED_SETS, cleanConditionSet, hasAdvanced, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
-import { ConditionSetList, TabConditionForm } from "./AdvancedConditionsEditor";
-import { Button, InputField, SheetFooter, SubSheet } from "../kit";
+import { MAX_ADVANCED_SETS, cleanConditionSet, hasAdvanced, summarizeAdvancedSet, type AdvancedCriteria, type AdvancedSet } from "../../lib/advancedConditions";
+import { TabConditionForm } from "./AdvancedConditionsEditor";
+import { AddPillButton, Button, ConditionList, InputField, SheetFooter, SubSheet } from "../kit";
 
 // タブの追加・編集（README §14.3。設定の「タブ」の下段（種類）のタブ一覧から、新たにモーダルを出して開く。2026-12-18 本人指示。
 // 以前は設定の中の画面で、一覧画面もあった。追加したタブは下段のタブ一覧にほかのタブと同じように並び、右側の編集・削除ボタンから扱う）：
 // 条件に合うメールを含むチャットだけを出す、表示専用のタブを足す・直す。条件は検索画面と同じUI（AdvancedConditionsEditor の TabConditionForm）。
 // Gmail のフィルターとは別もので、メールは動かさない。
 // タブの名前はほかの画面と同じ見出し付きの入力欄（kit の InputField。2026-12-22 本人指示）。
-// 条件セットの追加は、このモーダルの中で下に展開する（2026-12-22 本人指示。フィルターの条件と同じ CollapsibleSection。閉じても入力は保持し、
-// 「追加」を押さずに保存しても入力中のセットを含める）。条件セットの編集は、このモーダルの上に別のモーダルを出して行う（2026-12-18 本人指示）。
-// 条件モーダルの×・←・背景・端末の戻るでは条件モーダルだけを閉じ（入力は捨てる）、下のタブのモーダルは残る。
+// 条件（OR）はこのモーダルの中で条件ごとに開閉する（2027-01-02 本人指示。フィルターの条件と同じ kit の ConditionList・AddPillButton）。
+// 同時に開くのは1つだけで、＋は開いている条件を閉じて新しい条件を開く。閉じても入力は保持し、保存では入力中の条件も含める（空の条件は含めない）。
 // タブのモーダルの×・背景・端末の戻るでこのモーダルだけを閉じる（下の設定は残る。フィルターの追加・編集と同じ closeSelfOnly）。
 // 編集中の値はこの部品が持つ（閉じたら捨てる）
 export function TabEditModal({ app, tab, onClose }: { app: MailAppHook; tab: CustomTab | null; onClose: () => void }) {
-  const [value, setValue] = useState<AdvancedCriteria>(() => tab ? { conditionSets: tab.conditionSets.map(s => ({ ...s })) } : EMPTY_ADVANCED);
+  // 入力中の条件（空の語などを含む。保存では落とす）と、開いている条件（null は全部閉じている）。新しいタブは空の条件1つを開いて始める
+  const [sets, setSets] = useState<AdvancedSet[]>(() => tab ? tab.conditionSets.map(s => ({ ...s })) : [{}]);
+  const [open, setOpen] = useState<number | null>(tab ? null : 0);
   // 手で付けた名前（空なら条件から自動で付ける。2026-12-18）
   const [name, setName] = useState(tab?.name || "");
-  // 条件モーダルで編集しているセット（null は閉じている）と、その入力中の値
-  const [setIndex, setSetIndex] = useState<number | null>(null);
-  const [draft, setDraft] = useState<AdvancedSet>({});
-  // 下に展開した「条件セットを追加」が開いているかと、その入力中の値（空の語などを落としたもの＝pending）
-  const [adding, setAdding] = useState(false);
-  const [newSet, setNewSet] = useState<AdvancedSet>({});
-  const pending = cleanConditionSet(newSet);
-  const withPending: AdvancedCriteria = pending && value.conditionSets.length < MAX_ADVANCED_SETS ? { conditionSets: [...value.conditionSets, pending] } : value;
+  const cleaned = sets.map(s => cleanConditionSet(s));
+  const value: AdvancedCriteria = { conditionSets: cleaned.filter((s): s is AdvancedSet => !!s).slice(0, MAX_ADVANCED_SETS) };
+  // ＋は上限まで、空の条件が無いときだけ押せる
+  const canAdd = sets.length < MAX_ADVANCED_SETS && cleaned.every(Boolean);
   const [saveFailed, setSaveFailed] = useState(false);
   // 受け取ったアドレスの選択肢：ログインしている全アカウントの自分のアドレス（タブはアカウントをまたぐ）
   const myEmail = app.auth?.session?.user?.email || "";
@@ -34,30 +31,19 @@ export function TabEditModal({ app, tab, onClose }: { app: MailAppHook; tab: Cus
   const ownOptions: string[] = [...new Set(accounts.flatMap(a => app.actions.ownAddressesFor(a) as string[]))];
 
   const save = () => {
-    const conditions = { ...withPending, name: name.trim() || undefined };
+    const conditions = { ...value, name: name.trim() || undefined };
     const ok = tab === null ? app.actions.addTab(conditions) : app.actions.editTab(tab.id, conditions);
     if (ok) onClose(); else setSaveFailed(true);
   };
-  const openSet = (i: number) => {
-    setDraft({ ...value.conditionSets[i] });
-    setSetIndex(i);
+  const add = () => {
+    if (!canAdd) return;
+    setSets([...sets, {}]);
+    setOpen(sets.length);
   };
-  // 展開した欄の「追加」：入力中のセットを一覧に入れ、欄を空にして閉じる
-  const addPending = () => {
-    if (!pending || value.conditionSets.length >= MAX_ADVANCED_SETS) return;
-    setValue({ conditionSets: [...value.conditionSets, pending] });
-    setNewSet({});
-    setAdding(false);
+  const remove = (i: number) => {
+    setSets(sets.filter((_, j) => j !== i));
+    setOpen(open === null || open === i ? null : open > i ? open - 1 : open);
     setSaveFailed(false);
-  };
-  // 決定：入力中の空の語などを落として一覧に入れる（何も無くなったセットは消す）
-  const commitSet = () => {
-    const s = cleanConditionSet(draft);
-    const sets = [...value.conditionSets];
-    if (setIndex !== null) { if (s) sets[setIndex] = s; else sets.splice(setIndex, 1); }
-    setValue({ conditionSets: sets });
-    setSaveFailed(false);
-    setSetIndex(null);
   };
 
   return (
@@ -65,29 +51,19 @@ export function TabEditModal({ app, tab, onClose }: { app: MailAppHook; tab: Cus
       <SubSheet open onClose={onClose} closeSelfOnly label={tab === null ? "タブを追加" : "タブを編集"} z="z-[65]"
         footer={
           <SheetFooter>
-            <Button onClick={save} disabled={!hasAdvanced(withPending)}>保存</Button>
+            <Button onClick={save} disabled={!hasAdvanced(value)}>保存</Button>
           </SheetFooter>
         }>
         <div>
           <InputField label="タブの名前" value={name} maxLength={CUSTOM_TAB_NAME_MAX_CHARS} onChange={setName}
-            placeholder={hasAdvanced(withPending) ? customTabName(withPending) : undefined} />
-          <ConditionSetList sets={value.conditionSets} max={MAX_ADVANCED_SETS} onEdit={openSet}
-            onDelete={(i) => setValue({ conditionSets: value.conditionSets.filter((_, j) => j !== i) })}
-            adding={adding} onToggleAdd={() => setAdding(v => !v)}
-            addForm={<>
-              <TabConditionForm value={newSet} onChange={(v) => { setNewSet(v); setSaveFailed(false); }} ownAddressOptions={ownOptions} />
-              <div className="flex justify-end">
-                <Button variant="secondary" onClick={addPending} disabled={!pending}>この条件セットを追加</Button>
-              </div>
-            </>} />
+            placeholder={hasAdvanced(value) ? customTabName(value) : undefined} />
+          <div className="mt-6 space-y-2">
+            <ConditionList titles={cleaned.map(s => (s ? summarizeAdvancedSet(s) : "") || "条件")} open={open} onOpen={setOpen} onDelete={remove}
+              render={(i) => <TabConditionForm value={sets[i]} onChange={(v) => { setSets(prev => prev.map((s, j) => (j === i ? v : s))); setSaveFailed(false); }} ownAddressOptions={ownOptions} />} />
+            <AddPillButton label="条件を追加" onClick={add} disabled={!canAdd} />
+          </div>
           {saveFailed && <div className="mt-3 px-4 text-xs text-danger-fg">タブの保存に失敗しました</div>}
         </div>
-      </SubSheet>
-      {/* 条件の編集は別のモーダル（検索画面と同じUI）。×・←・背景・戻るではこのモーダルだけを閉じる */}
-      <SubSheet open={setIndex !== null} onClose={() => setSetIndex(null)} onBack={() => setSetIndex(null)} closeSelfOnly
-        label="条件を編集" z="z-[70]"
-        footer={<SheetFooter><Button onClick={commitSet}>決定</Button></SheetFooter>}>
-        <TabConditionForm value={draft} onChange={setDraft} ownAddressOptions={ownOptions} />
       </SubSheet>
     </>
   );

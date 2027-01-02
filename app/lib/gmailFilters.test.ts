@@ -5,7 +5,9 @@ import {
   sizeToBytes, bytesToSize, extrasToCriteria, criteriaExtras, sanitizeRawCriteria, canChooseUnread, type FilterActions,
   chatArchiveFilter, chatArchiveOf, filtersToCreate, filterKey, legacyFilterToGmail, criteriaSearchQuery, cleanKeyword,
   afterFilterLoad, markScopeMissing, filtersReadable, canApplyToExistingMail, type AccountFilters,
+  conditionPartsToQuery, parseGmailFilterParts, splitOrGroups, MAX_FILTER_CONDITIONS,
 } from "./gmailFilters";
+import { filterConditionLabel } from "./filterSummary";
 
 describe("条件 → Gmail の検索式", () => {
   it("差出人・宛先・件名・本文の語（含む／含まない）、添付、未読、受け取ったアドレス", () => {
@@ -259,5 +261,58 @@ describe("Gmail と同じに設定できるか（2026-12-14 の監査）", () =>
     expect(gmailToActions(actionsToGmail(all)!)).toEqual(all);
     // ユーザーのラベルは1つまで（Gmail の決まり）
     expect(gmailToActions({ addLabelIds: ["Label_1", "Label_2"] })).toBeNull();
+  });
+});
+
+describe("複数の条件（OR。2027-01-02）", () => {
+  const a = { set: { textRules: [{ field: "from" as const, mode: "contains" as const, keyword: "shop" }] }, ownAddresses: [] };
+  const b = { set: { textRules: [{ field: "subject" as const, mode: "contains" as const, keyword: "請求" }], hasAttachment: true }, ownAddresses: ["user@example.com"] };
+  const empty = { set: {}, ownAddresses: [] };
+
+  it("条件が1つなら今までと同じ形（括弧を付けない）。空の条件は含めない", () => {
+    expect(conditionPartsToQuery([a])).toBe(conditionSetToQuery(a.set));
+    expect(conditionPartsToQuery([empty, a, empty])).toBe(conditionSetToQuery(a.set));
+    expect(conditionPartsToQuery([empty])).toBeNull();
+    expect(conditionPartsToQuery([])).toBeNull();
+  });
+  it("条件ごとに括弧でくくり OR でつなぐ", () => {
+    expect(conditionPartsToQuery([a, b])).toBe(`(from:("shop")) OR (subject:("請求") has:attachment deliveredto:(user@example.com))`);
+  });
+  it("表せない条件・多すぎる・長すぎるときは null", () => {
+    expect(conditionPartsToQuery([a, { set: { isReply: true }, ownAddresses: [] }])).toBeNull();
+    expect(conditionPartsToQuery(Array.from({ length: MAX_FILTER_CONDITIONS }, () => a))).not.toBeNull();
+    expect(conditionPartsToQuery(Array.from({ length: MAX_FILTER_CONDITIONS + 1 }, () => a))).toBeNull();
+    const long = { set: { textRules: [{ field: "body" as const, mode: "contains" as const, keyword: "x".repeat(190) }] }, ownAddresses: [] };
+    expect(conditionPartsToQuery(Array.from({ length: 8 }, () => long))).toBeNull();
+  });
+  it("作った形を条件ごとに読み戻す（サイズ・Google Chatを除外するはフィルター全体）", () => {
+    const query = conditionPartsToQuery([a, b])!;
+    const parsed = parseGmailFilterParts({ criteria: { query, size: 1024, sizeComparison: "larger", excludeChats: true } });
+    expect(parsed?.parts).toEqual([a, b]);
+    expect(parsed?.extras).toEqual({ size: { comparison: "larger", bytes: 1024 }, excludeChats: true });
+  });
+  it("条件が1つのフィルターは今までどおり読む", () => {
+    const f = { criteria: { from: "shop", query: "is:unread" } };
+    expect(parseGmailFilterParts(f)).toEqual({ parts: [{ set: parseGmailFilter(f)!.set, ownAddresses: [] }], extras: {} });
+  });
+  it("その形でないものは読まない（Gmail の形式で開く）", () => {
+    expect(parseGmailFilterParts({ criteria: { query: "(a) OR b" } })).toBeNull();
+    expect(parseGmailFilterParts({ criteria: { query: "(a) (b)" } })).toBeNull();
+    expect(parseGmailFilterParts({ criteria: { query: "(label:x) OR (a)" } })).toBeNull();
+    expect(parseGmailFilterParts({ criteria: { query: "(a) OR (b)", from: "x" } })).toBeNull();
+    expect(parseGmailFilterParts({ criteria: { query: "(a" } })).toBeNull();
+    expect(splitOrGroups('("a)b") OR (c)')).toEqual(['"a)b"', "c"]);
+    expect(splitOrGroups("(a)")).toBeNull();
+  });
+  it("既存メールの検索では OR の式を括弧でくくる", () => {
+    expect(criteriaSearchQuery({ query: "(a) OR (b)", excludeChats: true })).toBe("((a) OR (b)) -in:chats");
+    expect(criteriaSearchQuery({ query: "a b" })).toBe("a b");
+  });
+});
+
+describe("フィルターの条件1つの要約（2027-01-02）", () => {
+  it("条件セットと受け取ったアドレスをつなぐ。空なら空文字", () => {
+    expect(filterConditionLabel({ textRules: [{ field: "from", mode: "contains", keyword: "shop" }] }, ["user@example.com"])).toBe("shop・受け取り:user@example.com");
+    expect(filterConditionLabel({}, [])).toBe("");
   });
 });

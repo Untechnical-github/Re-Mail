@@ -77,6 +77,7 @@ describe("下書きを選ぶ・作成ボタン・一覧の編集／削除アイ�
       expect(s).not.toContain("const EditIcon = () =>");
       expect(s).toContain("w-12 h-12 inline-flex");
     }
-    expect(read("app/components/modals/AdvancedConditionsEditor.tsx")).toContain("<TrashIcon className={ACTION_BAR_ICON} />");
+    // タブ・フィルターの条件の削除は kit の ConditionList（2027-01-02）
+    expect(read("app/components/kit.tsx")).toContain("<TrashIcon className={ACTION_BAR_ICON} />");
   });
 });

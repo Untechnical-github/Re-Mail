@@ -82,3 +82,8 @@ export function conditionSetLabel(set: ConditionSet): string {
   parts.push(...extraLabels(set, false));
   return parts.join("・");
 }
+
+// フィルターの条件1つ（条件セット＋受け取ったアドレス）の短い表現。条件ごとの見出しと、一覧の名前（複数の条件は「または」でつなぐ）に使う（2027-01-02）
+export function filterConditionLabel(set: ConditionSet, ownAddresses: readonly string[]): string {
+  return [conditionSetLabel(set), ...ownAddresses.map(a => `受け取り:${a}`)].filter(Boolean).join("・");
+}
