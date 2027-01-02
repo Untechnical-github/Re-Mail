@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { SEARCH_TARGETS, searchTargetChoices, searchSections, roomMatchesSection, emailMatchesSection, canRunSearch, pressSearch, backToConditions, type AppliedSearch, type SearchView } from "./searchRun";
+import { SEARCH_TARGETS, MAX_SEARCH_KEYWORDS, searchTargetChoices, searchSections, roomMatchesSection, emailMatchesSection, canRunSearch, canAddSearchKeyword, searchKeywordTerms, extraKeywordsOf, emailMatchesKeywords, roomMatchesKeywords, pressSearch, backToConditions, type AppliedSearch, type SearchKeywordInput, type SearchKeywordTerm, type SearchMode, type SearchTarget, type SearchView } from "./searchRun";
 import { targetQuery } from "./searchQuery";
 import { EMPTY_ADVANCED } from "./advancedConditions";
 
@@ -254,5 +254,77 @@ describe("添付ファイル名の対象（2026-12-16。中身の検索は廃止
     expect(q.term).toContain('filename:("見積")');
     expect(q).not.toHaveProperty("attachmentBranch");
     expect(targetQuery(["attachmentName"], "not_contains", "見積").term).toBe('-filename:("見積")');
+  });
+});
+
+describe("検索のキーワードの複数（2027-01-02。AND）", () => {
+  const input = (keyword: string, targetPick: SearchTarget[] | null = null, mode: SearchMode = "contains"): SearchKeywordInput => ({ keyword, targetPick, mode });
+  const term = (keyword: string, targets: SearchTarget[] = [...SEARCH_TARGETS], mode: SearchMode = "contains"): SearchKeywordTerm => ({ keyword, targets, mode });
+  const room = { label: "田中", originalName: "田中 太郎", address: "tanaka@example.com" };
+
+  it("＋は最後の欄に入力があり、上限より少ないときだけ押せる", () => {
+    expect(canAddSearchKeyword([])).toBe(false);
+    expect(canAddSearchKeyword([input("")])).toBe(false);
+    expect(canAddSearchKeyword([input("  ")])).toBe(false);
+    expect(canAddSearchKeyword([input("請求")])).toBe(true);
+    expect(canAddSearchKeyword([input("請求"), input("")])).toBe(false);
+    const full = Array.from({ length: MAX_SEARCH_KEYWORDS }, (_, i) => input(`語${i}`));
+    expect(canAddSearchKeyword(full.slice(0, MAX_SEARCH_KEYWORDS - 1))).toBe(true);
+    expect(canAddSearchKeyword(full)).toBe(false);
+  });
+
+  it("空の欄は検索に含めず、対象は全部（null）なら全部を入れる", () => {
+    expect(searchKeywordTerms([input(""), input(" 請求 ", ["subject"], "not_contains"), input("  ")]))
+      .toEqual([{ keyword: "請求", targets: ["subject"], mode: "not_contains" }]);
+    expect(searchKeywordTerms([input("a")])[0].targets).toEqual([...SEARCH_TARGETS]);
+    expect(searchKeywordTerms(Array.from({ length: MAX_SEARCH_KEYWORDS + 3 }, (_, i) => input(`語${i}`)))).toHaveLength(MAX_SEARCH_KEYWORDS);
+  });
+
+  it("残した欄の読み戻し：無い古い形は []、崩れた形は落とし、上限で切る", () => {
+    expect(extraKeywordsOf(undefined)).toEqual([]);
+    expect(extraKeywordsOf("x")).toEqual([]);
+    expect(extraKeywordsOf([null, { keyword: 1 }, { keyword: "a", targetPick: ["subject", "bogus"], mode: "not_contains" }, { keyword: "b", targetPick: ["bogus"], mode: "x" }]))
+      .toEqual([{ keyword: "a", targetPick: ["subject"], mode: "not_contains" }, { keyword: "b", targetPick: null, mode: "contains" }]);
+    expect(extraKeywordsOf(Array.from({ length: 20 }, () => ({ keyword: "a" })))).toHaveLength(MAX_SEARCH_KEYWORDS - 1);
+  });
+
+  it("2つ目が無ければ（古い条件も）メールもチャットもそのまま", () => {
+    expect(emailMatchesKeywords({ subject: "x" }, undefined, undefined)).toBe(true);
+    expect(emailMatchesKeywords({ subject: "x" }, undefined, [])).toBe(true);
+    expect(roomMatchesKeywords(room, [], undefined)).toBe(true);
+  });
+
+  it("メール：すべての語が対象のどれかに当たるものだけ（含まないはどれにも無い）", () => {
+    const e = { subject: "請求書の送付", body: "来月分", to: "keiri@example.com" };
+    expect(emailMatchesKeywords(e, room, [term("請求"), term("来月")])).toBe(true);
+    expect(emailMatchesKeywords(e, room, [term("請求"), term("見積")])).toBe(false);
+    expect(emailMatchesKeywords(e, room, [term("来月", ["subject"])])).toBe(false);
+    expect(emailMatchesKeywords(e, room, [term("来月", ["body"])])).toBe(true);
+    expect(emailMatchesKeywords(e, room, [term("見積", [...SEARCH_TARGETS], "not_contains")])).toBe(true);
+    expect(emailMatchesKeywords(e, room, [term("来月", [...SEARCH_TARGETS], "not_contains")])).toBe(false);
+    // 相手の名前・アドレスはメールの入ったチャットで見る
+    expect(emailMatchesKeywords(e, room, [term("太郎", ["recipientName"])])).toBe(true);
+    expect(emailMatchesKeywords(e, room, [term("TANAKA@", ["recipientAddress"])])).toBe(true);
+    expect(emailMatchesKeywords(e, undefined, [term("太郎", ["recipientName"])])).toBe(false);
+    expect(emailMatchesKeywords(e, room, [term("田中", ["recipientName"], "not_contains")])).toBe(false);
+  });
+
+  it("本文を取っていないメールは、本文を見る語では含む・含まないのどちらでも一致させない", () => {
+    const partial = { subject: "件名", body: "", partial: true };
+    expect(emailMatchesKeywords(partial, undefined, [term("本文の語", ["body"])])).toBe(false);
+    expect(emailMatchesKeywords(partial, undefined, [term("本文の語", ["body"], "not_contains")])).toBe(false);
+    expect(emailMatchesKeywords(partial, undefined, [term("件名", ["body", "subject"])])).toBe(true);
+    expect(emailMatchesKeywords(partial, undefined, [term("別", ["subject"], "not_contains")])).toBe(true);
+  });
+
+  it("チャット：名前・アドレスか読み込み済みのメールのどれかに当たる（含まないはどれにも無く、すべて分かる）", () => {
+    const mails = [{ subject: "会議の件", body: "" }, { subject: "請求", body: "", partial: true }];
+    expect(roomMatchesKeywords(room, mails, [term("太郎")])).toBe(true);
+    expect(roomMatchesKeywords(room, mails, [term("会議")])).toBe(true);
+    expect(roomMatchesKeywords(room, mails, [term("会議", ["recipientName"])])).toBe(false);
+    expect(roomMatchesKeywords(room, mails, [term("見積", ["subject"], "not_contains")])).toBe(true);
+    expect(roomMatchesKeywords(room, mails, [term("見積", ["body"], "not_contains")])).toBe(false);
+    expect(roomMatchesKeywords(room, mails, [term("太郎", [...SEARCH_TARGETS], "not_contains")])).toBe(false);
+    expect(roomMatchesKeywords(room, mails, [term("太郎"), term("見積")])).toBe(false);
   });
 });

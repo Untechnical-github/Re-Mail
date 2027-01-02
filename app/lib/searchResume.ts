@@ -2,13 +2,15 @@
 // 画面のメモリ上にだけ置く（保存しない・同期しない。戻ったら使い切る）。README §14.7
 import type { ModalState } from "../types/mail";
 import type { AdvancedCriteria } from "./advancedConditions";
-import type { AppliedSearch, SearchMode, SearchTarget, SearchView } from "./searchRun";
+import type { AppliedSearch, SearchKeywordInput, SearchMode, SearchTarget, SearchView } from "./searchRun";
 
 export type SearchResumeFields = {
   keyword: string;
   targetPick: SearchTarget[] | null;
   advanced: AdvancedCriteria;
   mode: SearchMode;
+  // 2つ目からのキーワードの欄（2027-01-02。無い古い形は1つだけ。読むときは searchRun.ts の extraKeywordsOf）
+  extraKeywords?: SearchKeywordInput[];
   applied: AppliedSearch | null;
   boxes: string[];
   addrPick: string[] | null;

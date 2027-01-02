@@ -141,7 +141,8 @@ describe("検索画面の並び（見出しの下に∨[値]）", () => {
     expect(pick).toContain("<SheetHeader title={label} onClose={close} />");
     expect(pick).toContain('{typeof children !== "function" && <SheetFooter><Button variant="primary" onClick={close}>決定</Button></SheetFooter>}');
     expect(pick).not.toContain("closeAll");
-    expect(v.match(/runSearch\(\)/g)?.length).toBe(2);
+    // 検索ボタンと、1つ目と＋で足したキーワードの欄の Enter（2027-01-02）
+    expect(v.match(/runSearch\(\)/g)?.length).toBe(3);
   });
   it("タブの条件（TabConditionForm）も検索画面と同じ∨で選ぶ", () => {
     const tab = ed.slice(ed.indexOf("export function TabConditionForm"), ed.indexOf("export function ConditionSetList"));

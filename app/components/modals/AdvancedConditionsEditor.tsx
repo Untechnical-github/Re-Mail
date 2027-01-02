@@ -71,17 +71,26 @@ const ROLES = ["to", "cc", "bcc"] as const;
 // 検索画面とタブの条件で同じ、キーワードの欄と、その下の∨[対象]・∨[含む／含まない]（2026-12-18 に部品にした。検索画面の元のまま）。
 // enterKeyHint="search" が無いと、Android のキーボードは Enter を「次へ」として扱い、次の入力欄（宛先の人数）へフォーカスを移してしまう（2026-12-17）。
 // 対象は null なら全部（pickedOf / togglePick）
-export function SearchKeywordBlock({ keyword, onKeyword, targetPick, onTargetPick, mode, onMode, inputRef, onEnter }: {
+// onDelete があるときは欄の右に削除（検索でキーワードを2つ以上にしたとき。フィルターのキーワードと同じ見た目。2027-01-02）
+export function SearchKeywordBlock({ keyword, onKeyword, targetPick, onTargetPick, mode, onMode, inputRef, onEnter, onDelete }: {
   keyword: string; onKeyword: (v: string) => void; targetPick: SearchTarget[] | null; onTargetPick: (v: SearchTarget[] | null) => void;
-  mode: SearchMode; onMode: (v: SearchMode) => void; inputRef?: RefObject<HTMLInputElement | null>; onEnter?: () => void;
+  mode: SearchMode; onMode: (v: SearchMode) => void; inputRef?: RefObject<HTMLInputElement | null>; onEnter?: () => void; onDelete?: () => void;
 }) {
   const targetChoices = searchTargetChoices();
   const targets = pickedOf(targetPick, targetChoices);
   return (
     <div>
-      <input ref={inputRef} type="text" enterKeyHint="search" value={keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => onKeyword(e.target.value)}
-        onKeyDown={onEnter ? (e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } } : undefined}
-        placeholder="キーワード" aria-label="キーワード" className={FIELD_INPUT} />
+      <div className="flex items-center gap-2">
+        <input ref={inputRef} type="text" enterKeyHint="search" value={keyword} maxLength={MAX_KEYWORD_CHARS} onChange={(e) => onKeyword(e.target.value)}
+          onKeyDown={onEnter ? (e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } } : undefined}
+          placeholder="キーワード" aria-label="キーワード" className={`${FIELD_INPUT} flex-1`} />
+        {onDelete && (
+          <button type="button" aria-label="このキーワードを削除" title="このキーワードを削除" onClick={onDelete}
+            className="w-12 h-12 inline-flex items-center justify-center rounded-full flex-shrink-0 transition hover:bg-hover text-fg-2 hover:text-fg">
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 5l10 10M15 5L5 15" /></svg>
+          </button>
+        )}
+      </div>
       <div className="mt-4 space-y-4">
         <PickField label="対象" value={pickSummary(targetPick, targetChoices, t => SEARCH_TARGET_LABELS[t])} >
           <CheckList label="対象" options={targetChoices.map(t => ({ value: t, label: SEARCH_TARGET_LABELS[t] }))} picked={targets} onToggle={(t) => onTargetPick(togglePick(targetPick, targetChoices, t))} />

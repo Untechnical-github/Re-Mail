@@ -22,7 +22,7 @@ import { ALL_ACCOUNT_TAB } from "../../lib/accountTabs";
 import { allRead, allStarred, allImportant, bulkCount, bulkTargets, selectedEmails, selectAllKeys, toggleKey, selectionKind, canToggleKind, singleMail, singleRoom, type SearchBulkAction } from "../../lib/searchSelection";
 import { SearchConditionForm, SearchKeywordBlock } from "./AdvancedConditionsEditor";
 import { planServerSearch, targetQuery } from "../../lib/searchQuery";
-import { searchTargetChoices, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, canRunSearch, pressSearch, backToConditions, type AppliedSearch, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
+import { searchTargetChoices, canAddSearchKeyword, emptySearchKeyword, extraKeywordsOf, searchKeywordTerms, emailMatchesKeywords, roomMatchesKeywords, isRoomSection, sectionTitle, searchSections, roomMatchesSection, emailMatchesSection, canRunSearch, pressSearch, backToConditions, type AppliedSearch, type SearchKeywordInput, type SearchMode, type SearchTarget, type SearchView } from "../../lib/searchRun";
 import { PaneResizer } from "../PaneResizer";
 import { usePaneWidth } from "../../hooks/usePaneWidth";
 import { useNavSwipe } from "../../hooks/useNavSwipe";
@@ -32,7 +32,7 @@ import { LabelEditor } from "./LabelEditModal";
 import { extraBoxesOf, withArchive } from "../../lib/chatCollect";
 import type { FindBarBoxKey } from "../../lib/filterMatch";
 import { STARRED_LABEL_ID } from "../../lib/gmailLabels";
-import { Avatar, Button, CHOICE_HIT, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, StepSheet, SubSheet } from "../kit";
+import { AddPillButton, Avatar, Button, CHOICE_HIT, CheckList, CheckMark, FIELD_INPUT, PickField, Sheet, SheetFooter, SheetHeader, SheetNavContext, StepSheet, SubSheet } from "../kit";
 import { ComposeNewChatModal } from "./ComposeNewChatModal";
 import { CategorizedActionSelect } from "./CategorizedActionSelect";
 import { ConfirmArchiveModal, ConfirmDeleteModal, ConfirmUnarchiveModal } from "./ConfirmModals";
@@ -87,6 +87,16 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const targetChoices = searchTargetChoices();
   const targets = pickedOf(targetPick, targetChoices);
   const [mode, setMode] = useState<SearchMode>(navInit?.mode ?? "contains");
+  // ＋で足した2つ目からのキーワードの欄（2027-01-02。それぞれ対象・含む／含まないを選ぶ。すべてに当てはまるもの＝AND）。
+  // 空の欄は検索に含めず、入力のある最初の欄を今までの1つのキーワードと同じに使う（区分・Gmail の検索式）。2つ目からは結果を手元で絞る（lib/searchRun.ts）
+  const [extraKeywords, setExtraKeywords] = useState<SearchKeywordInput[]>(() => extraKeywordsOf(navInit?.extraKeywords));
+  const keywordInputs: SearchKeywordInput[] = [{ keyword, targetPick, mode }, ...extraKeywords];
+  const keywordTerms = searchKeywordTerms(keywordInputs);
+  const lead = keywordTerms[0];
+  const leadKeyword = lead?.keyword ?? "";
+  const leadTargets = lead?.targets ?? targets;
+  const leadMode = lead?.mode ?? mode;
+  const patchExtraKeyword = (i: number, u: Partial<SearchKeywordInput>) => setExtraKeywords(list => list.map((k, j) => (j === i ? { ...k, ...u } : k)));
   // 検索ボタン（か Enter）を押した時点の条件。結果はこれだけで決まり、押すまで（開いた直後も）出さない。押した後に入力を変えても、次に押すまで変わらない
   const [applied, setApplied] = useState<AppliedSearch | null>(navInit?.applied ?? null);
   // 場所の絞り込みの初期値は、表示中の場所にアーカイブを足したもの（アーカイブしたチャットは検索から開くため。visibleBoxes.ts の searchBoxDefaults）
@@ -163,7 +173,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const navSaveRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     navSaveRef.current = navPage ? () => {
-      navPageMemory.saveSearch({ keyword, targetPick, advanced, mode, applied, boxes, addrPick, tabPick, expandedAllSections, view: resultsPending ? "results" : view });
+      navPageMemory.saveSearch({ keyword, targetPick, advanced, mode, extraKeywords, applied, boxes, addrPick, tabPick, expandedAllSections, view: resultsPending ? "results" : view });
       navPageMemory.captureScroll("search", false);
     } : null;
   });
@@ -217,7 +227,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     const resumed = searchResume.take();
     if (resumed) {
       const f = resumed.fields;
-      setKeyword(f.keyword); setTargetPick(f.targetPick); setMode(f.mode); setApplied(f.applied); setView(f.view);
+      setKeyword(f.keyword); setTargetPick(f.targetPick); setMode(f.mode); setExtraKeywords(extraKeywordsOf(f.extraKeywords)); setApplied(f.applied); setView(f.view);
       setExpandedAllSections(f.expandedAllSections); setAddrPick(f.addrPick); setTabPick(f.tabPick);
       setAdvanced(f.advanced); setBoxes(f.boxes as BoxKey[]);
       setSelected(new Set()); setSelectedRooms(new Set()); setBulkPanel("none");
@@ -234,6 +244,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     setKeyword("");
     setTargetPick(null);
     setMode("contains");
+    setExtraKeywords([]);
     setApplied(null);
     setView("conditions");
     setExpandedAllSections({});
@@ -299,14 +310,14 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     return { accounts, visible, addrOk, advOk };
   };
   // 入力中の条件（検索ボタンを押したときに結果の条件になる。ボタンを押せるかと Gmail で探す式もここから決める）
-  const draft: AppliedSearch = { keyword: keyword.trim(), targets, mode, advanced: matchAdvanced, tabs: pickedTabs, addrFilter, boxes: searchBoxes };
+  const draft: AppliedSearch = { keyword: leadKeyword, targets: leadTargets, mode: leadMode, advanced: matchAdvanced, tabs: pickedTabs, addrFilter, boxes: searchBoxes, extra: keywordTerms.slice(1) };
   const draftScope = makeScope(draft);
   const activeAccounts = draftScope.accounts;
   // Gmail の検索式（lib/searchQuery.ts の targetQuery）。語を件名・本文の検索に使うのは「含む」で対象に件名か本文があるときだけ。
   // 「含まない」はメール側の対象を Gmail の除外検索にし、本文を選んだときは branchTerms の2つ目も合わせて探す（2026-12-16）。
   // 相手の名前・アドレスは roomTerm で差出人・宛先を探し、取り込んだメールからチャットを作る（2026-12-16）。
   // 詳細条件・場所はチャットの検索にかからないので、roomTerm には付けずに別に探す
-  const { keyword: serverKeyword, term: targetTerm, branchTerms, roomTerm } = targetQuery(targets, mode, keyword);
+  const { keyword: serverKeyword, term: targetTerm, branchTerms, roomTerm } = targetQuery(leadTargets, leadMode, leadKeyword);
   const basePlan = planServerSearch({ keyword: serverKeyword, marks: EMPTY_SEARCH_MARKS, set: setForServer, boxes: searchBoxes, defaultBoxes: defaultBoxesAll() });
   // アドレス・タブだけを選んだときも、Gmail から取り込んで手元で絞る（式にはできないので narrowed は付けない）
   const serverPlan = { enabled: basePlan.enabled || !!targetTerm || !!roomTerm || addrFilter.length > 0 || pickedTabs.length > 0, terms: [basePlan.terms, targetTerm].filter(Boolean).join(" "), narrowed: basePlan.narrowed || !!targetTerm || !!roomTerm };
@@ -315,7 +326,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   // 「検索」を押せるかは lib/searchRun.ts の canRunSearch：キーワードか条件を1つでも選んでいれば押せる。
   // アドレス・タブ・場所・方向を変えただけでも、対象が多い条件だけでも押せる（2026-12-17 本人指示で制限を全部外した）。
   // キーワードも条件も何も無い初期状態と、数字の範囲が逆のときだけ押せない
-  const canSearch = canRunSearch({ keyword, set: setForServer, boxes, defaultBoxes: defaultBoxes(), addrFilter, tabs: pickedTabs, rangeError });
+  const canSearch = canRunSearch({ keyword: leadKeyword, set: setForServer, boxes, defaultBoxes: defaultBoxes(), addrFilter, tabs: pickedTabs, rangeError });
   // 選んだタブに出るチャットと、タブの対象メールの判定（一覧と同じ useMailApp の listForChatTab・tabEmailFilter。アドレスのタブは「すべて」で見る）。
   // タブごとのチャットの集合は1回の判定の中で使い回す
   const tabRoomsCache = () => {
@@ -338,10 +349,12 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     return sections.map(sec => ({
       key: sec,
       title: sectionTitle(sec, kw !== ""),
-      rooms: isRoomSection(sec) ? roomInfos.filter(r => roomMatchesSection(r, sec, applied.mode, kw) && sc.visible(r.accountEmail) && roomInSearchTabs(applied.tabs, r.room, roomsOf)) : [],
+      rooms: isRoomSection(sec) ? roomInfos.filter(r => roomMatchesSection(r, sec, applied.mode, kw) && roomMatchesKeywords(r, groupedEmails[r.room] || [], applied.extra) && sc.visible(r.accountEmail) && roomInSearchTabs(applied.tabs, r.room, roomsOf)) : [],
       emails: isRoomSection(sec) ? [] : allUniqueEmails.filter((e) => {
         if (!emailMatchesSection(e, sec, applied.mode, kw, applied.targets)) return false;
-        if (!emailInSearchTabs(applied.tabs, emailRoomMap.get(mailIdentity(e, mainEmail)), e, roomsOf, filterOf)) return false;
+        const room = emailRoomMap.get(mailIdentity(e, mainEmail));
+        if (!emailMatchesKeywords(e, room ? roomInfoMap.get(room) : undefined, applied.extra)) return false;
+        if (!emailInSearchTabs(applied.tabs, room, e, roomsOf, filterOf)) return false;
         if (!sc.visible(e.accountId)) return false;
         const boxKey = getSearchBoxInfo(e).key;
         // アーカイブ・迷惑メール・ゴミ箱タブを選んだときは、その場所のメールを場所の条件で落とさない
@@ -355,7 +368,9 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   // 検索ボタンを押したとき、ほかの絞り込みに合う本文を取っていないメールを新しい順に上限まで取りにいく（取れたら次の描画で判定される）
   const pendingBodiesFor = (c: AppliedSearch): Email[] => {
     // 「含まない」で本文・添付ファイル名を選んだときも、本文を取っていないメールは判定できないので取りにいく（2026-12-16）
-    const keywordNeedsBody = !!c.keyword && c.mode === "not_contains" && (c.targets.includes("body") || c.targets.includes("attachmentName"));
+    // 2つ目からのキーワードは、含む・含まないのどちらでも本文・添付ファイル名を選んでいれば取りにいく（本文を取っていないメールは一致させないため）
+    const keywordNeedsBody = (!!c.keyword && c.mode === "not_contains" && (c.targets.includes("body") || c.targets.includes("attachmentName")))
+      || (c.extra || []).some(t => t.targets.includes("body") || t.targets.includes("attachmentName"));
     if (!hasAdvanced(c.advanced) && !keywordNeedsBody) return [];
     const sc = makeScope(c);
     const kw = c.keyword.toLowerCase();
@@ -386,13 +401,13 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
     if (!serverPlan.enabled && pending.length === 0) return;
     // 軽い取得（本文なし）で広く取り込む：「含まない」と相手側は母集団を広げるため200件、それ以外は100件（1アカウント・1検索式）。
     // 判定に要る本文は、取り込んだあとで必要な分だけ取る
-    const importOpts = { lite: true, limit: mode === "not_contains" || roomTerm ? 200 : 100 };
+    const importOpts = { lite: true, limit: leadMode === "not_contains" || roomTerm ? 200 : 100 };
     const search = (field: "subject" | "body") => app.actions.searchServerSide(serverKeyword, field, activeAccounts, undefined, serverPlan.terms, importOpts);
     setIsServerSearching(true);
     try {
       const jobs: Promise<Email[]>[] = [];
       // メール側の検索が要るか（相手の名前・アドレスだけのときは、詳細条件・場所の式だけの検索はしない）
-      const mailSearch = !keyword.trim() || targets.some(t => t !== "recipientName" && t !== "recipientAddress");
+      const mailSearch = !leadKeyword || leadTargets.some(t => t !== "recipientName" && t !== "recipientAddress");
       if (serverPlan.enabled && mailSearch) {
         // 語があれば件名と本文の2回、語が無ければ条件の式だけで1回
         if (serverKeyword) jobs.push(search("subject"), search("body"));
@@ -407,7 +422,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
       if (roomTerm) jobs.push(app.actions.searchServerSide("", "body", activeAccounts, undefined, roomTerm, importOpts));
       const imported = (await Promise.all(jobs)).flat();
       // 取り込んだ軽い取得のうち、本文・添付ファイル名の判定や詳細条件に本文が要るものは、新しい順に上限まで本文を取る
-      const needsBody = !!keyword.trim() && (targets.includes("body") || targets.includes("attachmentName"));
+      const needsBody = keywordTerms.some(t => t.targets.includes("body") || t.targets.includes("attachmentName"));
       const partialImported = imported.filter(e => e.partial && !e.id.startsWith("fake-"))
         .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
       const bodyTargets = [...pending, ...(needsBody || hasAdvanced(draft.advanced) ? partialImported : [])]
@@ -457,7 +472,7 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
   const rememberSearch = () => {
     searchResume.save({
       modal: app.state.modal,
-      fields: { keyword, targetPick, advanced, mode, applied, boxes, addrPick, tabPick, expandedAllSections, view },
+      fields: { keyword, targetPick, advanced, mode, extraKeywords, applied, boxes, addrPick, tabPick, expandedAllSections, view },
     });
     menuHistory.discardAll();
   };
@@ -796,7 +811,15 @@ export function SearchModal({ app, page = false, navHidden = false, onOpenChat, 
           {/* 「キーワード」の見出しの下に欄、その下に∨[対象]・∨[含む／含まない]。上に余白を取り、フォーカスの輪がスクロール領域の上端で見切れないようにする。
               その下に条件を見出し＋∨[値] で並べる（2026-12-16） */}
           <div className="px-3 pt-2 pb-4 space-y-4">
-            <SearchKeywordBlock keyword={keyword} onKeyword={setKeyword} targetPick={targetPick} onTargetPick={setTargetPick} mode={mode} onMode={setMode} inputRef={inputRef} onEnter={() => { void runSearch(); }} />
+            <SearchKeywordBlock keyword={keyword} onKeyword={setKeyword} targetPick={targetPick} onTargetPick={setTargetPick} mode={mode} onMode={setMode} inputRef={inputRef} onEnter={() => { void runSearch(); }}
+              onDelete={extraKeywords.length > 0 ? () => { const [next, ...rest] = extraKeywords; setKeyword(next.keyword); setTargetPick(next.targetPick); setMode(next.mode); setExtraKeywords(rest); } : undefined} />
+            {extraKeywords.map((k, i) => (
+              <SearchKeywordBlock key={i} keyword={k.keyword} onKeyword={(v) => patchExtraKeyword(i, { keyword: v })} targetPick={k.targetPick} onTargetPick={(v) => patchExtraKeyword(i, { targetPick: v })}
+                mode={k.mode} onMode={(v) => patchExtraKeyword(i, { mode: v })} onEnter={() => { void runSearch(); }}
+                onDelete={() => setExtraKeywords(list => list.filter((_, j) => j !== i))} />
+            ))}
+            {/* キーワードとアドレスの間の＋（フィルター・タブと同じ kit の AddPillButton。前の欄に入力があるときだけ押せる。2027-01-02） */}
+            <AddPillButton label="キーワードを追加" disabled={!canAddSearchKeyword(keywordInputs)} onClick={() => setExtraKeywords(list => [...list, emptySearchKeyword()])} />
             <div className="border-t border-line" />
             {addressOptions.length > 1 && (
               <PickField label="アドレス" value={pickSummary(addrPick, addressValues, a => a)}>

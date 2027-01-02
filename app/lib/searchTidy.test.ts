@@ -59,7 +59,8 @@ describe("3. 検索ボタンは固定表示のまま中央", () => {
   });
   it("検索の実行は検索ボタンと Enter だけ（入力中には動かない）", () => {
     const v = conditionsView();
-    expect(v.match(/runSearch\(\)/g)?.length).toBe(2);
+    // 検索ボタンと、1つ目と＋で足したキーワードの欄の Enter（2027-01-02）
+    expect(v.match(/runSearch\(\)/g)?.length).toBe(3);
     expect(v).toContain("onEnter={() => { void runSearch(); }}");
     // Android で Enter が「次へ」になって宛先の人数へ飛ばないよう、キーボードの Enter を検索にする（部品 SearchKeywordBlock）
     expect(read("app/components/modals/AdvancedConditionsEditor.tsx")).toContain('enterKeyHint="search"');
@@ -253,7 +254,7 @@ describe("8・10. 宛先の人数は数字だけの下限・上限（添付の�
     // 検索の制限は全部外した（2026-12-17 本人指示）。アドレス・タブ・場所・方向を変えただけでも、
     // 対象が多い条件だけでも検索できる。初期状態と数字の範囲が逆のときだけ押せない。
     // 判定は lib/searchRun.ts の canRunSearch（searchRun.test.ts）
-    expect(search()).toContain("const canSearch = canRunSearch({ keyword, set: setForServer, boxes, defaultBoxes: defaultBoxes(), addrFilter, tabs: pickedTabs, rangeError });");
+    expect(search()).toContain("const canSearch = canRunSearch({ keyword: leadKeyword, set: setForServer, boxes, defaultBoxes: defaultBoxes(), addrFilter, tabs: pickedTabs, rangeError });");
   });
 });
 
